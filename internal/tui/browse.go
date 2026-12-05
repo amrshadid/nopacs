@@ -49,8 +49,29 @@ func quoted(withheld bool, s string) string {
 // list of patients and of studies, the ones the server answers for each.
 var (
 	patientOrders = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL}
-	studyOrders   = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL, v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE}
+	studyOrders   = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL, v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE, v1.CatalogOrder_CATALOG_ORDER_VISIT}
 )
+
+// studyColumns are the columns of a patient's studies; with visits, the
+// study's place in the visit order and the visit number its label was given
+// follow its label, as the command line shows them when the server answers.
+func studyColumns(visits bool) []column {
+	cols := []column{{"STUDY", 7, 40}}
+	if visits {
+		cols = append(cols, column{"VISIT", 5, 6}, column{"VISIT NO", 8, 8})
+	}
+	return append(cols, column{"STUDY DATE", 10, 10}, column{"MODALITIES", 10, 20}, column{"SERIES", 5, 6}, column{"INSTANCES", 9, 10}, column{"SIZE", 8, 10}, column{"ARCHIVED", 8, 19})
+}
+
+// seriesColumns are the columns of a study's series; with runs, the run
+// number the series' label was given follows its label.
+func seriesColumns(runs bool) []column {
+	cols := []column{{"SERIES", 6, 40}}
+	if runs {
+		cols = append(cols, column{"RUN", 4, 5})
+	}
+	return append(cols, column{"MODALITY", 8, 8}, column{"NUMBER", 6, 6}, column{"DESCRIPTION", 11, 40}, column{"INSTANCES", 9, 10}, column{"SIZE", 8, 10}, column{"ARCHIVED", 8, 19})
+}
 
 // sortMsg tells a catalog list to take the next order.
 type sortMsg struct{}
@@ -68,6 +89,8 @@ func orderFlag(l listScreen) string {
 		return " --order label"
 	case v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE:
 		return " --order study-date"
+	case v1.CatalogOrder_CATALOG_ORDER_VISIT:
+		return " --order visit"
 	}
 	return ""
 }
@@ -79,6 +102,8 @@ func orderWord(o v1.CatalogOrder) string {
 		return "by name"
 	case v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE:
 		return "by study date, latest first"
+	case v1.CatalogOrder_CATALOG_ORDER_VISIT:
+		return "in visit order, the earliest study first"
 	}
 	return "newest first"
 }
@@ -119,7 +144,7 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.crumbText = "catalog"
 	l.params = v1.CatalogOrder_CATALOG_ORDER_NEWEST
 	l.cmdOf = func(l listScreen) string {
-		return "nopacs catalog patients " + clean(tenant) + orderFlag(l) + "     (s changes the order)"
+		return "nopacs catalog patients " + clean(tenant) + orderFlag(l) + "     (tab, then sort, changes the order)"
 	}
 	l.onMsg = sortOnMsg(patientOrders)
 	l.openWhat = "studies"
@@ -132,7 +157,7 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 			{"ID", s.GetId()},
 			{"Holds", num(s.GetStudyCount()) + " studies, " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Archived", "first " + listTime(s.GetArchiveTime(), c.loc) + ", last " + listTime(s.GetUpdateTime(), c.loc)},
-			{"Next", "enter lists its studies; D downloads everything it holds; space marks it"},
+			{"Next", "enter lists its studies; tab, then download, takes everything it holds; space marks it"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -157,12 +182,12 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 // newStudyList makes the list of a patient's studies; a study opens on its
 // series.
 func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
-	l := newList(c, topicCatalog, "Studies of "+clean(patient), []column{{"STUDY", 7, 40}, {"STUDY DATE", 10, 10}, {"MODALITIES", 10, 20}, {"SERIES", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
+	l := newList(c, topicCatalog, "Studies of "+clean(patient), studyColumns(false),
 		"this patient has no study")
 	l.crumbText = clean(patient)
 	l.params = v1.CatalogOrder_CATALOG_ORDER_NEWEST
 	l.cmdOf = func(l listScreen) string {
-		return "nopacs catalog studies " + clean(tenant) + " " + clean(patient) + orderFlag(l) + "     (s changes the order)"
+		return "nopacs catalog studies " + clean(tenant) + " " + clean(patient) + orderFlag(l) + "     (tab, then sort, changes the order)"
 	}
 	l.onMsg = sortOnMsg(studyOrders)
 	l.openWhat = "series"
@@ -207,7 +232,7 @@ func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
 // newSeriesList makes the list of a study's series, in series order; enter opens
 // the series' instances, and i the series' whole record.
 func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
-	l := newList(c, topicCatalog, "Series of "+clean(patient)+"/"+clean(study), []column{{"SERIES", 6, 40}, {"MODALITY", 8, 8}, {"NUMBER", 6, 6}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
+	l := newList(c, topicCatalog, "Series of "+clean(patient)+"/"+clean(study), seriesColumns(false),
 		"this study has no series")
 	l.crumbText = clean(study)
 	l.cmd = "nopacs catalog series " + clean(tenant) + " " + clean(patient) + " " + clean(study) + "     (series order)"
@@ -268,7 +293,7 @@ func newHeaderList(c *ctx, tenant string, s *v1.Series) (screen, tea.Cmd) {
 		return paneCard(c, l.paneRoom(c), "instance "+in.GetInstanceId(), []pair{
 			{"Revision", itoa(int64(in.GetRevision()))},
 			{"SOP instance UID", output.Dash(in.GetSopInstanceUid())},
-			{"Header", headerState(in) + "; enter shows every attribute; D downloads this instance; space marks it"},
+			{"Header", headerState(in) + "; enter shows every attribute; tab, then download, takes this instance; space marks it"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {

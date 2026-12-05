@@ -24,6 +24,7 @@ func runRestoring(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"EarlierPatientLabels", testEarlierPatientLabels},
 		{"EndRebuilds", testEndRebuilds},
 		{"AdoptedKeepsCatalogIDs", testAdoptedKeepsCatalogIDs},
+		{"ChangeMarkRises", testChangeMarkRises},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,4 +186,43 @@ func testEndRebuilds(e *xenv) {
 	}
 	e.ok("DropShadow", e.p.DropShadow(e.ctx, "leftrebuild1"))
 	e.ok("CreateJob of a rebuild after", mk("leftrebuild3"))
+}
+
+// testChangeMarkRises guards tenant.ChangeMarks, which a restore relies on
+// to refuse a copy older than the one a removal left: every committed write
+// raises the mark, an unaudited one (a held file, as a reception writes)
+// too, and a read leaves it where it was.
+func testChangeMarkRises(e *xenv) {
+	cm, ok := e.s.(tenant.ChangeMarks)
+	if !ok {
+		e.Fatal("the store does not implement tenant.ChangeMarks")
+	}
+	mark := func() int64 {
+		m, err := cm.ChangeMark(e.ctx)
+		e.ok("ChangeMark", err)
+		return m
+	}
+	before := mark()
+	if before < 0 {
+		e.Fatalf("a new database's change mark is %d, below 0", before)
+	}
+	e.setupTwo()
+	configured := mark()
+	if configured <= before {
+		e.Fatalf("configuring the tenant left the change mark at %d, from %d", configured, before)
+	}
+	f := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineWasDeleted, Receiver: "recv", Size: 10,
+		SHA256: sum(70), SOPClassUID: "1.2.3", SOPInstanceUID: uidOf(3, 970), StudyUID: uidOf(1, 970), SeriesUID: uidOf(2, 970),
+		TransferSyntaxUID: "1.2.840.10008.1.2.1", Incoming: "quarantine/m", ContentKept: true, Quarantined: at(300)}
+	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{f}, nil)
+	e.ok("HoldFiles", err)
+	held := mark()
+	if held <= configured {
+		e.Fatalf("holding a file, which writes no audit entry, left the change mark at %d, from %d", held, configured)
+	}
+	_, err = e.p.QuarantinedFile(e.ctx, f.ID)
+	e.ok("QuarantinedFile", err)
+	if m := mark(); m != held {
+		e.Fatalf("a read moved the change mark from %d to %d", held, m)
+	}
 }

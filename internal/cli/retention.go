@@ -129,7 +129,7 @@ func (a *app) newRetentionDispose() *cobra.Command {
 	var rule, reason, confirm string
 	var studies []string
 	var preview, wait bool
-	var max int
+	var max int64
 	cmd := &cobra.Command{
 		Use:   "dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--study PATIENT/STUDY ...] [--max-studies N] [--wait]",
 		Short: "Delete the studies due under a rule, exactly as a preview listed them",
@@ -207,7 +207,7 @@ binds them.`,
 	fl.StringVar(&reason, "reason", "", "why, in your own words, kept with every delete (required)")
 	fl.BoolVar(&preview, "preview", false, "list what would be deleted and show the confirm token; delete nothing")
 	fl.StringVar(&confirm, "confirm", "", "the confirm token the preview showed, to queue the deletion")
-	fl.IntVar(&max, "max-studies", 0, "the most studies to list and delete; the server's bound when 0")
+	fl.Int64Var(&max, "max-studies", 0, "the most studies to list and delete; the server's bound when 0")
 	fl.BoolVar(&wait, "wait", false, `with --confirm: follow the job until it ends, as "job watch" does, with its exit codes`)
 	_ = cmd.MarkFlagRequired("rule")
 	_ = cmd.MarkFlagRequired("reason")

@@ -39,6 +39,9 @@ type keyword struct {
 	// uid marks an attribute of value representation UI, whose value is
 	// also checked as a UID (PS3.5 9.1) before it enters a label.
 	uid bool
+	// date marks an attribute of value representation DA, which a date
+	// filter (yyyy, yyyymm, yyyymmdd) may read.
+	date bool
 }
 
 // keywords is the attributes a naming rule plausibly uses, with their tags
@@ -52,29 +55,29 @@ var keywords = map[string]keyword{
 	"PatientID":                   {tag: 0x00100020},
 	"PatientName":                 {tag: 0x00100010},
 	"IssuerOfPatientID":           {tag: 0x00100021},
-	"PatientBirthDate":            {tag: 0x00100030},
+	"PatientBirthDate":            {tag: 0x00100030, date: true},
 	"PatientSex":                  {tag: 0x00100040},
 	"PatientAge":                  {tag: 0x00101010},
 	"PatientComments":             {tag: 0x00104000},
 	"StudyInstanceUID":            {tag: 0x0020000D, uid: true},
 	"StudyID":                     {tag: 0x00200010},
-	"StudyDate":                   {tag: 0x00080020},
+	"StudyDate":                   {tag: 0x00080020, date: true},
 	"StudyTime":                   {tag: 0x00080030},
 	"StudyDescription":            {tag: 0x00081030},
 	"AccessionNumber":             {tag: 0x00080050},
 	"RequestedProcedureID":        {tag: 0x00401001},
 	"SeriesInstanceUID":           {tag: 0x0020000E, uid: true},
 	"SeriesNumber":                {tag: 0x00200011},
-	"SeriesDate":                  {tag: 0x00080021},
+	"SeriesDate":                  {tag: 0x00080021, date: true},
 	"SeriesTime":                  {tag: 0x00080031},
 	"SeriesDescription":           {tag: 0x0008103E},
 	"ProtocolName":                {tag: 0x00181030},
 	"BodyPartExamined":            {tag: 0x00180015},
 	"Modality":                    {tag: 0x00080060},
-	"AcquisitionDate":             {tag: 0x00080022},
+	"AcquisitionDate":             {tag: 0x00080022, date: true},
 	"AcquisitionTime":             {tag: 0x00080032},
 	"AcquisitionNumber":           {tag: 0x00200012},
-	"ContentDate":                 {tag: 0x00080023},
+	"ContentDate":                 {tag: 0x00080023, date: true},
 	"InstanceNumber":              {tag: 0x00200013},
 	"ImageComments":               {tag: 0x00204000},
 	"SOPInstanceUID":              {tag: 0x00080018, uid: true},
@@ -155,3 +158,12 @@ func hex4(s string) bool {
 // keywords whose value is a UID. An attribute written by tag is not known
 // to be one, so its value is held only to the rule for labels.
 func isUID(written string) bool { return keywords[written].uid }
+
+// isDate reports whether an attribute written in a rule is one of the
+// keywords whose value is a date (DA).
+func isDate(written string) bool { return keywords[written].date }
+
+// keywordKnown reports whether an attribute is written as one of the
+// keywords, whose value representation is then known; one written by tag
+// is not.
+func keywordKnown(written string) bool { _, ok := keywords[written]; return ok }

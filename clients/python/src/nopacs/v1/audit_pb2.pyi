@@ -64,7 +64,7 @@ class AuditEntry(_message.Message):
     def __init__(self, id: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., key_id: _Optional[str] = ..., local_user_id: _Optional[str] = ..., client_address: _Optional[str] = ..., method: _Optional[str] = ..., tenant: _Optional[str] = ..., object: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., request_id: _Optional[str] = ..., details: _Optional[_Mapping[str, str]] = ..., reason: _Optional[str] = ..., read: _Optional[bool] = ..., seq: _Optional[int] = ..., sealed: _Optional[bool] = ...) -> None: ...
 
 class ListAuditEntriesRequest(_message.Message):
-    __slots__ = ("scope", "key_id", "outcome", "start_time", "end_time", "page_size", "page_token", "exclude_reads", "request_id")
+    __slots__ = ("scope", "key_id", "outcome", "start_time", "end_time", "page_size", "page_token", "exclude_reads", "request_id", "object_prefix", "method")
     SCOPE_FIELD_NUMBER: _ClassVar[int]
     KEY_ID_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
@@ -74,6 +74,8 @@ class ListAuditEntriesRequest(_message.Message):
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
     EXCLUDE_READS_FIELD_NUMBER: _ClassVar[int]
     REQUEST_ID_FIELD_NUMBER: _ClassVar[int]
+    OBJECT_PREFIX_FIELD_NUMBER: _ClassVar[int]
+    METHOD_FIELD_NUMBER: _ClassVar[int]
     scope: _scope_pb2.Scope
     key_id: str
     outcome: AuditOutcome
@@ -83,7 +85,9 @@ class ListAuditEntriesRequest(_message.Message):
     page_token: str
     exclude_reads: bool
     request_id: str
-    def __init__(self, scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ..., key_id: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., exclude_reads: _Optional[bool] = ..., request_id: _Optional[str] = ...) -> None: ...
+    object_prefix: str
+    method: str
+    def __init__(self, scope: _Optional[_Union[_scope_pb2.Scope, _Mapping]] = ..., key_id: _Optional[str] = ..., outcome: _Optional[_Union[AuditOutcome, str]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., exclude_reads: _Optional[bool] = ..., request_id: _Optional[str] = ..., object_prefix: _Optional[str] = ..., method: _Optional[str] = ...) -> None: ...
 
 class ListAuditEntriesResponse(_message.Message):
     __slots__ = ("entries", "next_page_token")

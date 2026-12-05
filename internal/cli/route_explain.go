@@ -23,7 +23,7 @@ const maxExplainFile = 64 << 20
 
 // newRouteExplain builds "route explain".
 func (a *app) newRouteExplain() *cobra.Command {
-	var version int
+	var version int64
 	var file, instance, calling, called string
 	var show bool
 	cmd := &cobra.Command{
@@ -177,7 +177,7 @@ func (a *app) explainTable(w io.Writer, res *v1.ExplainRouteResponse, show bool)
 
 // newRouteDryRun builds "route dry-run".
 func (a *app) newRouteDryRun() *cobra.Command {
-	var version, studies int
+	var version, studies int64
 	cmd := &cobra.Command{
 		Use:   "dry-run <tenant> <receiver> [--version N] [--studies N]",
 		Short: "Try a rule set version on a receiver's latest studies",
@@ -239,13 +239,13 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 		}),
 	}
 	versionFlag(cmd, &version, "the version to try; 0, the default, for the one the receiver runs")
-	cmd.Flags().IntVar(&studies, "studies", 100, "how many of the latest studies to try it on, 1 to 1000")
+	cmd.Flags().Int64Var(&studies, "studies", 100, "how many of the latest studies to try it on, 1 to 1000")
 	return cmd
 }
 
 // newRouteHits builds "route hits".
 func (a *app) newRouteHits() *cobra.Command {
-	var version int
+	var version int64
 	cmd := &cobra.Command{
 		Use:   "hits <tenant> <receiver> [--version N]",
 		Short: "Count the receptions each rule routed",

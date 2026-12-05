@@ -20,8 +20,18 @@ type Restoring interface {
 	StorageOwners(ctx context.Context) ([]StorageOwner, error)
 	// SetStorageOwner records that the database wrote the owner record of
 	// generation on the storage at now. A generation lower than the one
-	// held is a precondition failure that changes nothing.
+	// held is a precondition failure that changes nothing. It clears the
+	// mark SetStorageOwnerPending leaves.
 	SetStorageOwner(ctx context.Context, storage string, generation int64, now time.Time) error
+	// SetStorageOwnerPending records generation for the storage, as
+	// SetStorageOwner does, marked pending (StorageOwner.Pending): the
+	// database is written before the owner record, and the mark says so
+	// until SetStorageOwner records the record's write. A running server's
+	// check accepts a storage with no record only while that mark is held,
+	// so a first record whose write failed (a read-only storage, an S3
+	// error) leaves the tenant writable and its retry allowed, while a
+	// record removed after it was written still fences the tenant.
+	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error
 	// AdoptCorrection brings the database's row of the correction a
 	// storage's record names up to the record (AdoptCorrection's rules
 	// below), and answers what it did.
@@ -112,6 +122,11 @@ type StorageOwner struct {
 	Generation int64
 	// Written is when it was written.
 	Written time.Time
+	// Pending says the database recorded the generation before the owner
+	// record at it was written (SetStorageOwnerPending), and no write of
+	// the record has been recorded since: the storage may hold no record,
+	// or one a generation behind, until the write is made again.
+	Pending bool
 }
 
 // Hidden is what HideDeletes hid: how many of the deletes that hid

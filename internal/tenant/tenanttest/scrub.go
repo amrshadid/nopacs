@@ -35,6 +35,7 @@ func runScrubbing(t *testing.T, open OpenEvents) {
 		{"ScrubFindingFoundAgainAfterAClear", testScrubFindingFoundAgainAfterAClear},
 		{"ScrubTalliesAndLast", testScrubTalliesAndLast},
 		{"ScrubTalliesSet", testScrubTalliesSet},
+		{"ScrubReadDamage", testScrubReadDamage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

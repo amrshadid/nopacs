@@ -19,6 +19,7 @@ import subprocess
 import time
 
 from nopacs_scripts.net import free_port
+from nopacs_scripts.proc import store_successes
 from nopacs_scripts.read import UnixHTTP, frames, stream_frame
 from nopacs_scripts.report import Failure
 
@@ -149,7 +150,7 @@ def storescu(p, port, files, *extra):
     r = subprocess.run([exe, "-v", *extra, "-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", str(port), *files],
                        capture_output=True, text=True, timeout=170)
     out = r.stdout + r.stderr
-    return out.count("Received Store Response (Success)"), out
+    return store_successes(out), out
 
 
 def dcmtk(p, name):

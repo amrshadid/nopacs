@@ -178,6 +178,16 @@ class ReceiverServiceStub:
                 request_serializer=nopacs_dot_v1_dot_receiver__pb2.TryReceiverProfileRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_receiver__pb2.TryReceiverProfileResponse.FromString,
                 _registered_method=True)
+        self.TestNaming = channel.unary_unary(
+                '/nopacs.v1.ReceiverService/TestNaming',
+                request_serializer=nopacs_dot_v1_dot_receiver__pb2.TestNamingRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.TestNamingResponse.FromString,
+                _registered_method=True)
+        self.ListNamingPresets = channel.unary_unary(
+                '/nopacs.v1.ReceiverService/ListNamingPresets',
+                request_serializer=nopacs_dot_v1_dot_receiver__pb2.ListNamingPresetsRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_receiver__pb2.ListNamingPresetsResponse.FromString,
+                _registered_method=True)
 
 
 class ReceiverServiceServicer:
@@ -311,7 +321,7 @@ class ReceiverServiceServicer:
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; also a
         receiver that forwards, from a masked key), invalid (also, for an import
-        receiver, a naming template that uses a part neither its naming pattern
+        receiver, a naming template that uses a part neither its naming extractors
         nor its layout or map gives, or a part both would fill; a pattern, a map
         file or a map configuration that breaks its rule), not found (a tenant
         that does not exist, for a caller who may list every tenant), conflict
@@ -483,6 +493,44 @@ class ReceiverServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def TestNaming(self, request, context):
+        """TestNaming runs a naming rule (the receiver's, or one given as it would
+        be set) over sample files the caller gives, and answers the labels each
+        would get, or the fault that would hold it. It writes nothing: no
+        label, no visit or run number, no event; counters are written as their
+        first number. Hashed references are answered as "<hash>" unless the key
+        holds the admin role; extracted parts only with show_values, never to a
+        masked key.
+
+        Role: reader on the tenant.
+        Audit: the read's entry, with the receiver's name as its object.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (a
+        rule that does not parse, with its field, offset and fix; more than 20
+        samples, or a value past its bound), not found (the tenant has no such
+        receiver), precondition (a rule that puts a value into a label unhashed
+        at a receiver that de-identifies), unavailable (the tenant's database
+        does not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListNamingPresets(self, request, context):
+        """ListNamingPresets answers the naming rules the server knows by name, for
+        NamingRule.preset.
+
+        Role: reader on the tenant.
+        Audit: the read's entry.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant),
+        unavailable (the tenant's database does not answer, or the tenant is
+        not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_ReceiverServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -515,6 +563,16 @@ def add_ReceiverServiceServicer_to_server(servicer, server):
                     servicer.TryReceiverProfile,
                     request_deserializer=nopacs_dot_v1_dot_receiver__pb2.TryReceiverProfileRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_receiver__pb2.TryReceiverProfileResponse.SerializeToString,
+            ),
+            'TestNaming': grpc.unary_unary_rpc_method_handler(
+                    servicer.TestNaming,
+                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.TestNamingRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.TestNamingResponse.SerializeToString,
+            ),
+            'ListNamingPresets': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListNamingPresets,
+                    request_deserializer=nopacs_dot_v1_dot_receiver__pb2.ListNamingPresetsRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_receiver__pb2.ListNamingPresetsResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -793,6 +851,60 @@ class ReceiverService:
             '/nopacs.v1.ReceiverService/TryReceiverProfile',
             nopacs_dot_v1_dot_receiver__pb2.TryReceiverProfileRequest.SerializeToString,
             nopacs_dot_v1_dot_receiver__pb2.TryReceiverProfileResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def TestNaming(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.ReceiverService/TestNaming',
+            nopacs_dot_v1_dot_receiver__pb2.TestNamingRequest.SerializeToString,
+            nopacs_dot_v1_dot_receiver__pb2.TestNamingResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListNamingPresets(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.ReceiverService/ListNamingPresets',
+            nopacs_dot_v1_dot_receiver__pb2.ListNamingPresetsRequest.SerializeToString,
+            nopacs_dot_v1_dot_receiver__pb2.ListNamingPresetsResponse.FromString,
             options,
             channel_credentials,
             insecure,

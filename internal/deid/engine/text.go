@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -27,55 +26,73 @@ func hashValue(key []byte, vr, value string) string {
 	return h
 }
 
-// renderTemplate writes a template of the expanded form: literal text, "{{"
-// and "}}" for a brace, and "{#GGGGEEEE}" for the keyed hash of a
-// top-level element's value as received, which value gives. A placeholder
-// whose element is absent or empty fails: the empty value would hash to one
-// code for every file without it.
-func renderTemplate(tmpl string, key []byte, value func(uint32) (string, bool)) (string, bool) {
+// renderTemplate writes a template of the expanded form
+// (profile.TemplateParts): literal text; the keyed hash of a top-level
+// element's value as received, which value gives; and the archive's
+// labels and visit number, which labels gives. A hashed placeholder whose
+// element is absent or empty fails: the empty value would hash to one code
+// for every file without it. So does a label or visit placeholder with no
+// labels given, or with that label empty or the visit number unknown: a
+// value that is not the archive's is never written in its place.
+func renderTemplate(tmpl string, key []byte, value func(uint32) (string, bool), labels *Labels) (string, bool) {
+	parts, ok := profile.TemplateParts(tmpl)
+	if !ok {
+		return "", false
+	}
 	var out strings.Builder
-	for i := 0; i < len(tmpl); i++ {
-		switch {
-		case strings.HasPrefix(tmpl[i:], "{{"):
-			out.WriteByte('{')
-			i++
-		case strings.HasPrefix(tmpl[i:], "}}"):
-			out.WriteByte('}')
-			i++
-		case strings.HasPrefix(tmpl[i:], "{#"):
-			end := strings.IndexByte(tmpl[i:], '}')
-			if end != 10 {
-				return "", false
-			}
-			t, err := strconv.ParseUint(tmpl[i+2:i+10], 16, 32)
-			if err != nil {
-				return "", false
-			}
-			v, ok := value(uint32(t))
+	for _, p := range parts {
+		var s string
+		switch p.Kind {
+		case profile.PartText:
+			s = p.Text
+		case profile.PartHash:
+			v, ok := value(p.Tag)
 			if !ok || v == "" {
 				return "", false
 			}
-			out.WriteString(naming.HashText(key, []byte(v)))
-			i += end
+			s = naming.HashText(key, []byte(v))
+		case profile.PartPatientLabel, profile.PartStudyLabel, profile.PartSeriesLabel:
+			if labels == nil {
+				return "", false
+			}
+			switch p.Kind {
+			case profile.PartPatientLabel:
+				s = labels.Patient
+			case profile.PartStudyLabel:
+				s = labels.Study
+			default:
+				s = labels.Series
+			}
+			if s == "" {
+				return "", false
+			}
+		case profile.PartVisit:
+			if labels == nil || labels.Visit < 1 {
+				return "", false
+			}
+			s = naming.PadCounter(labels.Visit, p.Width)
 		default:
-			out.WriteByte(tmpl[i])
+			return "", false
 		}
+		out.WriteString(s)
 	}
 	return out.String(), true
 }
 
-// placeholders returns the tags of a template's placeholders.
+// Placeholders returns the tags of the hashed placeholders of a template
+// in the expanded form ("{#GGGGEEEE}", ExpandedProfile), each the keyed
+// hash of a top-level element's value as received, in their order. A
+// label or visit placeholder reads no element of the file, and is not
+// among them.
+func Placeholders(tmpl string) []uint32 { return placeholders(tmpl) }
+
+// placeholders returns the tags of a template's hashed placeholders.
 func placeholders(tmpl string) []uint32 {
 	var out []uint32
-	for i := 0; i+11 <= len(tmpl); i++ {
-		if strings.HasPrefix(tmpl[i:], "{{") {
-			i++
-			continue
-		}
-		if strings.HasPrefix(tmpl[i:], "{#") && tmpl[i+10] == '}' {
-			if t, err := strconv.ParseUint(tmpl[i+2:i+10], 16, 32); err == nil {
-				out = append(out, uint32(t))
-			}
+	parts, _ := profile.TemplateParts(tmpl)
+	for _, p := range parts {
+		if p.Kind == profile.PartHash {
+			out = append(out, p.Tag)
 		}
 	}
 	return out

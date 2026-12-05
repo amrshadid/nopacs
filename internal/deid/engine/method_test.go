@@ -51,7 +51,7 @@ func TestTheMethodRecordsTheAnnexECodes(t *testing.T) {
 	}
 	want := map[uint32]string{
 		tagDeidMethod: `Basic Application Confidentiality Profile\Clean Descriptors Option\` +
-			`Retain Longitudinal Temporal Information Modified Dates Option\research@3\NoPACs unknown\go-dicom unknown`,
+			`Retain Longitudinal Temporal Information Modified Dates Option\` + methodOf("research@3"),
 		tagIdentityRemoved:  "YES",
 		tagTemporalModified: "MODIFIED",
 	}
@@ -233,7 +233,7 @@ func TestTheMethodRecordFollowsTheProfile(t *testing.T) {
 	if ds.Contains(tagOf(tagDeidMethodCodes)) {
 		t.Error("a version that keeps what its base removes recorded the base's code")
 	}
-	if got, _ := text(ds, tagDeidMethod); got != `own@1\NoPACs unknown\go-dicom unknown` {
+	if got, _ := text(ds, tagDeidMethod); got != methodOf("own@1") {
 		t.Errorf("(0012,0063) = %q", got)
 	}
 	for base, want := range map[string]string{

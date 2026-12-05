@@ -1,5 +1,7 @@
 # Scrub coverage
 
+<!-- description: How a scrub reads every stored object again and checks its length and SHA-256, finding changed, lost or damaged files early. -->
+
 [Documentation index](../README.md) · [Replica storages](replicas.md) · [Settings](settings.md) · [Encryption at rest](encryption-at-rest.md) · [The command line](../use/command-line.md#scrub-and-rebuild)
 
 A **scrub** reads every stored object again and compares its length and SHA-256 with the
@@ -7,7 +9,11 @@ catalog and the manifests. It finds a file that was changed, lost or damaged sin
 archived, long before a reader meets it. The server runs one for each of a tenant's storages
 by itself, every `scrub.interval` (30 days by default; `0` is never), and a person may run
 one at any time (`nopacs job scrub lab1 --storage main --wait`). It never changes a stored
-byte. **Coverage** answers the question a scrub raises: does it keep up?
+byte. A reader that meets a changed object first (a download, a DICOMweb retrieve) does not wait
+for the next scrub: the server reads the object once more, and when that read differs too, it
+records the same finding and marks the instance ([replicas](replicas.md#reads-fall-over-to-a-replica)).
+Such a record is not a scrub's read of the object, so it adds nothing to coverage.
+**Coverage** answers the question a scrub raises: does it keep up?
 
 ## What the numbers mean
 

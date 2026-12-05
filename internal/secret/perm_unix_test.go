@@ -16,6 +16,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
+// makeWide gives the file at path mode 0644, so every account on the machine
+// may read it.
+func makeWide(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Chmod(path, 0o644); err != nil { //nolint:gosec // G302: the mode is the point of the test.
+		t.Fatal(err)
+	}
+}
+
 // TestCreatedKeyFileMode guards that a new key file gives nobody but its
 // owner any access: mode 0600 exactly.
 func TestCreatedKeyFileMode(t *testing.T) {

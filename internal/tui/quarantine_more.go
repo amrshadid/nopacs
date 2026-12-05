@@ -195,7 +195,7 @@ func newTryHeldForm(c *ctx, tenant, id string, set choiceSet) formScreen {
 		heading: "Try a profile on " + clean(id),
 		intro: []string{
 			"The held file is de-identified in memory exactly as a receiver naming the version would, then checked for every value the version removed. Nothing is stored, and the file stays held.",
-			"A version that passes here is the one to release it through (r, then Profile).",
+			"A version that passes here is the one to release it through (release, then Profile).",
 		},
 		fields:  []formField{pf, vf, {label: "Show values", choices: valuesChoices(c), hint: "yes: the values before and after; recorded in the audit log, refused to a masked key"}},
 		verb:    "try",

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="584" viewBox="0 0 960 584" role="img" aria-label="the Python client">
+<title>the Python client</title>
+<rect x=".5" y=".5" width="959" height="583" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H959.5" stroke="#3c3c3c"/>
+<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">the Python client</text>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">python</text>
+<text x="93.6" y="61" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">whoami.py</text>
+<text x="18" y="79" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4">principal</text>
+<text x="102" y="79" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="34.8" y="97" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="68.4" y="97" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="51.6" y="115" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">id:</text>
+<text x="85.2" y="115" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">"k8Zp2QvXn5Rt"</text>
+<text x="51.6" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">holder:</text>
+<text x="118.8" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"export</text>
+<text x="186" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">job"</text>
+<text x="51.6" y="151" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">create_time</text>
+<text x="152.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="68.4" y="169" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">seconds:</text>
+<text x="144" y="169" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">1796400000</text>
+<text x="68.4" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">nanos:</text>
+<text x="127.2" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
+<text x="51.6" y="205" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="51.6" y="223" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">expire_time</text>
+<text x="152.4" y="223" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="68.4" y="241" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">seconds:</text>
+<text x="144" y="241" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">1804176000</text>
+<text x="68.4" y="259" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">nanos:</text>
+<text x="127.2" y="259" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
+<text x="51.6" y="277" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="51.6" y="295" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">last_use_time</text>
+<text x="169.2" y="295" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="68.4" y="313" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">seconds:</text>
+<text x="144" y="313" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">1796400100</text>
+<text x="68.4" y="331" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">nanos:</text>
+<text x="127.2" y="331" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
+<text x="51.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="51.6" y="367" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4">last_use_address:</text>
+<text x="202.8" y="367" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4">"127.0.0.1:52100"</text>
+<text x="34.8" y="385" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="34.8" y="403" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">grants</text>
+<text x="93.6" y="403" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="51.6" y="421" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">key_id:</text>
+<text x="118.8" y="421" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">"k8Zp2QvXn5Rt"</text>
+<text x="51.6" y="439" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">scope</text>
+<text x="102" y="439" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="68.4" y="457" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">tenant:</text>
+<text x="135.6" y="457" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"lab"</text>
+<text x="51.6" y="475" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="51.6" y="493" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">role:</text>
+<text x="102" y="493" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">ROLE_READER</text>
+<text x="34.8" y="511" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="18" y="529" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="18" y="547" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">server_version:</text>
+<text x="152.4" y="547" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">"v0.0.0-dev"</text>
+<text x="18" y="565" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">server_commit:</text>
+<text x="144" y="565" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"dev"</text>
+</g></svg>

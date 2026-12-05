@@ -143,8 +143,8 @@ func testStudyIngest(e *eenv) {
 	// The second arrival is still receiving: the read shows it so far.
 	got, err := e.p.StudyIngest(e.ctx, "pat-01", "stu-01")
 	e.ok("StudyIngest", err)
-	if len(got.Arrivals) != 2 || got.Truncated {
-		e.Fatalf("StudyIngest listed %d arrivals (truncated %v), want 2", len(got.Arrivals), got.Truncated)
+	if len(got.Arrivals) != 2 || got.Truncated || got.Unended != 1 {
+		e.Fatalf("StudyIngest listed %d arrivals (truncated %v, %d not ended), want 2 with 1 not ended", len(got.Arrivals), got.Truncated, got.Unended)
 	}
 	a1, a2 := got.Arrivals[0], got.Arrivals[1]
 	if a1.Reception.ID != r.ID || a1.Reception.Arrival != 1 || a1.Reception.State != reception.Done || len(a1.Summary.Series) != 2 ||

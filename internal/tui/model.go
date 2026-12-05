@@ -125,6 +125,10 @@ func (m model) top() screen { return m.stack[len(m.stack)-1] }
 
 // Init opens the menu and asks who is connected.
 func (m model) Init() tea.Cmd {
+	if m.c.client == nil {
+		// No server is known yet: the first screen connects to one.
+		return nil
+	}
 	return m.c.call(rootID, func(ctx context.Context) tea.Msg {
 		return whoami(ctx, m.c.client)
 	})
@@ -340,6 +344,9 @@ func (m model) switchContext(sw switchedMsg) model {
 	m.bar = barState{}
 	m.who, m.whoFailed, m.err = sw.principal, false, nil
 	m.note = "switched to context " + clean(sw.name)
+	if sw.note != "" {
+		m.note = sw.note
+	}
 	if w := versionWarning(c.server); w != "" {
 		m.note += "; " + w
 	}

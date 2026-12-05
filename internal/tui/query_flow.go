@@ -511,7 +511,7 @@ func (q *queryState) toggleAll() {
 
 // markedWords say how many studies are marked and what R does with them.
 func (q *queryState) markedWords() string {
-	return strconv.Itoa(len(q.order)) + " marked: R pulls them in; the studies marked are in this screen only"
+	return strconv.Itoa(len(q.order)) + " marked: tab, then retrieve, pulls them in; the studies marked are in this screen only"
 }
 
 // queryActions are the keys of the results: mark a study, mark all, and pull
@@ -533,7 +533,7 @@ func queryActions(c *ctx, q *queryState) []action {
 				if len(uids) == 0 {
 					r, ok := ref.(queryRow)
 					if !ok || r.uid == "" {
-						return say("mark the studies to pull in with x, then tab and choose retrieve")
+						return say("mark the studies to pull in (tab, then mark), then tab and choose retrieve")
 					}
 					uids = []string{r.uid}
 				}

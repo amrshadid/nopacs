@@ -1,5 +1,7 @@
 # Query/Retrieve: viewers and workstations that ask the archive
 
+<!-- description: DICOM Query/Retrieve in NoPACs: answer C-FIND, C-MOVE and C-GET from viewers, workstations and other archives. -->
+
 [Documentation index](../README.md) · [Receiving](receiving.md) · [Searching a tenant](searching.md) · [Sending data on](sending.md) · [Settings](../operate/settings.md) · [Commands](../reference/commands.md)
 
 A viewer, a workstation or another archive often finds studies with
@@ -54,6 +56,48 @@ every retrieve: a C-FIND at the patient, study, series and image levels
 answers none of it, and a C-MOVE or C-GET sends none of it, since a DIMSE
 caller has no key that could be masked. A study or series that holds an
 instance archived as received is left out whole.
+
+### Check it with dcmtk
+
+From the host `VIEWER` is allowed to call from, ask for each study's UID, modalities
+and series count:
+
+```sh
+findscu -S -aet VIEWER -aec NOPACS -k QueryRetrieveLevel=STUDY \
+    -k StudyInstanceUID -k PatientID -k ModalitiesInStudy -k NumberOfStudyRelatedSeries \
+    127.0.0.1 11411
+```
+
+Each match is one data set. This one is from a receiver that de-identifies, so
+the Patient ID is the patient's label and the UID is the archived (remapped) one:
+
+```text
+I: Find Response: 1 (Pending)
+I: (0008,0052) CS [STUDY ]                                 #   6, 1 QueryRetrieveLevel
+I: (0008,0061) CS [CT]                                     #   2, 1 ModalitiesInStudy
+I: (0010,0020) LO [pat-z2phyt7eycpxkzk2]                   #  20, 1 PatientID
+I: (0020,000d) UI [2.25.146966540472752208322351042864578664789 ] #  44, 1 StudyInstanceUID
+I: (0020,1206) IS [1 ]                                     #   2, 1 NumberOfStudyRelatedSeries
+```
+
+Retrieve a study with its UID from that answer. `getscu` asks for it on its own
+association, `movescu` asks the archive to send it to the sender whose called AE
+title is the one you name with `-aem`:
+
+```sh
+getscu -S -aet VIEWER -aec NOPACS -od ./got \
+    -k QueryRetrieveLevel=STUDY -k StudyInstanceUID=<UID> 127.0.0.1 11411
+movescu -S -aet VIEWER -aec NOPACS -aem VIEWER \
+    -k QueryRetrieveLevel=STUDY -k StudyInstanceUID=<UID> 127.0.0.1 11411
+```
+
+A destination no listed sender answers to is refused, and `movescu` says
+`Move response with error status (Refused: MoveDestinationUnknown)` (`A801`).
+A retrieve takes unique keys only: a key such as Modalities in Study in a
+C-GET or C-MOVE identifier is refused with `A900` (dcmtk prints `Error:
+DataSetDoesNotMatchSOPClass`). Find the study with a C-FIND, then retrieve it by
+its UID. Each retrieve is a job: `nopacs job list lab1` shows it as `c-move
+scanner1` or `c-get scanner1`.
 
 ## Who may query
 

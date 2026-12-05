@@ -74,17 +74,17 @@ func (s *spy) Hash(v []byte) string {
 func TestHashedForm(t *testing.T) {
 	s := Spec{
 		Patient: "pat-{#PatientName}", Study: "{#(0020,000D)}", Series: "v-{visit}-{#visit}",
-		PatternAttribute: "PatientComments", Pattern: `[^^]+\^[^^]+\^(?P<visit>.+)`,
+		Extractors: ex("PatientComments", `[^^]+\^[^^]+\^(?P<visit>.+)`),
 	}
 	r, err := Parse(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Spec() != s || !r.Hashes() {
+	if !r.Spec().Equal(s) || !r.Hashes() {
 		t.Fatalf("spec %+v, hashes %v", r.Spec(), r.Hashes())
 	}
 	again, err := Parse(r.Spec())
-	if err != nil || again.Spec() != s {
+	if err != nil || !again.Spec().Equal(s) {
 		t.Fatalf("round trip: %v", err)
 	}
 	a := studyAttrs(t)
@@ -186,7 +186,7 @@ func TestHashedFaults(t *testing.T) {
 	}
 	// A part of the pattern that is empty is not hashed either.
 	r, _ := Parse(Spec{Patient: "{#visit}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}",
-		PatternAttribute: "PatientComments", Pattern: `[^^]+\^[^^]+\^(?P<visit>.*)`})
+		Extractors: ex("PatientComments", `[^^]+\^[^^]+\^(?P<visit>.*)`)})
 	a = studyAttrs(t)
 	a[kw(t, "PatientComments")] = "Proj^Sub01^"
 	s := &spy{}
@@ -196,7 +196,8 @@ func TestHashedFaults(t *testing.T) {
 }
 
 // TestHashedParse guards what Parse refuses in the hashed form, and that a
-// hash's 16 characters count toward the 128 of a label.
+// hash's 16 characters count toward the 128 of a label: a template that
+// always makes a longer label is refused when set, never on a file.
 func TestHashedParse(t *testing.T) {
 	d := DefaultSpec()
 	for _, patient := range []string{"{#}", "{##PatientID}", "{#Nope}", "{#(0002,0010)}", "{# PatientID}", "{#sub}", ".{#PatientID}", "{#PatientID}."} {
@@ -209,18 +210,16 @@ func TestHashedParse(t *testing.T) {
 	fits, over := d, d
 	fits.Patient = strings.Repeat("a", label.MaxLength-HashLength) + "{#PatientID}"
 	over.Patient = strings.Repeat("a", label.MaxLength-HashLength+1) + "{#PatientID}"
-	for _, c := range []struct {
-		s  Spec
-		ok bool
-	}{{fits, true}, {over, false}} {
-		r, err := Parse(c.s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = r.Labels(studyAttrs(t), testHasher(t))
-		if (err == nil) != c.ok || (!c.ok && !isFault(err, BadLabel)) {
-			t.Errorf("%d bytes of literal: %v", len(c.s.Patient)-len("{#PatientID}"), err)
-		}
+	r, err := Parse(fits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := r.Labels(studyAttrs(t), testHasher(t)); err != nil || len(p.Patient) != label.MaxLength {
+		t.Errorf("a label of exactly %d: %+v %v", label.MaxLength, p, err)
+	}
+	var se *SyntaxError
+	if _, err := Parse(over); !errors.As(err, &se) || !strings.Contains(se.Msg, "longer than 128") {
+		t.Errorf("a template always over %d: %v", label.MaxLength, err)
 	}
 }
 

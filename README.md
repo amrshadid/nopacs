@@ -1,15 +1,30 @@
+<img src="website/public/logo.svg" alt="NoPACs" width="64">
+
 # NoPACs
 
-A medical imaging archive in one Go module, built as two static binaries: the
-server, `nopacs-server`, and the command line, `nopacs`. It receives DICOM,
-de-identifies it, routes it to a storage, catalogs it as patient / study /
-series, and serves it to other systems through an API with keys, as a core that
-research and clinical platforms are built on.
+NoPACs is a medical imaging archive in one Go module, built as two static
+binaries: the server, `nopacs-server`, and the command line, `nopacs`. It
+receives DICOM, de-identifies it, routes it to a storage, catalogs it as
+patient / study / series, and serves it to other systems through an API with
+keys.
+
+It is for teams that want the images and not the DICOM plumbing: people who run
+an archive for a research network, a hospital or a company, and developers who
+build AI services, research platforms or viewers on top of one.
 
 **Not a cleared medical device.** NoPACs has no regulatory clearance as a
 medical device. A site that uses it in clinical care is responsible for its own
 validation and for the regulatory obligations where it operates. This statement
 is outside the license.
+
+**Try it.** No release is published yet, so you build it ([Build](#build)), then
+follow [a first archive](docs/start/first-archive.md): about ten minutes, one
+machine, one synthetic test file.
+
+**Read more.** The documentation site is
+<https://amrshadid.github.io/nopacs/>. Its machine-readable index, for AI
+assistants, is <https://amrshadid.github.io/nopacs/llms.txt>. The same pages are
+in [docs/](docs/README.md).
 
 **State: early development, no release yet.** What runs today:
 
@@ -65,9 +80,9 @@ NoPACs needs Go 1.26 or later and nothing else: it is pure Go and builds with
 `CGO_ENABLED=0` into static binaries.
 
 ```sh
-go build ./cmd/nopacs ./cmd/nopacs-server
-./nopacs version
-./nopacs-server version
+CGO_ENABLED=0 go build -o bin/ ./cmd/nopacs ./cmd/nopacs-server
+bin/nopacs version
+bin/nopacs-server version
 ```
 
 `nopacs` is the command line, a client of the API that links no database or
@@ -77,7 +92,7 @@ the server is stopped (`init`, `serve`, `backup`, `tenant import`). Both print
 the same version.
 
 `make build VERSION=v0.1.0` builds both for every target in `bin/` with the
-version stamped in.
+version stamped in. Put `bin/` on your `PATH` for the commands below.
 
 ## Run
 

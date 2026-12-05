@@ -55,6 +55,9 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 			if err := dropPurgedDevices(ctx, tx, c.ID); err != nil {
 				return err
 			}
+			if err := dropPurgedCounters(ctx, tx, c.ID); err != nil {
+				return err
+			}
 		} else if _, err := tx.Exec(ctx, `UPDATE instance_revisions SET purged = ? WHERE correction_id = ?`, k.D.Bool(true),
 			c.ID); err != nil {
 			return err

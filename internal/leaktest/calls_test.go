@@ -264,6 +264,14 @@ func apiCalls(w *world) []apiCall {
 		{method: "GetRuleSet", body: `{` + tn + `,"receiver":"ser-deid"}`},
 		{method: "ListRuleSets", body: `{` + tn + `,"receiver":"ser-deid"}`},
 		{method: "ActivateRuleSet", body: `{` + tn + `,"receiver":"no-such-receiver","version":1}`},
+		{method: "TestNaming", body: `{` + tn + `,"receiver":"ser-raw","samples":[{"values":{"PatientID":` + q(seedIDForCode) + `,"PatientName":"x"}}]}`},
+		{method: "TestNaming", variant: "show-values", body: `{` + tn + `,"receiver":"ser-raw","showValues":true,"naming":{"patient":"p-{subject}","study":"stu-{#StudyInstanceUID}","series":"ser-{#SeriesInstanceUID}",` +
+			`"extractors":[{"attribute":"PatientID","pattern":"(?P<subject>.+)"}]},"samples":[{"values":{"PatientID":` + q(seedIDForCode) + `}}]}`},
+		{method: "TestNaming", variant: "deidentifying-receiver", body: `{` + tn + `,"receiver":"ser-deid","naming":{"patient":"p-{PatientID}","study":"stu-{#StudyInstanceUID}","series":"ser-{#SeriesInstanceUID}"},` +
+			`"samples":[{"values":{"PatientID":` + q(seedIDForCode) + `}}]}`},
+		{method: "ListNamingPresets", body: `{` + tn + `}`},
+		{method: "RestoreTenant", variant: "name-in-use", body: `{"name":"lab1","validateOnly":true}`},
+		{method: "RestoreTenant", variant: "never-removed", body: `{"name":"never-removed","validateOnly":true}`},
 		{method: "ExplainRoute", body: `{` + tn + `,"receiver":"ser-deid"}`},
 		{method: "DryRunRoutes", body: `{` + tn + `,"receiver":"ser-deid"}`},
 		{method: "GetRouteHits", body: `{` + tn + `,"receiver":"ser-deid"}`},

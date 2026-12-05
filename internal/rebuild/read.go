@@ -466,6 +466,7 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 	out.series.StudyReceiver, out.series.Receiver = h.StudyReceiver, h.Receiver
 	out.series.Route = h.Route.Tenant()
 	out.series.Values = h.Values.Tenant()
+	out.series.Visit, out.series.Run = h.Visit, h.Run.Tenant()
 	out.series.Created, out.series.Updated = h.Created, h.Updated
 	return out, nil
 }

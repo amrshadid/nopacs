@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/retryafter"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -62,7 +63,7 @@ func TestScheduleIsStandardWebhooks(t *testing.T) {
 	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 	for v, want := range map[string]time.Duration{"120": 2 * time.Minute, "0": 0, "-5": 0, "soon": 0, "": 0,
 		"999999999": MaxRetryAfter, now.Add(time.Hour).Format(http.TimeFormat): time.Hour, now.Add(-time.Hour).Format(http.TimeFormat): 0} {
-		if got := retryAfter(v, now); got != want {
+		if got := retryafter.Read(v, now, MaxRetryAfter); got != want {
 			t.Errorf("Retry-After %q is %v, want %v", v, got, want)
 		}
 	}

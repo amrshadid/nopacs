@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -277,4 +278,78 @@ func TestAuditDetailOfAnUnknownMethod(t *testing.T) {
 	if n := strings.Count(r.screen(), "FutureService/DoThing"); n != 1 {
 		t.Errorf("the raw method is said %d times, want once", n)
 	}
+}
+
+// TestAuditFilterByObjectAndMethod guards the audit filter's object and
+// method: on a tenant's log the form asks which patient, study or series
+// the entries are about and which method, the list then asks the server for
+// exactly those (and shows the command that lists the same), and the
+// installation's log, which holds no patient, asks for the method alone.
+func TestAuditFilterByObjectAndMethod(t *testing.T) {
+	got := (auditFilter{view: viewEverything, object: "pat-1/st-2", method: "DataService/ReadFiles"}).request("")
+	if got.GetObjectPrefix() != "pat-1/st-2" || got.GetMethod() != "DataService/ReadFiles" {
+		t.Errorf("the filter asks %v", got)
+	}
+	cmd := auditCommand(auditFilter{scope: tenantScope("lab1"), view: viewEverything, object: "pat-1/st-2", method: "DataService/ReadFiles"})
+	if !strings.Contains(cmd, "nopacs audit list --tenant lab1 --object pat-1/st-2 --method DataService/ReadFiles") {
+		t.Errorf("the list's command is %q", cmd)
+	}
+	r := newRig(t, 100, 30, nil)
+	c := r.m.c
+	tf := newAuditFilter(c, 7, auditFilter{scope: tenantScope("lab1"), object: "pat-1"}, nil).(formScreen)
+	if tf.index(lblAuditObject) < 0 || tf.index(lblAuditMethod) < 0 || tf.valueOf(lblAuditObject) != "pat-1" {
+		t.Fatalf("a tenant's filter has fields %v", fieldLabels(tf))
+	}
+	tf.fields[tf.index(lblAuditMethod)].in = tf.fields[tf.index(lblAuditMethod)].in.set("DataService/ReadFiles")
+	if !strings.Contains(tf.cmdOf(tf), "--object pat-1 --method DataService/ReadFiles") {
+		t.Errorf("the form's command is %q", tf.cmdOf(tf))
+	}
+	msg := deliveredFilter(t, tf)
+	if msg.object != "pat-1" || msg.method != "DataService/ReadFiles" {
+		t.Errorf("the form sent %+v", msg)
+	}
+	inst := newAuditFilter(c, 7, auditFilter{scope: installationScope()}, nil).(formScreen)
+	if inst.index(lblAuditObject) >= 0 || inst.index(lblAuditMethod) < 0 {
+		t.Errorf("the installation's filter has fields %v", fieldLabels(inst))
+	}
+}
+
+// fieldLabels are the labels of a form's fields, for a failure's message.
+func fieldLabels(f formScreen) []string {
+	out := make([]string, 0, len(f.fields))
+	for _, fld := range f.fields {
+		out = append(out, fld.label)
+	}
+	return out
+}
+
+// deliveredFilter submits an audit filter form and returns the filterSetMsg
+// it sends its list.
+func deliveredFilter(t *testing.T, f formScreen) filterSetMsg {
+	t.Helper()
+	cmd, err := f.submit(nil, f)
+	if err != nil || cmd == nil {
+		t.Fatalf("submit: %v", err)
+	}
+	var found *filterSetMsg
+	var walk func(msg tea.Msg)
+	walk = func(msg tea.Msg) {
+		switch m := msg.(type) {
+		case tea.BatchMsg:
+			for _, c := range m {
+				if c != nil {
+					walk(c())
+				}
+			}
+		case deliverMsg:
+			if s, ok := m.msg.(filterSetMsg); ok {
+				found = &s
+			}
+		}
+	}
+	walk(cmd())
+	if found == nil {
+		t.Fatal("the form sent its list no filter")
+	}
+	return *found
 }

@@ -275,6 +275,17 @@ func (b *base) commitBatch(txCtx context.Context, batch []*change) []*change {
 	// left open would keep the pool's only write connection, and the
 	// database's write lock, for good.
 	defer func() { _ = tx.Rollback() }()
+	// The rows the write connection had changed before this transaction,
+	// for its change mark below.
+	var changedBefore int64
+	if b.name == tenantDB {
+		if err := tx.QueryRow(changesSoFar).Scan(&changedBefore); err != nil {
+			for _, c := range batch {
+				b.answer(c, err)
+			}
+			return nil
+		}
+	}
 
 	several := len(batch) > 1
 	// waiting are the changes run in this transaction whose answers wait
@@ -340,6 +351,17 @@ func (b *base) commitBatch(txCtx context.Context, batch []*change) []*change {
 	}
 	if written == 0 {
 		return nil
+	}
+	// A tenant's database counts each committed transaction that changed a
+	// row, so a copy taken before it is told from the database after
+	// (tenant.ChangeMarks). One that changed none is left alone: SQLite
+	// commits it without writing to the log or syncing, and a mark raised
+	// in every one of them (a claim that found no work) made reception a
+	// quarter slower.
+	if b.name == tenantDB {
+		if _, err := tx.Exec(markChange, changedBefore); err != nil {
+			return fail(nil, err)
+		}
 	}
 	if b.w.beforeCommit != nil {
 		b.w.beforeCommit(waiting)

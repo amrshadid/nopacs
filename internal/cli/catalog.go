@@ -42,9 +42,9 @@ type catalogNeed struct {
 }
 
 // catalogOrders is the part of the contract's order names a noun serves.
-func catalogOrders(extra v1.CatalogOrder) map[int32]string {
+func catalogOrders(extra ...v1.CatalogOrder) map[int32]string {
 	m := map[int32]string{}
-	for _, o := range []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL, extra} {
+	for _, o := range append([]v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL}, extra...) {
 		if name, ok := v1.CatalogOrder_name[int32(o)]; ok && o != 0 {
 			m[int32(o)] = name
 		}
@@ -60,8 +60,8 @@ func orderName(o v1.CatalogOrder) string {
 // add registers the shared flags. The span is --since and --until, as every
 // other list that bounds a time names it; --from and --to are their earlier
 // names.
-func (f *catalogFlags) add(a *app, cmd *cobra.Command, what string, extra v1.CatalogOrder) {
-	f.orders = catalogOrders(extra)
+func (f *catalogFlags) add(a *app, cmd *cobra.Command, what string, extra ...v1.CatalogOrder) {
+	f.orders = catalogOrders(extra...)
 	cmd.Flags().StringVar(&f.order, "order", "", "how to order the "+what+": "+strings.Join(enumNames(f.orders, catalogOrderPrefix), ", ")+" (default: the order the filters given need, else newest)")
 	cmd.Flags().StringVar(&f.prefix, "label-prefix", "", "only the "+what+" whose label starts with this, ignoring case (order label)")
 	cmd.Flags().StringVar(&f.from, "since", "", "only the "+what+" first archived at or after this time: a date, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (order newest)")
@@ -265,20 +265,46 @@ func needIf(needs []catalogNeed, given bool, flag string, order v1.CatalogOrder)
 // count writes a count in decimal.
 func count(n int64) string { return strconv.FormatInt(n, 10) }
 
+// countIf words a number that 0 says is not there: empty for 0.
+func countIf(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return count(n)
+}
+
 // newCatalogStudies builds "catalog studies".
 func (a *app) newCatalogStudies() *cobra.Command {
 	var f catalogFlags
-	var dateFrom, dateTo, modality, receiver string
+	var dateFrom, dateTo, modality, receiver, changedSince string
 	cmd := &cobra.Command{
-		Use:   "studies <tenant> [<patient>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all]",
+		Use:   "studies <tenant> [<patient>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--changed-since T] [--order O] [--limit N | --all]",
 		Short: "List a tenant's studies, or one patient's",
 		Long: `List the studies of a tenant, or of one patient when it is named, with the
 study date, the modalities, the series and instance counts and the size. A study
 date range (2024-01-31 or DICOM's 20240131, both ends inclusive) is served in the study-date order; a
 modality or a receiver in the newest order. The command chooses the order the
 filters need, refuses filters that need different orders, and the server
-refuses a combination it does not serve.`,
+refuses a combination it does not serve.
+
+--since finds studies by when they were first archived, so it misses a study
+that gained a series later; --changed-since finds studies by when they last
+gained a series or an instance (not a relabel or a deletion), most recently
+changed first, and comes with no other filter. The time is the archive
+step's, taken before its files are written: when you poll, ask again from
+your last time minus a margin longer than the longest archive step, and drop
+studies already seen; 'nopacs tenant watch --type study-settled' is the
+exact feed.
+
+--order visit lists one patient's studies by study date, the earliest first
+(an undated study before them, two of one date in the order they arrived).
+VISIT is a study's place in that order, counted when it is read, and VISIT NO
+is the number its label's {@visit} was given when it first arrived: a study
+dated earlier that arrives later is visit 1 with the next number, and nothing
+is renamed.`,
 		Example: `  nopacs catalog studies lab1 pat-3f9a
+  nopacs catalog studies lab1 sub-042 --order visit
+  nopacs catalog studies lab1 --changed-since 1d
   nopacs catalog studies lab1 --modality MR --since 7d
   nopacs catalog studies lab1 --study-date-from 2024-01-01 --study-date-to 2024-12-31`,
 		Args: rangeArgs(1, 2),
@@ -289,9 +315,24 @@ refuses a combination it does not serve.`,
 			needs = needIf(needs, dateTo != "", "--study-date-to", byDate)
 			needs = needIf(needs, modality != "", "--modality", newest)
 			needs = needIf(needs, receiver != "", "--receiver", newest)
+			needs = needIf(needs, changedSince != "", "--changed-since", newest)
 			order, from, to, err := f.read(a, needs...)
 			if err != nil {
 				return err
+			}
+			if order == v1.CatalogOrder_CATALOG_ORDER_VISIT && len(args) < 2 {
+				return fault.New(fault.Invalid, "--order visit lists one patient's studies in the order they were made: name the patient")
+			}
+			var changed *timestamppb.Timestamp
+			if changedSince != "" {
+				if len(args) == 2 || modality != "" || receiver != "" || from != nil || to != nil {
+					return fault.New(fault.Invalid, "--changed-since comes with no patient, --modality, --receiver, --since or --until: it lists the studies changed since a time, most recently changed first")
+				}
+				t, err := parseTime("changed-since", changedSince, a.env.Now(), a.env.Location)
+				if err != nil {
+					return err
+				}
+				changed = timestamppb.New(t)
 			}
 			if dateFrom, err = parseStudyDate("study-date-from", dateFrom); err != nil {
 				return err
@@ -318,7 +359,7 @@ refuses a combination it does not serve.`,
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListStudiesResponse, error) {
 					return c.Catalog.ListStudies(ctx, &v1.ListStudiesRequest{
 						Tenant: args[0], PatientLabel: patient, PatientId: patientID, LabelPrefix: f.prefix, StudyDateStart: dateFrom, StudyDateEnd: dateTo,
-						Modality: modality, Receiver: receiver, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
+						Modality: modality, Receiver: receiver, StartTime: from, EndTime: to, ChangedSince: changed, Order: order, PageSize: size, PageToken: token,
 					})
 				})
 				if err != nil {
@@ -333,24 +374,39 @@ refuses a combination it does not serve.`,
 				return err
 			}
 			return catalogOut(a, "studies", "study", items, more, total, func() error {
+				// A study's place among its patient's studies and the visit
+				// number its label was given, shown when the server answers
+				// them.
+				visits := false
+				for _, s := range items {
+					visits = visits || s.GetVisitIndex() > 0
+				}
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
-					rows = append(rows, []string{
-						s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), strings.Join(s.GetModalities(), ",")),
+					row := []string{s.GetPatientLabel(), s.GetLabel()}
+					if visits {
+						row = append(row, count(s.GetVisitIndex()), count(s.GetVisitNumber()))
+					}
+					rows = append(rows, append(row,
+						output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), strings.Join(s.GetModalities(), ",")),
 						count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), output.Dash(s.GetReceiver()), a.when(s.GetArchiveTime()),
-					})
+					))
 				}
-				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "STUDY DATE", "MODALITIES", "SERIES", "INSTANCES", "SIZE", "RECEIVER", "ARCHIVED"}, rows)
-				})
+				head := []string{"PATIENT", "STUDY"}
+				if visits {
+					head = append(head, "VISIT", "VISIT NO")
+				}
+				head = append(head, "STUDY DATE", "MODALITIES", "SERIES", "INSTANCES", "SIZE", "RECEIVER", "ARCHIVED")
+				return a.write(func(w io.Writer) error { return output.Table(w, a.style(), head, rows) })
 			})
 		}),
 	}
-	f.add(a, cmd, "studies", v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE)
+	f.add(a, cmd, "studies", v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE, v1.CatalogOrder_CATALOG_ORDER_VISIT)
 	cmd.Flags().StringVar(&dateFrom, "study-date-from", "", "only studies whose study date is on or after this date: 2024-01-31 or DICOM's 20240131 (order study-date)")
 	cmd.Flags().StringVar(&dateTo, "study-date-to", "", "only studies whose study date is on or before this date, written like --study-date-from (order study-date)")
 	cmd.Flags().StringVar(&modality, "modality", "", "only studies with a series of this modality, such as MR (order newest)")
 	cmd.Flags().StringVar(&receiver, "receiver", "", "only studies first archived through the receiver of this name (order newest)")
+	cmd.Flags().StringVar(&changedSince, "changed-since", "", "only studies that gained a series or instance at or after this time, written like --since; unlike --since, which is when a study was first archived, this finds a study that gained a series later")
 	return cmd
 }
 
@@ -443,16 +499,28 @@ and the server refuses a combination it does not serve.`,
 				return err
 			}
 			return catalogOut(a, "series", "series", items, more, total, func() error {
+				// The run number a series' label was given ({@run}), shown
+				// when one of them has one.
+				runs := false
+				for _, s := range items {
+					runs = runs || s.GetRunNumber() > 0
+				}
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
-					rows = append(rows, []string{
-						s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
+					row := []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()}
+					if runs {
+						row = append(row, output.Dash(countIf(s.GetRunNumber())))
+					}
+					rows = append(rows, append(row, output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
 						output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime()),
-					})
+					))
 				}
-				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "SERIES", "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE", "ARCHIVED"}, rows)
-				})
+				head := []string{"PATIENT", "STUDY", "SERIES"}
+				if runs {
+					head = append(head, "RUN")
+				}
+				head = append(head, "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE", "ARCHIVED")
+				return a.write(func(w io.Writer) error { return output.Table(w, a.style(), head, rows) })
 			})
 		}),
 	}

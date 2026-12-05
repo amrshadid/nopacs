@@ -1,5 +1,7 @@
 # Contributor Covenant Code of Conduct
 
+<!-- description: The Contributor Covenant code of conduct for the NoPACs community: expected behavior, enforcement and how to report a problem. -->
+
 ## Our Pledge
 
 We as members, contributors, and leaders pledge to make participation in our

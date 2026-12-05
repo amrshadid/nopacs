@@ -5,6 +5,7 @@ package servecmd_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -30,6 +31,9 @@ func TestBackupRestoreReconcileOnly(t *testing.T) {
 	}
 	if _, err := run(t, nil, "backup", "restore", "--data-dir", dir); err == nil || !strings.Contains(err.Error(), "--reconcile-only") {
 		t.Fatalf("restore with neither a FILE nor --reconcile-only answered %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the rest stops the real server cleanly, which needs SIGTERM, which Windows cannot send")
 	}
 	running := startChild(t, "serve", "--data-dir", dir)
 	waitServing(t, dir, running)

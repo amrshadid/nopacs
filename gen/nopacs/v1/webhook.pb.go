@@ -186,7 +186,8 @@ type Webhook struct {
 	// password and no fragment.
 	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	// The types of event it delivers, in the order given; empty for every
-	// type. At most 16, each once, none unspecified.
+	// type but EVENT_TYPE_RECEPTION_PROGRESS, which is delivered only when
+	// named. At most 16, each once, none unspecified.
 	EventTypes []EventType `protobuf:"varint,3,rep,packed,name=event_types,json=eventTypes,proto3,enum=nopacs.v1.EventType" json:"event_types,omitempty"`
 	// Whether it delivers. Read-only.
 	State WebhookState `protobuf:"varint,4,opt,name=state,proto3,enum=nopacs.v1.WebhookState" json:"state,omitempty"`

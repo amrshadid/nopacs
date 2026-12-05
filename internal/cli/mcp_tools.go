@@ -143,7 +143,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 		},
 		{
 			Name: "study_completion", Title: "A study's arrivals",
-			Description: "Say whether a study's Study Instance UID has settled (no file arrived for the receiver's quiet period) and list each arrival: its step, its counts, the series it archived into and the files it quarantined by reason. Settled means quiet, not complete.",
+			Description: "Say whether a study's Study Instance UID has settled (every arrival has ended: no file came for the receiver's quiet period, then each file was archived, quarantined or ignored as a duplicate) and list each arrival: its step, its counts, the series it archived into and the files it quarantined by reason. Settled means quiet, not complete: a file of the study after that starts a new arrival, and the study reads not settled until that arrival ends.",
 			InputSchema: schema([]string{"tenant"}, schemaTenant,
 				`"patient": {"type": "string", "description": "The patient's label. Give the two labels or id."}`,
 				`"study": {"type": "string", "description": "The study's label."}`,

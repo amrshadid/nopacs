@@ -174,6 +174,7 @@ func runServe(ctx context.Context, opts Options, f serveFlags) error {
 	if err := checkMade(dir, f.masterEnv); err != nil {
 		return err
 	}
+	printMark(opts, f)
 	// The lock first: a second server is refused before it opens the
 	// master database, so two servers never migrate it at once.
 	lock, err := server.TakeLock(dir)

@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/amrshadid/nopacs/internal/blob"
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -274,7 +275,7 @@ func (s *seriesCheck) lookManifest(v catalogView, r *lookResult) (map[string]boo
 		k := findingKey{in.Key, tenant.FindingDisagreeing}
 		expected := in.Size
 		d := tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.series.Storage, Key: in.Key, Path: s.series.Path,
-			SOPInstanceUID: uid, Revision: revisionOf(in.Key), ExpectedSize: &expected, ExpectedSHA256: in.ArchivedSHA256}
+			SOPInstanceUID: uid, Revision: checkedread.InstanceRevision(in.Key), ExpectedSize: &expected, ExpectedSHA256: in.ArchivedSHA256}
 		f, ok := lines[uid]
 		switch {
 		case !ok:

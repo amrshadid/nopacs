@@ -338,6 +338,12 @@ func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 		h.log.Warn("webhooks: an event this version cannot read is passed", "type", string(ev.Type))
 		return h.record(st, tenant.WebhookDelivery{Name: w.Name, From: w.Cursor, Outcome: tenant.WebhookPassed, To: ev.Cursor, Now: now})
 	}
+	if !tenant.WebhookDelivers(w, ev.Type) {
+		// A type a webhook is sent only when it names it, read by one that
+		// names none (tenant.OptInWebhookEventTypes): passed, as the feed's
+		// filter cannot leave it out of every type but it.
+		return h.record(st, tenant.WebhookDelivery{Name: w.Name, From: w.Cursor, Outcome: tenant.WebhookPassed, To: ev.Cursor, Now: now})
+	}
 	outs, early, ok := h.outgoing(w, page.History, ev, now)
 	if !ok {
 		return h.record(st, early)

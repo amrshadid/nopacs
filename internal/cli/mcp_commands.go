@@ -98,7 +98,8 @@ var mcpCommands = map[string]mcpCover{
 
 	// Tenants.
 	"tenant create":  {tool: toolTenants, note: "needs admin on the installation"},
-	"tenant delete":  {why: whyMasked, note: "removing a tenant is a loss only the host's operator can take back: a person's decision"},
+	"tenant delete":  {why: whyMasked, note: "removing a tenant stops a whole archive and takes its keys' grants: a person's decision"},
+	"tenant restore": {why: whyMasked, note: "bringing a removed tenant back serves a whole archive again: a person's decision"},
 	"tenant reclaim": {why: whyOperator, note: "taking a tenant back is the host's operator's alone"},
 	"tenant export":  {why: whyLocal, note: "writes the tenant and its key to files on this computer, with every original value"},
 	"tenant list":    {why: whyReads},
@@ -136,12 +137,14 @@ var mcpCommands = map[string]mcpCover{
 	"replica list":     {why: whyReads},
 
 	// Receivers.
-	"receiver create":      {tool: toolReceivers, note: receiverMaskedNote},
-	"receiver update":      {tool: toolReceivers, show: "receiver show", showArgs: 2, note: receiverMaskedNote},
-	"receiver delete":      {tool: toolReceivers, show: "receiver show", showArgs: 2},
-	"receiver try-profile": {why: whyMasked, note: "a trial on a receiver reads its archived files' values and records what lets its profile change"},
-	"receiver list":        {why: whyReads},
-	"receiver show":        {why: whyReads},
+	"receiver create":         {tool: toolReceivers, note: receiverMaskedNote},
+	"receiver update":         {tool: toolReceivers, show: "receiver show", showArgs: 2, note: receiverMaskedNote},
+	"receiver delete":         {tool: toolReceivers, show: "receiver show", showArgs: 2},
+	"receiver try-profile":    {why: whyMasked, note: "a trial on a receiver reads its archived files' values and records what lets its profile change"},
+	"receiver list":           {why: whyReads},
+	"receiver show":           {why: whyReads},
+	"receiver naming test":    {why: whyLocal, note: "names files of this computer or values given; a masked key is never shown the parts it took out"},
+	"receiver naming presets": {why: whyReads},
 
 	// Senders and nodes: the archive's peers.
 	"sender delete": {tool: toolPeers, show: "sender show", showArgs: 2},
@@ -272,6 +275,7 @@ var mcpCommands = map[string]mcpCover{
 	"worklist list":            {why: whyReads},
 	"worklist show":            {why: whyReads},
 	"dataset download":         {why: whyData},
+	"upload":                   {why: whyData, note: "it reads files on this computer and chooses what enters the archive: a person's decision"},
 	"series link":              {why: whyData, note: "a link hands archived data to whoever holds it"},
 	"search export":            {why: whyData, note: "export_search answers the same rows"},
 	"dataset check":            {why: whyLocal, note: "reads a manifest on this computer"},

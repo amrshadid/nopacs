@@ -181,6 +181,9 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 	if p.gen != l.gen {
 		return l, nil
 	}
+	if len(p.cols) > 0 {
+		l.cols = p.cols
+	}
 	for _, r := range p.rows {
 		for i := range r.cells {
 			r.cells[i] = clean(r.cells[i])

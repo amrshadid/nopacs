@@ -164,6 +164,8 @@ func TestCatalogListsStudies(t *testing.T) {
 		return strings.Compare(strings.ToLower(studyKey(a)), strings.ToLower(studyKey(b)))
 	}
 	byDate := func(a, b *v1.Study) int { return strings.Compare(b.GetStudyDate(), a.GetStudyDate()) }
+	byChange := func(a, b *v1.Study) int { return b.GetUpdateTime().AsTime().Compare(a.GetUpdateTime().AsTime()) }
+	lastChange := latest(d.studies[0].GetUpdateTime(), d.studies[1].GetUpdateTime(), d.studies[2].GetUpdateTime())
 	mr, ct, seg := d.studyWith(t, "MR"), d.studyWith(t, "CT"), d.studyWith(t, "SEG")
 	last := latest(mr.GetArchiveTime(), ct.GetArchiveTime(), seg.GetArchiveTime())
 	order := func(o v1.CatalogOrder, mod func(*v1.ListStudiesRequest)) func(*v1.ListStudiesRequest) {
@@ -190,6 +192,10 @@ func TestCatalogListsStudies(t *testing.T) {
 		{"newest before the latest time", func(r *v1.ListStudiesRequest) { r.EndTime = at(last) }, newest,
 			filtered(d.studies, func(s *v1.Study) bool { return s.GetArchiveTime().AsTime().Before(last.AsTime()) }), -1},
 		{"newest of a modality in a range", func(r *v1.ListStudiesRequest) { r.Modality = "CT"; r.StartTime = at(ct.GetArchiveTime()) }, newest, is(ct), -1},
+		{"changed since the latest update", func(r *v1.ListStudiesRequest) { r.ChangedSince = at(lastChange) }, byChange,
+			filtered(d.studies, func(s *v1.Study) bool { return !s.GetUpdateTime().AsTime().Before(lastChange.AsTime()) }), -1},
+		{"changed since before every update", func(r *v1.ListStudiesRequest) { r.ChangedSince = timestamppb.New(time.Unix(1, 0)) }, byChange,
+			slices.SortedStableFunc(slices.Values(d.studies), byChange), -1},
 		{"label", order(label, func(*v1.ListStudiesRequest) {}), byLabel, d.studies, 3},
 		{"label of a patient", order(label, func(r *v1.ListStudiesRequest) { r.PatientLabel = mr.GetPatientLabel() }), byLabel, is(mr), 1},
 		{"label of a patient with a prefix", order(label, func(r *v1.ListStudiesRequest) {

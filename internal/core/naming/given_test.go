@@ -61,10 +61,10 @@ func TestGivenPartNotGivenIsRefused(t *testing.T) {
 // header pattern and the import's layout hold is refused: one placeholder
 // with two sources would make labels depend on which one won.
 func TestGivenPartClashIsRefused(t *testing.T) {
-	s := Spec{Patient: "{patient}", Study: "{study}", Series: "c", PatternAttribute: "PatientComments", Pattern: `(?P<patient>.+)`}
+	s := Spec{Patient: "{patient}", Study: "{study}", Series: "c", Extractors: ex("PatientComments", `(?P<patient>.+)`)}
 	_, err := ParseWithParts(s, []string{"study", "patient"})
 	var se *SyntaxError
-	if !errors.As(err, &se) || se.Field != "pattern" || !strings.Contains(se.Msg, "two sources") {
+	if !errors.As(err, &se) || se.Field != "extractor 1" || !strings.Contains(se.Msg, "two sources") {
 		t.Fatalf("got %v", err)
 	}
 	for _, bad := range [][]string{{"Patient"}, {"a", "a"}, {""}} {
@@ -77,7 +77,7 @@ func TestGivenPartClashIsRefused(t *testing.T) {
 // TestGivenPartsWithHeaderPattern guards that a rule may use a header
 // pattern's parts and given parts together, each read from its own source.
 func TestGivenPartsWithHeaderPattern(t *testing.T) {
-	s := Spec{Patient: "{proj}_{patient}", Study: "{study}", Series: "x", PatternAttribute: "PatientComments", Pattern: `(?P<proj>[^^]+)\^.*`}
+	s := Spec{Patient: "{proj}_{patient}", Study: "{study}", Series: "x", Extractors: ex("PatientComments", `(?P<proj>[^^]+)\^.*`)}
 	r, err := ParseWithParts(s, []string{"patient", "study"})
 	if err != nil {
 		t.Fatal(err)

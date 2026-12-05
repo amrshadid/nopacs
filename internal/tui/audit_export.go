@@ -152,7 +152,7 @@ func auditExportPanels(c *ctx, ref any) []panelSpec {
 		}),
 		rowsPanel(c, "Keep outside the installation", []pair{
 			{"Last digest", last},
-			{"Check it with", "nopacs audit verify --expect-digest, and the public keys (p on the audit log)"},
+			{"Check it with", "nopacs audit verify --expect-digest, and the public keys (tab on the audit log, then public keys)"},
 		}),
 	}
 }

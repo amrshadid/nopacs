@@ -108,7 +108,7 @@ func TestMarkedStudiesArePulledInFromTheQuery(t *testing.T) {
 		r.submit()
 		r.expect("[2 rows]")
 		r.key("down", "x")
-		r.expect("[x]", "1 marked: R pulls them in")
+		r.expect("[x]", "1 marked: tab, then retrieve, pulls them in")
 		r.key("R")
 		r.expect("Pull studies into lab1", "$ nopacs node retrieve lab1 pacs-lab")
 		r.expectWhole("1 study marked in the query")

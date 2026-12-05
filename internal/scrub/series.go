@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
-	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -217,7 +217,7 @@ func (s *seriesCheck) instance(in tenant.SeriesInstance) (verdict, outcome) {
 // storage named storage that holds it in the catalog, as instance says, and
 // returns how it counts.
 func (u *unitRun) checkInstance(store Storage, storage string, path label.Path, in tenant.SeriesInstance) (verdict, outcome) {
-	offset, length, size := ownBytes(in)
+	offset, length, size := checkedread.OwnBytes(in)
 	m, err := u.measureTwice(store, storage, in.Key, offset, length, size, in.ArchivedSHA256)
 	if err != nil {
 		return verdict{}, u.failure(err, reasonStorage)
@@ -240,8 +240,7 @@ func (u *unitRun) judgeInstance(storage string, path label.Path, in tenant.Serie
 		}
 		return verdict{}, outcome{}
 	}
-	f := tenant.ScrubFinding{Kind: tenant.FindingDamaged, Storage: storage, Key: in.Key, Path: path,
-		SOPInstanceUID: in.SOPInstanceUID, Revision: revisionOf(in.Key), ExpectedSize: &size, ExpectedSHA256: in.ArchivedSHA256}
+	f := checkedread.InstanceFinding(storage, path, in)
 	detail := detailDamaged
 	if m.presence == missing {
 		f.Kind, detail = tenant.FindingMissing, detailMissing
@@ -263,16 +262,6 @@ func (u *unitRun) judgeInstance(storage string, path label.Path, in tenant.Serie
 	u.log.Error("scrubs: an instance's object is not what was archived; it is marked, and every read of it answers data loss",
 		"kind", string(f.Kind))
 	return verdict{code: tenant.FailureDamagedInStorage, detail: detail}, outcome{}
-}
-
-// ownBytes returns the range of an instance's own bytes in its object and
-// their size: the whole object, or one instance's part of an object that
-// holds several.
-func ownBytes(in tenant.SeriesInstance) (offset, length, size int64) {
-	if in.Offset != 0 || in.Size != in.Length {
-		return in.Offset, in.Length, in.Length
-	}
-	return 0, -1, in.Size
 }
 
 // clearObject clears the findings of the kinds given that hold of the
@@ -353,14 +342,4 @@ func (s *seriesCheck) clear() outcome {
 		u.sup.cfg.Wake(u.t.name)
 	}
 	return outcome{}
-}
-
-// revisionOf returns the revision an instance's key names, 0 for a key
-// that is not one of the layout's.
-func revisionOf(key string) int {
-	k, err := layout.Parse(key)
-	if err != nil || k.Kind != layout.Instance {
-		return 0
-	}
-	return k.Rev()
 }

@@ -1043,6 +1043,365 @@ func (x *ReclaimTenantResponse) GetTenant() *Tenant {
 	return nil
 }
 
+// RestoreTenantRequest names the removed tenant to register again.
+type RestoreTenantRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The removed tenant's name, as DeleteTenant named it. Required.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// SECRET. The address of the removed tenant's Postgres database, with its
+	// login and password, as CreateTenant takes it; at most 4 KiB. The
+	// removal kept no address (the master held it sealed, and the row went),
+	// so it is sent again; it must name the database the removal left (its
+	// host, port and database are compared with the removal's entry). Like
+	// CreateTenantRequest.database_address it only comes in, sealed with the
+	// installation key, and no answer, log or audit entry ever holds it.
+	// Required for a Postgres tenant; must be empty for a SQLite tenant,
+	// whose file is in the data directory.
+	DatabaseAddress string `protobuf:"bytes,2,opt,name=database_address,json=databaseAddress,proto3" json:"database_address,omitempty"`
+	// Check everything and write nothing: the answer's found says what the
+	// restore would take back, and tenant is absent.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// A key the caller chooses for the request so it may send it again after
+	// a lost answer, as CreateTenantRequest.idempotency_key: the same key
+	// from the same caller within 24 hours answers the tenant the first
+	// request restored. Ignored with validate_only.
+	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// The id of the removed tenant to restore, when the name was removed more
+	// than once (a tenant made again under the name, then removed): the
+	// tenant_id detail of its DeleteTenant entry. Empty takes the newest
+	// removal of the name. A removal of that name with another id is not
+	// found.
+	TenantId      string `protobuf:"bytes,5,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreTenantRequest) Reset() {
+	*x = RestoreTenantRequest{}
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreTenantRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreTenantRequest) ProtoMessage() {}
+
+func (x *RestoreTenantRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreTenantRequest.ProtoReflect.Descriptor instead.
+func (*RestoreTenantRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_tenant_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RestoreTenantRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RestoreTenantRequest) GetDatabaseAddress() string {
+	if x != nil {
+		return x.DatabaseAddress
+	}
+	return ""
+}
+
+func (x *RestoreTenantRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *RestoreTenantRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *RestoreTenantRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+// RestoreTenantResponse says what was found and, unless only validated,
+// the tenant restored.
+type RestoreTenantResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the restore found, read before anything was written. Absent from
+	// the answer to a request sent again with its idempotency key, which
+	// reads nothing again and answers the tenant the first restored.
+	Found *TenantRestoreFound `protobuf:"bytes,1,opt,name=found,proto3" json:"found,omitempty"`
+	// The tenant, in its state after the restore. Absent with validate_only.
+	Tenant        *Tenant `protobuf:"bytes,2,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreTenantResponse) Reset() {
+	*x = RestoreTenantResponse{}
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreTenantResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreTenantResponse) ProtoMessage() {}
+
+func (x *RestoreTenantResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreTenantResponse.ProtoReflect.Descriptor instead.
+func (*RestoreTenantResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_tenant_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *RestoreTenantResponse) GetFound() *TenantRestoreFound {
+	if x != nil {
+		return x.Found
+	}
+	return nil
+}
+
+func (x *RestoreTenantResponse) GetTenant() *Tenant {
+	if x != nil {
+		return x.Tenant
+	}
+	return nil
+}
+
+// TenantRestoreFound is what RestoreTenant found of a removed tenant.
+type TenantRestoreFound struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant's id, from its removal's entry, which its database proved.
+	TenantId string `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	// The kind of database the tenant's data is in.
+	DatabaseType DatabaseType `protobuf:"varint,2,opt,name=database_type,json=databaseType,proto3,enum=nopacs.v1.DatabaseType" json:"database_type,omitempty"`
+	// Where the data is: for SQLite the file's path on the server, for
+	// Postgres host:port/database, with no user and no password.
+	DataLocation string `protobuf:"bytes,3,opt,name=data_location,json=dataLocation,proto3" json:"data_location,omitempty"`
+	// The schema version the tenant's database is at.
+	SchemaVersion int32 `protobuf:"varint,4,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	// The newest schema version of a tenant database this server knows; a
+	// database at an earlier one is upgraded as the tenant opens.
+	KnownSchemaVersion int32 `protobuf:"varint,5,opt,name=known_schema_version,json=knownSchemaVersion,proto3" json:"known_schema_version,omitempty"`
+	// When the tenant was removed: the time of the removal's entry.
+	RemoveTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=remove_time,json=removeTime,proto3" json:"remove_time,omitempty"`
+	// Each of the tenant's storages, by name, and what was found there.
+	Storages []*TenantRestoreStorage `protobuf:"bytes,7,rep,name=storages,proto3" json:"storages,omitempty"`
+	// Whether the database was checked not to be an older copy than the
+	// removal left: true when a removal of this tenant recorded where its
+	// database stood (its change mark, its audit log's newest entry and
+	// latest checkpoint) and the database reaches it. False when no removal
+	// of it recorded that (its database did not answer when it was
+	// removed): an older copy would then not be refused.
+	CopyChecked bool `protobuf:"varint,8,opt,name=copy_checked,json=copyChecked,proto3" json:"copy_checked,omitempty"`
+	// What the copy check compared, or why it could not be made, in words
+	// for the person deciding the restore.
+	CopyCheck     string `protobuf:"bytes,9,opt,name=copy_check,json=copyCheck,proto3" json:"copy_check,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TenantRestoreFound) Reset() {
+	*x = TenantRestoreFound{}
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TenantRestoreFound) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TenantRestoreFound) ProtoMessage() {}
+
+func (x *TenantRestoreFound) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TenantRestoreFound.ProtoReflect.Descriptor instead.
+func (*TenantRestoreFound) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_tenant_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TenantRestoreFound) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *TenantRestoreFound) GetDatabaseType() DatabaseType {
+	if x != nil {
+		return x.DatabaseType
+	}
+	return DatabaseType_DATABASE_TYPE_UNSPECIFIED
+}
+
+func (x *TenantRestoreFound) GetDataLocation() string {
+	if x != nil {
+		return x.DataLocation
+	}
+	return ""
+}
+
+func (x *TenantRestoreFound) GetSchemaVersion() int32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *TenantRestoreFound) GetKnownSchemaVersion() int32 {
+	if x != nil {
+		return x.KnownSchemaVersion
+	}
+	return 0
+}
+
+func (x *TenantRestoreFound) GetRemoveTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RemoveTime
+	}
+	return nil
+}
+
+func (x *TenantRestoreFound) GetStorages() []*TenantRestoreStorage {
+	if x != nil {
+		return x.Storages
+	}
+	return nil
+}
+
+func (x *TenantRestoreFound) GetCopyChecked() bool {
+	if x != nil {
+		return x.CopyChecked
+	}
+	return false
+}
+
+func (x *TenantRestoreFound) GetCopyCheck() string {
+	if x != nil {
+		return x.CopyCheck
+	}
+	return ""
+}
+
+// TenantRestoreStorage is one storage of a removed tenant, as RestoreTenant
+// found it.
+type TenantRestoreStorage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The storage's name in the tenant.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Whether the storage answered and its owner record could be read.
+	Answers bool `protobuf:"varint,2,opt,name=answers,proto3" json:"answers,omitempty"`
+	// What stops the restore at this storage, in words for a person: the
+	// storage does not answer, or its owner record names another
+	// installation, another tenant or another generation. Empty when the
+	// storage lets the tenant come back.
+	Problem string `protobuf:"bytes,3,opt,name=problem,proto3" json:"problem,omitempty"`
+	// The generation of the owner record found there; 0 when none was found.
+	OwnerGeneration int64 `protobuf:"varint,4,opt,name=owner_generation,json=ownerGeneration,proto3" json:"owner_generation,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *TenantRestoreStorage) Reset() {
+	*x = TenantRestoreStorage{}
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TenantRestoreStorage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TenantRestoreStorage) ProtoMessage() {}
+
+func (x *TenantRestoreStorage) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_tenant_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TenantRestoreStorage.ProtoReflect.Descriptor instead.
+func (*TenantRestoreStorage) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_tenant_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TenantRestoreStorage) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *TenantRestoreStorage) GetAnswers() bool {
+	if x != nil {
+		return x.Answers
+	}
+	return false
+}
+
+func (x *TenantRestoreStorage) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
+func (x *TenantRestoreStorage) GetOwnerGeneration() int64 {
+	if x != nil {
+		return x.OwnerGeneration
+	}
+	return 0
+}
+
 var File_nopacs_v1_tenant_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_tenant_proto_rawDesc = "" +
@@ -1098,7 +1457,33 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"\x14ReclaimTenantRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"B\n" +
 	"\x15ReclaimTenantResponse\x12)\n" +
-	"\x06tenant\x18\x01 \x01(\v2\x11.nopacs.v1.TenantR\x06tenant*\xe3\x01\n" +
+	"\x06tenant\x18\x01 \x01(\v2\x11.nopacs.v1.TenantR\x06tenant\"\xc5\x01\n" +
+	"\x14RestoreTenantRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12.\n" +
+	"\x10database_address\x18\x02 \x01(\tB\x03\x80\x01\x01R\x0fdatabaseAddress\x12#\n" +
+	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\x12'\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12\x1b\n" +
+	"\ttenant_id\x18\x05 \x01(\tR\btenantId\"w\n" +
+	"\x15RestoreTenantResponse\x123\n" +
+	"\x05found\x18\x01 \x01(\v2\x1d.nopacs.v1.TenantRestoreFoundR\x05found\x12)\n" +
+	"\x06tenant\x18\x02 \x01(\v2\x11.nopacs.v1.TenantR\x06tenant\"\xa9\x03\n" +
+	"\x12TenantRestoreFound\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12<\n" +
+	"\rdatabase_type\x18\x02 \x01(\x0e2\x17.nopacs.v1.DatabaseTypeR\fdatabaseType\x12#\n" +
+	"\rdata_location\x18\x03 \x01(\tR\fdataLocation\x12%\n" +
+	"\x0eschema_version\x18\x04 \x01(\x05R\rschemaVersion\x120\n" +
+	"\x14known_schema_version\x18\x05 \x01(\x05R\x12knownSchemaVersion\x12;\n" +
+	"\vremove_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"removeTime\x12;\n" +
+	"\bstorages\x18\a \x03(\v2\x1f.nopacs.v1.TenantRestoreStorageR\bstorages\x12!\n" +
+	"\fcopy_checked\x18\b \x01(\bR\vcopyChecked\x12\x1d\n" +
+	"\n" +
+	"copy_check\x18\t \x01(\tR\tcopyCheck\"\x89\x01\n" +
+	"\x14TenantRestoreStorage\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aanswers\x18\x02 \x01(\bR\aanswers\x12\x18\n" +
+	"\aproblem\x18\x03 \x01(\tR\aproblem\x12)\n" +
+	"\x10owner_generation\x18\x04 \x01(\x03R\x0fownerGeneration*\xe3\x01\n" +
 	"\vTenantState\x12\x1c\n" +
 	"\x18TENANT_STATE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12TENANT_STATE_READY\x10\x01\x12\x1c\n" +
@@ -1117,13 +1502,14 @@ const file_nopacs_v1_tenant_proto_rawDesc = "" +
 	"\x17QUOTA_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11QUOTA_STATE_UNDER\x10\x01\x12\x16\n" +
 	"\x12QUOTA_STATE_WARNED\x10\x02\x12\x17\n" +
-	"\x13QUOTA_STATE_REACHED\x10\x032\xaf\x03\n" +
+	"\x13QUOTA_STATE_REACHED\x10\x032\x83\x04\n" +
 	"\rTenantService\x12O\n" +
 	"\fCreateTenant\x12\x1e.nopacs.v1.CreateTenantRequest\x1a\x1f.nopacs.v1.CreateTenantResponse\x12K\n" +
 	"\tGetTenant\x12\x1b.nopacs.v1.GetTenantRequest\x1a\x1c.nopacs.v1.GetTenantResponse\"\x03\x90\x02\x01\x12Q\n" +
 	"\vListTenants\x12\x1d.nopacs.v1.ListTenantsRequest\x1a\x1e.nopacs.v1.ListTenantsResponse\"\x03\x90\x02\x01\x12T\n" +
 	"\fDeleteTenant\x12\x1e.nopacs.v1.DeleteTenantRequest\x1a\x1f.nopacs.v1.DeleteTenantResponse\"\x03\x90\x02\x02\x12W\n" +
-	"\rReclaimTenant\x12\x1f.nopacs.v1.ReclaimTenantRequest\x1a .nopacs.v1.ReclaimTenantResponse\"\x03\x90\x02\x02B\x95\x01\n" +
+	"\rReclaimTenant\x12\x1f.nopacs.v1.ReclaimTenantRequest\x1a .nopacs.v1.ReclaimTenantResponse\"\x03\x90\x02\x02\x12R\n" +
+	"\rRestoreTenant\x12\x1f.nopacs.v1.RestoreTenantRequest\x1a .nopacs.v1.RestoreTenantResponseB\x95\x01\n" +
 	"\rcom.nopacs.v1B\vTenantProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -1140,7 +1526,7 @@ func file_nopacs_v1_tenant_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_tenant_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nopacs_v1_tenant_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_nopacs_v1_tenant_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_nopacs_v1_tenant_proto_goTypes = []any{
 	(TenantState)(0),              // 0: nopacs.v1.TenantState
 	(DatabaseType)(0),             // 1: nopacs.v1.DatabaseType
@@ -1157,13 +1543,17 @@ var file_nopacs_v1_tenant_proto_goTypes = []any{
 	(*DeleteTenantResponse)(nil),  // 12: nopacs.v1.DeleteTenantResponse
 	(*ReclaimTenantRequest)(nil),  // 13: nopacs.v1.ReclaimTenantRequest
 	(*ReclaimTenantResponse)(nil), // 14: nopacs.v1.ReclaimTenantResponse
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*RestoreTenantRequest)(nil),  // 15: nopacs.v1.RestoreTenantRequest
+	(*RestoreTenantResponse)(nil), // 16: nopacs.v1.RestoreTenantResponse
+	(*TenantRestoreFound)(nil),    // 17: nopacs.v1.TenantRestoreFound
+	(*TenantRestoreStorage)(nil),  // 18: nopacs.v1.TenantRestoreStorage
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_nopacs_v1_tenant_proto_depIdxs = []int32{
 	1,  // 0: nopacs.v1.Tenant.database_type:type_name -> nopacs.v1.DatabaseType
 	0,  // 1: nopacs.v1.Tenant.state:type_name -> nopacs.v1.TenantState
-	15, // 2: nopacs.v1.Tenant.create_time:type_name -> google.protobuf.Timestamp
-	15, // 3: nopacs.v1.Tenant.state_time:type_name -> google.protobuf.Timestamp
+	19, // 2: nopacs.v1.Tenant.create_time:type_name -> google.protobuf.Timestamp
+	19, // 3: nopacs.v1.Tenant.state_time:type_name -> google.protobuf.Timestamp
 	4,  // 4: nopacs.v1.Tenant.quota:type_name -> nopacs.v1.TenantQuota
 	2,  // 5: nopacs.v1.TenantQuota.state:type_name -> nopacs.v1.QuotaState
 	1,  // 6: nopacs.v1.CreateTenantRequest.database_type:type_name -> nopacs.v1.DatabaseType
@@ -1172,21 +1562,28 @@ var file_nopacs_v1_tenant_proto_depIdxs = []int32{
 	3,  // 9: nopacs.v1.ListTenantsResponse.tenants:type_name -> nopacs.v1.Tenant
 	1,  // 10: nopacs.v1.DeleteTenantResponse.database_type:type_name -> nopacs.v1.DatabaseType
 	3,  // 11: nopacs.v1.ReclaimTenantResponse.tenant:type_name -> nopacs.v1.Tenant
-	5,  // 12: nopacs.v1.TenantService.CreateTenant:input_type -> nopacs.v1.CreateTenantRequest
-	7,  // 13: nopacs.v1.TenantService.GetTenant:input_type -> nopacs.v1.GetTenantRequest
-	9,  // 14: nopacs.v1.TenantService.ListTenants:input_type -> nopacs.v1.ListTenantsRequest
-	11, // 15: nopacs.v1.TenantService.DeleteTenant:input_type -> nopacs.v1.DeleteTenantRequest
-	13, // 16: nopacs.v1.TenantService.ReclaimTenant:input_type -> nopacs.v1.ReclaimTenantRequest
-	6,  // 17: nopacs.v1.TenantService.CreateTenant:output_type -> nopacs.v1.CreateTenantResponse
-	8,  // 18: nopacs.v1.TenantService.GetTenant:output_type -> nopacs.v1.GetTenantResponse
-	10, // 19: nopacs.v1.TenantService.ListTenants:output_type -> nopacs.v1.ListTenantsResponse
-	12, // 20: nopacs.v1.TenantService.DeleteTenant:output_type -> nopacs.v1.DeleteTenantResponse
-	14, // 21: nopacs.v1.TenantService.ReclaimTenant:output_type -> nopacs.v1.ReclaimTenantResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 12: nopacs.v1.RestoreTenantResponse.found:type_name -> nopacs.v1.TenantRestoreFound
+	3,  // 13: nopacs.v1.RestoreTenantResponse.tenant:type_name -> nopacs.v1.Tenant
+	1,  // 14: nopacs.v1.TenantRestoreFound.database_type:type_name -> nopacs.v1.DatabaseType
+	19, // 15: nopacs.v1.TenantRestoreFound.remove_time:type_name -> google.protobuf.Timestamp
+	18, // 16: nopacs.v1.TenantRestoreFound.storages:type_name -> nopacs.v1.TenantRestoreStorage
+	5,  // 17: nopacs.v1.TenantService.CreateTenant:input_type -> nopacs.v1.CreateTenantRequest
+	7,  // 18: nopacs.v1.TenantService.GetTenant:input_type -> nopacs.v1.GetTenantRequest
+	9,  // 19: nopacs.v1.TenantService.ListTenants:input_type -> nopacs.v1.ListTenantsRequest
+	11, // 20: nopacs.v1.TenantService.DeleteTenant:input_type -> nopacs.v1.DeleteTenantRequest
+	13, // 21: nopacs.v1.TenantService.ReclaimTenant:input_type -> nopacs.v1.ReclaimTenantRequest
+	15, // 22: nopacs.v1.TenantService.RestoreTenant:input_type -> nopacs.v1.RestoreTenantRequest
+	6,  // 23: nopacs.v1.TenantService.CreateTenant:output_type -> nopacs.v1.CreateTenantResponse
+	8,  // 24: nopacs.v1.TenantService.GetTenant:output_type -> nopacs.v1.GetTenantResponse
+	10, // 25: nopacs.v1.TenantService.ListTenants:output_type -> nopacs.v1.ListTenantsResponse
+	12, // 26: nopacs.v1.TenantService.DeleteTenant:output_type -> nopacs.v1.DeleteTenantResponse
+	14, // 27: nopacs.v1.TenantService.ReclaimTenant:output_type -> nopacs.v1.ReclaimTenantResponse
+	16, // 28: nopacs.v1.TenantService.RestoreTenant:output_type -> nopacs.v1.RestoreTenantResponse
+	23, // [23:29] is the sub-list for method output_type
+	17, // [17:23] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_tenant_proto_init() }
@@ -1200,7 +1597,7 @@ func file_nopacs_v1_tenant_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_tenant_proto_rawDesc), len(file_nopacs_v1_tenant_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   12,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

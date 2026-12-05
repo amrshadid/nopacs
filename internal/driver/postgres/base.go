@@ -36,6 +36,11 @@ type base struct {
 	// whole steps, hooks included, and a second layer would multiply the
 	// attempts.
 	retryWrites bool
+	// marksChanges makes write record a change mark in change_log
+	// (recordChange). Only an opened Tenant sets it: a connection that
+	// drops what a failed creation made (DiscardTenant) or checks a schema
+	// before any table exists has no change_log to write to.
+	marksChanges bool
 	// baseSeams are the points where a test changes what a write does.
 	writeSeams baseSeams
 }

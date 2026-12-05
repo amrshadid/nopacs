@@ -34,7 +34,7 @@ are the installation's to allot (the settings receiver.ports and
 receiver.bind-addresses).
 Every command takes the tenant first. Adding, changing and removing need the
 admin role on the tenant; list and show need the reader role.`,
-		a.newReceiverCreate(), a.newReceiverList(), a.newReceiverShow(), a.newReceiverUpdate(), a.newReceiverTryProfile(), a.newReceiverDelete())
+		a.newReceiverCreate(), a.newReceiverList(), a.newReceiverShow(), a.newReceiverUpdate(), a.newReceiverTryProfile(), a.newReceiverNaming(), a.newReceiverDelete())
 }
 
 // newReceiverCreate builds "receiver create".
@@ -155,6 +155,7 @@ with the reason, such as a port the server could not take.`,
 		}),
 	}
 	f.add(cmd, false)
+	sectionReceiverFlags(cmd, false)
 	addTestOnly(cmd, &testOnly, "what needs no listening (the port free, the TLS files readable and matching, the profile loadable)", false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	addExistsOK(cmd, &existsOk, "")
@@ -236,8 +237,12 @@ func namingText(n *v1.NamingRule) string {
 		return "default"
 	}
 	text := fmt.Sprintf("patient %s, study %s, series %s", n.GetPatient(), n.GetStudy(), n.GetSeries())
-	if p := n.GetPattern(); p != nil {
-		text += fmt.Sprintf("; pattern %s on %s", p.GetExpression(), p.GetAttribute())
+	for _, e := range n.GetExtractors() {
+		optional := ""
+		if e.GetOptional() {
+			optional = " (optional)"
+		}
+		text += fmt.Sprintf("; extract %s from %s%s", e.GetPattern(), e.GetAttribute(), optional)
 	}
 	return text
 }
@@ -487,6 +492,7 @@ running.`,
 		}),
 	}
 	f.add(cmd, true)
+	sectionReceiverFlags(cmd, true)
 	cmd.Flags().BoolVar(&force, "force", false, "point the receiver at a profile version that was not tried or whose trial held files; needs --force-reason")
 	cmd.Flags().StringVar(&forceReason, "force-reason", "", "why the change is forced; audited")
 	addTestOnly(cmd, &testOnly, "check the receiver as the change would leave it, without listening", false)

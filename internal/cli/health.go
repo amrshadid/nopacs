@@ -41,9 +41,9 @@ server is named as for every command: --server, --data-dir (the local socket), a
 context, NOPACS_SERVER or NOPACS_DATA_DIR; --ca-file and --timeout apply.
 
 The exit code is 0 only when the server is serving. It is 1 when the server
-answered that it is not serving (a stop signal came and it is draining) and when
-it cannot be reached or is not a NoPACs server, with one line on standard error
-saying why. A service name the server does not know is not found, exit 4. The
+answered that it is not serving (a stop signal came and it is draining), 9 when
+it cannot be reached or is not a NoPACs server, and 5 when its certificate is
+not trusted, with one line on standard error saying why. A service name the server does not know is not found, exit 4. The
 empty name, the default, is the whole server.
 
 With --json the answer is one document: "status" ("serving" or "not_serving"),

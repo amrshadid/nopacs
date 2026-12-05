@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -360,7 +361,7 @@ func (u *unitRun) requestOne(req InstanceRequest) (string, error) {
 	if err != nil {
 		return sc.Storage, err
 	}
-	offset, length, size := ownBytes(in)
+	offset, length, size := checkedread.OwnBytes(in)
 	m, err := u.measureTwice(store, sc.Storage, in.Key, offset, length, size, in.ArchivedSHA256)
 	if err != nil {
 		return sc.Storage, err

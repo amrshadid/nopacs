@@ -148,4 +148,47 @@ func testListAuditEntries(t *testing.T) {
 		{name: "no such tenant, no right to know", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("nolab")}), code: connect.CodePermissionDenied},
 		{name: "a tenant that is not ready", as: local, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("down")}), code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 	})
+
+	// Who asked for one patient, study or series: reads of series the
+	// tenant does not hold still record the labels they named, so the
+	// prefix finds pat-1's by whole labels and never pat-10's.
+	for _, p := range []string{"pat-1", "pat-10"} {
+		call(f.as(f.lab1Reader).catalog.GetSeries, &v1.GetSeriesRequest{Tenant: "lab1", PatientLabel: p, StudyLabel: "st-1", SeriesLabel: "se-1"})
+	}
+	// A read's entry is written in a batch; the listing reads what is
+	// written.
+	f.flush()
+	objects := func(want ...string) func(t *testing.T, o outcome) {
+		return func(t *testing.T, o outcome) {
+			var got []string
+			for _, e := range o.res.(*v1.ListAuditEntriesResponse).GetEntries() {
+				got = append(got, e.GetObject())
+			}
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Errorf("objects %v, want %v", got, want)
+			}
+		}
+	}
+	f.run(t, []tcase{
+		{name: "by object prefix, a patient", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ObjectPrefix: "pat-1"}),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"object_prefix": "pat-1"}},
+			check: objects("pat-1/st-1/se-1")},
+		{name: "by object prefix, a series", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ObjectPrefix: "pat-10/st-1/se-1"}),
+			check: objects("pat-10/st-1/se-1")},
+		{name: "by method, its short form", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), Method: "CatalogService/GetSeries"}),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"method": "/nopacs.v1.CatalogService/GetSeries"}},
+			check: objects("pat-10/st-1/se-1", "pat-1/st-1/se-1")},
+		{name: "by object prefix and another method", as: f.lab1Admin,
+			call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ObjectPrefix: "pat-1", Method: "/nopacs.v1.DataService/ReadFiles"}), check: objects()},
+		{name: "an object prefix ending in /", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ObjectPrefix: "pat-1/"}),
+			code: connect.CodeInvalidArgument, msg: "object_prefix"},
+		{name: "an object prefix of four labels", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ObjectPrefix: "a/b/c/d"}),
+			code: connect.CodeInvalidArgument, msg: "object_prefix"},
+		{name: "an object prefix that is no label", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), ObjectPrefix: "pat 1"}),
+			code: connect.CodeInvalidArgument, msg: "object_prefix", audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, details: map[string]string{"object_prefix": "invalid"}}},
+		{name: "a method with a control byte", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), Method: "a\tb"}),
+			code: connect.CodeInvalidArgument, msg: "method"},
+		{name: "a method past its bound", as: f.lab1Admin, call: list(&v1.ListAuditEntriesRequest{Scope: tenantScope("lab1"), Method: strings.Repeat("m", 257)}),
+			code: connect.CodeInvalidArgument, msg: "method"},
+	})
 }

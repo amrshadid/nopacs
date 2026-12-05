@@ -105,7 +105,7 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 	j := &judge{mode: start.Job.Mode, profile: start.Job.Profile, p: p, engines: map[tenant.ProfileRef]*engine.Engine{},
 		rules: map[tenant.ProfileRef][]*v1.ExpandedRule{}, receptions: map[string]receptionFacts{},
 		unusable: map[tenant.ProfileRef]bool{}, headerLimit: headerLimit, pixelLimit: min(pixelLimit, MaxPixelBytes),
-		tried: sup.cfg.seams.tried, patient: start.Series.Path.Patient,
+		tried: sup.cfg.seams.tried, patient: start.Series.Path.Patient, series: start.Series.Path,
 		memory: sup.cfg.Memory}
 	if start.Job.Mode.Rerun() || start.Job.Mode.Revises() {
 		j.expanded = expandedOf{}
@@ -128,6 +128,7 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 			}
 			defer release()
 			j.rr.reviser = reviser
+			j.rr.batcher, _ = reviser.(SeriesReviser)
 		}
 	}
 	makeKeys := throwawayKeys
@@ -146,6 +147,25 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 			clear(k)
 		}
 	}()
+	j.keyed = j.mode.Rerun() && sup.cfg.HashKey != nil
+	if j.mode == tenant.DeidRerun && j.keyed {
+		// The re-run's engines run under the tenant's UID and hash keys, so
+		// what it hashes or remaps is what a reception writes; the date key
+		// stays the unit's own, since no shifted date is ever written.
+		uid, uerr := sup.cfg.UIDKey(ctx, t.name)
+		hash, herr := sup.cfg.HashKey(ctx, t.name)
+		if err := errors.Join(uerr, herr); err != nil || len(uid) < engine.MinKeyLength || len(hash) < engine.MinKeyLength {
+			clear(uid)
+			clear(hash)
+			u.log.Warn("deid jobs: the tenant's keys could not be read; the unit is tried again later", "reason", fault.Message(err))
+			_, ferr := p.FailWork(context.WithoutCancel(ctx), u.fence, reasonDatabase, sup.cfg.Now())
+			u.write("FailWork", ferr)
+			return
+		}
+		clear(j.keys.UID)
+		clear(j.keys.Hash)
+		j.keys.UID, j.keys.Hash = uid, hash
+	}
 	if j.mode == tenant.DeidCheck || j.mode == tenant.DeidRerunPixels {
 		key, err := sup.cfg.UIDKey(ctx, t.name)
 		j.uidKey = key
@@ -292,8 +312,16 @@ func (u *unitRun) meet(item jobmeet.Item) (tenant.SeriesInstance, *verdict, outc
 
 // judgeSeries judges the series' instances after its cursor, in the catalog's
 // order, and returns how it ended; the zero outcome is the series' end.
+//
+// A re-run whose Reviser publishes a series' revisions together queues
+// them (judge.publish) and holds back every verdict from the first queued
+// one on, then publishes the batch and records the verdicts held back when
+// it is full and at the series' end (publishPending). A unit that ends
+// before drops what it held, published and recorded neither.
 func (u *unitRun) judgeSeries(j *judge, series tenant.JobSeries, rec *recorder) outcome {
+	defer j.rr.dropPending()
 	stream := jobmeet.NewStream(u.p, u.fence, series.Cursor)
+	var held []queued
 	for {
 		if out, stop := u.stopping(); stop {
 			return out
@@ -305,6 +333,11 @@ func (u *unitRun) judgeSeries(j *judge, series tenant.JobSeries, rec *recorder) 
 			return u.failure(err, reasonDatabase)
 		}
 		if !more {
+			if len(held) > 0 {
+				if out, ok := u.publishPending(j, held, rec); !ok {
+					return out
+				}
+			}
 			return outcome{}
 		}
 		cur, settled, out, ok := u.meet(item)
@@ -312,24 +345,51 @@ func (u *unitRun) judgeSeries(j *judge, series tenant.JobSeries, rec *recorder) 
 			return out
 		}
 		var v verdict
+		queuedBefore := 0
+		if j.rr != nil {
+			queuedBefore = len(j.rr.pending)
+		}
 		if settled != nil {
 			v = *settled
 		} else if v, out, ok = u.judgeOne(j, cur); !ok {
 			return out
 		}
-		if !rec.fits(v) {
-			if out, stop := u.checkpoint(rec, true); stop {
+		switch {
+		case j.rr != nil && len(j.rr.pending) > queuedBefore:
+			held = append(held, queued{in: cur, v: v, pending: len(j.rr.pending) - 1, judged: settled == nil})
+		case len(held) > 0:
+			held = append(held, queued{in: cur, v: v, pending: -1, judged: settled == nil})
+		default:
+			if out, stop := u.record(rec, cur, v, settled == nil); stop {
+				return out
+			}
+			continue
+		}
+		if j.rr.batchFull() || len(held) >= MaxRevisionBatch {
+			out, ok := u.publishPending(j, held, rec)
+			held = held[:0]
+			if !ok {
 				return out
 			}
 		}
-		rec.add(cur, v)
-		if f := u.sup.cfg.seams.judged; f != nil && settled == nil {
-			f(cur.SOPInstanceUID)
-		}
-		if out, stop := u.checkpoint(rec, false); stop {
-			return out
+	}
+}
+
+// record adds one instance's verdict to the batch of progress, writing
+// the batch first when the verdict does not fit and after when it is due;
+// judged says the unit judged it (the test seam of that name is told).
+// stop says the unit must end, as out says.
+func (u *unitRun) record(rec *recorder, in tenant.SeriesInstance, v verdict, judged bool) (outcome, bool) {
+	if !rec.fits(v) {
+		if out, stop := u.checkpoint(rec, true); stop {
+			return out, true
 		}
 	}
+	rec.add(in, v)
+	if f := u.sup.cfg.seams.judged; f != nil && judged {
+		f(in.SOPInstanceUID)
+	}
+	return u.checkpoint(rec, false)
 }
 
 // judgeOne reads and judges one instance. ok is false when the unit must

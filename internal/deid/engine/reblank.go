@@ -120,6 +120,11 @@ func BlankStored(ds *dataset.Dataset, regions []dataset.PixelRegion, params data
 		return out, nil
 	}
 	if encapsulated {
+		// Blanking a lossy image codes it again in its own syntax, a second
+		// loss taken on purpose: without it the burned-in text stays (PS3.15
+		// E.1, Clean Pixel Data). The coder keeps Lossy Image Compression 01
+		// and appends this coding's ratio and method (PS3.3 C.7.6.1.1.5).
+		params.AllowFurtherLoss = true
 		if err := enc.EncodeInPlace(scratch, params); err != nil {
 			if errors.Is(err, dataset.ErrNoEncoder) {
 				out.Kept = true

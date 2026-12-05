@@ -116,12 +116,16 @@ func commitStudy(ctx context.Context, tx *sql.Tx, c tenant.SeriesCommit, receive
 		if err != nil {
 			return row, err
 		}
+		visit, err := sqlkit.CommitVisit(ctx, sendingTx{tx: tx}, c)
+		if err != nil {
+			return row, err
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO studies (study_uid, patient_id, label, folded, storage, created,
-			patient_label, patient_folded, study_date, receiver, updated, route, calling_ae, called_ae, ref, patient_ref)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			patient_label, patient_folded, study_date, receiver, updated, route, calling_ae, called_ae, ref, patient_ref, visit_number)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 			c.StudyUID, patientID, c.StudyLabel, label.Fold(c.StudyLabel),
 			c.Storage, micros(c.At), c.PatientLabel, label.Fold(c.PatientLabel), c.Values.StudyDate, receiver, micros(c.At),
-			route.Text, route.CallingAE, route.CalledAE, refs.Study, patientRef)
+			route.Text, route.CallingAE, route.CalledAE, refs.Study, patientRef, visit)
 		if err != nil {
 			return row, err
 		}
@@ -164,14 +168,18 @@ func commitSeriesRow(ctx context.Context, tx *sql.Tx, c tenant.SeriesCommit, stu
 		return catalogID(ctx, tx, `SELECT id, study_id, label FROM series WHERE series_uid = ?`, []any{c.SeriesUID}, &seriesID, &scanStudy, &held)
 	}
 	v := c.Values
+	run, err := sqlkit.CommitRun(ctx, sendingTx{tx: tx}, c)
+	if err != nil {
+		return 0, false, err
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO series (study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
 		patient_label, patient_folded, study_label, study_folded, storage, modality, series_description, description_folded,
-		series_number, receiver, study_uid, ref, patient_ref, study_ref)
-		VALUES (?, ?, ?, ?, 0, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		series_number, receiver, study_uid, ref, patient_ref, study_ref, run_base, run_number)
+		VALUES (?, ?, ?, ?, 0, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 		studyID, c.SeriesUID, c.SeriesLabel, label.Fold(c.SeriesLabel), micros(c.At), micros(c.At),
 		c.PatientLabel, label.Fold(c.PatientLabel), c.StudyLabel, label.Fold(c.StudyLabel), c.Storage,
 		v.Modality, v.SeriesDescription, tenant.FoldDescription(v.SeriesDescription), seriesNumber(v), receiver, c.StudyUID,
-		ref, study.patientRef, study.ref)
+		ref, study.patientRef, study.ref, run.Base, run.Number)
 	if err != nil {
 		return 0, false, err
 	}
@@ -263,6 +271,14 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// commit that met rows another one made first is refused whole, and
 		// its caller writes the file again with the ids the catalog holds.
 		if err := sqlkit.CheckCommitIDs(ctx, sendingTx{tx: tx}, c, study.patientID, study.id, seriesID); err != nil {
+			return err
+		}
+		if newSeries && study.newStudies == 0 {
+			if err := sqlkit.FillVisit(ctx, sendingTx{tx: tx}, c, study.id); err != nil {
+				return err
+			}
+		}
+		if err := sqlkit.ForgetReservations(ctx, sendingTx{tx: tx}, c); err != nil {
 			return err
 		}
 		// The series' search row: made with the series, and changed by a file
@@ -396,6 +412,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			WHERE id = ?`, newInstances, newBytes, c.ReceptionID); err != nil {
 			return err
 		}
+		// The reception's progress, when its archived counts moved and an
+		// event is due (sqlkit.ReceptionProgress), written last with the
+		// import jobs' events.
+		if newInstances > 0 {
+			ev, err := sqlkit.ReceptionProgress(ctx, sendingTx{tx: tx}, sendingDialect, c.ReceptionID, c.At,
+				func() (tenant.Reception, error) { return receptionInTx(ctx, tx, c.ReceptionID) })
+			if err != nil {
+				return err
+			}
+			importEvents = append(importEvents, ev...)
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE catalog_totals SET patients = patients + ?, studies = studies + ?,
 			series = series + ?, instances = instances + ? WHERE one = 1`,
 			study.newPatients, study.newStudies, boolInt(newSeries), newInstances); err != nil {
@@ -415,7 +442,8 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			return err
 		}
 		out.ManifestSHA256 = sqlkit.ToSHA256(sum)
-		// The events of the import jobs the commit ended, last.
+		// The events of the import jobs the commit ended, and the
+		// reception's progress, last.
 		return writeImportEvents(ctx, tx, importEvents)
 	})
 	if err != nil {

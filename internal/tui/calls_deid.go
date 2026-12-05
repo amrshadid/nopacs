@@ -79,7 +79,7 @@ func coverageSummary(c *ctx, m coveragePageMsg) string {
 	}
 	rep := m.report
 	if rep == nil {
-		return text + "No coverage report yet; r builds one."
+		return text + "No coverage report yet; tab, then refresh, builds one."
 	}
 	made := "complete"
 	if rep.GetSeriesSkipped() > 0 {
@@ -107,7 +107,7 @@ func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 	}
 	rep := m.report
 	if rep == nil {
-		return append(ps, pair{"Report", "none yet; r builds one"})
+		return append(ps, pair{"Report", "none yet; tab, then refresh, builds one"})
 	}
 	made := "complete"
 	if rep.GetSeriesSkipped() > 0 {

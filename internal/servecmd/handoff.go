@@ -152,6 +152,13 @@ func (h handoffs) Advance(ctx context.Context, id, name string, st tenant.Store)
 	return h.owners.Advance(ctx, id, name, st)
 }
 
+// Survey reads the owner record of each of the tenant's storages for a
+// restore's checks (backup.OwnerCheck.Survey). It writes nothing, so it
+// takes no lock.
+func (h handoffs) Survey(ctx context.Context, id, name string, st tenant.Store) ([]backup.StorageSurvey, error) {
+	return h.owners.Survey(ctx, id, name, st)
+}
+
 // Reclaim implements api.Handoffs, under the tenant's owner lock.
 func (h handoffs) Reclaim(ctx context.Context, id, name string, st tenant.Store) ([]backup.Owner, error) {
 	release, err := h.locks.lock(ctx, name)

@@ -3,21 +3,16 @@
 package server
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
-	"strconv"
 	"sync"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/filelock"
 )
 
 // LockName is the lock file's name inside <data-dir>/run.
 const LockName = "serve.lock"
-
-// maxLockFile bounds what is read of a lock file to name its holder: a
-// process id is a few bytes.
-const maxLockFile = 64
 
 // Lock is the hold one server has on a data directory, so a second server is
 // refused instead of writing the same databases and making the first one's
@@ -42,22 +37,20 @@ func TakeLock(dataDir string) (*Lock, error) {
 		return nil, err
 	}
 	path := filepath.Join(dir, LockName)
-	f, held, err := lockFile(path)
+	f, held, err := filelock.Take(path)
 	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "server: cannot lock "+path)
 	}
 	if held {
 		msg := "server: another nopacs-server serve is running on the data directory " + dataDir
-		if pid := holderPID(path); pid != "" {
+		if pid := filelock.Holder(path); pid != "" {
 			msg += " (process " + pid + ")"
 		}
 		return nil, fault.New(fault.Conflict, msg+"; stop it first, or use another --data-dir")
 	}
 	// The pid is written after the lock is held; a reader racing the write
 	// at worst names no process.
-	if err := f.Truncate(0); err == nil {
-		_, _ = f.WriteAt([]byte(strconv.Itoa(os.Getpid())+"\n"), 0)
-	}
+	filelock.Mark(f)
 	return &Lock{path: path, f: f}, nil
 }
 
@@ -75,24 +68,7 @@ func (l *Lock) Release() error {
 	var err error
 	l.once.Do(func() {
 		_ = l.f.Truncate(0)
-		err = unlockFile(l.f)
+		err = filelock.Release(l.f)
 	})
 	return err
-}
-
-// holderPID returns the process id written in the lock file, or "" when it
-// cannot be read or is not a number.
-func holderPID(path string) string {
-	f, err := os.Open(path) //nolint:gosec // G304: the server's own lock file.
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = f.Close() }()
-	buf := make([]byte, maxLockFile)
-	n, _ := f.Read(buf)
-	s := string(bytes.TrimSpace(buf[:n]))
-	if _, err := strconv.ParseUint(s, 10, 32); err != nil {
-		return ""
-	}
-	return s
 }

@@ -5,6 +5,7 @@ package engine
 import (
 	"bytes"
 	"encoding/binary"
+	"strings"
 	"testing"
 
 	"github.com/amrshadid/go-dicom/compress"
@@ -90,6 +91,12 @@ func TestBlankStoredBlanksALossyImageOnce(t *testing.T) {
 		}
 		if got, err := BlankStored(ds, []dataset.PixelRegion{region}, reblankLossy); err != nil || got.Unchanged || got.Kept || got.Reversible {
 			t.Fatalf("%s at %d bits: the first run = %+v, %v; want the region blanked with loss", c.syntax, c.bits, got, err)
+		}
+		if flag := strings.TrimRight(string(elementBytes(ds, 0x00282110)), " \x00"); flag != "01" {
+			t.Errorf("%s at %d bits: Lossy Image Compression is %q after the blanking, want 01", c.syntax, c.bits, flag)
+		}
+		if methods := strings.Split(strings.TrimRight(string(elementBytes(ds, 0x00282114)), " \x00"), `\`); len(methods) != 2 {
+			t.Errorf("%s at %d bits: Lossy Image Compression Method is %q after the blanking, want the first coding's and the blanking's", c.syntax, c.bits, methods)
 		}
 		was, ratio := pixels(t, ds), elementBytes(ds, 0x00282112)
 		for run := 2; run <= 3; run++ {

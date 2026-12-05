@@ -119,8 +119,9 @@ const (
 	// which one ("patient", "study" or "series"); "attribute", the keyword or
 	// tag of the attribute (or the part of the pattern) that gave it, empty
 	// when the fault is in the label as a whole; and "fault": "missing",
-	// "empty", "too_long", "bad_character", "bad_uid", "no_match" or
-	// "bad_label".
+	// "empty", "too_long", "bad_character", "bad_uid", "no_match",
+	// "bad_label" or "not_a_date" (a date filter given a value that does not
+	// begin with a date's digits).
 	QuarantineReason_QUARANTINE_REASON_BAD_LABEL QuarantineReason = 5
 	// The label made for a new patient, study or series is held by another
 	// one. Details: "label" ("patient", "study" or "series") and "fault":

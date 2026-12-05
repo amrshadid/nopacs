@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -70,7 +71,7 @@ func TestInteractiveOpensOnlyOnATerminalWithNoArguments(t *testing.T) {
 	})
 	t.Run("no terminal gives the usage line and exit 2", func(t *testing.T) {
 		got := runInteractive(r.env, false, nil)
-		if got.opened != 0 || got.code != 2 || got.stdout != "" || got.stderr != usage {
+		if got.opened != 0 || got.code != 2 || got.stdout != "" || !strings.HasPrefix(got.stderr, usage) {
 			t.Fatalf("%+v", got)
 		}
 	})
@@ -86,9 +87,22 @@ func TestInteractiveOpensOnlyOnATerminalWithNoArguments(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	})
-	t.Run("without a server named it is a usage error and does not open", func(t *testing.T) {
-		got := runInteractive(nil, true, nil)
-		if got.opened != 0 || got.code != 2 || !strings.Contains(got.stderr, "do not know where the server is") {
+	t.Run("without a server named on a terminal it opens on the connect screen", func(t *testing.T) {
+		// A file of contexts that is not there: no context is current either.
+		env := map[string]string{"NOPACS_CONFIG": filepath.Join(t.TempDir(), "contexts.json")}
+		got := runInteractive(env, true, nil)
+		if got.opened != 1 || got.code != 0 || got.stderr != "" {
+			t.Fatalf("%+v", got)
+		}
+		if got.options.Client != nil || got.options.Where != "" || runtime.GOOS != "windows" && len(got.options.LocalDirs) == 0 {
+			t.Errorf("the program was given a client %v, where %q and local directories %v: want no client and the directories to look in",
+				got.options.Client, got.options.Where, got.options.LocalDirs)
+		}
+	})
+	t.Run("without a server named and no terminal it is a usage error", func(t *testing.T) {
+		env := map[string]string{"NOPACS_CONFIG": filepath.Join(t.TempDir(), "contexts.json")}
+		got := runInteractive(env, false, nil)
+		if got.opened != 0 || got.code != 2 || !strings.HasPrefix(got.stderr, usage) {
 			t.Fatalf("%+v", got)
 		}
 	})
@@ -104,7 +118,7 @@ func TestInteractiveOpensOnlyOnATerminalWithNoArguments(t *testing.T) {
 				return nil
 			},
 		})
-		if code != 2 || stderr.String() != usage {
+		if code != 2 || !strings.HasPrefix(stderr.String(), usage) {
 			t.Errorf("code %d, stderr %q", code, stderr.String())
 		}
 	})

@@ -110,9 +110,54 @@ func (h tenantHandler) DeleteTenant(_ context.Context, req *v1.DeleteTenantReque
 		return nil, fault.New(fault.NotFound, "no tenant has that name")
 	}
 	delete(h.s.tenants, req.GetName())
+	h.s.removed[req.GetName()] = t
 	loc := "/var/lib/nopacs/tenants/" + t.GetName() + ".db"
 	if t.GetDatabaseType() == v1.DatabaseType_DATABASE_TYPE_POSTGRES {
 		loc = "db.example.org:5432/" + t.GetName()
 	}
 	return &v1.DeleteTenantResponse{DatabaseType: t.GetDatabaseType(), DataLocation: loc}, nil
+}
+
+// RestoreTenant registers again a tenant DeleteTenant took, as the real
+// server does from the database the removal left: a name taken is refused
+// before anything else, also for a preview, unless the request is sent
+// again with the idempotency key that restored it, which is answered the
+// tenant; a name never removed is NotFound. The fake keeps no database, so
+// what it found names no storage.
+func (h tenantHandler) RestoreTenant(_ context.Context, req *v1.RestoreTenantRequest) (*v1.RestoreTenantResponse, error) {
+	s := h.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	name := req.GetName()
+	if !tenantName.MatchString(name) {
+		return nil, fault.New(fault.Invalid, "the tenant name must be 1 to 63 lowercase letters, digits and hyphens, starting with a letter")
+	}
+	if k := req.GetIdempotencyKey(); k != "" && !req.GetValidateOnly() && s.restored[k] != "" {
+		return &v1.RestoreTenantResponse{Tenant: s.tenants[s.restored[k]]}, nil
+	}
+	if _, taken := s.tenants[name]; taken {
+		return nil, fault.New(fault.Conflict, "a tenant named "+name+" exists")
+	}
+	t, ok := s.removed[name]
+	if id := req.GetTenantId(); ok && id != "" && id != "fake-"+name {
+		ok = false
+	}
+	if !ok {
+		return nil, fault.New(fault.NotFound, "no removal of a tenant named "+name+" is in the installation's log")
+	}
+	found := &v1.TenantRestoreFound{
+		TenantId: "fake-" + name, DatabaseType: t.GetDatabaseType(),
+		DataLocation: "/var/lib/nopacs/tenants/" + name + ".db", SchemaVersion: 1, KnownSchemaVersion: 1,
+		RemoveTime: timestamppb.New(s.now()),
+	}
+	if req.GetValidateOnly() {
+		return &v1.RestoreTenantResponse{Found: found}, nil
+	}
+	delete(s.removed, name)
+	t.CreateTime, t.StateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
+	s.tenants[name] = t
+	if k := req.GetIdempotencyKey(); k != "" {
+		s.restored[k] = name
+	}
+	return &v1.RestoreTenantResponse{Found: found, Tenant: t}, nil
 }

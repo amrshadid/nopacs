@@ -464,6 +464,11 @@ func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into 
 					ids.Patient = into
 					h.IDs = &ids
 				}
+				// A series relabeled to a label its run's base no longer
+				// makes drops the run, as its catalog row does.
+				if h.Run != nil && from.Series != to.Series && !tenant.RunOf(to.Series, h.Run.Tenant()) {
+					h.Run = nil
+				}
 				w = sidecar.NewWriterV3(&buf, h)
 			} else {
 				w = sidecar.NewWriter(&buf)

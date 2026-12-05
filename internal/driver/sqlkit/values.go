@@ -108,3 +108,13 @@ func AddDetails(audit master.AuditEntry, pairs ...string) (master.AuditEntry, er
 	a := audit.WithDetails(pairs...)
 	return a, a.Validate()
 }
+
+// KeyIDNeedle is the text a reception's key_ids column holds for the key
+// id: the id within its JSON quotes. A key id is letters, digits, _ and -
+// only (tenant.ReceptionFilter.Validate), so JSON writes it as it is, and
+// the closing quote keeps one id from matching inside a longer one. Both
+// drivers test the column with a plain substring search (instr, strpos),
+// never LIKE, whose _ would match any character.
+func KeyIDNeedle(id string) string {
+	return `"` + id + `"`
+}

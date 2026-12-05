@@ -42,3 +42,32 @@ func TestCatalogOrderFollowsTheFilters(t *testing.T) {
 		}
 	}
 }
+
+// TestCatalogStudiesChangedSince guards --changed-since: it sends the time
+// the flag names as the request's changed_since (a time at the far future
+// finds nothing and one before the archive finds the study), and it is
+// refused client-side beside a patient, --modality, --receiver, --since or
+// --until, which the server serves no combination with.
+func TestCatalogStudiesChangedSince(t *testing.T) {
+	r := newArchiveRig(t)
+	seedArchive(r)
+
+	if got := r.run("catalog", "studies", "lab1", "--changed-since", "2000-01-01", "--json"); got.code != 0 || !strings.Contains(got.stdout, `"stu-1"`) {
+		t.Errorf("--changed-since long ago: %+v, want the studies listed", got)
+	}
+	if got := r.run("catalog", "studies", "lab1", "--changed-since", "2999-01-01", "--json"); got.code != 0 || strings.Contains(got.stdout, `"stu-1"`) {
+		t.Errorf("--changed-since in the far future: %+v, want no study", got)
+	}
+	for _, args := range [][]string{
+		{"catalog", "studies", "lab1", "pat-a", "--changed-since", "1d"},
+		{"catalog", "studies", "lab1", "--changed-since", "1d", "--modality", "MR"},
+		{"catalog", "studies", "lab1", "--changed-since", "1d", "--since", "7d"},
+	} {
+		if got := r.run(args...); got.code != 2 || !strings.Contains(got.stderr, "--changed-since comes with no patient") {
+			t.Errorf("%v: exit %d, standard error %q, want the refusal", args, got.code, got.stderr)
+		}
+	}
+	if got := r.run("catalog", "studies", "lab1", "--changed-since", "yesterday"); got.code != 2 || !strings.Contains(got.stderr, "changed-since") {
+		t.Errorf("a bad time: %+v", got)
+	}
+}

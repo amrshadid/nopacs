@@ -35,6 +35,15 @@ const (
 	RequireS3Env = "NOPACS_REQUIRE_S3"
 )
 
+// PostgresExtensions is the statement that makes, in public, the
+// extensions a tenant's tables use, before any test schema exists. pg_trgm
+// belongs to the whole database, and a tenant's baseline creates it, when
+// missing, in the first schema of its search path: tests that each made it
+// would race to create it (a duplicate pg_extension row), and dropping the
+// test schema that held it would take every other test's indexes with it.
+// The lock is one every test process shares.
+const PostgresExtensions = "DO $$ BEGIN PERFORM pg_advisory_xact_lock(7311592032); CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public; END $$"
+
 // PostgresSchema makes a schema no other test uses in the database
 // PostgresEnv names, dropped when tb ends, and returns an address whose
 // search_path is that schema, with a pool of at most three connections. A
@@ -58,6 +67,7 @@ func PostgresSchema(tb testing.TB) (string, bool) {
 		tb.Fatal(err)
 	}
 	schema := "tk_" + hex.EncodeToString(b)
+	exec(tb, u, PostgresExtensions)
 	exec(tb, u, "CREATE SCHEMA "+schema)
 	tb.Cleanup(func() { exec(tb, u, "DROP SCHEMA "+schema+" CASCADE") })
 	q := u.Query()

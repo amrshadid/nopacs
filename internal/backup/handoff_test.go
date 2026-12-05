@@ -401,7 +401,7 @@ func TestImportRefusesATenantsDataLeft(t *testing.T) {
 // later generation, and a record that is not one, each fence it with a
 // reason naming the storage; reclaim then refuses with the same reason. A
 // record one generation behind the database is reclaimable, two behind is
-// not, and a record this tenant wrote that is gone is not.
+// not, and a record this tenant wrote that is gone is not, and fences it.
 func TestOwnerCheckJudges(t *testing.T) {
 	r := newRig(t, false)
 	c := r.ownerCheck()
@@ -473,6 +473,11 @@ func TestOwnerCheckJudges(t *testing.T) {
 	}
 	if err := c.Reclaimable(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "removed") {
 		t.Errorf("a record this tenant wrote, gone: %v", err)
+	}
+	// Served without it, the tenant could write on a storage it never took
+	// over: the same finding fences it.
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "holds no owner record") || !strings.Contains(reason, "main") {
+		t.Errorf("a record this tenant wrote, gone: fence %q, %v; want it fenced naming main", reason, err)
 	}
 }
 

@@ -1,5 +1,7 @@
 # FHIR: ImagingStudy for each completed study
 
+<!-- description: Send an HL7 FHIR ImagingStudy resource for each completed study through a webhook, built from the NoPACs catalog. -->
+
 [Documentation index](../README.md) · [Webhooks](webhooks.md) · [Knowing a study has arrived](study-complete.md) · [The worklist and MPPS](worklist.md) · [The command line](command-line.md)
 
 A platform that keeps its records in HL7 FHIR wants to learn of a study the

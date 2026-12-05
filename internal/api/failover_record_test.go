@@ -15,6 +15,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/api"
+	"github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -230,6 +231,13 @@ func TestHeadAndAReplicaNotThereRecordNothing(t *testing.T) {
 	}
 	c := r.f.lab1Reader
 	root := filepath.Join(r.f.root, "lab1", "copy")
+	// On Windows an open storage holds its directory open without
+	// FILE_SHARE_DELETE (os.OpenRoot), so the fixture's own store of the
+	// replica is closed before its directory is moved away, and opened again
+	// after.
+	if err := r.copy.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(root, root+".moved"); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +250,12 @@ func TestHeadAndAReplicaNotThereRecordNothing(t *testing.T) {
 	if err := os.Rename(root+".moved", root); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.copy.Delete(ctx, in.Key); err != nil {
+	cp, err := dir.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cp.Close() })
+	if err := cp.Delete(ctx, in.Key); err != nil {
 		t.Fatal(err)
 	}
 	if head := r.s.get(t, http.MethodHead, downloadPath(path, in.SOPInstanceUID), c); head.status == http.StatusOK {

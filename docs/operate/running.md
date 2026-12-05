@@ -1,5 +1,7 @@
 # Running NoPACs
 
+<!-- description: Install and operate a NoPACs server: make an installation, get a TLS certificate, serve, make the first key, and run it as a service. -->
+
 [Documentation index](../README.md) · [A first archive](../start/first-archive.md) · [The command line](../use/command-line.md) · [Settings](settings.md) · [Backup](backup.md) · [Is the server up](health.md)
 
 For someone who installs and operates an installation. The commands are in
@@ -60,6 +62,96 @@ would be safe for the data but could wait for as long as the first keeps writing
 and then fail as busy, and Postgres is the database for anything that needs
 several writing processes.
 
+## Get a TLS certificate
+
+The API listens on the network only with a certificate and its private key
+(`--tls-cert`, `--tls-key`, both PEM files), so every use beyond the same machine
+needs them, and a client must trust whoever signed the certificate. There are three
+ways to have one, from the most to the least work for your users.
+
+**A public certificate.** If the server has a public DNS name and is reachable from the
+internet on port 80 (or your DNS can be updated by a script, for a DNS challenge), an ACME authority such as Let's
+Encrypt signs a certificate for free, with `certbot` or any ACME client. Clients then
+trust it with no file to install. With `certbot certonly --standalone -d
+archive.example.org` the files are `fullchain.pem` (give it to `--tls-cert`) and
+`privkey.pem` (`--tls-key`) under `/etc/letsencrypt/live/archive.example.org/`. The
+certificate must be readable by the user the server runs as, and a copy of a private
+key is only as private as its mode: `0600`, or a group the server belongs to.
+
+**The site's own authority.** A hospital or university usually has an internal CA and a
+way to ask for a certificate for a name. Ask for one with the server's DNS name in its
+subject alternative names, as a PEM chain (the server's certificate first, then the
+intermediates) and a PEM key. Machines of the site already trust the CA; for others,
+ask the site for its root certificate as a PEM file and give that as `--ca-file`.
+
+**A private authority, for a trial.** Make a small CA once, and sign the server's
+certificate with it. This is what to do for a test machine or a network with no
+names to buy. It needs OpenSSL 1.1.1 or later (or LibreSSL 3.1 or later).
+
+```sh
+# 1. The authority: a key, and a certificate good for ten years.
+openssl ecparam -name prime256v1 -genkey -noout -out ca-key.pem
+openssl req -x509 -new -key ca-key.pem -sha256 -days 3650 -subj "/CN=Example Site CA" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -out ca.pem
+
+# 2. The server's key and a signing request.
+openssl ecparam -name prime256v1 -genkey -noout -out key.pem
+openssl req -new -key key.pem -subj "/CN=archive.example.org" -out server.csr
+
+# 3. Sign it, naming every way clients will reach the server.
+cat > san.cnf <<'EOF'
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:archive.example.org,IP:192.0.2.10
+EOF
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
+  -days 825 -sha256 -extfile san.cnf -out server.pem
+```
+
+Put in `subjectAltName` each DNS name and each IP address a client will type in
+`--server`: `DNS:` entries for names, `IP:` entries for addresses. A client checks the
+name it connected to against this list, not the subject's `CN`, and refuses a
+certificate whose list lacks it. Check the result before using it:
+
+```sh
+openssl verify -CAfile ca.pem server.pem            # server.pem: OK
+openssl x509 -in server.pem -noout -text | grep -A1 "Alternative Name"
+```
+
+Then the files go to the right places:
+
+| File | Goes to | Keep secret? |
+|---|---|---|
+| `server.pem` | the server: `--tls-cert server.pem` | No |
+| `key.pem` | the server: `--tls-key key.pem` | **Yes**: mode `0600`, never sent to a client |
+| `ca.pem` | every person and machine that connects: `nopacs context add ... --ca-file ca.pem`, or `--ca-file` / `NOPACS_CA_FILE` on a command | No: it is how clients know the server is yours |
+| `ca-key.pem` | nowhere; keep it offline | **Yes**: whoever holds it can make certificates your clients trust |
+
+```sh
+nopacs-server serve --data-dir /var/lib/nopacs --listen 0.0.0.0:8443 \
+  --tls-cert server.pem --tls-key key.pem
+nopacs health --server https://archive.example.org:8443 --ca-file ca.pem
+```
+
+The commands above were run: the certificate verified against `ca.pem` and listed both
+names in its subject alternative names, a server started with them answered `SERVING`
+to `nopacs health --ca-file ca.pem` and to `curl --cacert ca.pem` on the health
+endpoint ([health](health.md)), and `curl` without the CA file refused the certificate.
+
+**Renewal.** A certificate ends (825 days above; 90 days for Let's Encrypt), and a server
+whose certificate ended is refused by every client. The server reads the two files at
+start (a pair that does not load stops it) and again, on a new connection, at most every
+5 seconds: a certificate renewed in the same files is served from then on, with no restart
+and no request lost, and a half-written or mismatched renewal is logged and the earlier
+pair kept. So renew in place (certbot's timer does; `--deploy-hook` is not needed), or write both files
+and rename them into place. Clients that trust a private authority keep trusting it
+through renewals as long as `ca.pem` is not replaced; plan the CA's own renewal long
+before its ten years, since every client needs the new `ca.pem`. A receiver's or
+sender's TLS files are separate: they live in the tenant's TLS directory
+([below](#send-to-another-archive)).
+
 ## The first key
 
 On the local socket the commands need no key: they run as the user that runs the
@@ -68,9 +160,22 @@ server. Make the first key there and give it a role, then use it over the networ
 ```sh
 nopacs key create --holder "operations" --data-dir /var/lib/nopacs      # shown once
 nopacs grant set <key-id> --role admin --installation --data-dir /var/lib/nopacs
-export NOPACS_KEY=nopacs_...                                              # on the client
-nopacs whoami --server https://archive.example.org:8443
 ```
+
+Save the key in a file only you can read, on the client, by pasting it at the prompt
+(a key typed into a command line stays in the shell's history and in the process
+list):
+
+```sh
+mkdir -p ~/.nopacs && chmod 700 ~/.nopacs
+( umask 077; cat > ~/.nopacs/ops.key )      # paste the key, press Enter, then Ctrl-D
+nopacs whoami --server https://archive.example.org:8443 --key-file ~/.nopacs/ops.key
+```
+
+`NOPACS_KEY="$(cat ~/.nopacs/ops.key)"` works too, for one command, and a
+[context](#name-the-servers-and-keys-you-use) saves the file's name once. Over a
+private authority's certificate, add `--ca-file`
+([Get a TLS certificate](#get-a-tls-certificate)).
 
 Keys, roles, the networks a key may come from, and the audit log are explained in
 [the security model](../concepts/security.md), and in the comments of
@@ -95,7 +200,19 @@ The contexts are in a file only you can read, which holds the paths of the key
 and certificate files and never a key; see
 [Contexts](../use/command-line.md#contexts).
 
+The program lists the keys too: from its home screen, enter on Keys.
+
+![The key list in the program: each key's holder, status, roles, expiry and last use, with the selected key's card](../images/screens/keys.svg)
+
+The keys: on the home screen, choose Keys and press enter. Enter on a key shows what can be done to it; `a` makes a new one.
+
 ### Check that the audit log was not changed
+
+The program shows the log as well: on the home screen choose Audit log and press enter.
+
+![The audit log in the program: each change with its outcome, who did it and the object, newest first](../images/screens/audit.svg)
+
+The audit log: on the home screen, choose Audit log and press enter; enter on an entry says what it was.
 
 Every request writes an entry to the audit log of its scope. The server seals
 every log every `audit.seal-interval` (ten minutes) and once more when it
@@ -162,6 +279,13 @@ storage is added with `--type s3` and an endpoint the setting
 `storage.s3-endpoints` lists. A receiver admits only callers it lists; open to
 everyone is something you write down (`--any-caller`). A STOW-RS receiver
 (`--type stow --allow-key ID`) takes HTTP requests from the keys it lists.
+
+The program lists the tenant's receivers with their health (choose receivers on the
+tenant's screen and press enter).
+
+![A tenant's receivers in the program: name, port, AE title, storage and health, with the selected receiver's card](../images/screens/receivers.svg)
+
+The receivers: on a tenant's screen, choose receivers and press enter.
 
 From here: send a study ([a reception, end to end](../use/receiving.md)), look at what
 was archived with `nopacs catalog patients lab1` and `nopacs dataset download`

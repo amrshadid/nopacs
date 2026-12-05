@@ -49,6 +49,7 @@ from pydicom.uid import generate_uid
 from nopacs_scripts import read as rk
 from nopacs_scripts import s3read
 from nopacs_scripts.net import free_port
+from nopacs_scripts.proc import store_successes
 from nopacs_scripts.sections.steps import Work
 
 
@@ -190,7 +191,7 @@ def cmd_setup(work, args):
         for option, files in sorted(groups.items()):
             p = subprocess.run([args.storescu, "-v", "-R", *([option] if option else []), "-aet", "STORESCU", "-aec", "ARCHIVE",
                                 "127.0.0.1", str(t["dimse_port"]), *files], capture_output=True, text=True, timeout=300)
-            answered += (p.stdout + p.stderr).count("Received Store Response (Success)")
+            answered += store_successes(p.stdout + p.stderr)
             rcs.append(p.returncode)
             out += p.stdout + p.stderr
         done, seen = rk.wait_receptions(state, t["name"], "scanner", len(sources))

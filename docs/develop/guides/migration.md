@@ -1,8 +1,10 @@
 # Changing a schema
 
+<!-- description: How to change a NoPACs database schema: the baseline file per driver, migrations, and the contract suite both drivers pass. -->
+
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [a storage driver](storage-driver.md) · [an API method](api-method.md) · [an event type](event-type.md)
 
-Each database (the master, a tenant) has one baseline schema per driver,
+This guide is for developers who change a database table. Each database (the master, a tenant) has one baseline schema per driver,
 `0001_baseline.sql` in `internal/driver/sqlite/migrations/<master|tenant>/`
 and `internal/driver/postgres/migrations/<master|tenant>/`: every table
 written once, whole, after any table it refers to, with a comment saying

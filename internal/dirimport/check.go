@@ -105,7 +105,7 @@ func checkJob(ctx context.Context, roots Roots, tenantName string, st tenant.Sto
 	if err != nil {
 		return nil, err
 	}
-	checked, err := os.Stat(dir)
+	checked, err := statNow(dir)
 	if err != nil {
 		return nil, fault.New(fault.Precondition, "the import root "+rcv.Import.Root+" cannot be opened on this server")
 	}
@@ -223,4 +223,19 @@ func readMapFile(root *os.Root, p string, limit int64) ([]byte, error) {
 		return nil, errMapTooLarge
 	}
 	return data, nil
+}
+
+// statNow returns what the directory dir is, its identity read at once
+// from an open handle. On Windows os.Stat leaves the identity (the volume
+// and file index) to be read from the path when os.SameFile first asks for
+// it, by which time the path may name a directory put in place of the one
+// examined, so the comparison would pass; File.Stat reads it from the
+// handle (GetFileInformationByHandle) before the handle is closed.
+func statNow(dir string) (os.FileInfo, error) {
+	f, err := openToExamine(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }() // Only read.
+	return f.Stat()
 }

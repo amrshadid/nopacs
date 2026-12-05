@@ -158,7 +158,7 @@ func newRerunSummary(c *ctx, m deidSummaryMsg) screen {
 		}},
 		{key: "r", help: "run it, after a preview: asks why", group: "Re-run", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			if !*s.previewed {
-				return say("preview first: p counts what would change, and the run is offered after it")
+				return say("preview first: choose preview, which counts what would change, and the run is offered after it")
 			}
 			return push(newRerunConfirm(c, m), nil)
 		}},
@@ -170,7 +170,7 @@ func newRerunSummary(c *ctx, m deidSummaryMsg) screen {
 func (s rerunSummary) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	if m, ok := msg.(actionDoneMsg); ok {
 		*s.previewed = true
-		return s, say(m.note + "; j lists the jobs, and r runs it once you have read the counts")
+		return s, say(m.note + "; the tenant's jobs screen lists the jobs, and choosing run does it once you have read the counts")
 	}
 	next, cmd := s.detailScreen.update(c, msg)
 	if d, ok := next.(detailScreen); ok {

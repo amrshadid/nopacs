@@ -33,7 +33,7 @@ processes, so two servers do not migrate at once.
 ```mermaid
 flowchart LR
     old["Old program stopped"] --> backup["nopacs-server backup create"]
-    backup --> new["Start the new program:<br/>it migrates each database it opens"]
+    backup --> new["Replace both programs, start:<br/>it migrates each database it opens"]
     new --> check["nopacs version<br/>nopacs tenant status"]
 ```
 

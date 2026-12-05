@@ -109,6 +109,9 @@ missing_of() { # the names given after $1 that $1 lacks
 # the migration record the migrator keeps; a table added later is added here.
 master_want=(api_keys audit audit_anchors audit_checkpoints grants schema_migrations settings tenants)
 tenant_want=(patients studies series instances receptions quarantine storages receivers senders corrections audit storage_owners schema_migrations settings events jobs profiles)
+# A tenant's change mark is a one-row table on both; Postgres adds
+# change_log, a row per change not yet folded into it, so its writers never
+# wait on each other for the mark.
 # SQLite keeps a text search index as a virtual table and its shadow tables
 # (series_search_<field>_fts and _fts_config, _data, _docsize, _idx), where
 # Postgres uses a trigram index on the column: those are left out here.
@@ -120,7 +123,7 @@ miss_pg=$(missing_of "$pg_tables" "${tenant_want[@]}")
 # The id kept there must be the master's.
 pg_identity=$(psql_su -d nopacs_proof_main -c "select id from tenant_identity" 2> /dev/null || true)
 master_pg_id=$("$SQLITE3" "$data/master.db" "select id from tenants where name = 'pg'")
-if [ -z "$miss_master$miss_lite$miss_pg" ] && [ "$lite_alone" = "reception_steps sqlite_sequence " ] && [ "$pg_alone" = "tenant_identity " ] &&
+if [ -z "$miss_master$miss_lite$miss_pg" ] && [ "$lite_alone" = "reception_steps sqlite_sequence " ] && [ "$pg_alone" = "change_log tenant_identity " ] &&
 	[ "$pg_owner" = "nopacs_proof " ] && [ -n "$pg_identity" ] && [ "$pg_identity" = "$master_pg_id" ]; then
 	ok "3.4 sqlite3 and psql list each database's tables" "master (sqlite3): $(printf '%s' "$master_tables" | wc -w | tr -d ' ') tables, all of ${master_want[*]}; lite (sqlite3) and pg (psql) each hold all of ${tenant_want[*]}; only lite has: $lite_alone; only pg has: $pg_alone(owner nopacs_proof; tenant_identity holds pg's id in the master)"
 else

@@ -100,6 +100,7 @@ func OpenTenant(ctx context.Context, address, tenantID string) (*Tenant, error) 
 	if err := t.connect(ctx, address, "tenant database", "tenant", poolOptions{maxConns: DefaultTenantConnections, minConns: 1, idle: TenantIdleTime}); err != nil {
 		return nil, err
 	}
+	t.marksChanges = true
 	if err := t.checkIdentity(ctx); err != nil {
 		_ = t.shutdown() // The refusal is the error reported.
 		return nil, err

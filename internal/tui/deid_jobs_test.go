@@ -108,3 +108,34 @@ func TestJobScreensShowTheirCommands(t *testing.T) {
 	r.key("esc", "r")
 	wantCommand(r, "nopacs job retry t000 job_5")
 }
+
+// TestRerunJobSaysWhatACorrectionHolds guards the explanation on a re-run
+// job's screen: with the tally of files a still-undoable correction holds, the
+// screen says they were not rewritten and how to purge the correction, and
+// the arrows and enter open the tenant's corrections; a job without that
+// tally shows neither, so a partial job is never blamed on a correction it
+// does not have.
+func TestRerunJobSaysWhatACorrectionHolds(t *testing.T) {
+	r := newRig(t, 140, 40, func(f *fakeserver.Server) {
+		sendTenant(f)
+		f.AddJob("t000", &v1.Job{Id: "job_2", State: v1.JobState_JOB_STATE_PARTIAL, CreateTime: timestamp(-3), StateTime: timestamp(-3),
+			Kind: &v1.Job_Deid{Deid: &v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS}}, Counts: jobCounts(97, 3)})
+		f.SetJobTallies("t000", "job_2", &v1.JobTally{Key: "hold|skipped|correction", Count: 3})
+		f.AddCorrection("t000", &v1.Correction{Id: "cor_1", Kind: v1.CorrectionKind_CORRECTION_KIND_RELABEL, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
+			CreateTime: timestamp(-2)})
+	})
+	r.key("enter", "enter", "w")
+	r.expect("job_1", "job_2")
+	// The list is newest first: job_1 is under the cursor, job_2 is next.
+	r.key("down", "enter")
+	r.expect("Job job_2", "─ Held by a correction ")
+	r.expectWhole("3 file(s) were not rewritten", "holds them until it is purged", "grace period", "Run the re-run again after the purge", "corrections")
+	r.key("down", "enter")
+	r.expect("Corrections of t000", "cor_1")
+
+	// A job without the tally says nothing of a correction.
+	r.key("esc", "esc")
+	r.key("up", "enter")
+	r.expect("Job job_1")
+	r.refuse("Held by a correction", "not rewritten")
+}

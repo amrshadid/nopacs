@@ -2,7 +2,7 @@
 
 // Command refdocs writes the reference pages of docs/reference from the code
 // that defines what they list: the settings catalog, the command trees, the
-// error kinds and codes, the event types of the contract, the metrics a
+// error kinds and codes, the services and methods of the contract (with the role each needs), the event types of the contract, the metrics a
 // running server exposes and the environment variables the programs read.
 //
 // A reference page that a person types drifts from the program it describes;
@@ -37,6 +37,10 @@ type page struct {
 	title string
 	// source says, in a few words, what the page is made from.
 	source string
+	// summary is the line a search engine shows under the page's link, at
+	// most 160 characters; the documentation site reads it from an HTML
+	// comment that GitHub does not show.
+	summary string
 	// render returns the page's body, after the heading, for the repository
 	// at root.
 	render func(root string) (string, error)
@@ -46,12 +50,13 @@ type page struct {
 // them.
 func pages() []page {
 	return []page{
-		{"settings.md", "Settings reference", "the settings catalog", renderSettings},
-		{"commands.md", "Command reference", "the command trees of nopacs and nopacs-server", renderCommands},
-		{"errors.md", "Error kinds and codes", "the error kinds, their API codes and exit codes", renderErrors},
-		{"events.md", "Event types", "the contract's event types", renderEvents},
-		{"metrics.md", "Metrics", "the metrics a running server exposes at /metrics", renderMetrics},
-		{"environment.md", "Environment variables", "the variables the programs, tests and scripts read", renderEnvironment},
+		{"settings.md", "Settings reference", "the settings catalog", "Every NoPACs setting with its default, its range, where it may be set, who may set it, and whether a change needs a restart.", renderSettings},
+		{"commands.md", "Command reference", "the command trees of nopacs and nopacs-server", "Every command of nopacs and nopacs-server, with each flag, its type and its default, generated from the programs themselves.", renderCommands},
+		{"errors.md", "Error kinds and codes", "the error kinds, their API codes and exit codes", "Every NoPACs error kind, the API code the server answers with, and the exit status of the nopacs command that receives it.", renderErrors},
+		{"api.md", "API reference", "the contract's services and methods in api/proto", "Every service and method of the NoPACs API, from its protobuf contract: paths, streaming, the role each needs, and what it does.", renderAPI},
+		{"events.md", "Event types", "the contract's event types", "Every event type in a NoPACs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks.", renderEvents},
+		{"metrics.md", "Metrics", "the metrics a running server exposes at /metrics", "Every Prometheus metric a running NoPACs server exposes at /metrics, with its type, labels and what it counts.", renderMetrics},
+		{"environment.md", "Environment variables", "the variables the programs, tests and scripts read", "Every environment variable the NoPACs programs, tests and scripts read, with what each one changes.", renderEnvironment},
 	}
 }
 
@@ -67,7 +72,7 @@ func build(root string, p page) ([]byte, error) {
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, header, p.source)
-	fmt.Fprintf(&b, "# %s\n\n", p.title)
+	fmt.Fprintf(&b, "# %s\n\n<!-- description: %s -->\n\n", p.title, p.summary)
 	b.WriteString(strings.TrimRight(body, "\n"))
 	b.WriteString("\n")
 	return b.Bytes(), nil

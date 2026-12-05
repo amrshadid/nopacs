@@ -245,8 +245,14 @@ func (k Sending) RecordScrubFinding(ctx context.Context, rec tenant.ScrubFinding
 // (replica_of) and never marks its instance: the instance's reads keep
 // going to the primary.
 func (k Sending) recordFindingInTx(ctx context.Context, tx SendingTx, r jobRow, rec tenant.ScrubFindingRecord) (tenant.ScrubFinding, bool, error) {
+	return k.recordFinding(ctx, tx, r.job.ID, r.job.State.TakesProgress(), rec)
+}
+
+// recordFinding is recordFindingInTx for the job named, whose tallies are
+// written only when progress says it still takes them: a finding a read
+// records belongs to no job row.
+func (k Sending) recordFinding(ctx context.Context, tx SendingTx, job string, progress bool, rec tenant.ScrubFindingRecord) (tenant.ScrubFinding, bool, error) {
 	f := rec.Finding
-	job := r.job.ID
 	tallies := map[string]int64{}
 	out, held, err := findingIn(ctx, tx, openFindingSQL+k.D.Lock, f.Storage, f.Key, string(f.Kind))
 	if err != nil {
@@ -312,8 +318,73 @@ func (k Sending) recordFindingInTx(ctx context.Context, tx SendingTx, r jobRow, 
 			return tenant.ScrubFinding{}, false, err
 		}
 	}
-	if r.job.State.TakesProgress() {
+	if progress {
 		return out, made, k.addTallies(ctx, tx, job, tallies)
+	}
+	return out, made, nil
+}
+
+// RecordReadDamage implements tenant.Scrubbing.
+func (k Sending) RecordReadDamage(ctx context.Context, rec tenant.ReadDamageRecord) (tenant.ScrubFinding, bool, error) {
+	if err := rec.Validate(); err != nil {
+		return tenant.ScrubFinding{}, false, err
+	}
+	f := rec.Finding
+	var out tenant.ScrubFinding
+	var made bool
+	err := k.Host.Write(ctx, "the damage a read found cannot be recorded", func(tx SendingTx) error {
+		out, made = tenant.ScrubFinding{}, false
+		// A storage that is a replica has its own path for damage, and one
+		// the tenant does not have has nothing to mark.
+		var replicaOf string
+		has, err := tx.QueryRow(ctx, `SELECT replica_of FROM storages WHERE name = ?`, []any{f.Storage}, &replicaOf)
+		if err != nil || !has || replicaOf != "" {
+			return err
+		}
+		// The catalog must still hold this very object for this instance: a
+		// correction may have published a new revision since the read. An
+		// instance's key is the layout's key of its series' labels unless the
+		// row keeps one (tenant.InstanceKey).
+		var stored, storage string
+		var path label.Path
+		held, err := tx.QueryRow(ctx, `SELECT i.storage_key, s.storage, s.patient_label, s.study_label, s.label FROM instances AS i
+			JOIN series AS s ON s.id = i.series_id WHERE i.sop_instance_uid = ?`, []any{f.SOPInstanceUID},
+			&stored, &storage, &path.Patient, &path.Study, &path.Series)
+		if err != nil || !held || storage != f.Storage {
+			return err
+		}
+		if key, err := tenant.InstanceKey(path, f.SOPInstanceUID, stored); err != nil || key != f.Key {
+			return nil
+		}
+		// A finding that holds already is the answer, with no write: a hot
+		// damaged object is read often, and each read would otherwise write.
+		open, found, err := findingIn(ctx, tx, openFindingSQL+k.D.Lock, f.Storage, f.Key, string(f.Kind))
+		if err != nil {
+			return err
+		}
+		if found {
+			out = open
+			return nil
+		}
+		// A finding of the object cleared since the second read began: a
+		// repair mended it or a scrub read it good while that read ran, and
+		// the bytes it read are no ground to mark the object again.
+		if !rec.Since.IsZero() {
+			var one int
+			cleared, err := tx.QueryRow(ctx, `SELECT 1 FROM scrub_findings WHERE storage = ? AND object_key = ? AND kind = ? AND cleared_at > ? LIMIT 1`,
+				[]any{f.Storage, f.Key, string(f.Kind), k.D.Time(rec.Since)}, &one)
+			if err != nil || cleared {
+				return err
+			}
+		}
+		// The id takes the time too: the object may be found damaged again
+		// after a repair cleared the finding, and each is a finding of its own.
+		f.ID = tenant.ScrubFindingID(tenant.ReadFindingJob, f.Storage, f.Key+"\x00"+rec.Now.UTC().Format(time.RFC3339Nano), f.Kind)
+		out, made, err = k.recordFinding(ctx, tx, tenant.ReadFindingJob, false, tenant.ScrubFindingRecord{Finding: f, Now: rec.Now})
+		return err
+	})
+	if err != nil {
+		return tenant.ScrubFinding{}, false, err
 	}
 	return out, made, nil
 }

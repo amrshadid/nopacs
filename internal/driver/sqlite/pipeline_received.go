@@ -77,11 +77,14 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			return err
 		}
 		total := 0
+		// The progress events of the receptions whose counts moved, due
+		// at most once a period each (sqlkit.ReceptionProgress), last.
+		var progress []tenant.EventRecord
 		insert, insertAssoc := tx.StmtContext(ctx, s.insertReceived), tx.StmtContext(ctx, s.insertAssociation)
 		for _, id := range order {
-			var studyUID, titlesText string
+			var studyUID, titlesText, keysText string
 			var truncated bool
-			err := tx.StmtContext(ctx, s.receptionForBatch).QueryRowContext(ctx, id).Scan(&studyUID, &titlesText, &truncated)
+			err := tx.StmtContext(ctx, s.receptionForBatch).QueryRowContext(ctx, id).Scan(&studyUID, &titlesText, &truncated, &keysText)
 			if errors.Is(err, sql.ErrNoRows) {
 				has, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE id = ?`, id)
 				if err != nil {
@@ -95,8 +98,11 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			if err != nil {
 				return err
 			}
-			var titles []string
+			var titles, keys []string
 			if err := sqlkit.FromJSON(titlesText, &titles); err != nil {
+				return err
+			}
+			if err := sqlkit.FromJSON(keysText, &keys); err != nil {
 				return err
 			}
 			var nFiles, nBytes, nReleased, nAssoc int64
@@ -104,6 +110,10 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 				if f.StudyUID != studyUID {
 					return fault.New(fault.Invalid, "a received file's Study Instance UID is its reception's")
 				}
+				// Every file a key's request brought records the key, a
+				// copy of a file the reception holds included: that key's
+				// client was answered stored and follows this reception.
+				keys = tenant.AddKeyID(keys, f.Caller.KeyID)
 				args := []any{f.ReceptionID, f.SOPInstanceUID, f.SHA256[:], f.SeriesUID, f.StudyUID,
 					f.SOPClassUID, f.TransferSyntaxUID, f.Size, f.Incoming, f.Caller.CallingAETitle, f.Caller.CalledAETitle,
 					f.Caller.Address, f.Association, boolInt(f.Released), micros(at)}
@@ -148,18 +158,33 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 					titles, truncated = tenant.AddCallingAETitle(titles, truncated, f.Caller.CallingAETitle)
 				}
 			}
+			newKeys, err := keyIDsText(keys)
+			if err != nil {
+				return err
+			}
 			if nFiles == 0 {
+				if newKeys != keysText {
+					if _, err := tx.ExecContext(ctx, `UPDATE receptions SET key_ids = ? WHERE id = ? AND state = 'receiving'`, newKeys, id); err != nil {
+						return err
+					}
+				}
 				continue
 			}
+			keysText = newKeys
 			titlesText, err = sqlkit.JSONText(titles)
 			if err != nil {
 				return err
 			}
 			if _, err := tx.StmtContext(ctx, s.addReceived).ExecContext(ctx, nFiles, nBytes, nReleased, nAssoc,
-				titlesText, boolInt(truncated), micros(at), id); err != nil {
+				titlesText, boolInt(truncated), keysText, micros(at), id); err != nil {
 				return err
 			}
 			total += int(nFiles)
+			ev, err := sqlkit.ReceptionProgress(ctx, x, sendingDialect, id, at, func() (tenant.Reception, error) { return receptionInTx(ctx, tx, id) })
+			if err != nil {
+				return err
+			}
+			progress = append(progress, ev...)
 		}
 		// Each file an import handed in, with its unit's cursor, in this
 		// transaction, in the batch's order: a copy whose received file
@@ -173,6 +198,9 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 				f.SOPInstanceUID, f.SHA256, at); err != nil {
 				return err
 			}
+		}
+		if err := x.WriteEvents(ctx, progress...); err != nil {
+			return err
 		}
 		inserted = total
 		return nil
@@ -221,4 +249,13 @@ func (t *Tenant) pageReceived(ctx context.Context, list, query, receptionID stri
 		return out, "", nil
 	}
 	return out, sqlkit.EncodeCursor(list, binding, last.SOPInstanceUID, hex.EncodeToString(last.SHA256[:])), nil
+}
+
+// keyIDsText is a reception's key ids as its key_ids column holds them:
+// a JSON array, empty as [] rather than null.
+func keyIDsText(keys []string) (string, error) {
+	if keys == nil {
+		keys = []string{}
+	}
+	return sqlkit.JSONText(keys)
 }

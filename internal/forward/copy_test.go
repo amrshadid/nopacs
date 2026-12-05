@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -77,7 +78,7 @@ func TestCopyIsDeidentifiedByTheDestinationProfile(t *testing.T) {
 		Action:   &v1.ProfileAction{Kind: &v1.ProfileAction_Remove{Remove: &v1.RemoveAction{}}}}}}
 	c := copies(stored(t, "dest", doc))
 	ref := tenant.ProfileRef{Name: "dest", Version: 1}
-	out, cause, err := c.Copy(context.Background(), ref, file)
+	out, cause, err := c.Copy(context.Background(), ref, file, label.Path{})
 	if err != nil || cause != "" {
 		t.Fatalf("the copy: cause %q, %v", cause, err)
 	}
@@ -97,7 +98,7 @@ func TestCopyIsDeidentifiedByTheDestinationProfile(t *testing.T) {
 	if now == "" || now == was {
 		t.Errorf("the copy's SOP Instance UID %q, want one remapped from %q", now, was)
 	}
-	again, _, err := c.Copy(context.Background(), ref, file)
+	again, _, err := c.Copy(context.Background(), ref, file, label.Path{})
 	if err != nil || !bytes.Equal(again, out) {
 		t.Errorf("a second copy differs from the first (%v): a peer would see two studies", err)
 	}
@@ -108,11 +109,11 @@ func TestCopyIsDeidentifiedByTheDestinationProfile(t *testing.T) {
 // cause, never answered with bytes.
 func TestCopyRefused(t *testing.T) {
 	c := copies()
-	if out, cause, err := c.Copy(context.Background(), tenant.ProfileRef{Name: "none", Version: 1}, []byte("x")); err != nil || cause != CauseNoProfile || out != nil {
+	if out, cause, err := c.Copy(context.Background(), tenant.ProfileRef{Name: "none", Version: 1}, []byte("x"), label.Path{}); err != nil || cause != CauseNoProfile || out != nil {
 		t.Errorf("a version the tenant does not have: %q %v %d bytes", cause, err, len(out))
 	}
 	c = copies(stored(t, "dest", &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}}))
-	out, cause, err := c.Copy(context.Background(), tenant.ProfileRef{Name: "dest", Version: 1}, []byte("not a DICOM file"))
+	out, cause, err := c.Copy(context.Background(), tenant.ProfileRef{Name: "dest", Version: 1}, []byte("not a DICOM file"), label.Path{})
 	if err != nil || cause != string(tenant.QuarantineNotDICOM)+"/unreadable" || out != nil {
 		t.Errorf("a file that is not DICOM: %q %v %d bytes", cause, err, len(out))
 	}
@@ -135,18 +136,55 @@ func TestCopyOfAFilledImageUnderProfileWithoutPixelRules(t *testing.T) {
 	plain := &v1.ProfileDocument{Bases: fill.Bases, Rules: fill.Rules}
 	c := copies(stored(t, "archive", fill), stored(t, "dest", plain))
 	ctx := context.Background()
-	archived, cause, err := c.Copy(ctx, tenant.ProfileRef{Name: "archive", Version: 1}, original)
+	archived, cause, err := c.Copy(ctx, tenant.ProfileRef{Name: "archive", Version: 1}, original, label.Path{})
 	if err != nil || cause != "" || !testkit.FilledByTemplate(t, original, archived) {
 		t.Fatalf("the archived file: cause %q, %v, filled %v", cause, err, archived != nil && testkit.FilledByTemplate(t, original, archived))
 	}
-	if _, cause, _ := c.Copy(ctx, tenant.ProfileRef{Name: "dest", Version: 1}, original); cause == "" {
+	if _, cause, _ := c.Copy(ctx, tenant.ProfileRef{Name: "dest", Version: 1}, original, label.Path{}); cause == "" {
 		t.Fatal("the original image was copied under a profile with no pixel rule, though it is at risk of burned-in text")
 	}
-	out, cause, err := c.Copy(ctx, tenant.ProfileRef{Name: "dest", Version: 1}, archived)
+	out, cause, err := c.Copy(ctx, tenant.ProfileRef{Name: "dest", Version: 1}, archived, label.Path{})
 	if err != nil || cause != "" {
 		t.Fatalf("the copy of the archived file: cause %q, %v", cause, err)
 	}
 	if !testkit.FilledByTemplate(t, original, out) {
 		t.Error("the copy holds the original's pixels, not the archived file's filled ones")
+	}
+}
+
+// TestCopyWritesTheSeriesLabels guards a destination profile that writes
+// the archive's labels: the copy holds the labels of the archived series
+// the sender names, as the catalog gives them (Copies.Labels), never made
+// again; with no way to read them the copy is refused, never sent with a
+// label that is not the archive's.
+func TestCopyWritesTheSeriesLabels(t *testing.T) {
+	file, err := os.ReadFile(filepath.Join("..", "receive", "testdata", "ct5n-2062.dcm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, Rules: []*v1.ProfileRule{{Name: "subject",
+		Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "ClinicalTrialSubjectID"}},
+		Action:   &v1.ProfileAction{Kind: &v1.ProfileAction_Set{Set: &v1.SetAction{Value: &v1.SetAction_Template{Template: "{label:patient}-v{@visit}"}}}}}}}
+	ref := tenant.ProfileRef{Name: "dest", Version: 1}
+	series := label.Path{Patient: "pat-0042", Study: "stu-1", Series: "ct"}
+	c := copies(stored(t, "dest", doc))
+	if out, cause, err := c.Copy(context.Background(), ref, file, series); err != nil || out != nil || cause != string(tenant.QuarantineDeidFailed)+"/bad_value" {
+		t.Errorf("a copy with no labels: %d bytes, cause %q, %v; want refused as a bad value", len(out), cause, err)
+	}
+	var asked label.Path
+	c.Labels = func(_ context.Context, p label.Path) (*engine.Labels, error) {
+		asked = p
+		return &engine.Labels{Patient: p.Patient, Study: p.Study, Series: p.Series, Visit: 3}, nil
+	}
+	out, cause, err := c.Copy(context.Background(), ref, file, series)
+	if err != nil || cause != "" {
+		t.Fatalf("the copy: cause %q, %v", cause, err)
+	}
+	h, err := header.Read(bytes.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := h.Lookup(naming.NewTag(0x0012, 0x0040)); got != "pat-0042-v3" || asked != series {
+		t.Errorf("the copy's Clinical Trial Subject ID %q for the series %+v, want pat-0042-v3 of %+v", got, asked, series)
 	}
 }

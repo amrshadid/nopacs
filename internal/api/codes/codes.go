@@ -84,7 +84,21 @@ func Kind(code connect.Code) fault.Kind {
 //     kind, "REASON: ...", carries that reason (the refusals the master's and
 //     the tenant's ports make, which cannot import this package);
 //   - any other error carries its code's general reason (General).
+//
+// An Invalid error whose chain holds a *naming.SyntaxError also carries a
+// nopacs.v1.NamingFault detail, so every refusal of a naming rule, whichever
+// method made it, is placed in one spot.
 func ToConnect(err error) *connect.Error {
+	e := toConnect(err)
+	if nf := namingFault(err); nf != nil && e.Code() == connect.CodeInvalidArgument {
+		e = e.WithDetail(nf)
+	}
+	return e
+}
+
+// toConnect is ToConnect without the details that come from the cause's
+// type.
+func toConnect(err error) *connect.Error {
 	kind := fault.KindOf(err)
 	msg := fault.Message(err)
 	var r *reasoned

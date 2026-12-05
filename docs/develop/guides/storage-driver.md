@@ -1,8 +1,10 @@
 # Adding a storage driver
 
+<!-- description: How to add a storage driver to NoPACs: implement blob.Store, pass the contract suite, describe the storage, open it in one place, and prove it. -->
+
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [an API method](api-method.md) · [a migration](migration.md) · [an event type](event-type.md)
 
-A storage driver implements `blob.Store`: put an object whole or not at all,
+This guide is for developers who add another kind of storage. A storage driver implements `blob.Store`: put an object whole or not at all,
 read it or a range of it, list a prefix, delete with a reason recorded by the
 caller, and report usage. The directory and S3 drivers are the two today.
 

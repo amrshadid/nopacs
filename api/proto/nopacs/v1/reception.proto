@@ -313,6 +313,13 @@ message Reception {
 
   // When its files were discarded. Absent unless they were.
   google.protobuf.Timestamp discard_time = 21;
+
+  // The ids of the API keys whose STOW-RS requests brought its files, each
+  // once, the one that sent last at the end; the 16 most recent. An id names a key,
+  // never its secret, so a client that sent with a key can tell its own
+  // receptions from another key's at the same receiver. Empty for files
+  // that came by DICOM or an import.
+  repeated string key_ids = 22;
 }
 
 // ReceptionSeries is one series a reception archived files into.
@@ -388,6 +395,13 @@ message ListReceptionsRequest {
   // Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
   // than those it was made with.
   string page_token = 9;
+
+  // Only the receptions whose files a request made with the API key of
+  // this id brought (Reception.key_ids): how a client that sent files
+  // over STOW-RS finds its own receptions among other keys'. Empty for
+  // every reception; else an API key's id, at most 12 of A-Z, a-z, 0-9,
+  // _ and -.
+  string key_id = 10;
 }
 
 // ListReceptionsResponse is a page of receptions.
@@ -581,8 +595,9 @@ message GetStudyIngestResponse {
   // only the first 50.
   bool arrivals_truncated = 2;
 
-  // Whether every arrival listed has ended. A later arrival can still
-  // come: settled is quiet, not whole.
+  // Whether every arrival of the study has ended, those past the 50
+  // listed included. A later arrival can still come: settled is quiet, not
+  // whole.
   bool settled = 3;
 }
 

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
 	"github.com/amrshadid/nopacs/internal/core/record"
@@ -343,7 +344,7 @@ func (c *copyCheck) lookLines(v catalogView, m manifest.Manifest, r *copyLook) o
 			r.tallies[TallyReplicaPurging]++
 			continue
 		}
-		offset, length, size := ownBytes(tenant.SeriesInstance{Offset: f.Offset, Length: f.Length, Size: f.Size})
+		offset, length, size := checkedread.OwnBytes(tenant.SeriesInstance{Offset: f.Offset, Length: f.Length, Size: f.Size})
 		sum := hexSHA256(f.SHA256)
 		got, err := c.measure(f.Key, offset, length, size, sum, f.Size)
 		if err != nil {

@@ -4,9 +4,11 @@ package transfer
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -138,5 +140,55 @@ func TestWaitingPastTransferWaitEndsTheJobFailed(t *testing.T) {
 	if _, err := r.src.QueueTransfer(r.src.ctx, tenant.TransferQueue{ID: r.src.id("job"), Target: tenant.JobTarget{PatientLabel: "pat-01"}, TargetTenant: "other",
 		TargetTenantID: "T0000000000002", Receiver: "xfer", SourceTenant: "lab", Reason: "again", Now: r.src.clock()}, r.src.audit(), nil); err != nil {
 		t.Fatalf("a transfer of the patient after the first failed: %v", err)
+	}
+}
+
+// TestDeletingStepIsNotEndedByTransferWait guards a move at its last step:
+// the corrections engine does not answer for longer than transfer.wait, and
+// the job keeps waiting rather than end failed (which would record the source
+// kept while its delete may be in the making); once the engine answers, the
+// delete is made once and the job ends done.
+func TestDeletingStepIsNotEndedByTransferWait(t *testing.T) {
+	r := newRig(t, false)
+	r.cfg.Wait = func(context.Context) (time.Duration, error) { return 2 * time.Hour, nil }
+	var down atomic.Bool
+	down.Store(true)
+	r.cfg.Deleter = func(context.Context) (Deleter, func(), error) {
+		if down.Load() {
+			return nil, nil, fault.New(fault.Unavailable, "the corrections engine does not answer")
+		}
+		return r.deleter, func() {}, nil
+	}
+	id := r.queue("stu-1", true)
+	run := r.runner()
+	var res Result
+	for range 20 {
+		var err error
+		if res, err = run.Run(r.src.ctx, id); err == nil && res.Ended {
+			t.Fatalf("the move ended before its delete: %+v", res)
+		}
+		if res.Step == tenant.TransferDeleting && res.Waiting {
+			break
+		}
+	}
+	if res.Step != tenant.TransferDeleting || !res.Waiting {
+		t.Fatalf("the move did not reach its delete: %+v", res)
+	}
+	r.src.now.Add(int64(3 * time.Hour / time.Microsecond))
+	if res, _ = run.Run(r.src.ctx, id); res.Ended || !res.Waiting {
+		t.Fatalf("a pass of the delete past transfer.wait: %+v, want still waiting", res)
+	}
+	r.src.now.Add(int64(3 * time.Hour / time.Microsecond))
+	if res, _ = run.Run(r.src.ctx, id); res.Ended || !res.Waiting {
+		t.Fatalf("a second pass of the delete past transfer.wait: %+v, want still waiting", res)
+	}
+	tj, err := r.src.TransferJob(r.src.ctx, id)
+	if err != nil || tj.Job.State.Ended() || tj.Step != tenant.TransferDeleting {
+		t.Fatalf("the job is %+v (%v), want running at its delete", tj, err)
+	}
+	down.Store(false)
+	tj = r.runUntilEnded(id)
+	if tj.Job.State != tenant.JobDone || tj.DeleteCorrection == "" || r.deleter.deletes.Load() != 1 {
+		t.Fatalf("the move ended %+v (deletes %d), want done with its one delete recorded", tj, r.deleter.deletes.Load())
 	}
 }

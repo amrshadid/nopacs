@@ -94,7 +94,9 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 		// any is put, rather than put where the study is not.
 		return p.holdUnrouted(ctx, w, r, groups, map[string]string{"cause": "study_elsewhere"})
 	}
-	rule, err := p.ruleFor(ctx, r.Receiver)
+	// The naming rule the study was routed with, as the identify step
+	// named it: the rule set version the reception recorded keeps it.
+	rule, err := p.ruleForRoute(ctx, r.Receiver, r.Route)
 	if err != nil {
 		return err
 	}
@@ -106,7 +108,7 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 	for _, g := range groups {
 		series, ok := catalog.Series[g.uid]
 		if !ok {
-			path, lf, err := p.labelsOf(ctx, rule, g)
+			path, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveBoth))
 			if err != nil {
 				return err
 			}

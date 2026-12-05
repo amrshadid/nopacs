@@ -95,6 +95,10 @@ type pageMsg struct {
 	// whole says the page is every row the list has, already joined from
 	// several reads: it replaces the rows instead of following them.
 	whole bool
+	// cols, when set, are the columns the rows are made for: a list whose
+	// columns depend on what the server answers (the visit and run numbers)
+	// takes them with its rows.
+	cols []column
 }
 
 // actionDoneMsg is the answer of a change that worked, with the sentence to
@@ -123,6 +127,9 @@ type keyCreatedMsg struct {
 type filterSetMsg struct {
 	outcome v1.AuditOutcome
 	keyID   string
+	// object and method narrow an audit list to what one patient, study or
+	// series was asked of, and to one method; empty for every one.
+	object, method string
 }
 
 // secret holds a key's secret. It exists so that no accident can show the

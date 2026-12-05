@@ -31,6 +31,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/api/codes"
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/driver"
@@ -452,6 +453,19 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 	return e
 }
 
+// readCounts returns new counts of reads for handlers under test, which
+// also run the confirms of a read's damage, stopped at the end of the test
+// as the server stops them, before the databases close.
+func (e *env) readCounts() *checkedread.Counts {
+	c := &checkedread.Counts{}
+	e.t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = c.Stop(cctx)
+	})
+	return c
+}
+
 // serve starts the handlers under test over the installation's databases,
 // with new corrections engines and a new server: what a restart of the server
 // process leaves, as every memory of the process is new and every database is
@@ -460,7 +474,7 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 func (e *env) serve() {
 	t := e.t
 	e.engines = newTestEngines(t, e)
-	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newTenantID, Log: e.logger, Settings: e.known, Keys: e.keys, Now: e.now,
+	h, err := api.New(api.Config{ReadCounts: e.readCounts(), Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newTenantID, Log: e.logger, Settings: e.known, Keys: e.keys, Now: e.now,
 		Incoming: e.parts, Headers: e.parts, HeldFiles: e.parts, Receivers: e.parts, Feeds: e.feeds, Installation: testInstallation,
 		Corrections: e.engines, ReplaceSources: testReplaceSources{e}, Handoffs: &e.handoffs, Switches: &e.switches, StorageReports: &e.reports,
 		Holds: e.holdWriter,

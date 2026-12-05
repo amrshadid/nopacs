@@ -205,7 +205,7 @@ func (r *run) planSets() error {
 		out := dec.Action.Constant
 		if dec.Action.Template != "" {
 			var ok bool
-			if out, ok = renderTemplate(dec.Action.Template, r.en.keys.Hash, r.receivedValue); !ok {
+			if out, ok = renderTemplate(dec.Action.Template, r.en.keys.Hash, r.receivedValue, r.labels); !ok {
 				return &Failure{Cause: CauseBadValue, Path: path, Rule: rule}
 			}
 		}

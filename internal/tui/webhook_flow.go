@@ -312,7 +312,7 @@ func (wf *webhookFlow) land(c *ctx, _ string) tea.Cmd {
 		// The same request sent again after a lost answer: the webhook exists
 		// and its secret was shown only to the try that made it.
 		note := noticeScreen{base: base{c.newID()}, heading: "New webhook",
-			lines: []string{"The webhook " + clean(wf.saved.GetName()) + " was made by an earlier try of this request, whose answer was lost. Its secret was shown once and cannot be shown again: rotate it (r on the webhook)."}}
+			lines: []string{"The webhook " + clean(wf.saved.GetName()) + " was made by an earlier try of this request, whose answer was lost. Its secret was shown once and cannot be shown again: rotate it (tab on the webhook, then rotate secret)."}}
 		return push(newWebhookDetail(c, wf.tenant, wf.saved), push(note, nil))
 	}
 	w := wf.saved

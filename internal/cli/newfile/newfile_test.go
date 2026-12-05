@@ -12,6 +12,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // TestWriteNeverReplacesAndLeavesNothingCut guards the one writer of an
@@ -31,8 +32,8 @@ func TestWriteNeverReplacesAndLeavesNothingCut(t *testing.T) {
 	if b, err := os.ReadFile(out); err != nil || string(b) != "line\n" {
 		t.Fatalf("the file written holds %q, %v", b, err)
 	}
-	if info, err := os.Stat(out); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("the file is not its owner's alone: %v %v", info, err)
+	if err := testkit.CheckPrivateFile(out); err != nil {
+		t.Errorf("the file is not its owner's alone: %v", err)
 	}
 
 	called := false
@@ -57,5 +58,24 @@ func TestWriteNeverReplacesAndLeavesNothingCut(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".*.part")); len(left) != 0 {
 		t.Errorf("temporaries were left: %v", left)
+	}
+}
+
+// TestWriteIsPrivateInAWideDirectory guards the access of a file written: in
+// a directory whose new files others may read (on Windows, one that passes an
+// entry for Users to each file made in it), the file written still opens for
+// its owner alone, because the writer sets its access itself.
+func TestWriteIsPrivateInAWideDirectory(t *testing.T) {
+	dir := t.TempDir()
+	testkit.WidenDir(t, dir)
+	out := filepath.Join(dir, "export.jsonl")
+	if err := newfile.Write(out, "export", func(w io.Writer) error {
+		_, err := io.WriteString(w, "line\n")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := testkit.CheckPrivateFile(out); err != nil {
+		t.Errorf("a file written into a wide directory: %v", err)
 	}
 }

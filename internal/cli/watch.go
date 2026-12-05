@@ -28,7 +28,8 @@ func (a *app) newWatch() *cobra.Command {
 		Use:   "watch {<tenant> | --installation} [--type TYPE]... [--cursor CURSOR] [--count N]",
 		Short: "Follow a tenant's events, or the installation's, as they happen",
 		Long: `Follow a tenant's event feed: a line for each event as it happens, such as a
-reception reaching a step, a file quarantined, a receiver's or a sender's health
+reception reaching a step or reporting its counts (at most every 5 seconds while
+it receives or archives), a file quarantined, a receiver's or a sender's health
 changing, a job reaching a state or reporting its progress. It starts from now,
 or from --cursor, the position an earlier event or "tenant status --json" gave,
 so nothing between the two is missed. The server ends a stream at the latest
@@ -53,6 +54,7 @@ settings), each naming its tenant. Each names ids, the acting key and the audit
 entry, never a key's value. It needs the admin role on the installation.`,
 		Example: `  nopacs tenant watch lab1
   nopacs tenant watch lab1 --type job-step --type sender-health
+  nopacs tenant watch lab1 --type reception-step --type reception-progress
   nopacs tenant watch lab1 --cursor "$(nopacs tenant status lab1 --json | jq -r '.tenants[0].eventCursor')" --json
   nopacs tenant watch --installation --type key-changed --json`,
 		Args: rangeArgs(0, 1),

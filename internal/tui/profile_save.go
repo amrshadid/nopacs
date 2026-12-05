@@ -54,7 +54,7 @@ func newStoreScreen(c *ctx, d storeDraft) screen {
 			from = "nothing: a new profile"
 		}
 		panels := []panelSpec{rowsPanel(c, "Version", []pair{{"From", from}, {"Stored as", versionWord(d.name, d.latest+1) + ", if no other version is made first"},
-			{"Next", "s asks for a note and stores it; esc goes back to the edit"}})}
+			{"Next", "enter, then store it with a note, asks for a note and stores it; esc goes back to the edit"}})}
 		panels = append(panels, panelSpec{title: "Changes from " + clean(from), wide: true, lines: func(inner int) []string {
 			out := make([]string, 0, len(diff))
 			for _, l := range diff {
@@ -111,7 +111,7 @@ func newNoteForm(c *ctx, d storeDraft) screen {
 		switch m := msg.(type) {
 		case profileResultMsg:
 			v := m.res.created.GetVersion()
-			note := "stored " + versionWord(d.name, v.GetVersion()) + "; it runs nowhere until a receiver or an archive rule names it (f on its screen)"
+			note := "stored " + versionWord(d.name, v.GetVersion()) + "; it runs nowhere until a receiver or an archive rule names it (put it in force, from the version's actions)"
 			if !m.res.created.GetCreated() {
 				note = "the document equals the latest version: nothing new was stored"
 			}
@@ -150,7 +150,7 @@ func newNewerScreen(c *ctx, d storeDraft, why string) screen {
 	s.panels = func(c *ctx, _ any) []panelSpec {
 		return []panelSpec{rowsPanel(c, "Not stored", []pair{{"Why", why},
 			{"Began from", versionWord(d.name, d.from) + ", with " + versionWord(d.name, d.latest) + " the latest"},
-			{"Next", "n starts again from the newer version: read what it changed first (its list, c compares); esc goes back to your edit, kept"}})}
+			{"Next", "enter, then start again from the newer version: read what it changed first (its list, then compare); esc goes back to your edit, kept"}})}
 	}
 	s.actions = []action{{key: "n", help: "start again from the newer version", group: "Change", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		return d.startOver(c)

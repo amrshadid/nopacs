@@ -27,8 +27,8 @@ func CheckPrivateDir(dir string, noRead bool) error { return system.checkPrivate
 // first "*" replaced by random characters (appended when there is none), that
 // only the current user can open, from its first byte: mode 0600 on Linux and
 // macOS, and on Windows a protected access list naming only the user (the
-// directory's inherited entries, which OpenPrivate would refuse, are not
-// passed on). It never opens an existing file. The caller writes, syncs and
+// directory's inherited entries, which may grant Users or another account,
+// are not passed on). It never opens an existing file. The caller writes, syncs and
 // closes it, and renames or removes it.
 func CreatePrivateTemp(dir, pattern string) (*os.File, error) {
 	if strings.ContainsAny(pattern, `/\`) {

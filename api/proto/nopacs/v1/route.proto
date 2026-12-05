@@ -267,6 +267,15 @@ message ArchiveRule {
   // its checksum keyed, or not) before any rule is evaluated: a rule can
   // replace the profile, never turn de-identification off or on.
   ProfileVersionRef profile = 4;
+
+  // The naming rule of the studies the rule chooses, in place of the
+  // receiver's (Receiver.naming): one receiver fed by sources that name
+  // their studies differently files each by its own rule. It is kept with
+  // the rule set's version, so a study, and every later series of it, is
+  // named by the version that routed it. Optional; checked as the
+  // receiver's own rule is, and a receiver that de-identifies may run only
+  // one that puts no value into a label unhashed.
+  NamingRule naming = 5;
 }
 
 // ForwardRule is one rule of a rule set's forward phase.

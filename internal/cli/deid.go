@@ -284,5 +284,33 @@ func (a *app) jobOut(w io.Writer, j *v1.Job) error {
 	if _, err := fmt.Fprintln(w); err != nil {
 		return err
 	}
-	return output.Table(w, a.style(), []string{"KIND", "WHAT", "COUNT"}, rows)
+	if err := output.Table(w, a.style(), []string{"KIND", "WHAT", "COUNT"}, rows); err != nil {
+		return err
+	}
+	return heldByCorrectionOut(w, j)
+}
+
+// tallyHeldByCorrection is the tally of a re-run's instances another
+// correction not ended held (a relabel or an edit still undoable keeps its
+// target until it is purged), the server's job tally word.
+const tallyHeldByCorrection = "hold|skipped|correction"
+
+// heldByCorrectionOut says, under a re-run's tallies, how many files a
+// correction still undoable kept from being rewritten, why, and what to
+// do: the job ends partial for them, and a person reading only its counts
+// would otherwise take the files for rewritten.
+func heldByCorrectionOut(w io.Writer, j *v1.Job) error {
+	var n int64
+	for _, t := range j.GetTallies() {
+		if t.GetKey() == tallyHeldByCorrection {
+			n = t.GetCount()
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "\n%d file(s) were not rewritten: a correction still undoable (such as a relabel) holds them until it is purged.\n"+
+		"It is purged when its grace period ends, or at once by: nopacs correction purge TENANT ID (nopacs correction list TENANT names it).\n"+
+		"Run the re-run again after the purge; \"job failures\" lists each file (held_by_correction).\n", n)
+	return err
 }

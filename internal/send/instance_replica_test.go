@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -79,5 +80,54 @@ func TestStreamReadsThroughTheOneOpener(t *testing.T) {
 	gone := &replicaStorages{openErr: fault.New(fault.NotFound, "no such object")}
 	if _, err := openStream(context.Background(), gone, path, in, bufs, log); !errors.Is(err, errMissing) {
 		t.Errorf("an object no storage holds: %v, want errMissing", err)
+	}
+}
+
+// slowMismatch is replicaStorages whose Mismatch waits until release is
+// closed, as a record that takes its time does.
+type slowMismatch struct {
+	replicaStorages
+	release chan struct{}
+}
+
+// Mismatch waits for release.
+func (s *slowMismatch) Mismatch(ctx context.Context, o checkedread.Opened, err error) error {
+	<-s.release
+	return s.replicaStorages.Mismatch(ctx, o, err)
+}
+
+// TestStreamFailsBeforeTheRecord guards the peer of a sender that found an
+// instance's bytes wrong: the stream's reader has the mismatch at once,
+// while the record of it is still under way, so a peer is not kept waiting
+// (and timing out, which would count the damage as the link's failure).
+func TestStreamFailsBeforeTheRecord(t *testing.T) {
+	good := bytes.Repeat([]byte("instance bytes "), 4000)
+	in := tenant.SeriesInstance{SOPInstanceUID: "1.2.3.4", Storage: "main", Key: "data/a/b/c/1.2.3.4.dcm", Length: int64(len(good)),
+		Size: int64(len(good)), ArchivedSHA256: tenant.SHA256(sha256.Sum256(good))}
+	bad := bytes.Clone(good)
+	bad[0] ^= 0x01
+	st := &slowMismatch{replicaStorages: replicaStorages{body: bad}, release: make(chan struct{})}
+	s, err := openStream(context.Background(), st, label.Path{Patient: "pat-01", Study: "stu-01", Series: "t1w"}, in,
+		[2][]byte{make([]byte, 4096), make([]byte, 4096)}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := make(chan error, 1)
+	go func() {
+		_, err := io.ReadAll(s)
+		read <- err
+	}()
+	select {
+	case rerr := <-read:
+		if !errors.Is(rerr, checkedread.ErrChecksum) {
+			t.Errorf("the reader's error: %v, want a checksum mismatch", rerr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the reader waited for the record of the damage")
+	}
+	close(st.release)
+	_ = s.Close()
+	if len(st.mismatch) != 1 {
+		t.Errorf("the mismatch was reported %d times, want once", len(st.mismatch))
 	}
 }

@@ -1,8 +1,11 @@
 # Install the two programs
 
+<!-- description: Install the NoPACs server and command line: build from source today, release binaries later, then a systemd unit or a container image. -->
+
 [Documentation index](../README.md) · [A first archive](first-archive.md) · [Running NoPACs](../operate/running.md) · [Is the server up](../operate/health.md)
 
-NoPACs is two programs, built from one source and carrying one version:
+This page is for anyone who installs NoPACs, whether to try it on a laptop or to
+run it on a server. NoPACs is two programs, built from one source and carrying one version:
 
 - **`nopacs-server`** is the server. It holds the archive, receives DICOM, and
   answers the API. It also has the few commands that must touch the data
@@ -58,6 +61,8 @@ Put the programs where your `PATH` finds them (`/usr/local/bin`, say).
 |---|---|---|
 | The server's host | `nopacs-server`, and `nopacs` too if you want to run commands there | The server needs its data directory on a disk it owns. On the host, `nopacs` reaches the server on a local socket and needs no key. |
 | An analyst's or an operator's computer | `nopacs` only | It reaches the server over the network with a key. See [the command line](../use/command-line.md#contexts) for naming several installations. |
+
+Reaching the server from another computer, with a key and a context, is in [the command line on another machine](remote-cli.md).
 
 ## What the server needs
 
@@ -230,9 +235,11 @@ works.
 
 ## Run it in a container
 
-The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) holds the
+The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) will hold the
 two programs on a base with no shell, and runs the server as a user that is not
-root. Build it from a checkout with `make image`. How to make the installation in
+root. It is not published yet: build it from a checkout with `make image`, which
+tags it `nopacs:dev`, and use that name in place of `ghcr.io/amrshadid/nopacs`
+below. How to make the installation in
 a volume, start the server, keep the key file outside the image, run the
 commands with `docker exec`, use Docker Compose with Postgres, upgrade and back
 up is in [Running NoPACs in a container](../operate/containerization.md).

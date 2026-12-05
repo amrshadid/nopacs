@@ -95,6 +95,31 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
   It returns a list of `nopacs.Link`, each with its URL, length, SHA-256 and end.
+- `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30)`
+  stores DICOM Part 10 files through the tenant's STOW-RS service
+  (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
+  [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable of
+  paths (or the bytes of a file held in memory); a file is read only as its request
+  is sent, and a request holds at most `max_parts` files and `max_bytes` bytes (a
+  file larger than that goes alone). The tenant needs a STOW-RS receiver that lists
+  the key, and the key needs the writer role or more. A 429 or 503 is waited out
+  for its `Retry-After` (at most two minutes a wait, `max_waits` waits) and the
+  request is sent again. It returns a `nopacs.StoreResult`: `stored` and `refused`
+  list each instance the server answered by its SOP Instance UID (a refused one
+  with its Failure Reason in `reason` and its words in `reason_text`),
+  `stored_count` and `refused_count` total them, and `unlisted` counts files the
+  answer does not list. A refused instance is an answer, not an exception; a
+  request refused whole raises `nopacs.Error` with the server's code (a key the
+  receiver does not list is `PERMISSION_DENIED`). A call that raises may have stored
+  the files of its earlier requests: calling again is safe, and the archive
+  answers a copy it holds as a duplicate.
+
+  ```python
+  result = client.store("lab1", sorted(pathlib.Path("scans").rglob("*.dcm")))
+  print(result.stored_count, "stored,", result.refused_count, "refused")
+  for r in result.refused:
+      print(r.sop_instance_uid, r.reason_text)
+  ```
 - `nopacs.verify_webhook(secret, headers, body)` checks a webhook delivery's
   [signature](../../docs/use/webhooks.md#verifying-a-delivery) (Standard
   Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the secret's base64

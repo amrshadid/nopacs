@@ -223,7 +223,7 @@ func newStorageTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 		}
 		verdict := "passed: the server can write, read and remove there"
 		if !res.GetPassed() {
-			verdict = "failed: see the step that failed; the storage is kept, fix it and r tests again"
+			verdict = "failed: see the step that failed; the storage is kept, fix it and choose test again"
 		}
 		ps := []pair{{"Outcome", verdict}}
 		for _, r := range res.GetResults() {

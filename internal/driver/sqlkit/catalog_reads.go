@@ -81,9 +81,10 @@ func (c CatalogReader[T]) scanStudy(row Row, r *studyRow) error {
 	var created, updated T
 	err := row.Scan(&r.key.ID, &created, &r.key.PatientFolded, &r.key.Folded, &r.s.StudyDate, &r.s.PatientLabel, &r.s.Label,
 		&r.s.StudyUID, &r.s.Series, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID,
-		&r.s.PatientID)
+		&r.s.PatientID, &r.s.VisitNumber, &r.s.VisitIndex)
 	r.key.StudyDate = r.s.StudyDate
 	r.key.Created, r.s.Updated = c.Time(created), c.Time(updated)
+	r.key.Updated = r.s.Updated
 	r.s.Created = r.key.Created
 	return err
 }
@@ -96,7 +97,7 @@ func (c CatalogReader[T]) scanSeries(row Row, r *seriesRow) error {
 	err := row.Scan(&r.key.ID, &created, &r.key.PatientFolded, &r.key.StudyFolded, &r.key.Folded, &r.key.DescriptionFolded,
 		&r.s.PatientLabel, &r.s.StudyLabel, &r.s.Label, &r.s.SeriesUID, &r.s.Values.Modality, &r.s.Values.SeriesDescription,
 		&number, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &manifest, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID, &r.s.StudyID,
-		&r.s.PatientID)
+		&r.s.PatientID, &r.s.Run.Base, &r.s.Run.Number)
 	if number != nil {
 		r.s.Values.SeriesNumber, r.s.Values.HasSeriesNumber = *number, true
 	}
@@ -181,7 +182,7 @@ func (c CatalogReader[T]) scanOneSeries(row Row, r *seriesRow) error {
 	err := row.Scan(&r.key.ID, &created, &r.key.PatientFolded, &r.key.StudyFolded, &r.key.Folded, &r.key.DescriptionFolded,
 		&r.s.PatientLabel, &r.s.StudyLabel, &r.s.Label, &r.s.SeriesUID, &r.s.Values.Modality, &r.s.Values.SeriesDescription,
 		&number, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &manifest, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID, &r.s.StudyID,
-		&r.s.PatientID, &sidecar)
+		&r.s.PatientID, &r.s.Run.Base, &r.s.Run.Number, &sidecar)
 	if number != nil {
 		r.s.Values.SeriesNumber, r.s.Values.HasSeriesNumber = *number, true
 	}
@@ -274,7 +275,7 @@ func (c CatalogReader[T]) ListStudies(ctx context.Context, f tenant.StudyFilter,
 	if page.Cursor != "" {
 		var first error
 		for i, ph := range phases {
-			a, aerr := catalogAfter(page, ListCatalogStudies, c.Run.Binding(studyFilterParts(ph)...), ph.Order, levelStudies,
+			a, aerr := catalogAfter(page, ListCatalogStudies, c.Run.Binding(studyFilterParts(ph)...), studyOrder(ph), levelStudies,
 				func(k CatalogKey) bool { return studyKeyFits(ph, k) })
 			if aerr == nil {
 				start, after, first = i, a, nil
@@ -335,17 +336,19 @@ func (c CatalogReader[T]) ListStudies(ctx context.Context, f tenant.StudyFilter,
 	}
 	if more {
 		ph := phases[from[len(cut)-1]]
-		out.Next = catalogCursor(ListCatalogStudies, c.Run.Binding(studyFilterParts(ph)...), ph.Order, levelStudies, last.key)
+		out.Next = catalogCursor(ListCatalogStudies, c.Run.Binding(studyFilterParts(ph)...), studyOrder(ph), levelStudies, last.key)
 	}
 	return out, nil
 }
 
 // studyPhases returns the filters a list is read through, in order. One,
-// the filter, but for an order by study date that hides the studies
-// archived as received (tenant.OriginalsHidden) with no range of dates:
-// those studies, which no date matches, follow in label order.
+// the filter, but for an order by study date or in visit order that hides
+// the studies archived as received (tenant.OriginalsHidden) with no range
+// of dates: those studies, whose dates are not shown, follow in label
+// order.
 func studyPhases(f tenant.StudyFilter) []tenant.StudyFilter {
-	if f.Originals != tenant.OriginalsHidden || f.Order != tenant.OrderStudyDate || f.StudyDateStart != "" || f.StudyDateEnd != "" {
+	dated := f.Order == tenant.OrderStudyDate || f.Order == tenant.OrderVisit
+	if f.Originals != tenant.OriginalsHidden || !dated || f.StudyDateStart != "" || f.StudyDateEnd != "" {
 		return []tenant.StudyFilter{f}
 	}
 	rest := tenant.StudyFilter{PatientLabel: f.PatientLabel, Order: tenant.OrderLabel, Originals: tenant.OriginalsOnly}

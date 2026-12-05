@@ -99,6 +99,37 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 		// first would not hold its files. Fail closed: hold the study.
 		return p.holdUnrouted(ctx, w, r, groups, map[string]string{"cause": tenant.UnroutedReceiverRemoved})
 	}
+	// A study is routed once, at its first reception: a later arrival goes by
+	// what was chosen for the study, a reception of a study another
+	// reception in flight was routed for goes by that, and only the first
+	// reception of a new study evaluates the routes. What is chosen is
+	// kept with the step, so a step run again after the step finds it
+	// taken, and the steps after go by it. The choice is made before the
+	// labels, since the archive rule chosen may name the study's naming
+	// rule (Receiver.NamingRuleFor); a study it leaves unrouted is held
+	// only after the labels, so a file of data a delete removed is still
+	// held as was_deleted first.
+	var way routed
+	if s := catalog.Study; s != nil {
+		way = routed{choice: s.Route.Archived(), storage: s.Storage}
+	} else {
+		sibling, found, err := p.routedInFlight(ctx, r, arrivals)
+		switch {
+		case err != nil:
+			return err
+		case found:
+			way = routed{choice: sibling.Route.Archived(), storage: sibling.Storage}
+		default:
+			if way, err = p.route(ctx, r, rcv, groups); err != nil {
+				return err
+			}
+		}
+	}
+	if way.unrouted == nil {
+		if rule, err = p.ruleForRoute(ctx, r.Receiver, way.choice); err != nil {
+			return err
+		}
+	}
 	var patient, study, storage string
 	if s := catalog.Study; s != nil {
 		patient, study, storage = s.PatientLabel, s.StudyLabel, s.Storage
@@ -109,7 +140,9 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 		// held. A fault at the series level is that series' alone, and the
 		// next series is tried.
 		for _, g := range groups {
-			path, lf, err := p.labelsOf(ctx, rule, g)
+			// The study's visit number is reserved here, the step that
+			// names the study; a series' run waits for the archive step.
+			path, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveVisit))
 			if err != nil {
 				return err
 			}
@@ -138,27 +171,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	if len(groups) == 0 {
 		return p.quarantineAll(ctx, w, r)
 	}
-	// A study is routed once, at its first reception: a later arrival goes by
-	// what was chosen for the study, a reception of a study another
-	// reception in flight was routed for goes by that, and only the first
-	// reception of a new study evaluates the routes. What is chosen is
-	// kept with the step, so a step run again after the step finds it
-	// taken, and the steps after go by it.
-	var way routed
-	if s := catalog.Study; s != nil {
-		way = routed{choice: s.Route.Archived(), storage: s.Storage}
-	} else {
-		sibling, found, err := p.routedInFlight(ctx, r, arrivals)
-		switch {
-		case err != nil:
-			return err
-		case found:
-			way = routed{choice: sibling.Route.Archived(), storage: sibling.Storage}
-		default:
-			if way, err = p.route(ctx, r, rcv, groups); err != nil {
-				return err
-			}
-		}
+	if catalog.Study == nil {
 		storage = way.storage
 	}
 	if way.unrouted != nil {
@@ -197,7 +210,7 @@ func (p *Pipeline) holdBadSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			left++
 			continue
 		}
-		_, lf, err := p.labelsOf(ctx, rule, g)
+		_, lf, err := p.labelsOf(ctx, rule, g, p.counters(ctx, r.StudyUID, g.uid, reserveNone))
 		if err != nil {
 			return 0, err
 		}

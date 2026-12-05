@@ -56,11 +56,41 @@ func writeCommands(b *strings.Builder, parent *cobra.Command, level int) {
 		if c.Runnable() {
 			fmt.Fprintf(b, "Usage: `%s`\n\n", c.UseLine())
 		}
-		if flags := flagTable(c.NonInheritedFlags()); flags != "" {
-			b.WriteString(flags + "\n")
-		}
+		b.WriteString(commandFlags(c))
 		writeCommands(b, c, level+1)
 	}
+}
+
+// commandFlags writes a command's own flags: one table, or, for a command that
+// groups its flags in the help, one table under each of the help's headings in
+// the same order, with the flags no heading names last.
+func commandFlags(c *cobra.Command) string {
+	titles := cli.FlagSectionTitles(c)
+	if len(titles) == 0 {
+		if flags := flagTable(c.NonInheritedFlags()); flags != "" {
+			return flags + "\n"
+		}
+		return ""
+	}
+	var b strings.Builder
+	for _, title := range append(titles, "") {
+		set := pflag.NewFlagSet(title, pflag.ContinueOnError)
+		c.NonInheritedFlags().VisitAll(func(f *pflag.Flag) {
+			if cli.FlagSection(f) == title {
+				set.AddFlag(f)
+			}
+		})
+		flags := flagTable(set)
+		if flags == "" {
+			continue
+		}
+		heading := title
+		if heading == "" {
+			heading = "Other flags"
+		}
+		b.WriteString("**" + heading + "**\n\n" + flags + "\n")
+	}
+	return b.String()
 }
 
 // flagTable writes the visible flags of set as a table, or nothing when it
@@ -68,7 +98,7 @@ func writeCommands(b *strings.Builder, parent *cobra.Command, level int) {
 func flagTable(set *pflag.FlagSet) string {
 	var rows []string
 	set.VisitAll(func(f *pflag.Flag) {
-		if f.Hidden || f.Name == "help" || f.Name == "version" {
+		if f.Hidden || f.Name == "help" {
 			return
 		}
 		name := "`--" + f.Name + "`"
@@ -81,7 +111,14 @@ func flagTable(set *pflag.FlagSet) string {
 		default:
 			def = "`" + f.DefValue + "`"
 		}
-		rows = append(rows, fmt.Sprintf("| %s | %s | %s | %s |", name, f.Value.Type(), def, cell(f.Usage)))
+		// A reader needs to know a flag takes a whole number, not how many
+		// bits hold it: a flag read as 64 bits so that it cannot wrap on a
+		// 32-bit system before its range is checked is still "int" to them.
+		typ := f.Value.Type()
+		if typ == "int32" || typ == "int64" {
+			typ = "int"
+		}
+		rows = append(rows, fmt.Sprintf("| %s | %s | %s | %s |", name, typ, def, cell(f.Usage)))
 	})
 	if len(rows) == 0 {
 		return ""

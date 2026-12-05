@@ -11,6 +11,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -88,16 +89,16 @@ func TestClientCertificateRefusals(t *testing.T) {
 		{"mismatched pair", addr, certPath, otherKey, "are not a PEM certificate and the private key that matches it"},
 		{"plain http", "http://127.0.0.1:1", certPath, keyPath, "a client certificate is presented only over https"},
 	}
-	if runtime.GOOS != "windows" {
-		open := filepath.Join(dir, "open.key")
-		if err := os.WriteFile(open, keyPEM, 0o600); err != nil { //nolint:gosec // G703: a path in the test's own directory.
-			t.Fatal(err)
-		}
-		if err := os.Chmod(open, 0o644); err != nil { //nolint:gosec // G302: the file is opened to others on purpose, to be refused.
-			t.Fatal(err)
-		}
-		cases = append(cases, struct{ name, server, cert, key, want string }{"key others may read", addr, certPath, open, "chmod 600 " + open})
+	open := filepath.Join(dir, "open.key")
+	if err := os.WriteFile(open, keyPEM, 0o600); err != nil { //nolint:gosec // G703: a path in the test's own directory.
+		t.Fatal(err)
 	}
+	testkit.WidenFile(t, open) // Opened to others on purpose, to be refused.
+	fix := "chmod 600 " + open
+	if runtime.GOOS == "windows" {
+		fix = `icacls "` + open + `"`
+	}
+	cases = append(cases, struct{ name, server, cert, key, want string }{"key others may read", addr, certPath, open, fix})
 	for _, c := range cases {
 		_, err := client.New(client.Config{Server: c.server, Getenv: keyEnv, ClientCert: c.cert, ClientKey: c.key})
 		if fault.KindOf(err) != fault.Invalid || err == nil || !strings.Contains(err.Error(), c.want) {

@@ -44,13 +44,13 @@ key; showing and listing need reader; "node echo" needs operator.`,
 // nodeFlags are the flags that describe a node, for create and for update.
 type nodeFlags struct {
 	host, url, calledAET, callingAET, storeAET      string
-	port                                            int
+	port                                            int64
 	model, method                                   string
 	authentication, username, headerName            string
 	credEnv, credFile                               string
 	credStdin                                       bool
 	receiver                                        string
-	maxAssociations                                 int
+	maxAssociations                                 int64
 	connectTimeout, responseTimeout                 string
 	tlsCAFile, tlsCertificate, tlsPrivateKey, tlsSN string
 	noTLS                                           bool
@@ -68,7 +68,7 @@ var (
 func (f *nodeFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.host, "host", "", "dimse: the node's host name or address")
-	fl.IntVar(&f.port, "port", 0, "dimse: the node's TCP port")
+	fl.Int64Var(&f.port, "port", 0, "dimse: the node's TCP port")
 	fl.StringVar(&f.calledAET, "called-aet", "", "dimse: the node's AE title: 1 to 16 printable characters")
 	fl.StringVar(&f.callingAET, "calling-aet", "", "dimse: the AE title the server calls the node with")
 	fl.StringVar(&f.model, "model", "", "dimse: the information model queries are asked in: study-root (default) or patient-root")
@@ -86,7 +86,7 @@ func (f *nodeFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl.BoolVar(&f.credStdin, "credential-stdin", false, "dicomweb: read the credential from standard input, up to its end")
 	fl.StringVar(&f.receiver, "receiver", "", "the tenant's receiver the node's files come in through: a DIMSE receiver for --method move, a receiver of type job for --method get and a dicomweb node")
 	fl.BoolVar(&f.allowIdentified, "allow-identified", false, "let the node land its files through a receiver that archives as received, which keeps the node's original values; needs admin on the installation, never a masked key (--allow-identified=false clears it)")
-	fl.IntVar(&f.maxAssociations, "max-associations", 0, "the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2)")
+	fl.Int64Var(&f.maxAssociations, "max-associations", 0, "the most associations or requests a retrieve holds open to the node at once, one study each, from 1 to 16 (default 2)")
 	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s)")
 	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for one answer of the node: a number and s, m, h, d or w, from 5s to 1h (default 5m)")
 	fl.StringVar(&f.tlsCAFile, "tls-ca-file", "", "the name of the PEM file of authorities the node's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse node with TLS")

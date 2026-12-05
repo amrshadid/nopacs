@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -86,6 +87,13 @@ type Config struct {
 	// finds out whether a server is up before it matters whether a key
 	// works.
 	WithoutKey bool
+	// HTTP, when set, is the HTTP client the calls to Server go through,
+	// shared with other clients of the same server (Client.HTTP), so a
+	// program that holds a client per key opens one pool of connections
+	// and one TLS session, not one for each key. Its TLS settings are then
+	// those it was made with: CAFile, ClientCert and ClientKey are not read
+	// again. It has no effect on the local socket.
+	HTTP *http.Client
 }
 
 // getenv returns the configured environment reader.
@@ -166,7 +174,11 @@ func ReadKey(keyFile string, getenv func(string) string) (string, error) {
 		if len(b) > maxKeyFile {
 			return "", fault.New(fault.Invalid, "the key file "+keyFile+" is larger than a key can be")
 		}
-		key = strings.TrimSpace(string(b))
+		text, err := secret.DecodeText(b)
+		if err != nil {
+			return "", fault.Wrap(fault.Invalid, err, "the key file "+keyFile+" is in UTF-16 but ends in half a character")
+		}
+		key = strings.TrimSpace(text)
 	} else {
 		where = "the " + EnvKey + " variable"
 		key = strings.TrimSpace(getenv(EnvKey))

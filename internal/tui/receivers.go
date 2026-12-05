@@ -74,6 +74,9 @@ func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd)
 	}}, {key: "t", help: "try a profile", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		rc, _ := ref.(*v1.Receiver)
 		return newReceiverTrialFlow(c, tenant, rc)
+	}}, {key: "n", help: "naming of labels", group: "Change", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+		rc, _ := ref.(*v1.Receiver)
+		return newNamingFlow(c, tenant, rc)
 	}}, {key: "s", help: "switch on or off", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		rc, _ := ref.(*v1.Receiver)
 		return push(newToggleNode(c, tenant, nodeRef{receiver: rc}), nil)

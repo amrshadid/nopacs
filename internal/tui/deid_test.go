@@ -33,7 +33,7 @@ func TestCoverageShowsTheReportAndRefreshAsksFirst(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, deidSetup)
 		r.key("enter", "enter", "C")
-		r.expect("De-identification coverage of t000", "No coverage report yet; r builds one")
+		r.expect("De-identification coverage of t000", "No coverage report yet; tab, then refresh, builds one")
 
 		r.key("r")
 		r.expect("Build the coverage report of t000", "reads the metadata file of every series once")

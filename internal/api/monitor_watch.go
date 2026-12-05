@@ -294,14 +294,15 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		}
 		m.Payload = &v1.Event_AssociationFailed{AssociationFailed: a}
 	case *tenant.ReceptionStepReached:
-		c := p.Counts
 		m.Payload = &v1.Event_ReceptionStep{ReceptionStep: &v1.ReceptionStepReached{
 			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
 			Step: stepOf(p.Step), PreviousStep: stepOf(p.PreviousStep), PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, RetryOf: p.RetryOf,
-			PatientId: p.PatientID, StudyId: p.StudyID,
-			Counts: &v1.ReceptionCounts{FilesReceived: c.FilesReceived, BytesReceived: c.BytesReceived, FilesArchived: c.FilesArchived,
-				BytesArchived: c.BytesArchived, FilesDuplicate: c.FilesDuplicate, BytesDuplicate: c.BytesDuplicate,
-				FilesQuarantined: c.FilesQuarantined, BytesQuarantined: c.BytesQuarantined, FilesReleased: c.FilesReleased},
+			PatientId: p.PatientID, StudyId: p.StudyID, Counts: eventReceptionCounts(p.Counts),
+		}}
+	case *tenant.ReceptionProgressed:
+		m.Payload = &v1.Event_ReceptionProgress{ReceptionProgress: &v1.ReceptionProgressed{
+			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
+			Step: stepOf(p.Step), Counts: eventReceptionCounts(p.Counts),
 		}}
 	case *tenant.FileQuarantined:
 		m.Payload = &v1.Event_FileQuarantined{FileQuarantined: &v1.FileQuarantined{File: p.File, Reception: p.Reception,
@@ -403,6 +404,15 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		installationEventMessage(m, e.Payload)
 	}
 	return m
+}
+
+// eventReceptionCounts returns a reception's totals as an event carries
+// them, the contract's ReceptionCounts, one form for a step's event and a
+// progress event.
+func eventReceptionCounts(c tenant.EventCounts) *v1.ReceptionCounts {
+	return &v1.ReceptionCounts{FilesReceived: c.FilesReceived, BytesReceived: c.BytesReceived, FilesArchived: c.FilesArchived,
+		BytesArchived: c.BytesArchived, FilesDuplicate: c.FilesDuplicate, BytesDuplicate: c.BytesDuplicate,
+		FilesQuarantined: c.FilesQuarantined, BytesQuarantined: c.BytesQuarantined, FilesReleased: c.FilesReleased}
 }
 
 // eventJobCounts returns a job's counts as an event carries them, the

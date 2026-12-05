@@ -19,6 +19,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/api/codes"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -71,12 +72,17 @@ type Server struct {
 	masked    bool
 	tenants   map[string]*v1.Tenant
 	addresses map[string]string
-	keys      []*keyRecord
-	grants    map[string]v1.Role
-	settings  map[string]map[string]string
-	audit     []*v1.AuditEntry
-	fail      map[string]*connect.Error
-	failSkip  map[string]int
+	// removed holds each tenant DeleteTenant took, by name, for
+	// RestoreTenant; restored maps a restore's idempotency key to the name
+	// it restored.
+	removed  map[string]*v1.Tenant
+	restored map[string]string
+	keys     []*keyRecord
+	grants   map[string]v1.Role
+	settings map[string]map[string]string
+	audit    []*v1.AuditEntry
+	fail     map[string]*connect.Error
+	failSkip map[string]int
 	// failOnce lists the procedures whose forced failure is given up after it
 	// has been answered once.
 	failOnce  map[string]bool
@@ -122,6 +128,8 @@ func New() *Server {
 	return &Server{
 		tenants:   map[string]*v1.Tenant{},
 		addresses: map[string]string{},
+		removed:   map[string]*v1.Tenant{},
+		restored:  map[string]string{},
 		grants:    map[string]v1.Role{},
 		settings:  map[string]map[string]string{"": {}},
 		fail:      map[string]*connect.Error{},
@@ -173,6 +181,17 @@ func (s *Server) FailWith(procedure string, code connect.Code, message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.fail[procedure] = codes.Ensure(connect.NewError(code, message))
+}
+
+// FailWithNamingFault makes every call of procedure be answered INVALID_ARGUMENT
+// with message, which carries the NamingFault detail the real server makes
+// of a refused naming rule (codes.ToConnect, from se in the error's chain),
+// whatever the message says: a test of a client that places the refusal
+// from the detail, not from the message's words.
+func (s *Server) FailWithNamingFault(procedure, message string, se *naming.SyntaxError) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fail[procedure] = codes.ToConnect(fault.Wrap(fault.Invalid, se, message))
 }
 
 // FailAfter is FailWith for the calls of a procedure after the first n,

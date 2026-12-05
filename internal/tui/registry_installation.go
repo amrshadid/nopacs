@@ -60,7 +60,7 @@ func installationPlaces() []Place {
 			Methods: []string{"SettingsService.ListSettings", "SettingsService.SetSetting", "SettingsService.UnsetSetting", "SettingsService.GetSetting"},
 			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newSettingList(c, installationScope()) }},
 		{ID: "audit", Parent: "home", Words: "audit log", Title: "Audit log", Command: "nopacs audit list --installation", Topic: string(topicAudit),
-			about: "what was done, by which key, newest first; v verifies its seal", need: instNeed, jump: true,
+			about: "what was done, by which key, newest first; its screen verifies the seal", need: instNeed, jump: true,
 			Methods: []string{"AuditService.ListAuditEntries", "AccessService.ListKeys", "MonitorService.Watch"},
 			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newAuditList(c, installationScope()) }},
 		{ID: "audit/export", Parent: "audit", Words: "export audit", Title: "Export the audit log", Command: "nopacs audit export --installation", Topic: string(topicAudit),
@@ -76,7 +76,7 @@ func installationPlaces() []Place {
 			need: instNeed, Methods: []string{"AuditSealService.ListAuditCheckpoints"},
 			open: func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newCheckpointList(c, installationScope()) }},
 		{ID: "clocks", Parent: "home", Words: "retention clocks", Title: "Retention", Command: "nopacs retention clock", Topic: string(topicClocks),
-			about: "every tenant's retention clock: which are paused for a clock jump; c confirms the time for all", need: instNeed, jump: true,
+			about: "every tenant's retention clock: which are paused for a clock jump; its screen confirms the time for all", need: instNeed, jump: true,
 			Methods: []string{"MonitorService.GetStatus", "RetentionService.ConfirmClock"},
 			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newClockList(c) }},
 		// Switching needs no grant: a key with none may want another context.
@@ -84,6 +84,14 @@ func installationPlaces() []Place {
 			about: "the servers this command line knows; switch to one without leaving", need: need{anyone: true}, jump: true,
 			Methods: []string{"AccessService.WhoAmI"},
 			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newContextList(c) }},
+		// A key renews itself: no grant is asked of it, and the local operator
+		// holds no key.
+		{ID: "keys/mine", Parent: "home", Words: "renew my key", Title: "Renew my key", Command: "nopacs key rotate ID --out FILE", Topic: string(topicKeys),
+			offMenu: true, jump: true, need: need{holder: true}, Undo: "nopacs key revoke SUCCESSOR, before the overlap ends", Methods: []string{"AccessService.RotateKey"},
+			open: func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newRenewOwnKey(c), nil }},
+		{ID: "contexts/add", Parent: "contexts", Words: "add context", Title: "Add a context", Command: "nopacs context add", Topic: string(topicContexts),
+			need: need{anyone: true}, Undo: "nopacs context remove NAME", Methods: []string{"AccessService.WhoAmI"},
+			open: func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newConnectForm(c, false), nil }},
 		{ID: "events", Parent: "home", Words: "installation events", Title: "Installation events", Command: "nopacs tenant watch --installation", Topic: string(topicInstEvents),
 			about: "the installation's own events as they happen: keys, grants, tenants, configuration", need: instNeed, jump: true,
 			Methods: []string{"AuditService.ListAuditEntries", "MonitorService.Watch"},

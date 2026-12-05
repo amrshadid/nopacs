@@ -37,6 +37,7 @@ var previewedBy = map[string]string{
 	"tenant/receiver/add":      "TestCreateReceiverOffersTheTenantsChoices",
 	"tenant/receiver/change":   "TestEditReceiverSendsOnlyWhatChanged",
 	"tenant/receiver/answers":  "TestEditReceiverWorklistBlock",
+	"tenant/receiver/naming":   "TestNamingFormBuildsARuleFromAPresetToASavedChange",
 	"tenant/node/new":          "TestAddADicomNodeIsTriedThenSavedAndSaysWhatTheOtherSideMustSet",
 	"tenant/node/change":       "TestEditANodeNamesOnlyWhatChanged",
 	"tenant/sender/add":        "TestAddStowSenderIsTestedThenSavedWithTheCredentialFromAFile",

@@ -49,7 +49,8 @@ export type Webhook = Message<"nopacs.v1.Webhook"> & {
 
   /**
    * The types of event it delivers, in the order given; empty for every
-   * type. At most 16, each once, none unspecified.
+   * type but EVENT_TYPE_RECEPTION_PROGRESS, which is delivered only when
+   * named. At most 16, each once, none unspecified.
    *
    * @generated from field: repeated nopacs.v1.EventType event_types = 3;
    */

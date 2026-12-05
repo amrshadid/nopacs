@@ -131,8 +131,8 @@ func intoPairs(rc *v1.Receiver) []pair {
 	naming := "the server's default naming"
 	if n := rc.GetNaming(); n != nil {
 		naming = "patient " + n.GetPatient() + ", study " + n.GetStudy() + ", series " + n.GetSeries()
-		if p := n.GetPattern(); p != nil {
-			naming += "; pattern " + p.GetExpression() + " on " + p.GetAttribute()
+		for _, e := range n.GetExtractors() {
+			naming += "; extract " + e.GetPattern() + " from " + e.GetAttribute()
 		}
 	}
 	deid := ""

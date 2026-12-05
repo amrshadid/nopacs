@@ -140,7 +140,7 @@ service ReceiverService {
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant; also a
   // receiver that forwards, from a masked key), invalid (also, for an import
-  // receiver, a naming template that uses a part neither its naming pattern
+  // receiver, a naming template that uses a part neither its naming extractors
   // nor its layout or map gives, or a part both would fill; a pattern, a map
   // file or a map configuration that breaks its rule), not found (a tenant
   // that does not exist, for a caller who may list every tenant), conflict
@@ -296,6 +296,40 @@ service ReceiverService {
   // than one trial reads), unavailable (the tenant's database does not
   // answer, or the tenant is not ready).
   rpc TryReceiverProfile(TryReceiverProfileRequest) returns (TryReceiverProfileResponse);
+
+  // TestNaming runs a naming rule (the receiver's, or one given as it would
+  // be set) over sample files the caller gives, and answers the labels each
+  // would get, or the fault that would hold it. It writes nothing: no
+  // label, no visit or run number, no event; counters are written as their
+  // first number. Hashed references are answered as "<hash>" unless the key
+  // holds the admin role; extracted parts only with show_values, never to a
+  // masked key.
+  //
+  // Role: reader on the tenant.
+  // Audit: the read's entry, with the receiver's name as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // rule that does not parse, with its field, offset and fix; more than 20
+  // samples, or a value past its bound), not found (the tenant has no such
+  // receiver), precondition (a rule that puts a value into a label unhashed
+  // at a receiver that de-identifies), unavailable (the tenant's database
+  // does not answer, or the tenant is not ready).
+  rpc TestNaming(TestNamingRequest) returns (TestNamingResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListNamingPresets answers the naming rules the server knows by name, for
+  // NamingRule.preset.
+  //
+  // Role: reader on the tenant.
+  // Audit: the read's entry.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc ListNamingPresets(ListNamingPresetsRequest) returns (ListNamingPresetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // Receiver is a way for data to arrive at a tenant, and how what arrives is
@@ -1079,7 +1113,7 @@ enum ImportLayout {
 //
 // Labels from a path. The layout reads each file's path, relative to the
 // root, for named parts, which the naming rule's templates use as they use
-// a NamingPattern's parts ({project}, {#study}); a receiver may have both,
+// a NamingExtractor's parts ({project}, {#study}); a receiver may have both,
 // with no part name in both. The path and the map file only name: which
 // study and series a file belongs to is its Study and Series Instance
 // UIDs, as for any reception, and a study already labelled keeps its
@@ -1179,7 +1213,7 @@ message ImportReceiver {
   // The part the map fills, such as "patient", which the naming rule's
   // templates use as {patient} or {#patient}; under the rule of a part's
   // name. Refused (precondition) when the layout already gives it, and
-  // (invalid) when the naming pattern does, so no part has two sources.
+  // (invalid) when a naming extractor does, so no part has two sources.
   string map_gives = 9;
 }
 
@@ -1242,10 +1276,12 @@ message ReceiverTls {
 }
 
 // NamingRule is how a receiver makes the labels of a new patient, study
-// and series: three templates, one per label, and optionally a pattern that
-// takes named parts out of one attribute for the templates to use. A
-// receiver with no rule uses the default: patient "pat-{#PatientIdentity}",
-// study "stu-{#StudyInstanceUID}", series "ser-{#SeriesInstanceUID}".
+// and series: three templates, one per label, and optionally extractors
+// that take named parts out of attributes for the templates to use; or a
+// preset by name (ListNamingPresets), which the server writes out as its
+// templates and extractors. A receiver with no rule uses the default:
+// patient "pat-{#PatientIdentity}", study "stu-{#StudyInstanceUID}",
+// series "ser-{#SeriesInstanceUID}".
 //
 // A label is what the rule makes from the data sent, and it is exactly as
 // identifying as the rule: a rule that uses {PatientID} puts the patient's
@@ -1286,11 +1322,36 @@ message ReceiverTls {
 //     namespace hashes as {#PatientID} does. It is only hashed; written as
 //     {PatientIdentity} it is refused. {#PatientID} in a rule a site writes
 //     still hashes the Patient ID alone.
+//   - A reference may take filters and a default, after the name:
+//     {SeriesDescription:clean:lower|series}. The filters run left to
+//     right: "clean" turns each run of characters a label may not hold into
+//     one "_" and trims "_" and "." at both ends; "lower" and "upper" change
+//     ASCII letters' case; "max=N" (1 to 128) keeps the first N bytes;
+//     "yyyy", "yyyymm" and "yyyymmdd" keep the first 4, 6 or 8 digits of a
+//     date (a value that does not begin with them holds the file with the
+//     fault "not_a_date"). The default, after "|", at most 64 of the
+//     characters a label may hold, is written when the value is missing,
+//     empty, or empty once filtered. A hashed reference takes neither.
+//   - {@visit} is the study's visit number among its patient's studies
+//     (Study.visit_number), and {@run} the series' run number among its
+//     study's series of the same label but for the number
+//     (Series.run_number); {@visit:2} and {@run:2} write it with at least
+//     that many digits (1 to 9), zeros first. {@visit} may be in the study
+//     and series templates, {@run} once in the series template. A rule
+//     with {@run} files a series sent again under a new Series Instance UID
+//     as the next run rather than holding it as a label conflict. A number
+//     once given is never given again, so the numbers may have gaps.
 //
-// When a rule is set, a template that is empty or longer than 256 bytes, a
-// keyword the server does not know, a tag that cannot hold text (groups 0000
-// to 0007, FFFE and 7FE0, and group lengths), a part the pattern does not
-// have, or a reference that is not one of these forms is refused as
+// When a rule is set, every check runs and the first refusal names the
+// field ("patient", "study", "series", "extractor N"), the offset in the
+// template and the fix, never a value: a template that is empty, longer
+// than 256 bytes or with more than 16 references, a keyword the server does
+// not know, a tag that cannot hold text (groups 0000 to 0007, FFFE and
+// 7FE0, and group lengths), a part no extractor has, a filter or default
+// not of these forms, a template that gives every file one label, a
+// shortest label longer than 128 characters, an extractor no template uses,
+// a part of an optional extractor with no default, and a part used as it is
+// whose pattern can hold no character a label may hold, are refused as
 // invalid.
 //
 // When a file arrives, a label is never cleaned up: two different values
@@ -1312,24 +1373,166 @@ message NamingRule {
   // The template of a new series' label. Required.
   string series = 3;
 
-  // The pattern whose named parts the templates may use. Absent for none.
-  NamingPattern pattern = 4;
+  reserved 4;
+  reserved "pattern";
+
+  // The extractors whose named parts the templates may use, at most 8, each
+  // part's name used once across them. Empty for none.
+  repeated NamingExtractor extractors = 5;
+
+  // A preset's name (ListNamingPresets): set alone, with no template and
+  // no extractor, the server writes the preset's templates and extractors
+  // into the rule it keeps, and a read answers them, not the name.
+  string preset = 6;
 }
 
-// NamingPattern takes named parts out of one attribute, such as Patient
+// NamingExtractor takes named parts out of one attribute, such as Patient
 // Comments, where a site tells its scanner where the data goes.
-message NamingPattern {
-  // The keyword or tag of the attribute the pattern reads, as in a
-  // template: "PatientComments" or "(0010,4000)". Required.
+message NamingExtractor {
+  // The attribute it reads, as in a template: "PatientComments" or
+  // "(0010,4000)"; or a private attribute by its creator,
+  // (gggg,"CREATOR",ee), its group odd and above 0007 and ee the element
+  // within the block that creator reserves (PS3.5 7.8.1), found in each
+  // file by the creator, whatever block it has. Required.
   string attribute = 1;
 
   // A regular expression in RE2 syntax, with at least one named part, such
   // as "(?P<project>[^^]+)\^(?P<patient>[^^]+)". It must match the
   // attribute's whole value, with its padding removed: the server anchors
-  // it at both ends. Required; at most 1024 bytes; the value it reads is at
-  // most 64 KiB. A part's name is a lowercase ASCII letter followed by
-  // lowercase letters, digits and "_", and is used once.
-  string expression = 2;
+  // it at both ends. Required; at most 1024 bytes, with bounded repetition;
+  // the value it reads is at most 64 KiB. A part's name is a lowercase
+  // ASCII letter followed by lowercase letters, digits and "_".
+  string pattern = 2;
+
+  // True when a file whose attribute is missing, empty or does not match
+  // takes empty parts, which their placeholders' defaults then fill, rather
+  // than being held; every part of it the templates use as it is needs a
+  // default.
+  bool optional = 3;
+}
+
+// NamingPreset is a naming rule the server knows by name.
+message NamingPreset {
+  // Its name, as NamingRule.preset takes it.
+  string name = 1;
+
+  // What it gives, in a sentence.
+  string description = 2;
+
+  // Its templates and extractors, as a receiver keeps them.
+  NamingRule rule = 3;
+}
+
+// ListNamingPresetsRequest asks for the naming presets.
+message ListNamingPresetsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+}
+
+// ListNamingPresetsResponse is every naming preset, in a fixed order.
+message ListNamingPresetsResponse {
+  // The presets.
+  repeated NamingPreset presets = 1;
+}
+
+// TestNamingRequest asks what labels a naming rule makes, writing nothing:
+// no label, no number and no event.
+message TestNamingRequest {
+  // The tenant, by name. Required.
+  string tenant = 5;
+
+  // The receiver whose rule is tested, and whose namespace and parts
+  // apply. Required.
+  string receiver = 1;
+
+  // A rule to test in place of the receiver's, as it would be set: checked
+  // as a change of the receiver would check it, and refused the same way.
+  // Absent tests the receiver's own.
+  NamingRule naming = 2;
+
+  // The files to name, each as its attributes' values (keyword or tag as a
+  // template writes it, to the value with its padding removed), at most
+  // 20, each value at most 64 KiB. They are the caller's: a file of the
+  // archive is never read.
+  repeated NamingSample samples = 3;
+
+  // True to answer the parts each extractor took out of each sample. A key
+  // that may not learn original values (a masked key) is never answered
+  // them, whatever this says.
+  bool show_values = 4;
+}
+
+// NamingSample is one file's attributes, for TestNaming.
+message NamingSample {
+  // The attributes' values, by keyword or tag.
+  map<string, string> values = 1 [debug_redact = true];
+}
+
+// TestNamingResponse is the labels made for each sample, in order.
+message TestNamingResponse {
+  // One result for each sample, in the order given.
+  repeated NamingResult results = 1;
+}
+
+// NamingResult is one sample's labels, or the fault that would hold it.
+// Counters are written as the first of each ({@visit} as 1, {@run} as 1),
+// since a test reserves no number. Hashed references are written as
+// "<hash>" unless the caller's key holds the tenant's admin role.
+message NamingResult {
+  // The patient's label; empty with a fault.
+  string patient_label = 1 [debug_redact = true];
+
+  // The study's label; empty with a fault.
+  string study_label = 2 [debug_redact = true];
+
+  // The series' label; empty with a fault.
+  string series_label = 3 [debug_redact = true];
+
+  // Empty when the labels were made; else the label ("patient", "study",
+  // "series") a quarantine record would name (QUARANTINE_REASON_BAD_LABEL).
+  string fault_label = 4;
+
+  // The keyword or tag of the attribute that gave the fault, or empty.
+  string fault_attribute = 5;
+
+  // The fault word a quarantine record would name ("missing", "no_match",
+  // ...), or empty.
+  string fault = 6;
+
+  // The parts the extractors took out, by name, only with show_values and
+  // a key that may learn original values.
+  map<string, string> parts = 7 [debug_redact = true];
+}
+
+// NamingFault is the error detail (type name "nopacs.v1.NamingFault", an
+// encoded message in the error's details) of every refusal of a naming
+// rule as written: a template that does not parse, an extractor whose
+// pattern or attribute is wrong, a default that is not allowed, a part no
+// extractor gives. It comes with the code INVALID_ARGUMENT from
+// CreateReceiver, UpdateReceiver, TestNaming, a rule set's change or
+// activation, and any of them with validate_only set, so a client places
+// the refusal under the field it belongs to without reading the message,
+// whose wording may change. It holds the rule's own text only, never a
+// value read from a file.
+message NamingFault {
+  // The field the fault is in: "patient", "study" or "series" for a
+  // template, "extractor" for an extractor, "extractors" for the list of
+  // them, "parts" for the parts given from outside the file.
+  string field = 1;
+
+  // For field "extractor", the extractor's number counted from 1; 0 for any
+  // other field.
+  int32 index = 2;
+
+  // The byte offset in the field where the fault was found; absent when the
+  // fault is not at one place.
+  optional int32 offset = 3;
+
+  // What is wrong, in words, as the message says it.
+  string fault = 4;
+
+  // How to write it instead; empty when the fault's words say it.
+  string fix = 5;
 }
 
 // ReceiverState is whether a receiver accepts data now.

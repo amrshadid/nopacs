@@ -142,8 +142,8 @@ is what is saved.`,
 			if err != nil {
 				return err
 			}
-			if _, taken := file.Contexts[name]; taken && !replace {
-				return fault.New(fault.Precondition, "the context "+name+" exists in "+loc.Path+"; use --replace to change it")
+			if err := file.Free(name, replace, loc.Path); err != nil {
+				return err
 			}
 			cl, err := client.New(client.Config{
 				Server: c.Server, KeyFile: c.KeyFile, CAFile: c.CAFile, ClientCert: c.TLSClientCert, ClientKey: c.TLSClientKey,
@@ -163,17 +163,10 @@ is what is saved.`,
 				return err
 			}
 			a.warnVersion(res, name)
-			if file.Contexts == nil {
-				file.Contexts = map[string]contexts.Context{}
-			}
-			file.Contexts[name] = c
-			if file.Current == "" {
-				file.Current = name
-			}
+			current := file.Put(name, c)
 			if err := file.Save(loc); err != nil {
 				return err
 			}
-			current := file.Current == name
 			if a.opts.json {
 				raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(res.GetPrincipal())
 				if err != nil {
@@ -408,10 +401,7 @@ use the local socket again.`,
 			if err != nil {
 				return err
 			}
-			delete(file.Contexts, args[0])
-			if file.Current == args[0] {
-				file.Current = ""
-			}
+			file.Remove(args[0])
 			if err := file.Save(loc); err != nil {
 				return err
 			}

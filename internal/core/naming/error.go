@@ -39,6 +39,12 @@ const (
 	// caller, refused so that a label never holds what a hasher let
 	// through.
 	BadHash
+	// NotADate is a value a date filter (yyyy, yyyymm, yyyymmdd) reads
+	// that does not begin with the digits of a date (PS3.5 6.2, DA and DT).
+	NotADate
+	// NoCounter is a counter placeholder ({@visit}, {@run}) with no
+	// Counters given: a mistake of the caller, never of a file.
+	NoCounter
 )
 
 // String returns the fault in words, as it appears in an error.
@@ -62,6 +68,10 @@ func (f Fault) String() string {
 		return "was hashed to text that is not a keyed hash's"
 	case BadLabel:
 		return "do not make a valid label"
+	case NotADate:
+		return "does not begin with a date (YYYYMMDD)"
+	case NoCounter:
+		return "is a counter, and no counters were given"
 	}
 	return "Fault(" + strconv.Itoa(int(f)) + ")"
 }
@@ -109,3 +119,18 @@ func (e *Error) Error() string {
 // Unwrap returns the underlying fault, so errors.As finds a *label.Error or
 // errors.Is a uid fault.
 func (e *Error) Unwrap() error { return e.Err }
+
+// CounterError is a Counters call that failed: the caller's store could
+// not give a visit or a run number. It is never a file's fault, so a caller
+// that holds a file for an *Error does not hold it for this one; Err keeps
+// the store's error and its kind.
+type CounterError struct {
+	// Err is what the Counters call returned.
+	Err error
+}
+
+// Error says which counter failed, and why.
+func (e *CounterError) Error() string { return "naming: a counter could not be read: " + e.Err.Error() }
+
+// Unwrap returns the Counters call's error.
+func (e *CounterError) Unwrap() error { return e.Err }

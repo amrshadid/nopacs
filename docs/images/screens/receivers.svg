@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="386" viewBox="0 0 960 386" role="img" aria-label="nopacs: receivers">
+<title>nopacs: receivers</title>
+<rect x=".5" y=".5" width="959" height="385" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H959.5" stroke="#3c3c3c"/>
+<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: receivers</text>
+<path d="M18 102h924v18h-924z" fill="#d4d4d4"/>
+<path d="M22.2 165L26.4 165M22.2 165L22.2 174M30.6 165L26.4 165M30.6 165L34.8 165M89.4 165L85.2 165M89.4 165L93.6 165M97.8 165L93.6 165M97.8 165L102 165M106.2 165L102 165M106.2 165L110.4 165M114.6 165L110.4 165M114.6 165L118.8 165M123 165L118.8 165M123 165L127.2 165M131.4 165L127.2 165M131.4 165L135.6 165M139.8 165L135.6 165M139.8 165L144 165M148.2 165L144 165M148.2 165L152.4 165M156.6 165L152.4 165M156.6 165L160.8 165M165 165L160.8 165M165 165L169.2 165M173.4 165L169.2 165M173.4 165L177.6 165M181.8 165L177.6 165M181.8 165L186 165M190.2 165L186 165M190.2 165L194.4 165M198.6 165L194.4 165M198.6 165L202.8 165M207 165L202.8 165M207 165L211.2 165M215.4 165L211.2 165M215.4 165L219.6 165M223.8 165L219.6 165M223.8 165L228 165M232.2 165L228 165M232.2 165L236.4 165M240.6 165L236.4 165M240.6 165L244.8 165M249 165L244.8 165M249 165L253.2 165M257.4 165L253.2 165M257.4 165L261.6 165M265.8 165L261.6 165M265.8 165L270 165M274.2 165L270 165M274.2 165L278.4 165M282.6 165L278.4 165M282.6 165L286.8 165M291 165L286.8 165M291 165L295.2 165M299.4 165L295.2 165M299.4 165L303.6 165M307.8 165L303.6 165M307.8 165L312 165M316.2 165L312 165M316.2 165L320.4 165M324.6 165L320.4 165M324.6 165L328.8 165M333 165L328.8 165M333 165L337.2 165M341.4 165L337.2 165M341.4 165L345.6 165M349.8 165L345.6 165M349.8 165L354 165M358.2 165L354 165M358.2 165L362.4 165M366.6 165L362.4 165M366.6 165L370.8 165M375 165L370.8 165M375 165L379.2 165M383.4 165L379.2 165M383.4 165L387.6 165M391.8 165L387.6 165M391.8 165L396 165M400.2 165L396 165M400.2 165L404.4 165M408.6 165L404.4 165M408.6 165L412.8 165M417 165L412.8 165M417 165L421.2 165M425.4 165L421.2 165M425.4 165L429.6 165M433.8 165L429.6 165M433.8 165L438 165M442.2 165L438 165M442.2 165L446.4 165M450.6 165L446.4 165M450.6 165L454.8 165M459 165L454.8 165M459 165L463.2 165M467.4 165L463.2 165M467.4 165L471.6 165M475.8 165L471.6 165M475.8 165L480 165M484.2 165L480 165M484.2 165L488.4 165M492.6 165L488.4 165M492.6 165L496.8 165M501 165L496.8 165M501 165L505.2 165M509.4 165L505.2 165M509.4 165L513.6 165M517.8 165L513.6 165M517.8 165L522 165M526.2 165L522 165M526.2 165L530.4 165M534.6 165L530.4 165M534.6 165L538.8 165M543 165L538.8 165M543 165L547.2 165M551.4 165L547.2 165M551.4 165L555.6 165M559.8 165L555.6 165M559.8 165L564 165M568.2 165L564 165M568.2 165L572.4 165M576.6 165L572.4 165M576.6 165L580.8 165M585 165L580.8 165M585 165L589.2 165M593.4 165L589.2 165M593.4 165L597.6 165M601.8 165L597.6 165M601.8 165L606 165M610.2 165L606 165M610.2 165L614.4 165M618.6 165L614.4 165M618.6 165L622.8 165M627 165L622.8 165M627 165L631.2 165M635.4 165L631.2 165M635.4 165L639.6 165M643.8 165L639.6 165M643.8 165L648 165M652.2 165L648 165M652.2 165L656.4 165M660.6 165L656.4 165M660.6 165L664.8 165M669 165L664.8 165M669 165L673.2 165M677.4 165L673.2 165M677.4 165L681.6 165M685.8 165L681.6 165M685.8 165L690 165M694.2 165L690 165M694.2 165L698.4 165M702.6 165L698.4 165M702.6 165L706.8 165M711 165L706.8 165M711 165L715.2 165M719.4 165L715.2 165M719.4 165L723.6 165M727.8 165L723.6 165M727.8 165L732 165M736.2 165L732 165M736.2 165L740.4 165M744.6 165L740.4 165M744.6 165L744.6 174M22.2 183L22.2 174M22.2 183L22.2 192M744.6 183L744.6 174M744.6 183L744.6 192M22.2 201L22.2 192M22.2 201L22.2 210M744.6 201L744.6 192M744.6 201L744.6 210M22.2 219L22.2 210M22.2 219L22.2 228M744.6 219L744.6 210M744.6 219L744.6 228M22.2 237L22.2 228M22.2 237L22.2 246M744.6 237L744.6 228M744.6 237L744.6 246M22.2 255L22.2 246M22.2 255L22.2 264M744.6 255L744.6 246M744.6 255L744.6 264M22.2 273L26.4 273M22.2 273L22.2 264M30.6 273L26.4 273M30.6 273L34.8 273M39 273L34.8 273M39 273L43.2 273M47.4 273L43.2 273M47.4 273L51.6 273M55.8 273L51.6 273M55.8 273L60 273M64.2 273L60 273M64.2 273L68.4 273M72.6 273L68.4 273M72.6 273L76.8 273M81 273L76.8 273M81 273L85.2 273M89.4 273L85.2 273M89.4 273L93.6 273M97.8 273L93.6 273M97.8 273L102 273M106.2 273L102 273M106.2 273L110.4 273M114.6 273L110.4 273M114.6 273L118.8 273M123 273L118.8 273M123 273L127.2 273M131.4 273L127.2 273M131.4 273L135.6 273M139.8 273L135.6 273M139.8 273L144 273M148.2 273L144 273M148.2 273L152.4 273M156.6 273L152.4 273M156.6 273L160.8 273M165 273L160.8 273M165 273L169.2 273M173.4 273L169.2 273M173.4 273L177.6 273M181.8 273L177.6 273M181.8 273L186 273M190.2 273L186 273M190.2 273L194.4 273M198.6 273L194.4 273M198.6 273L202.8 273M207 273L202.8 273M207 273L211.2 273M215.4 273L211.2 273M215.4 273L219.6 273M223.8 273L219.6 273M223.8 273L228 273M232.2 273L228 273M232.2 273L236.4 273M240.6 273L236.4 273M240.6 273L244.8 273M249 273L244.8 273M249 273L253.2 273M257.4 273L253.2 273M257.4 273L261.6 273M265.8 273L261.6 273M265.8 273L270 273M274.2 273L270 273M274.2 273L278.4 273M282.6 273L278.4 273M282.6 273L286.8 273M291 273L286.8 273M291 273L295.2 273M299.4 273L295.2 273M299.4 273L303.6 273M307.8 273L303.6 273M307.8 273L312 273M316.2 273L312 273M316.2 273L320.4 273M324.6 273L320.4 273M324.6 273L328.8 273M333 273L328.8 273M333 273L337.2 273M341.4 273L337.2 273M341.4 273L345.6 273M349.8 273L345.6 273M349.8 273L354 273M358.2 273L354 273M358.2 273L362.4 273M366.6 273L362.4 273M366.6 273L370.8 273M375 273L370.8 273M375 273L379.2 273M383.4 273L379.2 273M383.4 273L387.6 273M391.8 273L387.6 273M391.8 273L396 273M400.2 273L396 273M400.2 273L404.4 273M408.6 273L404.4 273M408.6 273L412.8 273M417 273L412.8 273M417 273L421.2 273M425.4 273L421.2 273M425.4 273L429.6 273M433.8 273L429.6 273M433.8 273L438 273M442.2 273L438 273M442.2 273L446.4 273M450.6 273L446.4 273M450.6 273L454.8 273M459 273L454.8 273M459 273L463.2 273M467.4 273L463.2 273M467.4 273L471.6 273M475.8 273L471.6 273M475.8 273L480 273M484.2 273L480 273M484.2 273L488.4 273M492.6 273L488.4 273M492.6 273L496.8 273M501 273L496.8 273M501 273L505.2 273M509.4 273L505.2 273M509.4 273L513.6 273M517.8 273L513.6 273M517.8 273L522 273M526.2 273L522 273M526.2 273L530.4 273M534.6 273L530.4 273M534.6 273L538.8 273M543 273L538.8 273M543 273L547.2 273M551.4 273L547.2 273M551.4 273L555.6 273M559.8 273L555.6 273M559.8 273L564 273M568.2 273L564 273M568.2 273L572.4 273M576.6 273L572.4 273M576.6 273L580.8 273M585 273L580.8 273M585 273L589.2 273M593.4 273L589.2 273M593.4 273L597.6 273M601.8 273L597.6 273M601.8 273L606 273M610.2 273L606 273M610.2 273L614.4 273M618.6 273L614.4 273M618.6 273L622.8 273M627 273L622.8 273M627 273L631.2 273M635.4 273L631.2 273M635.4 273L639.6 273M643.8 273L639.6 273M643.8 273L648 273M652.2 273L648 273M652.2 273L656.4 273M660.6 273L656.4 273M660.6 273L664.8 273M669 273L664.8 273M669 273L673.2 273M677.4 273L673.2 273M677.4 273L681.6 273M685.8 273L681.6 273M685.8 273L690 273M694.2 273L690 273M694.2 273L698.4 273M702.6 273L698.4 273M702.6 273L706.8 273M711 273L706.8 273M711 273L715.2 273M719.4 273L715.2 273M719.4 273L723.6 273M727.8 273L723.6 273M727.8 273L732 273M736.2 273L732 273M736.2 273L740.4 273M744.6 273L740.4 273M744.6 273L744.6 264" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="93.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenants</text>
+<text x="160.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="177.6" y="61" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
+<text x="211.2" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="228" y="61" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">receivers</text>
+<text x="740.4" y="61" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="757.2" y="61" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">live</text>
+<text x="807.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#797979">updated</text>
+<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">01:27:12</text>
+<text x="18" y="79" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Receivers</text>
+<text x="102" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">of</text>
+<text x="127.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
+<text x="169.2" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">[2</text>
+<text x="194.4" y="79" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">rows]</text>
+<text x="732" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">local</text>
+<text x="782.4" y="79" textLength="67.2" lengthAdjust="spacing" fill="#797979">operator</text>
+<text x="858" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">(user</text>
+<text x="908.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#797979">502)</text>
+<text x="34.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NAME</text>
+<text x="118.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">PORT</text>
+<text x="177.6" y="97" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">AE</text>
+<text x="202.8" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">TITLE</text>
+<text x="261.6" y="97" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STORAGE</text>
+<text x="345.6" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">HEALTH</text>
+<text x="18" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
+<text x="34.8" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">deid</text>
+<text x="118.8" y="115" textLength="42" lengthAdjust="spacing" fill="#1e1e1e">62627</text>
+<text x="177.6" y="115" textLength="58.8" lengthAdjust="spacing" fill="#1e1e1e">ARCHIVE</text>
+<text x="261.6" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">main</text>
+<text x="345.6" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
+<text x="362.4" y="115" textLength="16.8" lengthAdjust="spacing" fill="#1e1e1e">up</text>
+<text x="34.8" y="133" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">raw</text>
+<text x="118.8" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">62626</text>
+<text x="177.6" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">ARCHIVE</text>
+<text x="261.6" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">main</text>
+<text x="345.6" y="133" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="362.4" y="133" textLength="16.8" lengthAdjust="spacing" fill="#0dbc79">up</text>
+<text x="43.2" y="169" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">deid</text>
+<text x="34.8" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Health</text>
+<text x="118.8" y="187" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="135.6" y="187" textLength="16.8" lengthAdjust="spacing" fill="#0dbc79">up</text>
+<text x="34.8" y="205" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Receives</text>
+<text x="118.8" y="205" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">DICOM</text>
+<text x="169.2" y="205" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">on</text>
+<text x="194.4" y="205" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">port</text>
+<text x="236.4" y="205" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">62627,</text>
+<text x="295.2" y="205" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">AE</text>
+<text x="320.4" y="205" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">title</text>
+<text x="370.8" y="205" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">ARCHIVE</text>
+<text x="34.8" y="223" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Into</text>
+<text x="118.8" y="223" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">storage</text>
+<text x="186" y="223" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">main</text>
+<text x="34.8" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">May</text>
+<text x="68.4" y="241" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">send</text>
+<text x="118.8" y="241" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
+<text x="135.6" y="241" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">caller</text>
+<text x="194.4" y="241" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">rule(s)</text>
+<text x="261.6" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">say</text>
+<text x="295.2" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">who</text>
+<text x="328.8" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">may</text>
+<text x="362.4" y="241" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">send</text>
+<text x="34.8" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Next</text>
+<text x="118.8" y="259" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">enter</text>
+<text x="169.2" y="259" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">shows</text>
+<text x="219.6" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">its</text>
+<text x="253.2" y="259" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">routes</text>
+<text x="312" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">and</text>
+<text x="345.6" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">rule</text>
+<text x="387.6" y="259" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">sets;</text>
+<text x="438" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">send</text>
+<text x="480" y="259" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="496.8" y="259" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">study</text>
+<text x="547.2" y="259" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">to</text>
+<text x="572.4" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">this</text>
+<text x="614.4" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">port</text>
+<text x="656.4" y="259" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">to</text>
+<text x="681.6" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">try</text>
+<text x="715.2" y="259" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">it</text>
+<text x="858" y="313" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
+<text x="891.6" y="313" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="908.4" y="313" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="933.6" y="313" textLength="8.4" lengthAdjust="spacing" fill="#797979">2</text>
+<text x="18" y="331" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="331" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
+<text x="93.6" y="331" textLength="67.2" lengthAdjust="spacing" fill="#797979">receiver</text>
+<text x="169.2" y="331" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
+<text x="211.2" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">lab</text>
+<text x="18" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
+<text x="85.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
+<text x="135.6" y="367" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
+<text x="186" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
+<text x="236.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
+<text x="253.2" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
+<text x="320.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
+<text x="337.2" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">add</text>
+<text x="379.2" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">e</text>
+<text x="396" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">change</text>
+<text x="463.2" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">d</text>
+<text x="480" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">remove</text>
+<text x="547.2" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
+<text x="580.8" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
+<text x="656.4" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
+<text x="690" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
+<text x="740.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
+<text x="757.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">help</text>
+<text x="807.6" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
+<text x="824.4" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
+</g></svg>

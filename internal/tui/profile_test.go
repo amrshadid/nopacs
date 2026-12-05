@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -254,13 +256,17 @@ func editWith(t *testing.T, seen *string, text string) func(*exec.Cmd, tea.ExecC
 		if cmd.Args[1] != "--wait" {
 			t.Errorf("the editor's own words were not passed: %v", cmd.Args)
 		}
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != 0o600 {
-			t.Errorf("the document's file is %v (%v), want 0600", info.Mode(), err)
+		if err := testkit.CheckPrivateFile(path); err != nil {
+			t.Errorf("the document's file is not its owner's alone: %v", err)
 		}
-		dir, err := os.Stat(filepath.Dir(path))
-		if err != nil || dir.Mode().Perm() != 0o700 {
-			t.Errorf("the document's directory is %v (%v), want 0700", dir.Mode(), err)
+		// Windows keeps no mode bits: there the directory is made in the
+		// user's own temporary directory, whose access list it inherits,
+		// and the file's list is checked above.
+		if runtime.GOOS != "windows" {
+			dir, err := os.Stat(filepath.Dir(path))
+			if err != nil || dir.Mode().Perm() != 0o700 {
+				t.Errorf("the document's directory is %v (%v), want 0700", dir.Mode(), err)
+			}
 		}
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)

@@ -23,7 +23,7 @@ func (r *rig) restoreInto(path string) (string, error) {
 	r.t.Helper()
 	target := filepath.Join(r.t.TempDir(), "restored")
 	_, err := Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")})
+		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}})
 	return target, err
 }
 
@@ -189,7 +189,7 @@ func TestRestoreRefusesNonEmptyDataDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: keyPath, DataDir: onlyKey,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(onlyKey, "master.db")}); err != nil {
+		MasterAddress: driver.SQLiteScheme + filepath.Join(onlyKey, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}}); err != nil {
 		t.Fatalf("a restore into a directory holding only the key file failed: %v", err)
 	}
 }

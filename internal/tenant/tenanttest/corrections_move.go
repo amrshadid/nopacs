@@ -152,7 +152,26 @@ func testMoveStudy(e *cenv) {
 	if e.studyCount("pat-02") != 1 {
 		e.Fatal("a prepared move changed the destination")
 	}
+	moved, err := e.p.CatalogStudy(e.ctx, "pat-01", "stu-1")
+	e.ok("CatalogStudy", err)
 	manifests, snaps := e.commitMove(c, 600)
+	// The study keeps its visit number under its new patient, and the
+	// patient's next study counts past every number its studies hold.
+	after, err := e.p.CatalogStudy(e.ctx, "pat-02", "stu-1")
+	e.ok("CatalogStudy under the destination", err)
+	if moved.VisitNumber < 1 || after.VisitNumber != moved.VisitNumber {
+		e.Fatalf("the moved study holds visit %d, before the move %d", after.VisitNumber, moved.VisitNumber)
+	}
+	top := int64(0)
+	for _, s := range allPages(e.penv, 100, func(pg master.Page) ([]tenant.CatalogStudy, string, error) {
+		page, err := e.p.ListStudies(e.ctx, tenant.StudyFilter{PatientLabel: "pat-02"}, pg)
+		return page.Items, page.Next, err
+	}) {
+		top = max(top, s.VisitNumber)
+	}
+	if n, err := e.p.ReserveVisit(e.ctx, "pat-02", uidOf(1, 990)); err != nil || n != top+1 {
+		e.Fatalf("the destination's next study reserved %d, %v; want %d", n, err, top+1)
+	}
 	e.wantMoveUse("after a study's move", use, c.Counts.Instances, c.Counts.Bytes)
 	if _, err := e.p.CatalogStudy(e.ctx, "pat-01", "stu-1"); fault.KindOf(err) != fault.NotFound {
 		e.Fatalf("after the publish the study is still under its old patient: %v", err)

@@ -264,6 +264,16 @@ func (l *lineReader) next() (line []byte, tooLong bool, err error) {
 	}
 }
 
+// encode writes one response as JSON, on one line.
+func encode(r response) []byte {
+	r.JSONRPC = "2.0"
+	b, err := json.Marshal(r)
+	if err != nil {
+		b, _ = json.Marshal(response{JSONRPC: "2.0", ID: r.ID, Error: &rpcError{Code: codeInternal, Message: "the answer could not be written as JSON"}})
+	}
+	return b
+}
+
 // writer sends whole messages, one per line, from any goroutine.
 type writer struct {
 	mu  sync.Mutex
@@ -276,12 +286,7 @@ type writer struct {
 // transport requires. After a failed write nothing more is written: the
 // client is gone.
 func (w *writer) send(r response) {
-	r.JSONRPC = "2.0"
-	b, err := json.Marshal(r)
-	if err != nil {
-		b, _ = json.Marshal(response{JSONRPC: "2.0", ID: r.ID, Error: &rpcError{Code: codeInternal, Message: "the answer could not be written as JSON"}})
-	}
-	b = append(b, '\n')
+	b := append(encode(r), '\n')
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.err != nil {

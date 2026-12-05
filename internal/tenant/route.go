@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/query"
@@ -60,6 +61,13 @@ type ArchiveRule struct {
 	// name one, since the receiver's choice decides how a file lands (its
 	// UIDs remapped and its checksum keyed) before any rule is evaluated.
 	Profile ProfileRef
+	// Naming, when not nil, is the naming rule of the studies it chooses,
+	// in place of the receiver's: one receiver fed by sources that name
+	// their studies differently files each by its own rule, chosen by the
+	// same condition that chooses its storage. It is kept with the rule
+	// set's version, so a study is named, and its later series too, by the
+	// version that routed it.
+	Naming *naming.Spec
 }
 
 // ForwardRule is one rule of a rule set's forward phase. Every forward rule
@@ -123,6 +131,12 @@ func (r RuleSet) IsZero() bool {
 func (r RuleSet) Clone() RuleSet {
 	out := r
 	out.Archive = slices.Clone(r.Archive)
+	for i, a := range out.Archive {
+		if a.Naming != nil {
+			spec := a.Naming.Clone()
+			out.Archive[i].Naming = &spec
+		}
+	}
 	if r.Forward != nil {
 		out.Forward = make([]ForwardRule, len(r.Forward))
 		for i, f := range r.Forward {
@@ -227,6 +241,8 @@ func (r RuleSet) Validate() error {
 				return invalid(at + ": " + fault.Message(err))
 			}
 		}
+		// A rule's naming rule is parsed by the receiver that runs it
+		// (Receiver.CheckRuleSet), with the parts its files' paths give.
 	}
 	for i, f := range r.Forward {
 		at := "forward rule " + strconv.Itoa(i+1)

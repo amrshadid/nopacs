@@ -1,5 +1,7 @@
 # Worklist and MPPS: scheduling modalities and hearing what they did
 
+<!-- description: Modality Worklist and MPPS in NoPACs: give modalities their scheduled procedure steps and record what they performed. -->
+
 [Documentation index](../README.md) · [Receiving](receiving.md) · [Knowing a study has arrived](study-complete.md) · [Query/Retrieve](query-retrieve.md) · [Settings](../operate/settings.md) · [Commands](../reference/commands.md) · [Events](../reference/events.md)
 
 A modality in clinical use does not ask its operator to type the patient's

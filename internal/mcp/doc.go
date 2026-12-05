@@ -5,6 +5,14 @@
 // which an AI assistant's host runs a program and asks it for tools and
 // resources.
 //
+// It also answers the messages of the Streamable HTTP transport, one POST at
+// a time (Server.ServeHTTPMessage), for a program that serves the endpoint
+// and owns the connection: that program checks the Origin, the method, the
+// caller and the body's size, and this package the message and the headers
+// that mirror it. Over HTTP nothing is kept between requests: an initialize
+// fixes no version, and each request of the earlier era is served by the
+// version its MCP-Protocol-Version header names.
+//
 // It speaks both eras of the protocol, so a host of either kind can use it.
 // Revision 2026-07-28 is stateless: every request carries its protocol
 // version and the client's capabilities in params._meta, and server/discover

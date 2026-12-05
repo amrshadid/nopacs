@@ -382,7 +382,13 @@ type Reception struct {
 	// unless they were.
 	DiscardReason string `protobuf:"bytes,20,opt,name=discard_reason,json=discardReason,proto3" json:"discard_reason,omitempty"`
 	// When its files were discarded. Absent unless they were.
-	DiscardTime   *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=discard_time,json=discardTime,proto3" json:"discard_time,omitempty"`
+	DiscardTime *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=discard_time,json=discardTime,proto3" json:"discard_time,omitempty"`
+	// The ids of the API keys whose STOW-RS requests brought its files, each
+	// once, the one that sent last at the end; the 16 most recent. An id names a key,
+	// never its secret, so a client that sent with a key can tell its own
+	// receptions from another key's at the same receiver. Empty for files
+	// that came by DICOM or an import.
+	KeyIds        []string `protobuf:"bytes,22,rep,name=key_ids,json=keyIds,proto3" json:"key_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -560,6 +566,13 @@ func (x *Reception) GetDiscardReason() string {
 func (x *Reception) GetDiscardTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.DiscardTime
+	}
+	return nil
+}
+
+func (x *Reception) GetKeyIds() []string {
+	if x != nil {
+		return x.KeyIds
 	}
 	return nil
 }
@@ -745,7 +758,13 @@ type ListReceptionsRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
 	// than those it was made with.
-	PageToken     string `protobuf:"bytes,9,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,9,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only the receptions whose files a request made with the API key of
+	// this id brought (Reception.key_ids): how a client that sent files
+	// over STOW-RS finds its own receptions among other keys'. Empty for
+	// every reception; else an API key's id, at most 12 of A-Z, a-z, 0-9,
+	// _ and -.
+	KeyId         string `protobuf:"bytes,10,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -839,6 +858,13 @@ func (x *ListReceptionsRequest) GetPageSize() int32 {
 func (x *ListReceptionsRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListReceptionsRequest) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
 	}
 	return ""
 }
@@ -1554,8 +1580,9 @@ type GetStudyIngestResponse struct {
 	// Whether the study was received more than 50 times and arrivals holds
 	// only the first 50.
 	ArrivalsTruncated bool `protobuf:"varint,2,opt,name=arrivals_truncated,json=arrivalsTruncated,proto3" json:"arrivals_truncated,omitempty"`
-	// Whether every arrival listed has ended. A later arrival can still
-	// come: settled is quiet, not whole.
+	// Whether every arrival of the study has ended, those past the 50
+	// listed included. A later arrival can still come: settled is quiet, not
+	// whole.
 	Settled       bool `protobuf:"varint,3,opt,name=settled,proto3" json:"settled,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1860,7 +1887,7 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x0fbytes_duplicate\x18\x06 \x01(\x03R\x0ebytesDuplicate\x12+\n" +
 	"\x11files_quarantined\x18\a \x01(\x03R\x10filesQuarantined\x12+\n" +
 	"\x11bytes_quarantined\x18\b \x01(\x03R\x10bytesQuarantined\x12%\n" +
-	"\x0efiles_released\x18\t \x01(\x03R\rfilesReleased\"\x81\a\n" +
+	"\x0efiles_released\x18\t \x01(\x03R\rfilesReleased\"\x9a\a\n" +
 	"\tReception\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12,\n" +
@@ -1885,7 +1912,8 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\bretry_of\x18\x12 \x01(\tR\aretryOf\x12'\n" +
 	"\x0fretry_reception\x18\x13 \x01(\tR\x0eretryReception\x12%\n" +
 	"\x0ediscard_reason\x18\x14 \x01(\tR\rdiscardReason\x12=\n" +
-	"\fdiscard_time\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\vdiscardTime\"\x83\x01\n" +
+	"\fdiscard_time\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\vdiscardTime\x12\x17\n" +
+	"\akey_ids\x18\x16 \x03(\tR\x06keyIds\"\x83\x01\n" +
 	"\x0fReceptionSeries\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12.\n" +
 	"\x13series_instance_uid\x18\x02 \x01(\tR\x11seriesInstanceUid\x12\x14\n" +
@@ -1896,7 +1924,7 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\aarrival\x18\x02 \x01(\x05R\aarrival\x12,\n" +
 	"\x04step\x18\x03 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x129\n" +
 	"\n" +
-	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\"\xf8\x02\n" +
+	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\"\x8f\x03\n" +
 	"\x15ListReceptionsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12,\n" +
@@ -1909,7 +1937,9 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\bend_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1b\n" +
 	"\tpage_size\x18\b \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\t \x01(\tR\tpageToken\"v\n" +
+	"page_token\x18\t \x01(\tR\tpageToken\x12\x15\n" +
+	"\x06key_id\x18\n" +
+	" \x01(\tR\x05keyId\"v\n" +
 	"\x16ListReceptionsResponse\x124\n" +
 	"\n" +
 	"receptions\x18\x01 \x03(\v2\x14.nopacs.v1.ReceptionR\n" +

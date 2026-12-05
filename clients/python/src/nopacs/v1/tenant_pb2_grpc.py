@@ -69,6 +69,11 @@ class TenantServiceStub:
                 request_serializer=nopacs_dot_v1_dot_tenant__pb2.ReclaimTenantRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_tenant__pb2.ReclaimTenantResponse.FromString,
                 _registered_method=True)
+        self.RestoreTenant = channel.unary_unary(
+                '/nopacs.v1.TenantService/RestoreTenant',
+                request_serializer=nopacs_dot_v1_dot_tenant__pb2.RestoreTenantRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_tenant__pb2.RestoreTenantResponse.FromString,
+                _registered_method=True)
 
 
 class TenantServiceServicer:
@@ -147,9 +152,13 @@ class TenantServiceServicer:
     def DeleteTenant(self, request, context):
         """DeleteTenant unregisters a tenant. It touches nothing in the tenant's
         database: the SQLite file or the Postgres tables stay where they are,
-        and the answer says where. The tenant comes back only by restoring the
-        installation's backup; a tenant of the same name cannot be created while
-        its data, incoming files or TLS files are there. It works whatever the
+        and the answer says where. Nothing on its storages is removed either:
+        its files stay until a person erases them with the storage's own tools.
+        The keys' grants on the tenant are removed with it. While its database
+        is where it was left, RestoreTenant registers the tenant again; a tenant
+        of the same name cannot be created while its data, incoming files or
+        TLS files are there. The removal's entry records the tenant's id, which
+        RestoreTenant reads to find the tenant again. It works whatever the
         tenant's state, also
         when its database is gone. The tenant's name is sent twice, and the
         request is refused as invalid when the two differ, so a mistyped or
@@ -158,8 +167,8 @@ class TenantServiceServicer:
 
         Role: admin on the installation.
         Audit: one entry in the installation's log, with the tenant's name, and
-        its database type and data location in details; kept after the tenant is
-        gone.
+        its id, database type and data location in details; kept after the
+        tenant is gone.
         Errors: unauthenticated, permission denied, invalid, not found (no tenant
         has that name: a caller who passes the role check may list every tenant,
         so it is told), unavailable (the master database does not answer).
@@ -194,6 +203,77 @@ class TenantServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def RestoreTenant(self, request, context):
+        """RestoreTenant registers again a tenant DeleteTenant removed, from the
+        database its removal left in place, under the id it had: its catalog,
+        receivers, senders, settings, secrets and its own audit log come back
+        whole, and nothing else of the installation changes. Restoring the
+        installation's backup, the only way back before, rolls back every other
+        tenant, key and setting made since; this is a mode of neither
+        CreateTenant (which never takes over a database a tenant left) nor
+        ReclaimTenant (which takes back a tenant still registered), so each
+        keeps its one meaning.
+
+        The tenant's id is read from the newest done DeleteTenant entry of that
+        name in the installation's log, or from the one tenant_id names, and
+        the database found at the tenant's location must prove it is that
+        tenant of this installation: its secrets
+        must open under this installation's key file for that id, which no
+        other installation's key file and no other tenant's id does. It is
+        refused while a tenant has that name or that id, when no removal of
+        that name with an id is in the log (one removed before removals
+        recorded it, or whose entry retention pruned), when the location holds
+        no tenant database, or when the database's schema is not one this
+        binary knows (made by another build, or upgraded by a newer one).
+        The removal's entry keeps where the tenant's database stood: its change
+        mark, which every committed write that changes a row raises whether it
+        was audited or not (a DIMSE reception, a job's step), its audit log's
+        newest entry and its latest checkpoint. A database whose mark is lower,
+        whose log lacks that entry, or that lacks that checkpoint with its
+        digest and a signature this installation's seal key checks, is an
+        older copy of the tenant, which would take back its data as it was
+        before changes made since, and is refused. When the newest removal recorded none of it (the
+        database did not answer), the newest earlier removal of the same id
+        that did is used; when none did, the check is not made and the answer
+        says so (TenantRestoreFound.copy_checked). A copy of exactly what the
+        removal left is taken back, and the master's anchor of the tenant's log
+        is kept again as the removal found it.
+        Every storage of the tenant must answer, and its owner record must
+        still name this installation and this tenant at the generation the
+        database holds (or name none where the tenant never wrote one); each
+        record is then taken one generation further before the tenant writes
+        again, as ReclaimTenant does, so an export made before the removal is
+        refused at its import. With validate_only the same checks run and
+        nothing is written: the answer says what was found. Without it, once
+        every check passes, the owner records are taken further before the
+        tenant is registered; should the registration then fail, they stay one
+        generation further, as both the records and the database hold it, so a
+        later restore or reclaim goes on from there.
+
+        The removal took the keys' grants on the tenant with it, and they do
+        not come back: an admin grants the keys again. The tenant's create_time
+        is the time of the restore.
+
+        Role: admin on the installation.
+        Audit: one entry in the installation's log, with the tenant's name as
+        its object, its id, database type, schema version and the time of the
+        removal in details, and validate_only when set.
+        Errors: unauthenticated, permission denied, invalid (a name or an
+        address not valid; an address for a SQLite tenant), conflict (a tenant
+        has that name, or that id), not found (no removal of a tenant of that
+        name with its id in the installation's log; no tenant database at the
+        tenant's location), precondition (the schema is not one this binary
+        knows; the database is not that tenant of this installation; the
+        address names another database than the removal left; a storage's
+        owner record names another installation, tenant or generation;
+        the database is an older copy than the removal left;
+        IDEMPOTENCY_KEY_REUSED), unavailable (the master database, the
+        tenant's database or one of its storages does not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_TenantServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -221,6 +301,11 @@ def add_TenantServiceServicer_to_server(servicer, server):
                     servicer.ReclaimTenant,
                     request_deserializer=nopacs_dot_v1_dot_tenant__pb2.ReclaimTenantRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_tenant__pb2.ReclaimTenantResponse.SerializeToString,
+            ),
+            'RestoreTenant': grpc.unary_unary_rpc_method_handler(
+                    servicer.RestoreTenant,
+                    request_deserializer=nopacs_dot_v1_dot_tenant__pb2.RestoreTenantRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_tenant__pb2.RestoreTenantResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -368,6 +453,33 @@ class TenantService:
             '/nopacs.v1.TenantService/ReclaimTenant',
             nopacs_dot_v1_dot_tenant__pb2.ReclaimTenantRequest.SerializeToString,
             nopacs_dot_v1_dot_tenant__pb2.ReclaimTenantResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RestoreTenant(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.TenantService/RestoreTenant',
+            nopacs_dot_v1_dot_tenant__pb2.RestoreTenantRequest.SerializeToString,
+            nopacs_dot_v1_dot_tenant__pb2.RestoreTenantResponse.FromString,
             options,
             channel_credentials,
             insecure,

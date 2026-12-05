@@ -202,6 +202,37 @@ func TestLandSyncsBeforeItAnswers(t *testing.T) {
 	}
 }
 
+// TestLandAnswersNothingWhenAStepFails guards that a landing whose file
+// sync, rename or directory sync fails returns an error and no file, so its
+// sender is never answered success for a file whose bytes or name may not
+// survive a crash (fsync(2)); the error is of kind Unavailable, which the
+// pipeline answers as a temporary failure. Whatever the failed step left on
+// the disk is in a state a restart handles: nothing, a file being written,
+// or a landed file that is checked again.
+func TestLandAnswersNothingWhenAStepFails(t *testing.T) {
+	for _, step := range []string{"sync-file", "rename", "sync-dir"} {
+		t.Run(step, func(t *testing.T) {
+			a, _ := openArea(t)
+			FailStep(a, step, errors.New("the disk reported an error"))
+			f, err := a.Land(context.Background(), "dimse", strings.NewReader("bytes"), 10)
+			if err == nil || f.ID != "" {
+				t.Fatalf("a landing whose %s failed returned %+v, %v", step, f, err)
+			}
+			if fault.KindOf(err) != fault.Unavailable {
+				t.Errorf("the error's kind is %v, want unavailable", fault.KindOf(err))
+			}
+			if _, err := a.Scan(func(e Entry) error {
+				if e.State != Landed && e.State != Temp {
+					t.Errorf("a failed landing left %s in state %v", e.Path, e.State)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 // TestCommitAndUnrecordRacingNeverLoseTheFile guards a file whose name is
 // committed by one goroutine (the batch, once its row is written) while
 // another takes it back (a release): each rename is atomic, so the file is

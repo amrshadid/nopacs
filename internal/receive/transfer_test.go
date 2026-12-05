@@ -5,6 +5,7 @@ package receive
 import (
 	"bytes"
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,45 +63,92 @@ func jobReceiverDeidentifying(e *env) tenant.Receiver {
 	return r
 }
 
-// TestTransferFileWaitingOnTheRetryListIsHeldWhenItsReceiverStopsDeidentifying
-// guards a file a transfer marked as one that must be de-identified, accepted
-// by a receiver that de-identifies, whose row could not be written yet and
-// which waits on the retry list: the receiver is changed to archive as
-// received meanwhile, and when the retry runs the file is held in quarantine
-// (deid_failed, no_profile) with its bytes kept, never recorded and archived
-// as received, and nothing reaches the storage or the catalog. Its record is
-// protected: a release through the receiver that archives as received is
-// refused, and one through a receiver that de-identifies archives it
-// de-identified. A file not
-// marked, waiting the same way, is archived as received.
-func TestTransferFileWaitingOnTheRetryListIsHeldWhenItsReceiverStopsDeidentifying(t *testing.T) {
+// TestATransferFileIsRecordedBeforeItIsAnswered guards a file a transfer hands
+// in, marked or not as one that must be de-identified: its row, which carries
+// that requirement (ReceivedFile.MustDeidentify), is written before the
+// transfer is answered. While the database refuses the row the transfer is
+// answered refused and nothing of the file stays in the incoming area or in
+// quarantine, so the job hands it in again; once the database takes it the
+// answer is received with the row already written, and the file is archived.
+func TestATransferFileIsRecordedBeforeItIsAnswered(t *testing.T) {
 	for _, marked := range []bool{true, false} {
 		var db *faultyDB
 		e := newEnv(t, envOptions{deid: &deidOptions{}, db: func(s tenant.Pipeline) tenant.Pipeline { db = &faultyDB{Pipeline: s}; return db }})
 		jobReceiverDeidentifying(e)
 		e.clock.Advance(2 * time.Second)
 		db.addFails.Store(1 << 30)
+		file := func() Arrival {
+			return Arrival{Receiver: "xfer", Body: bytes.NewReader(corpus(t, studyFiles[0])), RequireDeidentified: marked}
+		}
+		if out := e.p.AcceptTransfer(e.ctx, file()); out.Status != Refused || out.Reason != reasonUnavailable {
+			t.Fatalf("marked %v: a file whose row the database refuses: %+v, want refused %q", marked, out, reasonUnavailable)
+		}
+		if n := e.incomingFiles(); n != 0 {
+			t.Errorf("marked %v: %d files stay in the incoming area after the refusal, want none", marked, n)
+		}
+		if qs := e.held(); len(qs) != 0 {
+			t.Errorf("marked %v: the refused file is held: %+v", marked, qs)
+		}
+		db.addFails.Store(0)
+		if out := e.p.AcceptTransfer(e.ctx, file()); out.Status != Received {
+			t.Fatalf("marked %v: the file handed in again: %+v, want received", marked, out)
+		}
+		if got := e.p.stats.Recorded.Load(); got != 1 {
+			t.Fatalf("marked %v: %d rows written when the transfer was answered, want 1", marked, got)
+		}
+		e.waitFor("the file to be archived", time.Second, func() bool {
+			for _, r := range e.receptions() {
+				if done(r) && r.Counts.FilesArchived == 1 {
+					noOriginal(t, e, r)
+					return true
+				}
+			}
+			return false
+		})
+	}
+}
+
+// TestATransferFileIsHeldWhenItsReceiverStopsDeidentifyingBeforeItsCheck
+// guards a file a transfer marked as one that must be de-identified, admitted
+// by a receiver that de-identifies, whose receiver is changed to archive as
+// received after it landed and before it is checked: the file is held in
+// quarantine (deid_failed, no_profile) with its bytes kept, never recorded and
+// archived as received, and nothing reaches the storage or the catalog. Its
+// record is protected: a release through the receiver that archives as
+// received is refused, and one through a receiver that de-identifies archives
+// it de-identified. A file not marked, landing the same way, is archived as
+// received.
+func TestATransferFileIsHeldWhenItsReceiverStopsDeidentifyingBeforeItsCheck(t *testing.T) {
+	for _, marked := range []bool{true, false} {
+		var e *env
+		var changed atomic.Bool
+		e = newEnv(t, envOptions{deid: &deidOptions{}, hook: func(point string) {
+			if point != "accept.landed" || !changed.CompareAndSwap(false, true) {
+				return
+			}
+			if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "xfer"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
+				t.Error(err)
+			}
+			e.clock.Advance(2 * time.Second)
+		}})
+		jobReceiverDeidentifying(e)
+		e.clock.Advance(2 * time.Second)
 		out := e.p.AcceptTransfer(e.ctx, Arrival{Receiver: "xfer", Body: bytes.NewReader(corpus(t, studyFiles[0])), RequireDeidentified: marked})
 		if out.Status != Received {
 			t.Fatalf("marked %v: the file was not accepted: %+v", marked, out)
 		}
-		e.waitFor("the row of the file to be refused", time.Second, func() bool { return db.addTries.Load() > 0 })
-		if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "xfer"}, []tenant.ReceiverField{tenant.FieldDeidentification}, t0, e.audit(), nil); err != nil {
-			t.Fatal(err)
-		}
-		e.clock.Advance(2 * time.Second)
 		if marked {
-			// No row can be written meanwhile (every write is refused), so
-			// the only way out of the retry list is the hold.
-			e.waitFor("the file to be held", time.Second, func() bool { return len(e.held()) == 1 })
-			q := e.held()[0]
+			qs := e.held()
+			if len(qs) != 1 {
+				t.Fatalf("the file is not held when the transfer is answered: %+v", qs)
+			}
+			q := qs[0]
 			if q.Reason != tenant.QuarantineDeidFailed || q.Details["cause"] != "no_profile" || !q.ContentKept || q.Receiver != "xfer" || !q.Deidentified {
 				t.Errorf("the file is held as %+v, want deid_failed, no_profile, protected, its bytes kept", q)
 			}
 			if got := e.p.stats.Recorded.Load(); got != 0 {
 				t.Errorf("%d files recorded, want none", got)
 			}
-			db.addFails.Store(0)
 			assertNothingArchived := func(when string) {
 				t.Helper()
 				c, err := e.store.CatalogTotals(e.ctx)
@@ -129,33 +177,17 @@ func TestTransferFileWaitingOnTheRetryListIsHeldWhenItsReceiverStopsDeidentifyin
 			if _, err := e.p.Release(e.ctx, tenant.Release{ID: q.ID, Mode: tenant.ReleaseAsIs}, e.audit(), nil); err != nil {
 				t.Fatalf("a release through a receiver that de-identifies: %v", err)
 			}
-			// A reception a retry opened before the change holds nothing and
-			// ends on its own; the release's ends done.
-			archived := false
-			for _, r := range e.settle(1) {
-				if done(r) && r.Counts.FilesArchived == 1 {
-					noOriginal(t, e, r)
-					archived = true
-				}
-			}
-			if !archived {
-				e.waitFor("the released file to be archived", time.Second, func() bool {
-					for _, r := range e.receptions() {
-						if done(r) && r.Counts.FilesArchived == 1 {
-							noOriginal(t, e, r)
-							return true
-						}
+			e.waitFor("the released file to be archived", time.Second, func() bool {
+				for _, r := range e.receptions() {
+					if done(r) && r.Counts.FilesArchived == 1 {
+						noOriginal(t, e, r)
+						return true
 					}
-					return false
-				})
-			}
+				}
+				return false
+			})
 			continue
 		}
-		// An unmarked file: wait for two more refused writes, so one whose
-		// check ran after the change is among them, then let it be written.
-		n := db.addTries.Load()
-		e.waitFor("a write attempt after the change", time.Second, func() bool { return db.addTries.Load() >= n+2 })
-		db.addFails.Store(0)
 		r := e.settle(1)[0]
 		if !done(r) || r.Counts.FilesArchived != 1 {
 			t.Errorf("an unmarked file ended in reception %s %+v, want it archived as received", r.State, r.Counts)

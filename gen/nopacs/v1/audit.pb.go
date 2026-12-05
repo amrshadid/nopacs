@@ -315,7 +315,29 @@ type ListAuditEntriesRequest struct {
 	// Only the entries of the request with this id (AuditEntry.request_id,
 	// the response header Nopacs-Request-Id); at most 256 bytes. Empty for
 	// every request.
-	RequestId     string `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RequestId string `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Only the entries about one patient, one study or one series: those whose
+	// object (AuditEntry.object) is this path of labels or lies under it,
+	// "PATIENT", "PATIENT/STUDY" or "PATIENT/STUDY/SERIES", matched by whole
+	// labels, so "pat-1" keeps "pat-1/st-2" and never "pat-10". One to three
+	// labels joined by "/", each a label of the archive (a patient's, a
+	// study's, a series' label rule); at most 248 bytes. Empty for every
+	// object. An entry records the labels the request named, or those of what
+	// it reached (a DICOMweb retrieve, metadata, frames or rendered read
+	// records the series or study it found for the UIDs, by its labels); a
+	// request that named a catalog id rather than labels records the id, a
+	// search records no object, and neither is matched here. The object is
+	// compared as written: a storage, receiver or sender is recorded by its
+	// bare name, so a label equal to such a name keeps that thing's entries
+	// too; AuditEntry.method tells them apart.
+	ObjectPrefix string `protobuf:"bytes,10,opt,name=object_prefix,json=objectPrefix,proto3" json:"object_prefix,omitempty"`
+	// Only the entries of this method: the full name as AuditEntry.method
+	// writes it ("/nopacs.v1.DataService/ReadFiles", "server/purge", or an
+	// HTTP route such as "GET /tenants/{tenant}/dicom-web/{rest...}"), or,
+	// for a method of the API, its short form "DataService/ReadFiles", read
+	// as "/nopacs.v1.DataService/ReadFiles". Compared exactly; at most 256
+	// bytes of printable ASCII. Empty for every method.
+	Method        string `protobuf:"bytes,11,opt,name=method,proto3" json:"method,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -413,6 +435,20 @@ func (x *ListAuditEntriesRequest) GetRequestId() string {
 	return ""
 }
 
+func (x *ListAuditEntriesRequest) GetObjectPrefix() string {
+	if x != nil {
+		return x.ObjectPrefix
+	}
+	return ""
+}
+
+func (x *ListAuditEntriesRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
 // ListAuditEntriesResponse is a page of entries.
 type ListAuditEntriesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -494,7 +530,7 @@ const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"\x06sealed\x18\x0f \x01(\bR\x06sealed\x1a:\n" +
 	"\fDetailsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfd\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xba\x03\n" +
 	"\x17ListAuditEntriesRequest\x12&\n" +
 	"\x05scope\x18\x01 \x01(\v2\x10.nopacs.v1.ScopeR\x05scope\x12\x15\n" +
 	"\x06key_id\x18\x02 \x01(\tR\x05keyId\x121\n" +
@@ -507,7 +543,10 @@ const file_nopacs_v1_audit_proto_rawDesc = "" +
 	"page_token\x18\a \x01(\tR\tpageToken\x12#\n" +
 	"\rexclude_reads\x18\b \x01(\bR\fexcludeReads\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\t \x01(\tR\trequestId\"s\n" +
+	"request_id\x18\t \x01(\tR\trequestId\x12#\n" +
+	"\robject_prefix\x18\n" +
+	" \x01(\tR\fobjectPrefix\x12\x16\n" +
+	"\x06method\x18\v \x01(\tR\x06method\"s\n" +
 	"\x18ListAuditEntriesResponse\x12/\n" +
 	"\aentries\x18\x01 \x03(\v2\x15.nopacs.v1.AuditEntryR\aentries\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*z\n" +

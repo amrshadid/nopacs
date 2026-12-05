@@ -192,3 +192,66 @@ func TestDICOMJSONHasNoBulkData(t *testing.T) {
 		t.Error("the same header gave two different JSON texts")
 	}
 }
+
+// TestTextValuesAreWhatARuleReads guards TextValues on a corpus file: its
+// text attributes as Lookup gives them, no binary value and no attribute
+// of the file meta information, and the bound reported when it cuts, as
+// pydicom reads the same file (Patient's Name CompressedSamples^MR1,
+// Patient ID 4MR1, Study Date 20040826).
+func TestTextValuesAreWhatARuleReads(t *testing.T) {
+	h, _ := read(t, "MR_small.dcm")
+	got, cut := h.TextValues(1000, nil)
+	if cut {
+		t.Fatal("cut under a bound larger than the file")
+	}
+	for kw, want := range map[string]string{"PatientName": "CompressedSamples^MR1", "PatientID": "4MR1", "StudyDate": "20040826"} {
+		tg, err := naming.ParseAttribute(kw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[tg] != want {
+			t.Errorf("%s: %q, want %q", kw, got[tg], want)
+		}
+	}
+	for tg := range got {
+		if tg.Group() <= 0x0007 || tg.Group() == 0x7FE0 {
+			t.Errorf("%s is not an attribute a rule reads", tg)
+		}
+	}
+	if _, has := got[naming.NewTag(0x0028, 0x0010)]; has {
+		t.Error("Rows (0028,0010), a binary US value, was answered as text")
+	}
+	few, cut := h.TextValues(3, nil)
+	if len(few) != 3 || !cut {
+		t.Errorf("a bound of 3: %d values, cut %v", len(few), cut)
+	}
+}
+
+// TestTextValuesSendTheRulesAttributesFirst guards the bound of TextValues
+// against a rule's own attributes: under a bound that cuts the file's text
+// attributes, the one a rule names last in tag order (here the highest the
+// corpus file holds) is still sent, ahead of those the rule does not read,
+// so a preview never reports missing what the pipeline finds.
+func TestTextValuesSendTheRulesAttributesFirst(t *testing.T) {
+	h, _ := read(t, "MR_small.dcm")
+	all, _ := h.TextValues(1000, nil)
+	var last naming.Tag
+	for tg := range all {
+		last = max(last, tg)
+	}
+	reads := naming.SpecReads(naming.Spec{Patient: "p", Study: "s", Series: "{" + last.String() + ":clean}"})
+	if !reads(last) {
+		t.Fatalf("the rule naming %s does not read it", last)
+	}
+	few, cut := h.TextValues(3, reads)
+	if !cut || len(few) != 3 {
+		t.Fatalf("a bound of 3: %d values, cut %v", len(few), cut)
+	}
+	if few[last] != all[last] {
+		t.Errorf("the attribute the rule names, %s, was sent as %q, want %q", last, few[last], all[last])
+	}
+	plain, _ := h.TextValues(3, nil)
+	if _, has := plain[last]; has {
+		t.Errorf("with no rule %s, the highest tag, was among the first 3", last)
+	}
+}

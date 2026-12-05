@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,8 +15,11 @@ import (
 	"github.com/amrshadid/go-dicom/sequence"
 	"github.com/amrshadid/go-dicom/tag"
 
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
@@ -81,15 +86,54 @@ type TightenOptions struct {
 	// Memory is the server's bound on de-identification's memory, as
 	// TrialOptions.Memory.
 	Memory check.Memory
+	// Keyed says newer was compiled under the tenant's own UID and hash
+	// keys, so a hash or a UID remapping newer makes of an element older
+	// kept as received is the value a reception under newer would have
+	// written, made from the archived value, which is the value received
+	// (keyedTightening). A caller that writes nothing (a preview) may set it
+	// with keys of its own: the values it makes are thrown away. Without
+	// it such an element holds the file (TightenNeedsOriginal).
+	Keyed bool
+	// PatientLabel is the patient label of the file's series. A file
+	// rewritten carries it in a top-level Patient ID (0010,0020) left empty,
+	// absent or a dummy, as a reception writes it (labelPatientID), and in
+	// place of an earlier label a reception wrote there before a relabel
+	// (withStaleLabel); empty leaves the Patient ID as newer makes it.
+	PatientLabel string
+	// StudyLabel and SeriesLabel are the series' other labels. With
+	// PatientLabel they are searched for the values the rewrite takes out,
+	// as a reception searches the labels it makes (labelResidual): one that
+	// holds such a value holds the file.
+	StudyLabel, SeriesLabel string
+	// Rules are newer's expanded rules, in the order engine.Entry.Rule
+	// counts them, so a replace, set or create of a template is told from
+	// one of a constant. A template's placeholders are keyed hashes of
+	// values as received; a template action whose rule is not found here
+	// holds the file (TightenNeedsOriginal). A template that writes only
+	// the archive's labels, its visit number and literal text
+	// (rec.Labels, from the catalog) reads nothing of the file and needs
+	// no key: it is made over the archived file as a reception makes it.
+	Rules []*v1.ExpandedRule
+	// OlderRules are older's expanded rules, in the order its run's
+	// engine.Entry.Rule counts them: a value older wrote by a replace or
+	// set of its own (a label, a code, a constant) is the archive's, so a
+	// label newer writes over it does not search the new file for it.
+	OlderRules []*v1.ExpandedRule
 }
 
 // The causes of a hold TightenFile makes of its own (the quarantine reason
 // is deid_failed).
 const (
 	// TightenNeedsOriginal: the newer version transforms an element with a
-	// key (a hash, a remapped UID, a shifted date, a lookup code) that the
-	// older version left otherwise: the value would have to be made from the
-	// original, which de-identified data does not keep.
+	// key in a way the archived value cannot give: a shifted date (keyed by
+	// the patient's identity, which the archive no longer holds), a lookup
+	// code, a hash of the top-level Patient ID (taken over the identity), or
+	// a hash or remapped UID of an element the older version did not keep
+	// as received (or of any element when TightenOptions.Keyed is not set),
+	// or a template whose placeholders read such an element or the Patient
+	// ID (templateTightening):
+	// the value would have to be made from the original, which
+	// de-identified data does not keep.
 	TightenNeedsOriginal = "rerun_needs_original"
 	// TightenCatalogElement: the newer version changes an element the
 	// catalog is built on (a UID, the study date, the character set, how the
@@ -104,9 +148,105 @@ const (
 )
 
 // tightening actions are those whose result does not depend on a key: what
-// the older version already did, the newer one does over it.
+// the older version already did, the newer one does over it. A replace, set
+// or create is one only with a constant (templateTightening).
 var tighteningActions = map[string]bool{"remove": true, "empty": true, "replace": true, "set": true, "dummy": true,
 	"remove_unless_required": true, "generalize": true, "clean": true, "redact": true, "create": true}
+
+// keyedActions are the keyed actions whose result depends on the element's
+// own value and a tenant key alone: a keyed hash (HMAC-SHA-256 under the
+// hash key) and a UID remapping (under the UID key). Over a value the older
+// version kept as received they give what a reception under the newer
+// version gives. A shifted date is keyed by the patient's identity, read
+// from the Patient ID received, and a lookup assigns codes in the tenant's
+// tables, so neither is among them.
+var keyedActions = map[string]bool{"hash": true, "uid": true}
+
+// keyedTightening reports whether the newer version's keyed action at path
+// can be made from the archived value: the action is one of keyedActions,
+// the older version kept the element as received (its action "keep", so
+// the archived value is the value received), the caller's engine holds the
+// tenant's keys (keyed), and the element is not the top-level Patient ID,
+// whose hash is taken over the patient's identity (Patient ID and its
+// issuer as received), which the archive no longer holds.
+func keyedTightening(keyed bool, path string, t uint32, action, olderAction string) bool {
+	topPatientID := t == uint32(patientIDTag) && !strings.Contains(path, "/")
+	return keyed && keyedActions[action] && olderAction == "keep" && !topPatientID
+}
+
+// templateActions are the tightening actions whose value may be a template:
+// a template's placeholders are keyed hashes of values as received
+// (renderTemplate in the engine), so such an action is key-free only with a
+// constant.
+var templateActions = map[string]bool{"replace": true, "set": true, "create": true}
+
+// templateTightening reports whether the newer version's replace, set or
+// create decided by rule (an index into o.Rules) writes what a reception
+// under it writes: a constant always does, and so does a template with no
+// hashed placeholder (literal text, the archive's labels and visit number,
+// given from the catalog, never made again); a template with hashed
+// placeholders only when the engine holds the tenant's keys (o.Keyed) and
+// each placeholder reads a top-level element the older version kept as
+// received, other than the Patient ID, whose placeholder hashes the
+// patient's identity (keyedTightening). A rule not found in o.Rules is not
+// known to be a constant, and fails closed.
+func templateTightening(o TightenOptions, rule int, was map[string]string) bool {
+	if rule < 0 || rule >= len(o.Rules) {
+		return false
+	}
+	act := o.Rules[rule].GetRule().GetAction()
+	tmpl := act.GetReplace().GetTemplate() + act.GetSet().GetTemplate()
+	hashed := engine.Placeholders(tmpl)
+	if len(hashed) == 0 {
+		return true
+	}
+	if !o.Keyed {
+		return false
+	}
+	for _, p := range hashed {
+		if p == uint32(patientIDTag) || was[fmt.Sprintf("%08X", p)] != "keep" {
+			return false
+		}
+	}
+	return true
+}
+
+// ruleWritesLabels reports whether rule (an index into rules) replaces or
+// sets by a template that writes the archive's labels or visit number
+// (profile.RuleReadsArchive).
+func ruleWritesLabels(rules []*v1.ExpandedRule, rule int) bool {
+	return rule >= 0 && rule < len(rules) && profile.RuleReadsArchive(rules[rule].GetRule())
+}
+
+// ruleWritesOwn reports whether rule (an index into rules) replaces or sets
+// by a constant or a template: a value the archive wrote, never one
+// received.
+func ruleWritesOwn(rules []*v1.ExpandedRule, rule int) bool {
+	if rule < 0 || rule >= len(rules) {
+		return false
+	}
+	act := rules[rule].GetRule().GetAction()
+	return act.GetReplace() != nil || act.GetSet() != nil
+}
+
+// archiveOwnPatientID reports whether an archived top-level Patient ID is
+// the archive's own value, never the identifier received: the keyed hash
+// the older version made of it (its action there "hash"), or one of the
+// dummy texts the engine writes. Any other value is not known to be the
+// archive's own, whatever the older version's action: the engine's floor
+// never keeps a Patient ID, so a value that is not a hash, a dummy or the
+// patient label (which a reception writes and a rewrite leaves unchanged)
+// was written by something else, and is treated as received (PS3.15 E.1).
+func archiveOwnPatientID(olderAction, archived string, dummies []string) bool {
+	return olderAction == "hash" || slices.Contains(dummies, archived)
+}
+
+// labelWritingActions are the actions at the top-level Patient ID after
+// which a reception writes the patient label in its place
+// (labelPatientID): each leaves it removed, empty or a dummy. A profile
+// that would keep, clean or redact it gets remove_unless_required from
+// the engine's floor, so that action is the one recorded for those too.
+var labelWritingActions = map[string]bool{"remove": true, "empty": true, "dummy": true, "remove_unless_required": true}
 
 // rerunRecord are the elements the engine writes of itself; a rewrite takes
 // them from the newer version's run and they are never a tightening.
@@ -172,8 +312,15 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
 	}
 	was := make(map[string]string, len(oldRec.Entries))
+	// wroteOwn are the paths where older wrote a value of the archive's own
+	// (ruleWritesOwn): what the archived file holds there is not a value
+	// received.
+	wroteOwn := map[string]bool{}
 	for _, e := range oldRec.Entries {
 		was[e.Path] = e.Action
+		if templateActions[e.Action] && ruleWritesOwn(o.OlderRules, e.Rule) {
+			wroteOwn[e.Path] = true
+		}
 	}
 	newRec, err := newer.Apply(ctx, scratch, rec)
 	switch {
@@ -182,8 +329,18 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	case err != nil:
 		return t, fault.New(fault.Unavailable, "a file could not be de-identified now")
 	}
+	// relabeled are the paths where newer writes a label or visit number
+	// other than the one the archived file holds: the catalog's labels,
+	// given in rec, are the series' now, so a file archived before a
+	// relabel takes the new label even when older wrote the old one by the
+	// same rule.
+	relabeled := map[string]bool{}
 	for _, e := range newRec.Entries {
-		if !e.Changed || was[e.Path] == e.Action || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
+		labelWrite := e.Changed && templateActions[e.Action] && ruleWritesLabels(o.Rules, e.Rule)
+		if labelWrite {
+			relabeled[e.Path] = true
+		}
+		if !e.Changed || was[e.Path] == e.Action && !labelWrite || rerunRecord[e.Tag] && !strings.Contains(e.Path, "/") {
 			continue
 		}
 		switch {
@@ -193,7 +350,8 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 				details["path"] = e.Path
 			}
 			return held(tenant.QuarantineDeidFailed, details)
-		case !tighteningActions[e.Action]:
+		case !tighteningActions[e.Action] && !keyedTightening(o.Keyed, e.Path, e.Tag, e.Action, was[e.Path]),
+			templateActions[e.Action] && !templateTightening(o, e.Rule, was):
 			return held(tenant.QuarantineDeidFailed, map[string]string{"cause": TightenNeedsOriginal, "action": e.Action})
 		}
 		t.Changes = append(t.Changes, Tightening{Path: e.Path, Tag: e.Tag, Action: e.Action})
@@ -201,6 +359,31 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	if len(t.Changes) == 0 {
 		return t, nil
 	}
+	// The Patient ID newer leaves empty, absent or a dummy is the patient
+	// label, as a reception under newer writes it (labelPatientID), so a
+	// rewritten file still names its patient as the archive answers a
+	// query, and comes back in. A Patient ID that ends as it is archived is
+	// no change only when the archived value is one the archive wrote
+	// itself: the label, under an older version after whose action a
+	// reception writes it, or a hash or dummy (archiveOwnPatientID).
+	// Otherwise the archived value is taken for the identifier received
+	// (PS3.15 E.1), even when the label equals it (a patient relabeled to
+	// it): the change stays, its value stays searched for, and the label
+	// that holds it holds the file at the patient's level (labelsHold), as
+	// a reception under newer holds it.
+	dummies := append(slices.Clone(newRec.Written.Dummies), oldRec.Written.Dummies...)
+	labelPatientID(scratch, dummies, o.PatientLabel)
+	archivedID, hadID := patientIDOf(ds)
+	newID, hasID := patientIDOf(scratch)
+	archiveWrote := archivedID == "" || labelWritingActions[was[patientIDPath]] ||
+		archiveOwnPatientID(was[patientIDPath], archivedID, dummies)
+	t.Changes = slices.DeleteFunc(t.Changes, func(c Tightening) bool {
+		return c.Path == patientIDPath && hadID == hasID && archivedID == newID && archiveWrote
+	})
+	if len(t.Changes) == 0 {
+		return t, nil
+	}
+	t.Changes = withStaleLabel(t.Changes, newRec.Entries, was[patientIDPath], archivedID, newID, hadID && hasID, o.PatientLabel, dummies)
 	for _, c := range t.Changes {
 		parent, at, ok := locate(ds, c.Path)
 		if !ok {
@@ -215,6 +398,10 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 			}
 		}
 	}
+	// A Patient ID no change touched but archived empty or a dummy (a label
+	// a reception did not write, past the length an older build wrote)
+	// takes the label too, now that the file is rewritten.
+	labelPatientID(ds, dummies, o.PatientLabel)
 	for _, mt := range []tag.Tag{tag.New(0x0012, 0x0062), tag.New(0x0012, 0x0063), tag.New(0x0012, 0x0064)} {
 		if elem, has := scratch.Get(mt); has {
 			if err := ds.Add(elem); err != nil {
@@ -231,6 +418,39 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 		}
 	}
 	needles := tightenNeedles(newRec.Needles, t.Changes)
+	// A label newer writes over a value older wrote itself (an earlier
+	// label, a code, a constant) replaces the archive's own value, not one
+	// received: the archived value is not searched for, so a new label that
+	// holds the old one ("sub-01" become "sub-01b") is not taken for it. A
+	// value older kept as received stays searched for, everywhere.
+	needles = slices.DeleteFunc(needles, func(n engine.Needle) bool {
+		return relabeled[n.Path] && wroteOwn[n.Path]
+	})
+	if id, ok := patientIDOf(ds); ok && o.PatientLabel != "" && id == PatientIDOfLabel(o.PatientLabel) &&
+		archiveOwnPatientID(was[patientIDPath], archivedID, dummies) {
+		// The Patient ID the newer version emptied now holds the patient
+		// label. The value it held is the archived one, the archive's own (a
+		// keyed hash the older version made, or a dummy), and a naming rule
+		// may have made the label from that same value ("pat-{#PatientID}"):
+		// the label is the archive's own identifier, in every path and
+		// answer, and a reception under the newer version writes it alike, so
+		// the value it holds is not searched for as left behind. Any other
+		// archived Patient ID is taken for the identifier received (PS3.15
+		// E.1): it stays searched for everywhere, the label written in its
+		// place included.
+		needles = slices.DeleteFunc(needles, func(n engine.Needle) bool {
+			return n.Path == patientIDPath && n.Value != "" && strings.Contains(id, n.Value)
+		})
+	}
+	// The labels are searched for the values taken out, as a reception
+	// under the newer version searches the labels it makes before it writes
+	// the patient label into the file (labelResidual): a label that holds
+	// one would carry it into every path, answer and Patient ID. The
+	// re-run does not know the naming rule the labels were made by, so they
+	// are searched whatever it was.
+	if level, kind := labelsHold(label.Path{Patient: o.PatientLabel, Study: o.StudyLabel, Series: o.SeriesLabel}, needles); level != "" {
+		return held(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
+	}
 	written := int64(len(file)) + trialWriteHeadroom
 	if o.Memory != nil {
 		release, err := o.Memory.Reserve(ctx, trialBytes(len(file), 0, check.Reservation(ctx, written, largestText(ds), needles, h.CharacterSet())))
@@ -259,6 +479,21 @@ func TightenFile(ctx context.Context, newer, older *engine.Engine, file []byte, 
 	t.Written = out
 	t.Unnamed, t.UnnamedOver = unnamedOf(newRec)
 	return t, nil
+}
+
+// patientIDPath is the path of the top-level Patient ID, as
+// engine.Entry.Path writes it.
+const patientIDPath = "00100020"
+
+// patientIDOf returns a data set's top-level Patient ID without its padding,
+// and whether it holds one.
+func patientIDOf(ds *dataset.Dataset) (string, bool) {
+	elem, ok := ds.Get(tag.Tag(patientIDTag))
+	if !ok {
+		return "", false
+	}
+	b, _ := elem.Bytes()
+	return strings.TrimRight(string(b), "\x00 "), true
 }
 
 // tightenNeedles keeps of the newer version's needles those of the elements

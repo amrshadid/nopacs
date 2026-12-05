@@ -132,6 +132,9 @@ const (
 	// tables it made in its Postgres schema) was removed with its row, and
 	// "false" when it was left in place.
 	DetailDiscarded = "discarded"
+	// DetailTenantID, on a removal's entry, is the removed tenant's id, by
+	// which a restore finds it again.
+	DetailTenantID = "tenant_id"
 	// ActorSystem is the value of DetailActor on the registry's entries.
 	ActorSystem = "system"
 )

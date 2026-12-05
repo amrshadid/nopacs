@@ -248,7 +248,7 @@ func TestRestoreLeavesATenantAnotherInstallationWrites(t *testing.T) {
 
 	again := filepath.Join(t.TempDir(), "restored")
 	rep, err = Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: again,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(again, "master.db"), TakeOver: true})
+		MasterAddress: driver.SQLiteScheme + filepath.Join(again, "master.db"), TakeOver: true, seams: restoreSeams{checkNow: r.clock.Now}})
 	if err != nil || rep.Tenants[0].Fenced != "" || len(rep.Tenants[0].Owners) != 1 || rep.Tenants[0].Owners[0].Generation != 2 {
 		t.Fatalf("the restore with TakeOver: %+v %v, want the handed-off tenant's storage taken at generation 2", rep.Tenants, err)
 	}

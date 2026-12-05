@@ -45,8 +45,8 @@ func keyLine(version uint32, seed byte) string {
 
 // writePrivate writes data to a new file at path that only the current user
 // may open, through the same function CreateKeyFile uses, so the file passes
-// LoadKeyFile's permission check on every system. os.WriteFile would not: on
-// Windows its file inherits the directory's access list.
+// LoadKeyFile's permission check on every system. os.WriteFile need not: on
+// Windows its file inherits whatever the directory's access list passes on.
 func writePrivate(t *testing.T, path string, data []byte) {
 	t.Helper()
 	f, err := createPrivate(path)

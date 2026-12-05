@@ -108,6 +108,31 @@ type Reception struct {
 	// archived header's. A reception never sets it; nothing of it is written
 	// into the file or its record.
 	Device *Device
+	// Labels, when set, are the archive's labels the file is archived
+	// under and its study's visit number, which a template's {label:...}
+	// and {@visit} placeholders write (profile.TemplateParts). The engine
+	// never makes them: a reception gives the labels its naming rule made
+	// and the visit number reserved for the study, and a job over the
+	// archive those of the archived series, from the catalog. Nil, or a
+	// value a placeholder needs that is empty or zero, refuses a file a
+	// rule writes one into (CauseBadValue), never writing a label that is
+	// not the archive's.
+	Labels *Labels
+}
+
+// Labels are the archive's own identifiers of a file: the labels of its
+// patient, study and series, and its study's visit number among the
+// patient's studies, zero when not known.
+type Labels struct {
+	Patient, Study, Series string
+	Visit                  int64
+}
+
+// StandInLabels returns the labels a trial that names no receiver writes
+// for a template's label and visit placeholders: with no naming rule there
+// are no labels, and the trial shows where each goes.
+func StandInLabels() *Labels {
+	return &Labels{Patient: "patient-label", Study: "study-label", Series: "series-label", Visit: 1}
 }
 
 // Device is a device's elements as a file named them when received:
@@ -189,6 +214,9 @@ type Engine struct {
 	temporal string
 	// received are the top-level elements templates read, as received.
 	received []uint32
+	// readsLabels is set when a template writes a label or a visit number
+	// (ReadsLabels).
+	readsLabels bool
 	// valueCost is the compiled size of the value patterns together, zero
 	// when the profile has none; a value pattern then reads the value of
 	// each text element (Location.Value), each byte at that cost.
@@ -300,6 +328,7 @@ func newEngine(dec Decider, keys Keys, opts Options) (*Engine, error) {
 	}
 	seen := map[uint32]bool{}
 	for _, tmpl := range dec.Templates() {
+		en.readsLabels = en.readsLabels || profile.ReadsArchive(tmpl)
 		for _, t := range placeholders(tmpl) {
 			if !seen[t] {
 				seen[t] = true
@@ -309,6 +338,11 @@ func newEngine(dec Decider, keys Keys, opts Options) (*Engine, error) {
 	}
 	return en, nil
 }
+
+// ReadsLabels reports whether a template of the profile writes a label or
+// a visit number, so a caller reads them (Reception.Labels) only for a
+// profile that needs them.
+func (en *Engine) ReadsLabels() bool { return en.readsLabels }
 
 // defaultTypes is the IOD Types every Engine without its own shares, so
 // each answer is worked out once per process.
@@ -378,7 +412,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 		return nil, errNoDataset
 	}
 	r := &run{en: en, ctx: ctx, top: ds, record: &Record{}, source: sourceFrom(rec.CharacterSet),
-		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient}
+		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient, labels: rec.Labels}
 	defer func() {
 		if p := recover(); p != nil {
 			r.rollback()

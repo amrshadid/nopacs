@@ -358,6 +358,20 @@ func (r *rig) expect(texts ...string) {
 	}
 }
 
+// expectJoined fails the test unless the current frame holds each text
+// once the frame's lines are joined with single spaces: for a message whose
+// wrap moves with a path it names (a temporary directory's length differs
+// from one system to another).
+func (r *rig) expectJoined(texts ...string) {
+	r.t.Helper()
+	s := strings.Join(strings.Fields(r.screen()), " ")
+	for _, want := range texts {
+		if !strings.Contains(s, want) {
+			r.t.Errorf("the screen does not show %q, its lines joined:\n%s", want, r.screen())
+		}
+	}
+}
+
 // refuse fails the test if the current frame holds any of the texts.
 func (r *rig) refuse(texts ...string) {
 	r.t.Helper()

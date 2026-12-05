@@ -148,7 +148,7 @@ func (s *Stores) stat(ctx context.Context, obj Object, record bool) (blob.Info, 
 		// Only the primary's answer can be first, since a replica is tried
 		// only after it.
 		o.Storage, o.Replica = obj.Storage, false
-		o.store = s.open[obj.Storage]
+		o.store = s.opened(obj.Storage)
 		s.servedBy(obj.Storage)
 		return *offline, o, nil
 	}
@@ -160,7 +160,7 @@ func (s *Stores) stat(ctx context.Context, obj Object, record bool) (blob.Info, 
 		// newer than the catalog's for a moment, and a read then is not data
 		// loss.
 		o.Storage, o.Replica = obj.Storage, false
-		o.store = s.open[obj.Storage]
+		o.store = s.opened(obj.Storage)
 		s.servedBy(obj.Storage)
 		return *other, o, nil
 	}
@@ -188,11 +188,22 @@ func (s *Stores) Readable(ctx context.Context, obj Object) error {
 // replica's damage (tenant.Replication.RecordReplicaDamage), with the size
 // the replica holds where it answers, so the replicator copies the object
 // again from the primary; the answer is cut all the same, as for the
-// primary. Bytes of the primary are left to the reader, which cuts the
-// answer and logs it, as every read does. It returns the error of the
-// record, for the caller to log; nil when nothing was to be recorded.
+// primary. Bytes of the primary's instance are recorded as the scrub records
+// them, a finding that marks the instance (tenant.Scrubbing.RecordReadDamage),
+// but only after a second read of the whole object finds the same
+// difference (recordPrimaryDamage), so a repair or a replica need not wait for
+// the next scrub and a read that ended early marks nothing; that second read
+// runs apart from the caller, which Mismatch does not wait for. The reader
+// cuts the answer and logs it, as every read does, best before it calls
+// Mismatch. It returns the error of a replica's record, for the caller to
+// log; nil when nothing was to be recorded, and for the primary, whose
+// confirm logs its own.
 func (s *Stores) Mismatch(ctx context.Context, o Opened, err error) error {
-	if !o.Replica || !Mismatched(err) || errors.Is(err, ErrMarked) {
+	if !Mismatched(err) || errors.Is(err, ErrMarked) {
+		return nil
+	}
+	if !o.Replica {
+		s.recordPrimaryDamage(o, err)
 		return nil
 	}
 	s.counts.addWrong(s.tenantName, o.Storage)

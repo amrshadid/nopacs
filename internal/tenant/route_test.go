@@ -11,6 +11,7 @@ import (
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/tag"
 
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/query"
 )
@@ -250,6 +251,43 @@ func TestReceiverRuleSetProfile(t *testing.T) {
 	r.Routing.Receiver = "other"
 	if err := r.Validate(); fault.KindOf(err) != fault.Invalid {
 		t.Errorf("a receiver running another receiver's rule set: %v, want Invalid", err)
+	}
+}
+
+// TestRouteNamingRule guards an archive rule's naming rule: one that does
+// not parse is Invalid, naming the rule; one that puts a value into a
+// label unhashed is a precondition failure at a receiver that
+// de-identifies and taken by one that archives as received; and the rule
+// a study is named by is the rule's of the version and route that chose
+// it, the receiver's for any other.
+func TestRouteNamingRule(t *testing.T) {
+	plain := naming.Spec{Patient: "{PatientID}", Study: "s-{@visit}", Series: "{Modality}-{@run}"}
+	r := Receiver{Name: "recv", Type: ReceiverDIMSE, Storage: "s", QuietPeriod: DefaultQuietPeriod, MaxOpenTime: DefaultMaxOpenTime,
+		MaxFileBytes: DefaultMaxFileBytes, DIMSE: DIMSEReceiver{Port: 11112, AETitle: "A"},
+		Routing: RuleSet{Receiver: "recv", Version: 2, Archive: []ArchiveRule{{Name: "r", Storage: "s", Naming: &plain}}}}
+	if err := r.Validate(); err != nil {
+		t.Errorf("a route's plain naming rule at a receiver that archives as received: %v", err)
+	}
+	r.Profile = ProfileRef{Name: "basic", Version: 1}
+	if err := r.Validate(); fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "archive rule r") {
+		t.Errorf("a route's plain naming rule at a receiver that de-identifies: %v, want a precondition failure", err)
+	}
+	r.Profile = ProfileRef{}
+	bad := naming.Spec{Patient: "p", Study: "s", Series: "{@run}{@run}"}
+	r.Routing.Archive[0].Naming = &bad
+	if err := r.Validate(); fault.KindOf(err) != fault.Invalid || !strings.Contains(err.Error(), "archive rule r") {
+		t.Errorf("a route's naming rule that does not parse: %v, want Invalid", err)
+	}
+	r.Routing.Archive[0].Naming = &plain
+	for _, c := range []struct {
+		route ReceptionRoute
+		want  string
+	}{{ReceptionRoute{RuleSet: 2, Route: "r"}, "s-{@visit}"}, {ReceptionRoute{RuleSet: 1, Route: "r"}, naming.Default().Spec().Study},
+		{ReceptionRoute{RuleSet: 2}, naming.Default().Spec().Study}} {
+		rule, err := r.NamingRuleFor(c.route, r.Routing)
+		if err != nil || rule.Spec().Study != c.want {
+			t.Errorf("route %+v names by %q, %v; want %q", c.route, rule.Spec().Study, err, c.want)
+		}
 	}
 }
 

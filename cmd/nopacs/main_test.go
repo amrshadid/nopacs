@@ -46,9 +46,11 @@ func TestVersionPrintsOneLine(t *testing.T) {
 }
 
 // TestAnythingElseIsAUsageError guards the usage error: an unknown word, no
-// word, or extra words print one line to standard error naming what was wrong,
-// nothing to standard output, and exit 2, so a script can tell a mistake in
-// its arguments from a failure.
+// word, or extra words print to standard error a first line naming what was
+// wrong, nothing to standard output, and exit 2, so a script can tell a
+// mistake in its arguments from a failure. No word at all, off a terminal,
+// adds the map of commands by task after that line, so a person who ran the
+// bare name learns where to start.
 func TestAnythingElseIsAUsageError(t *testing.T) {
 	cases := map[string]struct {
 		args []string
@@ -66,8 +68,13 @@ func TestAnythingElseIsAUsageError(t *testing.T) {
 		if code != exitUsage {
 			t.Errorf("%s: exit code %d, want %d", name, code, exitUsage)
 		}
-		if stderr.String() != c.want {
-			t.Errorf("%s: standard error %q, want %q", name, stderr.String(), c.want)
+		got := stderr.String()
+		if name == "no word" {
+			if !strings.HasPrefix(got, c.want) || !strings.Contains(got, "The commands, by task:") || !strings.Contains(got, "tenant") {
+				t.Errorf("%s: standard error %q, want %q then the map of commands", name, got, c.want)
+			}
+		} else if got != c.want {
+			t.Errorf("%s: standard error %q, want %q", name, got, c.want)
 		}
 		if stdout.Len() != 0 {
 			t.Errorf("%s: standard output %q, want nothing", name, stdout.String())

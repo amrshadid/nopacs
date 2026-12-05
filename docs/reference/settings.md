@@ -2,6 +2,8 @@
 
 # Settings reference
 
+<!-- description: Every NoPACs setting with its default, its range, where it may be set, who may set it, and whether a change needs a restart. -->
+
 Every setting the server knows, with its default, where it may hold a value, who may set it and
 whether a change needs a restart. A setting is read with `nopacs setting get` or `list` and changed
 with `nopacs setting set` and `unset` (`--tenant NAME` for a tenant's value). A period is a whole number

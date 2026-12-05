@@ -111,7 +111,13 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 	if !ok || p.Now.Sub(issued) > tenant.MaxConfirmAge || issued.After(p.Now.Add(time.Minute)) {
 		return tenant.Precondition("the confirm token is not one of an edit's preview made within the hour")
 	}
-	if err := checkEditOverlap(ctx, tx, p.Target.Path(), p.ID); err != nil {
+	overlap := checkEditOverlap
+	if p.EditSubset {
+		overlap = func(ctx context.Context, tx SendingTx, _ label.Path, _ string) error {
+			return checkSubsetOverlap(ctx, tx, p)
+		}
+	}
+	if err := overlap(ctx, tx, p.Target.Path(), p.ID); err != nil {
 		return err
 	}
 	if p.IdentityMove != "" {
@@ -133,12 +139,9 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 	if err := k.checkReceptions(ctx, tx, r, p.Target.Patient); err != nil {
 		return err
 	}
-	now, err := editTargetsIn(ctx, tx, p.Target, r, tenant.MaxEditInstances+1)
+	now, err := editNow(ctx, tx, p, r)
 	if err != nil {
 		return err
-	}
-	if len(now) != len(p.Edits) {
-		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the target holds other instances than the edit read")
 	}
 	byUID := make(map[string]tenant.EditTarget, len(now))
 	for _, e := range now {
@@ -191,6 +194,35 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 		}
 	}
 	return nil
+}
+
+// editNow reads the catalog's instances an edit names. An edit of its
+// whole target reads every instance of the target and refuses one that
+// holds others than it names; one of some of a series' instances
+// (EditSubset) reads each it names within the series, and a name the
+// series does not hold is left out, for the caller to refuse as changed.
+func editNow(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepare, r targetRows) ([]tenant.EditTarget, error) {
+	if !p.EditSubset {
+		now, err := editTargetsIn(ctx, tx, p.Target, r, tenant.MaxEditInstances+1)
+		if err != nil {
+			return nil, err
+		}
+		if len(now) != len(p.Edits) {
+			return nil, fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the target holds other instances than the edit read")
+		}
+		return now, nil
+	}
+	now := make([]tenant.EditTarget, 0, len(p.Edits))
+	for _, e := range p.Edits {
+		t := p.Target
+		t.Instance = e.UID
+		got, err := editTargetsIn(ctx, tx, t, r, 2)
+		if err != nil {
+			return nil, err
+		}
+		now = append(now, got...)
+	}
+	return now, nil
 }
 
 // nextRevision returns the revision a correction gives an instance now at
@@ -486,6 +518,9 @@ func (k Sending) checkEditMayUndo(ctx context.Context, tx SendingTx, c tenant.Co
 		return err
 	}
 	if err := checkNoSwitch(ctx, tx, c.ID); err != nil {
+		return err
+	}
+	if err := checkEditUndoOrder(ctx, tx, c.ID); err != nil {
 		return err
 	}
 	held, err := correctionHeldIn(ctx, tx, c.ID)

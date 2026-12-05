@@ -76,7 +76,7 @@ func TestTenantListsAndAFileReleasedOrRejected(t *testing.T) {
 	// last field, a text one, so enter sends there; the choices before it
 	// are left empty, which goes as the routing says.
 	r.key("enter")
-	r.expect("Quarantined file q1", "r release", "d reject")
+	r.expect("Quarantined file q1", "Release", "d reject")
 	r.key("r")
 	r.expect("Release q1")
 	releases := r.calls("ReleaseQuarantinedFile")

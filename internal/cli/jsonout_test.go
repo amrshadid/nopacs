@@ -41,6 +41,10 @@ func TestWriteJSONOutputs(t *testing.T) {
 	for _, id := range []string{"rcp-retry", "rcp-discard"} {
 		r.fake.AddReception("lab1", &v1.Reception{Id: id, Receiver: "scanner1", StudyInstanceUid: "1.2." + id, Arrival: 1, Step: v1.ReceptionStep_RECEPTION_STEP_FAILED, StartTime: timestamppb.New(fixedNow)})
 	}
+	// The study "study ingest" reads: one finished arrival.
+	r.fake.AddReception("lab1", &v1.Reception{Id: "rcp-ingest", Receiver: "scanner1", StudyInstanceUid: "1.2.ingest", Arrival: 1, Step: v1.ReceptionStep_RECEPTION_STEP_DONE,
+		PatientLabel: "pat-xyz", StudyLabel: "stu-abc", Counts: &v1.ReceptionCounts{FilesReceived: 3, BytesReceived: 300, FilesArchived: 3, BytesArchived: 300},
+		StartTime: timestamppb.New(fixedNow)})
 	for _, id := range []string{"q-release", "q-reject", "q-replace"} {
 		r.fake.AddQuarantined("lab1", &v1.QuarantinedFile{Id: id, Reason: v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", ContentKept: true, QuarantineTime: timestamppb.New(fixedNow)}, `{}`)
 	}
@@ -65,7 +69,6 @@ func TestWriteJSONOutputs(t *testing.T) {
 	r.fake.SetExplainAnswer(&v1.ExplainProfileResponse{Checksum: "c"})
 	r.fake.SetCodeAnswer(&v1.CodeResponse{Attribute: "00100020", Code: "abcdefghijklmnop"})
 	codes := writeFile(t, work, "codes.csv", "PID-0001,P001\n")
-	routes := filepath.Join(work, "routes.json")
 	rules := writeFile(t, work, "rules.json", `{"archiveRules":[{"name":"ct","when":"Modality == \"CT\"","storage":"main"}]}`)
 	r.fake.SetRouteAnswers(&v1.ExplainRouteResponse{Version: 1, Decision: &v1.RouteDecision{ArchiveRule: "ct", Storage: "main"}},
 		&v1.DryRunRoutesResponse{Version: 1, Same: 1, Studies: []*v1.DryRunStudy{{PatientLabel: "s", StudyLabel: "e", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME}}},
@@ -93,7 +96,6 @@ func TestWriteJSONOutputs(t *testing.T) {
 		{"route-create", []string{"route", "create", "lab1", "scanner1", rules, "--activate"}},
 		{"route-get", []string{"route", "get", "lab1", "scanner1"}},
 		{"route-list", []string{"route", "list", "lab1", "scanner1"}},
-		{"route-export", []string{"route", "export", "lab1", "scanner1", "--out", routes}},
 		{"route-activate", []string{"route", "activate", "lab1", "scanner1", "1"}},
 		{"route-explain", []string{"route", "explain", "lab1", "scanner1", "--file", dcm}},
 		{"route-dry-run", []string{"route", "dry-run", "lab1", "scanner1"}},

@@ -99,11 +99,10 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 	}
 	if l.told.RequireDeidentified && !deidentifies {
 		// What its source required de-identified is never recorded as
-		// received. Accept judged the receiver when the file arrived; a file
-		// that waited on the retry list, or whose row was refused, is judged
-		// again here by the receiver as it is now, which may have been
-		// changed to archive as received meanwhile. The file is kept, held
-		// for a person.
+		// received. Accept judged the receiver before the file landed; it
+		// is judged again here by the receiver as it is now, which may have
+		// been changed to archive as received meanwhile. The file is kept,
+		// held for a person.
 		return holdAtReceive(l, tenant.QuarantineDeidFailed, map[string]string{"cause": "no_profile"}, nil), nil
 	}
 	f, size, err := p.area.Open(l.file.Path)

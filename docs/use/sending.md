@@ -1,9 +1,12 @@
 # Sending data on
 
+<!-- description: Send archived patients, studies and series to a PACS, an Orthanc or another NoPACs, by hand or by forwarding each reception. -->
+
 [Documentation index](../README.md) · [The command line](command-line.md) · [Settings](../operate/settings.md) · [A reception, end to end](receiving.md)
 
-A *sender* is a place archived data may be sent to: a PACS, an Orthanc, another
-NoPACs. A *job* is the work of sending one patient, study or series to a sender.
+This page is for operators and administrators who send archived data out of a
+tenant. A *sender* is a place archived data may be sent to: a PACS, an Orthanc,
+another NoPACs. A *job* is the work of sending one patient, study or series to a sender.
 Nothing is sent by itself: a person makes a job, or a receiver that lists the
 sender in its `forward-to` makes one for each reception it completes. The rules
 are in [send](../../internal/send/doc.go) (how the work is carried out and made safe
@@ -94,8 +97,8 @@ through. Each change is written to the tenant's audit log with the detail
 `allow_identified` and is an event (`SENDER_ALLOW_IDENTIFIED`) in the tenant's
 feed. A mark taken back while a series is being sent stops at that series' next
 instance once the server reads the change, which `sender update` makes at once; a
-mark given starts at the next series. `sender show` prints `Allow identified: yes`
-for a marked sender.
+mark given starts at the next series. `sender show` prints `Allow identified: yes:
+also sends instances not de-identified` for a marked sender.
 
 ## The steps
 
@@ -135,7 +138,7 @@ for a marked sender.
    report of progress, and exits 0 only when the job ended done. It reads the
    tenant's event feed from the position the job was read at, so no change is
    missed, and follows again when the server ends a stream, as it does at the
-   latest when the stream's deadline (30 seconds) passes. `job create --wait`
+   latest when the call's deadline (`--timeout`, 30 seconds by default) passes. `job create --wait`
    does the same for the job it makes.
 4. To send everything a receiver archives, name the sender on the receiver:
    `nopacs receiver update lab1 scanner1 --forward-to pacs`. Each reception that
@@ -213,7 +216,7 @@ key cannot resume.
 | `nopacs job watch`, `nopacs job create --wait` | One job, live, until it ends |
 | `nopacs tenant status` | The tenant's receivers, storages, jobs in progress by state, and senders with their health |
 | `nopacs tenant watch` | The tenant's event feed as it happens, optionally only some types of event |
-| The interactive program | On a tenant, `n` lists the senders with their health and tests a peer; `w` lists the jobs with a progress bar that follows the event feed, a job's screen opens its failures, cancel and retry ask for the job's id typed, and a send job not ended offers `p` pause, then `u` resume. See [The command line](command-line.md) |
+| The interactive program | On a tenant, the DICOM nodes place lists the senders with their health, and its test action tries a sender's peer; the jobs place lists the jobs with a progress bar that follows the event feed, a job's screen opens its failures, cancel and retry ask for the job's id typed, and a send job not ended offers pause, then resume (choose it in the job's actions and press enter). See [The command line](command-line.md) |
 | The API | `SenderService`, `JobService`, and `MonitorService.Watch` for the events; the Python and TypeScript clients each have an example that makes a job and follows it, in `clients/python/examples/follow_job.py` and `clients/typescript/examples/follow-job.ts` |
 
 ## What is weak

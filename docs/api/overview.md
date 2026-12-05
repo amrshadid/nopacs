@@ -1,7 +1,10 @@
 # The API: an overview
 
+<!-- description: How to call the NoPACs API from curl, gRPC, Connect or a client: keys, errors, request ids, idempotency, paging, limits and the list of services. -->
+
 [Documentation index](../README.md) · [Receiving through the API](reception-walkthrough.md) · [DICOMweb](dicomweb.md) · [The clients](clients.md) · [Error kinds and codes](../reference/errors.md) · [Reasons and retry delays](errors.md)
 
+This page is for developers who build a program or a platform on NoPACs.
 Everything `nopacs` does, it does through this API, and so can any program. The
 contract is the protobuf files in `api/proto/nopacs/v1`: every method has a comment
 that names the role it needs, what it writes to the audit log, and the error kinds it
@@ -10,11 +13,13 @@ can answer. This page is what holds for every method.
 ## Ways to call it
 
 One port serves three protocols from the same methods, so use the simplest your
-caller has:
+caller has. NoPACs ships two clients, for Python and TypeScript
+([the clients](clients.md)); other languages call the same methods with their
+own gRPC or HTTP library.
 
 | Protocol | For | Notes |
 |---|---|---|
-| **gRPC** | programs with a gRPC library (Python, Go, Java...) | `clients/python` uses it |
+| **gRPC** | the Python client, and any program with a gRPC library | `clients/python` uses it |
 | **Connect** | browsers and `fetch`; the default of `clients/typescript` | works over HTTP/1.1 |
 | **gRPC-web** | browsers that speak it | accepted by the server directly |
 | **Plain JSON over HTTP** | `curl`, shell scripts | `POST /nopacs.v1.<Service>/<Method>` with `Content-Type: application/json` |
@@ -39,6 +44,12 @@ bearer token:
 curl https://archive.example.org:8443/nopacs.v1.AccessService/WhoAmI \
   -H "Authorization: Bearer $NOPACS_KEY" -H 'content-type: application/json' -d '{}'
 ```
+
+![A curl call of AccessService/WhoAmI with a reader's key, and the JSON answer](../images/screens/api-curl.svg)
+
+That call as it ran against a server on the loopback (plain HTTP is for a trial; the key, its id and the times are masked). The answer says who the key is and what it holds: here one grant, `ROLE_READER` on the tenant `lab`. `grpcurl` reaches the same method over gRPC, told the contract's files because the server offers no reflection:
+
+![A grpcurl call of AccessService/WhoAmI with the same key, and the answer](../images/screens/api-grpcurl.svg)
 
 JSON names are the fields' lower camel case (`pageSize`), and enum values are their
 full names (`TENANT_STATE_READY`). A 64-bit number is a string, as protobuf JSON says.
@@ -199,6 +210,8 @@ tenant, a key, a storage, a receiver, a sender, a job) is not repeated plainly.
 
 ## What is served
 
+Every method with its path, streaming and role: [the API reference](../reference/api.md).
+
 Every method of the contract is served but those `api/not-served.txt` in the repository
 lists (at this writing, none). Calling one of those, as an authenticated caller, answers
 `UNIMPLEMENTED`, and the tests keep the list true.
@@ -237,6 +250,7 @@ The 27 services, one per `*.proto` file:
 
 ## Walkthroughs and clients
 
+- [Integration models](integration.md): what a platform's key may do, from reading one tenant to making a tenant per customer.
 - [Receiving data through the API](reception-walkthrough.md): three uses, call by call.
 - [DICOMweb](dicomweb.md): QIDO-RS, WADO-RS and STOW-RS, under `/tenants/<name>/dicom-web`.
 - [The clients](clients.md): Python and TypeScript, generated from the contract.

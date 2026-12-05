@@ -45,6 +45,10 @@ receiver does. Nothing in the directory is written, moved or deleted. A file
 that is not DICOM, outside the receiver's layout, of a study the map does not
 list, a link or too large is skipped and listed ("job files").
 
+The directory is on the server's machine, under the root an administrator
+gave the receiver. Files on your own computer are sent with
+"nopacs upload <tenant> PATH" instead.
+
 The map the receiver names is used unless the job gives its own: --map-file, a
 CSV under the root, or --map-csv, a CSV file on this computer sent with the job
 (at most 3 MiB); --map-key-column, --map-key-part, --map-value-column and

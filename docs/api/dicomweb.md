@@ -1,5 +1,7 @@
 # DICOMweb
 
+<!-- description: Search, retrieve and store DICOM through each tenant's DICOMweb (QIDO-RS, WADO-RS, STOW-RS) service, with the same keys, roles and audit as the API. -->
+
 [Documentation index](../README.md) · [The API: an overview](overview.md) · [Reading the archive](../use/reading.md) · [A reception, end to end](../use/receiving.md)
 
 Each tenant serves a DICOMweb (PS3.18) service under

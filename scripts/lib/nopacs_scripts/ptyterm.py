@@ -9,6 +9,7 @@ on the screen and reports what the terminal was left in. Linux and macOS only:
 Windows has no pty module. Standard library only.
 """
 
+import codecs
 import fcntl
 import os
 import pty
@@ -19,6 +20,7 @@ import struct
 import subprocess
 import termios
 import time
+from collections import namedtuple
 
 ENTER_ALT = b"\x1b[?1049h"
 LEAVE_ALT = b"\x1b[?1049l"
@@ -30,6 +32,13 @@ SHOW_CURSOR = b"\x1b[?25h"
 ANSI = re.compile(rb"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\x1b[=>]")
 
 
+class Style(namedtuple("Style", "fg bg bold reverse faint", defaults=(False,))):
+    """The look of one cell: foreground and background (None for the terminal's own, an index 0-255, or an (r, g, b) tuple), bold, reverse and faint."""
+
+
+PLAIN = Style(None, None, False, False, False)
+
+
 class Screen:
     """A small terminal emulator: what the program drew, as a person sees it.
 
@@ -38,18 +47,24 @@ class Screen:
     not hold a frame's text in one piece. This applies the sequences the
     renderer uses to a grid of cells, so a check can read the screen. It
     handles what the program emits (cursor movement, erase, insert and delete,
-    repeat, insert mode, carriage return and line feed) and ignores colors,
-    modes and anything else.
+    repeat, insert mode, carriage return and line feed) and keeps the colors
+    and the bold and reverse attributes of each cell (sty, parallel to grid:
+    a Style per cell); other modes are ignored.
     """
 
     def __init__(self, cols, rows):
         self.resize(cols, rows)
-        self.pending = b""
+        self.pending = ""
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
 
     def resize(self, cols, rows):
         """Clear the screen for a new size; the program redraws on a resize."""
         self.cols, self.rows = cols, rows
         self.grid = [[" "] * cols for _ in range(rows)]
+        self.sty = [[PLAIN] * cols for _ in range(rows)]
+        self.cur = PLAIN
+        self.saved = (0, 0)
+        self.top, self.bot = 0, rows - 1  # the scroll region, first and last row
         self.r = self.c = 0
         self.insert = False
         self.last = " "
@@ -59,24 +74,26 @@ class Screen:
         return "\n".join("".join(row).rstrip() for row in self.grid)
 
     def put(self, ch):
-        row = self.grid[self.r]
+        row, sty = self.grid[self.r], self.sty[self.r]
         if self.insert:
             row.insert(self.c, ch)
             del row[self.cols:]
+            sty.insert(self.c, self.cur)
+            del sty[self.cols:]
         else:
             row[self.c] = ch
+            sty[self.c] = self.cur
         self.last = ch
         self.c = min(self.c + 1, self.cols - 1)
 
     def feed(self, data):
         """Apply bytes the program wrote."""
-        data = self.pending + data
-        self.pending = b""
-        text = data.decode("utf-8", "ignore")
+        text = self.pending + self.decoder.decode(data)
+        self.pending = ""
         # An escape sequence or a character cut at the end waits for more.
         cut = text.rfind("\x1b")
         if cut >= 0 and not re.match(r"\x1b(\[[0-9;?<>=]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[^\[\]])", text[cut:]):
-            self.pending = text[cut:].encode()
+            self.pending = text[cut:]
             text = text[:cut]
         i = 0
         while i < len(text):
@@ -91,13 +108,18 @@ class Screen:
                 if m:
                     i += m.end()
                     continue
-                i += 2  # ESC and one more character: a charset or a keypad mode
+                self.esc(text[i + 1:i + 2])
+                i += 2  # ESC and one more character: an index, a saved cursor, a charset or a keypad mode
                 continue
             i += 1
             if ch == "\r":
                 self.c = 0
             elif ch == "\n":
-                self.r = min(self.r + 1, self.rows - 1)
+                if self.r == self.bot:
+                    # A line feed on the last row of the scroll region scrolls it up, as a terminal does.
+                    self.scroll(self.top, -1, PLAIN)
+                else:
+                    self.r = min(self.r + 1, self.rows - 1)
             elif ch == "\b":
                 self.c = max(self.c - 1, 0)
             elif ch == "\t":
@@ -105,13 +127,96 @@ class Screen:
             elif ch >= " ":
                 self.put(ch)
 
+    def esc(self, ch):
+        """Apply a two-character escape: index, reverse index, next line, save and restore the cursor; others are ignored."""
+        if ch == "M":
+            if self.r == self.top:
+                self.scroll(self.top, 1, PLAIN)
+            else:
+                self.r = max(self.r - 1, 0)
+        elif ch in ("D", "E"):
+            if ch == "E":
+                self.c = 0
+            if self.r == self.bot:
+                self.scroll(self.top, -1, PLAIN)
+            else:
+                self.r = min(self.r + 1, self.rows - 1)
+        elif ch == "7":
+            self.saved = (self.r, self.c)
+        elif ch == "8":
+            self.r, self.c = self.saved
+
+    def scroll(self, first, n, blank):
+        """Move the rows from first to the region's last row down by n (up when n is negative), filling the gap with blank cells."""
+        for _ in range(abs(n)):
+            if n > 0:
+                del self.grid[self.bot], self.sty[self.bot]
+                self.grid.insert(first, [" "] * self.cols)
+                self.sty.insert(first, [blank] * self.cols)
+            else:
+                del self.grid[first], self.sty[first]
+                self.grid.insert(self.bot, [" "] * self.cols)
+                self.sty.insert(self.bot, [blank] * self.cols)
+
+    def wipe(self, r, start, end, blank):
+        """Erase the cells of row r from start up to end."""
+        for k in range(start, end):
+            self.grid[r][k] = " "
+            self.sty[r][k] = blank
+
+    def sgr(self, nums):
+        """Apply a select-graphic-rendition list: the 16, 256 and true colors, bold, reverse and their resets."""
+        fg, bg, bold, rev, faint = self.cur
+        i = 0
+        while i < len(nums):
+            v = nums[i]
+            i += 1
+            if v == 0:
+                fg, bg, bold, rev, faint = None, None, False, False, False
+            elif v == 1:
+                bold = True
+            elif v == 2:
+                faint = True
+            elif v == 22:
+                bold = faint = False
+            elif v == 7:
+                rev = True
+            elif v == 27:
+                rev = False
+            elif 30 <= v <= 37:
+                fg = v - 30
+            elif 90 <= v <= 97:
+                fg = v - 90 + 8
+            elif v == 39:
+                fg = None
+            elif 40 <= v <= 47:
+                bg = v - 40
+            elif 100 <= v <= 107:
+                bg = v - 100 + 8
+            elif v == 49:
+                bg = None
+            elif v in (38, 48) and i < len(nums):
+                kind = nums[i]
+                if kind == 5 and i + 1 < len(nums):
+                    color, i = nums[i + 1], i + 2
+                elif kind == 2 and i + 3 < len(nums):
+                    color, i = (nums[i + 1], nums[i + 2], nums[i + 3]), i + 4
+                else:
+                    break
+                if v == 38:
+                    fg = color
+                else:
+                    bg = color
+        self.cur = Style(fg, bg, bold, rev, faint)
+
     def csi(self, params, _inter, final):
         """Apply one control sequence."""
         if params and params[0] in "?<>=":
             return
         nums = [int(x) if x else 0 for x in params.split(";")] if params else []
         n = nums[0] if nums and nums[0] else 1
-        row = self.grid[self.r]
+        row, sty = self.grid[self.r], self.sty[self.r]
+        blank = Style(None, self.cur.bg, False, False, False)
         if final in "Hf":
             r = (nums[0] if nums and nums[0] else 1) - 1
             c = (nums[1] if len(nums) > 1 and nums[1] else 1) - 1
@@ -135,40 +240,54 @@ class Screen:
         elif final == "J":
             mode = nums[0] if nums else 0
             if mode == 0:
-                row[self.c:] = [" "] * (self.cols - self.c)
+                self.wipe(self.r, self.c, self.cols, blank)
                 for k in range(self.r + 1, self.rows):
-                    self.grid[k] = [" "] * self.cols
+                    self.wipe(k, 0, self.cols, blank)
             elif mode == 1:
-                row[: self.c + 1] = [" "] * (self.c + 1)
+                self.wipe(self.r, 0, self.c + 1, blank)
                 for k in range(self.r):
-                    self.grid[k] = [" "] * self.cols
+                    self.wipe(k, 0, self.cols, blank)
             else:
-                self.grid = [[" "] * self.cols for _ in range(self.rows)]
+                for k in range(self.rows):
+                    self.wipe(k, 0, self.cols, blank)
         elif final == "K":
             mode = nums[0] if nums else 0
             if mode == 0:
-                row[self.c:] = [" "] * (self.cols - self.c)
+                self.wipe(self.r, self.c, self.cols, blank)
             elif mode == 1:
-                row[: self.c + 1] = [" "] * (self.c + 1)
+                self.wipe(self.r, 0, self.c + 1, blank)
             else:
-                self.grid[self.r] = [" "] * self.cols
+                self.wipe(self.r, 0, self.cols, blank)
         elif final == "@":
             row[self.c:self.c] = [" "] * n
             del row[self.cols:]
+            sty[self.c:self.c] = [blank] * n
+            del sty[self.cols:]
         elif final == "P":
             del row[self.c:self.c + n]
             row.extend([" "] * (self.cols - len(row)))
+            del sty[self.c:self.c + n]
+            sty.extend([blank] * (self.cols - len(sty)))
         elif final == "X":
-            for k in range(self.c, min(self.c + n, self.cols)):
-                row[k] = " "
+            self.wipe(self.r, self.c, min(self.c + n, self.cols), blank)
         elif final == "L":
-            for _ in range(n):
-                self.grid.insert(self.r, [" "] * self.cols)
-                del self.grid[self.rows:]
+            if self.top <= self.r <= self.bot:
+                self.scroll(self.r, n, blank)
         elif final == "M":
-            for _ in range(n):
-                del self.grid[self.r]
-                self.grid.append([" "] * self.cols)
+            if self.top <= self.r <= self.bot:
+                self.scroll(self.r, -n, blank)
+        elif final == "S":
+            self.scroll(self.top, -n, blank)
+        elif final == "T":
+            self.scroll(self.top, n, blank)
+        elif final == "r":
+            top = (nums[0] if nums and nums[0] else 1) - 1
+            bot = (nums[1] if len(nums) > 1 and nums[1] else self.rows) - 1
+            if 0 <= top < bot < self.rows:
+                self.top, self.bot = top, bot
+                self.r = self.c = 0
+        elif final == "m":
+            self.sgr(nums or [0])
         elif final == "b":
             for _ in range(n):
                 self.put(self.last)
@@ -230,6 +349,25 @@ class Study:
                 self.read(0.2)
                 return text in self.screen.text()
         return False
+
+    def wait_until(self, ready, timeout=20.0):
+        """Read until ready() is true; False when it never is.
+
+        ready is called with no arguments after each read, so it may look at
+        the screen or ask something outside (the fake server's call count). The
+        timeout is a guard against a hang, not an expected duration: a loaded
+        machine only makes the wait longer.
+        """
+        end = time.time() + timeout
+        while True:
+            self.read(0.05)
+            if ready():
+                return True
+            if time.time() >= end:
+                return False
+            if self.proc.poll() is not None:
+                self.read(0.2)
+                return bool(ready())
 
     def resize(self, cols, rows):
         """Resize the terminal and tell the program."""

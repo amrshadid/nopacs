@@ -99,9 +99,14 @@ func CatalogPlanCases(c sqlkit.CatalogSQL, v CatalogSample, ix CatalogIndexes, l
 	studies := func(name, index string, f tenant.StudyFilter) {
 		add(name, index, false, c.Studies(f, v.PatientID, nil, limit))
 		k := v.StudyKey
+		if k.Updated.IsZero() {
+			k.Updated = k.Created
+		}
 		add(name+", after a cursor", index, true, c.Studies(f, v.PatientID, &k, limit))
 	}
 	studies("studies newest first", "studies_by_created", tenant.StudyFilter{})
+	studies("studies changed since a time", "studies_by_updated",
+		tenant.StudyFilter{ChangedSince: v.StudyKey.Created.Add(-1e12)})
 	studies("studies by label", "studies_by_label", tenant.StudyFilter{Order: tenant.OrderLabel})
 	studies("studies by study date", "studies_by_study_date", tenant.StudyFilter{Order: tenant.OrderStudyDate})
 	studies("studies by study date in a range", "studies_by_study_date",
@@ -115,6 +120,8 @@ func CatalogPlanCases(c sqlkit.CatalogSQL, v CatalogSample, ix CatalogIndexes, l
 		tenant.StudyFilter{Order: tenant.OrderStudyDate, PatientLabel: v.Patient})
 	studies("a patient's studies by study date in a range", "studies_by_patient_study_date",
 		tenant.StudyFilter{Order: tenant.OrderStudyDate, PatientLabel: v.Patient, StudyDateStart: "20150101", StudyDateEnd: v.StudyDate})
+	studies("a patient's studies in visit order", "studies_by_patient_visit",
+		tenant.StudyFilter{Order: tenant.OrderVisit, PatientLabel: v.Patient})
 	column = "receiver"
 	for _, r := range []string{v.Receiver, RareReceiver, AbsentReceiver} {
 		studies("the studies of receiver "+r, "studies_by_receiver", tenant.StudyFilter{Receiver: r})

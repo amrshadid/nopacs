@@ -157,12 +157,14 @@ func (r *Runner) copyItem(ctx context.Context, tj tenant.TransferJob, tgt Target
 			_, err := pw.Write(b)
 			return err
 		})
+		// The target is told first: what Mismatch records waits on no
+		// target.
+		_ = pw.CloseWithError(err) // A nil error is the end of the instance.
 		if checkedread.Mismatched(err) {
 			if rerr := stores.Mismatch(ctx, o, err); rerr != nil {
-				r.log.Warn("transfer: a replica's bytes found wrong could not be recorded as its damage", "replica", o.Storage, "kind", fault.KindOf(rerr).String())
+				r.log.Warn("transfer: bytes found wrong could not be recorded as damage", "storage", o.Storage, "kind", fault.KindOf(rerr).String())
 			}
 		}
-		_ = pw.CloseWithError(err) // A nil error is the end of the instance.
 		copied <- err
 	}()
 	out := tgt.AcceptTransfer(ctx, receive.Arrival{Receiver: tj.Receiver, Body: pr, RequireDeidentified: needsDeid})

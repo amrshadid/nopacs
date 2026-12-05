@@ -5,6 +5,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -26,6 +28,9 @@ func webSender(f *fakeserver.Server) {
 }
 
 // credentialFile writes a file holding a credential and returns its path.
+// A mode that lets the group or others read is given by testkit.WidenFile,
+// so on Windows, which keeps no mode bits, every account on the machine may
+// open the file too.
 func credentialFile(t *testing.T, body string, mode os.FileMode) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "token")
@@ -35,7 +40,20 @@ func credentialFile(t *testing.T, body string, mode os.FileMode) string {
 	if err := os.Chmod(p, mode); err != nil {
 		t.Fatal(err)
 	}
+	if mode&0o077 != 0 {
+		testkit.WidenFile(t, p)
+	}
 	return p
+}
+
+// wideCredentialShown is what the form names when it refuses a credential
+// file credentialFile made with mode 0644: the mode on Linux and macOS, and
+// on Windows the Users group the file was granted to.
+func wideCredentialShown() string {
+	if runtime.GOOS == "windows" {
+		return testkit.UsersSID
+	}
+	return "(mode 0644)"
 }
 
 // openAddSender opens the add flow of a sender of a type named name, from the
@@ -226,7 +244,7 @@ func TestAddStowSenderRefusesWhatTheContractRefuses(t *testing.T) {
 	r.expect("this sign-in needs a credential")
 	r.put(lblSFile, credentialFile(t, "pw", 0o644))
 	r.submit()
-	r.expect("(mode 0644)")
+	r.expect(wideCredentialShown())
 	if got := r.calls("CreateSender"); got != 0 {
 		t.Errorf("a refused form made %d calls", got)
 	}

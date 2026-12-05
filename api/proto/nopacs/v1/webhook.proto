@@ -374,7 +374,8 @@ message Webhook {
   string url = 2;
 
   // The types of event it delivers, in the order given; empty for every
-  // type. At most 16, each once, none unspecified.
+  // type but EVENT_TYPE_RECEPTION_PROGRESS, which is delivered only when
+  // named. At most 16, each once, none unspecified.
   repeated EventType event_types = 3;
 
   // Whether it delivers. Read-only.

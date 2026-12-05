@@ -1,5 +1,7 @@
 # Download links
 
+<!-- description: Make a short-lived download link for one archived DICOM file, to fetch it with a browser or curl without holding a key. -->
+
 [Documentation index](../README.md) · [Reading the archive](reading.md) · [The command line](command-line.md) · [The API](../api/overview.md)
 
 A download link is a URL that fetches one archived file without a key, for a
@@ -8,15 +10,30 @@ a pipeline that should not hold a key of its own. A key with the reader role
 on the tenant makes it; whoever holds the URL fetches that one file until it
 ends.
 
+This page is for readers and pipeline developers who need to hand one file to
+a tool that holds no key. To make a link, run the command against a server on
+the network with a key (the local socket's caller holds no key to revoke, so it
+makes no link):
+
+```sh
+export NOPACS_SERVER=https://nopacs.example.org:8443
+export NOPACS_KEY=...   # a key with the reader role on lab1
+nopacs series link lab1 pat-3f9a/stu-81c2/ser-07d4 --lifetime 5m
 ```
-$ nopacs series link lab1 pat-3f9a/stu-81c2/ser-07d4 --lifetime 5m
-INSTANCE              SIZE     SHA-256        LINK
-1.2.826.0.1.3680043…  513 KiB  6c1f…9a0e      https://nopacs.example.org:8443/tenants/lab1/instances/pat-3f9a/stu-81c2/ser-07d4/1.2.826…?link=AQAAAAE…
-2 links, ending 2026-11-30 14:05:12
+
+The command prints one line for each instance, with the SHA-256 the fetched
+file must have, and the time the links end (the link and the hash are cut here):
+
+```text
+INSTANCE              SIZE     SHA-256     LINK
+2.25.2143355505482…   9.5 KiB  4428b37f…   http://127.0.0.1:18443/tenants/lab1/instances/pat-3f9a/stu-81c2/ser-07d4/2.25.2143355505482…?link=AQAAAAEAAAAA…
+1 links, ending 2026-12-04 20:51:46 +02:00
 ```
 
 `--instance ID` makes the link of one instance; `--json` writes the links as a
-JSON document. The clients have the same helper: `client.make_links(...)` in
+JSON document. `--lifetime` takes a number and `s`, `m`, `h`, `d` or `w`; a
+lifetime longer than the tenant's `download.link-lifetime` is refused (exit 2).
+The clients have the same helper: `client.make_links(...)` in
 Python and `makeLinks(clients, {...})` in TypeScript, each answering whole
 URLs with each file's length, SHA-256 and end.
 

@@ -1,5 +1,7 @@
 # Reasons and retry delays
 
+<!-- description: Each API error's reason and retry delay: which case of a failure it is, and whether and when a program should try again. -->
+
 [Documentation index](../README.md) · [The API: an overview](overview.md#errors) · [Error kinds and codes](../reference/errors.md) · [The clients](clients.md) · [Troubleshooting](../operate/troubleshooting.md)
 
 An error's **code** says the kind of failure and whether to try again. Every error also
@@ -70,6 +72,28 @@ What to do:
 Both `HELD` and `RETENTION_MINIMUM` also say so at the start of the message
 (`HELD: ...`), as does every reason, so a person reading a log sees them without decoding.
 
+## A refused naming rule
+
+An `INVALID_ARGUMENT` answer that refuses a [naming rule](../use/receiving.md) as written
+also carries a `nopacs.v1.NamingFault` detail, so a program places the refusal under the
+field it belongs to without reading the message, whose wording may change. It comes from
+every call that checks a rule: `CreateReceiver` and `UpdateReceiver` (also with
+`validate_only`), `TestNaming`, and a change of a receiver's rule set. Only a refusal of the
+rule's own text carries it; a rule that parses and then cannot name a file is a quarantine
+record's business, not an error. The detail holds the rule's own words, never a value read
+from a file or sent as a sample.
+
+| Field | Meaning |
+|---|---|
+| `field` | `patient`, `study` or `series` for a template; `extractor` for one extractor; `extractors` for the list of them; `parts` for the parts given from outside the file |
+| `index` | for `extractor`, its number counted from 1; 0 otherwise |
+| `offset` | the byte offset in the field where the fault was found; absent when the fault is not at one place |
+| `fault` | what is wrong, in words |
+| `fix` | how to write it instead; empty when `fault` says it |
+
+A client of an older server finds no such detail and falls back to the message's text, as
+the program's naming screen does.
+
 ## How the command line shows them
 
 `nopacs` writes the reason and the delay into the message, and exits with the status of the
@@ -82,9 +106,9 @@ nopacs: HELD: a hold covers this patient (request 8f1c...)
 $ echo $?
 5
 $ nopacs replica switch lab1 main newb --confirm sw1_4Zq8fN2k
-nopacs: STORAGE_SWITCHING: another switch is running (try again in 30s)
+nopacs: switch: STORAGE_SWITCHING: another switch is running (try again in 30s)
 $ echo $?
-1
+9
 ```
 
 A general reason is not written into the line: the exit status already says the code.
@@ -97,8 +121,8 @@ With `--json` the error is one JSON object on one line of standard error (standa
 stays empty), so a script reads the reason without parsing the sentence:
 
 ```
-$ nopacs --json switch lab1 main newb --confirm sw1_4Zq8fN2k
-{"schemaVersion":2,"error":{"message":"switch: STORAGE_SWITCHING: another switch is running (try again in 30s) (request id 8f1c...)","exitCode":1,"code":"unavailable","reason":"STORAGE_SWITCHING","domain":"nopacs","retryAfterSeconds":30,"requestId":"8f1c..."}}
+$ nopacs --json replica switch lab1 main newb --confirm sw1_4Zq8fN2k
+{"schemaVersion":2,"error":{"message":"switch: STORAGE_SWITCHING: another switch is running (try again in 30s) (request id 8f1c...)","exitCode":9,"code":"unavailable","reason":"STORAGE_SWITCHING","domain":"nopacs","retryAfterSeconds":30,"requestId":"8f1c..."}}
 ```
 
 `message` is the line `nopacs` writes without `--json`; `code` is the API code the server

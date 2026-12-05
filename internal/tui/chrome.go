@@ -176,7 +176,8 @@ func (m model) header() string {
 // who words who is connected, for the line under the header.
 func (m model) whoText() string {
 	switch {
-	case m.whoFailed:
+	case m.whoFailed, m.c.client == nil:
+		// Nothing to ask yet: the connect screen is the first one.
 		return "not connected"
 	case m.who == nil:
 		return "connecting"

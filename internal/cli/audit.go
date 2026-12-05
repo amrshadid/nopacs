@@ -10,6 +10,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // newAudit builds the audit noun.
@@ -37,11 +38,11 @@ func whoText(e *v1.AuditEntry) string { return output.Who(e) }
 
 // newAuditList builds "audit list".
 func (a *app) newAuditList() *cobra.Command {
-	var tenant, keyID, outcome, since, until, requestID string
+	var tenant, keyID, outcome, since, until, requestID, object, method string
 	var excludeReads bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "list [--tenant NAME] [--key-id ID] [--outcome done|refused|failed] [--since TIME] [--until TIME] [--exclude-reads] [--request-id ID]",
+		Use:   "list [--tenant NAME] [--key-id ID] [--outcome done|refused|failed] [--since TIME] [--until TIME] [--exclude-reads] [--request-id ID] [--object PATIENT[/STUDY[/SERIES]]] [--method NAME]",
 		Short: "List audit entries, newest first",
 		Long: `List the entries of the installation's audit log, or with --tenant of that
 tenant's, newest first, optionally only those of one key (--key-id takes the key's
@@ -50,11 +51,26 @@ error or the Nopacs-Request-Id header names). --exclude-reads leaves out the
 reads that succeeded, so what is left is every change, refusal and failure.
 The SEALED column says whether a signed checkpoint covers the entry yet.
 
+Who read or changed one patient, study or series: --object takes its labels,
+PATIENT, PATIENT/STUDY or PATIENT/STUDY/SERIES, and keeps the entries about it
+or anything under it, by whole labels (pat-1 never matches pat-10). Those
+entries are in the tenant's log, so --object needs --tenant (or a context's
+tenant). An entry records the labels a request named, or for a DICOMweb read
+the labels of the study or series it found for the UIDs; a request that named
+a catalog id records the id, and a search records no object, so neither is
+matched. A storage, receiver or sender is recorded by its bare name, so a
+patient label equal to one of those names also lists that thing's entries;
+the METHOD column tells them apart. --method keeps one method's entries: its
+full name, as --json shows it, or the short form Service/Method, such as
+DataService/ReadFiles.
+
 A TIME is a date (2026-11-17, midnight in your zone), a time with its offset
 (2026-11-17T09:30:00+03:00) or an age (24h, 7d: that long before now). --since
 is inclusive and --until is exclusive. Times in the table are shown in your
 zone with the offset.`,
 		Example: `  nopacs audit list --since 24h --exclude-reads
+  nopacs audit list --tenant lab1 --object pat-0001/st-0002
+  nopacs audit list --tenant lab1 --object pat-0001 --method DataService/ReadFiles
   nopacs audit list --request-id 01JDX0Z6Q7
   nopacs audit list --outcome refused --since 2026-11-01
   nopacs audit list --tenant lab1 --key-id k8Zp2QvXn5Rt --json`,
@@ -67,7 +83,11 @@ zone with the offset.`,
 			if err != nil {
 				return err
 			}
-			req := &v1.ListAuditEntriesRequest{Scope: optionalScope(tenant), KeyId: keyID, ExcludeReads: excludeReads, RequestId: requestID}
+			if object != "" && tenant == "" {
+				return fault.New(fault.Invalid, "--object names a patient, study or series, whose entries are in its tenant's log: give --tenant")
+			}
+			req := &v1.ListAuditEntriesRequest{Scope: optionalScope(tenant), KeyId: keyID, ExcludeReads: excludeReads, RequestId: requestID,
+				ObjectPrefix: object, Method: method}
 			if cmd.Flags().Changed("key-id") {
 				if err := checkKeyID(keyID); err != nil {
 					return err
@@ -93,6 +113,7 @@ zone with the offset.`,
 					Scope: req.GetScope(), KeyId: req.GetKeyId(), Outcome: req.GetOutcome(),
 					StartTime: req.GetStartTime(), EndTime: req.GetEndTime(), PageSize: size, PageToken: token,
 					ExcludeReads: req.GetExcludeReads(), RequestId: req.GetRequestId(),
+					ObjectPrefix: req.GetObjectPrefix(), Method: req.GetMethod(),
 				}
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListAuditEntriesResponse, error) {
 					return c.Audit.ListAuditEntries(ctx, page)
@@ -128,6 +149,8 @@ zone with the offset.`,
 	cmd.Flags().StringVar(&until, "until", "", "only entries before this time, written like --since")
 	cmd.Flags().BoolVar(&excludeReads, "exclude-reads", false, "leave out the reads that succeeded: show every change, refusal and failure")
 	cmd.Flags().StringVar(&requestID, "request-id", "", "only the entries of the request with this id")
+	cmd.Flags().StringVar(&object, "object", "", "only the entries about this patient, study or series and what is under it: PATIENT, PATIENT/STUDY or PATIENT/STUDY/SERIES, by labels (needs --tenant)")
+	cmd.Flags().StringVar(&method, "method", "", "only the entries of this method: its full name, or Service/Method such as DataService/ReadFiles")
 	_ = cmd.RegisterFlagCompletionFunc("outcome", cobra.FixedCompletions([]string{"done", "refused", "failed"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
 	return cmd

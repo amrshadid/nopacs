@@ -104,8 +104,15 @@ func TestPresignGetAgainstServer(t *testing.T) {
 	}
 	u, _ := url.Parse(got)
 	q := u.Query()
+	// Another hex digit, so the signature stays well formed and is refused
+	// for not matching: flipping a bit of "a" or "f" made a character that
+	// is not hex, which a server may refuse as malformed (400) instead.
 	sig := []byte(q.Get("X-Amz-Signature"))
-	sig[0] ^= 1
+	if sig[0] == '0' {
+		sig[0] = '1'
+	} else {
+		sig[0] = '0'
+	}
 	q.Set("X-Amz-Signature", string(sig))
 	u.RawQuery = q.Encode()
 	if status, _ := fetchURL(t, u.String()); status != http.StatusForbidden {

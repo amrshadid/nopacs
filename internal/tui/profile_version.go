@@ -212,7 +212,7 @@ func profileResultPanels(c *ctx, r profileResult) []panelSpec {
 			made = "the same document as the latest version: nothing new was stored"
 		}
 		head = []pair{{"Outcome", made}, {"Version", r.name + "@" + itoa(int64(v.GetVersion()))}, {"Checksum", v.GetChecksum()},
-			{"Next", "a receiver or a route runs it once it names it; t tries it on a sample now, f puts it in force"}}
+			{"Next", "a receiver or a route runs it once it names it; t tries it on a sample now; enter, then put it in force, does that"}}
 	}
 	panels := []panelSpec{rowsPanel(c, "Result", head)}
 	if len(problems) > 0 {

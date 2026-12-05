@@ -103,9 +103,16 @@
 // the original, and one a hold covers are refused with a fixed detail and
 // never written; a file the version changes nothing in is skipped. A rerun
 // hands each new file to a Reviser (Config.Revisions), which the server backs
-// with the corrections' own edit path, one correction per instance, so
-// superseded revisions, undo, purge, holds, records on every copy, audit and
-// events are an edit's. A preview asks for none. Supervisor.TryChange runs the
+// with the corrections' own edit path, so superseded revisions, undo, purge,
+// holds, records on every copy, audit and events are an edit's. A Reviser
+// that is a SeriesReviser takes a series' new files in batches, one
+// correction each (MaxRevisionBatch, MaxRevisionBatchBytes); the verdicts
+// from a batch's first file on are recorded only after it is published, and
+// a refused batch is published one instance at a time. A re-run proper runs
+// its engines under the tenant's UID and hash keys (Config.HashKey), so a
+// hash or remapping of what the older version kept as received is the value
+// a reception writes; a new revision whose Patient ID ends empty takes the
+// series' patient label. A preview asks for none. Supervisor.TryChange runs the
 // same judge over the first file of each series of a receiver's newest studies,
 // for change control.
 //

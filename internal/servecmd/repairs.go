@@ -42,7 +42,7 @@ const (
 )
 
 // tenantRepairs runs one tenant's repair jobs (package repair) and, with
-// replica.repair = auto, makes an automatic one after a scrub found damage.
+// replica.repair = auto, makes an automatic one after a scrub or a read found damage.
 type tenantRepairs struct {
 	w    *tenantWork
 	name string
@@ -240,7 +240,7 @@ func (r *tenantRepairs) autoOnce(ctx context.Context) error {
 		if _, err := r.st.CreateJob(ctx, j.NewJob(now), serverAudit(r.name, "repair.automatic", p, now), nil); err != nil {
 			return err
 		}
-		r.log.Info("repairs: an automatic repair job was made after a scrub found damage", "storage", p, "job", j.ID)
+		r.log.Info("repairs: an automatic repair job was made after a scrub or a read found damage", "storage", p, "job", j.ID)
 		made = true
 	}
 	if made {

@@ -68,12 +68,11 @@ func (s receptionService) GetStudyIngest(ctx context.Context, req *v1.GetStudyIn
 		return nil, c.failIn(d, st, relabeled(ctx, st, label.Path{Patient: req.GetPatientLabel(), Study: req.GetStudyLabel()}, err))
 	}
 	c.done(d, st)
-	out := &v1.GetStudyIngestResponse{ArrivalsTruncated: got.Truncated, Settled: true}
+	// Settled counts every arrival, the ones past those listed too: a 51st
+	// arrival still receiving keeps the study open.
+	out := &v1.GetStudyIngestResponse{ArrivalsTruncated: got.Truncated, Settled: got.Unended == 0}
 	for _, a := range got.Arrivals {
 		r := a.Reception
-		if !r.State.Ended() {
-			out.Settled = false
-		}
 		out.Arrivals = append(out.Arrivals, &v1.StudyArrival{
 			Reception: r.ID, Receiver: r.Receiver, Arrival: int32(r.Arrival), FirstArrival: r.Arrival == 1, //nolint:gosec // G115: an arrival number, far below 2^31.
 			Step: stepOf(r.State), Counts: receptionCountsMessage(r.Counts), StartTime: timestamp(r.Started), EndTime: timestamp(r.Ended),

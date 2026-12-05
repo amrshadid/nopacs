@@ -78,6 +78,9 @@ type app struct {
 	// args are the arguments Run was given, for an error cobra makes
 	// before it has read --json (jsonAsked).
 	args []string
+	// noCommand is set when nopacs was run with no command and not on a
+	// terminal, so report adds the map of nouns to the usage line.
+	noCommand bool
 	// picked caches the context this run uses, found once.
 	picked *pick
 	// shared, when set, is the client every command of this run uses, made
@@ -164,6 +167,9 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 		// cobra may have refused the arguments before it read --json.
 		a.opts.json = a.opts.json || jsonAsked(a.args)
 		a.fail(fmt.Sprintf("%s%s; try \"%s\"", fault.Message(err), suggestFlag(cmd, fault.Message(err)), help), err)
+		if a.noCommand && !a.opts.json {
+			_, _ = fmt.Fprint(a.env.Stderr, nounMap())
+		}
 		return fault.Invalid.ExitCode()
 	}
 	err = re.err
@@ -216,6 +222,12 @@ func ColorAllowed(terminal bool, getenv func(string) string, goos string) bool {
 	return terminal && getenv("NO_COLOR") == "" && getenv("TERM") != "dumb" && goos != "windows"
 }
 
+// errNoServer is what finding the server answers when nothing names one: no
+// flag, no variable, no current context. The interactive program tells it
+// from any other failure, since it then opens on the screen that connects to
+// a server where a command can only say it does not know where to go.
+var errNoServer = fault.New(fault.Invalid, "do not know where the server is: give --data-dir (or set "+client.EnvDataDir+") for the local socket, --server (or set "+client.EnvServer+") for the network, or --context (or set "+EnvContext+") for a saved context")
+
 // client makes the client for this run from the shared options. A flag beats
 // the environment, and --server beats --data-dir only when the environment is
 // what set it; two flags that disagree are a usage error.
@@ -236,14 +248,29 @@ func (a *app) keylessClient(cmd *cobra.Command) (*client.Client, error) {
 
 // newClient makes the client of client and keylessClient.
 func (a *app) newClient(cmd *cobra.Command, keyless bool) (*client.Client, error) {
+	cfg, named, err := a.clientConfig(cmd, keyless)
+	if err != nil {
+		return nil, err
+	}
+	c, err := client.New(cfg)
+	if err != nil {
+		return nil, named(err)
+	}
+	return c, nil
+}
+
+// clientConfig resolves how newClient reaches the API, and returns with it
+// what names the context in an error of client.New when a context gave the
+// address.
+func (a *app) clientConfig(cmd *cobra.Command, keyless bool) (client.Config, func(error) error, error) {
 	flags := cmd.Flags()
 	serverFlag, dataFlag := flags.Changed("server"), flags.Changed("data-dir")
 	if serverFlag && dataFlag {
-		return nil, fault.New(fault.Invalid, "give --server or --data-dir, not both")
+		return client.Config{}, nil, fault.New(fault.Invalid, "give --server or --data-dir, not both")
 	}
 	sel, err := a.selectContext(cmd)
 	if err != nil {
-		return nil, err
+		return client.Config{}, nil, err
 	}
 	cfg := client.Config{
 		KeyFile: a.opts.keyFile,
@@ -280,7 +307,7 @@ func (a *app) newClient(cmd *cobra.Command, keyless bool) (*client.Client, error
 		}
 		if cfg.KeyFile == "" {
 			if a.env.Getenv(client.EnvKey) != "" {
-				return nil, fault.New(fault.Invalid, client.EnvKey+" is set; it would be sent to the server of context "+shown(sel.name)+": unset it or pass --key-file")
+				return client.Config{}, nil, fault.New(fault.Invalid, client.EnvKey+" is set; it would be sent to the server of context "+shown(sel.name)+": unset it or pass --key-file")
 			}
 			cfg.KeyFile = sel.KeyFile
 		}
@@ -293,16 +320,18 @@ func (a *app) newClient(cmd *cobra.Command, keyless bool) (*client.Client, error
 	case envData != "":
 		cfg.DataDir = envData
 	default:
-		return nil, fault.New(fault.Invalid, "do not know where the server is: give --data-dir (or set "+client.EnvDataDir+") for the local socket, --server (or set "+client.EnvServer+") for the network, or --context (or set "+EnvContext+") for a saved context")
+		return client.Config{}, nil, errNoServer
 	}
 	if keyless {
 		cfg.KeyFile, cfg.ClientCert, cfg.ClientKey = "", "", ""
 	}
-	c, err := client.New(cfg)
-	if err != nil && fromContext {
-		return nil, fault.Wrap(fault.KindOf(err), err, "context "+shown(sel.name)+" ("+sel.path+"): "+fault.Message(err))
+	named := func(err error) error { return err }
+	if fromContext {
+		named = func(err error) error {
+			return fault.Wrap(fault.KindOf(err), err, "context "+shown(sel.name)+" ("+sel.path+"): "+fault.Message(err))
+		}
 	}
-	return c, err
+	return cfg, named, nil
 }
 
 // flagOrEnv returns a flag's value when the flag was given, else the
@@ -332,7 +361,9 @@ func (a *app) newRoot() *cobra.Command {
 				return a.openInteractive(cmd)
 			}
 			// Not marked as a command's own error: it is a usage mistake, so
-			// report adds the pointer to the help.
+			// report adds the pointer to the help, and the map of nouns so a
+			// script's log shows what to type next.
+			a.noCommand = true
 			return fault.New(fault.Invalid, "no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list)")
 		},
 	}
@@ -391,6 +422,7 @@ func (a *app) newRoot() *cobra.Command {
 		a.newSeries(),
 		a.newSearch(),
 		a.newDataset(),
+		a.newUpload(),
 		a.newBackup(),
 	)
 	root.AddCommand(hiddenAs(a.newPatient(), "subject"), hiddenAs(a.newStudy(), "session"), hiddenAs(a.newSeries(), "scan"))

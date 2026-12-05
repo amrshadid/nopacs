@@ -1,5 +1,7 @@
 # Troubleshooting
 
+<!-- description: Find what went wrong in NoPACs from the message, the request id, the exit status, the server log and the audit log. -->
+
 [Documentation index](../README.md) · [Running NoPACs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md) · [Is the server up](health.md)
 
 The message a command prints is the first thing to read: it says what is wrong in
@@ -37,7 +39,9 @@ command. A key that works only with a TLS client certificate also needs
 `https://`.
 
 **`the key file ... may be opened by other users (mode 0644)`.** Make it private:
-`chmod 600`. A key file other users can read is not accepted.
+`chmod 600`. A key file other users can read is not accepted. On Windows the message names
+instead the owner or each group and account (by SID) the file's access list grants besides you,
+SYSTEM and the Administrators group, and gives the `icacls` commands that remove exactly those.
 
 ## A write is refused and retried, or a read says NOT_ONLINE
 

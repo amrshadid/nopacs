@@ -1,8 +1,10 @@
 # Architecture
 
+<!-- description: How the parts of NoPACs meet: two binaries, ports and drivers, the path of a request, where state lives and the rules that keep the layout. -->
+
 [Documentation index](../README.md) · [A reception, end to end](../use/receiving.md) · [Reading the archive](../use/reading.md) · [The databases](database.md) · [Testing](testing.md)
 
-How NoPACs' parts meet. Each package's own documentation is its `doc.go` (open
+This page is for developers who change NoPACs. It shows how the parts meet. Each package's own documentation is its `doc.go` (open
 it, or run `go doc ./internal/<package>`); this page holds what no single package
 can say: the parts and how they connect, the path of a request, where state
 lives, and the rules that hold the layout together.
@@ -35,14 +37,14 @@ four places.
 ```mermaid
 flowchart LR
     sender["Scanner or sender<br/>(DICOM C-STORE)"]
-    client["nopacs commands, interactive program,<br/>generated clients, curl, DICOMweb clients"]
+    client["nopacs, the program,<br/>clients, curl, DICOMweb"]
 
     subgraph process["nopacs-server serve: one process per installation"]
         direction TB
         server["server<br/>local socket and TLS listener"]
         access["access check and audit"]
-        api["api<br/>services, download, DICOMweb, STOW-RS"]
-        receivers["receivers<br/>DICOM listeners, supervised per tenant"]
+        api["api<br/>services, DICOMweb"]
+        receivers["receivers<br/>DICOM listeners"]
         pipeline["reception pipeline<br/>one per tenant"]
         registry["registry<br/>one open store per tenant"]
         server --> access --> api
@@ -50,10 +52,10 @@ flowchart LR
         receivers --> pipeline --> registry
     end
 
-    master[("master database<br/>tenants, keys, grants,<br/>settings, audit")]
-    tenantdb[("tenant databases<br/>storages, receivers, receptions,<br/>catalog, quarantine, work, events")]
+    master[("master database<br/>tenants, keys, audit")]
+    tenantdb[("tenant databases<br/>catalog, work, events")]
     incoming[("incoming area<br/>in the data directory")]
-    storage[("storages, directory or S3<br/>files, manifest and sidecar per series")]
+    storage[("storages<br/>directory or S3")]
 
     sender --> receivers
     client --> server
@@ -67,42 +69,41 @@ flowchart LR
 
 ## How the packages depend on each other
 
-A line reads "uses". The ports (`master`, `tenant`, `blob`) are what the rest
+A line reads "uses". Each name is a package under `internal/`, except the two
+`cmd/` programs. The ports (`master`, `tenant`, `blob`) are what the rest
 depends on; a driver is reached only by the one package that opens it.
+`servecmd` builds the receivers and hands them to `receive/supervise`, which
+runs them through its own `Listener` interface and so imports neither.
 
 ```mermaid
 flowchart TD
-    main["cmd/nopacs"] --> cli["internal/cli, internal/tui<br/>clients of the API"]
-    mainserver["cmd/nopacs-server"] --> servecmd["internal/servecmd<br/>wires the server"]
-    servecmd --> server["internal/server"]
-    servecmd --> supervise["internal/receive/supervise"]
-    server --> access["internal/access"]
-    server --> obs["internal/obs"]
-    server -. serves .-> api["internal/api"]
+    main["cmd/nopacs"] --> cli["cli, tui<br/>clients of the API"]
+    mainserver["cmd/nopacs-server"] --> servecmd["servecmd<br/>wires the server"]
+    servecmd --> server["server<br/>the request path"]
+    servecmd --> supervise["receive/supervise"]
+    server --> access["access<br/>keys, grants, audit"]
+    server -. serves .-> api["api<br/>handlers of the contract"]
     api --> access
-    api --> registry["internal/registry"]
-    api --> dicomweb["internal/dicomweb"]
-    api --> checkedread["internal/checkedread"]
-    api --> events["internal/events"]
-    supervise --> dimse["internal/receive/dimse"]
-    supervise --> stow["internal/receive/stow"]
-    supervise --> receive["internal/receive"]
-    dimse --> receive
-    stow --> receive
-    receive --> incoming["receive/incoming, header,<br/>sidecar, frames"]
-    registry --> ports
+    api --> registry["registry<br/>one store per tenant"]
+    api --> readers["dicomweb, checkedread,<br/>events"]
+    servecmd --> receivers["receive/dimse,<br/>receive/stow"]
+    receivers --> receive["receive<br/>the pipeline"]
+    supervise --> receive
+    registry --> ports["ports<br/>master, tenant, blob"]
     receive --> ports
     api --> ports
-    subgraph ports["ports"]
-        master["internal/master"]
-        tenant["internal/tenant"]
-        blob["internal/blob"]
-    end
-    driver["internal/driver/sqlite, postgres"] -. implements .-> master
-    driver -. implements .-> tenant
-    blobdrv["internal/blob/dir, s3"] -. implements .-> blob
-    core["internal/core/*, fault, secret<br/>rules with no I/O"]
-    ports --> core
+```
+
+The ports are implemented by the drivers, and rest on the rules that do no I/O:
+
+```mermaid
+flowchart LR
+    driver["driver/sqlite,<br/>driver/postgres"] -. implements .-> master["master"]
+    driver -. implements .-> tenant["tenant"]
+    blobdrv["blob/dir, blob/s3"] -. implements .-> blob["blob"]
+    master --> core["core/*, fault, secret<br/>rules with no I/O"]
+    tenant --> core
+    blob --> core
 ```
 
 Each part is documented where it lives:
@@ -192,6 +193,12 @@ Each part is documented where it lives:
   [qr](../../internal/qr/doc.go) (answers C-FIND, C-MOVE and C-GET from the catalog),
   [commitment](../../internal/commitment/doc.go) (Storage Commitment) and
   [worklist](../../internal/worklist/doc.go) (Modality Worklist and MPPS).
+- **Small shared rules**:
+  [localsock](../../internal/localsock/localsock.go) (the rule about the path of the server's local socket),
+  [notices](../../internal/notices/notices.go) (the third-party notices of the two binaries),
+  [retryafter](../../internal/retryafter/retryafter.go) (reads an HTTP `Retry-After` header),
+  [tenantkey](../../internal/tenantkey/tenantkey.go) (derives the keys a tenant's own data is sealed with) and
+  [upload](../../internal/upload/doc.go) (a person's upload of files to a tenant, shared by the command and the interactive program).
 - **Outward connections and integrations**:
   [dialer](../../internal/dialer/dialer.go) (connects out only to allowed addresses),
   [webhook](../../internal/webhook/doc.go) (delivers events to platforms),
@@ -216,6 +223,27 @@ Each part is documented where it lives:
 [internal/blob/readat](../../internal/blob/readat/doc.go) reads a stored object at offsets
 (`io.ReaderAt`) through the port's ranged reads, so go-dicom can read a header or
 walk the items of encapsulated pixel data without fetching the whole object.
+
+## The API's place
+
+One port serves the API's three protocols from the same methods, and the
+DICOMweb routes beside them. Webhooks and FHIR notifications go the other way:
+the server sends them out. `nopacs mcp` is a program on an assistant's host that
+speaks to the API as one more client.
+
+```mermaid
+flowchart LR
+    curl["curl and scripts"] -->|"JSON over HTTP"| port
+    cli["nopacs commands and<br/>the interactive program"] -->|"Connect"| port
+    py["Python client"] -->|"gRPC"| port
+    ts["TypeScript client, browsers"] -->|"Connect, gRPC-web"| port
+    viewers["Viewers and DICOMweb clients"] -->|"HTTPS, /tenants/NAME/dicom-web"| port
+    assistant["AI assistant host"] -->|"stdio"| mcp["nopacs mcp"] -->|"the API, with a key"| port
+    subgraph server["nopacs-server serve"]
+        port["API port<br/>TLS or local socket,<br/>access check"] --> services["the services<br/>and DICOMweb"]
+    end
+    services -.->|"signed webhooks, FHIR ImagingStudy"| platforms["Platforms and FHIR servers"]
+```
 
 ## The path of a request
 
@@ -293,7 +321,7 @@ work and an event not yet delivered are all rows.
 | One error kind per kind the contract names, mapped in one place | `internal/api/codes` and its tests |
 | A secret never appears in a log, an error or an answer | `internal/secret` (unprintable type), `obs/redact`, the proof's searches of logs, audit and databases (`make prove`) |
 | Every access and change is audited | `internal/access`; the proof reconciles every request with the audit log |
-| A file acknowledged to a sender is never lost or archived twice | the incoming area's sync before acknowledgement; the pipeline's crash matrix test; `make prove-reception`'s kills at each step |
+| A file is acknowledged only once it and its name are synced in the incoming area, survives a crash after that, and is archived once | the incoming area's file and directory sync before acknowledgement (`TestLandSyncsBeforeItAnswers`, `TestLandAnswersNothingWhenAStepFails`); a refusal when it cannot be kept (`TestAcceptRefusesAFileTheIncomingAreaCannotKeep`, and over the network with pynetdicom, dcmtk and STOW-RS); the pipeline's crash matrix test; `make prove-reception`'s kills at each step |
 | State lives in the database, not memory | recovery at start (the pipeline's `Recover`, the work queue's repair and reclaim); restart tests |
 | Reception does not get slower unseen | `make bench-gate`, run before a push that changes the reception path |
 | Nothing in the repository refers to notes outside it | `make check-comments` |

@@ -306,7 +306,7 @@ func startDeid(c *ctx, owner int, tenant string, dj *v1.DeidJob) tea.Cmd {
 			if dj.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN {
 				what = "dry-run job "
 			}
-			return actionDoneMsg{note: what + r.GetJob().GetId() + " queued; j lists the jobs"}
+			return actionDoneMsg{note: what + r.GetJob().GetId() + " queued; the tenant's jobs screen lists the jobs"}
 		})
 	})
 }

@@ -161,7 +161,7 @@ func newSendFormOf(c *ctx, tenant, target string, info refInfo, set choiceSet, f
 		}
 		return targets
 	}
-	fields := []formField{pickerField("Sender", "the tenant's sender to send to: its kind and whether it takes identified data are listed; none yet: add one on the nodes screen (N, then a)",
+	fields := []formField{pickerField("Sender", "the tenant's sender to send to: its kind and whether it takes identified data are listed; none yet: add one on the nodes screen (choose nodes, then a)",
 		"sender", set.picks[pickSender], "")}
 	if others := othersMarked(c, tenant, target); others > 0 && !fromSelection {
 		fields = append(fields, markedChoice(others, "one job each"))

@@ -5,6 +5,7 @@ package master
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -250,6 +251,15 @@ type AuditFilter struct {
 	Until time.Time
 	// RequestID keeps the entries of the request with this id.
 	RequestID string
+	// ObjectPrefix keeps the entries whose object is this path or lies
+	// under it, by whole segments split at "/": "pat-1" keeps "pat-1" and
+	// "pat-1/st-1/se-2", never "pat-10". Its segments are not empty, so it
+	// neither begins nor ends with "/" (ValidateObjectPrefix). A driver
+	// reads it through ObjectRange.
+	ObjectPrefix string
+	// Method keeps the entries of this method, as AuditEntry.Method writes
+	// it, compared exactly.
+	Method string
 	// ExcludeDoneMethods leaves out the entries, done, of these methods: a
 	// caller names the methods that change nothing, so a listing shows the
 	// changes and every refusal and failure without the reads. At most
@@ -277,6 +287,14 @@ func (f AuditFilter) Validate() error {
 	if err := validateText("request id", f.RequestID, 0, MaxAuditFieldLength); err != nil {
 		return err
 	}
+	if f.ObjectPrefix != "" {
+		if err := ValidateObjectPrefix(f.ObjectPrefix); err != nil {
+			return err
+		}
+	}
+	if err := validateText("method", f.Method, 0, MaxAuditFieldLength); err != nil {
+		return err
+	}
 	if len(f.ExcludeDoneMethods) > MaxAuditExcludedMethods {
 		return invalid("an audit filter leaves out at most " + strconv.Itoa(MaxAuditExcludedMethods) + " methods")
 	}
@@ -299,4 +317,36 @@ func (f AuditFilter) Validate() error {
 		return invalid("an end time is after the start time")
 	}
 	return nil
+}
+
+// ValidateObjectPrefix returns an Invalid error unless p can be an
+// AuditFilter's ObjectPrefix: 1 to MaxAuditFieldLength bytes of text, no
+// segment empty, so it neither begins nor ends with "/" and holds no "//".
+// An empty segment could never match a whole segment of an object, and a
+// trailing "/" would turn the prefix into a different range.
+func ValidateObjectPrefix(p string) error {
+	if err := validateText("object prefix", p, 1, MaxAuditFieldLength); err != nil {
+		return err
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" {
+			return invalid("an object prefix has no empty segment: it neither begins nor ends with \"/\" and holds no \"//\"")
+		}
+	}
+	return nil
+}
+
+// ObjectRange returns the bounds by which a driver keeps the entries under
+// f.ObjectPrefix, for a query an index on the object answers: an object o is
+// kept when lo <= o < hi and (o == lo or o >= under), every comparison by
+// byte order. lo is the prefix itself, under the prefix and "/", and hi the
+// prefix and "0", the byte after "/": the range [lo, hi) holds the prefix,
+// every path under it, and the objects that only begin with it and go on
+// with a byte below "0" (such as "pat-1-b" for "pat-1"), which the second
+// condition leaves out. ok is false when f has no ObjectPrefix.
+func (f AuditFilter) ObjectRange() (lo, under, hi string, ok bool) {
+	if f.ObjectPrefix == "" {
+		return "", "", "", false
+	}
+	return f.ObjectPrefix, f.ObjectPrefix + "/", f.ObjectPrefix + "0", true
 }

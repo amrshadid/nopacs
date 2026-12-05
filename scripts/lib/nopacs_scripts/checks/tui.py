@@ -27,6 +27,9 @@ It shows, on the built binary and not on a test double:
   * "/" opens the bar, which offers a place by the words typed, and an
     action, without asking the server; enter lands on the place with the
     path through its tenant, and esc goes back to the tenant;
+  * with no server named anywhere it opens on a screen that asks for one
+    (the address and a key file) instead of ending with a usage error, and
+    esc quits it;
   * with output that is not a terminal, or with any argument, it does not open:
     the usage line and exit status 2, as before.
 
@@ -39,7 +42,7 @@ import os
 import pty
 import signal
 import subprocess
-import time
+import tempfile
 
 from nopacs_scripts.ptyterm import ENTER_ALT, Study
 from nopacs_scripts.report import Failure
@@ -133,25 +136,35 @@ def scenario_paging(binary, helper_path):
         check(s.wait_for("local operator"), "the program is up")
         s.press("1")
         check(s.wait_for("[100+ rows]"), "the list says 100+ rows after the first page")
-        check(helper_stats(helper).get("ListTenants") == 1, "one page was fetched when the list opened")
+        # The list also fetches its first page again every few seconds by
+        # itself, so a total of calls depends on how long the check took. The
+        # helper counts apart the requests that carry a page token: those are
+        # the pages after the first, and only scrolling asks for them.
+        stats = helper_stats(helper)
+        check(stats.get("ListTenants", 0) >= 1 and not stats.get("ListTenantsNext"), "the first page was fetched when the list opened, and no other")
         for _ in range(60):
             s.press("j")
+        # An absent call cannot be waited for: this dwell can only let a wrong
+        # fetch show, never fail a right program.
         s.read(0.5)
-        check(helper_stats(helper).get("ListTenants") == 1, "60 rows down, still one page")
+        check(not helper_stats(helper).get("ListTenantsNext"), "60 rows down, still one page")
         for _ in range(40):
             s.press("j")
         # The screen is drawn as differences, so one changed digit is not a
-        # word to look for; the server's own count of the calls it answered is
-        # the proof, read soon, before the list's five-second refresh adds one.
-        calls = 1
-        end = time.time() + 3
-        while calls < 2 and time.time() < end:
-            time.sleep(0.05)
-            calls = helper_stats(helper).get("ListTenants", 0)
-        check(calls == 2, "near the end of the first page the second is fetched (%d calls)" % calls)
+        # word to look for; the server's own count of the page calls it
+        # answered is the proof.
+        calls = 0
+
+        def second_page_fetched():
+            nonlocal calls
+            calls = helper_stats(helper).get("ListTenantsNext", 0)
+            return calls >= 1
+
+        s.wait_until(second_page_fetched)
+        check(calls == 1, "near the end of the first page the second is fetched (%d page calls)" % calls)
         check(s.wait_for("[200+ rows]"), "the screen then says 200+ rows")
         s.read(0.3)
-        check(helper_stats(helper).get("ListTenants") == 2, "exactly two pages fetched, not the third")
+        check(helper_stats(helper).get("ListTenantsNext") == 1, "exactly two pages fetched, not the third")
         s.press("q")
         check(s.finish() == 0, "q ends the program")
     finally:
@@ -175,21 +188,38 @@ def scenario_small_and_resize(binary, helper_path):
         stop_helper(helper)
 
 
-def choose(s, words, tab=False, timeout=0.3):
+def choose(s, words, tab=False, timeout=5.0):
     """Does the action named by its words, by the arrows and enter, as a person does.
 
     With tab, the menu tab opens over a list's row is opened first. The
-    selection moves down and then up until the screen marks the action, then
-    enter does it. False when the screen never marks it.
+    selection moves down, and turns at the end of the menu, until the screen
+    marks the action, then enter does it. False when the screen never marks it.
+
+    Every key is followed by waiting for the screen to change: the next key is
+    pressed only when the program has drawn the last one's effect, so a slow
+    machine cannot make the selection run past the action. A key that changes
+    nothing for that long means the selection is at an end of the menu, so
+    the timeout is generous: a slow machine draws late, never in seconds.
     """
-    if tab:
-        s.press("\t")
     marker = "\u203a " + words
-    for key in ["\x1b[B"] * 30 + ["\x1b[A"] * 30:
-        if s.wait_for(marker, timeout):
+
+    def pressed(key):
+        before = s.screen.text()
+        s.press(key)
+        return s.wait_until(lambda: s.screen.text() != before, timeout)
+
+    if tab and not pressed("\t"):
+        return False
+    key, turns = "\x1b[B", 0
+    for _ in range(80):
+        if s.wait_for(marker, 0.2):
             s.press("\r")
             return True
-        s.press(key)
+        if not pressed(key):
+            turns += 1
+            if turns > 2:
+                return False
+            key = "\x1b[A" if key == "\x1b[B" else "\x1b[B"
     return False
 
 
@@ -211,9 +241,14 @@ def scenario_batch_delete_preview(binary, helper_path):
         check(choose(s, "batch delete", tab=True) and s.wait_for("Delete a batch in t000"), "the batch form is drawn, its targets the selection")
         s.press("\tduplicates of an earlier import\r")
         check(s.wait_for("Confirm token"), "the preview shows the token the batch must carry")
-        text = s.screen.text()
-        check("pat-a" in text and any(line_reads(l, "│ Targets", "1") for l in text.splitlines())
-              and "fake-batch." in text, "the preview names the target and its totals")
+        # The token's label is drawn before the rest of the preview: wait for
+        # the whole of what is checked, not for the first of its words.
+        def preview_whole():
+            text = s.screen.text()
+            return ("pat-a" in text and any(line_reads(l, "│ Targets", "1") for l in text.splitlines())
+                    and "fake-batch." in text)
+
+        check(s.wait_until(preview_whole), "the preview names the target and its totals")
         stats = helper_stats(helper)
         check(stats.get("DeleteBatch") == 1, "one call was made, the preview (got %r)" % stats.get("DeleteBatch"))
         check(choose(s, "confirm") and s.wait_for("deletes each target in turn"), "the confirmation asks for the tenant's name")
@@ -265,19 +300,26 @@ def scenario_jump_with_bar(binary, helper_path):
     try:
         s = Study(binary, datadir, cols=120, rows=40)
         check(s.wait_for("Audit log"), "the program is up")
-        s.read(0.3)
+        # The caller's name in the header is the answer to the program's first
+        # call: with it drawn, no start-up call is still on its way.
+        check(s.wait_for("local operator"), "the caller is known")
         before = helper_stats(helper)
         s.press("/")
         s.press("t000 sto")
         check(s.wait_for("Storages of t000"), "the bar offers the storages of t000 for \"t000 sto\"")
         check(s.wait_for("add storage to t000"), "the bar offers the action that adds a storage")
-        # Typing matches names already known; it asks the server nothing.
+        # Typing matches names already known; it asks the server nothing. The
+        # home screen's own summary (GetStatus) is read again every few
+        # seconds whatever is typed, so it is left out of the count: every
+        # other call is one the typing could have caused.
         after = helper_stats(helper)
-        asked = {k: v - before.get(k, 0) for k, v in after.items() if v != before.get(k, 0)}
+        asked = {k: v - before.get(k, 0) for k, v in after.items() if v != before.get(k, 0) and k != "GetStatus"}
         check(not asked, "typing in the bar asked nothing new: %r" % asked)
         s.press("\r")
         check(s.wait_for("Storages of t000"), "enter goes to the storages")
-        s.read(0.3)
+        # The bar's own list already shows these words: the path on the first
+        # line is what proves the jump happened.
+        s.wait_until(lambda: "Tenants › t000 › storages" in s.screen.text().splitlines()[0].replace("Storages", "storages"))
         first = s.screen.text().splitlines()[0]
         check("Tenants › t000 › storages" in first.replace("Storages", "storages"), "the path goes through the tenant: %r" % first)
         s.press("\x1b")
@@ -288,29 +330,50 @@ def scenario_jump_with_bar(binary, helper_path):
         stop_helper(helper)
 
 
+def scenario_first_run(binary):
+    print("-- first run: no server is known, the program opens on the connect screen")
+    with tempfile.TemporaryDirectory() as home:
+        # No data directory, no server, no key and a file of contexts that is
+        # not there: nothing names a server.
+        s = Study(binary, "", env_extra={"NOPACS_CONFIG": os.path.join(home, "contexts.json"), "HOME": home},
+                  env_drop=("NOPACS_SERVER", "NOPACS_KEY", "NOPACS_CONTEXT"), rows=40)
+        check(s.wait_for("Connect to a server"), "the connect screen is drawn instead of a usage error")
+        check(s.wait_for("No server is known yet"), "it says that no server is known")
+        check(s.wait_for("Key file"), "it asks for the key as a file")
+        s.press("\x1b")
+        code = s.finish()
+        check(code == 0, "esc quits from the first screen with status 0 (got %r)" % code)
+        check(s.restored(), "the alternate screen was left and the cursor shown")
+        check(not os.path.exists(os.path.join(home, "contexts.json")), "nothing was saved")
+
+
 def scenario_not_a_terminal(binary, helper_path):
     print("-- no terminal, or an argument: it does not open")
     helper, datadir = start_helper(helper_path)
     try:
         env = dict(os.environ, NOPACS_DATA_DIR=datadir)
         want = b'nopacs: no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list); try "nopacs --help"\n'
+        # After the usage line, the commands by task, so a first run from a
+        # script or a pipe still shows where to start.
+        def usage(err):
+            return err.startswith(want) and b"The commands, by task:" in err
         # Standard output is a pipe; standard input is the null device, which
         # is a character device and must not be taken for a terminal.
         with open(os.devnull) as null:
             r = subprocess.run([binary], stdin=null, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=10)
-        check(r.returncode == 2 and r.stderr == want and r.stdout == b"", "output a pipe: usage line, exit 2")
+        check(r.returncode == 2 and usage(r.stderr) and r.stdout == b"", "output a pipe: usage line and the commands, exit 2")
         # Standard input a terminal, standard output a pipe.
         master, slave = pty.openpty()
         r = subprocess.run([binary], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=10)
         os.close(master)
         os.close(slave)
-        check(r.returncode == 2 and r.stderr == want, "input a terminal, output a pipe: usage line, exit 2")
+        check(r.returncode == 2 and usage(r.stderr), "input a terminal, output a pipe: usage line and the commands, exit 2")
         # Standard output a terminal, standard input a pipe.
         master, slave = pty.openpty()
         r = subprocess.run([binary], stdin=subprocess.DEVNULL, stdout=slave, stderr=subprocess.PIPE, env=env, timeout=10)
         os.close(master)
         os.close(slave)
-        check(r.returncode == 2 and r.stderr == want, "output a terminal, input not: usage line, exit 2")
+        check(r.returncode == 2 and usage(r.stderr), "output a terminal, input not: usage line and the commands, exit 2")
         # An argument, on a terminal.
         master, slave = pty.openpty()
         r = subprocess.run([binary, "tenant", "list"], stdin=slave, stdout=slave, stderr=subprocess.PIPE, env=env, timeout=10)
@@ -336,6 +399,7 @@ def main(argv):
     scenario_batch_delete_preview(args.binary, args.helper)
     scenario_walk_by_arrows(args.binary, args.helper)
     scenario_jump_with_bar(args.binary, args.helper)
+    scenario_first_run(args.binary)
     scenario_not_a_terminal(args.binary, args.helper)
 
     if failures:

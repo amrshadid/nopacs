@@ -52,7 +52,7 @@ from pynetdicom import AE
 
 from nopacs_scripts.net import free_ports
 from nopacs_scripts.paths import ROOT
-from nopacs_scripts.proc import build_binaries
+from nopacs_scripts.proc import build_binaries, store_successes
 from nopacs_scripts.proof import Programs, Reporting
 from nopacs_scripts.report import Failure
 
@@ -114,7 +114,7 @@ class Proof(Reporting, Programs):
         p = subprocess.run([self.dcmtk("storescu"), "-v", "-aet", aet, "-aec", "ARCHIVE", "127.0.0.1", str(port), *files],
                            capture_output=True, text=True, timeout=300)
         out = p.stdout + p.stderr
-        return out.count("Received Store Response (Success)"), out
+        return store_successes(out), out
 
     def echoscu(self, port, aet):
         p = subprocess.run([self.dcmtk("echoscu"), "-v", "-aet", aet, "-aec", "ARCHIVE", "127.0.0.1", str(port)],

@@ -105,6 +105,11 @@ func (t *Tenant) SetStorageOwner(ctx context.Context, storage string, generation
 	return t.sending().SetStorageOwner(ctx, storage, generation, now)
 }
 
+// SetStorageOwnerPending implements tenant.Restoring.
+func (t *Tenant) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error {
+	return t.sending().SetStorageOwnerPending(ctx, storage, generation, now)
+}
+
 // AdoptCorrection implements tenant.Restoring.
 func (t *Tenant) AdoptCorrection(ctx context.Context, rec record.Correction, storage string, now time.Time) (tenant.Adopted, error) {
 	return t.sending().AdoptCorrection(ctx, rec, storage, now)

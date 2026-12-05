@@ -212,10 +212,19 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	if err != nil {
 		return hold(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
 	}
-	rec, err := en.ApplyImage(ctx, ds, withIdentity(engine.Reception{
+	facts := engine.Reception{
 		Receiver: r.Receiver, CallingAETitle: wr.f.Caller.CallingAETitle, CalledAETitle: wr.f.Caller.CalledAETitle,
 		CharacterSet: h.CharacterSet(),
-	}, ident, rcv.Namespace), image(h, in, source, p.pixelLimit(ctx)))
+	}
+	if en.ReadsLabels() {
+		// The labels the file is archived under and its study's visit
+		// number, which the profile writes into it: the catalog then holds
+		// what the file says.
+		if facts.Labels, err = p.fileLabels(ctx, r, path); err != nil {
+			return wr, nil, err
+		}
+	}
+	rec, err := en.ApplyImage(ctx, ds, withIdentity(facts, ident, rcv.Namespace), image(h, in, source, p.pixelLimit(ctx)))
 	var failure *engine.Failure
 	if errors.As(err, &failure) {
 		return hold(engineHold(failure))
@@ -365,6 +374,14 @@ func labelResidual(rcv tenant.Receiver, path label.Path, needles engine.Needles)
 	if len(rcv.PlainPlaceholders()) == 0 {
 		return "", ""
 	}
+	return labelsHold(path, needles)
+}
+
+// labelsHold returns the level of the first label of path that holds one of
+// needles, and the kind of that value, or "" when none does: labelResidual's
+// search without its receiver, for a caller that does not know the naming
+// rule the labels were made by (a profile re-run, TightenFile).
+func labelsHold(path label.Path, needles engine.Needles) (level, kind string) {
 	for _, l := range []struct{ level, label string }{{"patient", path.Patient}, {"study", path.Study}, {"series", path.Series}} {
 		low := strings.ToLower(l.label)
 		for _, n := range needles {

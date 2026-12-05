@@ -128,7 +128,8 @@ func TestContextScreenSwitchesWithoutRestartingAndAsksFirst(t *testing.T) {
 		r.key("down", "down")
 		r.expect("https://second.example:8443")
 		r.key("up", "up")
-		r.refuse("keyFile", "/key", testSecret)
+		// The key file's path is never drawn, with the separator of the system.
+		r.refuse("keyFile", string(filepath.Separator)+"key", testSecret)
 
 		// Asked first: nothing is dialed until yes.
 		r.key("enter")

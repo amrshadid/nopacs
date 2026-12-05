@@ -1,5 +1,7 @@
 # Webhooks: events pushed to a platform
 
+<!-- description: Push a tenant's events to your platform's URL as HTTP POSTs: in order, at least once, signed, with retries. -->
+
 [Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [FHIR ImagingStudy](fhir.md) · [The command line](command-line.md) · [Events](../reference/events.md) · [Settings](../operate/settings.md)
 
 A platform built on NoPACs (a pipeline, a viewer's index, a research
@@ -31,8 +33,11 @@ nopacs setting set webhook.destinations 'platform.lab.example ports=443'
 ```
 
 Then an admin of the tenant makes the webhook. `--type`, repeated, delivers only
-those types; without it every type. The answer is the webhook's *secret*,
-written alone on standard output: the only time it is shown.
+those types; without it every type but `reception-progress`, a reception's
+counts while it receives or archives (at most every 5 seconds for each
+reception in progress), which a webhook is sent only when it names it. The
+answer is the webhook's *secret*, written alone on standard output: the only
+time it is shown.
 
 ```sh
 nopacs webhook create lab1 platform https://platform.lab.example/nopacs \
@@ -159,7 +164,7 @@ listed on the scheme's site.
 | `410 Gone` | The webhook is disabled: the platform asked for no more |
 
 Each change of a webhook's state is an event, `webhook_health`, which `nopacs
-watch` shows and another webhook can deliver. `nopacs webhook show` says the
+tenant watch` shows and another webhook can deliver. `nopacs webhook show` says the
 attempts at the waiting event, when the next is due and what the last one was
 answered, in fixed words (never what the platform sent). `nopacs webhook
 deliveries lab1 platform` lists the recent attempts, newest first: when each was
@@ -168,7 +173,7 @@ resolve, the connection or the TLS handshake failed, the destination is not
 allowed), how long it took and the cursor of the event it carried. The server
 keeps the newest 200 attempts of each webhook, and the attempt that adds one
 removes the oldest past them in the same write; a row holds no body, no header
-and no URL. The interactive program shows the same list (`l` on a webhook).
+and no URL. The interactive program shows the same list (choose "deliveries" in a webhook's actions: tab on its row, or on its own screen).
 
 - `nopacs webhook resume lab1 platform` continues from the waiting event.
 - A webhook paused longer than the feed keeps events (`events.retention`, 90

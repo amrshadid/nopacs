@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/tenant.proto.
  */
 export const file_nopacs_v1_tenant: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvdGVuYW50LnByb3RvEglub3BhY3MudjEiiwIKBlRlbmFudBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEiUKBXN0YXRlGAMgASgOMhYubm9wYWNzLnYxLlRlbmFudFN0YXRlEhQKDHN0YXRlX3JlYXNvbhgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKc3RhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoFcXVvdGEYByABKAsyFi5ub3BhY3MudjEuVGVuYW50UXVvdGEi0QEKC1RlbmFudFF1b3RhEhIKCnVzZWRfYnl0ZXMYASABKAMSFgoOdXNlZF9pbnN0YW5jZXMYAiABKAMSEwoLYnl0ZXNfYm91bmQYAyABKAMSFwoPaW5zdGFuY2VzX2JvdW5kGAQgASgDEhQKDHdhcm5fcGVyY2VudBgFIAEoBRIkCgVzdGF0ZRgGIAEoDjIVLm5vcGFjcy52MS5RdW90YVN0YXRlEhMKC3B1cmdlX2J5dGVzGAcgASgDEhcKD3B1cmdlX2luc3RhbmNlcxgIIAEoAyKLAQoTQ3JlYXRlVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEh0KEGRhdGFiYXNlX2FkZHJlc3MYAyABKAlCA4ABARIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiOQoUQ3JlYXRlVGVuYW50UmVzcG9uc2USIQoGdGVuYW50GAEgASgLMhEubm9wYWNzLnYxLlRlbmFudCIgChBHZXRUZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkiUQoRR2V0VGVuYW50UmVzcG9uc2USIQoGdGVuYW50GAEgASgLMhEubm9wYWNzLnYxLlRlbmFudBIZChFzZXJ2ZXJfcHVibGljX3VybBgCIAEoCSI7ChJMaXN0VGVuYW50c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkiUgoTTGlzdFRlbmFudHNSZXNwb25zZRIiCgd0ZW5hbnRzGAEgAygLMhEubm9wYWNzLnYxLlRlbmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOQoTRGVsZXRlVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJEhQKDGNvbmZpcm1fbmFtZRgCIAEoCSJdChREZWxldGVUZW5hbnRSZXNwb25zZRIuCg1kYXRhYmFzZV90eXBlGAEgASgOMhcubm9wYWNzLnYxLkRhdGFiYXNlVHlwZRIVCg1kYXRhX2xvY2F0aW9uGAIgASgJIiQKFFJlY2xhaW1UZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkiOgoVUmVjbGFpbVRlbmFudFJlc3BvbnNlEiEKBnRlbmFudBgBIAEoCzIRLm5vcGFjcy52MS5UZW5hbnQq4wEKC1RlbmFudFN0YXRlEhwKGFRFTkFOVF9TVEFURV9VTlNQRUNJRklFRBAAEhYKElRFTkFOVF9TVEFURV9SRUFEWRABEhwKGFRFTkFOVF9TVEFURV9VTlJFQUNIQUJMRRACEhoKFlRFTkFOVF9TVEFURV9VUEdSQURJTkcQAxIXChNURU5BTlRfU1RBVEVfRkFJTEVEEAQSGgoWVEVOQU5UX1NUQVRFX1JFU1RPUklORxAFEhYKElRFTkFOVF9TVEFURV9NT1ZFRBAGEhcKE1RFTkFOVF9TVEFURV9GRU5DRUQQBypjCgxEYXRhYmFzZVR5cGUSHQoZREFUQUJBU0VfVFlQRV9VTlNQRUNJRklFRBAAEhgKFERBVEFCQVNFX1RZUEVfU1FMSVRFEAESGgoWREFUQUJBU0VfVFlQRV9QT1NUR1JFUxACKnEKClF1b3RhU3RhdGUSGwoXUVVPVEFfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFRVU9UQV9TVEFURV9VTkRFUhABEhYKElFVT1RBX1NUQVRFX1dBUk5FRBACEhcKE1FVT1RBX1NUQVRFX1JFQUNIRUQQAzKvAwoNVGVuYW50U2VydmljZRJPCgxDcmVhdGVUZW5hbnQSHi5ub3BhY3MudjEuQ3JlYXRlVGVuYW50UmVxdWVzdBofLm5vcGFjcy52MS5DcmVhdGVUZW5hbnRSZXNwb25zZRJLCglHZXRUZW5hbnQSGy5ub3BhY3MudjEuR2V0VGVuYW50UmVxdWVzdBocLm5vcGFjcy52MS5HZXRUZW5hbnRSZXNwb25zZSIDkAIBElEKC0xpc3RUZW5hbnRzEh0ubm9wYWNzLnYxLkxpc3RUZW5hbnRzUmVxdWVzdBoeLm5vcGFjcy52MS5MaXN0VGVuYW50c1Jlc3BvbnNlIgOQAgESVAoMRGVsZXRlVGVuYW50Eh4ubm9wYWNzLnYxLkRlbGV0ZVRlbmFudFJlcXVlc3QaHy5ub3BhY3MudjEuRGVsZXRlVGVuYW50UmVzcG9uc2UiA5ACAhJXCg1SZWNsYWltVGVuYW50Eh8ubm9wYWNzLnYxLlJlY2xhaW1UZW5hbnRSZXF1ZXN0GiAubm9wYWNzLnYxLlJlY2xhaW1UZW5hbnRSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChZub3BhY3MvdjEvdGVuYW50LnByb3RvEglub3BhY3MudjEiiwIKBlRlbmFudBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEiUKBXN0YXRlGAMgASgOMhYubm9wYWNzLnYxLlRlbmFudFN0YXRlEhQKDHN0YXRlX3JlYXNvbhgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKc3RhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoFcXVvdGEYByABKAsyFi5ub3BhY3MudjEuVGVuYW50UXVvdGEi0QEKC1RlbmFudFF1b3RhEhIKCnVzZWRfYnl0ZXMYASABKAMSFgoOdXNlZF9pbnN0YW5jZXMYAiABKAMSEwoLYnl0ZXNfYm91bmQYAyABKAMSFwoPaW5zdGFuY2VzX2JvdW5kGAQgASgDEhQKDHdhcm5fcGVyY2VudBgFIAEoBRIkCgVzdGF0ZRgGIAEoDjIVLm5vcGFjcy52MS5RdW90YVN0YXRlEhMKC3B1cmdlX2J5dGVzGAcgASgDEhcKD3B1cmdlX2luc3RhbmNlcxgIIAEoAyKLAQoTQ3JlYXRlVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJEi4KDWRhdGFiYXNlX3R5cGUYAiABKA4yFy5ub3BhY3MudjEuRGF0YWJhc2VUeXBlEh0KEGRhdGFiYXNlX2FkZHJlc3MYAyABKAlCA4ABARIXCg9pZGVtcG90ZW5jeV9rZXkYBCABKAkiOQoUQ3JlYXRlVGVuYW50UmVzcG9uc2USIQoGdGVuYW50GAEgASgLMhEubm9wYWNzLnYxLlRlbmFudCIgChBHZXRUZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkiUQoRR2V0VGVuYW50UmVzcG9uc2USIQoGdGVuYW50GAEgASgLMhEubm9wYWNzLnYxLlRlbmFudBIZChFzZXJ2ZXJfcHVibGljX3VybBgCIAEoCSI7ChJMaXN0VGVuYW50c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkiUgoTTGlzdFRlbmFudHNSZXNwb25zZRIiCgd0ZW5hbnRzGAEgAygLMhEubm9wYWNzLnYxLlRlbmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiOQoTRGVsZXRlVGVuYW50UmVxdWVzdBIMCgRuYW1lGAEgASgJEhQKDGNvbmZpcm1fbmFtZRgCIAEoCSJdChREZWxldGVUZW5hbnRSZXNwb25zZRIuCg1kYXRhYmFzZV90eXBlGAEgASgOMhcubm9wYWNzLnYxLkRhdGFiYXNlVHlwZRIVCg1kYXRhX2xvY2F0aW9uGAIgASgJIiQKFFJlY2xhaW1UZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkiOgoVUmVjbGFpbVRlbmFudFJlc3BvbnNlEiEKBnRlbmFudBgBIAEoCzIRLm5vcGFjcy52MS5UZW5hbnQihgEKFFJlc3RvcmVUZW5hbnRSZXF1ZXN0EgwKBG5hbWUYASABKAkSHQoQZGF0YWJhc2VfYWRkcmVzcxgCIAEoCUIDgAEBEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJEhEKCXRlbmFudF9pZBgFIAEoCSJoChVSZXN0b3JlVGVuYW50UmVzcG9uc2USLAoFZm91bmQYASABKAsyHS5ub3BhY3MudjEuVGVuYW50UmVzdG9yZUZvdW5kEiEKBnRlbmFudBgCIAEoCzIRLm5vcGFjcy52MS5UZW5hbnQisgIKElRlbmFudFJlc3RvcmVGb3VuZBIRCgl0ZW5hbnRfaWQYASABKAkSLgoNZGF0YWJhc2VfdHlwZRgCIAEoDjIXLm5vcGFjcy52MS5EYXRhYmFzZVR5cGUSFQoNZGF0YV9sb2NhdGlvbhgDIAEoCRIWCg5zY2hlbWFfdmVyc2lvbhgEIAEoBRIcChRrbm93bl9zY2hlbWFfdmVyc2lvbhgFIAEoBRIvCgtyZW1vdmVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoIc3RvcmFnZXMYByADKAsyHy5ub3BhY3MudjEuVGVuYW50UmVzdG9yZVN0b3JhZ2USFAoMY29weV9jaGVja2VkGAggASgIEhIKCmNvcHlfY2hlY2sYCSABKAkiYAoUVGVuYW50UmVzdG9yZVN0b3JhZ2USDAoEbmFtZRgBIAEoCRIPCgdhbnN3ZXJzGAIgASgIEg8KB3Byb2JsZW0YAyABKAkSGAoQb3duZXJfZ2VuZXJhdGlvbhgEIAEoAyrjAQoLVGVuYW50U3RhdGUSHAoYVEVOQU5UX1NUQVRFX1VOU1BFQ0lGSUVEEAASFgoSVEVOQU5UX1NUQVRFX1JFQURZEAESHAoYVEVOQU5UX1NUQVRFX1VOUkVBQ0hBQkxFEAISGgoWVEVOQU5UX1NUQVRFX1VQR1JBRElORxADEhcKE1RFTkFOVF9TVEFURV9GQUlMRUQQBBIaChZURU5BTlRfU1RBVEVfUkVTVE9SSU5HEAUSFgoSVEVOQU5UX1NUQVRFX01PVkVEEAYSFwoTVEVOQU5UX1NUQVRFX0ZFTkNFRBAHKmMKDERhdGFiYXNlVHlwZRIdChlEQVRBQkFTRV9UWVBFX1VOU1BFQ0lGSUVEEAASGAoUREFUQUJBU0VfVFlQRV9TUUxJVEUQARIaChZEQVRBQkFTRV9UWVBFX1BPU1RHUkVTEAIqcQoKUXVvdGFTdGF0ZRIbChdRVU9UQV9TVEFURV9VTlNQRUNJRklFRBAAEhUKEVFVT1RBX1NUQVRFX1VOREVSEAESFgoSUVVPVEFfU1RBVEVfV0FSTkVEEAISFwoTUVVPVEFfU1RBVEVfUkVBQ0hFRBADMoMECg1UZW5hbnRTZXJ2aWNlEk8KDENyZWF0ZVRlbmFudBIeLm5vcGFjcy52MS5DcmVhdGVUZW5hbnRSZXF1ZXN0Gh8ubm9wYWNzLnYxLkNyZWF0ZVRlbmFudFJlc3BvbnNlEksKCUdldFRlbmFudBIbLm5vcGFjcy52MS5HZXRUZW5hbnRSZXF1ZXN0Ghwubm9wYWNzLnYxLkdldFRlbmFudFJlc3BvbnNlIgOQAgESUQoLTGlzdFRlbmFudHMSHS5ub3BhY3MudjEuTGlzdFRlbmFudHNSZXF1ZXN0Gh4ubm9wYWNzLnYxLkxpc3RUZW5hbnRzUmVzcG9uc2UiA5ACARJUCgxEZWxldGVUZW5hbnQSHi5ub3BhY3MudjEuRGVsZXRlVGVuYW50UmVxdWVzdBofLm5vcGFjcy52MS5EZWxldGVUZW5hbnRSZXNwb25zZSIDkAICElcKDVJlY2xhaW1UZW5hbnQSHy5ub3BhY3MudjEuUmVjbGFpbVRlbmFudFJlcXVlc3QaIC5ub3BhY3MudjEuUmVjbGFpbVRlbmFudFJlc3BvbnNlIgOQAgISUgoNUmVzdG9yZVRlbmFudBIfLm5vcGFjcy52MS5SZXN0b3JlVGVuYW50UmVxdWVzdBogLm5vcGFjcy52MS5SZXN0b3JlVGVuYW50UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * Tenant is an independent archive of the installation. It never carries its
@@ -469,6 +469,233 @@ export const ReclaimTenantResponseSchema: GenMessage<ReclaimTenantResponse> = /*
   messageDesc(file_nopacs_v1_tenant, 11);
 
 /**
+ * RestoreTenantRequest names the removed tenant to register again.
+ *
+ * @generated from message nopacs.v1.RestoreTenantRequest
+ */
+export type RestoreTenantRequest = Message<"nopacs.v1.RestoreTenantRequest"> & {
+  /**
+   * The removed tenant's name, as DeleteTenant named it. Required.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * SECRET. The address of the removed tenant's Postgres database, with its
+   * login and password, as CreateTenant takes it; at most 4 KiB. The
+   * removal kept no address (the master held it sealed, and the row went),
+   * so it is sent again; it must name the database the removal left (its
+   * host, port and database are compared with the removal's entry). Like
+   * CreateTenantRequest.database_address it only comes in, sealed with the
+   * installation key, and no answer, log or audit entry ever holds it.
+   * Required for a Postgres tenant; must be empty for a SQLite tenant,
+   * whose file is in the data directory.
+   *
+   * @generated from field: string database_address = 2;
+   */
+  databaseAddress: string;
+
+  /**
+   * Check everything and write nothing: the answer's found says what the
+   * restore would take back, and tenant is absent.
+   *
+   * @generated from field: bool validate_only = 3;
+   */
+  validateOnly: boolean;
+
+  /**
+   * A key the caller chooses for the request so it may send it again after
+   * a lost answer, as CreateTenantRequest.idempotency_key: the same key
+   * from the same caller within 24 hours answers the tenant the first
+   * request restored. Ignored with validate_only.
+   *
+   * @generated from field: string idempotency_key = 4;
+   */
+  idempotencyKey: string;
+
+  /**
+   * The id of the removed tenant to restore, when the name was removed more
+   * than once (a tenant made again under the name, then removed): the
+   * tenant_id detail of its DeleteTenant entry. Empty takes the newest
+   * removal of the name. A removal of that name with another id is not
+   * found.
+   *
+   * @generated from field: string tenant_id = 5;
+   */
+  tenantId: string;
+};
+
+/**
+ * Describes the message nopacs.v1.RestoreTenantRequest.
+ * Use `create(RestoreTenantRequestSchema)` to create a new message.
+ */
+export const RestoreTenantRequestSchema: GenMessage<RestoreTenantRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_tenant, 12);
+
+/**
+ * RestoreTenantResponse says what was found and, unless only validated,
+ * the tenant restored.
+ *
+ * @generated from message nopacs.v1.RestoreTenantResponse
+ */
+export type RestoreTenantResponse = Message<"nopacs.v1.RestoreTenantResponse"> & {
+  /**
+   * What the restore found, read before anything was written. Absent from
+   * the answer to a request sent again with its idempotency key, which
+   * reads nothing again and answers the tenant the first restored.
+   *
+   * @generated from field: nopacs.v1.TenantRestoreFound found = 1;
+   */
+  found?: TenantRestoreFound | undefined;
+
+  /**
+   * The tenant, in its state after the restore. Absent with validate_only.
+   *
+   * @generated from field: nopacs.v1.Tenant tenant = 2;
+   */
+  tenant?: Tenant | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RestoreTenantResponse.
+ * Use `create(RestoreTenantResponseSchema)` to create a new message.
+ */
+export const RestoreTenantResponseSchema: GenMessage<RestoreTenantResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_tenant, 13);
+
+/**
+ * TenantRestoreFound is what RestoreTenant found of a removed tenant.
+ *
+ * @generated from message nopacs.v1.TenantRestoreFound
+ */
+export type TenantRestoreFound = Message<"nopacs.v1.TenantRestoreFound"> & {
+  /**
+   * The tenant's id, from its removal's entry, which its database proved.
+   *
+   * @generated from field: string tenant_id = 1;
+   */
+  tenantId: string;
+
+  /**
+   * The kind of database the tenant's data is in.
+   *
+   * @generated from field: nopacs.v1.DatabaseType database_type = 2;
+   */
+  databaseType: DatabaseType;
+
+  /**
+   * Where the data is: for SQLite the file's path on the server, for
+   * Postgres host:port/database, with no user and no password.
+   *
+   * @generated from field: string data_location = 3;
+   */
+  dataLocation: string;
+
+  /**
+   * The schema version the tenant's database is at.
+   *
+   * @generated from field: int32 schema_version = 4;
+   */
+  schemaVersion: number;
+
+  /**
+   * The newest schema version of a tenant database this server knows; a
+   * database at an earlier one is upgraded as the tenant opens.
+   *
+   * @generated from field: int32 known_schema_version = 5;
+   */
+  knownSchemaVersion: number;
+
+  /**
+   * When the tenant was removed: the time of the removal's entry.
+   *
+   * @generated from field: google.protobuf.Timestamp remove_time = 6;
+   */
+  removeTime?: Timestamp | undefined;
+
+  /**
+   * Each of the tenant's storages, by name, and what was found there.
+   *
+   * @generated from field: repeated nopacs.v1.TenantRestoreStorage storages = 7;
+   */
+  storages: TenantRestoreStorage[];
+
+  /**
+   * Whether the database was checked not to be an older copy than the
+   * removal left: true when a removal of this tenant recorded where its
+   * database stood (its change mark, its audit log's newest entry and
+   * latest checkpoint) and the database reaches it. False when no removal
+   * of it recorded that (its database did not answer when it was
+   * removed): an older copy would then not be refused.
+   *
+   * @generated from field: bool copy_checked = 8;
+   */
+  copyChecked: boolean;
+
+  /**
+   * What the copy check compared, or why it could not be made, in words
+   * for the person deciding the restore.
+   *
+   * @generated from field: string copy_check = 9;
+   */
+  copyCheck: string;
+};
+
+/**
+ * Describes the message nopacs.v1.TenantRestoreFound.
+ * Use `create(TenantRestoreFoundSchema)` to create a new message.
+ */
+export const TenantRestoreFoundSchema: GenMessage<TenantRestoreFound> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_tenant, 14);
+
+/**
+ * TenantRestoreStorage is one storage of a removed tenant, as RestoreTenant
+ * found it.
+ *
+ * @generated from message nopacs.v1.TenantRestoreStorage
+ */
+export type TenantRestoreStorage = Message<"nopacs.v1.TenantRestoreStorage"> & {
+  /**
+   * The storage's name in the tenant.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Whether the storage answered and its owner record could be read.
+   *
+   * @generated from field: bool answers = 2;
+   */
+  answers: boolean;
+
+  /**
+   * What stops the restore at this storage, in words for a person: the
+   * storage does not answer, or its owner record names another
+   * installation, another tenant or another generation. Empty when the
+   * storage lets the tenant come back.
+   *
+   * @generated from field: string problem = 3;
+   */
+  problem: string;
+
+  /**
+   * The generation of the owner record found there; 0 when none was found.
+   *
+   * @generated from field: int64 owner_generation = 4;
+   */
+  ownerGeneration: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.TenantRestoreStorage.
+ * Use `create(TenantRestoreStorageSchema)` to create a new message.
+ */
+export const TenantRestoreStorageSchema: GenMessage<TenantRestoreStorage> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_tenant, 15);
+
+/**
  * TenantState is whether a tenant can serve requests. The server checks each
  * tenant when it starts and again on a timer. A request into a tenant that is
  * not ready is answered UNAVAILABLE, with two exceptions: a moved tenant
@@ -741,9 +968,13 @@ export const TenantService: GenService<{
   /**
    * DeleteTenant unregisters a tenant. It touches nothing in the tenant's
    * database: the SQLite file or the Postgres tables stay where they are,
-   * and the answer says where. The tenant comes back only by restoring the
-   * installation's backup; a tenant of the same name cannot be created while
-   * its data, incoming files or TLS files are there. It works whatever the
+   * and the answer says where. Nothing on its storages is removed either:
+   * its files stay until a person erases them with the storage's own tools.
+   * The keys' grants on the tenant are removed with it. While its database
+   * is where it was left, RestoreTenant registers the tenant again; a tenant
+   * of the same name cannot be created while its data, incoming files or
+   * TLS files are there. The removal's entry records the tenant's id, which
+   * RestoreTenant reads to find the tenant again. It works whatever the
    * tenant's state, also
    * when its database is gone. The tenant's name is sent twice, and the
    * request is refused as invalid when the two differ, so a mistyped or
@@ -752,8 +983,8 @@ export const TenantService: GenService<{
    *
    * Role: admin on the installation.
    * Audit: one entry in the installation's log, with the tenant's name, and
-   * its database type and data location in details; kept after the tenant is
-   * gone.
+   * its id, database type and data location in details; kept after the
+   * tenant is gone.
    * Errors: unauthenticated, permission denied, invalid, not found (no tenant
    * has that name: a caller who passes the role check may list every tenant,
    * so it is told), unavailable (the master database does not answer).
@@ -793,6 +1024,80 @@ export const TenantService: GenService<{
     methodKind: "unary";
     input: typeof ReclaimTenantRequestSchema;
     output: typeof ReclaimTenantResponseSchema;
+  },
+  /**
+   * RestoreTenant registers again a tenant DeleteTenant removed, from the
+   * database its removal left in place, under the id it had: its catalog,
+   * receivers, senders, settings, secrets and its own audit log come back
+   * whole, and nothing else of the installation changes. Restoring the
+   * installation's backup, the only way back before, rolls back every other
+   * tenant, key and setting made since; this is a mode of neither
+   * CreateTenant (which never takes over a database a tenant left) nor
+   * ReclaimTenant (which takes back a tenant still registered), so each
+   * keeps its one meaning.
+   *
+   * The tenant's id is read from the newest done DeleteTenant entry of that
+   * name in the installation's log, or from the one tenant_id names, and
+   * the database found at the tenant's location must prove it is that
+   * tenant of this installation: its secrets
+   * must open under this installation's key file for that id, which no
+   * other installation's key file and no other tenant's id does. It is
+   * refused while a tenant has that name or that id, when no removal of
+   * that name with an id is in the log (one removed before removals
+   * recorded it, or whose entry retention pruned), when the location holds
+   * no tenant database, or when the database's schema is not one this
+   * binary knows (made by another build, or upgraded by a newer one).
+   * The removal's entry keeps where the tenant's database stood: its change
+   * mark, which every committed write that changes a row raises whether it
+   * was audited or not (a DIMSE reception, a job's step), its audit log's
+   * newest entry and its latest checkpoint. A database whose mark is lower,
+   * whose log lacks that entry, or that lacks that checkpoint with its
+   * digest and a signature this installation's seal key checks, is an
+   * older copy of the tenant, which would take back its data as it was
+   * before changes made since, and is refused. When the newest removal recorded none of it (the
+   * database did not answer), the newest earlier removal of the same id
+   * that did is used; when none did, the check is not made and the answer
+   * says so (TenantRestoreFound.copy_checked). A copy of exactly what the
+   * removal left is taken back, and the master's anchor of the tenant's log
+   * is kept again as the removal found it.
+   * Every storage of the tenant must answer, and its owner record must
+   * still name this installation and this tenant at the generation the
+   * database holds (or name none where the tenant never wrote one); each
+   * record is then taken one generation further before the tenant writes
+   * again, as ReclaimTenant does, so an export made before the removal is
+   * refused at its import. With validate_only the same checks run and
+   * nothing is written: the answer says what was found. Without it, once
+   * every check passes, the owner records are taken further before the
+   * tenant is registered; should the registration then fail, they stay one
+   * generation further, as both the records and the database hold it, so a
+   * later restore or reclaim goes on from there.
+   *
+   * The removal took the keys' grants on the tenant with it, and they do
+   * not come back: an admin grants the keys again. The tenant's create_time
+   * is the time of the restore.
+   *
+   * Role: admin on the installation.
+   * Audit: one entry in the installation's log, with the tenant's name as
+   * its object, its id, database type, schema version and the time of the
+   * removal in details, and validate_only when set.
+   * Errors: unauthenticated, permission denied, invalid (a name or an
+   * address not valid; an address for a SQLite tenant), conflict (a tenant
+   * has that name, or that id), not found (no removal of a tenant of that
+   * name with its id in the installation's log; no tenant database at the
+   * tenant's location), precondition (the schema is not one this binary
+   * knows; the database is not that tenant of this installation; the
+   * address names another database than the removal left; a storage's
+   * owner record names another installation, tenant or generation;
+   * the database is an older copy than the removal left;
+   * IDEMPOTENCY_KEY_REUSED), unavailable (the master database, the
+   * tenant's database or one of its storages does not answer).
+   *
+   * @generated from rpc nopacs.v1.TenantService.RestoreTenant
+   */
+  restoreTenant: {
+    methodKind: "unary";
+    input: typeof RestoreTenantRequestSchema;
+    output: typeof RestoreTenantResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_tenant, 0);

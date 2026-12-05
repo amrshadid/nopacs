@@ -391,7 +391,7 @@ func rectRows(d *templateDraft) []row {
 // the preview. The line under the table says whether they fit the frame.
 func newRectEditor(c *ctx, d *templateDraft) (screen, tea.Cmd) {
 	l := newList(c, topicTemplates, "Rectangles of "+clean(d.t.GetManufacturer())+" "+clean(d.t.GetModel())+" "+templateSizeText(d.t),
-		[]column{{"#", 1, 3}, {"X", 1, 7}, {"Y", 1, 7}, {"WIDTH", 5, 7}, {"HEIGHT", 6, 7}, {"MEASURED FROM", 8, 14}}, "no rectangle yet; a adds one, b adds a band")
+		[]column{{"#", 1, 3}, {"X", 1, 7}, {"Y", 1, 7}, {"WIDTH", 5, 7}, {"HEIGHT", 6, 7}, {"MEASURED FROM", 8, 14}}, "no rectangle yet; a adds one; tab, then add a band, adds a band")
 	l.crumbText = "rectangles"
 	l.cmd = "nopacs deid template create " + clean(d.tenant) + " ... " + rectFlags(d)
 	l.noPane = false

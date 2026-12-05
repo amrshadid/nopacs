@@ -47,7 +47,7 @@ func (r *rig) restoreFresh(path string) (Report, error) {
 	_ = r.m.Close()
 	target := filepath.Join(r.t.(*testing.T).TempDir(), "restored")
 	cfg := RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")}
+		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}}
 	if r.postgres {
 		r.emptyPostgres()
 		cfg.MasterAddress = r.masterAddr
@@ -207,7 +207,7 @@ func TestRestoreRefusesUnknownSchemaVersion(t *testing.T) {
 	})
 	target := filepath.Join(t.TempDir(), "restored")
 	cfg := RestoreConfig{File: r.crafted(plain), Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")}
+		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}}
 	_, err := Restore(r.ctx, cfg)
 	if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "schema version 99") {
 		t.Fatalf("the restore answered %v, want Invalid naming schema version 99", err)
@@ -262,7 +262,7 @@ func TestRestoreRefusesAnotherBaseline(t *testing.T) {
 			})
 			target := filepath.Join(t.TempDir(), "restored")
 			_, err := Restore(r.ctx, RestoreConfig{File: r.crafted(plain), Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-				MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")})
+				MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}})
 			if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "made by an earlier development build") {
 				t.Fatalf("the restore answered %v, want Invalid saying an earlier development build made it", err)
 			}
@@ -288,7 +288,7 @@ func TestLoadChecksEachSectionBeforeItCommits(t *testing.T) {
 		row[col["holder"]] = json.RawMessage(`"someone else"`)
 	})
 	target := t.TempDir()
-	cfg := RestoreConfig{Keys: r.keys, DataDir: target, MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")}
+	cfg := RestoreConfig{Keys: r.keys, DataDir: target, MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}}
 	l, err := load(r.ctx, cfg, bytes.NewReader(encrypt(t, reseal(t, changed), r.keys)), v)
 	if l != nil {
 		l.close()
@@ -326,13 +326,13 @@ func TestRestoreRefusesStorageTakenOver(t *testing.T) {
 		t.Fatal("a restore that failed after writing left no marker")
 	}
 	_, err = Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")})
+		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}})
 	if fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), InterruptedAdvice) {
 		t.Fatalf("a restore into an interrupted one answered %v, want the advice", err)
 	}
 	other := filepath.Join(t.TempDir(), "restored")
 	rep, err := Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: other,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(other, "master.db"), TakeOver: true})
+		MasterAddress: driver.SQLiteScheme + filepath.Join(other, "master.db"), TakeOver: true, seams: restoreSeams{checkNow: r.clock.Now}})
 	if err != nil {
 		t.Fatalf("a restore with TakeOver failed: %v", err)
 	}
@@ -395,7 +395,7 @@ func TestRestoreTakesTheDataDirectoryLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")})
+		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}})
 	if fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "locked by another process") {
 		t.Fatalf("a restore into a locked directory answered %v, want a conflict saying it is locked", err)
 	}
@@ -404,7 +404,7 @@ func TestRestoreTakesTheDataDirectoryLock(t *testing.T) {
 	}
 	_ = held.Release()
 	if _, err := Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")}); err != nil {
+		MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}}); err != nil {
 		t.Fatalf("once the lock is released the restore fails: %v", err)
 	}
 }

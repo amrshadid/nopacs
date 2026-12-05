@@ -220,3 +220,22 @@ func TestTypedNil(t *testing.T) {
 		t.Error("a nil *Error's methods do not read as an internal failure")
 	}
 }
+
+// TestErrorDoesNotRepeatAQuotedCause guards the log text of an error whose
+// message quotes its cause for the caller: it reads the cause once, and the
+// cause stays in the chain for errors.As; a message that does not quote it
+// is still followed by it.
+func TestErrorDoesNotRepeatAQuotedCause(t *testing.T) {
+	cause := errors.New("the series template at offset 0: {x} is unknown")
+	quoted := Wrap(Invalid, cause, "the naming rule is not valid: "+cause.Error())
+	if got := quoted.Error(); got != "the naming rule is not valid: "+cause.Error() {
+		t.Errorf("Error() = %q, want the cause once", got)
+	}
+	if !errors.Is(quoted, cause) {
+		t.Error("the quoted cause is not in the chain")
+	}
+	plain := Wrap(Internal, cause, "the rule cannot be read")
+	if got := plain.Error(); got != "the rule cannot be read: "+cause.Error() {
+		t.Errorf("Error() = %q, want the message followed by the cause", got)
+	}
+}

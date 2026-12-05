@@ -40,7 +40,7 @@ the server's data directory, or pass --data-dir):
     nopacs <noun> --help           what each thing is, what it needs, an example
 
 Typed alone in a terminal, nopacs opens guided screens for the same tasks. In a
-script or a pipe, nopacs alone prints the usage and exits 2.
+script or a pipe, nopacs alone prints the usage and the commands by task, and exits 2.
 
 Output is a table for a person; with --json it is one JSON document for a
 program. More, by name:
@@ -112,7 +112,7 @@ var commandGroups = []struct {
 }{
 	{groupSetup, "Set up a tenant:", []string{"tenant", "storage", "profile", "receiver", "route", "setting"}},
 	{groupFind, "Find and read:", []string{"catalog", "search", "patient", "study", "series"}},
-	{groupMove, "Move data in and out:", []string{"dataset", "sender", "job", "node", "transfer"}},
+	{groupMove, "Move data in and out:", []string{"dataset", "upload", "sender", "job", "node", "transfer"}},
 	{groupWatch, "Watch arrivals:", []string{"reception", "quarantine"}},
 	{groupKeep, "Change and keep:", []string{"correction", "hold", "retention", "replica", "deid"}},
 	{groupAccess, "Access:", []string{"key", "grant", "whoami", "context"}},
@@ -137,6 +137,23 @@ func groupCommands(root *cobra.Command) {
 			}
 		}
 	}
+}
+
+// nounMap is the short map of the commands, by task, that "nopacs" alone
+// prints when it cannot open the guided screens: the same groups the root's
+// help lists, one line each, so a person reading a log sees where to begin.
+func nounMap() string {
+	var b strings.Builder
+	b.WriteString("\nThe commands, by task:\n")
+	width := 0
+	for _, g := range commandGroups {
+		width = max(width, len(g.title))
+	}
+	for _, g := range commandGroups {
+		b.WriteString("  " + g.title + strings.Repeat(" ", width-len(g.title)+1) + strings.Join(g.commands, " ") + "\n")
+	}
+	b.WriteString("\nnopacs <noun> --help says what a thing is and what it needs; nopacs help lists the topics.\n")
+	return b.String()
 }
 
 // newHelp builds the help command: it prints a command's help as cobra's does,

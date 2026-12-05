@@ -94,7 +94,12 @@ func auditBinding(f master.AuditFilter) string {
 		}
 		return strconv.FormatInt(micros(x), 10)
 	}
-	return sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until), f.RequestID, sqlkit.Binding(f.ExcludeDoneMethods...))
+	b := sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until), f.RequestID, sqlkit.Binding(f.ExcludeDoneMethods...))
+	if f.ObjectPrefix != "" || f.Method != "" {
+		// Bound only when set, so a cursor made without them reads as before.
+		b = sqlkit.Binding(b, f.ObjectPrefix, f.Method)
+	}
+	return b
 }
 
 // auditListed is the select list of a listing: the entry's seq (0 before
@@ -155,6 +160,17 @@ func auditQuery(filter master.AuditFilter, after []any, limit int) (string, []an
 	if filter.RequestID != "" {
 		where = append(where, "request_id = ?")
 		args = append(args, filter.RequestID)
+	}
+	if lo, under, hi, ok := filter.ObjectRange(); ok {
+		// Byte order (the column's BINARY collation): a range on
+		// audit_by_object, then the objects that only begin with the
+		// prefix left out (master.AuditFilter.ObjectRange).
+		where = append(where, "object >= ? AND object < ? AND (object = ? OR object >= ?)")
+		args = append(args, lo, hi, lo, under)
+	}
+	if filter.Method != "" {
+		where = append(where, "method = ?")
+		args = append(args, filter.Method)
 	}
 	if n := len(filter.ExcludeDoneMethods); n > 0 {
 		where = append(where, "NOT (outcome = 'done' AND method IN (?"+strings.Repeat(", ?", n-1)+"))")

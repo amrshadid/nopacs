@@ -43,6 +43,10 @@ const (
 	MaxAETitleLength = 16
 	// MaxCallingAETitles is how many calling AE titles a reception keeps.
 	MaxCallingAETitles = 16
+	// MaxKeyIDs is how many key ids a reception keeps (Reception.KeyIDs).
+	MaxKeyIDs = 16
+	// MaxKeyIDLength bounds a caller's key id: an API key's id is shorter.
+	MaxKeyIDLength = 64
 	// MaxAddressLength bounds a caller's address with its port.
 	MaxAddressLength = 64
 	// MaxWorkTextLength bounds a unit of work's kind, target and unique
@@ -96,6 +100,11 @@ type Caller struct {
 	// Address is the connection's address and port, as "192.0.2.7:51234"
 	// or "[2001:db8::7]:51234"; empty when not read.
 	Address string
+	// KeyID is the id of the API key a request over HTTP (STOW-RS) was made
+	// with; empty for a DICOM association, which holds no key. It is
+	// recorded on the reception the file joins (Reception.KeyIDs), so the
+	// person who uploaded can find the receptions of their own key.
+	KeyID string
 }
 
 // Validate returns an Invalid error unless each part is empty or well
@@ -107,6 +116,9 @@ func (c Caller) Validate() error {
 				return err
 			}
 		}
+	}
+	if c.KeyID != "" && !validKeyID(c.KeyID) {
+		return invalid("a caller's key id is 1 to " + strconv.Itoa(MaxKeyIDLength) + " of A-Z, a-z, 0-9, _ and -")
 	}
 	if c.Address != "" {
 		if len(c.Address) > MaxAddressLength {
@@ -218,4 +230,21 @@ func allBytes(s string, ok func(byte) bool) bool {
 // invalid returns an Invalid error with a message for the caller.
 func invalid(message string) error {
 	return fault.New(fault.Invalid, message)
+}
+
+// validKeyID says whether id is 1 to MaxKeyIDLength ASCII letters, digits,
+// _ and -, the alphabet of every id the installation keeps (a made key's
+// id holds letters and digits only), so no text that could carry markup
+// or a separator reaches a reception's list.
+func validKeyID(id string) bool {
+	if id == "" || len(id) > MaxKeyIDLength {
+		return false
+	}
+	for i := range len(id) {
+		c := id[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }

@@ -25,9 +25,14 @@ type quotaRig struct {
 
 // newQuotaRig makes an env and starts its pipeline again over the same
 // store with a quota of b.
-func newQuotaRig(t *testing.T, b tenant.QuotaBounds) *quotaRig {
+func newQuotaRig(t testing.TB, b tenant.QuotaBounds) *quotaRig {
+	return newQuotaRigWith(t, b, envOptions{})
+}
+
+// newQuotaRigWith is newQuotaRig over an env made with opts.
+func newQuotaRigWith(t testing.TB, b tenant.QuotaBounds, opts envOptions) *quotaRig {
 	t.Helper()
-	r := &quotaRig{env: newEnv(t, envOptions{})}
+	r := &quotaRig{env: newEnv(t, opts)}
 	r.bounds.Store(&b)
 	if err := r.p.Stop(context.Background()); err != nil {
 		t.Fatal(err)

@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/go-dicom/tag"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
@@ -95,6 +96,15 @@ type judge struct {
 	// check compares no shifted value, only which elements remain. The
 	// label is never written into a file or a verdict.
 	patient string
+	// series are the labels of the unit's series, from the catalog; labels
+	// are those and its study's visit number as the catalog holds them,
+	// read once for the series (archivedLabels), which a template's label
+	// and visit placeholders write: an archived file's labels are never
+	// made again, and a relabel since gives the new ones.
+	series      label.Path
+	labels      *engine.Labels
+	labelsOf    label.Path
+	labelsKnown bool
 	// memory is Config.Memory.
 	memory check.Memory
 	// expanded are the expanded profiles of the versions compiled, which a
@@ -110,6 +120,12 @@ type judge struct {
 	// archived Series Instance UID, opened with uidKey (keptDevice); nil
 	// for a series that keeps none.
 	devices map[string]*engine.Device
+	// keyed says a re-run makes a keyed hash or UID remapping of an element
+	// the older version kept (receive.TightenOptions.Keyed): a re-run proper
+	// compiles its engines under the tenant's UID and hash keys, and a
+	// preview or a change trial under the unit's own, judging the same files
+	// changed as the re-run would while writing nothing.
+	keyed bool
 }
 
 // throwawayKeys makes three random keys of the unit's own, never a
@@ -246,6 +262,9 @@ func (j *judge) judgeFile(ctx context.Context, in tenant.SeriesInstance, file []
 		return verdict{}, err
 	}
 	facts.rec.Patient = j.patient
+	if facts.rec.Labels, err = j.archivedLabels(ctx); err != nil {
+		return verdict{}, err
+	}
 	switch {
 	case j.mode == tenant.DeidCheck:
 		err = j.check(ctx, in, file, h, herr, facts, &v)
@@ -270,6 +289,30 @@ func (j *judge) judgeFile(ctx context.Context, in tenant.SeriesInstance, file []
 	v.tallies[tallyKey(tallyClass, class, outcome)]++
 	capTallies(v.tallies, maxTalliesPerFile)
 	return v, nil
+}
+
+// archivedLabels returns the labels of the unit's series and its study's
+// visit number from the catalog (receive.ArchivedLabels), read once a
+// series. A study the catalog no longer holds (deleted since the unit
+// began) gives none, and a template that writes one refuses the file
+// rather than write a label that is not the archive's. An error is a
+// database that does not answer.
+func (j *judge) archivedLabels(ctx context.Context) (*engine.Labels, error) {
+	if j.series.Patient == "" {
+		return nil, nil
+	}
+	if j.labelsKnown && j.labelsOf == j.series {
+		return j.labels, nil
+	}
+	l, err := receive.ArchivedLabels(ctx, j.p, j.series)
+	switch {
+	case fault.KindOf(err) == fault.NotFound:
+		l = nil
+	case err != nil:
+		return nil, err
+	}
+	j.labels, j.labelsOf, j.labelsKnown = l, j.series, true
+	return l, nil
 }
 
 // capTallies folds the keys of m past limit into tenant.TallyOther, the

@@ -1,8 +1,11 @@
 # Security policy
 
-NoPACs is a medical imaging archive with no regulatory clearance as a medical
-device; a site that uses it in clinical care is responsible for its own
-validation. It is built to meet the technical measures of
+<!-- description: How to report a security problem in NoPACs privately, which versions get fixes, and what the project does with a report. -->
+
+This page is for security researchers and for sites that run NoPACs: it says how
+to report a vulnerability and what happens next. NoPACs is a medical imaging
+archive and is not a cleared medical device; a site that uses it in clinical
+care is responsible for its own validation. It is built to meet the technical measures of
 HIPAA and GDPR (keys, grants, an audit log, de-identification, encryption of
 secrets at rest), and it makes no legal claim of compliance: that stays with
 the site that runs it.

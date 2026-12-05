@@ -21,19 +21,19 @@ import (
 const receptionColumns = `id, receiver, study_uid, arrival, state, files_received, bytes_received, files_archived,
 	bytes_archived, files_duplicate, bytes_duplicate, files_quarantined, bytes_quarantined, files_released,
 	patient_label, study_label, storage, failure, started, last_file, step_at, ended_at, associations,
-	calling_ae_titles, calling_truncated, retry_of, retry_reception, discard_reason, discard_at, route`
+	calling_ae_titles, calling_truncated, retry_of, retry_reception, discard_reason, discard_at, route, key_ids`
 
 // scanReception reads one row of receptionColumns.
 func scanReception(row interface{ Scan(...any) error }) (tenant.Reception, error) {
 	var r tenant.Reception
-	var state, titles, route string
+	var state, titles, route, keys string
 	var started, lastFile, stepAt int64
 	var endedAt, discardAt sql.NullInt64
 	c := &r.Counts
 	if err := row.Scan(&r.ID, &r.Receiver, &r.StudyUID, &r.Arrival, &state, &c.FilesReceived, &c.BytesReceived,
 		&c.FilesArchived, &c.BytesArchived, &c.FilesDuplicate, &c.BytesDuplicate, &c.FilesQuarantined, &c.BytesQuarantined,
 		&c.FilesReleased, &r.PatientLabel, &r.StudyLabel, &r.Storage, &r.Failure, &started, &lastFile, &stepAt, &endedAt,
-		&r.Associations, &titles, &r.CallingAETitlesTruncated, &r.RetryOf, &r.RetryReception, &r.DiscardReason, &discardAt, &route); err != nil {
+		&r.Associations, &titles, &r.CallingAETitlesTruncated, &r.RetryOf, &r.RetryReception, &r.DiscardReason, &discardAt, &route, &keys); err != nil {
 		return r, err
 	}
 	r.State = reception.State(state)
@@ -44,6 +44,12 @@ func scanReception(row interface{ Scan(...any) error }) (tenant.Reception, error
 	}
 	if len(r.CallingAETitles) == 0 {
 		r.CallingAETitles = nil
+	}
+	if err := sqlkit.FromJSON(keys, &r.KeyIDs); err != nil {
+		return r, err
+	}
+	if len(r.KeyIDs) == 0 {
+		r.KeyIDs = nil
 	}
 	var err error
 	r.Route, err = sqlkit.ReadReceptionRoute(route)
@@ -195,7 +201,7 @@ func (t *Tenant) receptionBinding(f tenant.ReceptionFilter) string {
 		states[i] = string(s)
 	}
 	return t.binding(f.Receiver, f.StudyUID, strings.Join(states, ","), strconv.FormatBool(f.InProgress),
-		sqlkit.MicrosText(f.Since), sqlkit.MicrosText(f.Until))
+		sqlkit.MicrosText(f.Since), sqlkit.MicrosText(f.Until), f.KeyID)
 }
 
 // ListReceptions implements tenant.Pipeline.
@@ -473,6 +479,12 @@ func receptionsQuery(filter tenant.ReceptionFilter, after []any, limit int) (str
 	}
 	if filter.StudyUID != "" {
 		where, args = append(where, "study_uid = ?"), append(args, filter.StudyUID)
+	}
+	if filter.KeyID != "" {
+		// Tested on each row the index above reads: the follow of an
+		// upload names its receiver and start time, so the rows read are
+		// that receiver's window, not the tenant's.
+		where, args = append(where, "instr(key_ids, ?) > 0"), append(args, sqlkit.KeyIDNeedle(filter.KeyID))
 	}
 	narrowed, none := filter.NarrowStates()
 	if none {

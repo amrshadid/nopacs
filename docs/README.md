@@ -18,30 +18,30 @@ The pages are grouped by what you came to do:
 
 | Folder | You come to | Pages |
 |---|---|---|
-| [start](start/install.md) | get going | install the two programs; a first archive end to end |
+| [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; a first archive end to end; the command line on another machine |
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification |
 | [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
-| [use](use/command-line.md) | work in the archive | the command line; receiving; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
-| [api](api/overview.md) | build on it | the overview; reasons and retry delays; a walkthrough; DICOMweb; the clients |
-| [reference](reference/settings.md) | look a fact up | settings, commands, errors, events, metrics, environment variables, all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
+| [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
+| [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients |
+| [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, environment variables, all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
 | [develop](develop/architecture.md) | change the code | architecture; the databases; testing; gates; guides |
 
 ## By reader
 
 **You run NoPACs for a site.**
-[Install](start/install.md), make [a first archive](start/first-archive.md), then
+[Install](start/install.md), make [a first archive](start/first-archive.md), give people [the command line on their own machines](start/remote-cli.md), then
 [run it](operate/running.md) (as [a service](start/install.md#run-it-as-a-service-on-linux) or [a container](operate/containerization.md), and see [whether it is up](operate/health.md)), set [its settings](operate/settings.md), [back it up](operate/backup.md),
 [choose a database](operate/database.md), keep a second copy on [a replica](operate/replicas.md) (and [move off a storage](operate/moving-off-a-storage.md) with it), watch [scrub coverage](operate/scrub-coverage.md), know what [encryption at rest](operate/encryption-at-rest.md) records, and keep [troubleshooting](operate/troubleshooting.md) and
 [upgrading](operate/upgrading.md) at hand. The security side is [the security model](concepts/security.md).
 
 **You work with the data.**
-[The command line](use/command-line.md) (with contexts for many installations, and the
-interactive program), [receiving](use/receiving.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md),
+[The archive by role](use/by-role.md) (what a reader, writer, operator or admin does with a key), [the command line](use/command-line.md) (with contexts for many installations, and the
+interactive program), [receiving](use/receiving.md), [uploading files from your computer](use/uploading.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md),
 [sending on](use/sending.md), [pixel templates for burned-in text](use/pixel-templates.md), [importing](use/importing.md), [copying and moving between tenants](use/transferring.md), [correcting](use/correcting.md) and
 [retention rules and holds](use/retention.md). Recipes: [NoPACs in front of XNAT](use/recipes/xnat-in-front.md).
 
 **You build on the API.**
-[The overview](api/overview.md), [reasons and retry delays](api/errors.md), [receiving through the API](api/reception-walkthrough.md),
+[The overview](api/overview.md), [integration models](api/integration.md) (what a platform's key may do, up to making a tenant per customer), [every service and method](reference/api.md), [reasons and retry delays](api/errors.md), [receiving through the API](api/reception-walkthrough.md),
 [DICOMweb](api/dicomweb.md) and [the clients](api/clients.md). The contract is `api/proto/nopacs/v1`; the
 generated clients are in `clients/python` and `clients/typescript`.
 
@@ -55,6 +55,7 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 
 | I want to | Go to |
 |---|---|
+| know why it exists and what to build on it | [Why NoPACs](start/why.md) |
 | install the programs | [Install the two programs](start/install.md) |
 | see the whole thing work once | [A first archive](start/first-archive.md) |
 | understand the words (installation, tenant, patient, study, series) | [What an archive is made of](concepts/archive.md) |
@@ -64,9 +65,12 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | tell whether the server is up, and takes my key | [Is the server up](operate/health.md) |
 | give a person or a program a key | [Running NoPACs: the first key](operate/running.md#the-first-key), [the security model](concepts/security.md) |
 | work with several installations from one computer | [Contexts](use/command-line.md#contexts) |
+| use `nopacs` from my own computer against a server elsewhere | [The command line on another machine](start/remote-cli.md) |
+| see what my key lets me do, task by task | [The archive by role](use/by-role.md) |
 | set a tenant up to receive series | [Running NoPACs: make a tenant that receives](operate/running.md#make-a-tenant-that-receives) |
 | remove identifying data on the way in | [De-identification](concepts/deidentification.md), [profiles](use/profiles.md) |
 | send each study to a storage by where it comes from | [Routing](use/routing.md) |
+| send a folder of DICOM files from my computer into a tenant | [Uploading files from your computer](use/uploading.md) |
 | see what arrived, and why a file is held | [A reception, end to end](use/receiving.md) |
 | know when a study has arrived and what it brought | [Knowing a study has arrived](use/study-complete.md) |
 | push a tenant's events to a platform as signed HTTP requests | [Webhooks](use/webhooks.md) |
@@ -96,9 +100,10 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | check that the audit log was not changed | [Running NoPACs](operate/running.md#check-that-the-audit-log-was-not-changed) |
 | pick SQLite or Postgres | [Choosing a database](operate/database.md) |
 | find out why something fails | [Troubleshooting](operate/troubleshooting.md), [error kinds and codes](reference/errors.md) |
-| look up a setting, a flag, a metric | [settings](reference/settings.md), [commands](reference/commands.md), [metrics](reference/metrics.md), [events](reference/events.md), [environment](reference/environment.md) |
+| look up a setting, a flag, a metric | [settings](reference/settings.md), [commands](reference/commands.md), [API methods](reference/api.md), [metrics](reference/metrics.md), [events](reference/events.md), [environment](reference/environment.md) |
 | know which SOP classes, transfer syntaxes and DIMSE statuses the archive supports | [DICOM Conformance Statement](../CONFORMANCE.md) |
 | call the API from code | [The API overview](api/overview.md), [the clients](api/clients.md) |
+| look up a method's path, role and streaming | [API reference](reference/api.md) |
 | add a driver, a method or a migration | [The guides](develop/architecture.md#next) |
 
 ## What is not written yet

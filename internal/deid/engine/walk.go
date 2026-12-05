@@ -39,6 +39,9 @@ type run struct {
 	// gives, keying the shift in place of the Patient ID; empty for a
 	// reception.
 	patient string
+	// labels are Reception.Labels, which a template's label and visit
+	// placeholders write; nil when the caller gave none.
+	labels *Labels
 	// identity is the file's patient identity's key
 	// (naming.PatientIdentity.Key), read as received, when hasIdentity:
 	// what the date shift and the keyed hash of the Patient ID are taken

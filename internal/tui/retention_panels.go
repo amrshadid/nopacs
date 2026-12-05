@@ -61,7 +61,7 @@ func rulePanels(c *ctx, r *v1.RetentionRule) []panelSpec {
 func retentionPanels(c *ctx, rs *v1.RetentionStatus) []panelSpec {
 	state := "running: studies become due as their rules say"
 	if rs.GetPaused() {
-		state = "paused: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (c)"
+		state = "paused: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (choose confirm clock)"
 	}
 	due := func(inner int) []string {
 		if rs.GetStudiesDue() == 0 {

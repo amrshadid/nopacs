@@ -95,7 +95,9 @@ func TestMissingCredentials(t *testing.T) {
 // look at: a symbolic link to nothing is missing, as the receiver reading
 // it would find; a directory that is a file, or one that may not be read,
 // names each file as one that could not be checked, with the system's
-// reason and not its path; and none of these fails the check.
+// reason and not its path (on Windows, which reports a path through a file
+// as not found, a directory that is a file names both as missing); and none
+// of these fails the check.
 func TestMissingCredentialsUncheckable(t *testing.T) {
 	files := []tlsFile{{"TLS certificate", "server.pem"}, {"TLS private key", "server.key"}}
 	dir := t.TempDir()
@@ -113,7 +115,15 @@ func TestMissingCredentialsUncheckable(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := missing(notDir, files)
-	if len(got) != 2 || !strings.HasPrefix(got[0], "TLS certificate server.pem (could not be checked: ") || strings.Contains(got[0], notDir) {
+	if runtime.GOOS == "windows" {
+		// Windows answers a path through a file with ERROR_PATH_NOT_FOUND,
+		// which Go reads as fs.ErrNotExist, where Linux and macOS answer
+		// ENOTDIR: there the receiver would find both files missing, and
+		// the report says so.
+		if strings.Join(got, "|") != "TLS certificate server.pem|TLS private key server.key" {
+			t.Errorf("under a path through a file, missing = %q, want both named as missing", got)
+		}
+	} else if len(got) != 2 || !strings.HasPrefix(got[0], "TLS certificate server.pem (could not be checked: ") || strings.Contains(got[0], notDir) {
 		t.Errorf("under a path through a file, missing = %q, want both named as not checked, without the path", got)
 	}
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {

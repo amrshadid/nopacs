@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -63,13 +64,21 @@ func archivedObjects(t *testing.T, e *env, r tenant.Reception) map[string][]byte
 
 // tenantFiles returns the bytes of every file of the tenant's SQLite
 // database (the database, its write-ahead log and shared memory), for a
-// search of what the database holds, whatever table holds it.
+// search of what the database holds, whatever table holds it. On Windows
+// the shared memory file is left out: SQLite holds byte-range locks on it
+// while the database is open (LockFileEx), which Windows enforces on a read
+// by another handle (ERROR_LOCK_VIOLATION), and it holds only the index of
+// the write-ahead log, page numbers and checksums, never a row's content
+// (sqlite.org/walformat.html).
 func tenantFiles(t *testing.T, e *env) []byte {
 	t.Helper()
 	var all []byte
 	err := filepath.Walk(e.dataDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() || !strings.Contains(filepath.Base(p), ".db") {
 			return err
+		}
+		if runtime.GOOS == "windows" && strings.HasSuffix(p, "-shm") {
+			return nil
 		}
 		b, err := os.ReadFile(p) // #nosec G304 G122 -- the test's own data directory.
 		if err != nil {

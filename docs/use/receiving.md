@@ -1,9 +1,13 @@
 # A reception, end to end
 
+<!-- description: Follow one DICOM reception through NoPACs, from a sender's first file to a verified, de-identified series in storage. -->
+
 [Documentation index](../README.md) · [Architecture](../develop/architecture.md) · [Receiving through the API](../api/reception-walkthrough.md) · [Reading the archive](reading.md)
 
-A *reception* is the files of one study arriving at one receiver. This page
-follows one from a sender's first file to a verified series, and says how the
+A *reception* is the files of one study arriving at one receiver. This page is
+for administrators and operators who run a receiver and want to know what
+happens to a file after a sender gives it to the archive. It follows one
+reception from a sender's first file to a verified series, and says how the
 parts named in [Architecture](../develop/architecture.md) hand it on. Each part's rules are
 in its `doc.go`: [receive](../../internal/receive/doc.go) (the pipeline and what makes
 a crash safe), [incoming](../../internal/receive/incoming/doc.go),
@@ -34,6 +38,10 @@ says so on standard error, and `receiver show` prints each rule alone
 from a range, use `--allow-aet-from`. An AE title is only what a caller says it
 is, so a title alone is a check only on a network the site trusts.
 
+To open a receiver to every caller that reaches its port, give `--any-caller`
+instead of a rule. A receiver is open to everyone only when you say so, and
+`receiver show` prints it as `any caller`.
+
 ## The flow
 
 ```mermaid
@@ -48,12 +56,13 @@ sequenceDiagram
 
     S->>R: C-STORE, or one part of a STOW-RS request
     Note over R: admitted only if the caller is listed
-    R->>I: stream the file, then sync it
-    R-->>S: success, only now
     R->>P: hand in the file (one entry for every source)
+    P->>I: stream the file, then sync it
     P->>P: read the header
+    P-->>R: received, only now
+    R-->>S: success
     alt not DICOM, a UID malformed, a SOP class not taken
-        P->>D: hold in quarantine, with its reason and its bytes
+        P->>D: hold in quarantine, with its reason and its bytes (in batches)
     else
         P->>D: record the file as received (in batches)
     end
@@ -67,10 +76,24 @@ sequenceDiagram
     D-->>E: each step's event, written in the same transaction
 ```
 
+The receiver hands the file to the pipeline's `Accept` (`internal/receive/accept.go`),
+which lands it in the incoming area and reads its header before it answers; the
+row of the file is written afterwards, in a batch. The pipeline answers a refusal
+instead, keeping nothing, while it is stopping, the incoming area is over its limit
+or its disk is low, the tenant is at its quota, or the database cannot be reached.
+Identify also routes a study at its first reception (the receiver's routes pick
+the storage and may pick a profile), and the archive step claims each instance
+before it puts it; the verify step removes the incoming copies once the catalog
+holds each file with its checksum.
+
 Every step after the first is a leased unit of work held in the tenant's database,
-so a step can be run again after a crash and changes nothing more. A file the
-receiver acknowledged is never lost and never archived twice; the order of effects
-of each step is in [receive](../../internal/receive/doc.go).
+so a step can be run again after a crash and changes nothing more. Once a
+receiver answers success, the file and its name are synced to the server's
+local disk in the incoming area, and a crash or a restart after that answer
+does not drop it: the next start finds it and takes it on. It leaves the
+incoming area only after it is archived and verified, or after a person
+rejects it; a file sent again with the same bytes is archived once. The order
+of effects of each step is in [receive](../../internal/receive/doc.go).
 
 An instance whose SOP Instance UID the archive already holds is a duplicate when
 it is the same instance. The file meta information (group 0002) is not compared,
@@ -86,6 +109,79 @@ source that asks for conflicts (STOW-RS) is answered from a comparison within
 one transfer syntax; a copy in another syntax is reported as a conflict even
 though the archive step may count it as a duplicate. Files above 256 MiB are not
 decoded for this comparison, and one such comparison runs at a time.
+
+## When a sender may delete its copy
+
+A sender may discard its local copy when it receives C-STORE status 0000
+(Success) for that instance, or, for STOW-RS, an answer of status 200 or 202
+whose Referenced SOP Sequence (0008,1199) holds an item with that
+instance's Referenced SOP Instance UID (0008,1155), because NoPACs has
+already written the file whole to its incoming area and synced the file and
+its directory entry to the server's disk, so a crash or restart after the
+answer does not drop it and the next start archives it.
+
+For a STOW-RS answer that is partly refused (202), decide instance by
+instance by the SOP Instance UID you sent:
+
+- listed in the Referenced SOP Sequence (0008,1199): kept; delete your copy;
+- listed in the Failed SOP Sequence (0008,1198): not kept as stored; its
+  Failure Reason (0008,1197) says what to do. A700H: keep it and send it
+  again later. 0111H: the archive holds another file under that UID and
+  keeps this one in quarantine for a person; sending it again changes
+  nothing. A900H, C000H, 0110H: nothing of it is kept; keep it and fix the
+  request or the file before sending again;
+- in neither sequence (the request was answered in plain text, 400, 408,
+  413 or 503, or not at all): keep it and send it again. A failed item with
+  empty UIDs is a part that could not be read as DICOM.
+
+The status (200 or 202) does not change the rule for an instance: only the
+sequence that lists it does. A `Warning` header on a 202 or 409 only says
+that some refused parts are listed without UIDs. The C-STORE handler answers
+no warning statuses (Bxxx): 0000 is the only status that lets you delete.
+It answers 0000 even for a file held in quarantine as a different file under a
+UID the archive already holds, because the archive does keep that file, for a
+person to decide; a warning would make many senders resend it without end.
+
+You may delete your copy of a file once the receiver answers success for it:
+C-STORE status 0000, or, for STOW-RS, the instance listed in the Referenced
+SOP Sequence (0008,1199) of a 200 or 202 answer. The receiver answers success
+only after the file's bytes and its name in the incoming area are synced to
+the server's disk (fsync of the file, then of its directory). Its database
+row may come a moment later, in a batch; a crash in between leaves the file
+on the disk, and the next start records it and archives it. Success means
+*kept*, not yet *archived*: archiving runs after the study's quiet period,
+and a file that cannot be archived is held in quarantine with its bytes.
+To know an instance is archived, ask for storage commitment
+([Storage commitment](commitment.md)) or search the archive.
+
+Any other answer means the file is not kept: keep your copy and send it
+again. Sending again is always safe. A file the archive already holds with
+the same bytes is answered success again and archived once, so after a lost
+answer or a cut connection you resend everything that was not answered
+success.
+
+| Case | What you see | What is durably stored | What you resend | What the operator can do |
+|---|---|---|---|---|
+| The file is archived | 0000; STOW-RS 200 with the instance in (0008,1199) | the file in the incoming area, then the archived copy, verified, and its catalog row; the incoming copy is removed after verify | nothing | nothing to do |
+| The file is held in quarantine (not DICOM after all, a label that cannot be made, de-identification that cannot clear it, no route) | 0000; STOW-RS lists it as stored, since it is kept (a STOW-RS part whose four UIDs cannot be read is refused with C000H instead, and nothing of it is kept) | the file with its bytes in the incoming area and a quarantine record with its reason | nothing | `nopacs quarantine show`, fix the cause, then `release`, or `reject --reason` |
+| The same SOP Instance UID with other content (PS3.4 B.4.1.3; see the comparison above) | 0000; STOW-RS 409 or 202 with the instance in the Failed SOP Sequence (0008,1198), Failure Reason 0111H, when the archive already holds the first copy and the receiver does not de-identify; 200 otherwise | the first copy stays archived; the new file is held as `different_file` with its bytes | nothing: the archive keeps it for a person | `nopacs correction replace` to make it the instance's next revision ([Correcting](correcting.md)), or `quarantine reject --reason` |
+| The incoming area cannot take the file (its disk failed, is read-only, or is below its reserve), or the tenant is at its quota | A700, or the association refused as a temporary failure while the disk is nearly full; STOW-RS 409 (507 at the quota), or 202 when other parts were stored, with the instance in (0008,1198), Failure Reason A700H, or 503 with Retry-After while the receiver takes nothing | nothing | the file, later | mend the disk or raise the bound; nothing is held to recover |
+| The connection or the server stops before the answer | no answer for that file; STOW-RS a 400, 408, 413 or 503 in plain text, or no answer | maybe the file, if it was synced before the stop; the next start archives it | every file not answered success; one already kept is answered success again and archived once | nothing to do |
+| The storage refuses or fails while archiving | 0000 was already sent | the file in the incoming area; the archive step is tried again, and after repeated failures the reception is failed with its files kept | nothing | mend the storage, then `nopacs reception retry`, or `discard --reason` |
+| The object is written to the storage but the catalog commit fails | 0000 was already sent | the file in the incoming area; the written object is not referenced until the step, run again, writes it again and commits it | nothing | nothing to do; a scrub reports any object left unreferenced |
+| A file past the receiver's largest size | A700; STOW-RS A700H | a quarantine record that it came, without its bytes | the file, once the bound is raised | raise `--max-file-size`, then ask the sender for the file again |
+
+A STOW-RS request refused as a whole part way (a body cut short, too large,
+stalled, or a stop) is answered in plain text, which does not list the parts
+stored before it. Send the whole request again: the parts already kept are
+answered success again.
+
+What success does not cover: until the file is archived, the incoming area
+holds its only copy, on the server's local disk, so a failure of that disk
+loses what it holds. On Windows the directory entry is not synced
+separately (NTFS journals its names), so a power loss right after the answer
+may lose the last file named. A person may reject a held file or discard a
+failed reception; each needs a reason and is audited.
 
 ## Its states
 
@@ -142,25 +238,120 @@ release holds it again unless it now agrees. A file the catalog refuses for good
 or whose row the database refused, is held as `record_refused`
 ([Who a patient is](../concepts/deidentification.md#who-a-patient-is)).
 
+### Naming rules
+
+A naming rule says how a new patient, study and series are labeled. It has three
+templates (patient, study, series), optional **extractors**, and is kept on the
+receiver (`--naming-patient`, `--naming-study`, `--naming-series`,
+`--naming-extract`) or started from a ready-made one (`--naming-preset NAME`;
+`nopacs receiver naming presets <tenant>` lists them with their templates). A
+route may carry its own rule (see [Routing](routing.md#a-routes-own-naming-rule)).
+
+A template is text with placeholders in braces:
+
+- `{PatientID}`: the value of a DICOM attribute, by keyword.
+- `{#PatientIdentity}`, `{#StudyInstanceUID}`, `{#SeriesInstanceUID}`: the keyed
+  hash of the value, so a label never holds the value itself.
+- `{subject}`: a named part an extractor read out of an attribute.
+- `{@visit:2}` (in the study template): the patient's visits numbered in order of
+  arrival, zero-padded to two digits (`01`, `02`).
+- `{@run:2}` (in the series template): the series of one study that share a base
+  (the label with its number taken out) numbered the same way.
+- After a value, filters joined by colons: `clean` (letters, digits, `-` and `_`),
+  `lower`, `upper`, `max=N`, and for dates `yyyy`, `yyyymm`, `yyyymmdd`. A default
+  after `|` stands in when the value is empty: `{StudyDescription|none}`.
+
+An extractor reads parts out of one attribute with an RE2 pattern that must match
+the whole value, written `ATTRIBUTE=PATTERN` with named groups
+(`PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)`). `ATTRIBUTE?=PATTERN` is
+optional: when the attribute is missing or does not match its parts are empty
+(so a default or a filter can answer) instead of the file being held. Up to 8.
+
+A visit or run number is given once and never again, whatever is later moved, merged or relabeled: the counters only grow. Run numbers are counted without regard to case (`T1_run-{@run}` and `t1_run-{@run}` share one count), as labels are. A purged delete of a patient removes its counters with its data, so that label's visits count from 1 again; numbers reserved for a study a reception held and never archived go when that reception ends. A file whose label comes out empty,
+too long, with a character a label may not hold, or without a part it needs is
+held (quarantined as `bad_label`) with the fault named, never archived under a
+guessed label.
+
+A BIDS-style layout, as an example:
+
+```
+nopacs receiver update lab1 scanner1 \
+  --naming-extract 'PatientComments=(?P<subject>[^^]+)\^(?P<task>.+)' \
+  --naming-patient 'sub-{subject}' \
+  --naming-study   'ses-{@visit:2}' \
+  --naming-series  '{task:clean}_run-{@run:2}'
+```
+
+Try a rule before saving it: `nopacs receiver naming test lab1 scanner1 FILE...`
+(or `--value ATTRIBUTE=VALUE`) prints the labels the rule gives the samples and,
+for a refused rule, the template, the offset and the fix, and writes nothing.
+Values are hidden unless `--show-values` is given and the key may see them.
+A file's attributes are read on this machine and sent as values, at most 512:
+those the rule reads first (the rule the flags give, or the receiver's own),
+then the rest by tag.
+
+The `bids` preset puts the Series Description into the series label as
+received, so it suits a receiver that archives as received; a receiver that
+de-identifies refuses it, and takes the series template `series_run-{@run:2}`
+instead.
+
+In the interactive program, open a receiver and choose "naming of labels"
+from its actions (the arrows and enter): the form starts from a
+preset (its description and rule shown), adds extractors by picking the
+attribute from the DICOM dictionary, edits the three templates with the
+placeholders listed and inserted by picking, and shows a live preview. A refused
+rule shows the server's message under the field it belongs to, with a mark at
+the offset. Save checks the change first and then writes it.
+
+Not built: renumbering visits or runs after the fact, scripting in a template,
+and a preview over the receiver's last receptions.
+
 ## What a person can do about it
+
+A held file stays held, with its reason and its bytes, until a person decides:
+
+```mermaid
+flowchart TD
+    held["Held file<br/>reason, cause and bytes kept"] --> show["nopacs quarantine show<br/>ends with a Next line"]
+    show --> fix["Fix what it names:<br/>a profile, a receiver, a setting"]
+    fix --> release["nopacs quarantine release<br/>runs the file through the pipeline again"]
+    release -->|"it can now be taken"| archived["Archived: catalog, verify, done"]
+    release -->|"still cannot be taken"| held
+    show --> reject["nopacs quarantine reject --reason<br/>the bytes are removed for good"]
+    held -.->|"--all, over the filters of list"| preview["A preview counted by reason,<br/>then a confirm that decides exactly those"]
+    preview -.-> release
+    release -.-> audit[("Each decision is audited")]
+    reject -.-> audit
+```
+
+In the interactive program a held file is two screens away. On a tenant's screen the
+Waiting box says how many files are held; choose quarantine and press enter for the list.
+
+![The quarantine list: one held file, why it was kept out, and what releasing or rejecting it does](../images/screens/quarantine.svg)
+
+The quarantine list: on a tenant's screen, choose quarantine and press enter. Enter on a file opens it.
+
+![A quarantined file: its reason and cause, the state it is in, and a Next step naming the command to run](../images/screens/quarantine-file.svg)
+
+A quarantined file: enter on a row of the quarantine list. The Next step says what to do for this cause; here the profile needs a pixel template for the device, and the file is released once one exists.
 
 - Watch it: `nopacs reception list`, `nopacs reception show`, the tenant's status
   and event stream (`MonitorService`), shown step by step in
   [Receiving through the API](../api/reception-walkthrough.md).
 - Know when an arrival is done: the `study_settled` event, and `nopacs study
   ingest` for any study, in [Knowing a study has arrived](study-complete.md).
-- A quarantined file: `nopacs quarantine show --header`, then `release` or
-  `reject` with a reason; many files at once with `release --all` or
-  `reject --all`, over the filters of `quarantine list`: the server decides the
-  held files a thousand a call (`QuarantineService.DecideQuarantinedFiles`, a
-  preview counting them and a confirm token that decides exactly those), each
-  with its own audit entry, and a summary says what was done, refused and
-  failed; the interactive program's quarantine list has `f` (filter by reason, cause,
-  receiver or device) and `D` (decide all shown, under those filters) for the
-  same. A release naming a storage or a profile version stays one call
-  a file. After a
-  reused receiver name, `--reception ID` keeps the files of an earlier reception
-  apart from a later one's.
+- Decide a quarantined file: run `nopacs quarantine show --header`, then
+  `release` or `reject` with a reason.
+- Decide many files at once with `release --all` or `reject --all`, over the
+  filters of `quarantine list`. The server counts the held files first (a preview
+  and a confirm token), then decides exactly those, a thousand a call
+  (`QuarantineService.DecideQuarantinedFiles`). Each file has its own audit
+  entry, and a summary says what was done, refused and failed. The interactive
+  program's quarantine list has the same as the actions "filter by reason,
+  cause, receiver or device" and "decide all shown" (tab on the list opens
+  them). A release that names a storage or a profile version stays one call a
+  file. After a receiver name was reused, `--reception ID` keeps the files of an
+  earlier reception apart from a later one's.
 - A failed reception: `nopacs reception retry`, or `discard` with a reason.
 
 Nothing is deleted from a storage by the pipeline, and a file leaves the incoming

@@ -57,8 +57,10 @@ type Edits interface {
 	CorrectionEdits(ctx context.Context, id string) ([]EditedInstance, error)
 	// BeginEditUndo marks a committed edit as being undone, with the
 	// reason given, and writes the audit entry. A rebuild running, a
-	// switch of one of its storages, a repair of one of its series, or an
-	// edit that is not committed is a precondition failure; one marked
+	// switch of one of its storages, a repair of one of its series, a
+	// later edit of one of its series prepared or committed
+	// (CorrectionPrepare.EditSubset), or an edit that is not committed is a
+	// precondition failure; one marked
 	// already is answered as it stands.
 	BeginEditUndo(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
 	// UndoEdit publishes the undo of an edit BeginEditUndo marked (the

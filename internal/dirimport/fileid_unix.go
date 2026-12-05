@@ -6,6 +6,7 @@ package dirimport
 
 import (
 	"io/fs"
+	"os"
 	"syscall"
 )
 
@@ -36,4 +37,11 @@ func linkCount(info fs.FileInfo) (uint64, bool) {
 // stand as they are.
 func widen[T ~int16 | ~int32 | ~int64 | ~uint16 | ~uint32 | ~uint64](v T) uint64 {
 	return uint64(v) // #nosec G115 -- compared, never computed with.
+}
+
+// openToExamine opens path only to read what it is. O_NONBLOCK keeps the
+// open from waiting: a plain open of a FIFO (a named pipe) put at the path
+// blocks until a writer appears, which would hold the check forever.
+func openToExamine(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- the import root the configuration names, only examined.
 }

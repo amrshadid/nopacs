@@ -126,8 +126,8 @@ func sampleRules() []*v1.ProfileRule {
 // comment replaced), the element
 // made, the private block kept with its creator and the one removed with
 // its creator, and the record of the method: the caller's text, then this
-// build's version and the DICOM library's, "unknown" in a test binary,
-// which records no dependencies (TestTheMethodNamesTheLibrarysVersion).
+// build's version and the DICOM library's, as this test binary recorded
+// them (TestTheMethodNamesTheLibrarysVersion).
 func TestEachActionChangesItsElement(t *testing.T) {
 	lk := &mapLookups{codes: map[string]string{}}
 	en := newTestEngine(t, testKeys, Options{Lookups: lk, Method: "research@1"}, sampleRules()...)
@@ -158,7 +158,7 @@ func TestEachActionChangesItsElement(t *testing.T) {
 		0x00111002:       "kept value",
 		0x00110010:       "KEEPME",
 		0x00120062:       "YES",
-		0x00120063:       `research@1\NoPACs unknown\go-dicom unknown`,
+		0x00120063:       methodOf("research@1"),
 		0x00280303:       "MODIFIED",
 	}
 	for tg, w := range want {

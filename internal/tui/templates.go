@@ -162,7 +162,7 @@ func templatePanels(c *ctx, v templateView) []panelSpec {
 		if v.more {
 			more = " or more"
 		}
-		held = strconv.Itoa(v.held) + more + " held for want of a template; h previews releasing them"
+		held = strconv.Itoa(v.held) + more + " held for want of a template; tab, then held files of this device, previews releasing them"
 	}
 	inForce := "no profile a receiver runs fills by template"
 	if lines := usedLines(v.used); len(lines) > 0 {

@@ -127,7 +127,7 @@ func newDeleteTenant(c *ctx, name string, pop int) (screen, tea.Cmd) {
 		intro: []string{
 			"This unregisters tenant " + name + " from the installation.",
 			"Nothing is deleted: its database and files stay where they are, and the program says where.",
-			"Keys that were granted a role on it keep the grant on the record.",
+			"The keys' grants on it are removed; nopacs tenant restore brings the tenant back, and its keys are granted again by hand.",
 		},
 		fields:   []formField{{label: "Type the name", hint: name}},
 		want:     name,

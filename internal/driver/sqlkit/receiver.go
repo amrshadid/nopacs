@@ -149,10 +149,11 @@ type ruleSetConfig struct {
 
 // archiveRuleConfig is one archive rule of a rule set.
 type archiveRuleConfig struct {
-	Name    string `json:"name"`
-	When    string `json:"when,omitempty"`
-	Storage string `json:"storage"`
-	Profile string `json:"profile,omitempty"`
+	Name    string        `json:"name"`
+	When    string        `json:"when,omitempty"`
+	Storage string        `json:"storage"`
+	Profile string        `json:"profile,omitempty"`
+	Naming  *namingConfig `json:"naming,omitempty"`
 }
 
 // forwardRuleConfig is one forward rule of a rule set.
@@ -172,7 +173,12 @@ func ruleSetConfigOf(rs tenant.RuleSet) *ruleSetConfig {
 	}
 	c := &ruleSetConfig{Version: rs.Version, QuarantineUnmatched: rs.QuarantineUnmatched, Comment: rs.Comment}
 	for _, a := range rs.Archive {
-		c.Archive = append(c.Archive, archiveRuleConfig{Name: a.Name, When: a.When, Storage: a.Storage, Profile: ProfileRefText(a.Profile)})
+		ac := archiveRuleConfig{Name: a.Name, When: a.When, Storage: a.Storage, Profile: ProfileRefText(a.Profile)}
+		if a.Naming != nil {
+			n := namingConfigOf(*a.Naming)
+			ac.Naming = &n
+		}
+		c.Archive = append(c.Archive, ac)
 	}
 	for _, f := range rs.Forward {
 		c.Forward = append(c.Forward, forwardRuleConfig{Name: f.Name, When: f.When, Series: f.Series, Senders: f.Senders,
@@ -193,7 +199,12 @@ func ruleSetOf(receiver string, c *ruleSetConfig) (tenant.RuleSet, error) {
 		if err != nil {
 			return out, err
 		}
-		out.Archive = append(out.Archive, tenant.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: p})
+		rule := tenant.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: p}
+		if a.Naming != nil {
+			spec := a.Naming.spec()
+			rule.Naming = &spec
+		}
+		out.Archive = append(out.Archive, rule)
 	}
 	for _, f := range c.Forward {
 		p, err := ReadProfileRef(f.Profile)
@@ -379,13 +390,38 @@ type tlsConfig struct {
 	ClientCAFile    string `json:"client_ca_file,omitempty"`
 }
 
-// namingConfig is a receiver's naming rule as its naming column holds it.
+// namingConfig is a naming rule as a receiver's naming column, and an
+// archive rule of a rule set, hold it.
 type namingConfig struct {
-	Patient          string `json:"patient"`
-	Study            string `json:"study"`
-	Series           string `json:"series"`
-	PatternAttribute string `json:"pattern_attribute"`
-	Pattern          string `json:"pattern"`
+	Patient    string            `json:"patient"`
+	Study      string            `json:"study"`
+	Series     string            `json:"series"`
+	Extractors []extractorConfig `json:"extractors,omitempty"`
+}
+
+// extractorConfig is one extractor of a naming rule as it is stored.
+type extractorConfig struct {
+	Attribute string `json:"attribute"`
+	Pattern   string `json:"pattern"`
+	Optional  bool   `json:"optional,omitempty"`
+}
+
+// namingConfigOf returns a naming rule as it is stored.
+func namingConfigOf(s naming.Spec) namingConfig {
+	out := namingConfig{Patient: s.Patient, Study: s.Study, Series: s.Series}
+	for _, e := range s.Extractors {
+		out.Extractors = append(out.Extractors, extractorConfig(e))
+	}
+	return out
+}
+
+// spec returns the stored naming rule.
+func (n namingConfig) spec() naming.Spec {
+	out := naming.Spec{Patient: n.Patient, Study: n.Study, Series: n.Series}
+	for _, e := range n.Extractors {
+		out.Extractors = append(out.Extractors, naming.Extractor(e))
+	}
+	return out
 }
 
 // ReceiverConfigText returns the text of a receiver's config column and of
@@ -411,7 +447,7 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		return "", "", err
 	}
 	if r.Naming != nil {
-		if namingText, err = JSONText(namingConfig(*r.Naming)); err != nil {
+		if namingText, err = JSONText(namingConfigOf(*r.Naming)); err != nil {
 			return "", "", err
 		}
 	}
@@ -458,7 +494,7 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 		if err := FromJSON(namingText, &n); err != nil {
 			return err
 		}
-		spec := naming.Spec(n)
+		spec := n.spec()
 		r.Naming = &spec
 	}
 	return nil

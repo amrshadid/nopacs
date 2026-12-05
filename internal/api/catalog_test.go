@@ -5,6 +5,7 @@ package api_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	connect "connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -164,6 +165,8 @@ func testListStudies(t *testing.T) {
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: s.GetPatientLabel(), details: map[string]string{"order": "CATALOG_ORDER_STUDY_DATE", "study_date_start": "19000101"}}},
 		{name: "audited with a modality and no patient", as: d.f.lab1Reader, call: req(func(r *v1.ListStudiesRequest) { r.Modality = "MR" }),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "-", details: map[string]string{"modality": "MR"}}},
+		{name: "audited with its changed-since time", as: d.f.lab1Reader, call: req(func(r *v1.ListStudiesRequest) { r.ChangedSince = timestamppb.New(time.Unix(1700000000, 0)) }),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "-", details: map[string]string{"changed_since": "2023-11-14T22:13:20Z"}}},
 		{name: "a patient that is not there", as: d.f.lab1Reader, call: req(func(r *v1.ListStudiesRequest) { r.PatientLabel = "nothere" }),
 			code: connect.CodeNotFound, msg: "no patient", audit: inTenant("lab1", master.OutcomeFailed)},
 		{name: "a patient in another case", as: d.f.lab1Reader, call: req(func(r *v1.ListStudiesRequest) { r.PatientLabel = strings.ToUpper(s.GetPatientLabel()) }), code: connect.CodeNotFound},
@@ -184,6 +187,10 @@ func testListStudies(t *testing.T) {
 		bad("study date with a time range", func(r *v1.ListStudiesRequest) { r.Order = date; r.StartTime = when }, "studies are listed"),
 		bad("study date with a modality", func(r *v1.ListStudiesRequest) { r.Order = date; r.Modality = "MR" }, "studies are listed"),
 		bad("label with a time range", func(r *v1.ListStudiesRequest) { r.Order = label; r.EndTime = when }, "studies are listed"),
+		bad("changed since with a modality", func(r *v1.ListStudiesRequest) { r.ChangedSince = when; r.Modality = "MR" }, "changed_since"),
+		bad("changed since with a time range", func(r *v1.ListStudiesRequest) { r.ChangedSince = when; r.StartTime = when }, "changed_since"),
+		bad("changed since with label order", func(r *v1.ListStudiesRequest) { r.ChangedSince = when; r.Order = label }, "studies are listed"),
+		bad("a changed-since time before 1970", func(r *v1.ListStudiesRequest) { r.ChangedSince = timestamppb.New(time.Unix(-1, 0)) }, "changed_since"),
 		bad("a modality in lower case", func(r *v1.ListStudiesRequest) { r.Modality = "mr" }, "modality"),
 		bad("a modality of 17 characters", func(r *v1.ListStudiesRequest) { r.Modality = strings.Repeat("M", 17) }, "modality"),
 		bad("a receiver that is not a name", func(r *v1.ListStudiesRequest) { r.Receiver = "Smith John" }, "receiver"),

@@ -122,9 +122,18 @@ type Config struct {
 	// remap a file's UIDs as its reception did and look them up
 	// (tenant.JobWork.SeenUIDs), and a pixel re-run to open the device each
 	// series kept at its reception (tenant.SeriesDevices); the unit zeroes
-	// it when it ends. The tenant's date and naming keys are never read. A
-	// dry run never calls it.
+	// it when it ends. The tenant's date key is never read, and its hash key
+	// only by a profile re-run (HashKey). A dry run never calls it.
 	UIDKey func(ctx context.Context, tenantName string) ([]byte, error)
+	// HashKey returns the tenant's hash key alone (the key of a profile's
+	// hash action), which a profile re-run reads with UIDKey to make a
+	// keyed hash or UID remapping of an element the older version kept as
+	// received, as a reception under the newer version makes it
+	// (receive.TightenOptions.Keyed); the unit zeroes both when it ends. A
+	// preview and a change trial never call it. Nil makes no keyed
+	// tightening: such a file is held as needing the original, in a re-run
+	// and its preview alike.
+	HashKey func(ctx context.Context, tenantName string) ([]byte, error)
 	// Reads is the server's count of reads of archived bytes open, shared
 	// with the API and the senders so one bound covers them all.
 	// Required.

@@ -1,8 +1,10 @@
 # Testing
 
+<!-- description: How to run the NoPACs tests: what -short means, how slow tests are marked, and the NOPACS_* environment variables tests read. -->
+
 [Documentation index](../README.md) · [Gates and outside checks](gates.md) · [Architecture](architecture.md)
 
-How the tests and checks are run, what `-short` means here, how a slow test is
+This page is for developers who run or write NoPACs tests. It says how the tests and checks are run, what `-short` means here, how a slow test is
 marked, and the `NOPACS_*` environment variables the tests and scripts read. Every variable
 the repository reads, the programs' as well, is listed in [the generated reference](../reference/environment.md).
 
@@ -10,7 +12,7 @@ the repository reads, the programs' as well, is listed in [the generated referen
 
 | Command | What it runs |
 |---|---|
-| `make gates` | The gates before each push, and never a scale test: `check-comments`, `fmt`, `go vet` on 64 bits, linux/386 and windows, `lint`, and `make test`. |
+| `make gates` | The gates before each push, and never a scale test: `check-comments`, `check-docs`, `check-doc-links`, `check-licenses`, `check-spdx`, `fmt`, `go vet` on 64 bits, linux/386 and windows, `lint`, and the race tests of every package. |
 | `make test` | `go test -race -count=1 ./...`: every package under the race detector. A test that needs a service (Postgres, S3, a tool such as dcmtk or sqlite3) skips, saying why, when the service is not there. |
 | `make test-scale` | The tests that measure at scale, without the race detector (see below). Takes minutes. |
 | `make test-postgres` | The database drivers' tests against a Postgres, failing if there is none (`NOPACS_TEST_POSTGRES`, or the container `make pg-up` starts). |
@@ -158,7 +160,7 @@ the race detector, on 32 bits and on Windows. They take no variable.
 
 ## Environment variables
 
-Most variables below are read by tests and scripts. The four that the program
+Most variables below are read by tests and scripts. The six that the program
 itself reads are listed first.
 
 ### Read by the program

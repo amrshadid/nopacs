@@ -27,7 +27,9 @@ const (
 // Accept takes one file from a source. It answers Received only once the
 // file is whole and synced in the incoming area (incoming.Area.Land); the
 // file's row is written afterwards, in a batch, and a crash between the two
-// leaves the file landed, which Recover records. It answers Refused, keeping
+// leaves the file landed, which Recover records. A file an import or a
+// transfer hands in is the exception: its row is written before it answers
+// (intakeAtOnce), and a landed one with no row is let go. It answers Refused, keeping
 // nothing, while the pipeline is stopping, the tenant is over its incoming
 // limit, the disk is below its reserve, the tenant is at its storage quota
 // (ReasonOverQuota), the database cannot be reached, or the file could not
@@ -118,11 +120,16 @@ func (p *Pipeline) Accept(ctx context.Context, a Arrival) Outcome {
 	p.at("accept.landed")
 	l := landed{file: f, receiver: a.Receiver, caller: a.Caller, association: a.Association, told: a}
 	l.told.Body, l.told.Import = nil, nil
-	if a.Import != nil {
-		// Recorded before it answers: its admission ends with it.
-		imp := *a.Import
-		imp.Size = f.Size
-		out := p.intakeImport(ctx, l, imp)
+	if a.Import != nil || a.transfer {
+		// Recorded before it answers (intakeAtOnce): its admission ends
+		// with it.
+		var imp *tenant.ImportArrival
+		if a.Import != nil {
+			cp := *a.Import
+			cp.Size = f.Size
+			imp = &cp
+		}
+		out := p.intakeAtOnce(ctx, l, imp)
 		if out.Status == Received {
 			// Its row is written, but the cached use may predate it:
 			// giving the admission back now would let every import of the

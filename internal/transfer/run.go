@@ -302,8 +302,20 @@ func (r *Runner) listSeries(ctx context.Context, jobID string, path label.Path) 
 // themselves or an error: the job keeps waiting, until it has waited longer
 // than transfer.wait, when it ends failed so its patient is free again. The
 // end of ctx is not a wait.
+//
+// A move at its deleting step is never ended by transfer.wait: from the
+// first pass of that step its delete may have been made (prepared and not yet
+// published, or committed while the answer was lost), and ending the job
+// failed then would record "source kept" over a source being deleted. Every
+// copy is confirmed by then, so nothing is lost while it waits; the step ends
+// on its own checks (a hold, a retention rule, a source or target changed, the
+// delete settled).
 func (r *Runner) holdUp(ctx context.Context, tj tenant.TransferJob, res Result, err error) (Result, error) {
 	if ctx.Err() != nil {
+		return res, err
+	}
+	if tj.Step == tenant.TransferDeleting {
+		r.waits.clear(tj.Job.ID)
 		return res, err
 	}
 	wait := DefaultWait

@@ -47,6 +47,7 @@ func (h receptionHandler) ListReceptions(_ context.Context, req *v1.ListReceptio
 			req.GetStudyInstanceUid() != "" && r.GetStudyInstanceUid() != req.GetStudyInstanceUid(),
 			len(req.GetSteps()) > 0 && !slices.Contains(req.GetSteps(), r.GetStep()),
 			req.GetInProgress() && ended(r.GetStep()),
+			req.GetKeyId() != "" && !slices.Contains(r.GetKeyIds(), req.GetKeyId()),
 			req.GetStartTime() != nil && r.GetStartTime().AsTime().Before(req.GetStartTime().AsTime()),
 			req.GetEndTime() != nil && !r.GetStartTime().AsTime().Before(req.GetEndTime().AsTime()):
 			continue

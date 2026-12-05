@@ -31,7 +31,7 @@ type cliCase struct {
 // cliFiles are the files the commands read: made once, in a directory of the
 // test's own.
 type cliFiles struct {
-	dir, basic, lists, edited, own, patients, lookup, templates, step, home, out string
+	dir, basic, lists, edited, own, plain, patients, lookup, templates, step, home, out string
 }
 
 // writeCLIFiles makes the files the commands name.
@@ -52,6 +52,7 @@ func writeCLIFiles(t *testing.T, w *world, files []seedFile) cliFiles {
 	// profile edit that stores it makes a version that differs from the last.
 	f.edited = write("edited.json", strings.TrimSuffix(w.profile, "]}")+`,{"name":"remove-station","selector":{"keyword":"StationName"},"action":{"remove":{}}}]}`)
 	f.own = write("own.dcm", string(w.own))
+	f.plain = filepath.Join(corpusDir, "MR_small.dcm")
 	f.patients = write("patients.txt", w.deid.patient+"\n")
 	f.lookup = write("lookup.csv", "alpha,A\n")
 	f.templates = write("templates.csv", "manufacturer,model,rows,columns,sop_class,x,y,width,height\nAgent Co,A2,32,32,,0,0,32,4\n")
@@ -284,9 +285,20 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"tenant list":        {c("tenant", "list")},
 		"tenant reclaim":     {c("tenant", "reclaim", T)},
 		"tenant delete":      {last("tenant", "remove", w.other, "--yes"), last("tenant", "remove", "nosuch", "--yes")},
-		"tenant show":        {c("tenant", "show", T), c("tenant", "show", "nosuch")},
-		"tenant status":      {c("tenant", "status", T)},
-		"tenant watch":       {c("tenant", "watch", T, "--count", "50")},
+		"tenant restore":     {c("tenant", "restore", T, "--preview"), c("tenant", "restore", "never-removed", "--preview")},
+		// The plan an upload shows is read from the file on the caller's own
+		// computer, so the file is a public one: the seeded files' values are
+		// what the server's answers are searched for.
+		"upload":                  {c("upload", T, f.plain, "--dry-run"), c("upload", T, f.plain, "--receiver", "no-such-receiver", "--quiet")},
+		"receiver naming presets": {c("receiver", "naming", "presets", T)},
+		"receiver naming test": {c("receiver", "naming", "test", T, "ser-raw", f.own), c("receiver", "naming", "test", T, "ser-raw", "--value", "PatientID="+seedIDForCode),
+			c("receiver", "naming", "test", T, "ser-raw", "--value", "PatientID="+seedIDForCode, "--naming-extract", "PatientID=(?P<subject>.+)",
+				"--naming-patient", "p-{subject}", "--naming-study", "stu-{#StudyInstanceUID}", "--naming-series", "ser-{#SeriesInstanceUID}", "--show-values"),
+			c("receiver", "naming", "test", T, "ser-deid", "--value", "PatientID="+seedIDForCode, "--naming-patient", "p-{PatientID}",
+				"--naming-study", "stu-{#StudyInstanceUID}", "--naming-series", "ser-{#SeriesInstanceUID}")},
+		"tenant show":   {c("tenant", "show", T), c("tenant", "show", "nosuch")},
+		"tenant status": {c("tenant", "status", T)},
+		"tenant watch":  {c("tenant", "watch", T, "--count", "50")},
 	}
 	return m
 }

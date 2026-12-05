@@ -1,9 +1,16 @@
 # Pulling studies from other archives
 
-A tenant can ask another archive — a PACS reached by DICOM, or a DICOMweb
-service — which studies it holds, and pull whole studies in. The other archive
-is a **node** of the tenant. What a node sends comes in through one of the
-tenant's own receivers, so routing, de-identification, quarantine and
+# Pulling studies from other archives
+
+<!-- description: Ask a PACS or DICOMweb service which studies it holds and pull whole studies into a tenant, through its receivers, as a job. -->
+
+[Documentation index](../README.md) · [The command line](command-line.md) · [A reception, end to end](receiving.md) · [Sending data on](sending.md) · [Settings](../operate/settings.md)
+
+This page is for administrators and operators who bring studies in from another
+archive. A tenant can ask another archive (a PACS reached by DICOM, or a
+DICOMweb service) which studies it holds, and pull whole studies in. The other
+archive is a **node** of the tenant. What a node sends comes in through one of
+the tenant's own receivers, so routing, de-identification, quarantine and
 checksums apply as to anything a scanner sends.
 
 ## Before you start
@@ -15,15 +22,16 @@ checksums apply as to anything a scanner sends.
   - **C-MOVE** (the default for a DICOM node): a DIMSE receiver. The node opens
     an association to it and sends each file; the C-MOVE names the receiver's
     AE title as its destination. The node's own table must route that AE title
-    to the receiver's host and port — NoPACs cannot check that — and the
-    receiver's callers must admit the AE title the node calls with.
+    to the receiver's host and port (NoPACs cannot check that), and the
+    receiver's callers must admit the AE title the node calls with
+    (`--store-aet` on the node, by default its `--called-aet`).
   - **C-GET** and **DICOMweb**: a receiver of type `job`, which only the
     archive's own jobs feed. The node sends the files back on the job's own
     association (C-GET) or answer (WADO-RS).
 
 ## Add a node
 
-```
+```sh
 nopacs node create lab1 pacs --host pacs.lab.example --port 104 \
     --called-aet PACS --calling-aet NOPACS --receiver scanner
 nopacs node create lab1 cloud --url https://dicom.example/dicom-web \
@@ -48,11 +56,15 @@ until the node is changed or removed.
 
 ## Ask a node
 
-```
+```sh
 nopacs node query lab1 pacs 'PatientID == "P-0042" and StudyDate >= 2024-01-01'
 nopacs node query lab1 pacs 'StudyInstanceUID == "1.2.3"' --level series
 nopacs node query lab1 pacs 'PatientName like "DOE^*"' --hide PatientName --json
 ```
+
+`--level` is `study` (the default), `series` or `image`. `--fields` asks for
+more attributes, and `--limit` bounds the matches (1 to 10,000, 1,000 by
+default).
 
 The condition is the language of routing and search, restricted to what a
 DICOM query identifier can say (PS3.4 C.2.2.2): an `and` of attributes, each
@@ -71,15 +83,18 @@ the tags asked and the count.
 
 ## Pull studies in
 
-```
+```sh
 nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
 nopacs node retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake"
 nopacs job watch lab1 <id>
 nopacs job report lab1 <id>
 ```
 
+Instead of `job watch`, add `--wait` to `node retrieve` to follow the job to its
+end.
+
 A retrieve is a job (kind `retrieve`) of one unit per study, at most the node's
-max associations at once. When it is made, the node is asked how many
+max associations at once (`--max-associations` on the node, from 1 to 16, 2 by default). When it is made, the node is asked how many
 instances each study holds. Each study is then retrieved, and its unit waits
 until the receptions its files opened at the receiver have ended (the
 receiver's quiet period). What arrived is found by the study's **archived**

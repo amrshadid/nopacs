@@ -56,7 +56,7 @@ from pydicom.uid import generate_uid
 
 from nopacs_scripts.net import free_port
 from nopacs_scripts.paths import PROVE, ROOT
-from nopacs_scripts.proc import build_binaries
+from nopacs_scripts.proc import build_binaries, store_successes
 from nopacs_scripts.report import Failure
 
 # The repository's own corpus, then pydicom's test_files (PYDICOM_CORPUS names
@@ -322,7 +322,7 @@ def send(args, dimse, studies):
         opt = [PROPOSE[ts]] if ts in PROPOSE else []
         p = subprocess.run([tool, "-v", "-R", *opt, "-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", str(dimse), path],
                            capture_output=True, text=True, timeout=300)
-        n = (p.stdout + p.stderr).count("Received Store Response (Success)")
+        n = store_successes(p.stdout + p.stderr)
         if n != 1:
             raise Failure("storescu %s: not answered success:\n%s" % (name, (p.stdout + p.stderr)[-1500:]))
         ok += n

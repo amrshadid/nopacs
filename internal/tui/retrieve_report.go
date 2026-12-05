@@ -187,7 +187,7 @@ func studyReportPanels(c *ctx, s *v1.RetrieveStudyReport) []panelSpec {
 		for _, q := range s.GetQuarantinedByReason() {
 			items = append(items, plural(int(q.GetFiles()), "file")+" held as "+correctionWord(q.GetReason().String(), "QUARANTINE_REASON_"))
 		}
-		panels = append(panels, rowsPanel(c, "Quarantined, by reason", nil, listRows(c, "Open the quarantine (h on the tenant) to decide on them", items, "")))
+		panels = append(panels, rowsPanel(c, "Quarantined, by reason", nil, listRows(c, "Open the quarantine (choose quarantine on the tenant) to decide on them", items, "")))
 	}
 	if n := missingCount(s); n > 0 {
 		missing := rowsPanel(c, "Missing archived UIDs", nil, func(inner int) []string {

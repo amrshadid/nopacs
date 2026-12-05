@@ -19,7 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/audit.proto.
  */
 export const file_nopacs_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("ChVub3BhY3MvdjEvYXVkaXQucHJvdG8SCW5vcGFjcy52MSKPAwoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZrZXlfaWQYAyABKAkSFQoNbG9jYWxfdXNlcl9pZBgEIAEoCRIWCg5jbGllbnRfYWRkcmVzcxgFIAEoCRIOCgZtZXRob2QYBiABKAkSDgoGdGVuYW50GAcgASgJEg4KBm9iamVjdBgIIAEoCRIoCgdvdXRjb21lGAkgASgOMhcubm9wYWNzLnYxLkF1ZGl0T3V0Y29tZRISCgpyZXF1ZXN0X2lkGAogASgJEjMKB2RldGFpbHMYCyADKAsyIi5ub3BhY3MudjEuQXVkaXRFbnRyeS5EZXRhaWxzRW50cnkSDgoGcmVhc29uGAwgASgJEgwKBHJlYWQYDSABKAgSCwoDc2VxGA4gASgDEg4KBnNlYWxlZBgPIAEoCBouCgxEZXRhaWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKkAgoXTGlzdEF1ZGl0RW50cmllc1JlcXVlc3QSHwoFc2NvcGUYASABKAsyEC5ub3BhY3MudjEuU2NvcGUSDgoGa2V5X2lkGAIgASgJEigKB291dGNvbWUYAyABKA4yFy5ub3BhY3MudjEuQXVkaXRPdXRjb21lEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwYWdlX3NpemUYBiABKAUSEgoKcGFnZV90b2tlbhgHIAEoCRIVCg1leGNsdWRlX3JlYWRzGAggASgIEhIKCnJlcXVlc3RfaWQYCSABKAkiWwoYTGlzdEF1ZGl0RW50cmllc1Jlc3BvbnNlEiYKB2VudHJpZXMYASADKAsyFS5ub3BhY3MudjEuQXVkaXRFbnRyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqegoMQXVkaXRPdXRjb21lEh0KGUFVRElUX09VVENPTUVfVU5TUEVDSUZJRUQQABIWChJBVURJVF9PVVRDT01FX0RPTkUQARIZChVBVURJVF9PVVRDT01FX1JFRlVTRUQQAhIYChRBVURJVF9PVVRDT01FX0ZBSUxFRBADMnAKDEF1ZGl0U2VydmljZRJgChBMaXN0QXVkaXRFbnRyaWVzEiIubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXF1ZXN0GiMubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChVub3BhY3MvdjEvYXVkaXQucHJvdG8SCW5vcGFjcy52MSKPAwoKQXVkaXRFbnRyeRIKCgJpZBgBIAEoCRIoCgR0aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZrZXlfaWQYAyABKAkSFQoNbG9jYWxfdXNlcl9pZBgEIAEoCRIWCg5jbGllbnRfYWRkcmVzcxgFIAEoCRIOCgZtZXRob2QYBiABKAkSDgoGdGVuYW50GAcgASgJEg4KBm9iamVjdBgIIAEoCRIoCgdvdXRjb21lGAkgASgOMhcubm9wYWNzLnYxLkF1ZGl0T3V0Y29tZRISCgpyZXF1ZXN0X2lkGAogASgJEjMKB2RldGFpbHMYCyADKAsyIi5ub3BhY3MudjEuQXVkaXRFbnRyeS5EZXRhaWxzRW50cnkSDgoGcmVhc29uGAwgASgJEgwKBHJlYWQYDSABKAgSCwoDc2VxGA4gASgDEg4KBnNlYWxlZBgPIAEoCBouCgxEZXRhaWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLLAgoXTGlzdEF1ZGl0RW50cmllc1JlcXVlc3QSHwoFc2NvcGUYASABKAsyEC5ub3BhY3MudjEuU2NvcGUSDgoGa2V5X2lkGAIgASgJEigKB291dGNvbWUYAyABKA4yFy5ub3BhY3MudjEuQXVkaXRPdXRjb21lEi4KCnN0YXJ0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwYWdlX3NpemUYBiABKAUSEgoKcGFnZV90b2tlbhgHIAEoCRIVCg1leGNsdWRlX3JlYWRzGAggASgIEhIKCnJlcXVlc3RfaWQYCSABKAkSFQoNb2JqZWN0X3ByZWZpeBgKIAEoCRIOCgZtZXRob2QYCyABKAkiWwoYTGlzdEF1ZGl0RW50cmllc1Jlc3BvbnNlEiYKB2VudHJpZXMYASADKAsyFS5ub3BhY3MudjEuQXVkaXRFbnRyeRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqegoMQXVkaXRPdXRjb21lEh0KGUFVRElUX09VVENPTUVfVU5TUEVDSUZJRUQQABIWChJBVURJVF9PVVRDT01FX0RPTkUQARIZChVBVURJVF9PVVRDT01FX1JFRlVTRUQQAhIYChRBVURJVF9PVVRDT01FX0ZBSUxFRBADMnAKDEF1ZGl0U2VydmljZRJgChBMaXN0QXVkaXRFbnRyaWVzEiIubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXF1ZXN0GiMubm9wYWNzLnYxLkxpc3RBdWRpdEVudHJpZXNSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * AuditEntry records one request: when, who, from where, what, and how it
@@ -243,6 +243,38 @@ export type ListAuditEntriesRequest = Message<"nopacs.v1.ListAuditEntriesRequest
    * @generated from field: string request_id = 9;
    */
   requestId: string;
+
+  /**
+   * Only the entries about one patient, one study or one series: those whose
+   * object (AuditEntry.object) is this path of labels or lies under it,
+   * "PATIENT", "PATIENT/STUDY" or "PATIENT/STUDY/SERIES", matched by whole
+   * labels, so "pat-1" keeps "pat-1/st-2" and never "pat-10". One to three
+   * labels joined by "/", each a label of the archive (a patient's, a
+   * study's, a series' label rule); at most 248 bytes. Empty for every
+   * object. An entry records the labels the request named, or those of what
+   * it reached (a DICOMweb retrieve, metadata, frames or rendered read
+   * records the series or study it found for the UIDs, by its labels); a
+   * request that named a catalog id rather than labels records the id, a
+   * search records no object, and neither is matched here. The object is
+   * compared as written: a storage, receiver or sender is recorded by its
+   * bare name, so a label equal to such a name keeps that thing's entries
+   * too; AuditEntry.method tells them apart.
+   *
+   * @generated from field: string object_prefix = 10;
+   */
+  objectPrefix: string;
+
+  /**
+   * Only the entries of this method: the full name as AuditEntry.method
+   * writes it ("/nopacs.v1.DataService/ReadFiles", "server/purge", or an
+   * HTTP route such as "GET /tenants/{tenant}/dicom-web/{rest...}"), or,
+   * for a method of the API, its short form "DataService/ReadFiles", read
+   * as "/nopacs.v1.DataService/ReadFiles". Compared exactly; at most 256
+   * bytes of printable ASCII. Empty for every method.
+   *
+   * @generated from field: string method = 11;
+   */
+  method: string;
 };
 
 /**
@@ -371,7 +403,10 @@ export const AuditService: GenService<{
   /**
    * ListAuditEntries answers the entries of the installation's log or of one
    * tenant's log, newest first, filtered by key, by outcome, by time, by a
-   * request's id, and, with exclude_reads, without the reads that succeeded.
+   * request's id, by what the entries were about (object_prefix: a patient,
+   * a study or a series, by its labels), by method, and, with exclude_reads,
+   * without the reads that succeeded. object_prefix answers who read or
+   * changed one patient, study or series without paging the whole log.
    *
    * Role: admin on the scope asked for.
    * Audit: one entry in the log of the scope asked for, with the filters in

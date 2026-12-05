@@ -57,6 +57,18 @@ func TestDeidCommands(t *testing.T) {
 	if ts := js["job"].(map[string]any)["tallies"].([]any); len(ts) != 2 {
 		t.Errorf("job show --json of a deid job: tallies %v", ts)
 	}
+	// A re-run some of whose files a correction still undoable held says
+	// so under its tallies, with the way out, not only in a count.
+	r.fake.SetJob("lab1", "job_3", v1.JobState_JOB_STATE_PARTIAL, counts(4, 1, 0, 3))
+	r.fake.SetJobTallies("lab1", "job_3", &v1.JobTally{Key: "hold|skipped|correction", Count: 3})
+	held := r.run("job", "show", "lab1", "job_3")
+	if held.code != 0 || !strings.Contains(held.stdout, "3 file(s) were not rewritten") ||
+		!strings.Contains(held.stdout, "nopacs correction purge") || !strings.Contains(held.stdout, "held_by_correction") {
+		t.Errorf("job show of a re-run a correction held:\n%s", held.stdout)
+	}
+	if strings.Contains(show.stdout, "not rewritten") {
+		t.Errorf("job show of a job no correction held names one:\n%s", show.stdout)
+	}
 	list := r.run("job", "list", "lab1")
 	if list.code != 0 || !strings.Contains(list.stdout, "deid check") || !strings.Contains(list.stdout, "the whole tenant") {
 		t.Errorf("job list of deid jobs:\n%s", list.stdout)

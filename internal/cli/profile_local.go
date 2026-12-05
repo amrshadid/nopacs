@@ -144,7 +144,9 @@ func (a *app) tryLocal(ctx context.Context, f *trialProfileFlags, paths []string
 	}
 	return trial.TryLocal(ctx, trial.LocalTrial{
 		Expanded: p.expanded, Checksum: p.checksum, Method: p.method, Version: p.version,
-		Reception: engine.Reception{CallingAETitle: f.calling, CalledAETitle: f.called},
+		// With no server there is no naming rule: a template's label and
+		// visit placeholders write stand-ins.
+		Reception: engine.Reception{CallingAETitle: f.calling, CalledAETitle: f.called, Labels: engine.StandInLabels()},
 		Names:     names,
 		Read:      func(name string) ([]byte, error) { return readBounded(name, sizes[name]) },
 	})

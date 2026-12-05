@@ -158,6 +158,8 @@ func Contract() Table {
 		// "Role: admin on the installation." The handler also asks for the
 		// local operator, after the check.
 		nopacsv1connect.TenantServiceReclaimTenantProcedure: admin,
+		// "Role: admin on the installation."
+		nopacsv1connect.TenantServiceRestoreTenantProcedure: admin,
 		// BackupService: "Role: admin on the installation."
 		nopacsv1connect.BackupServiceExportTenantProcedure: admin,
 		nopacsv1connect.BackupServiceCreateBackupProcedure: admin,
@@ -237,6 +239,8 @@ func Contract() Table {
 		nopacsv1connect.ReceiverServiceUpdateReceiverProcedure:     onTenant(func() *nopacsv1.UpdateReceiverRequest { return &nopacsv1.UpdateReceiverRequest{} }, master.RoleAdmin),
 		nopacsv1connect.ReceiverServiceTryReceiverProfileProcedure: onTenant(func() *nopacsv1.TryReceiverProfileRequest { return &nopacsv1.TryReceiverProfileRequest{} }, master.RoleAdmin),
 		nopacsv1connect.ReceiverServiceDeleteReceiverProcedure:     onTenant(func() *nopacsv1.DeleteReceiverRequest { return &nopacsv1.DeleteReceiverRequest{} }, master.RoleAdmin),
+		nopacsv1connect.ReceiverServiceTestNamingProcedure:         onTenant(func() *nopacsv1.TestNamingRequest { return &nopacsv1.TestNamingRequest{} }, master.RoleReader),
+		nopacsv1connect.ReceiverServiceListNamingPresetsProcedure:  onTenant(func() *nopacsv1.ListNamingPresetsRequest { return &nopacsv1.ListNamingPresetsRequest{} }, master.RoleReader),
 
 		// RouteService: "admin on the tenant." to make or activate a rule
 		// set, "reader on the tenant." to read one and its hits, "operator

@@ -247,18 +247,25 @@ func (h catalogHandler) ListStudies(_ context.Context, req *v1.ListStudiesReques
 			req.GetStudyDateStart() != "" && x.GetStudyDate() < req.GetStudyDateStart(),
 			req.GetStudyDateEnd() != "" && x.GetStudyDate() > req.GetStudyDateEnd(),
 			req.GetStartTime() != nil && x.GetArchiveTime().AsTime().Before(req.GetStartTime().AsTime()),
-			req.GetEndTime() != nil && !x.GetArchiveTime().AsTime().Before(req.GetEndTime().AsTime()):
+			req.GetEndTime() != nil && !x.GetArchiveTime().AsTime().Before(req.GetEndTime().AsTime()),
+			req.GetChangedSince() != nil && changedAt(x).Before(req.GetChangedSince().AsTime()):
 			continue
 		}
 		all = append(all, x)
 	}
 	h.s.read.mu.Unlock()
 	sort.SliceStable(all, func(i, j int) bool {
-		switch req.GetOrder() {
-		case v1.CatalogOrder_CATALOG_ORDER_LABEL:
+		switch {
+		case req.GetChangedSince() != nil:
+			return changedAt(all[i]).After(changedAt(all[j]))
+		case req.GetOrder() == v1.CatalogOrder_CATALOG_ORDER_LABEL:
 			return fold(all[i].GetLabel()) < fold(all[j].GetLabel())
+		}
+		switch req.GetOrder() {
 		case v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE:
 			return all[i].GetStudyDate() > all[j].GetStudyDate()
+		case v1.CatalogOrder_CATALOG_ORDER_VISIT:
+			return all[i].GetVisitIndex() < all[j].GetVisitIndex()
 		}
 		return all[i].GetArchiveTime().AsTime().After(all[j].GetArchiveTime().AsTime())
 	})
@@ -573,4 +580,13 @@ func (s *Server) serveInstance(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// changedAt is when a study last changed: its update time, or its archive
+// time for a study the fake holds with none.
+func changedAt(s *v1.Study) time.Time {
+	if s.GetUpdateTime() != nil {
+		return s.GetUpdateTime().AsTime()
+	}
+	return s.GetArchiveTime().AsTime()
 }

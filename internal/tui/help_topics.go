@@ -47,6 +47,7 @@ const (
 	topicQuery         topic = "query"
 	topicRetrieve      topic = "retrieve"
 	topicDownload      topic = "download"
+	topicUpload        topic = "upload"
 	topicSwitch        topic = "switch"
 	topicBackup        topic = "backup"
 )

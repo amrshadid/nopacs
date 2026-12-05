@@ -39,6 +39,7 @@ func runEvents(t *testing.T, open OpenEvents) {
 	}{
 		{"EventsWithTheirChanges", testEventsWithTheirChanges},
 		{"StepEventBothOrNeither", testStepEventBothOrNeither},
+		{"ReceptionProgress", testReceptionProgress},
 		{"StudySettled", testStudySettled},
 		{"StudySettledOnGiveUpAndRetry", testStudySettledOnGiveUpAndRetry},
 		{"StudyIngest", testStudyIngest},

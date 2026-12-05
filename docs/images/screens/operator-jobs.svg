@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="422" viewBox="0 0 960 422" role="img" aria-label="nopacs: jobs">
+<title>nopacs: jobs</title>
+<rect x=".5" y=".5" width="959" height="421" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H959.5" stroke="#3c3c3c"/>
+<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: jobs</text>
+<path d="M18 102h924v18h-924z" fill="#d4d4d4"/>
+<path d="M22.2 147L26.4 147M22.2 147L22.2 156M30.6 147L26.4 147M30.6 147L34.8 147M307.8 147L303.6 147M307.8 147L312 147M316.2 147L312 147M316.2 147L320.4 147M324.6 147L320.4 147M324.6 147L328.8 147M333 147L328.8 147M333 147L337.2 147M341.4 147L337.2 147M341.4 147L345.6 147M349.8 147L345.6 147M349.8 147L354 147M358.2 147L354 147M358.2 147L362.4 147M366.6 147L362.4 147M366.6 147L370.8 147M375 147L370.8 147M375 147L379.2 147M383.4 147L379.2 147M383.4 147L383.4 156M22.2 165L22.2 156M22.2 165L22.2 174M383.4 165L383.4 156M383.4 165L383.4 174M22.2 183L22.2 174M22.2 183L22.2 192M383.4 183L383.4 174M383.4 183L383.4 192M22.2 201L22.2 192M22.2 201L22.2 210M383.4 201L383.4 192M383.4 201L383.4 210M22.2 219L22.2 210M22.2 219L22.2 228M383.4 219L383.4 210M383.4 219L383.4 228M22.2 237L22.2 228M22.2 237L22.2 246M383.4 237L383.4 228M383.4 237L383.4 246M22.2 255L22.2 246M22.2 255L22.2 264M383.4 255L383.4 246M383.4 255L383.4 264M22.2 273L22.2 264M22.2 273L22.2 282M383.4 273L383.4 264M383.4 273L383.4 282M22.2 291L22.2 282M22.2 291L22.2 300M383.4 291L383.4 282M383.4 291L383.4 300M22.2 309L26.4 309M22.2 309L22.2 300M30.6 309L26.4 309M30.6 309L34.8 309M39 309L34.8 309M39 309L43.2 309M47.4 309L43.2 309M47.4 309L51.6 309M55.8 309L51.6 309M55.8 309L60 309M64.2 309L60 309M64.2 309L68.4 309M72.6 309L68.4 309M72.6 309L76.8 309M81 309L76.8 309M81 309L85.2 309M89.4 309L85.2 309M89.4 309L93.6 309M97.8 309L93.6 309M97.8 309L102 309M106.2 309L102 309M106.2 309L110.4 309M114.6 309L110.4 309M114.6 309L118.8 309M123 309L118.8 309M123 309L127.2 309M131.4 309L127.2 309M131.4 309L135.6 309M139.8 309L135.6 309M139.8 309L144 309M148.2 309L144 309M148.2 309L152.4 309M156.6 309L152.4 309M156.6 309L160.8 309M165 309L160.8 309M165 309L169.2 309M173.4 309L169.2 309M173.4 309L177.6 309M181.8 309L177.6 309M181.8 309L186 309M190.2 309L186 309M190.2 309L194.4 309M198.6 309L194.4 309M198.6 309L202.8 309M207 309L202.8 309M207 309L211.2 309M215.4 309L211.2 309M215.4 309L219.6 309M223.8 309L219.6 309M223.8 309L228 309M232.2 309L228 309M232.2 309L236.4 309M240.6 309L236.4 309M240.6 309L244.8 309M249 309L244.8 309M249 309L253.2 309M257.4 309L253.2 309M257.4 309L261.6 309M265.8 309L261.6 309M265.8 309L270 309M274.2 309L270 309M274.2 309L278.4 309M282.6 309L278.4 309M282.6 309L286.8 309M291 309L286.8 309M291 309L295.2 309M299.4 309L295.2 309M299.4 309L303.6 309M307.8 309L303.6 309M307.8 309L312 309M316.2 309L312 309M316.2 309L320.4 309M324.6 309L320.4 309M324.6 309L328.8 309M333 309L328.8 309M333 309L337.2 309M341.4 309L337.2 309M341.4 309L345.6 309M349.8 309L345.6 309M349.8 309L354 309M358.2 309L354 309M358.2 309L362.4 309M366.6 309L362.4 309M366.6 309L370.8 309M375 309L370.8 309M375 309L379.2 309M383.4 309L379.2 309M383.4 309L383.4 300" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="93.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenants</text>
+<text x="160.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="177.6" y="61" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
+<text x="211.2" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="228" y="61" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">jobs</text>
+<text x="740.4" y="61" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="757.2" y="61" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">live</text>
+<text x="807.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#797979">updated</text>
+<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">01:27:36</text>
+<text x="18" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Jobs</text>
+<text x="60" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">of</text>
+<text x="85.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
+<text x="127.2" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">[1</text>
+<text x="152.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">row]</text>
+<text x="723.6" y="79" textLength="25.2" lengthAdjust="spacing" fill="#797979">key</text>
+<text x="757.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#797979">HXtySd8mY7QN</text>
+<text x="866.4" y="79" textLength="75.6" lengthAdjust="spacing" fill="#797979">(on-call)</text>
+<text x="34.8" y="97" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ID</text>
+<text x="135.6" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENDER</text>
+<text x="219.6" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENDS</text>
+<text x="337.2" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STATE</text>
+<text x="412.8" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">PROGRESS</text>
+<text x="656.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENT</text>
+<text x="706.8" y="97" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">REFUSED</text>
+<text x="782.4" y="97" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">CREATED</text>
+<text x="18" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
+<text x="34.8" y="115" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">scrub-249…</text>
+<text x="135.6" y="115" textLength="42" lengthAdjust="spacing" fill="#1e1e1e">scrub</text>
+<text x="219.6" y="115" textLength="58.8" lengthAdjust="spacing" fill="#1e1e1e">storage</text>
+<text x="286.8" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">main</text>
+<text x="337.2" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
+<text x="354" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">done</text>
+<text x="412.8" y="115" textLength="184.8" lengthAdjust="spacing" fill="#1e1e1e">[====================]</text>
+<text x="606" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">100%</text>
+<text x="656.4" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">4</text>
+<text x="706.8" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">0</text>
+<text x="782.4" y="115" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">2026-12-05</text>
+<text x="874.8" y="115" textLength="67.2" lengthAdjust="spacing" fill="#1e1e1e">01:26:3…</text>
+<text x="43.2" y="151" textLength="252" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">scrub-2498c4cd987b16bdca8edb57</text>
+<text x="34.8" y="169" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ID</text>
+<text x="118.8" y="169" textLength="252" lengthAdjust="spacing" fill="#d4d4d4">scrub-2498c4cd987b16bdca8edb57</text>
+<text x="34.8" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Sender</text>
+<text x="118.8" y="187" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">scrub</text>
+<text x="34.8" y="205" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Sends</text>
+<text x="118.8" y="205" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">storage</text>
+<text x="186" y="205" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">main</text>
+<text x="34.8" y="223" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">State</text>
+<text x="118.8" y="223" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="135.6" y="223" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="34.8" y="241" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Progress</text>
+<text x="118.8" y="241" textLength="184.8" lengthAdjust="spacing" fill="#d4d4d4">[====================]</text>
+<text x="312" y="241" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">100%</text>
+<text x="34.8" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Sent</text>
+<text x="118.8" y="259" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">4</text>
+<text x="34.8" y="277" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Refused</text>
+<text x="118.8" y="277" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
+<text x="34.8" y="295" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Created</text>
+<text x="118.8" y="295" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="211.2" y="295" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">01:26:30</text>
+<text x="286.8" y="295" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">+02:00</text>
+<text x="858" y="349" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
+<text x="891.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="908.4" y="349" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="933.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="18" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
+<text x="93.6" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">job</text>
+<text x="127.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
+<text x="169.2" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">lab</text>
+<text x="18" y="403" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
+<text x="85.2" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
+<text x="135.6" y="403" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
+<text x="186" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
+<text x="236.4" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
+<text x="253.2" y="403" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
+<text x="320.4" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
+<text x="354" y="403" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
+<text x="429.6" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
+<text x="463.2" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
+<text x="513.6" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
+<text x="530.4" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">help</text>
+<text x="580.8" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
+<text x="597.6" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
+</g></svg>

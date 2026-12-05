@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -26,15 +27,18 @@ func TestBackupIsWrittenPrivatelyAndSaysItsSize(t *testing.T) {
 	r.openHome("Back up the installation")
 	r.expect("Back up the installation", "$ nopacs backup create --out FILE")
 	r.put(lblBackupFile, out)
-	r.expect("$ nopacs backup create --out /")
+	// The command names the path typed, quoted where a shell needs it (a
+	// Windows path's backslashes); its start is enough, since a long path is
+	// cut at the screen's edge.
+	r.expect("$ nopacs backup create --out " + shellArg(out)[:8])
 	r.submit()
 	r.expect("Backed up the installation", out, "2.9 KiB", "readable by you alone")
 	got, err := os.ReadFile(out)
 	if err != nil || !bytes.Equal(got, backupData) {
 		t.Fatalf("the file holds %d bytes, err %v", len(got), err)
 	}
-	if fi, _ := os.Stat(out); fi.Mode().Perm() != 0o600 {
-		t.Errorf("the backup's mode is %v, want 0600", fi.Mode().Perm())
+	if err := testkit.CheckPrivateFile(out); err != nil {
+		t.Errorf("the backup is not readable by its owner alone: %v", err)
 	}
 }
 

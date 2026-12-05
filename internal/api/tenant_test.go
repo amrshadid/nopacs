@@ -291,7 +291,7 @@ func testDeleteTenant(t *testing.T) {
 		{name: "confirm_name empty", as: f.instAdmin, call: remove("lab2", ""), code: connect.CodeInvalidArgument, msg: "confirm_name"},
 		{name: "no name", as: f.instAdmin, call: remove("", ""), code: connect.CodeInvalidArgument, msg: "name"},
 		{name: "at the role", as: f.instAdmin, call: remove("lab2", "lab2"),
-			audit: &wantAudit{outcome: master.OutcomeDone, tenant: "lab2", details: map[string]string{"database_type": "sqlite", "data_location": file}},
+			audit: &wantAudit{outcome: master.OutcomeDone, tenant: "lab2", details: map[string]string{"database_type": "sqlite", "data_location": file, "tenant_id": "*"}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.DeleteTenantResponse)
 				if r.GetDatabaseType() != sqliteType || r.GetDataLocation() != file {

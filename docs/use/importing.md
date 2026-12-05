@@ -1,5 +1,7 @@
 # Importing a directory of DICOM
 
+<!-- description: Import an existing directory of DICOM files on the server into a tenant: where it may read, how paths become labels, and how it resumes. -->
+
 [Documentation index](../README.md) · [A reception, end to end](receiving.md) · [Running NoPACs](../operate/running.md) · [Settings](../operate/settings.md)
 
 An *import* hands every DICOM file of an existing directory to a tenant, so an
@@ -389,7 +391,26 @@ nopacs job import lab1 old-tree trial-b/visit2 --map-csv patients.csv
 nopacs job import lab1 old-tree trial-c --retention-start 2019-03-01   # admin only
 ```
 
-`nopacs job show` gives the job's counts. `nopacs job files` lists each file that did
+`job import --wait` exits 0 only when the job ends done, and 11 when it ends
+partial. For a folder of four files (a text note, two files held in quarantine and one
+the archive already held), `nopacs job show` gives the job's counts:
+
+```text
+State:                   partial
+Imports:                 trial-a
+Receiver:                old-tree
+Units:                   1 of 1 walked
+Found:                   4
+Skipped:                 not_part10 1
+Handed in:               3, 52.4 KiB
+Archived:                0
+Already held:            1
+Quarantined:             bad_label 1, different_file 1
+Lost, failed, discarded: 0, 0, 0
+Processing:              0
+```
+
+`nopacs job files` lists each file that did
 not reach the archive, by path, with why (`--kind skipped`, `quarantined`, `lost`,
 `failed`, `discarded`; `--unit`), and `nopacs job units` lists each unit's folder,
 state and counts (`--state`); both need the operator role, since they answer paths.

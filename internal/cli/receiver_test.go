@@ -122,9 +122,10 @@ func TestReceiverSetNamesOnlyWhatChanges(t *testing.T) {
 	if out := show("default lists", "--sop-class", "", "--transfer-syntax", ""); !strings.Contains(out, "SOP classes:       the server's default set\n") || !strings.Contains(out, "Transfer syntaxes: the server's default set\n") {
 		t.Errorf("an empty value returns to the default set:\n%s", out)
 	}
-	out = show("naming", "--naming-patient", "pat-{#PatientID}", "--naming-study", "stu-{StudyDate}", "--naming-series", "ser-{SeriesNumber}",
-		"--naming-attribute", "PatientComments", "--naming-expression", "(?P<project>[^^]+)")
-	if !strings.Contains(out, "Naming:            patient pat-{#PatientID}, study stu-{StudyDate}, series ser-{SeriesNumber}; pattern (?P<project>[^^]+) on PatientComments\n") {
+	out = show("naming", "--naming-patient", "pat-{project}", "--naming-study", "stu-{site|none}", "--naming-series", "ser-{SeriesNumber}",
+		"--naming-extract", "PatientComments=(?P<project>[^^]+)", "--naming-extract", "(0019,\"ACME=1\",10)?=(?P<site>.+)")
+	if !strings.Contains(out, "Naming:            patient pat-{project}, study stu-{site|none}, series ser-{SeriesNumber}; extract (?P<project>[^^]+) from PatientComments; "+
+		"extract (?P<site>.+) from (0019,\"ACME=1\",10) (optional)\n") {
 		t.Errorf("naming:\n%s", out)
 	}
 	if out := show("default naming", "--default-naming"); !strings.Contains(out, "Naming:            default\n") {
@@ -148,24 +149,25 @@ func TestReceiverUsageErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		"missing flags":      {[]string{"receiver", "add", "lab1", "x", "--port", "11114"}, "a receiver needs --storage, and a dimse receiver --aet"},
-		"stow flag on dimse": {with(add, "--allow-key", "k1"), "give --type stow"},
-		"dimse flag on stow": {[]string{"receiver", "add", "lab1", "w", "--type", "stow", "--storage", "main", "--port", "1"}, "a stow receiver has no port"},
-		"unknown type":       {[]string{"receiver", "add", "lab1", "w", "--type", "web", "--storage", "main"}, "is not a receiver type"},
-		"both types on set":  {with(set, "--allow-key", "k1", "--aet", "A"), "a stow receiver has no port"},
-		"any with a list":    {with(add, "--any-caller", "--allow-aet", "A"), "--any-caller admits everyone"},
-		"any false":          {with(set, "--any-caller=false"), "--any-caller=false is not a choice"},
-		"no callers + list":  {with(set, "--no-callers", "--allow-from", "10.0.0.0/8"), "--no-callers admits nobody"},
-		"both is not a rule": {with(add, "--allow-aet-from", "PRISMA1"), "is not TITLE@CIDR"},
-		"half of tls":        {with(set, "--tls-certificate-file", "c.pem"), "go together: give both"},
-		"tls both ways":      {with(set, "--tls-certificate-file", "c", "--tls-private-key-file", "k", "--no-tls"), "none of the others can be"},
-		"bad span":           {with(add, "--quiet-period", "soon"), "--quiet-period \"soon\" is not a length of time"},
-		"bad size":           {with(add, "--max-file-size", "4GB"), "--max-file-size \"4GB\" is a whole number of bytes"},
-		"two templates":      {with(set, "--naming-patient", "a", "--naming-study", "b"), "three templates"},
-		"half a pattern":     {with(set, "--naming-attribute", "PatientComments"), "naming-attribute"},
-		"default and rule":   {with(set, "--default-naming", "--naming-patient", "a"), "none of the others can be"},
-		"nothing":            {set, "nothing to change"},
-		"remove no yes":      {[]string{"receiver", "remove", "lab1", "scanner1"}, "nothing was removed: this would stop receiver \"scanner1\" of tenant \"lab1\" and remove its configuration; its receptions stay; run it again with --yes to do it"},
+		"missing flags":        {[]string{"receiver", "add", "lab1", "x", "--port", "11114"}, "a receiver needs --storage, and a dimse receiver --aet"},
+		"stow flag on dimse":   {with(add, "--allow-key", "k1"), "give --type stow"},
+		"dimse flag on stow":   {[]string{"receiver", "add", "lab1", "w", "--type", "stow", "--storage", "main", "--port", "1"}, "a stow receiver has no port"},
+		"unknown type":         {[]string{"receiver", "add", "lab1", "w", "--type", "web", "--storage", "main"}, "is not a receiver type"},
+		"both types on set":    {with(set, "--allow-key", "k1", "--aet", "A"), "a stow receiver has no port"},
+		"any with a list":      {with(add, "--any-caller", "--allow-aet", "A"), "--any-caller admits everyone"},
+		"any false":            {with(set, "--any-caller=false"), "--any-caller=false is not a choice"},
+		"no callers + list":    {with(set, "--no-callers", "--allow-from", "10.0.0.0/8"), "--no-callers admits nobody"},
+		"both is not a rule":   {with(add, "--allow-aet-from", "PRISMA1"), "is not TITLE@CIDR"},
+		"half of tls":          {with(set, "--tls-certificate-file", "c.pem"), "go together: give both"},
+		"tls both ways":        {with(set, "--tls-certificate-file", "c", "--tls-private-key-file", "k", "--no-tls"), "none of the others can be"},
+		"bad span":             {with(add, "--quiet-period", "soon"), "--quiet-period \"soon\" is not a length of time"},
+		"bad size":             {with(add, "--max-file-size", "4GB"), "--max-file-size \"4GB\" is a whole number of bytes"},
+		"two templates":        {with(set, "--naming-patient", "a", "--naming-study", "b"), "three templates"},
+		"an extract with no =": {with(set, "--naming-patient", "a", "--naming-study", "b", "--naming-series", "c", "--naming-extract", "PatientComments"), "write ATTRIBUTE=PATTERN"},
+		"a preset and a rule":  {with(set, "--naming-preset", "bids", "--naming-patient", "a"), "none of the others can be"},
+		"default and rule":     {with(set, "--default-naming", "--naming-patient", "a"), "none of the others can be"},
+		"nothing":              {set, "nothing to change"},
+		"remove no yes":        {[]string{"receiver", "remove", "lab1", "scanner1"}, "nothing was removed: this would stop receiver \"scanner1\" of tenant \"lab1\" and remove its configuration; its receptions stay; run it again with --yes to do it"},
 	}
 	before := r.fake.Requests()
 	for name, c := range cases {

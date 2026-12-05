@@ -81,6 +81,8 @@ type handoffSlot struct {
 	backingUp bool
 	// reclaiming are the tenants a reclaim is taking back.
 	reclaiming map[string]bool
+	// restoring are the removed tenants a restore is bringing back.
+	restoring map[string]bool
 }
 
 // errOneAtATime is the refusal of a backup or an export asked while another
@@ -147,6 +149,28 @@ func (s *handoffSlot) takeReclaim(name string) error {
 	}
 	s.reclaiming[name] = true
 	return nil
+}
+
+// takeRestore holds the removed tenant named name for a restore, so two
+// restores of one name do not check and advance its owner records at once.
+func (s *handoffSlot) takeRestore(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.restoring[name] {
+		return fault.New(fault.Conflict, "a restore of the tenant "+name+" is running already")
+	}
+	if s.restoring == nil {
+		s.restoring = map[string]bool{}
+	}
+	s.restoring[name] = true
+	return nil
+}
+
+// endRestore lets the tenant named name go after its restore.
+func (s *handoffSlot) endRestore(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.restoring, name)
 }
 
 // endReclaim lets the tenant named name go after its reclaim.
@@ -502,5 +526,38 @@ func ownerGenerations(ctx context.Context, st tenant.Store) string {
 		out = append(out, o.Storage+"="+strconv.FormatInt(o.Generation, 10))
 	}
 	sort.Strings(out)
-	return strings.Join(out, ",")
+	return fitList(out, master.MaxAuditDetailValueLength)
+}
+
+// fitList joins items with "," within limit bytes. When they do not all
+// fit, it keeps the first that do and ends with ",... N more", N the count
+// left out, so the value is never cut inside an item and says it is not
+// whole. An item longer than the limit alone is never kept.
+func fitList(items []string, limit int) string {
+	whole := strings.Join(items, ",")
+	if len(whole) <= limit {
+		return whole
+	}
+	var b strings.Builder
+	for i, it := range items {
+		sep := ""
+		if i > 0 {
+			sep = ","
+		}
+		more := ",... " + strconv.Itoa(len(items)-i) + " more"
+		if i == 0 {
+			more = more[1:]
+		}
+		// The item fits only if the marker for those after it fits too.
+		after := ",... " + strconv.Itoa(len(items)-i-1) + " more"
+		if i == len(items)-1 {
+			after = ""
+		}
+		if b.Len()+len(sep)+len(it)+len(after) > limit {
+			b.WriteString(more)
+			return b.String()
+		}
+		b.WriteString(sep + it)
+	}
+	return b.String()
 }

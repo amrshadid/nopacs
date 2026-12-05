@@ -31,9 +31,10 @@ const mcpInstructions = `Access to a NoPACs medical imaging archive through a ma
 
 // newMCP builds "nopacs mcp".
 func (a *app) newMCP() *cobra.Command {
-	return &cobra.Command{
+	f := &mcpListenFlags{}
+	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Serve the archive to an AI assistant over the Model Context Protocol (stdio), with a masked key",
+		Short: "Serve the archive to an AI assistant over the Model Context Protocol (stdio, or HTTPS with --listen), with a masked key",
 		Long: `Serve this installation to an AI assistant as a Model Context Protocol (MCP)
 server: the assistant's host starts "nopacs mcp" and speaks JSON-RPC to it on
 standard input and output. It offers tools that read the archive (tenants, the
@@ -69,11 +70,33 @@ goes to standard error.
 
 Each answer is bounded: at most 200 rows a list, 1000 rows an export, and
 256 KiB of text; at most 4 requests run at once and 32 wait or run, each
-within --timeout.`,
+within --timeout.
+
+With --listen it serves the same tools over HTTPS instead (MCP's Streamable
+HTTP, at /mcp), for an assistant that connects from its provider's cloud
+rather than starting a program: a gateway in front of the archive, which
+can run on another machine and be the only port exposed. It needs no key of
+its own: every request carries "Authorization: Bearer" with a masked key, or
+a token the gateway issued when a person signed in through its own OAuth
+pages (/oauth/authorize asks for a masked key), and runs as that key. A key
+that is not masked is refused unless --allow-unmasked. Without --tls-cert
+and --tls-key it listens on a loopback address only. Tokens are sealed under
+the key in --gateway-key-file: access tokens last an hour, refresh tokens 30
+days, never past the key's own expiry; revoking the key in the archive cuts
+the assistant off.`,
 		Example: `  nopacs mcp --context lab-agent
-  NOPACS_SERVER=https://nopacs.example.org:8443 nopacs mcp --key-file ~/.nopacs/agent.key`,
+  NOPACS_SERVER=https://nopacs.example.org:8443 nopacs mcp --key-file ~/.nopacs/agent.key
+  nopacs mcp --server https://nopacs.internal:8443 --listen 0.0.0.0:8765 --tls-cert mcp.pem --tls-key mcp-key.pem --public-url https://mcp.example.org:8765`,
 		Args: noArgs,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
+			if f.listen != "" {
+				return a.serveMCPHTTP(ctx, cmd, f)
+			}
+			for _, name := range mcpListenOnly {
+				if cmd.Flags().Changed(name) {
+					return fault.New(fault.Invalid, "--"+name+" is a flag of the HTTP gateway; give it with --listen")
+				}
+			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
@@ -93,6 +116,8 @@ within --timeout.`,
 			return nil
 		}),
 	}
+	addListenFlags(cmd, f)
+	return cmd
 }
 
 // requireMasked asks the server who is calling and refuses unless it is a

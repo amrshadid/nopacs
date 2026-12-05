@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="512" viewBox="0 0 960 512" role="img" aria-label="grpcurl: the same method over gRPC">
+<title>grpcurl: the same method over gRPC</title>
+<rect x=".5" y=".5" width="959" height="511" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H959.5" stroke="#3c3c3c"/>
+<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">grpcurl: the same method over gRPC</text>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="61" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">grpcurl</text>
+<text x="102" y="61" textLength="84" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-plaintext</text>
+<text x="194.4" y="61" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-import-path</text>
+<text x="303.6" y="61" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">api/proto</text>
+<text x="387.6" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-proto</text>
+<text x="446.4" y="61" textLength="184.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs/v1/access.proto</text>
+<text x="639.6" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">\</text>
+<text x="34.8" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-H</text>
+<text x="60" y="79" textLength="126" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">"Authorization:</text>
+<text x="194.4" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Bearer</text>
+<text x="253.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">$NOPACS_KEY"</text>
+<text x="362.4" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-d</text>
+<text x="387.6" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">'{}'</text>
+<text x="429.6" y="79" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">127.0.0.1:8443</text>
+<text x="555.6" y="79" textLength="252" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs.v1.AccessService/WhoAmI</text>
+<text x="18" y="97" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="34.8" y="115" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">"principal":</text>
+<text x="144" y="115" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="51.6" y="133" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">"key":</text>
+<text x="110.4" y="133" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="68.4" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"id":</text>
+<text x="118.8" y="151" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">"k8Zp2QvXn5Rt",</text>
+<text x="68.4" y="169" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4">"holder":</text>
+<text x="152.4" y="169" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"export</text>
+<text x="219.6" y="169" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">job",</text>
+<text x="68.4" y="187" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"createTime":</text>
+<text x="186" y="187" textLength="193.2" lengthAdjust="spacing" fill="#d4d4d4">"2026-12-04T09:00:00Z",</text>
+<text x="68.4" y="205" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"expireTime":</text>
+<text x="186" y="205" textLength="193.2" lengthAdjust="spacing" fill="#d4d4d4">"2027-03-04T09:00:00Z",</text>
+<text x="68.4" y="223" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">"lastUseTime":</text>
+<text x="194.4" y="223" textLength="193.2" lengthAdjust="spacing" fill="#d4d4d4">"2026-12-04T09:00:00Z",</text>
+<text x="68.4" y="241" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4">"lastUseAddress":</text>
+<text x="219.6" y="241" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4">"127.0.0.1:52100"</text>
+<text x="51.6" y="259" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">},</text>
+<text x="51.6" y="277" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4">"grants":</text>
+<text x="135.6" y="277" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">[</text>
+<text x="68.4" y="295" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="85.2" y="313" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">"keyId":</text>
+<text x="160.8" y="313" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">"k8Zp2QvXn5Rt",</text>
+<text x="85.2" y="331" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">"scope":</text>
+<text x="160.8" y="331" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">{</text>
+<text x="102" y="349" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4">"tenant":</text>
+<text x="186" y="349" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"lab"</text>
+<text x="85.2" y="367" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">},</text>
+<text x="85.2" y="385" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"role":</text>
+<text x="152.4" y="385" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"ROLE_READER"</text>
+<text x="68.4" y="403" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+<text x="51.6" y="421" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">]</text>
+<text x="34.8" y="439" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">},</text>
+<text x="34.8" y="457" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"serverVersion":</text>
+<text x="177.6" y="457" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"v0.0.0-dev",</text>
+<text x="34.8" y="475" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">"serverCommit":</text>
+<text x="169.2" y="475" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"dev"</text>
+<text x="18" y="493" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>
+</g></svg>

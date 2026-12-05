@@ -7,7 +7,6 @@ package secret
 import (
 	"errors"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,7 +19,7 @@ import (
 // list) rather than mode bits, and os.Chmod there only sets the read-only
 // attribute, so the narrowest permission must be written and read through the
 // Win32 security functions. The syscall package exports the token and SID
-// functions but not those that build or read a DACL, so the four used here
+// functions but not those that build or read a DACL, so the three used here
 // are taken from advapi32.dll through syscall.NewLazyDLL. The syscall package
 // registers advapi32.dll as a system DLL, so it is loaded only from the
 // System32 directory, never from a directory an attacker can write to. This
@@ -206,17 +205,20 @@ func (fileSystem) checkDir(string, string) error {
 }
 
 // checkPrivate refuses a key file that is not a regular file, whose owner is
-// not the current user, or whose access list grants access to anyone but the
-// current user: another account, a group such as Administrators or Users, or
-// SYSTEM. It is the Windows counterpart of owner-only mode 0600. The owner
-// counts because an owner may always rewrite the access list, whatever it
-// says now.
+// not trusted, or whose access list grants access to anyone not trusted:
+// another account, or a group such as Users, Authenticated Users or
+// Everyone. Trusted are the current user, SYSTEM and the Administrators
+// group (trustedOnWindows in aclrule.go gives the reason, after
+// Win32-OpenSSH's check of a private key file). It is the Windows
+// counterpart of owner-only mode 0600. The owner counts because an owner may
+// always rewrite the access list, whatever it says now. A list that grants
+// nobody, a null DACL and a granting entry of an unknown type are refused as
+// well.
 //
 // The refusal names the wrong owner and every other SID the list grants, and
 // gives the icacls commands that fix exactly those, because an entry may be
-// explicit rather than inherited (a file made by os.WriteFile in the
-// temporary directory carries explicit SYSTEM and Administrators entries),
-// and /inheritance:r alone leaves explicit entries in place.
+// explicit rather than inherited, and /inheritance:r alone leaves explicit
+// entries in place.
 func (fileSystem) checkPrivate(f *os.File, path string) error {
 	info, err := f.Stat()
 	if err != nil {
@@ -233,63 +235,18 @@ func (fileSystem) checkPrivate(f *os.File, path string) error {
 	var ae accessError
 	if errors.As(err, &ae) {
 		return fault.New(fault.Invalid, "secret: the key file "+path+" may be opened by other users ("+string(ae)+
-			"); make it private to you with: "+renderCommands(fixCommands(path, user, owner != user, nil))+
+			"); make it private to you with: "+renderCommands(fixCommands(path, user, !trustedOnWindows(owner, user), nil))+
 			", then remove the entry icacls shows for anyone else")
 	}
 	if err != nil {
 		return fault.Wrap(fault.Internal, err, "secret: the access list of the key file "+path+" cannot be read")
 	}
-	var others []string
-	for _, s := range sids {
-		if s != user && !slices.Contains(others, s) {
-			others = append(others, s)
-		}
-	}
-	var problems []string
-	if owner != user {
-		problems = append(problems, "is owned by "+owner+", not by the current user "+user)
-	}
-	if len(others) > 0 {
-		problems = append(problems, "may be opened by "+strings.Join(others, ", ")+", not only by the current user")
-	}
-	if len(sids) == 0 {
-		problems = append(problems, "grants access to nobody, not even the current user")
-	}
+	problems, setOwner, others := judgeWindowsACL(user, owner, sids)
 	if len(problems) > 0 {
 		return fault.New(fault.Invalid, "secret: the key file "+path+" "+strings.Join(problems, ", and ")+
-			"; make it private to you with: "+renderCommands(fixCommands(path, user, owner != user, others)))
+			"; make it private to you with: "+renderCommands(fixCommands(path, user, setOwner, others)))
 	}
 	return nil
-}
-
-// fixCommands returns the arguments of the icacls commands that make path
-// private to user: make user the owner when setOwner is true, drop inherited
-// entries and give user full control, then remove each SID in others. icacls
-// takes a SID written as *S-1-....
-func fixCommands(path, user string, setOwner bool, others []string) [][]string {
-	var cmds [][]string
-	if setOwner {
-		cmds = append(cmds, []string{path, "/setowner", "*" + user})
-	}
-	cmds = append(cmds, []string{path, "/inheritance:r", "/grant:r", "*" + user + ":F"})
-	if len(others) > 0 {
-		remove := []string{path, "/remove"}
-		for _, s := range others {
-			remove = append(remove, "*"+s)
-		}
-		cmds = append(cmds, remove)
-	}
-	return cmds
-}
-
-// renderCommands writes icacls commands as a person would type them, with the
-// path quoted, joined by "then".
-func renderCommands(cmds [][]string) string {
-	var parts []string
-	for _, args := range cmds {
-		parts = append(parts, `icacls "`+args[0]+`" `+strings.Join(args[1:], " "))
-	}
-	return strings.Join(parts, ", then ")
 }
 
 // syncDir does nothing on Windows: a directory cannot be opened for

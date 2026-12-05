@@ -542,6 +542,19 @@ type CorrectionPrepare struct {
 	// when the edit read it (EditPrepared); the store refuses the edit when
 	// any differs now. Confirm is then the edit preview's token.
 	Edits []EditPrepared
+	// EditSubset says an edit's instances are some of its target's, not
+	// every one: a profile re-run's batch of one series, of whose instances
+	// the newer version changes only some. The store then checks each
+	// instance named against the catalog (ErrTargetChanged for one that
+	// differs or is not the target's) and leaves the target's others alone;
+	// without it an edit names every instance of its target. An edit of a
+	// series only, never one made for a move's identity rewrite. Such an
+	// edit is not refused for a committed edit of the series, not being
+	// undone, that names none of its instances (a re-run publishes a large
+	// series in several); and an edit is not undone while a later edit of
+	// one of its series is prepared or committed, so each undo puts back
+	// the series' values and search row it found.
+	EditSubset bool
 	// RewriteIdentity says a move asks that its instances be given the
 	// destination's archived patient identity once it is published
 	// (Correction.RewriteIdentity). A move's only.

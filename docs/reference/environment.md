@@ -2,6 +2,8 @@
 
 # Environment variables
 
+<!-- description: Every environment variable the NoPACs programs, tests and scripts read, with what each one changes. -->
+
 Every variable beginning `NOPACS_` that the source names. A flag always beats its variable.
 
 ## Read by the programs

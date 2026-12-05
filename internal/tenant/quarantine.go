@@ -148,6 +148,32 @@ const UnroutedReceiverRemoved = "receiver_removed"
 // kept under a profile with lists, which the terms could not be searched in.
 var ResidualKinds = []string{"name", "identifier", "date", "uid", "list_term", "list_unsearchable"}
 
+// LabelFaultWord returns the fault word a bad_label record names for a
+// naming rule's fault of a file's, and false for a fault that is the
+// server's (no hasher, a hash that is not one, no counter), never a file's.
+// The reception's quarantine and a test of a rule answer the same word.
+func LabelFaultWord(f naming.Fault) (string, bool) {
+	switch f {
+	case naming.Missing:
+		return FaultMissing, true
+	case naming.Empty:
+		return FaultEmpty, true
+	case naming.TooLong:
+		return FaultTooLong, true
+	case naming.BadCharacter:
+		return FaultBadCharacter, true
+	case naming.BadUID:
+		return FaultBadUID, true
+	case naming.NoMatch:
+		return FaultNoMatch, true
+	case naming.BadLabel:
+		return FaultBadLabel, true
+	case naming.NotADate:
+		return FaultNotADate, true
+	}
+	return "", false
+}
+
 // The fault words a quarantine record's details carry under "fault", the API
 // contract's, each listed with the reasons that use it (the label conflict
 // faults are in catalog.go).
@@ -165,6 +191,10 @@ const (
 	FaultBadCharacter = "bad_character"
 	FaultNoMatch      = "no_match"
 	FaultBadLabel     = "bad_label"
+	// FaultNotADate is a value a date filter of the naming rule (yyyy,
+	// yyyymm, yyyymmdd) was given that does not begin with the digits the
+	// filter keeps (QuarantineBadLabel).
+	FaultNotADate = "not_a_date"
 	// The storage faults (QuarantineStorageRefused), the contract's
 	// StorageFault values in lowercase without their prefix.
 	FaultUnreachable       = "unreachable"
@@ -191,7 +221,8 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 	QuarantineBadLabel: {
 		"label":     oneOf("patient", "study", "series"),
 		"attribute": func(v string) bool { return v == "" || isAttribute(v) },
-		"fault":     oneOf(FaultMissing, FaultEmpty, FaultTooLong, FaultBadCharacter, FaultBadUID, FaultNoMatch, FaultBadLabel),
+		"fault": oneOf(FaultMissing, FaultEmpty, FaultTooLong, FaultBadCharacter, FaultBadUID, FaultNoMatch, FaultBadLabel,
+			FaultNotADate),
 	},
 	QuarantineLabelConflict: {
 		"label":      oneOf("patient", "study", "series", "instance"),

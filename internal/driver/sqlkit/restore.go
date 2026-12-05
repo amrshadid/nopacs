@@ -24,10 +24,10 @@ func (k Sending) StorageOwners(ctx context.Context) ([]tenant.StorageOwner, erro
 	var out []tenant.StorageOwner
 	err := k.Host.Read(ctx, "the storages' owners cannot be read", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT storage, generation, written FROM storage_owners ORDER BY storage`, nil, func(r Row) error {
+		return tx.Query(ctx, `SELECT storage, generation, written, pending FROM storage_owners ORDER BY storage`, nil, func(r Row) error {
 			var o tenant.StorageOwner
 			var w DBTime
-			if err := r.Scan(&o.Storage, &o.Generation, &w); err != nil {
+			if err := r.Scan(&o.Storage, &o.Generation, &w, &o.Pending); err != nil {
 				return err
 			}
 			o.Written = w.T
@@ -40,6 +40,17 @@ func (k Sending) StorageOwners(ctx context.Context) ([]tenant.StorageOwner, erro
 
 // SetStorageOwner implements tenant.Restoring.
 func (k Sending) SetStorageOwner(ctx context.Context, storage string, generation int64, now time.Time) error {
+	return k.setStorageOwner(ctx, storage, generation, now, false)
+}
+
+// SetStorageOwnerPending implements tenant.Restoring.
+func (k Sending) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error {
+	return k.setStorageOwner(ctx, storage, generation, now, true)
+}
+
+// setStorageOwner records generation for the storage, with its pending
+// mark set to pending, in one write.
+func (k Sending) setStorageOwner(ctx context.Context, storage string, generation int64, now time.Time, pending bool) error {
 	if err := tenant.ValidateName("storage", storage); err != nil {
 		return err
 	}
@@ -59,10 +70,12 @@ func (k Sending) SetStorageOwner(ctx context.Context, storage string, generation
 			return tenant.Precondition("the database holds a later owner generation for this storage")
 		}
 		if found {
-			_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ? WHERE storage = ?`, generation, k.D.Time(now), storage)
+			_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ? WHERE storage = ?`, generation, k.D.Time(now),
+				k.D.Bool(pending), storage)
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written) VALUES (?, ?, ?)`, storage, generation, k.D.Time(now))
+		_, err = tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending) VALUES (?, ?, ?, ?)`, storage, generation,
+			k.D.Time(now), k.D.Bool(pending))
 		return err
 	})
 }

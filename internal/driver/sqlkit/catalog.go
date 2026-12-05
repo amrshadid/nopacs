@@ -37,10 +37,16 @@ const (
 const (
 	PatientColumns = `id, created, folded, label, study_count, instance_count, bytes, updated, ref`
 	StudyColumns   = `id, created, patient_folded, folded, study_date, patient_label, label, study_uid, series_count,
-		instance_count, bytes, storage, receiver, updated, as_received, ref, patient_ref`
+		instance_count, bytes, storage, receiver, updated, as_received, ref, patient_ref, visit_number, ` + visitIndexColumn
 	SeriesColumns = `id, created, patient_folded, study_folded, folded, description_folded, patient_label, study_label, label,
 		series_uid, modality, series_description, series_number, instances, bytes, storage, manifest_sha256, receiver, updated,
-		as_received, ref, study_ref, patient_ref`
+		as_received, ref, study_ref, patient_ref, run_base, run_number`
+	// visitIndexColumn is a study's place in its patient's visit order
+	// (tenant.OrderVisit), counted on each read: one more than the
+	// patient's studies before it on studies_by_patient_visit, a range of
+	// that index of a few rows (a patient's studies).
+	visitIndexColumn = `(SELECT count(*) FROM studies AS v WHERE v.patient_id = studies.patient_id
+		AND (v.study_date, v.created, v.id) < (studies.study_date, studies.created, studies.id)) + 1`
 	// seriesSidecarColumn is the digest of a series' metadata file that holds
 	// with its manifest digest (series_sidecars), read beside SeriesColumns by
 	// the read of one series only: series_sidecars' key, one lookup.
@@ -309,8 +315,28 @@ func (c CatalogSQL) Studies(f tenant.StudyFilter, patientID int64, after *Catalo
 			b.where("(study_date, id) < (%s, %s)", after.StudyDate, after.ID)
 		}
 		return b.read(StudyColumns, "studies", "study_date DESC, id DESC", limit)
+	case tenant.OrderVisit:
+		// One patient's studies, earliest first on studies_by_patient_visit;
+		// a study with no study date holds '', before every date.
+		b.originals(f.Originals, true, studyReceivedColumn)
+		b.where("patient_id = %s", patientID)
+		if after != nil {
+			b.where("(study_date, created, id) > (%s, %s, %s)", after.StudyDate, c.Time(after.Created), after.ID)
+		}
+		return b.read(StudyColumns, "studies", "study_date, created, id", limit)
 	}
 	switch {
+	case !f.ChangedSince.IsZero():
+		// Most recently changed first, on the index of (updated, id). The
+		// cursor's key is the update time, so the shared newest condition
+		// is given it as the creation time of the key it reads.
+		b.originals(f.Originals, false, studyReceivedColumn)
+		var key *CatalogKey
+		if after != nil {
+			key = &CatalogKey{ID: after.ID, Created: after.Updated}
+		}
+		b.newest("updated", "id", tenant.TimeRange{Start: f.ChangedSince}, key)
+		return b.read(StudyColumns, "studies", "updated DESC, id DESC", limit)
 	case f.Modality != "":
 		b.originals(f.Originals, true, receivedOf(studyReceivedSQL, "study_modalities.study_id"))
 		b.newestOf("modality", f.Modality, "created", "study_id", f.Range, after)

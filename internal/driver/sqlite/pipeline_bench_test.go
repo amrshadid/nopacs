@@ -119,7 +119,7 @@ func fillHeld(b *testing.B, path string) {
 		 FROM n`,
 		`UPDATE catalog_totals SET patients = 1, studies = 1000, series = 1000, instances = 1000000`,
 		`INSERT INTO receptions SELECT 'claimer', 'dimse', '2.25.1.5000', 1, 'identified', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		   'pat-01', 'stu-5000', 'store', '', 0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, ''`,
+		   'pat-01', 'stu-5000', 'store', '', 0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, '', '[]', NULL`,
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {

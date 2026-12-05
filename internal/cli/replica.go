@@ -116,7 +116,7 @@ func (a *app) startedJob(w io.Writer, tenant string, j *v1.Job) error {
 // newReplicaAttach builds "replica attach".
 func (a *app) newReplicaAttach() *cobra.Command {
 	var primary, tier, recallTier string
-	var recallDays int
+	var recallDays int64
 	var wait bool
 	cmd := &cobra.Command{
 		Use:   "attach <tenant> <storage> --primary NAME [--tier online|archive] [--recall-days N] [--recall-tier standard|bulk|expedited] [--wait]",
@@ -188,7 +188,7 @@ attach still stands, and the command says so.
 	fl := cmd.Flags()
 	fl.StringVar(&primary, "primary", "", "the name of the primary storage to copy (required)")
 	fl.StringVar(&tier, "tier", "", "online or archive: set the replica's tier after the attach")
-	fl.IntVar(&recallDays, "recall-days", 0, "s3, archive tier: how many days a recalled object stays readable (1 to 365)")
+	fl.Int64Var(&recallDays, "recall-days", 0, "s3, archive tier: how many days a recalled object stays readable (1 to 365)")
 	fl.StringVar(&recallTier, "recall-tier", "", "s3, archive tier: standard, bulk or expedited")
 	fl.BoolVar(&wait, "wait", false, `follow the copy job until it ends, as "job watch" does, with its exit codes`)
 	_ = cmd.MarkFlagRequired("primary")
@@ -205,7 +205,7 @@ func proto3Attach(r *v1.AttachReplicaResponse) *v1.AttachReplicaResponse {
 
 // replicaTierChange reads the tier flags of "replica attach" into the storage
 // and mask a UpdateStorage call carries.
-func replicaTierChange(cmd *cobra.Command, name, tier string, days int, recallTier string) (*v1.Storage, []string, error) {
+func replicaTierChange(cmd *cobra.Command, name, tier string, days int64, recallTier string) (*v1.Storage, []string, error) {
 	st := &v1.Storage{Name: name}
 	var paths []string
 	if cmd.Flags().Changed("tier") {

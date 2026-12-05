@@ -202,7 +202,7 @@ func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanne
 	var lines []string
 	banner := []string(nil)
 	if withBanner {
-		banner = bannerLines(c, bannerWord)
+		banner = bannerLines(c)
 	}
 	title := "NoPACs · medical imaging archive"
 	box := card(c, outer, title, texts)
@@ -310,13 +310,13 @@ func (m menuScreen) view(c *ctx) []string {
 	menu := m.menuLines(c)
 	// Two blank lines separate the head, the summary and the menu.
 	room := c.bodyHeight() - len(lines) - len(menu) - 2
-	// The big letters are drawn above the card when there is room for them,
+	// The mark is drawn above the card when there is room for it,
 	// with the summary keeping its heading, its column heads, a tenant and the
-	// line about held files. The letters cost a line more than they show, so
+	// line about held files. The mark costs a line more than it shows, so
 	// the blank line under the card goes: the card's edge already sets the
 	// summary off.
 	gap := true
-	if banner := len(bannerLines(c, bannerWord)); banner > 0 {
+	if banner := len(bannerLines(c)); banner > 0 {
 		with := m.homeHead(c, who, caller, true)
 		extra := len(with) - len(lines)
 		credit := 1

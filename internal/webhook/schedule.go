@@ -4,8 +4,6 @@ package webhook
 
 import (
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -78,23 +76,3 @@ func wait(attempts int, failures int64, isCounted bool, retryAfter time.Duration
 
 // spent reports whether attempts counted failures have spent the schedule.
 func spent(attempts int) bool { return attempts >= len(Schedule) }
-
-// retryAfter reads a Retry-After header (RFC 9110 10.2.3): a number of
-// seconds, or an HTTP date, measured from now; 0 for none, one in the past,
-// or one that is neither.
-func retryAfter(v string, now time.Time) time.Duration {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return 0
-	}
-	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-		if n <= 0 {
-			return 0
-		}
-		return time.Duration(min(n, int64(MaxRetryAfter/time.Second))) * time.Second
-	}
-	if t, err := http.ParseTime(v); err == nil && t.After(now) {
-		return t.Sub(now)
-	}
-	return 0
-}

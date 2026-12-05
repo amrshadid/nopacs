@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -100,5 +101,45 @@ func TestEditJudgeRefusesWhatALookupLeavesUndecided(t *testing.T) {
 	err = fixed.JudgeEdit(ctx, edited(0x00100020))
 	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), `PatientID (0010,0020) out (lookup, rule "patient")`) {
 		t.Fatalf("a Patient ID the profile looks up answered %v, want it refused as taken out", err)
+	}
+}
+
+// TestEditJudgeGivesTheArchivesLabels guards an edit judged by a profile
+// that writes the archive's labels (Clinical Trial Subject ID from
+// {label:patient}): the judge gives the engine the instance's labels as
+// the catalog holds them, so an edit of another attribute passes; with no
+// way to read them the profile cannot run over the file and the edit is
+// refused, never passed unjudged.
+func TestEditJudgeGivesTheArchivesLabels(t *testing.T) {
+	file, err := os.ReadFile(filepath.Join(corpusDir, studyFiles[0])) // #nosec G304 -- a test's own file name.
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := editProfileDoc()
+	doc.Rules = append(doc.Rules, &v1.ProfileRule{Name: "subject",
+		Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "ClinicalTrialSubjectID"}},
+		Action:   &v1.ProfileAction{Kind: &v1.ProfileAction_Set{Set: &v1.SetAction{Value: &v1.SetAction_Template{Template: "{label:patient}"}}}}})
+	v, err := profile.New(editProfile.Name, editProfile.Version, doc, profile.Shipped())
+	if err != nil {
+		t.Fatal(err)
+	}
+	en, err := engine.New(v.Expanded(), editKeys, engine.Options{Lookups: FixedLookups{}, Method: editProfile.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := editJudge(t)
+	j.Engine = func(context.Context, tenant.ProfileRef) (*engine.Engine, error) { return en, nil }
+	target := tenant.EditTarget{Profile: editProfile, Receiver: "dimse", Path: label.Path{Patient: "pat-0042", Study: "stu-1", Series: "ct"}}
+	edit := EditedFile{Target: target, File: file, Set: []uint32{0x0008103E}}
+	if err := j.JudgeEdit(context.Background(), edit); fault.KindOf(err) != fault.Precondition {
+		t.Fatalf("an edit judged with no labels answered %v, want a refusal", err)
+	}
+	var asked label.Path
+	j.Labels = func(_ context.Context, t tenant.EditTarget) (*engine.Labels, error) {
+		asked = t.Path
+		return &engine.Labels{Patient: t.Path.Patient, Study: t.Path.Study, Series: t.Path.Series, Visit: 1}, nil
+	}
+	if err := j.JudgeEdit(context.Background(), edit); err != nil || asked != target.Path {
+		t.Fatalf("an edit judged with the instance's labels (asked for %+v) answered %v", asked, err)
 	}
 }

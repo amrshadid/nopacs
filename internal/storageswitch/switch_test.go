@@ -21,7 +21,8 @@ import (
 // catalog row; every instance then reads from the place the primary's name
 // names, byte for byte as archived; the old place is the replica; the
 // replica's place holds an owner record this installation wrote, at the
-// generation the database now holds for the primary's name; and the
+// generation the database now holds for the primary's name, with no pending
+// mark left; and the
 // switch ends done with its counts.
 func TestSwitchSwapsAndKeepsTheCatalog(t *testing.T) {
 	f := newFixture(t)
@@ -67,6 +68,11 @@ func TestSwitchSwapsAndKeepsTheCatalog(t *testing.T) {
 	for _, o := range owners {
 		if o.Storage == "main" {
 			gen = o.Generation
+			// Recorded pending before the record was written, the mark
+			// cleared once it was: a record removed later fences the tenant.
+			if o.Pending {
+				t.Errorf("the generation of the new primary's place is still marked pending after its record was written: %+v", o)
+			}
 		}
 	}
 	rc, err := f.place("copy").Read(f.ctx, layout.OwnerKey, 0, -1)
@@ -158,8 +164,12 @@ func TestWriteInFlightFinishesBeforeTheSwap(t *testing.T) {
 	commit()
 	release()
 	done := f.wait(s, sw.ID)
-	if done.State != tenant.SwitchDone || done.SeriesDrained != 1 {
-		t.Fatalf("the switch ended as %+v; want done with the late series drained", done)
+	// The replicator runs throughout, so it may copy the late series before
+	// the drain first counts what is not in step: the count is then 0, not
+	// 1. Either way the series must be served from the new place after the
+	// swap, which wantServed checks.
+	if done.State != tenant.SwitchDone || done.SeriesDrained > 1 {
+		t.Fatalf("the switch ended as %+v; want done with at most the late series drained", done)
 	}
 	f.wantServed(f.catalog())
 }

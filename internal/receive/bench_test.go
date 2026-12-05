@@ -3,6 +3,7 @@
 package receive
 
 import (
+	"context"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -178,4 +179,57 @@ func BenchmarkDeidentifyAFile(b *testing.B) {
 			b.Fatalf("prepared %+v, held %+v: %v", out, q, err)
 		}
 	}
+}
+
+// BenchmarkQuotaAdmit measures what the quota's admission adds to every
+// new file, apart from landing it: with no quota set; with a bound and the
+// bounds and use cached (the usual case, a read once a second); with a read
+// of the bounds and the use from the database for each file (the worst
+// case, a clock that moves past the interval at every file); and with
+// eight senders at once on the cached case.
+func BenchmarkQuotaAdmit(b *testing.B) {
+	ctx := context.Background()
+	run := func(b *testing.B, r *quotaRig, each func()) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			if each != nil {
+				each()
+			}
+			t, why := r.p.admitQuota(ctx)
+			if why != "" {
+				b.Fatalf("refused for %q", why)
+			}
+			t.release()
+		}
+	}
+	bounds := tenant.QuotaBounds{Bytes: 1 << 50, Instances: 1 << 40, WarnPercent: 90}
+	b.Run("no-quota", func(b *testing.B) {
+		e := newEnv(b, envOptions{})
+		run(b, &quotaRig{env: e}, nil)
+	})
+	b.Run("cached", func(b *testing.B) {
+		r := newQuotaRig(b, bounds)
+		run(b, r, nil)
+	})
+	b.Run("read-each", func(b *testing.B) {
+		r := newQuotaRig(b, bounds)
+		run(b, r, func() { r.clock.Advance(HeaderLimitInterval + time.Millisecond) })
+	})
+	b.Run("cached-parallel", func(b *testing.B) {
+		r := newQuotaRig(b, bounds)
+		b.ReportAllocs()
+		b.SetParallelism(8)
+		b.ResetTimer()
+		b.RunParallel(func(pb *testing.PB) {
+			for pb.Next() {
+				t, why := r.p.admitQuota(ctx)
+				if why != "" {
+					b.Errorf("refused for %q", why)
+					return
+				}
+				t.release()
+			}
+		})
+	})
 }

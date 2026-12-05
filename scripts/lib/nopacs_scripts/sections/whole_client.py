@@ -7,12 +7,20 @@ by every path that hands out archived bytes: a whole download and a Range by
 curl, a DICOMweb retrieve read by Python's multipart reader (the email
 package), the ReadFiles stream, and a send to a DICOM peer of pynetdicom.
 
+A checked read that finds the damage first ends its answer short; the server
+then reads the object once more, whole, and marks the instance with the
+finding a scrub would make (job "read"), after which every read is refused
+before its first byte. So each read that must meet an unmarked object meets
+one: the flipped bytes are put back, a scrub reads the objects whole and
+clears the read's findings, and the bytes are flipped again.
+
   client  a damaged instance before and after the scrub, on every read path
 """
 
 import hashlib
 import json
 import os
+import time
 from email.parser import BytesParser
 
 from pydicom import dcmread
@@ -99,6 +107,29 @@ def ranges(p, r, size, pieces=4):
     return statuses, out, etag.strip('"')
 
 
+def wait_read_findings(p, keys, timeout=60):
+    """Waits until a read's finding (job "read") holds of each storage key
+    in keys; returns the keys that have one."""
+    deadline = time.time() + timeout
+    while True:
+        got = {f["key"] for f in p.findings() if f.get("job") == "read" and f["key"] in keys}
+        if got == set(keys) or time.time() > deadline:
+            return got
+        time.sleep(0.3)
+
+
+def heal_and_clear(p, flips):
+    """Puts the flipped bytes back, has a scrub read the objects whole, and
+    flips them again: (the scrub's state, the findings left after it)."""
+    for path, offset in flips:
+        flip(path, offset)
+    sj = p.job("lab", "scrub", {"storage": "main"})
+    left = p.findings()
+    for path, offset in flips:
+        flip(path, offset)
+    return sj["state"].replace("JOB_STATE_", "").lower(), left
+
+
 def group_client(p):
     p.setup()
     p.m("setting", "set", "scrub.interval", "0", "--tenant", "lab")  # no scrub but the group's own
@@ -124,25 +155,11 @@ def group_client(p):
     p.result("16 two 64 MiB instances stored, one byte flipped near the start of one (in its first 64 KiB) and at the end of the other: hashlib differs from the catalog",
              all(hashlib.sha256(damaged[r["uid"]]).hexdigest() != r["sha256"] for r in rows) and size > 64 * 2**20,
              "sizes %d and %d bytes; flipped at byte %d and byte %d" % (len(damaged[start["uid"]]), size, pix["offset"] + 64, size - 1))
-    # ---- before the scrub ----
-    for name, r in (("near the start", start), ("at the end", end)):
-        code, hdr, body, rc = p.curl(instance_route(r))
-        cl = int(hdr.get("content-length", -1))
-        p.result("16 not yet scrubbed, flipped %s: a whole download ends short (curl exit 18, fewer bytes than Content-Length), never a whole wrong body"
-                 % name, code == 200 and rc == CURL_SHORT and 0 <= len(body) < cl and len(body) < len(damaged[r["uid"]]),
-                 "HTTP %d, curl exit %d, %d of %d bytes" % (code, rc, len(body), cl))
-        code, rc, body, defects, parts = wado(p, r)
-        p.result("16 not yet scrubbed, flipped %s: a WADO-RS retrieve ends short, Python's multipart reader finds no closing boundary" % name,
-                 code == 200 and rc == CURL_SHORT and "CloseBoundaryNotFoundDefect" in defects and len(body) < len(damaged[r["uid"]]),
-                 "HTTP %d, curl exit %d, %d bytes, the reader's defects %s, %d parts" % (code, rc, len(body), defects or "none", parts))
-    st, got, err, chunks = read_files_raw(p, {"tenant": "lab", "patientLabel": start["patient"]})
-    whole = [u for u, (_, b) in got.items() if len(b) == len(damaged.get(u, b""))]
-    p.result("16 not yet scrubbed: the ReadFiles stream ends in an error, never handing a damaged instance whole", err is not None and not whole,
-             "HTTP %d; %d files announced, %d read whole; %d chunks; the stream ended with %s" % (st, len(got), len(whole), chunks, " ".join(error_text(err).split())[:160]))
-    job, fails, held = send_to_peer(p, start["patient"])
-    p.result("16 not yet scrubbed: a send ends without the peer holding either instance (pynetdicom), the job naming both as failed",
-             not (held & set(damaged)) and len(fails) == 2, "job %s; the peer holds %d of them; %d failures %s" % (job["state"].replace("JOB_STATE_", "").lower(),
-                                                                                                   len(held & set(damaged)), len(fails), sorted({f.get("code") for f in fails})))
+    flips = ((p_start, pix["offset"] + 64), (p_end, size - 1))
+    keys = {start["storage_key"], end["storage_key"]}
+    # ---- before any scrub or checked read found them ----
+    # A Range covering less than the whole instance is not checked, so it
+    # finds nothing and marks nothing: it runs first.
     statuses, assembled, etag = ranges(p, start, len(damaged[start["uid"]]))
     mid = len(damaged[start["uid"]]) // 2
     code, _, body, _ = p.curl(instance_route(start), "-r", "%d-%d" % (mid, mid + 65535))
@@ -151,6 +168,45 @@ def group_client(p):
              and hashlib.sha256(assembled).hexdigest() != etag == start["sha256"],
              "the middle 64 KiB: HTTP %d, equal to the stored bytes: %s; the whole in %d ranges %s: hashlib %s, ETag %s"
              % (code, body == damaged[start["uid"]][mid:mid + 65536], len(statuses), statuses, hashlib.sha256(assembled).hexdigest()[:12], etag[:12]))
+    for name, r in (("near the start", start), ("at the end", end)):
+        code, hdr, body, rc = p.curl(instance_route(r))
+        cl = int(hdr.get("content-length", -1))
+        p.result("16 not yet scrubbed, flipped %s: a whole download ends short (curl exit 18, fewer bytes than Content-Length), never a whole wrong body"
+                 % name, code == 200 and rc == CURL_SHORT and 0 <= len(body) < cl and len(body) < len(damaged[r["uid"]]),
+                 "HTTP %d, curl exit %d, %d of %d bytes" % (code, rc, len(body), cl))
+    # ---- the downloads' damage, read once more whole, marks both ----
+    got = wait_read_findings(p, keys)
+    code, _, body, _ = p.curl(instance_route(end), "-r", "%d-%d" % (mid, mid + 65535))
+    p.result("16 not yet scrubbed: the server reads each object a download found wrong once more, whole, records the finding a scrub makes (job read) "
+             "and marks the instance, so a Range is then refused with data loss before any byte",
+             got == keys and code >= 500 and b"data_loss" in body and len(body) < 2000,
+             "read findings %d of 2; Range HTTP %d %s" % (len(got), code, body[:60]))
+    state, left = heal_and_clear(p, flips)
+    p.result("16 the bytes put back, a scrub reads both objects whole and clears the read's findings and marks", not left,
+             "job %s; findings left %s" % (state, sorted((f["job"], f["key"][-16:]) for f in left)))
+    # ---- flipped again, unmarked: the other read paths ----
+    for name, r in (("near the start", start), ("at the end", end)):
+        code, rc, body, defects, parts = wado(p, r)
+        p.result("16 not yet scrubbed, flipped %s: a WADO-RS retrieve ends short, Python's multipart reader finds no closing boundary" % name,
+                 code == 200 and rc == CURL_SHORT and "CloseBoundaryNotFoundDefect" in defects and len(body) < len(damaged[r["uid"]]),
+                 "HTTP %d, curl exit %d, %d bytes, the reader's defects %s, %d parts" % (code, rc, len(body), defects or "none", parts))
+    # The retrieves mark both instances on their own time: ReadFiles and a
+    # send then end short or are refused before any byte, and neither hands
+    # out a damaged instance whole either way.
+    st, got, err, chunks = read_files_raw(p, {"tenant": "lab", "patientLabel": start["patient"]})
+    whole = [u for u, (_, b) in got.items() if len(b) == len(damaged.get(u, b""))]
+    p.result("16 not yet scrubbed: the ReadFiles stream ends in an error, never handing a damaged instance whole", err is not None and not whole,
+             "HTTP %d; %d files announced, %d read whole; %d chunks; the stream ended with %s" % (st, len(got), len(whole), chunks, " ".join(error_text(err).split())[:160]))
+    job, fails, held = send_to_peer(p, start["patient"])
+    p.result("16 not yet scrubbed: a send ends without the peer holding either instance (pynetdicom), the job naming both as failed",
+             not (held & set(damaged)) and len(fails) == 2, "job %s; the peer holds %d of them; %d failures %s" % (job["state"].replace("JOB_STATE_", "").lower(),
+                                                                                                   len(held & set(damaged)), len(fails), sorted({f.get("code") for f in fails})))
+    # The read findings must be in before the bytes are put back, or a
+    # second read still under way could meet them whole.
+    got = wait_read_findings(p, keys)
+    state, left = heal_and_clear(p, flips)
+    if got != keys or left:
+        raise Failure("the retrieves' damage: read findings %d of 2; after the bytes were put back the scrub (%s) left %d findings" % (len(got), state, len(left)))
     # ---- the scrub marks them ----
     sj = p.job("lab", "scrub", {"storage": "main"})
     found = {(f["kind"].replace("SCRUB_FINDING_KIND_", "").lower(), f["key"]) for f in p.findings()}

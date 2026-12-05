@@ -29,6 +29,9 @@ type switchedMsg struct {
 	where     string
 	principal *v1.Principal
 	server    version.Info
+	// note, when set, is what the bottom line says of the switch in place of
+	// the default.
+	note string
 }
 
 // withoutKeyVariable hides the key variable from the client made for a saved

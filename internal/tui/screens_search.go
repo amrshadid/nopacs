@@ -117,7 +117,7 @@ func searchSummary(st searchState) string {
 		parts = append(parts, clean(st.params.facet)+": "+strings.Join(vals, ", "))
 	}
 	if len(parts) == 0 {
-		return "f: change the search"
+		return "tab, then change the search"
 	}
 	return strings.Join(parts, "; ")
 }
@@ -183,7 +183,7 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 			cur, _ := self.(listScreen)
 			st := cur.params.(searchState)
 			if st.params.facet == "" {
-				return say("no facet was asked for: f changes the search")
+				return say("no facet was asked for: tab, then change the search, sets one")
 			}
 			return push(newFacetValues(c, st), nil)
 		}},

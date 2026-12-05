@@ -281,14 +281,14 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "Q", help: "query", needsRow: true, need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
 			if n.node == nil {
-				return say("Q asks a node (a row marked pull) which studies it holds; this row is not one")
+				return say("query asks a node (a row marked pull) which studies it holds; this row is not one")
 			}
 			return newQueryFlow(c, tenant, n.name())
 		}},
 		{key: "R", help: "retrieve", needsRow: true, need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
 			if n.node == nil {
-				return say("R pulls studies in from a node (a row marked pull); this row is not one")
+				return say("retrieve pulls studies in from a node (a row marked pull); this row is not one")
 			}
 			return newRetrieveFlow(c, tenant, n.name(), nil)
 		}},

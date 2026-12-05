@@ -228,7 +228,7 @@ func newStepFields(c *ctx, tenant string, stations []pickItem) formScreen {
 		heading: "Schedule a step in " + clean(tenant),
 		intro: []string{
 			"A step is one exam waiting on a modality, which asks for it by Modality Worklist C-FIND (PS3.4 Annex K). The values below are a patient's: they are kept sealed and answered to the modality and to an operator only, and are never shown in the command or the bottom line. The two identifiers the order needs are made for you.",
-			"For the other attributes of the order, give its DICOM JSON instead: J on the worklist.",
+			"For the other attributes of the order, give its DICOM JSON instead: tab on the worklist, then schedule from DICOM JSON.",
 		},
 		fields: []formField{
 			{label: lblStepPatient, hint: "family^given, as DICOM writes a name (PS3.5 6.2.1.2)"},

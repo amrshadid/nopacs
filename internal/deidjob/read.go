@@ -63,7 +63,7 @@ func (u *unitRun) read(in tenant.SeriesInstance) ([]byte, error) {
 	}); err != nil {
 		if checkedread.Mismatched(err) {
 			if rerr := u.stores.Mismatch(u.ctx, o, err); rerr != nil {
-				u.log.Warn("deid jobs: a replica's bytes found wrong could not be recorded as its damage", "replica", o.Storage, "kind", fault.KindOf(rerr).String())
+				u.log.Warn("deid jobs: bytes found wrong could not be recorded as damage", "storage", o.Storage, "kind", fault.KindOf(rerr).String())
 			}
 		}
 		return nil, err

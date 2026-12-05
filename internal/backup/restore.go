@@ -57,6 +57,15 @@ type RestoreConfig struct {
 	// leaves its tenant fenced, and any other such storage fails the
 	// restore, since someone took it over after the backup.
 	TakeOver bool
+	// Relocation points the restore at copies of the storages in place of
+	// those the backup's installation names (Relocation): checked against
+	// the backup before anything is written, applied to the restored
+	// databases before any owner record or storage is read.
+	Relocation Relocation
+	// SkipObjectCheck leaves out the check that every object the rebuilt
+	// catalog names is on its storage at its recorded size (checkObjects),
+	// for an operator who will run a scrub.
+	SkipObjectCheck bool
 
 	// method and localUser name the audit entries the reconcile writes:
 	// an import's; "" for a restore's.
@@ -71,6 +80,19 @@ type RestoreConfig struct {
 	// incoming is the root of the incoming areas of a reconcile in place,
 	// whose quarantined files' bytes are there (keptQuarantine).
 	incoming string
+	// seams are the test's.
+	seams restoreSeams
+}
+
+// restoreSeams are what a test of the package changes in a restore.
+type restoreSeams struct {
+	// checkNow, when set, is the time the check of the objects makes its
+	// scrub job at, in place of Now: a test's instances are held on a clock
+	// that runs ahead of the machine's.
+	checkNow func() time.Time
+	// beforeCheck, when set, runs right before the check of each tenant's
+	// objects, after its rebuild: a test changes the storage there.
+	beforeCheck func()
 }
 
 // DefaultRebuildTimeout bounds one tenant's rebuild at restore.
@@ -78,84 +100,6 @@ const DefaultRebuildTimeout = 24 * time.Hour
 
 // keyFileName is the key file's name in a data directory, as init writes it.
 const keyFileName = "key"
-
-// Report is what a restore did and what it could not bring back.
-type Report struct {
-	// Installation is the restored installation's id.
-	Installation string
-	// ReconcileOnly says no backup was loaded: the databases are those the
-	// site restored by its own point-in-time recovery, each reconciled from
-	// the newest rows it holds (ReconcileOnly). BackupTime is then zero.
-	ReconcileOnly bool
-	// BackupTime is when the backup was made.
-	BackupTime time.Time
-	// Sections are the databases restored, the master first.
-	Sections []Section
-	// KeysSuspended counts the keys suspended.
-	KeysSuspended int64
-	// Tenants are each tenant's reconcile, in order of name.
-	Tenants []TenantResult
-}
-
-// TenantResult is one tenant's reconcile.
-type TenantResult struct {
-	// Tenant is its name.
-	Tenant string
-	// Fenced is why the tenant was not reconciled: an owner record on one
-	// of its storages names another installation, which writes it now. A
-	// restore and a reconcile in place leave such a tenant fenced (read
-	// only, serving no data) in the master, its storages as they were;
-	// empty for a tenant reconciled.
-	Fenced string
-	// QuarantineMarked counts the quarantined files held whose bytes were
-	// kept, marked incoming lost (tenant.Restoring.MarkQuarantineLost).
-	QuarantineMarked int64
-	// Owners are the owner generations taken, by storage.
-	Owners []Owner
-	// Added, Moved, Disagreed and Series count the correction records
-	// adopted (tenant.Adopted); Records counts every record read.
-	Added, Moved, Disagreed, Series, Records int
-	// Held counts the deletes the backup holds committed that the restore
-	// kept, each now unresolved until an admin confirms it
-	// (tenant.Restoring.HoldCommittedDeletes).
-	Held int64
-	// Disagreements are the ids of the first records that disagree with the
-	// backup's rows (at most maxDisagreements).
-	Disagreements []string
-	// Unauthenticated counts the records whose MAC is missing or does not
-	// verify under the key file for the tenant: each was treated as if it
-	// were not there, neither adopted nor applied by the rebuild. It is
-	// counted in Records.
-	Unauthenticated int
-	// UnauthenticatedIDs are the operation ids, by their keys, of the first
-	// of them (at most maxDisagreements).
-	UnauthenticatedIDs []string
-	// Rebuild is the rebuild job that made the catalog again, and Tallies
-	// what it counted.
-	Rebuild tenant.Job
-	Tallies []tenant.JobTally
-	// Relinked counts the rows a delete in its grace period hid that were
-	// pointed at their parents' new ids (tenant.Restoring.RelinkHidden).
-	Relinked int64
-	// HoldsAdopted are the ids of the holds made active again from their
-	// records found active on the storages with no row: holds placed after
-	// the recovery point (holds.Adopt).
-	HoldsAdopted []string
-	// HoldsRefused counts the hold records that make no hold: their MAC
-	// does not verify for the tenant under the key file, or they are not in
-	// their form; HoldsRefusedRecords names the first of them (at most
-	// maxDisagreements), as "<storage>: <key>".
-	HoldsRefused        int
-	HoldsRefusedRecords []string
-	// HoldsRewritten counts, on an import, the hold records written again
-	// on the tenant's storages under this installation's key (rewriteHolds).
-	HoldsRewritten int
-	// Loss is what could not be brought back.
-	Loss TenantLoss
-	// Credentials are the TLS files its receivers and senders name that the
-	// data directory restored into lacks: a backup holds none of them.
-	Credentials []Credential
-}
 
 // Restore restores the backup in cfg.File into an empty data directory, with
 // no server running (package doc): it checks the whole file first, then
@@ -196,6 +140,11 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	if err := v.CheckVersions(); err != nil {
 		return Report{}, err
 	}
+	// A root, an endpoint or a storage the backup does not hold is refused
+	// here, before the data directory is touched.
+	if _, _, err := cfg.Relocation.check(v.places); err != nil {
+		return Report{}, err
+	}
 	// Nothing was written before this point.
 	rep := Report{Installation: v.Header.Installation, BackupTime: v.Header.Time}
 	for i, s := range v.Sums {
@@ -219,6 +168,13 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
+	now := cfg.Now().UTC().Truncate(time.Microsecond)
+	// Before any owner record or storage is read: a storage read where the
+	// backup names it, on a machine that still reaches the original, would
+	// have its owner record taken from the live installation.
+	if rep.Relocated, err = relocate(ctx, cfg, l.master, cfg.Relocation, v.places, now); err != nil {
+		return rep, err
+	}
 	// Every owner record is judged before any is written: a storage refused
 	// after others were taken over would leave those taken from whoever
 	// writes them now. A tenant a storage of which another installation's
@@ -233,7 +189,6 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
-	now := cfg.Now().UTC().Truncate(time.Microsecond)
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, restoreMethod, restoreUser, now); err != nil {
 		return rep, err
 	}
@@ -242,18 +197,12 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 		lost[x.Tenant] = x
 	}
 	for i, t := range l.tenants {
-		if others[i] != "" {
-			rep.Tenants = append(rep.Tenants, TenantResult{Tenant: t.row.Name, Fenced: others[i], Loss: lost[t.row.Name]})
-			if err := fenceTenant(ctx, cfg, l.master, t.row, others[i], now); err != nil {
-				return rep, prefixed(err, "backup: the tenant "+t.row.Name+" cannot be left fenced: ")
-			}
-			continue
-		}
-		res, err := reconcile(ctx, cfg, l.master, v.Header.Installation, t, now)
+		res := TenantResult{Tenant: t.row.Name}
+		err := reconcileOrFence(ctx, cfg, l.master, v.Header.Installation, t, others[i], now, &res)
 		res.Loss = lost[t.row.Name]
 		rep.Tenants = append(rep.Tenants, res)
 		if err != nil {
-			return rep, prefixed(err, "backup: the tenant "+t.row.Name+" cannot be reconciled with its storages: ")
+			return rep, err
 		}
 	}
 	if err := appendRestoreAudit(ctx, l.master, rep, now); err != nil {
@@ -270,7 +219,52 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 		return rep, fault.Wrap(fault.Internal, err, "backup: the restore's marker cannot be removed; remove "+MarkerPath(cfg.DataDir)+
 			" before the server is started")
 	}
-	return rep, nil
+	// Last, once the installation is whole on disk: the objects the check
+	// found wrong are recorded and named, and the run ends in an error so
+	// a script that reads only the exit status does not take it for whole.
+	return rep, objectsError(rep)
+}
+
+// reconcileOrFence leaves the tenant t fenced when other, the refusal of a
+// storage's owner record naming another installation, is set, and
+// otherwise reconciles it with its storages (reconcile) and checks its
+// objects (checkObjects), unless the run was told not to. It fills res; on
+// an error res is marked Stopped and holds what had been done, and the
+// error, prefixed with the tenant's name, says why.
+func reconcileOrFence(ctx context.Context, cfg RestoreConfig, m master.Store, installation string, t openedTenant, other string, now time.Time,
+	res *TenantResult) error {
+	if other != "" {
+		res.Fenced = other
+		if err := fenceTenant(ctx, cfg, m, t.row, other, now); err != nil {
+			res.Stopped = true
+			return prefixed(err, "backup: the tenant "+t.row.Name+" cannot be left fenced: ")
+		}
+		return nil
+	}
+	got, err := reconcile(ctx, cfg, m, installation, t, now)
+	*res = got
+	res.Tenant = t.row.Name
+	if err != nil {
+		res.Stopped = true
+		return prefixed(err, "backup: the tenant "+t.row.Name+" cannot be reconciled with its storages: ")
+	}
+	if cfg.SkipObjectCheck {
+		res.Objects.Skipped = true
+		return nil
+	}
+	if cfg.seams.beforeCheck != nil {
+		cfg.seams.beforeCheck()
+	}
+	if res.Objects, err = checkObjects(ctx, cfg, m, t); err != nil {
+		res.Stopped = true
+		again := InterruptedAdvice
+		if cfg.reconcileOnly {
+			again = "run the reconcile again"
+		}
+		return prefixed(err, "backup: the check of the objects of the tenant "+t.row.Name+" failed, and the run stopped before it ended ("+again+
+			"; give --skip-object-check to leave the check out, then run nopacs job scrub "+t.row.Name+" once the server runs): ")
+	}
+	return nil
 }
 
 // MarkerName is the file a restore writes in the data directory's run
@@ -490,7 +484,8 @@ func load(ctx context.Context, cfg RestoreConfig, f io.Reader, v Verified) (*loa
 			return l, err
 		}
 		l.tenants = append(l.tenants, openedTenant{row: row, store: st})
-		if err := loadSection(ctx, rd, st, v, i); err != nil {
+		// Its S3 storages are moved to the copies given as its rows load.
+		if err := loadSectionVia(ctx, rd, st, v, i, cfg.Relocation.relocating(v.places, s.Tenant)); err != nil {
 			return l, prefixed(err, "backup: the tenant "+s.Tenant+"'s database cannot be loaded: ")
 		}
 		if err := st.Migrate(ctx); err != nil {

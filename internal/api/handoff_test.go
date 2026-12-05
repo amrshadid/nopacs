@@ -42,6 +42,16 @@ type testHandoffs struct {
 	// to receive on it before it answers, so a test acts while an export
 	// is draining its tenant, moved.
 	gate chan struct{}
+	// reclaimed names the tenants each Reclaim took further, in order.
+	reclaimed []string
+	// survey, when owners is not set, is what Survey answers: a storage
+	// list with its problems, as a test sets it. surveyEntered, when set,
+	// is sent on as each Survey begins, which then waits until
+	// surveyRelease is closed, so a test acts while a restore is checking
+	// and frees every one held at once.
+	survey        []backup.StorageSurvey
+	surveyEntered chan struct{}
+	surveyRelease chan struct{}
 }
 
 var _ api.Handoffs = (*testHandoffs)(nil)
@@ -75,11 +85,36 @@ func (h *testHandoffs) Advance(ctx context.Context, id, name string, st tenant.S
 	return got, err
 }
 
-// Reclaim implements api.Handoffs.
-func (h *testHandoffs) Reclaim(context.Context, string, string, tenant.Store) ([]backup.Owner, error) {
+// Reclaim implements api.Handoffs: it records the tenant, then answers
+// reclaimErr when set, or takes the owner records further through owners
+// when set, as the server's owner check does.
+func (h *testHandoffs) Reclaim(ctx context.Context, id, name string, st tenant.Store) ([]backup.Owner, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return nil, h.reclaimErr
+	if h.reclaimErr != nil {
+		return nil, h.reclaimErr
+	}
+	h.reclaimed = append(h.reclaimed, name)
+	if h.owners != nil {
+		return h.owners.Reclaim(ctx, id, name, st)
+	}
+	return nil, nil
+}
+
+// Survey implements what a restore asks of the server's owner check
+// (backup.OwnerCheck.Survey): through owners when set, otherwise survey.
+func (h *testHandoffs) Survey(ctx context.Context, id, name string, st tenant.Store) ([]backup.StorageSurvey, error) {
+	h.mu.Lock()
+	o, fixed, entered, release := h.owners, slices.Clone(h.survey), h.surveyEntered, h.surveyRelease
+	h.mu.Unlock()
+	if entered != nil {
+		entered <- struct{}{}
+		<-release
+	}
+	if o != nil {
+		return o.Survey(ctx, id, name, st)
+	}
+	return fixed, nil
 }
 
 // hold makes every drain wait on a gate until the test lets it go, and

@@ -162,3 +162,59 @@ class ReclaimTenantResponse(_message.Message):
     TENANT_FIELD_NUMBER: _ClassVar[int]
     tenant: Tenant
     def __init__(self, tenant: _Optional[_Union[Tenant, _Mapping]] = ...) -> None: ...
+
+class RestoreTenantRequest(_message.Message):
+    __slots__ = ("name", "database_address", "validate_only", "idempotency_key", "tenant_id")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DATABASE_ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    TENANT_ID_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    database_address: str
+    validate_only: bool
+    idempotency_key: str
+    tenant_id: str
+    def __init__(self, name: _Optional[str] = ..., database_address: _Optional[str] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., tenant_id: _Optional[str] = ...) -> None: ...
+
+class RestoreTenantResponse(_message.Message):
+    __slots__ = ("found", "tenant")
+    FOUND_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    found: TenantRestoreFound
+    tenant: Tenant
+    def __init__(self, found: _Optional[_Union[TenantRestoreFound, _Mapping]] = ..., tenant: _Optional[_Union[Tenant, _Mapping]] = ...) -> None: ...
+
+class TenantRestoreFound(_message.Message):
+    __slots__ = ("tenant_id", "database_type", "data_location", "schema_version", "known_schema_version", "remove_time", "storages", "copy_checked", "copy_check")
+    TENANT_ID_FIELD_NUMBER: _ClassVar[int]
+    DATABASE_TYPE_FIELD_NUMBER: _ClassVar[int]
+    DATA_LOCATION_FIELD_NUMBER: _ClassVar[int]
+    SCHEMA_VERSION_FIELD_NUMBER: _ClassVar[int]
+    KNOWN_SCHEMA_VERSION_FIELD_NUMBER: _ClassVar[int]
+    REMOVE_TIME_FIELD_NUMBER: _ClassVar[int]
+    STORAGES_FIELD_NUMBER: _ClassVar[int]
+    COPY_CHECKED_FIELD_NUMBER: _ClassVar[int]
+    COPY_CHECK_FIELD_NUMBER: _ClassVar[int]
+    tenant_id: str
+    database_type: DatabaseType
+    data_location: str
+    schema_version: int
+    known_schema_version: int
+    remove_time: _timestamp_pb2.Timestamp
+    storages: _containers.RepeatedCompositeFieldContainer[TenantRestoreStorage]
+    copy_checked: bool
+    copy_check: str
+    def __init__(self, tenant_id: _Optional[str] = ..., database_type: _Optional[_Union[DatabaseType, str]] = ..., data_location: _Optional[str] = ..., schema_version: _Optional[int] = ..., known_schema_version: _Optional[int] = ..., remove_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storages: _Optional[_Iterable[_Union[TenantRestoreStorage, _Mapping]]] = ..., copy_checked: _Optional[bool] = ..., copy_check: _Optional[str] = ...) -> None: ...
+
+class TenantRestoreStorage(_message.Message):
+    __slots__ = ("name", "answers", "problem", "owner_generation")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    ANSWERS_FIELD_NUMBER: _ClassVar[int]
+    PROBLEM_FIELD_NUMBER: _ClassVar[int]
+    OWNER_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    answers: bool
+    problem: str
+    owner_generation: int
+    def __init__(self, name: _Optional[str] = ..., answers: _Optional[bool] = ..., problem: _Optional[str] = ..., owner_generation: _Optional[int] = ...) -> None: ...

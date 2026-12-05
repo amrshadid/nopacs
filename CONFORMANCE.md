@@ -1,10 +1,12 @@
 # NoPACs DICOM Conformance Statement
 
+<!-- description: The DICOM Conformance Statement of the NoPACs server: the services, SOP classes, transfer syntaxes and character sets it supports. -->
+
 | | |
 |---|---|
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-04 |
+| Date of this statement | 2026-12-05 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
@@ -72,7 +74,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-04 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-05 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -161,8 +163,13 @@ These are known, and stated plainly:
   Date and Time are not required at the final N-SET. MPPS and images
   must come through receivers of the same kind (both de-identifying, or
   both as received).
-- **Receiving.** One object sent again in another transfer syntax counts as
-  a different file and is held in quarantine. A header past
+- **Receiving.** One object sent again in another lossless transfer syntax
+  is the same instance when every attribute is equal and its pixel data
+  decodes to the same values (files above the decode limit are not
+  decoded, and count as different); a copy in a lossy syntax, or one that
+  differs, is held in quarantine as a different file. STOW-RS answers its
+  conflict check within one transfer syntax, so it can report a conflict
+  for a copy the archive step then counts as the same. A header past
   `receiver.header-limit` (64 MiB) is held. A file past the receiver's
   largest is answered A700.
 - **Sending.** One association per series; a peer that refuses the stored
@@ -714,6 +721,12 @@ server's disk, not yet archived: a file the de-identification cannot clear
 is held in quarantine, never archived as it is, and Storage Commitment
 ([4.2.1.4.4](#42144-activity-storage-commitment)) is the way to know an
 instance is archived.
+
+A data set sent again with the same bytes, as a caller does after a lost
+answer, is answered success and archived once. One of a SOP Instance UID
+the tenant holds whose content differs (PS3.4 B.4.1.3) is also answered success,
+since it is kept, and is held in quarantine as a different file; the
+archived instance is not changed.
 
 ###### C-STORE statuses
 

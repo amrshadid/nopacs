@@ -45,8 +45,8 @@ func TestExpandedFormStoresWhatValidationDecided(t *testing.T) {
 	}
 	// A document that uses nothing of a later edition is written as
 	// edition 1, as it was before any later edition existed; this build
-	// writes edition 4, which adds the pixel action that fills by template.
-	if e.GetLanguageEdition() != 1 || profile.LanguageEdition != 4 {
+	// writes edition 5, which adds the label and visit placeholders.
+	if e.GetLanguageEdition() != 1 || profile.LanguageEdition != 5 {
 		t.Errorf("language edition %d", e.GetLanguageEdition())
 	}
 	p, err := profile.Compile(e)

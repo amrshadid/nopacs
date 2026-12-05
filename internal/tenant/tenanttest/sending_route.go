@@ -5,6 +5,8 @@ package tenanttest
 import (
 	"reflect"
 
+	"github.com/amrshadid/nopacs/internal/core/importpath"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -18,7 +20,9 @@ func suiteRuleSet() tenant.RuleSet {
 	return tenant.RuleSet{Receiver: "recv", QuarantineUnmatched: true, Comment: "split by site",
 		Archive: []tenant.ArchiveRule{
 			{Name: "lab-a", When: `calling_ae == "LAB A" and Modality in ("CT", "MR")`, Storage: "other",
-				Profile: tenant.ProfileRef{Name: "strict", Version: 2}},
+				Profile: tenant.ProfileRef{Name: "strict", Version: 2},
+				Naming: &naming.Spec{Patient: "sub-{#PatientIdentity}", Study: "ses-{@visit:2}-{#site}", Series: "{#SeriesInstanceUID}_run-{@run:2}",
+					Extractors: []naming.Extractor{{Attribute: "PatientComments", Pattern: "(?P<site>[A-Z]+)"}}}},
 			{Name: "rest", Storage: "store"},
 		},
 		Forward: []tenant.ForwardRule{
@@ -449,4 +453,29 @@ func testReleasedStorageKept(e *senv) {
 	if got.Route.ReleasedStorage != "other" {
 		e.Errorf("the reception reads %+v, want the storage the first landed release named", got.Route)
 	}
+}
+
+// testRuleSetNamingOnImport guards that an archive rule's naming rule on
+// an import receiver may use the parts the receiver's layout and map give
+// a file, as the receiver's own rule may: the rule set run is checked
+// against the receiver of its type, so {project}_{patient} is taken there,
+// and a part the layout never gives is still refused.
+func testRuleSetNamingOnImport(e *senv) {
+	e.createStorage("store")
+	_, err := e.p.CreateReceiver(e.ctx, tenant.Receiver{Name: "old-import", Type: tenant.ReceiverImport, Storage: "store",
+		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes,
+		Import: tenant.ImportReceiver{Root: "old", Layout: importpath.Pattern,
+			Pattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/(?P<series>[^/]+)/[^/]+$`, UnitDepth: 2,
+			Map: tenant.ImportMap{KeyColumns: []string{"project", "label"}, ValueColumn: "subject_label",
+				KeyParts: []string{"project", "study"}, Gives: "patient"}}}, T0, e.audit(), nil)
+	e.ok("CreateReceiver of an import receiver", err)
+	rs := func(patient string) tenant.RuleSet {
+		return tenant.RuleSet{Receiver: "old-import", Archive: []tenant.ArchiveRule{{Name: "all", Storage: "store",
+			Naming: &naming.Spec{Patient: patient, Study: "{project}_{study}", Series: "{series}"}}}}
+	}
+	if _, err := e.p.CreateRuleSet(e.ctx, rs("{project}_{patient}"), true, at(10), e.audit(), nil); err != nil {
+		e.Errorf("a rule set naming by the layout's parts on an import receiver: %v", err)
+	}
+	_, err = e.p.CreateRuleSet(e.ctx, rs("{project}_{site}"), true, at(20), e.audit(), nil)
+	e.wantKind("a rule set naming by a part the layout never gives", err, fault.Invalid)
 }

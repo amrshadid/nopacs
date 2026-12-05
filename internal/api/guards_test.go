@@ -87,6 +87,9 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"ReclaimTenant": func(c clients) outcome {
 			return call(c.tenants.ReclaimTenant, &v1.ReclaimTenantRequest{Name: "lab1"})
 		},
+		"RestoreTenant": func(c clients) outcome {
+			return call(c.tenants.RestoreTenant, &v1.RestoreTenantRequest{Name: "lab1"})
+		},
 	}
 	for name, call := range tenantMethods("lab1") {
 		m[name] = call
@@ -126,6 +129,12 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		},
 		"DeleteReceiver": func(c clients) outcome {
 			return call(c.receivers.DeleteReceiver, &v1.DeleteReceiverRequest{Tenant: name, Name: "scanner1"})
+		},
+		"TestNaming": func(c clients) outcome {
+			return call(c.receivers.TestNaming, &v1.TestNamingRequest{Tenant: name, Receiver: "scanner1", Samples: []*v1.NamingSample{{}}})
+		},
+		"ListNamingPresets": func(c clients) outcome {
+			return call(c.receivers.ListNamingPresets, &v1.ListNamingPresetsRequest{Tenant: name})
 		},
 		"TryReceiverProfile": func(c clients) outcome {
 			return call(c.receivers.TryReceiverProfile, &v1.TryReceiverProfileRequest{Tenant: name, Receiver: "scanner1", Profile: "research", ProfileVersion: 1})

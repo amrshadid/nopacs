@@ -104,6 +104,8 @@ type Client struct {
 	http    *http.Client
 	base    string
 	key     string
+	// shared says http is Config.HTTP, another's, which Close leaves open.
+	shared bool
 }
 
 // New makes a client for a configuration. It does not connect: the first call
@@ -152,26 +154,35 @@ func New(cfg Config) (*Client, error) {
 			}
 		}
 		target = u.Scheme + "://" + u.Host
-		var roots *x509.CertPool
 		trust = "this system"
 		if cfg.CAFile != "" {
 			trust = "the CA file " + cfg.CAFile
-			if roots, err = LoadCAs(cfg.CAFile); err != nil {
-				return nil, err
-			}
 		}
-		var certs []tls.Certificate
-		if cfg.ClientCert != "" || cfg.ClientKey != "" {
-			if u.Scheme != "https" {
-				return nil, fault.New(fault.Invalid, "a client certificate is presented only over https; the server address is "+u.Scheme+"://"+u.Host)
+		if cfg.HTTP != nil {
+			// The shared client holds the authorities and the client
+			// certificate it was made with: they were read once, when it
+			// was, and are not read again for each client that shares it.
+			hc = cfg.HTTP
+		} else {
+			var roots *x509.CertPool
+			if cfg.CAFile != "" {
+				if roots, err = LoadCAs(cfg.CAFile); err != nil {
+					return nil, err
+				}
 			}
-			pair, err := LoadClientCert(cfg.ClientCert, cfg.ClientKey)
-			if err != nil {
-				return nil, err
+			var certs []tls.Certificate
+			if cfg.ClientCert != "" || cfg.ClientKey != "" {
+				if u.Scheme != "https" {
+					return nil, fault.New(fault.Invalid, "a client certificate is presented only over https; the server address is "+u.Scheme+"://"+u.Host)
+				}
+				pair, err := LoadClientCert(cfg.ClientCert, cfg.ClientKey)
+				if err != nil {
+					return nil, err
+				}
+				certs = []tls.Certificate{pair}
 			}
-			certs = []tls.Certificate{pair}
+			hc = networkClient(u.Scheme == "https", roots, certs)
 		}
-		hc = networkClient(u.Scheme == "https", roots, certs)
 		base = u.String()
 		if !cfg.WithoutKey {
 			bearerK = key
@@ -218,6 +229,7 @@ func New(cfg Config) (*Client, error) {
 		target:      target,
 		trust:       trust,
 		http:        hc,
+		shared:      cfg.HTTP != nil && !haveData,
 	}, nil
 }
 
@@ -247,8 +259,18 @@ func (c *Client) Target() string { return c.target }
 // joined to for a person or a program to fetch.
 func (c *Client) Base() string { return c.base }
 
-// Close releases the connections the client holds.
-func (c *Client) Close() { c.http.CloseIdleConnections() }
+// Close releases the connections the client holds; a client made with
+// Config.HTTP leaves them to that client's owner.
+func (c *Client) Close() {
+	if !c.shared {
+		c.http.CloseIdleConnections()
+	}
+}
+
+// HTTP returns the HTTP client the client's calls go through, to be given
+// as Config.HTTP to other clients of the same server so they share its
+// connections and its TLS settings.
+func (c *Client) HTTP() *http.Client { return c.http }
 
 // RefreshHeader is the request header, "1", by which a caller tells the
 // server it repeats its reads on a timer, so the server records an
@@ -583,6 +605,10 @@ type Detail struct {
 	Metadata map[string]string
 	// Retry is the RetryInfo's delay, zero for none.
 	Retry time.Duration
+	// Naming is the NamingFault detail of a refused naming rule: the field,
+	// the byte offset, the fault and the fix, nil for an answer that has none
+	// (another refusal, or a server older than the detail).
+	Naming *v1.NamingFault
 }
 
 // DetailOf returns the Detail of the API error found anywhere in the chain
@@ -599,6 +625,9 @@ func DetailOf(err error) (Detail, bool) {
 	}
 	if retry, ok := codes.RetryOfError(ce); ok {
 		d.Retry = retry
+	}
+	if nf, ok := codes.NamingFaultOfError(ce); ok {
+		d.Naming = nf
 	}
 	return d, true
 }

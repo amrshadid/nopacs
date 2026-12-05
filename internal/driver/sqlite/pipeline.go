@@ -62,10 +62,10 @@ func pipelineEntries(s *pipelineStatements, p *pools) []stmtEntry {
 		// batch of one reception are then ordered, and what the batch read
 		// stays true until it commits.
 		{&s.receptionForBatch, w, `UPDATE receptions SET last_file = last_file WHERE id = ? AND state = 'receiving'
-			RETURNING study_uid, calling_ae_titles, calling_truncated`},
+			RETURNING study_uid, calling_ae_titles, calling_truncated, key_ids`},
 		{&s.addReceived, w, `UPDATE receptions SET files_received = files_received + ?, bytes_received = bytes_received + ?,
 			files_released = files_released + ?, associations = associations + ?, calling_ae_titles = ?, calling_truncated = ?,
-			last_file = max(last_file, ?) WHERE id = ? AND state = 'receiving'`},
+			key_ids = ?, last_file = max(last_file, ?) WHERE id = ? AND state = 'receiving'`},
 		{&s.claimNext, w, claimNextSQL},
 		{&s.leaseUnit, w, `UPDATE work SET state = 'leased', attempt = attempt + 1, owner = ?, due = ?, updated = ?
 			WHERE id = ? AND attempt = ? AND state IN ('queued', 'leased')`},

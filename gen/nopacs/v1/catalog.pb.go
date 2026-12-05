@@ -59,6 +59,13 @@ const (
 	// lowest first. Series with no series description are not listed in this
 	// order.
 	CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION CatalogOrder = 4
+	// Studies of one patient only (patient_label required): the order they
+	// were performed in, by study_date, earliest first, studies with no study
+	// date first, then by archive_time, then by the server's id of the study.
+	// The server keeps no study time, so two studies of one date fall to the
+	// order they reached the archive. A study's place in it is its
+	// visit_index.
+	CatalogOrder_CATALOG_ORDER_VISIT CatalogOrder = 5
 )
 
 // Enum value maps for CatalogOrder.
@@ -69,6 +76,7 @@ var (
 		2: "CATALOG_ORDER_LABEL",
 		3: "CATALOG_ORDER_STUDY_DATE",
 		4: "CATALOG_ORDER_SERIES_DESCRIPTION",
+		5: "CATALOG_ORDER_VISIT",
 	}
 	CatalogOrder_value = map[string]int32{
 		"CATALOG_ORDER_UNSPECIFIED":        0,
@@ -76,6 +84,7 @@ var (
 		"CATALOG_ORDER_LABEL":              2,
 		"CATALOG_ORDER_STUDY_DATE":         3,
 		"CATALOG_ORDER_SERIES_DESCRIPTION": 4,
+		"CATALOG_ORDER_VISIT":              5,
 	}
 )
 
@@ -257,7 +266,21 @@ type Study struct {
 	Id string `protobuf:"bytes,14,opt,name=id,proto3" json:"id,omitempty"`
 	// The archive's stable id of its patient ("pat_..."), not a DICOM Patient
 	// ID; a move to another patient changes it.
-	PatientId     string `protobuf:"bytes,15,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	PatientId string `protobuf:"bytes,15,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The number it was given among its patient's studies when it was first
+	// archived, the value a naming rule's {@visit} writes: 1 for the
+	// patient's first study to reach the archive, then one more for each
+	// next. It never changes: a study received late, though performed
+	// earlier, takes the next number, and a study moved to another patient
+	// keeps its own, so two studies of one patient may share a number after
+	// a move. 0 for none.
+	VisitNumber int64 `protobuf:"varint,16,opt,name=visit_number,json=visitNumber,proto3" json:"visit_number,omitempty"`
+	// Its place, from 1, among its patient's studies in CATALOG_ORDER_VISIT,
+	// counted when it is read: it changes as studies of the patient are
+	// archived, moved or deleted. For a masked key reading a patient some of
+	// whose studies have values_withheld, it still counts those studies by
+	// their dates.
+	VisitIndex    int64 `protobuf:"varint,17,opt,name=visit_index,json=visitIndex,proto3" json:"visit_index,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -397,6 +420,20 @@ func (x *Study) GetPatientId() string {
 	return ""
 }
 
+func (x *Study) GetVisitNumber() int64 {
+	if x != nil {
+		return x.VisitNumber
+	}
+	return 0
+}
+
+func (x *Study) GetVisitIndex() int64 {
+	if x != nil {
+		return x.VisitIndex
+	}
+	return 0
+}
+
 // Series is one series of a study, as the catalog holds it.
 type Series struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -452,7 +489,12 @@ type Series struct {
 	StudyId string `protobuf:"bytes,17,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	// The archive's stable id of its patient ("pat_..."), not a DICOM Patient
 	// ID; a move of its study changes it.
-	PatientId     string `protobuf:"bytes,18,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	PatientId string `protobuf:"bytes,18,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The run number its label was given among its study's series whose
+	// labels are the same but for that number, the value a naming rule's
+	// {@run} writes: 1 for the first such series to reach the archive, then
+	// one more for each next. 0 for a series whose label holds none.
+	RunNumber     int64 `protobuf:"varint,19,opt,name=run_number,json=runNumber,proto3" json:"run_number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -611,6 +653,13 @@ func (x *Series) GetPatientId() string {
 		return x.PatientId
 	}
 	return ""
+}
+
+func (x *Series) GetRunNumber() int64 {
+	if x != nil {
+		return x.RunNumber
+	}
+	return 0
 }
 
 // ListPatientsRequest asks for a page of a tenant's patients. The
@@ -965,7 +1014,23 @@ type ListStudiesRequest struct {
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
 	// order other than those it was made with.
-	PageToken     string `protobuf:"bytes,12,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,12,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// Only the studies whose update time is at or after this time, listed
+	// most recently changed first (then by id) rather than newest archived
+	// first. A study's update time moves only when a file archived into it
+	// adds a series or an instance; a duplicate that changes nothing, a
+	// relabel and a deletion leave it where it was (follow the corrections
+	// for those). This finds a study that gained a series after a time, which
+	// start_time (when the study was first archived) does not. Absent for
+	// every study. Order newest only, and no other filter: not patient_label,
+	// patient_id, modality, receiver nor start_time and end_time. The update
+	// time is the archive step's, read before its files are written, and a
+	// large series commits in parts that keep it, so a study can become
+	// visible after a later time was already asked for: ask again from the
+	// last time asked minus a margin longer than the longest archive step,
+	// and drop a study already seen at the same update time and instance
+	// count. The study_settled events, read by cursor, are the exact feed.
+	ChangedSince  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=changed_since,json=changedSince,proto3" json:"changed_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1089,6 +1154,13 @@ func (x *ListStudiesRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
+}
+
+func (x *ListStudiesRequest) GetChangedSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ChangedSince
+	}
+	return nil
 }
 
 // ListStudiesResponse is a page of studies.
@@ -1686,7 +1758,7 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\farchive_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\varchiveTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x0e\n" +
-	"\x02id\x18\a \x01(\tR\x02id\"\xa2\x04\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"\xe6\x04\n" +
 	"\x05Study\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12,\n" +
@@ -1709,7 +1781,10 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x0fvalues_withheld\x18\r \x01(\bR\x0evaluesWithheld\x12\x0e\n" +
 	"\x02id\x18\x0e \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"patient_id\x18\x0f \x01(\tR\tpatientId\"\xaf\x05\n" +
+	"patient_id\x18\x0f \x01(\tR\tpatientId\x12!\n" +
+	"\fvisit_number\x18\x10 \x01(\x03R\vvisitNumber\x12\x1f\n" +
+	"\vvisit_index\x18\x11 \x01(\x03R\n" +
+	"visitIndex\"\xce\x05\n" +
 	"\x06Series\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -1733,7 +1808,9 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x02id\x18\x10 \x01(\tR\x02id\x12\x19\n" +
 	"\bstudy_id\x18\x11 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
-	"patient_id\x18\x12 \x01(\tR\tpatientIdB\x10\n" +
+	"patient_id\x18\x12 \x01(\tR\tpatientId\x12\x1d\n" +
+	"\n" +
+	"run_number\x18\x13 \x01(\x03R\trunNumberB\x10\n" +
 	"\x0e_series_number\"\xad\x02\n" +
 	"\x13ListPatientsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12!\n" +
@@ -1756,7 +1833,7 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\"B\n" +
 	"\x12GetPatientResponse\x12,\n" +
-	"\apatient\x18\x01 \x01(\v2\x12.nopacs.v1.PatientR\apatient\"\xf8\x03\n" +
+	"\apatient\x18\x01 \x01(\v2\x12.nopacs.v1.PatientR\apatient\"\xb9\x04\n" +
 	"\x12ListStudiesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
 	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1d\n" +
@@ -1774,7 +1851,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	" \x01(\x0e2\x17.nopacs.v1.CatalogOrderR\x05order\x12\x1b\n" +
 	"\tpage_size\x18\v \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\f \x01(\tR\tpageToken\"\x9f\x01\n" +
+	"page_token\x18\f \x01(\tR\tpageToken\x12?\n" +
+	"\rchanged_since\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\fchangedSince\"\x9f\x01\n" +
 	"\x13ListStudiesResponse\x12*\n" +
 	"\astudies\x18\x01 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
@@ -1823,13 +1901,14 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x0e\n" +
 	"\x02id\x18\x05 \x01(\tR\x02id\">\n" +
 	"\x11GetSeriesResponse\x12)\n" +
-	"\x06series\x18\x01 \x01(\v2\x11.nopacs.v1.SeriesR\x06series*\xa4\x01\n" +
+	"\x06series\x18\x01 \x01(\v2\x11.nopacs.v1.SeriesR\x06series*\xbd\x01\n" +
 	"\fCatalogOrder\x12\x1d\n" +
 	"\x19CATALOG_ORDER_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CATALOG_ORDER_NEWEST\x10\x01\x12\x17\n" +
 	"\x13CATALOG_ORDER_LABEL\x10\x02\x12\x1c\n" +
 	"\x18CATALOG_ORDER_STUDY_DATE\x10\x03\x12$\n" +
-	" CATALOG_ORDER_SERIES_DESCRIPTION\x10\x042\xf0\x03\n" +
+	" CATALOG_ORDER_SERIES_DESCRIPTION\x10\x04\x12\x17\n" +
+	"\x13CATALOG_ORDER_VISIT\x10\x052\xf0\x03\n" +
 	"\x0eCatalogService\x12T\n" +
 	"\fListPatients\x12\x1e.nopacs.v1.ListPatientsRequest\x1a\x1f.nopacs.v1.ListPatientsResponse\"\x03\x90\x02\x01\x12N\n" +
 	"\n" +
@@ -1890,30 +1969,31 @@ var file_nopacs_v1_catalog_proto_depIdxs = []int32{
 	16, // 11: nopacs.v1.ListStudiesRequest.start_time:type_name -> google.protobuf.Timestamp
 	16, // 12: nopacs.v1.ListStudiesRequest.end_time:type_name -> google.protobuf.Timestamp
 	0,  // 13: nopacs.v1.ListStudiesRequest.order:type_name -> nopacs.v1.CatalogOrder
-	2,  // 14: nopacs.v1.ListStudiesResponse.studies:type_name -> nopacs.v1.Study
-	2,  // 15: nopacs.v1.GetStudyResponse.study:type_name -> nopacs.v1.Study
-	16, // 16: nopacs.v1.ListSeriesRequest.start_time:type_name -> google.protobuf.Timestamp
-	16, // 17: nopacs.v1.ListSeriesRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 18: nopacs.v1.ListSeriesRequest.order:type_name -> nopacs.v1.CatalogOrder
-	3,  // 19: nopacs.v1.ListSeriesResponse.series:type_name -> nopacs.v1.Series
-	3,  // 20: nopacs.v1.GetSeriesResponse.series:type_name -> nopacs.v1.Series
-	4,  // 21: nopacs.v1.CatalogService.ListPatients:input_type -> nopacs.v1.ListPatientsRequest
-	6,  // 22: nopacs.v1.CatalogService.GetPatient:input_type -> nopacs.v1.GetPatientRequest
-	8,  // 23: nopacs.v1.CatalogService.ListStudies:input_type -> nopacs.v1.ListStudiesRequest
-	10, // 24: nopacs.v1.CatalogService.GetStudy:input_type -> nopacs.v1.GetStudyRequest
-	12, // 25: nopacs.v1.CatalogService.ListSeries:input_type -> nopacs.v1.ListSeriesRequest
-	14, // 26: nopacs.v1.CatalogService.GetSeries:input_type -> nopacs.v1.GetSeriesRequest
-	5,  // 27: nopacs.v1.CatalogService.ListPatients:output_type -> nopacs.v1.ListPatientsResponse
-	7,  // 28: nopacs.v1.CatalogService.GetPatient:output_type -> nopacs.v1.GetPatientResponse
-	9,  // 29: nopacs.v1.CatalogService.ListStudies:output_type -> nopacs.v1.ListStudiesResponse
-	11, // 30: nopacs.v1.CatalogService.GetStudy:output_type -> nopacs.v1.GetStudyResponse
-	13, // 31: nopacs.v1.CatalogService.ListSeries:output_type -> nopacs.v1.ListSeriesResponse
-	15, // 32: nopacs.v1.CatalogService.GetSeries:output_type -> nopacs.v1.GetSeriesResponse
-	27, // [27:33] is the sub-list for method output_type
-	21, // [21:27] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	16, // 14: nopacs.v1.ListStudiesRequest.changed_since:type_name -> google.protobuf.Timestamp
+	2,  // 15: nopacs.v1.ListStudiesResponse.studies:type_name -> nopacs.v1.Study
+	2,  // 16: nopacs.v1.GetStudyResponse.study:type_name -> nopacs.v1.Study
+	16, // 17: nopacs.v1.ListSeriesRequest.start_time:type_name -> google.protobuf.Timestamp
+	16, // 18: nopacs.v1.ListSeriesRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 19: nopacs.v1.ListSeriesRequest.order:type_name -> nopacs.v1.CatalogOrder
+	3,  // 20: nopacs.v1.ListSeriesResponse.series:type_name -> nopacs.v1.Series
+	3,  // 21: nopacs.v1.GetSeriesResponse.series:type_name -> nopacs.v1.Series
+	4,  // 22: nopacs.v1.CatalogService.ListPatients:input_type -> nopacs.v1.ListPatientsRequest
+	6,  // 23: nopacs.v1.CatalogService.GetPatient:input_type -> nopacs.v1.GetPatientRequest
+	8,  // 24: nopacs.v1.CatalogService.ListStudies:input_type -> nopacs.v1.ListStudiesRequest
+	10, // 25: nopacs.v1.CatalogService.GetStudy:input_type -> nopacs.v1.GetStudyRequest
+	12, // 26: nopacs.v1.CatalogService.ListSeries:input_type -> nopacs.v1.ListSeriesRequest
+	14, // 27: nopacs.v1.CatalogService.GetSeries:input_type -> nopacs.v1.GetSeriesRequest
+	5,  // 28: nopacs.v1.CatalogService.ListPatients:output_type -> nopacs.v1.ListPatientsResponse
+	7,  // 29: nopacs.v1.CatalogService.GetPatient:output_type -> nopacs.v1.GetPatientResponse
+	9,  // 30: nopacs.v1.CatalogService.ListStudies:output_type -> nopacs.v1.ListStudiesResponse
+	11, // 31: nopacs.v1.CatalogService.GetStudy:output_type -> nopacs.v1.GetStudyResponse
+	13, // 32: nopacs.v1.CatalogService.ListSeries:output_type -> nopacs.v1.ListSeriesResponse
+	15, // 33: nopacs.v1.CatalogService.GetSeries:output_type -> nopacs.v1.GetSeriesResponse
+	28, // [28:34] is the sub-list for method output_type
+	22, // [22:28] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_catalog_proto_init() }

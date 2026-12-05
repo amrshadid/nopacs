@@ -168,6 +168,7 @@ func (e *env) checkImport(files []file, j tenant.Job) {
 	if c.Found != 18 || c.HandedIn != 10 || c.HandedAgain != 0 || c.Archived != 9 || c.AlreadyHeld != 1 || c.Processing != 0 ||
 		c.QuarantinedTotal() != 0 || c.Units != 6 || c.UnitsWalked != 6 {
 		t.Errorf("counts %+v, want 18 found, 10 handed in, 9 archived, 1 already held, 6 units walked", c)
+		e.logFailedFiles(j.ID)
 	}
 	if !maps.Equal(c.Skipped, wantSkipped) {
 		t.Errorf("skipped %v, want %v", c.Skipped, wantSkipped)
@@ -302,5 +303,22 @@ func TestEachUnitJudgesItsEntriesInTheWalksOrder(t *testing.T) {
 		if unitOf(seen[i]) == unitOf(seen[i-1]) && importpath.Compare(seen[i-1], seen[i]) >= 0 {
 			t.Errorf("entry %d comes before entry %d in the walk's order, and was recorded after it", i, i-1)
 		}
+	}
+}
+
+// logFailedFiles logs each file the job lists as failed with why its
+// reception failed, so a count that does not match names its cause.
+func (e *env) logFailedFiles(jobID string) {
+	t := e.t
+	t.Helper()
+	failed, _, err := e.store.ListImportFiles(e.ctx, jobID, tenant.ImportFileFilter{Kinds: []tenant.ImportFileKind{tenant.ImportFileFailed}},
+		master.Page{Limit: 100})
+	if err != nil {
+		t.Logf("the failed files cannot be listed: %v", err)
+		return
+	}
+	for _, f := range failed {
+		r, _, err := e.store.Reception(e.ctx, f.Reception)
+		t.Logf("failed: %s, reception %s %s: %q (%v)", f.Path, f.Reception, r.State, r.Failure, err)
 	}
 }

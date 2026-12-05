@@ -771,6 +771,11 @@ enum EventType {
   // accounted for while none of its studies is in the catalog (deleted, or
   // every file held) (MppsChanged). A discontinued MPPS writes none.
   EVENT_TYPE_MPPS_EXPIRED = 43;
+
+  // A reception's counts while it receives or archives, at most once every
+  // 5 seconds per reception (ReceptionProgressed). A webhook that names no
+  // type is not sent it: it names this type to be.
+  EVENT_TYPE_RECEPTION_PROGRESS = 44;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -1057,6 +1062,31 @@ message ReceptionStepReached {
   string patient_id = 10;
   // The study's stable id.
   string study_id = 11;
+}
+
+// ReceptionProgressed is a reception's counts while it is receiving, or
+// identified and archiving: written with the write that moved them, at most
+// once every 5 seconds per reception counted from its last progress event
+// and from its step, and none when its counts did not change. Its step
+// events carry the counts at each step, the last ones included; a reception
+// that arrives and archives within 5 seconds of its steps has none.
+message ReceptionProgressed {
+  // The reception's id.
+  string reception = 1;
+
+  // The name of the receiver it arrived at.
+  string receiver = 2;
+
+  // Its arrival number: 1 for the first reception of its study, more for a
+  // later one.
+  int32 arrival = 3;
+
+  // The step it is at: RECEPTION_STEP_RECEIVING, or
+  // RECEPTION_STEP_IDENTIFIED while its files are archived.
+  ReceptionStep step = 4;
+
+  // Its totals now.
+  ReceptionCounts counts = 5;
 }
 
 // FileQuarantined is one file quarantined.
@@ -1781,6 +1811,9 @@ message Event {
     // while none of its studies is in the catalog (deleted since, or every
     // file it names held in quarantine).
     MppsChanged mpps_expired = 47;
+
+    // A reception's counts while it receives or archives.
+    ReceptionProgressed reception_progress = 48;
   }
 }
 

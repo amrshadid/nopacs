@@ -5,6 +5,8 @@ package api
 import (
 	"context"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -41,7 +44,62 @@ func filterTime(field string, ts *timestamppb.Timestamp) (time.Time, error) {
 const (
 	detailExcludeReads = "exclude_reads"
 	detailRequestID    = "request_id"
+	detailObjectPrefix = "object_prefix"
+	detailMethod       = "method"
 )
+
+// maxObjectPrefixLength bounds object_prefix: the longest path of labels an
+// entry's object holds (labelPath clips there).
+const maxObjectPrefixLength = master.MaxAuditFieldLength - 8
+
+// auditObjectPrefix returns an Invalid error naming field unless p is a
+// path of one to three labels of the archive joined by "/" (patient,
+// study, series) and at most maxObjectPrefixLength bytes: what an entry's
+// object records for a request that named labels (labelPath), so a prefix
+// that could match no such object, or would read as another range, is
+// refused rather than answered empty.
+func auditObjectPrefix(field, p string) error {
+	if len(p) > maxObjectPrefixLength {
+		return invalid(field, "is at most "+strconv.Itoa(maxObjectPrefixLength)+" bytes")
+	}
+	parts := strings.Split(p, "/")
+	if len(parts) > 3 {
+		return invalid(field, "is PATIENT, PATIENT/STUDY or PATIENT/STUDY/SERIES: at most three labels")
+	}
+	for _, l := range parts {
+		if l == "" {
+			return invalid(field, "is PATIENT, PATIENT/STUDY or PATIENT/STUDY/SERIES, with no empty label")
+		}
+		if label.Check(l) != nil {
+			return invalid(field, "holds labels of the archive only, joined by \"/\"")
+		}
+	}
+	return nil
+}
+
+// auditMethod returns the method a filter names as entries record it: the
+// full name as given, or a short form "Service/Method" of an API method
+// read as "/nopacs.v1.Service/Method". It returns an Invalid error naming
+// field for a name past MaxAuditFieldLength or holding a byte that is not
+// printable ASCII, which no entry's method holds.
+func auditMethod(field, m string) (string, error) {
+	if len(m) > master.MaxAuditFieldLength {
+		return "", invalid(field, "is at most "+strconv.Itoa(master.MaxAuditFieldLength)+" bytes")
+	}
+	for i := 0; i < len(m); i++ {
+		if m[i] < 0x20 || m[i] > 0x7e {
+			return "", invalid(field, "is printable ASCII")
+		}
+	}
+	if m != "" && !strings.HasPrefix(m, "/") && !strings.ContainsAny(m, ". ") && strings.Count(m, "/") == 1 {
+		full := "/nopacs.v1." + m
+		if len(full) > master.MaxAuditFieldLength {
+			return "", invalid(field, "is at most "+strconv.Itoa(master.MaxAuditFieldLength)+" bytes")
+		}
+		return full, nil
+	}
+	return m, nil
+}
 
 // readMethods returns the procedures the contract marks NO_SIDE_EFFECTS and
 // the HTTP routes that read (httpReads), sorted: the done entries of these
@@ -121,6 +179,15 @@ func (s auditService) ListAuditEntries(ctx context.Context, req *v1.ListAuditEnt
 		return nil, c.failIn(d, st, err)
 	}
 	filter.RequestID = req.GetRequestId()
+	if p := req.GetObjectPrefix(); p != "" {
+		if err := auditObjectPrefix("object_prefix", p); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		filter.ObjectPrefix = p
+	}
+	if filter.Method, err = auditMethod("method", req.GetMethod()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if req.GetExcludeReads() {
 		filter.ExcludeDoneMethods = readMethods()
 	}

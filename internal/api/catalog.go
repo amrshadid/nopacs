@@ -33,6 +33,8 @@ func orderOf(o v1.CatalogOrder) (tenant.CatalogOrder, error) {
 		return tenant.OrderStudyDate, nil
 	case v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION:
 		return tenant.OrderSeriesDescription, nil
+	case v1.CatalogOrder_CATALOG_ORDER_VISIT:
+		return tenant.OrderVisit, nil
 	}
 	return tenant.OrderNewest, invalid("order", "is an order the contract defines")
 }
@@ -78,6 +80,7 @@ func studyMessage(s tenant.CatalogStudy) *v1.Study {
 		Modalities: append([]string(nil), s.Modalities...), SeriesCount: s.Series, InstanceCount: s.Instances,
 		SizeBytes: s.Bytes, Storage: s.Storage, Receiver: s.Receiver,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
+		VisitNumber: s.VisitNumber, VisitIndex: s.VisitIndex,
 	}
 }
 
@@ -90,6 +93,7 @@ func seriesMessage(s tenant.CatalogSeries) *v1.Series {
 		InstanceCount: s.Instances, SizeBytes: s.Bytes, Storage: s.Storage,
 		ManifestSha256: s.ManifestSHA256.String(), Receiver: s.Receiver,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
+		RunNumber: s.Run.Number,
 	}
 	if s.Values.HasSeriesNumber {
 		n := s.Values.SeriesNumber
@@ -188,6 +192,9 @@ func (s catalogService) ListStudies(ctx context.Context, req *v1.ListStudiesRequ
 		return nil, c.failIn(d, st, err)
 	}
 	if f.Range, err = rangeOf(req.GetStartTime(), req.GetEndTime()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if f.ChangedSince, err = filterTime("changed_since", req.GetChangedSince()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if err := f.Validate(); err != nil {

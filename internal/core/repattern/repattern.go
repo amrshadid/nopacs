@@ -61,9 +61,15 @@ func CompileSearch(p string) (*regexp.Regexp, int, error) {
 // package's own compilation, whose cost is what is bounded, and returns
 // its compiled size: its instructions and the ranges of its character
 // classes. The error says in plain words why the pattern is refused.
-func Measure(p string) (int, error) {
-	if len(p) > MaxLength {
-		return 0, errors.New("a pattern is at most " + strconv.Itoa(MaxLength) + " bytes")
+func Measure(p string) (int, error) { return MeasureWithin(p, MaxLength) }
+
+// MeasureWithin is Measure for a pattern of at most maxLength bytes: a
+// caller whose patterns are typed against longer values (a naming rule's
+// extractor, over a comment of up to 64 KiB) bounds the text by its own
+// length, and the repetitions and the compiled size by this package's.
+func MeasureWithin(p string, maxLength int) (int, error) {
+	if len(p) > maxLength {
+		return 0, errors.New("a pattern is at most " + strconv.Itoa(maxLength) + " bytes")
 	}
 	re, err := syntax.Parse(p, syntax.Perl)
 	if err != nil {

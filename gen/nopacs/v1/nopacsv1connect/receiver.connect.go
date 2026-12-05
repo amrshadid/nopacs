@@ -47,6 +47,11 @@ const (
 	// ReceiverServiceTryReceiverProfileProcedure is the procedure name of the ReceiverService's
 	// TryReceiverProfile RPC.
 	ReceiverServiceTryReceiverProfileProcedure = "/nopacs.v1.ReceiverService/TryReceiverProfile"
+	// ReceiverServiceTestNamingProcedure is the procedure name of the ReceiverService's TestNaming RPC.
+	ReceiverServiceTestNamingProcedure = "/nopacs.v1.ReceiverService/TestNaming"
+	// ReceiverServiceListNamingPresetsProcedure is the procedure name of the ReceiverService's
+	// ListNamingPresets RPC.
+	ReceiverServiceListNamingPresetsProcedure = "/nopacs.v1.ReceiverService/ListNamingPresets"
 )
 
 var (
@@ -96,6 +101,22 @@ var (
 			Procedure:  ReceiverServiceTryReceiverProfileProcedure,
 		}
 	})
+	receiverServiceTestNamingSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("TestNaming"),
+			Procedure:        ReceiverServiceTestNamingProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	receiverServiceListNamingPresetsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_receiver_proto.Services().ByName("ReceiverService").Methods().ByName("ListNamingPresets"),
+			Procedure:        ReceiverServiceListNamingPresetsProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
 )
 
 // ReceiverServiceClient is a client for the nopacs.v1.ReceiverService service.
@@ -113,7 +134,7 @@ type ReceiverServiceClient interface {
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a
 	// receiver that forwards, from a masked key), invalid (also, for an import
-	// receiver, a naming template that uses a part neither its naming pattern
+	// receiver, a naming template that uses a part neither its naming extractors
 	// nor its layout or map gives, or a part both would fill; a pattern, a map
 	// file or a map configuration that breaks its rule), not found (a tenant
 	// that does not exist, for a caller who may list every tenant), conflict
@@ -256,6 +277,34 @@ type ReceiverServiceClient interface {
 	// than one trial reads), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
 	TryReceiverProfile(context.Context, *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error)
+	// TestNaming runs a naming rule (the receiver's, or one given as it would
+	// be set) over sample files the caller gives, and answers the labels each
+	// would get, or the fault that would hold it. It writes nothing: no
+	// label, no visit or run number, no event; counters are written as their
+	// first number. Hashed references are answered as "<hash>" unless the key
+	// holds the admin role; extracted parts only with show_values, never to a
+	// masked key.
+	//
+	// Role: reader on the tenant.
+	// Audit: the read's entry, with the receiver's name as its object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// rule that does not parse, with its field, offset and fix; more than 20
+	// samples, or a value past its bound), not found (the tenant has no such
+	// receiver), precondition (a rule that puts a value into a label unhashed
+	// at a receiver that de-identifies), unavailable (the tenant's database
+	// does not answer, or the tenant is not ready).
+	TestNaming(context.Context, *v1.TestNamingRequest) (*v1.TestNamingResponse, error)
+	// ListNamingPresets answers the naming rules the server knows by name, for
+	// NamingRule.preset.
+	//
+	// Role: reader on the tenant.
+	// Audit: the read's entry.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	ListNamingPresets(context.Context, *v1.ListNamingPresetsRequest) (*v1.ListNamingPresetsResponse, error)
 }
 
 // NewReceiverServiceClient constructs a client for the nopacs.v1.ReceiverService service. Multiple
@@ -279,7 +328,7 @@ type ReceiverServiceHandler interface {
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant; also a
 	// receiver that forwards, from a masked key), invalid (also, for an import
-	// receiver, a naming template that uses a part neither its naming pattern
+	// receiver, a naming template that uses a part neither its naming extractors
 	// nor its layout or map gives, or a part both would fill; a pattern, a map
 	// file or a map configuration that breaks its rule), not found (a tenant
 	// that does not exist, for a caller who may list every tenant), conflict
@@ -422,6 +471,34 @@ type ReceiverServiceHandler interface {
 	// than one trial reads), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
 	TryReceiverProfile(context.Context, *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error)
+	// TestNaming runs a naming rule (the receiver's, or one given as it would
+	// be set) over sample files the caller gives, and answers the labels each
+	// would get, or the fault that would hold it. It writes nothing: no
+	// label, no visit or run number, no event; counters are written as their
+	// first number. Hashed references are answered as "<hash>" unless the key
+	// holds the admin role; extracted parts only with show_values, never to a
+	// masked key.
+	//
+	// Role: reader on the tenant.
+	// Audit: the read's entry, with the receiver's name as its object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// rule that does not parse, with its field, offset and fix; more than 20
+	// samples, or a value past its bound), not found (the tenant has no such
+	// receiver), precondition (a rule that puts a value into a label unhashed
+	// at a receiver that de-identifies), unavailable (the tenant's database
+	// does not answer, or the tenant is not ready).
+	TestNaming(context.Context, *v1.TestNamingRequest) (*v1.TestNamingResponse, error)
+	// ListNamingPresets answers the naming rules the server knows by name, for
+	// NamingRule.preset.
+	//
+	// Role: reader on the tenant.
+	// Audit: the read's entry.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant),
+	// unavailable (the tenant's database does not answer, or the tenant is
+	// not ready).
+	ListNamingPresets(context.Context, *v1.ListNamingPresetsRequest) (*v1.ListNamingPresetsResponse, error)
 }
 
 // RegisterReceiverServiceHandler registers svc as the nopacs.v1.ReceiverService implementation on
@@ -435,6 +512,8 @@ func RegisterReceiverServiceHandler(server *connect.Server, svc ReceiverServiceH
 		connect.Method{Spec: receiverServiceUpdateReceiverSpec(), Handler: adapter.updateReceiver},
 		connect.Method{Spec: receiverServiceDeleteReceiverSpec(), Handler: adapter.deleteReceiver},
 		connect.Method{Spec: receiverServiceTryReceiverProfileSpec(), Handler: adapter.tryReceiverProfile},
+		connect.Method{Spec: receiverServiceTestNamingSpec(), Handler: adapter.testNaming},
+		connect.Method{Spec: receiverServiceListNamingPresetsSpec(), Handler: adapter.listNamingPresets},
 	)
 }
 
@@ -463,6 +542,14 @@ func (UnimplementedReceiverServiceHandler) DeleteReceiver(context.Context, *v1.D
 
 func (UnimplementedReceiverServiceHandler) TryReceiverProfile(context.Context, *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.TryReceiverProfile is not implemented")
+}
+
+func (UnimplementedReceiverServiceHandler) TestNaming(context.Context, *v1.TestNamingRequest) (*v1.TestNamingResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.TestNaming is not implemented")
+}
+
+func (UnimplementedReceiverServiceHandler) ListNamingPresets(context.Context, *v1.ListNamingPresetsRequest) (*v1.ListNamingPresetsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.ReceiverService.ListNamingPresets is not implemented")
 }
 
 type receiverServiceClient struct {
@@ -512,6 +599,22 @@ func (c *receiverServiceClient) DeleteReceiver(ctx context.Context, req *v1.Dele
 func (c *receiverServiceClient) TryReceiverProfile(ctx context.Context, req *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error) {
 	var res v1.TryReceiverProfileResponse
 	if err := c.client.CallUnary(ctx, receiverServiceTryReceiverProfileSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *receiverServiceClient) TestNaming(ctx context.Context, req *v1.TestNamingRequest) (*v1.TestNamingResponse, error) {
+	var res v1.TestNamingResponse
+	if err := c.client.CallUnary(ctx, receiverServiceTestNamingSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *receiverServiceClient) ListNamingPresets(ctx context.Context, req *v1.ListNamingPresetsRequest) (*v1.ListNamingPresetsResponse, error) {
+	var res v1.ListNamingPresetsResponse
+	if err := c.client.CallUnary(ctx, receiverServiceListNamingPresetsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -585,6 +688,30 @@ func (h receiverServiceHandler) tryReceiverProfile(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.TryReceiverProfile(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h receiverServiceHandler) testNaming(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.TestNamingRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.TestNaming(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h receiverServiceHandler) listNamingPresets(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNamingPresetsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNamingPresets(ctx, &req)
 	if err != nil {
 		return err
 	}

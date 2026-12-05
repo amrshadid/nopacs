@@ -123,7 +123,10 @@ class AuditServiceServicer:
     def ListAuditEntries(self, request, context):
         """ListAuditEntries answers the entries of the installation's log or of one
         tenant's log, newest first, filtered by key, by outcome, by time, by a
-        request's id, and, with exclude_reads, without the reads that succeeded.
+        request's id, by what the entries were about (object_prefix: a patient,
+        a study or a series, by its labels), by method, and, with exclude_reads,
+        without the reads that succeeded. object_prefix answers who read or
+        changed one patient, study or series without paging the whole log.
 
         Role: admin on the scope asked for.
         Audit: one entry in the log of the scope asked for, with the filters in

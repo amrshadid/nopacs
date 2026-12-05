@@ -16,7 +16,7 @@ func pagesCare() map[topic]helpPage {
 			keys: []keyHelp{
 				{"r", "the rules"},
 				{"n", "the studies due now, held ones marked; reads only"},
-				{"m", "the studies that come due within 30 days, from the rules and the catalog as they stand; o is 90 days, y a year; reads only, nothing is disposed of from them"},
+				{"m", "the studies that come due within 30 days, from the rules and the catalog as they stand; the same screen offers 90 days and a year; reads only, nothing is disposed of from them"},
 				{"h", "the holds"},
 				{"a", "add a rule (an admin): steps, a check, then the save"},
 				{"e", "change the selected rule, from its stored values; only what you change is sent, with the version of the rule you read"},
@@ -145,7 +145,7 @@ func pagesCare() map[topic]helpPage {
 			what: []string{
 				"A profile says what is removed, replaced or kept in every DICOM file before it is archived, in a document that is versioned. If a removed value is found again afterward, the file is quarantined, never archived as it is.",
 				"Try a profile on a sample before using it: a file here, a held file or an archived instance. It shows what would change and what the version before did, without storing anything.",
-				"A profile opens on its versions, each with where it is in force; a version opens on what it does in plain words, its bases and its own rules. A new version is made from one in the rules editor (e) or in your own editor (E), checked by the server at each change, and stored only after the comparison and a note.",
+				"A profile opens on its versions, each with where it is in force; a version opens on what it does in plain words, its bases and its own rules. A new version is made from one in the rules editor (e) or in your own editor (choose open its document in your editor, from tab), checked by the server at each change, and stored only after the comparison and a note.",
 			},
 			keys: []keyHelp{
 				{"enter", "a profile's versions, then what a version does; changes nothing"},

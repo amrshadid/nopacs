@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 )
 
 // Kind says what sort of failure an error is.
@@ -185,7 +186,14 @@ func (e *Error) Error() string {
 	if e.cause == nil {
 		return e.message
 	}
-	return e.message + ": " + e.cause.Error()
+	// A message that already ends with the cause's text, as one that
+	// quotes the cause for the caller does, is not followed by it again:
+	// the log line would read the same fault twice.
+	c := e.cause.Error()
+	if strings.HasSuffix(e.message, c) {
+		return e.message
+	}
+	return e.message + ": " + c
 }
 
 // Unwrap returns the wrapped error, so errors.Is and errors.As see through an

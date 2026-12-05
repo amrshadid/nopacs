@@ -116,14 +116,14 @@ func servedDetails(stores *checkedread.Stores) map[string]string {
 }
 
 // mismatched records a read of stores that the checked copy found not to
-// be the catalog's bytes (Stores.Mismatch: a replica's damage), logging a
+// be the catalog's bytes (Stores.Mismatch: a replica's or a primary's damage), logging a
 // record that fails.
 func (c *core) mismatched(ctx context.Context, record func(ctx context.Context, err error) error, err error) {
 	if !checkedread.Mismatched(err) {
 		return
 	}
 	if rerr := record(ctx, err); rerr != nil {
-		c.log.Warn("api: a replica's bytes found wrong by a read could not be recorded as its damage", "kind", fault.KindOf(rerr).String())
+		c.log.Warn("api: bytes found wrong by a read could not be recorded as damage", "kind", fault.KindOf(rerr).String())
 	}
 }
 

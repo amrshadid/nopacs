@@ -276,6 +276,18 @@ func (k Sending) switchLabels(ctx context.Context, tx SendingTx, c tenant.Correc
 		add(`UPDATE series SET study_label = ?, study_folded = ? WHERE study_id = ?`, to, folded, r.studyID)
 	default:
 		add(`UPDATE series SET label = ?, folded = ? WHERE id = ?`, to, folded, r.seriesList[0].id)
+		// A run belongs to a label of its base: one the new label no
+		// longer holds is not the series' any more, and is not answered
+		// as if it were (the relabel's copy of the metadata drops it too,
+		// so a rebuild agrees). The counter keeps the number given.
+		var run tenant.SeriesRun
+		if _, err := tx.QueryRow(ctx, `SELECT run_base, run_number FROM series WHERE id = ?`, []any{r.seriesList[0].id},
+			&run.Base, &run.Number); err != nil {
+			return err
+		}
+		if !run.IsZero() && !tenant.RunOf(to, run) {
+			add(`UPDATE series SET run_base = '', run_number = 0 WHERE id = ?`, r.seriesList[0].id)
+		}
 	}
 	for _, s := range stmts {
 		if _, err := tx.Exec(ctx, s.q, s.args...); err != nil {

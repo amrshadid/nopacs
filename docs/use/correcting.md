@@ -1,8 +1,11 @@
 # Correcting archived data
 
+<!-- description: Correct archived DICOM on purpose, with a reason kept on record: delete, relabel, replace or edit patients, studies, series and instances. -->
+
 [Documentation index](../README.md) · [The command line](command-line.md) · [Settings](../operate/settings.md) · [Retention rules and holds](retention.md) · [Replica storages](../operate/replicas.md)
 
-A *correction* is a change to archived data made on purpose, with the reason a
+This page is for administrators who fix or withdraw archived data. A
+*correction* is a change to archived data made on purpose, with the reason a
 person gave, and kept as a record for as long as the tenant is: a **delete** of a
 patient, a study, a series or one instance; a **relabel** of a patient, a
 study or a series; a **replace** of an archived instance by the corrected file a
@@ -47,6 +50,8 @@ reader.
 nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --preview
 nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn"
 ```
+
+To delete one instance of a series, add `--instance ID`.
 
 1. **The preview.** The command first asks the server what the delete would
    remove and shows it: the patients, studies, series, instances and bytes; the
@@ -294,9 +299,17 @@ nopacs correction edit lab1 pat-3f9a/stu-81c2/ser-7 --set SeriesDescription="T1 
 nopacs correction edit lab1 pat-3f9a/stu-81c2 --set BodyPartExamined=HEAD --reason "body part typed wrongly at the scanner"
 ```
 
-An edit sets, changes or removes named attributes (by keyword, or as
-`gggg,eeee`) of every instance of its target, at most 2000 instances and 64
-attributes; a larger target is edited a series at a time. Each instance gets a
+An edit sets or changes named attributes with `--set Tag=Value`, and removes
+them with `--remove Tag` (a tag is a keyword, or `gggg,eeee`; repeat either
+flag). It applies to every instance of its target, or to one instance with
+`--instance ID`, at most 2000 instances and 64 attributes; a larger target is
+edited a series at a time. The first example above works on a tenant whose
+profile keeps Series Description. Under the basic profile it is refused, and
+the preview says why:
+
+```text
+Refused: the tenant's profile research@1 takes SeriesDescription (0008,103E) out (remove, rule "e1-0008103e", from the base annex-e/basic:2026d): an edit does not put back what de-identification takes out
+``` Each instance gets a
 later revision written by the DICOM library, through the path a replace takes:
 its bytes read and checked against the catalog, the changes made on its data
 set, the new file judged, put at its revision key and read back, each series'
@@ -307,7 +320,27 @@ revisions removed from every copy). An edit being undone is never purged. An
 undo that may no longer be published (a hold placed over the edit meanwhile, a
 rebuild, a switch or a repair) is taken back: every series names the new
 revisions again, the edit stays committed, and the server's audit entry says
-why; ask for the undo again once that ends. A revision number is never used twice for
+why; ask for the undo again once that ends. Of two edits of one series not yet
+purged (a profile re-run publishes a large series in several, each of other
+instances), the later is undone first: the earlier one's undo is refused while
+the later is committed, since it would put back the series' values from before
+both; the refusal names the edit to undo first. Once the later edit is purged,
+or its purge has started (an admin's `correction purge` may start it before the
+grace period ends), it can no longer be undone, and neither can the earlier
+one: its undo is refused for good, the refusal naming the later edit and saying
+it can no longer be undone. Purge the later edit early only when the earlier
+one is to stay too. Which is later is
+read from the operation ids, which begin with the time each was made: a
+second edit of a series whose id would come before the first's (two made in
+one millisecond, a clock set back, two servers whose clocks differ) is
+refused as unavailable when it is prepared, nothing of it kept, and a
+profile re-run makes it again later under a new id. The refusal lasts until
+the clock that makes the new id passes the time in the first edit's id, so at
+most as long as the two clocks differ; each refusal spends one of the job
+unit's 30 attempts, retried after 10 seconds, doubling to an hour at most, so
+a difference of more than about 21 hours ends that series' unit with its
+remaining instances left at their revisions (the job itself goes on with its
+other series). A revision number is never used twice for
 an instance, so an edit made after an undone one numbers its revisions above
 the undone edit's. A catalog value an edit sets (Series Description, Modality,
 Series Number) is the series' in the catalog from its publish. A new revision

@@ -151,6 +151,9 @@ func checkValue(a at, sel selector, constant, template string, given, isTmpl boo
 			return "", false
 		}
 		norm, ok := checkTemplate(fieldA, template)
+		if ok && !a.c.stored && !checkArchiveFits(fieldA, norm, sel.vrs) {
+			return "", false
+		}
 		if ok && !a.c.stored {
 			// The longest output, each placeholder a code's full length,
 			// must be a value of every VR it may be written into.
@@ -212,30 +215,6 @@ func checkWritten(a at, vr, value, what string) bool {
 	return true
 }
 
-// renderLongest renders a normalized template with each placeholder at a
-// code's full length, in the case hash writes for vr: upper case in CS,
-// which holds no lower-case letter (PS3.5 6.2), lower case elsewhere.
-func renderLongest(tmpl, vr string) string {
-	code := strings.Repeat("a", HashCodeLength)
-	if vr == "CS" {
-		code = strings.ToUpper(code)
-	}
-	var out strings.Builder
-	for i := 0; i < len(tmpl); i++ {
-		switch {
-		case strings.HasPrefix(tmpl[i:], "{{"), strings.HasPrefix(tmpl[i:], "}}"):
-			out.WriteByte(tmpl[i])
-			i++
-		case tmpl[i] == '{':
-			out.WriteString(code)
-			i += strings.IndexByte(tmpl[i:], '}')
-		default:
-			out.WriteByte(tmpl[i])
-		}
-	}
-	return out.String()
-}
-
 // fits reports whether every VR the selector may select is in allowed,
 // recording a problem when not.
 func fits(a at, sel selector, allowed []string, what string) bool {
@@ -250,89 +229,4 @@ func fits(a at, sel selector, allowed []string, what string) bool {
 		}
 	}
 	return true
-}
-
-// checkTemplate checks a template's grammar: literal text, "{{" and "}}"
-// for a brace, and "{#Keyword}" or "{#GGGGEEEE}" for the keyed hash of a
-// top-level text element. It returns the template with each placeholder's
-// keyword written as its tag, and whether it is valid.
-func checkTemplate(a at, s string) (string, bool) {
-	if len(s) > MaxValueLength {
-		a.add(CodeTooLong, "a template is at most %d bytes", MaxValueLength)
-		return "", false
-	}
-	var out strings.Builder
-	n := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '}':
-			if i+1 < len(s) && s[i+1] == '}' {
-				out.WriteString("}}")
-				i++
-				continue
-			}
-			a.add(CodeBadTemplate, "a lone } at byte %d; write }} for a brace", i+1)
-			return "", false
-		case '{':
-			if i+1 < len(s) && s[i+1] == '{' {
-				out.WriteString("{{")
-				i++
-				continue
-			}
-			end := strings.IndexByte(s[i:], '}')
-			if end < 0 {
-				a.add(CodeBadTemplate, "a { at byte %d is not closed", i+1)
-				return "", false
-			}
-			inner := s[i+1 : i+end]
-			name, hashed := strings.CutPrefix(inner, "#")
-			if !hashed {
-				a.add(CodeBadTemplate, "{%s} is not a placeholder: a template holds {#Keyword}, the keyed hash of an element, and nothing read as received", clipText(inner))
-				return "", false
-			}
-			t, ok := checkPlaceholder(a, name)
-			if !ok {
-				return "", false
-			}
-			out.WriteString("{#" + formatTag(t) + "}")
-			n++
-			i += end
-		default:
-			if c := s[i]; c < 0x20 || c > 0x7E || c == '\\' {
-				a.add(CodeBadValue, "a template's text is printable ASCII without a backslash; byte %d is 0x%02X", i+1, c)
-				return "", false
-			}
-			out.WriteByte(s[i])
-		}
-	}
-	if n > MaxPlaceholders {
-		a.add(CodeTooMany, "a template has at most %d placeholders", MaxPlaceholders)
-		return "", false
-	}
-	return out.String(), true
-}
-
-// checkPlaceholder checks the element of a placeholder: a standard element
-// whose value is text, and returns its tag. A stored form names it by tag,
-// checked when it was validated, and the dictionary is not read again.
-func checkPlaceholder(a at, name string) (uint32, bool) {
-	var t uint32
-	var ok bool
-	if len(name) == 8 && isHex(name) || a.c.stored {
-		t, ok = parseTag(a, name)
-	} else {
-		t, ok = keywordTag(a, name)
-	}
-	if !ok || !checkStandard(a, t) {
-		return 0, false
-	}
-	if a.c.stored {
-		return t, true
-	}
-	vrs := dictVRs(t)
-	if len(vrs) != 1 || !slices.Contains(textVRs, vrs[0]) {
-		a.add(CodeBadTemplate, "{#%s} is not a text element: a placeholder hashes an element of VR %s", clipText(name), strings.Join(textVRs, ", "))
-		return 0, false
-	}
-	return t, true
 }

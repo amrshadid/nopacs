@@ -6,23 +6,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/nopacs/internal/brand"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
 // TestHomeBannerAndCard guards the title block of the home screen: the big
-// letters of the name above the card when the height allows, the card always
-// under them and never beside them, none below 60 columns, the card titled with the name as it is
+// mark of the name above the card when the height allows, the card always
+// under it and never beside it, none below 60 columns, the card titled with the name as it is
 // written and carrying the server, version, who is signed in and their access.
 func TestHomeBannerAndCard(t *testing.T) {
 	for _, s := range []struct {
 		w, h   int
 		banner bool
-	}{{80, 34, true}, {120, 40, true}, {59, 24, false}} {
+	}{{80, 40, true}, {120, 46, true}, {80, 34, false}, {59, 24, false}} {
 		r := newRig(t, s.w, s.h, addLab)
 		r.expect("┌─ NoPACs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
-		has := strings.Contains(r.screen(), "███╗   ██╗")
+		has := strings.Contains(r.screen(), "╱") && strings.Contains(r.screen(), "━━━━ · ━━━━")
 		for _, l := range r.lines() {
-			if strings.Contains(l, "██") && strings.Contains(l, "│") {
+			if strings.ContainsAny(l, "█╱━") && strings.Contains(l, "│") {
 				t.Errorf("%dx%d: the card stands beside the banner:\n%s", s.w, s.h, r.screen())
 				break
 			}
@@ -34,23 +35,29 @@ func TestHomeBannerAndCard(t *testing.T) {
 	}
 }
 
-// TestBannerFontDrawsTheWholeName guards the letters: every letter of the name
-// has a glyph of equal-width rows, and a word with a letter the font lacks
-// draws nothing, so the caller shows the plain word.
-func TestBannerFontDrawsTheWholeName(t *testing.T) {
-	for r, g := range bannerFont {
-		for i := 1; i < letterRows; i++ {
-			if width(g[i]) != width(g[0]) {
-				t.Errorf("glyph %q has rows of different widths", string(r))
-			}
+// TestBannerIsTheMark guards the banner's lines: the mark's rows with the name
+// beside them at a usable width, the red section line only with color on, the
+// same shapes without color, and nothing below the minimum width, so the
+// caller shows the plain word.
+func TestBannerIsTheMark(t *testing.T) {
+	plain := bannerLines(&ctx{w: 100})
+	if len(plain) != brand.Height() {
+		t.Fatalf("the mark draws %d lines, want %d", len(plain), brand.Height())
+	}
+	if !strings.Contains(plain[1], "NoPACs") {
+		t.Errorf("the name is not beside the mark: %q", plain[1])
+	}
+	for _, l := range plain {
+		if strings.Contains(l, "\x1b") {
+			t.Errorf("a plain banner has an escape sequence: %q", l)
 		}
 	}
-	c := &ctx{w: 100}
-	if got := bannerLines(c, bannerWord); len(got) != letterRows {
-		t.Errorf("the name draws %d lines", len(got))
+	colored := bannerLines(&ctx{w: 100, st: styler{on: true}})
+	if !strings.Contains(strings.Join(colored, "\n"), "\x1b[") {
+		t.Errorf("with emphasis on, the section line is not painted")
 	}
-	if got := bannerLines(c, "NOPACZ"); got != nil {
-		t.Errorf("a letter the font lacks drew a banner")
+	if got := bannerLines(&ctx{w: bannerMinWidth - 1}); got != nil {
+		t.Errorf("a narrow terminal drew a banner: %q", got)
 	}
 }
 

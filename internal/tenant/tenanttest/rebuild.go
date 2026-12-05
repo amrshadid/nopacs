@@ -32,6 +32,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildCompareEqual", testRebuildCompareEqual},
 		{"RebuildCompareDiffers", testRebuildCompareDiffers},
 		{"RebuildActivates", testRebuildActivates},
+		{"RebuildWithoutVisitNumbers", testRebuildWithoutVisitNumbers},
 		{"RebuildAsReceived", testRebuildAsReceived},
 		{"RebuildClearsPasses", testRebuildClearsPasses},
 		{"RebuildResumes", testRebuildResumes},
@@ -148,7 +149,7 @@ func (e *renv) liveSeries() []liveSeries {
 			ids := tenant.CatalogIDs{Patient: sc.PatientID, Study: sc.StudyID, Series: sc.ID}
 			ls := liveSeries{key: key, series: tenant.RebuiltSeries{Storage: sc.Storage, Path: path, StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID,
 				IDs: ids, StudyReceiver: se.Receiver, Receiver: sc.Receiver, Route: labels.Study.Route, Values: v, Created: sc.Created,
-				Updated: sc.Updated, ManifestSHA256: sc.ManifestSHA256}}
+				Updated: sc.Updated, ManifestSHA256: sc.ManifestSHA256, Visit: se.VisitNumber, Run: sc.Run}}
 			ins, _, err := e.p.ListHeldInstances(e.ctx, path, master.Page{Limit: 1000})
 			e.ok("ListHeldInstances", err)
 			for _, in := range ins {
@@ -517,5 +518,40 @@ func testRebuildResumes(e *renv) {
 	e.ok("CompareCatalog", err)
 	if !cmp.Equal() {
 		e.Fatalf("a build resumed differs from the catalog: %+v %+v", cmp.Tables, cmp.Differences)
+	}
+}
+
+// testRebuildWithoutVisitNumbers guards a study rebuilt from metadata that
+// records no visit number: the first commit of a new series gives it the
+// number reserved for it, once, so a {@visit} in the labels of its later
+// series names one visit instead of counting up series by series.
+func testRebuildWithoutVisitNumbers(e *renv) {
+	e.rebuildSetup()
+	e.createRebuild("rb-1", tenant.RebuildReplace)
+	w := e.claimRebuild(at(10))
+	shadow := e.liveSeries()
+	for i := range shadow {
+		shadow[i].series.Visit = 0
+	}
+	e.build(w, shadow, 1000)
+	_, err := e.p.ActivateCatalog(e.ctx, w.Fence(), at(30))
+	e.ok("ActivateCatalog", err)
+	e.ok("DropShadow", e.p.DropShadow(e.ctx, "rb-1"))
+	se, err := e.p.CatalogStudy(e.ctx, "pat-01", "stu-2")
+	e.ok("CatalogStudy", err)
+	if se.VisitNumber != 0 {
+		e.Fatalf("the study rebuilt without a visit number holds %d", se.VisitNumber)
+	}
+	n, err := e.p.ReserveVisit(e.ctx, "pat-01", uidOf(1, 2))
+	e.ok("ReserveVisit", err)
+	// One series the study holds and one new one.
+	e.finish(e.archive("recv", 2, 2, 1, 900, at(40), "stu-2"))
+	se, err = e.p.CatalogStudy(e.ctx, "pat-01", "stu-2")
+	e.ok("CatalogStudy", err)
+	if se.VisitNumber != n {
+		e.Errorf("after a new series the study holds visit %d, want the %d reserved for it", se.VisitNumber, n)
+	}
+	if again, err := e.p.ReserveVisit(e.ctx, "pat-01", uidOf(1, 2)); err != nil || again != n {
+		e.Errorf("the next series' reservation answered %d, %v; want the study's %d", again, err, n)
 	}
 }

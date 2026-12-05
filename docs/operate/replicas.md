@@ -1,5 +1,7 @@
 # Replica storages
 
+<!-- description: Keep byte-identical copies of a tenant's storage on a replica: attach one, watch it keep up, repair damaged copies, and know the cost. -->
+
 [Documentation index](../README.md) · [Running NoPACs](running.md) · [Settings](settings.md) · [Moving off a storage](moving-off-a-storage.md) · [Scrub coverage](scrub-coverage.md) · [Correcting archived data](../use/correcting.md)
 
 A **replica** is a second storage of a tenant that holds byte-identical copies of what
@@ -121,8 +123,17 @@ the audit entry and a metric say which storage served.
 
 A replica that is not in step for a series is never read for it: the reader gets the
 primary's error. If damage is found midway through an answer, that answer still aborts, as
-it does without a replica, and a check of the instance is queued at once; once the check
-confirms the damage, later reads go to the replica.
+it does without a replica. The server then reads the primary's object once more, whole, and
+when that read differs from the catalog's length or SHA-256 too, it records the same finding a
+scrub would (listed by `nopacs job findings`, with the job `read`) and marks the instance, so
+later reads go to the replica and a repair can mend it at once, without waiting for the next
+scrub. A read that only ended early (a dropped connection, a client that stopped reading) finds
+the object whole the second time and records nothing. A damaged object that is read often is
+recorded once. That second read runs apart from the answer, which has already ended: the
+reader is not kept waiting while a whole object is read again. At most two run at once in a
+server; damage found beyond that, or while the server stops, is left to the next scrub. A
+second read that began before a repair or a scrub cleared the object's finding records
+nothing.
 
 ## A replica's damage, and repair
 

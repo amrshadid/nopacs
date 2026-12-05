@@ -55,6 +55,9 @@ type choiceWant struct {
 	// storage.s3-endpoints lists, which an S3 storage may name; a caller who
 	// may not read the setting is offered none and types the endpoint.
 	s3Endpoints bool
+	// namingPresets asks for the ready-made naming rules the server knows by
+	// name, which a receiver's naming starts from.
+	namingPresets bool
 	// heldFiles, when set, asks for the tenant's held files that match it.
 	heldFiles *heldFilter
 	// resolveMarks asks that a selection that leaves parts out be written as
@@ -137,6 +140,8 @@ type choiceSet struct {
 	// importReceivers are the tenant's import receivers, each with the name
 	// of the root its jobs read.
 	importReceivers []importChoice
+	// namingPresets are the ready-made naming rules, in the server's order.
+	namingPresets []*v1.NamingPreset
 	// expanded is the selection written as the references that remain, when
 	// the flow asked for it (choiceWant.resolveMarks); nil otherwise.
 	expanded []selEntry
@@ -246,6 +251,15 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 				break
 			}
 		}
+	}
+	if want.namingPresets {
+		res, err := client.Call(ctx, cl, "receiver naming presets", func(ctx context.Context) (*v1.ListNamingPresetsResponse, error) {
+			return cl.Receivers.ListNamingPresets(ctx, &v1.ListNamingPresetsRequest{Tenant: tenant})
+		})
+		if err != nil {
+			return set, err
+		}
+		set.namingPresets = res.GetPresets()
 	}
 	if want.nodes {
 		token := ""

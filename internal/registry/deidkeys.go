@@ -47,6 +47,18 @@ func (r *Registry) UIDKey(ctx context.Context, name string) ([]byte, error) {
 	return open(tenant.SecretUID)
 }
 
+// HashKey returns the tenant's hash key alone (its naming key, the key of a
+// profile's hash action), opened as DeidKeys opens it, for a profile re-run
+// that hashes a value the older version kept as received: the date key is
+// never read for it. The caller zeroes it when done.
+func (r *Registry) HashKey(ctx context.Context, name string) ([]byte, error) {
+	open, err := r.secretOpener(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return open(tenant.SecretNaming)
+}
+
 // secretOpener returns the function that reads one of the tenant's sealed
 // secrets from its database and opens it with the installation key; a
 // tenant not ready is Unavailable, one not known NotFound.

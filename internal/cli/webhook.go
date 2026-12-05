@@ -232,7 +232,7 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 			return nil
 		}),
 	}
-	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type)")
+	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type but reception-progress)")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, false)
 	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)", false)
@@ -388,7 +388,7 @@ token is never sent where it was not given.`,
 	}
 	cmd.Flags().StringVar(&url, "url", "", "the new URL")
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types")
-	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type")
+	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type but reception-progress, which is delivered only when named")
 	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, true)
 	addTestOnly(cmd, &testOnly, "make one test delivery to the webhook as the change would leave it", false)

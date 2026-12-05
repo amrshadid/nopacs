@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -187,9 +188,7 @@ func TestStorageSecretComesFromEnvOrFile(t *testing.T) {
 	if err := os.WriteFile(wide, []byte(s3Secret+"\n"), 0o644); err != nil { //nolint:gosec // G306: the mode is the point of the test.
 		t.Fatal(err)
 	}
-	if err := os.Chmod(wide, 0o644); err != nil { //nolint:gosec // G302: the mode is the point of the test.
-		t.Fatal(err)
-	}
+	testkit.WidenFile(t, wide)
 	empty := fakeserver.PrivateFile(t, "\n")
 	base := []string{"storage", "add", "lab1", "x", "--type", "s3", "--endpoint", "https://s3.example", "--region", "r", "--bucket", "bucket", "--access-key-id", "AKIA"}
 	cases := map[string]struct {
@@ -197,7 +196,7 @@ func TestStorageSecretComesFromEnvOrFile(t *testing.T) {
 		want  string
 	}{
 		"unset variable":       {[]string{"--credential-env", "NOPE"}, "--credential-env names NOPE, which is not set or is empty"},
-		"file others can read": {[]string{"--credential-file", wide}, "the credential file " + wide + " may be opened by other users"},
+		"file others can read": {[]string{"--credential-file", wide}, "the credential file " + wide + " may be opened by"},
 		"missing file":         {[]string{"--credential-file", filepath.Join(t.TempDir(), "none")}, "it does not exist"},
 		"empty file":           {[]string{"--credential-file", empty}, "is empty"},
 		"both":                 {[]string{"--credential-env", "S3SECRET", "--credential-file", empty}, "none of the others can be"},

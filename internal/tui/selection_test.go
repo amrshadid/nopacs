@@ -13,6 +13,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/download"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -116,8 +117,8 @@ func TestRefsFileIsMadeForTheCallerAlone(t *testing.T) {
 	if err := writeNewFile(path, "p1\n!p1/s3\n"); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
-		t.Errorf("the file's mode is %v (%v), want 0600", st, err)
+	if err := testkit.CheckPrivateFile(path); err != nil {
+		t.Errorf("the file is not readable by its maker alone: %v", err)
 	}
 	if err := writeNewFile(path, "other\n"); err == nil || !strings.Contains(err.Error(), "exists") {
 		t.Errorf("a file that exists was written over: %v", err)

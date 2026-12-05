@@ -1,8 +1,11 @@
 # Contributing to NoPACs
 
-Thank you for helping. NoPACs is a medical imaging archive in Go; this page
-says how to send a change that can be accepted. Questions about design go in
-a GitHub issue before the code, so that the work is not wasted.
+<!-- description: How to send a change to NoPACs: patient-data rule, sign-off, commit messages, the checks to run and the rules for the code. -->
+
+This page is for anyone who wants to send a change to NoPACs, a medical imaging
+archive in Go. It says how to send a change that can be accepted. Questions
+about design go in a GitHub issue before the code, so that the work is not
+wasted.
 
 ## Patient data
 
@@ -46,7 +49,7 @@ later commit.
 NoPACs needs Go 1.26 or later and nothing else: it is pure Go.
 
 ```sh
-go build ./cmd/nopacs ./cmd/nopacs-server
+CGO_ENABLED=0 go build -o bin/ ./cmd/nopacs ./cmd/nopacs-server
 ```
 
 Before you send a change, run the gates on your tree. Each is a `make` target
@@ -60,7 +63,8 @@ make check-comments   # no comment refers to a note outside the repository
 make test             # go test -race -count=1 ./...
 ```
 
-`make gates` runs these and the rest of the everyday list together. Check the
+`make gates` runs these together with `make check-docs`, `check-doc-links`,
+`check-licenses` and `check-spdx`, then the race tests of every package. Check the
 exit code of each; do not pipe `make` into `tail`, which hides it.
 
 Run the race tests of the packages you change and of those that import them.

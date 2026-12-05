@@ -138,9 +138,31 @@ func (r Receiver) NamingRule() (*naming.Rule, error) {
 	if r.Naming == nil {
 		return naming.Default().WithNamespace(r.Namespace), nil
 	}
-	rule, err := naming.ParseWithParts(*r.Naming, r.GivenParts())
+	return r.namingRuleOf(*r.Naming)
+}
+
+// namingRuleOf parses spec as a naming rule of the receiver's: with the
+// parts its type gives, under its namespace.
+func (r Receiver) namingRuleOf(spec naming.Spec) (*naming.Rule, error) {
+	rule, err := naming.ParseWithParts(spec, r.GivenParts())
 	if err != nil {
 		return nil, err
 	}
 	return rule.WithNamespace(r.Namespace), nil
+}
+
+// NamingRuleFor returns the naming rule of a study routed by route, which
+// the receiver's rule set version rs chose: the naming rule of the archive
+// rule route names when rs is that version and the rule names one, and
+// the receiver's own (NamingRule) otherwise. A study keeps the route it was
+// first routed by, so its later series are named by the same rule.
+func (r Receiver) NamingRuleFor(route ReceptionRoute, rs RuleSet) (*naming.Rule, error) {
+	if route.Route != "" && route.RuleSet != 0 && route.RuleSet == rs.Version {
+		for _, a := range rs.Archive {
+			if a.Name == route.Route && a.Naming != nil {
+				return r.namingRuleOf(*a.Naming)
+			}
+		}
+	}
+	return r.NamingRule()
 }

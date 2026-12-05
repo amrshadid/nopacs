@@ -44,6 +44,7 @@ const (
 	lblForward  = "Forward to"
 	lblForceWhy = "Force reason"
 	lblSample   = "Sample file"
+	lblNaming   = "Naming"
 )
 
 // whoChoices are who may send to a DICOM receiver: only the callers listed, or
@@ -154,6 +155,24 @@ func profileVersionNarrow(tenant string, base []pickItem) func(ctx context.Conte
 	}
 }
 
+// defaultNamingPreset is the ready-made rule a receiver has until another is
+// set, which an add leaves unsent.
+const defaultNamingPreset = "default"
+
+// namingPresetField is the picker of the ready-made naming rule a new
+// receiver starts with, preset to the default; a rule of its own is built on
+// the receiver's screen once it exists. False when the server lists none.
+func namingPresetField(set choiceSet) (formField, bool) {
+	if len(set.namingPresets) == 0 {
+		return formField{}, false
+	}
+	items := make([]pickItem, len(set.namingPresets))
+	for i, p := range set.namingPresets {
+		items[i] = pickItem{word: p.GetName(), desc: p.GetDescription()}
+	}
+	return pickerField(lblNaming, "how the labels of what it archives are made; a rule of your own is built on the receiver's screen (naming of labels) after it is added", "ready-made naming rule", items, defaultNamingPreset), true
+}
+
 // deidWord is a receiver's de-identification as the form's choice names it.
 func deidWord(rc *v1.Receiver) string {
 	switch {
@@ -241,7 +260,7 @@ func choiceOr(label string, words []string, sel int, none string) formField {
 // no text.
 func forwardField(senders, held []string) formField {
 	if len(senders) == 0 && len(held) == 0 {
-		return emptyChoice(lblForward, "the tenant has no sender to forward to: add one first (N on the tenant)")
+		return emptyChoice(lblForward, "the tenant has no sender to forward to: add one first (choose nodes on the tenant)")
 	}
 	return multiOf(lblForward, "space marks the senders what is archived is sent on to; none marked forwards to none", senders, nil, held)
 }
@@ -279,6 +298,9 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 	rc := &v1.Receiver{Name: name, Storage: f.valueOf(lblStorage), Enabled: f.valueOf(lblEnabled) == "yes"}
 	if err := setDeid(rc, f.valueOf(lblDeid)); err != nil {
 		return nil, err
+	}
+	if p := f.valueOf(lblNaming); p != "" && p != defaultNamingPreset {
+		rc.Naming = &v1.NamingRule{Preset: p}
 	}
 	switch kind {
 	case kindDimse:

@@ -4,6 +4,7 @@ package checkedread
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"log/slog"
 	"slices"
@@ -35,8 +36,26 @@ type Counts struct {
 	served, wrong map[countKey]uint64
 	// warned is when each primary storage was last warned of.
 	warned map[countKey]time.Time
-	seams  countsSeams
+	// confirming holds the objects (by tenant and key) whose damage a read is
+	// confirming now, so reads of one damaged object at once confirm it once.
+	confirming map[countKey]bool
+	// base is the context every confirm runs under, made on first use;
+	// cancel ends it at Stop, and stopped refuses new ones after.
+	base    context.Context
+	cancel  context.CancelFunc
+	stopped bool
+	// running counts the confirms under way, which Stop waits for.
+	running sync.WaitGroup
+	seams   countsSeams
 }
+
+// MaxConfirms is how many reads' damage are confirmed at once in one
+// Counts, the server's: each reads a whole object again, apart from the
+// request that found it, and a storage that returns wrong bytes for many
+// objects at once must not have them all read twice at once. A read found
+// wrong above it is not confirmed and records nothing; the next scrub
+// reads the object and finds the damage.
+const MaxConfirms = 2
 
 // WarnEvery is the least time between two warnings of reads turned from
 // the same primary storage.
@@ -86,6 +105,65 @@ func (c *Counts) warnTurned(tenantName, storage string, err error) {
 
 // countKey is a tenant and one of its storages.
 type countKey struct{ tenant, storage string }
+
+// beginConfirm reports whether the caller may confirm, on its own
+// goroutine, the damage of the object at key of the tenant, and gives the
+// context it runs under and the end it must call. It is false while
+// another read is confirming that object, while MaxConfirms are under way,
+// after Stop, and for a nil *Counts, which has no Stop to wait for it.
+func (c *Counts) beginConfirm(tenantName, key string) (context.Context, func(), bool) {
+	if c == nil {
+		return nil, nil, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	k := countKey{tenantName, key}
+	if c.stopped || c.confirming[k] || len(c.confirming) >= MaxConfirms {
+		return nil, nil, false
+	}
+	if c.confirming == nil {
+		c.confirming = map[countKey]bool{}
+	}
+	if c.base == nil {
+		c.base, c.cancel = context.WithCancel(context.Background())
+	}
+	c.confirming[k] = true
+	c.running.Add(1)
+	return c.base, func() {
+		c.mu.Lock()
+		delete(c.confirming, k)
+		c.mu.Unlock()
+		c.running.Done()
+	}, true
+}
+
+// Stop ends the confirms of reads' damage under way, which then record
+// nothing, and waits for them to return, or for ctx to end; no confirm
+// starts after it. The server calls it at its stop, before the tenants'
+// databases close, so no confirm writes into a closed database or
+// outlives the process's storages. A nil *Counts has nothing to stop.
+func (c *Counts) Stop(ctx context.Context) error {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	c.stopped = true
+	if c.cancel != nil {
+		c.cancel()
+	}
+	c.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		c.running.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return fault.Wrap(fault.Unavailable, ctx.Err(), "checkedread: the confirms of reads' damage did not end in time")
+	}
+}
 
 // Count is one count of Counts: a tenant, one of its replicas, and how
 // many.

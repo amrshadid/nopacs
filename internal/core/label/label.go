@@ -150,6 +150,30 @@ func Allowed(b byte) bool {
 		b == '.' || b == '_' || b == '-'
 }
 
+// Clean returns s with each run of bytes a label may not hold (Allowed)
+// written as one '_', a '_' it would put beside a '_' of s left out, and
+// the '_' and '.' at either end trimmed. It is what a naming rule's clean
+// filter does, only where a rule writes it: a value is never cleaned
+// unasked, since two different values can clean into one label. A byte of
+// a character outside ASCII is a byte a label may not hold, so a name in
+// any character set cleans to its ASCII letters and digits joined by '_'.
+// The result may be empty, or still not a valid label (too long, or a
+// device name): the caller checks it as any value.
+func Clean(s string) string {
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !Allowed(c) {
+			c = '_'
+		}
+		if c == '_' && len(b) > 0 && b[len(b)-1] == '_' && (!Allowed(s[i]) || !Allowed(s[i-1])) {
+			continue
+		}
+		b = append(b, c)
+	}
+	return strings.Trim(string(b), "_.")
+}
+
 // IsDeviceName reports whether s names a Windows device: CON, PRN, AUX, NUL,
 // COM0 to COM9 or LPT0 to LPT9, in any case, alone or followed by an
 // extension ("NUL.txt" and "NUL.tar.gz" are both NUL on Windows). Microsoft's

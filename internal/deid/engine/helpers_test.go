@@ -273,3 +273,12 @@ func allText(ds *dataset.Dataset) []string {
 // receiveTestdata is the directory of public test files the receiver's
 // tests use, which these tests read too.
 const receiveTestdata = "../../receive/testdata"
+
+// methodOf returns the De-identification Method a test expects for the
+// caller's text: that text, then this build's version and the DICOM
+// library's as this test binary recorded them, which differ by Go release
+// (a test binary of Go 1.27 records its dependencies, one of Go 1.26 does
+// not).
+func methodOf(text string) string {
+	return text + `\` + strings.Join(buildVersions(), `\`)
+}

@@ -70,9 +70,9 @@ func StoredFailure(err error) tenant.JobFailureCode {
 // information, so the reader that comes back holds the data set alone. An
 // instance no storage holds, or one a scrub marked, is ErrStoredMissing; a
 // file whose meta information cannot be read, or whose data set names
-// another instance, is ErrStoredMeta; any other error is the storage's. A
-// replica's bytes found wrong are recorded as its damage, a record that
-// fails logged to log.
+// another instance, is ErrStoredMeta; any other error is the storage's.
+// Bytes found wrong are recorded as damage (checkedread.Stores.Mismatch), a
+// record that fails logged to log.
 func OpenStored(ctx context.Context, st Storages, path label.Path, in tenant.SeriesInstance, log *slog.Logger) (*Stored, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

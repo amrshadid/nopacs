@@ -40,7 +40,7 @@ func newJobList(c *ctx, tenant string) (screen, tea.Cmd) {
 // one is named: the server filters them, so a sender's jobs are all found
 // however many other jobs come before them.
 func newJobListOf(c *ctx, tenant, sender string) (screen, tea.Cmd) {
-	heading, empty := "Jobs of "+clean(tenant), "no job yet: S on a patient, study or series sends it"
+	heading, empty := "Jobs of "+clean(tenant), "no job yet: tab on a patient, study or series, then send, makes one"
 	if sender != "" {
 		heading, empty = "Jobs of "+clean(tenant)+" to "+clean(sender), "no job sends to "+clean(sender)+" yet"
 	}
@@ -185,6 +185,13 @@ func jobActions(c *ctx, tenant string, j *v1.Job) []action {
 			j, _ := ref.(*v1.Job)
 			return push(newRetryJob(c, tenant, j.GetId()), nil)
 		}},
+	}
+	if heldByCorrection(j) > 0 {
+		// Where the correction that holds the files is purged.
+		acts = append(acts, action{key: "o", help: "corrections", group: "Open", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			s, cmd := newCorrectionList(c, tenant)
+			return push(s, cmd)
+		}})
 	}
 	if j.GetRetrieve() != nil {
 		// A retrieve is never retried: its original UIDs are deleted when it
@@ -459,7 +466,35 @@ func jobPanels(c *ctx, j *v1.Job) []panelSpec {
 			return rows
 		}})
 	}
+	if n := heldByCorrection(j); n > 0 {
+		panels = append(panels, panelSpec{title: "Held by a correction", wide: true, lines: func(inner int) []string {
+			var out []string
+			for _, p := range []string{
+				num(n) + " file(s) were not rewritten: a correction still undoable (such as a relabel) holds them until it is purged.",
+				"It is purged when its grace period ends, or at once from the tenant's corrections: choose \"corrections\" below, then the correction, then purge it. Run the re-run again after the purge.",
+				"Choose failures to list each file (held_by_correction).",
+			} {
+				out = append(out, wrap(p, inner)...)
+			}
+			return out
+		}})
+	}
 	return panels
+}
+
+// tallyHeldByCorrection is the tally of a re-run's instances that a
+// correction not yet ended holds: a relabel or an edit still undoable keeps its
+// target until it is purged, so the job ends partial for them.
+const tallyHeldByCorrection = "hold|skipped|correction"
+
+// heldByCorrection counts the files of a job a still-undoable correction held.
+func heldByCorrection(j *v1.Job) int64 {
+	for _, t := range j.GetTallies() {
+		if t.GetKey() == tallyHeldByCorrection {
+			return t.GetCount()
+		}
+	}
+	return 0
 }
 
 // maxTallies is how many tallies a job's screen draws as bars.

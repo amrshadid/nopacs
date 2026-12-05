@@ -332,7 +332,7 @@ func (r *run) actReplace(c *target, a Action) error {
 	out := a.Constant
 	if a.Template != "" {
 		var ok bool
-		if out, ok = renderTemplate(a.Template, r.en.keys.Hash, r.receivedValue); !ok {
+		if out, ok = renderTemplate(a.Template, r.en.keys.Hash, r.receivedValue, r.labels); !ok {
 			return c.fail(CauseBadValue)
 		}
 	}

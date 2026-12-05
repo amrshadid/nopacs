@@ -248,7 +248,11 @@ func TestAFileTooLargeIsANote(t *testing.T) {
 
 // TestKeysThatCannotBeMadeSpendAnAttempt guards a unit whose own keys
 // cannot be made: it spends an attempt with its reason (FailWork), as the
-// other early ends do, rather than holding its lease until it runs out.
+// other early ends do, rather than holding its lease until it runs out. The
+// study has a unit per series, and a slow machine may not have run them all
+// when the supervisor stops, so every unit is claimed after and each one
+// tried must be due again with its attempt spent: as many such units as
+// tries, none of them still leased.
 func TestKeysThatCannotBeMadeSpendAnAttempt(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
@@ -277,14 +281,34 @@ func TestKeysThatCannotBeMadeSpendAnAttempt(t *testing.T) {
 	if err := s.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if tries.Load() == 0 {
+	tried := tries.Load()
+	if tried == 0 {
 		t.Fatal("no unit tried to make its keys")
 	}
 	// Due again after the wait between attempts; a unit still leased
-	// would not be claimable for its whole lease.
-	w, err := f.p.ClaimWork(f.ctx, tenant.DeidWorkKind, "probe", f.clock.Now().Add(tenant.RetryBase+time.Second), Lease)
-	if err != nil || w.LastError != reasonInternal || w.Attempt < 2 {
-		t.Fatalf("the unit after its keys failed: %+v, %v", w, err)
+	// would not be claimable for its whole lease. A failed unit waits
+	// RetryBase before it is due again, longer than the test runs, so each
+	// try was a unit of its own.
+	failed := 0
+	for range 16 {
+		w, err := f.p.ClaimWork(f.ctx, tenant.DeidWorkKind, "probe", f.clock.Now().Add(tenant.RetryBase+time.Second), Lease)
+		if fault.KindOf(err) == fault.NotFound {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case w.LastError == reasonInternal && w.Attempt >= 2:
+			failed++
+		case w.LastError == "" && w.Attempt == 1:
+			// Not yet run when the supervisor stopped.
+		default:
+			t.Errorf("a unit after its keys failed: %+v", w)
+		}
+	}
+	if int64(failed) != tried {
+		t.Errorf("%d units are due again with their attempt spent, want one per try (%d)", failed, tried)
 	}
 	if got, _ := f.p.Job(f.ctx, j.ID); got.State.Ended() {
 		t.Errorf("the job ended: %+v", got)

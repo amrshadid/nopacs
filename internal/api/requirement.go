@@ -235,9 +235,12 @@ var rules = map[string]rule{
 	}),
 	// "Role: none beyond an authenticated caller."
 	nopacsv1connect.TenantServiceListTenantsProcedure: fixed(access.Authenticated()),
-	// Removing a tenant is a loss only the host's operator can take back:
-	// a person's decision, never a masked key's.
+	// Removing a tenant stops a whole archive and takes its keys' grants
+	// with it: a person's decision, never a masked key's.
 	nopacsv1connect.TenantServiceDeleteTenantProcedure: fixed(installationAdmin.PersonsDecision()),
+	// Bringing a removed tenant back serves a whole archive again: a
+	// person's decision too. The details are the handler's.
+	nopacsv1connect.TenantServiceRestoreTenantProcedure: fixed(installationAdmin.PersonsDecision()),
 	// Admin on the installation by the table; the handler then refuses
 	// every caller but the local operator, as the contract says, and
 	// names the tenant in its entries.
@@ -357,6 +360,14 @@ var rules = map[string]rule{
 	// a change of the receiver's profile: admin, never a masked key.
 	nopacsv1connect.ReceiverServiceTryReceiverProfileProcedure: byMessage(func(r *v1.TryReceiverProfileRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin).WritesValues(), access.Request{Object: r.GetReceiver()}
+	}),
+	// TestNaming names the caller's own sample values and reads no file of
+	// the archive; ListNamingPresets answers what the server ships.
+	nopacsv1connect.ReceiverServiceTestNamingProcedure: byMessage(func(r *v1.TestNamingRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: receiverObject(r.GetReceiver())}
+	}),
+	nopacsv1connect.ReceiverServiceListNamingPresetsProcedure: byMessage(func(r *v1.ListNamingPresetsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
 	nopacsv1connect.ReceiverServiceDeleteReceiverProcedure: byMessage(func(r *v1.DeleteReceiverRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetName()}
@@ -1087,6 +1098,7 @@ const (
 	detailOrder             = "order"
 	detailStudyDateStart    = "study_date_start"
 	detailStudyDateEnd      = "study_date_end"
+	detailChangedSince      = "changed_since"
 	detailModality          = "modality"
 	detailDescriptionPrefix = "series_description_prefix"
 	detailInstance          = "instance"
@@ -1217,6 +1229,9 @@ func studyFilterDetails(r *v1.ListStudiesRequest) map[string]string {
 		d[detailReceiver] = receiverName(r.GetReceiver())
 	}
 	timeDetails(d, r.GetStartTime().AsTime(), r.GetStartTime() != nil, r.GetEndTime().AsTime(), r.GetEndTime() != nil)
+	if r.GetChangedSince() != nil {
+		d[detailChangedSince] = r.GetChangedSince().AsTime().UTC().Format(time.RFC3339Nano)
+	}
 	return d
 }
 
@@ -1297,6 +1312,22 @@ func auditFilterDetails(r *v1.ListAuditEntriesRequest) map[string]string {
 	}
 	if r.GetRequestId() != "" {
 		d[detailRequestID] = clip(r.GetRequestId(), 64)
+	}
+	if r.GetObjectPrefix() != "" {
+		// Labels of the archive, which a log may carry; one that is not
+		// valid is recorded only as such.
+		p := r.GetObjectPrefix()
+		if auditObjectPrefix("", p) != nil {
+			p = invalidValue
+		}
+		d[detailObjectPrefix] = p
+	}
+	if r.GetMethod() != "" {
+		m, err := auditMethod("", r.GetMethod())
+		if err != nil {
+			m = invalidValue
+		}
+		d[detailMethod] = clip(m, 128)
 	}
 	return d
 }

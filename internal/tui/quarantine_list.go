@@ -37,7 +37,7 @@ func newQuarantineList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.paneRows, l.pane = 9, func(c *ctx, l listScreen, sel *row) []string {
 		lines := quarantinePane(c, l, sel)
 		if st.any() {
-			lines = append([]string{c.st.faint(trunc("filtered: "+clean(st.words())+"; f changes the filter", c.w))}, lines...)
+			lines = append([]string{c.st.faint(trunc("filtered: "+clean(st.words())+"; tab, then filter, changes it", c.w))}, lines...)
 		}
 		return lines
 	}
@@ -143,7 +143,7 @@ func quarantinePanels(c *ctx, tenant string, f *v1.QuarantinedFile) []panelSpec 
 	}
 	if f.GetState() == v1.QuarantineState_QUARANTINE_STATE_HELD {
 		release, reject := decisionLines(f)
-		panels = append(panels, rowsPanel(c, "The two decisions", []pair{{"r release", strings.TrimPrefix(release, "r: ")}, {"d reject", strings.TrimPrefix(reject, "d: ")}}))
+		panels = append(panels, rowsPanel(c, "The two decisions", []pair{{"Release", release}, {"d reject", strings.TrimPrefix(reject, "d: ")}}))
 	}
 	// The UIDs and the checksum do not break, so their panel takes the whole
 	// width, last, where scrolling reaches it.

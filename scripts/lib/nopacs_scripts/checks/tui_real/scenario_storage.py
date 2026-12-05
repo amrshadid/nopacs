@@ -114,6 +114,7 @@ def run(scene):
     s.press(TAB)
     s.press(RIGHT * 2)  # the de-identification: basic@1, then as received
     scene.expect(s, "as received", "the tenant allows archiving as received, which is picked")
+    s.press(TAB)  # the naming rule: the default preset is kept
     s.press(TAB)
     s.press("ARCHIVE")
     s.press(TAB)

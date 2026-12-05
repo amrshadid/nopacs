@@ -52,7 +52,7 @@ func TestShippedMigrationsUnchanged(t *testing.T) {
 
 // shippedBaseline is the SHA-256 of migrations/master/0001_baseline.sql as
 // this change ships it.
-const shippedBaseline = "abe53265c372a1acea42a9c1641abe58d23e78501e6593fa4f370c4645f35cdd"
+const shippedBaseline = "581e3b5c072f928521ea17ea4a34dbdd86b87c131624167ec186e75315b70631"
 
 // TestNotMigrated guards that a store used before Migrate fails as
 // Unavailable with a message that says so, instead of a SQL error.
@@ -384,8 +384,8 @@ func TestRequestPathPlans(t *testing.T) {
 		// 100,000 audit entries over ten days: 50 tenant names, 1,000 keys,
 		// and outcomes of which "failed" is rare (0.5%) and "done" common.
 		`INSERT INTO audit (id, at, key_id, local_user, remote_addr, method, tenant_name, object, outcome, reason, details, request_id)
-		 SELECT 'a' || lpad(n::text, 7, '0'), timestamptz '2026-11-01' + n * interval '8 seconds', 'Key' || lpad((n % 1000)::text, 6, '0'), '', '', 'M', 'tenant' || (n % 50),
-		        '', CASE WHEN n % 200 = 0 THEN 'failed' WHEN n % 20 = 0 THEN 'refused' ELSE 'done' END, '', '{}', 'r' FROM generate_series(1, 100000) n`,
+		 SELECT 'a' || lpad(n::text, 7, '0'), timestamptz '2026-11-01' + n * interval '8 seconds', 'Key' || lpad((n % 1000)::text, 6, '0'), '', '', 'M' || (n % 40), 'tenant' || (n % 50),
+		        'pat-' || (n % 5000) || '/st-' || (n % 3) || '/se-' || (n % 7), CASE WHEN n % 200 = 0 THEN 'failed' WHEN n % 20 = 0 THEN 'refused' ELSE 'done' END, '', '{}', 'r' FROM generate_series(1, 100000) n`,
 		`ANALYZE`)
 
 	type planCase struct {
@@ -424,6 +424,13 @@ func TestRequestPathPlans(t *testing.T) {
 		{"tenant, key and outcome", master.AuditFilter{TenantName: "tenant7", KeyID: "Key000007", Outcome: master.OutcomeFailed}, nil, "audit_by_"},
 		{"outcome failed and a time range", master.AuditFilter{Outcome: master.OutcomeFailed, Since: since, Until: until}, nil, "audit_by_"},
 		{"tenant and a time range, next page", master.AuditFilter{TenantName: "tenant7", Since: since, Until: until}, after, "audit_by_"},
+		// Who read or changed one patient, study or series: a range of
+		// audit_by_object, a few rows among the many, never a walk of the
+		// log by time testing each object.
+		{"object prefix: a patient", master.AuditFilter{ObjectPrefix: "pat-17"}, nil, "audit_by_object"},
+		{"object prefix: a series", master.AuditFilter{ObjectPrefix: "pat-17/st-2/se-3"}, nil, "audit_by_object"},
+		{"object prefix and method", master.AuditFilter{ObjectPrefix: "pat-17/st-2", Method: "M17"}, nil, "audit_by_object"},
+		{"object prefix, next page", master.AuditFilter{ObjectPrefix: "pat-17"}, after, "audit_by_object"},
 	}
 	for _, a := range audits {
 		q, args := auditQuery(a.filter, a.after, 1001, 0)

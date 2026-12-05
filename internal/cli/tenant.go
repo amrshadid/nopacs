@@ -29,15 +29,16 @@ func (a *app) whenOr(ts *timestamppb.Timestamp, absent string) string {
 
 // newTenant builds the tenant noun.
 func (a *app) newTenant() *cobra.Command {
-	return group("tenant", "Create, list, show, check, watch, delete and hand off tenants",
+	return group("tenant", "Create, list, show, check, watch, delete, restore and hand off tenants",
 		`A tenant is an independent archive inside an installation, with its own
 database. These commands need the admin role on the installation, except list
 and show, which need the reader role, and status and watch, which need the
-reader role on the tenant. A tenant moves to another installation by export
+reader role on the tenant. A deleted tenant comes back by restore while the
+database it left is there. A tenant moves to another installation by export
 there and import here; reclaim is the local operator's, and import is a
 command of nopacs-server, run on the machine that holds the data directory.`,
 		a.newTenantCreate(), a.newTenantList(), a.newTenantShow(), a.newTenantStatus(), a.newWatch(), a.newTenantDelete(),
-		a.newTenantExport(), a.newTenantReclaim(), moved("import", "nopacs-server tenant import"))
+		a.newTenantRestore(), a.newTenantExport(), a.newTenantReclaim(), moved("import", "nopacs-server tenant import"))
 }
 
 // tenantDetails writes one tenant as labeled lines.
@@ -101,11 +102,10 @@ A tenant is never created over data that is already there. When its database
 location already holds a tenant's database (the file a deleted tenant of the
 same name left, or a Postgres schema another tenant or the master uses), or its
 incoming area or TLS directory holds files a deleted tenant left, the command is
-refused (exit 5, reason TENANT_DATA_LEFT) and names the place. A deleted
-tenant's data is kept by moving it aside, after which the name can be used
-again; the deleted tenant itself comes back only by restoring the installation's
-backup. A database another tenant or the master uses is left alone: give the new
-tenant a database or schema of its own.`,
+refused (exit 5, reason TENANT_DATA_LEFT) and names the place. A deleted tenant
+itself comes back with "nopacs tenant restore"; to use its name for a new
+tenant instead, move its data aside first. A database another tenant or the
+master uses is left alone: give the new tenant a database or schema of its own.`,
 		Example: `  nopacs tenant create lab1
   export LAB2_DB="$(cat /etc/nopacs/lab2.dsn)"
   nopacs tenant create lab2 --db-env LAB2_DB
@@ -249,14 +249,20 @@ func (a *app) newTenantDelete() *cobra.Command {
 		Use:     "delete <name> [--yes | --dry-run]",
 		Aliases: []string{"remove"},
 		Short:   "Unregister a tenant (its data is left where it is)",
-		Long: `Unregister a tenant. This removes the tenant's registration and nothing else:
-its SQLite file or its Postgres tables stay where they are, and the command
-says where, so you can keep them, move them or delete them by hand. Deleting
-data is a separate, later feature. The tenant comes back only by restoring the
-installation's backup; creating a tenant of the same name does not bring it
-back, and is refused while its data, its incoming area's files or its TLS files
-are there, so a new tenant never takes them over. Move them aside to keep them
-and use the name again.
+		Long: `Unregister a tenant. This removes the tenant's registration and the keys'
+grants on it, and nothing else: its SQLite file or its Postgres tables stay
+where they are, and the command says where; its incoming area and TLS files
+stay in the data directory; and every file on its storages stays where it is.
+No command erases a deleted tenant's data today: erase it by hand, with the
+storage's own tools (remove the storage's directory, or the objects under its
+bucket's prefix), the database file or schema, and the tenant's directories
+under incoming/ and tls/, once you are sure it is not wanted back.
+
+While its database is there, "nopacs tenant restore" brings the tenant back,
+whole and under the id it had; its keys' grants must be given again. Creating
+a tenant of the same name does not bring it back, and is refused while its
+data, its incoming area's files or its TLS files are there, so a new tenant
+never takes them over. Move them aside to keep them and use the name again.
 
 On a terminal the command asks for the tenant's name to be typed again; --yes
 skips the question, and without a terminal --yes is required (exit 2
@@ -266,7 +272,7 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if ok, err := a.gate(cf, "the name of tenant", args[0], "removed",
-				fmt.Sprintf("unregister tenant %q; its database and files stay where they are", output.Clean(args[0]))); !ok {
+				fmt.Sprintf("unregister tenant %q and remove its keys' grants; its database and its storages' files stay where they are", output.Clean(args[0]))); !ok {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)
@@ -284,11 +290,15 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
 				return err
 			}
 			return messageOut(a, res, func(w io.Writer) error {
-				return output.Details(w, a.style(), []output.Pair{
+				if err := output.Details(w, a.style(), []output.Pair{
 					{Label: "Tenant", Value: args[0] + " unregistered; no data was deleted"},
 					{Label: "Database", Value: databaseText(res.GetDatabaseType())},
 					{Label: "Data left at", Value: res.GetDataLocation()},
-				})
+				}); err != nil {
+					return err
+				}
+				a.next("nopacs tenant restore " + word(args[0]) + " brings it back while its database is there; its keys' grants are gone and are given again after.")
+				return nil
 			})
 		}),
 	}

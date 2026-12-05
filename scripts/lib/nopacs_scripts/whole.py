@@ -23,7 +23,7 @@ from nopacs_scripts.db import query
 from nopacs_scripts.digest import sha256_file
 from nopacs_scripts.net import free_ports
 from nopacs_scripts.paths import PROVE
-from nopacs_scripts.proc import build_binaries
+from nopacs_scripts.proc import build_binaries, store_successes
 from nopacs_scripts.proof import Programs, Reporting
 from nopacs_scripts.report import Failure
 
@@ -201,7 +201,7 @@ class Proof(Reporting, Programs):
         p = subprocess.run([exe, "-v", "-aet", "STORESCU", "-aec", "ARCHIVE", "127.0.0.1", str(port), *files],
                            capture_output=True, text=True, timeout=170)
         out = p.stdout + p.stderr
-        return out.count("Received Store Response (Success)"), out
+        return store_successes(out), out
 
     def wait_held(self, n, tenant="lab", timeout=120):
         """Waits until the catalog holds n instances; returns how many it holds."""

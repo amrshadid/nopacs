@@ -59,7 +59,7 @@ func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet)
 	}
 	profileField := pickerField(lblTrialProfile, "the profile to try", "profile", names, current)
 	if len(names) == 0 {
-		profileField = emptyChoice(lblTrialProfile, "the tenant has no profile: make one first (p on the tenant)")
+		profileField = emptyChoice(lblTrialProfile, "the tenant has no profile: make one first (choose profiles on the tenant)")
 	}
 	versionField := pickerField(lblTrialVersion, "the version to try, newest first", "profile version", nil, "")
 	versionField.pick.parent, versionField.pick.read = lblTrialProfile, profileVersionsOf(tenant)

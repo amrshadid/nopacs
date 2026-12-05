@@ -174,7 +174,10 @@ func (e *Engine) writeEdit(ctx context.Context, c tenant.Correction, targets []t
 			if !ok {
 				return abandon(reasonChanged, fault.New(fault.Internal, "an instance of the edit was not prepared"))
 			}
-			line, file, written, why, err := e.editOne(ctx, st, t, in, w)
+			if w.files != nil && w.files[t.UID].file == nil {
+				return abandon(reasonChanged, fault.New(fault.Internal, "an instance of the batch has no new revision"))
+			}
+			line, file, written, why, err := e.editOne(ctx, st, t, in, w.of(t.UID))
 			if err != nil {
 				return abandon(why, err)
 			}
@@ -319,6 +322,21 @@ type editWith struct {
 	// revision whose pixels alone a template blanked again
 	// (ReviseRequest.KeepLine).
 	keepLine bool
+	// files are, for a profile re-run's batch of one series, each
+	// instance's file and line fields by SOP Instance UID, in place of
+	// file and the fields above, which one file shares.
+	files map[string]editWith
+}
+
+// of returns how the instance uid's new revision is made: its own entry of
+// files when the edit has them, the edit's one way otherwise.
+func (w editWith) of(uid string) editWith {
+	if w.files == nil {
+		return w
+	}
+	one := w.files[uid]
+	one.changes = w.changes
+	return one
 }
 
 // applyValues gives a scan header's values those an edit sets.

@@ -112,6 +112,31 @@ func (p *Pipeline) ruleFor(ctx context.Context, receiverName string) (*naming.Ru
 	return ruleOf(rcv)
 }
 
+// ruleForRoute returns the naming rule of a study of the receiver routed by
+// route (tenant.Receiver.NamingRuleFor): the rule of the archive rule that
+// chose it, as the rule set version that chose it keeps it, or the
+// receiver's; the default when the receiver was removed.
+func (p *Pipeline) ruleForRoute(ctx context.Context, receiverName string, route tenant.ReceptionRoute) (*naming.Rule, error) {
+	rcv, err := p.receivers.get(ctx, receiverName)
+	if fault.KindOf(err) == fault.NotFound {
+		return naming.Default(), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rs := rcv.Routing
+	if route.Route != "" && route.RuleSet != 0 && route.RuleSet != rs.Version {
+		if rs, err = p.store.RuleSet(ctx, receiverName, route.RuleSet); err != nil {
+			return nil, err
+		}
+	}
+	rule, err := rcv.NamingRuleFor(route, rs)
+	if err != nil {
+		return nil, fault.Wrap(fault.Internal, err, "the route's naming rule does not parse")
+	}
+	return rule, nil
+}
+
 // ruleOf returns a receiver's naming rule, the default when it has none,
 // with the parts an import receiver's paths give (Receiver.NamingRule).
 func ruleOf(rcv tenant.Receiver) (*naming.Rule, error) {
@@ -161,9 +186,11 @@ func (f *labelFault) details() map[string]string {
 // are in the incoming area, and, for a rule that uses parts a file's path
 // gives, over the parts its import arrival keeps (tenant.ImportWork's
 // ArrivalParts); a file with none is named without them, and a part the
-// rule uses is then missing. A file's fault is a *labelFault; anything
-// else (no file readable, a hasher missing) is an error of the server.
-func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID) (label.Path, *labelFault, error) {
+// rule uses is then missing. c gives the rule's counters their numbers
+// (Pipeline.counters). A file's fault is a *labelFault; anything else (no
+// file readable, a hasher missing, a number not reserved) is an error of
+// the server.
+func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID, c naming.Counters) (label.Path, *labelFault, error) {
 	var lastErr error
 	given := len(rule.GivenParts()) > 0
 	for _, f := range g.files {
@@ -178,7 +205,7 @@ func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID)
 				return label.Path{}, nil, err
 			}
 		}
-		path, err := rule.LabelsWithParts(h, parts, p.cfg.Hasher)
+		path, err := rule.LabelsCounted(h, parts, p.cfg.Hasher, c)
 		if err == nil {
 			return path, nil, nil
 		}
@@ -197,31 +224,23 @@ func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID)
 // pattern, not a label), or an error of the server's (no hasher, a hash
 // that is not one), which is returned as such.
 func labelFaultOf(err error) (*labelFault, error) {
+	var ce *naming.CounterError
+	if errors.As(err, &ce) {
+		// The store could not give a number: its error, of its kind, so a
+		// store that is not reachable is tried again.
+		return nil, fault.Wrap(fault.KindOf(ce.Err), ce.Err, "a naming rule's counter has no number")
+	}
 	var ne *naming.Error
 	if !errors.As(err, &ne) {
 		return nil, fault.Wrap(fault.Internal, err, "the naming rule failed")
 	}
-	lf := &labelFault{level: ne.Level}
-	switch ne.Fault {
-	case naming.Missing:
-		lf.fault = tenant.FaultMissing
-	case naming.Empty:
-		lf.fault = tenant.FaultEmpty
-	case naming.TooLong:
-		lf.fault = tenant.FaultTooLong
-	case naming.BadCharacter:
-		lf.fault = tenant.FaultBadCharacter
-	case naming.BadUID:
-		lf.fault = tenant.FaultBadUID
-	case naming.NoMatch:
-		lf.fault = tenant.FaultNoMatch
-	case naming.BadLabel:
-		lf.fault = tenant.FaultBadLabel
-	default:
-		// NoHasher and BadHash are the server's mistakes, never a
-		// file's.
-		return nil, fault.New(fault.Internal, "the naming rule needs the tenant's hasher: "+ne.Fault.String())
+	word, ok := tenant.LabelFaultWord(ne.Fault)
+	if !ok {
+		// NoHasher, BadHash and NoCounter are the server's mistakes,
+		// never a file's.
+		return nil, fault.New(fault.Internal, "the naming rule cannot be run: "+ne.Fault.String())
 	}
+	lf := &labelFault{level: ne.Level, fault: word}
 	if _, perr := naming.ParseAttribute(ne.Attribute); perr == nil {
 		lf.attribute = ne.Attribute
 	}

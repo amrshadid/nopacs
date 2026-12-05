@@ -141,6 +141,11 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		if path.fault != nil {
 			return held(tenant.QuarantineBadLabel, path.fault.details())
 		}
+		// The labels the receiver's rule makes, which a template's label
+		// placeholders write in place of any the caller gave; a trial
+		// reserves no number, so the visit is 1, as its rule's counters
+		// are.
+		rec.Labels = &engine.Labels{Patient: path.path.Patient, Study: path.path.Study, Series: path.path.Series, Visit: 1}
 	}
 	ds, source, littleEndian, err := h.Dataset(bytes.NewReader(file))
 	if err != nil {
@@ -276,7 +281,8 @@ func trialLabels(rcv tenant.Receiver, h *header.Header, keys engine.Keys) (label
 	if err != nil {
 		return labelsFor{}, fault.New(fault.Internal, "a trial's hash key is not a key")
 	}
-	path, err := rule.Labels(h, hasher)
+	// A trial writes nothing, so its counters reserve no number.
+	path, err := rule.LabelsCounted(h, nil, hasher, naming.FixedCounters{})
 	if err == nil {
 		return labelsFor{path: path}, nil
 	}
@@ -307,6 +313,11 @@ func ExplainFile(ctx context.Context, en *engine.Engine, file []byte, rec engine
 	rec.CharacterSet = h.CharacterSet()
 	if !rec.IdentityGiven {
 		rec = withIdentity(rec, h, rec.Namespace)
+	}
+	if rec.Labels == nil {
+		// An explanation shows no value: stand-ins let a rule that writes
+		// a label be explained as any other.
+		rec.Labels = engine.StandInLabels()
 	}
 	out, err := en.Explain(ctx, ds, rec)
 	var failure *engine.Failure

@@ -37,6 +37,10 @@ type RecoverReport struct {
 	// ImportLetGo counts landed files of an import receiver with no row,
 	// removed: their import units hand them in again.
 	ImportLetGo int
+	// TransferLetGo counts landed files of a receiver of type job with no
+	// row, removed: their transfer jobs, never told they were received,
+	// hand them in again.
+	TransferLetGo int
 }
 
 // importReceiver reports whether the receiver named name is an import
@@ -50,7 +54,8 @@ func (p *Pipeline) importReceiver(ctx context.Context, name string) (bool, error
 
 // jobReceiver reports whether the receiver named name is a receiver of type
 // job, as importReceiver does for an import receiver: an error when it
-// cannot be read now, so the file is kept for the next start.
+// cannot be read now, so the file is kept for the next start rather than
+// checked without what its transfer required of it.
 func (p *Pipeline) jobReceiver(ctx context.Context, name string) (bool, error) {
 	return p.receiverOfType(ctx, name, tenant.ReceiverJob)
 }
@@ -93,6 +98,10 @@ type owed struct {
 //     recorded file the database names stays, and one it does not is
 //     removed, since its row was let go by a step or a person that recorded
 //     why first;
+//   - a landed file with no row of an import receiver or of a receiver of
+//     type job is removed: those files are recorded before their job is
+//     answered (intakeAtOnce), so the job was never told it was received
+//     and hands it in again;
 //   - a landed file with no row whose latest quarantine record was released
 //     into no reception (releasedRecord) is checked again as a release of
 //     that record, by the rules of the receiver the release ran through: a
@@ -229,11 +238,28 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		if via == "" {
 			via = e.Receiver
 		}
-		imported := false
+		imported, transferred := false, false
 		if from == "" {
 			if imported, err = p.importReceiver(ctx, e.Receiver); err != nil {
 				return rep, err
 			}
+			if transferred, err = p.jobReceiver(ctx, e.Receiver); err != nil {
+				return rep, err
+			}
+		}
+		if transferred {
+			// A file a transfer handed in is recorded, with what the
+			// transfer required of it (Arrival.RequireDeidentified), before
+			// the transfer is answered (intakeAtOnce), so one landed with no
+			// row was never counted copied: the job, its item still listed,
+			// hands it in again with the requirement. Checking this copy
+			// would have to guess the requirement, which lives nowhere
+			// else.
+			rep.TransferLetGo++
+			if err := p.area.Remove(e.Path); err != nil {
+				return rep, err
+			}
+			continue
 		}
 		if imported {
 			// A file an import handed in is recorded with its arrival and
@@ -247,23 +273,7 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 			}
 			continue
 		}
-		l := landed{file: f, receiver: via, releasedFrom: from}
-		if from == "" {
-			// What a transfer's source required of the file (de-identified,
-			// Arrival.RequireDeidentified) was in memory only: a file of a
-			// transfer job that landed and was never recorded is judged as
-			// one that must be de-identified, so a receiver that archives as
-			// received holds it for a person where it would archive it, and
-			// the transfer's confirmation reports the copy as not found. Its
-			// record is protected (check), so a release through a receiver
-			// that de-identifies is the way out for a file held here that
-			// was in fact a legitimate as-received copy; through one that
-			// archives as received the store refuses it.
-			if l.told.RequireDeidentified, err = p.jobReceiver(ctx, e.Receiver); err != nil {
-				return rep, err
-			}
-		}
-		p.intakeNow(ctx, l)
+		p.intakeNow(ctx, landed{file: f, receiver: via, releasedFrom: from})
 	}
 	return rep, nil
 }

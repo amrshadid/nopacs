@@ -121,6 +121,18 @@ type ReconcileConfig struct {
 	// a quarantined file held whose bytes are there whole is kept
 	// (keptQuarantine). Empty is DefaultIncomingDir in DataDir.
 	IncomingRoot string
+	// Relocation points the reconcile at copies of the directory storages
+	// (RestoreConfig.Relocation), written into the master before any owner
+	// record is read. Only roots: an S3 storage that holds files is not
+	// moved by its row, and the databases a site restored hold their
+	// catalog.
+	Relocation Relocation
+	// SkipObjectCheck leaves out the check of every object the rebuilt
+	// catalog names (RestoreConfig.SkipObjectCheck).
+	SkipObjectCheck bool
+
+	// seams are the test's (restoreSeams).
+	seams restoreSeams
 }
 
 // DefaultIncomingDir is the incoming areas' directory in a data directory,
@@ -152,6 +164,13 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if cfg.RebuildTimeout <= 0 {
 		cfg.RebuildTimeout = DefaultRebuildTimeout
 	}
+	// Refused before anything is read: the databases a site restored hold
+	// their catalog, and the port refuses to move an S3 storage that holds
+	// files by its row.
+	if len(cfg.Relocation.Endpoints) > 0 || len(cfg.Relocation.Buckets) > 0 {
+		return Report{}, fault.New(fault.Invalid, "backup: --s3-endpoint and --s3-bucket are for a restore from a backup: the databases a site "+
+			"restored hold their catalog, and an S3 storage that holds files is not moved by its row; nothing was written")
+	}
 	// A data directory a restore was interrupted in holds databases loaded
 	// part way: reconciling them would serve a part of a backup.
 	if Interrupted(cfg.DataDir) {
@@ -172,7 +191,8 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 		cfg.IncomingRoot = filepath.Join(cfg.DataDir, DefaultIncomingDir)
 	}
 	rcfg := RestoreConfig{Keys: cfg.Keys, DataDir: cfg.DataDir, MasterAddress: cfg.MasterAddress, Scratch: cfg.Scratch, Now: cfg.Now,
-		Log: cfg.Log, RebuildTimeout: cfg.RebuildTimeout, TakeOver: cfg.TakeOver, reconcileOnly: true, incoming: cfg.IncomingRoot}
+		Log: cfg.Log, RebuildTimeout: cfg.RebuildTimeout, TakeOver: cfg.TakeOver, SkipObjectCheck: cfg.SkipObjectCheck, reconcileOnly: true,
+		incoming: cfg.IncomingRoot, seams: cfg.seams}
 	l, id, err := openInPlace(ctx, rcfg)
 	if l != nil {
 		defer l.close()
@@ -184,36 +204,64 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if err := pointsOf(ctx, l, &rep); err != nil {
 		return rep, err
 	}
-	// Every owner record is read and judged before anything is written: a
-	// tenant whose storage another installation writes now is left to it,
-	// and any other refusal stops the reconcile before a key is suspended
-	// or a storage taken.
+	// The tenants are put back in the report one by one as each is
+	// reconciled or fenced, so a run that stops shows only what was done.
+	pending := rep.Tenants
+	rep.Tenants = make([]TenantResult, 0, len(pending))
+	// Written before anything changes, removed once all has: a server does
+	// not start on a reconcile left half way.
+	marked := false
+	mark := func() error {
+		if marked {
+			return nil
+		}
+		if err := os.WriteFile(ReconcileMarkerPath(cfg.DataDir), []byte("a reconcile of the restored databases writes this data directory\n"), 0o600); err != nil {
+			return fault.Wrap(fault.Internal, err, "backup: the reconcile's marker cannot be written")
+		}
+		marked = true
+		return nil
+	}
+	if !cfg.Relocation.IsZero() {
+		where, err := livePlaces(ctx, l.master, l.tenants)
+		if err != nil {
+			return rep, err
+		}
+		// The relocation is checked first, then the marker written before
+		// the settings change: a run that stops after them, a refused owner
+		// record among them, would otherwise leave an installation reading
+		// its copies that a server starts on as if it were whole.
+		if _, _, err := cfg.Relocation.check(where); err != nil {
+			return rep, err
+		}
+		if err := mark(); err != nil {
+			return rep, err
+		}
+		if rep.Relocated, err = relocate(ctx, rcfg, l.master, cfg.Relocation, where, cfg.Now().UTC().Truncate(time.Microsecond)); err != nil {
+			return rep, err
+		}
+	}
+	// Every owner record is read and judged before anything else is
+	// written: a tenant whose storage another installation writes now is
+	// left to it, and any other refusal stops the reconcile before a key is
+	// suspended or a storage taken.
 	others, err := claimsOf(ctx, rcfg, l.master, id, l.tenants)
 	if err != nil {
 		return rep, err
 	}
-	// Written before anything changes, removed once all has: a server does
-	// not start on a reconcile left half way.
-	if err := os.WriteFile(ReconcileMarkerPath(cfg.DataDir), []byte("a reconcile of the restored databases writes this data directory\n"), 0o600); err != nil {
-		return rep, fault.Wrap(fault.Internal, err, "backup: the reconcile's marker cannot be written")
+	if err := mark(); err != nil {
+		return rep, err
 	}
 	now := cfg.Now().UTC().Truncate(time.Microsecond)
 	if rep.KeysSuspended, err = suspendKeys(ctx, l.master, reconcileMethod, reconcileUser, now); err != nil {
 		return rep, err
 	}
 	for i, t := range l.tenants {
-		if others[i] != "" {
-			rep.Tenants[i].Fenced = others[i]
-			if err := fenceTenant(ctx, rcfg, l.master, t.row, others[i], now); err != nil {
-				return rep, prefixed(err, "backup: the tenant "+t.row.Name+" cannot be left fenced: ")
-			}
-			continue
-		}
-		res, err := reconcile(ctx, rcfg, l.master, id, t, now)
-		res.Loss = rep.Tenants[i].Loss
-		rep.Tenants[i] = res
+		res := TenantResult{Tenant: t.row.Name}
+		err := reconcileOrFence(ctx, rcfg, l.master, id, t, others[i], now, &res)
+		res.Loss = pending[i].Loss
+		rep.Tenants = append(rep.Tenants, res)
 		if err != nil {
-			return rep, prefixed(err, "backup: the tenant "+t.row.Name+" cannot be reconciled with its storages: ")
+			return rep, err
 		}
 	}
 	if err := appendRestoreAudit(ctx, l.master, rep, now); err != nil {
@@ -229,7 +277,7 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 		return rep, fault.Wrap(fault.Internal, err, "backup: the reconcile's marker cannot be removed; remove "+ReconcileMarkerPath(cfg.DataDir)+
 			" before the server is started")
 	}
-	return rep, nil
+	return rep, objectsError(rep)
 }
 
 // openInPlace opens the master at cfg.MasterAddress and every tenant it

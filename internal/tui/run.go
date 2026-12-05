@@ -28,7 +28,8 @@ const refreshEvery = 5 * time.Second
 // run the program on a pipe with its own clock.
 type Options struct {
 	// Client reaches the API. The program makes its calls only through it, and
-	// with the deadline it was made with.
+	// with the deadline it was made with. Nil when no server is known: the
+	// program then opens on the screen that connects to one.
 	Client *client.Client
 	// Where is the target shown in the header: a socket path or a server
 	// address. It must hold no key.
@@ -63,6 +64,11 @@ type Options struct {
 	// was started with flags or the environment. It marks that context in the
 	// contexts screen.
 	Context string
+
+	// LocalDirs are the data directories whose local socket the first screen
+	// offers when it finds one there, for a program started with no server
+	// known.
+	LocalDirs []string
 
 	// noInput runs the program without reading any input, for a test whose
 	// program ends by itself.
@@ -121,8 +127,14 @@ func newModel(ctxt context.Context, o Options) model {
 	if o.Width > 0 && o.Height > 0 {
 		c.w, c.h = o.Width, o.Height
 	}
+	c.localDirs = o.LocalDirs
 	m := model{c: c}
-	m.stack = []screen{newMenu(c)}
+	if o.Client == nil {
+		// Nothing to talk to yet: connect to a server first.
+		m.stack = []screen{newConnectForm(c, true)}
+	} else {
+		m.stack = []screen{newMenu(c)}
+	}
 	return m.setTop()
 }
 

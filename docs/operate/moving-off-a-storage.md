@@ -1,5 +1,7 @@
 # Moving off a storage
 
+<!-- description: Move a tenant's data to a new storage without downtime: attach a replica, prove it holds the same data, then switch. -->
+
 [Documentation index](../README.md) · [Replica storages](replicas.md) · [Running NoPACs](running.md) · [Scrub coverage](scrub-coverage.md) · [Backup, restore and moving a tenant](backup.md)
 
 To move a tenant's data from one storage to another (a directory to a bucket, an old disk to
@@ -260,5 +262,4 @@ the way.
 ## What is weak
 
 The pause and the backfill time are not measured at scale. A switch with a very large
-tenant drains for as long as the copy lags; start it when `OLDEST WAIT` is short. The sample
-of step 3 cannot yet be drawn by a command here (see above).
+tenant drains for as long as the copy lags; start it when `OLDEST WAIT` is short.

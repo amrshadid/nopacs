@@ -20,22 +20,23 @@ func ValidPartName(s string) bool { return partName(s) }
 
 // givenSet checks the names of the given parts and returns them as a set.
 // A name that is not a part's name, is given twice, or is also a group of
-// the rule's own pattern is refused.
-func givenSet(given []string, pattern map[string]bool) (map[string]bool, error) {
+// one of the rule's extractors is refused.
+func givenSet(given []string, extracted map[string]int) (map[string]bool, error) {
 	if len(given) == 0 {
 		return nil, nil
 	}
 	set := make(map[string]bool, len(given))
 	for _, n := range given {
+		x, clash := extracted[n]
 		switch {
 		case !partName(n):
-			return nil, &SyntaxError{Field: "pattern", Offset: -1, Msg: "the given part " + strconv.Quote(n) +
+			return nil, &SyntaxError{Field: "parts", Offset: -1, Msg: "the given part " + strconv.Quote(n) +
 				" is not a lower case letter followed by lower case letters, digits and '_'"}
 		case set[n]:
-			return nil, &SyntaxError{Field: "pattern", Offset: -1, Msg: "the part " + strconv.Quote(n) + " is given twice"}
-		case pattern[n]:
-			return nil, &SyntaxError{Field: "pattern", Offset: -1, Msg: "group name " + strconv.Quote(n) +
-				" is also a part " + GivenSource + " gives, so {" + n + "} would have two sources"}
+			return nil, &SyntaxError{Field: "parts", Offset: -1, Msg: "the part " + strconv.Quote(n) + " is given twice"}
+		case clash:
+			return nil, &SyntaxError{Field: extractorField(x), Offset: -1, Msg: "group name " + strconv.Quote(n) +
+				" is also a part " + GivenSource + " gives, so {" + n + "} would have two sources", Fix: "rename the group"}
 		}
 		set[n] = true
 	}

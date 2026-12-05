@@ -412,6 +412,8 @@ func (r Receiver) Validate() error {
 		// file.
 		rule, err := r.NamingRule()
 		if err != nil {
+			// New, not Wrap: the message carries the fault for the caller,
+			// and a wrapped cause would be worded again in the log's text.
 			return fault.Wrap(fault.Invalid, err, "the naming rule is not valid: "+err.Error())
 		}
 		// A label is kept with its reception before any file of it is
@@ -548,6 +550,21 @@ func (r Receiver) CheckRuleSet(rs RuleSet) error {
 	}
 	if err := rs.Validate(); err != nil {
 		return err
+	}
+	for _, a := range rs.Archive {
+		if a.Naming == nil {
+			continue
+		}
+		rule, err := r.namingRuleOf(*a.Naming)
+		if err != nil {
+			return fault.Wrap(fault.Invalid, err, "rule set: archive rule "+a.Name+": the naming rule is not valid: "+err.Error())
+		}
+		// As for the receiver's own rule (Validate): a label is kept
+		// before any file is de-identified.
+		if plain := rule.Plain(); r.Deidentifies() && len(plain) > 0 {
+			return Precondition("rule set: archive rule " + a.Name + ": a receiver that de-identifies makes its labels from hashed values only, " +
+				"and the naming rule puts " + strings.Join(plain, ", ") + " into a label as received; write each as {#...}")
+		}
 	}
 	if r.Deidentifies() {
 		return nil

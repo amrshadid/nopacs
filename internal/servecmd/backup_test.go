@@ -3,6 +3,8 @@
 package servecmd_test
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,5 +99,94 @@ func TestBackupCommands(t *testing.T) {
 	if _, err := run(t, nil, "backup", "restore", out, "--data-dir", target, "--key-file", filepath.Join(dir, servecmd.KeyFileName)); err == nil ||
 		!strings.Contains(err.Error(), "not empty") {
 		t.Fatalf("a second restore into the same directory answered %v", err)
+	}
+}
+
+// TestRestoreCopyFlags guards the flags that point "nopacs-server backup
+// restore" at copies of the storages: a value not in its form is refused
+// naming the form, and a root or a storage to leave in place the backup's
+// installation does not name is refused before the data directory is
+// made; a reconcile in place refuses
+// the S3 flags before it reads anything, so it prints no report.
+func TestRestoreCopyFlags(t *testing.T) {
+	dir := shortDir(t)
+	if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(filepath.Dir(dir), "inst.backup")
+	if _, err := run(t, nil, "backup", "create", "--data-dir", dir, "--out", file); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(dir, servecmd.KeyFileName)
+	target := filepath.Join(shortDir(t), "never")
+	for _, c := range []struct {
+		flag, value, want string
+	}{
+		{"--directory-root", "fast", "--directory-root is NAME=PATH"},
+		{"--s3-endpoint", "https://s3.example.org", "--s3-endpoint is URL=URL"},
+		{"--s3-bucket", "lab1=copy", "--s3-bucket is TENANT/STORAGE=BUCKET"},
+		{"--directory-root", "fast=/srv/copy", "the root fast, which the backup's installation does not name; its roots are: none"},
+		{"--leave-storage", "lab1", "--leave-storage is TENANT/STORAGE"},
+		{"--leave-storage", "lab1/cloud", "--leave-storage names lab1/cloud, which is not a storage of the backup"},
+	} {
+		if _, err := run(t, nil, "backup", "restore", file, "--data-dir", target, "--key-file", key, c.flag, c.value); err == nil ||
+			!strings.Contains(err.Error(), c.want) {
+			t.Fatalf("restore with %s %s answered %v, want %q", c.flag, c.value, err, c.want)
+		}
+		if _, err := os.Stat(target); err == nil {
+			t.Fatalf("restore with %s %s, refused, made the data directory", c.flag, c.value)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	root := newRoot(servecmd.Options{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	root.SetArgs([]string{"backup", "restore", "--reconcile-only", "--data-dir", dir, "--s3-endpoint", "https://a.example.org=https://b.example.org"})
+	if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), "are for a restore from a backup") {
+		t.Fatalf("a reconcile with --s3-endpoint answered %v", err)
+	}
+	if stdout.Len()+stderr.Len() != 0 {
+		t.Fatalf("a reconcile refused for its S3 flag printed a report:\n%s%s", stdout.String(), stderr.String())
+	}
+}
+
+// TestRestoreThatStopsSaysSo guards the report "nopacs-server backup
+// restore" prints when it fails after it has read the backup: it says the
+// restore did not finish, never "Restored installation", and says nothing of
+// how to start the server, so an operator who reads the report and not the
+// error after it does not start a server on a data directory it did not
+// fill. The failure used is a data directory another process holds locked.
+func TestRestoreThatStopsSaysSo(t *testing.T) {
+	dir := shortDir(t)
+	if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(filepath.Dir(dir), "inst.backup")
+	if _, err := run(t, nil, "backup", "create", "--data-dir", dir, "--out", file); err != nil {
+		t.Fatal(err)
+	}
+	target := shortDir(t)
+	if err := server.EnsurePrivateDir(target); err != nil {
+		t.Fatal(err)
+	}
+	held, err := server.TakeLock(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Release() })
+	var stdout, stderr bytes.Buffer
+	root := newRoot(servecmd.Options{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	root.SetArgs([]string{"backup", "restore", file, "--data-dir", target, "--key-file", filepath.Join(dir, servecmd.KeyFileName)})
+	if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), "locked by another process") {
+		t.Fatalf("a restore into a locked directory answered %v", err)
+	}
+	report := stderr.String()
+	for _, want := range []string{"did NOT finish", "What it had done when it stopped", "Keys: 0 suspended before it stopped"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("the report of a stopped restore lacks %q:\n%s", want, report)
+		}
+	}
+	for _, refused := range []string{"Restored installation", "nopacs-server serve", "the restore's own entry"} {
+		if strings.Contains(report+stdout.String(), refused) {
+			t.Errorf("the report of a stopped restore says %q:\n%s%s", refused, report, stdout.String())
+		}
 	}
 }

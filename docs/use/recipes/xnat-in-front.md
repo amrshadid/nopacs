@@ -1,5 +1,7 @@
 # Recipe: NoPACs in front of XNAT
 
+<!-- description: Try NoPACs beside an XNAT server, then in front of it, forwarding each study to XNAT without changing XNAT. -->
+
 [Documentation index](../../README.md) · [Receiving](../receiving.md) · [Sending data on](../sending.md) · [Routing](../routing.md) · [Knowing a study has arrived](../study-complete.md)
 
 A lab that runs [XNAT](https://www.xnat.org) can try NoPACs without changing

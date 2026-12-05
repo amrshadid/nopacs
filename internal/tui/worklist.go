@@ -189,7 +189,7 @@ func worklistOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool
 // are at each status, and what the keys do.
 func worklistPane(c *ctx, l listScreen, sel *row) []string {
 	p := wlParamsOf(l)
-	ps := []pair{{"Shown", filterWords(p.status) + " (f changes it)"}, {"Steps", countsText(p.counts)}}
+	ps := []pair{{"Shown", filterWords(p.status) + " (tab, then status shown, changes it)"}, {"Steps", countsText(p.counts)}}
 	title := "worklist"
 	if sel != nil {
 		s, _ := sel.ref.(*v1.WorklistStep)
@@ -229,7 +229,7 @@ func newWorklist(c *ctx, tenant string) (screen, tea.Cmd) {
 		if st := wlParamsOf(l).status; st != v1.WorklistStepStatus_WORKLIST_STEP_STATUS_UNSPECIFIED {
 			cmd += " --status " + statusFlag(st)
 		}
-		return cmd + "     (f changes the status shown)"
+		return cmd + "     (tab, then status shown, changes it)"
 	}
 	l.paneRows, l.pane = 9, worklistPane
 	l.onMsg = worklistOnMsg
@@ -308,7 +308,7 @@ func stepOver(s *v1.WorklistStep) bool {
 func newStepDetail(c *ctx, tenant string, s *v1.WorklistStep) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Step " + clean(s.GetId()), ref: s, topic: topicWorklist}
 	d.crumbText = s.GetId()
-	d.cmd = "nopacs worklist list " + clean(tenant) + "     (v: nopacs worklist show " + clean(tenant) + " " + clean(s.GetId()) + ")"
+	d.cmd = "nopacs worklist list " + clean(tenant) + "     (show values: nopacs worklist show " + clean(tenant) + " " + clean(s.GetId()) + ")"
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		s, _ := ref.(*v1.WorklistStep)
 		when := []pair{{"Made", whenText(c, s.GetCreateTime())}, {"Changed", whenText(c, s.GetUpdateTime())}, {"Removed at", whenText(c, s.GetRemoveTime())}}

@@ -86,10 +86,11 @@ func TestQuarantineListAndShow(t *testing.T) {
 			"Next: The receiver's naming rule could not make a patient label from this file\n"+
 			"      (missing). Change the rule with `nopacs receiver update lab1 scanner1\n"+
 			"      --naming-patient ...` (or --naming-study, --naming-series,\n"+
-			"      --naming-attribute), or have the sender fix the file. Then release it\n"+
-			"      (nopacs quarantine release lab1 q-label); if the cause is still there it\n"+
-			"      is held again under a new record. If the file should not be archived,\n"+
-			"      reject it (nopacs quarantine reject lab1 q-label --reason \"why\").\n", "")
+			"      --naming-extract; try it first with `nopacs receiver naming test`), or\n"+
+			"      have the sender fix the file. Then release it (nopacs quarantine release\n"+
+			"      lab1 q-label); if the cause is still there it is held again under a new\n"+
+			"      record. If the file should not be archived, reject it (nopacs quarantine\n"+
+			"      reject lab1 q-label --reason \"why\").\n", "")
 	// Without --show-values the server answers each attribute's VR alone.
 	with := r.run("quarantine", "show", "lab1", "q-label", "--header")
 	if !strings.HasSuffix(with.stdout, "\nHeader:\n{\"00080060\":{\"vr\":\"CS\"}}\n") {

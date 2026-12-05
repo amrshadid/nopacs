@@ -5,6 +5,7 @@ package servecmd
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -263,7 +265,8 @@ func printSummary(opts Options, out string, sum backup.Summary) error {
 // backupRestore returns "backup restore".
 func backupRestore(opts Options) *cobra.Command {
 	var keyFile, masterEnv, scratch string
-	var takeOver, reconcileOnly bool
+	var takeOver, reconcileOnly, skipObjects bool
+	var roots, endpoints, buckets, leave []string
 	cmd := &cobra.Command{
 		Use:   "restore FILE | --reconcile-only",
 		Short: "Restore a backup into an empty data directory, or reconcile databases a site restored itself",
@@ -327,8 +330,40 @@ quarantined file whose bytes are in incoming whole is kept. A reconcile
 stopped half way leaves a marker the server refuses to start on; run it
 again.
 
+Each storage is read where the restored databases name it: a directory
+storage under the root storage.directory-roots names by absolute path, an S3
+storage at its endpoint and bucket. Neither can be changed once the server
+runs, so a restore on a machine that still reaches the original storages
+would read them and take their owner records, fencing the live installation.
+To restore onto copies, name them: --directory-root NAME=PATH gives the root
+NAME the path of its copy; --s3-endpoint URL=URL moves an endpoint the
+installation lists, and every S3 storage at it, to another; --s3-bucket
+TENANT/STORAGE=BUCKET gives one S3 storage another bucket. Each is repeatable,
+checked against the backup before anything is written (a name it does not
+hold is refused), applied to the restored databases before any owner record
+or storage is read, kept by the restored installation, named in the report
+and in the restore's audit entry. Once any is given, every storage of every
+tenant must be pointed at a copy, or named with --leave-storage
+TENANT/STORAGE to be read where the backup names it; a storage left out is
+refused by name, before anything is written. A replica, or a primary with
+replicas, cannot be pointed at a copy. With --reconcile-only, only
+--directory-root and --leave-storage.
+
+After each tenant's catalog is rebuilt, every object it names is asked for
+by its size on the storage its reads go to (a stat or an S3 HEAD, not a
+read; a replica's copy is not asked). An object missing or of another size
+is named in the report by its series' labels and recorded as a scrub finding
+that marks its instance; an object its storage does not answer for, and an
+instance the check did not reach, are counted as not checked. Any of these
+leaves the installation restored, and the command then exits non-zero. The
+bytes, and the replicas' copies, are read by a scrub of every storage the
+restore queues to run when the server starts (none when scrub.interval is
+0: run nopacs job scrub). --skip-object-check leaves the check out, for an
+operator who will run a scrub.
+
 The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 		Example: `  nopacs-server backup restore /backups/nopacs-2026-11-22.backup --data-dir /var/lib/nopacs --key-file /safe/nopacs.key
+  nopacs-server backup restore /backups/nopacs-2026-11-22.backup --data-dir /srv/test/nopacs --key-file /safe/nopacs.key --directory-root fast=/srv/test/archive-copy
   MASTER_DB='postgres://...' nopacs-server backup restore --reconcile-only --data-dir /var/lib/nopacs --master-env MASTER_DB --scratch-schema rebuild`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -336,16 +371,22 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 			if err != nil {
 				return err
 			}
+			moved, err := parseRelocation(roots, endpoints, buckets, leave)
+			if err != nil {
+				return err
+			}
+			run := restoreRun{dir: dir, keyFile: keyFile, masterEnv: masterEnv, scratch: scratch, takeOver: takeOver, relocation: moved,
+				skipObjects: skipObjects}
 			if reconcileOnly {
 				if len(args) != 0 {
 					return fault.New(fault.Invalid, "--reconcile-only reads no backup: give no FILE, or leave out --reconcile-only to restore FILE")
 				}
-				return runReconcileOnly(cmd.Context(), opts, dir, keyFile, masterEnv, scratch, takeOver)
+				return runReconcileOnly(cmd.Context(), opts, run)
 			}
 			if len(args) != 1 {
 				return fault.New(fault.Invalid, "give the backup FILE to restore, or --reconcile-only for databases the site restored itself")
 			}
-			return runBackupRestore(cmd.Context(), opts, dir, args[0], keyFile, masterEnv, scratch, takeOver)
+			return runBackupRestore(cmd.Context(), opts, args[0], run)
 		},
 	}
 	cmd.Flags().StringVar(&keyFile, "key-file", "", "the installation key file the backup was made with; default the data directory's")
@@ -353,42 +394,89 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	cmd.Flags().StringVar(&scratch, "scratch-schema", "", "the Postgres schema the catalog of a tenant on Postgres is rebuilt in")
 	cmd.Flags().BoolVar(&takeOver, "take-over", false, "take a storage over even when its owner record names another installation or tenant, or a later generation than the backup's (or the restored database's); for another installation's, only when its claim is known to be stale")
 	cmd.Flags().BoolVar(&reconcileOnly, "reconcile-only", false, "read no backup: reconcile the databases the site restored itself, in place, with the storages")
+	cmd.Flags().StringArrayVar(&roots, "directory-root", nil, "NAME=PATH: read the directory storages under the root NAME at PATH, a copy, and keep reading them there (repeatable)")
+	cmd.Flags().StringArrayVar(&endpoints, "s3-endpoint", nil, "URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable)")
+	cmd.Flags().StringArrayVar(&buckets, "s3-bucket", nil, "TENANT/STORAGE=BUCKET: read the S3 storage STORAGE of TENANT in BUCKET, a copy (repeatable)")
+	cmd.Flags().StringArrayVar(&leave, "leave-storage", nil, "TENANT/STORAGE: with copies named, read this storage where the backup names it, on purpose (repeatable)")
+	cmd.Flags().BoolVar(&skipObjects, "skip-object-check", false, "do not ask each object the rebuilt catalog names for its size on its storage; run a scrub instead")
 	return cmd
 }
 
-// runReconcileOnly reconciles the installation in dir, whose databases the
-// site restored by its own point-in-time recovery, with its storages.
-func runReconcileOnly(ctx context.Context, opts Options, dir, keyFile, masterEnv, scratch string, takeOver bool) error {
+// restoreRun is what a restore or a reconcile was given on its command
+// line.
+type restoreRun struct {
+	dir, keyFile, masterEnv, scratch string
+	takeOver, skipObjects            bool
+	relocation                       backup.Relocation
+}
+
+// parseRelocation reads the values of --directory-root (NAME=PATH),
+// --s3-endpoint (URL=URL), --s3-bucket (TENANT/STORAGE=BUCKET) and
+// --leave-storage (TENANT/STORAGE); the restore checks each against the
+// backup.
+func parseRelocation(roots, endpoints, buckets, leave []string) (backup.Relocation, error) {
+	var out backup.Relocation
+	for _, v := range leave {
+		tenantName, storage, ok := strings.Cut(v, "/")
+		if !ok || tenantName == "" || storage == "" || strings.Contains(storage, "/") {
+			return out, fault.New(fault.Invalid, "--leave-storage is TENANT/STORAGE, such as lab1/cloud: a storage to read where the backup names it")
+		}
+		out.Leave = append(out.Leave, backup.StorageRef{Tenant: tenantName, Storage: storage})
+	}
+	for _, v := range roots {
+		name, path, ok := strings.Cut(v, "=")
+		if !ok || name == "" || path == "" {
+			return out, fault.New(fault.Invalid, "--directory-root is NAME=PATH, such as fast=/srv/archive-copy: the root's name and the absolute path of its copy")
+		}
+		out.Roots = append(out.Roots, settings.DirectoryRoot{Name: name, Path: path})
+	}
+	for _, v := range endpoints {
+		// An endpoint holds no "=": it is a URL with no path, query or
+		// fragment (tenant.NormalizeEndpoint).
+		from, to, ok := strings.Cut(v, "=")
+		if !ok || from == "" || to == "" {
+			return out, fault.New(fault.Invalid, "--s3-endpoint is URL=URL, such as https://s3.example.org=https://s3-copy.example.org: "+
+				"an endpoint the installation lists, then the one to read instead")
+		}
+		out.Endpoints = append(out.Endpoints, backup.EndpointMove{From: from, To: to})
+	}
+	for _, v := range buckets {
+		ref, bucket, ok := strings.Cut(v, "=")
+		tenantName, storage, ok2 := strings.Cut(ref, "/")
+		if !ok || !ok2 || tenantName == "" || storage == "" || bucket == "" {
+			return out, fault.New(fault.Invalid, "--s3-bucket is TENANT/STORAGE=BUCKET, such as lab1/cloud=archive-copy: the S3 storage, then the "+
+				"bucket of its copy")
+		}
+		out.Buckets = append(out.Buckets, backup.BucketMove{Tenant: tenantName, Storage: storage, Bucket: bucket})
+	}
+	return out, nil
+}
+
+// runReconcileOnly reconciles the installation in run.dir, whose databases
+// the site restored by its own point-in-time recovery, with its storages.
+func runReconcileOnly(ctx context.Context, opts Options, run restoreRun) error {
+	keyFile := run.keyFile
 	if keyFile == "" {
-		keyFile = filepath.Join(dir, KeyFileName)
+		keyFile = filepath.Join(run.dir, KeyFileName)
 	}
 	keys, err := secret.LoadKeyFile(keyFile)
 	if err != nil {
 		return err
 	}
-	address, _, err := masterAddress(dir, masterEnv, opts.Getenv)
+	address, _, err := masterAddress(run.dir, run.masterEnv, opts.Getenv)
 	if err != nil {
 		return err
 	}
-	rep, err := backup.ReconcileOnly(ctx, backup.ReconcileConfig{Keys: keys, DataDir: dir, MasterAddress: address, Scratch: scratch, TakeOver: takeOver,
-		IncomingRoot: filepath.Join(dir, IncomingDirName)})
-	if err != nil {
-		if rep.Installation != "" {
-			_ = rep.Print(opts.Stderr)
-		}
-		return err
-	}
-	if err := rep.Print(opts.Stdout); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(opts.Stdout, "\nStart the server with:\n  nopacs-server serve --data-dir %s\n", dir)
-	return err
+	rep, err := backup.ReconcileOnly(ctx, backup.ReconcileConfig{Keys: keys, DataDir: run.dir, MasterAddress: address, Scratch: run.scratch,
+		TakeOver: run.takeOver, IncomingRoot: filepath.Join(run.dir, IncomingDirName), Relocation: run.relocation, SkipObjectCheck: run.skipObjects})
+	return printRestore(opts, run.dir, rep, err)
 }
 
-// runBackupRestore restores file into dir.
-func runBackupRestore(ctx context.Context, opts Options, dir, file, keyFile, masterEnv, scratch string, takeOver bool) error {
+// runBackupRestore restores file into run.dir.
+func runBackupRestore(ctx context.Context, opts Options, file string, run restoreRun) error {
+	keyFile := run.keyFile
 	if keyFile == "" {
-		keyFile = filepath.Join(dir, KeyFileName)
+		keyFile = filepath.Join(run.dir, KeyFileName)
 	}
 	abs, err := filepath.Abs(keyFile)
 	if err != nil {
@@ -398,21 +486,33 @@ func runBackupRestore(ctx context.Context, opts Options, dir, file, keyFile, mas
 	if err != nil {
 		return err
 	}
-	address, _, err := masterAddress(dir, masterEnv, opts.Getenv)
+	address, _, err := masterAddress(run.dir, run.masterEnv, opts.Getenv)
 	if err != nil {
 		return err
 	}
-	rep, err := backup.Restore(ctx, backup.RestoreConfig{File: file, Keys: keys, KeyFile: abs, DataDir: dir, MasterAddress: address,
-		Scratch: scratch, TakeOver: takeOver})
-	if err != nil {
+	rep, err := backup.Restore(ctx, backup.RestoreConfig{File: file, Keys: keys, KeyFile: abs, DataDir: run.dir, MasterAddress: address,
+		Scratch: run.scratch, TakeOver: run.takeOver, Relocation: run.relocation, SkipObjectCheck: run.skipObjects})
+	return printRestore(opts, run.dir, rep, err)
+}
+
+// printRestore prints the report of a restore or a reconcile that ended
+// with err: on standard error as one that did not finish, unless it
+// finished with objects its check found wrong (backup.ErrObjectsNotWhole),
+// which is printed as finished, with how to start the server, before err
+// is returned.
+func printRestore(opts Options, dir string, rep backup.Report, err error) error {
+	if err != nil && !errors.Is(err, backup.ErrObjectsNotWhole) {
 		if rep.Installation != "" {
+			rep.Stopped = true
 			_ = rep.Print(opts.Stderr)
 		}
 		return err
 	}
-	if err := rep.Print(opts.Stdout); err != nil {
-		return err
+	if perr := rep.Print(opts.Stdout); perr != nil {
+		return perr
 	}
-	_, err = fmt.Fprintf(opts.Stdout, "\nStart the server with:\n  nopacs-server serve --data-dir %s\n", dir)
+	if _, perr := fmt.Fprintf(opts.Stdout, "\nStart the server with:\n  nopacs-server serve --data-dir %s\n", dir); perr != nil {
+		return perr
+	}
 	return err
 }

@@ -77,6 +77,9 @@ func runStore(t *testing.T, open Open) {
 	t.Run("AuditSeal", func(t *testing.T) {
 		mastertest.RunAuditSeal(t, func(tb testing.TB) mastertest.SealLog { return open(tb, SuiteTenant) })
 	})
+	t.Run("AuditObjectFilters", func(t *testing.T) {
+		mastertest.RunAuditObjectFilters(t, func(tb testing.TB) mastertest.SealLog { return open(tb, SuiteTenant) })
+	})
 }
 
 // env is one test's store and the helpers that make its data.

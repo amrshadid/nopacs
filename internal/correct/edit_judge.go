@@ -77,6 +77,11 @@ type ProfileJudge struct {
 	// Options are the trial's: keys, bounds and the de-identification check
 	// (receive.TrialOptions.Check, required). NoValues is set.
 	Options receive.TrialOptions
+	// Labels returns the labels of the instance's series and its study's
+	// visit number as the catalog holds them (receive.ArchivedLabels), which
+	// a version's label and visit placeholders write; nil gives none, and
+	// an edit judged by such a version is refused.
+	Labels func(ctx context.Context, t tenant.EditTarget) (*engine.Labels, error)
 }
 
 // EditProfile implements profileResolver: the instance's own version, or,
@@ -109,7 +114,14 @@ func (j ProfileJudge) JudgeEdit(ctx context.Context, f EditedFile) error {
 	}
 	o := j.Options
 	o.NoValues = true
-	t, err := receive.TryFile(ctx, en, f.File, engine.Reception{Receiver: f.Target.Receiver}, o)
+	rec := engine.Reception{Receiver: f.Target.Receiver}
+	if en.ReadsLabels() && j.Labels != nil {
+		// The labels the archive holds for the instance, never made again.
+		if rec.Labels, err = j.Labels(ctx, f.Target); err != nil && fault.KindOf(err) != fault.NotFound {
+			return err
+		}
+	}
+	t, err := receive.TryFile(ctx, en, f.File, rec, o)
 	if err != nil {
 		return err
 	}

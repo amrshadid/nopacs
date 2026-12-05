@@ -56,14 +56,7 @@ func (s *Server) answerNow(m message, era string) (map[string]any, *rpcError) {
 // initialize is refused, so no request already answered under one version
 // is followed by others under another.
 func (s *Server) initialize(m message) (map[string]any, *rpcError) {
-	var asked string
-	if raw, ok := m.Params["protocolVersion"]; ok {
-		_ = json.Unmarshal(raw, &asked)
-	}
-	version := LegacyVersions[0]
-	if slices.Contains(LegacyVersions, asked) {
-		version = asked
-	}
+	version := negotiate(m)
 	s.mu.Lock()
 	fixed := s.legacy
 	if fixed == "" {
@@ -73,7 +66,25 @@ func (s *Server) initialize(m message) (map[string]any, *rpcError) {
 	if fixed != "" {
 		return nil, &rpcError{Code: codeInvalidRequest, Message: "already initialized with " + fixed + "; start the program again to change the version"}
 	}
-	return map[string]any{"protocolVersion": version, "capabilities": capabilities(), "serverInfo": s.info(), "instructions": s.Instructions}, nil
+	return s.initialized(version), nil
+}
+
+// negotiate picks the version an initialize is answered: the one the
+// client asked for when it is served, else the newest earlier one.
+func negotiate(m message) string {
+	var asked string
+	if raw, ok := m.Params["protocolVersion"]; ok {
+		_ = json.Unmarshal(raw, &asked)
+	}
+	if slices.Contains(LegacyVersions, asked) {
+		return asked
+	}
+	return LegacyVersions[0]
+}
+
+// initialized is the result of an initialize answered with version.
+func (s *Server) initialized(version string) map[string]any {
+	return map[string]any{"protocolVersion": version, "capabilities": capabilities(), "serverInfo": s.info(), "instructions": s.Instructions}
 }
 
 // annotations are a tool's hints (MCP 2025-03-26, ToolAnnotations). A tool

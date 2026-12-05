@@ -323,7 +323,8 @@ func (u *upgrader) header(ctx context.Context, sc tenant.CatalogSeries, path lab
 	values.StudyDate = se.StudyDate
 	h := sidecar.SeriesHeader{StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID, StudyReceiver: se.Receiver, Receiver: sc.Receiver,
 		Values: sidecar.ValuesOf(values), Created: sc.Created.UTC(), Updated: sc.Updated.UTC(),
-		IDs: sidecar.IDsOf(tenant.CatalogIDs{Patient: sc.PatientID, Study: sc.StudyID, Series: sc.ID})}
+		IDs:   sidecar.IDsOf(tenant.CatalogIDs{Patient: sc.PatientID, Study: sc.StudyID, Series: sc.ID}),
+		Visit: se.VisitNumber, Run: sidecar.RunOf(sc.Run)}
 	if labels.Study != nil {
 		h.Route = sidecar.RouteOf(labels.Study.Route)
 	}

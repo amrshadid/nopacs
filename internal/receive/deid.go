@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"slices"
@@ -271,10 +272,11 @@ const maxLO = 64
 // value at a receiver that de-identifies: a naming rule that makes one from
 // a value as received, not hashed, is refused there, the label is searched
 // for the needles before (labelResidual), and the check after reads the
-// file written. A label longer than LO holds is not written: the Patient
-// ID stays as the profile left it.
+// file written. A label longer than LO holds is written in its short form
+// (PatientIDOfLabel).
 func labelPatientID(ds *dataset.Dataset, dummies []string, patientLabel string) {
-	if patientLabel == "" || len(patientLabel) > maxLO {
+	value := PatientIDOfLabel(patientLabel)
+	if value == "" {
 		return
 	}
 	t := tag.Tag(patientIDTag)
@@ -286,12 +288,39 @@ func labelPatientID(ds *dataset.Dataset, dummies []string, patientLabel string) 
 		if now != "" && !slices.Contains(dummies, now) {
 			return
 		}
-		elem.SetValue([]byte(patientLabel))
+		elem.SetValue([]byte(value))
 		elem.SetVR(dataelem.LO)
 		return
 	}
 	// Add fails only for a nil element or a tag that is not a tag.Tag.
-	_ = ds.Add(dataelem.NewDataElement(t, dataelem.LO, []byte(patientLabel)))
+	_ = ds.Add(dataelem.NewDataElement(t, dataelem.LO, []byte(value)))
+}
+
+// labelDigestLength is how many hexadecimal digits of the label's SHA-256
+// end the short form of a label longer than LO holds: 64 bits, so two
+// labels that share their first characters still give two Patient IDs.
+const labelDigestLength = 16
+
+// PatientIDOfLabel returns the Patient ID (0010,0020) a de-identified file
+// carries for the patient label patientLabel: the label itself when it fits
+// in a value of VR LO (64 characters, PS3.5 6.2), and otherwise its first
+// characters, a "-" and the first 16 hexadecimal digits of the SHA-256 of
+// the whole label, 64 characters in all. The short form is a function of
+// the label alone, so a reception, a profile re-run and a check of the
+// archive write and recognize the same value; it is the archive's own
+// identifier, never an original one, since the label is; and two labels
+// give two values, the digest telling apart labels that share a prefix.
+// Cutting the label instead of leaving the Patient ID empty keeps a file
+// the archive sends on placeable by another archive, and by this one when
+// it comes back. A label is ASCII (label.Check), so a cut never splits a
+// character. An empty label gives "".
+func PatientIDOfLabel(patientLabel string) string {
+	if len(patientLabel) <= maxLO {
+		return patientLabel
+	}
+	sum := sha256.Sum256([]byte(patientLabel))
+	digest := hex.EncodeToString(sum[:])[:labelDigestLength]
+	return patientLabel[:maxLO-1-labelDigestLength] + "-" + digest
 }
 
 // dsUID returns a top-level UID of a data set, its padding removed.

@@ -121,7 +121,7 @@ func TestDownloadFetchesTheRestWhenTheArchiveRefusesOneFileAsDamaged(t *testing.
 				if !strings.Contains(res.stdout, "downloaded 3 files") || !strings.Contains(res.stdout, "1 failed") {
 					t.Errorf("parallel %s: standard output %q", parallel, res.stdout)
 				}
-				for _, w := range []string{"1 file did not match", "pat-p/stu-1/ser-1/1.7.2.dcm", "every other file of the set was fetched and checked"} {
+				for _, w := range []string{"1 file did not match", filepath.FromSlash("pat-p/stu-1/ser-1/1.7.2.dcm"), "every other file of the set was fetched and checked"} {
 					if !strings.Contains(res.stderr, w) {
 						t.Errorf("parallel %s: standard error lacks %q:\n%s", parallel, w, res.stderr)
 					}

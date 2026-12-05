@@ -71,7 +71,7 @@ func TestNewTenantAddressFileIsBounded(t *testing.T) {
 	r.key("tab", "right", "right", "tab")
 	r.typeText(huge)
 	r.key("enter")
-	r.expect("longer than 4 KiB")
+	r.expectJoined("holds an address longer than 4 KiB")
 	if r.calls("CreateTenant") != 0 {
 		t.Fatal("a tenant was asked for with an address file past the bound")
 	}

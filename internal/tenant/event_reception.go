@@ -3,6 +3,8 @@
 package tenant
 
 import (
+	"time"
+
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -75,12 +77,8 @@ func (p *ReceptionStepReached) validate() error {
 	if !knownState(p.Step) || (p.PreviousStep != "" && !knownState(p.PreviousStep)) {
 		return invalid("a step is one of " + statesText())
 	}
-	c := p.Counts
-	for _, n := range []int64{c.FilesReceived, c.BytesReceived, c.FilesArchived, c.BytesArchived, c.FilesDuplicate,
-		c.BytesDuplicate, c.FilesQuarantined, c.BytesQuarantined, c.FilesReleased} {
-		if n < 0 {
-			return invalid("a reception's counts are not negative")
-		}
+	if err := p.Counts.validate(); err != nil {
+		return err
 	}
 	for _, l := range []string{p.PatientLabel, p.StudyLabel} {
 		if l != "" && !label.Valid(l) {
@@ -101,6 +99,101 @@ func ReceptionStepEvent(previous reception.State, r Reception) (EventRecord, err
 		Reception: r.ID, Receiver: r.Receiver, Arrival: r.Arrival, Step: r.State, PreviousStep: previous, Counts: EventCounts(r.Counts),
 		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, RetryOf: r.RetryOf,
 	}, r.StepTime)
+}
+
+// validate returns an Invalid error unless every count is one a reception
+// has.
+func (c EventCounts) validate() error {
+	for _, n := range []int64{c.FilesReceived, c.BytesReceived, c.FilesArchived, c.BytesArchived, c.FilesDuplicate,
+		c.BytesDuplicate, c.FilesQuarantined, c.BytesQuarantined, c.FilesReleased} {
+		if n < 0 {
+			return invalid("a reception's counts are not negative")
+		}
+	}
+	return nil
+}
+
+// ReceptionProgressed is a reception's counts while it is receiving or
+// archiving, the contract's message of that name. A store writes it with
+// a write that changed the counts, at most once every
+// ReceptionProgressInterval per reception (ReceptionProgressDue); the
+// step events carry the counts at each step, the last ones included.
+type ReceptionProgressed struct {
+	// Reception is the reception's id.
+	Reception string `json:"reception"`
+	// Receiver names the receiver it arrived at.
+	Receiver string `json:"receiver"`
+	// Arrival is its arrival number.
+	Arrival int `json:"arrival"`
+	// Step is the step it is at: receiving, or identified while it
+	// archives.
+	Step reception.State `json:"step"`
+	// Counts are its totals now.
+	Counts EventCounts `json:"counts"`
+}
+
+// EventType implements EventPayload.
+func (*ReceptionProgressed) EventType() EventType { return EventReceptionProgress }
+
+// validate implements EventPayload.
+func (p *ReceptionProgressed) validate() error {
+	if err := master.ValidateID("reception id", p.Reception); err != nil {
+		return err
+	}
+	if err := ValidateName("receiver", p.Receiver); err != nil {
+		return err
+	}
+	if p.Arrival < 1 {
+		return invalid("an arrival number is at least 1")
+	}
+	if !TakesReceptionProgress(p.Step) {
+		return invalid("a reception's progress is told while it is receiving or identified")
+	}
+	return p.Counts.validate()
+}
+
+// ReceptionProgressEvent returns the event of reception r's counts now, at
+// the time given.
+func ReceptionProgressEvent(r Reception, at time.Time) (EventRecord, error) {
+	return NewEvent(&ReceptionProgressed{Reception: r.ID, Receiver: r.Receiver, Arrival: r.Arrival, Step: r.State,
+		Counts: EventCounts(r.Counts)}, at)
+}
+
+// ReceptionProgressInterval is the least time between a reception's
+// progress event and its previous progress or step event. Five seconds
+// keeps a watcher's view of a study arriving fresh while a reception of
+// thousands of files writes a few dozen events, far fewer than its files:
+// an event per file would flood the reception's own transactions, every
+// watcher and every webhook, and the reception path must keep up with a
+// scanner.
+const ReceptionProgressInterval = 5 * time.Second
+
+// TakesReceptionProgress reports whether a reception at step s has counts
+// that move without a step: receiving, when its files arrive, and
+// identified, when they are archived. Every other step's counts are those
+// of its step event.
+func TakesReceptionProgress(s reception.State) bool {
+	return s == reception.Receiving || s == reception.Identified
+}
+
+// ReceptionProgressDue reports whether a write at now that changed the
+// counts of reception r, as it is after the write, is to write r's
+// progress event: r takes progress (TakesReceptionProgress), and now is
+// at least ReceptionProgressInterval after its last progress event (last,
+// zero for none) and after its step. Counting from the step too means a
+// reception that arrives and archives within the interval of its steps
+// writes no progress event at all: its step events say all of it. The
+// caller asks only after a write that changed the counts, so a reception
+// whose counts did not move since its last event writes none.
+func ReceptionProgressDue(r Reception, last, now time.Time) bool {
+	if !TakesReceptionProgress(r.State) {
+		return false
+	}
+	since := r.StepTime
+	if last.After(since) {
+		since = last
+	}
+	return !now.Before(since.Add(ReceptionProgressInterval))
 }
 
 // FileQuarantined is one file quarantined, the contract's message of that

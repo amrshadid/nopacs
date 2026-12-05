@@ -323,6 +323,11 @@ func (k Rebuild) shadowStudy(ctx context.Context, tx SendingTx, p string, s *ten
 				return row, err
 			}
 		}
+		if s.Visit > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE `+p+`studies SET visit_number = ? WHERE id = ? AND visit_number = 0`, s.Visit, id); err != nil {
+				return row, err
+			}
+		}
 		if s.Created.Before(created.T) {
 			if _, err := tx.Exec(ctx, `UPDATE `+p+`studies SET receiver = ?, route = ?, calling_ae = ?, called_ae = ?, created = ? WHERE id = ?`,
 				s.StudyReceiver, route, s.Route.CallingAE, s.Route.CalledAE, k.D.Time(s.Created), id); err != nil {
@@ -347,10 +352,11 @@ func (k Rebuild) shadowStudy(ctx context.Context, tx SendingTx, p string, s *ten
 		return row, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`studies (study_uid, patient_id, label, folded, storage, created, patient_label,
-		patient_folded, study_date, receiver, updated, route, calling_ae, called_ae, ref, patient_ref)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		patient_folded, study_date, receiver, updated, route, calling_ae, called_ae, ref, patient_ref, visit_number)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.StudyUID, patientID, s.Path.Study, folded, s.Storage, k.D.Time(s.Created), s.Path.Patient, label.Fold(s.Path.Patient),
-		s.Values.StudyDate, s.StudyReceiver, k.D.Time(s.Updated), route, s.Route.CallingAE, s.Route.CalledAE, row.ref, patient.ref); err != nil {
+		s.Values.StudyDate, s.StudyReceiver, k.D.Time(s.Updated), route, s.Route.CallingAE, s.Route.CalledAE, row.ref, patient.ref,
+		s.Visit); err != nil {
 		return row, err
 	}
 	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`studies WHERE study_uid = ?`, []any{s.StudyUID}, &row.id); err != nil {
@@ -393,12 +399,12 @@ func (k Rebuild) shadowSeries(ctx context.Context, tx SendingTx, p string, s *te
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`series (study_id, series_uid, label, folded, instances, bytes, manifest_sha256,
 		created, updated, patient_label, patient_folded, study_label, study_folded, storage, modality, series_description,
-		description_folded, series_number, receiver, study_uid, ref, patient_ref, study_ref)
-		VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		description_folded, series_number, receiver, study_uid, ref, patient_ref, study_ref, run_base, run_number)
+		VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		studyID, s.SeriesUID, s.Path.Series, folded, manifest, k.D.Time(s.Created), k.D.Time(s.Updated), s.Path.Patient,
 		label.Fold(s.Path.Patient), s.Path.Study, label.Fold(s.Path.Study), s.Storage, s.Values.Modality,
 		s.Values.SeriesDescription, tenant.FoldDescription(s.Values.SeriesDescription), number, s.Receiver, s.StudyUID,
-		ref, patientRef, study.ref); err != nil {
+		ref, patientRef, study.ref, s.Run.Base, s.Run.Number); err != nil {
 		return 0, err
 	}
 	var id int64

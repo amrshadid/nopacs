@@ -24,6 +24,20 @@ func spacedWord(name, prefix string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(name, prefix)), "_", " ")
 }
 
+// ReceptionProgressLine says a reception's counts while it receives or
+// archives on one line: "reception rc-1 scanner1 #1: 812 received, 790
+// archived, 2 quarantined (receiving)", the duplicates named only when
+// there are some.
+func ReceptionProgressLine(r *v1.ReceptionProgressed) string {
+	c := r.GetCounts()
+	line := fmt.Sprintf("reception %s %s #%d: %d received, %d archived", r.GetReception(), r.GetReceiver(), r.GetArrival(),
+		c.GetFilesReceived(), c.GetFilesArchived())
+	if c.GetFilesDuplicate() > 0 {
+		line += fmt.Sprintf(", %d duplicate", c.GetFilesDuplicate())
+	}
+	return line + fmt.Sprintf(", %d quarantined (%s)", c.GetFilesQuarantined(), ReceptionStep(r.GetStep()))
+}
+
 // EventSummary says in words what any event of a tenant's feed or of the
 // installation's reports; "" for an event of a type this version does not
 // word, which each caller says in its own words.
@@ -39,6 +53,8 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 		r := p.ReceptionStep
 		return fmt.Sprintf("reception %s of receiver %s (%s/%s) is %s", r.GetReception(), r.GetReceiver(), r.GetPatientLabel(), r.GetStudyLabel(),
 			ReceptionStep(r.GetStep()))
+	case *v1.Event_ReceptionProgress:
+		return ReceptionProgressLine(p.ReceptionProgress)
 	case *v1.Event_FileQuarantined:
 		q := p.FileQuarantined
 		return fmt.Sprintf("file %s of reception %s held: %s", q.GetFile(), q.GetReception(), QuarantineReason(q.GetReason()))

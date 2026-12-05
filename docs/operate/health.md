@@ -1,7 +1,10 @@
 # Is the server up
 
+<!-- description: Check a NoPACs server step by step: does it answer, does it take your key, is the archive healthy, and what is it doing. -->
+
 [Documentation index](../README.md) · [Running NoPACs](running.md) · [Troubleshooting](troubleshooting.md) · [Install](../start/install.md)
 
+This page is for an operator who needs to know whether a NoPACs server is up.
 Four questions come one after another, and each has its own answer: does the
 server answer at all, does it take my key, is the archive it serves healthy, and
 what is it doing. This page asks them in that order. Every command below was run
@@ -47,9 +50,11 @@ what a probe reads:
 | Exit | Meaning |
 |---|---|
 | 0 | The server is serving. |
-| 1 | The server answered `NOT_SERVING` (it prints `not serving`), or it cannot be reached or is not a NoPACs server (one line on standard error says why). |
+| 1 | The server answered `NOT_SERVING` (it prints `not serving`). |
 | 2 | Wrong usage, such as naming no server. |
 | 4 | The service named with `--service` is not one the server knows. |
+| 5 | The server's certificate is not one the command trusts (give `--ca-file`). |
+| 9 | Nothing answered: no socket, a refused connection, or not a NoPACs server. One line on standard error says why. |
 
 ```sh
 $ nopacs health --data-dir /srv/demo/data
@@ -210,13 +215,12 @@ readinessProbe:
   timeoutSeconds: 10
 ```
 
-This probe was **not run** in a cluster, and the Dockerfile's `HEALTHCHECK` in
-[Install](../start/install.md#run-it-in-a-container), which is the same command,
-was not run in a container after it changed to this command (no container
-runtime was used for it). The command itself was run against a real server, on
-its local socket and over TLS, with the outputs shown
-[above](#ask-it-with-the-command-line). A server that is draining answers
-`not serving` with exit 1, so the probe fails as it should.
+This probe was **not run** in a cluster. The image's `HEALTHCHECK`, which is the
+same command ([Running NoPACs in a container](containerization.md)), was run in a
+container: `docker ps` showed `(healthy)` once the server was up. The command
+itself was run against a real server, on its local socket and over TLS, with the
+outputs shown [above](#ask-it-with-the-command-line). A server that is draining
+answers `not serving` with exit 1, so the probe fails as it should.
 
 ## Does the server take my key
 
@@ -266,8 +270,7 @@ Both questions share one deadline, 5 seconds for a context (`--timeout` changes
 it), so a server that does not answer costs five seconds, not ten. The command
 exits 1 when any context is not `up`. With `--json` each context
 carries `state` (`up`, `not_serving`, `down`, `key_refused`) beside its other
-fields. The interactive program's contexts screen shows the same states when `c`
-is pressed.
+fields. The interactive program's contexts screen shows the same states (on the home screen, choose contexts and press enter).
 
 When the server is stopped, every context that pointed at it says so:
 

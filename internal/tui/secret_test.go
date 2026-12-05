@@ -137,7 +137,7 @@ func TestNewKeyIsShownOnOneScreenOnly(t *testing.T) {
 		r.key("esc")
 		r.expect(testSecret, "Leave? The key will be gone for good.", "y leaves, any other key stays")
 		r.key("x")
-		r.expect(testSecret, "Press enter when it is stored.")
+		r.expect(testSecret, "enter when it is stored.")
 		r.key("enter", "y")
 
 		// The key list it returns to shows the new key's id, and nothing

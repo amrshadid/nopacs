@@ -25,17 +25,29 @@ func (e *env) removalDone(w tenant.Work) func() bool {
 }
 
 // heldRecord sends bytes the receiver quarantines as not DICOM and returns
-// the record of the held file.
+// the record of the held file. The record is written before the landed
+// file is renamed to the name it gives (incoming.Area.Commit), so the bytes
+// are waited for at that name, without moving the clock.
 func (e *env) heldRecord(body string) tenant.QuarantinedFile {
 	e.t.Helper()
-	before := len(e.held())
-	e.sendBytes([]byte(body), Received)
-	e.waitFor("the hold", time.Second, func() bool { return len(e.held()) == before+1 })
+	seen := map[string]bool{}
 	for _, q := range e.held() {
-		if q.State == tenant.QuarantineHeld && q.ContentKept && !q.Deidentified {
-			if b, _ := e.readIncoming(q.Incoming); string(b) == body {
-				return q
-			}
+		seen[q.ID] = true
+	}
+	e.sendBytes([]byte(body), Received)
+	e.waitFor("the hold", time.Second, func() bool { return len(e.held()) == len(seen)+1 })
+	for _, q := range e.held() {
+		if seen[q.ID] || q.State != tenant.QuarantineHeld || !q.ContentKept || q.Deidentified {
+			continue
+		}
+		var b []byte
+		e.waitFor("the held bytes under their recorded name", 0, func() bool {
+			var err error
+			b, err = e.readIncoming(q.Incoming)
+			return err == nil
+		})
+		if string(b) == body {
+			return q
 		}
 	}
 	e.t.Fatal("the hold of the sent bytes was not found")

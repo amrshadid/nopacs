@@ -54,7 +54,7 @@ func newProfileVersions(c *ctx, tenant, name string) (screen, tea.Cmd) {
 			return nil
 		}
 		vr, _ := sel.ref.(versionRow)
-		where := "nowhere: a version runs once a receiver or an archive rule names it; f puts it in force"
+		where := "nowhere: a version runs once a receiver or an archive rule names it; tab, then put it in force, does that"
 		if len(vr.where) > 0 {
 			where = strings.Join(vr.where, ", ")
 		}
@@ -90,7 +90,7 @@ func versionActions(c *ctx, tenant, name string, version func(ref any) int32) []
 			action{key: "c", help: "compare with the version before", group: "Test", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				v := version(ref)
 				if v <= 1 {
-					return say("version 1 has no version before it; c on the profile list compares any two")
+					return say("version 1 has no version before it; tab on the profile list, then compare two versions, compares any two")
 				}
 				return push(fetched(newDiffResult(c, tenant, profileRefOf(name, v-1), profileRefOf(name, v)), nil))
 			}},

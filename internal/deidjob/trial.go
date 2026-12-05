@@ -109,7 +109,7 @@ func (s *Supervisor) TryChange(ctx context.Context, tenantName string, t ChangeT
 	j := &judge{mode: tenant.DeidRerunPreview, profile: t.Profile, p: p, keys: keys, engines: map[tenant.ProfileRef]*engine.Engine{},
 		rules: map[tenant.ProfileRef][]*v1.ExpandedRule{}, receptions: map[string]receptionFacts{}, unusable: map[tenant.ProfileRef]bool{},
 		headerLimit: headerLimit, pixelLimit: min(pixelLimit, MaxPixelBytes), memory: s.cfg.Memory, expanded: expandedOf{},
-		rr: &rerunState{loosening: map[[2]tenant.ProfileRef]string{}}}
+		rr: &rerunState{loosening: map[[2]tenant.ProfileRef]string{}}, keyed: s.cfg.HashKey != nil}
 	studies, err := reads.ListStudies(ctx, tenant.StudyFilter{Receiver: t.Receiver, Order: tenant.OrderNewest},
 		master.Page{Limit: t.Studies})
 	if err != nil {
@@ -171,7 +171,7 @@ func (s *Supervisor) trySeries(ctx context.Context, u *unitRun, j *judge, reads 
 		return err
 	}
 	in := ins[0]
-	u.series, j.patient = path, path.Patient
+	u.series, j.patient, j.rr.series, j.series = path, path.Patient, path, path
 	res.Files++
 	file, err := u.read(in)
 	switch {

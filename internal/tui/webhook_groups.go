@@ -37,6 +37,7 @@ type eventPreset struct {
 const (
 	evAssociationFailed   = v1.EventType_EVENT_TYPE_ASSOCIATION_FAILED
 	evReceptionStep       = v1.EventType_EVENT_TYPE_RECEPTION_STEP
+	evReceptionProgress   = v1.EventType_EVENT_TYPE_RECEPTION_PROGRESS
 	evFileQuarantined     = v1.EventType_EVENT_TYPE_FILE_QUARANTINED
 	evQuarantineDecided   = v1.EventType_EVENT_TYPE_QUARANTINE_DECIDED
 	evReceiverHealth      = v1.EventType_EVENT_TYPE_RECEIVER_HEALTH
@@ -83,7 +84,7 @@ const (
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
 // under the heading a person looks for it by.
 var tenantEventGroups = []eventGroup{
-	{"Reception", []v1.EventType{evReceptionStep, evReceiverHealth}},
+	{"Reception", []v1.EventType{evReceptionStep, evReceptionProgress, evReceiverHealth}},
 	{"Archive and study settled", []v1.EventType{evStudySettled, evStudyCompleted, evCatalogRebuilt, evStorageSpace, evStorageSwitched, evReplicaBehind,
 		evScrubFinding, evQuota, evFramesAdded}},
 	{"Quarantine", []v1.EventType{evFileQuarantined, evQuarantineDecided, evQuarantineAging}},
@@ -122,6 +123,7 @@ var installationEventPresets = []eventPreset{
 var eventMeaning = map[v1.EventType]string{
 	evAssociationFailed:   "a receiver turned callers away",
 	evReceptionStep:       "a reception reached a step",
+	evReceptionProgress:   "a reception's counts as it receives or archives, at most every 5 seconds; only when named",
 	evFileQuarantined:     "a file was quarantined",
 	evQuarantineDecided:   "a quarantined file was released or rejected",
 	evReceiverHealth:      "a receiver went up or down",
@@ -224,7 +226,7 @@ func (f formScreen) applyMarks(c *ctx, m fieldMarksMsg) (screen, tea.Cmd) {
 // screen that marks them by group, preset or one by one.
 func eventsField(label string, inst bool, chosen []string) formField {
 	words := groupWords(inst)
-	fld := multiOf(label, "enter opens the groups and presets; none marked delivers every type, up to 16 are named", words, nil, chosen)
+	fld := multiOf(label, "enter opens the groups and presets; none marked delivers every type but reception progress, up to 16 are named", words, nil, chosen)
 	fld.noneText = "every type"
 	fld.open = func(c *ctx, f formScreen, i int) tea.Cmd {
 		return push(newEventTypesScreen(c, f, i, inst), nil)

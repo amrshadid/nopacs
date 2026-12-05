@@ -1,5 +1,7 @@
 # De-identification
 
+<!-- description: How NoPACs de-identifies DICOM at the door: profiles, the check after, burned-in text, and quarantine when a removed value is found again. -->
+
 [Documentation index](../README.md) · [The security model](security.md) · [Profiles, trials and lookup tables](../use/profiles.md) · [A reception, end to end](../use/receiving.md)
 
 **De-identification** removes or replaces what identifies a person in a DICOM file:
@@ -24,7 +26,7 @@ synthetic or public data.
 
 What it cannot do is as important: text burned into pixels is found only for the
 cases a rule or the detector covers, and an image in a syntax whose segments are not
-searched is held; the section below lists which. A site reviews what a profile leaves
+searched is held; [the section below](#what-a-receiver-does-with-what-it-receives) lists which. A site reviews what a profile leaves
 before it relies on it.
 
 ## What a receiver does with what it receives
@@ -34,7 +36,7 @@ tenant's de-identification profiles, or archives it as received. A tenant made
 now allows only the first: a receiver that archives as received, and so puts
 the names and identifiers the scanner sent into the archive, is refused until
 an admin on the installation sets `receiver.allow-as-received` to `true` on the
-tenant (as above, for test data). A tenant that had receivers before receivers
+tenant (do this for test data only). A tenant that had receivers before receivers
 could de-identify was given `true` when its database was upgraded, so its
 receivers go on as they did. See [Settings](../operate/settings.md).
 

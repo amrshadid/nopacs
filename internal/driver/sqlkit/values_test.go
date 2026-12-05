@@ -51,7 +51,8 @@ func TestCut(t *testing.T) {
 // it was written, every field, with and without a naming rule and TLS, so
 // the one stored format serves both drivers.
 func TestReceiverConfig(t *testing.T) {
-	spec := naming.Spec{Patient: "PatientID", Study: "StudyDate", Series: "SeriesNumber", PatternAttribute: "StudyDescription", Pattern: "(.*)"}
+	spec := naming.Spec{Patient: "PatientID", Study: "StudyDate", Series: "SeriesNumber", Extractors: []naming.Extractor{
+		{Attribute: "StudyDescription", Pattern: "(.*)"}, {Attribute: `(0019,"ACME",08)`, Pattern: "(?P<x>.*)", Optional: true}}}
 	full := tenant.Receiver{DIMSE: tenant.DIMSEReceiver{AETitle: "ARCHIVE", AnyCaller: true,
 		Callers:    []tenant.CallerRule{{CallingAETitle: "SCANNER1", AddressRange: "192.0.2.0/24"}},
 		TLS:        &tenant.ReceiverTLS{CertificateFile: "c.pem", PrivateKeyFile: "k.pem"},

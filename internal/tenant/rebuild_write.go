@@ -41,6 +41,11 @@ type RebuiltSeries struct {
 	Route ReceptionRoute
 	// Values are what the catalog keeps from its files' headers.
 	Values SeriesValues
+	// Visit is its study's visit number (CatalogStudy.VisitNumber), zero
+	// for none; of the series of one study, the shadow's study takes the
+	// first written that holds one. Run is its run (CatalogSeries.Run).
+	Visit int64
+	Run   SeriesRun
 	// Search is what the search table holds of it, read from the metadata
 	// of its file with the lowest SOP Instance UID.
 	Search search.Row
@@ -152,6 +157,12 @@ func (w RebuildSeriesWrite) Validate() error {
 		return err
 	}
 	if err := s.Values.Validate(); err != nil {
+		return err
+	}
+	if s.Visit < 0 {
+		return invalid("a study's visit number is from 1, or zero for none")
+	}
+	if err := s.Run.Validate(); err != nil {
 		return err
 	}
 	if err := master.ValidateTime("series time", s.Created); err != nil {

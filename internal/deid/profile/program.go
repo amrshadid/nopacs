@@ -183,6 +183,9 @@ func compile(e *v1.ExpandedProfile, shared bool) (*Program, error) {
 		if ed < listEdition && usesLists(r) {
 			return nil, fmt.Errorf("profile: %s: rule %d names a text list, which language edition %d does not have", CodeBadEdition, i+1, ed)
 		}
+		if ed < labelEdition && RuleReadsArchive(r) {
+			return nil, fmt.Errorf("profile: %s: rule %d writes a label or a visit number, which language edition %d does not have", CodeBadEdition, i+1, ed)
+		}
 		sel, _, ok := parseSelector(a.in("selector"), r.GetSelector(), er.GetVrs())
 		when := parseConditions(a, "when", r.GetWhen())
 		var redact *regexp.Regexp

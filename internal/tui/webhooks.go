@@ -130,9 +130,9 @@ func webhookPane(c *ctx, l listScreen, sel *row) []string {
 	case !offered("t") && !offered("p"):
 		ps = append(ps, pair{"Next", "an admin on the tenant tests, pauses, resumes or skips it; this key only looks"})
 	case w.GetState() == v1.WebhookState_WEBHOOK_STATE_ACTIVE:
-		ps = append(ps, pair{"Next", "t tries the URL now; s skips an event the platform refuses whatever it is sent"})
+		ps = append(ps, pair{"Next", "t tries the URL now; tab, then skip event, skips an event the platform refuses whatever it is sent"})
 	default:
-		ps = append(ps, pair{"Next", "p resumes it, from its place or from now"})
+		ps = append(ps, pair{"Next", "tab, then pause/resume, resumes it, from its place or from now"})
 	}
 	return paneCard(c, l.paneRoom(c), w.GetName(), ps)
 }
@@ -372,7 +372,7 @@ func pauseWebhook(c *ctx, owner int, tenant, name string) tea.Cmd {
 			return cl.Webhooks.PauseWebhook(ctx, &v1.PauseWebhookRequest{Tenant: hookTenant(tenant), Name: name})
 		})
 		return answer(res, err, func(r *v1.PauseWebhookResponse) tea.Msg {
-			return actionDoneMsg{note: "webhook " + clean(name) + " is " + webhookStateText(r.GetWebhook()) + "; it keeps its place, and p resumes it"}
+			return actionDoneMsg{note: "webhook " + clean(name) + " is " + webhookStateText(r.GetWebhook()) + "; it keeps its place, and tab, then pause/resume, resumes it"}
 		})
 	})
 }
@@ -505,7 +505,7 @@ func newWebhookTest(c *ctx, tenant, name string) (screen, tea.Cmd) {
 		}
 		return []panelSpec{rowsPanel(c, "Test delivery", []pair{{"Outcome", verdict}, {"Answer", answer},
 			{"Took", durationWords(t.res.GetDuration())}, {"Delivery id", t.res.GetWebhookId()},
-			{"Note", "a test records nothing on the webhook and writes no event; r tries again"}})}
+			{"Note", "a test records nothing on the webhook and writes no event; enter, then try again, tries again"}})}
 	}
 	cl := c.client
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd {

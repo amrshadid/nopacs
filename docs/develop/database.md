@@ -1,8 +1,10 @@
 # The databases
 
+<!-- description: The tables of the NoPACs master and tenant databases, drawn, with where each schema lives for SQLite and Postgres. -->
+
 [Documentation index](../README.md) · [Architecture](architecture.md) · [Testing](testing.md) · [Gates and outside checks](gates.md) · [Changing a schema](guides/migration.md)
 
-The tables of NoPACs' two kinds of database, drawn. The schema itself is the
+This page is for developers who change the databases or read them with SQL. It draws the tables of NoPACs' two kinds of database. The schema itself is the
 baseline file of each database and driver (`0001_baseline.sql` in
 `internal/driver/sqlite/migrations/<master|tenant>/` and
 `internal/driver/postgres/migrations/<master|tenant>/`); each table has a comment there
@@ -38,9 +40,12 @@ the few that explain the table, not all of them.
 
 ## The master database
 
-Seven tables. The only foreign keys in either kind of database are the two of `grants`:
-a grant refers to a key, and, for a grant on one tenant, to that tenant. `audit` names a
-key and a tenant by value with no foreign key, so an entry outlives both.
+Seventeen tables. The diagram draws the eight that hold the installation's access, settings
+and audit log; the other nine are the installation's event feed and its webhooks, described
+[after it](#the-installation-feed-and-webhooks). The only foreign keys in either kind of
+database are the two of `grants`: a grant refers to a key, and, for a grant on one tenant,
+to that tenant. `audit` names a key and a tenant by value with no foreign key, so an entry
+outlives both.
 
 ```mermaid
 erDiagram
@@ -126,9 +131,23 @@ creates (in its column `request_id`), claimed in the change's transaction with i
 after a day; a tenant database has the same table. The audit index `audit_by_request`
 finds one request's entries.
 
+### The installation feed and webhooks
+
+- `events` is the installation's event feed (tenants made, changed or removed, keys
+  expired); its ids only grow, so their order is the order of commits.
+- `event_marks` holds what pruning removed, so a reader whose cursor is older is told it
+  expired; `event_checkpoints` records the server's own clock against the newest event, so
+  retention measures an event's age from when it was written; `event_history` identifies the
+  feed and starts again when a restore brings back an earlier master.
+- `event_relays` holds, for each tenant, how far that tenant's configuration changes have
+  been copied into the feed; `key_expiry_marks` holds up to when key expiries have been told.
+- `webhooks`, `webhook_secrets` and `webhook_attempts` are the installation's webhooks, with
+  the same meaning as a tenant's ([Webhooks](#webhooks)): each a durable reader of the feed,
+  its sealed signing secrets by version, and the newest 200 delivery attempts of each.
+
 ## A tenant database
 
-A tenant database has 113 tables across the two drivers (112 in each; see
+A tenant database has 138 tables across the two drivers (137 in each; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -136,7 +155,7 @@ is checked by the change that makes it, inside its transaction. So every line in
 diagrams below is dotted. The migration runner also keeps a `schema_migrations` table in
 each database; no baseline file creates it, so it is not drawn.
 
-The tenant's tables are drawn in fifteen areas. Every table is in exactly one.
+The tenant's tables are drawn in eighteen areas. Every table is in exactly one; `passes_ended`, which a diagram would show as a single row, is described in the text of [the catalog](#the-catalog) and not drawn.
 
 | Area | Tables |
 |---|---|
@@ -145,16 +164,19 @@ The tenant's tables are drawn in fifteen areas. Every table is in exactly one.
 | [Receptions and the quarantine](#receptions-and-the-quarantine) | 7 |
 | [The catalog](#the-catalog) | 8 |
 | [Work and events](#work-and-events) | 5 |
-| [De-identification](#de-identification) | 8 |
-| [Send jobs](#send-jobs) | 6 |
+| [De-identification](#de-identification) | 10 |
+| [Send jobs](#send-jobs) | 8 |
+| [Storage commitment](#storage-commitment) | 2 |
+| [Worklist and MPPS](#worklist-and-mpps) | 5 |
 | [Webhooks](#webhooks) | 3 |
+| [Nodes and retrieves](#nodes-and-retrieves) | 5 |
 | [Imports and transfers](#imports-and-transfers) | 8 |
 | [Scrub and rebuild](#scrub-and-rebuild) | 5 |
 | [Replicas and repair](#replicas-and-repair) | 10 |
-| [Corrections](#corrections) | 13 |
+| [Corrections](#corrections) | 17 |
 | [Rows a delete hides](#rows-a-delete-hides) | 6 |
-| [Retention, holds and batch deletes](#retention-holds-and-batch-deletes) | 9 |
-| [Search](#search) | 11 |
+| [Retention, holds and batch deletes](#retention-holds-and-batch-deletes) | 10 |
+| [Search](#search) | 13 |
 
 ### Identity, settings and audit
 
@@ -192,6 +214,12 @@ erDiagram
         int to_seq
         blob digest
     }
+    change_mark {
+        int n "one row"
+    }
+    change_log {
+        int id PK "Postgres only"
+    }
 ```
 
 A setting here overrides the installation's setting of the same name; a setting absent
@@ -202,7 +230,15 @@ with no foreign key. `audit.seq` is null until the entry is sealed and never cha
 given, and a unique index keeps each place once; `audit_checkpoints.from_seq` is unique
 too, so two seals racing for the same place cannot both be kept. `tenant_identity` exists
 only on Postgres: it holds at most one row, the tenant's id, which the driver compares each
-time it opens the schema so two tenants cannot share one.
+time it opens the schema so two tenants cannot share one. `change_mark` is the tenant's change
+mark: every committed write transaction that changes a row raises it, in the same
+transaction, so a removal records it and a restore refuses a copy of the database whose
+mark is lower. SQLite keeps it in a one-row table, raised by each write, since SQLite runs
+one writer at a time. Postgres adds `change_log`: each write inserts a row there, and the
+mark is `change_mark.n` plus its rows; one write in 1,024 folds the rows committed before it
+into `n` in its own transaction. Concurrent writers then never wait on each other for the
+mark, and, unlike a sequence, both tables are rows, so a `pg_dump`, a point-in-time recovery
+or a snapshot read holds the mark of exactly the rows it holds.
 
 ### Storages, receivers, senders and routing
 
@@ -228,6 +264,7 @@ erDiagram
         text storage PK
         int generation
         int written
+        bool pending
     }
     receivers {
         text name PK
@@ -276,7 +313,8 @@ receiver's routing rules, and two triggers (SQLite) or one trigger (Postgres) re
 update or delete of a row, so a version never changes and still reads after its receiver is
 removed. `route_matches` records which rules a reception was routed by. `storage_owners` holds
 the generation of the owner record this database last wrote on each storage, so a server finds
-that another installation has taken the storage over; `storage_totals` holds the bytes the
+that another installation has taken the storage over (`pending` marks a generation recorded
+before its record was written, until the write is recorded); `storage_totals` holds the bytes the
 catalog holds on a storage, and `storage_generations` how many switches changed the place a
 name names.
 
@@ -470,6 +508,20 @@ each series' metadata file names the ids its rows have, and a rebuild reads them
 ended once with every series done (`frames`, `upgrade`): for a pass named there a start reads
 only the series whose digest the catalog lost. A catalog a rebuild or a restore activates clears
 every row.
+
+Naming counters: `visit_counters` holds, by `patient_folded`, the highest visit number given
+(`last_visit`) and its row serializes that patient's reservations; `study_visits` holds the
+number reserved for a study not yet in the catalog (`studies.visit_number` holds it once it is).
+`run_counters` (`study_uid`, `base`, `last_run`) and `series_runs` (`series_uid`, `study_uid`,
+`base`, `run_number`) do the same for the run numbers of a study's series of one base, with
+`series.run_base` and `series.run_number` on the series. The index `studies_by_patient_visit`
+lists a patient's studies in visit order. A counter only grows, and the next number is past both
+it and the highest the catalog holds, so a number is never given twice whatever a move, a merge,
+a relabel or a rebuild does (a purged delete is the exception below). `run_counters.base` holds the base in folded case, as labels are
+unique by it. These tables are in the tenant database, so in every backup: a purged delete
+removes the counters and reservations of what it deleted (for a patient, its visit counter and
+every reservation under its label), and a reception that ends removes the reservations no commit
+took unless another reception of the study is still open.
 
 ### Work and events
 
@@ -1700,7 +1752,7 @@ wrong type, and the contract suite runs unchanged against both.
 
 | | SQLite | Postgres |
 |---|---|---|
-| Tables | `STRICT`, so a value of the wrong type is refused; 61 tenant tables are also `WITHOUT ROWID` | plain tables |
+| Tables | `STRICT`, so a value of the wrong type is refused; 76 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
 | Times | `INTEGER` microseconds since 1970 in UTC, null for "never" | `timestamptz`, read back in UTC |
 | Checksums | `BLOB` with a `CHECK` on its length | `bytea` with a `CHECK` on its length |
 | Flags | `INTEGER` of 0 or 1 with a `CHECK` | `boolean` |
@@ -1716,8 +1768,8 @@ wrong type, and the contract suite runs unchanged against both.
 | Substring search of series | three `fts5` trigram virtual tables, with three triggers keeping them in step | the `pg_trgm` extension and three GIN indexes |
 | Foreign keys | the master's two, with `foreign_keys` turned on for each connection | the master's two |
 
-So the tenant has 109 tables in each driver and 110 across both: `reception_steps` on SQLite and
-`tenant_identity` on Postgres each have no counterpart. The master's seven tables are the same
+So the tenant has 137 tables in each driver and 138 across both: `reception_steps` on SQLite and
+`tenant_identity` on Postgres each have no counterpart. The master's seventeen tables are the same
 in both.
 
 ## How the schema is checked

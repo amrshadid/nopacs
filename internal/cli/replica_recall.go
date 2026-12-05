@@ -39,7 +39,7 @@ func recallDetails(target string, r *v1.RecallResponse, asked bool) []output.Pai
 // newRecall builds "replica recall".
 func (a *app) newRecall() *cobra.Command {
 	var storage, confirm string
-	var days int
+	var days int64
 	var dryRun, yes bool
 	cmd := &cobra.Command{
 		Use:   "recall <tenant> <patient>[/<study>[/<series>]] [--storage NAME] [--days N] [--dry-run] [--yes]",
@@ -132,7 +132,7 @@ need the admin role on the tenant; the operator role does the rest.`,
 	}
 	fl := cmd.Flags()
 	fl.StringVar(&storage, "storage", "", "the archive-tier storage to recall from; every one that holds the target when empty")
-	fl.IntVar(&days, "days", 0, "how many days the objects stay readable, 1 to 365; each storage's own recall days when not given")
+	fl.Int64Var(&days, "days", 0, "how many days the objects stay readable, 1 to 365; each storage's own recall days when not given")
 	fl.BoolVar(&dryRun, "dry-run", false, "show what the recall would ask for, and ask for nothing")
 	fl.BoolVar(&yes, "yes", false, "do not ask for the target to be typed again")
 	// A preview's token given back: what "nopacs mcp" passes once a person
@@ -146,7 +146,7 @@ need the admin role on the tenant; the operator role does the rest.`,
 
 // newReplicaVerify builds "replica verify".
 func (a *app) newReplicaVerify() *cobra.Command {
-	var count int
+	var count int64
 	var seed int64
 	cmd := &cobra.Command{
 		Use:   "verify <tenant> <storage> [--count N] [--seed S]",
@@ -202,7 +202,7 @@ operator role on the tenant is needed.`,
 			})
 		}),
 	}
-	cmd.Flags().IntVar(&count, "count", 200, "how many instances to sample, 1 to 10000")
+	cmd.Flags().Int64Var(&count, "count", 200, "how many instances to sample, 1 to 10000")
 	cmd.Flags().Int64Var(&seed, "seed", 0, "a seed for the draw, so the same sample can be drawn again")
 	return cmd
 }

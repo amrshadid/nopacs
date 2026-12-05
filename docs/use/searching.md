@@ -1,8 +1,11 @@
 # Searching a tenant
 
+<!-- description: Search a tenant's patients, studies and series by the header values their files hold, with counts and facets, from the command line or the API. -->
+
 [Documentation index](../README.md) · [The command line](command-line.md) · [Routing studies with rule sets](routing.md) · [Reading the archive](reading.md) · [DICOMweb](../api/dicomweb.md)
 
-A search finds the patients, studies or series of a tenant by the header values
+This page is for readers and operators who need to find data in a tenant. A
+search finds the patients, studies or series of a tenant by the header values
 their files hold: every series that is MR with a slice thickness under 1.5 mm,
 every study that has a CT series, every patient all of whose studies have a
 T1 series. It is answered from the tenant's own database alone, by indexes, and
@@ -110,8 +113,9 @@ so `has patient (patient.label == "pat-u7ltdkd4c3hufknf")` lists that patient's
 series, and `patient.label = "PAT-U7LTDKD4C3HUFKNF"` finds it whatever the case. An attribute a file
 does not hold makes a comparison false, never an error, so `not Modality == "CT"` holds for a
 series without a modality, as it does in routing. A new attribute is filled by a
-backfill job for the series already archived; until it is, a condition that names it
-is refused as not ready.
+backfill job for the series already archived (`nopacs search backfill <tenant>
+<attribute> --wait`); until it is, a condition that names it is refused as not
+ready.
 
 ## Levels, has and every
 
@@ -222,12 +226,40 @@ leaves such rows out the same way (an instance archived as received, and every
 instance of a series or study that holds one); a retrieve of them, their
 metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).
 
+## In the interactive program
+
+The program builds a search by choosing, so no condition is typed. On a tenant's
+screen choose search and press enter: the list names every attribute with what it
+means and an example. Enter on an attribute opens a form: left and right choose how
+to match, tab moves to the value, enter adds the condition. The screen says the
+search in words and as the `nopacs search` command that does the same.
+
+![The search screen after a condition was added: the attributes, the search in words and the command that does the same](../images/screens/search.svg)
+
+The search screen with one condition added: choose search on a tenant's screen, enter on Modality, tab, the value MR, enter twice.
+
+Tab opens the screen's actions; choose run and count and press enter to read the rows.
+
+![The rows a search found, with the selected row's card](../images/screens/search-results.svg)
+
+The rows that match: tab, then run and count, on the search screen. Enter opens a row; esc goes back to the conditions.
+
 ## The command
 
 `nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]`;
 `nopacs search attributes <tenant>` lists the fields.
 Quote the condition for the shell. Without a condition every row of the level is
-listed. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`
+listed. `--limit` fetches at most 100 rows by default and the command says when
+more exist; `--all` fetches every page. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`
 (or `studies`, `patients`) and, with `--facet`, the facet as a second document
 `{"facet": [{"value": ..., "count": ...}]}`. Every flag is in
 [the command reference](../reference/commands.md#nopacs-search).
+
+`--refs` writes each row as its reference alone, one per line (`pat-01`,
+`pat-01/stu-01` or `pat-01/stu-01/ser-01`), the form `dataset download
+--refs-file` reads, so what a search finds downloads in one line:
+
+```sh
+nopacs search lab1 'Modality == "CT" and study.date last 30 days' --all --refs |
+  nopacs dataset download lab1 --refs-file - --out ./ct
+```

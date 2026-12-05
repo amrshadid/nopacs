@@ -53,11 +53,11 @@ This table says what each command is for. Every command and every flag, with its
 | `nopacs version`, `nopacs whoami` | The build; who the server takes the caller to be and what it may do, with the server's version (a warning on standard error when it differs from the program's, see [Contexts](#contexts)) |
 | `nopacs agent-guide` | Every command with its usage and flags, the shape of `--json`, the exit codes and what a masked key is refused, for an AI agent to read (`--json` for one document); made from the command tree, no server needed |
 | `nopacs mcp` | Serve the archive to an AI assistant over the Model Context Protocol, read-only and only with a masked key ([AI assistants over MCP](mcp.md)) |
-| `nopacs tenant` | `create <name> [--db-env VAR \| --db-file PATH]`, `list`, `show`, `status <name>` (its receivers, storages, jobs in progress and senders with their health), `delete <name> [--yes \| --dry-run]` |
+| `nopacs tenant` | `create <name> [--db-env VAR \| --db-file PATH]`, `list`, `show`, `status <name>` (its receivers, storages, jobs in progress and senders with their health), `delete <name> [--yes \| --dry-run]` (unregisters it and removes its keys' grants; its database, incoming area, TLS files and storage files stay), `restore <name> [--tenant-id ID] [--db-env VAR \| --db-file PATH] [--preview \| --yes]` (registers a deleted tenant again from the database it left, under the id it had, after showing what it found: id, database, schema version and each storage; refuses an older copy of the database than the removal left; `--tenant-id` picks an older removal of a name removed more than once; admin on the installation; grant its keys again after. See [Bringing back a deleted tenant](../operate/backup.md#bringing-back-a-deleted-tenant)) |
 | `nopacs key` | `create --holder TEXT [--masked] [--expires 90d \| --no-expiry] [--network CIDR]... [--client-cert FILE \| --client-cert-sha256 HEX]`, `list`, `show`, `rotate <id> [--overlap 24h]`, `set <id>` (networks, client certificate), `revoke <id> [--with-successors] [--yes \| --dry-run]`, `reinstate (--all \| <id>...)` (local operator only: lets keys a restore suspended work again; see [Backup](../operate/backup.md#keys-come-back-suspended)) |
 | `nopacs grant` | `set <key-id> --role reader\|writer\|operator\|admin (--tenant NAME \| --installation)`, `list (<key-id> \| --tenant NAME \| --installation)` (`--key-id ID` is the older form of the argument), `unset <key-id> (--tenant NAME \| --installation) [--yes \| --dry-run]` |
 | `nopacs setting` | `get`, `set <name> <value>`, `unset`, `list`, each with `[--tenant NAME]`. The names are in [Settings](../operate/settings.md) |
-| `nopacs audit` | `list` (filters `--tenant`, `--key-id`, `--outcome done\|refused\|failed`, `--since`, `--until`); `verify [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--expect-seq N] [--expect-digest HEX]` (recomputes the hash chain and checks each signed checkpoint, calling again until the range is done; exits 1 with each problem listed when the log does not verify); `checkpoints [--tenant NAME]` (newest first, with each digest); `export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--out FILE]` (JSON lines that `scripts/prove/audit_verify.py` checks with hashlib and openssl; with `--out` written to a new temporary beside `FILE`, mode 0600, and given the name `FILE` when whole, never replacing a file, one that appeared meanwhile included (exit 5), then a summary with the last digest to keep); `public-key [--version N [--installation ID]]` (the PEM of the key that checks the signatures, to keep outside the installation; `--json` lists every key; `--installation` names another installation's key, but this installation holds only its own keys, so another id is not found). See [Running NoPACs](../operate/running.md#check-that-the-audit-log-was-not-changed) |
+| `nopacs audit` | `list` (filters `--tenant`, `--key-id`, `--outcome done\|refused\|failed`, `--since`, `--until`, `--request-id`, `--exclude-reads`, `--object PATIENT[/STUDY[/SERIES]]` (with `--tenant`; whole labels, so `pat-1` never matches `pat-10`), `--method NAME` (a full name or `Service/Method`); see [Audit and sealing](../concepts/security.md#audit-and-sealing)); `verify [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--expect-seq N] [--expect-digest HEX]` (recomputes the hash chain and checks each signed checkpoint, calling again until the range is done; exits 1 with each problem listed when the log does not verify); `checkpoints [--tenant NAME]` (newest first, with each digest); `export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--out FILE]` (JSON lines that `scripts/prove/audit_verify.py` checks with hashlib and openssl; with `--out` written to a new temporary beside `FILE`, mode 0600, and given the name `FILE` when whole, never replacing a file, one that appeared meanwhile included (exit 5), then a summary with the last digest to keep); `public-key [--version N [--installation ID]]` (the PEM of the key that checks the signatures, to keep outside the installation; `--json` lists every key; `--installation` names another installation's key, but this installation holds only its own keys, so another id is not found). See [Running NoPACs](../operate/running.md#check-that-the-audit-log-was-not-changed) |
 | `nopacs storage` | `create <tenant> <name> --type dir\|s3 ...`, `list`, `show`, `update`, `delete [--yes \| --dry-run]`, `test` |
 | `nopacs receiver` | `create <tenant> <name> [--type dimse\|stow\|import] ...` (an import receiver: `--root ROOT --layout plain\|pattern [--pattern RE --unit-depth N] [--map-file PATH --map-key-column C... --map-key-part P... --map-value-column C --map-gives PART]`, see [Importing a directory](importing.md)), `list`, `show`, `update`, `delete [--yes \| --dry-run]`; `--forward-to SENDER` (repeat for more) sends each reception on when it is archived; `--profile NAME@VERSION` de-identifies by that version, `--as-received` archives as received ([Running NoPACs](../operate/running.md)); `--qr-find --qr-move --qr-get --qr-caller TITLE@CIDR --qr-destination SENDER` (and `--no-qr` on set) set the receiver's Query/Retrieve block whole ([Query/Retrieve](query-retrieve.md)); `--commit-caller TITLE@CIDR --commit-destination SENDER --commit-wait 20s --commit-protected` (and `--no-commit` on set) set its storage commitment block whole ([Storage commitment](commitment.md)) |
 | `nopacs route` | `create <tenant> <receiver> FILE\|- [--activate] [--comment TEXT]` makes the receiver's next rule set version, `get`, `list`, `activate <tenant> <receiver> <version>` (0 for none), `export [--version N] [--out FILE]`, `explain (--file F --calling-aet AE \| --instance PATIENT/STUDY/SERIES[/UID]) [--show-values]`, `dry-run [--version N] [--studies N]`, `hits [--version N]` ([Routing studies with rule sets](routing.md)) |
@@ -67,7 +67,7 @@ This table says what each command is for. Every command and every flag, with its
 | `nopacs webhook` | `create <tenant> <name> <url> [--type TYPE]...` (the secret alone on standard output, the one time it is shown), `list`, `show`, `update [--url URL] [--type TYPE]... [--all-types]`, `rotate [--overlap SPAN]` (the next secret, shown once), `pause`, `resume [--from-now]`, `skip [--yes \| --dry-run]` (past the one event the platform refuses), `test` (exits 9 when the platform refused the connection or did not answer in time, and says which; 5 when `webhook.destinations` does not allow the endpoint's address; 1 for any other answer that is not 2xx), `deliveries <tenant> <name>` (the recent delivery attempts, newest first: the platform's answer or why none came, and how long each took; the newest 200 are kept), `delete [--yes \| --dry-run]`; every change refused to a masked key. See [Webhooks](webhooks.md) |
 | `nopacs job` | `create <tenant> --sender NAME (<patient>[/<study>[/<series>]] \| --file LIST \| --from-search CONDITION [--level LEVEL]) [--wait]` (`--wait` follows the job as `watch` does, with its exit codes; `--file` and `--from-search` make one send job per target, all or none, at most `job.send-batch-max`), `show` (also `get`), `list` (filters `--state`, `--in-progress`, `--sender`, `--since`, `--until`), `watch` (follows the event feed until the job ends, across the streams the server ends; exits 0 for done, 11 for partial, 1 for failed or canceled), `cancel`, `pause` and `resume` (a send job or a batch delete job; a batch delete's resume needs admin; resume is refused to a masked key), `retry` (a send job sends what was not sent; an import job walks again the units that failed, were canceled, lost a file or skipped one as unreadable, too large or in a directory too wide), `failures [--warnings]` (a DICOM status in hexadecimal, an HTTP status in decimal after `HTTP`); `import <tenant> <receiver> [<path>] [--map-file PATH \| --map-csv FILE] [--map-key-column C... --map-key-part P... --map-value-column C --map-gives PART] [--retention-start TIME] [--wait]` makes an import job (`--retention-start`, admin only, sets when retention counts from), `files <tenant> <id> [--kind KIND]... [--unit ID]` lists its files that did not reach the archive by path and why, `units <tenant> <id> [--state STATE]...` its units with their counts (both operator only, since they answer paths). See [Importing a directory](importing.md) |
 | `nopacs deid` | `check <tenant> [<patient>[/<study>[/<series>]]] [--wait]` (verify archived instances against the profile version each records), `dry-run <tenant> (<profile>[@<version>] \| --own) [<target>] [--wait]` (what a version would archive and hold, and why); these two make a job of the kind deid that changes nothing, which `job show` (with its counts per rule and reason), `watch`, `failures`, `cancel` and `retry` work on. `code <tenant> (--patient-id VALUE\|- \| --attribute NAME --value VALUE\|-)` is the forward lookup, for a withdrawal of consent: the keyed hash of the value, the patient label each receiver gives it and whether the catalog holds it, and each lookup table's code; admin only, 60 a minute a key and 60 a minute a tenant (exit 7 past either), audited before the answer without the value; `-` reads the value from standard input |
-| `nopacs tenant watch` | `<tenant> [--type TYPE]... [--cursor CURSOR] [--count N]`: the tenant's events as they happen, following on when the server ends a stream, until interrupted or after N events |
+| `nopacs tenant watch` | `<tenant> [--type TYPE]... [--cursor CURSOR] [--count N]`: the tenant's events as they happen, following on when the server ends a stream, until interrupted or after N events; `--type reception-progress` keeps a reception's counts while it receives or archives, one line at most every 5 seconds a reception (`reception rc-… scanner1 #1: 812 received, 790 archived, 2 quarantined (receiving)`) |
 | `nopacs reception` | `list` (filters `--receiver`, `--step`, `--in-progress`, `--since`, `--until`, `--study-uid`), `show`, `retry [--wait]` (`--wait` follows the new reception until it is done, exit 0, or ends quarantined or failed, exit 1), `discard --reason TEXT` |
 | `nopacs patient` | `show <tenant> <patient>`: a patient with its studies, instances, size and times |
 | `nopacs study` | `show <tenant> <patient>/<study>`: a study with its UID and date, modalities, series, instances, size, storage and receiver (the study's values withheld from a masked key); `ingest <tenant> <patient>/<study>`: every arrival of the study with its step, counts, the series it archived into and the files it quarantined by reason; the same facts the `study_settled` event carries. See [Knowing a study has arrived](study-complete.md) |
@@ -242,7 +242,10 @@ DONE, OK, NOT OK, REMAINING and CREATED.
   answers, and the server names them when it refuses one: newest first by
   default; a label prefix with `--order label`, a study date range with
   `--order study-date`, a description prefix with `--order series-description`.
-  `catalog series` of a patient named alone lists by label.
+  `catalog series` of a patient named alone lists by label. `catalog studies
+  --since` keeps the studies first archived since a time; `--changed-since`
+  keeps those that changed since it (a series added later included), most
+  recently changed first, and comes with no other filter.
 - **Downloads** are laid out `<dir>/<patient>/<study>/<series>/<instance>.dcm`,
   each written as `.part` and renamed only once its SHA-256 matches the one the
   server announced. Run again, a download skips what is complete and resumes a
@@ -260,8 +263,9 @@ mix of these, and a file two of them name is fetched once:
 - `--refs-file FILE` (`-` for standard input): one reference a line; a line
   `!REF` takes that part out (below); blank lines and lines starting with `#`
   are ignored; a line that is not a reference stops the command, naming its
-  number. This is the one form every way of choosing a set ends in, so another
-  way of choosing (a search) will produce the same list.
+  number. A search writes this form with `--refs`, so its rows pipe into a
+  download: `nopacs search lab1 'Modality == "CT"' --all --refs | nopacs
+  dataset download lab1 --refs-file - --out ./ct`.
 - The series a filter of `catalog series` selects, over the whole tenant:
   `--modality`, `--description-prefix`, `--receiver`, `--since`,
   `--until`. A filter and references together are refused (exit 2); a
@@ -370,12 +374,18 @@ is unset, on macOS too; `%AppData%\nopacs\contexts.json` on Windows), or in the
 file named by `NOPACS_CONFIG`. The file holds paths, never a key or any other
 secret, and a file with a field this program does not know is refused.
 
+The same steps for a person who was given a key, and what each failure means: [the command line on another machine](../start/remote-cli.md) and [the archive by role](by-role.md).
+
 - **The file is private.** On Unix it is read only when its mode is 0600 and it
   is yours, as `--key-file` is, and when its directory is yours, not writable by
   others and without a macOS access list entry; the default directory, which
   `nopacs` makes 0700, must also not be readable by others. A `NOPACS_CONFIG` file
   must be in a private directory of your own, not a shared one such as `/tmp`. On
-  Windows the file's owner and access list are checked (the directory's are not).
+  Windows the file's owner and access list are checked (the directory's are not):
+  only you, SYSTEM and the Administrators group may own it or be granted
+  access, as Windows OpenSSH requires of a private key; a grant to Users,
+  Everyone or another account is refused with the `icacls` commands that
+  remove it.
   It is written whole to a private temporary file in the same directory, flushed
   and renamed over the old one, and a save is refused (exit 5) when the file
   changed since the command read it.
@@ -503,11 +513,12 @@ and does not edit one. It also has the tenant's de-identification screens: the
 coverage report of the elements no rule named, with a refresh as a job; the
 pixel templates, added from a JSON or CSV file and removed; a profile's versions
 with where each is in force and what each does in plain words; a new version from
-the rules editor (`e`) or `$VISUAL`/`$EDITOR` (`E`), checked at each change and
+the rules editor (`e` on a version) or `$VISUAL`/`$EDITOR` (the action "open its
+document in your editor"), checked at each change and
 stored after the comparison and a note; a trial on a file here, a held file or an
 archived instance, against the version before (values only when asked for); its
 explanation, the comparison of any two versions, putting a version in force on a
-receiver (`f`), and the re-run of a version over archived data (a preview first,
+receiver (the action "put it in force on a receiver"), and the re-run of a version over archived data (a preview first,
 or a run with a reason); and a
 header search with its attributes, a condition, a level, a count, a facet and
 pages of rows. A storage and a receiver are added and changed as trials: the
@@ -537,6 +548,67 @@ finds the server with the same flags and environment as the commands and is a
 client of the same API ([internal/tui](../../internal/tui/doc.go)). With any
 argument, or with either end not a terminal, `nopacs` prints the usage line and
 exits 2.
+
+**First run and contexts.** When nothing names a server (no flag, no variable and
+no current context), the program opens on "Connect to a server" instead of
+ending. It asks for the server's address, and for the key as a file: the path of
+a file that holds it, or a key pasted into the screen, which the program writes
+to a new file only you can read (the writer of `key create --out`, never over a
+file that exists) and never keeps anywhere else. A CA file is asked for only for
+a private authority. When a local socket is found in `/var/lib/nopacs`, where the
+server's container image and documentation put it, "this computer" is offered as
+a choice: it needs no key and saves nothing. The key is checked with the server
+(who it is) before anything is saved; a server that refuses it leaves no context
+and no pasted key file behind. Then the context is saved as `nopacs context add`
+saves it and home opens. On the Contexts screen the same form adds a context
+(`a`), and `d` removes the one under the cursor after its name is typed: only the
+entry in the file goes, never the key file, and the program stays connected when
+the one in use is removed.
+
+**Keys.** The screen that shows a new key once offers `tab` to save it to a new
+file (private, the same writer as `key create --out`, never over a file that is
+there). A key's holder renews it from "Renew my key" (`r` on the Contexts screen,
+or `/` and "renew my key"): the key in use makes its successor, which is written
+to the key file of the context in use, replaced whole by a rename only after the
+new key is complete and only when that file holds the key in use, or to a new file
+of your choosing; the old key keeps working for the overlap. If the successor
+cannot be saved it is shown once, as a new key is.
+
+**Handing a tenant off and checking a bag.** On a tenant, "Check a bag" asks the
+tenant what became of each file of a downloaded bag (present, changed, missing),
+as `nopacs dataset check`; "Take back" returns a handed-off tenant to ready, as
+`nopacs tenant reclaim` (offered to the local operator only, after its name is
+typed). "Hand off" is commands only: it explains the hand-off and shows
+`nopacs tenant export NAME --out FILE --key-out FILE`, and runs nothing, because
+the transfer key is answered once, kept by nobody and written to a file of its
+own that travels apart from the export. `nopacs tenant restore` is also commands
+only: it takes a database address, a secret that is never typed into a screen.
+
+The program is worked by the arrows and enter. The pictures below are made by a
+script from a real server holding synthetic data, so they show what the program
+draws (`make docs-screens` makes them again, and `make check-docs-screens` fails
+when a screen no longer shows the words its picture does); the labels, times and
+ports differ from one run to the next.
+
+![The program's home screen: the title card, what each tenant holds, and the numbered menu](../images/screens/home.svg)
+
+The home screen, where `nopacs` opens. Up and down choose a line and enter opens it; `1` to `9` open a line by its number.
+
+![A tenant's screen: what it holds, its space, its receivers and what waits, and its places in groups](../images/screens/tenant.svg)
+
+A tenant's screen: from the home screen, enter on Tenants and enter on the tenant. Up and down choose a place, left and right move between the groups, enter opens it; the line above the keys is the `nopacs` command that does the same.
+
+![The catalog's patients, with the selected patient's card under the list](../images/screens/catalog-patients.svg)
+
+The catalog's patients: on the tenant's screen, choose catalog and press enter. Enter on a patient lists its studies, then its series, then its instances.
+
+![The bar open on a tenant's screen, offering the quarantine place for what was typed](../images/screens/bar.svg)
+
+The bar: `/` on any screen, then the start of a place, a name or an action; up and down choose among the completions, tab completes and enter goes there.
+
+![The home screen's help page: what the screen is, its keys and the same on the command line](../images/screens/help.svg)
+
+Help: `?` on any screen opens a page about it, with its keys and the commands that do the same.
 
 - **Reading a screen.** The program opens on a home screen: the server and its
   version (with a warning when it differs from the program's), who is connected and
@@ -586,30 +658,32 @@ exits 2.
 - **DICOM nodes.** On a tenant, the DICOM nodes place opens the receivers (who may send in) and the
   senders (where it sends out) as one table: direction, name, AE title, address,
   health and last activity, with the pane saying who may call a receiver or where a
-  sender sends. `t` tries a sender's peer step by step, `e` switches a node on or
-  off after its name is typed, `w` opens the receptions of a receiver or the jobs
-  of a sender narrowed to it, and `a` adds a node in two steps (the direction and
-  name, then what that direction needs); a node is added switched off.
-- **A tenant's settings.** `s` on a tenant opens its settings in areas
+  sender sends. `t` tries a sender's peer step by step and `a` adds a node in two
+  steps (the direction and name, then what that direction needs; a node is added
+  switched off); the row's actions (tab) switch a node on or off after its name is
+  typed, and open the receptions of a receiver or the jobs of a sender narrowed to
+  it.
+- **A tenant's settings.** On a tenant, choose settings and press enter to open
+  them in areas
   (receiving, de-identification, storage and space, retention, sending, quotas and
   warnings, search, other), each setting with its value, whether it is the tenant's
   own or inherited and from where, and a line of what it means; enter changes the
-  one under the cursor, `u` removes the tenant's own value, `a` shows the plain
-  list. Storages and the tenant's own screen show space as a bar of used against
+  one under the cursor, `d` removes the tenant's own value, and the actions (tab)
+  show the plain list. Storages and the tenant's own screen show space as a bar of used against
   capacity or quota, with the numbers beside it.
-- **Exploring the archive.** On a tenant, `c` opens the catalog: patients, then
+- **Exploring the archive.** On a tenant, choose catalog and press enter: patients, then
   with enter a patient's studies, a study's series and a series' instances, esc
   going back one level. Each level has the columns a person needs (series in series
   order, instances in instance number order with the name of their SOP class) and
-  says under the table what the selected row holds and where it came from; `i` on a
-  series shows its record and checksum, enter on an instance its header, `d`
-  downloads what the row stands for.
-- **Searching.** On a tenant, `m` opens a guided search. The attributes it can
+  says under the table what the selected row holds and where it came from; the
+  row's actions (tab) show a series' record and checksum ("record") and download
+  what the row stands for ("download"), and enter on an instance shows its header.
+- **Searching.** On a tenant, choose search and press enter for a guided search. The attributes it can
   search on are listed with what each means and an example; enter adds a condition
   on the selected one in steps (how to match, then the value in its expected form),
-  the screen says the condition in words and as the `nopacs search` command, `r`
-  runs it and counts the rows, `l` changes the level, `x` removes the last
-  condition, `e` offers ready examples and `s` types a condition by hand.
+  the screen says the condition in words and as the `nopacs search` command, and
+  its actions (tab) run it and count the rows ("run and count"), change the level,
+  remove the last condition, offer worked examples and type a condition by hand.
 - **Keys and their expiry.** The key list shows when each key stops as a date and
   as how far off ("in 12 days", "expired 3 days ago"), when it was last used and
   the roles each key holds (the server sends them with the list; `nopacs key list`

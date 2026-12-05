@@ -43,6 +43,12 @@ func auditHeading(f auditFilter) string {
 	if f.requestID != "" {
 		h += ", request " + clean(f.requestID)
 	}
+	if f.object != "" {
+		h += ", about " + clean(f.object)
+	}
+	if f.method != "" {
+		h += ", " + methodOf(f.method).words
+	}
 	return h
 }
 
@@ -100,7 +106,7 @@ func auditActions(c *ctx, scope *v1.Scope, v auditView) []action {
 			id := cur.id
 			return func() tea.Msg { return deliverMsg{to: id, msg: auditViewMsg{}} }
 		}},
-		{key: "f", help: "filter by outcome and key", do: func(c *ctx, self screen, _ any) tea.Cmd {
+		{key: "f", help: "filter by outcome, key, object and method", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
 			return newAuditFilterFlow(c, cur.id, cur.params.(auditFilter))
 		}},
@@ -147,7 +153,7 @@ func auditListMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool)
 		l.actions = auditActions(c, f.scope, f.view)
 		return auditRestart(c, l, f)
 	case filterSetMsg:
-		f.outcome, f.keyID = msg.outcome, msg.keyID
+		f.outcome, f.keyID, f.object, f.method = msg.outcome, msg.keyID, msg.object, msg.method
 		return auditRestart(c, l, f)
 	case reloadMsg:
 		return auditRestart(c, l, f)
@@ -179,6 +185,9 @@ func auditEmpty(f auditFilter, more bool) string {
 	}
 	if f.requestID != "" {
 		what += " of this request"
+	}
+	if f.object != "" {
+		what += " about " + clean(f.object)
 	}
 	if more {
 		what += " yet; move down to read further"
@@ -265,6 +274,12 @@ func auditCommand(f auditFilter) string {
 	if f.requestID != "" {
 		cmd += " --request-id " + clean(f.requestID)
 	}
+	if f.object != "" {
+		cmd += " --object " + clean(f.object)
+	}
+	if f.method != "" {
+		cmd += " --method " + clean(f.method)
+	}
 	return cmd + auditCommandNote
 }
 
@@ -300,8 +315,17 @@ func newAuditFilterFlow(c *ctx, listID int, cur auditFilter) tea.Cmd {
 		})
 }
 
+// The labels of the audit filter's fields.
+const (
+	lblAuditObject = "About"
+	lblAuditMethod = "Method"
+)
+
 // newAuditFilter makes the form that asks which outcome and which key's entries
 // to show, the key picked from keys; with none read the key's id may be typed.
+// On a tenant's log it also asks which patient, study or series the entries
+// are about, by labels (who read or changed it), and on every log which
+// method, by its full name or Service/Method; the server checks both.
 func newAuditFilter(c *ctx, listID int, cur auditFilter, keys []pickItem) screen {
 	sel := 0
 	for i, w := range outcomeChoices {
@@ -320,6 +344,11 @@ func newAuditFilter(c *ctx, listID int, cur auditFilter, keys []pickItem) screen
 		verb:    "filter",
 		topic:   topicAudit,
 	}
+	if cur.scope.GetTenant() != "" {
+		// Patients, studies and series are in a tenant's log only.
+		f.fields = append(f.fields, filled(lblAuditObject, "a patient, study or series by its labels, PATIENT/STUDY/SERIES: who read or changed it and what is under it; empty for all", cur.object))
+	}
+	f.fields = append(f.fields, filled(lblAuditMethod, "one method's entries, such as DataService/ReadFiles; empty for every method", cur.method))
 	f.cmdOf = func(f formScreen) string {
 		cmd := "nopacs audit list" + auditScopeFlag(cur.scope)
 		if k := f.valueOf("Key"); k != "" && k != everyKey {
@@ -327,6 +356,12 @@ func newAuditFilter(c *ctx, listID int, cur auditFilter, keys []pickItem) screen
 		}
 		if o := f.value(0); o != outcomeChoices[0] {
 			cmd += " --outcome " + o
+		}
+		if o := f.valueOf(lblAuditObject); o != "" {
+			cmd += " --object " + clean(o)
+		}
+		if m := f.valueOf(lblAuditMethod); m != "" {
+			cmd += " --method " + clean(m)
 		}
 		return cmd
 	}
@@ -340,7 +375,7 @@ func newAuditFilter(c *ctx, listID int, cur auditFilter, keys []pickItem) screen
 				return nil, err
 			}
 		}
-		set := filterSetMsg{outcome: outcomeFromChoice(f.value(0)), keyID: keyID}
+		set := filterSetMsg{outcome: outcomeFromChoice(f.value(0)), keyID: keyID, object: f.valueOf(lblAuditObject), method: f.valueOf(lblAuditMethod)}
 		return tea.Batch(back(false, ""), func() tea.Msg { return deliverMsg{to: listID, msg: set} }), nil
 	}
 	return f

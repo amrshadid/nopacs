@@ -185,7 +185,7 @@ func TestTenantRemoveNeedsYes(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
 	before := r.fake.Requests()
-	const refusal = "tenant delete: nothing was removed: this would unregister tenant \"lab1\"; its database and files stay where they are; run it again with --yes to do it"
+	const refusal = "tenant delete: nothing was removed: this would unregister tenant \"lab1\" and remove its keys' grants; its database and its storages' files stay where they are; run it again with --yes to do it"
 	expect(t, r.run("tenant", "remove", "lab1"), 2, "", "nopacs: "+refusal+"\n")
 	expectJSONError(t, r.run("tenant", "remove", "lab1", "--json"), 2, refusal, "INVALID_ARGUMENT")
 	if got := r.fake.Requests(); got != before {

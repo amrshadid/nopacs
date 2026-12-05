@@ -12,7 +12,6 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
-	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -145,12 +144,9 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 		}
 	}
 	if n := m.GetNaming(); n != nil {
-		spec := naming.Spec{Patient: n.GetPatient(), Study: n.GetStudy(), Series: n.GetSeries()}
-		if pt := n.GetPattern(); pt != nil {
-			spec.PatternAttribute, spec.Pattern = pt.GetAttribute(), pt.GetExpression()
-			if spec.PatternAttribute == "" || spec.Pattern == "" {
-				return r, false, false, invalid(field+".naming.pattern", "has its attribute and its expression, both required")
-			}
+		spec, err := namingSpecOf(field+".naming", n)
+		if err != nil {
+			return r, false, false, err
 		}
 		r.Naming = &spec
 	}
@@ -330,13 +326,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		Health: healthMessage(h), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
 		ForwardTo: r.ForwardTo, Namespace: r.Namespace,
 	}
-	if r.Naming != nil {
-		n := &v1.NamingRule{Patient: r.Naming.Patient, Study: r.Naming.Study, Series: r.Naming.Series}
-		if r.Naming.Pattern != "" || r.Naming.PatternAttribute != "" {
-			n.Pattern = &v1.NamingPattern{Attribute: r.Naming.PatternAttribute, Expression: r.Naming.Pattern}
-		}
-		m.Naming = n
-	}
+	m.Naming = namingRuleMessage(r.Naming)
 	if r.Type == tenant.ReceiverDIMSE {
 		d := &v1.DimseReceiver{
 			Port: int32(r.DIMSE.Port), BindAddress: r.DIMSE.BindAddress, AeTitle: r.DIMSE.AETitle, //nolint:gosec // G115: a port, 1 to 65535.

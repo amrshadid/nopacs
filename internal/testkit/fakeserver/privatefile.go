@@ -13,9 +13,9 @@ import (
 // PrivateFile writes content to a new file that only the current user may
 // open, and returns its path, for a test of --key-file. The file is made by
 // the installation key file's own function, so its access list is the
-// narrowest the system has (an ordinary os.WriteFile on Windows inherits the
-// directory's wider list and would be refused), and its content is then
-// replaced in place, which keeps that access list.
+// narrowest the system has (an ordinary os.WriteFile on Windows inherits
+// whatever the directory's list passes on, which may be refused), and its
+// content is then replaced in place, which keeps that access list.
 func PrivateFile(tb testing.TB, content string) string {
 	tb.Helper()
 	dir, err := os.MkdirTemp("", "corkey")

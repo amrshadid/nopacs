@@ -1,11 +1,38 @@
 # The lifecycle of a file
 
+<!-- description: What happens to a DICOM file in NoPACs, from landing to a verified series: three facts and six dimensions you can check, and what you can rely on. -->
+
 [Documentation index](../README.md) · [What an archive is made of](archive.md) · [A reception, end to end](../use/receiving.md) · [Correcting archived data](../use/correcting.md)
 
-A file in NoPACs is not simply "stored" or "not stored". There are six questions
-you can ask about an instance, each answered on its own, and no one word says they
-all hold. This page names them, says what the archive answers to each, and where
-you can see it.
+A file in NoPACs is not simply "stored" or "not stored". You can ask three
+plain questions about an instance (did it land, is it archived, is it protected)
+and, beyond them, six more that the archive answers on their own. No one word
+says they all hold. This page names each question, says what the archive
+answers, and shows where you can see the answer. An *instance* is one DICOM
+file; [what an archive is made of](archive.md) defines the other words.
+
+The path of a file from a sender to a verified series, with the places it can be
+held back:
+
+```mermaid
+flowchart TD
+    sender["Scanner or sender"] --> receiver["Receiver<br/>admits only callers it lists"]
+    receiver --> incoming["Incoming area<br/>written whole and synced"]
+    incoming -. "only now" .-> told["Sender is told: received"]
+    incoming --> header{"Header<br/>readable?"}
+    header -->|"no"| quarantine["Quarantine<br/>with its reason and its bytes"]
+    header -->|"yes"| identify["Complete after the quiet period,<br/>then identify: labels from the naming rule"]
+    subgraph archive["The archive step"]
+        deid["De-identify by the receiver's profile<br/>(when it has one)"] --> check{"Check after:<br/>removed values gone?"}
+        check -->|"yes"| put["Put in the storage, read back,<br/>write sidecar and manifest"]
+    end
+    identify --> deid
+    check -->|"a value found, or cannot show it is gone"| quarantine
+    put --> catalog["Commit the series to the catalog"]
+    catalog --> verify["Verify every object the manifest lists"]
+    verify --> done["Done"]
+    archive -.-> events["Events: each step writes its event<br/>in the same transaction as its effect"]
+```
 
 ## Three facts about an instance
 
@@ -32,9 +59,13 @@ many files are received, archived and quarantined.
 
 ## What a person can rely on
 
-- **A file acknowledged to a sender is never lost and never archived twice.** The
-  incoming area is synced before the acknowledgement, and every later step is a
-  unit of work held in the database that a crash runs again with no further effect.
+- **Once a sender is told success, the file is on the server's disk, and it is
+  archived once.** The file and its name in the incoming area are synced before
+  the answer; a crash after it leaves the file there, and the next start takes
+  it on. Every later step is a unit of work held in the database that a crash
+  runs again with no further effect, and a file sent again with the same bytes
+  is archived once. Until it is archived the incoming area holds its only copy,
+  on one local disk ([When a sender may delete its copy](../use/receiving.md#when-a-sender-may-delete-its-copy)).
 - **A file the pipeline cannot take is held, not dropped.** It is in quarantine with
   its reason and its bytes until someone releases it or rejects it.
 - **Nothing is archived de-identified wrongly.** A receiver that de-identifies
@@ -47,7 +78,17 @@ many files are received, archived and quarantined.
 
 ## What is weak
 
-Replication and retention are not built, so an archive's only copy is on its one
-storage until you copy it yourself ([backup](../operate/backup.md) says what a
-backup holds and what it leaves to the storage's own tools). The scrub finds damage;
-it never repairs it.
+A replica storage keeps a second copy of a tenant's files, but only if you attach
+one, and it protects only as far as it is apart from the primary: a replica on the same
+disk or in the same bucket is lost with it ([replicas](../operate/replicas.md)). The
+copy is asynchronous, so a series not yet in step has only its primary's copy. A
+scrub finds damage, and a repair mends it from a replica in step, by a person or, with
+`replica.repair = auto`, by the server; with no replica, or none that holds a good copy,
+damage is found and not mended, and the way left is to send the file again
+([correcting](../use/correcting.md)). The scrub reads every byte, so it costs reads on
+every storage, and no speed of it is measured yet ([scrub
+coverage](../operate/scrub-coverage.md)). Retention rules and holds are built
+([retention](../use/retention.md)); a rule that removes held quarantined files by age
+is not offered, and whether a rule meets a law or a contract is the institution's to
+judge. A replica does not hold the databases: that is the job of the
+[backup](../operate/backup.md), which leaves the storages to their own tools.

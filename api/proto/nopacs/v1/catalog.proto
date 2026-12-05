@@ -197,6 +197,14 @@ enum CatalogOrder {
   // lowest first. Series with no series description are not listed in this
   // order.
   CATALOG_ORDER_SERIES_DESCRIPTION = 4;
+
+  // Studies of one patient only (patient_label required): the order they
+  // were performed in, by study_date, earliest first, studies with no study
+  // date first, then by archive_time, then by the server's id of the study.
+  // The server keeps no study time, so two studies of one date fall to the
+  // order they reached the archive. A study's place in it is its
+  // visit_index.
+  CATALOG_ORDER_VISIT = 5;
 }
 
 // Patient is a person or an animal studied, as the catalog holds it.
@@ -288,6 +296,22 @@ message Study {
   // The archive's stable id of its patient ("pat_..."), not a DICOM Patient
   // ID; a move to another patient changes it.
   string patient_id = 15;
+
+  // The number it was given among its patient's studies when it was first
+  // archived, the value a naming rule's {@visit} writes: 1 for the
+  // patient's first study to reach the archive, then one more for each
+  // next. It never changes: a study received late, though performed
+  // earlier, takes the next number, and a study moved to another patient
+  // keeps its own, so two studies of one patient may share a number after
+  // a move. 0 for none.
+  int64 visit_number = 16;
+
+  // Its place, from 1, among its patient's studies in CATALOG_ORDER_VISIT,
+  // counted when it is read: it changes as studies of the patient are
+  // archived, moved or deleted. For a masked key reading a patient some of
+  // whose studies have values_withheld, it still counts those studies by
+  // their dates.
+  int64 visit_index = 17;
 }
 
 // Series is one series of a study, as the catalog holds it.
@@ -362,6 +386,12 @@ message Series {
   // The archive's stable id of its patient ("pat_..."), not a DICOM Patient
   // ID; a move of its study changes it.
   string patient_id = 18;
+
+  // The run number its label was given among its study's series whose
+  // labels are the same but for that number, the value a naming rule's
+  // {@run} writes: 1 for the first such series to reach the archive, then
+  // one more for each next. 0 for a series whose label holds none.
+  int64 run_number = 19;
 }
 
 // ListPatientsRequest asks for a page of a tenant's patients. The
@@ -508,6 +538,23 @@ message ListStudiesRequest {
   // Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
   // order other than those it was made with.
   string page_token = 12;
+
+  // Only the studies whose update time is at or after this time, listed
+  // most recently changed first (then by id) rather than newest archived
+  // first. A study's update time moves only when a file archived into it
+  // adds a series or an instance; a duplicate that changes nothing, a
+  // relabel and a deletion leave it where it was (follow the corrections
+  // for those). This finds a study that gained a series after a time, which
+  // start_time (when the study was first archived) does not. Absent for
+  // every study. Order newest only, and no other filter: not patient_label,
+  // patient_id, modality, receiver nor start_time and end_time. The update
+  // time is the archive step's, read before its files are written, and a
+  // large series commits in parts that keep it, so a study can become
+  // visible after a later time was already asked for: ask again from the
+  // last time asked minus a margin longer than the longest archive step,
+  // and drop a study already seen at the same update time and instance
+  // count. The study_settled events, read by cursor, are the exact feed.
+  google.protobuf.Timestamp changed_since = 14;
 }
 
 // ListStudiesResponse is a page of studies.

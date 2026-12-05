@@ -1,8 +1,10 @@
 # A first archive, end to end
 
+<!-- description: Try NoPACs on one machine in ten minutes: make an installation, receive a test DICOM file, de-identify it, and read the series back. -->
+
 [Documentation index](../README.md) · [Install the two programs](install.md) · [Concepts](../concepts/archive.md) · [Running NoPACs](../operate/running.md)
 
-This page takes you from nothing to one series in an archive, de-identified on the
+This page is for someone trying NoPACs for the first time. It takes you from nothing to one series in an archive, de-identified on the
 way in, and reads it back. It uses one machine, the local socket (so no key) and
 one test file. Allow ten minutes.
 
@@ -87,8 +89,19 @@ nopacs tenant status lab1
 
 The reception passes through *receiving*, *complete*, *identified*, *archived*
 and *verified* to *done* ([a reception, end to end](../use/receiving.md)). If a
-file cannot go on, it is held in *quarantine* with the reason, never lost and never
-archived as it came: see `nopacs quarantine list lab1`.
+file cannot go on, it is held in *quarantine* with the reason and its bytes, never
+archived as it came, until you release or reject it: see `nopacs quarantine list lab1`.
+`storescu` printing success means the file is already synced to the server's disk
+([when a sender may delete its copy](../use/receiving.md#when-a-sender-may-delete-its-copy)).
+
+The interactive program shows the same. Run `nopacs` with no arguments, press
+enter on Tenants and enter on the tenant: the Holds box counts what arrived, the
+Nodes box shows each receiver and whether it is up, and the Waiting box says when a
+file is held in quarantine.
+
+![A tenant's screen in the program: what it holds, its space, its receivers, what waits, and its places](../images/screens/tenant.svg)
+
+The tenant's screen: enter on Tenants, then enter on the tenant. Choose quarantine in the menu and press enter to open the held file and read what to do next.
 
 ## 5. Read it back
 
@@ -105,6 +118,18 @@ identifier. Then, with the labels you got:
 nopacs series show lab1 PATIENT/STUDY/SERIES --metadata
 nopacs dataset download lab1 PATIENT --out ./downloaded
 ```
+
+The program lists the same levels. On the tenant's screen choose catalog and press
+enter; enter on a patient opens its studies, on a study its series, on a series its
+instances.
+
+![The catalog's patients in the program, with the selected patient's card](../images/screens/catalog-patients.svg)
+
+The catalog's patients: on the tenant's screen, choose catalog and press enter.
+
+![A series' instances in the program, each with its class, transfer syntax and whether its header is whole](../images/screens/catalog-instances.svg)
+
+A series' instances: enter on a patient, on its study and on its series.
 
 `series show --metadata` prints each instance's DICOM header as a table of keyword, tag, VR
 and value (add `--json` for the DICOM JSON): the name and the patient identifier are gone, as

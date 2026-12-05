@@ -309,24 +309,122 @@ class ReceiverTls(_message.Message):
     def __init__(self, certificate_file: _Optional[str] = ..., private_key_file: _Optional[str] = ..., client_ca_file: _Optional[str] = ...) -> None: ...
 
 class NamingRule(_message.Message):
-    __slots__ = ("patient", "study", "series", "pattern")
+    __slots__ = ("patient", "study", "series", "extractors", "preset")
     PATIENT_FIELD_NUMBER: _ClassVar[int]
     STUDY_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
-    PATTERN_FIELD_NUMBER: _ClassVar[int]
+    EXTRACTORS_FIELD_NUMBER: _ClassVar[int]
+    PRESET_FIELD_NUMBER: _ClassVar[int]
     patient: str
     study: str
     series: str
-    pattern: NamingPattern
-    def __init__(self, patient: _Optional[str] = ..., study: _Optional[str] = ..., series: _Optional[str] = ..., pattern: _Optional[_Union[NamingPattern, _Mapping]] = ...) -> None: ...
+    extractors: _containers.RepeatedCompositeFieldContainer[NamingExtractor]
+    preset: str
+    def __init__(self, patient: _Optional[str] = ..., study: _Optional[str] = ..., series: _Optional[str] = ..., extractors: _Optional[_Iterable[_Union[NamingExtractor, _Mapping]]] = ..., preset: _Optional[str] = ...) -> None: ...
 
-class NamingPattern(_message.Message):
-    __slots__ = ("attribute", "expression")
+class NamingExtractor(_message.Message):
+    __slots__ = ("attribute", "pattern", "optional")
     ATTRIBUTE_FIELD_NUMBER: _ClassVar[int]
-    EXPRESSION_FIELD_NUMBER: _ClassVar[int]
+    PATTERN_FIELD_NUMBER: _ClassVar[int]
+    OPTIONAL_FIELD_NUMBER: _ClassVar[int]
     attribute: str
-    expression: str
-    def __init__(self, attribute: _Optional[str] = ..., expression: _Optional[str] = ...) -> None: ...
+    pattern: str
+    optional: bool
+    def __init__(self, attribute: _Optional[str] = ..., pattern: _Optional[str] = ..., optional: _Optional[bool] = ...) -> None: ...
+
+class NamingPreset(_message.Message):
+    __slots__ = ("name", "description", "rule")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    RULE_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    description: str
+    rule: NamingRule
+    def __init__(self, name: _Optional[str] = ..., description: _Optional[str] = ..., rule: _Optional[_Union[NamingRule, _Mapping]] = ...) -> None: ...
+
+class ListNamingPresetsRequest(_message.Message):
+    __slots__ = ("tenant",)
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    def __init__(self, tenant: _Optional[str] = ...) -> None: ...
+
+class ListNamingPresetsResponse(_message.Message):
+    __slots__ = ("presets",)
+    PRESETS_FIELD_NUMBER: _ClassVar[int]
+    presets: _containers.RepeatedCompositeFieldContainer[NamingPreset]
+    def __init__(self, presets: _Optional[_Iterable[_Union[NamingPreset, _Mapping]]] = ...) -> None: ...
+
+class TestNamingRequest(_message.Message):
+    __slots__ = ("tenant", "receiver", "naming", "samples", "show_values")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    RECEIVER_FIELD_NUMBER: _ClassVar[int]
+    NAMING_FIELD_NUMBER: _ClassVar[int]
+    SAMPLES_FIELD_NUMBER: _ClassVar[int]
+    SHOW_VALUES_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    receiver: str
+    naming: NamingRule
+    samples: _containers.RepeatedCompositeFieldContainer[NamingSample]
+    show_values: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., samples: _Optional[_Iterable[_Union[NamingSample, _Mapping]]] = ..., show_values: _Optional[bool] = ...) -> None: ...
+
+class NamingSample(_message.Message):
+    __slots__ = ("values",)
+    class ValuesEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    VALUES_FIELD_NUMBER: _ClassVar[int]
+    values: _containers.ScalarMap[str, str]
+    def __init__(self, values: _Optional[_Mapping[str, str]] = ...) -> None: ...
+
+class TestNamingResponse(_message.Message):
+    __slots__ = ("results",)
+    RESULTS_FIELD_NUMBER: _ClassVar[int]
+    results: _containers.RepeatedCompositeFieldContainer[NamingResult]
+    def __init__(self, results: _Optional[_Iterable[_Union[NamingResult, _Mapping]]] = ...) -> None: ...
+
+class NamingResult(_message.Message):
+    __slots__ = ("patient_label", "study_label", "series_label", "fault_label", "fault_attribute", "fault", "parts")
+    class PartsEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
+    FAULT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    FAULT_ATTRIBUTE_FIELD_NUMBER: _ClassVar[int]
+    FAULT_FIELD_NUMBER: _ClassVar[int]
+    PARTS_FIELD_NUMBER: _ClassVar[int]
+    patient_label: str
+    study_label: str
+    series_label: str
+    fault_label: str
+    fault_attribute: str
+    fault: str
+    parts: _containers.ScalarMap[str, str]
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., fault_label: _Optional[str] = ..., fault_attribute: _Optional[str] = ..., fault: _Optional[str] = ..., parts: _Optional[_Mapping[str, str]] = ...) -> None: ...
+
+class NamingFault(_message.Message):
+    __slots__ = ("field", "index", "offset", "fault", "fix")
+    FIELD_FIELD_NUMBER: _ClassVar[int]
+    INDEX_FIELD_NUMBER: _ClassVar[int]
+    OFFSET_FIELD_NUMBER: _ClassVar[int]
+    FAULT_FIELD_NUMBER: _ClassVar[int]
+    FIX_FIELD_NUMBER: _ClassVar[int]
+    field: str
+    index: int
+    offset: int
+    fault: str
+    fix: str
+    def __init__(self, field: _Optional[str] = ..., index: _Optional[int] = ..., offset: _Optional[int] = ..., fault: _Optional[str] = ..., fix: _Optional[str] = ...) -> None: ...
 
 class RefusedCaller(_message.Message):
     __slots__ = ("calling_ae_title", "address", "count", "last_time", "total", "service")

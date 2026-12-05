@@ -3,8 +3,11 @@
 package tui
 
 import (
+	"context"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amrshadid/nopacs/internal/cli/contexts"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -18,7 +21,7 @@ import (
 // reason on the line under the table for the context under the cursor.
 func newContextList(c *ctx) (screen, tea.Cmd) {
 	l := newList(c, topicContexts, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"STATE", 5, 11}, {"NOTE", 4, 22}},
-		"no context saved; \"nopacs context add\" saves one")
+		"no context saved; add one with tab, then add a context (or nopacs context add)")
 	l.cmd = "nopacs context list"
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
 		checked, _ := l.params.(bool)
@@ -28,7 +31,7 @@ func newContextList(c *ctx) (screen, tea.Cmd) {
 		if e, _ := r.ref.(contextEntry); e.found != nil && e.found.Reason != "" {
 			return e.found.State.Text() + ": " + clean(e.found.Reason)
 		}
-		return "enter: switch to this context without leaving the program; c: ask every server whether it is up; the file is read-only here"
+		return "enter: switch to this context without leaving the program; tab, then add, remove or check servers (which asks every server whether it is up)"
 	}
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		switch msg := msg.(type) {
@@ -50,10 +53,22 @@ func newContextList(c *ctx) (screen, tea.Cmd) {
 		}
 		return l, nil, false
 	}
-	l.actions = []action{{key: "c", help: "check servers", do: func(_ *ctx, self screen, _ any) tea.Cmd {
-		cur, _ := self.(listScreen)
-		return func() tea.Msg { return deliverMsg{to: cur.id, msg: contextsCheckMsg{}} }
-	}}}
+	l.actions = []action{
+		{key: "a", help: "add a context: a server and a key file, checked before it is saved", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			return push(newConnectForm(c, false), nil)
+		}},
+		{key: "d", help: "remove the context under the cursor from the file; its key file stays", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			e, _ := ref.(contextEntry)
+			return push(newRemoveContext(c, e), nil)
+		}},
+		{key: "r", help: "renew your own key: the key this program uses makes its successor, saved to a file", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			return push(newRenewOwnKey(c), nil)
+		}},
+		{key: "c", help: "check servers", do: func(_ *ctx, self screen, _ any) tea.Cmd {
+			cur, _ := self.(listScreen)
+			return func() tea.Msg { return deliverMsg{to: cur.id, msg: contextsCheckMsg{}} }
+		}},
+	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		e, _ := r.ref.(contextEntry)
 		return push(newSwitchContext(c, e), nil)
@@ -85,6 +100,59 @@ func newSwitchContext(c *ctx, e contextEntry) screen {
 			return nil, fault.New(fault.Invalid, "choose yes to switch")
 		}
 		return switchContext(c, f.id, e.name, e.saved), nil
+	}
+	return f
+}
+
+// newRemoveContext asks for the context's name before it is removed from the
+// file. Only the entry goes: the key file it names is never touched, and the
+// program stays connected when the context is the one in use.
+func newRemoveContext(c *ctx, e contextEntry) screen {
+	intro := []string{
+		"This removes the context " + clean(e.name) + " (" + clean(e.server) + ") from the file of contexts, and nothing else. The key file it names is not touched, and no server is told.",
+		"To undo: add it again (a on the Contexts screen, or nopacs context add " + clean(e.name) + " --server " + clean(e.server) + " --key-file PATH).",
+	}
+	if e.inUse {
+		intro = append([]string{"This is the context in use now: the program stays connected to it until it ends or you switch; only the saved entry goes."}, intro...)
+	}
+	f := formScreen{
+		base:     base{c.newID()},
+		heading:  "Remove context " + clean(e.name),
+		intro:    intro,
+		fields:   []formField{{label: lblTypeName, hint: e.name}},
+		want:     e.name,
+		confirms: true,
+		verb:     "remove",
+		pop:      1,
+		refusal:  true,
+		cmd:      "nopacs context remove " + clean(e.name),
+		topic:    topicContexts,
+	}
+	getenv := c.getenv
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		return c.call(f.id, func(context.Context) tea.Msg {
+			loc, err := contexts.Locate(getenv)
+			if err != nil {
+				return failMsg{err}
+			}
+			file, err := contexts.Load(loc)
+			if err != nil {
+				return failMsg{err}
+			}
+			cx, ok := file.Contexts[e.name]
+			if !ok {
+				return failMsg{fault.New(fault.NotFound, "there is no context "+clean(e.name)+" in "+loc.Path)}
+			}
+			if cx != e.saved {
+				// The person confirmed the entry the list showed.
+				return actionDoneMsg{note: "context " + clean(e.name) + " changed in the file since the list was made; nothing was removed, choose again"}
+			}
+			file.Remove(e.name)
+			if err := file.Save(loc); err != nil {
+				return failMsg{err}
+			}
+			return actionDoneMsg{note: "context " + clean(e.name) + " removed from " + clean(loc.Path) + "; its key file was not touched"}
+		}), nil
 	}
 	return f
 }

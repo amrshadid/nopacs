@@ -41,10 +41,18 @@ func (a *app) canOpenInteractive() bool { return a.terminal() }
 // is a usage error, with the pointer to the help, as for a command.
 func (a *app) openInteractive(cmd *cobra.Command) error {
 	c, err := a.client(cmd)
-	if err != nil {
+	where := ""
+	switch {
+	case errors.Is(err, errNoServer):
+		// No server is known: the program opens on the screen that connects
+		// to one and saves the context, instead of ending with a usage error.
+		c = nil
+	case err != nil:
 		return err
+	default:
+		defer c.Close()
+		where = c.Target()
 	}
-	defer c.Close()
 	run := a.env.Interactive
 	if run == nil {
 		run = tui.Run
@@ -58,7 +66,7 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 	}
 	err = run(cmd.Context(), tui.Options{
 		Client:   c,
-		Where:    c.Target(),
+		Where:    where,
 		Input:    a.env.Stdin,
 		Output:   a.env.Stdout,
 		Color:    ColorAllowed(true, a.env.Getenv, runtime.GOOS),
@@ -67,6 +75,9 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 		Getenv:   a.env.Getenv,
 		Timeout:  a.opts.timeout,
 		Context:  context,
+		// The data directory the server's container image and its documentation
+		// use, where the first screen looks for a local socket.
+		LocalDirs: localDataDirs(runtime.GOOS),
 	})
 	switch {
 	case err == nil:
@@ -75,4 +86,14 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 		return &runError{&exitError{exitSignal}}
 	}
 	return &runError{err}
+}
+
+// localDataDirs are the data directories where a server's local socket is
+// looked for when no server is named: the one the server's documentation and
+// container image use. Windows has no such socket.
+func localDataDirs(goos string) []string {
+	if goos == "windows" {
+		return nil
+	}
+	return []string{"/var/lib/nopacs"}
 }

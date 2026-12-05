@@ -65,6 +65,20 @@ type Scrubbing interface {
 	// good): then it takes ScrubFindingIDAgain(f.ID, the fence), so a unit
 	// never fails on an id its own job used.
 	RecordScrubFinding(ctx context.Context, f ScrubFindingRecord) (ScrubFinding, bool, error)
+	// RecordReadDamage records an instance's object that a read found, and a
+	// second read of the whole object confirmed, not to be what was
+	// archived (ReadDamageRecord): the same finding, mark and event a scrub
+	// makes for it, under the job ReadFindingJob since no scrub's unit is
+	// there to fence it, so a repair can mend it before the next scrub. It
+	// returns the finding as it is after, and whether this call made it. A
+	// finding of the object that holds already is returned as it stands and
+	// nothing is written, however often the damaged object is read. Nothing
+	// is recorded, and the answer is made false, for an instance the catalog
+	// no longer holds at that key on that storage, for a storage that is a
+	// replica (its damage is RecordReplicaDamage's), and for an object whose
+	// finding of that kind was cleared after r.Since; a later scrub that reads
+	// the object whole clears the finding as it clears its own.
+	RecordReadDamage(ctx context.Context, r ReadDamageRecord) (ScrubFinding, bool, error)
 	// ClearScrubFinding clears the finding of that id, which the unit of the
 	// fence read good again, and removes the mark it made; it returns the
 	// finding as it is after, and whether this call cleared it. A finding
@@ -124,6 +138,10 @@ type Scrubbing interface {
 	VerificationRecorder
 	VerificationSource
 }
+
+// ReadFindingJob is the job id of a finding that a read recorded
+// (RecordReadDamage) rather than a scrub's unit: it names no row of jobs.
+const ReadFindingJob = "read"
 
 // JobScrub is the kind of a scrub job (scrub.go).
 const JobScrub JobKind = "scrub"
@@ -277,6 +295,42 @@ type ScrubFindingRecord struct {
 	Now time.Time
 }
 
+// ReadDamageRecord is a finding a read records (RecordReadDamage): a
+// damaged instance's object, read whole twice with the same difference.
+type ReadDamageRecord struct {
+	// Finding is what was found: kind damaged, the instance, its series' path,
+	// the size and SHA-256 archived, and the size and SHA-256 found. Its ID,
+	// Job, Found, LastJob, LastSeen, Cleared, ClearJob and ReplicaOf are the
+	// store's and ignored.
+	Finding ScrubFinding
+	// Now is when it was found.
+	Now time.Time
+	// Since, when not zero, is when the second read began, at or before
+	// Now: a finding of the object and kind cleared after it (a repair
+	// mended the object, or a scrub read it good) means the bytes read may
+	// be the ones mended since, and nothing is recorded.
+	Since time.Time
+}
+
+// Validate returns an Invalid error unless r can be recorded: a damaged
+// instance's object, with the size and checksum archived and those found.
+func (r ReadDamageRecord) Validate() error {
+	if !r.Since.IsZero() && r.Since.After(r.Now) {
+		return invalid("a read's second read cannot begin after it is recorded")
+	}
+	f := r.Finding
+	if f.Kind != FindingDamaged || f.SOPInstanceUID == "" {
+		return invalid("a read records only a damaged instance's object")
+	}
+	if f.FoundSize == nil || f.FoundSHA256.IsZero() || f.ExpectedSHA256.IsZero() {
+		return invalid("a read's finding states the checksum archived and the size and checksum found")
+	}
+	// The scrub's own rules for a finding hold here too; its id is made by
+	// the store.
+	f.ID = ReadFindingJob
+	return ScrubFindingRecord{Finding: f, Now: r.Now}.validateFinding()
+}
+
 // ScrubFindingID returns the id a finding of job takes when it is new: made
 // from the job, the storage, the key and the kind, so a write sent again
 // names the same finding.
@@ -348,6 +402,12 @@ func (r ScrubFindingRecord) Validate() error {
 	if err := r.Fence.Validate(); err != nil {
 		return err
 	}
+	return r.validateFinding()
+}
+
+// validateFinding returns an Invalid error unless the record's finding and
+// time can be recorded.
+func (r ScrubFindingRecord) validateFinding() error {
 	f := r.Finding
 	if err := master.ValidateID("finding id", f.ID); err != nil {
 		return err

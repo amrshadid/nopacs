@@ -90,6 +90,20 @@ func WebhookDeliveredTypes(w Webhook) []EventType {
 	return w.EventTypes
 }
 
+// OptInWebhookEventTypes are the types a webhook delivers only when it
+// names them: one that names no type delivers every other type and passes
+// these over. A reception's progress comes up to once every
+// ReceptionProgressInterval for each reception in progress, a volume a
+// platform asks for, never one it is sent unasked.
+var OptInWebhookEventTypes = []EventType{EventReceptionProgress}
+
+// WebhookDelivers reports whether webhook w delivers an event of type t that
+// its read of the feed (WebhookDeliveredTypes) answered: every such type
+// but, for a webhook that names no type, OptInWebhookEventTypes.
+func WebhookDelivers(w Webhook, t EventType) bool {
+	return len(w.EventTypes) > 0 || !slices.Contains(OptInWebhookEventTypes, t)
+}
+
 // ValidateWebhookDelivery returns an Invalid error unless a webhook of this
 // URL, these types, this format and this mode, holding a credential or not,
 // is one that can deliver: a format and a mode this version knows; the

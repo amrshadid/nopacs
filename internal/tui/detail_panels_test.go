@@ -184,7 +184,7 @@ func TestQuarantinedFileScreenIsPanels(t *testing.T) {
 		r.key("1", "enter", "h", "down", "enter")
 		r.expect("Quarantined file q-0002", "─ Why ", "─ What ")
 		r.expectWhole("─ When ", "─ The two decisions ", "─ File ", "a value the profile", "● held",
-			"2.25.284224769443731037970729722494117778996", "r release", "d reject", "its bytes are removed")
+			"2.25.284224769443731037970729722494117778996", "Release", "d reject", "its bytes are removed")
 		r.expectRow("Caller", "MR1 from")
 		r.expectRow("Size", "2.7 KiB")
 		r.expectRow("path", "00080070")

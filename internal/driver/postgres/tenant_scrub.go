@@ -22,6 +22,11 @@ func (t *Tenant) RecordScrubFinding(ctx context.Context, f tenant.ScrubFindingRe
 	return t.sending().RecordScrubFinding(ctx, f)
 }
 
+// RecordReadDamage implements tenant.Scrubbing.
+func (t *Tenant) RecordReadDamage(ctx context.Context, r tenant.ReadDamageRecord) (tenant.ScrubFinding, bool, error) {
+	return t.sending().RecordReadDamage(ctx, r)
+}
+
 // ClearScrubFinding implements tenant.Scrubbing.
 func (t *Tenant) ClearScrubFinding(ctx context.Context, fence tenant.WorkFence, id string, now time.Time) (tenant.ScrubFinding, bool, error) {
 	return t.sending().ClearScrubFinding(ctx, fence, id, now)

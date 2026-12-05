@@ -1,8 +1,10 @@
 # Adding an event type
 
+<!-- description: How to add an event type to NoPACs: define it in the tenant port, write it in both drivers, add it to the contract, test it and show it. -->
+
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [a storage driver](storage-driver.md) · [an API method](api-method.md) · [a migration](migration.md)
 
-An event is written in the same transaction as the change it reports, and
+This guide is for developers who add an event that the live feed and webhooks carry. An event is written in the same transaction as the change it reports, and
 read in commit order by the live feed.
 
 1. **Define it in the tenant port**, `internal/tenant/event_payload.go`: an

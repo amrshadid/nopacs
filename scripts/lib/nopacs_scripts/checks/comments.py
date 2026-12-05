@@ -69,7 +69,11 @@ RULES = [
     # (a bare lowercase "m1" is test data in places, so it is not refused).
     # "M1 Pro" and the like, the name of a processor, are let through by
     # ALLOWED, phrase by phrase.
-    ("milestone name", re.compile(r"\bM[0-7]\b|\b[a-z]+-m[0-7]\b")),
+    ("milestone name", re.compile(r"\bM[0-9]\b|\b[a-z]+-m[0-9]\b")),
+    # A numbered item of a work list the reader does not have ("item 4"). An
+    # item of a standard's section ("PS3.15 E.1.1 item 5") is a citation the
+    # reader can open, so an item number right after a section number passes.
+    ("work item", re.compile(r"\bwork item \d+\b|(?<![\d.] )\bitem \d+\b", re.I)),
     ("milestone", re.compile(r"\bmilestones?\b", re.I)),
     ("planning file", re.compile(r"\.claude\b|\bplans/|\bwork-\d", re.I)),
     ("decision by a person", re.compile(
@@ -101,6 +105,10 @@ PATH_RULES = [
 # The text must cover the whole match, so an entry lets through that phrase
 # on that file's lines and nothing else.
 ALLOWED = [
+    ("website/app/icon.svg", "M4.5 27V5", "SVG path data: a move-to command, not a milestone"),
+    ("website/public/logo.svg", "M4.5 27V5", "SVG path data: a move-to command, not a milestone"),
+    ("website/components/logo.tsx", "M4.5 27V5", "SVG path data: a move-to command, not a milestone"),
+    ("website/components/go-logo.tsx", "M1.811 10.231", "SVG path data: a move-to command, not a milestone"),
 ]
 
 # The leader of a comment or a quoted line, removed from the second of two

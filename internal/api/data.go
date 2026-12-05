@@ -408,7 +408,7 @@ func (r *fileReader) instance(ctx context.Context, path label.Path, seriesUID st
 	if marked != nil {
 		series := path.Patient + "/" + path.Study + "/" + path.Series
 		return fault.Wrap(fault.DataLoss, marked, "an instance of the series "+series+
-			" was found missing or damaged on its storage by a scrub; it is announced and none of its bytes is sent: resume after it")
+			" was found missing or damaged on its storage by a scrub or a read; it is announced and none of its bytes is sent: resume after it")
 	}
 	o, err := r.stores.Open(ctx, obj, in.Offset, in.Length)
 	if err != nil {
@@ -445,7 +445,7 @@ func instanceFailure(err error, path label.Path) error {
 	case fault.KindOf(err) == fault.NotFound:
 		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" is missing from its storage")
 	case errors.Is(err, checkedread.ErrMarked):
-		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" was found damaged on its storage by a scrub; none of its bytes is sent")
+		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" was found damaged on its storage by a scrub or a read; none of its bytes is sent")
 	case checkedread.Mismatched(err):
 		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" does not match the series' manifest; the bytes of it already sent are not to be kept")
 	case isFault(err):

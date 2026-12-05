@@ -1,0 +1,103 @@
+# The default naming rule's labels of each public corpus file, under the key goldenKey of naming_golden_test.go: patient, study and series labels, or why the file is held, or that its header cannot be read. Made before naming rules had extractors, filters and counters.
+pydicom/693_J2KI.dcm	pat-sdtantsdtv45eiuk stu-vn462xdgq2bkjitv ser-yk52ynlqsnekdrva
+pydicom/CT_small.dcm	pat-yxnw2malm53hzq7a stu-25ofmndjn5mvkgzf ser-evwfup2lfjjhxqsl
+pydicom/ExplVR_BigEnd.dcm	held patient PatientID is missing
+pydicom/ExplVR_BigEndNoMeta.dcm	unreadable
+pydicom/ExplVR_LitEndNoMeta.dcm	unreadable
+pydicom/GDCMJ2K_TextGBR.dcm	held patient PatientID is missing
+pydicom/J2K_pixelrep_mismatch.dcm	pat-ap5juqvrxj2lcyv3 stu-oid6ambk5pd2a335 ser-hvfzq4b3cjzfnwvb
+pydicom/JPEG-lossy.dcm	pat-nj5vbgp2tgmekdcp stu-xdowytok3qptlmvq ser-dfnbp4mb6vwuspmj
+pydicom/JPEG2000-embedded-sequence-delimiter.dcm	pat-nj5vbgp2tgmekdcp stu-xdowytok3qptlmvq ser-dfnbp4mb6vwuspmj
+pydicom/JPEG2000.dcm	pat-nj5vbgp2tgmekdcp stu-xdowytok3qptlmvq ser-dfnbp4mb6vwuspmj
+pydicom/JPEGLSNearLossless_08.dcm	held patient PatientID is missing
+pydicom/JPEGLSNearLossless_16.dcm	held patient PatientID is missing
+pydicom/JPGExtended.dcm	pat-nj5vbgp2tgmekdcp stu-xdowytok3qptlmvq ser-dfnbp4mb6vwuspmj
+pydicom/MR_small.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_RLE.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_bigendian.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_expb.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_implicit.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_jp2klossless.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_jpeg_ls_lossless.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_small_padded.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+pydicom/MR_truncated.dcm	unreadable
+pydicom/SC_jpeg_no_color_transform.dcm	held patient PatientID is empty
+pydicom/SC_jpeg_no_color_transform_2.dcm	held patient PatientID is empty
+pydicom/SC_rgb_dcmtk_+eb+cr.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_dcmtk_+eb+cy+n1.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_dcmtk_+eb+cy+n2.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_dcmtk_+eb+cy+np.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_dcmtk_+eb+cy+s2.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_dcmtk_+eb+cy+s4.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_gdcm_KY.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_jls_lossy_line.dcm	held patient PatientID is missing
+pydicom/SC_rgb_jls_lossy_sample.dcm	held patient PatientID is missing
+pydicom/SC_rgb_jpeg.dcm	held patient PatientID is empty
+pydicom/SC_rgb_jpeg_app14_dcmd.dcm	held patient PatientID is empty
+pydicom/SC_rgb_jpeg_dcmd.dcm	held patient PatientID is empty
+pydicom/SC_rgb_jpeg_dcmtk.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_jpeg_gdcm.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_jpeg_lossy_gdcm.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_rle.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_rle_16bit.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_rle_16bit_2frame.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_rle_2frame.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_rle_32bit.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_rle_32bit_2frame.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_small_odd.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_small_odd_big_endian.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_rgb_small_odd_jpeg.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/SC_ybr_full_422_uncompressed.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+pydicom/UN_sequence.dcm	held patient PatientID is missing
+pydicom/badVR.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/crayons.icc	unreadable
+pydicom/empty_charset_LEI.dcm	held patient PatientID is missing
+pydicom/examples_jpeg2k.dcm	pat-un36zc7mj65actcy stu-vk3lkhdrhjhjoqwm ser-wz745qwiifk4ncwd
+pydicom/examples_overlay.dcm	pat-2unciyeiafzowyuv stu-e7777zau2mghfc7j ser-anv2my3ydzqnxx4f
+pydicom/examples_palette.dcm	pat-xbnj2k4o33wkc6q2 stu-fisf4cx76k2njh7e ser-bgliylfdjyyhlfig
+pydicom/examples_rgb_color.dcm	pat-un36zc7mj65actcy stu-vk3lkhdrhjhjoqwm ser-wz745qwiifk4ncwd
+pydicom/examples_ybr_color.dcm	pat-exhhn75g5bs5ufew stu-76ualr5a46frp2ly ser-k6ae2ys2yzbryad3
+pydicom/image_dfl.dcm	held patient PatientID is empty
+pydicom/liver_1frame.dcm	pat-3japb2ysb5ftjjxq stu-xr4naramcxpdi55q ser-we5fljgirivy2csq
+pydicom/liver_expb_1frame.dcm	pat-3japb2ysb5ftjjxq stu-xr4naramcxpdi55q ser-we5fljgirivy2csq
+pydicom/meta_missing_tsyntax.dcm	unreadable
+pydicom/nested_priv_SQ.dcm	held patient PatientID is missing
+pydicom/no_meta.dcm	unreadable
+pydicom/no_meta_group_length.dcm	held patient PatientID is missing
+pydicom/priv_SQ.dcm	held patient PatientID is missing
+pydicom/reportsi.dcm	held patient PatientID is empty
+pydicom/reportsi_with_empty_number_tags.dcm	held patient PatientID is empty
+pydicom/rtdose.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/rtdose_1frame.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/rtdose_expb.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/rtdose_expb_1frame.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/rtdose_rle.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/rtdose_rle_1frame.dcm	pat-iziiwlbfmjywtbz5 stu-sty4uxrwu2v3byui ser-74cnpeyf3yb36w6b
+pydicom/rtplan.dcm	pat-grfs3wv3zshfdfjd stu-yx7pduladabrlgva ser-yljh4l6wopp5lf57
+pydicom/rtplan.dump	unreadable
+pydicom/rtplan_truncated.dcm	unreadable
+pydicom/rtstruct.dcm	unreadable
+pydicom/rtstruct.dump	unreadable
+pydicom/test-SR.dcm	held patient PatientID is empty
+pydicom/waveform_ecg.dcm	pat-kcg5nkj5t2gv2w2q stu-d6oesbz34xcuearp ser-zec5fu2ym7lhudfk
+receive/CT_small.dcm	pat-yxnw2malm53hzq7a stu-25ofmndjn5mvkgzf ser-evwfup2lfjjhxqsl
+receive/CT_small_explicit_un.dcm	pat-yxnw2malm53hzq7a stu-25ofmndjn5mvkgzf ser-evwfup2lfjjhxqsl
+receive/CT_small_implicit.dcm	pat-yxnw2malm53hzq7a stu-25ofmndjn5mvkgzf ser-evwfup2lfjjhxqsl
+receive/MR_small.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+receive/MR_small_RLE.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+receive/MR_small_changed.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+receive/MR_small_implicit.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+receive/MR_small_jp2klossless.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+receive/MR_small_jpeg_ls_lossless.dcm	pat-ijanerkthsveizid stu-rfghqjtctlr642qm ser-4u7v5u5fwlcurhu3
+receive/MR_truncated.dcm	unreadable
+receive/SC_rgb_rle_2frame.dcm	pat-xkyaxt4pswuisqoo stu-vdbzbrmo7pkyryua ser-zsfxxm33srblet3b
+receive/ct2n-6293.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-t3x2l3fi3nhjdxq2
+receive/ct2n-6924.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-t3x2l3fi3nhjdxq2
+receive/ct5n-2062.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-zhxdokjm2yp5khwy
+receive/ct5n-2392.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-zhxdokjm2yp5khwy
+receive/ct5n-2693.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-zhxdokjm2yp5khwy
+receive/ct5n-3023.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-zhxdokjm2yp5khwy
+receive/ct5n-3353.dcm	pat-7u4drsw4tmawhntl stu-vyydjdsmb4dtema3 ser-zhxdokjm2yp5khwy
+receive/jpeg_3frame_nobot.dcm	pat-exhhn75g5bs5ufew stu-76ualr5a46frp2ly ser-k6ae2ys2yzbryad3
+receive/liver_1frame.dcm	pat-3japb2ysb5ftjjxq stu-xr4naramcxpdi55q ser-we5fljgirivy2csq
+receive/rtplan.dcm	pat-grfs3wv3zshfdfjd stu-yx7pduladabrlgva ser-yljh4l6wopp5lf57

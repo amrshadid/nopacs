@@ -138,6 +138,13 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- One patient, study or series and everything under it, by its labels: the
+-- object is kept equal to the path or under it by a range (an object >= the
+-- path and < the path with "0", the byte after "/"), so "pat-1" never takes
+-- the entries of "pat-10". The entries it yields are few, and sorted by time
+-- after; without it such a listing walks the whole log by time and tests
+-- every entry's object, though it matches a handful.
+CREATE INDEX audit_by_object  ON audit (object, at, id);
 -- The entries of one request, found by its id (a request writes one entry,
 -- a few when it reinstates keys), so a person who holds a request id from an
 -- error reads what it did without reading the log.

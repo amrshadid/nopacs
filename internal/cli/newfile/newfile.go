@@ -22,6 +22,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // Absent returns a Precondition error when something is at path, a symbolic
@@ -41,22 +42,21 @@ func Absent(path, what string) error {
 
 // CreatePart creates the temporary an export or a backup (what) is written
 // to, beside out so it can be published by a link or a rename: a new file of
-// a name no other file has (os.CreateTemp opens it with O_EXCL, so a
+// a name no other file has (opened with O_EXCL, CREATE_NEW on Windows, so a
 // symbolic link or a file put at a name it picks is never written through or
-// truncated), read and written by its owner alone (audit entries name who
-// did what).
+// truncated), read and written by its owner alone from its first byte (audit
+// entries name who did what). The file is made by secret.CreatePrivateTemp:
+// mode 0600 on Linux and macOS, and on Windows, where a mode is only the
+// read-only attribute, a protected access list naming the current user
+// alone, so a file written into a folder others may read does not take that
+// folder's wider list. A rename keeps the list.
 func CreatePart(out, what string) (*os.File, error) {
 	dir, base := filepath.Split(out)
 	if dir == "" {
 		dir = "."
 	}
-	f, err := os.CreateTemp(dir, "."+base+".*.part")
+	f, err := secret.CreatePrivateTemp(dir, "."+base+".*.part")
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "writing the "+what+": "+err.Error())
-	}
-	if err := f.Chmod(0o600); err != nil {
-		_ = f.Close()
-		_ = os.Remove(f.Name())
 		return nil, fault.Wrap(fault.Internal, err, "writing the "+what+": "+err.Error())
 	}
 	return f, nil
@@ -133,5 +133,38 @@ func Write(out, what string, write func(w io.Writer) error) error {
 		return err
 	}
 	part = ""
+	return nil
+}
+
+// WriteKey writes secret, alone on its line, to a new file out that only its
+// owner can read (on Windows too): a private temporary beside out, synced,
+// then given the name. Without replace a file at out is never replaced. With
+// replace, a file at out is replaced only once the new one is whole, by a
+// rename, so it is never left empty or cut: a key renewed into the file it
+// was read from.
+func WriteKey(secret, out string, replace bool) error {
+	part, err := CreatePart(out, "key")
+	if err != nil {
+		return err
+	}
+	name := part.Name()
+	_, err = fmt.Fprintln(part, secret)
+	if err == nil {
+		err = part.Sync()
+	}
+	if cerr := part.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(name)
+		return fault.Wrap(fault.Internal, err, "writing the key to "+output.Clean(out)+": "+err.Error())
+	}
+	if !replace {
+		return Publish(name, out, "key")
+	}
+	if err := os.Rename(name, out); err != nil {
+		_ = os.Remove(name)
+		return fault.Wrap(fault.Internal, err, "writing the key to "+output.Clean(out)+": "+err.Error())
+	}
 	return nil
 }

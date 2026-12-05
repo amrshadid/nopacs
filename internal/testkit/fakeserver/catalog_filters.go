@@ -26,6 +26,8 @@ func filterOrder(o v1.CatalogOrder) (tenant.CatalogOrder, error) {
 		return tenant.OrderLabel, nil
 	case v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE:
 		return tenant.OrderStudyDate, nil
+	case v1.CatalogOrder_CATALOG_ORDER_VISIT:
+		return tenant.OrderVisit, nil
 	case v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION:
 		return tenant.OrderSeriesDescription, nil
 	}
@@ -74,6 +76,9 @@ func checkStudyFilter(req *v1.ListStudiesRequest) error {
 		StudyDateStart: req.GetStudyDateStart(), StudyDateEnd: req.GetStudyDateEnd(),
 		Modality: req.GetModality(), Receiver: req.GetReceiver(),
 		Order: order, Range: filterRange(req.GetStartTime(), req.GetEndTime()),
+	}
+	if req.GetChangedSince() != nil {
+		f.ChangedSince = req.GetChangedSince().AsTime()
 	}
 	return validated(f.Validate())
 }

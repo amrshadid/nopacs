@@ -79,9 +79,9 @@ func (r *ruleFlags) read(_ *app) ([]string, string, error) {
 
 // newKeyRotate builds "key rotate".
 func (a *app) newKeyRotate() *cobra.Command {
-	var overlap string
+	var overlap, out string
 	cmd := &cobra.Command{
-		Use:   "rotate <id> [--overlap 24h]",
+		Use:   "rotate <id> [--overlap 24h] [--out FILE]",
 		Short: "Replace a key with a new one, with no gap",
 		Long: `Replace a key with a new one, its successor, and show the successor once.
 
@@ -97,12 +97,20 @@ a system can renew its own key: run this with that key in NOPACS_KEY or
 time.
 
 On standard output the successor is alone on its line, as key create prints
-a new key; with --json the whole answer is written there.`,
+a new key; with --json the whole answer is written there. --out FILE saves
+it in FILE instead, readable only by you, and may name the key file the
+command itself reads: the file is replaced only once the successor is
+written whole beside it. Never "> FILE" on that file: the shell empties it
+before the command reads the key in it, and the key is lost.`,
 		Example: `  nopacs key rotate k8Zp2QvXn5Rt
-  nopacs key rotate k8Zp2QvXn5Rt --overlap 7d`,
+  nopacs key rotate k8Zp2QvXn5Rt --overlap 7d
+  nopacs key rotate k8Zp2QvXn5Rt --key-file ~/.nopacs/key --out ~/.nopacs/key`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkKeyID(args[0]); err != nil {
+				return err
+			}
+			if err := a.checkKeyOut(out, true); err != nil {
 				return err
 			}
 			req := &v1.RotateKeyRequest{Id: args[0]}
@@ -127,9 +135,14 @@ a new key; with --json the whole answer is written there.`,
 			if a.opts.json {
 				return messageOut(a, res, nil)
 			}
-			// The successor, alone on its line, on standard output: with key
-			// create, the only places a secret is ever printed.
-			if err := a.write(func(w io.Writer) error {
+			// The successor, alone on its line, on standard output or in the
+			// --out file: with key create, the only places a secret is ever
+			// written.
+			if out != "" {
+				if err := a.saveKey(res.GetSecret(), out, true); err != nil {
+					return err
+				}
+			} else if err := a.write(func(w io.Writer) error {
 				_, err := fmt.Fprintln(w, res.GetSecret())
 				return err
 			}); err != nil {
@@ -142,6 +155,7 @@ a new key; with --json the whole answer is written there.`,
 			return nil
 		}),
 	}
+	cmd.Flags().StringVar(&out, "out", "", "save the new key in this file, readable only by you, instead of printing it; it may be the key file in use, replaced once the new key is written whole")
 	cmd.Flags().StringVar(&overlap, "overlap", "", "how long the old key keeps working: a number and s, m, h, d or w, such as 24h, at most 30d (default 24h)")
 	return cmd
 }

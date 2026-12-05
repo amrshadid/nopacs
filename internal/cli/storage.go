@@ -54,7 +54,7 @@ type storageFlags struct {
 	capacity    string
 	replicaOf   string
 	tier        string
-	recallDays  int
+	recallDays  int64
 	recallTier  string
 	encrypted   bool
 	testOnly    bool
@@ -90,7 +90,7 @@ func (f *storageFlags) add(cmd *cobra.Command, forSet bool) {
 	}
 	fl.StringVar(&f.tier, "tier", "", "online (every object reads at once, the default) or archive (some objects must be recalled first; a replica on S3 only)")
 	_ = cmd.RegisterFlagCompletionFunc("tier", cobra.FixedCompletions(storageTierNames, cobra.ShellCompDirectiveNoFileComp))
-	fl.IntVar(&f.recallDays, "recall-days", 0, "s3, archive tier: how many days a recalled object stays readable (1 to 365)")
+	fl.Int64Var(&f.recallDays, "recall-days", 0, "s3, archive tier: how many days a recalled object stays readable (1 to 365)")
 	fl.StringVar(&f.recallTier, "recall-tier", "", "s3, archive tier: how fast the store brings an object back: standard, bulk or expedited")
 	_ = cmd.RegisterFlagCompletionFunc("recall-tier", cobra.FixedCompletions(recallTierNames, cobra.ShellCompDirectiveNoFileComp))
 	fl.BoolVar(&f.encrypted, "encrypted-at-rest-declared", false, "dir: state that the volume under the directory encrypts what it holds at rest; the status shows it as declared, never as checked")
@@ -159,7 +159,11 @@ func (a *app) readCredential(env, file string) (string, error) {
 		if len(b) > maxCredentialFile {
 			return "", fault.New(fault.Invalid, file+" holds more than a secret access key can")
 		}
-		v = strings.TrimSpace(string(b))
+		text, err := secret.DecodeText(b)
+		if err != nil {
+			return "", fault.Wrap(fault.Invalid, err, "--credential-file "+file+" is in UTF-16 but ends in half a character")
+		}
+		v = strings.TrimSpace(text)
 		if v == "" {
 			return "", fault.New(fault.Invalid, "--credential-file "+file+" is empty")
 		}
@@ -349,6 +353,7 @@ written to and how much room it has.`,
 		}),
 	}
 	f.add(cmd, false)
+	sectionStorageFlags(cmd)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	addExistsOK(cmd, &existsOk, "the secret access key")
 	return cmd
@@ -636,6 +641,7 @@ bucket that keeps them, so it may change at any time.`,
 		}),
 	}
 	f.add(cmd, true)
+	sectionStorageFlags(cmd)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd
 }

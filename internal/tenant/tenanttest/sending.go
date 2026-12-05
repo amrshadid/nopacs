@@ -56,6 +56,7 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"ForwardNothingArchived", testForwardNothingArchived},
 		{"SenderRemovedWhileForwarding", testSenderRemovedWhileForwarding},
 		{"RuleSets", testRuleSets},
+		{"RuleSetNamingOnImport", testRuleSetNamingOnImport},
 		{"RuleSetNamesWhatExists", testRuleSetNamesWhatExists},
 		{"ForwardByRule", testForwardByRule},
 		{"RouteMatches", testRouteMatches},

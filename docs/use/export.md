@@ -1,10 +1,12 @@
 # Exporting a tenant's metadata
 
+<!-- description: Export a tenant's catalog metadata as CSV or JSON Lines in one request, for notebooks, statistics packages, spreadsheets and databases. -->
+
 [Documentation index](../README.md) · [The command line](command-line.md) · [Searching a tenant](searching.md) · [Reading the archive](reading.md) · [The API](../api/overview.md)
 
-A platform that wants a table of what a tenant holds (a notebook, a statistics
-package, a spreadsheet, a database) should not page through the API a thousand
-rows at a time. The export writes the rows of a [search](searching.md) as CSV or
+This page is for analysts and platform developers who want a table of what a
+tenant holds (a notebook, a statistics package, a spreadsheet, a database)
+without paging through the API a thousand rows at a time. The export writes the rows of a [search](searching.md) as CSV or
 JSON Lines in one request, with the labels that place each row, its counts and
 the header values the search tables hold. It reads only the tenant's database, never a
 file from a storage, and it needs the reader role on the tenant.
@@ -50,8 +52,8 @@ stays so: Image Type's first value says whether the images are original). An
 empty value between two others keeps its place (`Roe^Ann\\Doe^Jo`). A person's
 name stays one value with its component groups joined by `=`, as DICOM writes
 it (`Yamada^Tarou=山田^太郎=やまだ^たろう`). In JSON Lines it is an array, in the
-same order; a field with one value is a string or, for a number, a number, and a
-missing one is `null`. A time keeps its fraction of a second (`StudyTime`
+same order (an empty array when a series has none); a field with one value is a
+string or, for a number, a number, and a missing one is `null`. A time keeps its fraction of a second (`StudyTime`
 `101500.25`), without the zeros at its end; a time or date is written in the
 form the search tables hold it (`HHMMSS`, `YYYYMMDD`), which is not always the
 text the file held (`1015` is `101500`).
@@ -87,7 +89,8 @@ server sends the HTTP trailers `Nopacs-Rows` (how many rows it wrote) and
 without them is not whole. `nopacs search export` checks them: when they are missing, or
 the connection broke, or the JSON Lines end line disagrees with the trailer, the
 command says so, exits with an error and does not keep the file named by `--out`
-(it is written beside its name and renamed only once the end is proved). Without
+(it is written beside its name and renamed only once the end is proved). A file
+already named by `--out` is refused (exit 5) unless you add `--force`. Without
 `--out` the rows go to standard output, where what was written cannot be taken back.
 
 ## What it is made of, and what it is not
@@ -135,7 +138,7 @@ Trailer: Nopacs-Rows, Nopacs-Complete, Nopacs-More
 0
 Nopacs-Complete: true
 Nopacs-More: false
-Nopacs-Rows: 2
+Nopacs-Rows: 1
 ```
 
 A request that is refused (no key, no grant, an invalid condition) is answered with

@@ -1,9 +1,12 @@
 # What an archive is made of
 
+<!-- description: The words NoPACs uses: installation, tenant, patient, study, series, instance, storage, receiver, sender, key and grant, and how they fit together. -->
+
 [Documentation index](../README.md) · [The lifecycle of a file](lifecycle.md) · [The security model](security.md) · [A first archive](../start/first-archive.md)
 
-The words NoPACs uses, and how the things they name fit together. They are used
-the same way on every page, in the commands and in the API.
+This page is for everyone who uses NoPACs, and defines its words: how the
+things they name fit together. They are used the same way on every page, in the
+commands and in the API.
 
 ```mermaid
 flowchart TD

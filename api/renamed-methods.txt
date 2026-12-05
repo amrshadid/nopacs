@@ -367,3 +367,7 @@ nopacs.v1.TransferPreview.sessions nopacs.v1.TransferPreview.studies
 nopacs.v1.TransferPreview.scans nopacs.v1.TransferPreview.series
 nopacs.v1.CreateTransferRequest.subject_label nopacs.v1.CreateTransferRequest.patient_label
 nopacs.v1.CreateTransferRequest.session_label nopacs.v1.CreateTransferRequest.study_label
+# A naming rule's one pattern became a list of extractors.
+nopacs.v1.NamingPattern nopacs.v1.NamingExtractor
+nopacs.v1.NamingExtractor.expression nopacs.v1.NamingExtractor.pattern
+nopacs.v1.NamingRule.pattern -

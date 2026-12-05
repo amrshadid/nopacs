@@ -4,6 +4,7 @@ package servecmd
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -385,7 +386,10 @@ func APIServices(d Deps) (Built, error) {
 		// request in flight may still write through, so they are closed only
 		// once no request holds them; then the audit's last pass, which seals
 		// the entries the requests and the engines wrote.
-		AfterDrain: stopThen(engines, sealer.Last),
+		// The confirms of reads' damage still running are ended and waited
+		// for while the tenants' databases are open, then the audit's last
+		// seal.
+		AfterDrain: stopThen(engines, func(ctx context.Context) error { return errors.Join(readCounts.Stop(ctx), sealer.Last(ctx)) }),
 		Counters:   func() []obs.Counter { return append(sealCounters(sealer.Stats()), readCounters(readCounts)...) },
 		Gauges:     func() []obs.Gauge { return append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...) },
 	}, nil

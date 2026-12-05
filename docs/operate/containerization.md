@@ -1,5 +1,7 @@
 # Containerization: running NoPACs in a container
 
+<!-- description: Run the NoPACs server as a container: the image, volumes, the key file, TLS, health checks, Docker Compose and Kubernetes. -->
+
 [Documentation index](../README.md) · [Running NoPACs](running.md) · [Install](../start/install.md) · [Is the server up](health.md) · [Backup](backup.md) · [Upgrading](upgrading.md)
 
 For someone who runs the server as a container. The image holds the two
@@ -16,12 +18,15 @@ the server writes to, the key file kept apart, a Secret for the TLS files, a
 Service for the API and each DICOM port), but no Kubernetes manifest is given
 here yet: one is added when it has been run on a cluster.
 
-The image is `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and `linux/arm64`. It
-is built from `Dockerfile` in the repository (`make image` builds it from a
-checkout), runs as the user `nonroot` (id 65532), and carries OCI labels for its
-version, source and license. A release's image also carries a signed build
-provenance and a software bill of materials; see [Check what you
-pulled](#check-what-you-pulled).
+The image will be published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
+`linux/arm64`, with each release. **No release is published yet**, so there is
+nothing to pull: build the image from a checkout with `make image`, which tags it
+`nopacs:dev` (`make image IMAGE=name:tag` changes the tag) and stamps the version.
+Where this page says `ghcr.io/amrshadid/nopacs`, use your own tag until a release
+exists. The image is built from `Dockerfile` in the repository, runs as the user
+`nonroot` (id 65532), and carries OCI labels for its version, source and license.
+A release's image also carries a signed build provenance and a software bill of
+materials; see [Check what you pulled](#check-what-you-pulled).
 
 ## What a site needs
 
@@ -32,7 +37,7 @@ pulled](#check-what-you-pulled).
 | A volume for each directory storage | The archived files. The image makes `/srv/archive` for the first one; more are mounted where you like and named in `storage.directory-roots`. |
 | The installation key file, and a copy of it | It seals every secret the installation keeps (storage credentials, database passwords). Losing it loses them all. It is `/var/lib/nopacs/key` in the volume; [copy it out](#the-key-file) and keep the copy apart from the backups. |
 | Ports | The API, `8443` by convention (the server listens on the network only when given `--listen`), and one DICOM port for each receiver (the examples use `11112`). Publish only what you use. A port below 1024 needs `--cap-add NET_BIND_SERVICE`, or publish it onto a higher one (`-p 104:11112`). |
-| A TLS certificate and key for the API | In a container the server's loopback is not reachable from outside, and the server serves the network without TLS only on loopback, so `--listen 0.0.0.0:8443` needs `--tls-cert` and `--tls-key`. A renewed certificate in the same files is picked up without a restart. |
+| A TLS certificate and key for the API | In a container the server's loopback is not reachable from outside, and the server serves the network without TLS only on loopback, so `--listen 0.0.0.0:8443` needs `--tls-cert` and `--tls-key`. A renewed certificate in the same files is picked up without a restart. [Get a TLS certificate](running.md#get-a-tls-certificate) says how to have one. |
 | Postgres, for production | The master database and each tenant's can be SQLite files in the volume, which is enough to try NoPACs. A site that keeps data uses [Postgres](database.md). |
 
 ## Run it, step by step
@@ -97,7 +102,7 @@ What the options are for:
 | `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges` | The server writes only to its volumes, needs no privilege, and cannot gain any. |
 | `--stop-timeout 150` | A stop signal gives the work back: receivers and senders finish what they are on, within 90 seconds, after the 15 seconds requests in flight may run. Docker kills after 10 seconds unless told otherwise. |
 | `--ulimit nofile=65536:65536` | Each SQLite tenant holds about 9 files open while it is served (at most 11); the default limit of many hosts is lower than a server with many tenants needs. |
-| `-v ...:/etc/nopacs:ro` | The TLS files; the user in the container must be able to read the key (`chmod 644`, or the group). On a Mac, Docker runs in a virtual machine that sees only the folders it shares (colima and Docker Desktop share your home folder by default): a folder outside them is mounted empty, and the server stops with "the TLS certificate and key do not load". |
+| `-v ...:/etc/nopacs:ro` | The TLS files ([how to get them](running.md#get-a-tls-certificate)); the user in the container must be able to read the key (`chmod 644`, or the group). On a Mac, Docker runs in a virtual machine that sees only the folders it shares (colima and Docker Desktop share your home folder by default): a folder outside them is mounted empty, and the server stops with "the TLS certificate and key do not load". |
 
 The health check is built in: `nopacs health` runs inside the container, asks the
 server's health service on its local socket and sends no key. `docker ps` shows
@@ -117,8 +122,9 @@ nopacs setting set storage.directory-roots fast=/srv/archive
 nopacs setting set receiver.ports 11112 --tenant lab1
 nopacs storage create lab1 main --type dir --root fast --path main
 nopacs storage test lab1 main
+nopacs profile create lab1 research --base annex-e/basic:2026d
 nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
-    --allow-aet-from PRISMA1@10.20.0.0/24 --enabled
+    --allow-aet-from PRISMA1@10.20.0.0/24 --profile research@1 --enabled
 nopacs key create --holder "operations"                  # shown once
 nopacs grant set <key-id> --role admin --installation
 ```
@@ -129,7 +135,9 @@ the image for that (owned by the container's user, so a volume mounted on it is
 writable). A volume mounted on another path starts owned by root; make it owned
 by user 65532 first, or the storage test fails with a permission error.
 
-A receiver admits only the callers it lists. For a trial with test data only,
+A receiver admits only the callers it lists, and it needs a de-identification
+profile (here the standard's basic profile, which the server ships): without
+`--profile` the server refuses to create it. For a trial with test data only,
 `--any-caller` and `nopacs setting set receiver.allow-as-received true --tenant
 lab1` let a sender in without a list; see [running](running.md#make-a-tenant-that-receives).
 A study is archived once its receiver's quiet period (a minute by default) has
@@ -143,6 +151,8 @@ nopacs catalog studies lab1
 ```
 
 ### 4. Reach it from outside
+
+Other computers use `nopacs` with a key: [the command line on another machine](../start/remote-cli.md).
 
 The API is `https://HOST:8443`. A person or a program uses a key:
 
@@ -252,7 +262,7 @@ With Compose: change the tag and `docker compose up -d`. The server applies a
 new version's database migrations when it starts ([upgrading](upgrading.md)),
 and a database a newer build has migrated is refused by an older one, so
 going back means restoring the backup, not starting the old tag. Pin a tag in
-production; `latest` is the newest release that is not a pre-release.
+production; `latest` will be the newest release that is not a pre-release.
 
 ## Back up
 
@@ -265,6 +275,8 @@ both, and the key file apart:
 | The archived files | The tools of the place they live in: a copy of the storage's volume, a bucket's, or a [replica storage](replicas.md). |
 | The key file | `docker cp nopacs:/var/lib/nopacs/key .`, kept where the backups are not. |
 | The TLS files and the Compose file | Your own; they are not in a backup. |
+
+[Backup on a schedule](backup.md#backup-on-a-schedule) has the timer, the cron line and the container's form.
 
 ## Check what you pulled
 

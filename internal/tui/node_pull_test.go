@@ -63,7 +63,7 @@ func TestNodesListHoldsTheThirdDirection(t *testing.T) {
 			r.expect("https://dicom.example.org/dicom-web")
 		}
 		r.key("down", "down", "down")
-		r.expect("cloud", "Pulls from", "DICOMweb node at https://dicom.example.org/dicom-web", "Lands through", "receiver pulled", "Q asks it")
+		r.expect("cloud", "Pulls from", "DICOMweb node at https://dicom.example.org/dicom-web", "Lands through", "receiver pulled", "query asks it")
 		r.key("down")
 		r.expect("DICOM node at pacs2.example.org:11112", "move: C-MOVE")
 	})
@@ -356,7 +356,7 @@ func TestNodeCredentialFileOthersCanReadIsRefused(t *testing.T) {
 	r.pick(lblSAuth, "bearer")
 	r.put(lblSFile, credentialFile(t, "x", 0o644))
 	r.submit()
-	r.expect("(mode 0644)")
+	r.expect(wideCredentialShown())
 	if got := r.calls("CreateNode"); got != 0 {
 		t.Errorf("a refused form made %d calls", got)
 	}

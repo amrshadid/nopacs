@@ -164,7 +164,11 @@ type trialInput struct {
 
 // trialReception checks the reception a request gives its sent files.
 func trialReception(field string, r *v1.TrialReception) (engine.Reception, error) {
-	out := engine.Reception{Receiver: r.GetReceiver(), CallingAETitle: r.GetCallingAeTitle(), CalledAETitle: r.GetCalledAeTitle()}
+	// A trial that names no receiver has no naming rule, so a template's
+	// label and visit placeholders write stand-ins; one that names a
+	// receiver writes the labels its rule makes (receive.TryFile).
+	out := engine.Reception{Receiver: r.GetReceiver(), CallingAETitle: r.GetCallingAeTitle(), CalledAETitle: r.GetCalledAeTitle(),
+		Labels: engine.StandInLabels()}
 	if out.Receiver != "" && master.ValidateTenantName(out.Receiver) != nil {
 		return out, invalid(field+".receiver", "is a receiver's name: 1 to 63 of a-z, 0-9 and -, starting with a letter")
 	}
@@ -238,7 +242,8 @@ func (c *core) heldInput(ctx context.Context, tenantName string, p tenant.Pipeli
 		return trialInput{}, err
 	}
 	in := trialInput{record: f.ID, file: b, studyUID: f.StudyUID, received: engine.Reception{
-		Receiver: f.Receiver, CallingAETitle: f.Caller.CallingAETitle, CalledAETitle: f.Caller.CalledAETitle}}
+		Receiver: f.Receiver, CallingAETitle: f.Caller.CallingAETitle, CalledAETitle: f.Caller.CalledAETitle,
+		Labels: engine.StandInLabels()}}
 	rcv, err := p.Receiver(ctx, f.Receiver)
 	switch {
 	case err == nil:

@@ -108,12 +108,12 @@ func TestTenantScreenSaysWhatItHoldsAndOffers(t *testing.T) {
 func TestQuarantineListSaysWhyAndWhatEachDecisionDoes(t *testing.T) {
 	r := newRig(t, 120, 40, addLab)
 	r.key("enter", "enter", "h")
-	r.expect("Quarantine of lab1  [1 row]", "enter decide", "─ q-0001 ", "Why      the bytes are not a DICOM file", "Release  r: the file goes through the pipeline again",
+	r.expect("Quarantine of lab1  [1 row]", "enter decide", "─ q-0001 ", "Why      the bytes are not a DICOM file", "Release  choose release in the actions: the file goes through the pipeline again",
 		"Reject   d: its bytes are removed for good", "$ nopacs quarantine list lab1")
 	r.key("enter")
 	r.expect("Quarantined file q-0001", "─ The two decisions ")
 	r.expectRow("Means", "the bytes are not a DICOM file")
-	r.expectRow("r release", "the file goes through the pipeline again")
+	r.expectRow("Release", "choose release in the actions: the file goes")
 	r.expectRow("d reject", "its bytes are removed for good")
 	r.key("r")
 	r.expect("Release q-0001", "checked as it was the first time")

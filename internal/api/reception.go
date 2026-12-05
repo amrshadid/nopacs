@@ -91,7 +91,7 @@ func receptionMessage(r tenant.Reception) *v1.Reception {
 		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, Storage: r.Storage, Failure: r.Failure,
 		StartTime: timestamp(r.Started), LastFileTime: timestamp(r.LastFile), StepTime: timestamp(r.StepTime),
 		EndTime: timestamp(r.Ended), Associations: r.Associations, CallingAeTitles: r.CallingAETitles,
-		CallingAeTitlesTruncated: r.CallingAETitlesTruncated, RetryOf: r.RetryOf, RetryReception: r.RetryReception,
+		CallingAeTitlesTruncated: r.CallingAETitlesTruncated, KeyIds: r.KeyIDs, RetryOf: r.RetryOf, RetryReception: r.RetryReception,
 		DiscardReason: r.DiscardReason, DiscardTime: timestamp(r.DiscardTime),
 	}
 }
@@ -119,16 +119,26 @@ func receptionFilterDetails(r *v1.ListReceptionsRequest) map[string]string {
 	if r.GetInProgress() {
 		d[detailInProgress] = "true"
 	}
+	if r.GetKeyId() != "" {
+		d[detailKeyID] = master.KeyObject(r.GetKeyId())
+	}
 	timeDetails(d, r.GetStartTime().AsTime(), r.GetStartTime() != nil, r.GetEndTime().AsTime(), r.GetEndTime() != nil)
 	return d
 }
 
 // receptionFilter returns the filter a listing asks for, checked.
 func receptionFilter(r *v1.ListReceptionsRequest) (tenant.ReceptionFilter, error) {
-	f := tenant.ReceptionFilter{Receiver: r.GetReceiver(), StudyUID: r.GetStudyInstanceUid(), InProgress: r.GetInProgress()}
+	f := tenant.ReceptionFilter{Receiver: r.GetReceiver(), StudyUID: r.GetStudyInstanceUid(), InProgress: r.GetInProgress(), KeyID: r.GetKeyId()}
 	if f.Receiver != "" {
 		if err := itemName("receiver", f.Receiver); err != nil {
 			return f, err
+		}
+	}
+	if f.KeyID != "" {
+		// A whole key pasted where its id goes is refused here, never
+		// repeated, before it reaches a query or the audit entry.
+		if err := master.ValidateKeyRef("key id", f.KeyID); err != nil {
+			return f, fieldOf("key_id", err)
 		}
 	}
 	if len(r.GetSteps()) > tenant.MaxStepFilter {
@@ -154,6 +164,9 @@ func receptionFilter(r *v1.ListReceptionsRequest) (tenant.ReceptionFilter, error
 	if err := f.Validate(); err != nil {
 		if f.StudyUID != "" {
 			return f, fieldOf("study_instance_uid", err)
+		}
+		if f.KeyID != "" {
+			return f, fieldOf("key_id", err)
 		}
 		return f, err
 	}

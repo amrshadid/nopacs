@@ -15,6 +15,7 @@ from nopacs.download import Download, DownloadedFile
 from nopacs.errors import Error
 from nopacs.links import Link
 from nopacs.reasons import Reason
+from nopacs.store import RefusedInstance, StoredInstance, StoreResult
 from nopacs.webhook import WebhookVerificationError, verify_webhook
 
 __all__ = [
@@ -24,6 +25,9 @@ __all__ = [
     "Error",
     "Link",
     "Reason",
+    "RefusedInstance",
+    "StoreResult",
+    "StoredInstance",
     "WebhookVerificationError",
     "v1",
     "verify_webhook",

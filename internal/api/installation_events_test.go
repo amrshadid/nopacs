@@ -34,6 +34,8 @@ var toldByMaster = map[string]tenant.EventType{
 	// A reclaim and an export change the tenant's state in the master.
 	"/nopacs.v1.TenantService/ReclaimTenant": tenant.EventTenantChanged,
 	"/nopacs.v1.BackupService/ExportTenant":  tenant.EventTenantChanged,
+	// A restore creates the tenant again through the master's create.
+	"/nopacs.v1.TenantService/RestoreTenant": tenant.EventTenantChanged,
 	// A setting's store writes its event on the scope it is set on
 	// (tenant.SettingEvent): the installation's feed, or the tenant's.
 	"/nopacs.v1.SettingsService/SetSetting":   tenant.EventConfigChanged,

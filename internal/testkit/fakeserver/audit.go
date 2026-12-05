@@ -48,6 +48,8 @@ func (h auditHandler) ListAuditEntries(_ context.Context, req *v1.ListAuditEntri
 		case req.GetStartTime() != nil && e.GetTime().AsTime().Before(req.GetStartTime().AsTime()):
 		case req.GetEndTime() != nil && !e.GetTime().AsTime().Before(req.GetEndTime().AsTime()):
 		case req.GetRequestId() != "" && e.GetRequestId() != req.GetRequestId():
+		case req.GetObjectPrefix() != "" && e.GetObject() != req.GetObjectPrefix() && !strings.HasPrefix(e.GetObject(), req.GetObjectPrefix()+"/"):
+		case req.GetMethod() != "" && e.GetMethod() != fullMethod(req.GetMethod()):
 		case req.GetExcludeReads() && read:
 		default:
 			m := proto.CloneOf(e)
@@ -60,6 +62,16 @@ func (h auditHandler) ListAuditEntries(_ context.Context, req *v1.ListAuditEntri
 		return nil, err
 	}
 	return &v1.ListAuditEntriesResponse{Entries: entries[from:to], NextPageToken: next}, nil
+}
+
+// fullMethod reads a method filter as the real server does: a short form
+// "Service/Method" of an API method is "/nopacs.v1.Service/Method"; any
+// other name is compared as it is.
+func fullMethod(m string) string {
+	if !strings.HasPrefix(m, "/") && !strings.ContainsAny(m, ". ") && strings.Count(m, "/") == 1 {
+		return "/nopacs.v1." + m
+	}
+	return m
 }
 
 // noSideEffects reports whether procedure is a method of the contract marked

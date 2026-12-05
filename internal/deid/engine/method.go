@@ -148,7 +148,7 @@ const dicomLibrary = "github.com/amrshadid/go-dicom"
 // buildVersions returns this build's version and the DICOM library's, as
 // two values of De-identification Method: "NoPACs <version>" and "go-dicom
 // <version>", each "unknown" where the build did not record it (a test
-// binary records no dependencies).
+// binary of Go 1.26 records no dependencies; one of Go 1.27 does).
 var buildVersions = sync.OnceValue(func() []string {
 	bi, _ := debug.ReadBuildInfo()
 	return []string{methodValue("NoPACs", version.Get().Version), methodValue("go-dicom", libraryVersion(bi))}

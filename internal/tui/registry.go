@@ -83,6 +83,12 @@ type need struct {
 	installation bool
 	plain        bool
 	anyone       bool
+	// holder offers the place to a caller that is a key, not the local
+	// operator: what a key does to itself.
+	holder bool
+	// local offers the place to the local operator alone, the one caller the
+	// server lets do it.
+	local bool
 }
 
 // The needs most places have.
@@ -101,6 +107,10 @@ func (n need) allows(a *access, tenant string) bool {
 	switch {
 	case n.anyone:
 		return true
+	case n.local:
+		return a == nil || a.operator
+	case n.holder:
+		return a == nil || a.keyID != ""
 	case n.plain && a.maskedKey():
 		return false
 	case n.installation:
@@ -124,7 +134,7 @@ var (
 func registry() []Place {
 	placesOnce.Do(func() {
 		for _, part := range [][]Place{installationPlaces(), tenantPlaces(), storagePlaces(), nodePlaces(), dataPlaces(),
-			carePlaces(), quarantinePlaces(), deidPlaces()} {
+			carePlaces(), quarantinePlaces(), uploadPlaces(), deidPlaces()} {
 			allPlaces = append(allPlaces, part...)
 		}
 		placeIndex = make(map[string]int, len(allPlaces))

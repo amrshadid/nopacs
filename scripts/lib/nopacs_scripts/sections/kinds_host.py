@@ -26,6 +26,7 @@ import time
 from nopacs_scripts import deid as deidkit
 from nopacs_scripts.db import query
 from nopacs_scripts.net import free_ports
+from nopacs_scripts.proc import store_successes
 from nopacs_scripts.report import Failure
 from nopacs_scripts.whole import Proof as WholeProof
 
@@ -133,7 +134,7 @@ class Host(WholeProof):
             cmd = [exe, "-v", "-R", "-aet", "STORESCU", "-aec", "ARCHIVE"] + [x for x in (read, propose) if x] + ["127.0.0.1", str(port), *paths]
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=590)
             text = p.stdout + p.stderr
-            ok += text.count("Received Store Response (Success)")
+            ok += store_successes(text)
             out += text
         return ok, out
 

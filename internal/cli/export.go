@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -146,9 +145,11 @@ func (a *app) exportBody(res *http.Response, jsonl bool, to string, force bool) 
 	var tmp *os.File
 	if to != "" {
 		var err error
-		tmp, err = os.CreateTemp(filepath.Dir(to), ".nopacs-export-*")
+		// Private from its first byte, on Windows too, where a mode set after
+		// would only set the read-only attribute.
+		tmp, err = newfile.CreatePart(to, "export")
 		if err != nil {
-			return 0, fault.Wrap(fault.Internal, err, "cannot write "+to+": "+err.Error())
+			return 0, err
 		}
 		defer func() {
 			if tmp != nil {
@@ -171,9 +172,6 @@ func (a *app) exportBody(res *http.Response, jsonl bool, to string, force bool) 
 		return 0, fault.Wrap(fault.Internal, err, "writing "+to+": "+err.Error())
 	}
 	name := tmp.Name()
-	if err := os.Chmod(name, 0o600); err != nil {
-		return 0, fault.Wrap(fault.Internal, err, "cannot write "+to+": "+err.Error())
-	}
 	if force {
 		if err := os.Rename(name, to); err != nil {
 			return 0, fault.Wrap(fault.Internal, err, "cannot write "+to+": "+err.Error())

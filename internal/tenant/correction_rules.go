@@ -203,6 +203,9 @@ func (p CorrectionPrepare) Validate() error {
 	if p.Kind != record.KindEdit && len(p.Edits) > 0 {
 		return invalid("only an edit names edited instances")
 	}
+	if p.EditSubset && (p.Kind != record.KindEdit || p.Target.Level() != record.LevelSeries || p.IdentityMove != "" || len(p.Edits) == 0) {
+		return invalid("only an edit of a series names some of its instances, never one made for a move's identity rewrite")
+	}
 	if p.Kind != record.KindMove && p.RewriteIdentity {
 		return invalid("only a move rewrites the identity of what it moves")
 	}

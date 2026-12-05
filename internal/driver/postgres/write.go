@@ -77,6 +77,12 @@ func (b *base) writeOnce(ctx context.Context, message string, attempt int, fn fu
 		return err, b.fail(ctx, err, message)
 	}
 	err = fn(tx)
+	// A tenant's database marks each write transaction that wrote a row, so
+	// a copy taken before it is told from the database after
+	// (tenant.ChangeMarks).
+	if err == nil && b.marksChanges {
+		err = recordChange(ctx, tx)
+	}
 	if err == nil && b.writeSeams.failWrite != nil {
 		err = b.writeSeams.failWrite(attempt)
 	}

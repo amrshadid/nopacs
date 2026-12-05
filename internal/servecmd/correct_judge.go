@@ -85,5 +85,8 @@ func editJudge(ctx context.Context, values settingvalue.Reader, src settingvalue
 		},
 		Options: receive.TrialOptions{Keys: keys, HeaderLimit: headers, PixelLimit: pixels, Memory: memory,
 			Check: func(n int64) receive.Checker { return check.New(check.Options{MaxFileBytes: n}) }},
+		Labels: func(ctx context.Context, t tenant.EditTarget) (*engine.Labels, error) {
+			return receive.ArchivedLabels(ctx, p, t.Path)
+		},
 	}, nil
 }

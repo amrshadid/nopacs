@@ -4,6 +4,7 @@ package tenant
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,5 +118,25 @@ func TestImportShapeFollowsWhatAFolderAndItsNamesDependOn(t *testing.T) {
 		if ImportShape(r) == ImportShape(base) {
 			t.Errorf("a change of the %s left the shape as it was", what)
 		}
+	}
+}
+
+// TestANamingFaultIsWordedOnce guards the text of a refused naming rule, the
+// receiver's own and a rule set's: the rule's fault is in the message the
+// caller is shown, and the error the log writes holds it once, not twice.
+func TestANamingFaultIsWordedOnce(t *testing.T) {
+	const want = "{visit} is not a named group"
+	r := importReceiver()
+	n := *r.Naming
+	n.Series = "{visit}"
+	r.Naming = &n
+	err := r.Validate()
+	if err == nil || strings.Count(err.Error(), want) != 1 {
+		t.Errorf("the receiver's rule refused as %q, want %q once", err, want)
+	}
+	rs := RuleSet{Receiver: r.Name, Archive: []ArchiveRule{{Name: "all", Storage: "main", Naming: &n}}}
+	err = importReceiver().CheckRuleSet(rs)
+	if err == nil || strings.Count(err.Error(), want) != 1 {
+		t.Errorf("the rule set's rule refused as %q, want %q once", err, want)
 	}
 }

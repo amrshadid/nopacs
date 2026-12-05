@@ -15,6 +15,7 @@ import (
 
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -145,9 +146,7 @@ func TestKeyFileMustBePrivate(t *testing.T) {
 	if err := os.WriteFile(wide, []byte(testKey+"\n"), 0o644); err != nil { //nolint:gosec // G306: the mode is the point of the test.
 		t.Fatal(err)
 	}
-	if err := os.Chmod(wide, 0o644); err != nil { //nolint:gosec // G302: the mode is the point of the test.
-		t.Fatal(err)
-	}
+	testkit.WidenFile(t, wide)
 	res := runWith(env, "--key-file", wide, "whoami")
 	if res.code != 2 || res.stdout != "" || strings.Count(res.stderr, "\n") != 1 ||
 		!strings.Contains(res.stderr, "make it private to") || !strings.Contains(res.stderr, wide) || strings.Contains(res.stderr, "SSSS") {

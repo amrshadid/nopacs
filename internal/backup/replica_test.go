@@ -52,7 +52,7 @@ func TestRestoreBringsReplicaState(t *testing.T) {
 		_ = r.m.Close()
 		target := filepath.Join(filepath.Dir(r.dataDir), "restored")
 		cfg := RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: target,
-			MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db")}
+			MasterAddress: driver.SQLiteScheme + filepath.Join(target, "master.db"), seams: restoreSeams{checkNow: r.clock.Now}}
 		if pg {
 			r.emptyPostgres()
 			cfg.MasterAddress = r.masterAddr

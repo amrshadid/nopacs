@@ -21,17 +21,23 @@ import (
 // tests' keys, naming the version ref in the method record.
 func tightenEngine(t *testing.T, ref tenant.ProfileRef, extra ...*v1.ProfileRule) *engine.Engine {
 	t.Helper()
+	en, err := engine.New(tightenExpanded(t, ref, extra...), testDeidKeys, engine.Options{Method: ref.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return en
+}
+
+// tightenExpanded is the expanded text tightenEngine compiles.
+func tightenExpanded(t *testing.T, ref tenant.ProfileRef, extra ...*v1.ProfileRule) *v1.ExpandedProfile {
+	t.Helper()
 	doc := basicProfile()
 	doc.Rules = append(doc.Rules, extra...)
 	v, err := profile.New(ref.Name, ref.Version, doc, profile.Shipped())
 	if err != nil {
 		t.Fatal(err)
 	}
-	en, err := engine.New(v.Expanded(), testDeidKeys, engine.Options{Method: ref.String()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return en
+	return v.Expanded()
 }
 
 // tightenRule is a rule of one keyword with an action.

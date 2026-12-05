@@ -27,7 +27,7 @@ func transferAction(tenant string, ref func(any) []string) action {
 func newTransferList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicTransfers, "Transfers of "+clean(tenant), []column{{"ID", 8, 26}, {"TRANSFERS", 8, 40}, {"MODE", 4, 4}, {"TO", 6, 40}, {"STATE", 5, 8},
 		{"STEP", 4, 10}, {"CONFIRMED", 9, 14}, {"MADE", 8, 19}},
-		"no transfer yet; n: copy or move a patient or a study into another tenant")
+		"no transfer yet; tab, then new, copies or moves a patient or a study into another tenant")
 	l.live = true
 	l.crumbText = "transfers"
 	l.cmd = "nopacs transfer list " + clean(tenant)

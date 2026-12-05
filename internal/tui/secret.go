@@ -3,12 +3,16 @@
 package tui
 
 import (
+	"context"
+	"path/filepath"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // secretScreen shows a new key, once, alone. The key is drawn here and in no
@@ -36,6 +40,9 @@ type secretScreen struct {
 	// first.
 	land func(c *ctx) tea.Cmd
 	pop  int
+	// savedTo is the file the secret was written to from this screen, empty
+	// until it was.
+	savedTo string
 }
 
 // guarded says this screen handles the quit keys itself.
@@ -62,6 +69,10 @@ func (s secretScreen) what() string {
 
 // update applies a message. The leaving keys ask once; y leaves.
 func (s secretScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
+	if saved, ok := msg.(secretSavedMsg); ok {
+		s.savedTo = saved.path
+		return s, nil
+	}
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return s, nil
@@ -84,6 +95,8 @@ func (s secretScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, back(true, note)
 	}
 	switch name {
+	case "tab":
+		return s, push(newSaveSecretForm(c, s), nil)
 	case "enter", "esc":
 		s.asking = true
 	case "q", "ctrl+c":
@@ -135,10 +148,15 @@ func (s secretScreen) view(c *ctx) []string {
 		add("  Give it to the platform now, which verifies each delivery with it.")
 	}
 	add("")
-	if s.asking {
+	switch {
+	case s.asking && s.savedTo != "":
+		add("  " + c.st.bad("Leave? The "+what+" is saved in "+clean(s.savedTo)+".") + "  y leaves, any other key stays")
+	case s.asking:
 		add("  " + c.st.bad("Leave? The "+what+" will be gone for good.") + "  y leaves, any other key stays")
-	} else {
-		add("  Press enter when it is stored.")
+	case s.savedTo != "":
+		add("  Saved in " + clean(s.savedTo) + ", readable only by you. Press enter to leave.")
+	default:
+		add("  Press tab to save it to a file, or enter when it is stored.")
 	}
 	return lines
 }
@@ -167,5 +185,65 @@ func (s secretScreen) keys() []keyHelp {
 	if s.asking {
 		return []keyHelp{{"y", "leave, the " + s.what() + " is lost"}, {"any other", "stay"}}
 	}
-	return []keyHelp{{"enter", "leave (asks once)"}}
+	return []keyHelp{{"tab", "save it to a file"}, {"enter", "leave (asks once)"}}
+}
+
+// secretSavedMsg tells the screen that shows a secret that it was written to a
+// file.
+type secretSavedMsg struct{ path string }
+
+// lblSecretFile is the label of the save form's one field.
+const lblSecretFile = "File"
+
+// newSaveSecretForm asks for a new file to write the secret on screen to, the
+// way "key create --out" does: a file only its owner can read, written whole
+// or not at all, never over a file that is there. The form holds the secret's
+// holder, which the screen wipes when it is left.
+func newSaveSecretForm(c *ctx, s secretScreen) screen {
+	what := s.what()
+	f := formScreen{
+		base:    base{c.newID()},
+		heading: "Save the " + what + " to a file",
+		intro: []string{
+			"The " + what + " is written, alone on one line, to a new file that only you can read. A file that is already there is never replaced.",
+			"This is the only copy: the server keeps only a hash of it. To undo, delete the file; the " + what + " itself stays valid until it is revoked or replaced.",
+		},
+		fields:  []formField{{label: lblSecretFile, hint: "a new file, such as ~/.nopacs/lab1.key"}},
+		verb:    "save",
+		refusal: true,
+		topic:   s.helpTopic(),
+	}
+	if s.key != nil {
+		f.cmd = "nopacs key create --out FILE"
+	}
+	sec := s.secret
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		path := expandHome(c.getenv, f.valueOf(lblSecretFile))
+		if path == "" {
+			return nil, fault.New(fault.Invalid, "name the file to write the "+what+" to")
+		}
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, fault.Wrap(fault.Invalid, err, "cannot use the path "+clean(path))
+		}
+		if err := newfile.Absent(abs, "key"); err != nil {
+			return nil, err
+		}
+		return c.call(f.id, func(context.Context) tea.Msg {
+			if err := newfile.WriteKey(sec.reveal(), abs, false); err != nil {
+				return failMsg{err}
+			}
+			return secretSavedMsg{path: abs}
+		}), nil
+	}
+	owner := s.id
+	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+		saved, ok := msg.(secretSavedMsg)
+		if !ok {
+			return f, nil, false
+		}
+		return f, tea.Batch(back(false, "the "+what+" is saved in "+clean(saved.path)+", readable only by you"),
+			func() tea.Msg { return deliverMsg{to: owner, msg: saved} }), true
+	}
+	return f
 }

@@ -20,8 +20,11 @@ import (
 // primary's name, so the place every write goes to after it holds a record
 // the database agrees with, and a server's check of its owner records does
 // not fence the tenant. The database is written before the record, as every
-// advance of a record is: a failure between the two leaves the record one
-// generation behind, which a check accepts, never one past the database.
+// advance of a record is, marked pending (tenant.Restoring.
+// SetStorageOwnerPending) until the record's write is recorded: a failure
+// between the two leaves the record one generation behind, or none on a
+// place that had none, which a check accepts while the mark is held, never
+// a record past the database.
 //
 // A record on the place that names another installation or tenant, holds a
 // later generation than the database, or names this installation without a
@@ -58,14 +61,17 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 	}
 	gen++
 	now := s.now()
-	if err := s.cfg.DB.SetStorageOwner(ctx, replica.Name, gen, now); err != nil {
+	if err := s.cfg.DB.SetStorageOwnerPending(ctx, replica.Name, gen, now); err != nil {
 		return err
 	}
 	// Conditional on the record read: an installation that took the place
 	// between the read and this write is named in the refusal, and nothing
 	// is overwritten.
-	return registry.WriteOwnerIf(ctx, bs, record.Owner{Installation: s.cfg.Installation, Tenant: s.cfg.Tenant.ID, Generation: gen,
-		Written: now}, s.cfg.OwnerKeys, read)
+	if err := registry.WriteOwnerIf(ctx, bs, record.Owner{Installation: s.cfg.Installation, Tenant: s.cfg.Tenant.ID, Generation: gen,
+		Written: now}, s.cfg.OwnerKeys, read); err != nil {
+		return err
+	}
+	return s.cfg.DB.SetStorageOwner(ctx, replica.Name, gen, now)
 }
 
 // judgeOwner returns an error unless the record o found on the replica's

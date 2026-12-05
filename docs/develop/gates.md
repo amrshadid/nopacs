@@ -1,5 +1,7 @@
 # Gates and outside checks
 
+<!-- description: The checks a change to NoPACs passes before a push: formatting, vet, lint, race tests, proofs against outside tools, and benchmarks. -->
+
 [Documentation index](../README.md) · [Testing](testing.md) · [Architecture](architecture.md)
 
 The checks a change passes, for people who extend NoPACs. Each is one `make` target. What the tests are and the environment variables they read is in [Testing](testing.md); the rules the checks enforce are in [Architecture](architecture.md#the-rules-and-what-enforces-each).
@@ -8,7 +10,8 @@ The checks a change passes, for people who extend NoPACs. Each is one `make` tar
 
 Each gate is one `make` target, run locally before a change is pushed.
 `make gates` runs the ones every push needs and never the scale tests:
-`check-comments`, `fmt`, `go vet` on 64 bits, linux/386 and windows, `lint`,
+`check-comments`, `check-docs`, `check-doc-links`, `check-licenses`,
+`check-spdx`, `fmt`, `go vet` on 64 bits, linux/386 and windows, `lint`,
 and `go test -race` over every package (whose scale tests skip unless
 `NOPACS_TEST_SCALE` is set).
 
@@ -19,6 +22,8 @@ and `go test -race` over every package (whose scale tests skip unless
 | `make docs` | writes the generated pages of `docs/reference` (settings, commands, error kinds and codes, event types, metrics, environment variables) from the code that defines them (`internal/testkit/cmd/refdocs`) |
 | `make check-docs` | fails, naming the page, when a page of `docs/reference` differs from what `make docs` would write; it starts a throwaway server to read its metrics |
 | `make check-doc-links` | every relative link and every anchor in `docs/` and `README.md` resolves (`scripts/check/doc-links.py`) |
+| `make check-licenses` | every module either binary links has a license on the allow list in `scripts/lib/nopacs_scripts/licenses.py`, and `internal/notices/third_party.txt` is what those modules produce (`make notices` rewrites it); it needs the modules in the module cache |
+| `make check-spdx` | every hand-written source file carries its SPDX license line (`scripts/tools/spdx.py` adds it) |
 | `make vet` | `go vet` on 64 bits, on 32 bits (linux/386) and for Windows |
 | `make lint` | golangci-lint with `.golangci.yml`, run for Linux, Windows and macOS so that files built for one system only are linted too, including the rule that `internal/core` imports only the standard library and itself, and from the standard library no database, network, file or system package |
 | `make vuln` | govulncheck: no known vulnerability reachable from the code |
@@ -30,7 +35,7 @@ and `go test -race` over every package (whose scale tests skip unless
 | `make proto-lint` | `buf lint` on the API contract in `api/proto` |
 | `make proto-breaking` | `buf breaking` against the commit where `HEAD` and `PROTO_BASE` (default `origin/develop`) meet; skipped, saying so, when that commit has no proto files; a package renamed in `api/renamed.txt` is read under its new name |
 | `make proto-check` | regenerates the Go code and fails if it differs from the committed `gen/` |
-| `make check` | `check-comments`, `fmt`, `vet`, `lint`, `vuln`, `test`, `build`, `size` and the proto checks; not `make test-scale`, in that order; the scale tests run on their own, on a machine meant for them |
+| `make check` | `check-comments`, `fmt`, `vet`, `lint`, `vuln`, `test`, `build`, `size` and the proto checks, in that order; not `make test-scale`, which runs on its own, on a machine meant for it |
 
 A package whose race tests pass three minutes on a loaded machine may be run
 in parts by test name (`-run` and `-skip`), each with its own `-timeout`:

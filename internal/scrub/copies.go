@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	"github.com/amrshadid/nopacs/internal/blob"
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -370,7 +371,7 @@ func (c *copyCheck) instance(in tenant.SeriesInstance) (verdict, outcome) {
 	if c.dropped {
 		return verdict{}, outcome{}
 	}
-	offset, length, size := ownBytes(in)
+	offset, length, size := checkedread.OwnBytes(in)
 	m, err := c.measure(in.Key, offset, length, size, in.ArchivedSHA256, in.Size)
 	if err != nil {
 		return verdict{}, c.lost(err)
@@ -418,7 +419,7 @@ func (c *copyCheck) judge(uid, key string, size int64, sum tenant.SHA256, m meas
 	} else {
 		f.ExpectedSize = &size
 	}
-	d := tenant.ReplicaDamage{SOPInstanceUID: uid, Revision: revisionOf(key), Found: c.u.sup.cfg.Now()}
+	d := tenant.ReplicaDamage{SOPInstanceUID: uid, Revision: checkedread.InstanceRevision(key), Found: c.u.sup.cfg.Now()}
 	tally := TallyReplicaMissing
 	if m.presence == present {
 		found := m.size

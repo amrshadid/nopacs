@@ -10,6 +10,16 @@ import (
 	"testing"
 )
 
+// absKey is an absolute key file path on the system the test runs on: a
+// context's paths must be absolute, and "/k" is not absolute on Windows,
+// where an absolute path starts with a drive or a UNC share.
+var absKey = func() string {
+	if runtime.GOOS == "windows" {
+		return `C:\nopacs\k`
+	}
+	return "/k"
+}()
+
 // loc is a location in a private directory of the test's own.
 func loc(t *testing.T) Location {
 	t.Helper()
@@ -46,7 +56,7 @@ func TestLocate(t *testing.T) {
 // directory made for it, and that Save leaves no temporary file behind.
 func TestSaveAndLoad(t *testing.T) {
 	l := Location{Path: filepath.Join(t.TempDir(), "new", "nopacs", "contexts.json"), Own: true}
-	f := &File{Current: "a", Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: "/k", Tenant: "lab1"}}}
+	f := &File{Current: "a", Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: absKey, Tenant: "lab1"}}}
 	if err := f.Save(l); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +82,7 @@ func TestSaveAndLoad(t *testing.T) {
 // final rename fails.
 func TestSaveIsAtomic(t *testing.T) {
 	l := loc(t)
-	if err := (&File{Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: "/k"}}}).Save(l); err != nil {
+	if err := (&File{Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: absKey}}}).Save(l); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(l.Path)
@@ -151,7 +161,7 @@ func TestLoadRefusesAKeyWhereANameBelongs(t *testing.T) {
 // turn must not silently drop the first one's change.
 func TestSaveRefusesALostUpdate(t *testing.T) {
 	l := loc(t)
-	first := &File{Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: "/k"}}}
+	first := &File{Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: absKey}}}
 	if err := first.Save(l); err != nil {
 		t.Fatal(err)
 	}
@@ -163,11 +173,11 @@ func TestSaveRefusesALostUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	one.Contexts["b"] = Context{Server: "https://h:2", KeyFile: "/k"}
+	one.Contexts["b"] = Context{Server: "https://h:2", KeyFile: absKey}
 	if err := one.Save(l); err != nil {
 		t.Fatal(err)
 	}
-	two.Contexts["c"] = Context{Server: "https://h:3", KeyFile: "/k"}
+	two.Contexts["c"] = Context{Server: "https://h:3", KeyFile: absKey}
 	err = two.Save(l)
 	if err == nil || !strings.Contains(err.Error(), "changed while this command ran") || !strings.Contains(err.Error(), l.Path) {
 		t.Fatalf("the second Save: %v", err)
@@ -177,7 +187,7 @@ func TestSaveRefusesALostUpdate(t *testing.T) {
 		t.Errorf("the file lost the first change: %v", got.Names())
 	}
 	// A Save that follows its own Save is not a conflict.
-	one.Contexts["d"] = Context{Server: "https://h:4", KeyFile: "/k"}
+	one.Contexts["d"] = Context{Server: "https://h:4", KeyFile: absKey}
 	if err := one.Save(l); err != nil {
 		t.Errorf("a second Save of the same File: %v", err)
 	}
@@ -198,7 +208,7 @@ func TestSaveRefusesALostUpdate(t *testing.T) {
 // command. On Unix it guards the mode.
 func TestSavedFilePassesTheCheck(t *testing.T) {
 	l := loc(t)
-	f := &File{Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: "/k"}}}
+	f := &File{Contexts: map[string]Context{"a": {Server: "https://h:1", KeyFile: absKey}}}
 	for range 2 {
 		if err := f.Save(l); err != nil {
 			t.Fatal(err)

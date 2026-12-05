@@ -11,6 +11,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/cli/backupfile"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -59,8 +60,8 @@ func TestToFileWritesTheWholeBackup(t *testing.T) {
 	if err != nil || !bytes.Equal(got, data) || sum.GetSizeBytes() != int64(len(data)) {
 		t.Fatalf("the file holds %d bytes (%v), want %d", len(got), err, len(data))
 	}
-	if st, _ := os.Stat(out); st.Mode().Perm() != 0o600 {
-		t.Errorf("mode %v, want readable by its owner alone", st.Mode().Perm())
+	if err := testkit.CheckPrivateFile(out); err != nil {
+		t.Errorf("the backup is not readable by its owner alone: %v", err)
 	}
 	if names := left(t, dir); len(names) != 1 {
 		t.Errorf("beside the backup: %v", names)

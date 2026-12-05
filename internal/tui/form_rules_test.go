@@ -40,6 +40,8 @@ var notThingPhrases = []string{"access key", "secret key", "private key", "insta
 // and name no thing, each with what the field takes.
 var notThingLabels = map[string]string{
 	"newDryRunForm/Studies":      "how many of the latest studies a dry run reads, a count",
+	"newConnectForm/Key":         "a key as a path to its file or a pasted secret, for a server this program has no list for yet",
+	"newConnectForm/Key file":    "the path of a key file on this computer, for a server this program has no list for yet",
 	"newStepFields/Patient name": "the patient's name as the order writes it, a value of the order that no list holds",
 	"newStepFields/Patient ID":   "the patient's ID as the order writes it, a value of the order that no list holds",
 }

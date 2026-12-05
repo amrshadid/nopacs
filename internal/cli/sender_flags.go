@@ -23,7 +23,7 @@ const maxStowCredential = 4096
 type senderFlags struct {
 	typ             string
 	host            string
-	port            int
+	port            int64
 	calledAET       string
 	callingAET      string
 	url             string
@@ -42,7 +42,7 @@ type senderFlags struct {
 	noTLS           bool
 	enabled         bool
 	allowIdentified bool
-	maxAssociations int
+	maxAssociations int64
 	maxBytesPerSec  string
 	connectTimeout  string
 	responseTimeout string
@@ -66,7 +66,7 @@ func (f *senderFlags) add(cmd *cobra.Command, forSet bool) {
 		_ = cmd.RegisterFlagCompletionFunc("type", cobra.FixedCompletions([]string{"dimse", "stow"}, cobra.ShellCompDirectiveNoFileComp))
 	}
 	fl.StringVar(&f.host, "host", "", "dimse: the peer's host name or address")
-	fl.IntVar(&f.port, "port", 0, "dimse: the peer's TCP port")
+	fl.Int64Var(&f.port, "port", 0, "dimse: the peer's TCP port")
 	fl.StringVar(&f.calledAET, "called-aet", "", "dimse: the peer's AE title, the Called AE Title of each association: 1 to 16 printable characters")
 	fl.StringVar(&f.callingAET, "calling-aet", "", "dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters")
 	fl.StringVar(&f.url, "url", "", "stow: the base URL of the peer's DICOMweb service, such as https://pacs2.lab.example/dicom-web; requests go to <url>/studies")
@@ -85,7 +85,7 @@ func (f *senderFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.tlsServerName, "tls-server-name", "", "the name the peer's certificate must be issued for, when it is not the sender's host")
 	fl.BoolVar(&f.enabled, "enabled", false, "whether the sender sends; false, the default, keeps it stopped and its jobs wait (--enabled=false stops one)")
 	fl.BoolVar(&f.allowIdentified, "allow-identified", false, "whether the sender may also send instances archived as received, without their profile version recorded whole, or with an accepted pixel risk; false, the default, sends only de-identified instances. Needs admin on the installation, never a masked key (--allow-identified=false clears it)")
-	fl.IntVar(&f.maxAssociations, "max-associations", 0, "the most associations (for a stow sender, requests) it holds open at once, from 1 to 16 (default 2)")
+	fl.Int64Var(&f.maxAssociations, "max-associations", 0, "the most associations (for a stow sender, requests) it holds open at once, from 1 to 16 (default 2)")
 	fl.StringVar(&f.maxBytesPerSec, "max-bytes-per-second", "", "the most bytes per second it sends, a size such as 10MiB, from 64KiB to 1TiB; 0 for no bound of its own")
 	fl.StringVar(&f.connectTimeout, "connect-timeout", "", "how long to wait for a connection, the TLS handshake and an association: a number and s, m, h, d or w, from 1s to 5m (default 30s)")
 	fl.StringVar(&f.responseTimeout, "response-timeout", "", "how long to wait for the peer's answer to one C-STORE or request: a number and s, m, h, d or w, from 5s to 1h (default 5m)")
@@ -143,7 +143,11 @@ func (a *app) readStowCredential(f *senderFlags) (string, error) {
 		if err != nil {
 			return "", fault.Wrap(fault.Invalid, err, "cannot read --credential-file "+f.credFile)
 		}
-		v = string(b)
+		text, err := secret.DecodeText(b)
+		if err != nil {
+			return "", fault.Wrap(fault.Invalid, err, "--credential-file "+f.credFile+" is in UTF-16 but ends in half a character")
+		}
+		v = text
 		if strings.TrimSpace(v) == "" {
 			return "", fault.New(fault.Invalid, "--credential-file "+f.credFile+" is empty")
 		}
@@ -263,7 +267,9 @@ func (f *senderFlags) sender(cmd *cobra.Command, name, tlsType string) (s *v1.Se
 		s.AllowIdentified = f.allowIdentified
 	}
 	if touch("max-associations", "max_associations") {
-		s.MaxAssociations = int32(f.maxAssociations) // #nosec G115 -- a value above 2^31 is refused by the server either way
+		if s.MaxAssociations, err = boundedInt32("max-associations", f.maxAssociations, 1, 16); err != nil {
+			return nil, nil, err
+		}
 	}
 	if touch("max-bytes-per-second", "max_bytes_per_second") {
 		if s.MaxBytesPerSecond, err = parseSize("max-bytes-per-second", f.maxBytesPerSec); err != nil {
@@ -284,7 +290,9 @@ func (f *senderFlags) sender(cmd *cobra.Command, name, tlsType string) (s *v1.Se
 		dimse.Host = f.host
 	}
 	if touch("port", "dimse.port") {
-		dimse.Port = int32(f.port) // #nosec G115 -- a port above 2^31 is refused by the server either way
+		if dimse.Port, err = boundedInt32("port", f.port, 0, 65535); err != nil {
+			return nil, nil, err
+		}
 	}
 	if touch("called-aet", "dimse.called_ae_title") {
 		dimse.CalledAeTitle = f.calledAET

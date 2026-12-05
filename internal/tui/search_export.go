@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -107,9 +107,11 @@ func exportToFile(ctx context.Context, cl *client.Client, tenant string, p searc
 	if res.StatusCode != http.StatusOK {
 		return 0, client.ExportFailure(res)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".nopacs-export-*")
+	// Private from its first byte, on Windows too, where a mode set after
+	// would only set the read-only attribute.
+	tmp, err := newfile.CreatePart(path, "export")
 	if err != nil {
-		return 0, fault.Wrap(fault.Invalid, err, "cannot write "+clean(path)+": "+err.Error())
+		return 0, err
 	}
 	defer func() {
 		_ = tmp.Close()
@@ -123,9 +125,6 @@ func exportToFile(ctx context.Context, cl *client.Client, tenant string, p searc
 	}
 	if err := tmp.Close(); err != nil {
 		return 0, fault.Wrap(fault.Internal, err, "writing "+clean(path)+": "+err.Error())
-	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		return 0, fault.Wrap(fault.Internal, err, "cannot write "+clean(path)+": "+err.Error())
 	}
 	// A file that appeared while the rows streamed is never replaced.
 	if _, err := os.Lstat(path); err == nil {

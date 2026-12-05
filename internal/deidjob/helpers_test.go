@@ -513,7 +513,8 @@ func (f *fixture) tallies(id string) map[string]int64 {
 
 // snapshot is what a deid job must not change: every row of the tenant's
 // database but those of jobs, their work, their events and the audit
-// log, and every byte on the storage.
+// log, and the change mark their writes raise, and every byte on the
+// storage.
 func (f *fixture) snapshot() string {
 	f.t.Helper()
 	var b strings.Builder
@@ -542,7 +543,7 @@ func (f *fixture) snapshot() string {
 		if err := rows.Scan(&n); err != nil {
 			f.t.Fatal(err)
 		}
-		if !strings.HasPrefix(n, "job") && n != "work" && !strings.HasPrefix(n, "event") && n != "audit" && !strings.HasPrefix(n, "sqlite_") {
+		if !strings.HasPrefix(n, "job") && n != "work" && !strings.HasPrefix(n, "event") && n != "audit" && n != "change_mark" && !strings.HasPrefix(n, "sqlite_") {
 			tables = append(tables, n)
 		}
 	}

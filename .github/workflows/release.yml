@@ -1,0 +1,251 @@
+name: Release
+
+# Every merge into main publishes a release of the version in the file VERSION:
+# the two programs for each system with their checksums, the server's
+# container image, and a GitHub release that carries the tag v<VERSION>.
+#
+# The tag is made by the release itself (gh release create), in this run,
+# because a tag pushed with the workflow's own token starts no other workflow:
+# a separate tag-triggered workflow would never run. The image is therefore
+# built here too, from the same commit.
+#
+# The branch policy refuses a pull request into main whose VERSION is already
+# released, so each merge publishes. A run whose tag exists anyway (started
+# again by hand) publishes nothing and says so.
+#
+# Started by hand (workflow_dispatch), or by a pull request that changes this
+# file, the Dockerfile or the Makefile, it builds the binaries and the image
+# and publishes nothing: that is how such a change is tried before main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'Dockerfile'
+      - 'Makefile'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time; a second merge waits for the first to finish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+# Actions are pinned to a commit, with the release in the comment: a tag can be
+# moved to other code, a commit cannot.
+jobs:
+  decide:
+    name: Decide whether this is a release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Read VERSION
+        id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::VERSION holds '$v', which is not a version such as 1.2.3 or 1.2.3-rc.1."
+            exit 1
+          fi
+          publish=false
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+            if git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
+              echo "::notice::v$v is released already; this run publishes nothing."
+            else
+              publish=true
+            fi
+          else
+            echo "Started by hand on $REF: the builds run, nothing is published."
+          fi
+          case "$v" in *-*) pre=true ;; *) pre=false ;; esac
+          { echo "version=$v"; echo "publish=$publish"; echo "prerelease=$pre"; } >> "$GITHUB_OUTPUT"
+          echo "Version $v, publish $publish, pre-release $pre."
+
+  binaries:
+    name: Build the programs
+    needs: decide
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.26'
+          cache: 'false'
+
+      # make build stamps the version given and writes bin/<program>-<os>-<arch>
+      # for every system the Makefile lists; SHA256SUMS is in the format
+      # sha256sum -c and shasum -a 256 -c read.
+      - name: Build
+        env:
+          VERSION: v${{ needs.decide.outputs.version }}
+        run: |
+          make build VERSION="$VERSION"
+          cd bin
+          sha256sum nopacs-* > SHA256SUMS
+          cat SHA256SUMS
+
+      # The signed statement, made with the run's own identity, that these
+      # files were built by this workflow from this commit.
+      - name: Attest the build's provenance
+        if: needs.decide.outputs.publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: bin/SHA256SUMS
+
+      - name: Keep the files for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries
+          path: bin/
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    name: Build the image
+    needs: decide
+    runs-on: ubuntu-latest
+    # Two architectures, the arm64 one compiled on the amd64 runner without
+    # emulation (see the Dockerfile): a build takes a few minutes.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Tags: the full version, its major.minor and major, and latest. A
+      # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
+      # pulls latest, or a minor line, never lands on a candidate.
+      - name: Work out the image's tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}},value=v${{ needs.decide.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
+            type=semver,pattern={{major}},value=v${{ needs.decide.outputs.version }},enable=${{ needs.decide.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.decide.outputs.prerelease == 'false' }}
+          flavor: latest=false
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to ghcr.io
+        if: needs.decide.outputs.publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build, and push when publishing
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.decide.outputs.publish == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=v${{ needs.decide.outputs.version }}
+            COMMIT=${{ github.sha }}
+          # The SBOM and the build's provenance are stored beside the image in
+          # the registry, one per architecture.
+          sbom: ${{ needs.decide.outputs.publish == 'true' }}
+          provenance: ${{ needs.decide.outputs.publish == 'true' && 'mode=max' || 'false' }}
+
+      - name: Attest the image's provenance
+        if: needs.decide.outputs.publish == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  publish:
+    name: Publish the release
+    needs: [decide, binaries, image]
+    if: needs.decide.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: bin
+
+      # The notes are the changelog's first section, then how to check and
+      # pull what was published.
+      - name: Create the release and its tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          PRE: ${{ needs.decide.outputs.prerelease }}
+          SHA: ${{ github.sha }}
+        run: |
+          awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > notes.txt
+          {
+            echo
+            echo "## Check and pull"
+            echo
+            echo '```sh'
+            echo "sha256sum -c SHA256SUMS --ignore-missing   # shasum -a 256 -c on macOS"
+            echo "docker pull ghcr.io/${GITHUB_REPOSITORY}:${VERSION}"
+            echo '```'
+          } >> notes.txt
+          flags=()
+          [ "$PRE" = true ] && flags+=(--prerelease)
+          gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
+            --target "$SHA" --title "NoPACs v$VERSION" --notes-file notes.txt "${flags[@]}"

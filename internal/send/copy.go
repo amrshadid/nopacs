@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -14,11 +15,13 @@ import (
 // destination profile sends: the file de-identified by that profile
 // version and checked after (package forward).
 type Copier interface {
-	// Copy returns the copy of file, an archived DICOM file, made by the
-	// profile version ref; or no bytes and the fixed cause it is refused
-	// for, never a value; or an error that says nothing of the file, after
-	// which the instance is tried again later.
-	Copy(ctx context.Context, ref tenant.ProfileRef, file []byte) ([]byte, string, error)
+	// Copy returns the copy of file, an archived DICOM file of the series
+	// at series, made by the profile version ref; or no bytes and the
+	// fixed cause it is refused for, never a value; or an error that says
+	// nothing of the file, after which the instance is tried again later.
+	// The series' labels are what a template of the version writes for
+	// its label and visit placeholders.
+	Copy(ctx context.Context, ref tenant.ProfileRef, file []byte, series label.Path) ([]byte, string, error)
 }
 
 // The fixed details of an instance whose copy is refused before any
@@ -64,7 +67,7 @@ func (s *dimseAssociation) copyOf(st *stream, in tenant.SeriesInstance) (*stream
 		res, out := s.readEnded(st, err)
 		return nil, 0, &res, out
 	}
-	b, cause, err := u.copier.Copy(u.ctx, u.profile, file)
+	b, cause, err := u.copier.Copy(u.ctx, u.profile, file, u.series)
 	switch {
 	case err != nil:
 		out := u.readFailure(err)

@@ -54,6 +54,8 @@ type seriesCatalog struct {
 	// it: its study's, or, for a study not yet made, the patient's own,
 	// read only then.
 	patientID string
+	// path is where it was read: the labels the commit writes.
+	path label.Path
 }
 
 // ids returns the stable ids the series' metadata names and its commit
@@ -79,7 +81,7 @@ func (c seriesCatalog) ids() tenant.CatalogIDs {
 // study at path, so the catalog's routing is read again only for a
 // study made since by another reception of the study.
 func (p *Pipeline) catalogAt(ctx context.Context, path label.Path, seriesUID string, known *tenant.StudyLabels) (seriesCatalog, error) {
-	var c seriesCatalog
+	c := seriesCatalog{path: path}
 	sc, err := p.store.CatalogSeries(ctx, path)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
@@ -170,6 +172,39 @@ func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c ser
 		}
 	}
 	return m
+}
+
+// withNumbers sets the header's visit number and run to those the catalog
+// will hold once the commit is made: a study or series the catalog holds
+// keeps its own; a new study takes the visit number reserved for it, which
+// is reserved now when the naming rule did not (the commit takes the same,
+// tenant.NamingCounters), and a new series the run reserved when its label
+// was made, when the label is of it (tenant.RunOf), as the commit does. A
+// study the catalog holds with no number (rebuilt from metadata older than
+// the numbers) takes the one reserved for it, which the commit of a new
+// series gives it.
+func (p *Pipeline) withNumbers(ctx context.Context, m *sidecarMeta, r tenant.Reception, c seriesCatalog, seriesUID string) error {
+	if c.hasStudy && (c.study.VisitNumber > 0 || c.hasSeries) {
+		m.series.Visit = c.study.VisitNumber
+	} else {
+		n, err := p.store.ReserveVisit(ctx, r.PatientLabel, r.StudyUID)
+		if err != nil {
+			return err
+		}
+		m.series.Visit = n
+	}
+	if c.hasSeries {
+		m.series.Run = sidecar.RunOf(c.series.Run)
+		return nil
+	}
+	run, err := p.store.ReservedRun(ctx, seriesUID)
+	if err != nil {
+		return err
+	}
+	if tenant.RunOf(c.path.Series, run) {
+		m.series.Run = sidecar.RunOf(run)
+	}
+	return nil
 }
 
 // withValues sets the header's values to what the catalog will hold once

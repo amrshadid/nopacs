@@ -1,5 +1,7 @@
 # Profiles, trials and lookup tables
 
+<!-- description: Make a de-identification profile, try it on sample files before use, fill lookup tables, and check the archive against a profile. -->
+
 [Documentation index](../README.md) · [De-identification](../concepts/deidentification.md) · [Receiving](receiving.md) · [The command line](command-line.md)
 
 How to make a de-identification profile, try it before any data depends on it,
@@ -254,15 +256,67 @@ counted. A document tried, described or validated builds its own, uses them
 and drops them, never entering the cache. Each file's check counts the
 automata it searches with in the memory it takes from `deid.memory`.
 
-## Describe a version, and try it with no server
+### Write the archive's labels and visit number into a file
 
-Beyond the table, two UID attributes that name an instance or the equipment
-follow their listed twin when no rule names them (PS3.15 E.1.1 item 5): SOP
-Instance UID of Concatenation Source (0020,0242) takes SOP Instance UID's
-decision, so it maps to the same new UID as its source instance, and
-Creator-Version UID (0008,9123) takes Device UID's. A local vocabulary UID
-(Coding Scheme UID, Context UID, Mapping Resource UID, Context Group Extension
-Creator UID) is remapped unless the standard registers it.
+A `replace` or `set` template is literal text and placeholders in braces
+(`{{` and `}}` write a brace):
+
+- `{#Keyword}` or `{#GGGGEEEE}`: the keyed hash of a top-level text element's
+  value as received, the code a naming rule's `{#...}` makes;
+- `{label:patient}`, `{label:study}`, `{label:series}`: the label of the file's
+  patient, study or series in the archive;
+- `{@visit}`, or `{@visit:N}` padded to N digits (1 to 9): the visit number of
+  the file's study among its patient's studies, 1 for the first.
+
+PS3.15 E.1 lets a replaced identifier be the de-identified one, so a site that
+wants each file to name its patient and visit as the archive does writes them
+into Clinical Trial Subject ID (0012,0040) and Clinical Trial Time Point ID
+(0012,0050) (PS3.3 C.7.1.3, C.7.2.3):
+
+```
+{"name": "subject", "selector": {"keyword": "ClinicalTrialSubjectID"},
+ "action": {"set": {"template": "{label:patient}"}}, "reason": "the file names its patient as the archive does"},
+{"name": "visit", "selector": {"keyword": "ClinicalTrialTimePointID"},
+ "action": {"set": {"template": "ses-{@visit:2}"}}, "reason": "the file names its visit as the archive does"}
+```
+
+The values are the archive's, never read from the file nor made by the
+profile: the labels the receiver's naming rule gave the file's patient, study
+and series, and the study's visit number, reserved when the study's first file
+is received, whether or not the naming rule writes it, so every file of a
+study holds the same number. A version that uses them is of language edition 5.
+
+A template is checked when the version is stored, each problem naming the
+position in the template and the fix: an unknown placeholder (`{label:subject}`,
+`{@run}`), a width that is not one digit, and a label in an element of VR CS,
+which holds no lower-case letters, `.` or `-` (Clinical Trial Subject ID is LO
+and Clinical Trial Time Point ID is LO, so both take them). A file is held
+(`deid_failed/bad_value`, with the rule's name) rather than archived with a
+value that is not the archive's, when the label written is longer than its
+element holds (a label of 70 characters into an LO of 64), when a label is
+empty, and when the study has no visit number (one the catalog rebuilt from
+metadata written before the numbers were kept).
+
+The check after searches a written label as any other value: a label is
+the archive's own identifier and passes, but a label that holds a value the
+profile took out, such as a naming rule that writes the Patient ID as it is,
+holds the file as `residual_value` at the element written, so the template
+opens no way around the check.
+
+The other places that run a profile give it the same values: a check or
+dry-run job, a re-run, an edit's judge and the copy a send job or a forward
+rule makes for a sender's profile read the
+labels and visit number from the catalog for the series in question, so a
+patient relabeled and then re-run (see
+[Run a newer version over the archive](#run-a-newer-version-over-the-archive))
+gets the new label in its files, once the relabel is purged. A template of labels alone reads nothing of
+the original and needs no key to remake. `profile try` with no receiver shows
+the stand-ins `patient-label`, `study-label`,
+`series-label` and visit 1 where the values go; with `--receiver` it shows
+the labels that receiver's naming rule makes of the file (its hashes made
+under the trial's own key) and visit 1.
+
+## Describe a version, and try it with no server
 
 `nopacs profile describe lab1 research@1` says what the version does in plain
 words: for each class of element (names of persons, identifiers and addresses,
@@ -280,6 +334,16 @@ changes claims no code, and says why. Then every rule in order (`--no-rules`
 leaves them out); `--json` gives all of it. The classes are judged from each
 rule's selector and VRs, not from a file: an element's own decision is
 `profile explain`'s. Needs the operator role.
+
+### UIDs that follow a listed twin
+
+Besides the attributes PS3.15 Table E.1-1 lists, two UID attributes that name
+an instance or the equipment follow their listed twin when no rule names them
+(PS3.15 E.1.1 item 5). SOP Instance UID of Concatenation Source (0020,0242)
+takes SOP Instance UID's decision, so it maps to the same new UID as its source
+instance, and Creator-Version UID (0008,9123) takes Device UID's. A local
+vocabulary UID (Coding Scheme UID, Context UID, Mapping Resource UID, Context
+Group Extension Creator UID) is remapped unless the standard registers it.
 
 ### A tenant's base profile, and the effective profile of a receiver
 
@@ -548,15 +612,62 @@ checksums name the new revision, and the new revision's method record
 (De-identification Method, 0012,0063) names the newer version. The check after
 runs over each new revision before it is written, searching for the values the
 newer version took out and for its text lists. A file the newer version changes
-nothing in is skipped and not rewritten. An instance archived as received
-passes with a note: a profile run over it is a reception's work.
+nothing in is skipped and not rewritten. A version that writes the archive's
+labels or visit number by a template rewrites the elements it writes them into
+wherever they differ from the catalog's, so a patient, study or series
+relabeled after reception gets its new label by a re-run, even of the version
+that archived the file (`--profile` naming that same version); a value the
+older version kept as received there stays searched for. The relabel holds
+its target until it is purged, so a re-run started before then rewrites none
+of its files: each is refused with the detail `held_by_correction` (counted
+under `hold|skipped|correction`), the job ends `partial`, `job show` and
+`--wait` say how many files were not rewritten and why, and `job failures`
+lists them. Purge the relabel (`nopacs correction purge TENANT ID`, or wait
+for its grace period to end) and run the re-run again. An instance archived
+as received passes with a note: a profile run over it is a reception's work.
+
+A new revision whose Patient ID ends empty, absent or a dummy holds the
+patient label, as a reception writes it; a label longer than the 64 characters a
+Patient ID holds is written as its first 47 characters, a hyphen and 16
+hexadecimal digits of its SHA-256, so two long labels stay apart. A Patient ID
+that holds another value under an older version after whose action there a
+reception writes the label (the label of before a relabel, most often) is
+replaced by the current label too, so the file names its patient in Patient ID
+as the catalog and a label template do; the value it held is not known to be
+the archive's own, so it stays searched for, and a new label that holds it
+(`pat-1` relabeled `pat-12`) holds the file at the patient's level. A file is
+not rewritten for the label alone.
 
 A file is not written, and `job failures` lists it with a fixed detail, when:
 
-- the check after holds it (`residual_value/...`, `deid_failed/...`);
-- the newer version would hash, remap, shift or look up an element the older one
-  left (`deid_failed/rerun_needs_original`): the value would have to be made
-  from the original;
+- the check after holds it (`residual_value/...`, `deid_failed/...`). An
+  archived Patient ID the newer version takes out is taken for the identifier
+  received unless the archive wrote it itself: a hash the older version made, a
+  dummy, or exactly the patient label under an older version after whose action
+  at Patient ID a reception writes the label (remove, empty, dummy, or
+  remove-unless-required, which a keep, clean or redact of Patient ID becomes).
+  An identifier received is searched for in the whole new revision and in the
+  patient, study and series labels, the label written in its place included,
+  even when the label is that very value (a patient relabeled to it). An
+  archived Patient ID equal to the label under such an older version is taken
+  for the label the archive wrote and is not searched for: a file left by
+  another tool or by hand holding an identifier, under a label that is that
+  identifier, is not told apart from it, so such a label is corrected by a
+  relabel;
+- the series' patient, study or series label holds a value the newer version
+  takes out (`residual_value/...`, at the label's level), as a reception holds a
+  file whose label carries one;
+- the newer version would shift or look up an element the older one left, would
+  hash or remap one the older version changed (replaced, hashed, generalized),
+  would hash the Patient ID, or would replace or set an element by a template
+  whose placeholders read an element the older version did not keep as received
+  or the Patient ID (`deid_failed/rerun_needs_original`): the value would have
+  to be made from the original. A hash, a UID remapping or a template of an
+  element the older version kept as received is made from the archived value,
+  which is the value received, under the tenant's keys, so it is the value a
+  reception under the newer version writes, and the value received leaves the
+  file. A shift is keyed by the patient's identity, and a hash of the Patient ID
+  is taken over that identity, which the archive no longer holds;
 - the newer version changes an element the catalog is built on, such as a UID,
   the study date, the character set or how the pixel data is laid out
   (`deid_failed/rerun_catalog_element`);
@@ -567,16 +678,29 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   with it, by the layer rule of [the tenant's base profile](#a-tenants-base-profile-and-the-effective-profile-of-a-receiver)
   (`loosens_lower_layer`, `incomparable_actions`): a looser version would need the
   original, which de-identified data does not keep;
-- a hold covers the instance (`held_by_hold`).
+- a hold covers the instance (`held_by_hold`);
+- another correction not ended holds it (`held_by_correction`): a relabel, an
+  edit or a move still undoable keeps what it covers until
+  it is purged. The file is rewritten by a re-run after that purge.
 
 A re-run does not touch pixels. To blank images already archived by the tenant's
 pixel templates, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`
 (see [pixel templates](pixel-templates.md)).
 
-Each instance is its own correction, in the name of the key that made the job
-(which is checked again before each one), so holds, the overlap with other
-corrections and the purge apply as to an edit, and the job goes on after a
-restart: an instance already at the newer version is met again as unchanged.
+The files a series' run changes are published together, up to 64 instances or
+64 MiB of new files at a time, as one correction of the series in the name of
+the key that made the job (which is checked again before each one): one
+rewrite of the series' metadata, one entry in the audit log, one
+`correction undo`. A larger series takes several such corrections, each of
+other instances, made one after the other and undone in the reverse order (once
+a later one is purged, or its purge has started, the earlier ones can no longer
+be undone; see [correcting](correcting.md#edit)). When
+a hold, another correction or a change since refuses a batch, its instances are
+published one by one, each its own correction, so only the instance refused is
+left. Holds, the overlap with other corrections and
+the purge apply as to an edit, and the job goes on after a restart: an instance
+already at the newer version is met again as unchanged, and a batch not
+published is judged again.
 A job stops being served when its key is revoked or loses the admin role: the
 remaining instances are refused as `key_refused`.
 

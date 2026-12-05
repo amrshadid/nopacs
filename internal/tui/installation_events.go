@@ -227,7 +227,7 @@ func tenantOrInstallation(tenant string) string {
 // instPane says under the list what the selected event is, whole.
 func instPane(c *ctx, l listScreen, sel *row) []string {
 	p := instParamsOf(l)
-	ps := []pair{{"Shown", instKinds[p.kind].word + " (f changes it); " + num(int64(len(p.events))) + " event(s) since this screen opened"}}
+	ps := []pair{{"Shown", instKinds[p.kind].word + " (tab, then kind shown, changes it); " + num(int64(len(p.events))) + " event(s) since this screen opened"}}
 	title := "installation events"
 	if sel != nil {
 		e, _ := sel.ref.(*v1.Event)

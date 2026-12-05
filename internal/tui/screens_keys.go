@@ -129,9 +129,9 @@ func newKeyList(c *ctx) (screen, tea.Cmd) {
 			{"Stops", expiryText(k, now, c.loc)},
 			{"Last used", lastUseText(k, now, c.loc)},
 			{"Roles", rolesText(k.GetGrants())},
-			{"Renew", "w renews it: a successor takes over after an overlap you choose"},
-			{"Extend", "x gives it more time as it is"},
-			{"Revoke", "r revokes it at once; the holder then needs a new key"},
+			{"Renew", "from tab: a successor takes over after an overlap you choose"},
+			{"Extend", "from tab: it gets more time as it is"},
+			{"Revoke", "from tab: it stops at once; the holder then needs a new key"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return keysPage(c, l.id, l.gen, token) }
@@ -215,7 +215,7 @@ func (s keyScreen) roles() string {
 // rolesText words the roles a key holds, one grant after another.
 func rolesText(grants []*v1.Grant) string {
 	if len(grants) == 0 {
-		return "none: it has no rights until a grant is set (g)"
+		return "none: it has no rights until a grant is set (choose grants)"
 	}
 	parts := make([]string, len(grants))
 	for i, g := range grants {

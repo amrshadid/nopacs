@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
@@ -72,12 +73,12 @@ func TestForwardCopyJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
 	keys := engine.Keys{UID: bytes.Repeat([]byte{1}, engine.MinKeyLength), Date: bytes.Repeat([]byte{2}, engine.MinKeyLength),
 		Hash: bytes.Repeat([]byte{3}, engine.MinKeyLength)}
 	c.Keys = func(context.Context) (engine.Keys, error) { return keys, nil }
-	out, cause, err := c.Copy(r.ctx, r.ref, r.file)
+	out, cause, err := c.Copy(r.ctx, r.ref, r.file, label.Path{})
 	if err != nil || out != nil || cause != string(tenant.QuarantineDeidFailed)+"/no_pixel_template" {
 		t.Fatalf("a copy with no template: %d bytes, cause %q, %v; want it refused, deid_failed/no_pixel_template", len(out), cause, err)
 	}
 	r.addTemplate()
-	out, cause, err = c.Copy(r.ctx, r.ref, r.file)
+	out, cause, err = c.Copy(r.ctx, r.ref, r.file, label.Path{})
 	if err != nil || cause != "" || !testkit.FilledByTemplate(t, r.file, out) {
 		t.Fatalf("a copy with the tenant's template: cause %q, %v, cleaned by the template %v", cause, err, out != nil && testkit.FilledByTemplate(t, r.file, out))
 	}

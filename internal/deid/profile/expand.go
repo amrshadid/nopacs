@@ -109,18 +109,30 @@ func Expand(doc *v1.ProfileDocument, cat *Catalog) (*v1.ExpandedProfile, Problem
 // changes what it does when the language grows.
 //
 // Edition 2 adds value patterns and redact, edition 3 text lists, edition 4
-// the pixel action that fills by the tenant's template. A
+// the pixel action that fills by the tenant's template, edition 5 the
+// label and visit placeholders of a replace or set template. A
 // profile is written as the oldest edition that has everything it uses,
 // its bases included, so the expanded text and checksum of one that uses
 // nothing newer are what they were before the newer edition existed, and
 // an older build still runs it (an older build refuses a version that uses
 // the template action, so the pixels of an at-risk image are never left
-// unfilled by a build that does not know it).
-const LanguageEdition = 4
+// unfilled by a build that does not know it; and one that writes a label,
+// so no build that does not know the placeholder holds every file the rule
+// meets as a bad value).
+const LanguageEdition = 5
+
+// labelEdition is the language edition that has the label and visit
+// placeholders of a replace or set template.
+const labelEdition = 5
 
 // editionOf returns the oldest language edition that has everything an
 // expanded profile uses.
 func editionOf(e *v1.ExpandedProfile) int32 {
+	for _, er := range e.GetRules() {
+		if RuleReadsArchive(er.GetRule()) {
+			return labelEdition
+		}
+	}
 	for _, ep := range e.GetPixelRules() {
 		if usesTemplate(ep.GetRule()) {
 			return templateEdition

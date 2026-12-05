@@ -1,8 +1,11 @@
 # Copying and moving data between tenants
 
+<!-- description: Copy or move a patient or a study from one tenant to another in the same NoPACs installation, with every copy confirmed. -->
+
 [Documentation index](../README.md) · [The command line](command-line.md) · [Receiving](receiving.md) · [Sending data on](sending.md) · [Correcting archived data](correcting.md) · [Settings](../operate/settings.md)
 
-A *transfer* copies a patient, or one study of it, from one tenant into another
+This page is for administrators who file data under the right tenant. A
+*transfer* copies a patient, or one study of it, from one tenant into another
 tenant of the same installation, or moves it: the source is deleted once every
 copy is confirmed. The rules are in [transfer](../../internal/transfer/doc.go) and
 in the contract's comments on
@@ -47,7 +50,20 @@ nopacs job failures lab1 <id>
 
 `--preview` shows what the transfer covers, the receiver it goes through, whether
 that receiver de-identifies and how many instances the rule below would fail, and
-makes nothing. A copy then starts at once. A move first asks for the source
+makes nothing:
+
+```text
+Studies:                    1
+Series:                     1
+Instances:                  1
+Bytes:                      34490
+Through the receiver:       from-lab1
+The receiver de-identifies: yes
+Instances it would refuse:  0
+```
+
+Without `--preview`, a copy starts at once; add `--wait` to follow the job to its
+end as `job watch` does. A move first asks for the source
 tenant's name to be typed on a terminal, or takes `--yes`; with no terminal and
 no `--yes` it moves nothing and exits 2. One transfer of a patient runs at a time.
 
@@ -113,12 +129,16 @@ failed (`as_received` or `pixel_risk_accepted`) while the job goes on with the r
 The target's own profile and pixel rules then judge what a de-identifying
 receiver is given, as for any file it receives.
 
-A file accepted for an instance that must be de-identified, and waiting for its record (on the
-retry list, or landed when the server stopped), is held in quarantine (`deid_failed`, cause
-`no_profile`) with its bytes kept when its receiver archives as received by then. Its record
-is marked de-identified, so a release is refused (`FAILED_PRECONDITION`) except through a
-receiver that de-identifies, which archives it de-identified: it is never archived as
-received, and the job reports the copy as not found in the target.
+The target records each file a transfer hands in, with whether it must be de-identified,
+before it answers the job. A file whose record could not be written is not kept, and the
+job hands it in again; a file that landed and was not recorded when the server stopped is
+removed at the next start, and the job, never told it was received, hands it in again. A
+file for an instance that must be de-identified whose receiver was changed to archive as
+received between its landing and its check is held in quarantine (`deid_failed`, cause
+`no_profile`) with its bytes kept. Its record is marked de-identified, so a release is
+refused (`FAILED_PRECONDITION`) except through a receiver that de-identifies, which archives
+it de-identified: it is never archived as received, and the job reports the copy as not
+found in the target.
 
 Other failures reuse the job's codes: `damaged_in_storage` (the source's bytes
 are not what the catalog records), `not_online`, `deleted_in_archive` (the
@@ -156,4 +176,10 @@ does not replace it.
   that is busy or over its quota, make the job wait. It waits at most `transfer.wait`
   (24 hours by default, [settings](../operate/settings.md)), counted from the first
   pass that waited and forgotten when the server restarts; past it the job ends
-  failed and its patient is free for another.
+  failed and its patient is free for another. A move's last step, the delete of the
+  source, is never ended by `transfer.wait`, however long it waits: every copy is
+  confirmed by then, and the delete may already be in the making (prepared and not
+  yet published, or made while its answer was lost), so ending the job then would
+  record the source as kept while it is being deleted. That step waits until the
+  delete is made, refused or settled, or one of its own checks ends it (a hold, a
+  retention rule, the source or the target changed).

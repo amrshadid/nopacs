@@ -1041,7 +1041,10 @@ export type ReplaceAction = Message<"nopacs.v1.ReplaceAction"> & {
      * "{#Keyword}" or "{#GGGGEEEE}" is the keyed hash of that top-level
      * element's value as received, written as hash writes it for the
      * target's VR, and the element must be of a text VR; "{{" and "}}" are
-     * a brace; nothing else is read from the file. Such as
+     * a brace; "{label:patient}", "{label:study}" and "{label:series}" are the
+     * label of the file's patient, study or series in the archive, and
+     * "{@visit}" or "{@visit:N}" its study's visit number padded to N digits
+     * (not in a CS element); nothing else is read from the file. Such as
      * "SUBJ-{#PatientID}". A placeholder whose element is absent or empty
      * in the file refuses the file, closed (the reason names the rule),
      * rather than write a code of nothing. At most 1024 bytes and 8
@@ -1739,7 +1742,8 @@ export type ExpandedProfile = Message<"nopacs.v1.ExpandedProfile"> & {
    * and keeps the meaning of every edition it has shipped, so a stored
    * version never changes what it does when the language grows. Edition 2
    * adds value patterns and redact, edition 3 text lists, edition 4 the
-   * pixel action redact_by_template; a version is of
+   * pixel action redact_by_template, edition 5 the label and visit
+   * placeholders of a template; a version is of
    * the oldest edition that has everything it uses.
    *
    * @generated from field: int32 language_edition = 6;

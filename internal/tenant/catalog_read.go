@@ -47,6 +47,13 @@ const (
 	// description (FoldDescription), in byte order, then by id, lowest
 	// first. Series with no series description are not listed in it.
 	OrderSeriesDescription
+	// OrderVisit lists one patient's studies in the order they were
+	// performed: by study date, earliest first, studies with no study date
+	// before every dated one, then by the time each was first archived,
+	// then by id. The catalog keeps no study time, so two studies of one
+	// date fall to the order they reached the archive. A study's place in
+	// it, from 1, is its CatalogStudy.VisitIndex.
+	OrderVisit
 )
 
 // String names the order, as a list's binding and an audit entry's
@@ -61,6 +68,8 @@ func (o CatalogOrder) String() string {
 		return "study_date"
 	case OrderSeriesDescription:
 		return "series_description"
+	case OrderVisit:
+		return "visit"
 	}
 	return "unknown"
 }
@@ -220,6 +229,15 @@ type StudyFilter struct {
 	Receiver string
 	// Range keeps the studies first archived in it. OrderNewest only.
 	Range TimeRange
+	// ChangedSince, when not zero, keeps the studies whose Updated time is
+	// at or after it and lists them most recently changed first (then by
+	// id, highest first), not newest archived first. Only a file archived
+	// into the study that adds a series or an instance moves Updated; a
+	// duplicate, a relabel and a deletion do not (a deletion recounts it
+	// from the series that stay, as a rebuild would).
+	// OrderNewest only, with no patient, modality, receiver or Range: the
+	// one index on the update time serves it alone.
+	ChangedSince time.Time
 	// Order is the order of the answer: OrderNewest, OrderLabel or
 	// OrderStudyDate.
 	Order CatalogOrder
@@ -232,7 +250,8 @@ type StudyFilter struct {
 func (f StudyFilter) Validate() error {
 	const served = "studies are listed newest first with at most one of a patient, a modality and a receiver, and a time range or none; " +
 		"by label, of one patient (with a label prefix or without one) or of all; " +
-		"or by study date, of one patient or of all, with a range of study dates or without one"
+		"by study date, of one patient or of all, with a range of study dates or without one; " +
+		"or in visit order, of one patient"
 	if f.PatientLabel != "" {
 		if err := ValidateLabel("patient", f.PatientLabel); err != nil {
 			return err
@@ -249,6 +268,12 @@ func (f StudyFilter) Validate() error {
 		if filters > 1 || f.LabelPrefix != "" || f.StudyDateStart != "" || f.StudyDateEnd != "" {
 			return invalid(served)
 		}
+		if !f.ChangedSince.IsZero() {
+			if filters > 0 || !f.Range.IsZero() {
+				return invalid("changed_since is listed on its own: it comes with no patient, modality, receiver or time range")
+			}
+			return master.ValidateTime("changed since", f.ChangedSince)
+		}
 		if f.Modality != "" {
 			if err := ValidateModality(f.Modality); err != nil {
 				return err
@@ -261,13 +286,13 @@ func (f StudyFilter) Validate() error {
 		}
 		return f.Range.validate()
 	case OrderLabel:
-		if f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.StudyDateStart != "" || f.StudyDateEnd != "" ||
+		if f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || !f.ChangedSince.IsZero() || f.StudyDateStart != "" || f.StudyDateEnd != "" ||
 			(f.LabelPrefix != "" && f.PatientLabel == "") {
 			return invalid(served)
 		}
 		return validateLabelPrefix(f.LabelPrefix)
 	case OrderStudyDate:
-		if f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.LabelPrefix != "" {
+		if f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || !f.ChangedSince.IsZero() || f.LabelPrefix != "" {
 			return invalid(served)
 		}
 		for _, d := range []string{f.StudyDateStart, f.StudyDateEnd} {
@@ -277,6 +302,12 @@ func (f StudyFilter) Validate() error {
 		}
 		if f.StudyDateStart != "" && f.StudyDateEnd != "" && f.StudyDateEnd < f.StudyDateStart {
 			return invalid("the end of a range of study dates is not before its start")
+		}
+		return nil
+	case OrderVisit:
+		if f.PatientLabel == "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || !f.ChangedSince.IsZero() ||
+			f.LabelPrefix != "" || f.StudyDateStart != "" || f.StudyDateEnd != "" {
+			return invalid(served)
 		}
 		return nil
 	}
@@ -290,7 +321,7 @@ func (f StudyFilter) Total() TotalSource {
 	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly || f.Originals == OriginalsOmitted {
 		return TotalUnknown
 	}
-	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() {
+	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || !f.ChangedSince.IsZero() {
 		return TotalUnknown
 	}
 	if f.PatientLabel != "" {
@@ -506,6 +537,18 @@ type CatalogStudy struct {
 	Storage string
 	// Receiver is the receiver whose reception first archived into it.
 	Receiver string
+	// VisitNumber is the number it was given among its patient's studies
+	// when it was first archived (NamingCounters.ReserveVisit): 1 for the
+	// patient's first study to reach the archive, then one more for each
+	// next. It never changes: a study received late, though performed
+	// earlier, takes the next number, and a study moved to another patient
+	// keeps its own, so two studies of one patient may share a number after
+	// a move. Zero for none.
+	VisitNumber int64
+	// VisitIndex is its place, from 1, among its patient's studies in
+	// OrderVisit, computed on each read: it changes as studies of the
+	// patient are archived, moved or removed.
+	VisitIndex int64
 	// Created is when its first file was archived, the earliest held time
 	// beneath it as CatalogPatient's; Updated when a file was last
 	// archived into it.
@@ -545,6 +588,10 @@ type CatalogSeries struct {
 	SidecarSHA256 SHA256
 	// Receiver is the receiver whose reception first archived into it.
 	Receiver string
+	// Run is the run number its label was given among its study's series
+	// of the same label but for the number (NamingCounters.ReserveRun);
+	// zero for a series whose label holds none.
+	Run SeriesRun
 	// Created is when its first file was archived, the earliest held time
 	// of its instances as CatalogPatient's; Updated when a file was last
 	// archived into it.

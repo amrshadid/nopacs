@@ -144,7 +144,7 @@ func TestKeyListAndDetail(t *testing.T) {
 			f.AddKey(&v1.Key{Id: "k00000000900", Holder: "old", CreateTime: timestamp(-100), ExpireTime: timestamp(-50), RevokeTime: timestamp(-60)})
 		})
 		r.key("2")
-		r.expect("Keys  [3 rows]", "ID", "HOLDER", "STATUS", "k00000000100", "holder 0", "active", "k00000000900", "revoked", "a make a key", "r revoke")
+		r.expect("Keys  [3 rows]", "ID", "HOLDER", "STATUS", "k00000000100", "holder 0", "active", "k00000000900", "revoked", "a make a key", "from tab: it stops")
 		if w >= 120 {
 			r.expect("LAST USED", "never")
 		}

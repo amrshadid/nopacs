@@ -50,6 +50,10 @@ type Reception struct {
 	CallingAETitles []string
 	// CallingAETitlesTruncated says CallingAETitles holds only the first.
 	CallingAETitlesTruncated bool
+	// KeyIDs are the ids of the API keys whose requests (STOW-RS) brought
+	// its files, each once, the one that sent last at the end, the MaxKeyIDs
+	// most recent; empty for files a DICOM association brought.
+	KeyIDs []string
 	// RetryOf is the failed reception whose files this one runs again.
 	RetryOf string
 	// RetryReception is the reception made from this failed one.
@@ -196,6 +200,9 @@ type ReceptionFilter struct {
 	Since time.Time
 	// Until keeps the receptions that started before it.
 	Until time.Time
+	// KeyID keeps the receptions whose files a request made with the key
+	// of this id brought (Reception.KeyIDs).
+	KeyID string
 }
 
 // Validate returns an Invalid error when f cannot be applied.
@@ -209,6 +216,9 @@ func (f ReceptionFilter) Validate() error {
 		if err := validateUID("Study Instance UID", f.StudyUID); err != nil {
 			return err
 		}
+	}
+	if f.KeyID != "" && !validKeyID(f.KeyID) {
+		return invalid("a filter's key id holds only A-Z, a-z, 0-9, _ and -")
 	}
 	if len(f.States) > MaxStepFilter {
 		return invalid("a filter names at most " + strconv.Itoa(MaxStepFilter) + " steps")
@@ -250,6 +260,30 @@ func AddCallingAETitle(titles []string, truncated bool, title string) ([]string,
 		return titles, true
 	}
 	return append(slices.Clip(titles), title), truncated
+}
+
+// AddKeyID records that a request made with the key id brought files to a
+// reception: the id moves to the end of the list, the most recent last,
+// and past MaxKeyIDs the oldest is dropped. The newest are kept because a
+// key that sends now is the one whose client follows the reception now;
+// a list that refused the newest would leave that client waiting for a
+// reception it never sees. An empty id changes nothing. It returns a new
+// slice, never changing the one given.
+func AddKeyID(ids []string, id string) []string {
+	if id == "" || (len(ids) > 0 && ids[len(ids)-1] == id) {
+		return ids
+	}
+	out := make([]string, 0, min(len(ids)+1, MaxKeyIDs+1))
+	for _, k := range ids {
+		if k != id {
+			out = append(out, k)
+		}
+	}
+	out = append(out, id)
+	if len(out) > MaxKeyIDs {
+		out = out[len(out)-MaxKeyIDs:]
+	}
+	return out
 }
 
 // validateRange checks a filter's optional time range.

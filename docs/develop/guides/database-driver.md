@@ -1,8 +1,10 @@
 # Adding a database driver
 
+<!-- description: How to add a database driver to NoPACs: the files, the baseline schema, the contract suites, lint rules, outside checks and proofs. -->
+
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a storage driver](storage-driver.md) · [an API method](api-method.md) · [a migration](migration.md) · [an event type](event-type.md)
 
-A database driver implements both database ports, `master.Store` (the
+This guide is for developers who add support for another database. A database driver implements both database ports, `master.Store` (the
 installation's database) and `tenant.Pipeline` (one tenant's), for one
 database. SQLite and Postgres are the two today; read them side by side, they
 have the same files.

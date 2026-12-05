@@ -59,6 +59,10 @@ type auditFilter struct {
 	// requestID keeps the entries of one request, which the server finds by
 	// its id.
 	requestID string
+	// object keeps the entries about one patient, study or series and what
+	// is under it, by labels (PATIENT[/STUDY[/SERIES]]); method keeps one
+	// method's entries. The server finds both.
+	object, method string
 
 	// names are the holders of the keys, by id, read once with the first
 	// page; namesRead says they were asked for, found or not.
@@ -77,7 +81,7 @@ func (f auditFilter) request(token string) *v1.ListAuditEntriesRequest {
 		outcome = v1.AuditOutcome_AUDIT_OUTCOME_REFUSED
 	}
 	return &v1.ListAuditEntriesRequest{Scope: f.scope, KeyId: f.keyID, Outcome: outcome, RequestId: f.requestID,
-		ExcludeReads: f.view == viewChanges, PageSize: pageSize, PageToken: token}
+		ObjectPrefix: f.object, Method: f.method, ExcludeReads: f.view == viewChanges, PageSize: pageSize, PageToken: token}
 }
 
 // auditPageMsg is the answer of one read of the audit list: its rows, how

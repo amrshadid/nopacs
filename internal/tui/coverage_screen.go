@@ -17,7 +17,7 @@ import (
 // ends.
 func newCoverage(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicCoverage, "De-identification coverage of "+clean(tenant), []column{{"TAG", 9, 24}, {"VR", 2, 4}, {"PRIVATE CREATOR", 8, 40}, {"INSTANCES", 9, 10}, {"OCCURRENCES", 11, 12}},
-		"no coverage report yet; r builds one")
+		"no coverage report yet; tab, then refresh, builds one")
 	l.live = true
 	l.crumbText = "coverage"
 	l.cmd = "nopacs deid coverage " + clean(tenant) + "     (--refresh builds a new report)"

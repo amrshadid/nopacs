@@ -58,6 +58,9 @@ type fixture struct {
 	path                label.Path
 	studyUID, seriesUID string
 	files               map[string][]byte
+	// counts is the Counts every Stores of the fixture shares, as the
+	// server's do, which runs the confirms of reads' damage.
+	counts *checkedread.Counts
 }
 
 // newFixture makes the tenant, its storages and receiver, and archives a
@@ -73,6 +76,15 @@ func newFixture(t testing.TB, n int, size int) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	// Stopped before the database closes, as the server stops it.
+	f.counts = &checkedread.Counts{}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := f.counts.Stop(ctx); err != nil {
+			t.Errorf("the confirms of reads' damage did not stop: %v", err)
+		}
+	})
 	if err := s.Migrate(f.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +115,8 @@ func (f *fixture) audit() master.AuditEntry {
 }
 
 // dirOf opens the directory of the storage named name, as a test writes
-// to it behind the archive.
+// to it behind the archive. It is closed when the test ends, or before by
+// the caller (Close may be called twice).
 func (f *fixture) dirOf(name string) blob.Store {
 	f.t.Helper()
 	s, err := dir.Open(filepath.Join(f.root, "lab", name))
@@ -126,6 +139,10 @@ func (f *fixture) archive(first, n, size int) {
 		t.Fatal(err)
 	}
 	main := f.dirOf("main")
+	// Closed when the files are put: on Windows an open storage holds its
+	// directory open without FILE_SHARE_DELETE (os.OpenRoot), so a test
+	// that moves the directory away could not.
+	defer func() { _ = main.Close() }()
 	var (
 		received  []tenant.ReceivedFile
 		confirmed []tenant.ConfirmedInstance
@@ -209,6 +226,9 @@ func (f *fixture) attach(replica string) {
 func (f *fixture) copyTo(replica string) {
 	f.t.Helper()
 	from, to := f.dirOf("main"), f.dirOf(replica)
+	// Closed when done, so a test may move either directory away after, as
+	// archive's store is.
+	defer func() { _ = from.Close(); _ = to.Close() }()
 	page, err := from.List(f.ctx, blob.ListOptions{})
 	if err != nil {
 		f.t.Fatal(err)
@@ -262,7 +282,7 @@ func (f *fixture) inStep(replica string) {
 func (f *fixture) stores() (*checkedread.Stores, map[string]*faulty) {
 	f.t.Helper()
 	s := checkedread.NewStores(place.Opener{Values: roots{{Name: "fast", Path: f.root}}},
-		func(context.Context, string) (string, error) { return testTenantID, nil }, f.p, "lab")
+		func(context.Context, string) (string, error) { return testTenantID, nil }, f.p, "lab").WithCounts(f.counts)
 	f.t.Cleanup(s.Close)
 	all := map[string]*faulty{}
 	for _, n := range []string{"main", "copy1", "copy2"} {

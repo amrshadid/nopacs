@@ -68,7 +68,7 @@ func nodePlaces() []Place {
 			open: rowOf(newReceiverList)},
 		{ID: "tenant/receiver/add", Parent: "tenant/receivers", Words: "add receiver", Title: "Add a receiver to {tenant}", Command: "nopacs receiver create {tenant}",
 			Topic: string(topicReceivers), need: adminNeed, jump: true, Undo: "nopacs receiver delete TENANT NAME",
-			Methods: with(choiceMethods, "ReceiverService.CreateReceiver"),
+			Methods: with(choiceMethods, "ReceiverService.CreateReceiver", "ReceiverService.ListNamingPresets"),
 			open:    flowOf(newAddReceiverFlow)},
 		{ID: "tenant/receiver/change", Parent: "tenant/receiver", Words: "change receiver", Title: "Change receiver {name}", Command: "nopacs receiver update {tenant} {name}",
 			Topic: string(topicReceivers), need: adminNeed, Undo: "nopacs receiver update TENANT NAME with the values it had",
@@ -86,6 +86,12 @@ func nodePlaces() []Place {
 			Topic: string(topicReceivers), need: adminPlain, Methods: with(choiceMethods, "ReceiverService.TryReceiverProfile"),
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return nil, newReceiverTrialFlow(c, a.tenant, &v1.Receiver{Name: a.name})
+			}},
+		{ID: "tenant/receiver/naming", Parent: "tenant/receiver", Words: "naming rule labels visit run", Title: "Naming of {name}", Command: "nopacs receiver update {tenant} {name}",
+			Topic: string(topicReceivers), need: readerNeed, Undo: "nopacs receiver update TENANT NAME --naming-preset default, or the rule it had",
+			Methods: with(choiceMethods, "ReceiverService.TestNaming", "ReceiverService.ListNamingPresets", "ReceiverService.UpdateReceiver"),
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return nil, newNamingFlow(c, a.tenant, &v1.Receiver{Name: a.name})
 			}},
 		{ID: "tenant/receiver/onoff", Parent: "tenant/receiver", Words: "switch receiver", Title: "Switch {name} on or off", Command: "nopacs receiver update {tenant} {name} --enabled=BOOL",
 			Topic: string(topicReceivers), need: adminNeed, Undo: "the same switch again",

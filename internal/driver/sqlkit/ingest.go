@@ -32,6 +32,10 @@ const (
 	// of arrival, one past the most the answer lists: receptions_by_study.
 	// The columns are the driver's (receptionColumns).
 	ingestStudyReceptionsSQL = ` FROM receptions WHERE study_uid = ? ORDER BY arrival, id LIMIT ?`
+	// ingestStudyUnendedSQL counts every reception of a study that has not
+	// reached an end (done, quarantined, failed: reception.State.Ended),
+	// past the most the answer lists too: receptions_by_study.
+	ingestStudyUnendedSQL = `SELECT count(*) FROM receptions WHERE study_uid = ? AND state NOT IN ('done', 'quarantined', 'failed')`
 )
 
 // IngestSummary reads what reception r brought in tx: its series (at most
@@ -145,6 +149,9 @@ func (k Sending) StudyIngest(ctx context.Context, studyUID, columns string, scan
 		}
 		if len(receptions) > tenant.MaxStudyArrivals {
 			receptions, out.Truncated = receptions[:tenant.MaxStudyArrivals], true
+		}
+		if _, err := tx.QueryRow(ctx, ingestStudyUnendedSQL, []any{studyUID}, &out.Unended); err != nil {
+			return err
 		}
 		for _, r := range receptions {
 			s, err := IngestSummary(ctx, tx, r, tenant.MaxSettledSeries)

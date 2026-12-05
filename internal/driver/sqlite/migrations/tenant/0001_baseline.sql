@@ -80,6 +80,7 @@ CREATE TABLE audit (
 --   a key (with or without a range)           audit_by_key
 --   an outcome (with or without a range), so a rare outcome such as
 --   "failed" is found without reading every entry   audit_by_outcome
+--   a patient, study or series by its labels  audit_by_object
 -- A start and an end time narrow the range read from whichever index is
 -- used. Two equality filters together (a tenant and a key, or either with an
 -- outcome) use the index of one of them, chosen by SQLite's planner, and
@@ -90,6 +91,23 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- One patient, study or series and everything under it, by its labels: the
+-- object is kept equal to the path or under it by a range (an object >= the
+-- path and < the path with "0", the byte after "/"), so "pat-1" never takes
+-- the entries of "pat-10". The entries it yields are few, and sorted by time
+-- after; without it such a listing walks the whole log by time and tests
+-- every entry's object, though it matches a handful.
+CREATE INDEX audit_by_object  ON audit (object, at, id);
+-- The change mark: one row whose n every committed write transaction adds
+-- one to (base.writeTx), whatever it changes, a reception, a job's step or
+-- a setting, audited or not. A copy of the database taken before a change
+-- holds a lower n than the database after it, which is how a restore tells
+-- an older copy from the database a removal left (tenant.ChangeMarks).
+CREATE TABLE change_mark (
+    one INTEGER NOT NULL PRIMARY KEY CHECK (one = 1),
+    n   INTEGER NOT NULL CHECK (n >= 0)
+) STRICT;
+INSERT INTO change_mark (one, n) VALUES (1, 0);
 -- The entries of one request, found by its id (a request writes one entry,
 -- a few when it reinstates keys), so a person who holds a request id from an
 -- error reads what it did without reading the log.
@@ -222,11 +240,15 @@ CREATE TABLE storage_totals (
 -- generation than the record finds another installation writes there now.
 -- written is when this database's record was written. A storage with no row
 -- has no record of this database's yet. The upper bound is the largest
--- integer a JSON number holds exactly, as the record writes it.
+-- integer a JSON number holds exactly, as the record writes it. pending says
+-- the generation was written here before the record at it (a server's
+-- advance), and the record's write is not yet known done: until it is, a
+-- storage holding no record is not taken for one someone removed it from.
 CREATE TABLE storage_owners (
     storage    TEXT    NOT NULL PRIMARY KEY,
     generation INTEGER NOT NULL CHECK (generation >= 1 AND generation <= 9007199254740991),
-    written    INTEGER NOT NULL
+    written    INTEGER NOT NULL,
+    pending    INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1))
 ) STRICT, WITHOUT ROWID;
 
 -- A receiver. Its protocol's configuration (a DIMSE receiver's callers, TLS,
@@ -266,12 +288,15 @@ CREATE INDEX receivers_by_port    ON receivers (port);
 -- core's text (internal/core/reception), kept as it is; ended is whether that
 -- state is an end, as the core said when it was written, so "in progress"
 -- stays right when a later version adds a state. calling_ae_titles is a JSON
--- array of at most 16. route is what the receiver's routing chose for the
+-- array of at most 16, and key_ids, the ids of the API keys whose STOW-RS
+-- requests brought its files, another. route is what the receiver's routing chose for the
 -- study (the route, and the profile version and senders it names in place
 -- of the receiver's), kept when the reception is identified, so a step run
 -- again, and the steps after, go by the same choice whatever the receiver's
 -- routes say by then; a storage or profile a release named is kept there
--- too; '' for nothing of its own.
+-- too; '' for nothing of its own. progress_at is the time of its last
+-- progress event, which is written at most once in a period (NULL for
+-- none).
 CREATE TABLE receptions (
     id                TEXT    NOT NULL PRIMARY KEY,
     receiver          TEXT    NOT NULL,
@@ -303,7 +328,9 @@ CREATE TABLE receptions (
     retry_reception   TEXT    NOT NULL,
     discard_reason    TEXT    NOT NULL,
     discard_at        INTEGER,
-    route TEXT NOT NULL DEFAULT ''
+    route TEXT NOT NULL DEFAULT '',
+    key_ids           TEXT    NOT NULL DEFAULT '[]',
+    progress_at       INTEGER
 ) STRICT;
 
 -- One arrival number per study in the tenant; the next one is read from here.
@@ -584,6 +611,7 @@ CREATE TABLE studies (
     as_received    INTEGER NOT NULL DEFAULT 0 CHECK (as_received IN (0, 1)),
     ref            TEXT    NOT NULL CHECK (length(ref) = 20),
     patient_ref    TEXT    NOT NULL CHECK (length(patient_ref) = 20),
+    visit_number   INTEGER NOT NULL DEFAULT 0 CHECK (visit_number >= 0),
     UNIQUE (patient_id, folded)
 ) STRICT;
 
@@ -600,10 +628,15 @@ CREATE TABLE studies (
 -- labels are at each level.
 CREATE INDEX studies_by_storage ON studies (storage);
 CREATE INDEX studies_by_created ON studies (created, id);
+-- studies changed since a time, most recently changed first
+CREATE INDEX studies_by_updated ON studies (updated, id);
 CREATE INDEX studies_by_patient_created ON studies (patient_id, created, id);
 CREATE INDEX studies_by_receiver ON studies (receiver, created, id);
 CREATE INDEX studies_by_study_date ON studies (study_date, id);
 CREATE INDEX studies_by_patient_study_date ON studies (patient_id, study_date, id);
+-- A patient's studies in visit order (study date, then first archived), and
+-- a study's place in it, the count of the rows before it in this index.
+CREATE INDEX studies_by_patient_visit ON studies (patient_id, study_date, created, id);
 CREATE UNIQUE INDEX studies_by_label ON studies (patient_folded, folded);
 CREATE UNIQUE INDEX studies_by_ref ON studies (ref);
 
@@ -636,6 +669,8 @@ CREATE TABLE series (
     ref                TEXT    NOT NULL CHECK (length(ref) = 20),
     patient_ref        TEXT    NOT NULL CHECK (length(patient_ref) = 20),
     study_ref          TEXT    NOT NULL CHECK (length(study_ref) = 20),
+    run_base           TEXT    NOT NULL DEFAULT '',
+    run_number         INTEGER NOT NULL DEFAULT 0 CHECK (run_number >= 0),
     UNIQUE (study_id, folded)
 ) STRICT;
 
@@ -1802,6 +1837,7 @@ CREATE TABLE hidden_studies (
     as_received    INTEGER NOT NULL DEFAULT 0,
     ref            TEXT    NOT NULL,
     patient_ref    TEXT    NOT NULL,
+    visit_number   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (correction_id, id)
 ) STRICT, WITHOUT ROWID;
 
@@ -1832,6 +1868,8 @@ CREATE TABLE hidden_series (
     ref                TEXT    NOT NULL,
     patient_ref        TEXT    NOT NULL,
     study_ref          TEXT    NOT NULL,
+    run_base           TEXT    NOT NULL DEFAULT '',
+    run_number         INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (correction_id, id)
 ) STRICT, WITHOUT ROWID;
 
@@ -1983,6 +2021,41 @@ CREATE TABLE series_sidecars (
     series_uid      TEXT NOT NULL PRIMARY KEY,
     manifest_sha256 BLOB NOT NULL CHECK (length(manifest_sha256) = 32),
     sha256          BLOB NOT NULL CHECK (length(sha256) = 32)
+) STRICT, WITHOUT ROWID;
+
+-- The numbers a naming rule's counters give. visit_counters holds, by a
+-- patient's folded label, the highest visit number given to a study of the
+-- patient; its row is the lock that serializes the patient's reservations.
+-- study_visits holds the number reserved for a study not yet in the catalog
+-- (studies.visit_number holds it once it is). run_counters and series_runs
+-- are the same for the run numbers of a study's series of one base (a
+-- series label with its number taken out). A counter only grows, and the
+-- next number is past both it and the highest the catalog holds, so a
+-- number is never given twice, whatever a move, a merge, a removal or a
+-- rebuild does to the catalog's rows.
+CREATE TABLE visit_counters (
+    patient_folded TEXT    NOT NULL PRIMARY KEY,
+    last_visit     INTEGER NOT NULL CHECK (last_visit >= 0)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE study_visits (
+    study_uid      TEXT    NOT NULL PRIMARY KEY,
+    patient_folded TEXT    NOT NULL,
+    visit_number   INTEGER NOT NULL CHECK (visit_number > 0)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE run_counters (
+    study_uid TEXT    NOT NULL,
+    base      TEXT    NOT NULL,
+    last_run  INTEGER NOT NULL CHECK (last_run >= 0),
+    PRIMARY KEY (study_uid, base)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE series_runs (
+    series_uid TEXT    NOT NULL PRIMARY KEY,
+    study_uid  TEXT    NOT NULL,
+    base       TEXT    NOT NULL,
+    run_number INTEGER NOT NULL CHECK (run_number > 0)
 ) STRICT, WITHOUT ROWID;
 
 -- The passes over every series' metadata a start runs that have ended once

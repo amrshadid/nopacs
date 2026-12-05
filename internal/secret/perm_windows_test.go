@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -123,30 +124,88 @@ func icaclsEntries(out, name string) []string {
 	return entries
 }
 
-// TestLoadRefusesWideACL guards that a key file whose access list grants
-// anyone besides the current user is refused, naming them and giving the
-// icacls commands that fix it. A file made by os.WriteFile in the temporary
-// directory is granted to SYSTEM and the Administrators group as well as the
-// user.
-func TestLoadRefusesWideACL(t *testing.T) {
+// usersSID and everyoneSID are the built-in Users group and Everyone
+// (Microsoft, "Well-known SIDs"), which a key file must never be granted to.
+const (
+	usersSID    = "S-1-5-32-545"
+	everyoneSID = "S-1-1-0"
+)
+
+// makeWide grants the built-in Users group read access to the file at path,
+// so every account on the machine may open it: the Windows counterpart of
+// mode 0644.
+func makeWide(t *testing.T, path string) {
+	t.Helper()
+	if out, err := icacls(path, "/grant", "*"+usersSID+":R"); err != nil {
+		t.Fatalf("icacls /grant Users: %v\n%s", err, out)
+	}
+}
+
+// TestLoadAcceptsSystemAndAdministrators guards that an ordinary key file,
+// written with os.WriteFile and granted to SYSTEM and the Administrators
+// group as well as the current user, is loaded: SYSTEM is the operating
+// system and an administrator can take ownership of any file, so the
+// entries a file in the user's profile inherits keep nobody out and are not
+// refused. The two entries are granted explicitly too, so the test does not
+// depend on what the temporary directory passes on.
+func TestLoadAcceptsSystemAndAdministrators(t *testing.T) {
 	path := filepath.Join(privateDir(t), "nopacs.key")
 	if err := os.WriteFile(path, []byte(keyLine(1, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if out, err := icacls(path, "/grant", "*"+localSystemSID+":F", "*"+administratorsSID+":F"); err != nil {
+		t.Fatalf("icacls /grant: %v\n%s", err, out)
+	}
 	out, _ := icacls(path)
 	t.Logf("icacls %s:\n%s", filepath.Base(path), out)
+	_, sids := readSecurity(t, path)
+	if !slices.Contains(sids, localSystemSID) || !slices.Contains(sids, administratorsSID) {
+		t.Fatalf("the access list grants %v, want SYSTEM and Administrators among them", sids)
+	}
+	if _, err := LoadKeyFile(path); err != nil {
+		t.Fatalf("an ordinary key file granted to SYSTEM and Administrators was refused: %v", err)
+	}
+}
 
-	_, err := LoadKeyFile(path)
-	if err == nil {
-		t.Fatal("loaded a key file other users may open")
+// TestLoadRefusesWideACL guards that a key file whose access list grants
+// anyone besides the current user, SYSTEM and Administrators (the Users
+// group, Everyone) is refused, naming exactly those and giving the icacls
+// commands that fix it, and not naming SYSTEM or Administrators.
+func TestLoadRefusesWideACL(t *testing.T) {
+	for _, sid := range []string{usersSID, everyoneSID} {
+		t.Run(sid, func(t *testing.T) {
+			path := filepath.Join(privateDir(t), "nopacs.key")
+			if err := os.WriteFile(path, []byte(keyLine(1, 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := icacls(path, "/grant", "*"+sid+":R"); err != nil {
+				t.Fatalf("icacls /grant: %v\n%s", err, out)
+			}
+			out, _ := icacls(path)
+			t.Logf("icacls %s:\n%s", filepath.Base(path), out)
+
+			_, err := LoadKeyFile(path)
+			if err == nil {
+				t.Fatal("loaded a key file other users may open")
+			}
+			if fault.KindOf(err) != fault.Invalid {
+				t.Errorf("kind %v, want Invalid: %v", fault.KindOf(err), err)
+			}
+			msg := fault.Message(err)
+			if !strings.Contains(msg, "may be opened by "+sid+",") || !strings.Contains(msg, "/remove *"+sid) {
+				t.Errorf("message %q does not name %s and its removal", msg, sid)
+			}
+			if !strings.Contains(msg, "icacls \""+path+"\" /inheritance:r") {
+				t.Errorf("message %q does not say how to fix it", msg)
+			}
+			for _, trusted := range []string{localSystemSID, administratorsSID} {
+				if strings.Contains(msg, "*"+trusted) {
+					t.Errorf("message %q names %s, which the rule trusts", msg, trusted)
+				}
+			}
+			t.Logf("refusal: %s", msg)
+		})
 	}
-	if fault.KindOf(err) != fault.Invalid {
-		t.Errorf("kind %v, want Invalid: %v", fault.KindOf(err), err)
-	}
-	if msg := fault.Message(err); !strings.Contains(msg, "icacls \""+path+"\" /inheritance:r") {
-		t.Errorf("message %q does not say how to fix it", msg)
-	}
-	t.Logf("refusal: %s", fault.Message(err))
 }
 
 // TestLoadAfterSuggestedFix guards that the commands the refusal suggests do
@@ -157,20 +216,16 @@ func TestLoadAfterSuggestedFix(t *testing.T) {
 	if err := os.WriteFile(path, []byte(keyLine(1, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	makeWide(t, path)
 	user, _ := currentAccount(t)
 	owner, sids := readSecurity(t, path)
 	t.Logf("before the fix: owner %s, granted to %v", owner, sids)
-	var others []string
-	for _, s := range sids {
-		if s != user {
-			others = append(others, s)
-		}
-	}
-	if len(others) == 0 && owner == user {
+	problems, setOwner, others := judgeWindowsACL(user, owner, sids)
+	if len(problems) == 0 {
 		t.Fatalf("the file is already private (owner %s, %v), so there is nothing to fix", owner, sids)
 	}
 	_, loadErr := LoadKeyFile(path)
-	cmds := fixCommands(path, user, owner != user, others)
+	cmds := fixCommands(path, user, setOwner, others)
 	if !strings.Contains(fault.Message(loadErr), renderCommands(cmds)) {
 		t.Fatalf("the refusal %q does not suggest %q", fault.Message(loadErr), renderCommands(cmds))
 	}
@@ -186,27 +241,48 @@ func TestLoadAfterSuggestedFix(t *testing.T) {
 	}
 }
 
-// TestLoadRefusesOtherOwner guards that a key file whose access list names
-// only the current user, but whose owner is someone else, is refused: an
-// owner may always rewrite the access list. The test gives the file to the
-// Administrators group with icacls, which needs an elevated process; it
-// skips, saying so, when the process is not elevated.
-func TestLoadRefusesOtherOwner(t *testing.T) {
+// TestLoadAcceptsAdministratorsAsOwner guards that a key file owned by the
+// Administrators group, as a file an elevated process creates is, and
+// granted to the current user alone, is loaded. The test gives the file to
+// the group with icacls, which needs an elevated process; it skips, saying
+// so, when the process is not elevated.
+func TestLoadAcceptsAdministratorsAsOwner(t *testing.T) {
 	path := filepath.Join(privateDir(t), "nopacs.key")
 	writePrivate(t, path, []byte(keyLine(1, 1)))
-	const administrators = "S-1-5-32-544"
-	if out, err := icacls(path, "/setowner", "*"+administrators); err != nil {
+	if out, err := icacls(path, "/setowner", "*"+administratorsSID); err != nil {
 		t.Skipf("icacls /setowner needs an elevated process: %v\n%s", err, out)
 	}
 	owner, sids := readSecurity(t, path)
 	t.Logf("owner %s, granted to %v", owner, sids)
-	if owner != administrators {
-		t.Fatalf("the owner is %s after /setowner, want %s", owner, administrators)
+	if owner != administratorsSID {
+		t.Fatalf("the owner is %s after /setowner, want %s", owner, administratorsSID)
+	}
+	if _, err := LoadKeyFile(path); err != nil {
+		t.Fatalf("a key file owned by Administrators was refused: %v", err)
+	}
+}
+
+// TestLoadRefusesOtherOwner guards that a key file whose access list names
+// only the current user, but whose owner is neither that user, SYSTEM nor
+// Administrators, is refused: an owner may always rewrite the access list.
+// The test gives the file to the Users group with icacls, which needs an
+// elevated process (the restore privilege, to name an owner the process is
+// not); it skips, saying so, when that is refused.
+func TestLoadRefusesOtherOwner(t *testing.T) {
+	path := filepath.Join(privateDir(t), "nopacs.key")
+	writePrivate(t, path, []byte(keyLine(1, 1)))
+	if out, err := icacls(path, "/setowner", "*"+usersSID); err != nil {
+		t.Skipf("icacls /setowner to another principal needs an elevated process: %v\n%s", err, out)
+	}
+	owner, sids := readSecurity(t, path)
+	t.Logf("owner %s, granted to %v", owner, sids)
+	if owner != usersSID {
+		t.Fatalf("the owner is %s after /setowner, want %s", owner, usersSID)
 	}
 	_, err := LoadKeyFile(path)
-	if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "is owned by "+administrators) ||
+	if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "is owned by "+usersSID) ||
 		!strings.Contains(fault.Message(err), "/setowner") {
-		t.Fatalf("a key file owned by Administrators: %v, want Invalid naming the owner and the fix", err)
+		t.Fatalf("a key file owned by Users: %v, want Invalid naming the owner and the fix", err)
 	}
 	t.Logf("refusal: %s", fault.Message(err))
 }

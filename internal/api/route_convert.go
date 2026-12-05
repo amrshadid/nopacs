@@ -24,9 +24,16 @@ func ruleSetValues(field, receiver string, m *v1.RuleSet) (tenant.RuleSet, error
 	if len(m.GetForwardRules()) > tenant.MaxForwardRules {
 		return out, invalid(field+".forward_rules", "holds at most "+strconv.Itoa(tenant.MaxForwardRules)+" rules")
 	}
-	for _, a := range m.GetArchiveRules() {
-		out.Archive = append(out.Archive, tenant.ArchiveRule{Name: a.GetName(), When: a.GetWhen(), Storage: a.GetStorage(),
-			Profile: profileRefOf(a.GetProfile())})
+	for i, a := range m.GetArchiveRules() {
+		rule := tenant.ArchiveRule{Name: a.GetName(), When: a.GetWhen(), Storage: a.GetStorage(), Profile: profileRefOf(a.GetProfile())}
+		if n := a.GetNaming(); n != nil {
+			spec, err := namingSpecOf(field+".archive_rules["+strconv.Itoa(i)+"].naming", n)
+			if err != nil {
+				return out, err
+			}
+			rule.Naming = &spec
+		}
+		out.Archive = append(out.Archive, rule)
 	}
 	for i, f := range m.GetForwardRules() {
 		if len(f.GetSenders()) > tenant.MaxForwardTo {
@@ -64,7 +71,8 @@ func ruleSetMessage(rs tenant.RuleSet, active int32) *v1.RuleSet {
 	m := &v1.RuleSet{Receiver: rs.Receiver, Version: rs.Version, QuarantineUnmatched: rs.QuarantineUnmatched, Comment: rs.Comment,
 		CreateTime: timestamp(rs.Created), CreatedByKey: rs.CreatedBy, Active: rs.Version != 0 && rs.Version == active}
 	for _, a := range rs.Archive {
-		m.ArchiveRules = append(m.ArchiveRules, &v1.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: profileRefMessage(a.Profile)})
+		m.ArchiveRules = append(m.ArchiveRules, &v1.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: profileRefMessage(a.Profile),
+			Naming: namingRuleMessage(a.Naming)})
 	}
 	for _, f := range rs.Forward {
 		m.ForwardRules = append(m.ForwardRules, &v1.ForwardRule{Name: f.Name, When: f.When, Series: f.Series, Senders: f.Senders,

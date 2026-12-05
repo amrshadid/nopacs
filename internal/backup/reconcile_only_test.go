@@ -99,7 +99,9 @@ func (r *rig) putBack(c siteCopy) {
 // reconcileConfig returns the configuration of a reconcile of the rig's
 // installation in place.
 func (r *rig) reconcileConfig() ReconcileConfig {
-	cfg := ReconcileConfig{Keys: r.keys, DataDir: r.dataDir, MasterAddress: r.masterAddr}
+	// The check's scrub job on the rig's clock, which archived every
+	// instance ahead of the machine's (restoreConfig).
+	cfg := ReconcileConfig{Keys: r.keys, DataDir: r.dataDir, MasterAddress: r.masterAddr, seams: restoreSeams{checkNow: r.clock.Now}}
 	if r.postgres {
 		cfg.Scratch, _ = testkit.PostgresScratch(r.t)
 	}

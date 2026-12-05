@@ -17,8 +17,8 @@ import (
 // invalid with the way to fix it and none of its content; a missing path is
 // not found; a directory is refused. It uses the same private file as
 // LoadKeyFile's tests (writePrivate), and for the wide one a file written the
-// ordinary way, which is open to others on Linux and macOS (mode 0644) and
-// inherits the directory's wider access list on Windows.
+// ordinary way and opened to every account by makeWide (mode 0644 on Linux
+// and macOS, the Users group granted on Windows).
 func TestOpenPrivate(t *testing.T) {
 	dir := privateDir(t)
 
@@ -38,9 +38,7 @@ func TestOpenPrivate(t *testing.T) {
 	if err := os.WriteFile(wide, []byte("content-that-must-not-be-quoted"), 0o644); err != nil { //nolint:gosec // G306: the mode is the point of the test.
 		t.Fatal(err)
 	}
-	if err := os.Chmod(wide, 0o644); err != nil { //nolint:gosec // G302: the mode is the point of the test.
-		t.Fatal(err)
-	}
+	makeWide(t, wide)
 	f, err = OpenPrivate(wide)
 	if err == nil {
 		_ = f.Close()

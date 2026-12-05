@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amrshadid/nopacs/internal/cli/download"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -313,26 +315,17 @@ func newRefsFileForm(c *ctx, set downloadSet) screen {
 	return f
 }
 
-// writeNewFile writes text to a file only the caller can read and only when
-// the file does not exist yet.
+// writeNewFile writes text to a file only the caller can read (on Windows
+// too: newfile sets the file's access list itself) and only when the file
+// does not exist yet.
 func writeNewFile(path, text string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the path the person typed into the form
-	switch {
-	case os.IsExist(err):
+	if _, err := os.Lstat(path); err == nil {
 		return fault.New(fault.Conflict, clean(path)+" exists: name a file that does not, so nothing is written over")
-	case err != nil:
-		return fault.New(fault.Invalid, "cannot write "+clean(path)+": "+err.Error())
 	}
-	if _, err := f.WriteString(text); err != nil {
-		_ = f.Close()
-		_ = os.Remove(path)
-		return fault.New(fault.Internal, "cannot write "+clean(path)+": "+err.Error())
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(path)
-		return fault.New(fault.Internal, "cannot write "+clean(path)+": "+err.Error())
-	}
-	return nil
+	return newfile.Write(path, "list", func(w io.Writer) error {
+		_, err := io.WriteString(w, text)
+		return err
+	})
 }
 
 // downloadTitle is a set's title: the first, and how many

@@ -11,7 +11,8 @@
 //
 // On standard output it writes one line, "DATADIR=<path>", when the socket is
 // ready. It then reads commands from standard input, one per line: "stats"
-// answers with one line of how many calls each method has had, and the end of
+// answers with one line of how many calls each method has had (ListTenantsNext
+// counts the ListTenants calls that asked for a page after the first), and the end of
 // input (or SIGTERM) stops it and removes the directory.
 package main
 
@@ -28,6 +29,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -59,6 +62,20 @@ func (r *runner) done() {
 	for i := len(r.cleanups) - 1; i >= 0; i-- {
 		r.cleanups[i]()
 	}
+}
+
+// carriesPageToken reports whether a ListTenants request body asks for a page
+// after the first (a non-empty page token), reading the body as the connect
+// protocol sent it, in protobuf or in JSON.
+func carriesPageToken(contentType string, body []byte) bool {
+	var req v1.ListTenantsRequest
+	var err error
+	if strings.Contains(contentType, "json") {
+		err = protojson.Unmarshal(body, &req)
+	} else {
+		err = proto.Unmarshal(body, &req)
+	}
+	return err == nil && req.GetPageToken() != ""
 }
 
 func main() {
@@ -115,7 +132,14 @@ func main() {
 			if strings.TrimSpace(line) == "stats" {
 				counts := map[string]int{}
 				for _, s := range fake.SeenRequests() {
-					counts[s.URL[strings.LastIndex(s.URL, "/")+1:]]++
+					name := s.URL[strings.LastIndex(s.URL, "/")+1:]
+					counts[name]++
+					// A page after the first is told apart from the list's own
+					// timed refetch of the first page, which a check cannot
+					// time but can count.
+					if name == "ListTenants" && carriesPageToken(s.Header.Get("Content-Type"), s.Body) {
+						counts["ListTenantsNext"]++
+					}
 				}
 				names := make([]string, 0, len(counts))
 				for n := range counts {

@@ -287,7 +287,7 @@ func TestContextFileMustBePrivate(t *testing.T) {
 // refused and the key is not repeated in the message.
 func TestContextFileRefusesASecret(t *testing.T) {
 	env, file := ctxEnv(t)
-	body := `{"version":1,"contexts":{"a":{"server":"https://x","keyFile":"/k","key":"` + testKey + `"}}}`
+	body := `{"version":1,"contexts":{"a":{"server":"https://x","keyFile":"` + absKeyFile + `","key":"` + testKey + `"}}}`
 	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestContextDirectoryRules(t *testing.T) {
 func TestContextFileHandEdits(t *testing.T) {
 	key := testKey
 	ok := func(over string) string {
-		m := map[string]string{"server": "https://h:8443", "keyFile": "/k", "tenant": "lab1"}
+		m := map[string]string{"server": "https://h:8443", "keyFile": absKeyFile, "tenant": "lab1"}
 		var parts []string
 		for k, v := range m {
 			if k == over {
@@ -497,15 +497,15 @@ func TestContextFileHandEdits(t *testing.T) {
 		return strings.Join(parts, ",")
 	}
 	for name, c := range map[string]string{
-		"user information":  `{"server":"https://user:` + key + `@h:8443","keyFile":"/k"}`,
+		"user information":  `{"server":"https://user:` + key + `@h:8443","keyFile":"` + absKeyFile + `"}`,
 		"key as the path":   `{"server":"https://h:8443","keyFile":"` + key + `"}`,
-		"key as the tenant": `{"server":"https://h:8443","keyFile":"/k","tenant":"` + key + `"}`,
+		"key as the tenant": `{"server":"https://h:8443","keyFile":"` + absKeyFile + `","tenant":"` + key + `"}`,
 		"relative path":     `{"server":"https://h:8443","keyFile":"k"}`,
-		"relative CA":       `{"server":"https://h:8443","keyFile":"/k","caFile":"ca.pem"}`,
-		"bad tenant":        `{"server":"https://h:8443","keyFile":"/k","tenant":"a/b"}`,
-		"certificate alone": `{"server":"https://h:8443","keyFile":"/k","tlsClientCert":"/c"}`,
-		"plain http":        `{"server":"http://example.org","keyFile":"/k"}`,
-		"unknown field":     `{"server":"https://h:8443","keyFile":"/k","` + key + `":"x"}`,
+		"relative CA":       `{"server":"https://h:8443","keyFile":"` + absKeyFile + `","caFile":"ca.pem"}`,
+		"bad tenant":        `{"server":"https://h:8443","keyFile":"` + absKeyFile + `","tenant":"a/b"}`,
+		"certificate alone": `{"server":"https://h:8443","keyFile":"` + absKeyFile + `","tlsClientCert":"/c"}`,
+		"plain http":        `{"server":"http://example.org","keyFile":"` + absKeyFile + `"}`,
+		"unknown field":     `{"server":"https://h:8443","keyFile":"` + absKeyFile + `","` + key + `":"x"}`,
 	} {
 		env, file := ctxEnv(t)
 		if err := os.WriteFile(file, []byte(`{"version":1,"contexts":{"a":`+c+`}}`), 0o600); err != nil {
@@ -537,3 +537,13 @@ func TestContextFileHandEdits(t *testing.T) {
 		t.Errorf("a key as a name: %+v", res)
 	}
 }
+
+// absKeyFile is a key file path that is absolute on the system the test runs
+// on: "/k" is not absolute on Windows, where a context naming it would be
+// refused for its path before the case under test is reached.
+var absKeyFile = func() string {
+	if runtime.GOOS == "windows" {
+		return "C:/k"
+	}
+	return "/k"
+}()

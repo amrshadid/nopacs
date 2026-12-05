@@ -89,7 +89,7 @@ func (n nextSteps) words() (string, bool) {
 			") is not valid, and a release reads the same bytes again. The sender has to send a corrected file."), false
 	case v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL:
 		return "The receiver's naming rule could not make a " + orWord(n.detail("label"), "patient, study or series") + " label from this file (" + orWord(n.detail("fault"), "no label") +
-			"). Change the rule with `nopacs receiver update " + n.tenant + " " + n.receiver + " --naming-patient ...` (or --naming-study, --naming-series, --naming-attribute), or have the sender fix the file. " + n.afterMend(), true
+			"). Change the rule with `nopacs receiver update " + n.tenant + " " + n.receiver + " --naming-patient ...` (or --naming-study, --naming-series, --naming-extract; try it first with `nopacs receiver naming test`), or have the sender fix the file. " + n.afterMend(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_LABEL_CONFLICT:
 		if c := n.detail("correction"); c != "" {
 			return "A correction that has not ended holds the label or UID this file needs. Wait for it to end (`nopacs correction show " + n.tenant + " " + c + "`). " + n.afterMend(), true

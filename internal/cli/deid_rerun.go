@@ -31,10 +31,15 @@ the newer version changes nothing in is skipped.
 Refused, with a fixed detail ("job failures" lists each): a version that lets
 through more than the one that made the file (loosens_lower_layer: it would need
 the original, which de-identified data does not keep); an element the newer
-version would hash, remap or shift that the older one left
-(deid_failed/rerun_needs_original); a version with pixel rules; a file a hold
-covers (held_by_hold). An instance archived as received passes with a note: a
-profile run over it is a reception's work.
+version would shift or look up that the older one left, or would hash or remap
+when the older one did not keep it as received (deid_failed/rerun_needs_original;
+a value kept as received is hashed or remapped under the tenant's keys); a
+version with pixel rules; a file a hold covers (held_by_hold); a file another
+correction not ended holds (held_by_correction): a relabel or an edit keeps its
+target until it is purged, so a re-run straight after one rewrites none of its
+files and ends partial; purge it ("correction purge", or wait for its grace
+period to end) and run the re-run again. An instance archived as received passes
+with a note: a profile run over it is a reception's work.
 
 --preview writes nothing and counts what would change by element and action, with
 no value, in the job's tallies ("job show").

@@ -107,6 +107,7 @@ CREATE TABLE audit (
 --   a key (with or without a range)           audit_by_key
 --   an outcome (with or without a range), so a rare outcome such as
 --   "failed" is found without reading every entry   audit_by_outcome
+--   a patient, study or series by its labels  audit_by_object
 -- A start and an end time narrow the range read from whichever index is
 -- used. Two equality filters together (a tenant and a key, or either with an
 -- outcome) use the index of one of them, chosen by the planner, and test the
@@ -117,6 +118,43 @@ CREATE INDEX audit_by_time    ON audit (at, id);
 CREATE INDEX audit_by_tenant  ON audit (tenant_name, at, id);
 CREATE INDEX audit_by_key     ON audit (key_id, at, id);
 CREATE INDEX audit_by_outcome ON audit (outcome, at, id);
+-- One patient, study or series and everything under it, by its labels: the
+-- object is kept equal to the path or under it by a range (an object >= the
+-- path and < the path with "0", the byte after "/"), so "pat-1" never takes
+-- the entries of "pat-10". The range compares in "C", byte by byte, whatever
+-- the database's collation, since a linguistic collation may sort "/" and
+-- "0" elsewhere; the index is built in "C" so that range reads it. The
+-- entries it yields are few, and sorted by time after; without it such a
+-- listing reads the whole table, though it matches a handful.
+CREATE INDEX audit_by_object  ON audit (object COLLATE "C", at, id);
+-- The change mark: every committed write transaction that changed a row
+-- raises it by one (base.write), whatever it changes, a reception, a job's
+-- step or a setting, audited or not, so a copy of the database taken
+-- before a change holds a lower mark than the database after it: how a
+-- restore tells an older copy from the database a removal left
+-- (tenant.ChangeMarks). The mark is change_mark.n plus the rows of
+-- change_log, read in one statement. Each write transaction inserts one
+-- row into change_log as its last statement; now and then one of them
+-- folds the rows committed before it into n, deleting them and adding
+-- their count in the same transaction, which leaves the sum as it was.
+-- Both are rows, so the mark commits or rolls back with the rows it marks
+-- and every copy (a pg_dump, a point-in-time recovery, a snapshot read)
+-- holds the mark of exactly the rows it holds; a sequence, taken outside
+-- every transaction, let a copy hold a mark whose rows it lacked. An
+-- insert takes no lock another writer waits on, where an UPDATE of n by
+-- each writer would make them wait on each other until each COMMIT ends.
+CREATE TABLE change_mark (
+    only_row boolean NOT NULL DEFAULT true,
+    n        bigint  NOT NULL,
+    CONSTRAINT change_mark_pkey PRIMARY KEY (only_row),
+    CONSTRAINT change_mark_one_row CHECK (only_row),
+    CONSTRAINT change_mark_check CHECK (n >= 0)
+);
+INSERT INTO change_mark (only_row, n) VALUES (true, 0);
+CREATE TABLE change_log (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    CONSTRAINT change_log_pkey PRIMARY KEY (id)
+);
 -- The entries of one request, found by its id (a request writes one entry,
 -- a few when it reinstates keys), so a person who holds a request id from an
 -- error reads what it did without reading the log.
@@ -268,11 +306,15 @@ CREATE TABLE storage_totals (
 -- generation than the record finds another installation writes there now.
 -- written is when this database's record was written. A storage with no row
 -- has no record of this database's yet. The upper bound is the largest
--- integer a JSON number holds exactly, as the record writes it.
+-- integer a JSON number holds exactly, as the record writes it. pending says
+-- the generation was written here before the record at it (a server's
+-- advance), and the record's write is not yet known done: until it is, a
+-- storage holding no record is not taken for one someone removed it from.
 CREATE TABLE storage_owners (
     storage    text        COLLATE "C" NOT NULL,
     generation bigint      NOT NULL,
     written    timestamptz NOT NULL,
+    pending    boolean     NOT NULL DEFAULT false,
     CONSTRAINT storage_owners_pkey PRIMARY KEY (storage),
     CONSTRAINT storage_owners_generation_check CHECK (generation >= 1 AND generation <= 9007199254740991)
 );
@@ -316,13 +358,15 @@ CREATE INDEX receivers_by_port    ON receivers (port);
 -- A reception: the files of one study arriving at one receiver. state is the
 -- core's text, kept as it is; ended is whether that state is an end, as the
 -- core said when it was written, so "in progress" stays right when a later
--- version adds a state. calling_ae_titles is a JSON array of at most 16.
--- route is what the receiver's routing chose for the study (the route, and
+-- version adds a state. calling_ae_titles is a JSON array of at most 16,
+-- and key_ids, the ids of the API keys whose STOW-RS requests brought its
+-- files, another. route is what the receiver's routing chose for the study (the route, and
 -- the profile version and senders it names in place of the receiver's),
 -- kept when the reception is identified, so a step run again, and the steps
 -- after, go by the same choice whatever the receiver's routes say by then;
 -- a storage or profile a release named is kept there too; '' for nothing of
--- its own.
+-- its own. progress_at is the time of its last progress event, which is
+-- written at most once in a period (NULL for none).
 CREATE TABLE receptions (
     id                text        COLLATE "C" NOT NULL,
     receiver          text        COLLATE "C" NOT NULL,
@@ -355,6 +399,8 @@ CREATE TABLE receptions (
     discard_reason    text        NOT NULL,
     discard_at        timestamptz,
     route             text        NOT NULL DEFAULT '',
+    key_ids           text        NOT NULL DEFAULT '[]',
+    progress_at       timestamptz,
     CONSTRAINT receptions_pkey PRIMARY KEY (id),
     CONSTRAINT receptions_arrival_check CHECK (arrival >= 1),
     CONSTRAINT receptions_counts_check CHECK (files_received >= 0 AND bytes_received >= 0 AND files_archived >= 0 AND
@@ -626,11 +672,13 @@ CREATE TABLE studies (
     as_received    boolean     NOT NULL DEFAULT false,
     ref            text        COLLATE "C" NOT NULL,
     patient_ref    text        COLLATE "C" NOT NULL,
+    visit_number   bigint      NOT NULL DEFAULT 0,
     CONSTRAINT studies_pkey PRIMARY KEY (id),
     CONSTRAINT studies_study_uid_key UNIQUE (study_uid),
     CONSTRAINT studies_folded_key UNIQUE (patient_id, folded),
     CONSTRAINT studies_totals_check CHECK (series_count >= 0 AND instance_count >= 0 AND bytes >= 0),
-    CONSTRAINT studies_ref_check CHECK (length(ref) = 20 AND length(patient_ref) = 20)
+    CONSTRAINT studies_ref_check CHECK (length(ref) = 20 AND length(patient_ref) = 20),
+    CONSTRAINT studies_visit_number_check CHECK (visit_number >= 0)
 );
 
 -- The studies on a storage, which make it in use; and the lists:
@@ -646,10 +694,15 @@ CREATE TABLE studies (
 -- labels are at each level.
 CREATE INDEX studies_by_storage ON studies (storage);
 CREATE INDEX studies_by_created ON studies (created, id);
+-- studies changed since a time, most recently changed first
+CREATE INDEX studies_by_updated ON studies (updated, id);
 CREATE INDEX studies_by_patient_created ON studies (patient_id, created, id);
 CREATE INDEX studies_by_receiver ON studies (receiver, created, id);
 CREATE INDEX studies_by_study_date ON studies (study_date, id);
 CREATE INDEX studies_by_patient_study_date ON studies (patient_id, study_date, id);
+-- A patient's studies in visit order (study date, then first archived), and
+-- a study's place in it, the count of the rows before it in this index.
+CREATE INDEX studies_by_patient_visit ON studies (patient_id, study_date, created, id);
 CREATE UNIQUE INDEX studies_by_label ON studies (patient_folded, folded);
 CREATE UNIQUE INDEX studies_by_ref ON studies (ref);
 
@@ -682,12 +735,15 @@ CREATE TABLE series (
     ref                text        COLLATE "C" NOT NULL,
     patient_ref        text        COLLATE "C" NOT NULL,
     study_ref          text        COLLATE "C" NOT NULL,
+    run_base           text        COLLATE "C" NOT NULL DEFAULT '',
+    run_number         bigint      NOT NULL DEFAULT 0,
     CONSTRAINT series_pkey PRIMARY KEY (id),
     CONSTRAINT series_series_uid_key UNIQUE (series_uid),
     CONSTRAINT series_folded_key UNIQUE (study_id, folded),
     CONSTRAINT series_counts_check CHECK (instances >= 0 AND bytes >= 0),
     CONSTRAINT series_manifest_check CHECK (manifest_sha256 IS NULL OR octet_length(manifest_sha256) = 32),
-    CONSTRAINT series_ref_check CHECK (length(ref) = 20 AND length(patient_ref) = 20 AND length(study_ref) = 20)
+    CONSTRAINT series_ref_check CHECK (length(ref) = 20 AND length(patient_ref) = 20 AND length(study_ref) = 20),
+    CONSTRAINT series_run_number_check CHECK (run_number >= 0)
 );
 
 -- The lists:
@@ -1969,6 +2025,7 @@ CREATE TABLE hidden_studies (
     as_received    boolean     NOT NULL DEFAULT false,
     ref            text        COLLATE "C" NOT NULL,
     patient_ref    text        COLLATE "C" NOT NULL,
+    visit_number   bigint      NOT NULL DEFAULT 0,
     PRIMARY KEY (correction_id, id)
 );
 
@@ -1999,6 +2056,8 @@ CREATE TABLE hidden_series (
     ref                text        COLLATE "C" NOT NULL,
     patient_ref        text        COLLATE "C" NOT NULL,
     study_ref          text        COLLATE "C" NOT NULL,
+    run_base           text        COLLATE "C" NOT NULL DEFAULT '',
+    run_number         bigint      NOT NULL DEFAULT 0,
     PRIMARY KEY (correction_id, id)
 );
 
@@ -2161,6 +2220,41 @@ CREATE TABLE series_sidecars (
     sha256          bytea NOT NULL,
     CONSTRAINT series_sidecars_pkey PRIMARY KEY (series_uid),
     CONSTRAINT series_sidecars_values_check CHECK (length(manifest_sha256) = 32 AND length(sha256) = 32)
+);
+
+-- The numbers a naming rule's counters give. visit_counters holds, by a
+-- patient's folded label, the highest visit number given to a study of the
+-- patient; its row is the lock that serializes the patient's reservations.
+-- study_visits holds the number reserved for a study not yet in the catalog
+-- (studies.visit_number holds it once it is). run_counters and series_runs
+-- are the same for the run numbers of a study's series of one base (a
+-- series label with its number taken out). A counter only grows, and the
+-- next number is past both it and the highest the catalog holds, so a
+-- number is never given twice, whatever a move, a merge, a removal or a
+-- rebuild does to the catalog's rows.
+CREATE TABLE visit_counters (
+    patient_folded text   COLLATE "C" NOT NULL PRIMARY KEY,
+    last_visit     bigint NOT NULL CHECK (last_visit >= 0)
+);
+
+CREATE TABLE study_visits (
+    study_uid      text   COLLATE "C" NOT NULL PRIMARY KEY,
+    patient_folded text   COLLATE "C" NOT NULL,
+    visit_number   bigint NOT NULL CHECK (visit_number > 0)
+);
+
+CREATE TABLE run_counters (
+    study_uid text   COLLATE "C" NOT NULL,
+    base      text   COLLATE "C" NOT NULL,
+    last_run  bigint NOT NULL CHECK (last_run >= 0),
+    PRIMARY KEY (study_uid, base)
+);
+
+CREATE TABLE series_runs (
+    series_uid text   COLLATE "C" NOT NULL PRIMARY KEY,
+    study_uid  text   COLLATE "C" NOT NULL,
+    base       text   COLLATE "C" NOT NULL,
+    run_number bigint NOT NULL CHECK (run_number > 0)
 );
 
 -- The passes over every series' metadata a start runs that have ended once

@@ -307,6 +307,40 @@ func (f *File) Names() []string {
 	return names
 }
 
+// Free refuses a name that a context already holds unless replace is given:
+// the one rule of saving a context, kept by the command line and the
+// interactive program alike. path names the file in the message.
+func (f *File) Free(name string, replace bool, path string) error {
+	if _, taken := f.Contexts[name]; taken && !replace {
+		return fault.New(fault.Precondition, "the context "+name+" exists in "+path+"; use --replace to change it")
+	}
+	return nil
+}
+
+// Put sets a context, and makes it the current one when the file has none, so
+// the first context saved is the one used afterward. It reports whether the
+// context is now the current one. The file is not written until Save.
+func (f *File) Put(name string, c Context) (current bool) {
+	if f.Contexts == nil {
+		f.Contexts = map[string]Context{}
+	}
+	f.Contexts[name] = c
+	if f.Current == "" {
+		f.Current = name
+	}
+	return f.Current == name
+}
+
+// Remove drops a context from the file, and clears the current context when it
+// was that one. The key file the context named is never touched. The file is
+// not written until Save.
+func (f *File) Remove(name string) {
+	delete(f.Contexts, name)
+	if f.Current == name {
+		f.Current = ""
+	}
+}
+
 // Save writes the file atomically: the new content goes to a file of its own
 // in the same directory, private from its first byte, is flushed, and
 // replaces the old file by rename, so a reader or a crash sees the old file or

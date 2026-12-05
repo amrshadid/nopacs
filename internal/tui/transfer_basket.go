@@ -171,7 +171,7 @@ func newTransferBatchConfirm(c *ctx, m transferBatchPreviewMsg) screen {
 			// A moved row is gone from the catalog: its mark stands for nothing.
 			c.marked.clear()
 		}
-		return f, backThen(f.pop, plural(len(ids), "transfer")+" started ("+strings.Join(ids, ", ")+"); y on the tenant lists them", nil), true
+		return f, backThen(f.pop, plural(len(ids), "transfer")+" started ("+strings.Join(ids, ", ")+"); choose transfers on the tenant to list them", nil), true
 	}
 	return f
 }

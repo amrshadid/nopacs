@@ -28,6 +28,9 @@ const contractPackage = "nopacs.v1"
 var secretFields = []string{
 	"nopacs.v1.CreateKeyResponse.secret",
 	"nopacs.v1.CreateTenantRequest.database_address",
+	// The address of a removed Postgres tenant's database, given again to
+	// restore it: it holds the database password as a create's does.
+	"nopacs.v1.RestoreTenantRequest.database_address",
 	"nopacs.v1.RotateKeyResponse.secret",
 	"nopacs.v1.S3Storage.secret_access_key",
 	"nopacs.v1.StowSender.credential",
@@ -89,6 +92,13 @@ var patientDataFields = []string{
 	"nopacs.v1.IssuerCode.urn_code_value",
 	"nopacs.v1.ExplainRouteRequest.file",
 	"nopacs.v1.DecidingComparison.values",
+	// A test of a naming rule names the caller's own sample values, and
+	// answers the labels and parts made of them.
+	"nopacs.v1.NamingSample.values",
+	"nopacs.v1.NamingResult.patient_label",
+	"nopacs.v1.NamingResult.study_label",
+	"nopacs.v1.NamingResult.series_label",
+	"nopacs.v1.NamingResult.parts",
 	"nopacs.v1.FacetValue.value",
 	// A node's answers are original values, and a query's condition and a
 	// retrieve's selection name what the caller already holds of a patient:
@@ -164,6 +174,10 @@ var textFields = []string{
 	"nopacs.v1.ListAuditEntriesRequest.key_id",
 	"nopacs.v1.ListAuditEntriesRequest.page_token",
 	"nopacs.v1.ListAuditEntriesRequest.request_id",
+	// A label path of the archive and a method's name, both checked
+	// against their rules before use.
+	"nopacs.v1.ListAuditEntriesRequest.object_prefix",
+	"nopacs.v1.ListAuditEntriesRequest.method",
 	"nopacs.v1.ListAuditEntriesResponse.next_page_token",
 
 	// settings.proto
@@ -198,6 +212,21 @@ var textFields = []string{
 	"nopacs.v1.ListTenantsResponse.next_page_token",
 	"nopacs.v1.DeleteTenantRequest.name",
 	"nopacs.v1.DeleteTenantRequest.confirm_name",
+	"nopacs.v1.RestoreTenantRequest.name",
+	// A tenant id, as a removal's entry records it.
+	"nopacs.v1.RestoreTenantRequest.tenant_id",
+	"nopacs.v1.RestoreTenantRequest.database_address",
+	// What a restore found: the id, the database's location as a tenant's
+	// data_location shows it (a path or a schema, never an address), and
+	// each storage's name and the problem the owner check named, which
+	// holds no credential.
+	"nopacs.v1.TenantRestoreFound.tenant_id",
+	"nopacs.v1.TenantRestoreFound.data_location",
+	// What the check of an older copy covered, in the server's words, with
+	// at most the times of the removals it used.
+	"nopacs.v1.TenantRestoreFound.copy_check",
+	"nopacs.v1.TenantRestoreStorage.name",
+	"nopacs.v1.TenantRestoreStorage.problem",
 	"nopacs.v1.DeleteTenantResponse.data_location",
 
 	// quarantine.proto
@@ -267,10 +296,12 @@ var textFields = []string{
 	"nopacs.v1.Reception.retry_of",
 	"nopacs.v1.Reception.retry_reception",
 	"nopacs.v1.Reception.discard_reason",
+	"nopacs.v1.Reception.key_ids",
 	"nopacs.v1.ReceptionSeries.label",
 	"nopacs.v1.ReceptionSeries.series_instance_uid",
 	"nopacs.v1.ReceptionArrival.id",
 	"nopacs.v1.ListReceptionsRequest.tenant",
+	"nopacs.v1.ListReceptionsRequest.key_id",
 	"nopacs.v1.ListReceptionsRequest.receiver",
 	"nopacs.v1.ListReceptionsRequest.study_instance_uid",
 	"nopacs.v1.ListReceptionsRequest.page_token",
@@ -312,8 +343,28 @@ var textFields = []string{
 	"nopacs.v1.NamingRule.patient",
 	"nopacs.v1.NamingRule.study",
 	"nopacs.v1.NamingRule.series",
-	"nopacs.v1.NamingPattern.attribute",
-	"nopacs.v1.NamingPattern.expression",
+	"nopacs.v1.NamingRule.preset",
+	// An extractor's attribute and pattern, a preset's name and sentence:
+	// what a person writes into a rule, never a file's value.
+	"nopacs.v1.NamingExtractor.attribute",
+	"nopacs.v1.NamingExtractor.pattern",
+	"nopacs.v1.NamingPreset.name",
+	"nopacs.v1.NamingPreset.description",
+	"nopacs.v1.ListNamingPresetsRequest.tenant",
+	"nopacs.v1.TestNamingRequest.tenant",
+	"nopacs.v1.TestNamingRequest.receiver",
+	"nopacs.v1.NamingSample.values",
+	"nopacs.v1.NamingResult.patient_label",
+	"nopacs.v1.NamingResult.study_label",
+	"nopacs.v1.NamingResult.series_label",
+	// The label, keyword and fixed fault word a quarantine record names.
+	"nopacs.v1.NamingResult.fault_label",
+	"nopacs.v1.NamingResult.fault_attribute",
+	"nopacs.v1.NamingResult.fault",
+	"nopacs.v1.NamingResult.parts",
+	"nopacs.v1.NamingFault.field",
+	"nopacs.v1.NamingFault.fault",
+	"nopacs.v1.NamingFault.fix",
 	"nopacs.v1.ReceiverHealth.detail",
 	// A refused caller's own AE title and host: what it sent, no secret.
 	"nopacs.v1.RefusedCaller.calling_ae_title",
@@ -350,6 +401,8 @@ var textFields = []string{
 	"nopacs.v1.ReceptionStepReached.patient_label",
 	"nopacs.v1.ReceptionStepReached.study_label",
 	"nopacs.v1.ReceptionStepReached.retry_of",
+	"nopacs.v1.ReceptionProgressed.reception",
+	"nopacs.v1.ReceptionProgressed.receiver",
 	"nopacs.v1.StudySettled.reception",
 	"nopacs.v1.StudySettled.receiver",
 	"nopacs.v1.StudySettled.patient_label",
@@ -1624,6 +1677,7 @@ var textFields = []string{
 	"nopacs.v1.CreateRetentionRuleRequest.idempotency_key",
 	"nopacs.v1.PlaceHoldRequest.idempotency_key",
 	"nopacs.v1.CreateTenantRequest.idempotency_key",
+	"nopacs.v1.RestoreTenantRequest.idempotency_key",
 	"nopacs.v1.CreatePixelTemplatesRequest.idempotency_key",
 	"nopacs.v1.Storage.etag",
 	"nopacs.v1.UpdateStorageRequest.etag",

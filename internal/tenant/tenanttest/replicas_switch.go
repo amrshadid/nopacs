@@ -118,7 +118,9 @@ func testRepairs(e *renv) {
 // recorded, one running at a time, the replica not detached meanwhile; then
 // the one transaction that swaps the two storages' places (the primary's
 // name on the replica's former place, the replica's on the primary's),
-// their owner records' generations and the primary's open findings with
+// their owner records' generations (each with its pending mark, which a
+// generation recorded before its record holds until the record's write is
+// recorded) and the primary's open findings with
 // them, the marks those findings set lifted, both generations raised, every
 // series in step on the replica's new place but the one a moved finding names,
 // which is damaged there, and its event; and the switch finished once.
@@ -130,8 +132,18 @@ func testSwitchSwaps(e *renv) {
 	if !ok {
 		e.Fatal("the store does not implement tenant.Restoring")
 	}
+	// A generation recorded before its owner record is marked pending
+	// until the record's write is recorded; a lower one is refused.
+	e.ok("SetStorageOwnerPending", rs.SetStorageOwnerPending(e.ctx, "store", 2, at(20)))
+	if owners, err := rs.StorageOwners(e.ctx); err != nil || len(owners) != 1 || owners[0].Generation != 2 || !owners[0].Pending {
+		e.Errorf("a generation recorded pending reads %+v, %v", owners, err)
+	}
 	e.ok("SetStorageOwner", rs.SetStorageOwner(e.ctx, "store", 3, at(21)))
-	e.ok("SetStorageOwner", rs.SetStorageOwner(e.ctx, "copy", 5, at(22)))
+	if owners, err := rs.StorageOwners(e.ctx); err != nil || len(owners) != 1 || owners[0].Generation != 3 || owners[0].Pending {
+		e.Errorf("a record's write recorded after the mark reads %+v, %v", owners, err)
+	}
+	e.ok("SetStorageOwnerPending", rs.SetStorageOwnerPending(e.ctx, "copy", 5, at(22)))
+	e.wantPrecondition("SetStorageOwnerPending below the generation held", rs.SetStorageOwnerPending(e.ctx, "copy", 4, at(23)))
 	// The scrub after the series' commits, which are at their step time.
 	e.createScrub("sj-1", "store", at(200))
 	e.listScrub(at(200))
@@ -181,9 +193,9 @@ func testSwitchSwaps(e *renv) {
 	}
 	owners, err := rs.StorageOwners(e.ctx)
 	e.ok("StorageOwners", err)
-	if len(owners) != 2 || owners[0].Storage != "copy" || owners[0].Generation != 3 || owners[1].Storage != "store" ||
-		owners[1].Generation != 5 {
-		e.Errorf("the owner generations after the swap are %+v; want each with its place", owners)
+	if len(owners) != 2 || owners[0].Storage != "copy" || owners[0].Generation != 3 || owners[0].Pending || owners[1].Storage != "store" ||
+		owners[1].Generation != 5 || !owners[1].Pending {
+		e.Errorf("the owner generations after the swap are %+v; want each with its place and its pending mark", owners)
 	}
 	if moved := e.findingOf(f.ID); moved.Storage != "copy" || !moved.Holds() {
 		e.Errorf("the primary's finding after the swap reads %+v; want it on the replica's name", moved)

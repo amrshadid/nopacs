@@ -57,11 +57,41 @@ type SeriesHeader struct {
 	// wrote this header: a line's data set may be omitted, so a catalog
 	// made again from the storage cannot always read them from the lines.
 	Values Values `json:"values"`
+	// Visit is the study's visit number (tenant.CatalogStudy.VisitNumber),
+	// and Run the series' run (tenant.CatalogSeries.Run), nil for none:
+	// numbers the archive gave, which no file holds, kept here so a catalog
+	// made again from the storage gives them again, and a later study or
+	// series is never given one of them. Zero and nil in a header written
+	// before they were kept.
+	Visit int64 `json:"visit,omitempty"`
+	Run   *Run  `json:"run,omitempty"`
 	// Created is when the series' first file was archived; Updated when a
 	// file was last archived into it. They are the times of the commits
 	// that archived them.
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
+}
+
+// Run is a series' run as a header holds it (tenant.SeriesRun).
+type Run struct {
+	Base   string `json:"base"`
+	Number int64  `json:"number"`
+}
+
+// RunOf returns the run as a header holds it, nil for none.
+func RunOf(r tenant.SeriesRun) *Run {
+	if r.IsZero() {
+		return nil
+	}
+	return &Run{Base: r.Base, Number: r.Number}
+}
+
+// Tenant returns the run as the catalog keeps it, the zero run for nil.
+func (r *Run) Tenant() tenant.SeriesRun {
+	if r == nil {
+		return tenant.SeriesRun{}
+	}
+	return tenant.SeriesRun{Base: r.Base, Number: r.Number}
 }
 
 // IDs are a series' stable ids and its study's and patient's, as the
@@ -218,6 +248,12 @@ func (h SeriesHeader) Validate() error {
 	}
 	if !utcTime(h.Created) || !utcTime(h.Updated) || h.Updated.Before(h.Created) {
 		return fmt.Errorf("%w: series.created and series.updated are times in UTC, in order", ErrFormat)
+	}
+	if h.Visit < 0 {
+		return fmt.Errorf("%w: series.visit is a number from 1, or left out", ErrFormat)
+	}
+	if h.Run != nil && (h.Run.Tenant().IsZero() || h.Run.Tenant().Validate() != nil) {
+		return fmt.Errorf("%w: series.run is a base and a number from 1, or left out", ErrFormat)
 	}
 	if r := h.Route; r != nil {
 		if r.IsZero() {

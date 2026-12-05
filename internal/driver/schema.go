@@ -42,3 +42,18 @@ func SchemaFingerprints() (masterFingerprint, tenantFingerprint string, err erro
 	}
 	return sqlkit.Fingerprint(sm, pm), sqlkit.Fingerprint(st, pt), nil
 }
+
+// TenantSchemaVersion returns the newest schema version a tenant database
+// on SQLite migrates to (registry.SchemaKnower), so a restore says how far
+// the database it found stands from it.
+func (SQLiteTenants) TenantSchemaVersion() (int, error) {
+	_, t, err := sqlite.SchemaVersions()
+	return t, err
+}
+
+// TenantSchemaVersion returns the newest schema version a tenant database
+// on Postgres migrates to (registry.SchemaKnower).
+func (PostgresTenants) TenantSchemaVersion() (int, error) {
+	_, t, err := postgres.SchemaVersions()
+	return t, err
+}

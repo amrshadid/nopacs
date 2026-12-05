@@ -143,6 +143,8 @@ var auditMethods = map[string]methodWords{
 	"ReceiverService/UpdateReceiver":     {"changed a receiver", false},
 	"ReceiverService/DeleteReceiver":     {"removed a receiver", false},
 	"ReceiverService/TryReceiverProfile": {"tried a receiver's profile", false},
+	"ReceiverService/TestNaming":         {"tested a naming rule", true},
+	"ReceiverService/ListNamingPresets":  {"listed the naming presets", true},
 	"SenderService/CreateSender":         {"added a sender", false},
 	"SenderService/GetSender":            {"read a sender", true},
 	"SenderService/ListSenders":          {"listed senders", true},
@@ -201,6 +203,7 @@ var auditMethods = map[string]methodWords{
 	"TenantService/ListTenants":              {"listed tenants", true},
 	"TenantService/DeleteTenant":             {"removed a tenant", false},
 	"TenantService/ReclaimTenant":            {"reclaimed a tenant", false},
+	"TenantService/RestoreTenant":            {"restored a removed tenant", false},
 
 	// Webhooks.
 	"WebhookService/CreateWebhook":         {"made a webhook", false},

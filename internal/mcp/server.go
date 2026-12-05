@@ -130,13 +130,15 @@ type Server struct {
 	// Timeout bounds one request (DefaultTimeout).
 	Timeout time.Duration
 
-	tools  map[string]*toolEntry
-	out    *writer
-	slots  chan struct{}
-	queue  chan struct{}
-	mu     sync.Mutex
-	legacy string // the version an initialize fixed; empty before one
-	active map[string]*running
+	once    sync.Once
+	prepErr error
+	tools   map[string]*toolEntry
+	out     *writer
+	slots   chan struct{}
+	queue   chan struct{}
+	mu      sync.Mutex
+	legacy  string // the version an initialize fixed; empty before one
+	active  map[string]*running
 }
 
 // toolEntry is a tool with what was read of its schema.
@@ -156,7 +158,7 @@ type running struct {
 // Its error is a tool whose schema cannot be read, or a stream that failed
 // other than by ending.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	if err := s.prepare(); err != nil {
+	if err := s.ready(); err != nil {
 		return err
 	}
 	s.out = &writer{w: out}
@@ -209,6 +211,14 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 		s.handle(ctx, r.line, &wg)
 	}
+}
+
+// ready prepares the server once, whichever transport asks first: the
+// stdio loop, or the first message of the HTTP transport, where many
+// requests may arrive at once.
+func (s *Server) ready() error {
+	s.once.Do(func() { s.prepErr = s.prepare() })
+	return s.prepErr
 }
 
 // prepare fills the bounds left at zero and reads every tool's schema.
@@ -374,22 +384,11 @@ func (s *Server) era(m message) (string, *rpcError) {
 	if m.Method == "initialize" {
 		return "", nil
 	}
-	if meta, ok := m.Params["_meta"]; ok {
-		fields, err := objectFields(meta)
-		if err != nil {
-			return "", &rpcError{Code: codeInvalidParams, Message: "_meta must be an object: " + clip(err.Error())}
+	if _, isModern, rerr := modernEra(m); rerr != nil || isModern {
+		if rerr != nil {
+			return "", rerr
 		}
-		if raw, ok := fields[metaVersion]; ok {
-			var v string
-			if json.Unmarshal(raw, &v) != nil || v != ModernVersion {
-				return "", &rpcError{Code: codeUnsupportedVersion, Message: "Unsupported protocol version",
-					Data: map[string]any{"supported": supported(), "requested": compact(raw)}}
-			}
-			if _, ok := fields[metaCapabilities]; !ok {
-				return "", &rpcError{Code: codeInvalidParams, Message: "_meta lacks " + metaCapabilities}
-			}
-			return ModernVersion, nil
-		}
+		return ModernVersion, nil
 	}
 	s.mu.Lock()
 	legacy := s.legacy
@@ -402,6 +401,35 @@ func (s *Server) era(m message) (string, *rpcError) {
 		Data: map[string]any{"supported": supported()}}
 }
 
+// modernEra reads the version a request's _meta names. isModern says the
+// request names one; asked is that version as written, for the HTTP
+// transport's header check; the error answers a _meta that is not an
+// object, a version not served, or a request without the client's
+// capabilities.
+func modernEra(m message) (asked string, isModern bool, rerr *rpcError) {
+	meta, ok := m.Params["_meta"]
+	if !ok {
+		return "", false, nil
+	}
+	fields, err := objectFields(meta)
+	if err != nil {
+		return "", false, &rpcError{Code: codeInvalidParams, Message: "_meta must be an object: " + clip(err.Error())}
+	}
+	raw, ok := fields[metaVersion]
+	if !ok {
+		return "", false, nil
+	}
+	var v string
+	if json.Unmarshal(raw, &v) != nil || v != ModernVersion {
+		return v, true, &rpcError{Code: codeUnsupportedVersion, Message: "Unsupported protocol version",
+			Data: map[string]any{"supported": supported(), "requested": compact(raw)}}
+	}
+	if _, ok := fields[metaCapabilities]; !ok {
+		return v, true, &rpcError{Code: codeInvalidParams, Message: "_meta lacks " + metaCapabilities}
+	}
+	return v, true, nil
+}
+
 // supported lists every version served, the modern first.
 func supported() []string {
 	return append([]string{ModernVersion}, LegacyVersions...)
@@ -409,14 +437,19 @@ func supported() []string {
 
 // reply sends a request's answer and logs it.
 func (s *Server) reply(m message, era string, res map[string]any, rerr *rpcError, start time.Time, tool string) {
+	s.out.send(s.finish(m, era, res, rerr, start, tool))
+}
+
+// finish makes a request's answer, the same on every transport, and logs
+// it.
+func (s *Server) finish(m message, era string, res map[string]any, rerr *rpcError, start time.Time, tool string) response {
 	took := time.Since(start).Round(time.Millisecond)
 	if rerr != nil {
 		if rerr.Code == codeLegacyNotFound && era == ModernVersion {
 			rerr.Code = codeInvalidParams
 		}
-		s.out.send(response{ID: m.ID, Error: rerr})
-		s.log("%s%s: error %d after %s", m.Method, toolSuffix(tool), rerr.Code, took)
-		return
+		s.log("%s%s: error %d after %s", clip(m.Method), toolSuffix(tool), rerr.Code, took)
+		return response{ID: m.ID, Error: rerr}
 	}
 	if era == ModernVersion {
 		res["resultType"] = "complete"
@@ -424,15 +457,14 @@ func (s *Server) reply(m message, era string, res map[string]any, rerr *rpcError
 	}
 	b, err := json.Marshal(res)
 	if err != nil {
-		s.out.send(response{ID: m.ID, Error: &rpcError{Code: codeInternal, Message: "the answer could not be written as JSON"}})
-		return
+		return response{ID: m.ID, Error: &rpcError{Code: codeInternal, Message: "the answer could not be written as JSON"}}
 	}
-	s.out.send(response{ID: m.ID, Result: b})
 	outcome := "done"
 	if isErr, _ := res["isError"].(bool); isErr {
 		outcome = "tool error"
 	}
 	s.log("%s%s: %s in %s", m.Method, toolSuffix(tool), outcome, took)
+	return response{ID: m.ID, Result: b}
 }
 
 // info is the server's Implementation object.

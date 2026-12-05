@@ -20,7 +20,7 @@ import (
 // set is written in: it takes the path of one.
 func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 	l := newList(c, topicRuleSets, "Rule sets of "+clean(receiver), []column{{"VERSION", 7, 8}, {"RUNNING", 7, 7}, {"MADE", 8, 19}, {"BY", 6, 26}, {"ARCHIVE", 7, 8}, {"FORWARD", 7, 8}, {"COMMENT", 7, 60}},
-		"no rule set yet; n: make one from a JSON file (the program does not edit one)")
+		"no rule set yet; tab, then new from file, makes one from a JSON file (the program does not edit one)")
 	l.crumbText = "rule sets"
 	l.cmd = "nopacs route list " + clean(tenant) + " " + clean(receiver) + "     (versions of its rule set)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -31,7 +31,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 		return push(newRuleSetDetail(c, tenant, rs), nil)
 	}
 	l.note = func(row) string {
-		return "n makes a version from a JSON file; a activates one, f forces an activation, z runs none"
+		return "tab, then new from file, makes a version from a JSON file; activate, force activate and run none are chosen the same way"
 	}
 	version := func(ref any) int32 {
 		rs, _ := ref.(*v1.RuleSet)

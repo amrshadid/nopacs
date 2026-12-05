@@ -71,6 +71,7 @@ func newImportForm(c *ctx, tenant, first string, set choiceSet) screen {
 		intro: []string{
 			"The server reads the folder under the receiver's root and hands each DICOM file in it to the receiver, which archives it as any receiver does. Nothing in the folder is written, moved or deleted. A file that is not DICOM, or outside the receiver's layout, is skipped and listed.",
 			"A folder can name a person, so only an operator on the tenant sees it. A receiver that is switched off keeps the job waiting until it is switched on.",
+			"The folder is on the server's machine. Files on your own computer go in by \"upload files\" on the tenant's screen (nopacs upload).",
 		},
 		fields:  fields,
 		verb:    "import",
@@ -212,7 +213,7 @@ func importFilePane(c *ctx, l listScreen, sel *row) []string {
 	ps := []pair{{"Path", f.GetPath()}, {"Why", importFileWhy(f)}, {"Detail", f.GetDetail()}}
 	switch {
 	case f.GetQuarantinedFile() != "":
-		ps = append(ps, pair{"Next", "the file is held as " + f.GetQuarantinedFile() + ": h on the tenant opens the quarantine"})
+		ps = append(ps, pair{"Next", "the file is held as " + f.GetQuarantinedFile() + ": choose quarantine on the tenant to open it"})
 	case f.GetReception() != "":
 		ps = append(ps, pair{"Next", "its reception is " + f.GetReception() + ": a failed one is retried from the receptions"})
 	}

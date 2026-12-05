@@ -2,52 +2,32 @@
 
 package tui
 
-import "strings"
+import (
+	"strings"
 
-// letterRows is how many lines high the banner's letters are.
-const letterRows = 6
+	"github.com/amrshadid/nopacs/internal/brand"
+)
 
-// bannerMinWidth is the narrowest terminal the big letters are drawn on: below
-// it the name is the plain word.
+// bannerMinWidth is the narrowest terminal the mark is drawn on: below it the
+// name is the plain word, which the card's title gives.
 const bannerMinWidth = 60
 
-// bannerWord is the name the banner draws. The block letters are capitals,
-// the shapes a terminal reader knows best; the card under them gives the
-// name as it is written.
-const bannerWord = "NOPACS"
+// bannerIndent is the margin the mark keeps from the screen's left edge.
+const bannerIndent = "  "
 
-// bannerFont draws the letters of the name in block characters, six lines
-// high, each letter with the shadow on its right and bottom edges. The shapes
-// read without color, because they are only characters.
-var bannerFont = map[rune][letterRows]string{
-	'N': {"███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"},
-	'O': {" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "},
-	'P': {"██████╗ ", "██╔══██╗", "██████╔╝", "██╔═══╝ ", "██║     ", "╚═╝     "},
-	'A': {" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"},
-	'C': {" ██████╗", "██╔════╝", "██║     ", "██║     ", "╚██████╗", " ╚═════╝"},
-	'S': {"███████╗", "██╔════╝", "███████╗", "╚════██║", "███████║", "╚══════╝"},
-}
-
-// bannerLines draws a word in the big block letters, each line padded to the
-// same width, or nothing when the terminal is narrower than bannerMinWidth or
-// the word has a letter the font does not draw; the caller then shows the word
-// as it is. The letters touch: each one's shadow is the gap to the next.
-func bannerLines(c *ctx, word string) []string {
+// bannerLines draws the mark of the name (internal/brand) with the name beside
+// it, or nothing when the terminal is narrower than bannerMinWidth; the caller
+// then shows the plain word. The mark's shapes read without color: solid above
+// the middle, hatch below, a dash-dot line between. The line is red when
+// emphasis is on. The card under the mark says what the product is, so only
+// the name stands beside it.
+func bannerLines(c *ctx) []string {
 	if c.w < bannerMinWidth {
 		return nil
 	}
-	rows := make([]string, letterRows)
-	for _, r := range word {
-		glyph, ok := bannerFont[r]
-		if !ok {
-			return nil
-		}
-		for j := range letterRows {
-			rows[j] += glyph[j] + " "
-		}
-	}
-	for j := range rows {
-		rows[j] = "  " + c.st.bold(strings.TrimRight(rows[j], " "))
+	rows := brand.Lines(brand.Paint{Section: c.st.bad, Name: c.st.bold}, brand.Name)
+	for i := range rows {
+		rows[i] = bannerIndent + rows[i]
 	}
 	return rows
 }

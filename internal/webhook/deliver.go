@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/dialer"
+	"github.com/amrshadid/nopacs/internal/retryafter"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -242,7 +243,7 @@ func (s *Supervisor) post(ctx context.Context, c *http.Client, out outgoing, id 
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		r.phrase = phraseRedirect
 	}
-	r.retryAfter = retryAfter(resp.Header.Get("Retry-After"), s.cfg.seams.now())
+	r.retryAfter = retryafter.Read(resp.Header.Get("Retry-After"), s.cfg.seams.now(), MaxRetryAfter)
 	return r
 }
 

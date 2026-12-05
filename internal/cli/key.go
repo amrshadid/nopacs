@@ -148,6 +148,7 @@ func (a *app) newKeyCreate() *cobra.Command {
 	var roles, tenants, installationRoles []string
 	var noExpiry, masked bool
 	var rules ruleFlags
+	var out string
 	cmd := &cobra.Command{
 		Use:   "create --holder TEXT [--role ROLE [--tenant NAME]]... [--installation-role ROLE]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY]",
 		Short: "Make a key and show it once",
@@ -157,7 +158,9 @@ On standard output the key is alone on its line, so a script can capture it
 (KEY=$(nopacs key create --holder ci)). On standard error a note says that it
 will not be shown again: the server keeps only a hash of it and cannot show it
 a second time. Store it now, in a file only its holder can read, and give it
-to a command through NOPACS_KEY or --key-file.
+to a command through NOPACS_KEY or --key-file: --out FILE saves it in such a
+file for you (on Windows too, where "> file" may write UTF-16 and gives the
+file the folder's access).
 
 A key expires after 90 days unless --expires says otherwise, and never later
 than the installation's key.max-lifetime; a key that never expires has to be
@@ -192,10 +195,14 @@ installation itself is --installation-role.`,
   nopacs key create --holder "nightly export"
   nopacs key create --holder "review agent" --masked --expires 7d
   nopacs key create --holder ci --expires 30d
+  nopacs key create --holder alice --role reader --tenant lab1 --out alice.key
   nopacs key create --holder service-x --no-expiry
   nopacs key create --holder scanner-bridge --network 10.20.0.0/16 --client-cert bridge.pem`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
+			if err := a.checkKeyOut(out, false); err != nil {
+				return err
+			}
 			req := &v1.CreateKeyRequest{Holder: holder, Masked: masked, IdempotencyKey: idempotencyKey}
 			nets, cert, err := rules.read(a)
 			if err != nil {
@@ -235,9 +242,13 @@ installation itself is --installation-role.`,
 				return fault.New(fault.Conflict, "--idempotency-key "+output.Clean(idempotencyKey)+" made the key "+output.Clean(res.GetKey().GetId())+
 					" before; its secret was shown then and is not kept: revoke that key and make a new one with a new key")
 			}
-			// The key, alone on its line, on standard output: the only place
-			// a secret is ever printed.
-			if err := a.write(func(w io.Writer) error {
+			// The key, alone on its line, on standard output or in the --out
+			// file: the only places a secret is ever written.
+			if out != "" {
+				if err := a.saveKey(res.GetSecret(), out, false); err != nil {
+					return err
+				}
+			} else if err := a.write(func(w io.Writer) error {
 				_, err := fmt.Fprintln(w, res.GetSecret())
 				return err
 			}); err != nil {
@@ -254,6 +265,7 @@ installation itself is --installation-role.`,
 			return nil
 		}),
 	}
+	cmd.Flags().StringVar(&out, "out", "", "save the key in this new file, readable only by you, instead of printing it; a file already there is refused")
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
 	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants")
 	cmd.Flags().StringArrayVar(&tenants, "tenant", nil, "the tenant of the --role at the same place (default: the selected context's tenant for every role)")

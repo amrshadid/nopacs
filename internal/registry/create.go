@@ -25,6 +25,18 @@ type NewTenant struct {
 	// type that needs none (SQLite). It is sealed before it is stored and
 	// appears in nothing the registry returns, logs or records.
 	Address string
+	// Restore registers again a tenant Remove removed, from the database
+	// it left at its location: the location must hold a tenant's database
+	// (the reverse of a new tenant's rule), its areas are not checked
+	// (their files are the tenant's own), and a creation that fails never
+	// discards what is there. ID is the id the tenant had, which its
+	// database's secrets are sealed under (OpenRemoved, ProveRemoved).
+	Restore bool
+	// Anchor, with Restore, is the master's anchor of the tenant's audit
+	// log its removal found (LogHead.Anchor): written again once the row
+	// is, before the tenant opens, so the master goes on checking the log
+	// from where it did. A zero To writes none.
+	Anchor master.AuditAnchor
 }
 
 // Create creates a tenant, whole or not at all, as the API contract's
@@ -128,6 +140,9 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 	row, wrote, found, err := r.findOrWrite(ctx, nt, audit, by, drv)
 	if err != nil {
 		return master.Tenant{}, false, err
+	}
+	if nt.Restore && wrote && nt.Anchor.To > 0 {
+		r.keepAnchor(ctx, nt)
 	}
 	if r.afterRow != nil {
 		if err := r.afterRow(); err != nil {
@@ -234,15 +249,25 @@ func (r *Registry) findOrWrite(ctx context.Context, nt NewTenant, audit master.A
 	case fault.KindOf(err) != fault.NotFound:
 		return master.Tenant{}, false, Found{}, err
 	}
-	var areas []Area
-	if r.cfg.Areas != nil {
-		areas = r.cfg.Areas(nt.Name)
-	}
-	cctx, cancel := context.WithTimeout(ctx, r.cfg.OpenTimeout)
-	found, err := CheckUnused(cctx, drv, nt.Name, nt.Address, areas)
-	cancel()
-	if err != nil {
-		return master.Tenant{}, false, Found{}, err
+	var found Found
+	if nt.Restore {
+		// The database the removal left is the tenant's, so it is required,
+		// and found occupied keeps the undoing of a failure from discarding
+		// it.
+		if found, err = r.removedAt(ctx, drv, nt); err != nil {
+			return master.Tenant{}, false, Found{}, err
+		}
+	} else {
+		var areas []Area
+		if r.cfg.Areas != nil {
+			areas = r.cfg.Areas(nt.Name)
+		}
+		cctx, cancel := context.WithTimeout(ctx, r.cfg.OpenTimeout)
+		found, err = CheckUnused(cctx, drv, nt.Name, nt.Address, areas)
+		cancel()
+		if err != nil {
+			return master.Tenant{}, false, Found{}, err
+		}
 	}
 	sealed, err := r.cfg.Keys.Seal(addressContext(nt.ID), []byte(nt.Address))
 	if err != nil {
@@ -416,7 +441,7 @@ func fitAuditReason(s string) string {
 
 // Remove unregisters the tenant named name and removes its row and grants
 // from the master, with the caller's audit entry, to which it adds the
-// database type and the data's location. It leaves the tenant's data where it
+// tenant's id (DetailTenantID), the database type and the data's location. It leaves the tenant's data where it
 // is, so a mistaken removal loses no data, and says where. Its store is
 // closed after the row is gone; a request holding it fails as Unavailable
 // from then on. When the master has no tenant of that name, which a removal
@@ -454,7 +479,22 @@ func (r *Registry) Remove(ctx context.Context, name string, audit master.AuditEn
 			clear(address)
 		}
 	}
-	details := map[string]string{DetailDatabaseType: row.Driver}
+	// The id, so RestoreTenant finds the tenant again from this entry: its
+	// database's secrets are sealed under it. Where its audit log stands,
+	// so a restore refuses an older copy of its database (LogHead); a
+	// tenant whose database does not answer is removed all the same, and
+	// its entry keeps no head.
+	details := map[string]string{DetailDatabaseType: row.Driver, DetailTenantID: row.ID}
+	if st, err := r.Reader(name); err == nil {
+		if h, err := r.readLogHead(ctx, row.ID, st); err == nil {
+			for k, v := range h.details() {
+				details[k] = v
+			}
+		} else {
+			r.log.Warn("the removed tenant's audit log head could not be read; a restore will not check it",
+				"tenant", name, "kind", fault.KindOf(err).String(), "message", fault.Message(err))
+		}
+	}
 	if len(out.Location) <= master.MaxAuditDetailValueLength {
 		details[DetailLocation] = out.Location
 	}
@@ -484,4 +524,21 @@ func withDetails(audit master.AuditEntry, add map[string]string) master.AuditEnt
 	}
 	audit.Details = details
 	return audit
+}
+
+// keepAnchor writes nt.Anchor, the master's anchor of a restored tenant's
+// log, again. The master removed it with the removal and with the row
+// written now; a failure is logged and the restore goes on, since the
+// sealer anchors the log anew at its next pass.
+func (r *Registry) keepAnchor(ctx context.Context, nt NewTenant) {
+	w, ok := r.cfg.Master.(master.AuditSealWrites)
+	if !ok {
+		return
+	}
+	a := nt.Anchor
+	a.Log = nt.ID
+	if err := w.SetAuditAnchor(ctx, a); err != nil {
+		r.log.Warn("the restored tenant's audit anchor could not be kept again", "tenant", nt.Name,
+			"kind", fault.KindOf(err).String(), "message", fault.Message(err))
+	}
 }

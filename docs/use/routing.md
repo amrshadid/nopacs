@@ -1,5 +1,7 @@
 # Routing studies with rule sets
 
+<!-- description: Route each received study to a storage, a sender or quarantine with versioned rule sets: write, test, explain and activate them. -->
+
 [Documentation index](../README.md) · [A reception, end to end](receiving.md) · [De-identification](../concepts/deidentification.md) · [The command line](command-line.md)
 
 ## Rule sets
@@ -39,6 +41,16 @@ routed by. A rule set has two phases:
   receiver and route.
 
 The receiver's own `--forward-to` senders still receive every reception.
+
+### A route's own naming rule
+
+An archive rule may carry a `naming` rule of its own, in place of the receiver's
+([Naming rules](receiving.md#naming-rules)): one receiver fed by sources that name
+their studies differently files each by its own rule. The rule that routes a
+study's first file names that study, and every later series of the study follows
+the same route, so a study is never labeled by two rules. The rule is kept with
+the version, is checked as the receiver's is, and on a receiver that
+de-identifies may put no value into a label unhashed.
 
 ## Conditions
 

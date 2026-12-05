@@ -22,7 +22,7 @@ import (
 func (a *app) newQuery() *cobra.Command {
 	var level string
 	var fields, hide []string
-	var limit int
+	var limit int64
 	cmd := &cobra.Command{
 		Use:   "query <tenant> <node> ['<condition>'] [--level study|series|image] [--fields K,...] [--limit N] [--hide K,...]",
 		Short: "Ask a node which studies, series or instances match; its answers are original values",
@@ -91,7 +91,7 @@ the table and the JSON (the matches still came to this machine).`,
 	enumCompletion(cmd, "level", v1.QueryLevel_name, "QUERY_LEVEL_")
 	cmd.Flags().StringSliceVar(&fields, "fields", nil, "more attributes to ask for, by keyword, separated by commas")
 	cmd.Flags().StringSliceVar(&hide, "hide", nil, "attributes to blank in what is shown, by keyword, separated by commas")
-	cmd.Flags().IntVar(&limit, "limit", 0, "the most matches, from 1 to 10000 (default 1000); past it the query is canceled")
+	cmd.Flags().Int64Var(&limit, "limit", 0, "the most matches, from 1 to 10000 (default 1000); past it the query is canceled")
 	return cmd
 }
 

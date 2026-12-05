@@ -265,13 +265,13 @@ func (b searchBuild) command(tenant string) string {
 // matches words the answer of the last run, or says how to get one.
 func (b searchBuild) matches() string {
 	if !b.ran || b.total == nil {
-		return "Matches: not counted yet; r runs the search and counts the rows"
+		return "Matches: not counted yet; tab, then run and count, runs the search and counts the rows"
 	}
 	n := num(*b.total)
 	if b.lower {
 		n = "at least " + n
 	}
-	return "Matches: " + n + " " + levelWord(b.levelOrSeries()) + "; r runs it again and lists them"
+	return "Matches: " + n + " " + levelWord(b.levelOrSeries()) + "; tab, then run and count, runs it again and lists them"
 }
 
 // condAddedMsg tells the search screen a condition was built.
@@ -417,7 +417,7 @@ func newExamples(c *ctx, owner int) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		b, _ := r.ref.(searchBuild)
-		return backThen(1, "example taken: change it or press r", toSelf(owner, examplePickedMsg{b}))
+		return backThen(1, "example taken: change it, or tab and choose run and count", toSelf(owner, examplePickedMsg{b}))
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd

@@ -3,6 +3,9 @@
 package codes
 
 import (
+	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	connect "connectrpc.com/connect/v2"
@@ -11,6 +14,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/durationpb"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 )
 
 // Domain is the domain of every google.rpc.ErrorInfo this server answers
@@ -26,6 +32,10 @@ const (
 	ErrorInfoType = "google.rpc.ErrorInfo"
 	RetryInfoType = "google.rpc.RetryInfo"
 )
+
+// NamingFaultType is the full name of the error detail that places a refused
+// naming rule (receiver.proto, NamingFault).
+const NamingFaultType = "nopacs.v1.NamingFault"
 
 // deterministic writes a message's map entries in order of key, so the
 // bytes of a detail are the same each time.
@@ -128,4 +138,42 @@ func RetryOfError(e *connect.Error) (time.Duration, bool) {
 		return out, true
 	}
 	return 0, false
+}
+
+// namingFault returns the NamingFault detail of the *naming.SyntaxError in
+// the chain of err, and nil when there is none. The detail holds the rule's
+// own text (the field, the byte offset, the fault and the fix), never a
+// value read from a file: a SyntaxError is made from the rule alone.
+func namingFault(err error) *connect.ErrorDetail {
+	var se *naming.SyntaxError
+	if !errors.As(err, &se) {
+		return nil
+	}
+	m := &v1.NamingFault{Field: se.Field, Fault: se.Msg, Fix: se.Fix}
+	if n, ok := strings.CutPrefix(se.Field, "extractor "); ok {
+		if i, aerr := strconv.Atoi(n); aerr == nil && i > 0 && i <= naming.MaxExtractors {
+			m.Field, m.Index = "extractor", int32(i) //nolint:gosec // G115: bounded by MaxExtractors above.
+		}
+	}
+	if se.Offset >= 0 {
+		off := int32(min(se.Offset, 1<<30)) //nolint:gosec // G115: bounded by the min.
+		m.Offset = &off
+	}
+	return detail(NamingFaultType, m)
+}
+
+// NamingFaultOfError returns the NamingFault detail of an API error, and
+// false when it has none or none that decodes.
+func NamingFaultOfError(e *connect.Error) (*v1.NamingFault, bool) {
+	for _, d := range e.Details() {
+		if d.Type != NamingFaultType {
+			continue
+		}
+		m := &v1.NamingFault{}
+		if err := proto.Unmarshal(d.Value, m); err != nil {
+			return nil, false
+		}
+		return m, true
+	}
+	return nil, false
 }

@@ -1,5 +1,7 @@
 # The security model
 
+<!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in NoPACs, and what the record proves. -->
+
 [Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running NoPACs](../operate/running.md) · [De-identification](deidentification.md)
 
 Who may do what, how that is recorded, and what the record can and cannot prove.
@@ -41,6 +43,21 @@ A **grant** gives a key a **role** on one tenant or on the installation. A key w
 no grant on a tenant is refused there, and a request that names a tenant that does
 not exist is answered the same way as one without a grant, unless the caller may
 list every tenant.
+
+```mermaid
+flowchart LR
+    key["Key<br/>nopacs_id_secret<br/>an expiry and a holder"] --> check["Access check on every request<br/>valid, not revoked,<br/>network allowed"]
+    check --> g1["Grant: a role on one tenant"]
+    check --> g2["Grant: a role on the installation"]
+    g1 --> roles["Roles, each including the ones below<br/>reader, writer, operator, admin"]
+    g2 --> roles
+    roles --> method{"Does the role cover<br/>what the method needs?"}
+    method -->|"yes"| run["The method runs"]
+    method -->|"no grant, or too low"| refused["Refused"]
+    check -.-> audit[("Audit entry")]
+    refused -.-> audit
+    run -.-> audit
+```
 
 | Role | On a tenant | On the installation |
 |---|---|---|
@@ -258,13 +275,37 @@ entry written carries `repeated_reads` with the count. Changes, refusals and
 failures are always written.
 
 `nopacs audit list` reads the log; `--exclude-reads` leaves out the reads that
-succeeded, `--request-id` lists one request's entries, and the SEALED column
+succeeded, `--request-id` lists one request's entries, `--object` lists the
+entries about one patient, study or series of a tenant, `--method` those of
+one method, and the SEALED column
 says whether a signed checkpoint covers an entry yet. **Sealing** makes it tamper-evident: every
 `audit.seal-interval` the server gives each entry its place in a hash chain
 (SHA-256) and signs a checkpoint with Ed25519, using a key derived from the
 installation's key file and never stored. `nopacs audit verify` recomputes the chain
 and checks each signature; `nopacs audit export` writes the log as JSON lines that
 standard tools can check without the server.
+
+**Finding who touched a patient.** An entry about catalog data names it by its
+labels in the archive (`patient`, `patient/study`, `patient/study/series`),
+never by an original identifier. `--object PATIENT[/STUDY[/SERIES]]` matches
+whole labels: `--object pat-1` lists the entries about `pat-1` and everything
+under it, and never those about `pat-10`. A DICOMweb read is recorded the same
+way: a retrieve, metadata, frame or rendered read records the label path of
+the study or series it found for the UIDs in its address, not the UIDs. A
+search (QIDO-RS), and a read of UIDs the tenant does not hold, record no
+object, so `--object` does not list them; `--request-id` or `--method` does.
+`--method` takes a method's full name (`/nopacs.v1.CatalogService/GetSeries`)
+or its short form (`CatalogService/GetSeries`); a DICOMweb or download request
+is recorded by its route, as `audit list` shows it.
+
+`--object` compares the object as it is written, so in a tenant's log it also
+lists the entries whose object is that bare name: a storage, receiver, sender,
+retention rule or replica is recorded by its name, and a quarantined file, a
+job or a correction by its id. A patient whose label equals such a name, such
+as a storage named `main` and a patient labeled `main`, lists both; the
+METHOD column tells them apart, and `--method` narrows to one. Those objects
+carry no kind before the name, so a filter by object alone cannot tell them
+from a patient's label.
 
 What sealing shows, and what it cannot: it shows that an entry was removed or
 changed after it was sealed. An entry not yet sealed (at most one seal interval) can

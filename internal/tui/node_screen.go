@@ -82,7 +82,7 @@ func pullNodePane(c *ctx, l listScreen, tenant string, n *v1.Node) []string {
 		{"Retrieve by", nodeMethodLong(n)},
 		{"Lands through", "receiver " + n.GetReceiver()},
 		{"Last try", echoWords(e, tried)},
-		{"Next", "Q asks it which studies it holds, R pulls studies in, t tries it, enter shows its settings"},
+		{"Next", "tab, then query asks it which studies it holds and retrieve pulls studies in; t tries it, enter shows its settings"},
 	})
 }
 

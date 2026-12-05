@@ -53,18 +53,21 @@ func scanRuleSet(r Row) (tenant.RuleSet, error) {
 	return rs, nil
 }
 
-// receiverConfigIn reads the receiver's name, profile and rule set from
-// its config column in tx, locked for a change, or NotFound.
+// receiverConfigIn reads the receiver's name, type, profile, rule set and
+// naming rule from its row in tx, locked for a change, or NotFound. The
+// type is read too: an import receiver's rule may use the parts its
+// layout gives (tenant.Receiver.GivenParts), and so may a naming rule of
+// its rule set, which is checked against it.
 func (k Sending) receiverConfigIn(ctx context.Context, tx SendingTx, name string) (tenant.Receiver, error) {
-	var config, naming string
-	found, err := tx.QueryRow(ctx, `SELECT config, naming FROM receivers WHERE name = ?`+k.D.Lock, []any{name}, &config, &naming)
+	var typ, config, naming string
+	found, err := tx.QueryRow(ctx, `SELECT type, config, naming FROM receivers WHERE name = ?`+k.D.Lock, []any{name}, &typ, &config, &naming)
 	if err != nil {
 		return tenant.Receiver{}, err
 	}
 	if !found {
 		return tenant.Receiver{}, errNoReceiver(name)
 	}
-	r := tenant.Receiver{Name: name}
+	r := tenant.Receiver{Name: name, Type: tenant.ReceiverType(typ)}
 	return r, ReadReceiverConfig(&r, config, naming)
 }
 

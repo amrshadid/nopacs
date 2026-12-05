@@ -23,8 +23,9 @@
 // change, and says how to fix that, because anyone who can read the file can
 // open every secret it sealed, and anyone who can replace it can make the
 // archive seal under a key they know. What that means differs between
-// systems, and the difference is kept in perm_unix.go, acl_darwin.go and
-// perm_windows.go and nowhere else:
+// systems, and the difference is kept in perm_unix.go, acl_darwin.go,
+// perm_windows.go and aclrule.go (the Windows rule, tested on every system)
+// and nowhere else:
 //
 //   - Linux and macOS: the file must be a regular file (it is opened without
 //     blocking, so a FIFO is refused rather than waited on), owned by the
@@ -36,8 +37,14 @@
 //     (fgetattrlist, without cgo), and any entry that grants anything, on
 //     the file or on its directory, is refused.
 //   - Windows: the file must be a regular file owned by the current user,
-//     whose access list grants access to the current user and nobody else.
-//     The directory is not checked on Windows in this version.
+//     SYSTEM or the Administrators group, whose access list grants access to
+//     those three and nobody else (no Users, Authenticated Users, Everyone
+//     or other account). SYSTEM is the operating system and an administrator
+//     can take ownership of any file, so neither is kept out by a list; this
+//     is the rule Win32-OpenSSH applies to a private key file. A new key
+//     file is still made narrower: owned by the current user and granted to
+//     the current user alone. The directory is not checked on Windows in
+//     this version.
 //
 // On other Unix systems, which no release targets, access lists are not
 // read.

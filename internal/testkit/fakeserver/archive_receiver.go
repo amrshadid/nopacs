@@ -146,6 +146,11 @@ func (h receiverHandler) CreateReceiver(_ context.Context, req *v1.CreateReceive
 		return nil, fault.New(fault.Conflict, "the tenant has a receiver with that name")
 	}
 	r := proto.Clone(in).(*v1.Receiver)
+	if in.GetNaming() != nil {
+		if r.Naming, err = checkedNaming(in.GetNaming(), in.GetImporter()); err != nil {
+			return nil, err
+		}
+	}
 	if r.GetDimse() != nil {
 		r.GetDimse().Port = s.chosenPort(req.GetTenant(), r.GetDimse())
 	}
@@ -240,7 +245,9 @@ func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceive
 			}
 			next.Storage = in.GetStorage()
 		case "naming":
-			next.Naming = in.GetNaming()
+			if next.Naming, err = checkedNaming(in.GetNaming(), next.GetImporter()); err != nil {
+				return nil, err
+			}
 		case "forward_to":
 			if err := s.forwardable(req.GetTenant(), in.GetForwardTo()); err != nil {
 				return nil, err

@@ -348,7 +348,7 @@ func qrFields(c *ctx, set choiceSet, q *v1.QueryRetrieve) []formField {
 		filled(lblQRCallers, "who may query and retrieve, separated by commas: TITLE@CIDR, @CIDR, or TITLE+sha256:DIGEST for a client certificate; an AE title alone is refused; none: nobody", strings.Join(callers, ",")),
 	}
 	if len(set.dimseSenders) == 0 && len(q.GetDestinations()) == 0 {
-		fields = append(fields, emptyChoice(lblQRDest, "the tenant has no DICOM sender a C-MOVE could send to: add one first (N on the tenant)"))
+		fields = append(fields, emptyChoice(lblQRDest, "the tenant has no DICOM sender a C-MOVE could send to: add one first (choose nodes on the tenant)"))
 	} else {
 		fields = append(fields, multiOf(lblQRDest, "space marks the DICOM senders a C-MOVE may send to, found by their called AE title", set.dimseSenders, nil, q.GetDestinations()))
 	}

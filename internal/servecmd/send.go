@@ -9,6 +9,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/clock"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deidjob"
@@ -84,6 +85,9 @@ func destinationCopies(values settingvalue.Reader, reg *registry.Registry) func(
 			Profiles:  p,
 			Templates: receive.PixelTemplatesOf(p),
 			Keys:      func(ctx context.Context) (engine.Keys, error) { return reg.DeidKeys(ctx, name) },
+			Labels: func(ctx context.Context, series label.Path) (*engine.Labels, error) {
+				return receive.ArchivedLabels(ctx, p, series)
+			},
 			Options: func(ctx context.Context) (receive.TrialOptions, error) {
 				headers, err := values.HeaderLimit(ctx)
 				if err != nil {
@@ -110,7 +114,8 @@ func destinationCopies(values settingvalue.Reader, reg *registry.Registry) func(
 // registry's tenants. Its reads of archived bytes count in reads, the
 // server's one count, and those a replica served in counts; storages are
 // opened as the senders open them; a
-// check reads the tenant's UID key from the registry, as a reception does.
+// check reads the tenant's UID key from the registry, as a reception does,
+// and a profile re-run its UID and hash keys.
 func newDeidJobs(d Deps, reg *registry.Registry, wake func(tenantName string), reads *checkedread.Slots, counts *checkedread.Counts, memory check.Memory,
 	revisions func(ctx context.Context, name string, st tenant.Store) (deidjob.Reviser, func(), error)) (*deidjob.Supervisor, error) {
 	values := settingvalue.Reader{Master: d.Master}
@@ -127,6 +132,7 @@ func newDeidJobs(d Deps, reg *registry.Registry, wake func(tenantName string), r
 			return checkedread.NewStores(opener, tenantID, p, name).WithCounts(counts)
 		},
 		UIDKey:    reg.UIDKey,
+		HashKey:   reg.HashKey,
 		Revisions: revisions,
 		Reads:     reads,
 		Now:       clock.Now,

@@ -79,13 +79,16 @@ func openStream(ctx context.Context, st Storages, path label.Path, in tenant.Ser
 			_, err := pw.Write(b)
 			return err
 		})
-		if checkedread.Mismatched(err) {
-			if rerr := st.Mismatch(ctx, o, err); rerr != nil {
-				log.Warn("sender: a replica's bytes found wrong could not be recorded as its damage", "replica", o.Storage, "kind", fault.KindOf(rerr).String())
-			}
-		}
+		// The peer is answered first: what Mismatch records waits on no
+		// peer, and a peer kept waiting would time out and count the
+		// damage as the link's failure.
 		s.err = err
 		_ = pw.CloseWithError(err) // A nil error is the end of the instance.
+		if checkedread.Mismatched(err) {
+			if rerr := st.Mismatch(ctx, o, err); rerr != nil {
+				log.Warn("sender: bytes found wrong could not be recorded as damage", "storage", o.Storage, "kind", fault.KindOf(rerr).String())
+			}
+		}
 	}()
 	return s, nil
 }

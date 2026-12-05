@@ -42,6 +42,7 @@ from nopacs.download import Download, download, download_series
 from nopacs.errors import Error
 from nopacs.export import HttpTarget, export_rows
 from nopacs.links import make_links
+from nopacs.store import DEFAULT_MAX_BYTES, DEFAULT_MAX_PARTS, DEFAULT_MAX_WAITS, StoreResult, store
 
 # A key is the visible ASCII characters, with no space: anything else cannot
 # be an HTTP header value, and would be echoed back by the transport's errors.
@@ -491,6 +492,65 @@ class Client:
             instance_id,
             lifetime,
             base_url,
+        )
+
+    def store(
+        self,
+        tenant: str,
+        files,
+        *,
+        max_parts: int = DEFAULT_MAX_PARTS,
+        max_bytes: int = DEFAULT_MAX_BYTES,
+        max_waits: int = DEFAULT_MAX_WAITS,
+    ) -> StoreResult:
+        """Store DICOM Part 10 files in a tenant through its STOW-RS service (PS3.18 10.5).
+
+        This is ``POST /tenants/<tenant>/dicom-web/studies`` on the server's
+        port, with this client's key and TLS settings. The tenant needs a
+        STOW-RS receiver that lists the key, and the key needs the writer role
+        on the tenant or more; the receiver decides what happens to the files
+        (de-identified by its profile, or archived as received).
+
+        Args:
+            tenant: the tenant's name.
+            files: paths (``str`` or ``os.PathLike``) of Part 10 files, or the
+                bytes of one held in memory, in any iterable. A file is read
+                from disk only as its request is sent, so a folder of any size
+                never sits in memory.
+            max_parts: most files in one request (500).
+            max_bytes: most bytes of files in one request (256 MiB); a file
+                larger than this goes alone.
+            max_waits: how many times one request waits and tries again when
+                the server answers 429 or 503 with a ``Retry-After`` (30).
+
+        Returns:
+            a StoreResult: for each instance the server listed, its SOP
+            Instance UID and whether it was kept (``stored``) or refused
+            (``refused``, with the Failure Reason and its words), and the
+            counts. A refused instance is an answer, not an exception.
+
+        A request that was answered is not sent again, so a call that raises
+        may have stored the files of its earlier requests; calling again with
+        the same files is safe, and the archive answers a copy it holds as a
+        duplicate.
+
+        Raises:
+            nopacs.Error: the server refused a request whole (``code`` says
+                why: UNAUTHENTICATED or PERMISSION_DENIED for a key the
+                receiver does not list, NOT_FOUND for a tenant with no
+                STOW-RS service), stayed busy past ``max_waits``, or the
+                connection broke (UNAVAILABLE); a file that is empty or
+                cannot be read.
+            ValueError: a bound is below its minimum, or the client's address
+                is a Unix socket.
+        """
+        return store(
+            HttpTarget.of(*self._http_args),
+            tenant,
+            files,
+            max_parts=max_parts,
+            max_bytes=max_bytes,
+            max_waits=max_waits,
         )
 
     def close(self) -> None:

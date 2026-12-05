@@ -89,7 +89,7 @@ func newBatchForm(c *ctx, tenant string) screen {
 		refs := c.marked.marked(tenant)
 		switch {
 		case filter != nil && len(refs) > 0:
-			return nil, fault.New(fault.Invalid, "the selection is not empty: clear it (c on the selection screen) or give no filter, one of the two")
+			return nil, fault.New(fault.Invalid, "the selection is not empty: clear it (tab, then clear the selection, on the selection screen) or give no filter, one of the two")
 		case filter == nil && len(refs) == 0:
 			return nil, fault.New(fault.Invalid, "mark rows in the catalog with space, or give a filter")
 		case len(c.marked.excludedRefs(tenant)) > 0:

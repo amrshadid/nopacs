@@ -230,8 +230,11 @@ func TestBatchBacksOffAFailingStorage(t *testing.T) {
 	id := b.queue(b.mr, b.liver)
 	var fail atomic.Bool
 	fail.Store(true)
+	// On a whole microsecond, as the engine's clock is: a clock of
+	// nanoseconds (Linux's; macOS's has microseconds) made the wait the
+	// engine answers differ from now plus the wait by the nanoseconds it cut.
 	var clock atomic.Int64
-	clock.Store(time.Now().UnixNano())
+	clock.Store(time.Now().Truncate(time.Microsecond).UnixNano())
 	now := func() time.Time { return time.Unix(0, clock.Load()) }
 	advance := func(d time.Duration) { clock.Add(int64(d)) }
 	e := b.engineWith(func(c *Config) {

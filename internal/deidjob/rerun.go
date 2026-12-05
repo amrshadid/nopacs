@@ -26,12 +26,20 @@ import (
 
 // The words of a re-run's tallies and refusals.
 const (
-	tallyRerun          = "rerun"
-	detailHeldByHold    = "held_by_hold"
-	detailChangedSince  = "changed_since_judged"
-	detailRevisionNoWay = "revision_refused"
-	detailKeyRefused    = "key_refused"
-	detailPixelRules    = "deid_failed/" + receive.TightenPixelRules
+	tallyRerun         = "rerun"
+	detailHeldByHold   = "held_by_hold"
+	detailChangedSince = "changed_since_judged"
+	// detailHeldByCorrection is an instance another correction not ended
+	// holds (tenant.ErrOverlap), most often a relabel or an edit still
+	// undoable, which keeps its target until it is purged: the file is
+	// not rewritten, and a re-run after the purge rewrites it. It is a
+	// refusal, never a note, so the job ends partial and "job failures"
+	// lists it without --warnings: a person who reads only the job's
+	// state must not believe the file was rewritten.
+	detailHeldByCorrection = "held_by_correction"
+	detailRevisionNoWay    = "revision_refused"
+	detailKeyRefused       = "key_refused"
+	detailPixelRules       = "deid_failed/" + receive.TightenPixelRules
 )
 
 // Revision is a new revision of one archived instance a re-run asks to
@@ -79,6 +87,20 @@ type Reviser interface {
 	Revise(ctx context.Context, r Revision) error
 }
 
+// SeriesReviser is a Reviser that also publishes many revisions of one
+// series as one correction (correct.Engine.ReviseSeries): one rewrite of
+// the series' manifest and metadata for the batch, not one per instance.
+// A re-run whose Reviser is one publishes its revisions in batches
+// (MaxRevisionBatch, MaxRevisionBatchBytes).
+type SeriesReviser interface {
+	Reviser
+	// ReviseSeries publishes rs, revisions of instances of one series, all
+	// or none, answered as Revise is; on any refusal the re-run publishes
+	// them one by one, so one instance changed since, or held, costs the
+	// batch nothing more than its own refusal.
+	ReviseSeries(ctx context.Context, rs []Revision) error
+}
+
 // ErrKeyRefused is a Reviser's answer for the key that made the job when it
 // may no longer change the tenant: revoked, expired or no longer an admin.
 var ErrKeyRefused = errors.New("deidjob: the key that made the re-run may no longer change the tenant")
@@ -86,9 +108,15 @@ var ErrKeyRefused = errors.New("deidjob: the key that made the re-run may no lon
 // rerunState is what a unit of a re-run holds besides a dry run's.
 type rerunState struct {
 	reviser Reviser
-	jobID   string
-	keyID   string
-	series  label.Path
+	// batcher is reviser as a SeriesReviser, nil when it is not one;
+	// pending are the revisions judged and not yet published, in the
+	// stream's order, and pendingBytes their files' bytes.
+	batcher      SeriesReviser
+	pending      []pendingRevision
+	pendingBytes int64
+	jobID        string
+	keyID        string
+	series       label.Path
 	// loosening caches, by the pair of versions, the problem code that
 	// refuses the newer over the older, "" for none.
 	loosening map[[2]tenant.ProfileRef]string
@@ -129,19 +157,23 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		v.tallies[tallyKey(append([]string{tallyHold}, tally...)...)]++
 	}
 	older, newer := in.Profile, j.profile
-	switch {
-	case older.IsZero():
+	if older.IsZero() {
 		v.kind, v.code, v.detail = resultNoted, tenant.FailureNotDeidentified, detailAsReceived
 		v.tallies[tallyAsReceived]++
-		return nil
-	case older == newer:
-		v.kind = resultPassed
-		v.tallies[tallyKey(tallyRerun, "unchanged")]++
 		return nil
 	}
 	newEn, err := j.engineFor(ctx, newer)
 	if err != nil {
 		return err
+	}
+	// The version that made the file, run again, changes nothing in it but
+	// the labels and visit number its templates write: those are the
+	// catalog's now, so a file archived before a relabel takes the new
+	// label. A version that writes none leaves the file as it is.
+	if older == newer && (newEn == nil || !newEn.ReadsLabels()) {
+		v.kind = resultPassed
+		v.tallies[tallyKey(tallyRerun, "unchanged")]++
+		return nil
 	}
 	oldEn, err := j.engineFor(ctx, older)
 	if err != nil {
@@ -151,7 +183,9 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		refuse(detailUnusable, "deid_failed", "profile_unusable")
 		return nil
 	}
-	if len(j.expanded[newer].GetPixelRules()) > 0 {
+	// The pixel rules of the version that made the file were applied when
+	// it was archived; only a newer version's would need the pixels again.
+	if older != newer && len(j.expanded[newer].GetPixelRules()) > 0 {
 		refuse(detailPixelRules, "deid_failed", receive.TightenPixelRules)
 		return nil
 	}
@@ -161,7 +195,8 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 	}
 	newCheck := func(maxFileBytes int64) receive.Checker { return check.New(check.Options{MaxFileBytes: maxFileBytes}) }
 	t, err := receive.TightenFile(ctx, newEn, oldEn, file, facts.rec, receive.TightenOptions{HeaderLimit: j.headerLimit, Check: newCheck,
-		Memory: j.memory})
+		Memory: j.memory, Keyed: j.keyed, PatientLabel: j.patient, StudyLabel: j.rr.series.Study, SeriesLabel: j.rr.series.Series,
+		Rules: j.rules[newer], OlderRules: j.rules[older]})
 	if err != nil {
 		return fault.New(fault.KindOf(err), fault.Message(err))
 	}
@@ -189,19 +224,34 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 
 // publish hands a re-run's new revision of in to the Reviser, r naming the
 // file and how it was made (publish fills in the job, the key, the target
-// and the checksum it replaces), and records the answer in v under the
-// tallies of prefix: revised, or the fixed refusal or note of a hold, a key
-// that may no longer ask, or an instance changed since. An error is a cause
-// that is not the file's, tried again later.
+// and the checksum it replaces), and records the answer in v (answer). With
+// a SeriesReviser it only queues the revision, for the unit to publish with
+// the series' others and answer in v then. An error is a cause that is not
+// the file's, tried again later.
 func (j *judge) publish(ctx context.Context, in tenant.SeriesInstance, r Revision, prefix string, v *verdict) error {
+	r.JobID, r.KeyID, r.OldSHA256 = j.rr.jobID, j.rr.keyID, archivedSum(in)
+	r.Target = tenant.CorrectionTarget{Patient: j.rr.series.Patient, Study: j.rr.series.Study, Series: j.rr.series.Series, Instance: in.SOPInstanceUID}
+	v.kind = resultPassed
+	if j.rr.batcher != nil {
+		// Answered when the batch is published (unitRun.publishPending),
+		// before this verdict or any after it is recorded.
+		j.rr.pending = append(j.rr.pending, pendingRevision{r: r, prefix: prefix})
+		j.rr.pendingBytes += int64(len(r.File))
+		return nil
+	}
+	return answer(ctx, j.rr.reviser.Revise(ctx, r), prefix, v)
+}
+
+// answer records in v, under the tallies of prefix, the Reviser's answer
+// err to one revision: revised, or the fixed refusal of a hold, of another
+// correction not ended or of a key that may no longer ask, or the note of
+// an instance changed since. An error is a
+// cause that is not the file's, tried again later.
+func answer(ctx context.Context, err error, prefix string, v *verdict) error {
 	refuse := func(detail string, tally ...string) {
 		v.kind, v.code, v.detail = resultRefused, tenant.FailureWouldHold, detail
 		v.tallies[tallyKey(append([]string{tallyHold}, tally...)...)]++
 	}
-	r.JobID, r.KeyID, r.OldSHA256 = j.rr.jobID, j.rr.keyID, archivedSum(in)
-	r.Target = tenant.CorrectionTarget{Patient: j.rr.series.Patient, Study: j.rr.series.Study, Series: j.rr.series.Series, Instance: in.SOPInstanceUID}
-	v.kind = resultPassed
-	err := j.rr.reviser.Revise(ctx, r)
 	switch {
 	case err == nil:
 		v.tallies[tallyKey(prefix, "revised")]++
@@ -209,15 +259,25 @@ func (j *judge) publish(ctx context.Context, in tenant.SeriesInstance, r Revisio
 		refuse(detailHeldByHold, "skipped", "held")
 	case errors.Is(err, ErrKeyRefused):
 		refuse(detailKeyRefused, "skipped", "key_refused")
-	case errors.Is(err, tenant.ErrTargetChanged), errors.Is(err, tenant.ErrOverlap):
+	case errors.Is(err, tenant.ErrOverlap):
+		refuse(detailHeldByCorrection, "skipped", "correction")
+	case errors.Is(err, tenant.ErrTargetChanged):
 		v.kind, v.code, v.detail = resultNoted, tenant.FailureUndecided, detailChangedSince
 		v.tallies[tallyKey(prefix, "skipped", "changed")]++
-	case ctx.Err() != nil, fault.KindOf(err) == fault.Unavailable, fault.KindOf(err) == fault.Exhausted, fault.KindOf(err) == fault.Internal:
+	case temporary(ctx, err):
 		return err
 	default:
 		refuse(detailRevisionNoWay, "skipped", "refused")
 	}
 	return nil
+}
+
+// temporary reports whether a Reviser's error err is a cause that is not
+// the file's, tried again later: the unit stopping, or a kind that passes
+// (unavailable, exhausted, internal).
+func temporary(ctx context.Context, err error) bool {
+	k := fault.KindOf(err)
+	return ctx.Err() != nil || k == fault.Unavailable || k == fault.Exhausted || k == fault.Internal
 }
 
 // tagWord writes a tag as eight upper-case hexadecimal digits, as a tally

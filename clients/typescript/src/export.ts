@@ -89,11 +89,21 @@ async function refusal(res: IncomingMessage): Promise<NopacsError> {
     // What was read is what there is.
   }
   res.destroy();
+  return connectError(res.statusCode, requestId, Buffer.concat(parts));
+}
+
+/**
+ * Reads the Connect protocol's JSON error (`{code, message, details}`) a plain
+ * HTTP route answers into the client's error. A body that is not that (a
+ * proxy's page) becomes `Code.Unknown` with the HTTP status as its message,
+ * and the body is never repeated in it.
+ */
+export function connectError(status: number | undefined, requestId: string, body: Buffer): NopacsError {
   let code = Code.Unknown;
-  let message = `HTTP status ${res.statusCode}`;
+  let message = `HTTP status ${status}`;
   const details: { type: string; value: Uint8Array }[] = [];
   try {
-    const answer = JSON.parse(Buffer.concat(parts).toString("utf8")) as {
+    const answer = JSON.parse(body.toString("utf8")) as {
       code?: unknown;
       message?: unknown;
       details?: { type?: unknown; value?: unknown }[];

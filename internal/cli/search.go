@@ -24,7 +24,7 @@ var searchLevels = map[string]v1.SearchLevel{
 // newSearch builds "search".
 func (a *app) newSearch() *cobra.Command {
 	var level, facet string
-	var count bool
+	var count, refs bool
 	var l listFlags
 	cmd := &cobra.Command{
 		Use:   "search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]",
@@ -48,16 +48,23 @@ condition for the shell.
 match, counted up to the tenant's search.facet-rows; --facet FIELD lists the
 values of a field of the rows listed with how many rows have each, the rows
 without a value as "(no value)", and is refused when more rows match than
-search.facet-rows. A key that may not see
+search.facet-rows. --refs writes each row as its reference alone, one per line
+(<patient>, <patient>/<study> or <patient>/<study>/<series>), the form
+dataset download --refs-file reads ("-" for standard input, so a search
+pipes into a download). A key that may not see
 original values is never shown a row archived as received. Without a condition
 every row of the level is listed.`,
 		Example: `  nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
   nopacs search lab1 'has series (Modality == "CT")' --level study --json
-  nopacs search lab1 'study.date last 30 days' --level study --count`,
+  nopacs search lab1 'study.date last 30 days' --level study --count
+  nopacs search lab1 'Modality == "CT"' --all --refs`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
 				return err
+			}
+			if refs && (a.opts.json || facet != "") {
+				return fault.New(fault.Invalid, "--refs writes references alone, one per line; it does not go with --json or --facet")
 			}
 			lv := v1.SearchLevel_SEARCH_LEVEL_SERIES
 			level = renamedLevel(level)
@@ -120,7 +127,11 @@ every row of the level is listed.`,
 					return err
 				})
 			}
-			if len(items) == 0 {
+			if refs {
+				if err := a.write(func(w io.Writer) error { return searchRefs(w, items) }); err != nil {
+					return err
+				}
+			} else if len(items) == 0 {
 				if err := a.write(func(w io.Writer) error {
 					_, err := fmt.Fprintln(w, emptyLine(field))
 					return err
@@ -159,6 +170,7 @@ every row of the level is listed.`,
 	}
 	cmd.Flags().StringVar(&level, "level", "", "what to list: series (default), study or patient")
 	cmd.Flags().BoolVar(&count, "count", false, "also count the rows that match, up to the tenant's search.facet-rows")
+	cmd.Flags().BoolVar(&refs, "refs", false, "write each row's reference alone, one per line, the form dataset download --refs-file reads")
 	cmd.Flags().StringVar(&facet, "facet", "", "list the values of this field with how many rows have each")
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
@@ -221,4 +233,26 @@ func searchTable(a *app, w io.Writer, items []proto.Message) error {
 		return output.Table(w, a.style(), []string{"PATIENT", "STUDIES", "INSTANCES", "SIZE"}, patients)
 	}
 	return output.Table(w, a.style(), []string{"MATCHES"}, nil)
+}
+
+// searchRefs writes each row of a search as its reference, one per line: the
+// form dataset download --refs-file reads, so a search pipes into a
+// download. A label holds only letters, digits, ".", "_" and "-" (the
+// catalog refuses any other byte), so a reference splits back into its parts.
+func searchRefs(w io.Writer, items []proto.Message) error {
+	for _, it := range items {
+		var ref string
+		switch s := it.(type) {
+		case *v1.Series:
+			ref = s.GetPatientLabel() + "/" + s.GetStudyLabel() + "/" + s.GetLabel()
+		case *v1.Study:
+			ref = s.GetPatientLabel() + "/" + s.GetLabel()
+		case *v1.Patient:
+			ref = s.GetLabel()
+		}
+		if _, err := fmt.Fprintln(w, output.Clean(ref)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

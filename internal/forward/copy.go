@@ -12,6 +12,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -47,6 +48,11 @@ type Copies struct {
 	// header limit, the pixel limit, the bound on de-identification's
 	// memory, and the check after. Its Keys are set by Copy.
 	Options func(ctx context.Context) (receive.TrialOptions, error)
+	// Labels returns the labels of an archived series and its study's
+	// visit number as the catalog holds them (receive.ArchivedLabels),
+	// which a version's label and visit placeholders write into a copy;
+	// nil gives none, and a copy by such a version is refused.
+	Labels func(ctx context.Context, series label.Path) (*engine.Labels, error)
 
 	mu      sync.Mutex
 	engines map[tenant.ProfileRef]*engine.Engine
@@ -57,8 +63,10 @@ type Copies struct {
 // the cause it is refused for (a quarantine reason, or one of the causes
 // above), which a job records; or an error that says nothing of the file
 // (the database or the bound on memory did not answer), after which the
-// copy is tried again later.
-func (c *Copies) Copy(ctx context.Context, ref tenant.ProfileRef, file []byte) ([]byte, string, error) {
+// copy is tried again later. A version that writes the archive's labels
+// writes those of series, the file's archived series, read from the
+// catalog, never made again.
+func (c *Copies) Copy(ctx context.Context, ref tenant.ProfileRef, file []byte, series label.Path) ([]byte, string, error) {
 	keys, err := c.Keys(ctx)
 	if err != nil {
 		return nil, "", err
@@ -72,7 +80,19 @@ func (c *Copies) Copy(ctx context.Context, ref tenant.ProfileRef, file []byte) (
 		return nil, "", err
 	}
 	opts.Keys, opts.Receiver, opts.NoValues = keys, nil, false
-	t, err := receive.TryFile(ctx, en, file, engine.Reception{}, opts)
+	var rec engine.Reception
+	if en.ReadsLabels() && c.Labels != nil {
+		labels, err := c.Labels(ctx, series)
+		switch {
+		case fault.KindOf(err) == fault.NotFound:
+			// The series' study is gone: the copy is refused as a bad value.
+		case err != nil:
+			return nil, "", err
+		default:
+			rec.Labels = labels
+		}
+	}
+	t, err := receive.TryFile(ctx, en, file, rec, opts)
 	switch {
 	case err != nil:
 		return nil, "", err

@@ -2,6 +2,8 @@
 
 # Metrics
 
+<!-- description: Every Prometheus metric a running NoPACs server exposes at /metrics, with its type, labels and what it counts. -->
+
 What `GET /metrics` returns, in the Prometheus text format (version 0.0.4). The server answers it on its local
 socket with no key; on the network it needs a key that holds a grant on the installation. A scrape writes no audit
 entry. Every name begins `nopacs_`; a label's values come from fixed sets of the server, never from a request, so the

@@ -216,4 +216,8 @@ type StudyIngest struct {
 	// Truncated says the study was received more times than Arrivals
 	// lists.
 	Truncated bool
+	// Unended counts the study's arrivals that have not ended, listed or
+	// not: the study is settled only when it is 0, so an arrival past those
+	// Arrivals lists still keeps it open.
+	Unended int
 }

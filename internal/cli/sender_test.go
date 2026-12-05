@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -157,7 +158,7 @@ func TestSenderCredentialSources(t *testing.T) {
 		want  string
 	}{
 		"unset variable":       {"", []string{"--credential-env", "NOPE"}, "--credential-env names NOPE, which is not set or is empty"},
-		"file others can read": {"", []string{"--credential-file", wide}, "the credential file " + wide + " may be opened by other users"},
+		"file others can read": {"", []string{"--credential-file", wide}, "the credential file " + wide + " may be opened by"},
 		"missing file":         {"", []string{"--credential-file", t.TempDir() + "/none"}, "it does not exist"},
 		"empty file":           {"", []string{"--credential-file", empty}, "is empty"},
 		"empty stdin":          {"\n", []string{"--credential-stdin"}, "standard input held no credential"},
@@ -313,7 +314,5 @@ func writeWide(t *testing.T, path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil { //nolint:gosec // G306: the mode is the point of the test.
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, 0o644); err != nil { //nolint:gosec // G302: the mode is the point of the test.
-		t.Fatal(err)
-	}
+	testkit.WidenFile(t, path)
 }

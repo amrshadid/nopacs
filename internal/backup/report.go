@@ -12,6 +12,100 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
+// Report is what a restore did and what it could not bring back.
+type Report struct {
+	// Installation is the restored installation's id.
+	Installation string
+	// ReconcileOnly says no backup was loaded: the databases are those the
+	// site restored by its own point-in-time recovery, each reconciled from
+	// the newest rows it holds (ReconcileOnly). BackupTime is then zero.
+	ReconcileOnly bool
+	// Stopped says the run ended in an error, set by whoever prints the
+	// report of a failed run: Print then says it did not finish and what it
+	// had done, never that the installation was restored, so an operator
+	// who reads the report and not the last line does not start a server
+	// on a data directory the restore left half written.
+	Stopped bool
+	// BackupTime is when the backup was made.
+	BackupTime time.Time
+	// Sections are the databases restored, the master first.
+	Sections []Section
+	// Relocated are the places the run read at a copy given instead of the
+	// place the databases named (Relocation), in the order given.
+	Relocated []Relocated
+	// KeysSuspended counts the keys suspended.
+	KeysSuspended int64
+	// Tenants are each tenant's reconcile, in order of name.
+	Tenants []TenantResult
+}
+
+// TenantResult is one tenant's reconcile.
+type TenantResult struct {
+	// Tenant is its name.
+	Tenant string
+	// Stopped says the run stopped on this tenant: what the result holds is
+	// what had been done when it stopped, and the run's error says why. A
+	// report printed never says such a tenant was reconciled or fenced.
+	Stopped bool
+	// Fenced is why the tenant was not reconciled: an owner record on one
+	// of its storages names another installation, which writes it now. A
+	// restore and a reconcile in place leave such a tenant fenced (read
+	// only, serving no data) in the master, its storages as they were;
+	// empty for a tenant reconciled.
+	Fenced string
+	// QuarantineMarked counts the quarantined files held whose bytes were
+	// kept, marked incoming lost (tenant.Restoring.MarkQuarantineLost).
+	QuarantineMarked int64
+	// Owners are the owner generations taken, by storage.
+	Owners []Owner
+	// Added, Moved, Disagreed and Series count the correction records
+	// adopted (tenant.Adopted); Records counts every record read.
+	Added, Moved, Disagreed, Series, Records int
+	// Held counts the deletes the backup holds committed that the restore
+	// kept, each now unresolved until an admin confirms it
+	// (tenant.Restoring.HoldCommittedDeletes).
+	Held int64
+	// Disagreements are the ids of the first records that disagree with the
+	// backup's rows (at most maxDisagreements).
+	Disagreements []string
+	// Unauthenticated counts the records whose MAC is missing or does not
+	// verify under the key file for the tenant: each was treated as if it
+	// were not there, neither adopted nor applied by the rebuild. It is
+	// counted in Records.
+	Unauthenticated int
+	// UnauthenticatedIDs are the operation ids, by their keys, of the first
+	// of them (at most maxDisagreements).
+	UnauthenticatedIDs []string
+	// Rebuild is the rebuild job that made the catalog again, and Tallies
+	// what it counted.
+	Rebuild tenant.Job
+	Tallies []tenant.JobTally
+	// Relinked counts the rows a delete in its grace period hid that were
+	// pointed at their parents' new ids (tenant.Restoring.RelinkHidden).
+	Relinked int64
+	// HoldsAdopted are the ids of the holds made active again from their
+	// records found active on the storages with no row: holds placed after
+	// the recovery point (holds.Adopt).
+	HoldsAdopted []string
+	// HoldsRefused counts the hold records that make no hold: their MAC
+	// does not verify for the tenant under the key file, or they are not in
+	// their form; HoldsRefusedRecords names the first of them (at most
+	// maxDisagreements), as "<storage>: <key>".
+	HoldsRefused        int
+	HoldsRefusedRecords []string
+	// HoldsRewritten counts, on an import, the hold records written again
+	// on the tenant's storages under this installation's key (rewriteHolds).
+	HoldsRewritten int
+	// Loss is what could not be brought back.
+	Loss TenantLoss
+	// Credentials are the TLS files its receivers and senders name that the
+	// data directory restored into lacks: a backup holds none of them.
+	Credentials []Credential
+	// Objects is what the check of every object the rebuilt catalog names
+	// found on the storages (checkObjects).
+	Objects ObjectCheck
+}
+
 // Print writes what the restore did and, per scope, what it could not
 // bring back, in plain words for the person who ran it. Every name and id
 // read from the backup or a storage is printed with its control and format
@@ -24,10 +118,20 @@ func (r Report) Print(w io.Writer) error {
 	// src names where the rows came from: a backup's file, or the databases
 	// a site restored by its own point-in-time recovery.
 	src := "the backup"
+	switch {
+	case r.Stopped && r.ReconcileOnly:
+		fmt.Fprintf(&b, "The reconcile of installation %s with its storages did NOT finish; the reason follows this report.\n"+
+			"What it had done when it stopped:\n\n", c(r.Installation))
+	case r.Stopped:
+		fmt.Fprintf(&b, "The restore of installation %s from a backup made at %s did NOT finish; the reason follows this report.\n"+
+			"What it had done when it stopped:\n\n", c(r.Installation), ts(r.BackupTime))
+	}
 	if r.ReconcileOnly {
 		src = "the restored database"
-		fmt.Fprintf(&b, "Reconciled installation %s, whose databases the site restored by its own point-in-time recovery,\n"+
-			"with its storages. No backup was read: each database's recovery point is the newest rows it holds.\n\n", c(r.Installation))
+		if !r.Stopped {
+			fmt.Fprintf(&b, "Reconciled installation %s, whose databases the site restored by its own point-in-time recovery,\n"+
+				"with its storages. No backup was read: each database's recovery point is the newest rows it holds.\n\n", c(r.Installation))
+		}
 		b.WriteString("What the restored databases hold:\n")
 		for _, s := range r.Sections {
 			name := "master"
@@ -40,8 +144,12 @@ func (r Report) Print(w io.Writer) error {
 				s.Point.SchemaVersion, orNone(c(s.Point.LastCorrection)), orNone(c(s.Point.LastReception)))
 		}
 	} else {
-		fmt.Fprintf(&b, "Restored installation %s from a backup made at %s.\n\n", c(r.Installation), ts(r.BackupTime))
-		b.WriteString("What came back, each database as of its recovery point:\n")
+		if r.Stopped {
+			b.WriteString("The databases in the backup, each as of its recovery point:\n")
+		} else {
+			fmt.Fprintf(&b, "Restored installation %s from a backup made at %s.\n\n", c(r.Installation), ts(r.BackupTime))
+			b.WriteString("What came back, each database as of its recovery point:\n")
+		}
 		for _, s := range r.Sections {
 			name := "master"
 			if s.Tenant != "" {
@@ -51,15 +159,34 @@ func (r Report) Print(w io.Writer) error {
 				s.Point.SchemaVersion)
 		}
 	}
+	if len(r.Relocated) > 0 {
+		b.WriteString("\nStorages read at the copies given, not where the databases named them (and read there from now on):\n")
+		for _, x := range r.Relocated {
+			fmt.Fprintf(&b, "  %s %s: %s (was %s)\n", x.What, c(x.Name), c(x.To), orNone(c(x.From)))
+		}
+	}
 	since := "after the backup"
 	if r.ReconcileOnly {
 		since = "after the recovery point"
 	}
-	fmt.Fprintf(&b, "\nKeys: all %d suspended. A key revoked, or a grant removed, %s would otherwise work\n", r.KeysSuspended, since)
-	b.WriteString("again. Each stays refused until the local operator, on this machine's socket, reviews the keys\n")
-	b.WriteString("(nopacs key list) and reinstates those that should work (nopacs key reinstate ID... or --all).\n")
+	if r.Stopped {
+		fmt.Fprintf(&b, "\nKeys: %d suspended before it stopped.\n", r.KeysSuspended)
+	} else {
+		fmt.Fprintf(&b, "\nKeys: all %d suspended. A key revoked, or a grant removed, %s would otherwise work\n", r.KeysSuspended, since)
+		b.WriteString("again. Each stays refused until the local operator, on this machine's socket, reviews the keys\n")
+		b.WriteString("(nopacs key list) and reinstates those that should work (nopacs key reinstate ID... or --all).\n")
+	}
 	for _, t := range r.Tenants {
 		fmt.Fprintf(&b, "\nTenant %s:\n", c(t.Tenant))
+		if t.Stopped {
+			// Nothing of a tenant the run stopped on is said to be done: an
+			// operator reading only this part would take it for restored.
+			b.WriteString("  STOPPED here; the reason follows this report. This tenant is not reconciled.\n")
+			for _, o := range t.Owners {
+				fmt.Fprintf(&b, "  its storage %s's owner record was already taken, at owner generation %d\n", c(o.Storage), o.Generation)
+			}
+			continue
+		}
 		if t.Fenced != "" {
 			// The reason says what to do: leave the storage to the
 			// installation that writes it, --take-over only for a stale claim.
@@ -117,17 +244,21 @@ func (r Report) Print(w io.Writer) error {
 			}
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "  catalog rebuilt from the storages by job %s (%s)", c(t.Rebuild.ID), c(string(t.Rebuild.State)))
-		var left []string
-		for _, x := range t.Tallies {
-			if strings.HasPrefix(x.Key, "left_out|") || x.Key == tenant.TallyUnresolvedCorrection || x.Key == tenant.TallyUnauthenticatedCorrection {
-				left = append(left, fmt.Sprintf("%s %d", c(x.Key), x.Count))
+		if t.Rebuild.ID != "" {
+			fmt.Fprintf(&b, "  catalog rebuilt from the storages by job %s (%s)", c(t.Rebuild.ID), c(string(t.Rebuild.State)))
+			var left []string
+			for _, x := range t.Tallies {
+				if strings.HasPrefix(x.Key, "left_out|") || x.Key == tenant.TallyUnresolvedCorrection || x.Key == tenant.TallyUnauthenticatedCorrection {
+					left = append(left, fmt.Sprintf("%s %d", c(x.Key), x.Count))
+				}
 			}
+			if len(left) > 0 {
+				fmt.Fprintf(&b, "; %s", strings.Join(left, ", "))
+			}
+			b.WriteString("\n")
 		}
-		if len(left) > 0 {
-			fmt.Fprintf(&b, "; %s", strings.Join(left, ", "))
-		}
-		b.WriteString("\n  lost:\n")
+		b.WriteString(objectsText(t.Tenant, t.Objects))
+		b.WriteString("  lost:\n")
 		b.WriteString("    configuration changed after its recovery point (the storages show only what corrections did)\n")
 		if len(t.Loss.Receptions) == 0 {
 			b.WriteString("    receptions: none was unfinished at the recovery point\n")
@@ -148,15 +279,80 @@ func (r Report) Print(w io.Writer) error {
 		b.WriteString("    events after its recovery point; the feed begins a new history, which tells every consumer\n")
 		b.WriteString(CredentialsText(t.Credentials))
 	}
-	if r.ReconcileOnly {
+	switch {
+	case r.Stopped:
+		// Its own audit entry is written only once every tenant is reconciled.
+	case r.ReconcileOnly:
 		b.WriteString("\nAudit entries written after each recovery point are gone; the reconcile's own entry is in the master's log.\n")
-	} else {
+	default:
 		b.WriteString("\nAudit entries written after each recovery point are gone; the restore's own entry is in the master's log.\n")
 		b.WriteString("The network listener's certificate and key are files named when the server starts, not in a backup:\n" +
 			"give them again if they were in the data directory.\n")
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// objectsText returns the lines that say what the check of the tenant's
+// objects found (ObjectCheck): each object wrong by its series' labels and
+// its finding's id, never its key, which holds a SOP Instance UID as
+// received.
+func objectsText(tenantName string, o ObjectCheck) string {
+	var b strings.Builder
+	c := output.Clean
+	scrub := "nopacs job scrub " + c(tenantName)
+	switch {
+	case o.Skipped:
+		fmt.Fprintf(&b, "  objects: NOT checked (--skip-object-check): the catalog may count objects its storages no longer hold;\n"+
+			"    run %s once the server runs\n", scrub)
+		return b.String()
+	case o.NotMade != "":
+		fmt.Fprintf(&b, "  objects: not checked: %s\n", c(o.NotMade))
+		return b.String()
+	}
+	reads := "their bytes, and the replicas' copies, are a scrub's to read: " + scrub
+	if o.Scrub != "" {
+		reads = "their bytes, and the replicas' copies, are read by scrub job " + c(o.Scrub) + ", queued to run when the server starts"
+	}
+	if o.Whole() {
+		fmt.Fprintf(&b, "  objects: all %d the catalog names are on their storages at their recorded size (each asked by size\n"+
+			"    on the storage its reads go to, not read; %s)\n", o.Checked, reads)
+		return b.String()
+	}
+	fmt.Fprintf(&b, "  objects: %d checked, asked by size on the storage each one's reads go to; %d MISSING from their storages,\n"+
+		"    %d NOT at their recorded size, %d NOT answered by their storage, %d the catalog counts NOT reached\n",
+		o.Checked, o.Missing, o.WrongSize, o.Unanswered, o.NotChecked)
+	list := func(kind string, at []ObjectAt, n int64) {
+		for _, x := range at {
+			fmt.Fprintf(&b, "    %-10s storage %s, series %s/%s/%s", kind, c(x.Storage), c(x.Path.Patient), c(x.Path.Study), c(x.Path.Series))
+			if x.Finding != "" {
+				fmt.Fprintf(&b, ", finding %s", c(x.Finding))
+			}
+			b.WriteString("\n")
+		}
+		if n > int64(len(at)) {
+			fmt.Fprintf(&b, "    and %d more %s\n", n-int64(len(at)), kind)
+		}
+	}
+	if o.Bad() > 0 {
+		fmt.Fprintf(&b, "    Each missing or wrong is recorded as a scrub finding of job %s that marks its instance, so every read\n"+
+			"    of it answers data loss:\n", c(o.Job))
+		list("missing", o.MissingAt, o.Missing)
+		list("wrong size", o.WrongSizeAt, o.WrongSize)
+		fmt.Fprintf(&b, "    Every one: nopacs job findings %s. Put each object back from another copy of the storage, then run\n"+
+			"    %s, which reads every object's bytes and clears what it reads good; or accept them lost.\n", c(tenantName), scrub)
+	}
+	if o.Unanswered > 0 {
+		b.WriteString("    Not answered (the storage did not open, or did not answer for the object): nothing is known of them;\n" +
+			"    in the series:\n")
+		list("unanswered", o.UnansweredAt, int64(len(o.UnansweredAt)))
+	}
+	if o.NotChecked > 0 {
+		b.WriteString("    Not reached: held, on the clock of the installation that archived them, after this machine's clock\n" +
+			"    began the check (this machine's clock is behind that one's).\n")
+	}
+	fmt.Fprintf(&b, "    %s.\n", strings.ToUpper(reads[:1])+reads[1:])
+	return b.String()
 }
 
 // CredentialsText returns the lines that name the TLS files a tenant's

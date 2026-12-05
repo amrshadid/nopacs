@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/upload"
 	"github.com/amrshadid/nopacs/internal/version"
 )
 
@@ -73,7 +74,10 @@ type ctx struct {
 	// deadline of each call, and the way a client is made. dial is a test seam.
 	getenv  func(string) string
 	timeout time.Duration
-	dial    func(client.Config) (*client.Client, error)
+	// localDirs are the data directories searched for a local socket by the
+	// connect flow.
+	localDirs []string
+	dial      func(client.Config) (*client.Client, error)
 	// owned are the clients this program made by switching, which it closes
 	// when it leaves one or ends; the client it was given is its caller's.
 	owned []*client.Client
@@ -83,6 +87,11 @@ type ctx struct {
 	// nil is tea.ExecProcess. It is a test seam: a test edits the file in
 	// place of a terminal it does not have.
 	runEditor func(*exec.Cmd, tea.ExecCallback) tea.Cmd
+	// uploadVia, when set, makes the STOW-RS client an upload sends through
+	// and says who the caller is, in place of the program's own client. It
+	// is a test seam: a test's client holds no key, which no STOW-RS
+	// receiver takes.
+	uploadVia func(ctx context.Context, tenant string) (upload.Store, upload.Caller, error)
 	// places records which place each screen on the stack stands for, by its
 	// id; nextPlace is the place of the screen a flow is about to open.
 	places    map[int]placeRef

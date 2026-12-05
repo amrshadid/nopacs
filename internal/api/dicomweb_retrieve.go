@@ -153,8 +153,8 @@ func (s *webStream) end(err error, results int) error {
 // copyRange copies length bytes of the file of the instance held from
 // offset to out through checkedread.CopyChecked, checked against sum when
 // it is not nil, read from the series' storage or a replica in step
-// (metaSource.file); a replica's bytes found wrong are recorded as its
-// damage. part, when not nil, is called before the first byte, so a part
+// (metaSource.file); bytes found wrong are recorded as damage
+// (checkedread.Stores.Mismatch). part, when not nil, is called before the first byte, so a part
 // of a multipart body starts only once its first piece is read and
 // checked.
 func (x *webRequest) copyRange(ctx context.Context, sl *seriesLines, held tenant.SeriesInstance, offset, length int64, sum *tenant.SHA256, part func() (io.Writer, error)) (int64, error) {

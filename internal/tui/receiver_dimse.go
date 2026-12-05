@@ -227,7 +227,7 @@ func commitFields(set choiceSet, s *v1.StorageCommitment) []formField {
 		filled(lblCMCallers, "who may ask, separated by commas: TITLE@CIDR, @CIDR or TITLE+sha256:DIGEST; none: nobody", strings.Join(callers, ",")),
 	}
 	if len(set.dimseSenders) == 0 && len(s.GetDestinations()) == 0 {
-		fields = append(fields, emptyChoice(lblCMDest, "the tenant has no DICOM sender a report could go to: add one (N on the tenant), or answer on the association only"))
+		fields = append(fields, emptyChoice(lblCMDest, "the tenant has no DICOM sender a report could go to: add one (choose nodes on the tenant), or answer on the association only"))
 	} else {
 		labels := map[string]string{}
 		for _, n := range set.dimseSenders {

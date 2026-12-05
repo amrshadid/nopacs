@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -209,6 +210,9 @@ func TestClientCertificateOptions(t *testing.T) {
 	envCert, envKey, envSum := fakeserver.WriteClientCert(t, dir, "env")
 	presented := func() string {
 		seen := n.fake.SeenRequests()
+		if len(seen) == 0 {
+			return ""
+		}
 		return seen[len(seen)-1].ClientCertSHA256
 	}
 
@@ -276,7 +280,10 @@ func TestChoosingTheServer(t *testing.T) {
 	}
 	res = runWith(r.env, "--data-dir", dir, "--server", "https://example.org", "whoami")
 	expect(t, res, 2, "", "nopacs: whoami: give --server or --data-dir, not both\n")
-	res = runWith(nil, "whoami")
+	// Nothing given, and a file of contexts that is not there: a machine's own
+	// file must never answer.
+	none := map[string]string{"NOPACS_CONFIG": filepath.Join(t.TempDir(), "contexts.json"), "HOME": t.TempDir()}
+	res = runWith(none, "whoami")
 	if res.code != 2 || !strings.Contains(res.stderr, "do not know where the server is: give --data-dir") {
 		t.Errorf("nothing given: %+v", res)
 	}
@@ -353,7 +360,7 @@ func TestUsageErrors(t *testing.T) {
 		"no command":     {nil, "nopacs: no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list); try \"nopacs --help\"\n"},
 		"unknown":        {[]string{"nope"}, "nopacs: unknown command \"nope\" for \"nopacs\"; did you mean node?; try \"nopacs --help\"\n"},
 		"terminal codes": {[]string{"\x1b[2J"}, "nopacs: unknown command \"\\x1b[2J\" for \"nopacs\"; try \"nopacs --help\"\n"},
-		"no verb":        {[]string{"tenant"}, "nopacs: tenant needs a verb: create, delete, export, import, list, reclaim, show, status, watch; try \"nopacs tenant --help\"\n"},
+		"no verb":        {[]string{"tenant"}, "nopacs: tenant needs a verb: create, delete, export, import, list, reclaim, restore, show, status, watch; try \"nopacs tenant --help\"\n"},
 		"wrong verb":     {[]string{"tenant", "nope"}, "nopacs: unknown command \"nope\" for \"nopacs tenant\"; try \"nopacs tenant --help\"\n"},
 		"extra words":    {[]string{"version", "now"}, "nopacs: unknown command \"now\" for \"nopacs version\"; try \"nopacs version --help\"\n"},
 		"missing name":   {[]string{"tenant", "show"}, "nopacs: wrong number of arguments (want 1, got 0); usage: nopacs tenant show <name> [flags]; try \"nopacs tenant show --help\"\n"},
@@ -365,6 +372,11 @@ func TestUsageErrors(t *testing.T) {
 		// Unknown commands print the argument through %q, so the escape byte
 		// is written as text; cobra's own messages are cleaned by the
 		// command line before they are written.
+		// With no command the usage line is followed by the map of commands
+		// (TestBareNopacsPrintsTheNounMapOffATerminal); the others are one line.
+		if name == "no command" {
+			res.stderr = strings.SplitAfterN(res.stderr, "\n", 2)[0]
+		}
 		if res.code != 2 || res.stdout != "" || res.stderr != c.want {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q; want exit 2 and %q", name, res.code, res.stdout, res.stderr, c.want)
 		}
@@ -425,16 +437,17 @@ func TestEveryCommandHasHelp(t *testing.T) {
 // noun more, none less.
 func TestGrammar(t *testing.T) {
 	want := map[string]bool{
-		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp": true,
+		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp": true, "upload": true,
 		"context add": true, "context list": true, "context show": true, "context use": true, "context remove": true,
 		"tenant create": true, "tenant list": true, "tenant show": true, "tenant status": true, "tenant delete": true,
-		"tenant export": true, "tenant reclaim": true,
+		"tenant export": true, "tenant reclaim": true, "tenant restore": true,
 		"key create": true, "key list": true, "key show": true, "key revoke": true, "key rotate": true, "key extend": true, "key set": true, "key reinstate": true,
 		"grant set": true, "grant list": true, "grant unset": true,
 		"setting get": true, "setting set": true, "setting add": true, "setting remove": true, "setting unset": true, "setting list": true,
 		"audit list": true, "audit verify": true, "audit checkpoints": true, "audit export": true, "audit public-key": true,
 		"storage create": true, "storage list": true, "storage show": true, "storage update": true, "storage delete": true, "storage test": true,
 		"receiver create": true, "receiver list": true, "receiver show": true, "receiver update": true, "receiver delete": true,
+		"receiver naming test": true, "receiver naming presets": true,
 		"route create": true, "route get": true, "route list": true, "route activate": true, "route export": true,
 		"route explain": true, "route dry-run": true, "route hits": true,
 		"sender create": true, "sender list": true, "sender show": true, "sender update": true, "sender delete": true, "sender test": true,

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amrshadid/nopacs/internal/master"
 )
 
 // TestRolesForPlan guards that RolesFor's one statement, which runs on every
@@ -117,4 +119,90 @@ func TestHiddenSeriesByIDUsesAnIndex(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestAuditObjectPlans guards that a listing of the audit log by object
+// prefix (who read or changed one patient, study or series), alone or with
+// a method or a next page, reads audit_by_object in the master's log and in
+// a tenant's, never the whole log by time testing each entry's object: such
+// a listing usually matches a few entries among millions. It fills each log,
+// runs ANALYZE, and logs SQLite's plan of the very statement the driver runs.
+func TestAuditObjectPlans(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	m, err := OpenMaster(ctx, filepath.Join(dir, "master.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	if err := m.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tn, err := OpenTenant(ctx, filepath.Join(dir, "t1.db"), "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tn.Close() }()
+	if err := tn.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	filters := []struct {
+		name   string
+		filter master.AuditFilter
+		after  []any
+	}{
+		{"a patient", master.AuditFilter{ObjectPrefix: "pat-17"}, nil},
+		{"a series", master.AuditFilter{ObjectPrefix: "pat-17/st-2/se-3"}, nil},
+		{"a study and a method", master.AuditFilter{ObjectPrefix: "pat-17/st-2", Method: "M17"}, nil},
+		{"a patient, next page", master.AuditFilter{ObjectPrefix: "pat-17"}, []any{int64(1) << 50, "a0050000"}},
+	}
+	for _, path := range []string{"master.db", "t1.db"} {
+		db, err := sql.Open("sqlite", filepath.Join(dir, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, stmt := range []string{
+			`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000)
+			 INSERT INTO audit (id, at, key_id, local_user, remote_addr, method, tenant_name, object, outcome, reason, details, request_id)
+			 SELECT printf('a%07d', i), i * 8000000, printf('Key%06d', i % 1000), '', '', 'M' || (i % 40), 'tenant' || (i % 50),
+			        'pat-' || (i % 5000) || '/st-' || (i % 3) || '/se-' || (i % 7), 'done', '', '{}', 'r' FROM n`,
+			`ANALYZE`,
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				t.Fatalf("%s: %s: %v", path, stmt, err)
+			}
+		}
+		for _, f := range filters {
+			query, args := auditQuery(f.filter, f.after, 101)
+			text := explainSQLite(t, db, query, args...)
+			t.Logf("%s, %s:\n%s", path, f.name, text)
+			if !strings.Contains(text, "USING INDEX audit_by_object") {
+				t.Errorf("%s, %s: the listing does not read audit_by_object:\n%s", path, f.name, text)
+			}
+		}
+		_ = db.Close()
+	}
+}
+
+// explainSQLite returns SQLite's plan of query with args, one step a line.
+func explainSQLite(t *testing.T, db *sql.DB, query string, args ...any) string {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), `EXPLAIN QUERY PLAN `+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(plan, "\n")
 }

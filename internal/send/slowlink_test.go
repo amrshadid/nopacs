@@ -48,12 +48,22 @@ func startThrottle(t *testing.T, target string, rate int) string {
 			}()
 			go func() {
 				defer wg.Done()
+				// Paced by the time passed, not by the ticks counted: a
+				// ticker drops the ticks a busy machine misses, which made
+				// the link several times slower than its rate on a shared
+				// runner under the race detector.
 				const ticks = 50
-				buf := make([]byte, rate/ticks)
+				buf := make([]byte, 4*rate/ticks)
 				tick := time.NewTicker(time.Second / ticks)
 				defer tick.Stop()
+				start, passed := time.Now(), 0
 				for range tick.C {
-					n, err := c.Read(buf)
+					allowed := min(int(time.Since(start).Seconds()*float64(rate))-passed, len(buf))
+					if allowed <= 0 {
+						continue
+					}
+					n, err := c.Read(buf[:allowed])
+					passed += n
 					if n > 0 {
 						if _, werr := up.Write(buf[:n]); werr != nil {
 							return
@@ -97,7 +107,7 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		rec := f.record()
 		job := f.createJob("peer", "stu-1")
 		s := f.start(f.config())
-		j := f.waitJob(s, job.ID, 90*time.Second, ended)
+		j := f.waitJob(s, job.ID, 3*time.Minute, ended)
 		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
 			t.Errorf("job %s %+v with %d failed attempts, want done with none", j.State, j.Counts, failed)
 		}
@@ -118,7 +128,7 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		rec := f.record()
 		job := f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
-		j := f.waitJob(s, job.ID, 90*time.Second, ended)
+		j := f.waitJob(s, job.ID, 3*time.Minute, ended)
 		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
 			t.Errorf("job %s %+v with %d failed attempts, want done with none", j.State, j.Counts, failed)
 		}
@@ -136,7 +146,7 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		rec := f.record()
 		job := f.createJob("peer", "stu-1")
 		s := f.start(f.config())
-		j := f.waitJob(s, job.ID, 90*time.Second, ended)
+		j := f.waitJob(s, job.ID, 3*time.Minute, ended)
 		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
 			t.Errorf("job %s %+v with %d failed attempts, want done with none", j.State, j.Counts, failed)
 		}

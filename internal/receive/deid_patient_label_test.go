@@ -4,6 +4,8 @@ package receive
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -17,8 +19,8 @@ import (
 
 // TestPatientLabelTakesOnlyAPatientIDTheProfileGaveUp guards which Patient
 // ID the label takes the place of: one left empty, removed, or replaced by a
-// dummy the engine wrote; never a value a rule chose (a lookup's code), and
-// never with a label longer than LO holds (PS3.5 6.2).
+// dummy the engine wrote; never a value a rule chose (a lookup's code); and a
+// label longer than LO holds (PS3.5 6.2) in its short form of 64 characters.
 func TestPatientLabelTakesOnlyAPatientIDTheProfileGaveUp(t *testing.T) {
 	const lbl = "pat-tsf7ij4iejwvlbvq"
 	long := strings.Repeat("p", maxLO+1)
@@ -32,7 +34,7 @@ func TestPatientLabelTakesOnlyAPatientIDTheProfileGaveUp(t *testing.T) {
 		{"removed", lbl, nil, nil, lbl},
 		{"a dummy", lbl, ptr("DUMMY "), []string{"DUMMY"}, lbl},
 		{"a lookup's code", lbl, ptr("COHORT_017"), []string{"DUMMY"}, "COHORT_017"},
-		{"a label longer than LO holds", long, ptr(""), nil, ""},
+		{"a label longer than LO holds", long, ptr(""), nil, PatientIDOfLabel(long)},
 	}
 	for _, c := range cases {
 		ds := dataset.NewDataset()
@@ -50,6 +52,38 @@ func TestPatientLabelTakesOnlyAPatientIDTheProfileGaveUp(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: Patient ID %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// TestPatientIDOfALongLabelIsShortUniqueAndStable guards the short form of a
+// patient label longer than LO holds (PS3.5 6.2): a label that fits is
+// written as it is; one past it gives exactly 64 characters, the same each
+// time, beginning with the label's first characters and ending with the
+// first 16 hexadecimal digits of the whole label's SHA-256; and two long
+// labels that differ only past the cut give two values.
+func TestPatientIDOfALongLabelIsShortUniqueAndStable(t *testing.T) {
+	fits := strings.Repeat("a", maxLO)
+	if got := PatientIDOfLabel(fits); got != fits {
+		t.Errorf("a label of 64 characters is written as %q", got)
+	}
+	if got := PatientIDOfLabel(""); got != "" {
+		t.Errorf("an empty label gives %q", got)
+	}
+	a := strings.Repeat("p", 100) + "-a"
+	b := strings.Repeat("p", 100) + "-b"
+	ga, gb := PatientIDOfLabel(a), PatientIDOfLabel(b)
+	if len(ga) != maxLO || len(gb) != maxLO {
+		t.Fatalf("short forms of %d and %d characters, want %d", len(ga), len(gb), maxLO)
+	}
+	if ga == gb {
+		t.Fatalf("two labels that differ past the cut give one Patient ID %q", ga)
+	}
+	if again := PatientIDOfLabel(a); again != ga {
+		t.Fatalf("the short form changed: %q then %q", ga, again)
+	}
+	sum := sha256.Sum256([]byte(a))
+	if want := a[:47] + "-" + hex.EncodeToString(sum[:8]); ga != want {
+		t.Fatalf("the short form is %q, want %q", ga, want)
 	}
 }
 

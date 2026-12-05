@@ -340,6 +340,7 @@ func norm(r access.Requirement) access.Requirement {
 var personsDecision = map[string]bool{
 	nopacsv1connect.TenantServiceDeleteTenantProcedure:      true,
 	nopacsv1connect.CorrectionServiceAllowArrivalsProcedure: true,
+	nopacsv1connect.TenantServiceRestoreTenantProcedure:     true,
 }
 
 // keepsIdentified says whether a request decides whether or how identified

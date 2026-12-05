@@ -74,9 +74,9 @@ func canRelease(f *v1.QuarantinedFile) bool {
 // decisionLines say what each of the two decisions on a held file does, in
 // terms of what happens to the file and its record.
 func decisionLines(f *v1.QuarantinedFile) (release, reject string) {
-	release = "r: the file goes through the pipeline again as if it arrived now; if it passes it is archived, if not it is held again under a new record"
+	release = "choose release in the actions: the file goes through the pipeline again as if it arrived now; if it passes it is archived, if not it is held again under a new record"
 	if !canRelease(f) {
-		release = "r: not possible for this file (its bytes were not kept, or this reason only allows a reject)"
+		release = "not possible for this file (its bytes were not kept, or this reason only allows a reject)"
 	}
 	reject = "d: its bytes are removed for good; the record stays with your reason; nothing already archived is touched"
 	return release, reject

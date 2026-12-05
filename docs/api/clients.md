@@ -1,5 +1,7 @@
 # The clients
 
+<!-- description: The Python and TypeScript clients of the NoPACs API: generated from the contract, with key handling, one error type, retries and paging. -->
+
 [Documentation index](../README.md) · [The API: an overview](overview.md) · [Receiving through the API](reception-walkthrough.md)
 
 Two clients are in the repository, both **generated from the contract** in
@@ -26,6 +28,14 @@ with nopacs.Client("archive.example.org:8443", key) as client:
         print(tenant.name)
 ```
 
+A call of the Python client, run against a server on the loopback with a reader's key (the key, its id and the times are masked in the picture): `AccessService/WhoAmI` says who the key is and what it holds.
+
+![The Python client calling WhoAmI: the key, its grant ROLE_READER and the server's version](../images/screens/client-python.svg)
+
+The TypeScript client's example `examples/health.ts` asks the server whether it is up, which needs no key. It is compiled with the client and run as the client's `README.md` says:
+
+![The TypeScript health example compiled and run: it prints serving](../images/screens/client-typescript.svg)
+
 `client.pages` follows `next_page_token` for you. The key is sent as
 `Authorization: Bearer` with every call; a key a header cannot carry is refused
 without repeating it. For a server with a private certificate authority pass its
@@ -39,9 +49,41 @@ key, and return whether it is serving; no answer raises the client's own error
 Both also have what a script needs beyond the calls: `export` and `download`
 helpers (the [export](../use/export.md) route's rows, with its proof of an
 answer that is whole checked, and one series' files checked against their
-announced checksums), a check of a [webhook delivery's signature](../use/webhooks.md#verifying-a-delivery),
+announced checksums), a `store` helper (below), a check of a [webhook delivery's signature](../use/webhooks.md#verifying-a-delivery),
 and the words of an error's `reason` as constants. In TypeScript these are on
 `nopacs/node`.
+
+## Storing files
+
+`store` sends DICOM files to a tenant's [STOW-RS](dicomweb.md) service, the way
+[`nopacs upload`](../use/uploading.md) does. You need a STOW-RS receiver of the
+tenant that lists your key, and the key needs the writer role or more. The helper
+reads each file only as its request is sent, keeps each request to 500 files and
+256 MiB (you can change both; a larger file goes alone), waits out a `429` or `503`
+for as long as its `Retry-After` asks, and answers, for each instance, whether the
+server kept it or refused it with its PS3.18 Failure Reason in words.
+
+```python
+result = client.store("lab1", ["CT.dcm", "MR.dcm"])
+print(result.stored_count, "stored,", result.refused_count, "refused")
+for r in result.refused:
+    print(r.sop_instance_uid, r.reason_text)
+```
+
+```ts
+import { store } from "nopacs/node";
+
+const result = await store({ baseUrl, key, tenant: "lab1", files: ["CT.dcm", "MR.dcm"] });
+console.log(result.stored.length, "stored,", result.refused.length, "refused");
+```
+
+A refused instance is part of the answer, not an error. A request the server
+refuses whole (a key no receiver lists, a tenant with no STOW-RS receiver) raises
+the client's error with the server's code and words. A call that fails part way
+may have stored the files of its earlier requests; call it again with the same
+files, and the archive answers a copy it already holds as a duplicate. The
+helper does not follow what the archive does with the files afterward (a
+reception that ends in quarantine, for example); `nopacs upload` does.
 
 Each client's `README.md` has its full use, with examples in its `examples` folder
 and its tests in `tests` or `test`. Other languages: any gRPC or Connect library

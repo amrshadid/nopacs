@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/receiver.proto.
  */
 export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSLABgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEjAKDnJlZnVzZWRfbGF0ZWx5GBYgASgLMhgubm9wYWNzLnYxLlJlZnVzZWRDYWxsZXISLwoLY3JlYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGBUgASgJEhIKCmZvcndhcmRfdG8YDSADKAkSLAoLYXNfcmVjZWl2ZWQYDiABKAsyFS5ub3BhY3MudjEuQXNSZWNlaXZlZEgBEi8KB3Byb2ZpbGUYDyABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWZIARIvCgdyb3V0aW5nGBAgASgLMhoubm9wYWNzLnYxLlJlY2VpdmVyUm91dGluZ0ICGAESGAoQcnVsZV9zZXRfdmVyc2lvbhgTIAEoBUIGCgR0eXBlQhIKEGRlaWRlbnRpZmljYXRpb24iVQoPUmVjZWl2ZXJSb3V0aW5nEiAKBnJvdXRlcxgBIAMoCzIQLm5vcGFjcy52MS5Sb3V0ZRIcChRxdWFyYW50aW5lX3VubWF0Y2hlZBgCIAEoCDoCGAEiuQEKBVJvdXRlEgwKBG5hbWUYASABKAkSLwoKY29uZGl0aW9ucxgCIAMoCzIbLm5vcGFjcy52MS5Qcm9maWxlQ29uZGl0aW9uEg8KB3N0b3JhZ2UYAyABKAkSLQoHcHJvZmlsZRgEIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZhItCgpmb3J3YXJkX3RvGAUgASgLMhkubm9wYWNzLnYxLlJvdXRlRm9yd2FyZFRvOgIYASIlCg5Sb3V0ZUZvcndhcmRUbxIPCgdzZW5kZXJzGAEgAygJOgIYASIMCgpBc1JlY2VpdmVkIjIKEVByb2ZpbGVWZXJzaW9uUmVmEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoBSKEAwoNRGltc2VSZWNlaXZlchIMCgRwb3J0GAEgASgFEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIQCghhZV90aXRsZRgDIAEoCRI0Cg9hbGxvd2VkX2NhbGxlcnMYBCABKAsyGS5ub3BhY3MudjEuQWxsb3dlZENhbGxlcnNIABIUCgphbnlfY2FsbGVyGAUgASgISAASIwoDdGxzGAYgASgLMhYubm9wYWNzLnYxLlJlY2VpdmVyVGxzEhMKC3NvcF9jbGFzc2VzGAcgAygJEhkKEXRyYW5zZmVyX3N5bnRheGVzGAggAygJEjAKDnF1ZXJ5X3JldHJpZXZlGAkgASgLMhgubm9wYWNzLnYxLlF1ZXJ5UmV0cmlldmUSMAoKY29tbWl0bWVudBgKIAEoCzIcLm5vcGFjcy52MS5TdG9yYWdlQ29tbWl0bWVudBItCgh3b3JrbGlzdBgLIAEoCzIbLm5vcGFjcy52MS5Nb2RhbGl0eVdvcmtsaXN0QgkKB2NhbGxlcnMibwoQTW9kYWxpdHlXb3JrbGlzdBIMCgRmaW5kGAEgASgIEgwKBG1wcHMYAiABKAgSKgoHY2FsbGVycxgDIAMoCzIZLm5vcGFjcy52MS5Xb3JrbGlzdENhbGxlchITCgtyZXF1aXJlX3RscxgEIAEoCCJHCg5Xb3JrbGlzdENhbGxlchIjCgRydWxlGAEgASgLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSEAoIc3RhdGlvbnMYAiADKAkiogEKEVN0b3JhZ2VDb21taXRtZW50EiYKB2NhbGxlcnMYASADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRITCgtyZXF1aXJlX3RscxgCIAEoCBIUCgxkZXN0aW5hdGlvbnMYAyADKAkSJwoEd2FpdBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwcm90ZWN0ZWQYBSABKAgizwEKDVF1ZXJ5UmV0cmlldmUSDAoEZmluZBgBIAEoCBIMCgRtb3ZlGAIgASgIEgsKA2dldBgDIAEoCBIUCgxwYXRpZW50X3Jvb3QYBCABKAgSEgoKc3R1ZHlfcm9vdBgFIAEoCBImCgdjYWxsZXJzGAYgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSFAoMZGVzdGluYXRpb25zGAcgAygJEhgKEGFsbG93X2lkZW50aWZpZWQYCCABKAgSEwoLcmVxdWlyZV90bHMYCSABKAgiOgoMU3Rvd1JlY2VpdmVyEg8KB2tleV9pZHMYASADKAkSGQoRbWF4X3JlcXVlc3RfYnl0ZXMYAiABKAMi5QEKDkltcG9ydFJlY2VpdmVyEgwKBHJvb3QYASABKAkSJwoGbGF5b3V0GAIgASgOMhcubm9wYWNzLnYxLkltcG9ydExheW91dBIUCgxwYXRoX3BhdHRlcm4YAyABKAkSEgoKdW5pdF9kZXB0aBgEIAEoBRIVCghtYXBfZmlsZRgFIAEoCUIDgAEBEhcKD21hcF9rZXlfY29sdW1ucxgGIAMoCRIYChBtYXBfdmFsdWVfY29sdW1uGAcgASgJEhUKDW1hcF9rZXlfcGFydHMYCCADKAkSEQoJbWFwX2dpdmVzGAkgASgJIjYKDkFsbG93ZWRDYWxsZXJzEiQKBXJ1bGVzGAEgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUiWQoKQ2FsbGVyUnVsZRIYChBjYWxsaW5nX2FlX3RpdGxlGAEgASgJEhUKDWFkZHJlc3NfcmFuZ2UYAiABKAkSGgoSY2VydGlmaWNhdGVfc2hhMjU2GAMgASgJIlkKC1JlY2VpdmVyVGxzEhgKEGNlcnRpZmljYXRlX2ZpbGUYASABKAkSGAoQcHJpdmF0ZV9rZXlfZmlsZRgCIAEoCRIWCg5jbGllbnRfY2FfZmlsZRgDIAEoCSJnCgpOYW1pbmdSdWxlEg8KB3BhdGllbnQYASABKAkSDQoFc3R1ZHkYAiABKAkSDgoGc2VyaWVzGAMgASgJEikKB3BhdHRlcm4YBCABKAsyGC5ub3BhY3MudjEuTmFtaW5nUGF0dGVybiI2Cg1OYW1pbmdQYXR0ZXJuEhEKCWF0dHJpYnV0ZRgBIAEoCRISCgpleHByZXNzaW9uGAIgASgJIpgBCg1SZWZ1c2VkQ2FsbGVyEhgKEGNhbGxpbmdfYWVfdGl0bGUYASABKAkSDwoHYWRkcmVzcxgCIAEoCRINCgVjb3VudBgDIAEoAxItCglsYXN0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXRvdGFsGAUgASgDEg8KB3NlcnZpY2UYBiABKAkiqAEKDlJlY2VpdmVySGVhbHRoEicKBXN0YXRlGAEgASgOMhgubm9wYWNzLnYxLlJlY2VpdmVyU3RhdGUSMgoLZG93bl9yZWFzb24YAiABKA4yHS5ub3BhY3MudjEuUmVjZWl2ZXJEb3duUmVhc29uEg4KBmRldGFpbBgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAifgoVQ3JlYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJqChZDcmVhdGVSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEikKBmNoZWNrcxgCIAEoCzIZLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrcyJ9Cg1SZWNlaXZlckNoZWNrEioKBHN0ZXAYASABKA4yHC5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja1N0ZXASMAoHb3V0Y29tZRgCIAEoDjIfLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrT3V0Y29tZRIOCgZkZXRhaWwYAyABKAkiSwoOUmVjZWl2ZXJDaGVja3MSDgoGcGFzc2VkGAEgASgIEikKB3Jlc3VsdHMYAiADKAsyGC5ub3BhY3MudjEuUmVjZWl2ZXJDaGVjayIyChJHZXRSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiPAoTR2V0UmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlciJNChRMaXN0UmVjZWl2ZXJzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiWAoVTGlzdFJlY2VpdmVyc1Jlc3BvbnNlEiYKCXJlY2VpdmVycxgBIAMoCzITLm5vcGFjcy52MS5SZWNlaXZlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki5QEKFVVwZGF0ZVJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJQoIcmVjZWl2ZXIYAiABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEg0KBWZvcmNlGAUgASgIEhQKDGZvcmNlX3JlYXNvbhgGIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAcgASgIEgwKBGV0YWcYCCABKAlKBAgEEAVSFGV4cGVjdGVkX3VwZGF0ZV90aW1lImoKFlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISKQoGY2hlY2tzGAIgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tzIjUKFURlbGV0ZVJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI/ChZEZWxldGVSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIg0KC0pvYlJlY2VpdmVyImcKGVRyeVJlY2VpdmVyUHJvZmlsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3Byb2ZpbGUYAyABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAQgASgFIqYCChpUcnlSZWNlaXZlclByb2ZpbGVSZXNwb25zZRIPCgdwcm9maWxlGAEgASgJEhcKD3Byb2ZpbGVfdmVyc2lvbhgCIAEoBRIpCgV0cmllZBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc3R1ZGllcxgEIAEoAxINCgVmaWxlcxgFIAEoAxIPCgdjaGFuZ2VkGAYgASgDEgwKBGhlbGQYByABKAMSEQoJdW5jaGFuZ2VkGAggASgDEg8KB3NraXBwZWQYCSABKAMSKgoIZWxlbWVudHMYCiADKAsyGC5ub3BhY3MudjEuQ2hhbmdlRWxlbWVudBIkCgVob2xkcxgLIAMoCzIVLm5vcGFjcy52MS5DaGFuZ2VIb2xkIjsKDUNoYW5nZUVsZW1lbnQSCwoDdGFnGAEgASgJEg4KBmFjdGlvbhgCIAEoCRINCgVmaWxlcxgDIAEoAyIrCgpDaGFuZ2VIb2xkEg4KBnJlYXNvbhgBIAEoCRINCgVmaWxlcxgCIAEoAypnCgxJbXBvcnRMYXlvdXQSHQoZSU1QT1JUX0xBWU9VVF9VTlNQRUNJRklFRBAAEhcKE0lNUE9SVF9MQVlPVVRfUExBSU4QARIZChVJTVBPUlRfTEFZT1VUX1BBVFRFUk4QAyIECAIQAiqVAQoNUmVjZWl2ZXJTdGF0ZRIeChpSRUNFSVZFUl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF1JFQ0VJVkVSX1NUQVRFX1NUQVJUSU5HEAESFQoRUkVDRUlWRVJfU1RBVEVfVVAQAhIXChNSRUNFSVZFUl9TVEFURV9ET1dOEAMSFwoTUkVDRUlWRVJfU1RBVEVfSURMRRAEKr0DChJSZWNlaXZlckRvd25SZWFzb24SJAogUkVDRUlWRVJfRE9XTl9SRUFTT05fVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9ESVNBQkxFRBABEicKI1JFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfSU5fVVNFEAISKgomUkVDRUlWRVJfRE9XTl9SRUFTT05fUEVSTUlTU0lPTl9ERU5JRUQQAxIuCipSRUNFSVZFUl9ET1dOX1JFQVNPTl9BRERSRVNTX05PVF9BVkFJTEFCTEUQBBIcChhSRUNFSVZFUl9ET1dOX1JFQVNPTl9UTFMQBRIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9ORUFSTFlfRlVMTBAGEikKJVJFQ0VJVkVSX0RPV05fUkVBU09OX1RFTkFOVF9OT1RfUkVBRFkQBxIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9TVE9QUElORxAIEh4KGlJFQ0VJVkVSX0RPV05fUkVBU09OX09USEVSEAkSJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fSU5DT01JTkdfTElNSVQQCiqUAQoRUmVjZWl2ZXJDaGVja1N0ZXASIwofUkVDRUlWRVJfQ0hFQ0tfU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VJVkVSX0NIRUNLX1NURVBfUE9SVBABEhsKF1JFQ0VJVkVSX0NIRUNLX1NURVBfVExTEAISHwobUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QUk9GSUxFEAMqqAEKFFJlY2VpdmVyQ2hlY2tPdXRjb21lEiYKIlJFQ0VJVkVSX0NIRUNLX09VVENPTUVfVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9DSEVDS19PVVRDT01FX1BBU1NFRBABEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfRkFJTEVEEAISIgoeUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9TS0lQUEVEEAMyrwQKD1JlY2VpdmVyU2VydmljZRJVCg5DcmVhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuQ3JlYXRlUmVjZWl2ZXJSZXNwb25zZRJRCgtHZXRSZWNlaXZlchIdLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0UmVjZWl2ZXJSZXNwb25zZSIDkAIBElcKDUxpc3RSZWNlaXZlcnMSHy5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1Jlc3BvbnNlIgOQAgESWgoOVXBkYXRlUmVjZWl2ZXISIC5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0GiEubm9wYWNzLnYxLlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2UiA5ACAhJaCg5EZWxldGVSZWNlaXZlchIgLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuRGVsZXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEmEKElRyeVJlY2VpdmVyUHJvZmlsZRIkLm5vcGFjcy52MS5UcnlSZWNlaXZlclByb2ZpbGVSZXF1ZXN0GiUubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile]);
+  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSLABgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEjAKDnJlZnVzZWRfbGF0ZWx5GBYgASgLMhgubm9wYWNzLnYxLlJlZnVzZWRDYWxsZXISLwoLY3JlYXRlX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGBUgASgJEhIKCmZvcndhcmRfdG8YDSADKAkSLAoLYXNfcmVjZWl2ZWQYDiABKAsyFS5ub3BhY3MudjEuQXNSZWNlaXZlZEgBEi8KB3Byb2ZpbGUYDyABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWZIARIvCgdyb3V0aW5nGBAgASgLMhoubm9wYWNzLnYxLlJlY2VpdmVyUm91dGluZ0ICGAESGAoQcnVsZV9zZXRfdmVyc2lvbhgTIAEoBUIGCgR0eXBlQhIKEGRlaWRlbnRpZmljYXRpb24iVQoPUmVjZWl2ZXJSb3V0aW5nEiAKBnJvdXRlcxgBIAMoCzIQLm5vcGFjcy52MS5Sb3V0ZRIcChRxdWFyYW50aW5lX3VubWF0Y2hlZBgCIAEoCDoCGAEiuQEKBVJvdXRlEgwKBG5hbWUYASABKAkSLwoKY29uZGl0aW9ucxgCIAMoCzIbLm5vcGFjcy52MS5Qcm9maWxlQ29uZGl0aW9uEg8KB3N0b3JhZ2UYAyABKAkSLQoHcHJvZmlsZRgEIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZhItCgpmb3J3YXJkX3RvGAUgASgLMhkubm9wYWNzLnYxLlJvdXRlRm9yd2FyZFRvOgIYASIlCg5Sb3V0ZUZvcndhcmRUbxIPCgdzZW5kZXJzGAEgAygJOgIYASIMCgpBc1JlY2VpdmVkIjIKEVByb2ZpbGVWZXJzaW9uUmVmEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoBSKEAwoNRGltc2VSZWNlaXZlchIMCgRwb3J0GAEgASgFEhQKDGJpbmRfYWRkcmVzcxgCIAEoCRIQCghhZV90aXRsZRgDIAEoCRI0Cg9hbGxvd2VkX2NhbGxlcnMYBCABKAsyGS5ub3BhY3MudjEuQWxsb3dlZENhbGxlcnNIABIUCgphbnlfY2FsbGVyGAUgASgISAASIwoDdGxzGAYgASgLMhYubm9wYWNzLnYxLlJlY2VpdmVyVGxzEhMKC3NvcF9jbGFzc2VzGAcgAygJEhkKEXRyYW5zZmVyX3N5bnRheGVzGAggAygJEjAKDnF1ZXJ5X3JldHJpZXZlGAkgASgLMhgubm9wYWNzLnYxLlF1ZXJ5UmV0cmlldmUSMAoKY29tbWl0bWVudBgKIAEoCzIcLm5vcGFjcy52MS5TdG9yYWdlQ29tbWl0bWVudBItCgh3b3JrbGlzdBgLIAEoCzIbLm5vcGFjcy52MS5Nb2RhbGl0eVdvcmtsaXN0QgkKB2NhbGxlcnMibwoQTW9kYWxpdHlXb3JrbGlzdBIMCgRmaW5kGAEgASgIEgwKBG1wcHMYAiABKAgSKgoHY2FsbGVycxgDIAMoCzIZLm5vcGFjcy52MS5Xb3JrbGlzdENhbGxlchITCgtyZXF1aXJlX3RscxgEIAEoCCJHCg5Xb3JrbGlzdENhbGxlchIjCgRydWxlGAEgASgLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSEAoIc3RhdGlvbnMYAiADKAkiogEKEVN0b3JhZ2VDb21taXRtZW50EiYKB2NhbGxlcnMYASADKAsyFS5ub3BhY3MudjEuQ2FsbGVyUnVsZRITCgtyZXF1aXJlX3RscxgCIAEoCBIUCgxkZXN0aW5hdGlvbnMYAyADKAkSJwoEd2FpdBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwcm90ZWN0ZWQYBSABKAgizwEKDVF1ZXJ5UmV0cmlldmUSDAoEZmluZBgBIAEoCBIMCgRtb3ZlGAIgASgIEgsKA2dldBgDIAEoCBIUCgxwYXRpZW50X3Jvb3QYBCABKAgSEgoKc3R1ZHlfcm9vdBgFIAEoCBImCgdjYWxsZXJzGAYgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSFAoMZGVzdGluYXRpb25zGAcgAygJEhgKEGFsbG93X2lkZW50aWZpZWQYCCABKAgSEwoLcmVxdWlyZV90bHMYCSABKAgiOgoMU3Rvd1JlY2VpdmVyEg8KB2tleV9pZHMYASADKAkSGQoRbWF4X3JlcXVlc3RfYnl0ZXMYAiABKAMi5QEKDkltcG9ydFJlY2VpdmVyEgwKBHJvb3QYASABKAkSJwoGbGF5b3V0GAIgASgOMhcubm9wYWNzLnYxLkltcG9ydExheW91dBIUCgxwYXRoX3BhdHRlcm4YAyABKAkSEgoKdW5pdF9kZXB0aBgEIAEoBRIVCghtYXBfZmlsZRgFIAEoCUIDgAEBEhcKD21hcF9rZXlfY29sdW1ucxgGIAMoCRIYChBtYXBfdmFsdWVfY29sdW1uGAcgASgJEhUKDW1hcF9rZXlfcGFydHMYCCADKAkSEQoJbWFwX2dpdmVzGAkgASgJIjYKDkFsbG93ZWRDYWxsZXJzEiQKBXJ1bGVzGAEgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUiWQoKQ2FsbGVyUnVsZRIYChBjYWxsaW5nX2FlX3RpdGxlGAEgASgJEhUKDWFkZHJlc3NfcmFuZ2UYAiABKAkSGgoSY2VydGlmaWNhdGVfc2hhMjU2GAMgASgJIlkKC1JlY2VpdmVyVGxzEhgKEGNlcnRpZmljYXRlX2ZpbGUYASABKAkSGAoQcHJpdmF0ZV9rZXlfZmlsZRgCIAEoCRIWCg5jbGllbnRfY2FfZmlsZRgDIAEoCSKLAQoKTmFtaW5nUnVsZRIPCgdwYXRpZW50GAEgASgJEg0KBXN0dWR5GAIgASgJEg4KBnNlcmllcxgDIAEoCRIuCgpleHRyYWN0b3JzGAUgAygLMhoubm9wYWNzLnYxLk5hbWluZ0V4dHJhY3RvchIOCgZwcmVzZXQYBiABKAlKBAgEEAVSB3BhdHRlcm4iRwoPTmFtaW5nRXh0cmFjdG9yEhEKCWF0dHJpYnV0ZRgBIAEoCRIPCgdwYXR0ZXJuGAIgASgJEhAKCG9wdGlvbmFsGAMgASgIIlYKDE5hbWluZ1ByZXNldBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEiMKBHJ1bGUYAyABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZSIqChhMaXN0TmFtaW5nUHJlc2V0c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJIkUKGUxpc3ROYW1pbmdQcmVzZXRzUmVzcG9uc2USKAoHcHJlc2V0cxgBIAMoCzIXLm5vcGFjcy52MS5OYW1pbmdQcmVzZXQimwEKEVRlc3ROYW1pbmdSZXF1ZXN0Eg4KBnRlbmFudBgFIAEoCRIQCghyZWNlaXZlchgBIAEoCRIlCgZuYW1pbmcYAiABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIoCgdzYW1wbGVzGAMgAygLMhcubm9wYWNzLnYxLk5hbWluZ1NhbXBsZRITCgtzaG93X3ZhbHVlcxgEIAEoCCJ3CgxOYW1pbmdTYW1wbGUSOAoGdmFsdWVzGAEgAygLMiMubm9wYWNzLnYxLk5hbWluZ1NhbXBsZS5WYWx1ZXNFbnRyeUIDgAEBGi0KC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiPgoSVGVzdE5hbWluZ1Jlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5ub3BhY3MudjEuTmFtaW5nUmVzdWx0IoICCgxOYW1pbmdSZXN1bHQSGgoNcGF0aWVudF9sYWJlbBgBIAEoCUIDgAEBEhgKC3N0dWR5X2xhYmVsGAIgASgJQgOAAQESGQoMc2VyaWVzX2xhYmVsGAMgASgJQgOAAQESEwoLZmF1bHRfbGFiZWwYBCABKAkSFwoPZmF1bHRfYXR0cmlidXRlGAUgASgJEg0KBWZhdWx0GAYgASgJEjYKBXBhcnRzGAcgAygLMiIubm9wYWNzLnYxLk5hbWluZ1Jlc3VsdC5QYXJ0c0VudHJ5QgOAAQEaLAoKUGFydHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBImcKC05hbWluZ0ZhdWx0Eg0KBWZpZWxkGAEgASgJEg0KBWluZGV4GAIgASgFEhMKBm9mZnNldBgDIAEoBUgAiAEBEg0KBWZhdWx0GAQgASgJEgsKA2ZpeBgFIAEoCUIJCgdfb2Zmc2V0IpgBCg1SZWZ1c2VkQ2FsbGVyEhgKEGNhbGxpbmdfYWVfdGl0bGUYASABKAkSDwoHYWRkcmVzcxgCIAEoCRINCgVjb3VudBgDIAEoAxItCglsYXN0X3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXRvdGFsGAUgASgDEg8KB3NlcnZpY2UYBiABKAkiqAEKDlJlY2VpdmVySGVhbHRoEicKBXN0YXRlGAEgASgOMhgubm9wYWNzLnYxLlJlY2VpdmVyU3RhdGUSMgoLZG93bl9yZWFzb24YAiABKA4yHS5ub3BhY3MudjEuUmVjZWl2ZXJEb3duUmVhc29uEg4KBmRldGFpbBgDIAEoCRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAifgoVQ3JlYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJqChZDcmVhdGVSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEikKBmNoZWNrcxgCIAEoCzIZLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrcyJ9Cg1SZWNlaXZlckNoZWNrEioKBHN0ZXAYASABKA4yHC5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja1N0ZXASMAoHb3V0Y29tZRgCIAEoDjIfLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrT3V0Y29tZRIOCgZkZXRhaWwYAyABKAkiSwoOUmVjZWl2ZXJDaGVja3MSDgoGcGFzc2VkGAEgASgIEikKB3Jlc3VsdHMYAiADKAsyGC5ub3BhY3MudjEuUmVjZWl2ZXJDaGVjayIyChJHZXRSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiPAoTR2V0UmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlciJNChRMaXN0UmVjZWl2ZXJzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiWAoVTGlzdFJlY2VpdmVyc1Jlc3BvbnNlEiYKCXJlY2VpdmVycxgBIAMoCzITLm5vcGFjcy52MS5SZWNlaXZlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAki5QEKFVVwZGF0ZVJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJQoIcmVjZWl2ZXIYAiABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEg0KBWZvcmNlGAUgASgIEhQKDGZvcmNlX3JlYXNvbhgGIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAcgASgIEgwKBGV0YWcYCCABKAlKBAgEEAVSFGV4cGVjdGVkX3VwZGF0ZV90aW1lImoKFlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISKQoGY2hlY2tzGAIgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tzIjUKFURlbGV0ZVJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI/ChZEZWxldGVSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIg0KC0pvYlJlY2VpdmVyImcKGVRyeVJlY2VpdmVyUHJvZmlsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3Byb2ZpbGUYAyABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAQgASgFIqYCChpUcnlSZWNlaXZlclByb2ZpbGVSZXNwb25zZRIPCgdwcm9maWxlGAEgASgJEhcKD3Byb2ZpbGVfdmVyc2lvbhgCIAEoBRIpCgV0cmllZBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc3R1ZGllcxgEIAEoAxINCgVmaWxlcxgFIAEoAxIPCgdjaGFuZ2VkGAYgASgDEgwKBGhlbGQYByABKAMSEQoJdW5jaGFuZ2VkGAggASgDEg8KB3NraXBwZWQYCSABKAMSKgoIZWxlbWVudHMYCiADKAsyGC5ub3BhY3MudjEuQ2hhbmdlRWxlbWVudBIkCgVob2xkcxgLIAMoCzIVLm5vcGFjcy52MS5DaGFuZ2VIb2xkIjsKDUNoYW5nZUVsZW1lbnQSCwoDdGFnGAEgASgJEg4KBmFjdGlvbhgCIAEoCRINCgVmaWxlcxgDIAEoAyIrCgpDaGFuZ2VIb2xkEg4KBnJlYXNvbhgBIAEoCRINCgVmaWxlcxgCIAEoAypnCgxJbXBvcnRMYXlvdXQSHQoZSU1QT1JUX0xBWU9VVF9VTlNQRUNJRklFRBAAEhcKE0lNUE9SVF9MQVlPVVRfUExBSU4QARIZChVJTVBPUlRfTEFZT1VUX1BBVFRFUk4QAyIECAIQAiqVAQoNUmVjZWl2ZXJTdGF0ZRIeChpSRUNFSVZFUl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF1JFQ0VJVkVSX1NUQVRFX1NUQVJUSU5HEAESFQoRUkVDRUlWRVJfU1RBVEVfVVAQAhIXChNSRUNFSVZFUl9TVEFURV9ET1dOEAMSFwoTUkVDRUlWRVJfU1RBVEVfSURMRRAEKr0DChJSZWNlaXZlckRvd25SZWFzb24SJAogUkVDRUlWRVJfRE9XTl9SRUFTT05fVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9ESVNBQkxFRBABEicKI1JFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfSU5fVVNFEAISKgomUkVDRUlWRVJfRE9XTl9SRUFTT05fUEVSTUlTU0lPTl9ERU5JRUQQAxIuCipSRUNFSVZFUl9ET1dOX1JFQVNPTl9BRERSRVNTX05PVF9BVkFJTEFCTEUQBBIcChhSRUNFSVZFUl9ET1dOX1JFQVNPTl9UTFMQBRIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9ORUFSTFlfRlVMTBAGEikKJVJFQ0VJVkVSX0RPV05fUkVBU09OX1RFTkFOVF9OT1RfUkVBRFkQBxIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9TVE9QUElORxAIEh4KGlJFQ0VJVkVSX0RPV05fUkVBU09OX09USEVSEAkSJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fSU5DT01JTkdfTElNSVQQCiqUAQoRUmVjZWl2ZXJDaGVja1N0ZXASIwofUkVDRUlWRVJfQ0hFQ0tfU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VJVkVSX0NIRUNLX1NURVBfUE9SVBABEhsKF1JFQ0VJVkVSX0NIRUNLX1NURVBfVExTEAISHwobUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QUk9GSUxFEAMqqAEKFFJlY2VpdmVyQ2hlY2tPdXRjb21lEiYKIlJFQ0VJVkVSX0NIRUNLX09VVENPTUVfVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9DSEVDS19PVVRDT01FX1BBU1NFRBABEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfRkFJTEVEEAISIgoeUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9TS0lQUEVEEAMy5AUKD1JlY2VpdmVyU2VydmljZRJVCg5DcmVhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuQ3JlYXRlUmVjZWl2ZXJSZXNwb25zZRJRCgtHZXRSZWNlaXZlchIdLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0UmVjZWl2ZXJSZXNwb25zZSIDkAIBElcKDUxpc3RSZWNlaXZlcnMSHy5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1Jlc3BvbnNlIgOQAgESWgoOVXBkYXRlUmVjZWl2ZXISIC5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0GiEubm9wYWNzLnYxLlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2UiA5ACAhJaCg5EZWxldGVSZWNlaXZlchIgLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuRGVsZXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEmEKElRyeVJlY2VpdmVyUHJvZmlsZRIkLm5vcGFjcy52MS5UcnlSZWNlaXZlclByb2ZpbGVSZXF1ZXN0GiUubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEk4KClRlc3ROYW1pbmcSHC5ub3BhY3MudjEuVGVzdE5hbWluZ1JlcXVlc3QaHS5ub3BhY3MudjEuVGVzdE5hbWluZ1Jlc3BvbnNlIgOQAgESYwoRTGlzdE5hbWluZ1ByZXNldHMSIy5ub3BhY3MudjEuTGlzdE5hbWluZ1ByZXNldHNSZXF1ZXN0GiQubm9wYWNzLnYxLkxpc3ROYW1pbmdQcmVzZXRzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile]);
 
 /**
  * Receiver is a way for data to arrive at a tenant, and how what arrives is
@@ -1196,7 +1196,7 @@ export const StowReceiverSchema: GenMessage<StowReceiver> = /*@__PURE__*/
  *
  * Labels from a path. The layout reads each file's path, relative to the
  * root, for named parts, which the naming rule's templates use as they use
- * a NamingPattern's parts ({project}, {#study}); a receiver may have both,
+ * a NamingExtractor's parts ({project}, {#study}); a receiver may have both,
  * with no part name in both. The path and the map file only name: which
  * study and series a file belongs to is its Study and Series Instance
  * UIDs, as for any reception, and a study already labelled keeps its
@@ -1332,7 +1332,7 @@ export type ImportReceiver = Message<"nopacs.v1.ImportReceiver"> & {
    * The part the map fills, such as "patient", which the naming rule's
    * templates use as {patient} or {#patient}; under the rule of a part's
    * name. Refused (precondition) when the layout already gives it, and
-   * (invalid) when the naming pattern does, so no part has two sources.
+   * (invalid) when a naming extractor does, so no part has two sources.
    *
    * @generated from field: string map_gives = 9;
    */
@@ -1467,10 +1467,12 @@ export const ReceiverTlsSchema: GenMessage<ReceiverTls> = /*@__PURE__*/
 
 /**
  * NamingRule is how a receiver makes the labels of a new patient, study
- * and series: three templates, one per label, and optionally a pattern that
- * takes named parts out of one attribute for the templates to use. A
- * receiver with no rule uses the default: patient "pat-{#PatientIdentity}",
- * study "stu-{#StudyInstanceUID}", series "ser-{#SeriesInstanceUID}".
+ * and series: three templates, one per label, and optionally extractors
+ * that take named parts out of attributes for the templates to use; or a
+ * preset by name (ListNamingPresets), which the server writes out as its
+ * templates and extractors. A receiver with no rule uses the default:
+ * patient "pat-{#PatientIdentity}", study "stu-{#StudyInstanceUID}",
+ * series "ser-{#SeriesInstanceUID}".
  *
  * A label is what the rule makes from the data sent, and it is exactly as
  * identifying as the rule: a rule that uses {PatientID} puts the patient's
@@ -1511,11 +1513,36 @@ export const ReceiverTlsSchema: GenMessage<ReceiverTls> = /*@__PURE__*/
  *     namespace hashes as {#PatientID} does. It is only hashed; written as
  *     {PatientIdentity} it is refused. {#PatientID} in a rule a site writes
  *     still hashes the Patient ID alone.
+ *   - A reference may take filters and a default, after the name:
+ *     {SeriesDescription:clean:lower|series}. The filters run left to
+ *     right: "clean" turns each run of characters a label may not hold into
+ *     one "_" and trims "_" and "." at both ends; "lower" and "upper" change
+ *     ASCII letters' case; "max=N" (1 to 128) keeps the first N bytes;
+ *     "yyyy", "yyyymm" and "yyyymmdd" keep the first 4, 6 or 8 digits of a
+ *     date (a value that does not begin with them holds the file with the
+ *     fault "not_a_date"). The default, after "|", at most 64 of the
+ *     characters a label may hold, is written when the value is missing,
+ *     empty, or empty once filtered. A hashed reference takes neither.
+ *   - {@visit} is the study's visit number among its patient's studies
+ *     (Study.visit_number), and {@run} the series' run number among its
+ *     study's series of the same label but for the number
+ *     (Series.run_number); {@visit:2} and {@run:2} write it with at least
+ *     that many digits (1 to 9), zeros first. {@visit} may be in the study
+ *     and series templates, {@run} once in the series template. A rule
+ *     with {@run} files a series sent again under a new Series Instance UID
+ *     as the next run rather than holding it as a label conflict. A number
+ *     once given is never given again, so the numbers may have gaps.
  *
- * When a rule is set, a template that is empty or longer than 256 bytes, a
- * keyword the server does not know, a tag that cannot hold text (groups 0000
- * to 0007, FFFE and 7FE0, and group lengths), a part the pattern does not
- * have, or a reference that is not one of these forms is refused as
+ * When a rule is set, every check runs and the first refusal names the
+ * field ("patient", "study", "series", "extractor N"), the offset in the
+ * template and the fix, never a value: a template that is empty, longer
+ * than 256 bytes or with more than 16 references, a keyword the server does
+ * not know, a tag that cannot hold text (groups 0000 to 0007, FFFE and
+ * 7FE0, and group lengths), a part no extractor has, a filter or default
+ * not of these forms, a template that gives every file one label, a
+ * shortest label longer than 128 characters, an extractor no template uses,
+ * a part of an optional extractor with no default, and a part used as it is
+ * whose pattern can hold no character a label may hold, are refused as
  * invalid.
  *
  * When a file arrives, a label is never cleaned up: two different values
@@ -1553,11 +1580,21 @@ export type NamingRule = Message<"nopacs.v1.NamingRule"> & {
   series: string;
 
   /**
-   * The pattern whose named parts the templates may use. Absent for none.
+   * The extractors whose named parts the templates may use, at most 8, each
+   * part's name used once across them. Empty for none.
    *
-   * @generated from field: nopacs.v1.NamingPattern pattern = 4;
+   * @generated from field: repeated nopacs.v1.NamingExtractor extractors = 5;
    */
-  pattern?: NamingPattern | undefined;
+  extractors: NamingExtractor[];
+
+  /**
+   * A preset's name (ListNamingPresets): set alone, with no template and
+   * no extractor, the server writes the preset's templates and extractors
+   * into the rule it keeps, and a read answers them, not the name.
+   *
+   * @generated from field: string preset = 6;
+   */
+  preset: string;
 };
 
 /**
@@ -1568,15 +1605,18 @@ export const NamingRuleSchema: GenMessage<NamingRule> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 16);
 
 /**
- * NamingPattern takes named parts out of one attribute, such as Patient
+ * NamingExtractor takes named parts out of one attribute, such as Patient
  * Comments, where a site tells its scanner where the data goes.
  *
- * @generated from message nopacs.v1.NamingPattern
+ * @generated from message nopacs.v1.NamingExtractor
  */
-export type NamingPattern = Message<"nopacs.v1.NamingPattern"> & {
+export type NamingExtractor = Message<"nopacs.v1.NamingExtractor"> & {
   /**
-   * The keyword or tag of the attribute the pattern reads, as in a
-   * template: "PatientComments" or "(0010,4000)". Required.
+   * The attribute it reads, as in a template: "PatientComments" or
+   * "(0010,4000)"; or a private attribute by its creator,
+   * (gggg,"CREATOR",ee), its group odd and above 0007 and ee the element
+   * within the block that creator reserves (PS3.5 7.8.1), found in each
+   * file by the creator, whatever block it has. Required.
    *
    * @generated from field: string attribute = 1;
    */
@@ -1586,21 +1626,339 @@ export type NamingPattern = Message<"nopacs.v1.NamingPattern"> & {
    * A regular expression in RE2 syntax, with at least one named part, such
    * as "(?P<project>[^^]+)\^(?P<patient>[^^]+)". It must match the
    * attribute's whole value, with its padding removed: the server anchors
-   * it at both ends. Required; at most 1024 bytes; the value it reads is at
-   * most 64 KiB. A part's name is a lowercase ASCII letter followed by
-   * lowercase letters, digits and "_", and is used once.
+   * it at both ends. Required; at most 1024 bytes, with bounded repetition;
+   * the value it reads is at most 64 KiB. A part's name is a lowercase
+   * ASCII letter followed by lowercase letters, digits and "_".
    *
-   * @generated from field: string expression = 2;
+   * @generated from field: string pattern = 2;
    */
-  expression: string;
+  pattern: string;
+
+  /**
+   * True when a file whose attribute is missing, empty or does not match
+   * takes empty parts, which their placeholders' defaults then fill, rather
+   * than being held; every part of it the templates use as it is needs a
+   * default.
+   *
+   * @generated from field: bool optional = 3;
+   */
+  optional: boolean;
 };
 
 /**
- * Describes the message nopacs.v1.NamingPattern.
- * Use `create(NamingPatternSchema)` to create a new message.
+ * Describes the message nopacs.v1.NamingExtractor.
+ * Use `create(NamingExtractorSchema)` to create a new message.
  */
-export const NamingPatternSchema: GenMessage<NamingPattern> = /*@__PURE__*/
+export const NamingExtractorSchema: GenMessage<NamingExtractor> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 17);
+
+/**
+ * NamingPreset is a naming rule the server knows by name.
+ *
+ * @generated from message nopacs.v1.NamingPreset
+ */
+export type NamingPreset = Message<"nopacs.v1.NamingPreset"> & {
+  /**
+   * Its name, as NamingRule.preset takes it.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * What it gives, in a sentence.
+   *
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * Its templates and extractors, as a receiver keeps them.
+   *
+   * @generated from field: nopacs.v1.NamingRule rule = 3;
+   */
+  rule?: NamingRule | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.NamingPreset.
+ * Use `create(NamingPresetSchema)` to create a new message.
+ */
+export const NamingPresetSchema: GenMessage<NamingPreset> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 18);
+
+/**
+ * ListNamingPresetsRequest asks for the naming presets.
+ *
+ * @generated from message nopacs.v1.ListNamingPresetsRequest
+ */
+export type ListNamingPresetsRequest = Message<"nopacs.v1.ListNamingPresetsRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListNamingPresetsRequest.
+ * Use `create(ListNamingPresetsRequestSchema)` to create a new message.
+ */
+export const ListNamingPresetsRequestSchema: GenMessage<ListNamingPresetsRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 19);
+
+/**
+ * ListNamingPresetsResponse is every naming preset, in a fixed order.
+ *
+ * @generated from message nopacs.v1.ListNamingPresetsResponse
+ */
+export type ListNamingPresetsResponse = Message<"nopacs.v1.ListNamingPresetsResponse"> & {
+  /**
+   * The presets.
+   *
+   * @generated from field: repeated nopacs.v1.NamingPreset presets = 1;
+   */
+  presets: NamingPreset[];
+};
+
+/**
+ * Describes the message nopacs.v1.ListNamingPresetsResponse.
+ * Use `create(ListNamingPresetsResponseSchema)` to create a new message.
+ */
+export const ListNamingPresetsResponseSchema: GenMessage<ListNamingPresetsResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 20);
+
+/**
+ * TestNamingRequest asks what labels a naming rule makes, writing nothing:
+ * no label, no number and no event.
+ *
+ * @generated from message nopacs.v1.TestNamingRequest
+ */
+export type TestNamingRequest = Message<"nopacs.v1.TestNamingRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 5;
+   */
+  tenant: string;
+
+  /**
+   * The receiver whose rule is tested, and whose namespace and parts
+   * apply. Required.
+   *
+   * @generated from field: string receiver = 1;
+   */
+  receiver: string;
+
+  /**
+   * A rule to test in place of the receiver's, as it would be set: checked
+   * as a change of the receiver would check it, and refused the same way.
+   * Absent tests the receiver's own.
+   *
+   * @generated from field: nopacs.v1.NamingRule naming = 2;
+   */
+  naming?: NamingRule | undefined;
+
+  /**
+   * The files to name, each as its attributes' values (keyword or tag as a
+   * template writes it, to the value with its padding removed), at most
+   * 20, each value at most 64 KiB. They are the caller's: a file of the
+   * archive is never read.
+   *
+   * @generated from field: repeated nopacs.v1.NamingSample samples = 3;
+   */
+  samples: NamingSample[];
+
+  /**
+   * True to answer the parts each extractor took out of each sample. A key
+   * that may not learn original values (a masked key) is never answered
+   * them, whatever this says.
+   *
+   * @generated from field: bool show_values = 4;
+   */
+  showValues: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.TestNamingRequest.
+ * Use `create(TestNamingRequestSchema)` to create a new message.
+ */
+export const TestNamingRequestSchema: GenMessage<TestNamingRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 21);
+
+/**
+ * NamingSample is one file's attributes, for TestNaming.
+ *
+ * @generated from message nopacs.v1.NamingSample
+ */
+export type NamingSample = Message<"nopacs.v1.NamingSample"> & {
+  /**
+   * The attributes' values, by keyword or tag.
+   *
+   * @generated from field: map<string, string> values = 1;
+   */
+  values: { [key: string]: string };
+};
+
+/**
+ * Describes the message nopacs.v1.NamingSample.
+ * Use `create(NamingSampleSchema)` to create a new message.
+ */
+export const NamingSampleSchema: GenMessage<NamingSample> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 22);
+
+/**
+ * TestNamingResponse is the labels made for each sample, in order.
+ *
+ * @generated from message nopacs.v1.TestNamingResponse
+ */
+export type TestNamingResponse = Message<"nopacs.v1.TestNamingResponse"> & {
+  /**
+   * One result for each sample, in the order given.
+   *
+   * @generated from field: repeated nopacs.v1.NamingResult results = 1;
+   */
+  results: NamingResult[];
+};
+
+/**
+ * Describes the message nopacs.v1.TestNamingResponse.
+ * Use `create(TestNamingResponseSchema)` to create a new message.
+ */
+export const TestNamingResponseSchema: GenMessage<TestNamingResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 23);
+
+/**
+ * NamingResult is one sample's labels, or the fault that would hold it.
+ * Counters are written as the first of each ({@visit} as 1, {@run} as 1),
+ * since a test reserves no number. Hashed references are written as
+ * "<hash>" unless the caller's key holds the tenant's admin role.
+ *
+ * @generated from message nopacs.v1.NamingResult
+ */
+export type NamingResult = Message<"nopacs.v1.NamingResult"> & {
+  /**
+   * The patient's label; empty with a fault.
+   *
+   * @generated from field: string patient_label = 1;
+   */
+  patientLabel: string;
+
+  /**
+   * The study's label; empty with a fault.
+   *
+   * @generated from field: string study_label = 2;
+   */
+  studyLabel: string;
+
+  /**
+   * The series' label; empty with a fault.
+   *
+   * @generated from field: string series_label = 3;
+   */
+  seriesLabel: string;
+
+  /**
+   * Empty when the labels were made; else the label ("patient", "study",
+   * "series") a quarantine record would name (QUARANTINE_REASON_BAD_LABEL).
+   *
+   * @generated from field: string fault_label = 4;
+   */
+  faultLabel: string;
+
+  /**
+   * The keyword or tag of the attribute that gave the fault, or empty.
+   *
+   * @generated from field: string fault_attribute = 5;
+   */
+  faultAttribute: string;
+
+  /**
+   * The fault word a quarantine record would name ("missing", "no_match",
+   * ...), or empty.
+   *
+   * @generated from field: string fault = 6;
+   */
+  fault: string;
+
+  /**
+   * The parts the extractors took out, by name, only with show_values and
+   * a key that may learn original values.
+   *
+   * @generated from field: map<string, string> parts = 7;
+   */
+  parts: { [key: string]: string };
+};
+
+/**
+ * Describes the message nopacs.v1.NamingResult.
+ * Use `create(NamingResultSchema)` to create a new message.
+ */
+export const NamingResultSchema: GenMessage<NamingResult> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 24);
+
+/**
+ * NamingFault is the error detail (type name "nopacs.v1.NamingFault", an
+ * encoded message in the error's details) of every refusal of a naming
+ * rule as written: a template that does not parse, an extractor whose
+ * pattern or attribute is wrong, a default that is not allowed, a part no
+ * extractor gives. It comes with the code INVALID_ARGUMENT from
+ * CreateReceiver, UpdateReceiver, TestNaming, a rule set's change or
+ * activation, and any of them with validate_only set, so a client places
+ * the refusal under the field it belongs to without reading the message,
+ * whose wording may change. It holds the rule's own text only, never a
+ * value read from a file.
+ *
+ * @generated from message nopacs.v1.NamingFault
+ */
+export type NamingFault = Message<"nopacs.v1.NamingFault"> & {
+  /**
+   * The field the fault is in: "patient", "study" or "series" for a
+   * template, "extractor" for an extractor, "extractors" for the list of
+   * them, "parts" for the parts given from outside the file.
+   *
+   * @generated from field: string field = 1;
+   */
+  field: string;
+
+  /**
+   * For field "extractor", the extractor's number counted from 1; 0 for any
+   * other field.
+   *
+   * @generated from field: int32 index = 2;
+   */
+  index: number;
+
+  /**
+   * The byte offset in the field where the fault was found; absent when the
+   * fault is not at one place.
+   *
+   * @generated from field: optional int32 offset = 3;
+   */
+  offset?: number | undefined;
+
+  /**
+   * What is wrong, in words, as the message says it.
+   *
+   * @generated from field: string fault = 4;
+   */
+  fault: string;
+
+  /**
+   * How to write it instead; empty when the fault's words say it.
+   *
+   * @generated from field: string fix = 5;
+   */
+  fix: string;
+};
+
+/**
+ * Describes the message nopacs.v1.NamingFault.
+ * Use `create(NamingFaultSchema)` to create a new message.
+ */
+export const NamingFaultSchema: GenMessage<NamingFault> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_receiver, 25);
 
 /**
  * RefusedCaller is the caller a receiver turned away most recently because
@@ -1669,7 +2027,7 @@ export type RefusedCaller = Message<"nopacs.v1.RefusedCaller"> & {
  * Use `create(RefusedCallerSchema)` to create a new message.
  */
 export const RefusedCallerSchema: GenMessage<RefusedCaller> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 18);
+  messageDesc(file_nopacs_v1_receiver, 26);
 
 /**
  * ReceiverHealth is whether a receiver accepts data now, and why not.
@@ -1715,7 +2073,7 @@ export type ReceiverHealth = Message<"nopacs.v1.ReceiverHealth"> & {
  * Use `create(ReceiverHealthSchema)` to create a new message.
  */
 export const ReceiverHealthSchema: GenMessage<ReceiverHealth> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 19);
+  messageDesc(file_nopacs_v1_receiver, 27);
 
 /**
  * CreateReceiverRequest is the receiver to add.
@@ -1768,7 +2126,7 @@ export type CreateReceiverRequest = Message<"nopacs.v1.CreateReceiverRequest"> &
  * Use `create(CreateReceiverRequestSchema)` to create a new message.
  */
 export const CreateReceiverRequestSchema: GenMessage<CreateReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 20);
+  messageDesc(file_nopacs_v1_receiver, 28);
 
 /**
  * CreateReceiverResponse is the receiver added.
@@ -1799,7 +2157,7 @@ export type CreateReceiverResponse = Message<"nopacs.v1.CreateReceiverResponse">
  * Use `create(CreateReceiverResponseSchema)` to create a new message.
  */
 export const CreateReceiverResponseSchema: GenMessage<CreateReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 21);
+  messageDesc(file_nopacs_v1_receiver, 29);
 
 /**
  * ReceiverCheck is the outcome of one check of a receiver.
@@ -1836,7 +2194,7 @@ export type ReceiverCheck = Message<"nopacs.v1.ReceiverCheck"> & {
  * Use `create(ReceiverCheckSchema)` to create a new message.
  */
 export const ReceiverCheckSchema: GenMessage<ReceiverCheck> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 22);
+  messageDesc(file_nopacs_v1_receiver, 30);
 
 /**
  * ReceiverChecks are the checks of a receiver before it is saved.
@@ -1864,7 +2222,7 @@ export type ReceiverChecks = Message<"nopacs.v1.ReceiverChecks"> & {
  * Use `create(ReceiverChecksSchema)` to create a new message.
  */
 export const ReceiverChecksSchema: GenMessage<ReceiverChecks> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 23);
+  messageDesc(file_nopacs_v1_receiver, 31);
 
 /**
  * GetReceiverRequest names a receiver.
@@ -1892,7 +2250,7 @@ export type GetReceiverRequest = Message<"nopacs.v1.GetReceiverRequest"> & {
  * Use `create(GetReceiverRequestSchema)` to create a new message.
  */
 export const GetReceiverRequestSchema: GenMessage<GetReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 24);
+  messageDesc(file_nopacs_v1_receiver, 32);
 
 /**
  * GetReceiverResponse is the receiver named.
@@ -1913,7 +2271,7 @@ export type GetReceiverResponse = Message<"nopacs.v1.GetReceiverResponse"> & {
  * Use `create(GetReceiverResponseSchema)` to create a new message.
  */
 export const GetReceiverResponseSchema: GenMessage<GetReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 25);
+  messageDesc(file_nopacs_v1_receiver, 33);
 
 /**
  * ListReceiversRequest asks for a page of a tenant's receivers.
@@ -1951,7 +2309,7 @@ export type ListReceiversRequest = Message<"nopacs.v1.ListReceiversRequest"> & {
  * Use `create(ListReceiversRequestSchema)` to create a new message.
  */
 export const ListReceiversRequestSchema: GenMessage<ListReceiversRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 26);
+  messageDesc(file_nopacs_v1_receiver, 34);
 
 /**
  * ListReceiversResponse is a page of receivers.
@@ -1979,7 +2337,7 @@ export type ListReceiversResponse = Message<"nopacs.v1.ListReceiversResponse"> &
  * Use `create(ListReceiversResponseSchema)` to create a new message.
  */
 export const ListReceiversResponseSchema: GenMessage<ListReceiversResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 27);
+  messageDesc(file_nopacs_v1_receiver, 35);
 
 /**
  * UpdateReceiverRequest is the change to a receiver.
@@ -2074,7 +2432,7 @@ export type UpdateReceiverRequest = Message<"nopacs.v1.UpdateReceiverRequest"> &
  * Use `create(UpdateReceiverRequestSchema)` to create a new message.
  */
 export const UpdateReceiverRequestSchema: GenMessage<UpdateReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 28);
+  messageDesc(file_nopacs_v1_receiver, 36);
 
 /**
  * UpdateReceiverResponse is the receiver as changed.
@@ -2104,7 +2462,7 @@ export type UpdateReceiverResponse = Message<"nopacs.v1.UpdateReceiverResponse">
  * Use `create(UpdateReceiverResponseSchema)` to create a new message.
  */
 export const UpdateReceiverResponseSchema: GenMessage<UpdateReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 29);
+  messageDesc(file_nopacs_v1_receiver, 37);
 
 /**
  * DeleteReceiverRequest names the receiver to remove.
@@ -2132,7 +2490,7 @@ export type DeleteReceiverRequest = Message<"nopacs.v1.DeleteReceiverRequest"> &
  * Use `create(DeleteReceiverRequestSchema)` to create a new message.
  */
 export const DeleteReceiverRequestSchema: GenMessage<DeleteReceiverRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 30);
+  messageDesc(file_nopacs_v1_receiver, 38);
 
 /**
  * DeleteReceiverResponse is the configuration that was removed.
@@ -2153,7 +2511,7 @@ export type DeleteReceiverResponse = Message<"nopacs.v1.DeleteReceiverResponse">
  * Use `create(DeleteReceiverResponseSchema)` to create a new message.
  */
 export const DeleteReceiverResponseSchema: GenMessage<DeleteReceiverResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 31);
+  messageDesc(file_nopacs_v1_receiver, 39);
 
 /**
  * JobReceiver is the configuration of a receiver of type job: none. The
@@ -2170,7 +2528,7 @@ export type JobReceiver = Message<"nopacs.v1.JobReceiver"> & {
  * Use `create(JobReceiverSchema)` to create a new message.
  */
 export const JobReceiverSchema: GenMessage<JobReceiver> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 32);
+  messageDesc(file_nopacs_v1_receiver, 40);
 
 /**
  * TryReceiverProfileRequest names the receiver and the profile version to try.
@@ -2213,7 +2571,7 @@ export type TryReceiverProfileRequest = Message<"nopacs.v1.TryReceiverProfileReq
  * Use `create(TryReceiverProfileRequestSchema)` to create a new message.
  */
 export const TryReceiverProfileRequestSchema: GenMessage<TryReceiverProfileRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 33);
+  messageDesc(file_nopacs_v1_receiver, 41);
 
 /**
  * TryReceiverProfileResponse is what the trial found.
@@ -2307,7 +2665,7 @@ export type TryReceiverProfileResponse = Message<"nopacs.v1.TryReceiverProfileRe
  * Use `create(TryReceiverProfileResponseSchema)` to create a new message.
  */
 export const TryReceiverProfileResponseSchema: GenMessage<TryReceiverProfileResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 34);
+  messageDesc(file_nopacs_v1_receiver, 42);
 
 /**
  * ChangeElement is an element a profile version changes in some of the files
@@ -2345,7 +2703,7 @@ export type ChangeElement = Message<"nopacs.v1.ChangeElement"> & {
  * Use `create(ChangeElementSchema)` to create a new message.
  */
 export const ChangeElementSchema: GenMessage<ChangeElement> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 35);
+  messageDesc(file_nopacs_v1_receiver, 43);
 
 /**
  * ChangeHold is a reason a profile version would hold files.
@@ -2373,7 +2731,7 @@ export type ChangeHold = Message<"nopacs.v1.ChangeHold"> & {
  * Use `create(ChangeHoldSchema)` to create a new message.
  */
 export const ChangeHoldSchema: GenMessage<ChangeHold> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_receiver, 36);
+  messageDesc(file_nopacs_v1_receiver, 44);
 
 /**
  * ImportLayout is how an import receiver reads a file's path for labels.
@@ -2787,7 +3145,7 @@ export const ReceiverService: GenService<{
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; also a
    * receiver that forwards, from a masked key), invalid (also, for an import
-   * receiver, a naming template that uses a part neither its naming pattern
+   * receiver, a naming template that uses a part neither its naming extractors
    * nor its layout or map gives, or a part both would fill; a pattern, a map
    * file or a map configuration that breaks its rule), not found (a tenant
    * that does not exist, for a caller who may list every tenant), conflict
@@ -2976,6 +3334,50 @@ export const ReceiverService: GenService<{
     methodKind: "unary";
     input: typeof TryReceiverProfileRequestSchema;
     output: typeof TryReceiverProfileResponseSchema;
+  },
+  /**
+   * TestNaming runs a naming rule (the receiver's, or one given as it would
+   * be set) over sample files the caller gives, and answers the labels each
+   * would get, or the fault that would hold it. It writes nothing: no
+   * label, no visit or run number, no event; counters are written as their
+   * first number. Hashed references are answered as "<hash>" unless the key
+   * holds the admin role; extracted parts only with show_values, never to a
+   * masked key.
+   *
+   * Role: reader on the tenant.
+   * Audit: the read's entry, with the receiver's name as its object.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid (a
+   * rule that does not parse, with its field, offset and fix; more than 20
+   * samples, or a value past its bound), not found (the tenant has no such
+   * receiver), precondition (a rule that puts a value into a label unhashed
+   * at a receiver that de-identifies), unavailable (the tenant's database
+   * does not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.ReceiverService.TestNaming
+   */
+  testNaming: {
+    methodKind: "unary";
+    input: typeof TestNamingRequestSchema;
+    output: typeof TestNamingResponseSchema;
+  },
+  /**
+   * ListNamingPresets answers the naming rules the server knows by name, for
+   * NamingRule.preset.
+   *
+   * Role: reader on the tenant.
+   * Audit: the read's entry.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant),
+   * unavailable (the tenant's database does not answer, or the tenant is
+   * not ready).
+   *
+   * @generated from rpc nopacs.v1.ReceiverService.ListNamingPresets
+   */
+  listNamingPresets: {
+    methodKind: "unary";
+    input: typeof ListNamingPresetsRequestSchema;
+    output: typeof ListNamingPresetsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_receiver, 0);

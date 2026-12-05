@@ -39,6 +39,9 @@ func studyAttrs(t *testing.T) attrs {
 	}
 }
 
+// ex returns one required extractor of pattern p over attr.
+func ex(attr, p string) []Extractor { return []Extractor{{Attribute: attr, Pattern: p}} }
+
 // testKey is a hashing key for tests, 32 bytes.
 var testKey = []byte("0123456789abcdef0123456789abcdef")
 
@@ -68,7 +71,7 @@ func TestDefault(t *testing.T) {
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	if Default().Spec() != DefaultSpec() {
+	if !Default().Spec().Equal(DefaultSpec()) {
 		t.Error("Spec does not return what was parsed")
 	}
 }
@@ -161,7 +164,7 @@ func TestParseRefuses(t *testing.T) {
 	d := DefaultSpec()
 	with := func(f func(*Spec)) Spec { s := d; f(&s); return s }
 	pat := func(attr, p, patient string) Spec {
-		return with(func(s *Spec) { s.PatternAttribute, s.Pattern, s.Patient = attr, p, patient })
+		return with(func(s *Spec) { s.Extractors, s.Patient = []Extractor{{Attribute: attr, Pattern: p}}, patient })
 	}
 	for name, s := range map[string]Spec{
 		"empty template":       with(func(s *Spec) { s.Patient = "" }),
@@ -211,7 +214,7 @@ func TestParseAccepts(t *testing.T) {
 		{Patient: "CON{PatientID}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}"},
 		{
 			Patient: "{project}-{patient}", Study: "{visit}-{StudyInstanceUID}", Series: "{SeriesInstanceUID}",
-			PatternAttribute: "(0010,4000)", Pattern: `(?P<project>[^^]+)\^(?P<patient>[^^]+)\^(?P<visit>[^^]+)`,
+			Extractors: ex("(0010,4000)", `(?P<project>[^^]+)\^(?P<patient>[^^]+)\^(?P<visit>[^^]+)`),
 		},
 	} {
 		if _, err := Parse(s); err != nil {
@@ -225,8 +228,7 @@ func TestParseAccepts(t *testing.T) {
 func TestPattern(t *testing.T) {
 	r, err := Parse(Spec{
 		Patient: "{patient}", Study: "{visit}-{StudyInstanceUID}", Series: "{SeriesNumber}",
-		PatternAttribute: "PatientComments",
-		Pattern:          `(?m)^(?P<project>[A-Za-z0-9]+)\^(?P<patient>[A-Za-z0-9 ]+)\^(?P<visit>[A-Za-z0-9]*)$`,
+		Extractors: ex("PatientComments", `(?m)^(?P<project>[A-Za-z0-9]+)\^(?P<patient>[A-Za-z0-9 ]+)\^(?P<visit>[A-Za-z0-9]*)$`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +349,7 @@ func TestLabelsFaults(t *testing.T) {
 // pattern is either refused or still matches whole values only.
 func TestPatternAnchorsHold(t *testing.T) {
 	r, err := Parse(Spec{Patient: "{s}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}",
-		PatternAttribute: "PatientComments", Pattern: `(?P<s>a+)\Q`})
+		Extractors: ex("PatientComments", `(?P<s>a+)\Q`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,7 +407,7 @@ func FuzzPattern(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, pattern, value string) {
 		r, err := Parse(Spec{Patient: "{s}", Study: "{#s}", Series: "{SeriesInstanceUID}",
-			PatternAttribute: "PatientComments", Pattern: pattern})
+			Extractors: ex("PatientComments", pattern)})
 		if err != nil {
 			return
 		}
@@ -424,7 +426,7 @@ func TestPlain(t *testing.T) {
 		t.Errorf("the default rule: %v", got)
 	}
 	r, err := Parse(Spec{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}-{PatientID}", Series: "ser-{site}",
-		PatternAttribute: "PatientComments", Pattern: `(?P<site>[a-z]+)`})
+		Extractors: ex("PatientComments", `(?P<site>[a-z]+)`)})
 	if err != nil {
 		t.Fatal(err)
 	}

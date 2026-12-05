@@ -105,11 +105,11 @@ func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile,
 }
 
 // batchReception is what AddReceivedFiles read of one reception it locked:
-// its study and calling AE titles, or why it refuses the batch.
+// its study, calling AE titles and key ids, or why it refuses the batch.
 type batchReception struct {
-	studyUID, titles string
-	truncated        bool
-	refused          error
+	studyUID, titles, keys string
+	truncated              bool
+	refused                error
 }
 
 // lockBatchReceptions locks each reception of ids that is receiving, FOR NO
@@ -122,8 +122,8 @@ func lockBatchReceptions(ctx context.Context, tx pgx.Tx, ids []string) (map[stri
 	out := make(map[string]batchReception, len(ids))
 	for _, id := range ids {
 		var h batchReception
-		err := tx.QueryRow(ctx, `SELECT study_uid, calling_ae_titles, calling_truncated FROM receptions
-			WHERE id = $1 AND state = 'receiving' FOR NO KEY UPDATE`, id).Scan(&h.studyUID, &h.titles, &h.truncated)
+		err := tx.QueryRow(ctx, `SELECT study_uid, calling_ae_titles, calling_truncated, key_ids FROM receptions
+			WHERE id = $1 AND state = 'receiving' FOR NO KEY UPDATE`, id).Scan(&h.studyUID, &h.titles, &h.truncated, &h.keys)
 		if isNoRow(err) {
 			has, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE id = $1`, id)
 			if err != nil {
@@ -219,18 +219,40 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			}
 		}
 		total := 0
+		// The progress events of the receptions whose counts moved, due
+		// at most once a period each (sqlkit.ReceptionProgress), written
+		// last, when the feed's lock is taken (writeEvents).
+		var progress []tenant.EventRecord
 		for _, id := range order {
 			batch := byReception[id]
 			titlesText, truncated := held[id].titles, held[id].truncated
-			var titles []string
+			var titles, keys []string
 			if err := sqlkit.FromJSON(titlesText, &titles); err != nil {
+				return err
+			}
+			if err := sqlkit.FromJSON(held[id].keys, &keys); err != nil {
 				return err
 			}
 			added, err := insertReceived(ctx, tx, batch, at)
 			if err != nil {
 				return err
 			}
+			// Every file a key's request brought records the key, a copy
+			// of a file the reception holds included: that key's client
+			// was answered stored and follows this reception.
+			for _, f := range batch {
+				keys = tenant.AddKeyID(keys, f.Caller.KeyID)
+			}
+			keysText, err := keyIDsText(keys)
+			if err != nil {
+				return err
+			}
 			if len(added) == 0 {
+				if keysText != held[id].keys {
+					if _, err := tx.Exec(ctx, `UPDATE receptions SET key_ids = $1 WHERE id = $2`, keysText, id); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			var nFiles, nBytes, nReleased int64
@@ -288,11 +310,18 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			}
 			if _, err := tx.Exec(ctx, `UPDATE receptions SET files_received = files_received + $1, bytes_received = bytes_received + $2,
 				files_released = files_released + $3, associations = associations + $4, calling_ae_titles = $5, calling_truncated = $6,
-				last_file = greatest(last_file, $7) WHERE id = $8`,
-				nFiles, nBytes, nReleased, nAssoc, titlesText, truncated, micros(at), id); err != nil {
+				key_ids = $7, last_file = greatest(last_file, $8) WHERE id = $9`,
+				nFiles, nBytes, nReleased, nAssoc, titlesText, truncated, keysText, micros(at), id); err != nil {
 				return err
 			}
 			total += int(nFiles)
+			ev, err := sqlkit.ReceptionProgress(ctx, x, sendingDialect, id, micros(at), func() (tenant.Reception, error) {
+				return receptionInTx(ctx, tx, id, "")
+			})
+			if err != nil {
+				return err
+			}
+			progress = append(progress, ev...)
 		}
 		// Each file an import handed in, with its unit's cursor, in this
 		// transaction, in the batch's order: a copy whose received file
@@ -305,6 +334,9 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			if err := importSending().RecordImportArrival(ctx, x, *f.Import, f.ReceptionID, f.SOPInstanceUID, f.SHA256, at); err != nil {
 				return err
 			}
+		}
+		if err := writeEvents(ctx, tx, progress...); err != nil {
+			return err
 		}
 		inserted = total
 		return nil
@@ -353,4 +385,13 @@ func (t *Tenant) pageReceived(ctx context.Context, list, query, receptionID stri
 		return out, "", nil
 	}
 	return out, sqlkit.EncodeCursor(list, binding, last.SOPInstanceUID, hex.EncodeToString(last.SHA256[:])), nil
+}
+
+// keyIDsText is a reception's key ids as its key_ids column holds them:
+// a JSON array, empty as [] rather than null.
+func keyIDsText(keys []string) (string, error) {
+	if keys == nil {
+		keys = []string{}
+	}
+	return sqlkit.JSONText(keys)
 }

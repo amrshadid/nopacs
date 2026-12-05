@@ -117,6 +117,7 @@ The answer says whether the sender is up, down or not yet connected to.`,
 		}),
 	}
 	f.add(cmd, false)
+	sectionSenderFlags(cmd)
 	addTestOnly(cmd, &testOnly, "try the peer as \"sender test\" does (a DICOM echo, or a stow sender's search of its studies)", true)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	addExistsOK(cmd, &existsOk, "the credential")
@@ -399,6 +400,7 @@ installation, and a masked key is refused it (exit 3).`,
 		}),
 	}
 	f.add(cmd, true)
+	sectionSenderFlags(cmd)
 	addTestOnly(cmd, &testOnly, "try the peer as the change would leave it", true)
 	addIfMatchFlag(cmd, &ifMatch)
 	return cmd

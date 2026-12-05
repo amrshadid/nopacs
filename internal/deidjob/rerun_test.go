@@ -234,6 +234,38 @@ func TestRerunSkipsWhatAHoldCovers(t *testing.T) {
 	}
 }
 
+// TestRerunRefusesWhatACorrectionHolds guards the answer to another
+// correction not ended (a relabel or an edit still undoable holds its
+// target until it is purged): each instance it holds is refused with the
+// fixed detail held_by_correction and counted under hold|skipped|correction,
+// so the job ends partial and "job failures" lists it without --warnings,
+// never done as if the files had been rewritten.
+func TestRerunRefusesWhatACorrectionHolds(t *testing.T) {
+	f := newFixture(t)
+	f.rerunStudy()
+	newer := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
+	rev := &fakeReviser{answer: func(Revision) error { return tenant.OverlapError("cor_relabel") }}
+	s := f.start(withReviser(f.config(), rev))
+	j := f.createDeid(tenant.DeidRerun, newer, "stu-1")
+	s.Poke("lab")
+	j = f.waitJob(s, j.ID, 30*time.Second, ended)
+	got := f.failures(j.ID)
+	if j.State != tenant.JobPartial || j.Counts.InstancesRefused == 0 || j.Counts.InstancesRefused != int64(len(got)) {
+		t.Fatalf("the re-run ended %s with %+v and failures %+v, want partial with each held instance refused", j.State, j.Counts, got)
+	}
+	for u, x := range got {
+		if x.Code != tenant.FailureWouldHold || x.Detail != detailHeldByCorrection || !x.Code.Refused() {
+			t.Errorf("%s: failure %+v, want would_hold %q", u, x, detailHeldByCorrection)
+		}
+	}
+	if n := f.tallies(j.ID)["hold|skipped|correction"]; n != j.Counts.InstancesRefused || n == 0 {
+		t.Errorf("tally hold|skipped|correction %d, want %d (all %v)", n, j.Counts.InstancesRefused, f.tallies(j.ID))
+	}
+	if n := f.tallies(j.ID)["rerun|skipped|changed"]; n != 0 {
+		t.Errorf("%d instances a correction holds counted as changed since", n)
+	}
+}
+
 // TestRerunGoesOnAfterARestart guards the resume: stopped after the first
 // revision and started again, the job revises every instance once, none
 // twice (the stop records what was judged), and ends done.

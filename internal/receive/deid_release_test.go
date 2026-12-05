@@ -168,6 +168,14 @@ func TestChangedIncomingBytesNeverReachTheStorage(t *testing.T) {
 				t.Fatalf("%d files: %v", len(files), err)
 			}
 			p := filepath.Join(e.dataDir, "incoming", "lab", files[0].Incoming)
+			// The row is counted before the landed file is renamed to the
+			// name the row gives it (incoming.Area.Commit), so the name is
+			// waited for; the clock is not moved meanwhile, so the
+			// reception does not go on.
+			e.waitFor("the file under its recorded name", 0, func() bool {
+				_, err := os.Stat(p)
+				return err == nil
+			})
 			b, err := os.ReadFile(p) // #nosec G304 -- the test's own incoming area.
 			if err != nil {
 				t.Fatal(err)

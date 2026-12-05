@@ -17,12 +17,14 @@ import (
 // testReceivedFiles guards recording received files: each read back
 // exactly, the reception's received counts, last file time, associations
 // (each once) and calling AE titles (each once, at most 16, truncation
-// said) kept in the same transaction, and the list paged by cursor.
+// said) and API key ids (each once, the most recent 16, a copy of a file
+// held recording its key too) kept in the same transaction, the list
+// filtered by key id, and the list paged by cursor.
 func testReceivedFiles(e *penv) {
 	e.createReceiver("a", "store", 11112)
 	r := e.openReception("a", 1, at(1))
 	f1, f2, f3 := file(r, 1, 1), file(r, 1, 2), file(r, 1, 3)
-	f2.Association, f2.Caller.CallingAETitle = "assoc2", "SCANNER2"
+	f2.Association, f2.Caller.CallingAETitle, f2.Caller.KeyID = "assoc2", "SCANNER2", "keyB2"
 	f3.Association, f3.Caller = "", tenant.Caller{}
 	n, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f1, f2, f3}, at(9), nil)
 	e.ok("AddReceivedFiles", err)
@@ -32,7 +34,8 @@ func testReceivedFiles(e *penv) {
 	got, _, err := e.p.Reception(e.ctx, r.ID)
 	e.ok("Reception", err)
 	if got.Counts.FilesReceived != 3 || got.Counts.BytesReceived != 3006 || !got.LastFile.Equal(at(9)) || got.Associations != 2 ||
-		!slices.Equal(got.CallingAETitles, []string{"SCANNER1", "SCANNER2"}) || got.CallingAETitlesTruncated {
+		!slices.Equal(got.CallingAETitles, []string{"SCANNER1", "SCANNER2"}) || got.CallingAETitlesTruncated ||
+		!slices.Equal(got.KeyIDs, []string{"keyB2"}) {
 		e.Errorf("the reception after a batch: %+v", got)
 	}
 	_, err = e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(r, 1, 4)}, at(5), nil)
@@ -53,7 +56,7 @@ func testReceivedFiles(e *penv) {
 	var batch []tenant.ReceivedFile
 	for i := range 20 {
 		f := file(r, 1, 100+i)
-		f.Association, f.Caller.CallingAETitle = fmt.Sprintf("x%02d", i), fmt.Sprintf("AE%02d", i)
+		f.Association, f.Caller.CallingAETitle, f.Caller.KeyID = fmt.Sprintf("x%02d", i), fmt.Sprintf("AE%02d", i), fmt.Sprintf("k%02d", i%18)
 		batch = append(batch, f)
 	}
 	_, err = e.p.AddReceivedFiles(e.ctx, batch, at(10), nil)
@@ -63,6 +66,34 @@ func testReceivedFiles(e *penv) {
 		got.CallingAETitles[0] != "SCANNER1" {
 		e.Errorf("after 22 associations: %d titles, truncated %v, %d associations", len(got.CallingAETitles), got.CallingAETitlesTruncated, got.Associations)
 	}
+	// keyB2, k00 to k17, then k00 and k01 again: the most recent last, the
+	// oldest dropped past 16.
+	if len(got.KeyIDs) != tenant.MaxKeyIDs || got.KeyIDs[0] != "k04" || got.KeyIDs[13] != "k17" || got.KeyIDs[15] != "k01" {
+		e.Errorf("after 22 associations: key ids %v, want k04 to k17, k00, k01", got.KeyIDs)
+	}
+	// A copy of a file the reception holds, sent by another key: no file
+	// is added, and the key is recorded all the same.
+	again := f1
+	again.Association, again.Caller.KeyID = "z01", "late"
+	n, err = e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{again}, at(11), nil)
+	e.ok("AddReceivedFiles, a copy by another key", err)
+	got, _, _ = e.p.Reception(e.ctx, r.ID)
+	if n != 0 || got.Counts.FilesReceived != 24 || len(got.KeyIDs) != tenant.MaxKeyIDs || got.KeyIDs[15] != "late" || got.KeyIDs[0] != "k05" {
+		e.Errorf("a copy by another key: %d new, %d received, key ids %v", n, got.Counts.FilesReceived, got.KeyIDs)
+	}
+	for id, want := range map[string]int{"late": 1, "k01": 1, "keyB2": 0, "k0": 0, "k_1": 0} {
+		list, _, err := e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{Receiver: "a", KeyID: id, Since: at(0)}, master.Page{Limit: 10})
+		e.ok("ListReceptions by key id "+id, err)
+		if len(list) != want {
+			e.Errorf("ListReceptions by key id %s listed %d, want %d", id, len(list), want)
+		}
+	}
+	_, _, err = e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{KeyID: "a key"}, master.Page{Limit: 10})
+	e.wantKind("ListReceptions by a key id with a space", err, fault.Invalid)
+	bad := file(r, 1, 200)
+	bad.Association, bad.Caller.KeyID = "y01", "key with spaces"
+	_, err = e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{bad}, at(11), nil)
+	e.wantKind("AddReceivedFiles, a key id with spaces", err, fault.Invalid)
 }
 
 // testReceivedBatchRepeated guards that a batch written again, as after a

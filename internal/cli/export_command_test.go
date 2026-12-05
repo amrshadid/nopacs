@@ -138,7 +138,7 @@ func TestExportRefusesAStreamWithoutProofOfItsEnd(t *testing.T) {
 		if _, err := os.Stat(file); err == nil {
 			t.Errorf("%s: the file was kept", name)
 		}
-		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".nopacs-export-*")); len(left) != 0 {
+		if left, _ := filepath.Glob(filepath.Join(filepath.Dir(file), "."+filepath.Base(file)+".*.part")); len(left) != 0 {
 			t.Errorf("%s: a partial file was left: %v", name, left)
 		}
 	}
@@ -191,7 +191,7 @@ func TestExportCanceledMidStreamLeavesNoFile(t *testing.T) {
 		// Cancel once the rows are on disk beside the name.
 		var left []string
 		for range 500 {
-			left, _ = filepath.Glob(filepath.Join(dir, ".nopacs-export-*"))
+			left, _ = filepath.Glob(filepath.Join(dir, "."+filepath.Base(file)+".*.part"))
 			if len(left) == 1 {
 				if st, err := os.Stat(left[0]); err == nil && st.Size() > 0 {
 					break
@@ -212,7 +212,7 @@ func TestExportCanceledMidStreamLeavesNoFile(t *testing.T) {
 	if code == 0 || stderr.Len() == 0 {
 		t.Errorf("a canceled export exited %d with stderr %q, want a failure that says so", code, stderr.String())
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, ".nopacs-export-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(dir, "."+filepath.Base(file)+".*.part")); len(left) != 0 {
 		t.Errorf("a canceled export left %v", left)
 	}
 	if _, err := os.Stat(file); err == nil {

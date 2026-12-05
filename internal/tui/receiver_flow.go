@@ -46,7 +46,7 @@ type receiverFlow struct {
 
 // addReceiverChoices are what the add flow reads before it opens.
 func addReceiverChoices(c *ctx) choiceWant {
-	return choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), importRoots: true, tenantKeys: true}
+	return choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), importRoots: true, tenantKeys: true, namingPresets: true}
 }
 
 // newAddReceiverFlow opens the flow that adds a receiver of any type, the
@@ -123,6 +123,9 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 		{label: lblName, hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1", in: field{}.set(name)},
 		storageField(set, ""),
 		deidField(rf.tenant, set, ""),
+	}
+	if nf, ok := namingPresetField(set); ok {
+		fields = append(fields, nf)
 	}
 	switch kind {
 	case kindDimse:
@@ -289,6 +292,9 @@ func receiverFlags(rc *v1.Receiver) []string {
 		if im.GetPathPattern() != "" {
 			w = append(w, "--pattern", strconv.Quote(im.GetPathPattern()), "--unit-depth", itoa(int64(im.GetUnitDepth())))
 		}
+	}
+	if p := rc.GetNaming().GetPreset(); p != "" {
+		w = append(w, "--naming-preset", clean(p))
 	}
 	if rc.GetEnabled() {
 		w = append(w, "--enabled")

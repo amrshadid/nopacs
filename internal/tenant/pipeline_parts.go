@@ -410,6 +410,7 @@ type PipelineParts interface {
 	StorageSeriesReads
 	Searching
 	SeriesValueFill
+	NamingCounters
 	SidecarRewrites
 	PassMarks
 	Sending

@@ -26,52 +26,64 @@ const (
 	ReasonLeaseLost = "the import unit's lease was lost"
 )
 
-// maxClosedRetries bounds how many times a file an import hands in is
+// maxClosedRetries bounds how many times a file recorded at once is
 // checked again because the reception it was checked into closed before
 // its row was written: each check opens or finds the study's next
 // reception, so a second closing in a row is already rare.
 const maxClosedRetries = 4
 
-// intakeImport records a file an import unit handed in, landed as l, on
-// its own and before it answers: its received file, or its hold, written
-// with its arrival imp, the unit's cursor and its counts in one fenced
-// transaction (tenant.Importing). A file an import hands in is never put
-// in a batch: a lost lease refuses the whole of a batch, and the unit must
-// know its file was recorded before it judges the next, since its cursor
-// moves only with each record. It answers Received once the row is
-// written; otherwise nothing is kept, the copy landed is let go, and the
-// unit hands the file in again after its cursor: Failed with
-// ReasonImportEnded for a job that has ended, Refused with ReasonLeaseLost
-// for a lease lost, and Refused for anything else (the database, a check
-// that could not decide).
-func (p *Pipeline) intakeImport(ctx context.Context, l landed, imp tenant.ImportArrival) Outcome {
+// intakeAtOnce records a file a job handed in, landed as l, on its own and
+// before it answers: its received file, or its hold, written in one
+// transaction. It serves the two sources that are the archive's own jobs,
+// which must know the row is written before they count the file:
+//
+//   - an import (imp not nil): the row is written with its arrival imp, the
+//     unit's cursor and its counts in one fenced transaction
+//     (tenant.Importing). A file an import hands in is never put in a
+//     batch: a lost lease refuses the whole of a batch, and the unit must
+//     know its file was recorded before it judges the next, since its
+//     cursor moves only with each record.
+//   - a transfer (imp nil): the row carries what the transfer required of
+//     the file (tenant.ReceivedFile.MustDeidentify, from
+//     Arrival.RequireDeidentified), which lives nowhere else. Written
+//     before the answer, a landed file of a receiver of type job with no
+//     row is one the transfer was never told was received, and a restart
+//     lets it go (Recover) instead of guessing what was required of it; the
+//     job, whose item is still listed, hands it in again.
+//
+// It answers Received once the row is written; otherwise nothing is kept,
+// the copy landed is let go, and the job hands the file in again: Failed
+// with ReasonImportEnded for an import job that has ended, Refused with
+// ReasonLeaseLost for a lease lost, and Refused for anything else (the
+// database, a check that could not decide).
+func (p *Pipeline) intakeAtOnce(ctx context.Context, l landed, imp *tenant.ImportArrival) Outcome {
 	for range maxClosedRetries {
 		d, err := p.check(ctx, l)
 		if err != nil {
-			p.log.Warn("a file an import handed in could not be checked; it is let go and handed in again", "reason", safe(err))
-			return p.letGoImport(l, Outcome{Status: Refused, Reason: reasonUnavailable})
+			p.log.Warn("a file a job handed in could not be checked; it is let go and handed in again", "reason", safe(err))
+			return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
 		}
 		if d.hold != nil {
-			d.hold.Import = &imp
-			return p.holdImport(ctx, l, *d.hold)
+			d.hold.Import = imp
+			return p.holdAtOnce(ctx, l, *d.hold)
 		}
-		d.received.Import = &imp
-		out, closed := p.recordImport(ctx, l, *d.received)
+		d.received.Import = imp
+		out, closed := p.recordAtOnce(ctx, l, *d.received)
 		if !closed {
 			return out
 		}
 		p.receptions.drop(d.received.ReceptionID)
 	}
-	return p.letGoImport(l, Outcome{Status: Refused, Reason: reasonUnavailable})
+	return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
 }
 
-// recordImport writes one received file an import handed in, and reports
+// recordAtOnce writes one received file a job handed in, and reports
 // closed when its reception closed first, for the caller to check it
 // again. A file the catalog holds under the same UID and checksum, or one
 // its reception holds already (the same file in two folders), is still an
-// arrival of its own path: its row and its arrival are written, and its
-// bytes let go, since nothing will ever be written from them.
-func (p *Pipeline) recordImport(ctx context.Context, l landed, f tenant.ReceivedFile) (Outcome, bool) {
+// arrival of its own: its row is written, and its bytes let go, since
+// nothing will ever be written from them.
+func (p *Pipeline) recordAtOnce(ctx context.Context, l landed, f tenant.ReceivedFile) (Outcome, bool) {
 	early := p.batch.earlyDuplicates(ctx, []batchItem{{l: l, d: decision{received: &f}}})
 	p.at("import.before-add")
 	added, err := p.store.AddReceivedFiles(ctx, []tenant.ReceivedFile{f}, p.now(), nil)
@@ -79,7 +91,7 @@ func (p *Pipeline) recordImport(ctx context.Context, l landed, f tenant.Received
 		return Outcome{}, true
 	}
 	if err != nil {
-		return p.importRefusal(l, err), false
+		return p.refusedAtOnce(l, err), false
 	}
 	p.at("import.after-add")
 	p.stats.Recorded.Add(1)
@@ -97,13 +109,14 @@ func (p *Pipeline) recordImport(ctx context.Context, l landed, f tenant.Received
 	return Outcome{Status: Received}, false
 }
 
-// holdImport writes the hold of one file an import handed in, held as it
-// arrived (not DICOM, a placing UID missing...), with its arrival.
-func (p *Pipeline) holdImport(ctx context.Context, l landed, q tenant.QuarantinedFile) Outcome {
+// holdAtOnce writes the hold of one file a job handed in, held as it
+// arrived (not DICOM, a placing UID missing, one that must be
+// de-identified at a receiver that does not...), with its arrival.
+func (p *Pipeline) holdAtOnce(ctx context.Context, l landed, q tenant.QuarantinedFile) Outcome {
 	p.at("import.before-hold")
 	written, err := p.store.HoldFiles(ctx, []tenant.QuarantinedFile{q}, nil)
 	if err != nil {
-		return p.importRefusal(l, err)
+		return p.refusedAtOnce(l, err)
 	}
 	p.wake()
 	if written == 0 && !p.batch.heldAsWritten(ctx, q, l.file.Path) {
@@ -125,27 +138,27 @@ func (p *Pipeline) holdImport(ctx context.Context, l landed, q tenant.Quarantine
 	return Outcome{Status: Received}
 }
 
-// importRefusal returns the answer to a file whose record the store
+// refusedAtOnce returns the answer to a file whose record the store
 // refused, and lets its landed copy go: nothing of it was recorded.
-func (p *Pipeline) importRefusal(l landed, err error) Outcome {
+func (p *Pipeline) refusedAtOnce(l landed, err error) Outcome {
 	switch {
 	case errors.Is(err, tenant.ErrImportEnded):
-		return p.letGoImport(l, Outcome{Status: Failed, Reason: ReasonImportEnded})
+		return p.letGo(l, Outcome{Status: Failed, Reason: ReasonImportEnded})
 	case errors.Is(err, tenant.ErrLeaseLost):
-		return p.letGoImport(l, Outcome{Status: Refused, Reason: ReasonLeaseLost})
+		return p.letGo(l, Outcome{Status: Refused, Reason: ReasonLeaseLost})
 	}
-	p.log.Warn("a file an import handed in could not be recorded; it is let go and handed in again", "reason", safe(err))
+	p.log.Warn("a file a job handed in could not be recorded; it is let go and handed in again", "reason", safe(err))
 	p.stats.Refused.Add(1)
-	return p.letGoImport(l, Outcome{Status: Refused, Reason: reasonUnavailable})
+	return p.letGo(l, Outcome{Status: Refused, Reason: reasonUnavailable})
 }
 
-// letGoImport removes the landed copy of a file an import handed in that
-// was not recorded, and returns out. A copy that cannot be removed now is
-// let go by the next start (Recover), which never records a landed file of
-// an import receiver.
-func (p *Pipeline) letGoImport(l landed, out Outcome) Outcome {
+// letGo removes the landed copy of a file a job handed in that was not
+// recorded, and returns out. A copy that cannot be removed now is let go by
+// the next start (Recover), which never records a landed file of an import
+// receiver or of a receiver of type job.
+func (p *Pipeline) letGo(l landed, out Outcome) Outcome {
 	if err := p.area.Remove(l.file.Path); err != nil {
-		p.log.Warn("the landed copy of a file an import handed in could not be removed; a restart removes it", "reason", safe(err))
+		p.log.Warn("the landed copy of a file a job handed in could not be removed; a restart removes it", "reason", safe(err))
 	}
 	return out
 }

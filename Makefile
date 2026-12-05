@@ -119,6 +119,17 @@ gates: check-comments check-docs check-doc-links check-licenses check-spdx fmt v
 # what they list, so they cannot say what the programs do not do. check-docs
 # writes nothing and fails, naming the page, when a committed page differs; the
 # metrics page starts a throwaway server on a short path under /tmp.
+# The documentation site, built from docs/ and CONFORMANCE.md into website/out
+# (Node 22 or later); site-check adds its type check and checks that every
+# link of llms.txt and llms-full.txt names a file of the built site. The build
+# itself fails on a page without a summary for search engines.
+.PHONY: site site-check
+site:
+	cd website && npm ci --no-audit --no-fund && NEXT_PUBLIC_BASE_PATH=/nopacs npm run build
+
+site-check: site
+	cd website && npm run types:check && node scripts/check-llms.mjs
+
 .PHONY: docs check-docs check-doc-links
 docs:
 	$(GO) run ./internal/testkit/cmd/refdocs
@@ -960,6 +971,24 @@ proto-lint: $(BUF)
 	$(BUF) --version
 	$(BUF) lint
 
+# The program proto-breaking runs on the base for each line of
+# api/renamed-methods.txt, kept out of the recipe: GNU make 4 passes a
+# backslash-newline inside quotes to the shell as it is, so Perl read a line
+# break of the recipe as a reference operator, while make 3.81 joined the
+# lines. Exported, it reaches Perl with its own newlines under both.
+define PROTO_RENAME_METHODS_PL
+my ($$o, $$n) = ($$ENV{OLD}, $$ENV{NEW}); my @p = split /\./, $$o; my $$last = $$p[-1];
+my $$to = (split /\./, $$n)[-1];
+if ($$last =~ /^[a-z]/) {
+my $$m = $$p[-2];
+if ($$n eq "-") { $$hit += s/(^message \Q$$m\E \{\n(?:(?!^\}).)*?)^([ \t]+)(?:repeated |optional )?[\w.]+ \Q$$last\E = (\d+)[^;]*;[^\n]*\n/$$1$$2reserved $$3;\n$$2reserved "$$last";\n/ms; }
+else { $$hit += s/(^message \Q$$m\E \{\n(?:(?!^\}).)*?^[ \t]+(?:repeated |optional )?[\w.]+ )\Q$$last\E( = \d+)/$$1$$to$$2/ms; }
+} elsif ($$p[-2] =~ /Service$$/) { my $$svc = $$p[-2]; $$hit += s/(^service \Q$$svc\E \{\n(?:(?!^\}).)*?)\brpc \Q$$last\E\(/$$1rpc $$to(/ms; }
+else { $$hit += s/\b\Q$$last\E\b/$$to/g; }
+END { print "proto-breaking: reading the base's $$ENV{OLD} as ", ($$ENV{NEW} eq "-" ? "a reservation of its number and name" : $$ENV{NEW}), " (api/renamed-methods.txt)\n" if $$hit; }
+endef
+export PROTO_RENAME_METHODS_PL
+
 # A base with no proto files has no contract to break; the check says so and
 # passes rather than comparing against nothing. The base is read with git
 # archive, so the check works the same in a clone, a worktree and CI. Each
@@ -994,16 +1023,7 @@ proto-breaking: $(BUF)
 	if [ -f api/renamed-methods.txt ]; then \
 		grep -v '^#' api/renamed-methods.txt | while read -r old new; do \
 			[ -n "$$old" ] || continue; \
-			OLD="$$old" NEW="$$new" perl -0777 -pi -e ' \
-				my ($$o, $$n) = ($$ENV{OLD}, $$ENV{NEW}); my @p = split /\./, $$o; my $$last = $$p[-1]; \
-				my $$to = (split /\./, $$n)[-1]; \
-				if ($$last =~ /^[a-z]/) { \
-					my $$m = $$p[-2]; \
-					if ($$n eq "-") { $$hit += s/(^message \Q$$m\E \{\n(?:(?!^\}).)*?)^([ \t]+)(?:repeated |optional )?[\w.]+ \Q$$last\E = (\d+)[^;]*;[^\n]*\n/$$1$$2reserved $$3;\n$$2reserved "$$last";\n/ms; } \
-					else { $$hit += s/(^message \Q$$m\E \{\n(?:(?!^\}).)*?^[ \t]+(?:repeated |optional )?[\w.]+ )\Q$$last\E( = \d+)/$$1$$to$$2/ms; } \
-				} elsif ($$p[-2] =~ /Service$$/) { my $$svc = $$p[-2]; $$hit += s/(^service \Q$$svc\E \{\n(?:(?!^\}).)*?)\brpc \Q$$last\E\(/$$1rpc $$to(/ms; } \
-				else { $$hit += s/\b\Q$$last\E\b/$$to/g; } \
-				END { print "proto-breaking: reading the base'"'"'s $$ENV{OLD} as ", ($$ENV{NEW} eq "-" ? "a reservation of its number and name" : $$ENV{NEW}), " (api/renamed-methods.txt)\n" if $$hit; }' \
+			OLD="$$old" NEW="$$new" perl -0777 -pi -e "$$PROTO_RENAME_METHODS_PL" \
 				$$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
 		done; \
 	fi; \
@@ -1092,6 +1112,21 @@ check-tui:
 # the scenarios read what the screen shows and check it with pydicom,
 # dcmtk and the catalog's own file. The entry builds both binaries.
 .PHONY: check-tui-real
+
+# The documentation's screenshots of the interactive program: one SVG per scene in
+# docs/images/screens, from a real server on synthetic data driven under a
+# pseudo-terminal (scripts/tools/docs_screens.py). check-docs-screens writes
+# nothing and fails, naming the scene and the words its screen lacks. Needs pydicom
+# (the interpreter of check-tui-real) and dcmtk's storescu.
+.PHONY: docs-screens check-docs-screens
+
+docs-screens:
+	@command -v "$(PYTHON)" > /dev/null || { echo "docs-screens: no interpreter $(PYTHON)" >&2; exit 1; }
+	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+check-docs-screens:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-docs-screens: no interpreter $(PYTHON)" >&2; exit 1; }
+	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --check --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 check-tui-real:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-tui-real: no interpreter $(PYTHON)" >&2; exit 1; }
@@ -1204,6 +1239,9 @@ pg-down:
 # set (CI's service container), or else the container of pg-up.
 # NOPACS_REQUIRE_POSTGRES turns a missing database into a failure, so the
 # Postgres tests cannot pass by skipping.
+# The database drivers but SQLite's, which needs no Postgres and runs
+# with the race tests of the whole tree: under the race detector it alone
+# took past the default ten minutes of one go test.
 test-postgres:
 	@set -e; url="$${NOPACS_TEST_POSTGRES:-}"; \
 	if [ -z "$$url" ]; then \
@@ -1211,8 +1249,9 @@ test-postgres:
 		$(pg-running) || { echo "test-postgres: no Postgres: run make pg-up, or set NOPACS_TEST_POSTGRES" >&2; exit 2; }; \
 		url='$(PG_URL)'; \
 	fi; \
-	echo "NOPACS_REQUIRE_POSTGRES=1 $(GO) test -race -count=1 -v ./internal/driver/..."; \
-	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 $(GO) test -race -count=1 -v ./internal/driver/...; \
+	pkgs="$$($(GO) list ./internal/driver/... | grep -v '/driver/sqlite$$')"; \
+	echo "NOPACS_REQUIRE_POSTGRES=1 $(GO) test -race -count=1 -timeout 30m -v" $$pkgs; \
+	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 $(GO) test -race -count=1 -timeout 30m -v $$pkgs; \
 	echo "the reception end to end on Postgres: the pipeline, and serve with a study from storescu"; \
 	NOPACS_TEST_POSTGRES="$$url" NOPACS_REQUIRE_POSTGRES=1 NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" \
 		$(GO) test -race -count=1 -v -run '^(TestStudyIsArchivedOnPostgres|TestAStudyIsArchivedThroughServe)$$' ./internal/receive ./internal/servecmd

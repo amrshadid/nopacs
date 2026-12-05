@@ -1,5 +1,7 @@
 # Backup, restore and moving a tenant
 
+<!-- description: Back up a NoPACs installation while it runs, restore it onto an empty directory, schedule backups, and move one tenant to another installation. -->
+
 [Documentation index](../README.md) · [The command line](../use/command-line.md) · [Running NoPACs](running.md) · [Correcting archived data](../use/correcting.md)
 
 Three jobs share this page: a **backup** of a whole installation, a **restore**
@@ -40,10 +42,22 @@ It does not hold:
 - **the TLS files** receivers and senders name, in each tenant's TLS directory
   (`tls/<tenant>/` in the data directory), nor the network listener's
   certificate and key named when the server starts. The configuration that names
-  them comes back; the files are the site's credentials, kept with them.
+  them comes back; the files are the site's credentials, kept with them;
+- **the installation key file** (`key` in the data directory). The backup is
+  encrypted under a key derived from it and holds no copy of it: keep the key
+  file apart from the backups, or nothing can be restored;
+- **what lives outside the data directory**: the server's flags and environment
+  (`--listen`, `--master-env` and the database addresses it names, the service
+  unit), the people's own API keys and contexts files (the backup holds only the
+  keys' hashes), and an MCP gateway's `mcp-gateway.key` and approvals file
+  ([MCP](../use/mcp.md)), whose loss signs every assistant out.
 
 Each database is read as of one moment, its *recovery point*. Anything changed
 after it is not in the backup.
+
+To show later that a restore is whole, keep a manifest of the archive and the
+audit seal's public key outside the installation as well
+([Prove a restore is whole](#prove-a-restore-is-whole)).
 
 ## Make a backup while the server runs
 
@@ -159,6 +173,117 @@ cannot say what a restore will find there.
 Check a backup after copying it, and now and then by restoring one on a spare
 machine.
 
+## Backup on a schedule
+
+The server never makes a backup by itself: something outside it has to ask, on a
+timer. The command is `nopacs backup create --out FILE` (above). It never replaces a
+file, so each run needs a new name, and the date is the usual one. On the server's
+machine it runs on the local socket as the user that runs the server, which is the
+local operator and an admin, so it needs no key; give it `--data-dir` (or
+`NOPACS_DATA_DIR`). Any other user, or any other machine, needs an admin key
+(`--server`, `--key-file`, `--ca-file`).
+
+A script, `/usr/local/bin/nopacs-backup.sh`, makes the file, checks it, and removes
+files older than 14 days. It stops at the first failure, so a failed backup never
+removes an older good one:
+
+```sh
+#!/bin/sh
+set -eu
+dir=/var/backups/nopacs
+keep_days=14
+file="$dir/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup"
+nopacs backup create --data-dir /var/lib/nopacs --out "$file"
+nopacs-server backup verify "$file" --data-dir /var/lib/nopacs
+find "$dir" -name 'nopacs-*.backup' -mtime +"$keep_days" -delete
+```
+
+With systemd, a service and a timer, both in `/etc/systemd/system/`. The service runs as
+the server's own user, so the socket accepts it; `Persistent=true` runs a backup missed
+while the machine was off:
+
+```ini
+# nopacs-backup.service
+[Unit]
+Description=NoPACs backup
+After=nopacs.service
+
+[Service]
+Type=oneshot
+User=nopacs
+Group=nopacs
+ExecStart=/usr/local/bin/nopacs-backup.sh
+```
+
+```ini
+# nopacs-backup.timer
+[Unit]
+Description=NoPACs backup, every night
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo install -d -o nopacs -g nopacs -m 700 /var/backups/nopacs
+sudo systemctl enable --now nopacs-backup.timer
+systemctl list-timers nopacs-backup.timer          # the next run
+sudo systemctl start nopacs-backup.service         # one now, to see it work
+journalctl -u nopacs-backup.service                # what it printed
+```
+
+With cron, the same script, as the server's user (`sudo -u nopacs crontab -e`); cron
+mails what a failed run prints:
+
+```
+30 2 * * *  /usr/local/bin/nopacs-backup.sh
+```
+
+**In a container.** The image has no shell and no `rm`, so the script above cannot run
+inside it, and a file made inside the volume could not be removed from outside the
+container by the image's tools. Take the backup over the API instead, from a timer on
+the host, with an admin key in a file and the server's CA file if it has a private
+one; the file is written on the host:
+
+```sh
+docker run --rm --user "$(id -u nopacs)" \
+  -v /etc/nopacs/backup.key:/key:ro -v /etc/nopacs/ca.pem:/ca.pem:ro \
+  -v /var/backups/nopacs:/backups \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:v1.1.0 backup create \
+  --server https://archive.example.org:8443 --key-file /key --ca-file /ca.pem \
+  --out /backups/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup
+```
+
+Put that line in the script in place of the first two commands (verify then needs the
+installation's key file: `docker cp nopacs:/var/lib/nopacs/key` to a safe place and
+`nopacs-server backup verify FILE --key-file KEY`, on a machine with that file),
+and run the script from the host's timer or cron as above. In Kubernetes the same is a
+`CronJob` whose pod runs that image with `command: ["nopacs"]`, the same arguments, the
+key and CA file mounted from a Secret, and a volume for `/backups`; a pod that cannot
+write the volume, or a key without the admin role, fails the job, and the job's
+failure is what to alert on. Run it with `concurrencyPolicy: Forbid`: the server
+allows one backup at a time and answers another with exit 7.
+
+**Where the files go.** Not on the disk of the server: a backup on the disk that fails
+is lost with it. Copy each file to another machine or bucket as the script's last step
+(`rsync`, `rclone`, or your site's backup system), and keep the installation's key file
+in a third place: without it the backups open for nobody. Watch that the newest file is
+recent (a check that its date is under 36 hours old, alerting if not); a timer that
+stopped silently is the usual way to find out too late.
+
+**Test the restore.** A backup is shown good only by a restore. Once, and after any
+change of version or place, restore the newest file onto an empty data directory of a
+spare machine with [`nopacs-server backup restore`](#restore) and look at what comes
+up. `backup verify` shows the file is whole; it does not show the storages still
+hold what the catalog needs. [Prove a restore is whole](#prove-a-restore-is-whole)
+gives the steps and the checks, and why the spare machine must not reach the
+live storages.
+
 ## Restore
 
 A restore loads a backup into a data directory that is absent, empty, or holds
@@ -173,14 +298,43 @@ The flags are `--key-file` (default: the data directory's), `--master-env` (the
 variable holding the address of an *empty* database for the master, when it is
 not SQLite in the data directory), `--scratch-schema` (the Postgres schema a
 tenant on Postgres has its catalog rebuilt in; it must exist, and the tenant's
-own database must be empty) and `--take-over`.
+own database must be empty), `--take-over`, `--skip-object-check` (below), and
+the three that point the restore at copies of the storages
+([Keep the restore away from the live storages](#keep-the-restore-away-from-the-live-storages)):
+
+- `--directory-root NAME=PATH` gives the directory root `NAME` (one
+  `storage.directory-roots` names) the absolute path of its copy;
+- `--s3-endpoint URL=URL` moves an endpoint the installation lists in
+  `storage.s3-endpoints`, and every S3 storage at it, to another;
+- `--s3-bucket TENANT/STORAGE=BUCKET` gives one S3 storage another bucket;
+- `--leave-storage TENANT/STORAGE` names a storage to read where the backup
+  names it while the others are read at copies.
+
+Each is repeatable and checked against the backup before anything is written:
+a root, an endpoint, a tenant or a storage the backup does not hold is refused
+(`the root fast, which the backup's installation does not name; its roots are:
+main; nothing was written`), as is a replica or a primary with replicas, and
+two S3 storages of a tenant left overlapping. Once any copy is named, every
+storage of every tenant must be pointed at a copy or named with
+`--leave-storage`; one left out is refused by name (`a restore onto copies
+reads every storage at a copy, and these would be read, and their owner
+records taken, where the backup names them: lab1/side. ...; nothing was
+written`), so a storage forgotten is never read, and taken from the live
+installation, by oversight. The new places are written into the restored
+databases before any owner record or storage is read (an S3 storage's row as
+its tenant's database loads, so a reception the backup holds unfinished on it
+does not stop the restore), and the restored installation keeps them; the
+report names each (`Storages read at the copies given, ...`, each endpoint as
+stored, normalized) and so does the restore's audit entry. An endpoint refused
+is never echoed: one written with user information would carry a credential.
 
 What it does, in order:
 
 1. **Checks the whole file** before writing anything: every chunk, every
    section's SHA-256, every schema version. A file that fails changes nothing.
 2. **Loads each database** at its own schema version and brings it to this
-   build's.
+   build's, then writes the places given by `--directory-root`,
+   `--s3-endpoint` and `--s3-bucket` into it.
 3. **Reads every storage's owner record** of every tenant, writing nothing
    ([When `--take-over` is needed](#when---take-over-is-needed)). A tenant one
    of whose storages carries another installation's record (handed off by an
@@ -243,7 +397,29 @@ What it does, in order:
      manifest and metadata included; a replace made committed from its record
      owns the revision it superseded, so its purge removes it;
    - a new event history begins, which tells every consumer of the feed to start
-     again.
+     again;
+   - every object the rebuilt catalog names is asked for by its size on the
+     storage its reads go to (a stat, or an S3 HEAD; not read; a replica's
+     copy is not asked), as a scrub job of the tenant worked by the restore
+     itself. An object missing, or not at the size that was archived, is
+     recorded as a finding of that job (kind `missing` or `damaged`), which
+     marks its instance damaged; the report counts them and names up to 20 by
+     storage and series labels. An object its storage does not answer for (the
+     storage does not open, or fails the stat) is counted *not answered* and
+     its series named, with no finding; an instance the catalog counts that
+     the check's job did not hold (archived on a clock ahead of this machine's)
+     is counted *not reached*. In each case the restore still finishes (the
+     installation is restored and may be served), the report never says all
+     were checked, and the command then exits non-zero: `the restore finished
+     and the installation may be served, but its check of every object's size
+     found 2 wrong ...`. The bytes themselves, and every replica's copy, are a
+     scrub's to read: the restore queues a scrub of every storage, which runs
+     when the server starts (`read by scrub job restore-scrub-..., queued to
+     run when the server starts`), so the server's schedule does not take the
+     check, which read no byte, for the last scrub; none is queued when
+     `scrub.interval` is `0` (run `nopacs job scrub <tenant>`).
+     `--skip-object-check` leaves this check out, and the report says it was
+     not made.
 6. **Writes the installation's id last.** A restore stopped half way leaves a data
    directory the server refuses to start on, with a marker saying a restore was
    interrupted. Remove the contents of the data directory except the key file
@@ -261,6 +437,11 @@ file a receiver or a sender names that the restored data directory lacks
 client.pem, TLS private key client.key`): put each back in `tls/<tenant>/`
 before that receiver or sender is used; without them a receiver does not listen
 and a sender cannot connect. An import names them the same way.
+
+A restore that stops prints instead, on standard error, that it did NOT finish
+and what it had done: the tenants done before keep their lines, and the tenant
+it stopped on says `STOPPED here; the reason follows this report. This tenant
+is not reconciled.`, naming only the owner records it had already taken.
 
 Start the server afterwards with `nopacs-server serve --data-dir /var/lib/nopacs`.
 
@@ -295,6 +476,205 @@ back: the successor is shown once, holds the same grants, holder, networks and
 client certificate, and is not suspended, while the old key stays refused. Use
 it for a key whose secret may have leaked while the installation was down.
 
+## Prove a restore is whole
+
+A restore that ends with exit 0 says the databases came back, the catalog was
+rebuilt from what the storages hold, and every object the catalog names is on
+its storage at its recorded size. It does not say that every object the
+archive held before is there with the same bytes, nor that the audit log goes
+on from where it stood. This walkthrough shows both, on a spare machine,
+against a manifest kept outside the installation. It was run as written on a
+disposable installation with synthetic data (2 patients, 2 studies, 4 series,
+12 instances); the outputs below are that run's, shortened.
+
+### Before the backup: keep a manifest outside the installation
+
+Make two keys for the check, a reader on the tenant (for the catalog and the
+files) and an admin on the tenant (the least role that verifies and exports the
+tenant's audit log); the installation's own log is read on the local socket.
+
+```sh
+nopacs key create --holder restore-check-reader --role reader --tenant lab1 --expires 7d --out /safe/reader.key
+nopacs key create --holder restore-check-audit --role admin --tenant lab1 --expires 7d --out /safe/audit.key
+```
+
+Then, with `R="--server https://archive.example.org:8443 --key-file /safe/reader.key"`
+and `A=` the same with `/safe/audit.key`, keep in `/safe` (not on the server):
+
+```sh
+# the catalog: counts, labels, UIDs, sizes and each series' manifest digest
+nopacs catalog patients lab1 --json $R > /safe/before-patients.json
+nopacs catalog studies lab1 --json $R > /safe/before-studies.json
+nopacs catalog series lab1 --json $R > /safe/before-series.json
+# every instance as the API serves it, with its SHA-256 (BagIt manifest)
+nopacs dataset download lab1 --modality MR --out /safe/before-bag --layout bagit $R
+# the key that checks the audit seal, and the newest checkpoints
+nopacs audit public-key $R > /safe/audit-key-1.pem
+nopacs audit checkpoints --tenant lab1 --limit 1 --json $A > /safe/before-cp-lab1.json
+nopacs audit checkpoints --limit 1 --json --data-dir /var/lib/nopacs > /safe/before-cp-installation.json
+nopacs audit export --tenant lab1 --out /safe/before-audit-lab1.jsonl $A
+```
+
+The download selects every series of the modality given; name the patients
+instead (`lab1 PATIENT...`) or use `--refs-file` for a tenant with several
+modalities. The digest is over the stored bytes as the API serves them, the
+same representation both times. `audit export` prints the last digest to keep:
+
+```text
+Exported:    seq 1 to 77: 77 entries, 3 checkpoints (0 pruned)
+Last digest: e81a37ad920f1d81333ce00881a4adc74dd92e48bb6e9c7e4a0aa8c3dbcb5d27 (keep it outside the installation, for audit verify --expect-digest)
+```
+
+The public key is derived from the key file and is never stored in a database,
+so a copy kept in `/safe` is what an outsider checks the signatures with
+([Running NoPACs](running.md#check-that-the-audit-log-was-not-changed)).
+Then make the backup and check it with the key file kept apart:
+
+```sh
+nopacs backup create --out /backups/nopacs.backup --data-dir /var/lib/nopacs
+nopacs-server backup verify /backups/nopacs.backup --key-file /safe/nopacs.key
+```
+
+```text
+The backup /backups/nopacs.backup of installation mljydt5agiznztllupvezwpheu, made at 2026-12-04T22:04:33Z, is whole: every chunk opened with the key file,
+every line in its layout and every count right, each section's SHA-256 the footer's, nothing after the footer,
+and every schema version one this nopacs restores. Nothing was written.
+```
+
+Copy the storages with their own tools at the same time (a directory's copy, a
+bucket's versioned copy).
+
+### Keep the restore away from the live storages
+
+A restored installation reads its storages where the backup says they are: a
+directory storage under the root its installation names (`storage.directory-roots`,
+by absolute path), an S3 storage at its endpoint, bucket and prefix. Neither
+can be pointed elsewhere once the server runs: a root that holds a storage
+cannot be changed, and a storage's root and path cannot change once it holds a
+file.
+
+```text
+$ nopacs setting set storage.directory-roots fast=/srv/archive-copy
+nopacs: setting set: the root fast holds the storage main of the tenant lab1; move or remove the storage before the root is changed or removed
+```
+
+So **name the copies at the restore**. On a machine that can still reach the
+originals, every storage must be given its copy, or the restore reads the
+original; once one copy is named, a storage given none is refused by name
+unless `--leave-storage` names it:
+
+```sh
+nopacs-server backup restore /backups/nopacs.backup --data-dir /srv/test/nopacs \
+  --key-file /safe/nopacs.key --directory-root fast=/srv/test/archive-copy
+```
+
+```text
+Storages read at the copies given, not where the databases named them (and read there from now on):
+  root fast: /srv/test/archive-copy (was /srv/archive)
+...
+Tenant lab1:
+  storage main taken over at owner generation 1
+  correction records read: 0
+  catalog rebuilt from the storages by job restoreaa45946e46939e00 (done)
+  objects: all 12 the catalog names are on their storages at their recorded size (each asked by size
+    on the storage its reads go to, not read; their bytes, and the replicas' copies, are read by scrub job
+    restore-scrub-5f0c2a91d4e7b836, queued to run when the server starts)
+```
+
+For an S3 storage, `--s3-endpoint https://s3.example.org=https://s3-copy.example.org`
+moves every storage at that endpoint to the copy's (the new endpoint takes the
+old one's place in `storage.s3-endpoints`, with its flags), and
+`--s3-bucket lab1/cloud=archive-copy` gives one storage the bucket of its copy;
+the copy's credentials are the storage's own, so the copy must accept them.
+The restore takes the owner records of the copies only. In the run, the
+original installation's storage was byte for byte as before (one SHA-256 over
+every file), and the original installation, started again, served the tenant
+(`State: ready`, 2 patients).
+
+A replica, or a primary with replicas, cannot be pointed at a copy (the
+restore refuses before writing anything): restore such an installation where
+the originals cannot be reached, with the copies mounted at the same paths and
+endpoints. What happens when a restore reads an original, seen in the run:
+
+- **The original reachable at the restore, no flag given.** The restore reads
+  it silently and takes its owner record one generation further (`storage main
+  taken over at owner generation 1`). The original installation, started again,
+  then serves nothing of the tenant: `State: fenced`, reason `the storage main's
+  owner record is at generation 1, past the 0 this tenant's database holds: a
+  restore or an import since took the storage over`. Bringing it back takes
+  `nopacs-server backup restore --reconcile-only --take-over` on it (which
+  suspends every key and rebuilds the catalog), then `nopacs tenant reclaim`.
+- **The original reachable later.** A restored installation whose copy sat at
+  the original's path, started later where that path reaches the original
+  storage, is fenced only when the original holds **no owner record**: `State:
+  fenced`, reason `the storage main holds no owner record, and this tenant
+  wrote one at generation 1: it is not the storage the tenant took over, ...`;
+  the original storage is left as it was. When the original holds a record of
+  this same installation at generation G (it exported, or reclaimed, before
+  the backup) and the restored database is at G+1 (the restore took the copy
+  one generation past the backup's G), the record is accepted as one an
+  advance left a generation behind, and the restored installation writes the
+  original storage beside the live one, with nothing to stop it. So restore
+  onto copies with `--directory-root`, `--s3-endpoint` or `--s3-bucket`
+  (the restored installation then reads the copies' own places from then
+  on), or keep the originals out of reach of the restored installation for
+  as long as it runs.
+
+### Restore and check
+
+```sh
+nopacs-server backup restore /backups/nopacs.backup --data-dir /var/lib/nopacs --key-file /safe/nopacs.key
+nopacs-server serve --data-dir /var/lib/nopacs --listen 0.0.0.0:8443 --tls-cert server.pem --tls-key key.pem
+nopacs key list --data-dir /var/lib/nopacs                 # every key suspended
+nopacs key reinstate <reader-id> <audit-id> --data-dir /var/lib/nopacs
+```
+
+Until reinstated, the check keys are refused (`the request carries no valid
+key`, exit 3). Then, on the restored server, each check against what `/safe`
+holds:
+
+| Check | Command | Passes when |
+|---|---|---|
+| Counts and identifiers | `nopacs catalog patients\|studies\|series lab1 --json $R`, compared with the files kept | the patients, studies, series, instances, labels, UIDs, sizes and series manifest digests are the same |
+| Every object, same bytes | `nopacs dataset download lab1 --modality MR --out /safe/after-bag --layout bagit $R`, then `diff <(sort /safe/before-bag/manifest-sha256.txt) <(sort /safe/after-bag/manifest-sha256.txt)` | the download exits 0 and the two manifests are equal |
+| Bytes against the catalog | `nopacs job scrub lab1 --wait --data-dir /var/lib/nopacs` | it ends `done` with no finding (`nopacs job findings lab1`) |
+| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | `Intact: yes`, exit 0 |
+| Audit, outside the server | `nopacs audit export --tenant lab1 --out /safe/after-audit-lab1.jsonl $A`, then `python3 scripts/prove/audit_verify.py /safe/after-audit-lab1.jsonl --public-key 1=/safe/audit-key-1.pem --expect-seq 77 --expect-digest e81a37ad...` | `audit_verify: ok`, every signature checked by openssl with the key kept, not the one in the file |
+
+`nopacs dataset check lab1 /safe/before-bag $R` answers whether the restored
+catalog still serves each file of the kept bag (`12 present, 0 changed, 0
+missing`); it asks the catalog and reads no storage, so it does not replace the
+download or the scrub. The audit log of the restore goes on from the kept
+checkpoint: every entry and checkpoint up to seq 77 is in the restored log
+unchanged, and the entries after it are the restore's and the check's own.
+Entries written after the backup's recovery point are gone, and a checkpoint
+kept after the backup shows it (`audit_verify: ROLLED_BACK at seq 18: the last
+sealed seq 18 is below the expected 27`, exit 1): hold the restored log to the
+checkpoint kept at the backup, and read a later one as the measure of what was
+lost.
+
+### Where recovery stops, and how it shows
+
+| Missing or wrong | What the operator sees |
+|---|---|
+| The key file absent | with no `--key-file` and no key file in a new data directory: `secret: the directory of the key file /var/lib/nopacs/key does not exist`, exit 4; nothing written |
+| Another installation's key file | `backup verify` and `backup restore`: `the backup does not open: it was changed, cut short or extended, or it was made with another key file`, exit 2; nothing written |
+| The backup cut short, or one byte changed | the same message, exit 2, from `backup verify` and from `backup restore` before it writes anything |
+| The storage absent at its path | the restore loads the databases, then stops: `the tenant lab1 cannot be reconciled with its storages: the storage main cannot be opened: storage.directory.root: the directory of the root fast is not there on this server`, exit 5, no key suspended; the server then refuses the directory (`a restore was interrupted: remove the data directory's contents except the key file ... then run restore again`) |
+| A root, endpoint, tenant or storage named by `--directory-root`, `--s3-endpoint`, `--s3-bucket` or `--leave-storage` that the backup does not hold | `--directory-root names the root slow, which the backup's installation does not name; its roots are: fast; nothing was written`, exit 2; the data directory is not made |
+| A storage given no copy while another is | `a restore onto copies reads every storage at a copy, and these would be read, and their owner records taken, where the backup names them: lab1/side. ...; nothing was written`, exit 2; the data directory is not made |
+| A storage that does not answer for some objects at the check | the restore finishes, the report counts them `NOT answered by their storage` and names their series; the command exits 5 with the installation restored |
+| One object missing from the storage copy | the restore finishes, and the report names it (`objects: 12 checked, asked by size on the storage each one's reads go to; 1 MISSING from their storages, 0 NOT at their recorded size, 0 NOT answered by their storage, 0 the catalog counts NOT reached`, then `missing storage main, series PATIENT/STUDY/SERIES, finding sf-...`); the restore then fails with `the restore finished and the installation may be served, but its check of every object's size found 1 wrong`, exit 5. The installation is restored. The finding (kind `missing`) is in `nopacs job findings lab1` and marks the instance, so a download fails it (`the archive reported it missing or damaged on its storage`, exit 10) |
+| One object cut short or extended in the storage copy | the same, `1 NOT at their recorded size`, a finding of kind `damaged` |
+| One object altered in the storage copy, its size the same | not seen by the restore (exit 0): its check asks each object's size, not its bytes. The scrub ends `partial` (exit 11) with a finding of kind `damaged` naming the instance, and the download's digests differ |
+
+Counts alone therefore do not prove a restore whole: the restore's own check
+finds an object missing or of another size; one changed in place is found only
+by the download's digests or by the scrub. `--skip-object-check` leaves the
+restore's check out (`objects: NOT checked (--skip-object-check)` in the
+report), for a storage too large to ask object by object before the server
+starts; run the scrub then.
+
 ## Reconcile a site's own point-in-time recovery
 
 A site may bring its databases back by its own means instead of a backup file:
@@ -314,7 +694,16 @@ MASTER_DB='postgres://...' nopacs-server backup restore --reconcile-only \
 No backup file is read. The installation must be in place: the key file in the
 data directory (or `--key-file`), the master where the data directory or
 `--master-env` says, and each tenant's database at the address the master holds
-for it. The flags are those of a restore, without the file.
+for it. The flags are those of a restore, without the file. Of those that
+point at copies, only `--directory-root` (a disk mounted elsewhere than
+before) and `--leave-storage` are taken: `--s3-endpoint` and `--s3-bucket` are
+refused before anything is read, since the databases a site restored hold
+their catalog and an S3 storage that holds files is not moved by its row. A
+reconcile given `--directory-root` leaves its marker before it writes the new
+root, so a run stopped after it (a storage's owner record refused, say)
+leaves a data directory the server refuses until the reconcile is run again. Each object is checked by its size
+after the rebuild as after a restore, with `--skip-object-check` to leave it
+out.
 
 It refuses, changing nothing:
 
@@ -446,7 +835,8 @@ stateDiagram-v2
     moved --> ready: export failed before its summary, or nopacs tenant reclaim
     moved --> fenced: the target imported it, and the source checks its storages
     ready --> fenced: another installation took a storage over
-    fenced --> [*]: the tenant is the target's now
+    fenced --> ready: nopacs tenant reclaim, once the storages name this installation again
+    fenced --> [*]: the tenant is the target's now, so it is removed here
 ```
 
 ### On the source: export
@@ -692,12 +1082,133 @@ state is `fenced` and the reason names the storage and why. What to do:
   moment's files.
 - **Storages are not part of a backup.** What a backup cannot bring back, the
   storages' own backups must.
+- **A restore reads the storages where they were, unless told.** A storage not
+  named by `--directory-root`, `--s3-endpoint` or `--s3-bucket` is read where
+  the backup names it, and a test restore on a machine that reaches it takes it
+  over and fences the live installation. A replica, or a primary with replicas,
+  cannot be pointed at a copy at all, and a reconcile in place takes only
+  `--directory-root`: an S3 storage that holds files is not moved by its row
+  ([Keep the restore away from the live storages](#keep-the-restore-away-from-the-live-storages)).
+- **A restore asks each object its size, not its bytes.** An object missing or
+  of another size is found and recorded; one changed in place at the same size
+  restores with exit 0 and stays counted until a scrub, or a download checked
+  against digests kept before, finds it. The check counts the instances held
+  when it begins, as a scrub does: on a server whose clock runs behind the
+  archive's, instances held "later" are not asked, and the report's count shows
+  how many were.
+
+## Bringing back a deleted tenant
+
+Deleting a tenant (`nopacs tenant delete`) unregisters it and removes the
+keys' grants on it, and nothing else: its database, its incoming area, its TLS
+files and every file on its storages stay where they are. No command erases
+them today: once you are sure the tenant is not wanted back, erase them by
+hand with the storage's own tools (remove the storage's directory, or the
+objects under its bucket's prefix), and remove the database file or schema and
+the tenant's directories under `incoming/` and `tls/`.
+
+While the database is there, `nopacs tenant restore` registers the tenant
+again from it, under the id it had:
+
+```sh
+nopacs tenant restore lab1 --preview
+nopacs tenant restore lab1 --yes
+LAB2_DB='postgres://...' nopacs tenant restore lab2 --db-env LAB2_DB --yes
+```
+
+Its catalog, receivers, senders, settings, de-identification keys and its own
+audit log come back whole, and nothing else of the installation changes.
+Restoring the installation's backup would also bring the tenant back, but it
+rolls back every tenant, key and setting made since the backup, and stops the
+server while it runs; a restore of one tenant touches only that tenant.
+
+Only an admin on the installation may restore a tenant. The server first
+shows what it found, and writes nothing until every check passes:
+
+- the tenant's id, read from the removal's entry in the installation's audit
+  log: the newest removal of the name, or with `--tenant-id` an older one
+  (the `tenant_id` detail of its entry in `nopacs audit list --method
+  TenantService/DeleteTenant --json`), for a name removed more than once. A
+  removal whose entry retention (`audit.retention`) has pruned, or one made
+  by a version that did not record the id, cannot be restored this way: only
+  the installation's backup brings that tenant back;
+- the database and its schema version. A SQLite tenant's file is in the data
+  directory; a Postgres tenant's address was not kept by the removal, so give
+  it again (`--db-env` or `--db-file`), and it must name the same database
+  the removal left. A schema this server does not know is refused;
+- that the database is that tenant of this installation: its de-identification
+  keys are sealed under the installation's key file and the tenant's id, so a
+  database of another tenant, or of another installation, does not open and is
+  refused;
+- that the database is not an older copy. The removal's entry keeps where the
+  tenant's database stood: its change mark, a count that every committed write
+  that changes a row raises, whatever it changes (a DIMSE reception, a job's
+  step and a setting alike, audited or not), and its own audit log's newest entry and latest
+  checkpoint, with the installation's anchor of that log. A database whose
+  mark is lower, whose log lacks that entry, or which lacks that checkpoint,
+  is refused; so is one whose checkpoint does not verify under this
+  installation's seal key, so a row written by hand to match is refused too.
+  An older copy holds the same keys, and taking it back would undo every
+  change made since, with the entries that recorded them, without a trace. A
+  copy of exactly what the removal left is taken back, as it should be.
+
+  What the mark proves is the same on both databases. It is kept in the
+  tenant database's own rows and raised inside the transaction that commits
+  the change (on SQLite a one-row table; on Postgres a one-row table plus a
+  table with a row per change not yet folded into it), so it commits or
+  rolls back with the change. Any consistent copy therefore holds the mark
+  of exactly the changes it holds: on SQLite a copy of the file made with
+  the server stopped, or by SQLite's own backup; on Postgres a `pg_dump`, a
+  point-in-time recovery, or a snapshot of the volume. A copy taken before
+  any change the removal saw holds a lower mark and is refused, even when
+  the change wrote no audit entry and even when the change was still
+  committing as the copy was taken. What it does not prove: that a copy
+  whose mark reaches the removal's holds the same rows. A copy restored from
+  an older backup and then written to (by another server opened on it) until
+  its mark caught up, or one whose mark was raised by hand, passes the mark;
+  the audit log's newest entry and signed checkpoint refuse it when its log
+  differs, but a change that writes no audit entry made after the newest
+  entry is covered by the mark alone. Nor does it judge a copy that is not
+  consistent (database files copied while the server wrote to them), or the
+  bytes in the storages, which the storage checks below cover. When
+  the newest removal could not read the database (it did not answer), the
+  check is made against the newest earlier removal of the same tenant that
+  could, and the changes between the two are not covered. With no such
+  removal it cannot be made at all. The preview says which (`Older copy` in
+  `nopacs tenant restore --preview`, `copy_checked` and `copy_check` in the
+  API), so make sure in that case that it is the database the removal left;
+- each of the tenant's storages, whether it answers, and its owner record. A
+  storage that does not answer, or whose owner record names another
+  installation, tenant or generation, stops the restore.
+
+It is refused while a tenant has the name. When every check passes, each
+owner record is taken one generation further, as
+[`nopacs tenant reclaim`](#take-a-tenant-back-reclaim) does, so an
+export made before the removal is refused at its import; then the tenant is
+registered, the master's anchor of its audit log is kept again as the removal
+found it, and the entry is written in the installation's log. Should the
+registration fail after the owner records were taken further, they stay one
+generation further, which does no harm: the database holds the same
+generation, so a later restore or reclaim goes on from there. An idempotency
+key (`--idempotency-key`) makes a repeat answer the tenant restored first.
+
+**Grant the keys again.** The removal took the keys' grants on the tenant with
+it, and a restore does not bring them back: a grant names a key the
+installation may have revoked or changed since, so giving it back is a
+person's choice. The installation's log holds the grants given before:
+`nopacs audit list --method AccessService/SetGrant` lists those set on their
+own, and `--method AccessService/CreateKey` the keys made with a role on the
+tenant (the `grants` detail). Grant each key that should keep its access with
+`nopacs grant set KEY-ID --tenant NAME --role ROLE`.
+
+The restored tenant's creation time is the time of its restore.
 
 ## Using a deleted tenant's name again
 
 Deleting a tenant unregisters it and deletes nothing: its database, its
 incoming area (`incoming/<name>`) and its TLS directory (`tls/<name>`) stay.
-A deleted tenant comes back only by restoring the installation's backup. A
+To bring the tenant itself back, see
+[Bringing back a deleted tenant](#bringing-back-a-deleted-tenant). A
 new tenant of the same name, or an import of one (`nopacs-server tenant
 import`), is refused with TENANT_DATA_LEFT while any of those hold data. To
 use the name again and keep the old data, move it aside: for SQLite the file

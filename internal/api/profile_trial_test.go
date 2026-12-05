@@ -450,7 +450,7 @@ func TestTrialRunsTheReceiversChecks(t *testing.T) {
 	mustCall[*v1.CreateReceiverResponse](t, "add mr-only", createReceiver("lab1", mrOnly)(f.as(local)))
 	named := dimseReceiver("named", "main", 11121)
 	named.Naming = &v1.NamingRule{Patient: "pat-{#PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}",
-		Pattern: &v1.NamingPattern{Attribute: "PatientComments", Expression: "(?P<site>[A-Z]+)-.*"}}
+		Extractors: []*v1.NamingExtractor{{Attribute: "PatientComments", Pattern: "(?P<site>[A-Z]+)-.*"}}}
 	named.Naming.Patient = "pat-{site}{#PatientID}"
 	mustCall[*v1.CreateReceiverResponse](t, "add named", createReceiver("lab1", named)(f.as(local)))
 

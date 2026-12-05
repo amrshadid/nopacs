@@ -55,7 +55,7 @@ from pydicom import dcmread
 from nopacs_scripts import send as sendkit
 from nopacs_scripts.db import query
 from nopacs_scripts.net import free_ports
-from nopacs_scripts.proc import build_binaries
+from nopacs_scripts.proc import build_binaries, store_successes
 from nopacs_scripts.proof import Programs, Reporting
 from nopacs_scripts.proof import machine
 from nopacs_scripts.report import Failure
@@ -150,7 +150,7 @@ class Proof(Reporting, Programs):
                                 "127.0.0.1", str(port), *part], capture_output=True, text=True, timeout=600)
             out += p.stdout + p.stderr
         self.storescu_out = out
-        return out.count("Received Store Response (Success)")
+        return store_successes(out)
 
     def archive(self, port, files, study):
         """Sends files to a receiver and waits until their reception has

@@ -336,8 +336,10 @@ func call[T any](ctx context.Context, c *client.Client, cmd *cobra.Command, fn f
 // boundedInt32 converts the value of an integer flag to the 32 bits the contract
 // carries, after checking that it lies in lo..hi: a value outside the range is
 // refused as invalid with the bounds named, so a large number can never wrap
-// into a valid one on its way to the server.
-func boundedInt32(flag string, v, lo, hi int) (int32, error) {
+// into a valid one on its way to the server. It takes an int64
+// because an int flag is 32 bits on a 32-bit system and wraps while it is
+// parsed, before any check could see the number; the flags are Int64 flags.
+func boundedInt32(flag string, v, lo, hi int64) (int32, error) {
 	if v < lo || v > hi {
 		return 0, fault.New(fault.Invalid, fmt.Sprintf("--%s %d is not from %d to %d", flag, v, lo, hi))
 	}

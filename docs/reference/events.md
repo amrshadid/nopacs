@@ -2,6 +2,8 @@
 
 # Event types
 
+<!-- description: Every event type in a NoPACs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks. -->
+
 A tenant's events are its live feed: `nopacs tenant watch <tenant>` and `MonitorService.Watch` follow them, and
 `--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the
 change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does
@@ -67,3 +69,4 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `TENANT_CHANGED` | 41 | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |
 | `CONFIG_CHANGED` | 42 | A configuration was made, changed or removed (ConfigChanged): in a tenant's feed, the tenant's own; in the installation's feed, the installation's settings and webhooks, and a copy of every tenant's. It names the acting key and its audit entry, so a Watch tells it only to an admin of the tenant or of the installation: a reader's or an operator's stream leaves it out, as a filter leaves out a type. |
 | `MPPS_EXPIRED` | 43 | An MPPS ended without its study in the archive: removed at mpps.keep before its study was complete (never ended, or completed with an instance it names that never arrived), or completed with every instance accounted for while none of its studies is in the catalog (deleted, or every file held) (MppsChanged). A discontinued MPPS writes none. |
+| `RECEPTION_PROGRESS` | 44 | A reception's counts while it receives or archives, at most once every 5 seconds per reception (ReceptionProgressed). A webhook that names no type is not sent it: it names this type to be. |

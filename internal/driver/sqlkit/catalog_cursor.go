@@ -25,8 +25,9 @@ import (
 type CatalogKey struct {
 	// ID is the row's id in its table.
 	ID int64
-	// Created is when the row was first archived.
-	Created time.Time
+	// Created is when the row was first archived; Updated, when it last
+	// changed (the key of a list of the studies changed since a time).
+	Created, Updated time.Time
 	// PatientFolded, StudyFolded and Folded are the folded labels of its
 	// patient, its study and its own, down to its level.
 	PatientFolded, StudyFolded, Folded string
@@ -52,7 +53,21 @@ func patientFilterParts(f tenant.PatientFilter) []string {
 // studyFilterParts returns what a study list's cursor is bound to.
 func studyFilterParts(f tenant.StudyFilter) []string {
 	return []string{ListCatalogStudies, f.Order.String(), f.PatientLabel, f.LabelPrefix, f.StudyDateStart, f.StudyDateEnd,
-		f.Modality, f.Receiver, MicrosText(f.Range.Start), MicrosText(f.Range.End), strconv.Itoa(int(f.Originals))}
+		f.Modality, f.Receiver, MicrosText(f.Range.Start), MicrosText(f.Range.End), strconv.Itoa(int(f.Originals)),
+		MicrosText(f.ChangedSince)}
+}
+
+// orderChanged is the order of a study list with ChangedSince: by update
+// time, latest first, then by id. It is not one a caller asks for, so it
+// lives here and not in the tenant package; studyOrder says when a list has it.
+const orderChanged tenant.CatalogOrder = -1
+
+// studyOrder returns the order a study list is read and its cursor keyed in.
+func studyOrder(f tenant.StudyFilter) tenant.CatalogOrder {
+	if !f.ChangedSince.IsZero() {
+		return orderChanged
+	}
+	return f.Order
 }
 
 // seriesFilterParts returns what a series list's cursor is bound to.
@@ -76,8 +91,12 @@ func keyFields(order tenant.CatalogOrder, level int, k CatalogKey) []string {
 		return []string{k.PatientFolded, k.StudyFolded, k.Folded}
 	case tenant.OrderStudyDate:
 		return []string{k.StudyDate, id}
+	case tenant.OrderVisit:
+		return []string{k.StudyDate, strconv.FormatInt(k.Created.UnixMicro(), 10), id}
 	case tenant.OrderSeriesDescription:
 		return []string{k.DescriptionFolded, id}
+	case orderChanged:
+		return []string{strconv.FormatInt(k.Updated.UnixMicro(), 10), id}
 	}
 	return []string{strconv.FormatInt(k.Created.UnixMicro(), 10), id}
 }
@@ -117,8 +136,23 @@ func catalogAfter(page master.Page, list, binding string, order tenant.CatalogOr
 		}
 	case tenant.OrderStudyDate:
 		k.StudyDate = f[0]
+	case tenant.OrderVisit:
+		at, err := DecodeCursorInt(f[1])
+		if err != nil {
+			return nil, err
+		}
+		k.StudyDate, k.Created = f[0], time.UnixMicro(at).UTC()
+		if k.ID, err = DecodeCursorInt(f[2]); err != nil {
+			return nil, err
+		}
 	case tenant.OrderSeriesDescription:
 		k.DescriptionFolded = f[0]
+	case orderChanged:
+		at, err := DecodeCursorInt(f[0])
+		if err != nil {
+			return nil, err
+		}
+		k.Updated = time.UnixMicro(at).UTC()
 	default:
 		at, err := DecodeCursorInt(f[0])
 		if err != nil {
@@ -126,7 +160,7 @@ func catalogAfter(page master.Page, list, binding string, order tenant.CatalogOr
 		}
 		k.Created = time.UnixMicro(at).UTC()
 	}
-	if order != tenant.OrderLabel {
+	if order != tenant.OrderLabel && order != tenant.OrderVisit {
 		if k.ID, err = DecodeCursorInt(f[1]); err != nil {
 			return nil, err
 		}
@@ -179,6 +213,9 @@ func patientKeyFits(f tenant.PatientFilter, k CatalogKey) bool {
 
 // studyKeyFits reports whether k is the key of a study f keeps.
 func studyKeyFits(f tenant.StudyFilter, k CatalogKey) bool {
+	if studyOrder(f) == orderChanged {
+		return timeFits(CatalogKey{ID: k.ID, Created: k.Updated}, tenant.TimeRange{Start: f.ChangedSince})
+	}
 	switch f.Order {
 	case tenant.OrderLabel:
 		if f.PatientLabel != "" {
@@ -188,6 +225,8 @@ func studyKeyFits(f tenant.StudyFilter, k CatalogKey) bool {
 	case tenant.OrderStudyDate:
 		return k.ID > 0 && tenant.ValidStudyDate(k.StudyDate) && k.StudyDate >= f.StudyDateStart &&
 			(f.StudyDateEnd == "" || k.StudyDate <= f.StudyDateEnd)
+	case tenant.OrderVisit:
+		return (k.StudyDate == "" || tenant.ValidStudyDate(k.StudyDate)) && timeFits(k, tenant.TimeRange{})
 	}
 	return timeFits(k, f.Range)
 }

@@ -5,7 +5,7 @@ package tui
 // helpPages is the help of every topic. The text sits here, beside the topics,
 // and not in each screen, so a person who changes a feature finds its help in
 // one place. Each page is short enough to read in a minute.
-var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare(), pagesFlows(), pagesFeeds())
+var helpPages = mergePages(pagesGeneral(), pagesData(), pagesCare(), pagesFlows(), pagesFeeds(), pagesUpload())
 
 // mergePages joins the pages of several files into one table.
 func mergePages(parts ...map[topic]helpPage) map[topic]helpPage {
@@ -191,13 +191,13 @@ func pagesGeneral() map[topic]helpPage {
 			what: []string{
 				"The audit log records every call made to the server and every step it takes on its own: which key or local user, what, when, from where, and whether it was done, refused or failed. A person reads it to find who changed something, or who was turned away.",
 				"A change is a call that alters what the server keeps: a key made, a setting set, data deleted. A read only looks: a list, a status, a download. Reads are recorded too, so the list starts by showing the changes, and every entry that was refused or failed, and the server leaves the reads out; a change records what each field it changed was before and is after.",
-				"Each page of the list is one call to the server, which answers only what the view shows; moving down reads on. r on an entry lists the entries of its request, found by the request's id.",
-				"The log is sealed: each entry is chained to the one before it by a hash, and checkpoints of the chain are signed by the installation's key, so an entry changed or taken out afterwards is found by a verification. An entry shows its place in the chain and whether a checkpoint covers it yet; verify the whole log with v.",
+				"Each page of the list is one call to the server, which answers only what the view shows; moving down reads on. tab on an entry, then this request's entries, lists the entries of its request, found by the request's id.",
+				"The log is sealed: each entry is chained to the one before it by a hash, and checkpoints of the chain are signed by the installation's key, so an entry changed or taken out afterwards is found by a verification. An entry shows its place in the chain and whether a checkpoint covers it yet; verify the whole log by choosing verify seal.",
 			},
 			keys: []keyHelp{
 				{"s", "on the list: shows the next view, changes and refusals, then everything, then refusals only; reads the log again, changes nothing"},
 				{"f", "on the list: narrows the entries by outcome and by a key picked from the keys you may list, or every key; changes only what is shown"},
-				{"v", "on the list: reads the log page by page and says whether the seal is intact; shows how far it has come, and esc stops it between pages, with no verdict on a partial check; changes nothing. On the verification, c lists the checkpoints: the digest of each can be kept outside to check the log later"},
+				{"v", "on the list: reads the log page by page and says whether the seal is intact; shows how far it has come, and esc stops it between pages, with no verdict on a partial check; changes nothing. On the verification, choosing checkpoints lists them: the digest of each can be kept outside to check the log later"},
 				{"x", "on the list: writes the sealed entries and checkpoints to a file you name, as JSON lines, readable by you alone; a file already there is never replaced (an admin of the log)"},
 				{"p", "on the list: the public keys that check the signatures, each with its PEM"},
 				{"enter", "on the list: opens the entry, drawn as panels: what happened, who, where, the outcome with its reason, and every detail"},
@@ -234,14 +234,19 @@ func pagesGeneral() map[topic]helpPage {
 			what: []string{
 				"A context is a saved way to reach one server: its address and the file that holds its key. This command line can know several, for example a test server and the real one.",
 				"Switching changes which server every screen talks to; the screens opened over the old one are closed.",
+				"With no server known at all the program opens on a screen that asks for one: an address and a key file (or this computer's local socket when the server is on this machine), checks the key with the server, saves the context and opens home.",
 			},
 			keys: []keyHelp{
 				{"enter", "asks first, then switches every screen to that server after checking that it answers"},
+				{"a", "adds a context: the server's address and the file that holds your key, checked with the server before anything is saved"},
+				{"d", "removes the context under the cursor from the file after you type its name; its key file is never touched"},
+				{"r", "renews the key this program uses: its successor is written to a file only you can read, the file of the context in use replaced once the new key is whole"},
 				{"c", "dials each server to see which answer now; changes nothing"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs context list", "the contexts"),
 				cmd("nopacs context add <name> --server URL --key-file PATH", "save one"),
+				cmd("nopacs context remove <name>", "remove one; the key file stays"),
 				cmd("nopacs context use <name>", "make one the default"),
 			},
 			more: "docs/use/command-line.md",

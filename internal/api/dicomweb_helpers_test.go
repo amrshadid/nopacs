@@ -38,7 +38,7 @@ func serveWeb(t testing.TB, e *env) *dataServer {
 // the server shares it with its senders; nil gives the handlers their own.
 func serveWebWith(t testing.TB, e *env, reads *checkedread.Slots) *dataServer {
 	t.Helper()
-	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now,
+	h, err := api.New(api.Config{ReadCounts: e.readCounts(), Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now,
 		Reads: reads})
 	if err != nil {
 		t.Fatal(err)

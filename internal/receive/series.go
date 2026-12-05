@@ -665,6 +665,9 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 		}
 	}
 	meta := p.sidecarMetaFor(ctx, r, c, seriesUID, at, ids)
+	if err := p.withNumbers(ctx, &meta, r, c, seriesUID); err != nil {
+		return tenant.SHA256{}, err
+	}
 	first, h, err := p.sidecarLine(ctx, meta, puts[0])
 	if err != nil {
 		return tenant.SHA256{}, err

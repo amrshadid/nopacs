@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // TestAuditExportWritesAPrivateFileAndKeepsAnExistingOne guards the export at
@@ -34,8 +35,8 @@ func TestAuditExportWritesAPrivateFileAndKeepsAnExistingOne(t *testing.T) {
 		if !strings.Contains(string(first), `"installationId"`) || strings.Count(string(first), "\n") < 2 {
 			t.Errorf("the file is not an export (a header, entries, checkpoints):\n%s", first)
 		}
-		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
-			t.Errorf("the export is not readable by its owner alone: %v %v", info, err)
+		if err := testkit.CheckPrivateFile(path); err != nil {
+			t.Errorf("the export is not readable by its owner alone: %v", err)
 		}
 		if got := r.calls("ExportAudit"); got != 1 {
 			t.Fatalf("%d exports were asked for", got)
@@ -44,7 +45,7 @@ func TestAuditExportWritesAPrivateFileAndKeepsAnExistingOne(t *testing.T) {
 		r.key("esc", "x")
 		r.put(lblExportFile, path)
 		r.submit()
-		r.expect("never replaces a file")
+		r.expectJoined("writing the export never replaces a file")
 		r.refuse("Replace", "type replace")
 		if err := os.WriteFile(path, []byte("earlier\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -81,7 +82,7 @@ func TestAuditExportRefusesWhatIsWrongBeforeAsking(t *testing.T) {
 	r.key("4", "x")
 	r.put(lblExportFile, t.TempDir())
 	r.submit()
-	r.expect("never replaces a file")
+	r.expectJoined("writing the export never replaces a file")
 	if got := r.calls("ExportAudit"); got != 0 {
 		t.Errorf("refused exports asked the server %d times", got)
 	}

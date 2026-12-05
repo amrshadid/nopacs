@@ -91,7 +91,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	res := ep.Serve(ctx, w, r, stow.Request{
 		Study:       studyUID,
 		Base:        webBase(r, name, public),
-		Caller:      tenant.Caller{Address: callerAddress(r.RemoteAddr)},
+		Caller:      tenant.Caller{Address: callerAddress(r.RemoteAddr), KeyID: d.Principal().KeyID()},
 		Association: w.Header().Get(RequestIDHeader),
 		Refused: func() bool {
 			_, refused := refusedWhileOpen(ctx)

@@ -2,6 +2,8 @@
 
 # Error kinds and codes
 
+<!-- description: Every NoPACs error kind, the API code the server answers with, and the exit status of the nopacs command that receives it. -->
+
 Every failure the API answers has a kind. The kind decides the API code the server answers with, and the
 exit status of the `nopacs` command that received it. A caller reads the code; a script reads the exit status.
 What each method may answer, and the reasons some kinds carry in an error detail, are in the comments of the

@@ -92,7 +92,9 @@ func releaseClaims(ctx context.Context, tx *sql.Tx, receptionID string) error {
 }
 
 // endReception does what a step to an end does besides writing the
-// reception's row: it releases the claims the reception did not confirm,
+// reception's row: it releases the claims the reception did not confirm
+// and the numbers reserved for it that no commit took
+// (sqlkit.DropEndedReservations),
 // gives the import's files still processing in it their outcome
 // (tenant.Importing) and, for an end that is not a failure, removes its
 // received files (tenant.Pipeline's ReceivedFiles says why), in the step's
@@ -100,6 +102,9 @@ func releaseClaims(ctx context.Context, tx *sql.Tx, receptionID string) error {
 // ended, which the step writes last (writeImportEvents).
 func endReception(ctx context.Context, tx *sql.Tx, receptionID string, state reception.State, now time.Time) ([]tenant.EventRecord, error) {
 	if err := releaseClaims(ctx, tx, receptionID); err != nil {
+		return nil, err
+	}
+	if err := sqlkit.DropEndedReservations(ctx, sendingTx{tx: tx}, receptionID, int64(0)); err != nil {
 		return nil, err
 	}
 	events, err := importInTx(tx, func(k sqlkit.Sending, x sqlkit.SendingTx) ([]tenant.EventRecord, error) {

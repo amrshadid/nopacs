@@ -26,6 +26,10 @@ type Verified struct {
 	// Lost is, per tenant in order, what the backup holds as not finished
 	// at its recovery point and the restore cannot bring back.
 	Lost []TenantLoss
+	// places is where the backup's installation says its storages are,
+	// which a restore's relocation is checked against before anything is
+	// written.
+	places places
 }
 
 // TenantLoss is what a restore cannot bring back of one tenant: the files
@@ -65,10 +69,12 @@ func Verify(r io.Reader, keys *secret.Keys) (Verified, error) {
 	rd := newReader(br)
 	var v Verified
 	var loss *lossCounter
+	var where placesRows
 	rd.rowHook = func(table string, cols []snapshot.Column, values []any) {
 		if loss != nil {
 			loss.row(table, cols, values)
 		}
+		where.row(table, cols, values)
 	}
 	if v.Header, err = rd.readHeader(); err != nil {
 		return Verified{}, err
@@ -82,8 +88,10 @@ func Verify(r io.Reader, keys *secret.Keys) (Verified, error) {
 			break
 		}
 		loss = nil
+		where.begin("")
 		if start.Database == DatabaseTenant {
 			loss = &lossCounter{byReceiver: map[string]*ReceptionLoss{}}
+			where.begin(start.Tenant)
 		}
 		end, sum, err := rd.endSection()
 		if err != nil {
@@ -95,6 +103,7 @@ func Verify(r io.Reader, keys *secret.Keys) (Verified, error) {
 		}
 	}
 	v.Footer = rd.footer
+	v.places = where.p
 	return v, nil
 }
 

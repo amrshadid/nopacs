@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -217,13 +218,22 @@ func TestReadKey(t *testing.T) {
 	if k, err := client.ReadKey(write("k", testKey+"\n"), env(map[string]string{client.EnvKey: "other"})); err != nil || k != testKey {
 		t.Errorf("from the file: %q, %v", k, err)
 	}
+	// Windows PowerShell 5.1 saves "> file" as UTF-16LE with a byte order
+	// mark, and Notepad may put a UTF-8 mark first: the same key either way.
+	utf16le := "\xff\xfe"
+	for _, c := range []byte(testKey + "\r\n") {
+		utf16le += string([]byte{c, 0})
+	}
+	for name, content := range map[string]string{"UTF-16LE": utf16le, "UTF-8 mark": "\xef\xbb\xbf" + testKey + "\n"} {
+		if k, err := client.ReadKey(write("k", content), env(nil)); err != nil || k != testKey {
+			t.Errorf("a key file saved as %s: %q, %v", name, k, err)
+		}
+	}
 	widePath := filepath.Join(dir, "wide")
 	if err := os.WriteFile(widePath, []byte(testKey), 0o644); err != nil { //nolint:gosec // G306: the mode is the point of the test.
 		t.Fatal(err)
 	}
-	if err := os.Chmod(widePath, 0o644); err != nil { //nolint:gosec // G302: the mode is the point of the test.
-		t.Fatal(err)
-	}
+	testkit.WidenFile(t, widePath)
 	cases := map[string]struct {
 		file string
 		env  string

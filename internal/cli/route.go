@@ -172,13 +172,13 @@ func sameLatestRuleSet(ctx context.Context, c *client.Client, cmd *cobra.Command
 }
 
 // versionFlag registers --version on cmd.
-func versionFlag(cmd *cobra.Command, v *int, what string) {
-	cmd.Flags().IntVar(v, "version", 0, what)
+func versionFlag(cmd *cobra.Command, v *int64, what string) {
+	cmd.Flags().Int64Var(v, "version", 0, what)
 }
 
 // newRouteGet builds "route get".
 func (a *app) newRouteGet() *cobra.Command {
-	var version int
+	var version int64
 	cmd := &cobra.Command{
 		Use:   "get <tenant> <receiver> [--version N]",
 		Short: "Show the rule set a receiver runs, or one of its versions",
@@ -340,7 +340,7 @@ went. The activation is checked as "route create --activate" checks one,
   nopacs route activate lab1 scanner1 0`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			n, err := strconv.Atoi(args[2])
+			n, err := strconv.ParseInt(args[2], 10, 64)
 			if err != nil {
 				return fault.New(fault.Invalid, "the version is a whole number, 0 for none")
 			}
@@ -376,7 +376,7 @@ went. The activation is checked as "route create --activate" checks one,
 
 // newRouteExport builds "route export".
 func (a *app) newRouteExport() *cobra.Command {
-	var version int
+	var version int64
 	var to string
 	cmd := &cobra.Command{
 		Use:   "export <tenant> <receiver> [--version N] [--out FILE]",

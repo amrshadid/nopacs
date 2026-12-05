@@ -153,6 +153,31 @@ try {
     SHA-256, and fetches only from the first one that is missing or damaged
     (`resumed` counts the files kept). A BagIt bag is what `nopacs dataset
     download` makes.
+  - `store({ baseUrl, key, tenant, files, maxParts?, maxBytes?, maxWaits?, nodeOptions? })`
+    stores DICOM Part 10 files through the tenant's STOW-RS service
+    (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
+    [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable
+    or async iterable of paths (or `Uint8Array`s held in memory); a file is read
+    only as its request is sent, and a request holds at most `maxParts` files
+    (500) and `maxBytes` bytes (256 MiB; a file larger than that goes alone). The
+    tenant needs a STOW-RS receiver that lists the key, and the key needs the
+    writer role or more. A 429 or 503 is waited out for its `Retry-After` (at most
+    two minutes a wait, `maxWaits` waits, 30 by default) and the request is sent
+    again. It resolves to `{ stored, refused, requests, unlisted }`: `stored` and
+    `refused` list each instance the server answered by its `sopInstanceUid` (a
+    refused one with its Failure Reason in `reason` and its words in
+    `reasonText`), and `unlisted` counts files the answer does not list. A refused
+    instance is an answer, not an exception; a request refused whole throws a
+    `NopacsError` with the server's code (a key the receiver does not list is
+    `Code.PermissionDenied`). A call that throws may have stored the files of its
+    earlier requests: calling again is safe, and the archive answers a copy it
+    holds as a duplicate.
+
+    ```ts
+    const result = await store({ baseUrl, key, tenant: "lab1", files: ["a.dcm", "b.dcm"] });
+    console.log(result.stored.length, "stored,", result.refused.length, "refused");
+    for (const r of result.refused) console.log(r.sopInstanceUid, r.reasonText);
+    ```
   - `verifyWebhook(secret, headers, body, { toleranceSeconds?, now? })` checks
     a webhook delivery's [signature](../../docs/use/webhooks.md#verifying-a-delivery)
     (Standard Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the

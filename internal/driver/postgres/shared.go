@@ -322,7 +322,12 @@ func auditBinding(f master.AuditFilter) string {
 		}
 		return strconv.FormatInt(x.UnixMicro(), 10)
 	}
-	return sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until), f.RequestID, sqlkit.Binding(f.ExcludeDoneMethods...))
+	b := sqlkit.Binding(f.TenantName, f.KeyID, string(f.Outcome), t(f.Since), t(f.Until), f.RequestID, sqlkit.Binding(f.ExcludeDoneMethods...))
+	if f.ObjectPrefix != "" || f.Method != "" {
+		// Bound only when set, so a cursor made without them reads as before.
+		b = sqlkit.Binding(b, f.ObjectPrefix, f.Method)
+	}
+	return b
 }
 
 // auditListed is the select list of a listing, before its sealed mark's
@@ -396,6 +401,17 @@ func auditQuery(filter master.AuditFilter, after *auditPosition, limit int, seal
 	}
 	if filter.RequestID != "" {
 		where = append(where, "request_id = "+arg(filter.RequestID))
+	}
+	if lo, under, hi, ok := filter.ObjectRange(); ok {
+		// Byte order whatever the database's collation: the comparisons are
+		// made in "C", as audit_by_object is built, so the range is read
+		// from it; then the objects that only begin with the prefix are
+		// left out (master.AuditFilter.ObjectRange).
+		where = append(where, `object COLLATE "C" >= `+arg(lo)+` AND object COLLATE "C" < `+arg(hi)+
+			` AND (object = `+arg(lo)+` OR object COLLATE "C" >= `+arg(under)+`)`)
+	}
+	if filter.Method != "" {
+		where = append(where, "method = "+arg(filter.Method))
 	}
 	if len(filter.ExcludeDoneMethods) > 0 {
 		where = append(where, "NOT (outcome = 'done' AND method = ANY("+arg(filter.ExcludeDoneMethods)+"::text[]))")
