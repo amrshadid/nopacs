@@ -8,8 +8,15 @@ The checks a change passes, for people who extend NoPACs. Each is one `make` tar
 
 ## The gates before a push
 
-Each gate is one `make` target, run locally before a change is pushed.
-`make gates` runs the ones every push needs and never the scale tests:
+Each gate is one `make` target. Before a push, `make check-quick` runs what a
+pull request's checks run: `check-comments`, `fmt`, `go vet` on 64 bits,
+linux/386 and windows, `lint`, and `go test -race` over the packages the
+branch's change can affect since `origin/develop` (`BASE=` names another
+base), worked out by `scripts/lib/sh/affected.sh`: those with a changed file
+and every package whose code or tests import one. A change to the module, the
+Makefile, the shared test kit, the contract or `CONFORMANCE.md` tests every
+package. `make gates` runs every gate over the whole tree and never the scale
+tests:
 `check-comments`, `check-docs`, `check-doc-links`, `check-licenses`,
 `check-spdx`, `fmt`, `go vet` on 64 bits, linux/386 and windows, `lint`,
 and `go test -race` over every package (whose scale tests skip unless
@@ -99,12 +106,26 @@ directly.
 
 The workflows in `.github/workflows` run the same gates on Linux with Go
 1.26 and 1.27, on Windows and on macOS, with Postgres 16 and 18 and two S3
-servers (Silo and RustFS). They run on every pull request into `develop` or
-`main` and on every push to `develop`; `CI Passed` is the one check the
-branches require. A change to documentation alone runs only `check-doc-links`,
-`check-docs` and `check-comments` ([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)).
-Before a push, run the gates of the packages you changed locally; the whole
-run is the workflow's. `make test-postgres` and `make test-s3` run the
+servers (Silo and RustFS). `CI Passed` is the one check the branches require. They run in two lanes
+([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)):
+
+- **A pull request into `develop`** runs the fast lane: the static checks and
+  the race tests of the packages the change can affect (as `make
+  check-quick`), and the jobs of the areas it touches: the database drivers
+  against Postgres (`internal/driver`, `tenant`, `master`, `registry`), the
+  S3 driver against the S3 servers (`internal/blob`), the clients against the
+  contract (`api/`, `gen/`, `clients/`, `internal/api`), the reception proofs
+  and benchmark (`internal/receive`, `servecmd`, `server`, `cmd/`). A change
+  to documentation alone runs only `check-doc-links`, `check-docs` and
+  `check-comments`.
+- **A push to `develop`** (each merged pull request), **a pull request into
+  `main`**, a run by hand, and a pull request that changes the module, the
+  workflows, the Makefile or the shared test kit run everything: every
+  package, both Go releases, Windows, macOS, 32-bit, the proofs, fuzzing and
+  the scale test.
+
+A failure that only the full run finds lands on `develop`, where it is fixed
+before other work; a release cannot pass without the full run. `make test-postgres` and `make test-s3` run the
 database drivers, the S3 driver and the reception end to end against those
 services, and fail if the service they need is missing. Without one, the
 tests that need it skip and say so in the log.

@@ -49,15 +49,29 @@ later commit.
 One path for every change, from anyone:
 
 1. Branch from `develop`: `feat/<topic>`, `fix/<topic>` or `docs/<topic>`.
-2. Open a pull request into `develop`. The checks run on it, and again on
-   each push to the branch. A change to documentation alone (`docs/`,
-   `website/`, `README.md`, `CHANGELOG.md`) runs only the documentation
-   checks; any other change, `CONFORMANCE.md` included (tests compare it
-   with the code), runs the whole suite on Linux, macOS and Windows. A change
-   to `docs/` or `website/` also builds the documentation site, as a check of
-   its own.
-3. When `CI Passed` is green and the change is reviewed, it is merged into
+   Commit and push to it as you work; the branch never needs `develop`
+   merged into it unless the two conflict.
+2. Before you open the pull request, run `make check-quick`: the static
+   checks and the race tests of the packages your change can affect, in a
+   few minutes.
+3. Open a pull request into `develop`. Its checks are the fast lane, run
+   again on each push to the branch:
+   - documentation alone (`docs/`, `website/`, `README.md`,
+     `CHANGELOG.md`): the documentation checks;
+   - code: the static checks and the race tests of the packages the change
+     can affect, on Linux, plus the jobs of the areas it touches (the
+     database drivers against Postgres, the storage drivers against S3
+     servers, the clients against the contract, the reception proofs); a
+     change to the module, the workflows, the Makefile or the shared test
+     kit runs everything.
+4. When `CI Passed` is green and the change is reviewed, it is merged into
    `develop`.
+
+**Every merge into `develop`** runs the full suite: every package, Linux,
+macOS and Windows, both Go releases, 32-bit, the proofs, fuzzing and the
+scale test. A red run there is fixed before other work. **A pull request
+into `main`** runs the full suite again, so nothing is released that did
+not pass all of it.
 
 Releases are made by the maintainers:
 

@@ -4,7 +4,10 @@ name: Checks
 # merge of a pull request: develop's own record, and the run that saves the Go
 # caches the pull requests restore, since a pull request's caches serve only
 # itself). A change of documentation only runs the documentation checks and
-# skips the Go suite (.github/actions/changes). A pull request is checked
+# skips the Go suite (.github/actions/changes). A pull request into develop
+# runs the fast lane: the static checks, the race tests of the packages its
+# change can affect, and the jobs of the areas it touches; every other run
+# is full (docs/develop/gates.md). A pull request is checked
 # again when its base branch changes ("edited"): what it changes depends on
 # the base it would merge into.
 on:
@@ -48,6 +51,11 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.kind.outputs.code }}
+      full: ${{ steps.kind.outputs.full }}
+      postgres: ${{ steps.kind.outputs.postgres }}
+      s3: ${{ steps.kind.outputs.s3 }}
+      contract: ${{ steps.kind.outputs.contract }}
+      reception: ${{ steps.kind.outputs.reception }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ['1.26', '1.27']
+        go: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["1.26", "1.27"]' || '["1.27"]') }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,11 +165,15 @@ jobs:
 
       # The race tests run in the race job, in shards: the whole tree takes
       # longer than this job's limit on one runner.
+      #
+      # The steps below run on a full run only (a push to develop, a pull
+      # request into main): a pull request into develop gets the static
+      # checks above, and its merge runs the rest before any release.
 
       # The registry at 1,000 tenants, once per run, without the race
       # detector (the race and 32-bit steps skip it).
       - name: The registry at 1,000 tenants
-        if: matrix.go == '1.27'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make test-scale
 
       # The sealed-secret format checked against another implementation:
@@ -169,12 +181,14 @@ jobs:
       # with their hashes, so a changed file on the package index is refused
       # (.github/actions/python-tools).
       - name: Python tools
+        if: needs.changes.outputs.full == 'true'
         id: python
         uses: ./.github/actions/python-tools
         with:
           requirements: scripts/requirements/check-seal.txt
 
       - name: Outside check, sealing against Python cryptography
+        if: needs.changes.outputs.full == 'true'
         env:
           VENV_PYTHON: ${{ steps.python.outputs.python }}
         run: |
@@ -185,13 +199,14 @@ jobs:
       # int is 32 bits there and the SQLite library is translated for it.
       # One Go only, to spend fewer minutes.
       - name: go test, linux/386
-        if: matrix.go == '1.27'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make test-386
 
       # The SQLite master database read back by SQLite's own command line
       # tool: tables, rows, integrity and foreign key checks, and a dump
       # searched for the sample key's secret (absent) and hash (present).
       - name: Outside check, the SQLite master read by sqlite3
+        if: needs.changes.outputs.full == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends sqlite3 > /dev/null
@@ -201,15 +216,18 @@ jobs:
       # its bash completion script by bash -n. Neither needs more than the
       # runner has: the script uses only Python's standard library.
       - name: Outside check, command line JSON parsed by Python
+        if: needs.changes.outputs.full == 'true'
         run: make check-json PYTHON=python3
 
       - name: Outside check, bash completion parsed by bash -n
+        if: needs.changes.outputs.full == 'true'
         run: make check-completion
 
       # A tenant's SQLite database, created by the registry as the server
       # will, read back by the same tool: where its file is and its mode,
       # tables, rows, integrity, and the master's row and state change.
       - name: Outside check, a SQLite tenant read by sqlite3
+        if: needs.changes.outputs.full == 'true'
         run: make check-tenant-sqlite
 
       # The interactive program, run as built under a pseudo-terminal by
@@ -218,12 +236,13 @@ jobs:
       # terminal checked to have been restored. Standard library only; Linux
       # and macOS, since Windows has no pty module.
       - name: Outside check, interactive program under a pseudo-terminal
+        if: needs.changes.outputs.full == 'true'
         run: make check-tui PYTHON=python3
 
       # Each fuzz target for ten seconds, on one Go only: the inputs it finds
       # do not depend on the Go release, and the minutes are limited.
       - name: Fuzzing, 10 seconds a target
-        if: matrix.go == '1.27'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make fuzz FUZZTIME=10s
 
   # The static builds, their sizes and the check that the Linux binary is
@@ -235,7 +254,8 @@ jobs:
   # run side by side: on one runner it takes far longer than an hour. Each
   # shard takes every sixth package of go list, so a package added later
   # lands in a shard without a change here. The newest Go only; the older Go
-  # builds and vets in the Linux job.
+  # builds and vets in the Linux job. A pull request into develop runs only
+  # the packages its change affects.
   race:
     name: Race tests ${{ matrix.shard }}/6
     needs: changes
@@ -251,17 +271,34 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge and its first parent, to compare them.
+          fetch-depth: 2
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
           go-version: '1.27'
 
+      # A pull request into develop tests the packages its change can
+      # affect (scripts/lib/sh/affected.sh: those with a changed file and
+      # every package whose code or tests import one); a full run, every
+      # package.
       - name: go test -race, this shard's packages
         env:
           SHARD: ${{ matrix.shard }}
+          FULL: ${{ needs.changes.outputs.full }}
         run: |
-          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 6 == k % 6')
+          if [ "$FULL" = true ]; then
+            all=$(go list ./...)
+          else
+            all=$(scripts/lib/sh/affected.sh HEAD^1)
+            [ "$all" = "./..." ] && all=$(go list ./...)
+          fi
+          pkgs=$(awk -v k="$SHARD" 'NF && NR % 6 == k % 6' <<< "$all")
+          if [ -z "$pkgs" ]; then
+            echo "No package of this shard is affected by the change."
+            exit 0
+          fi
           echo "$pkgs"
           go test -race -count=1 -timeout 50m $pkgs
 
@@ -274,7 +311,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ['1.26', '1.27']
+        go: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["1.26", "1.27"]' || '["1.27"]') }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -321,7 +358,7 @@ jobs:
   postgres:
     name: Postgres ${{ matrix.postgres }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.postgres == 'true'
     runs-on: ubuntu-latest
     # The driver's race tests, the plans at millions of rows and the outside checks: 11 to 15 minutes on a runner.
     timeout-minutes: 30
@@ -414,7 +451,7 @@ jobs:
   server:
     name: Server - outside checks
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -472,7 +509,7 @@ jobs:
   proof:
     name: 'Proof: the installed binary, from outside'
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -548,7 +585,7 @@ jobs:
   proof-reception:
     name: 'Proof: reception, from outside'
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -610,7 +647,7 @@ jobs:
   bench:
     name: 'Speed: reception against the base'
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -639,7 +676,7 @@ jobs:
   windows:
     name: Windows - Go 1.27 ${{ matrix.shard }}/4
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -679,7 +716,7 @@ jobs:
   macos:
     name: macOS - Go 1.27
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
     # The whole tree's tests: past 12 minutes on a runner.
     timeout-minutes: 30
@@ -712,7 +749,7 @@ jobs:
   s3:
     name: S3 (${{ matrix.server }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.s3 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -764,7 +801,7 @@ jobs:
   contract:
     name: API contract
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.contract == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

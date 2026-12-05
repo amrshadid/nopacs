@@ -107,6 +107,19 @@ LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION
 
 check: check-comments fmt vet lint vuln test build size
 
+.PHONY: check-quick
+# The check before a push, the same as a pull request's checks: the
+# comments, gofmt, go vet on 64 bits, linux/386 and windows, lint, and the
+# race tests of the packages the branch's change can affect since BASE
+# (scripts/lib/sh/affected.sh), uncommitted files included. A few minutes;
+# the full suite runs on GitHub when the pull request is merged.
+BASE ?= origin/develop
+check-quick: check-comments fmt vet lint
+	@pkgs="$$(scripts/lib/sh/affected.sh $(BASE))"; \
+	if [ -z "$$pkgs" ]; then echo "check-quick: no Go package is affected by the change"; exit 0; fi; \
+	echo "check-quick: race tests of"; echo "$$pkgs"; \
+	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m $$pkgs
+
 .PHONY: gates
 # The gates before each push, and never a scale test: the comments, gofmt,
 # go vet on 64 bits, linux/386 and windows, lint, and the race tests of every
