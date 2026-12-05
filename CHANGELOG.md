@@ -4,6 +4,21 @@ All notable changes to NoPACs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The program's Contexts screen makes the context under the cursor the
+  default ("make default"), as `nopacs context use` does, and the line under its table
+  says what a STATE of "not checked" means and how to check every server.
+
+### Fixed
+
+- A client no longer warns that it may not understand a server of the same
+  build when one names the commit in full and the other by its first twelve
+  characters, as the container image and the binaries of v0.1.0-rc.1 did. A
+  warning between two builds of one version names their commits.
+
 ## [0.1.0-rc.1] - 2026-12-05
 
 A pre-release for trying NoPACs with synthetic or public test data. It is not

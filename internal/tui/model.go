@@ -318,7 +318,8 @@ func versionWarning(server version.Info) string {
 	if !version.Differ(local, server) {
 		return ""
 	}
-	return "warning: the server is " + clean(server.Version) + " and this program is " + clean(local.Version) +
+	l, r := version.Names(local, server)
+	return "warning: the server is " + clean(r) + " and this program is " + clean(l) +
 		"; they may not understand each other (see nopacs version)"
 }
 

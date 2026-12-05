@@ -462,8 +462,8 @@ The same steps for a person who was given a key, and what each failure means: [t
   `expireTime`, `grants`, `serverVersion`, `serverCommit` and `versionDiffers`,
   and the counts `reachable` and `failed`). In the interactive program the
   contexts screen shows the same states in its STATE column when "check servers" is chosen from
-  its actions;
-  it asks no server anything before that.
+  its actions (`c`); it asks no server anything before that, and until then the
+  column reads "not checked", which the line under the table explains.
 - **The server's version.** `whoami` shows the server's version and commit, and
   `whoami`, `context add` and `context list --check` warn, with one line on
   standard error and no change to the exit code, when it differs from the
@@ -563,7 +563,10 @@ and no pasted key file behind. Then the context is saved as `nopacs context add`
 saves it and home opens. On the Contexts screen the same form adds a context
 (`a`), and `d` removes the one under the cursor after its name is typed: only the
 entry in the file goes, never the key file, and the program stays connected when
-the one in use is removed.
+the one in use is removed. "make default" (`m`) makes the context under the cursor the default,
+as `nopacs context use` does: every command, `nopacs mcp` started without
+`--context`, and the next start of the program use it when none is named. The
+program stays connected where it is; `enter` is what switches it.
 
 **Keys.** The screen that shows a new key once offers `tab` to save it to a new
 file (private, the same writer as `key create --out`, never over a file that is

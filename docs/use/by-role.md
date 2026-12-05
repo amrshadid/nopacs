@@ -86,7 +86,7 @@ The home screen as a reader sees it: `nopacs` started with a reader's key over `
 
 ![The contexts screen: the saved context lab1 with its server, default tenant and a state of up](../images/screens/contexts.svg)
 
-Contexts: on the home screen choose Contexts and press enter, then tab and choose check servers. Each saved server is asked whether it is up; enter on a row switches to it.
+Contexts: on the home screen choose Contexts and press enter, then tab and choose check servers. Each saved server is asked whether it is up (before that, its state reads "not checked"); enter on a row switches to it, and tab, then make default, makes it the default that commands use.
 
 ## Reader
 

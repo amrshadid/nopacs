@@ -88,7 +88,8 @@ func serverTexts(c *ctx) []string {
 	long := short
 	if versionWarning(c.server) != "" {
 		local := clean(version.Get().Version)
-		long = short + " (this program is " + local + ": they may not understand each other)"
+		l, r := version.Names(version.Get(), c.server)
+		long = "server " + clean(r) + " (this program is " + clean(l) + ": they may not understand each other)"
 		short = short + " (differs from " + local + ")"
 		return []string{where + "  " + long, where + "  " + short, short, "server " + ver + " (differs)"}
 	}
