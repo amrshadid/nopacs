@@ -273,7 +273,9 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 
 // socketClient returns an HTTP/1.1 client over a data directory's socket.
 func socketClient(dir string) *http.Client {
-	return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+	// A tenant's creation makes and migrates its database, which a loaded
+	// Windows runner was seen to take more than ten seconds over.
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", server.SocketPath(dir))

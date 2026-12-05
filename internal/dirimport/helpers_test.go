@@ -252,10 +252,14 @@ func newEnv(t *testing.T, postgres string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The pipeline's clock runs about five hundred times faster than real
+	// time while the test moves it, so a short lease would end between two
+	// renewals on a slow machine (a renewal is a database write) and spend
+	// the unit's attempts; the longest lease leaves seconds of real time.
 	p, err := receive.New(receive.Config{
 		Tenant: "lab", Store: e.store, Hasher: hasher, Clock: e.clock,
 		OpenStorage:  func(context.Context, string) (blob.Store, error) { return e.storage, nil },
-		IncomingRoot: filepath.Join(e.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second,
+		IncomingRoot: filepath.Join(e.dataDir, "incoming"), Workers: 2, Lease: tenant.MaxLease,
 		PollInterval: 2 * time.Second, BatchInterval: 5 * time.Second, RetryInterval: 20 * time.Second,
 	})
 	if err != nil {

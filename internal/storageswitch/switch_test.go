@@ -157,9 +157,22 @@ func TestWriteInFlightFinishesBeforeTheSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
-	if got, err := f.p.Switch(f.ctx, sw.ID); err != nil || got.State != tenant.SwitchAccepted || got.Step != tenant.SwitchPausing {
+	// The switch reaches its pause on its own goroutine; wait for it there
+	// rather than for a fixed time, which a loaded machine outruns.
+	var got tenant.StorageSwitch
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		got, err = f.p.Switch(f.ctx, sw.ID)
+		if err != nil || got.State != tenant.SwitchAccepted || got.Step == tenant.SwitchPausing || time.Now().After(deadline) {
+			break
+		}
+	}
+	if err != nil || got.State != tenant.SwitchAccepted || got.Step != tenant.SwitchPausing {
 		t.Fatalf("with a write in flight the switch reads %+v, %v; want it waiting at its pause", got, err)
+	}
+	// Held at its pause, it stays there while the write is in flight.
+	time.Sleep(100 * time.Millisecond)
+	if got, err := f.p.Switch(f.ctx, sw.ID); err != nil || got.Step != tenant.SwitchPausing {
+		t.Fatalf("the switch left its pause with a write in flight: %+v, %v", got, err)
 	}
 	commit()
 	release()
