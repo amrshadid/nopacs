@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package search
+
+import (
+	"github.com/amrshadid/go-dicom/tag"
+
+	"github.com/amrshadid/nopacs/internal/query"
+)
+
+// The search fields a Query/Retrieve identifier's keys are matched on
+// (PS3.4 C.6.1.1, C.6.2.1): the unique keys and the catalog's own fields
+// by the catalog, every other key by the search attribute of its keyword.
+// Patient ID is the patient's label, as a QIDO-RS search answers it, so the
+// two services agree on what a patient is; on an archive that
+// de-identifies, it is the identifier the archive gave, and a query by an
+// original Patient ID matches nothing.
+var cfindFields = map[uint32]string{
+	0x00100020: "patient.label",     // Patient ID
+	0x0020000D: "study.study_uid",   // Study Instance UID
+	0x00080020: "study.date",        // Study Date
+	0x0020000E: "series.series_uid", // Series Instance UID
+	0x00080061: "Modality",          // Modalities in Study: a series of the modality
+}
+
+// CFindField returns the search field that matches the key t of a
+// Query/Retrieve identifier, and false for a key no search field matches,
+// which a C-FIND then leaves unmatched (an optional key, PS3.4 C.2.2.1.2).
+func CFindField(t uint32) (query.Field, bool) {
+	name, ok := cfindFields[t]
+	if !ok {
+		kw := tag.Tag(t).GetKeyword()
+		if kw == "" || !Known(kw) {
+			return query.Field{}, false
+		}
+		name = kw
+	}
+	f, err := query.ParseField(name)
+	if err != nil {
+		return query.Field{}, false
+	}
+	if _, ok := Registry().Column(f); !ok {
+		return query.Field{}, false
+	}
+	return f, true
+}
+
+// KeyCondition moves n, the condition of one key built over the attribute t
+// itself (query.FromCFind, query.FromQIDO), onto the search field that
+// matches t (CFindField), reached from a row of level through "has" when
+// the field is held at another level; field is the field's name. It
+// returns false for an attribute no search field matches. A C-FIND and a
+// QIDO-RS search both map their keys here, so one key reads the same
+// column, by the same comparison, in both services.
+func KeyCondition(level query.Level, t uint32, n query.Node) (cond query.Node, field string, ok bool) {
+	f, ok := CFindField(t)
+	if !ok {
+		return nil, "", false
+	}
+	col, _ := Registry().Column(f)
+	cond = onField(n, f, col.Index&query.IndexExact == 0)
+	if col.Level != level {
+		cond = &query.Has{Level: col.Level, Child: cond}
+	}
+	return cond, query.FieldString(f), true
+}
+
+// onField returns n with each leaf comparing f. With folded, the column has
+// no index of its exact value (a patient's label, unique by its folded
+// form), so each exact leaf is joined with the same leaf on the folded
+// value, which the index serves; the exact one keeps the answer exact.
+func onField(n query.Node, f query.Field, folded bool) query.Node {
+	switch v := n.(type) {
+	case *query.Leaf:
+		l := *v
+		l.Field = f
+		if folded && !l.Fold && l.Op != query.OpAbsent && l.Op != query.OpPresent {
+			fl := l
+			fl.Fold = true
+			return &query.And{Children: []query.Node{&fl, &l}}
+		}
+		return &l
+	case *query.Or:
+		children := make([]query.Node, len(v.Children))
+		for i, c := range v.Children {
+			children[i] = onField(c, f, folded)
+		}
+		return &query.Or{Children: children}
+	}
+	return n
+}
+
+// PatientAttributes are the search attributes of a patient (PS3.4
+// C.6.1.1.2), the same in each of its files, which a patient's answer
+// takes from one of its series and a search of patients matches.
+func PatientAttributes() []string { return []string{"PatientName", "PatientSex"} }
+
+// StudyAttributes are the search attributes a study is matched on and
+// answers beside the catalog's own fields: the patient's and the study's
+// (PS3.4 C.6.2.1.2; PS3.18 Table 10.6.1-5), the same in each of its files.
+func StudyAttributes() []string {
+	return []string{"PatientName", "PatientSex", "PatientAge", "StudyDescription", "StudyTime", "AccessionNumber", "StudyID"}
+}
+
+// QueryRetrieveFields returns the search fields the Required keys of a
+// C-FIND are matched on (PS3.4 Tables C.6-1, C.6-2, C.6-5): Patient's Name
+// and Patient ID; Study Date, Study Time, Accession Number, Study ID and
+// Study Instance UID; Modality, Series Number and Series Instance UID. A
+// receiver may answer Query/Retrieve only while each is searchable, since
+// a required key must be matched. The image level's keys are read from
+// the catalog and the series' metadata file.
+func QueryRetrieveFields() []string {
+	return []string{"PatientName", "patient.label", "study.date", "StudyTime", "AccessionNumber", "StudyID", "study.study_uid",
+		"Modality", "SeriesNumber", "series.series_uid"}
+}

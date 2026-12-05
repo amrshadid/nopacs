@@ -1,0 +1,468 @@
+import { Code } from "@connectrpc/connect";
+import { randomBytes } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { request as httpsRequest, type RequestOptions } from "node:https";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+import { assertSecure } from "./core.js";
+import { NopacsError, REQUEST_ID_HEADER } from "./errors.js";
+import { connectError } from "./export.js";
+
+/** Most files in one request, unless the call says otherwise. */
+export const DEFAULT_MAX_PARTS = 500;
+/** Most bytes of files in one request, unless the call says otherwise (a file larger than this is sent alone). */
+export const DEFAULT_MAX_BYTES = 256 * 1024 * 1024;
+/** How many times one request waits for a server that asked it to (429 or 503) before it gives up. */
+export const DEFAULT_MAX_WAITS = 30;
+
+// The wait of a 429 or 503 that names none, and the longest wait believed, so
+// a hostile answer cannot park a client for days.
+const DEFAULT_WAIT_MS = 5_000;
+const MAX_WAIT_MS = 120_000;
+// The account of up to 500 instances is a few hundred KiB; a longer answer is not read further.
+const MAX_ANSWER = 4 * 1024 * 1024;
+const BLOCK = 1024 * 1024;
+
+/** A file to store: the path of a Part 10 file, or its bytes held in memory. */
+export type StoreFile = string | Uint8Array;
+
+/** An instance the server kept. */
+export interface StoredInstance {
+  sopClassUid: string;
+  sopInstanceUid: string;
+  /** A nonzero Warning Reason (PS3.18 Table I.2-3) when the server kept the instance but changed it; 0 for none. */
+  warningReason: number;
+  /** The warning in words, or an empty string. */
+  warning: string;
+}
+
+/** An instance the server did not keep, with its Failure Reason. */
+export interface RefusedInstance {
+  sopClassUid: string;
+  sopInstanceUid: string;
+  /** The Failure Reason (PS3.18 Table I.2-2), for example 0x0110 or 0xA700. */
+  reason: number;
+  /** The reason in words, with its number. */
+  reasonText: string;
+}
+
+/** What the server said became of each file, from every request a call made. */
+export interface StoreResult {
+  stored: StoredInstance[];
+  refused: RefusedInstance[];
+  /** How many requests the files went in. */
+  requests: number;
+  /**
+   * Files sent that the server's account does not list, neither stored nor
+   * refused (an answer with no account lists none); check them before sending
+   * them again.
+   */
+  unlisted: number;
+}
+
+/** Options of {@link store}. */
+export interface StoreOptions {
+  /** The server's address, such as `https://nopacs.example.org:8443`. */
+  baseUrl: string;
+  /** The API key, `nopacs_<id>_<secret>`, with the writer role on the tenant or more, listed by one of the tenant's STOW-RS receivers. */
+  key: string;
+  /** The tenant's name. */
+  tenant: string;
+  /**
+   * The files: paths of Part 10 files, or the bytes of one held in memory, in
+   * any iterable or async iterable. A file is read from disk only as its
+   * request is sent, so a folder of any size never sits in memory.
+   */
+  files: Iterable<StoreFile> | AsyncIterable<StoreFile>;
+  /** Most files in one request; 500 when absent. */
+  maxParts?: number;
+  /** Most bytes of files in one request, 256 MiB when absent; a file larger than this goes alone. */
+  maxBytes?: number;
+  /** How many times one request waits and tries again when the server answers 429 or 503; 30 when absent. */
+  maxWaits?: number;
+  /** Node's own options for the connection, such as `{ ca }` for a private certificate authority, and `{ cert, key }` to present a TLS client certificate to a key bound to one. */
+  nodeOptions?: RequestOptions;
+  /** Send the key over plain `http:` to a host that is not this machine; off by default. */
+  allowInsecure?: boolean;
+  /** Milliseconds the connection may be silent before the call fails; 60000 when absent, 0 for no limit. */
+  timeoutMs?: number;
+  /** Cancels the call. */
+  signal?: AbortSignal;
+}
+
+/** Says a Failure Reason of a refused instance (PS3.18 Table I.2-2, PS3.4 Annex B) in words, with its number. */
+export function failureWords(code: number): string {
+  let words: string;
+  if (code === 0x0110) words = "processing failure";
+  else if (code === 0x0111) words = "duplicate SOP instance: the archive holds this instance as another file, or under another study or series";
+  else if (code === 0x0112) words = "no such object instance";
+  else if (code === 0x0117) words = "invalid object instance";
+  else if (code === 0x0122) words = "SOP class not supported";
+  else if (code === 0x0124) words = "not authorized";
+  else if (code === 0xc122) words = "transfer syntax not supported";
+  else if ((code & 0xff00) === 0xa700) words = "refused, out of resources: the archive cannot take it now, or it is larger than the receiver takes; send it again later";
+  else if ((code & 0xff00) === 0xa900) words = "the file is not of the study the request named";
+  else if ((code & 0xf000) === 0xc000) words = "the server cannot understand it as a DICOM file";
+  else words = "refused";
+  return `${words} (${hex(code)}H)`;
+}
+
+/** Says a Warning Reason of a stored instance (PS3.18 Table I.2-3) in words, with its number. */
+export function warningWords(code: number): string {
+  const known: Record<number, string> = {
+    0xb000: "stored with attributes coerced",
+    0xb006: "stored with elements discarded",
+    0xb007: "stored, though it does not match its SOP class",
+  };
+  return `${known[code] ?? "stored with a warning"} (${hex(code)}H)`;
+}
+
+const hex = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
+
+const CODES: Record<number, Code> = {
+  400: Code.InvalidArgument,
+  401: Code.Unauthenticated,
+  403: Code.PermissionDenied,
+  404: Code.NotFound,
+  409: Code.Aborted,
+  413: Code.ResourceExhausted,
+  415: Code.InvalidArgument,
+  429: Code.ResourceExhausted,
+  501: Code.Unimplemented,
+  503: Code.Unavailable,
+};
+
+/** The response header in which the server names why it answered 503. */
+export const REFUSAL_REASON_HEADER = "nopacs-refusal-reason";
+
+const FULL_REASONS = {
+  storage_nearly_full: "the archive's storage is below its free-space reserve; free space or raise the reserve, then retry",
+  incoming_nearly_full: "the archive's incoming area is below its free-space reserve; free space or raise the reserve, then retry",
+} as const;
+
+/** Why a disk is below its free-space reserve: the storage or the incoming area. */
+export type StorageFullReason = keyof typeof FULL_REASONS;
+
+/**
+ * The archive refused the files because a disk is below its free-space
+ * reserve. The refusal does not clear by itself, so the call stopped instead
+ * of waiting. The code is `Code.ResourceExhausted`. Free space or raise the
+ * reserve, then call again.
+ */
+export class StorageFullError extends NopacsError {
+  /** `storage_nearly_full` or `incoming_nearly_full`. */
+  readonly refusalReason: StorageFullReason;
+
+  /** Makes the error for a refusal reason and the call's request id. */
+  constructor(refusalReason: StorageFullReason, requestId = "") {
+    super(Code.ResourceExhausted, FULL_REASONS[refusalReason], requestId);
+    this.refusalReason = refusalReason;
+  }
+}
+
+/** The nearly-full reason of a 503, from the server's header, or from its words when an older server sent none. */
+function fullReason(header: string | string[] | undefined, body: Buffer): StorageFullReason | undefined {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (value !== undefined && value.trim() !== "") {
+    const token = value.trim().toLowerCase();
+    return Object.hasOwn(FULL_REASONS, token) ? (token as StorageFullReason) : undefined;
+  }
+  const words = body.toString("utf8").toLowerCase();
+  if (!words.includes("below its free-space reserve")) return undefined;
+  return words.includes("incoming area") ? "incoming_nearly_full" : "storage_nearly_full";
+}
+
+type Sized = { file: StoreFile; size: number };
+
+async function sizeOf(file: StoreFile): Promise<number> {
+  if (typeof file !== "string") return file.byteLength;
+  try {
+    return (await stat(file)).size;
+  } catch (err) {
+    throw new NopacsError(Code.NotFound, `a file to store cannot be read: ${(err as NodeJS.ErrnoException).code ?? "error"}`);
+  }
+}
+
+/** Groups files, in order, into requests of at most `maxParts` files and `maxBytes` bytes (a larger file alone). */
+async function* batches(files: Iterable<StoreFile> | AsyncIterable<StoreFile>, maxParts: number, maxBytes: number): AsyncGenerator<Sized[]> {
+  let batch: Sized[] = [];
+  let total = 0;
+  for await (const file of files) {
+    const size = await sizeOf(file);
+    if (size === 0) throw new NopacsError(Code.InvalidArgument, "a file to store is empty");
+    if (batch.length > 0 && (batch.length >= maxParts || total + size > maxBytes)) {
+      yield batch;
+      batch = [];
+      total = 0;
+    }
+    batch.push({ file, size });
+    total += size;
+  }
+  if (batch.length > 0) yield batch;
+}
+
+/** The exact length of one request's body and the generator that streams it, one file at a time. */
+function parts(batch: Sized[], boundary: string): { length: number; body: AsyncGenerator<Uint8Array> } {
+  const head = Buffer.from(`--${boundary}\r\nContent-Type: application/dicom\r\n\r\n`, "ascii");
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`, "ascii");
+  const separator = Buffer.from("\r\n", "ascii");
+  const length = batch.reduce((n, p) => n + head.length + p.size, 0) + (batch.length - 1) * separator.length + tail.length;
+  async function* body(): AsyncGenerator<Uint8Array> {
+    for (const [index, { file, size }] of batch.entries()) {
+      if (index > 0) yield separator;
+      yield head;
+      let sent = 0;
+      if (typeof file === "string") {
+        for await (const block of createReadStream(file, { highWaterMark: BLOCK })) {
+          sent += (block as Buffer).length;
+          if (sent > size) break;
+          yield block as Buffer;
+        }
+      } else {
+        sent = file.byteLength;
+        yield file;
+      }
+      // The request promised its length; a file that changed cannot keep it.
+      if (sent !== size) throw new NopacsError(Code.Aborted, "a file changed on this machine while it was sent");
+    }
+    yield tail;
+  }
+  return { length, body: body() };
+}
+
+interface Answer {
+  status: number;
+  headers: IncomingHttpHeaders;
+  body: Buffer;
+}
+
+/** Sends one request and answers its status, headers and body (at most 4 MiB). */
+function post(url: URL, options: StoreOptions, boundary: string, batch: Sized[]): Promise<Answer> {
+  const { length, body } = parts(batch, boundary);
+  return new Promise<Answer>((resolve, reject) => {
+    let bodyError: unknown;
+    const make = url.protocol === "https:" ? httpsRequest : httpRequest;
+    const req = make(
+      url,
+      {
+        ...options.nodeOptions,
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${options.key}`,
+          "content-type": `multipart/related; type="application/dicom"; boundary=${boundary}`,
+          "content-length": String(length),
+          accept: "application/dicom+json",
+          "accept-encoding": "identity",
+          connection: "close",
+          // The body goes once the server says to continue (RFC 9110 10.1.1): a server that
+          // refuses the request from its headers (a key it does not list) answers without
+          // reading it, and a body written to a connection it has closed would reset the
+          // connection and lose that answer.
+          expect: "100-continue",
+        },
+        signal: options.signal,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size <= MAX_ANSWER) chunks.push(chunk);
+        });
+        res.on("end", () => {
+          clearTimeout(fallback);
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
+          // An answer that came before the body was sent ends the request: nothing more is written.
+          req.destroy();
+        });
+        res.on("error", reject);
+      },
+    );
+    let started = false;
+    const send = () => {
+      if (started) return;
+      started = true;
+      clearTimeout(fallback);
+      // A server that answered before it read the body settles the call; a later write failure is then not heard.
+      const source = Readable.from(
+        (async function* () {
+          try {
+            yield* body;
+          } catch (err) {
+            bodyError = err;
+            throw err;
+          }
+        })(),
+      );
+      pipeline(source, req).catch((err) => reject(bodyError ?? err));
+    };
+    // A server or proxy that ignores Expect gets the body after a second.
+    const fallback = setTimeout(send, 1000);
+    req.on("continue", send);
+    req.on("close", () => clearTimeout(fallback));
+    const timeoutMs = options.timeoutMs ?? 60_000;
+    if (timeoutMs > 0) req.setTimeout(timeoutMs, () => req.destroy(new Error("the connection was silent too long")));
+    req.on("error", (err) => reject(bodyError ?? err));
+  });
+}
+
+/** Reads a Retry-After value (RFC 9110 10.2.3): seconds or an HTTP date, in milliseconds; undefined when it is neither. */
+function retryAfterMs(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const v = value.trim();
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const when = Date.parse(v);
+  return Number.isNaN(when) ? undefined : Math.max(0, when - Date.now());
+}
+
+function refusal(status: number, requestId: string, body: Buffer): NopacsError {
+  try {
+    const answer = JSON.parse(body.toString("utf8")) as unknown;
+    if (answer !== null && typeof answer === "object" && "code" in answer) return connectError(status, requestId, body);
+  } catch {
+    // Plain text: the server's own words follow.
+  }
+  const words = body.toString("utf8").split(/\s+/).filter(Boolean).join(" ").slice(0, 200);
+  const code = CODES[status] ?? (status < 500 ? Code.Unknown : Code.Unavailable);
+  return new NopacsError(code, `the server refused the request (HTTP ${status})${words ? `: ${words}` : ""}`, requestId);
+}
+
+type Item = Record<string, { Value?: unknown[] } | undefined>;
+
+const text = (item: Item, tag: string): string => String(item[tag]?.Value?.[0] ?? "");
+const number = (item: Item, tag: string): number => {
+  const v = item[tag]?.Value?.[0];
+  return typeof v === "number" ? v : 0;
+};
+
+/** Reads the server's application/dicom+json account; undefined when the body is not one. */
+function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInstance[] } | undefined {
+  let answer: Record<string, { Value?: Item[] } | undefined>;
+  try {
+    answer = JSON.parse(body.toString("utf8")) as typeof answer;
+  } catch {
+    return undefined;
+  }
+  if (answer === null || typeof answer !== "object" || !("00081199" in answer || "00081198" in answer)) return undefined;
+  const stored = (answer["00081199"]?.Value ?? []).map((item): StoredInstance => {
+    const warningReason = number(item, "00081196");
+    return {
+      sopClassUid: text(item, "00081150"),
+      sopInstanceUid: text(item, "00081155"),
+      warningReason,
+      warning: warningReason ? warningWords(warningReason) : "",
+    };
+  });
+  const refused = (answer["00081198"]?.Value ?? []).map((item): RefusedInstance => {
+    const reason = number(item, "00081197");
+    return { sopClassUid: text(item, "00081150"), sopInstanceUid: text(item, "00081155"), reason, reasonText: failureWords(reason) };
+  });
+  return { stored, refused };
+}
+
+/**
+ * Stores DICOM Part 10 files through a tenant's STOW-RS service (PS3.18 10.5),
+ * `POST /tenants/<tenant>/dicom-web/studies`, a bounded request at a time.
+ *
+ * The tenant needs a STOW-RS receiver that lists the key, and the key needs the
+ * writer role on the tenant or more; the receiver decides what happens to the
+ * files (de-identified by its profile, or archived as received). Each request
+ * holds at most `maxParts` files and `maxBytes` bytes (a file larger than that
+ * goes alone), and a file is read from disk only as its request is sent. A 429
+ * or 503 is waited out for the `Retry-After` it names (at most two minutes a
+ * wait, `maxWaits` waits), and the same request is sent again, except a 503
+ * whose `Nopacs-Refusal-Reason` is `storage_nearly_full` or
+ * `incoming_nearly_full` (a disk below its free-space reserve, which does not
+ * clear by itself): that throws a {@link StorageFullError} at once.
+ *
+ * The result lists, for each instance the server answered, its SOP Instance
+ * UID and whether it was kept (`stored`) or refused (`refused`, with the
+ * Failure Reason and its words). A refused instance is an answer, not an
+ * exception. A request that failed whole throws a {@link NopacsError} with the
+ * server's code (`Code.PermissionDenied` for a key the receiver does not list
+ * or a tenant with no STOW-RS service, `Code.Unauthenticated` for a key the
+ * server does not know) and its words, or `Code.Unavailable` when the
+ * connection broke or the server stayed busy past `maxWaits`. A request that
+ * was answered is not sent again, so a call that throws may have stored the
+ * files of its earlier requests; calling again with the same files is safe, and
+ * the archive answers a copy it holds as a duplicate.
+ *
+ * This uses `node:http`, so it is on `nopacs/node` only.
+ *
+ * @example
+ * const result = await store({ baseUrl, key, tenant: "lab1", files: ["a.dcm", "b.dcm"] });
+ * console.log(result.stored.length, "stored,", result.refused.length, "refused");
+ */
+export async function store(options: StoreOptions): Promise<StoreResult> {
+  const maxParts = options.maxParts ?? DEFAULT_MAX_PARTS;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const maxWaits = options.maxWaits ?? DEFAULT_MAX_WAITS;
+  if (!Number.isSafeInteger(maxParts) || maxParts < 1 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxWaits) || maxWaits < 0) {
+    throw new TypeError("maxParts and maxBytes are at least 1, maxWaits at least 0");
+  }
+  if (!options.key) throw new TypeError("a key is required");
+  assertSecure(options.baseUrl, options.allowInsecure);
+  const url = new URL(`/tenants/${encodeURIComponent(options.tenant)}/dicom-web/studies`, options.baseUrl);
+  const result: StoreResult = { stored: [], refused: [], requests: 0, unlisted: 0 };
+  for await (const batch of batches(options.files, maxParts, maxBytes)) {
+    let waits = 0;
+    let answer: Answer;
+    for (;;) {
+      const boundary = `nopacs-${randomBytes(16).toString("hex")}`;
+      try {
+        answer = await post(url, options, boundary, batch);
+      } catch (err) {
+        if (err instanceof NopacsError) throw err;
+        if (options.signal?.aborted) throw NopacsError.wrap(err);
+        throw new NopacsError(Code.Unavailable, `the files could not be stored: ${err instanceof Error ? err.name : "error"}`, "", { cause: err });
+      }
+      if (answer.status !== 429 && answer.status !== 503) break;
+      const requestId = String(answer.headers[REQUEST_ID_HEADER] ?? "");
+      if (answer.status === 503) {
+        // A disk below its reserve stays so until someone frees space: waiting only hides the reason.
+        const full = fullReason(answer.headers[REFUSAL_REASON_HEADER], answer.body);
+        if (full !== undefined) throw new StorageFullError(full, requestId);
+      }
+      waits++;
+      if (waits > maxWaits) {
+        throw new NopacsError(CODES[answer.status]!, `the server was still busy (HTTP ${answer.status}) after ${maxWaits} waits`, requestId);
+      }
+      const wait = Math.min(retryAfterMs(answer.headers["retry-after"]) ?? DEFAULT_WAIT_MS, MAX_WAIT_MS);
+      await new Promise<void>((resolve, reject) => {
+        const signal = options.signal;
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, wait);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(NopacsError.wrap(signal!.reason));
+        };
+        if (signal?.aborted) return onAbort();
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+    result.requests++;
+    const requestId = String(answer.headers[REQUEST_ID_HEADER] ?? "");
+    const read = account(answer.body);
+    const ok = answer.status >= 200 && answer.status < 300;
+    if (read === undefined || (read.stored.length === 0 && read.refused.length === 0)) {
+      if (ok) {
+        // Stored, and the server said no more: there is no per-instance account to read.
+        if (read === undefined && answer.body.toString("utf8").trim() !== "") {
+          throw new NopacsError(Code.DataLoss, "the server's answer is not DICOM JSON", requestId);
+        }
+        result.unlisted += batch.length;
+        continue;
+      }
+      throw refusal(answer.status, requestId, answer.body);
+    }
+    result.stored.push(...read.stored);
+    result.refused.push(...read.refused);
+    result.unlisted += Math.max(0, batch.length - read.stored.length - read.refused.length);
+  }
+  return result;
+}

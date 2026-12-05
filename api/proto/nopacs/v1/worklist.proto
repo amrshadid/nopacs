@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// WorklistService keeps a tenant's worklist: the scheduled procedure steps
+// its DIMSE receivers answer to modalities by Modality Worklist C-FIND
+// (PS3.4 Annex K), where a receiver's worklist block turns it on
+// (ModalityWorklist). A platform writes each step as its order is placed,
+// changes it, and cancels it.
+//
+// A step is the attributes of PS3.4 Table K.6-1 as DICOM JSON (PS3.18
+// F.2): one Scheduled Procedure Step Sequence item with its Modality,
+// Scheduled Station AE Titles, start date and time and SPS ID, and the
+// requested procedure, patient and visit values beside it. They are the
+// order's values as its system holds them, never de-identified, since the
+// modality writes them into the images it makes. So the archive keeps a
+// step sealed with the installation key, beside the few columns a query
+// is prefiltered by (status, modality, stations, scheduled start), and
+// answers its values to an operator alone, never to a masked key; no log,
+// event, audit entry or error carries one.
+//
+// A step is removed, its sealed values with it, worklist.keep after its
+// study's first reception settles, its MPPS ends or it is canceled, and
+// worklist.expire after its scheduled start when it was never performed
+// (WorklistStepRemoved). Its study is found by its Study Instance UID,
+// which the modality writes into the images: through receivers that
+// de-identify as through those that archive as received.
+//
+// Every method acts inside one tenant, named by the request's tenant
+// field, so a request into a tenant that is not ready is answered
+// UNAVAILABLE.
+service WorklistService {
+  // CreateStep adds a step to the tenant's worklist, scheduled, and answers
+  // it without its values, with its Study Instance UID. A step that names no
+  // Study Instance UID is given one (under 2.25, from a UUID), and one with
+  // no Referenced Study Sequence a reference to it (IHE RAD TF-2 4.5). A step
+  // is answered by every method with its create_time and remove_time only to
+  // an operator whose key is not masked, since either tells when the patient
+  // is seen (WorklistStep). An idempotency_key sent again with the same
+  // request by the same caller within 24 hours answers the step the first
+  // request made, as CreateJob's does, so a system that retries a lost answer
+  // makes no second step for one order.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the step's id as its object
+  // and its modality in details, and the idempotency_key; never a value of its
+  // attributes. A repeat answered with the first step writes its own entry,
+  // naming that step, with repeated in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
+  // type 1 key of Table K.6-1: Patient's Name, Patient ID, Requested
+  // Procedure ID, and in one SPS item Modality, SPS Start Date and Time and
+  // SPS ID; the attribute named, never its value; an idempotency_key that
+  // breaks its rule), not found (a tenant that does not exist, for a caller
+  // who may list every tenant; the step a repeated idempotency_key made,
+  // removed since), precondition (also IDEMPOTENCY_KEY_REUSED: the
+  // idempotency_key was given with another request within the last day),
+  // unavailable (the tenant's database does not answer, or the tenant is not
+  // ready).
+  rpc CreateStep(CreateStepRequest) returns (CreateStepResponse);
+
+  // UpdateStep replaces a step's attributes whole, under CreateStep's
+  // rules, and answers it without its values. A step completed,
+  // discontinued or canceled is changed no more.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the step's id as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (attributes that are not DICOM JSON, longer than 32 KiB, or that lack a
+  // type 1 key of Table K.6-1, as CreateStep's; the attribute named, never
+  // its value; an etag that is not one this archive gave), not found (the
+  // tenant has no step with that id; a tenant that does not exist, for a
+  // caller who may list every tenant), precondition (the step ended), aborted
+  // (STALE_ETAG: etag is not the step's), unavailable (the tenant's database
+  // does not answer, or the tenant is not ready).
+  rpc UpdateStep(UpdateStepRequest) returns (UpdateStepResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // CancelStep cancels a step: it is answered to no modality, and removed
+  // worklist.keep later. A step canceled already is answered as it is; one
+  // completed or discontinued is a precondition failure.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the step's id as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (the tenant has no step with that id; a tenant that does not
+  // exist, for a caller who may list every tenant), precondition (the step
+  // was completed or discontinued), unavailable (the tenant's database does
+  // not answer, or the tenant is not ready).
+  rpc CancelStep(CancelStepRequest) returns (CancelStepResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // GetStep answers one step with its values: its attributes as DICOM JSON,
+  // its Study Instance UID and its scheduled start.
+  //
+  // Role: operator on the tenant.
+  // Audit: one entry in the tenant's log, with the step's id as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a
+  // masked key, since the values are originals), invalid, not found (the
+  // tenant has no step with that id; a tenant that does not exist, for a
+  // caller who may list every tenant), unavailable (the tenant's database
+  // does not answer, or the tenant is not ready).
+  rpc GetStep(GetStepRequest) returns (GetStepResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListSteps answers a page of the tenant's steps, ordered by id, without
+  // their values or scheduled start (and, below operator or to a masked
+  // key, without their create_time and remove_time), and how many steps
+  // are at each status. With study_instance_uid it answers only the steps
+  // not canceled whose order has that Study Instance UID, in one page: a
+  // masked key (Key.masked) is refused the filter, since whether the
+  // archive holds an order for a UID is an original value.
+  //
+  // Role: reader on the tenant; operator on the tenant to filter by Study
+  // Instance UID, since looking a study up by an identifier the caller
+  // already holds is a search for a person's data.
+  // Audit: one entry in the tenant's log; a Study Instance UID is not
+  // recorded.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant; also a UID
+  // filter from a caller without operator, or from a masked key), invalid (a
+  // page size or a page token this list did not return, a UID that is not a
+  // UID, a page token with a UID), not found (a tenant that does not exist,
+  // for a caller who may list every tenant), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready).
+  rpc ListSteps(ListStepsRequest) returns (ListStepsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// WorklistStepStatus is where a step stands. A value added in a later
+// version is a new value.
+enum WorklistStepStatus {
+  // Never answered by the server; in ListSteps, every status.
+  WORKLIST_STEP_STATUS_UNSPECIFIED = 0;
+
+  // Not yet performed; answered SCHEDULED.
+  WORKLIST_STEP_STATUS_SCHEDULED = 1;
+
+  // A modality reported it started (an MPPS IN PROGRESS of its study and
+  // SPS ID); answered STARTED.
+  WORKLIST_STEP_STATUS_IN_PROGRESS = 2;
+
+  // Its MPPS was completed; answered COMPLETED.
+  WORKLIST_STEP_STATUS_COMPLETED = 3;
+
+  // Its MPPS was discontinued; answered DISCONTINUED.
+  WORKLIST_STEP_STATUS_DISCONTINUED = 4;
+
+  // Its platform canceled it; answered to no modality.
+  WORKLIST_STEP_STATUS_CANCELED = 5;
+}
+
+// WorklistStep is one scheduled procedure step.
+message WorklistStep {
+  // The step's id, given by the server.
+  string id = 1;
+
+  // Where it stands.
+  WorklistStepStatus status = 2;
+
+  // Its Modality (0008,0060).
+  string modality = 3;
+
+  // Its Scheduled Station AE Titles (0040,0001); none answers it only to a
+  // caller that sees every station.
+  repeated string station_ae_titles = 4;
+
+  // When it was made. Answered only to an operator whose key is not
+  // masked: an order is made shortly before its exam, so its making tells
+  // when the patient is seen. Absent otherwise.
+  google.protobuf.Timestamp create_time = 5;
+
+  // When it was last changed.
+  google.protobuf.Timestamp update_time = 6;
+
+  // The etag of the step as stored (AIP-154): it changes with every change
+  // of the step and stays the same while nothing changes it. Give it to
+  // UpdateStep as etag, and the change is made only on the step as it was
+  // read. Output only.
+  string etag = 13;
+
+  // When retention removes it. Answered only to an operator whose key is
+  // not masked: while a step waits it is removed worklist.expire after its
+  // scheduled start, which it would tell. Absent otherwise.
+  google.protobuf.Timestamp remove_time = 7;
+
+  // Whether the first reception of its study has been seen settled.
+  bool arrived = 8;
+
+  // Its attributes as DICOM JSON; set by GetStep alone.
+  string attributes = 9 [debug_redact = true];
+
+  // Its Study Instance UID; set by GetStep alone.
+  string study_instance_uid = 10 [debug_redact = true];
+
+  // Its Scheduled Procedure Step Start Date (DA) and Time (TM) as given;
+  // set by GetStep alone.
+  string scheduled_start_date = 11 [debug_redact = true];
+
+  // The start time, as given.
+  string scheduled_start_time = 12 [debug_redact = true];
+}
+
+// CreateStepRequest is the request of CreateStep.
+message CreateStepRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The step's attributes as DICOM JSON (PS3.18 F.2), at most 32 KiB.
+  // Required.
+  string attributes = 2 [debug_redact = true];
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer: 1 to 64 of A-Z, a-z, 0-9, ".", "_", ":" and "-"; empty for
+  // none. The same key from the same key within 24 hours answers the step the
+  // first request made instead of making a second; the key is kept with the
+  // audit entry. Never a value of the order, such as its accession number: it
+  // is kept in the audit log. The same key with another request (one whose
+  // fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+  // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 3;
+}
+
+// CreateStepResponse is the response of CreateStep.
+message CreateStepResponse {
+  // The step, without its values.
+  WorklistStep step = 1;
+
+  // Its Study Instance UID, given or filled; empty for a masked key.
+  string study_instance_uid = 2 [debug_redact = true];
+}
+
+// UpdateStepRequest is the request of UpdateStep.
+message UpdateStepRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The step's id. Required.
+  string id = 2;
+
+  // The step's attributes as DICOM JSON, replacing those it holds.
+  // Required.
+  string attributes = 3 [debug_redact = true];
+
+  // When set, the step's etag as the caller read it: the change is made only
+  // while the stored step still has it, and is otherwise refused as ABORTED
+  // with the reason STALE_ETAG, so a caller that reads the step, changes a
+  // part of it and writes it back loses no change another made meanwhile.
+  // Empty changes whatever is stored.
+  string etag = 4;
+}
+
+// UpdateStepResponse is the response of UpdateStep.
+message UpdateStepResponse {
+  // The step, without its values.
+  WorklistStep step = 1;
+}
+
+// CancelStepRequest is the request of CancelStep.
+message CancelStepRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The step's id. Required.
+  string id = 2;
+}
+
+// CancelStepResponse is the response of CancelStep.
+message CancelStepResponse {
+  // The step, without its values.
+  WorklistStep step = 1;
+}
+
+// GetStepRequest is the request of GetStep.
+message GetStepRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // The step's id. Required.
+  string id = 2;
+}
+
+// GetStepResponse is the response of GetStep.
+message GetStepResponse {
+  // The step with its values.
+  WorklistStep step = 1;
+}
+
+// ListStepsRequest is the request of ListSteps.
+message ListStepsRequest {
+  // The tenant's name. Required.
+  string tenant = 1;
+
+  // Only the steps at this status; unspecified lists every one.
+  WorklistStepStatus status = 2;
+
+  // How many steps a page holds, 1 to 1000; 0 is 100.
+  int32 page_size = 3;
+
+  // The next_page_token of the page before, or empty for the first.
+  string page_token = 4;
+
+  // Only the steps not canceled whose Study Instance UID (0020,000D) is this
+  // one, as the order named it (PS3.5 9.1: digits and dots, 1 to 64
+  // characters); empty for every step. The answer is one page, whatever
+  // page_size says, and page_token is empty with it. Needs operator on the
+  // tenant, and is refused a masked key.
+  string study_instance_uid = 5;
+}
+
+// ListStepsResponse is the response of ListSteps.
+message ListStepsResponse {
+  // The steps, without their values.
+  repeated WorklistStep steps = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+
+  // How many steps of the tenant are at each status, each status once.
+  repeated WorklistStatusCount counts = 3;
+}
+
+// WorklistStatusCount is how many steps are at one status.
+message WorklistStatusCount {
+  // The status.
+  WorklistStepStatus status = 1;
+
+  // How many.
+  int64 steps = 2;
+}

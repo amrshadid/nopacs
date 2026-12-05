@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="494" viewBox="0 0 960 494" role="img" aria-label="nopacs: the audit log">
+<title>nopacs: the audit log</title>
+<rect x=".5" y=".5" width="959" height="493" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H959.5" stroke="#3c3c3c"/>
+<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: the audit log</text>
+<path d="M18 102h924v18h-924z" fill="#d4d4d4"/>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
+<text x="93.6" y="61" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">audit</text>
+<text x="144" y="61" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">log</text>
+<text x="18" y="79" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Audit</text>
+<text x="68.4" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">log</text>
+<text x="102" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">of</text>
+<text x="127.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">the</text>
+<text x="160.8" y="79" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">installation</text>
+<text x="270" y="79" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">·</text>
+<text x="286.8" y="79" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">changes</text>
+<text x="354" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">and</text>
+<text x="387.6" y="79" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">refusals</text>
+<text x="471.6" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">[11</text>
+<text x="505.2" y="79" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">rows]</text>
+<text x="732" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">local</text>
+<text x="782.4" y="79" textLength="67.2" lengthAdjust="spacing" fill="#797979">operator</text>
+<text x="858" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">(user</text>
+<text x="908.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#797979">502)</text>
+<text x="34.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">TIME</text>
+<text x="186" y="97" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">OUTCOME</text>
+<text x="278.4" y="97" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">WHO</text>
+<text x="370.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">WHAT</text>
+<text x="580.8" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">TENANT</text>
+<text x="648" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">OBJECT</text>
+<text x="18" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
+<text x="34.8" y="115" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">2026-12-05</text>
+<text x="127.2" y="115" textLength="42" lengthAdjust="spacing" fill="#1e1e1e">15:2…</text>
+<text x="186" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
+<text x="202.8" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">done</text>
+<text x="278.4" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">user</text>
+<text x="320.4" y="115" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">502</text>
+<text x="370.8" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">made</text>
+<text x="412.8" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">a</text>
+<text x="429.6" y="115" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">key</text>
+<text x="580.8" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">-</text>
+<text x="648" y="115" textLength="100.8" lengthAdjust="spacing" fill="#1e1e1e">CGE8UVL39gUw</text>
+<text x="34.8" y="133" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="133" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="133" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="133" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">made</text>
+<text x="412.8" y="133" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="429.6" y="133" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="580.8" y="133" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="133" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">pEbSBLdsxGii</text>
+<text x="34.8" y="151" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="151" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="151" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="151" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">made</text>
+<text x="412.8" y="151" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="429.6" y="151" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="580.8" y="151" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="151" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">dqovXcx3AbVb</text>
+<text x="34.8" y="169" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="169" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="169" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="169" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="169" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="169" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="169" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">gave</text>
+<text x="412.8" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="429.6" y="169" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="463.2" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="480" y="169" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">role</text>
+<text x="580.8" y="169" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="648" y="169" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">Dm4Z8vQt1ZkR</text>
+<text x="34.8" y="187" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="187" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="187" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="187" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="187" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">no</text>
+<text x="303.6" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">caller</text>
+<text x="370.8" y="187" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">began</text>
+<text x="421.2" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">making</text>
+<text x="480" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="496.8" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
+<text x="580.8" y="187" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="648" y="187" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">tenant/lab</text>
+<text x="34.8" y="205" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="205" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="205" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="205" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="205" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="205" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="205" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">made</text>
+<text x="412.8" y="205" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="429.6" y="205" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
+<text x="580.8" y="205" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="648" y="205" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">tenant/lab</text>
+<text x="34.8" y="223" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="223" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="223" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="223" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="223" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="223" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="223" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">set</text>
+<text x="404.4" y="223" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="421.2" y="223" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">setting</text>
+<text x="580.8" y="223" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="223" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">storage.reserve</text>
+<text x="34.8" y="241" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="241" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="241" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="241" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="241" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">set</text>
+<text x="404.4" y="241" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="421.2" y="241" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">setting</text>
+<text x="580.8" y="241" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="241" textLength="193.2" lengthAdjust="spacing" fill="#d4d4d4">storage.directory-roots</text>
+<text x="34.8" y="259" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="259" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="259" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="259" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="320.4" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="370.8" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">made</text>
+<text x="412.8" y="259" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="429.6" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="580.8" y="259" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="259" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">Dm4Z8vQt1ZkR</text>
+<text x="34.8" y="277" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="277" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="277" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="277" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="277" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">no</text>
+<text x="303.6" y="277" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">caller</text>
+<text x="370.8" y="277" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">set</text>
+<text x="404.4" y="277" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">the</text>
+<text x="438" y="277" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">installation</text>
+<text x="547.2" y="277" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">up</text>
+<text x="580.8" y="277" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="277" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">system.key-check</text>
+<text x="34.8" y="295" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
+<text x="127.2" y="295" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">15:2…</text>
+<text x="186" y="295" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="202.8" y="295" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="278.4" y="295" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">no</text>
+<text x="303.6" y="295" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">caller</text>
+<text x="370.8" y="295" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">set</text>
+<text x="404.4" y="295" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">the</text>
+<text x="438" y="295" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">installation</text>
+<text x="547.2" y="295" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">up</text>
+<text x="580.8" y="295" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
+<text x="648" y="295" textLength="184.8" lengthAdjust="spacing" fill="#d4d4d4">system.installation-id</text>
+<text x="18" y="331" textLength="58.8" lengthAdjust="spacing" fill="#797979">changes</text>
+<text x="85.2" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">and</text>
+<text x="118.8" y="331" textLength="75.6" lengthAdjust="spacing" fill="#797979">refusals:</text>
+<text x="202.8" y="331" textLength="16.8" lengthAdjust="spacing" fill="#797979">11</text>
+<text x="228" y="331" textLength="50.4" lengthAdjust="spacing" fill="#797979">shown;</text>
+<text x="286.8" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">the</text>
+<text x="320.4" y="331" textLength="50.4" lengthAdjust="spacing" fill="#797979">server</text>
+<text x="379.2" y="331" textLength="50.4" lengthAdjust="spacing" fill="#797979">leaves</text>
+<text x="438" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">the</text>
+<text x="471.6" y="331" textLength="42" lengthAdjust="spacing" fill="#797979">reads</text>
+<text x="522" y="331" textLength="33.6" lengthAdjust="spacing" fill="#797979">out;</text>
+<text x="564" y="331" textLength="33.6" lengthAdjust="spacing" fill="#797979">that</text>
+<text x="606" y="331" textLength="16.8" lengthAdjust="spacing" fill="#797979">is</text>
+<text x="631.2" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">the</text>
+<text x="664.8" y="331" textLength="42" lengthAdjust="spacing" fill="#797979">whole</text>
+<text x="715.2" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">log</text>
+<text x="18" y="349" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">What</text>
+<text x="68.4" y="349" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">made</text>
+<text x="110.4" y="349" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="127.2" y="349" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="160.8" y="349" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">(a</text>
+<text x="186" y="349" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">change)</text>
+<text x="18" y="367" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">On</text>
+<text x="68.4" y="367" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">CGE8UVL39gUw</text>
+<text x="18" y="385" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Who</text>
+<text x="68.4" y="385" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">local</text>
+<text x="118.8" y="385" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4">operator,</text>
+<text x="202.8" y="385" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">user</text>
+<text x="244.8" y="385" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">502</text>
+<text x="849.6" y="421" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
+<text x="883.2" y="421" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="900" y="421" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="925.2" y="421" textLength="16.8" lengthAdjust="spacing" fill="#797979">11</text>
+<text x="18" y="439" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="439" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
+<text x="93.6" y="439" textLength="42" lengthAdjust="spacing" fill="#797979">audit</text>
+<text x="144" y="439" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
+<text x="186" y="439" textLength="126" lengthAdjust="spacing" fill="#797979">--exclude-reads</text>
+<text x="354" y="439" textLength="58.8" lengthAdjust="spacing" fill="#797979">(newest</text>
+<text x="421.2" y="439" textLength="50.4" lengthAdjust="spacing" fill="#797979">first)</text>
+<text x="18" y="475" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
+<text x="85.2" y="475" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
+<text x="135.6" y="475" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
+<text x="186" y="475" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
+<text x="236.4" y="475" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
+<text x="253.2" y="475" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
+<text x="320.4" y="475" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
+<text x="354" y="475" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
+<text x="429.6" y="475" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
+<text x="463.2" y="475" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
+<text x="513.6" y="475" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
+<text x="530.4" y="475" textLength="33.6" lengthAdjust="spacing" fill="#797979">help</text>
+<text x="580.8" y="475" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
+<text x="597.6" y="475" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
+</g></svg>

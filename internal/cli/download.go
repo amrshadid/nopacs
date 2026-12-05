@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/amrshadid/nopacs/internal/cli/download"
+	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
+)
+
+// newDownload builds "dataset download".
+func (a *app) newDownload() *cobra.Command {
+	var to, rate, layout, progress string
+	var quiet, planOnly bool
+	var parallel int
+	var set downloadSet
+	cmd := &cobra.Command{
+		Use:   "download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit]",
+		Short: "Download chosen patients, studies, series or instances, checked as they arrive",
+		Long: `Download the DICOM files of a chosen set, each as it was archived, byte for byte.
+
+The set is any mix of: references after the tenant (a patient, one study of
+it, one series, or one instance of a series by its id), a file of references
+(--refs-file, one per line, - for standard input), the series a filter selects
+(--modality, --description-prefix, --receiver, --since,
+--until: the filters of catalog series, over the whole tenant), or,
+to resume, the set a --selection file from an earlier run holds. A file that
+two references name is fetched once.
+
+Exclusions take a part out of a wider set: --exclude REF (repeated), or a line
+of the file written !REF. "These three patients but not that study" is three
+references and one exclusion. An exclusion that takes nothing out is named on
+standard error, since it is most often a mistyped label.
+
+The plan: before the first byte, the command lists what the set holds without
+reading a file (patients, studies, series, files and bytes, what was excluded
+and what is already whole in the directory) and shows it on standard error.
+--plan shows it as the result and stops there: nothing is fetched, written or
+recorded.
+
+Layout: every file is written to
+<dir>/<patient>/<study>/<series>/<instance id>.dcm, under the labels the
+archive holds, so two series never share a directory. Directories are made
+private to you (0700) and files too (0600), since they hold what the senders
+sent. With --layout bagit the directory is a BagIt bag (RFC 8493): the files
+under data/, bagit.txt, bag-info.txt, manifest-sha256.txt (the SHA-256 the
+server announced and this command checked) and tagmanifest-sha256.txt, written
+when every file of the set is whole. Any BagIt tool can validate it.
+
+Checking: the server announces each file with its length and SHA-256 before its
+bytes, and the file is checked against them as it arrives. A file is written as
+<name>.part and renamed only when it is whole and correct. A file that does not
+match is removed, named on standard error, and the command exits 10 (data
+loss) after the rest are done. So is a file the archive itself refuses as
+missing or damaged on its storage: its partial copy is removed, it is named,
+and every other file of the set is still fetched and checked. A lost
+connection, a refused key or a stop (Ctrl-C) still ends the run at once.
+
+Parallel: --parallel streams (default 4, at most 16) run at once, each a run of
+consecutive files of one series. The server refuses a caller past its own bound
+(the setting read.per-caller) instead of queueing it; this command then waits,
+with growing pauses, holds fewer streams, and tries one more after a quiet
+stretch, so it settles at what the server allows instead of failing.
+--limit-rate bounds the bytes per second of all streams together, such as
+10MiB.
+
+Resuming: run the same command again after an interruption. Files already
+complete (same length and SHA-256) are skipped without being fetched again; a
+.part is continued with an HTTP range request guarded by the file's checksum
+as its validator, so it can never join the bytes of two versions. With
+--selection FILE, the files that are whole are recorded in FILE (replaced
+atomically as the download goes), and a rerun skips each of them without
+reading it again when it is still as recorded; a file that differs is read and
+checked as before, so the record only saves time.
+
+Progress is one overall line (files, bytes, rate, time left) on standard error
+on a terminal; --quiet turns it off. --progress json writes one JSON document
+per line to standard error instead, for a program that drives the command (see
+the command line page of the documentation for its fields). The result is on
+standard output. Needs the reader role on the tenant.`,
+		Example: `  nopacs dataset download lab1 pat-3f9a --out ./out
+  nopacs dataset download lab1 pat-3f9a pat-77b1 --exclude pat-3f9a/stu-81c2 --out ./out --plan
+  nopacs dataset download lab1 pat-3f9a/stu-81c2/ser-07d4/1.2.840.113619.2.55.3.7 --out ./out --quiet
+  nopacs dataset download lab1 --refs-file series.txt --out ./out --parallel 8 --selection ./out.selection.json
+  nopacs dataset download lab1 --modality MR --since 30d --out ./mr --limit-rate 50MiB
+  nopacs dataset download lab1 pat-3f9a --out ./bag --layout bagit --progress json`,
+		Args: rangeArgs(1, 100000),
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(to) == "" {
+				return fault.New(fault.Invalid, "--out must name the directory to download into")
+			}
+			if parallel < 1 || parallel > download.MaxParallel {
+				return fault.New(fault.Invalid, fmt.Sprintf("--parallel %d is not from 1 to %d", parallel, download.MaxParallel))
+			}
+			var limit int64
+			if rate != "" {
+				var err error
+				if limit, err = parseSize("limit-rate", strings.TrimSuffix(rate, "/s")); err != nil {
+					return err
+				}
+				if limit < 1 {
+					return fault.New(fault.Invalid, "--limit-rate must be at least 1 byte per second")
+				}
+			}
+			lay, err := downloadLayout(layout)
+			if err != nil {
+				return err
+			}
+			rep, err := a.downloadReporter(progress, quiet)
+			if err != nil {
+				return err
+			}
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			refs, excludes, err := a.downloadRefs(ctx, cmd, c, args[0], args[1:], &set)
+			if err != nil {
+				return err
+			}
+			opts := download.Options{
+				Client: c, Tenant: args[0], Refs: refs, Exclude: excludes, Dir: to, PlanOnly: planOnly,
+				Parallel: parallel, LimitRate: limit, SelectionPath: set.selection, Layout: lay,
+				OnProgress: rep.show, OnFailure: rep.failure, OnThrottle: rep.throttled, OnPlan: rep.plan,
+			}
+			if planOnly {
+				// The plan is the result: it goes to standard output, and only
+				// the exclusions that took nothing out to standard error.
+				opts.OnProgress, opts.OnPlan = nil, func(p download.Plan) {
+					for _, ref := range p.Unmatched {
+						unmatchedLine(a.env.Stderr, ref)
+					}
+				}
+			}
+			res, err := download.Run(ctx, opts)
+			rep.end()
+			if err != nil {
+				return err
+			}
+			if planOnly {
+				return a.writePlan(args[0], to, res.Plan)
+			}
+			return a.downloadResult(args[0], to, set.selection, lay, res)
+		}),
+	}
+	cmd.Flags().StringVar(&to, "out", "", "the directory to download into (made when missing)")
+	cmd.Flags().BoolVar(&quiet, "quiet", false, "show no progress on standard error (the same as --progress none)")
+	cmd.Flags().BoolVar(&planOnly, "plan", false, "show what the set holds (patients, studies, series, files, bytes, what is excluded and already whole) and stop: nothing is fetched or written")
+	cmd.Flags().IntVar(&parallel, "parallel", download.DefaultParallel, fmt.Sprintf("how many streams to hold open at once, from 1 to %d; lowered by itself when the server refuses one", download.MaxParallel))
+	cmd.Flags().StringVar(&rate, "limit-rate", "", "the most bytes per second all streams receive together, such as 10MiB (default: no bound)")
+	cmd.Flags().StringVar(&layout, "layout", "plain", "plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out")
+	cmd.Flags().StringVar(&progress, "progress", "auto", "auto (a line on a terminal), text, json (one JSON document per line on standard error) or none")
+	_ = cmd.RegisterFlagCompletionFunc("layout", cobra.FixedCompletions([]string{"plain", "bagit"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("progress", cobra.FixedCompletions([]string{"auto", "text", "json", "none"}, cobra.ShellCompDirectiveNoFileComp))
+	set.add(cmd)
+	_ = cmd.MarkFlagRequired("out")
+	a.renameFlags(cmd, "to", "out", "archived-since", "since", "archived-until", "until")
+	return cmd
+}
+
+// downloadLayout turns the --layout value into the package's.
+func downloadLayout(s string) (string, error) {
+	switch s {
+	case "", "plain":
+		return "", nil
+	case download.LayoutBagIt:
+		return download.LayoutBagIt, nil
+	}
+	return "", fault.New(fault.Invalid, fmt.Sprintf("--layout %q is not one of: plain, bagit", output.Clean(s)))
+}
+
+// downloadReporter picks how progress is shown from --progress and --quiet.
+func (a *app) downloadReporter(mode string, quiet bool) (downloadReporter, error) {
+	switch mode {
+	case "auto", "text", "json", "none":
+	default:
+		return nil, fault.New(fault.Invalid, fmt.Sprintf("--progress %q is not one of: auto, text, json, none", output.Clean(mode)))
+	}
+	switch {
+	case quiet || mode == "none":
+		return silentReporter{w: a.env.Stderr}, nil
+	case mode == "json":
+		return &jsonLines{w: a.env.Stderr}, nil
+	case mode == "text" || output.IsTerminal(a.env.Stderr):
+		return &progressLine{w: a.env.Stderr}, nil
+	}
+	return silentReporter{w: a.env.Stderr}, nil
+}
+
+// downloadJSON is the document of "download --json".
+type downloadJSON struct {
+	Tenant    string   `json:"tenant"`
+	Directory string   `json:"directory"`
+	Files     int64    `json:"files"`
+	Bytes     int64    `json:"bytes"`
+	Skipped   int64    `json:"skipped"`
+	Resumed   int64    `json:"resumed"`
+	Total     int64    `json:"total"`
+	Failed    []string `json:"failed"`
+	// Selection is the selection file written, when one was named.
+	Selection string `json:"selection,omitempty"`
+	// Layout is "bagit" when a bag was written.
+	Layout string `json:"layout,omitempty"`
+	// Seconds is how long the download took.
+	Seconds float64 `json:"seconds"`
+	// Plan is what the set held when it was listed.
+	Plan planJSON `json:"plan"`
+}
+
+// downloadResult writes what the download did, and fails it when a file did
+// not match what the server announced.
+func (a *app) downloadResult(tenant, dir, selection, layout string, r *download.Result) error {
+	failed := r.Failures
+	if failed == nil {
+		failed = []string{}
+	}
+	if err := a.write(func(w io.Writer) error {
+		if a.opts.json {
+			return output.JSONValue(w, downloadJSON{Tenant: tenant, Directory: dir, Files: r.Files, Bytes: r.Bytes, Skipped: r.Skipped, Resumed: r.Resumed, Total: r.Total, Failed: failed, Selection: selection, Layout: layout, Seconds: roundSeconds(r.Elapsed), Plan: planDoc(r.Plan)})
+		}
+		_, err := fmt.Fprintf(w, "downloaded %s (%s) to %s; %d already complete; %d failed", nounCount(r.Files, "file", "files"), output.Human(r.Bytes), output.Clean(dir), r.Skipped, len(failed))
+		if r.Bag != "" {
+			_, err = fmt.Fprint(w, "; BagIt bag written")
+		}
+		if err == nil {
+			_, err = fmt.Fprintln(w)
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	if len(r.Failures) > 0 {
+		what := fmt.Sprintf("%d files did not match what the archive announced, or the archive reported them damaged, and were removed", len(r.Failures))
+		if len(r.Failures) == 1 {
+			what = "1 file did not match what the archive announced, or the archive reported it damaged, and was removed"
+		}
+		return fault.New(fault.DataLoss, what+"; every other file of the set was fetched and checked: "+output.Clean(strings.Join(r.Failures, "; ")))
+	}
+	return nil
+}
+
+// roundSeconds is a duration in seconds to the millisecond.
+func roundSeconds(d time.Duration) float64 {
+	return float64(d.Round(time.Millisecond)) / float64(time.Second)
+}

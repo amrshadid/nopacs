@@ -1,0 +1,714 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// CatalogService reads what a tenant holds: its patients, their studies
+// and the series of each study, the three levels every archived file is
+// placed under (a patient is a person or an animal studied, a study one
+// visit of it, one DICOM study; a scan one series of the study). It
+// reads the tenant's database alone, never a storage, so an answer costs
+// the same whether the files are on a disk or in a bucket, and a storage
+// that does not answer does not stop the catalog.
+//
+// A patient, a study and a series are named by their labels, the archive's
+// own names, made by the receiver's naming rule when they were first
+// archived: a patient by its label, unique in the tenant; a study by its
+// patient's label and its own, unique in the patient; a series by those two
+// and its own, unique in the study. A label is 1 to 128 bytes of A-Z,
+// a-z, 0-9, ".", "_" and "-", and is compared exactly: two labels at one
+// level never differ only in the case of their letters, so a label asked
+// for in another case is not found rather than taken as another's. A
+// label can change, by a relabel (CorrectionService.Relabel); the UIDs
+// never do. A Get by a label a relabel moved is answered not found; to a
+// caller with operator or more on the tenant, with the reason RELABELED,
+// naming the relabel and the label the data has now (access.proto, the
+// error kinds).
+//
+// What a reader reads. Until a later version de-identifies files at
+// reception, the archive holds what the senders sent, and a reader of a
+// tenant reads it as it was received, identifying data included: the UIDs
+// this service answers are the ones received, and a study date or a series
+// description is the sender's. When identifiers are replaced at reception,
+// the archive's own UIDs will be separate fields. No method filters by a
+// UID: no index of the catalog serves such a search, and DICOMweb's search
+// will be the place for one.
+//
+// Lists and indexes. A list is paged as every list of the package is, in
+// the order CatalogOrder names, and answers only the combinations of
+// filters and order that an index of the tenant's database serves in that
+// order, which each list request names; any other combination is refused
+// as invalid, with a message that names the ones served, rather than
+// answered by reading the table. So a page costs about the same at ten
+// thousand rows as at a hundred million, and a client learns at once what
+// cannot be asked rather than waiting for it. A label prefix is compared
+// with the labels' folded form (ASCII letters in lower case), the form the
+// catalog keeps unique at each level, so a prefix is served by the same
+// index that keeps labels unique.
+//
+// Counts. A list answers how many rows match only when a running total
+// gives that number without counting rows (total_count); otherwise the
+// number is absent, which means not known, never zero. The counts and
+// sizes on a patient, a study and a series are such running totals, kept
+// in the transaction that archives each file, so they are read, never
+// counted, and equal a count of the files after each archive.
+//
+// Every method acts inside one tenant, named by the request's tenant field,
+// so a request into a tenant that is not ready is answered UNAVAILABLE.
+service CatalogService {
+  // ListPatients answers a page of a tenant's patients, newest first or by
+  // label, filtered by label or by when they were first archived.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the filters and the order in
+  // details; a label prefix that is not the start of a valid label is
+  // recorded as "invalid".
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (also a combination of filters and order no index serves), not found
+  // (a tenant that does not exist, for a caller who may list every tenant),
+  // unavailable (the tenant's database does not answer, or the tenant is
+  // not ready).
+  rpc ListPatients(ListPatientsRequest) returns (ListPatientsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetPatient answers one patient.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the patient's label as its
+  // object, or "invalid" for a value that is not a valid label.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (the tenant has no patient with that label; a tenant that
+  // does not exist, for a caller who may list every tenant), unavailable
+  // (the tenant's database does not answer, or the tenant is not ready).
+  rpc GetPatient(GetPatientRequest) returns (GetPatientResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListStudies answers a page of a tenant's studies, newest first, by
+  // label or by study date, of one patient or of every patient, filtered
+  // as ListStudiesRequest says.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the patient's label as its
+  // object when one is given, and the filters and the order in details; a
+  // label or a label prefix that is not valid is recorded as "invalid".
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (also a combination of filters and order no index serves), not found
+  // (the tenant has no patient with the label given; a tenant that does not
+  // exist, for a caller who may list every tenant), unavailable (the
+  // tenant's database does not answer, or the tenant is not ready).
+  rpc ListStudies(ListStudiesRequest) returns (ListStudiesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetStudy answers one study.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the study's path,
+  // "<patient>/<study>", as its object; a label that is not valid is
+  // written "invalid" in it.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (the tenant has no such patient, or the patient no study
+  // with that label; a tenant that does not exist, for a caller who may
+  // list every tenant), unavailable (the tenant's database does not answer,
+  // or the tenant is not ready).
+  rpc GetStudy(GetStudyRequest) returns (GetStudyResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListSeries answers a page of a tenant's series, newest first, by label
+  // or by series description, of one study, of one patient or of every
+  // patient, filtered as ListSeriesRequest says.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the path of the patient or
+  // study given as its object, and the filters and the order in details;
+  // a label or a label prefix that is not valid is recorded as "invalid",
+  // and a series description prefix only as present.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (also a study label without a patient label, and a combination of
+  // filters and order no index serves), not found (the tenant has no such
+  // patient, or the patient no such study; a tenant that does not exist,
+  // for a caller who may list every tenant), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready).
+  rpc ListSeries(ListSeriesRequest) returns (ListSeriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetSeries answers one series.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the series' path,
+  // "<patient>/<study>/<series>", as its object; a label that is not valid
+  // is written "invalid" in it.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (the tenant has no such patient, the patient no such study,
+  // or the study no series with that label; a tenant that does not exist,
+  // for a caller who may list every tenant), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready).
+  rpc GetSeries(GetSeriesRequest) returns (GetSeriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// CatalogOrder is the order a catalog list answers in. Each order ends
+// with a key unique among the rows it orders, so it is total, and the page
+// token carries the position of the last row answered: a page resumes
+// exactly after it even while new rows are archived, and a row archived
+// after the first page appears on a later page only if it sorts after the
+// rows already answered.
+enum CatalogOrder {
+  // Newest first, as CATALOG_ORDER_NEWEST.
+  CATALOG_ORDER_UNSPECIFIED = 0;
+
+  // Newest first by archive_time, and among rows archived at the same
+  // instant by the server's own id of the row, highest first: what arrived
+  // lately is on the first page. The id is internal to the tenant's
+  // database and is never answered; the page token carries it.
+  CATALOG_ORDER_NEWEST = 1;
+
+  // Parent first, the order a person reads a tree in: by the folded label
+  // of the patient, then of the study, then of the series, down to the
+  // level listed, each in byte order (digits, then letters, with "-", "."
+  // and "_" where their bytes place them). Folded labels are unique at each
+  // level, so the order is total.
+  CATALOG_ORDER_LABEL = 2;
+
+  // Studies only: by study_date, latest first, then by the server's id of
+  // the study, highest first. Studies with no study date are not listed
+  // in this order.
+  CATALOG_ORDER_STUDY_DATE = 3;
+
+  // Series only: by the folded form of series_description (ASCII letters in
+  // lower case), in byte order, then by the server's id of the series,
+  // lowest first. Series with no series description are not listed in this
+  // order.
+  CATALOG_ORDER_SERIES_DESCRIPTION = 4;
+
+  // Studies of one patient only (patient_label required): the order they
+  // were performed in, by study_date, earliest first, studies with no study
+  // date first, then by archive_time, then by the server's id of the study.
+  // The server keeps no study time, so two studies of one date fall to the
+  // order they reached the archive. A study's place in it is its
+  // visit_index.
+  CATALOG_ORDER_VISIT = 5;
+}
+
+// Patient is a person or an animal studied, as the catalog holds it.
+message Patient {
+  // Its label, unique in the tenant.
+  string label = 1;
+
+  // How many studies it has.
+  int64 study_count = 2;
+
+  // How many instances (one file each) its studies hold.
+  int64 instance_count = 3;
+
+  // The bytes of those files, as archived: each file's DICOM file header
+  // and data set.
+  int64 size_bytes = 4;
+
+  // When its first file was archived: when the patient was cataloged.
+  google.protobuf.Timestamp archive_time = 5;
+
+  // When a file was last archived into it. Equal to archive_time until a
+  // later reception adds to it.
+  google.protobuf.Timestamp update_time = 6;
+
+  // Its stable id: "pat_" and 16 characters of a-z and 2-7, given when it
+  // was first cataloged and kept by every relabel, move and edit, so a
+  // platform keeps it as its reference where a label may change. Random,
+  // never a value of the data. A merge keeps the surviving patient's id; the
+  // merged one's then answers not found with the reason MERGED.
+  string id = 7;
+}
+
+// Study is one study of a patient, as the catalog holds it.
+message Study {
+  // The label of its patient.
+  string patient_label = 1;
+
+  // Its label, unique in its patient.
+  string label = 2;
+
+  // Its Study Instance UID (0020,000D), as received (PS3.3 C.7.2.1),
+  // unique in the tenant.
+  string study_instance_uid = 3;
+
+  // Its Study Date (0008,0020), as received, in the form of the DICOM DA
+  // value representation, "YYYYMMDD" (PS3.5 6.2). Empty when its files did
+  // not hold one, or held a value that is not a valid date.
+  string study_date = 4;
+
+  // The Modality (0008,0060) values of its series, each once, in byte
+  // order, such as ["MR", "SR"].
+  repeated string modalities = 5;
+
+  // How many series it has.
+  int64 series_count = 6;
+
+  // How many instances its series hold.
+  int64 instance_count = 7;
+
+  // The bytes of those files, as archived.
+  int64 size_bytes = 8;
+
+  // The name of the storage its files are on. Every file of a study is on
+  // one storage.
+  string storage = 9;
+
+  // The name of the receiver whose reception first archived into it. A
+  // removed receiver keeps its name here.
+  string receiver = 10;
+
+  // When its first file was archived.
+  google.protobuf.Timestamp archive_time = 11;
+
+  // When a file was last archived into it.
+  google.protobuf.Timestamp update_time = 12;
+
+  // True when this answer leaves out the values read from its files:
+  // study_instance_uid, study_date and modalities are empty. It is set for
+  // a masked key (a key made for an AI agent) reading a study a receiver
+  // that keeps files as received archived, where those values are the
+  // sender's originals and are in no de-identified form. An empty value
+  // with this false means the files held none.
+  bool values_withheld = 13;
+
+  // Its stable id: "stu_" and 16 characters of a-z and 2-7, kept by every
+  // relabel, move and edit (Patient.id says more).
+  string id = 14;
+
+  // The archive's stable id of its patient ("pat_..."), not a DICOM Patient
+  // ID; a move to another patient changes it.
+  string patient_id = 15;
+
+  // The number it was given among its patient's studies when it was first
+  // archived, the value a naming rule's {@visit} writes: 1 for the
+  // patient's first study to reach the archive, then one more for each
+  // next. It never changes: a study received late, though performed
+  // earlier, takes the next number, and a study moved to another patient
+  // keeps its own, so two studies of one patient may share a number after
+  // a move. 0 for none.
+  int64 visit_number = 16;
+
+  // Its place, from 1, among its patient's studies in CATALOG_ORDER_VISIT,
+  // counted when it is read: it changes as studies of the patient are
+  // archived, moved or deleted. For a masked key reading a patient some of
+  // whose studies have values_withheld, it still counts those studies by
+  // their dates.
+  int64 visit_index = 17;
+}
+
+// Series is one series of a study, as the catalog holds it.
+message Series {
+  // The label of its patient.
+  string patient_label = 1;
+
+  // The label of its study.
+  string study_label = 2;
+
+  // Its label, unique in its study.
+  string label = 3;
+
+  // Its Series Instance UID (0020,000E), as received (PS3.3 C.7.3.1),
+  // unique in the tenant.
+  string series_instance_uid = 4;
+
+  // Its Modality (0008,0060), as received, such as "MR". Empty when its
+  // files did not hold one.
+  string modality = 5;
+
+  // Its Series Description (0008,103E), as received; at most 64
+  // characters (the LO value representation, PS3.5 6.2). Empty when its
+  // files did not hold one.
+  string series_description = 6;
+
+  // Its Series Number (0020,0011), as received. Absent when its files did
+  // not hold one, or held a value that is not an integer.
+  optional int32 series_number = 7;
+
+  // How many instances it holds.
+  int64 instance_count = 8;
+
+  // The bytes of those files, as archived.
+  int64 size_bytes = 9;
+
+  // The name of the storage its files are on, its study's.
+  string storage = 10;
+
+  // The SHA-256 of its manifest as last written, in lowercase hexadecimal,
+  // 64 characters. The manifest is the list, kept on the storage beside the
+  // series' files, of every file of the series with its key, size and SHA-256.
+  // It changes only when the series' files do, so a client that holds a copy
+  // of the series knows from this alone whether its copy is still whole.
+  string manifest_sha256 = 11;
+
+  // The name of the receiver whose reception first archived into it.
+  string receiver = 12;
+
+  // When its first file was archived.
+  google.protobuf.Timestamp archive_time = 13;
+
+  // When a file was last archived into it.
+  google.protobuf.Timestamp update_time = 14;
+
+  // True when this answer leaves out the values read from its files:
+  // series_instance_uid, modality, series_description and series_number
+  // are empty or absent. It is set for a masked key (a key made for an AI
+  // agent) reading a series a receiver that keeps files as received
+  // archived, where those values are the sender's originals and are in no
+  // de-identified form. An empty value with this false means the files
+  // held none.
+  bool values_withheld = 15;
+
+  // Its stable id: "ser_" and 16 characters of a-z and 2-7, kept by every
+  // relabel, move and edit (Patient.id says more).
+  string id = 16;
+
+  // The archive's stable id of its study ("stu_..."), not a DICOM Study ID.
+  string study_id = 17;
+
+  // The archive's stable id of its patient ("pat_..."), not a DICOM Patient
+  // ID; a move of its study changes it.
+  string patient_id = 18;
+
+  // The run number its label was given among its study's series whose
+  // labels are the same but for that number, the value a naming rule's
+  // {@run} writes: 1 for the first such series to reach the archive, then
+  // one more for each next. 0 for a series whose label holds none.
+  int64 run_number = 19;
+}
+
+// ListPatientsRequest asks for a page of a tenant's patients. The
+// combinations an index serves:
+//
+//   - order newest (or unspecified), with start_time and end_time or
+//     without them;
+//   - order label, with label_prefix or without it.
+//
+// Any other combination is invalid.
+message ListPatientsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // Only the patients whose folded label starts with the folded form of
+  // this. Empty for every label; when given, a label or the start of one,
+  // under the label rule. Order label only.
+  string label_prefix = 2;
+
+  // Only the patients first archived at or after this time. Absent for no
+  // lower bound. Order newest only.
+  google.protobuf.Timestamp start_time = 3;
+
+  // Only the patients first archived before this time. Absent for no upper
+  // bound. Must be after start_time when both are set. Order newest only.
+  google.protobuf.Timestamp end_time = 4;
+
+  // The order of the answer: newest or label.
+  CatalogOrder order = 5;
+
+  // The most patients to answer: zero means 100; at most 1000. A larger or
+  // negative value is invalid.
+  int32 page_size = 6;
+
+  // The next_page_token of the previous page, or empty for the first page.
+  // Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
+  // order other than those it was made with.
+  string page_token = 7;
+}
+
+// ListPatientsResponse is a page of patients.
+message ListPatientsResponse {
+  // The patients of this page, in the order asked for.
+  repeated Patient patients = 1;
+
+  // The page_token that asks for the next page. Empty on the last page.
+  string next_page_token = 2;
+
+  // How many patients match the request, on every page alike. Answered
+  // only when no filter is given, from the tenant's running total of its
+  // patients; absent, meaning not known, when a filter is given, since
+  // only a count of the rows could tell.
+  optional int64 total_count = 3;
+}
+
+// GetPatientRequest names a patient.
+message GetPatientRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The patient's label. Required unless id is given.
+  string patient_label = 2;
+
+  // The patient's stable id, instead of its label: one or the other, never
+  // both. A merged patient's id answers not found with the reason MERGED
+  // and the id of the patient it was merged into.
+  string id = 3;
+}
+
+// GetPatientResponse is the patient named.
+message GetPatientResponse {
+  // The patient.
+  Patient patient = 1;
+}
+
+// ListStudiesRequest asks for a page of a tenant's studies. The
+// combinations an index serves:
+//
+//   - order newest (or unspecified), with at most one of patient_label,
+//     modality and receiver, and with start_time and end_time or without
+//     them;
+//   - order label, with patient_label or without it, and label_prefix
+//     only with patient_label;
+//   - order study date, with patient_label or without it, and with
+//     study_date_start and study_date_end or without them.
+//
+// Any other combination is invalid: a study date range comes with the
+// study date order, a time range with the newest order, and two of
+// patient, modality and receiver together are not served.
+message ListStudiesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // Only the studies of the patient with this label. Empty for every
+  // patient.
+  string patient_label = 2;
+
+  // Only the studies of the patient with this stable id, instead of
+  // patient_label: one or the other, never both. Empty for none.
+  string patient_id = 13;
+
+  // Only the studies whose folded label starts with the folded form of
+  // this. Empty for every label; when given, a label or the start of one,
+  // under the label rule. Order label with patient_label only.
+  string label_prefix = 3;
+
+  // Only the studies whose study_date is on or after this date, in the
+  // form "YYYYMMDD". Empty for no lower bound. Order study date only.
+  string study_date_start = 4;
+
+  // Only the studies whose study_date is on or before this date, in the
+  // form "YYYYMMDD": both bounds are inclusive, as a DICOM date range is
+  // (PS3.4 C.2.2.2.5). Empty for no upper bound. Must not be before
+  // study_date_start when both are given. Order study date only.
+  string study_date_end = 5;
+
+  // Only the studies with a series of this Modality (0008,0060), compared
+  // exactly, such as "MR": 1 to 16 characters of A-Z, 0-9, "_" and space
+  // (the CS value representation, PS3.5 6.2). Empty for every modality.
+  // Order newest only.
+  string modality = 6;
+
+  // Only the studies first archived through the receiver of this name.
+  // Empty for every receiver. A name no receiver holds is not invalid: a
+  // removed receiver's studies keep its name. Order newest only.
+  string receiver = 7;
+
+  // Only the studies first archived at or after this time. Absent for no
+  // lower bound. Order newest only.
+  google.protobuf.Timestamp start_time = 8;
+
+  // Only the studies first archived before this time. Absent for no upper
+  // bound. Must be after start_time when both are set. Order newest only.
+  google.protobuf.Timestamp end_time = 9;
+
+  // The order of the answer: newest, label or study date.
+  CatalogOrder order = 10;
+
+  // The most studies to answer: zero means 100; at most 1000. A larger or
+  // negative value is invalid.
+  int32 page_size = 11;
+
+  // The next_page_token of the previous page, or empty for the first page.
+  // Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
+  // order other than those it was made with.
+  string page_token = 12;
+
+  // Only the studies whose update time is at or after this time, listed
+  // most recently changed first (then by id) rather than newest archived
+  // first. A study's update time moves only when a file archived into it
+  // adds a series or an instance; a duplicate that changes nothing, a
+  // relabel and a deletion leave it where it was (follow the corrections
+  // for those). This finds a study that gained a series after a time, which
+  // start_time (when the study was first archived) does not. Absent for
+  // every study. Order newest only, and no other filter: not patient_label,
+  // patient_id, modality, receiver nor start_time and end_time. The update
+  // time is the archive step's, read before its files are written, and a
+  // large series commits in parts that keep it, so a study can become
+  // visible after a later time was already asked for: ask again from the
+  // last time asked minus a margin longer than the longest archive step,
+  // and drop a study already seen at the same update time and instance
+  // count. The study_settled events, read by cursor, are the exact feed.
+  google.protobuf.Timestamp changed_since = 14;
+}
+
+// ListStudiesResponse is a page of studies.
+message ListStudiesResponse {
+  // The studies of this page, in the order asked for.
+  repeated Study studies = 1;
+
+  // The page_token that asks for the next page. Empty on the last page.
+  string next_page_token = 2;
+
+  // How many studies match the request, on every page alike. Answered
+  // only in the newest or label order with no filter but patient_label:
+  // from the tenant's running total of its studies with no filter, and
+  // from the patient's study_count with patient_label. Absent, meaning
+  // not known, otherwise.
+  optional int64 total_count = 3;
+}
+
+// GetStudyRequest names a study.
+message GetStudyRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The label of the study's patient. Required unless id is given.
+  string patient_label = 2;
+
+  // The study's label. Required unless id is given.
+  string study_label = 3;
+
+  // The study's stable id, instead of its labels: one or the other,
+  // never both.
+  string id = 4;
+}
+
+// GetStudyResponse is the study named.
+message GetStudyResponse {
+  // The study.
+  Study study = 1;
+}
+
+// ListSeriesRequest asks for a page of a tenant's series. The combinations
+// an index serves:
+//
+//   - order newest (or unspecified), with at most one of a study
+//     (patient_label and study_label), modality and receiver, and with
+//     start_time and end_time or without them;
+//   - order label, with a patient, a study or neither, and label_prefix
+//     only with a study;
+//   - order series description, with series_description_prefix or without
+//     it, and no other filter.
+//
+// Any other combination is invalid: a patient alone comes with the label
+// order, a time range with the newest order, a description prefix with
+// the series description order.
+message ListSeriesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // Only the series of the patient with this label. Empty for every
+  // patient.
+  string patient_label = 2;
+
+  // Only the series of the study with this label, in the patient named by
+  // patient_label, which it needs. Empty for every study.
+  string study_label = 3;
+
+  // Only the series of the patient with this stable id, instead of
+  // patient_label. Empty for none. Never with a label or study_id.
+  string patient_id = 13;
+
+  // Only the series of the study with this stable id, instead of
+  // patient_label and study_label. Empty for none. Never with a label or
+  // patient_id.
+  string study_id = 14;
+
+  // Only the series whose folded label starts with the folded form of this.
+  // Empty for every label; when given, a label or the start of one, under
+  // the label rule. Order label with a study only.
+  string label_prefix = 4;
+
+  // Only the series of this Modality (0008,0060), compared exactly: 1 to 16
+  // characters of A-Z, 0-9, "_" and space. Empty for every modality. Order
+  // newest only.
+  string modality = 5;
+
+  // Only the series whose Series Description (0008,103E), folded as search
+  // folds (case folded in full and accents removed), starts with the folded
+  // form of this; at most 64 characters before folding (more is refused). Empty for every description. A start, not a part
+  // anywhere in the text: an index finds a start, and only a reading of
+  // every row finds a part. Order series description only.
+  string series_description_prefix = 6;
+
+  // Only the series first archived through the receiver of this name. Empty
+  // for every receiver. Order newest only.
+  string receiver = 7;
+
+  // Only the series first archived at or after this time. Absent for no
+  // lower bound. Order newest only.
+  google.protobuf.Timestamp start_time = 8;
+
+  // Only the series first archived before this time. Absent for no upper
+  // bound. Must be after start_time when both are set. Order newest only.
+  google.protobuf.Timestamp end_time = 9;
+
+  // The order of the answer: newest, label or series description.
+  CatalogOrder order = 10;
+
+  // The most series to answer: zero means 100; at most 1000. A larger or
+  // negative value is invalid.
+  int32 page_size = 11;
+
+  // The next_page_token of the previous page, or empty for the first page.
+  // Opaque; at most 1 KiB; refused as invalid with a tenant, filters or an
+  // order other than those it was made with.
+  string page_token = 12;
+}
+
+// ListSeriesResponse is a page of series.
+message ListSeriesResponse {
+  // The series of this page, in the order asked for.
+  repeated Series series = 1;
+
+  // The page_token that asks for the next page. Empty on the last page.
+  string next_page_token = 2;
+
+  // How many series match the request, on every page alike. Answered only
+  // in the newest or label order with no filter, from the tenant's running
+  // total of its series, or with a study alone, from the study's
+  // series_count. Absent, meaning not known, otherwise, a patient alone
+  // included: a patient keeps no count of its series.
+  optional int64 total_count = 3;
+}
+
+// GetSeriesRequest names a series.
+message GetSeriesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The label of the series' patient. Required unless id is given.
+  string patient_label = 2;
+
+  // The label of the series' study. Required unless id is given.
+  string study_label = 3;
+
+  // The series' label. Required unless id is given.
+  string series_label = 4;
+
+  // The series' stable id, instead of its labels: one or the other, never
+  // both.
+  string id = 5;
+}
+
+// GetSeriesResponse is the series named.
+message GetSeriesResponse {
+  // The series.
+  Series series = 1;
+}

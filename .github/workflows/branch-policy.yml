@@ -1,0 +1,79 @@
+name: Branch policy
+
+# main is release only: it takes changes from develop and from nowhere else, so
+# everything in a release has already been merged and checked on develop.
+#
+# GitHub's branch rules can require a pull request and passing checks, but not
+# the branch a pull request comes from, so the rule is stated as this check,
+# and the ruleset on main requires it by its name, "PR source branch".
+#
+# A pull request into main also names a version no release has yet: each merge
+# into main publishes a release of the version in the file VERSION, so a merge
+# that kept an old version would publish nothing.
+#
+# It also runs on pull requests into develop, where it always passes. A check
+# belongs to a commit, not to a pull request: a pull request refused here and
+# then retargeted at develop, as the message says to do, would otherwise keep
+# its failed check with nothing to replace it.
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  source-branch:
+    name: PR source branch
+    runs-on: ubuntu-latest
+    # It compares two strings and reads one file; anything near this limit is
+    # a hung runner.
+    timeout-minutes: 5
+    steps:
+      - name: A pull request into main comes from develop
+        env:
+          # Through the environment, never pasted into the script with ${{ }}:
+          # a branch name is chosen by whoever opens the pull request, and
+          # pasted in it would run as shell code.
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          echo "Base: $BASE_REF. Head: $HEAD_REF on $HEAD_REPO."
+          if [ "$BASE_REF" != main ]; then
+            echo "The base is not main, so any source branch is allowed."
+            exit 0
+          fi
+          if [ "$HEAD_REF" = develop ] && [ "$HEAD_REPO" = "$BASE_REPO" ]; then
+            echo "The source is develop in this repository. Allowed."
+            exit 0
+          fi
+          echo "::error::A pull request into main must come from develop in this repository; this one comes from '$HEAD_REF' on '$HEAD_REPO'. Retarget it at develop: edit the pull request and change its base branch."
+          exit 1
+
+      # Only for main: the release workflow publishes v<VERSION> when main
+      # moves, and a version already tagged would make the merge publish
+      # nothing. The pull request's own files are read, never run.
+      - name: Check out
+        if: github.base_ref == 'main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: VERSION names a version with no release yet
+        if: github.base_ref == 'main'
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::VERSION holds '$v', which is not a version such as 1.2.3 or 1.2.3-rc.1."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
+            echo "::error::v$v is released already. Raise VERSION on develop before merging into main."
+            exit 1
+          fi
+          echo "This merge publishes v$v."

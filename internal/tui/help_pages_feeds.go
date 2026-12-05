@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package tui
+
+// The topics of the worklist, of the installation's own events and of
+// download links.
+const (
+	topicWorklist   topic = "worklist"
+	topicInstEvents topic = "installationevents"
+	topicLinks      topic = "links"
+)
+
+// pagesFeeds are the pages of the screens that schedule a modality's work,
+// follow the installation's own changes and hand a file to whoever needs it
+// without a key.
+func pagesFeeds() map[topic]helpPage {
+	return map[topic]helpPage{
+		topicWorklist: {
+			name: "worklist",
+			what: []string{
+				"The worklist is the procedure steps scheduled on the tenant's modalities. A platform writes each step as its order is placed; a DICOM receiver whose worklist block lists the modality answers it by Modality Worklist C-FIND, so the scanner shows the patient and the exam without anyone typing them.",
+				"A step holds the order's values as its system holds them, never de-identified, since the modality writes them into its images. So this list shows only the step's id, status, modality and stations, whether its study arrived, and, to an operator whose key is not masked, when it was made and when it leaves. choosing values shows one step's values to such an operator, behind a warning, and the read is audited.",
+				"How to schedule a modality and know when its study is complete: (1) on the screen of the receiver the modality talks to, choose worklist: mark worklist queries and MPPS, and list the modality as a caller with its stations, TITLE@CIDR=STATION; (2) here, a and the exam's patient, modality, station and start, or tab then the DICOM JSON form with the step's DICOM JSON, or the platform's own call; (3) the modality queries, performs the step and reports it by MPPS: the status moves to in progress, then completed; (4) the study's arrivals (tab on a study, then how it arrived) show the MPPS's instances arriving, and the event study-completed says the study is whole, which a webhook can deliver.",
+				"A step is removed with its values worklist.keep after its study arrives, its MPPS ends or it is canceled, or worklist.expire after its scheduled start when it was never performed. The list follows the tenant's events, so a status moves as the modality reports.",
+			},
+			keys: []keyHelp{
+				{"enter", "the step without its values: status, modality, stations, whether it arrived, and its times where answered; changes nothing"},
+				{"f", "steps the status shown: every status, scheduled, in progress, completed, discontinued, canceled; changes nothing"},
+				{"a", "a form of the common attributes: the patient's name and ID, the accession, the modality, the station chosen from those the receivers' worklists answer, and the start; the two identifiers the order needs are made; makes the step, scheduled; the values are never shown in the command or the bottom line"},
+				{"J", "a form: the step's DICOM JSON pasted or typed, or a file that holds it (at most 32 KiB), for the attributes a is not made for; makes the step, scheduled"},
+				{"c", "a form like a's whose document replaces the step's attributes whole; a step that ended is changed no more"},
+				{"x", "asks you to type the step's id, then cancels it: no modality is answered it again"},
+				{"v", "reads the step with its values (its attributes, Study Instance UID and scheduled start), under a warning; audited; an operator whose key is not masked only"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs worklist list <tenant> [--status scheduled]", "the steps without their values, and how many are at each status"),
+				cmd("nopacs worklist create <tenant> --file STEP.json", "schedule a step from its DICOM JSON; - reads standard input"),
+				cmd("nopacs worklist update <tenant> <step> --file STEP.json", "replace a step's attributes whole"),
+				cmd("nopacs worklist cancel <tenant> <step>", "cancel a step"),
+				cmd("nopacs worklist show <tenant> <step>", "one step with its values (operator, never a masked key)"),
+				cmd("nopacs receiver update <tenant> <name> --wl-find --wl-mpps --wl-caller TITLE@CIDR=ST1", "turn the worklist on at a receiver"),
+			},
+			more: "docs/use/worklist.md",
+		},
+		topicInstEvents: {
+			name: "installation events",
+			what: []string{
+				"The installation's own feed, as it happens: a key made, revoked, renewed, extended, suspended, blocked or expiring; a grant set or removed; a tenant made, removed or its state changed; and every change of configuration, the installation's and each tenant's (receivers, senders, storages, nodes, webhooks, routes, retention rules, profiles, settings), naming the tenant.",
+				"Each line names ids, the acting key and the audit entry that records the change, never a key's value. Only an admin on the installation follows it. Choosing kind shown (tab) shows one kind of event at a time; enter opens the audit log where the entry is, the acting key's changes, so who did what is one key away.",
+			},
+			keys: []keyHelp{
+				{"f", "steps the kind shown: every kind, keys, grants, tenants, configuration; changes nothing"},
+				{"enter", "opens the audit log of the event's scope with the acting key's changes, the cursor on the event's entry when it is among them"},
+				{"ctrl+p", "pauses the feed; ctrl+p again follows on from where it stopped"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs tenant watch --installation", "follow the installation's feed, a line an event"),
+				cmd("nopacs tenant watch --installation --type key-changed --json", "one kind of event, as JSON documents"),
+				cmd("nopacs audit list --key-id <id>", "the entries of the key that acted"),
+				cmd("nopacs webhook create @installation <name> <url>", "deliver the installation's feed to a platform"),
+			},
+			more: "docs/reference/events.md",
+		},
+		topicLinks: {
+			name: "download links",
+			what: []string{
+				"A download link is a URL any HTTP client fetches without a key (a browser, curl, a pipeline's node) for a few minutes: one instance's file, or each instance of a series. It is checked at every fetch as the key that made it: revoking that key, or removing its grant, ends every link it made at once.",
+				"A link is a credential: whoever holds it fetches the file until it ends. Hand it only to whom the fetch is meant for. The program never writes it to a log or into the command shown beside the screen. The local socket's operator holds no key to revoke, so links are made only with a key over the network; a masked key makes none for a series archived as received.",
+			},
+			keys: []keyHelp{
+				{"L", "on a series or instance row: makes the links, shows each joined to the server's address with when they end, and copies the first to the clipboard where the terminal allows it (OSC 52)"},
+				{"esc", "leaves the links; they stay valid until they end"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs series link <tenant> <patient>/<study>/<series>", "a link for each instance of a series"),
+				cmd("nopacs series link <tenant> <patient>/<study>/<series> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
+			},
+			more: "docs/use/links.md",
+		},
+	}
+}

@@ -1,0 +1,28 @@
+# What scripts/prove/deid.py needs beside scripts/requirements/prove-reception.txt:
+# numpy, through which pydicom decodes pixels, encodes RLE and compares the
+# frames a pixel rule filled, and Pillow, through which pydicom decodes a
+# JPEG baseline image; each at an exact version, with the SHA-256 of every
+# file pip may choose for it on Linux x86_64 (CPython 3.12 to 3.14) and on
+# macOS. Installed together with the other file:
+#
+#   pip install --require-hashes -r scripts/requirements/prove-reception.txt \
+#       -r scripts/requirements/prove-deid.txt
+#
+# so a file that differs from the one hashed here is refused. The hashes were
+# made by scripts/requirements/hash.sh prove-deid with "pip download" and
+# "pip hash"; to change a version, edit the line below and run it again.
+numpy==2.5.5 \
+    --hash=sha256:b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
+    --hash=sha256:7e71ac4284c700afa654e2d15b1b174166710dca932f24045e5dc92001b5bda0 \
+    --hash=sha256:e0cf407a83118faf0463ade48a4533982f1737c7c58aac29e08855f7d9ad2977 \
+    --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 \
+    --hash=sha256:7ca51125c76817de53473dae31ddc17213776472761bea9cca68a1a0037a4827 \
+    --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe
+Pillow==13.0.0 \
+    --hash=sha256:fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52 \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
+    --hash=sha256:f11a3c1358bb3c68012a7b1f41b223c3db9f7bfde90b481df028cfe1c3363313 \
+    --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 \
+    --hash=sha256:d9b0a2bee3f3e03e9f29057aedb807dbf1e1d96ee1b9d0f422d9db6c8583271d \
+    --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d

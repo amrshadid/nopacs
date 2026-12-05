@@ -1,0 +1,29 @@
+// Checks that every link in the built llms.txt and llms-full.txt names a
+// file the built site holds, so a language model given the index is never
+// sent to a page that is not there. Run after `next build`, from website/.
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const site = 'https://nopacs.shadid.dev/';
+const problems = [];
+let links = 0;
+for (const file of ['llms.txt', 'llms-full.txt']) {
+  const text = await readFile(join('out', file), 'utf8');
+  for (const [, url] of text.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) {
+    if (!url.startsWith(site)) continue;
+    links++;
+    let path = join('out', decodeURI(url.slice(site.length).split('#')[0]));
+    if (path.endsWith('/')) path = join(path, 'index.html');
+    try {
+      await stat(path);
+    } catch {
+      problems.push(`${file}: ${url} names no file of the built site`);
+    }
+  }
+}
+if (links === 0) problems.push(`no link names ${site}: the index is built for another address`);
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
+console.log(`check-llms: ${links} links resolve in the built site`);

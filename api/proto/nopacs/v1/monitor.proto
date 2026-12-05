@@ -1,0 +1,2446 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "nopacs/v1/access.proto";
+import "nopacs/v1/audit_seal.proto";
+import "nopacs/v1/correction.proto";
+import "nopacs/v1/job.proto";
+import "nopacs/v1/quarantine.proto";
+import "nopacs/v1/reception.proto";
+import "nopacs/v1/receiver.proto";
+import "nopacs/v1/retention.proto";
+import "nopacs/v1/scope.proto";
+import "nopacs/v1/sender.proto";
+import "nopacs/v1/storage.proto";
+import "nopacs/v1/tenant.proto";
+import "nopacs/v1/worklist.proto";
+
+// MonitorService tells what a tenant is doing, in two forms: GetStatus, its
+// numbers now, in one answer; and Watch, a live stream of its events, from a
+// point a client can resume from. A client that follows a tenant reads its
+// status once, then watches from the status's event_cursor: the counts and
+// the cursor are read in one snapshot of the tenant's database, so every
+// event after the cursor is a change the counts do not hold, and every
+// event at or before it is one they do.
+//
+// Both act on a Scope: one tenant, or the installation, which means every
+// tenant at once. Every tenant at once needs operator on the installation:
+// what is inside a tenant is not the installation's own object, and reader
+// on the installation reads only tenants' registrations and states.
+//
+// Events are written in the same transaction as the change they report, and
+// a tenant's events are answered in the order of the commits that wrote
+// them. A reception makes one event per step it reaches, with its counts,
+// never one per file, and an accepted association makes none (a reception
+// counts the associations that fed it); a quarantined file makes one event
+// per file, and so does the decision on it; a job makes one event per state
+// it reaches and, while it runs, at most one of progress every 10 seconds,
+// never one per instance. Events carry labels, ids and
+// counts; they never carry an attribute's value or a UID as such. A label is
+// as identifying as the naming rule that made it (NamingRule). Events are
+// kept for the setting events.retention, and then pruned, the period
+// measured by the server's clock from when an event was written, to within
+// an hour, never by the time the event carries: a period such as
+// "90d", from "1d" to "3650d"; an ordinary setting, whose installation value
+// the installation's admin sets and a tenant's admin may override for the
+// tenant; built-in default "90d".
+service MonitorService {
+  // GetStatus answers the numbers now of one tenant, or of every tenant.
+  // It answers whatever the tenant's state: a tenant whose database does not
+  // answer is answered with its database's state and what the server holds
+  // in memory, and without what is read from the database, rather than with
+  // an error, since that is when its status matters most. A fenced tenant
+  // (TENANT_STATE_FENCED), which serves no data, is answered the same way:
+  // its state, without what its database holds.
+  //
+  // Role: reader on the tenant asked for; operator on the installation for
+  // every tenant.
+  // Audit: one entry in the log of the scope asked for (for every tenant,
+  // the installation's log).
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (also a page_size or page_token with a tenant scope), not found (a
+  // tenant that does not exist, for a caller who may list every tenant),
+  // unavailable (the master database does not answer).
+  // Limits: for every tenant, a page of tenants, ordered by name, as a list
+  // is paged.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Watch streams the events of one tenant, or of every tenant, as they are
+  // committed, starting after the cursors given or, without them, from now.
+  // The first message of every stream is a keep-alive, sent at once, which
+  // says the stream is open and gives the cursors it starts from. After
+  // that, when nothing is sent for 15 seconds the server sends another, so
+  // a client that hears nothing for much longer knows the stream is lost
+  // and resumes from its last cursors.
+  //
+  // The server keeps no queue per client: it reads each client's events
+  // from the tenants' databases at the pace the client reads them, so a
+  // slow client falls behind without costing the server memory, and loses
+  // nothing until its cursor is older than what is kept. A stream may end
+  // at any time, such as when the server stops (UNAVAILABLE); the client
+  // resumes from the cursors of the last event or keep-alive it received.
+  //
+  // With every tenant, the events of each tenant come in that tenant's
+  // commit order, with no order between tenants. Each event's cursor is its
+  // tenant's, and each keep-alive carries the cursor of every tenant the
+  // stream follows in tenant_cursors, which a new stream takes, with resume
+  // set, to resume tenant by tenant. A tenant whose database stops
+  // answering, or does not answer a read within 5 seconds, is skipped while
+  // the stream goes on and named in each keep-alive's unanswered_tenants;
+  // it is tried again after a wait that doubles from one second to a
+  // minute, and its events follow from where they stopped. A tenant created
+  // while the stream is open joins it from its first event. A tenant that
+  // leaves the list of tenants is paused, its cursor kept, and goes on from
+  // it if it is listed again; a tenant removed and created again under the
+  // same name is another tenant, followed from its first event. One stream
+  // follows at most 10000 tenants: an installation with more is answered
+  // resource exhausted.
+  //
+  // The caller's key and grant are checked again at least every 15 seconds
+  // while the stream is open: a key revoked or expired, or a grant removed,
+  // ends the stream with the answer a new call would get, and so does the
+  // removal of the one tenant a stream watches.
+  //
+  // With installation_feed, the stream is of the installation's own feed
+  // (keys, grants, tenants, the installation's settings and webhooks, and a
+  // copy of each tenant's changes of configuration), read as one tenant's
+  // is: one cursor, the history in each keep-alive, a cursor expired or of
+  // another history refused as with one tenant (a restore of the master
+  // begins a new history).
+  //
+  // Role: reader on the tenant asked for; operator on the installation for
+  // every tenant; admin on the installation for the installation's feed.
+  // Audit: one entry in the log of the scope asked for when the stream
+  // opens, with the cursors' presence and the event types in details, and
+  // one when it ends, with how many events it carried.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid
+  // (also a cursor not made by a Watch or status of the tenant it is given
+  // for, cursor with every tenant or tenant_cursors with one tenant,
+  // installation_feed with a tenant, or with tenant_cursors or resume), not
+  // found (a tenant that does not exist, for a caller who may list every
+  // tenant), cursor expired (reason CURSOR_EXPIRED: a cursor points before
+  // the oldest event its tenant keeps; reason EVENT_HISTORY_CHANGED: a
+  // cursor belongs to another history of its tenant's feed, as after its
+  // database was restored, imported or loaded, or points after the newest
+  // event it holds; the message names the tenant; the client reads that
+  // tenant's status again, resynchronizes from the catalog for a new
+  // history, and watches from its event_cursor), unavailable
+  // (with one tenant, its database does not answer or it is not ready, when
+  // the stream opens or while it is open; the client resumes later from its
+  // last cursor), precondition (with one tenant, it is fenced, reason
+  // TENANT_FENCED: it serves no data; with every tenant, a fenced tenant is
+  // left unanswered), resource exhausted (the caller, a key or the local
+  // operator, already holds 16 open streams, or the server holds 1024; or,
+  // with every tenant, the installation has more than 10000 tenants).
+  // Limits: no deadline is applied to the stream when the client sends
+  // none; the 30-second default of other calls does not hold here.
+  rpc Watch(WatchRequest) returns (stream WatchResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// ReceptionStepCount is how many receptions are in one step.
+message ReceptionStepCount {
+  // The step.
+  ReceptionStep step = 1;
+
+  // How many receptions of the tenant are in it now.
+  int64 receptions = 2;
+}
+
+// TenantCounts are the numbers of a tenant kept in its database. They are
+// running totals, updated in the transaction of each change, so they equal
+// what the catalog holds after every commit and are not counted per call.
+message TenantCounts {
+  // Patients in the catalog.
+  int64 patients = 1;
+
+  // Studies in the catalog.
+  int64 studies = 2;
+
+  // Series in the catalog.
+  int64 series = 3;
+
+  // Instances (archived files) in the catalog.
+  int64 instances = 4;
+
+  // Quarantined files held now: not released or rejected.
+  int64 quarantined_files = 5;
+
+  // Bytes the server holds for the quarantined files held now; a record
+  // whose bytes were never kept counts none.
+  int64 quarantined_bytes = 6;
+
+  // The receptions in progress, one entry per step that has any, in the
+  // order of the steps. A step with none is left out. The ended steps
+  // (done, quarantined, failed) are never listed.
+  repeated ReceptionStepCount receptions_in_progress = 7;
+
+  // Bytes the tenant holds in the server's incoming area: files received
+  // and not yet archived, files of failed receptions not yet retried or
+  // discarded, and quarantined files held.
+  int64 incoming_bytes = 8;
+
+  // The jobs in progress, one entry per state that has any, in the order
+  // of the states. A state with none is left out. The ended states (done,
+  // partial, failed, canceled) are never listed.
+  repeated JobStateCount jobs_in_progress = 9;
+}
+
+// JobStateCount is how many jobs are in one state.
+message JobStateCount {
+  // The state.
+  JobState state = 1;
+
+  // How many jobs of the tenant are in it now.
+  int64 jobs = 2;
+}
+
+// SenderStatus is a sender's state now.
+message SenderStatus {
+  // The sender's name.
+  string sender = 1;
+
+  // Whether it reaches its peer, and why not.
+  SenderHealth health = 2;
+
+  // Its associations (for a stow sender, requests) open now.
+  int32 open_associations = 3;
+}
+
+// Throughput is how fast files move through a tenant now, measured by the
+// server over the last 10 seconds. It is held in memory, not in the
+// database snapshot: after a restart it starts again from zero.
+message Throughput {
+  // Files received per second, into every receiver of the tenant.
+  double files_received_per_second = 1;
+
+  // Bytes received per second.
+  double bytes_received_per_second = 2;
+
+  // Files archived per second, to every storage of the tenant.
+  double files_archived_per_second = 3;
+
+  // Bytes archived per second.
+  double bytes_archived_per_second = 4;
+}
+
+// StorageStatus is a storage's space now.
+message StorageStatus {
+  // The storage's name.
+  string storage = 1;
+
+  // Bytes of the archived files the catalog holds on it, in the status's
+  // snapshot: a running total kept with each commit. A series' manifest and
+  // metadata, a few kilobytes each, are not counted.
+  int64 used_bytes = 2;
+
+  // Bytes it can still take: the smaller of what its file system reports
+  // free and what is left under its capacity_bytes, read when the status is
+  // made. Absent when unknown: an S3 storage with no capacity_bytes, or a
+  // file system that did not answer.
+  optional int64 free_bytes = 3;
+
+  // Its capacity_bytes; zero for none.
+  int64 capacity_bytes = 4;
+
+  // Whether its free space is below its reserve (the installation's setting
+  // storage.reserve, ReceiverService), so its
+  // receivers refuse new associations until space returns. False when its
+  // free space is unknown.
+  bool nearly_full = 5;
+
+  // For an S3 storage, the bucket's versioning, read when the storage was
+  // opened, so a person sees what a purge can claim: on a versioned bucket
+  // a removed object's older versions stay unless purge_versions deletes
+  // them. STORAGE_VERSIONING_DIRECTORY for a directory.
+  StorageVersioning versioning = 6;
+
+  // For an S3 storage, whether the bucket has object lock enabled, read
+  // when the storage was opened: a locked version cannot be removed before
+  // its retention ends, and a purge reports it retained.
+  bool object_lock = 7;
+
+  // Its tier (Storage.tier).
+  StorageTier tier = 8;
+
+  // For a replica, the name of its primary; empty otherwise. How far it is
+  // from its primary is in TenantStatus.replicas.
+  string replica_of = 9;
+
+  // Whether a switch (ReplicaService.SwitchStorage) of this primary is in
+  // progress, so the receivers and routes that name it refuse new data for
+  // now (ASSOCIATION_FAILURE_STORAGE_SWITCHING) and every other write to
+  // it waits. A switch runs to its end or refusal whatever becomes of the
+  // call that started it; this, last_switch_time and the
+  // EVENT_TYPE_STORAGE_SWITCHED event tell how it ended.
+  bool switching = 10;
+
+  // When the last switch of this storage ended, made or refused, by the
+  // server's clock. Absent when none has run.
+  google.protobuf.Timestamp last_switch_time = 11;
+
+  // Its switch_generation (Storage): how many switches changed the place
+  // its name names.
+  int64 switch_generation = 12;
+
+  // Whether it encrypts what it holds at rest, as the storage said when the
+  // server opened it (S3: the bucket's default encryption) or as its admin
+  // declared (a directory).
+  EncryptionAtRest encryption_at_rest = 13;
+
+  // For ENCRYPTION_AT_REST_ENCRYPTED, the algorithm as the storage names it
+  // ("AES256", "aws:kms", "aws:kms:dsse"), or "other" for a name this
+  // version does not know; empty otherwise. Never the storage's own text
+  // beyond those names, nor a key's name.
+  string encryption_algorithm = 14;
+
+  // How much of it scrubs have read whole within the tenant's
+  // scrub.interval (ScrubJob). Absent when the server does not compute it.
+  ScrubCoverage coverage = 15;
+}
+
+// ScrubCoverage is how far scrubs keep up with one storage: of the objects
+// the catalog places on it (for a replica, those of its series in step), the
+// share read whole within the tenant's scrub.interval, the oldest one
+// unread and those overdue. A scrub reading 64 MiB/s reads 300 TB in about
+// 52 days, so a storage larger than its interval allows shows here.
+message ScrubCoverage {
+  // The objects it holds, as the catalog counts them.
+  int64 objects = 1;
+
+  // Of those, the objects read whole within the interval.
+  int64 verified = 2;
+
+  // verified over objects, from 0 to 1; 1 when it holds none.
+  double share = 3;
+
+  // The objects of an archive-tier storage checked within the interval by
+  // presence only (listing, size, the store's checksum), not counted in
+  // verified.
+  int64 presence_only = 4;
+
+  // How long the object waiting longest has gone unread, from its last
+  // read or, never read, from its archiving. Zero when every object is
+  // verified within the interval.
+  google.protobuf.Duration oldest_unverified = 5;
+
+  // The objects not read within one interval of their last read, or of
+  // their archiving when never read.
+  int64 overdue = 6;
+}
+
+// RecallCounts are a tenant's recalls of objects from its archive-tier
+// storages, by state, and the job units waiting for them.
+message RecallCounts {
+  // Recalls recorded and being asked of the store.
+  int64 requested = 1;
+
+  // Recalls the store has accepted and is working on.
+  int64 in_progress = 2;
+
+  // Objects recalled and readable now, until their recall ends.
+  int64 online = 3;
+
+  // Recalls the store refused or did not complete, not yet asked again.
+  int64 failed = 4;
+
+  // Job units waiting for a recall, with the reason "recalling".
+  int64 units_waiting = 5;
+}
+
+// StorageVersioning is an S3 bucket's versioning, as the bucket answered
+// it (GetBucketVersioning).
+enum StorageVersioning {
+  // Never answered by the server.
+  STORAGE_VERSIONING_UNSPECIFIED = 0;
+
+  // A directory storage: it keeps no versions, and a removal removes the
+  // bytes.
+  STORAGE_VERSIONING_DIRECTORY = 1;
+
+  // The bucket was never versioned: a removal removes the bytes.
+  STORAGE_VERSIONING_OFF = 2;
+
+  // The bucket keeps every version: a removal by key only hides the bytes
+  // behind a delete marker.
+  STORAGE_VERSIONING_ENABLED = 3;
+
+  // Versioning was turned off after being on: versions made before stay.
+  STORAGE_VERSIONING_SUSPENDED = 4;
+
+  // The server could not read it, for want of permission or because the
+  // store does not answer the question; a purge reports what it could not
+  // prove as unknown.
+  STORAGE_VERSIONING_UNKNOWN = 5;
+}
+
+// ReceiverStatus is a receiver's state now.
+message ReceiverStatus {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Whether it accepts data, and why not.
+  ReceiverHealth health = 2;
+
+  // Whether it admits any caller, so a status shows a receiver open to
+  // everyone.
+  bool any_caller = 3;
+}
+
+// TenantStatus is one tenant's numbers now.
+message TenantStatus {
+  // The tenant's name.
+  string tenant = 1;
+
+  // Whether the tenant's database answers and its tables are current, from
+  // the server's current view, as TenantService answers it.
+  TenantState database_state = 2;
+
+  // When the tenant entered that state.
+  google.protobuf.Timestamp database_state_time = 3;
+
+  // The position of the tenant's event feed in the same snapshot as the
+  // counts: a Watch of this tenant from this cursor answers exactly the
+  // events whose changes the counts do not hold. Empty when the tenant's
+  // database did not answer. Opaque; at most 1 KiB.
+  string event_cursor = 4;
+
+  // The tenant's counts. Absent when its database did not answer.
+  TenantCounts counts = 5;
+
+  // How fast files move through it now.
+  Throughput throughput = 6;
+
+  // Each of its storages, ordered by name. Empty when its database did not
+  // answer; a client tells that from a tenant with no storage by counts
+  // being absent.
+  repeated StorageStatus storages = 7;
+
+  // Each of its receivers, ordered by name, from the server's memory, so
+  // they are answered also when its database does not answer.
+  repeated ReceiverStatus receivers = 8;
+
+  // The tenant's setting incoming.limit in bytes: the most it may hold in
+  // the server's incoming area before its receivers refuse new
+  // associations. Zero for no limit of its own.
+  int64 incoming_limit_bytes = 9;
+
+  // Each of its senders, ordered by name, from the server's memory, so
+  // they are answered also when its database does not answer.
+  repeated SenderStatus senders = 10;
+
+  // Its last scrub, so a person sees when its stored bytes were last
+  // proven. Absent when no scrub has run, and when its database did not
+  // answer.
+  ScrubSummary last_scrub = 11;
+
+  // The scrub findings that hold now, one entry per kind that has any, in
+  // the order of the kinds, whatever scrub found them. Empty when there
+  // are none, and when its database did not answer.
+  repeated ScrubFindingCount open_findings = 12;
+
+  // How far its audit log is sealed (AuditSealService). Absent when its
+  // database did not answer.
+  AuditSealStatus audit_seal = 13;
+
+  // Its deletes committed and not yet purged: hidden, their bytes kept
+  // until their purge time and still undone by UndoCorrection; and those
+  // purging. Zero when its database did not answer.
+  int64 pending_deletions = 14;
+
+  // The bytes those deletes keep on its storages until they are purged.
+  int64 pending_deletion_bytes = 15;
+
+  // The id of its event feed's history (WatchKeepAlive.event_history): a
+  // restore, an import or a load of its database begins a new one, and a
+  // cursor of another history is refused. Opaque; at most 64 bytes. Empty
+  // when its database did not answer.
+  string event_history = 16;
+
+  // The generation this tenant holds in the owner record on its storages:
+  // one more each time an import or a restore took them over, so a server
+  // whose generation is lower knows it no longer owns them and fences the
+  // tenant (TENANT_STATE_FENCED). Zero when its database did not answer.
+  int64 owner_generation = 17;
+
+  // Its corrections found by a rebuild or a restore as a record on a
+  // storage with no row in its database, applied fail-closed and waiting
+  // for an admin to undo or purge them (Correction.unresolved). Zero when
+  // its database did not answer.
+  int64 unresolved_corrections = 18;
+
+  // Each of its replicas, with how far it is from its primary, ordered by
+  // primary, then replica name. Empty when it has none, and when its
+  // database did not answer.
+  repeated ReplicaStatus replicas = 19;
+
+  // Its recalls from archive-tier storages, and the job units waiting for
+  // them. Absent when its database did not answer.
+  RecallCounts recalls = 20;
+
+  // Where its retention stands: rules, studies due, the daily pass and its
+  // clock, holds. Absent when its database did not answer.
+  RetentionStatus retention = 21;
+
+  // What it holds in quarantine, and whether that passed the tenant's
+  // quarantine.warn-age or quarantine.warn-bytes. Absent when its database
+  // did not answer.
+  QuarantineWarnings quarantine = 22;
+
+  // What it holds against its storage quota. Absent when its database did
+  // not answer.
+  TenantQuota quota = 23;
+}
+
+// QuarantineWarnings is what a tenant holds in quarantine against its two
+// warning settings. A warning only warns: a quarantine retention rule alone
+// removes files.
+message QuarantineWarnings {
+  // How long the oldest file held has been in quarantine. Zero when none is
+  // held.
+  google.protobuf.Duration oldest_age = 1;
+
+  // The files held.
+  int64 held_files = 2;
+
+  // The bytes kept for them.
+  int64 held_bytes = 3;
+
+  // Whether the oldest file's age is past quarantine.warn-age.
+  bool age_passed = 4;
+
+  // Whether the bytes held are past quarantine.warn-bytes; never set when
+  // that setting is 0, which is no warning.
+  bool bytes_passed = 5;
+}
+
+// ScrubSummary is a tenant's last scrub, for a status.
+message ScrubSummary {
+  // The scrub job's id (JobService).
+  string job = 1;
+
+  // Where it is.
+  JobState state = 2;
+
+  // When its first work started. Absent while it is queued.
+  google.protobuf.Timestamp start_time = 3;
+
+  // When it ended. Absent while it is queued or running.
+  google.protobuf.Timestamp end_time = 4;
+
+  // The findings it recorded, one entry per kind that has any.
+  repeated ScrubFindingCount findings = 5;
+}
+
+// ScrubFindingCount is how many scrub findings are of one kind.
+message ScrubFindingCount {
+  // The kind.
+  ScrubFindingKind kind = 1;
+
+  // How many.
+  int64 findings = 2;
+}
+
+// GetStatusRequest asks for the status of one tenant or of every tenant.
+message GetStatusRequest {
+  // A tenant, for its status; or the installation, for every tenant's.
+  // Required.
+  Scope scope = 1;
+
+  // With the installation, the most tenants to answer: zero means 100; at
+  // most 1000. A larger or negative value is invalid. Must be zero with a
+  // tenant.
+  int32 page_size = 2;
+
+  // With the installation, the next_page_token of the previous page, or
+  // empty for the first page. Opaque; at most 1 KiB. Must be empty with a
+  // tenant.
+  string page_token = 3;
+}
+
+// GetStatusResponse is the status asked for.
+message GetStatusResponse {
+  // One tenant's status, or a page of every tenant's, ordered by name. Every
+  // tenant the scope covers is answered, whatever its state.
+  repeated TenantStatus tenants = 1;
+
+  // The page_token that asks for the next page. Empty on the last page, and
+  // always with a tenant scope.
+  string next_page_token = 2;
+
+  // When the answer was made.
+  google.protobuf.Timestamp time = 3;
+
+  // With the installation, the keys that work now and expire within the
+  // installation's setting key.expiry-warning (built-in default 7 days),
+  // oldest first, on every page; empty with a tenant. Each such key is also
+  // reported once a day in the server's log of access events.
+  repeated Key expiring_keys = 4;
+
+  // With the installation, how far the installation's own audit log is
+  // sealed, on every page; absent with a tenant, whose log's seal is its
+  // TenantStatus.audit_seal.
+  AuditSealStatus installation_audit_seal = 5;
+}
+
+// EventType is the kind of an event. A type added in a later version is a
+// new value with a new payload: a client skips an event of a type it does
+// not know, and takes its cursor.
+enum EventType {
+  // Never answered by the server; refused as invalid in a filter.
+  EVENT_TYPE_UNSPECIFIED = 0;
+
+  // A receiver turned callers away. A caller no rule lists is also audited
+  // as dimse.Associate (refused) and logged once a minute per caller; the
+  // last such caller is in GetReceiver's refused_lately.
+  EVENT_TYPE_ASSOCIATION_FAILED = 1;
+
+  // A reception reached a step.
+  EVENT_TYPE_RECEPTION_STEP = 2;
+
+  // A file was quarantined.
+  EVENT_TYPE_FILE_QUARANTINED = 3;
+
+  // A quarantined file was released or rejected.
+  EVENT_TYPE_QUARANTINE_DECIDED = 4;
+
+  // A receiver went up or down, or down for another reason.
+  EVENT_TYPE_RECEIVER_HEALTH = 5;
+
+  // A storage became nearly full, or recovered.
+  EVENT_TYPE_STORAGE_SPACE = 6;
+
+  // The pass that gives frame tables to the metadata of series archived
+  // before them rewrote a series' metadata, or ended.
+  EVENT_TYPE_FRAMES_ADDED = 7;
+
+  // A job was made or reached a state.
+  EVENT_TYPE_JOB_STEP = 8;
+
+  // A running job's counts, at most once every 10 seconds per job.
+  EVENT_TYPE_JOB_PROGRESS = 9;
+
+  // A sender went up or down, or down for another reason.
+  EVENT_TYPE_SENDER_HEALTH = 10;
+
+  // A scrub recorded a finding, or cleared one.
+  EVENT_TYPE_SCRUB_FINDING = 11;
+
+  // A correction changed what the catalog shows: a delete committed, undone
+  // or purged; a relabel or a replace published.
+  EVENT_TYPE_CATALOG_CHANGED = 12;
+
+  // A rebuild made a new catalog the one in use, or a restore or an import
+  // rebuilt it; the first event of a new history.
+  EVENT_TYPE_CATALOG_REBUILT = 13;
+
+  // A replica's lag passed the tenant's replica.lag-alert, or fell back
+  // under it.
+  EVENT_TYPE_REPLICA_BEHIND = 14;
+
+  // A switch made a replica the primary (ReplicaService.SwitchStorage), or
+  // was refused and every write resumed on the old place.
+  EVENT_TYPE_STORAGE_SWITCHED = 15;
+
+  // A hold was placed or released, or found on a storage and made active.
+  EVENT_TYPE_HOLD_CHANGED = 16;
+
+  // The tenant's retention was paused for a clock jump, or resumed when an
+  // admin confirmed the time.
+  EVENT_TYPE_RETENTION_CLOCK = 17;
+
+  // What the tenant holds in quarantine passed quarantine.warn-age or
+  // quarantine.warn-bytes, or is no longer past one of them.
+  EVENT_TYPE_QUARANTINE_AGING = 18;
+
+  // A sender's allow_identified was set or cleared (SenderService), or a
+  // sender was added with it set.
+  EVENT_TYPE_SENDER_ALLOW_IDENTIFIED = 19;
+
+  // What the tenant holds against its storage quota passed quota.warn or
+  // reached a bound, or fell back.
+  EVENT_TYPE_QUOTA = 20;
+
+  // A study was filed under another patient (CorrectionService.Move),
+  // or the move was undone.
+  EVENT_TYPE_STUDY_MOVED = 21;
+
+  // A patient was merged into another (CorrectionService.Merge), or the
+  // merge was undone.
+  EVENT_TYPE_PATIENT_MERGED = 22;
+
+  // A reception reached an end (done, quarantined or failed): what the
+  // arrival brought, once per arrival (StudySettled).
+  EVENT_TYPE_STUDY_SETTLED = 23;
+
+  // A webhook's state changed (WebhookService): paused, expired or
+  // disabled by its delivery or by a person, or active again
+  // (WebhookHealthChanged).
+  EVENT_TYPE_WEBHOOK_HEALTH = 24;
+
+  // A DIMSE receiver refused Query/Retrieve attempts of a caller: one its
+  // block does not list, one on plain TCP where the block requires TLS, or
+  // one past a per-caller bound (QrRefused). At most one a minute for a
+  // caller's refusals of one kind.
+  EVENT_TYPE_QR_REFUSED = 25;
+
+  // A DIMSE receiver took a storage commitment request
+  // (CommitmentRequested).
+  EVENT_TYPE_COMMITMENT_REQUESTED = 26;
+
+  // A storage commitment ended: its report delivered to its requestor, or
+  // given up (CommitmentAnswered).
+  EVENT_TYPE_COMMITMENT_ANSWERED = 27;
+
+  // A DIMSE receiver refused a storage commitment request
+  // (CommitmentRefused).
+  EVENT_TYPE_COMMITMENT_REFUSED = 28;
+
+  // A worklist step was made (WorklistStepChanged).
+  EVENT_TYPE_WORKLIST_STEP_CREATED = 29;
+
+  // A worklist step's attributes were replaced, or its status moved by its
+  // MPPS (WorklistStepChanged).
+  EVENT_TYPE_WORKLIST_STEP_UPDATED = 30;
+
+  // A worklist step was canceled (WorklistStepChanged).
+  EVENT_TYPE_WORKLIST_STEP_CANCELED = 31;
+
+  // A worklist step was removed by retention (WorklistStepRemoved).
+  EVENT_TYPE_WORKLIST_STEP_REMOVED = 32;
+
+  // A DIMSE receiver refused worklist or MPPS attempts of a caller
+  // (WorklistRefused). At most one a minute for a caller's refusals of one
+  // kind.
+  EVENT_TYPE_WORKLIST_REFUSED = 33;
+
+  // A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged).
+  EVENT_TYPE_MPPS_IN_PROGRESS = 34;
+
+  // An MPPS was completed (MppsChanged).
+  EVENT_TYPE_MPPS_COMPLETED = 35;
+
+  // An MPPS was discontinued (MppsChanged).
+  EVENT_TYPE_MPPS_DISCONTINUED = 36;
+
+  // A completed MPPS's every instance is archived or quarantined: its
+  // study is complete (StudyCompleted).
+  EVENT_TYPE_STUDY_COMPLETED = 37;
+
+  // A study became due under a retention rule (RetentionDue): once for a
+  // study under a rule.
+  EVENT_TYPE_RETENTION_DUE = 38;
+
+  // A key was created, revoked, rotated, its rules changed, extended,
+  // suspended, reinstated, or is expiring, expired or blocked
+  // (KeyChanged). Only in the installation's feed.
+  EVENT_TYPE_KEY_CHANGED = 39;
+
+  // A grant was set or removed (GrantChanged). Only in the installation's
+  // feed.
+  EVENT_TYPE_GRANT_CHANGED = 40;
+
+  // A tenant was created, removed or its state changed (TenantChanged).
+  // Only in the installation's feed.
+  EVENT_TYPE_TENANT_CHANGED = 41;
+
+  // A configuration was made, changed or removed (ConfigChanged): in a
+  // tenant's feed, the tenant's own; in the installation's feed, the
+  // installation's settings and webhooks, and a copy of every tenant's.
+  // It names the acting key and its audit entry, so a Watch tells it only
+  // to an admin of the tenant or of the installation: a reader's or an
+  // operator's stream leaves it out, as a filter leaves out a type.
+  EVENT_TYPE_CONFIG_CHANGED = 42;
+
+  // An MPPS ended without its study in the archive: removed at mpps.keep
+  // before its study was complete (never ended, or completed with an
+  // instance it names that never arrived), or completed with every instance
+  // accounted for while none of its studies is in the catalog (deleted, or
+  // every file held) (MppsChanged). A discontinued MPPS writes none.
+  EVENT_TYPE_MPPS_EXPIRED = 43;
+
+  // A reception's counts while it receives or archives, at most once every
+  // 5 seconds per reception (ReceptionProgressed). A webhook that names no
+  // type is not sent it: it names this type to be.
+  EVENT_TYPE_RECEPTION_PROGRESS = 44;
+}
+
+// WorklistOperation is what a refused worklist caller asked for. A value
+// added in a later version is a new value.
+enum WorklistOperation {
+  // Never answered by the server.
+  WORKLIST_OPERATION_UNSPECIFIED = 0;
+
+  // An association, refused before any request.
+  WORKLIST_OPERATION_ASSOCIATE = 1;
+
+  // A Modality Worklist C-FIND.
+  WORKLIST_OPERATION_FIND = 2;
+
+  // An N-CREATE or N-SET of an MPPS.
+  WORKLIST_OPERATION_MPPS = 3;
+}
+
+// WorklistRefusal is why a DIMSE receiver refused a worklist or MPPS
+// caller. A value added in a later version is a new value.
+enum WorklistRefusal {
+  // Never answered by the server.
+  WORKLIST_REFUSAL_UNSPECIFIED = 0;
+
+  // A caller the receiver's worklist block does not list.
+  WORKLIST_REFUSAL_NOT_LISTED = 1;
+
+  // A caller on plain TCP where the block requires TLS.
+  WORKLIST_REFUSAL_TLS_REQUIRED = 2;
+
+  // A caller past qr.caller-associations.
+  WORKLIST_REFUSAL_CALLER_ASSOCIATIONS = 3;
+
+  // A caller past qr.caller-finds-per-minute.
+  WORKLIST_REFUSAL_CALLER_FINDS = 4;
+
+  // A request of a service the block does not turn on.
+  WORKLIST_REFUSAL_SERVICE_OFF = 5;
+}
+
+// WorklistRemoval is why retention removed a worklist step. A value added
+// in a later version is a new value.
+enum WorklistRemoval {
+  // Never answered by the server.
+  WORKLIST_REMOVAL_UNSPECIFIED = 0;
+
+  // worklist.keep after its study arrived or its MPPS ended.
+  WORKLIST_REMOVAL_KEPT = 1;
+
+  // worklist.expire after its scheduled start, never performed.
+  WORKLIST_REMOVAL_EXPIRED = 2;
+
+  // worklist.keep after it was canceled.
+  WORKLIST_REMOVAL_CANCELED = 3;
+}
+
+// CommitmentOutcome is how a storage commitment ended. A value added in a
+// later version is a new value.
+enum CommitmentOutcome {
+  // Never answered by the server.
+  COMMITMENT_OUTCOME_UNSPECIFIED = 0;
+
+  // Its requestor took the report (N-EVENT-REPORT answered success).
+  COMMITMENT_OUTCOME_REPORTED = 1;
+
+  // The report could not be delivered: every attempt for a day failed, or
+  // its request was to be answered on its association, which ended before
+  // it was decided, with no sender listed for the requestor.
+  COMMITMENT_OUTCOME_UNDELIVERED = 2;
+}
+
+// CommitmentRefusal is why a DIMSE receiver refused a storage commitment
+// request; the N-ACTION was answered with a failure status. A value added
+// in a later version is a new value.
+enum CommitmentRefusal {
+  // Never answered by the server.
+  COMMITMENT_REFUSAL_UNSPECIFIED = 0;
+
+  // A caller the receiver's commitment block does not list.
+  COMMITMENT_REFUSAL_NOT_LISTED = 1;
+
+  // A caller on plain TCP where the block requires TLS.
+  COMMITMENT_REFUSAL_TLS_REQUIRED = 2;
+
+  // A request naming no instance or more than 20,000, or with a reference
+  // or Transaction UID that is not a UID.
+  COMMITMENT_REFUSAL_MALFORMED = 3;
+
+  // A Transaction UID a request of the receiver that has not ended holds.
+  COMMITMENT_REFUSAL_DUPLICATE_TRANSACTION = 4;
+
+  // A requestor whose AE title no listed sender has, at a block that does
+  // not answer on the association (no wait).
+  COMMITMENT_REFUSAL_NO_DESTINATION = 5;
+
+  // The tenant could not keep the request now; the requestor asks again.
+  COMMITMENT_REFUSAL_NOT_READY = 6;
+
+  // A request past a bound, answered resource limitation (0213H): the
+  // receiver holds 100 requests not ended, or they and this one would name
+  // more than 200,000 instances, or the caller holds more associations open
+  // than qr.caller-associations.
+  COMMITMENT_REFUSAL_LIMIT = 7;
+}
+
+// QrRefusal is why a DIMSE receiver refused a Query/Retrieve attempt. A
+// value added in a later version is a new value.
+enum QrRefusal {
+  // Never answered by the server.
+  QR_REFUSAL_UNSPECIFIED = 0;
+
+  // A caller the receiver's Query/Retrieve block does not list, by its
+  // address, its certificate, or both: its association was rejected, or
+  // its request answered Unable to process (C000, "not permitted").
+  QR_REFUSAL_NOT_LISTED = 1;
+
+  // A caller on plain TCP where the block requires TLS (require_tls),
+  // answered Unable to process (C000).
+  QR_REFUSAL_TLS_REQUIRED = 2;
+
+  // A caller with more Query/Retrieve associations open than the setting
+  // qr.caller-associations, answered Out of resources (A700 for a C-FIND,
+  // A702 for a retrieve).
+  QR_REFUSAL_CALLER_ASSOCIATIONS = 3;
+
+  // A caller past qr.caller-finds-per-minute, answered Out of resources
+  // (A700).
+  QR_REFUSAL_CALLER_FINDS = 4;
+}
+
+// QrOperation is what a refused Query/Retrieve caller asked for. A value
+// added in a later version is a new value.
+enum QrOperation {
+  // Never answered by the server.
+  QR_OPERATION_UNSPECIFIED = 0;
+
+  // An association, rejected before any request.
+  QR_OPERATION_ASSOCIATE = 1;
+
+  // A C-FIND.
+  QR_OPERATION_FIND = 2;
+
+  // A C-MOVE.
+  QR_OPERATION_MOVE = 3;
+
+  // A C-GET.
+  QR_OPERATION_GET = 4;
+}
+
+// AssociationFailure is why a DIMSE receiver turned a caller away. Each
+// value says which mechanism of PS3.8 the caller saw. A value added in a
+// later version is a new value.
+enum AssociationFailure {
+  // Never answered by the server.
+  ASSOCIATION_FAILURE_UNSPECIFIED = 0;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-permanent, PS3.8 9.3.4,
+  // "calling-AE-title-not-recognized"): the caller matches none of the
+  // receiver's allowed callers.
+  ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED = 1;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-permanent,
+  // "called-AE-title-not-recognized"): the caller called an AE title that
+  // is not the receiver's.
+  ASSOCIATION_FAILURE_CALLED_AE_TITLE_NOT_RECOGNIZED = 2;
+
+  // Accepted with every presentation context rejected (A-ASSOCIATE-AC,
+  // PS3.8 9.3.3.2, "abstract-syntax-not-supported" or
+  // "transfer-syntaxes-not-supported"): the association exists, but no
+  // proposed SOP class and transfer syntax is one the receiver accepts, so
+  // nothing can be sent on it. This event is the only one it makes.
+  ASSOCIATION_FAILURE_NO_ACCEPTABLE_CONTEXT = 3;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the incoming area or the
+  // receiver's storage has less free space than its reserve
+  // (storage.reserve).
+  ASSOCIATION_FAILURE_NEARLY_FULL = 4;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the tenant is not ready.
+  ASSOCIATION_FAILURE_TENANT_NOT_READY = 5;
+
+  // The TLS handshake failed and the connection was closed before any
+  // association was asked for; the caller's AE titles are unknown.
+  ASSOCIATION_FAILURE_TLS_FAILED = 6;
+
+  // Aborted by the receiver (A-ABORT, PS3.8 9.3.8) because the caller broke
+  // the upper layer protocol (PS3.8 Section 9), before or after the
+  // association was accepted. Files the association had already stored
+  // stay received; a store it cut short is not kept. This event is the
+  // only one it makes.
+  ASSOCIATION_FAILURE_PROTOCOL_ERROR = 7;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the tenant holds as many
+  // bytes in the incoming area as its setting incoming.limit allows.
+  ASSOCIATION_FAILURE_INCOMING_LIMIT = 8;
+
+  // Rejected (A-ASSOCIATE-RJ, rejected-transient): the storage the
+  // receiver archives to is being switched to its replica
+  // (ReplicaService.SwitchStorage); the caller tries again and lands on
+  // the new place.
+  ASSOCIATION_FAILURE_STORAGE_SWITCHING = 9;
+}
+
+// StorageSpaceState is whether a storage has room.
+enum StorageSpaceState {
+  // Never answered by the server.
+  STORAGE_SPACE_STATE_UNSPECIFIED = 0;
+
+  // Its free space fell below its reserve (the installation's setting
+  // storage.reserve).
+  STORAGE_SPACE_STATE_NEARLY_FULL = 1;
+
+  // Its free space is above its reserve again.
+  STORAGE_SPACE_STATE_RECOVERED = 2;
+}
+
+// AssociationFailed is a receiver turning callers away. Failures are grouped
+// by receiver, failure and the caller's host address (without its port):
+// the first failure of a group makes an event at once, and further ones in
+// the minute after it are counted and make one event at the end of that
+// minute. When more than 64 distinct hosts fail at one receiver within a
+// minute, the failures of the hosts beyond those 64 are folded into one
+// event at the end of the minute, with caller empty. So a caller trying
+// again and again, or many callers at once, cannot flood the feed.
+message AssociationFailed {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who called, as far as it is known: the host's address without its port,
+  // and the AE titles when they were read. Absent for the event that folds
+  // the failures of many hosts together.
+  Caller caller = 2;
+
+  // Why the caller was turned away.
+  AssociationFailure failure = 3;
+
+  // How many failures the event stands for: 1 for the first of a group,
+  // more for an event at the end of a minute.
+  int64 count = 4;
+
+  // How many distinct hosts the event stands for: 1, or more for the event
+  // that folds many hosts together.
+  int64 hosts = 5;
+}
+
+// ReceptionStepReached is a reception reaching a step.
+message ReceptionStepReached {
+  // The reception's id.
+  string reception = 1;
+
+  // The name of the receiver it arrived at.
+  string receiver = 2;
+
+  // Its arrival number: 1 for the first reception of its study, more for a
+  // later one.
+  int32 arrival = 3;
+
+  // The step it reached.
+  ReceptionStep step = 4;
+
+  // The step it left: RECEPTION_STEP_UNSPECIFIED for a reception's first
+  // step (receiving, or complete for one made by RetryReception). With it
+  // a client keeps the receptions in progress by step (TenantCounts) from a
+  // status and the events after its cursor, whatever step a reception fails
+  // from.
+  ReceptionStep previous_step = 9;
+
+  // Its totals when it reached the step.
+  ReceptionCounts counts = 5;
+
+  // Its patient's label. Empty before it is identified.
+  string patient_label = 6;
+
+  // Its study's label. Empty before it is identified.
+  string study_label = 7;
+
+  // The id of the failed reception it runs again. Empty unless it was made
+  // by RetryReception.
+  string retry_of = 8;
+
+  // The stable ids of the patient and the study the reception archives into, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string patient_id = 10;
+  // The study's stable id.
+  string study_id = 11;
+}
+
+// ReceptionProgressed is a reception's counts while it is receiving, or
+// identified and archiving: written with the write that moved them, at most
+// once every 5 seconds per reception counted from its last progress event
+// and from its step, and none when its counts did not change. Its step
+// events carry the counts at each step, the last ones included; a reception
+// that arrives and archives within 5 seconds of its steps has none.
+message ReceptionProgressed {
+  // The reception's id.
+  string reception = 1;
+
+  // The name of the receiver it arrived at.
+  string receiver = 2;
+
+  // Its arrival number: 1 for the first reception of its study, more for a
+  // later one.
+  int32 arrival = 3;
+
+  // The step it is at: RECEPTION_STEP_RECEIVING, or
+  // RECEPTION_STEP_IDENTIFIED while its files are archived.
+  ReceptionStep step = 4;
+
+  // Its totals now.
+  ReceptionCounts counts = 5;
+}
+
+// FileQuarantined is one file quarantined.
+message FileQuarantined {
+  // The quarantined file's record id.
+  string file = 1;
+
+  // The id of its reception. Empty when it had none.
+  string reception = 2;
+
+  // The name of the receiver it arrived at.
+  string receiver = 3;
+
+  // Why it was quarantined.
+  QuarantineReason reason = 4;
+
+  // Its size in bytes.
+  int64 size_bytes = 5;
+
+  // The tenant's quarantined files held, this one included.
+  int64 held_files = 6;
+
+  // The bytes the server holds for the tenant's quarantined files held, as
+  // TenantCounts.quarantined_bytes counts them.
+  int64 held_bytes = 7;
+}
+
+// QuarantineDecided is a quarantined file released or rejected.
+message QuarantineDecided {
+  // The quarantined file's record id.
+  string file = 1;
+
+  // What was decided: released or rejected.
+  QuarantineState state = 2;
+
+  // How it was released. RELEASE_MODE_UNSPECIFIED for a rejection.
+  ReleaseMode release_mode = 3;
+
+  // The id of the reception its release joined. Empty for a rejection.
+  string release_reception = 4;
+
+  // The tenant's quarantined files held after the decision.
+  int64 held_files = 5;
+
+  // The bytes the server holds for the tenant's quarantined files held
+  // after the decision, as TenantCounts.quarantined_bytes counts them.
+  int64 held_bytes = 6;
+}
+
+// ReceiverHealthChanged is a receiver's state changing.
+message ReceiverHealthChanged {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Its new state.
+  ReceiverHealth health = 2;
+}
+
+// StorageSpaceChanged is a storage becoming nearly full or recovering.
+message StorageSpaceChanged {
+  // The storage's name.
+  string storage = 1;
+
+  // Whether it is nearly full or recovered.
+  StorageSpaceState state = 2;
+
+  // Its used bytes then.
+  int64 used_bytes = 3;
+
+  // Its free bytes then. Absent when unknown.
+  optional int64 free_bytes = 4;
+}
+
+// FramesAdded is the progress of the pass that gives frame tables (where
+// each frame of an instance's pixel data lies in its file) to the metadata
+// of series archived before such tables were recorded. The server runs it
+// once at each start; it reads only the metadata's first bytes for a series
+// already done, so a pass with nothing to do writes no event. One event
+// reports a series' metadata rewritten; one with finished set reports the
+// end of a pass that rewrote any.
+message FramesAdded {
+  // The patient label of the series rewritten; empty when finished.
+  string patient_label = 1;
+
+  // Its study's label; empty when finished.
+  string study_label = 2;
+
+  // Its label; empty when finished.
+  string series_label = 3;
+
+  // How many of the series' instances were given a table; 0 when finished.
+  int64 instances = 4;
+
+  // The pass's total so far of series rewritten.
+  int64 series_done = 5;
+
+  // The pass's total so far of instances given a table.
+  int64 instances_done = 6;
+
+  // Set on the event that ends a pass, every series of the tenant checked.
+  bool finished = 7;
+
+  // The stable ids of the patient, the study and the series rewritten, beside
+  // their labels: kept by every relabel and move, so a platform follows the
+  // data by them. Empty when the catalog held none when the event was
+  // written.
+  string patient_id = 8;
+  // The study's stable id.
+  string study_id = 9;
+  // The series' stable id.
+  string series_id = 10;
+}
+
+// JobStepReached is a job made or reaching a state.
+message JobStepReached {
+  // The job's id.
+  string job = 1;
+
+  // The state it reached: queued for a job just made.
+  JobState state = 2;
+
+  // The state it left: JOB_STATE_UNSPECIFIED for a job just made. With it
+  // a client keeps the jobs in progress by state (TenantCounts) from a
+  // status and the events after its cursor.
+  JobState previous_state = 3;
+
+  // Its counts when it reached the state.
+  JobCounts counts = 4;
+
+  // For a send job, the name of its sender.
+  string sender = 5;
+
+  // For a job a receiver's forward made, the receiver's name. Empty
+  // otherwise.
+  string receiver = 6;
+
+  // For a job a receiver's forward made, the reception's id. Empty
+  // otherwise.
+  string reception = 7;
+
+  // The id of the ended job whose unsent instances it sends. Empty unless
+  // RetryJob made it.
+  string retry_of = 8;
+
+  // Why it is held back or why it ended as it did, as Job.reason.
+  string reason = 9;
+}
+
+// JobProgressed is a running job's counts. At most one per job every 10
+// seconds, and none when its counts did not change; its state's events
+// carry the counts at each state.
+message JobProgressed {
+  // The job's id.
+  string job = 1;
+
+  // Its counts now.
+  JobCounts counts = 2;
+
+  // For a send job, the name of its sender.
+  string sender = 3;
+}
+
+// SenderHealthChanged is a sender's state changing.
+message SenderHealthChanged {
+  // The sender's name.
+  string sender = 1;
+
+  // Its new state.
+  SenderHealth health = 2;
+}
+
+// ScrubFindingChanged is a scrub finding recorded or cleared. It names the
+// series by labels, never the object's key or the instance's id, which hold
+// a UID as received.
+message ScrubFindingChanged {
+  // The finding's id (ListScrubFindings).
+  string finding = 1;
+
+  // What was found.
+  ScrubFindingKind kind = 2;
+
+  // The name of the storage it is on.
+  string storage = 3;
+
+  // The label of the patient of the series it belongs to; empty for an
+  // orphan that names no series.
+  string patient_label = 4;
+
+  // The label of that series' study; empty as patient_label.
+  string study_label = 5;
+
+  // The label of that series; empty as patient_label.
+  string series_label = 6;
+
+  // Set when a later scrub read it good again and cleared it.
+  bool cleared = 7;
+
+  // The id of the scrub job.
+  string job = 8;
+
+  // The stable ids of the patient, the study and the series of the finding, beside
+  // their labels: kept by every relabel and move, so a platform follows the
+  // data by them. Empty when the catalog held none when the event was
+  // written.
+  string patient_id = 9;
+  // The study's stable id.
+  string study_id = 10;
+  // The series' stable id.
+  string series_id = 11;
+}
+
+// CatalogChanged is a correction changing what the catalog shows.
+message CatalogChanged {
+  // The correction's id (CorrectionService).
+  string correction = 1;
+
+  // What it does.
+  CorrectionKind kind = 2;
+
+  // The state it reached.
+  CorrectionState state = 3;
+
+  // The label of the patient it acts on.
+  string patient_label = 4;
+
+  // The label of the study it acts on; empty for a whole patient.
+  string study_label = 5;
+
+  // The label of the series it acts on; empty for a whole study.
+  string series_label = 6;
+
+  // For a relabel, the new label of the target's level.
+  string to_label = 7;
+
+  // The instances the change covers.
+  int64 instances = 8;
+
+  // For a replace, the instance's new revision; 0 otherwise.
+  int32 revision = 9;
+
+  // Who asked for the correction: a person, or a retention rule.
+  CorrectionOrigin origin = 10;
+
+  // The stable ids of the target and the rows above it, to its level,
+  // beside its labels: a relabel or a move keeps them, so a platform
+  // follows the data by them. Empty when the catalog held none when the
+  // event was written.
+  string patient_id = 11;
+  // The study's stable id.
+  string study_id = 12;
+  // The series' stable id.
+  string series_id = 13;
+}
+
+// ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert,
+// or falling back under it. One event each way, never one per series.
+message ReplicaBehind {
+  // The replica's name.
+  string replica = 1;
+
+  // The name of its primary.
+  string primary = 2;
+
+  // Its lag then (ReplicaStatus.lag).
+  google.protobuf.Duration lag = 3;
+
+  // The series not in step then: pending, copying or damaged.
+  int64 series_behind = 4;
+
+  // Set on the event that says the lag fell back under the alert.
+  bool recovered = 5;
+}
+
+// StorageSwitched is a switch's end: a replica made the primary in one
+// step, after which the primary's name names the replica's former place
+// and the replica's name the primary's former place, as a replica of the
+// primary; or a switch refused, the places unchanged and every write
+// resumed.
+message StorageSwitched {
+  // The primary's name.
+  string primary = 1;
+
+  // The replica's name, now on the former primary's place.
+  string replica = 2;
+
+  // The series the drain copied before the swap.
+  int64 series_drained = 3;
+
+  // The associations and requests refused during the pause, each tried
+  // again by its sender.
+  int64 associations_refused = 4;
+
+  // How long the receivers refused new data.
+  google.protobuf.Duration pause = 5;
+
+  // Set when the switch was refused, the places unchanged.
+  bool refused = 6;
+
+  // Why it was refused, from a fixed set of phrases the server has, such
+  // as "replica not in step when drain_timeout passed" or "server
+  // restarted" (the server stopped before the swap committed); at most 256
+  // bytes.
+  // Empty for a switch made.
+  string refusal = 7;
+
+  // The primary's switch_generation after the event: raised by one for a
+  // switch made (the replica's is raised too), unchanged for one refused.
+  int64 switch_generation = 8;
+}
+
+// HoldChanged is a hold placed, released, or found on a storage and made
+// active. It names the target by labels, never its reason, which stays with
+// the hold for an operator to read.
+message HoldChanged {
+  // The hold's id (RetentionService).
+  string hold = 1;
+
+  // Its state now.
+  HoldState state = 2;
+
+  // The label of the patient it covers; empty for the whole tenant.
+  string patient_label = 3;
+
+  // The label of the study it covers; empty for a whole patient.
+  string study_label = 4;
+
+  // The label of the series it covers; empty for a whole study.
+  string series_label = 5;
+
+  // Whether it covers the whole tenant.
+  bool whole_tenant = 6;
+
+  // Whether a rebuild or a restore found its record on a storage with no
+  // row and made it active.
+  bool found_on_storage = 7;
+}
+
+// RetentionClock is the tenant's retention paused for a clock jump, or
+// resumed.
+message RetentionClock {
+  // Whether it is paused now.
+  bool paused = 1;
+
+  // How far the clock moved forward between the last pass and the one that
+  // paused. Absent on the event that resumes.
+  google.protobuf.Duration clock_step = 2;
+
+  // The time of the last pass the server trusts: before the jump, or the
+  // time an admin confirmed.
+  google.protobuf.Timestamp last_pass_time = 3;
+}
+
+// RetentionDue is a study becoming due under a retention rule: its due
+// time passed by the tenant's retention clock. Written once for a study
+// under a rule, by the hourly check of retention's clock, so within about an
+// hour of the due time; never while retention is paused. A study a hold
+// keeps, or a review rule's, is due as well: the event says it may now be
+// disposed of or reviewed, not that it was.
+message RetentionDue {
+  // The study's patient label.
+  string patient_label = 1;
+
+  // The study's label.
+  string study_label = 2;
+
+  // The name of the rule it became due under.
+  string rule = 3;
+
+  // The stable ids of the patient and the study due, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string patient_id = 4;
+  // The study's stable id.
+  string study_id = 5;
+}
+
+// QuarantineAging is what a tenant holds in quarantine passing one of its
+// warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer
+// being past one. One event for each change of which warnings stand, never
+// one per look.
+message QuarantineAging {
+  // How long the oldest file held had been in quarantine then.
+  google.protobuf.Duration oldest_age = 1;
+
+  // The files held then.
+  int64 held_files = 2;
+
+  // The bytes kept for them then.
+  int64 held_bytes = 3;
+
+  // Whether the age warning stands after this change.
+  bool age_passed = 4;
+
+  // Whether the bytes warning stands after this change.
+  bool bytes_passed = 5;
+
+  // Set on the event that says no warning stands any more.
+  bool recovered = 6;
+}
+
+// SenderAllowIdentifiedChanged is a sender's allow_identified set or
+// cleared, or a sender added with it set: a change of what the tenant lets
+// leave the archive, written in the transaction of the change.
+message SenderAllowIdentifiedChanged {
+  // The sender's name.
+  string sender = 1;
+
+  // The mark after the change.
+  bool allow_identified = 2;
+}
+
+// StudyMoved is a study filed under another patient, or that move
+// undone, written in the transaction of the change. It names labels and
+// counts only.
+message StudyMoved {
+  // The move's id (CorrectionService).
+  string correction = 1;
+
+  // CORRECTION_STATE_COMMITTED for the move published,
+  // CORRECTION_STATE_UNDONE for it undone.
+  CorrectionState state = 2;
+
+  // The patient the study was under.
+  string from_patient_label = 3;
+
+  // The patient it went under.
+  string to_patient_label = 4;
+
+  // The study's label, the same under both patients.
+  string study_label = 5;
+
+  // The series that moved.
+  int64 series = 6;
+
+  // The instances that moved.
+  int64 instances = 7;
+
+  // The stable ids of the patient the study left, the patient it was
+  // filed under, and the study, which keeps its own. Empty when the
+  // catalog held none when the event was written.
+  string from_patient_id = 8;
+  // The stable id of the patient the data went to.
+  string to_patient_id = 9;
+  // The study's stable id.
+  string study_id = 10;
+}
+
+// PatientMerged is a patient merged into another, or that merge undone,
+// written in the transaction of the change. It names labels and counts
+// only.
+message PatientMerged {
+  // The merge's id (CorrectionService).
+  string correction = 1;
+
+  // CORRECTION_STATE_COMMITTED for the merge published,
+  // CORRECTION_STATE_UNDONE for it undone.
+  CorrectionState state = 2;
+
+  // The patient merged.
+  string from_patient_label = 3;
+
+  // The patient it merged into.
+  string to_patient_label = 4;
+
+  // The studies that moved.
+  int64 studies = 5;
+
+  // The series that moved.
+  int64 series = 6;
+
+  // The instances that moved.
+  int64 instances = 7;
+
+  // The stable id of the patient merged, which then answers MERGED, and of
+  // the patient merged into, which the data keeps. Empty when the catalog
+  // held none when the event was written.
+  string from_patient_id = 8;
+  // The stable id of the patient the data went to.
+  string to_patient_id = 9;
+}
+
+// StudySettled is a reception reaching an end, written in the transaction
+// of the step that ended it, right after that step's ReceptionStepReached: a
+// platform that waits for a study reads it to learn what the arrival brought
+// and how it ended. Settled is quiet, not whole: a sender that pauses past
+// the receiver's quiet period makes another arrival, which says
+// first_arrival false. A retry of a failed reception is a new reception with
+// its own event, naming retry_of. It names labels, codes, ids and counts
+// only, never a UID, a Patient ID or a name, and none of the values read
+// from a file (modality, series number or description): GetSeries answers
+// those, to the callers allowed them. GetStudyIngest reads the same facts.
+message StudySettled {
+  // The reception's id.
+  string reception = 1;
+
+  // The name of the receiver it arrived at.
+  string receiver = 2;
+
+  // Its arrival number among the receptions of the study, from 1.
+  int32 arrival = 3;
+
+  // Whether it is the study's first arrival at the tenant.
+  bool first_arrival = 4;
+
+  // Its study's labels; empty for a reception that ended before it was
+  // identified (every file quarantined).
+  string patient_label = 5;
+
+  // The study's label.
+  string study_label = 6;
+
+  // The end it reached: RECEPTION_STEP_DONE, RECEPTION_STEP_QUARANTINED or
+  // RECEPTION_STEP_FAILED.
+  ReceptionStep end = 7;
+
+  // Its totals at the end. Duplicates are files_duplicate.
+  ReceptionCounts counts = 8;
+
+  // The series it archived into and the files it quarantined by reason.
+  IngestSummary summary = 9;
+
+  // The failed reception it runs again; empty unless made by
+  // RetryReception.
+  string retry_of = 10;
+
+  // The stable ids of the patient and the study named, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string patient_id = 11;
+  // The study's stable id.
+  string study_id = 12;
+}
+
+// QuotaChanged is what a tenant holds against its storage quota moving to
+// another state (TenantQuota): passing quota.warn, reaching a bound, or
+// falling back under either. One event for each change of state, never
+// one per file; the server looks about every minute, and after a restart
+// a state that still stands is reported once more.
+message QuotaChanged {
+  // The state after the change.
+  QuotaState state = 1;
+
+  // The bytes of every file the tenant held or had received then.
+  int64 used_bytes = 2;
+
+  // Those files.
+  int64 used_instances = 3;
+
+  // The setting quota.bytes then; 0 for no bound.
+  int64 bytes_bound = 4;
+
+  // The setting quota.instances then; 0 for no bound.
+  int64 instances_bound = 5;
+}
+
+// CatalogRebuilt is a catalog made again from the storages and put in use
+// in one transaction. When it begins a new history (after a restore, an
+// import or a load), it is that history's first event, and a consumer that
+// sees it reads the catalog again from a status and lists rather than
+// trusting what it built from the old feed.
+message CatalogRebuilt {
+  // The rebuild job's id (JobService); empty for one a restore or an
+  // import ran.
+  string job = 1;
+
+  // The instances the new catalog holds.
+  int64 instances = 2;
+
+  // Whether it begins a new history of the feed.
+  bool new_history = 3;
+}
+
+// Event is one thing that happened in a tenant.
+message Event {
+  // The event's cursor: a Watch of its tenant from it answers the events
+  // after this one. Opaque; at most 1 KiB; compared whole, never parsed or
+  // ordered by a client.
+  string cursor = 1;
+
+  // When the change it reports was committed.
+  google.protobuf.Timestamp time = 2;
+
+  // The name of the tenant it happened in; in the installation's feed
+  // (WatchRequest.installation_feed), empty for a change of the
+  // installation itself.
+  string tenant = 3;
+
+  // Its type: always the one that names the payload set.
+  EventType type = 4;
+
+  // What happened. Exactly one is set, the one its type names. A client
+  // that finds none it knows set is reading a type added later.
+  oneof payload {
+    // A receiver turned callers away.
+    AssociationFailed association_failed = 5;
+
+    // A reception reached a step.
+    ReceptionStepReached reception_step = 6;
+
+    // A file was quarantined.
+    FileQuarantined file_quarantined = 7;
+
+    // A quarantined file was released or rejected.
+    QuarantineDecided quarantine_decided = 8;
+
+    // A receiver's state changed.
+    ReceiverHealthChanged receiver_health = 9;
+
+    // A storage became nearly full or recovered.
+    StorageSpaceChanged storage_space = 10;
+
+    // The pass of frame tables rewrote a series' metadata, or ended.
+    FramesAdded frames_added = 11;
+
+    // A job was made or reached a state.
+    JobStepReached job_step = 12;
+
+    // A running job's counts.
+    JobProgressed job_progress = 13;
+
+    // A sender's state changed.
+    SenderHealthChanged sender_health = 14;
+
+    // A scrub finding was recorded or cleared.
+    ScrubFindingChanged scrub_finding = 15;
+
+    // A correction changed what the catalog shows.
+    CatalogChanged catalog_changed = 16;
+
+    // A catalog was made again and put in use.
+    CatalogRebuilt catalog_rebuilt = 17;
+
+    // A replica's lag passed the alert, or fell back under it.
+    ReplicaBehind replica_behind = 18;
+
+    // A replica was made the primary.
+    StorageSwitched storage_switched = 19;
+
+    // A hold was placed, released or found on a storage.
+    HoldChanged hold_changed = 20;
+
+    // The tenant's retention was paused for a clock jump, or resumed.
+    RetentionClock retention_clock = 21;
+
+    // What the tenant holds in quarantine passed a warning, or recovered.
+    QuarantineAging quarantine_aging = 22;
+
+    // A sender's allow_identified was set or cleared.
+    SenderAllowIdentifiedChanged sender_allow_identified = 23;
+
+    // What the tenant holds against its storage quota changed state.
+    QuotaChanged quota = 24;
+
+    // A study was filed under another patient, or the move undone.
+    StudyMoved study_moved = 25;
+
+    // A patient was merged into another, or the merge undone.
+    PatientMerged patient_merged = 26;
+
+    // A reception reached an end; what the arrival brought.
+    StudySettled study_settled = 27;
+
+    // A webhook's state changed.
+    WebhookHealthChanged webhook_health = 28;
+
+    // A DIMSE receiver refused Query/Retrieve attempts of a caller.
+    QrRefused qr_refused = 29;
+
+    // A DIMSE receiver took a storage commitment request.
+    CommitmentRequested commitment_requested = 30;
+
+    // A storage commitment ended.
+    CommitmentAnswered commitment_answered = 31;
+
+    // A DIMSE receiver refused a storage commitment request.
+    CommitmentRefused commitment_refused = 32;
+
+    // A worklist step was made.
+    WorklistStepChanged worklist_step_created = 33;
+
+    // A worklist step was changed.
+    WorklistStepChanged worklist_step_updated = 34;
+
+    // A worklist step was canceled.
+    WorklistStepChanged worklist_step_canceled = 35;
+
+    // A worklist step was removed.
+    WorklistStepRemoved worklist_step_removed = 36;
+
+    // A DIMSE receiver refused worklist or MPPS attempts of a caller.
+    WorklistRefused worklist_refused = 37;
+
+    // An N-CREATE of an MPPS was taken.
+    MppsChanged mpps_in_progress = 38;
+
+    // An MPPS was completed.
+    MppsChanged mpps_completed = 39;
+
+    // An MPPS was discontinued.
+    MppsChanged mpps_discontinued = 40;
+
+    // A completed MPPS's study is complete.
+    StudyCompleted study_completed = 41;
+
+    // A study became due under a retention rule.
+    RetentionDue retention_due = 42;
+
+    // A key changed.
+    KeyChanged key_changed = 43;
+
+    // A grant was set or removed.
+    GrantChanged grant_changed = 44;
+
+    // A tenant was created, removed or its state changed.
+    TenantChanged tenant_changed = 45;
+
+    // A configuration was made, changed or removed.
+    ConfigChanged config_changed = 46;
+
+    // An MPPS ended without its study in the archive: removed before its
+    // study was complete, or completed with every instance accounted for
+    // while none of its studies is in the catalog (deleted since, or every
+    // file it names held in quarantine).
+    MppsChanged mpps_expired = 47;
+
+    // A reception's counts while it receives or archives.
+    ReceptionProgressed reception_progress = 48;
+  }
+}
+
+// KeyChange is what happened to a key. A value added in a later version is
+// a new value.
+enum KeyChange {
+  // Never answered by the server.
+  KEY_CHANGE_UNSPECIFIED = 0;
+
+  // It was created (AccessService.CreateKey).
+  KEY_CHANGE_CREATED = 1;
+
+  // It was revoked: it works no more.
+  KEY_CHANGE_REVOKED = 2;
+
+  // It was rotated: successor names the key that replaces it, and until
+  // when it stops working.
+  KEY_CHANGE_ROTATED = 3;
+
+  // Where it may be used from changed (SetKeyRules).
+  KEY_CHANGE_RULES_CHANGED = 4;
+
+  // Its expiry moved later: until is the new one.
+  KEY_CHANGE_EXTENDED = 5;
+
+  // A restore suspended it: it works no more until the local operator
+  // reinstates it.
+  KEY_CHANGE_SUSPENDED = 6;
+
+  // Its suspension was lifted.
+  KEY_CHANGE_REINSTATED = 7;
+
+  // It expires within the installation's key.expiry-warning: until is its
+  // expiry. Told once a day per key while that holds.
+  KEY_CHANGE_EXPIRING = 8;
+
+  // Its expiry passed: until is its expiry.
+  KEY_CHANGE_EXPIRED = 9;
+
+  // It was refused too often for its grants and is blocked until until;
+  // audit_entry is the refusal that blocked it.
+  KEY_CHANGE_BLOCKED = 10;
+}
+
+// KeyChanged is a change of a key: its id, never its value or its hash.
+message KeyChanged {
+  // The key's id.
+  string key = 1;
+
+  // What happened.
+  KeyChange change = 2;
+
+  // With KEY_CHANGE_ROTATED, the id of the key that replaces it; empty
+  // otherwise.
+  string successor = 3;
+
+  // When a rotated key stops working, an extended, expiring or expired
+  // key's expiry, or a blocked key's block ends; absent otherwise.
+  google.protobuf.Timestamp until = 4;
+
+  // The id of the key that made the change; empty for the local operator,
+  // the server, and a change the server tells (expiring, expired).
+  string actor_key = 5;
+
+  // The id of the audit entry that records the change (AuditService);
+  // empty for a key expiring or expired.
+  string audit_entry = 6;
+}
+
+// GrantChange is what happened to a grant. A value added in a later
+// version is a new value.
+enum GrantChange {
+  // Never answered by the server.
+  GRANT_CHANGE_UNSPECIFIED = 0;
+
+  // It was set, or its role replaced.
+  GRANT_CHANGE_SET = 1;
+
+  // It was removed.
+  GRANT_CHANGE_REMOVED = 2;
+}
+
+// GrantChanged is a grant set or removed. A tenant removed tells each grant
+// it removed with it, one GrantChanged removed each, before its own
+// TenantChanged.
+message GrantChanged {
+  // The id of the key the grant is for.
+  string key = 1;
+
+  // The tenant it applies to, by name as the request named it; empty for
+  // the installation.
+  string tenant = 2;
+
+  // The tenant's id; empty for the installation.
+  string tenant_id = 3;
+
+  // What happened.
+  GrantChange change = 4;
+
+  // The role after the change; unspecified for one removed.
+  Role role = 5;
+
+  // The role before; unspecified for none.
+  Role previous_role = 6;
+
+  // The id of the key that made the change; empty for the local operator.
+  string actor_key = 7;
+
+  // The id of the audit entry that records it.
+  string audit_entry = 8;
+}
+
+// TenantChange is what happened to a tenant. A value added in a later
+// version is a new value.
+enum TenantChange {
+  // Never answered by the server.
+  TENANT_CHANGE_UNSPECIFIED = 0;
+
+  // It was created.
+  TENANT_CHANGE_CREATED = 1;
+
+  // It was removed, with every grant on it.
+  TENANT_CHANGE_REMOVED = 2;
+
+  // Its state changed.
+  TENANT_CHANGE_STATE_CHANGED = 3;
+}
+
+// TenantChanged is a tenant created, removed or its state changed.
+message TenantChanged {
+  // The tenant's name.
+  string tenant = 1;
+
+  // Its id.
+  string tenant_id = 2;
+
+  // What happened.
+  TenantChange change = 3;
+
+  // Its state after the change; unspecified for one removed.
+  TenantState state = 4;
+
+  // Its state before a change of state; unspecified otherwise.
+  TenantState previous_state = 5;
+
+  // The id of the key that made the change; empty for the local operator
+  // and the server.
+  string actor_key = 6;
+
+  // The id of the audit entry that records it.
+  string audit_entry = 7;
+}
+
+// ConfigKind is what a change of configuration changed. A value added in a
+// later version is a new value.
+enum ConfigKind {
+  // Never answered by the server.
+  CONFIG_KIND_UNSPECIFIED = 0;
+
+  // A storage (StorageService), or a replica attached, detached or made
+  // the primary (ReplicaService; a switch's own end is
+  // EVENT_TYPE_STORAGE_SWITCHED).
+  CONFIG_KIND_STORAGE = 1;
+
+  // A receiver (ReceiverService), its Query/Retrieve, storage commitment
+  // and worklist blocks included.
+  CONFIG_KIND_RECEIVER = 2;
+
+  // A sender (SenderService).
+  CONFIG_KIND_SENDER = 3;
+
+  // A node (NodeService).
+  CONFIG_KIND_NODE = 4;
+
+  // A webhook (WebhookService), made, changed, removed or its secret
+  // rotated.
+  CONFIG_KIND_WEBHOOK = 5;
+
+  // A receiver's rule set (RouteService).
+  CONFIG_KIND_ROUTE = 6;
+
+  // A retention rule (RetentionService).
+  CONFIG_KIND_RETENTION_RULE = 7;
+
+  // A de-identification profile version (ProfileService).
+  CONFIG_KIND_PROFILE = 8;
+
+  // A pixel template (DeidService).
+  CONFIG_KIND_PIXEL_TEMPLATE = 9;
+
+  // A setting (SettingsService), set or unset on the scope of the feed.
+  CONFIG_KIND_SETTING = 10;
+}
+
+// ConfigChange is whether a configuration was made, changed or removed. A
+// value added in a later version is a new value.
+enum ConfigChange {
+  // Never answered by the server.
+  CONFIG_CHANGE_UNSPECIFIED = 0;
+
+  // It was made.
+  CONFIG_CHANGE_CREATED = 1;
+
+  // It was changed.
+  CONFIG_CHANGE_UPDATED = 2;
+
+  // It was removed (a setting: unset).
+  CONFIG_CHANGE_REMOVED = 3;
+}
+
+// ConfigChanged is a change of configuration: what kind, its name, and the
+// names of the fields a change named, never a value (a credential, a URL's
+// query, a setting's value). In the installation's feed, Event.tenant names
+// the tenant a copied change was made in, empty for the installation's own.
+message ConfigChanged {
+  // What it changed.
+  ConfigKind kind = 1;
+
+  // The name of what it changed (a storage's, a setting's), as its audit
+  // entry's object names it; empty for none.
+  string name = 2;
+
+  // Whether it was made, changed or removed.
+  ConfigChange change = 3;
+
+  // The paths of the fields a change named (its update_mask), sorted, at
+  // most 32; none for a change that names none.
+  repeated string fields = 4;
+
+  // The id of the key that made it; empty for the local operator.
+  string actor_key = 5;
+
+  // The id of the audit entry that records it.
+  string audit_entry = 6;
+}
+
+// WebhookState is whether a webhook delivers. A value added in a later
+// version is a new value.
+enum WebhookState {
+  // Never answered by the server.
+  WEBHOOK_STATE_UNSPECIFIED = 0;
+
+  // It delivers each event, in the feed's order.
+  WEBHOOK_STATE_ACTIVE = 1;
+
+  // It delivers nothing until ResumeWebhook; its place in the feed is
+  // kept, so a resume continues from the event it had not delivered.
+  WEBHOOK_STATE_PAUSED = 2;
+
+  // It was paused, or failing, past the feed's retention (events.retention):
+  // the events after its place are gone, so it resumes only from now
+  // (ResumeWebhook with from_now), and the platform reads the catalog for
+  // what it missed.
+  WEBHOOK_STATE_EXPIRED = 3;
+
+  // Its endpoint answered 410 Gone, which asks for no more deliveries; a
+  // person resumes it.
+  WEBHOOK_STATE_DISABLED = 4;
+}
+
+// WebhookReason is why a webhook is not active. A value added in a later
+// version is a new value.
+enum WebhookReason {
+  // None: the webhook is active.
+  WEBHOOK_REASON_UNSPECIFIED = 0;
+
+  // A person paused it (PauseWebhook).
+  WEBHOOK_REASON_REQUESTED = 1;
+
+  // Every attempt of the retry schedule at one event failed (about 75
+  // hours); the event is not dropped.
+  WEBHOOK_REASON_ATTEMPTS_RAN_OUT = 2;
+
+  // Its place in the feed is past what the feed keeps (expired).
+  WEBHOOK_REASON_CURSOR_EXPIRED = 3;
+
+  // Its endpoint answered 410 Gone (disabled).
+  WEBHOOK_REASON_GONE = 4;
+
+  // An event's request body would pass 64 KiB; it is never cut, so the
+  // webhook waits for a person to skip the event (SkipWebhookEvent).
+  WEBHOOK_REASON_BODY_TOO_LARGE = 5;
+}
+
+// WebhookHealthChanged is a webhook's state changing: its name, its state
+// and reason after the change, and what its last attempt was answered;
+// never its URL or a secret.
+message WebhookHealthChanged {
+  // The webhook's name.
+  string webhook = 1;
+
+  // Its state now.
+  WebhookState state = 2;
+
+  // Why it is not active; unspecified when it is.
+  WebhookReason reason = 3;
+
+  // The HTTP status its last attempt was answered with; 0 for none.
+  int32 last_code = 4;
+
+  // How many of its attempts in a row failed.
+  int64 consecutive_failures = 5;
+}
+
+// QrRefused is Query/Retrieve attempts of one caller a DIMSE receiver
+// refused for one reason: the first at once, then at most one event a
+// minute standing for those since the one before. Every attempt is also an
+// entry of the tenant's audit log. It names the caller's AE titles and
+// address, never a key's value.
+message QrRefused {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who called: the host's address without its port, and the AE titles.
+  Caller caller = 2;
+
+  // What the last attempt the event stands for asked for.
+  QrOperation operation = 3;
+
+  // Why it was refused.
+  QrRefusal refusal = 4;
+
+  // How many attempts the event stands for, at least 1.
+  int64 count = 5;
+}
+
+// CommitmentRequested is a storage commitment request a DIMSE receiver
+// took (StorageCommitment), written with it. It names the requestor's AE
+// title and address and counts, never a UID of the request.
+message CommitmentRequested {
+  // The receiver's name.
+  string receiver = 1;
+
+  // The commitment's id, which its CommitmentAnswered names too.
+  string commitment = 2;
+
+  // Who asked: the host's address without its port, and its AE title.
+  Caller caller = 3;
+
+  // How many instances it names.
+  int64 instances = 4;
+
+  // The sender its report goes to on a new association; empty for one
+  // answered on the request's own association only.
+  string sender = 5;
+}
+
+// CommitmentAnswered is a storage commitment ended, written with its end.
+message CommitmentAnswered {
+  // The receiver's name.
+  string receiver = 1;
+
+  // The commitment's id.
+  string commitment = 2;
+
+  // How it ended.
+  CommitmentOutcome outcome = 3;
+
+  // The report went on the request's own association.
+  bool on_association = 4;
+
+  // The sender the report went to, or was owed to; empty on the
+  // association.
+  string sender = 5;
+
+  // How many instances were reported committed.
+  int64 committed = 6;
+
+  // How many instances were reported failed, each with its Failure Reason.
+  int64 failed = 7;
+}
+
+// CommitmentRefused is a storage commitment request a DIMSE receiver
+// refused. Every refusal is also an entry of the tenant's audit log.
+message CommitmentRefused {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who asked: the host's address without its port, and the AE titles.
+  Caller caller = 2;
+
+  // Why it was refused.
+  CommitmentRefusal refusal = 3;
+}
+
+// WorklistStepChanged is a worklist step made, changed or canceled, written
+// with the change. It names the step's id, status, modality and stations,
+// never a patient's value, an accession number or a scheduled time.
+message WorklistStepChanged {
+  // The step's id.
+  string step = 1;
+
+  // Its status after the change.
+  WorklistStepStatus status = 2;
+
+  // Its modality.
+  string modality = 3;
+
+  // Its scheduled stations' AE titles.
+  repeated string stations = 4;
+}
+
+// WorklistStepRemoved is a worklist step retention removed, its sealed
+// values with it.
+message WorklistStepRemoved {
+  // The step's id.
+  string step = 1;
+
+  // Its status when it was removed.
+  WorklistStepStatus status = 2;
+
+  // Why.
+  WorklistRemoval reason = 3;
+}
+
+// WorklistRefused is worklist or MPPS attempts of one caller a DIMSE
+// receiver refused for one reason; every refusal is also an entry of the
+// tenant's audit log.
+message WorklistRefused {
+  // The receiver's name.
+  string receiver = 1;
+
+  // Who called: the host's address without its port, and the AE titles.
+  Caller caller = 2;
+
+  // What the last attempt the event stands for asked for.
+  WorklistOperation operation = 3;
+
+  // Why it was refused.
+  WorklistRefusal refusal = 4;
+
+  // How many attempts the event stands for, at least 1.
+  int64 count = 5;
+}
+
+// MppsChanged is an MPPS taken in progress, completed or discontinued,
+// written with the change. It names the MPPS by the archive's id and its
+// study by labels, never by a UID.
+message MppsChanged {
+  // The receiver that took it.
+  string receiver = 1;
+
+  // The MPPS's id in the archive.
+  string mpps = 2;
+
+  // The modality: the host's address without its port, and its AE title.
+  Caller caller = 3;
+
+  // Its modality, empty when it gave none.
+  string modality = 4;
+
+  // The worklist step it performs, empty for none found.
+  string step = 5;
+
+  // The labels of the patient and study its first instance was archived
+  // under; empty while the catalog holds none (an N-CREATE usually comes
+  // before any image).
+  string patient_label = 6;
+
+  // The study's label.
+  string study_label = 7;
+
+  // How many instances it names.
+  int64 instances = 8;
+
+  // How many series it names.
+  int64 series = 9;
+
+  // The code value of its discontinuation reason (PS3.16 CID 9300); empty
+  // for none.
+  string reason_code = 10;
+
+  // The reason is 110514, "Incorrect Worklist Entry Selected": its images
+  // belong to another order. The archive hides nothing; the platform
+  // decides whether to delete or correct them.
+  bool incorrect_worklist_entry = 11;
+
+  // The stable ids of the patient and the study its first instance was
+  // archived under, beside their labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string patient_id = 12;
+  // The study's stable id.
+  string study_id = 13;
+}
+
+// StudyCompleted is a study whose completed MPPS's every instance is
+// archived (or a duplicate of one held) or quarantined, written once per
+// study and MPPS, when the final N-SET came or when the last image
+// arrived after it.
+message StudyCompleted {
+  // The receiver that took the MPPS.
+  string receiver = 1;
+
+  // The MPPS's id in the archive.
+  string mpps = 2;
+
+  // The study's labels; empty for a study of the MPPS every file of which
+  // was quarantined.
+  string patient_label = 3;
+
+  // The study's label.
+  string study_label = 4;
+
+  // How many instances the MPPS names (series, for one that names series
+  // alone).
+  int64 expected = 5;
+
+  // How many of them the catalog holds.
+  int64 archived = 6;
+
+  // Those quarantined, by reason, each reason once.
+  repeated IngestQuarantine quarantined = 7;
+
+  // How many are neither: 0.
+  int64 missing = 8;
+
+  // The stable ids of the patient and the study named, beside their
+  // labels: kept by every relabel and move, so a platform follows the data
+  // by them. Empty when the catalog held none when the event was written.
+  string patient_id = 9;
+  // The study's stable id.
+  string study_id = 10;
+}
+
+// WatchKeepAlive opens every stream, and is sent again when no event has
+// been sent for 15 seconds.
+message WatchKeepAlive {
+  // When it was sent.
+  google.protobuf.Timestamp time = 1;
+
+  // On one tenant, the position the stream has read up to, past events the
+  // filter left out: resuming from it skips them again rather than reading
+  // them a second time. Empty with every tenant. Opaque; at most 1 KiB.
+  string cursor = 2;
+
+  // With every tenant, the position the stream has read up to in each
+  // tenant it follows (full) or in each tenant whose position changed since
+  // the keep-alive before (not full), by tenant name, those left out of the
+  // list of tenants for now included; an empty cursor for a tenant it
+  // follows from its first event and has not read yet. A client keeps a
+  // map: a full keep-alive replaces it, a later one is applied to it, and
+  // the map is what a new stream resumes from (WatchRequest.tenant_cursors).
+  // A stream never stops following a tenant, so no entry is ever taken out.
+  // A tenant it was asked to start from now and could not read yet is left
+  // out: resumed without it, the tenant starts from its first event, which
+  // loses nothing. Empty with one tenant. Each cursor is opaque, at most 1
+  // KiB; a keep-alive names at most 10000 tenants, about 200 bytes each at
+  // most, within one message.
+  map<string, string> tenant_cursors = 3;
+
+  // With every tenant, the tenants the stream is skipping for now because
+  // their database did not answer, in order of name, all of them in every
+  // keep-alive. Empty with one tenant.
+  repeated string unanswered_tenants = 4;
+
+  // With every tenant, set on the keep-alive that opens the stream, whose
+  // tenant_cursors name every tenant followed; a later keep-alive names
+  // only those whose position changed, so a mostly idle stream's keep-alive
+  // is a few bytes, not the whole map. Always false with one tenant.
+  bool full = 5;
+
+  // With one tenant, the id of its feed's history (TenantStatus has it
+  // too). A consumer keys what it has seen by (history, cursor), so the
+  // same cursor in a new history is never taken for one already read.
+  // Empty with every tenant. Opaque; at most 64 bytes.
+  string event_history = 6;
+
+  // With every tenant, the history id of each tenant named in
+  // tenant_cursors, by tenant name, in the same full or changed-only way.
+  // Empty with one tenant. Each id opaque, at most 64 bytes.
+  map<string, string> tenant_event_histories = 7;
+}
+
+// WatchRequest asks for a stream of events.
+message WatchRequest {
+  // A tenant, for its events; or the installation, for every tenant's.
+  // Required.
+  Scope scope = 1;
+
+  // With one tenant, start after this cursor: an event's cursor, a
+  // keep-alive's, or a status's event_cursor, of the same tenant; with
+  // installation_feed, an event's or keep-alive's cursor of that feed.
+  // Empty to start from now. Opaque; at most 1 KiB. Must be empty with
+  // every tenant.
+  string cursor = 2;
+
+  // Only events of these types. Empty for every type; at most 16 values,
+  // none of them EVENT_TYPE_UNSPECIFIED.
+  repeated EventType types = 3;
+
+  // With every tenant, where to start in each tenant, by tenant name: a
+  // keep-alive's tenant_cursors, or cursors gathered from events and
+  // statuses; an empty cursor starts the tenant from its first event kept.
+  // A tenant not listed starts from now, or with resume from its first
+  // event kept; a listed tenant that no longer exists is left out. At most
+  // 10000 entries, each cursor at most 1 KiB, within the 4 MB limit of a
+  // message. Must be empty with one tenant.
+  map<string, string> tenant_cursors = 4;
+
+  // With every tenant, tenant_cursors are a keep-alive's: a tenant they do
+  // not name is new to the client (created after that keep-alive, or not
+  // read by that stream yet) and starts from its first event kept, so a
+  // resumed stream loses none of its events. A client that resumes sets it,
+  // even with no cursors at all. Must be false with one tenant.
+  bool resume = 5;
+
+  // With the installation scope, stream the installation's own feed rather
+  // than every tenant's: the changes of keys, grants, tenants, and the
+  // installation's settings and webhooks, each written with its audit
+  // entry, and a copy of every tenant's changes of configuration
+  // (EVENT_TYPE_CONFIG_CHANGED, Event.tenant naming the tenant), in one
+  // order with one cursor, as one tenant's stream is: cursor starts it, and
+  // each keep-alive carries cursor and event_history. tenant_cursors and
+  // resume must be unset. A copy follows its tenant's change by up to a
+  // second or two. Admin on the installation.
+  bool installation_feed = 6;
+}
+
+// WatchResponse is one message of the stream: an event or a keep-alive.
+message WatchResponse {
+  // Which it is. Exactly one is set.
+  oneof kind {
+    // An event.
+    Event event = 1;
+
+    // The stream is open: the first message, and again after 15 seconds
+    // with no event.
+    WatchKeepAlive keep_alive = 2;
+  }
+}

@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/fault"
+)
+
+// newPatient builds the patient noun.
+func (a *app) newPatient() *cobra.Command {
+	return group("patient", "Show a patient of the archive",
+		`A patient is one person or animal of a tenant, named by its label after
+de-identification. "catalog patients" lists them; "patient show" shows one with
+its counts. Every command takes the tenant first and needs the reader role on
+the tenant.`,
+		a.newPatientShow())
+}
+
+// newPatientShow builds "patient show".
+func (a *app) newPatientShow() *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <tenant> <patient|id>",
+		Short: "Show one patient with its studies, instances and size",
+		Long: `Show the catalog's row of one patient: how many studies and instances it has,
+their size, when it was first archived and last changed. "catalog studies
+<tenant> <patient>" lists its studies.`,
+		Example: `  nopacs patient show lab1 pat-3f9a
+  nopacs patient show lab1 pat_7k2qx4m9a3hd5w6e
+  nopacs patient show lab1 pat-3f9a --json`,
+		Args: exactArgs(2),
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			req := &v1.GetPatientRequest{Tenant: args[0], PatientLabel: args[1]}
+			if id := refID(args[1], "patient"); id != "" {
+				req.PatientLabel, req.Id = "", id
+			} else if err := label.Check(args[1]); err != nil {
+				return fault.New(fault.Invalid, fmt.Sprintf("%q is not a label: %s", output.Clean(args[1]), err))
+			}
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetPatientResponse, error) {
+				return c.Catalog.GetPatient(ctx, req)
+			})
+			if err != nil {
+				return err
+			}
+			s := res.GetPatient()
+			var held string
+			var studies []*v1.Study
+			var more bool
+			if !a.opts.json {
+				held = coveringHold(ctx, c, cmd, args[0], s.GetLabel(), "")
+				studies, more, _ = studiesOf(ctx, c, cmd, args[0], s.GetLabel())
+			}
+			return messageOut(a, res, func(w io.Writer) error {
+				pairs := []output.Pair{{Label: "Patient", Value: s.GetLabel()}}
+				pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
+				pairs = append(pairs,
+					output.Pair{Label: "Studies", Value: count(s.GetStudyCount())},
+					output.Pair{Label: "Instances", Value: count(s.GetInstanceCount())},
+					output.Pair{Label: "Size", Value: output.Human(s.GetSizeBytes())},
+					output.Pair{Label: "Archived", Value: a.when(s.GetArchiveTime())},
+					output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
+				if held != "" {
+					pairs = append(pairs, output.Pair{Label: "Held", Value: held})
+				}
+				if err := output.Details(w, a.style(), pairs); err != nil {
+					return err
+				}
+				return a.studiesTable(w, args[0], s.GetLabel(), studies, more)
+			})
+		}),
+	}
+}
+
+// newStudyShow builds "study show".
+func (a *app) newStudyShow() *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <tenant> <patient>/<study>|<id>",
+		Short: "Show one study with its UID, series, instances and size",
+		Long: `Show the catalog's row of one study: its Study Instance UID and date, the
+modalities of its series, how many series and instances it has, their size, its
+storage and the receiver its first file came through. A key that sees only
+masked values is shown the labels and counts, the study's values withheld.
+"catalog series <tenant> <patient>/<study>" lists its series; "study ingest"
+shows how it arrived.`,
+		Example: `  nopacs study show lab1 pat-3f9a/stu-81c2
+  nopacs study show lab1 pat-3f9a/stu-81c2 --json`,
+		Args: exactArgs(2),
+		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			req := &v1.GetStudyRequest{Tenant: args[0], Id: refID(args[1], "study")}
+			if req.Id == "" {
+				var err error
+				if req.PatientLabel, req.StudyLabel, err = studyPath(args[1]); err != nil {
+					return err
+				}
+			}
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStudyResponse, error) {
+				return c.Catalog.GetStudy(ctx, req)
+			})
+			if err != nil {
+				return err
+			}
+			s := res.GetStudy()
+			withheld := s.GetValuesWithheld()
+			var held string
+			var series []*v1.Series
+			var more bool
+			if !a.opts.json {
+				held = coveringHold(ctx, c, cmd, args[0], s.GetPatientLabel(), s.GetLabel())
+				series, more, _ = seriesOf(ctx, c, cmd, args[0], s.GetPatientLabel(), s.GetLabel())
+			}
+			return messageOut(a, res, func(w io.Writer) error {
+				pairs := []output.Pair{{Label: "Patient", Value: s.GetPatientLabel()}, {Label: "Study", Value: s.GetLabel()}}
+				pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
+				pairs = append(pairs, a.verboseOnly("Patient id (archive)", s.GetPatientId())...)
+				pairs = append(pairs, []output.Pair{
+					{Label: "Study UID", Value: output.Value(withheld, s.GetStudyInstanceUid())},
+					{Label: "Study date", Value: output.Value(withheld, s.GetStudyDate())},
+					{Label: "Modalities", Value: output.Value(withheld, strings.Join(s.GetModalities(), ", "))},
+					{Label: "Series", Value: count(s.GetSeriesCount())},
+					{Label: "Instances", Value: count(s.GetInstanceCount())},
+					{Label: "Size", Value: output.Human(s.GetSizeBytes())},
+					{Label: "Storage", Value: output.Dash(s.GetStorage())},
+					{Label: "Receiver", Value: output.Dash(s.GetReceiver())},
+					{Label: "Archived", Value: a.when(s.GetArchiveTime())},
+					{Label: "Updated", Value: a.when(s.GetUpdateTime())},
+				}...)
+				if held != "" {
+					pairs = append(pairs, output.Pair{Label: "Held", Value: held})
+				}
+				if err := output.Details(w, a.style(), pairs); err != nil {
+					return err
+				}
+				return a.seriesTable(w, args[0], s.GetPatientLabel(), s.GetLabel(), series, more)
+			})
+		}),
+	}
+}

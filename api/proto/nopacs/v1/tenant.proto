@@ -1,0 +1,574 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets) is said on the package in access.proto.
+package nopacs.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// TenantService creates, reads, lists and removes tenants: the independent
+// archives of an installation, each with its own database. A tenant's
+// registration (its name, database type and creation time) is kept in the
+// master database, and GetTenant and ListTenants answer it from there,
+// whatever the tenant's state and without touching the tenant's database: a
+// tenant whose database is down is still answered. Its state, the state's
+// reason and the time the state was reached are the server's current view,
+// from its last check of the tenant's database; the master's row is the
+// record of that view, written at most once a minute. For these two methods,
+// UNAVAILABLE means only that the master database does not answer.
+service TenantService {
+  // CreateTenant registers a tenant and makes its tables in its database.
+  // NoPACs is given a database, never asked to make one: for Postgres the
+  // database and its login exist before this call. A tenant is created
+  // whole or not at all; when its database does not answer or its tables
+  // cannot be made, nothing is registered and the answer is UNAVAILABLE.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log, with the tenant's name and
+  // its database type in details; never its database address.
+  // Errors: unauthenticated, permission denied, invalid, conflict (a tenant
+  // with that name exists), precondition (TENANT_DATA_LEFT: the tenant's
+  // database location already holds a tenant's database, such as the file a
+  // removed tenant of that name left, or its incoming area or TLS directory
+  // holds files left there, and the message names the place; also
+  // IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+  // request within the last day), unavailable (the master database or the
+  // tenant's database does not answer). A creation that fails after its
+  // database was opened removes what it made there, so the name is free
+  // again.
+  rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse);
+
+  // GetTenant answers one tenant, whatever its state: its registration from
+  // the master, its state from the server's current view, and what it holds
+  // against its storage quota (Tenant.quota), read from its database when
+  // that answers and left out when it does not. It also answers the
+  // installation's server.public-url, for the address a peer is given.
+  //
+  // Role: reader on that tenant, or reader on the installation.
+  // Audit: one entry in the installation's log, with the tenant's name.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid,
+  // not found (a tenant that does not exist, for a caller who may list every
+  // tenant), unavailable (the master database does not answer).
+  rpc GetTenant(GetTenantRequest) returns (GetTenantResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListTenants answers the tenants the caller may see (registrations from
+  // the master, states from the server's current view), ordered by name: every tenant for a reader or more on the installation
+  // and for the local operator, otherwise only the tenants on which the
+  // caller's key holds a grant. A key with no grant gets an empty list, not
+  // an error.
+  //
+  // Role: none beyond an authenticated caller; the caller's grants decide
+  // what is listed.
+  // Audit: one entry in the installation's log.
+  // Errors: unauthenticated, invalid, unavailable (the master database does
+  // not answer).
+  rpc ListTenants(ListTenantsRequest) returns (ListTenantsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DeleteTenant unregisters a tenant. It touches nothing in the tenant's
+  // database: the SQLite file or the Postgres tables stay where they are,
+  // and the answer says where. Nothing on its storages is removed either:
+  // its files stay until a person erases them with the storage's own tools.
+  // The keys' grants on the tenant are removed with it. While its database
+  // is where it was left, RestoreTenant registers the tenant again; a tenant
+  // of the same name cannot be created while its data, incoming files or
+  // TLS files are there. The removal's entry records the tenant's id, which
+  // RestoreTenant reads to find the tenant again. It works whatever the
+  // tenant's state, also
+  // when its database is gone. The tenant's name is sent twice, and the
+  // request is refused as invalid when the two differ, so a mistyped or
+  // misbound name cannot remove the wrong tenant. A repeated call finds no
+  // tenant and is answered NOT_FOUND; it removes nothing more.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log, with the tenant's name, and
+  // its id, database type and data location in details; kept after the
+  // tenant is gone.
+  // Errors: unauthenticated, permission denied, invalid, not found (no tenant
+  // has that name: a caller who passes the role check may list every tenant,
+  // so it is told), unavailable (the master database does not answer).
+  rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // ReclaimTenant undoes a hand-off whose import never happened
+  // (BackupService.ExportTenant): a moved tenant becomes ready again here,
+  // and writes again. It is allowed only while the owner record on each of
+  // the tenant's storages still names this installation and the
+  // generation this tenant holds, so a tenant another installation has
+  // taken over is never reclaimed. Only the local operator may call it: a
+  // key is answered permission denied whatever its grants, since taking a
+  // tenant back is a decision for whoever runs the installation's host,
+  // who knows whether the import went ahead. A tenant already ready is
+  // answered as it stands.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log, with the tenant's name as
+  // its object and the generation in details.
+  // Errors: unauthenticated, permission denied (also any caller but the
+  // local operator), invalid, not found (no tenant has that name),
+  // precondition (the tenant is not moved; an owner record names another
+  // installation or a later generation), unavailable (the tenant's
+  // database or a storage does not answer, or an owner record cannot be
+  // read).
+  rpc ReclaimTenant(ReclaimTenantRequest) returns (ReclaimTenantResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // RestoreTenant registers again a tenant DeleteTenant removed, from the
+  // database its removal left in place, under the id it had: its catalog,
+  // receivers, senders, settings, secrets and its own audit log come back
+  // whole, and nothing else of the installation changes. Restoring the
+  // installation's backup, the only way back before, rolls back every other
+  // tenant, key and setting made since; this is a mode of neither
+  // CreateTenant (which never takes over a database a tenant left) nor
+  // ReclaimTenant (which takes back a tenant still registered), so each
+  // keeps its one meaning.
+  //
+  // The tenant's id is read from the newest done DeleteTenant entry of that
+  // name in the installation's log, or from the one tenant_id names, and
+  // the database found at the tenant's location must prove it is that
+  // tenant of this installation: its secrets
+  // must open under this installation's key file for that id, which no
+  // other installation's key file and no other tenant's id does. It is
+  // refused while a tenant has that name or that id, when no removal of
+  // that name with an id is in the log (one removed before removals
+  // recorded it, or whose entry retention pruned), when the location holds
+  // no tenant database, or when the database's schema is not one this
+  // binary knows (made by another build, or upgraded by a newer one).
+  // The removal's entry keeps where the tenant's database stood: its change
+  // mark, which every committed write that changes a row raises whether it
+  // was audited or not (a DIMSE reception, a job's step), its audit log's
+  // newest entry and its latest checkpoint. A database whose mark is lower,
+  // whose log lacks that entry, or that lacks that checkpoint with its
+  // digest and a signature this installation's seal key checks, is an
+  // older copy of the tenant, which would take back its data as it was
+  // before changes made since, and is refused. When the newest removal recorded none of it (the
+  // database did not answer), the newest earlier removal of the same id
+  // that did is used; when none did, the check is not made and the answer
+  // says so (TenantRestoreFound.copy_checked). A copy of exactly what the
+  // removal left is taken back, and the master's anchor of the tenant's log
+  // is kept again as the removal found it.
+  // Every storage of the tenant must answer, and its owner record must
+  // still name this installation and this tenant at the generation the
+  // database holds (or name none where the tenant never wrote one); each
+  // record is then taken one generation further before the tenant writes
+  // again, as ReclaimTenant does, so an export made before the removal is
+  // refused at its import. With validate_only the same checks run and
+  // nothing is written: the answer says what was found. Without it, once
+  // every check passes, the owner records are taken further before the
+  // tenant is registered; should the registration then fail, they stay one
+  // generation further, as both the records and the database hold it, so a
+  // later restore or reclaim goes on from there.
+  //
+  // The removal took the keys' grants on the tenant with it, and they do
+  // not come back: an admin grants the keys again. The tenant's create_time
+  // is the time of the restore.
+  //
+  // Role: admin on the installation.
+  // Audit: one entry in the installation's log, with the tenant's name as
+  // its object, its id, database type, schema version and the time of the
+  // removal in details, and validate_only when set.
+  // Errors: unauthenticated, permission denied, invalid (a name or an
+  // address not valid; an address for a SQLite tenant), conflict (a tenant
+  // has that name, or that id), not found (no removal of a tenant of that
+  // name with its id in the installation's log; no tenant database at the
+  // tenant's location), precondition (the schema is not one this binary
+  // knows; the database is not that tenant of this installation; the
+  // address names another database than the removal left; a storage's
+  // owner record names another installation, tenant or generation;
+  // the database is an older copy than the removal left;
+  // IDEMPOTENCY_KEY_REUSED), unavailable (the master database, the
+  // tenant's database or one of its storages does not answer).
+  rpc RestoreTenant(RestoreTenantRequest) returns (RestoreTenantResponse);
+}
+
+// TenantState is whether a tenant can serve requests. The server checks each
+// tenant when it starts and again on a timer. A request into a tenant that is
+// not ready is answered UNAVAILABLE, with two exceptions: a moved tenant
+// serves reads and answers every change FAILED_PRECONDITION with the reason
+// TENANT_MOVED; a fenced tenant serves no data and answers every request
+// into it, read or change, FAILED_PRECONDITION with the reason
+// TENANT_FENCED. The state of either stays visible (GetTenant, ListTenants,
+// MonitorService.GetStatus). The other tenants keep working.
+enum TenantState {
+  // Never answered by the server. A client that reads it was built against an
+  // older contract than the server's.
+  TENANT_STATE_UNSPECIFIED = 0;
+
+  // The tenant's database answers and its tables are current.
+  TENANT_STATE_READY = 1;
+
+  // The tenant's database does not answer. The server tries again on its
+  // timer, and the tenant returns to ready when the database does.
+  TENANT_STATE_UNREACHABLE = 2;
+
+  // The server is upgrading the tenant's tables to the binary's version.
+  TENANT_STATE_UPGRADING = 3;
+
+  // An upgrade or a check failed in a way a retry does not mend; a person
+  // must act. The tenant's state_reason says why.
+  TENANT_STATE_FAILED = 4;
+
+  // A restore is reconciling the tenant with its storages (their owner
+  // records taken, corrections newer than the backup applied, the catalog
+  // rebuilt, a new event history begun). A restore runs with the server
+  // stopped, so no request meets a tenant in this state; the server serves
+  // the tenant once it is ready.
+  TENANT_STATE_RESTORING = 5;
+
+  // An export handed the tenant to another installation
+  // (BackupService.ExportTenant): read only, so nothing is written after
+  // the export's snapshot. Reads are served while the owner records on its
+  // storages still name this installation; a change is refused as
+  // FAILED_PRECONDITION with the reason TENANT_MOVED, its receivers refuse
+  // and its jobs stop with their place kept. ReclaimTenant undoes it while
+  // the import has not happened. Once an import writes its own owner
+  // record, the server's next check of the records (on its timer, about
+  // every 30 seconds) makes the tenant fenced, and its reads stop; until
+  // that check, reads are still served from what the tenant held at the
+  // export.
+  TENANT_STATE_MOVED = 6;
+
+  // The owner record on one of the tenant's storages names another
+  // installation, or a later generation than this tenant's database holds:
+  // another installation has taken the storage over, by an import or a
+  // restore. No data is served and nothing is written: every request into
+  // the tenant, a read of its catalog, metadata, files, settings, audit or
+  // events as well as a change, is refused as FAILED_PRECONDITION with a
+  // message that begins with the reason TENANT_FENCED and names the
+  // storage and the installation that owns it, so two installations never
+  // write one storage, and what the new owner deletes or corrects is not
+  // served on from here. Only the tenant's state and its state_reason,
+  // which names the storage, stay visible.
+  TENANT_STATE_FENCED = 7;
+}
+
+// DatabaseType is the kind of database a tenant's data lives in.
+enum DatabaseType {
+  // No type. Refused as invalid by CreateTenant.
+  DATABASE_TYPE_UNSPECIFIED = 0;
+
+  // A SQLite file that the server makes in its data directory.
+  DATABASE_TYPE_SQLITE = 1;
+
+  // A Postgres database that exists before the tenant is created, reached by
+  // the address given to CreateTenant.
+  DATABASE_TYPE_POSTGRES = 2;
+}
+
+// Tenant is an independent archive of the installation. It never carries its
+// database's address: that is a secret, sent in once by CreateTenant and kept
+// sealed by the server.
+message Tenant {
+  // The tenant's name, unique in the installation, and its id in this API.
+  // It does not change.
+  string name = 1;
+
+  // The kind of database the tenant's data lives in.
+  DatabaseType database_type = 2;
+
+  // Whether the tenant can serve requests now.
+  TenantState state = 3;
+
+  // Why the tenant is in its state, in words for a person, when the state is
+  // not ready. Empty when it is ready. It never holds the database's address
+  // or password.
+  string state_reason = 4;
+
+  // When the tenant was created.
+  google.protobuf.Timestamp create_time = 5;
+
+  // When the server's current view of the tenant's state, with its reason,
+  // began: the check that first found the tenant in this state. Absent when
+  // the server holds no view of the tenant yet (for a moment while it starts
+  // or creates the tenant), and then state is the master's record.
+  google.protobuf.Timestamp state_time = 6;
+
+  // What the tenant holds against its storage quota, read from its
+  // database. Answered by GetTenant alone, and absent when the tenant's
+  // database does not answer; ListTenants leaves it out.
+  TenantQuota quota = 7;
+}
+
+// QuotaState is where a tenant's use stands against its storage quota
+// (the settings quota.bytes and quota.instances, set on a tenant by the
+// installation's admin only, and quota.warn).
+enum QuotaState {
+  // Never answered by the server.
+  QUOTA_STATE_UNSPECIFIED = 0;
+
+  // Under quota.warn of every bound, or no bound set.
+  QUOTA_STATE_UNDER = 1;
+
+  // At or past quota.warn of a bound, under every bound.
+  QUOTA_STATE_WARNED = 2;
+
+  // At or past a bound. New files are refused as a temporary failure: a
+  // C-STORE is answered A700H (out of resources), a STOW-RS request whose
+  // parts are all refused for it is answered 507 with each part's A700H,
+  // and an import job waits with the reason "quota reached". Files already
+  // received are archived: a reception in progress finishes what it was
+  // sent.
+  QUOTA_STATE_REACHED = 3;
+}
+
+// TenantQuota is what a tenant holds on its storages against its quota.
+// Its use is counted in the tenant's database as files are archived and
+// purged, never by reading the storages: instance files only (a series'
+// manifest and metadata files are not counted), each revision of an
+// instance its own file. A file counts from the moment its reception
+// records it until its purge removes it, so a deleted instance, or a
+// revision a replace or an edit superseded, counts until its purge. A bound
+// is checked as each new file starts: an instance bound is never passed;
+// a bytes bound can be passed by the files being received when it is
+// reached, at most one for each store in flight then, each at most its
+// receiver's largest file.
+message TenantQuota {
+  // The bytes of every file the tenant holds or has received.
+  int64 used_bytes = 1;
+
+  // Those files.
+  int64 used_instances = 2;
+
+  // The setting quota.bytes; 0 for no bound.
+  int64 bytes_bound = 3;
+
+  // The setting quota.instances; 0 for no bound.
+  int64 instances_bound = 4;
+
+  // The setting quota.warn: the share of a bound, in percent, past which
+  // the tenant is warned.
+  int32 warn_percent = 5;
+
+  // Where the use stands.
+  QuotaState state = 6;
+
+  // The bytes of the files corrections own and their purges have not
+  // removed yet, counted in used_bytes: what the purges will give back.
+  int64 purge_bytes = 7;
+
+  // Those files, counted in used_instances.
+  int64 purge_instances = 8;
+}
+
+// CreateTenantRequest is the tenant to create.
+message CreateTenantRequest {
+  // The tenant's name. Required: 1 to 63 characters, lowercase ASCII letters,
+  // digits and hyphens, starting with a letter, and none of the device names
+  // Windows reserves (con, prn, aux, nul, com0 to com9, lpt0 to lpt9). The
+  // name is used in paths on the server, so nothing else is accepted.
+  string name = 1;
+
+  // The kind of database the tenant's data will live in. Required.
+  DatabaseType database_type = 2;
+
+  // SECRET. The address of the tenant's Postgres database, with its login and
+  // password, as a Postgres connection URI or keyword/value string; at most
+  // 4 KiB. This is one of the fields through which a secret crosses the API
+  // (access.proto), and it only comes in: the server seals it with the installation key
+  // and no answer, log or audit entry ever holds it. Required for
+  // DATABASE_TYPE_POSTGRES; must be empty for DATABASE_TYPE_SQLITE. The
+  // debug_redact mark is read by the server's redactor; the protobuf library
+  // itself still prints the field.
+  string database_address = 3 [debug_redact = true];
+
+  // A key the caller chooses for the request so it may send it again after a
+  // lost answer (the idempotency key): 1 to 64 of A-Z, a-z, 0-9, ".", "_",
+  // ":" and "-"; empty for none. The same key from the same caller within 24
+  // hours answers the tenant the first request made instead of making it
+  // again. The key is kept with the audit entry, so it is never a value a
+  // patient could be known by. The same key with another request (one whose
+  // fields, the key aside, differ) is refused as FAILED_PRECONDITION with the
+  // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
+  // answered what the first made.
+  string idempotency_key = 4;
+}
+
+// CreateTenantResponse is the tenant created.
+message CreateTenantResponse {
+  // The tenant, in its state after creation.
+  Tenant tenant = 1;
+}
+
+// GetTenantRequest names a tenant.
+message GetTenantRequest {
+  // The tenant's name. Required.
+  string name = 1;
+}
+
+// GetTenantResponse is the tenant named.
+message GetTenantResponse {
+  // The tenant.
+  Tenant tenant = 1;
+
+  // The installation's server.public-url: the address a peer outside the
+  // server's network reaches it at, which a person gives a peer to set. Empty
+  // when the installation has not set it. It is answered to any reader of the
+  // tenant, because it is the address the server already puts in every
+  // DICOMweb answer.
+  string server_public_url = 2;
+}
+
+// ListTenantsRequest asks for a page of tenants.
+message ListTenantsRequest {
+  // The most tenants to answer: zero means 100; at most 1000. A larger or
+  // negative value is invalid.
+  int32 page_size = 1;
+
+  // The next_page_token of the previous page, or empty for the first page.
+  // Opaque; at most 1 KiB.
+  string page_token = 2;
+}
+
+// ListTenantsResponse is a page of tenants.
+message ListTenantsResponse {
+  // The tenants of this page.
+  repeated Tenant tenants = 1;
+
+  // The page_token that asks for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// DeleteTenantRequest names the tenant to remove, twice.
+message DeleteTenantRequest {
+  // The tenant's name. Required.
+  string name = 1;
+
+  // The tenant's name again. Required; the request is refused as invalid
+  // unless it equals name exactly.
+  string confirm_name = 2;
+}
+
+// DeleteTenantResponse says where the removed tenant's data was left, so a
+// person can keep it, move it or delete it by hand.
+message DeleteTenantResponse {
+  // The kind of database the data is in.
+  DatabaseType database_type = 1;
+
+  // Where the data is. For SQLite, the path of the file on the server. For
+  // Postgres, host:port/database, with no user and no password. Not a secret.
+  string data_location = 2;
+}
+
+// ReclaimTenantRequest names the moved tenant to take back.
+message ReclaimTenantRequest {
+  // The tenant's name, as the other methods of this service name it.
+  // Required.
+  string name = 1;
+}
+
+// ReclaimTenantResponse is the tenant taken back.
+message ReclaimTenantResponse {
+  // The tenant, ready.
+  Tenant tenant = 1;
+}
+
+// RestoreTenantRequest names the removed tenant to register again.
+message RestoreTenantRequest {
+  // The removed tenant's name, as DeleteTenant named it. Required.
+  string name = 1;
+
+  // SECRET. The address of the removed tenant's Postgres database, with its
+  // login and password, as CreateTenant takes it; at most 4 KiB. The
+  // removal kept no address (the master held it sealed, and the row went),
+  // so it is sent again; it must name the database the removal left (its
+  // host, port and database are compared with the removal's entry). Like
+  // CreateTenantRequest.database_address it only comes in, sealed with the
+  // installation key, and no answer, log or audit entry ever holds it.
+  // Required for a Postgres tenant; must be empty for a SQLite tenant,
+  // whose file is in the data directory.
+  string database_address = 2 [debug_redact = true];
+
+  // Check everything and write nothing: the answer's found says what the
+  // restore would take back, and tenant is absent.
+  bool validate_only = 3;
+
+  // A key the caller chooses for the request so it may send it again after
+  // a lost answer, as CreateTenantRequest.idempotency_key: the same key
+  // from the same caller within 24 hours answers the tenant the first
+  // request restored. Ignored with validate_only.
+  string idempotency_key = 4;
+
+  // The id of the removed tenant to restore, when the name was removed more
+  // than once (a tenant made again under the name, then removed): the
+  // tenant_id detail of its DeleteTenant entry. Empty takes the newest
+  // removal of the name. A removal of that name with another id is not
+  // found.
+  string tenant_id = 5;
+}
+
+// RestoreTenantResponse says what was found and, unless only validated,
+// the tenant restored.
+message RestoreTenantResponse {
+  // What the restore found, read before anything was written. Absent from
+  // the answer to a request sent again with its idempotency key, which
+  // reads nothing again and answers the tenant the first restored.
+  TenantRestoreFound found = 1;
+
+  // The tenant, in its state after the restore. Absent with validate_only.
+  Tenant tenant = 2;
+}
+
+// TenantRestoreFound is what RestoreTenant found of a removed tenant.
+message TenantRestoreFound {
+  // The tenant's id, from its removal's entry, which its database proved.
+  string tenant_id = 1;
+
+  // The kind of database the tenant's data is in.
+  DatabaseType database_type = 2;
+
+  // Where the data is: for SQLite the file's path on the server, for
+  // Postgres host:port/database, with no user and no password.
+  string data_location = 3;
+
+  // The schema version the tenant's database is at.
+  int32 schema_version = 4;
+
+  // The newest schema version of a tenant database this server knows; a
+  // database at an earlier one is upgraded as the tenant opens.
+  int32 known_schema_version = 5;
+
+  // When the tenant was removed: the time of the removal's entry.
+  google.protobuf.Timestamp remove_time = 6;
+
+  // Each of the tenant's storages, by name, and what was found there.
+  repeated TenantRestoreStorage storages = 7;
+
+  // Whether the database was checked not to be an older copy than the
+  // removal left: true when a removal of this tenant recorded where its
+  // database stood (its change mark, its audit log's newest entry and
+  // latest checkpoint) and the database reaches it. False when no removal
+  // of it recorded that (its database did not answer when it was
+  // removed): an older copy would then not be refused.
+  bool copy_checked = 8;
+
+  // What the copy check compared, or why it could not be made, in words
+  // for the person deciding the restore.
+  string copy_check = 9;
+}
+
+// TenantRestoreStorage is one storage of a removed tenant, as RestoreTenant
+// found it.
+message TenantRestoreStorage {
+  // The storage's name in the tenant.
+  string name = 1;
+
+  // Whether the storage answered and its owner record could be read.
+  bool answers = 2;
+
+  // What stops the restore at this storage, in words for a person: the
+  // storage does not answer, or its owner record names another
+  // installation, another tenant or another generation. Empty when the
+  // storage lets the tenant come back.
+  string problem = 3;
+
+  // The generation of the owner record found there; 0 when none was found.
+  int64 owner_generation = 4;
+}

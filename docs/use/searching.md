@@ -1,0 +1,265 @@
+# Searching a tenant
+
+<!-- description: Search a tenant's patients, studies and series by the header values their files hold, with counts and facets, from the command line or the API. -->
+
+[Documentation index](../README.md) · [The command line](command-line.md) · [Routing studies with rule sets](routing.md) · [Reading the archive](reading.md) · [DICOMweb](../api/dicomweb.md)
+
+This page is for readers and operators who need to find data in a tenant. A
+search finds the patients, studies or series of a tenant by the header values
+their files hold: every series that is MR with a slice thickness under 1.5 mm,
+every study that has a CT series, every patient all of whose studies have a
+T1 series. It is answered from the tenant's own database alone, by indexes, and
+never reads a file from a storage.
+
+```sh
+nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
+nopacs search lab1 'has series (Modality == "CT")' --level study
+nopacs search lab1 'Manufacturer = "siemens"' --facet ManufacturerModelName
+```
+
+The same search is `SearchService.Search` of the API, and a reader's grant on
+the tenant is all it needs. Series-level QIDO-RS searches the same index, and
+study-level QIDO-RS does for the patient's and the study's attributes.
+
+## What a search can name
+
+A condition is written in the condition language that [routing](routing.md#conditions)
+uses: `=` compares text with case and accents folded, `==` exactly, `!=`, `<`,
+`<=`, `>`, `>=`, `in (...)`, `between A and B` (both ends included), `prefix`,
+`like` (`*` for any run, `?` for one character), `contains`, `words`, `present` and
+`absent`, joined by `and`, `or` and `not`; `nocase` folds the exact comparisons
+(`Modality nocase in ("mr", "ct")`). A date is written `2024-01-31`, a time
+`10:30`, `10:30:15` or, with a fraction of a second, `10:30:15.25` (up to six
+digits, as DICOM writes a time), a date and time `2024-01-31T10:30:00`, and a
+recent one `last 30 days`.
+
+Each operator either compares text as it is written or folds it. Folding makes
+letters lower case (Unicode's full case folding: `ß` is `ss`) and removes
+accents, and trims the spaces at either end, so `Müller`, `MULLER` and `muller`
+fold alike:
+
+| Operator | Case and accents | `nocase` |
+|---|---|---|
+| `==`, `in`, `<`, `<=`, `>`, `>=`, `between` | exact | folds `==` and `in` |
+| `=` | folded | (already folded) |
+| `prefix` | exact: `PatientName prefix "mul"` does not find `Müller^Hans` | folds: `PatientName nocase prefix "mul"` does |
+| `like` | exact | folds |
+| `contains`, `words` | always folded: `SeriesDescription contains "mprage"` finds `T1 MPRAGE` | (already folded) |
+| `present`, `absent` | not a comparison of text | — |
+
+The rule is the one routing uses, on purpose: a rule set that routes studies and
+a search over the same archive must agree on what a condition means, so the
+exact operators stay exact (as DICOM's own matching is, PS3.4 C.2.2.2) and the
+ones that look inside a text fold, since their trigram index is kept over the
+folded text only. Write `nocase` before `prefix` or `like` to find a name
+whatever its case.
+
+A search does not read every attribute a file holds. It reads the attributes the
+tenant's search table has a column and an index for, and a condition that names
+any other is refused, naming the attribute. A series has one value for each (or none),
+read from its file with the lowest SOP Instance UID, so the answer does not
+depend on the order the files arrived in; an [edit](correcting.md) of that
+file changes it.
+
+| Attribute | Held as | Compared with |
+|---|---|---|
+| `Modality`, `BodyPartExamined`, `Manufacturer`, `ManufacturerModelName`, `StationName`, `SequenceName` | text | `=` and `==`, `in`, `prefix`, `like` |
+| `SeriesDescription`, `ProtocolName`, `StudyDescription` | text | the same, and `contains`, `words` and a `like` that begins with `*` |
+| `ImageType`, `ScanningSequence`, `OperatorsName` | text, with several values a series, kept in the order the file wrote them | the same as the first row; a comparison holds when one value does |
+| `PatientSex`, `PatientAge` | text | `==`, `in`, `prefix` (exact only) |
+| `PatientID`, `AccessionNumber`, `StudyID` | text | the same as the first row |
+| `PatientName` | person's name, with several values a series | the same as the first row; a name matches by each of its component groups (alphabetic, ideographic, phonetic), as `OperatorsName` does |
+| `SeriesNumber`, `MagneticFieldStrength`, `SliceThickness`, `RepetitionTime`, `EchoTime`, `FlipAngle` | number | `==`, `in`, `<`, `<=`, `>`, `>=`, `between` |
+| `AcquisitionDate` | date | the same, with dates |
+| `AcquisitionDateTime` | date and time | the same, with dates and times |
+| `StudyTime` | time, with its fraction of a second | the same, with times of day (`StudyTime between 09:00:00 and 10:00:00`) |
+
+A time keeps the fraction of a second its file wrote, so it is matched as the
+time it is: a study at `101500.25` is found by `StudyTime == 10:15:00.25` and by
+`StudyTime between 10:15:00 and 10:15:01`, and not by `StudyTime == 10:15:00`,
+which is the whole second's start; `10:15:00.250` and `10:15:00.25` are one time.
+`AcquisitionDateTime` keeps its fraction the same way. A DICOMweb search
+(QIDO-RS) by a time written to the second, `StudyTime=101500` or a range that
+ends at `101500`, covers that whole second, so it finds `101500.25`.
+
+`PatientID` and `PatientName` are the values the archive holds, which are the
+de-identified ones when the receiver's profile changed them: a search never
+reads who the patient was before de-identification. A series archived as received
+(no profile) holds the values as they arrived, so a [masked key](#masked-keys)
+never sees it. The patient's, accession and study attributes are those of the
+series' file with the lowest SOP Instance UID like the others, and are what a
+DICOM query by patient or study matches.
+
+`nopacs search attributes <tenant>` lists every field a search can name with
+what it holds, its kind (text, code, person name, number, date, time, date and
+time), an example value and whether it is ready; the API's
+`SearchService.ListSearchAttributes` answers the same, with the catalog fields.
+
+The catalog fields are the archive's own values of a row, not read from a
+file's header:
+
+| Field | Level | Held as | Compared with |
+|---|---|---|---|
+| `patient.label` | patient | the patient's label | `=` and `==`, `in`, `prefix`, `like` |
+| `study.label` | study | the study's label | the same |
+| `series.label` | series | the series' label | the same |
+| `study.date` | study | date | `==`, `in`, ranges, `last 30 days` |
+| `study.receiver`, `calling_ae`, `called_ae` | study | text: the receiver's name, the sender's and the receiver's AE titles | `==`, `in`, `prefix`, `like` (exact only) |
+| `study.study_uid` | study | the Study Instance UID | `==`, `in`, `prefix`, `like` (exact only) |
+| `series.series_uid` | series | the Series Instance UID | the same |
+
+A label is the one a listing shows (`pat-u7ltdkd4c3hufknf`, `stu-…`, `ser-…`),
+so `has patient (patient.label == "pat-u7ltdkd4c3hufknf")` lists that patient's
+series, and `patient.label = "PAT-U7LTDKD4C3HUFKNF"` finds it whatever the case. An attribute a file
+does not hold makes a comparison false, never an error, so `not Modality == "CT"` holds for a
+series without a modality, as it does in routing. A new attribute is filled by a
+backfill job for the series already archived (`nopacs search backfill <tenant>
+<attribute> --wait`); until it is, a condition that names it is refused as not
+ready.
+
+## Levels, has and every
+
+`--level` says what is listed: series (the default), studies or patients. The
+attributes of a series are compared at the series level; to use them from another level
+a condition reaches across with `has` and `every`:
+
+```text
+has series (Modality == "MR" and SliceThickness < 1.5)              # studies
+every series (SeriesDescription present)                            # studies
+has study (has series (Modality == "PT"))                         # patients
+every study (study.date >= 2023-01-01) and Modality == "CT"   # series
+```
+
+`has LEVEL (...)` holds when one row of that level that belongs with this one
+meets the condition, and `every LEVEL (...)` when at least one exists and all of them
+do. They reach down (a patient's studies and series, a study's series) and up (the
+study or patient a series is in), and nest.
+
+## An index must serve the query
+
+A search that no index serves would read every row of the tenant, so it is refused
+with its reason rather than run slowly. The rule is made of the tree of the
+condition:
+
+- A comparison is served by the index its operator needs: an exact or a folded
+  index for `=`, `==`, ranges, `prefix` and a `like` that begins with a literal
+  (`StationName like "MRC0?"` reads the rows that start with `MRC0` and keeps those
+  the pattern matches), a trigram index for `contains`, `words` and a `like` that
+  begins with a wildcard.
+- An `and` is served when one of its children is, since the others only filter
+  the rows that child finds; an `or` only when every child is.
+- `contains` needs at least three characters in a row (a shorter term would read
+  the whole index, or, in one database, match nothing); a `like` with a wildcard
+  at the start needs three literal characters somewhere between wildcards.
+- A query is refused as too complex when it would compile to more than 64 KiB
+  of SQL or more than 999 values: deep nesting of `every` and `has`, or many long
+  `in` and `words` lists, can reach it. Split such a query into smaller ones.
+- A `not` alone is never served (`not Modality == "CT"` is every row but some): add
+  a condition that is, as in `Modality == "MR" and not SliceThickness < 1.5`.
+- `absent` of an attribute with several values is not served, and nor is `matches`,
+  which is for routing.
+
+A refused search exits 2 with the reason, for example `no index serves the search
+on SeriesDescription: a term with three characters in a row the trigram index can
+use`.
+
+## Counts and facets
+
+`--count` adds how many rows match. A count reads the rows it counts, so it stops
+at the setting `search.facet-rows` (default 1,000,000; the installation's value is
+every tenant's default, and a tenant's admin may set its own): a search that
+matches more answers "at least" that many, which the command line writes as
+`nopacs: at least 1000000 in all` and the API as `total_is_lower_bound`.
+
+`--facet FIELD` lists the distinct values of an attribute of the rows that match
+with how many rows have each, the most frequent first, at most 1,000 values. The
+field must be held at the level searched. A facet reads every row that matches, so
+it is refused, naming the bound, when the search matches more than
+`search.facet-rows`; narrow the search.
+
+The rows that have no value of the field (a file without the attribute, a study
+with no AE title recorded) are one more value of every facet, counted like the
+others and placed by their count: the command's table names it `(no value)`, and
+the JSON and the API give it as the empty value `""`. So a facet of a field with
+one value a row adds up to the rows that match. A row with several values of a
+field (`ImageType`) counts once under each, so that facet adds up to more. A
+person's name written in more than one form (alphabetic, ideographic,
+phonetic: `Yamada^Tarou=山田^太郎=やまだ^たろう`) counts once under each form,
+as the search matches each form on its own. A
+value is written as the search tables hold it: a date `20240115`, a time
+`101500.25`.
+
+The command prints the rows' table first and the facet's table after it; over
+eight series, four of them without a model name, the facet's table reads:
+
+```text
+$ nopacs search lab1 --facet ManufacturerModelName
+...
+VALUE       ROWS
+(no value)  4
+MRT50H1     1
+Prisma      1
+RHAPSODE    1
+Skyra       1
+```
+
+```sh
+nopacs setting set search.facet-rows 5000000 --tenant lab1
+```
+
+Counts, facets and searches across levels cost in proportion to the rows they
+match; a page of an equality or a range does not (its first page is the same
+whether the tenant holds a thousand series or a million). Pages are in the order of
+the rows' ids and resume from a cursor, so a row archived or removed between two
+pages neither shifts one nor repeats a row.
+
+## Masked keys
+
+A key made with `--masked` may not learn the values a file held as it was
+received. Its search therefore never returns a series archived as received, nor a
+study that has one: the rows are the values of files that were read before any
+de-identification, so a row's presence would tell the key a value, whatever
+the condition. This is stricter than the catalog, which lists such rows with
+their values withheld. Counts and facets over a masked key's rows are exact over
+the rows it may see. A masked key's DICOMweb search of studies, series and instances
+leaves such rows out the same way (an instance archived as received, and every
+instance of a series or study that holds one); a retrieve of them, their
+metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).
+
+## In the interactive program
+
+The program builds a search by choosing, so no condition is typed. On a tenant's
+screen choose search and press enter: the list names every attribute with what it
+means and an example. Enter on an attribute opens a form: left and right choose how
+to match, tab moves to the value, enter adds the condition. The screen says the
+search in words and as the `nopacs search` command that does the same.
+
+![The search screen after a condition was added: the attributes, the search in words and the command that does the same](../images/screens/search.svg)
+
+The search screen with one condition added: choose search on a tenant's screen, enter on Modality, tab, the value MR, enter twice.
+
+Tab opens the screen's actions; choose run and count and press enter to read the rows.
+
+![The rows a search found, with the selected row's card](../images/screens/search-results.svg)
+
+The rows that match: tab, then run and count, on the search screen. Enter opens a row; esc goes back to the conditions.
+
+## The command
+
+`nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]`;
+`nopacs search attributes <tenant>` lists the fields.
+Quote the condition for the shell. Without a condition every row of the level is
+listed. `--limit` fetches at most 100 rows by default and the command says when
+more exist; `--all` fetches every page. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`
+(or `studies`, `patients`) and, with `--facet`, the facet as a second document
+`{"facet": [{"value": ..., "count": ...}]}`. Every flag is in
+[the command reference](../reference/commands.md#nopacs-search).
+
+`--refs` writes each row as its reference alone, one per line (`pat-01`,
+`pat-01/stu-01` or `pat-01/stu-01/ser-01`), the form `dataset download
+--refs-file` reads, so what a search finds downloads in one line:
+
+```sh
+nopacs search lab1 'Modality == "CT" and study.date last 30 days' --all --refs |
+  nopacs dataset download lab1 --refs-file - --out ./ct
+```

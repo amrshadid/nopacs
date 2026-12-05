@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package postgres
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// The catalog's reads (tenant.CatalogReads): the statements and every
+// decision of the reads are sqlkit's, shared with every SQL driver; this
+// file gives them Postgres's parameters, times and lists of ids, and runs
+// them on the pool.
+
+// catalogSQL writes the catalog's reads with Postgres's numbered
+// parameters and times; a list of ids is one array, each id a lookup of a
+// primary key.
+var catalogSQL = sqlkit.CatalogSQL{
+	Param: func(n int) string { return "$" + strconv.Itoa(n) },
+	Time:  func(t time.Time) any { return micros(t) },
+	InIDs: func(column, p string) string { return column + " = ANY(" + p + "::bigint[])" },
+	IDs:   func(ids []int64) (any, error) { return ids, nil },
+}
+
+// catalogRunner runs the catalog's statements on a tenant's pool.
+type catalogRunner struct{ t *Tenant }
+
+// Rows implements sqlkit.CatalogRunner.
+func (r catalogRunner) Rows(ctx context.Context, message string, q sqlkit.CatalogRead, scan func(sqlkit.Row) error) error {
+	_, err := readRows(ctx, r.t, message, q.SQL, q.Args, func(row scanner) (struct{}, error) { return struct{}{}, scan(row) })
+	return err
+}
+
+// One implements sqlkit.CatalogRunner.
+func (r catalogRunner) One(ctx context.Context, what, message string, q sqlkit.CatalogRead, scan func(sqlkit.Row) error) error {
+	_, err := readOne(ctx, r.t, what, message, q.SQL, q.Args, func(row scanner) (struct{}, error) { return struct{}{}, scan(row) })
+	return err
+}
+
+// Totals implements sqlkit.CatalogRunner.
+func (r catalogRunner) Totals(ctx context.Context) (tenant.CatalogCounts, error) {
+	return r.t.CatalogTotals(ctx)
+}
+
+// Binding implements sqlkit.CatalogRunner.
+func (r catalogRunner) Binding(parts ...string) string { return r.t.binding(parts...) }
+
+// catalog returns the catalog's reads on this tenant: a timestamptz column
+// is read as a time.
+func (t *Tenant) catalog() sqlkit.CatalogReader[time.Time] {
+	return sqlkit.CatalogReader[time.Time]{SQL: catalogSQL, Run: catalogRunner{t}, Time: func(v time.Time) time.Time { return v.UTC() }}
+}
+
+// CatalogPatient implements tenant.PatientReads.
+func (t *Tenant) CatalogPatient(ctx context.Context, patientLabel string) (tenant.CatalogPatient, error) {
+	return t.catalog().CatalogPatient(ctx, patientLabel)
+}
+
+// ListPatients implements tenant.PatientReads.
+func (t *Tenant) ListPatients(ctx context.Context, f tenant.PatientFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
+	return t.catalog().ListPatients(ctx, f, page)
+}
+
+// CatalogStudy implements tenant.StudyReads.
+func (t *Tenant) CatalogStudy(ctx context.Context, patientLabel, studyLabel string) (tenant.CatalogStudy, error) {
+	return t.catalog().CatalogStudy(ctx, patientLabel, studyLabel)
+}
+
+// ListStudies implements tenant.StudyReads.
+func (t *Tenant) ListStudies(ctx context.Context, f tenant.StudyFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+	return t.catalog().ListStudies(ctx, f, page)
+}
+
+// CatalogSeries implements tenant.SeriesReads.
+func (t *Tenant) CatalogSeries(ctx context.Context, p label.Path) (tenant.CatalogSeries, error) {
+	return t.catalog().CatalogSeries(ctx, p)
+}
+
+// ListSeries implements tenant.SeriesReads.
+func (t *Tenant) ListSeries(ctx context.Context, f tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
+	return t.catalog().ListSeries(ctx, f, page)
+}
+
+// ListHeldInstances implements tenant.InstanceReads.
+func (t *Tenant) ListHeldInstances(ctx context.Context, p label.Path, page master.Page) ([]tenant.SeriesInstance, string, error) {
+	return t.catalog().ListHeldInstances(ctx, p, page)
+}
+
+// LargestInstance implements tenant.InstanceSizes.
+func (t *Tenant) LargestInstance(ctx context.Context) (int64, error) {
+	return t.catalog().LargestInstance(ctx)
+}
+
+// StorageSeriesCount implements tenant.StorageSeriesReads.
+func (t *Tenant) StorageSeriesCount(ctx context.Context, storage string) (int64, error) {
+	return t.catalog().StorageSeriesCount(ctx, storage)
+}
+
+// HeldInstance implements tenant.InstanceReads.
+func (t *Tenant) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.SeriesInstance, error) {
+	return t.catalog().HeldInstance(ctx, p, uid)
+}
+
+// ResolveCatalogID implements tenant.CatalogIDReads.
+func (t *Tenant) ResolveCatalogID(ctx context.Context, id string) (tenant.CatalogRef, error) {
+	return t.catalog().ResolveCatalogID(ctx, id)
+}
+
+// ListHiddenStudies implements tenant.HiddenReads.
+func (t *Tenant) ListHiddenStudies(ctx context.Context, patientLabel string) ([]tenant.CatalogStudy, error) {
+	return t.sending().ListHiddenStudies(ctx, patientLabel)
+}
+
+// ListHiddenSeries implements tenant.HiddenReads.
+func (t *Tenant) ListHiddenSeries(ctx context.Context, patientLabel, studyLabel string) ([]tenant.CatalogSeries, error) {
+	return t.sending().ListHiddenSeries(ctx, patientLabel, studyLabel)
+}

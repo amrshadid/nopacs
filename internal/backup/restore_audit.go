@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package backup
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
+)
+
+// What a restore, and a reconcile of a site's own copy, write in the
+// master's log.
+
+// restoreMethod is the method of the audit entries a restore writes.
+const restoreMethod = "nopacs backup restore"
+
+// The local users of the audit entries a restore and a reconcile of a
+// site's own copy write, and the start of their rebuild jobs' ids.
+const (
+	restoreUser   = "restore"
+	reconcileUser = "reconcile"
+)
+
+// suspendKeys suspends every key the master holds, with an audit entry of
+// method by user (a restore's, or a reconcile's of a site's own copy).
+func suspendKeys(ctx context.Context, m master.Store, method, user string, now time.Time) (int64, error) {
+	ks, ok := m.(master.KeySuspension)
+	if !ok {
+		return 0, fault.New(fault.Internal, "backup: this database type cannot suspend keys")
+	}
+	return ks.SuspendKeys(ctx, now, master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: user, Method: method,
+		Object: "keys", Outcome: master.OutcomeDone,
+		Reason: "every key a restore brings back is suspended, since a key revoked after its recovery point would work again; the local operator reinstates each key to be used again"})
+}
+
+// appendRestoreAudit writes the restore's own entry, with what it lost, the
+// tenants it left fenced, the storages it read at copies given and what the
+// check of the objects found, in the master's log. An entry holds at most
+// master.MaxAuditDetails details of at most master.MaxAuditDetailValueLength
+// bytes each, so the tenants share one detail per subject rather than
+// taking a detail each, which an installation of a few tenants would pass:
+// each value is cut to its bound, and the report holds every tenant whole.
+func appendRestoreAudit(ctx context.Context, m master.Store, rep Report, now time.Time) error {
+	e := master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: restoreUser, Method: restoreMethod, Object: rep.Installation,
+		Outcome: master.OutcomeDone, Reason: "the installation restored from a backup made at " + rep.BackupTime.Format(time.RFC3339)}
+	pairs := []string{"backup_time", rep.BackupTime.Format(time.RFC3339Nano), "keys_suspended", strconv.FormatInt(rep.KeysSuspended, 10)}
+	if rep.ReconcileOnly {
+		e.LocalUser, e.Method = reconcileUser, reconcileMethod
+		e.Reason = "the installation's databases, restored by the site's own point-in-time recovery, reconciled with its storages"
+		pairs = []string{"keys_suspended", strconv.FormatInt(rep.KeysSuspended, 10)}
+	}
+	var fenced, lost, objects, skipped []string
+	for _, t := range rep.Tenants {
+		if t.Fenced != "" {
+			fenced = append(fenced, t.Tenant)
+		}
+		var files, receptions int64
+		for _, r := range t.Loss.Receptions {
+			files += r.Files
+			receptions += r.Receptions
+		}
+		if receptions > 0 || files > 0 || t.Loss.QuarantineFiles > 0 {
+			lost = append(lost, t.Tenant+": "+strconv.FormatInt(receptions, 10)+" receptions, "+strconv.FormatInt(files, 10)+" files, "+
+				strconv.FormatInt(t.Loss.QuarantineFiles, 10)+" quarantined files")
+		}
+		o := t.Objects
+		switch {
+		case o.Skipped || o.NotMade != "":
+			skipped = append(skipped, t.Tenant)
+		case t.Fenced == "":
+			objects = append(objects, t.Tenant+": "+strconv.FormatInt(o.Checked, 10)+" checked, "+strconv.FormatInt(o.Missing, 10)+" missing, "+
+				strconv.FormatInt(o.WrongSize, 10)+" of another size, "+strconv.FormatInt(o.Unanswered, 10)+" not answered, "+
+				strconv.FormatInt(o.NotChecked, 10)+" not reached")
+		}
+	}
+	var moved []string
+	for _, x := range rep.Relocated {
+		moved = append(moved, x.What+" "+x.Name+" at "+x.To)
+	}
+	for _, d := range []struct {
+		key  string
+		vals []string
+	}{{"not_reconciled_fenced", fenced}, {"lost", lost}, {"relocated", moved}, {"objects", objects}, {"objects_not_checked", skipped}} {
+		if len(d.vals) > 0 {
+			pairs = append(pairs, d.key, fitText(strings.Join(d.vals, "; "), master.MaxAuditDetailValueLength))
+		}
+	}
+	return m.AppendAudit(ctx, e.WithDetails(pairs...))
+}

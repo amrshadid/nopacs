@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "nopacs/v1/catalog.proto";
+import "nopacs/v1/job.proto";
+
+// SearchService finds the patients, studies and series of a tenant by a
+// condition on the values their files hold, in the condition language a
+// receiver's routing rules are written in. It reads the tenant's database
+// alone, never a storage.
+//
+// A condition is text such as
+//
+//	Modality in ("MR", "CT") and SeriesDescription contains "mprage"
+//	  and SliceThickness between 0.8 and 1.2
+//
+// Its leaves compare an attribute (a DICOM keyword or tag) or a catalog
+// field (study.date, patient.label, calling_ae, called_ae,
+// study.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
+// between, prefix, like (with "*" and "?"), contains, words, present and
+// absent; "and", "or" and "not" join them. "has" and "every" reach across
+// levels: `has series (Modality == "CT")` asks of a study that it holds a
+// series of that modality, `every series (...)` that all its series meet a
+// condition, and the same of a patient's studies. A text comparison with
+// "=" ignores case and accents; "==" does not.
+//
+// What is searchable. The search tables hold, for each series, a column for
+// each attribute listed by ListSearchAttributes, read from the header of the
+// series' file with the lowest SOP Instance UID as the archive keeps it (de-
+// identified, never the original a profile changed), so a series is
+// described by one of its files: an attribute that varies inside a series
+// describes that file. A study's date, its receiver and AE titles, and a
+// patient's label are the catalog's.
+//
+// Indexes. A search is refused as invalid, with a message that names the
+// attribute to index, unless an index serves it: an "and" is served when one
+// of its parts is, an "or" when every part is, and a "not" alone never; a
+// "contains", "words" or a "like" pattern needs three characters in a row
+// between its wildcards; "matches" is for routing and is never served. So a
+// page costs about the same at ten thousand series as at ten million, and a
+// client learns at once what cannot be asked.
+//
+// Pages, counts and facets. A page is of the rows of one level in the order
+// of their ids and resumes by a keyset cursor, so rows archived or removed
+// meanwhile neither shift a page nor repeat a row. A count and a facet cost
+// in proportion to the rows that match; both read at most the tenant's
+// search.facet-rows setting: a count that reaches it answers that many with
+// total_is_lower_bound set, and a facet of more rows is refused as a
+// precondition failure that names the setting.
+//
+// Masked keys. A key that may not learn original values (access.proto, masked
+// keys) never finds a series archived as received, nor a study holding one:
+// such rows match no condition, are in no count or facet, and are never
+// answered, since which rows a condition keeps would tell the values of the
+// files. Everything else is searched as for any key. The exclusion is of
+// whole rows, also for a condition on a label only.
+//
+// An attribute added to the search tables after series were archived is
+// searchable once those series have been read for it (a search job); a search
+// that names it before then is refused as a precondition failure.
+service SearchService {
+  // Search answers a page of the patients, studies or series of a tenant that
+  // meet a condition, with a count and the values of one field when asked.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the level and the condition's
+  // fields (never its values) in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // condition that does not parse, names a field the search tables do not
+  // hold, compares a value of another type, or that no index serves; a
+  // facet of a field of another level; a page token not this search's),
+  // precondition failed (an attribute still being filled; a facet of more
+  // rows than search.facet-rows), not found (a tenant that does not exist,
+  // for a caller who may list every tenant), unavailable (the tenant's
+  // database does not answer, or the tenant is not ready).
+  rpc Search(SearchRequest) returns (SearchResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListSearchAttributes answers the attributes the search tables hold and
+  // whether each is ready to search.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), not found
+  // (a tenant that does not exist, for a caller who may list every tenant),
+  // unavailable (the tenant's database does not answer, or the tenant is not
+  // ready).
+  rpc ListSearchAttributes(ListSearchAttributesRequest) returns (ListSearchAttributesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // BackfillAttribute makes the job (SearchBackfillJob) that fills the search
+  // tables for the series archived before an attribute was added: it reads each
+  // series' metadata file and writes the series' search row as the archive
+  // writes it, then makes every attribute still being filled ready to search
+  // and analyzes the table. The attribute named must be one of those being
+  // filled. The job is the tenant's one at a time, resumes where it stood
+  // after a restart, and is canceled with JobService.CancelJob (its
+  // attributes then stay being filled). It is a change of the tenant's
+  // search tables: admin, not reader.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, the job's id as its object, the
+  // attribute in details.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // attribute the search tables do not hold), not found (a tenant that does
+  // not exist, for a caller who may list every tenant), precondition failed
+  // (the attribute is ready already; a search backfill of the tenant has not
+  // ended; a rebuild of the tenant is running; the tenant is moved or
+  // fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+  // tenant's database does not answer, or the tenant is not ready).
+  rpc BackfillAttribute(BackfillAttributeRequest) returns (BackfillAttributeResponse);
+}
+
+// BackfillAttributeRequest asks for the fill of an attribute added after
+// series were archived.
+message BackfillAttributeRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The attribute's DICOM keyword, as ListSearchAttributes lists it, still
+  // being filled. Required.
+  string attribute = 2;
+}
+
+// BackfillAttributeResponse is the job made.
+message BackfillAttributeResponse {
+  // The job, queued, of kind search_backfill.
+  Job job = 1;
+}
+
+// SearchLevel is the level whose rows a search lists.
+enum SearchLevel {
+  // Not given: series.
+  SEARCH_LEVEL_UNSPECIFIED = 0;
+  // The series that meet the condition.
+  SEARCH_LEVEL_SERIES = 1;
+  // The studies that meet it.
+  SEARCH_LEVEL_STUDY = 2;
+  // The patients that meet it.
+  SEARCH_LEVEL_PATIENT = 3;
+}
+
+// SearchRequest is a search.
+message SearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The level whose rows are listed. Unspecified is series.
+  SearchLevel level = 2;
+
+  // The condition, at most 4096 bytes, within the language's bounds (depth
+  // 16, 64 leaves, 100 values in a list, 1 KiB a value). Empty for every
+  // row of the level, which no index is needed for. Redacted when a message
+  // is printed: its literals are what a person searched for, which may be a
+  // patient's name or identifier.
+  string query = 3 [debug_redact = true];
+
+  // How many rows at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 4;
+
+  // The page_token of the previous page of this search. Empty for the first.
+  string page_token = 5;
+
+  // Asks for how many rows match, counted up to the tenant's
+  // search.facet-rows.
+  bool count = 6;
+
+  // A field whose distinct values are answered with how many rows of the
+  // level have each (a keyword, a tag or a catalog field held at the level
+  // asked). Empty for none.
+  string facet = 7;
+}
+
+// SearchResponse is a page of a search.
+message SearchResponse {
+  // The page's patients, when the level is patient.
+  repeated Patient patients = 1;
+
+  // The page's studies, when the level is study.
+  repeated Study studies = 2;
+
+  // The page's series, when the level is series.
+  repeated Series series = 3;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 4;
+
+  // How many rows match, when count was asked; absent otherwise.
+  optional int64 total_count = 5;
+
+  // Says the count stopped at the tenant's search.facet-rows: more rows
+  // match than total_count says.
+  bool total_is_lower_bound = 6;
+
+  // The facet's values, the most frequent first (at most 1000), when one was
+  // asked; a row with several values counts under each.
+  repeated FacetValue facet = 7;
+}
+
+// FacetValue is a value of a facet and how many rows have it.
+message FacetValue {
+  // The value as the search table holds it: a number as a decimal, a date as
+  // YYYYMMDD. It is read from archived files, so it is redacted wherever
+  // the server logs. The empty value counts the rows that have no value
+  // of the field. A person's name written in several forms (alphabetic,
+  // ideographic, phonetic) counts under each form.
+  string value = 1 [debug_redact = true];
+
+  // How many rows have it.
+  int64 count = 2;
+}
+
+// ListSearchAttributesRequest asks for the attributes of a tenant's search.
+message ListSearchAttributesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+}
+
+// ListSearchAttributesResponse is the attributes of a tenant's search.
+message ListSearchAttributesResponse {
+  // Each attribute, by keyword.
+  repeated SearchAttribute attributes = 1;
+
+  // The catalog fields a condition can also name, each described as an
+  // attribute is: the study's date, receiver and application entity titles
+  // and the patient's label.
+  repeated SearchCatalogField catalog_fields = 2;
+}
+
+// SearchAttribute is an attribute the search tables hold.
+message SearchAttribute {
+  // The attribute's DICOM keyword.
+  string field = 1;
+
+  // Whether its column is filled for every series: a search that names it
+  // before is refused.
+  bool ready = 2;
+
+  // How many series the last search backfill that covered the attribute could
+  // not read (their metadata was missing or not in its form): they hold no
+  // value for it, so a fill that ended partial shows here. Zero when none, or
+  // when no backfill covered it.
+  int64 series_skipped = 3;
+
+  // What the attribute holds, in one line of plain words.
+  string description = 4;
+
+  // What kind of value it holds: "text", "code", "person name", "number",
+  // "date", "time" or "date and time". It tells which comparisons a
+  // condition can make and how to write the value.
+  string kind = 5;
+
+  // An example value as a condition writes it: "MR" for a text, 1.5 for a
+  // number, 2024-03-15 for a date, 09:30:00 for a time.
+  string example = 6;
+
+  // Whether a series may hold several values of it, a comparison holding when
+  // one of them does (an image type, a person's name given in groups).
+  bool multi = 7;
+}
+
+// SearchCatalogField is a field of the catalog a condition can name, beside
+// the attributes read from the files' headers.
+message SearchCatalogField {
+  // The field as a condition writes it, such as "study.date".
+  string field = 1;
+
+  // The level that holds it: "study" or "patient".
+  string level = 2;
+
+  // What the field holds, in one line of plain words.
+  string description = 3;
+
+  // What kind of value it holds, as SearchAttribute.kind lists.
+  string kind = 4;
+
+  // An example value as a condition writes it.
+  string example = 5;
+}

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # install-buf.sh VERSION DEST
 #
 # Downloads buf's release binary for this system, checks it against the SHA-256

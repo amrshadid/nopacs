@@ -1,0 +1,34 @@
+name: Feature request
+description: Ask for something NoPACs does not do yet
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach a real patient file, an identifier, or a screenshot of one.** Use synthetic files or files from a public corpus only.
+
+        A security problem is not an issue: see [SECURITY.md](https://github.com/amrshadid/nopacs/blob/develop/SECURITY.md).
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send
+      options:
+        - label: This request contains no real patient data.
+          required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need to do
+      description: The task, in your words, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like NoPACs to do
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried or considered

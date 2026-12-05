@@ -1,0 +1,368 @@
+# The security model
+
+<!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in NoPACs, and what the record proves. -->
+
+[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running NoPACs](../operate/running.md) · [De-identification](deidentification.md)
+
+Who may do what, how that is recorded, and what the record can and cannot prove.
+The commands are in [the command line](../use/command-line.md); the contract of
+every method says which role it needs. NoPACs is built to meet the technical
+requirements of HIPAA and GDPR (access control, audit, de-identification,
+encryption of its own secrets and backups); it makes no legal claim, and whether a
+deployment is compliant is its institution's to say.
+
+## Keys
+
+A caller over the network presents a **key**: `nopacs_<id>_<secret>`, in the
+`Authorization: Bearer` header. The server keeps only the secret's SHA-256, so a
+stolen database does not give a working key. A key is shown **once**, when it is
+made. It has a public id, an expiry, and the name of the person or system that
+holds it. Keys never appear in a log, an event, an error or an answer.
+
+- A key can be limited to networks (`--network`) and to a TLS client certificate.
+- A key is **rotated** (`nopacs key rotate <id> --overlap 24h`): a successor with
+  the same grants and rules is made, and the old key keeps working for the
+  overlap.
+- A key's end is **extended** in place (`nopacs key extend <id> --by 30d`): its id,
+  secret, grants and rules stay, so its holder does nothing. The new end must be later
+  than the present one and no further from now than `key.max-lifetime`; a key that never
+  expires, has expired, was revoked or was rotated is refused, so an extension never
+  brings back a key that stopped. It is audited with both ends.
+- A key is **revoked** (`nopacs key revoke`); it stops working on its next request.
+  The server never caches a key or a grant.
+- A key a restore *suspended* stays unusable until the local operator reinstates
+  it ([backup](../operate/backup.md#keys-come-back-suspended)).
+
+All of these are refused alike: no key, a wrong secret, an unknown id, an expired,
+revoked or suspended key. The caller gets one answer, so it cannot tell which was
+wrong.
+
+## Grants and roles
+
+A **grant** gives a key a **role** on one tenant or on the installation. A key with
+no grant on a tenant is refused there, and a request that names a tenant that does
+not exist is answered the same way as one without a grant, unless the caller may
+list every tenant.
+
+```mermaid
+flowchart LR
+    key["Key<br/>nopacs_id_secret<br/>an expiry and a holder"] --> check["Access check on every request<br/>valid, not revoked,<br/>network allowed"]
+    check --> g1["Grant: a role on one tenant"]
+    check --> g2["Grant: a role on the installation"]
+    g1 --> roles["Roles, each including the ones below<br/>reader, writer, operator, admin"]
+    g2 --> roles
+    roles --> method{"Does the role cover<br/>what the method needs?"}
+    method -->|"yes"| run["The method runs"]
+    method -->|"no grant, or too low"| refused["Refused"]
+    check -.-> audit[("Audit entry")]
+    refused -.-> audit
+    run -.-> audit
+```
+
+| Role | On a tenant | On the installation |
+|---|---|---|
+| **reader** | read its data, its status and its settings | list every tenant and read their states; read the installation's settings |
+| **writer** | a reader that may also send data in | not given there |
+| **operator** | a writer that may also run jobs and review quarantined files | a reader that may also see every tenant's status |
+| **admin** | an operator that may also change the tenant's configuration, its settings and read its audit log | also create and remove tenants, make and revoke keys, set grants, change the installation's settings, and read its audit log |
+
+Each role includes the ones below it, so one grant per scope is enough. The
+contract names, on every method, the role it needs.
+
+### What a tenant admin may grant
+
+A key is one person's or system's identity across the installation, so only an admin on
+the installation makes and revokes keys. Which keys may use a tenant is that tenant's
+business, so a person holds one key and is let into each tenant by that tenant's admin. A
+tenant's admin (an admin grant on that tenant, not on the installation) may:
+
+- **set, change and remove grants on its own tenant**, at `reader`, `writer` or `operator`
+  (`nopacs grant set <key-id> --role operator --tenant lab1`, `nopacs grant unset
+  <key-id> --tenant lab1`);
+- **list the grants on its tenant** (`nopacs grant list --tenant lab1`) and **the keys that
+  hold one** (`nopacs key list --tenant lab1`), with each key's id and holder only.
+
+A tenant's admin may **not**:
+
+- grant or remove `admin`, on its tenant or any other: making or removing a tenant's admin
+  stays with the installation's admin;
+- change its own key's grant, or the grant of a key that is admin on the tenant;
+- grant on any other tenant, or on the installation;
+- touch a key's networks, expiry or other grants, make, rotate or revoke a key, or read a key's
+  grants on other scopes;
+- lift a retention rule's keep-at-least for a delete ([retention](../use/retention.md#keep-at-least-and-lifting-it)).
+
+Each refusal is `PERMISSION_DENIED` with the rule in its message. Every grant change is
+audited in the installation's log with the key's id, the scope and the previous and new role.
+A tenant's admin may also set the tenant's own value of the settings marked so in
+[the settings reference](../reference/settings.md).
+
+## The local operator
+
+A command on the server's local socket (`run/nopacs.sock` in the data directory)
+carries no key: its caller is the operating system user that runs the server, the
+**local operator**. That user is admin on the installation and on every tenant, and
+is judged by no network rule. The socket is private to that user. This is why the
+first key is made on the socket (`nopacs key create`, then `nopacs grant set`), and
+why a few commands exist only for the local operator, such as reinstating a
+restored installation's keys. Whoever can become that user owns the installation.
+
+## Keys for AI agents: masked keys
+
+An AI agent driven by an outside model sends whatever a command prints to its
+vendor. Give such an agent, or any other outside service, a **masked key**
+(`nopacs key create --holder "review agent" --masked`). A masked key keeps its role,
+but the server never answers it a value that is not in its archived, de-identified
+form, whatever the client: it is refused (`PERMISSION_DENIED`, exit 3) a
+quarantined file's header, a search of quarantine or of receptions by a UID as
+received, a trial's values, a trial or an explanation of a held file (`--record`:
+which rule matched, a pattern's matches and a value's lengths would let it read a
+held value back one guess at a time; it tries the files it sends), `deid code` and
+lookup imports, an import's paths, the metadata and files of data archived as
+received, and backups and exports; quarantine records and receptions reach it
+without their UIDs as received. The catalog answers it a study or series archived
+as received with its labels, counts, sizes and times, but without the values read
+from its files (the study and series UIDs, the study date, the modality, the
+series description and number): they are empty, `values_withheld` is true, and the
+command line prints "withheld". A filter on such a value never matches a
+study or series archived as received, and an order by one lists them last.
+Its DICOMweb search of studies and series, with or without a condition, leaves
+out every study that holds an instance archived as received and every series in
+or of one, so pages and counts never show what was left out; its DICOMweb search
+of instances and its retrieve and metadata requests are refused
+(`403`) when they reach such data, and `ReadFiles` of such data is refused before
+its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
+answer, at any level: its debug lines give the procedure, the request id and the
+size of each message.
+
+A rendered picture or thumbnail shows whatever text is burned into the pixels,
+which no header rule removes, so the server draws one for a masked key only of
+an instance whose pixels it knows clean: archived de-identified, not let
+through at risk by a pixel rule that accepted it as received, whose archived
+header is not at risk of burned-in text by the same judgment a reception holds
+images by (Burned In Annotation YES; a secondary capture, an ultrasound or
+another modality or SOP class commonly drawn on, without Burned In Annotation
+NO; a slide's label), and whose Image Type does not name a screen save, a
+screen capture, a dose page or a report without Burned In Annotation NO (a
+rule stricter than reception's, for pictures only). An image a redact rule or
+a pixel template filled records Burned In Annotation NO and is drawn; one a
+detector filled keeps its header as received and is not. Any other picture is
+refused `403` with the reason and what an administrator can do, and the
+refusal is audited.
+
+A masked key also never chooses where archived data goes: a send job, attaching or
+filling a replica, adding or changing a storage or a sender, and a receiver made to
+forward (`forward_to` or a route's senders) are refused to it (`PERMISSION_DENIED`,
+"a masked key may not choose where archived data goes; a person does"), each refusal
+in the audit log. Where data goes is a person's choice. Nor does it delete in
+bulk: a batch delete, its preview and the resume of one are refused to it
+(`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
+much of the archive goes at once is a person's choice too.
+
+Nor does a masked key, even an admin's, decide whether identified data enters
+the archive: a receiver that keeps files as received or has no profile, a
+profile change forced past its trial (`receiver update --force`, `route create
+--activate --force`), a held file released through a profile the request names
+and the setting `receiver.allow-as-received` are refused to it ("a masked key
+may not decide whether or how identified data enters the archive; a person
+does"). It changes only other masked keys and their grants, never to admin,
+and may revoke itself; a person's key, and its own grants, rules and expiry,
+are refused to it ("a masked key may change only other masked keys and their
+grants, never to admin; a person does the rest"). It never removes a tenant
+("a masked key may not make this decision; a person does").
+
+A masked key, even an installation admin's, changes none of the settings
+that decide who may reach the server, where data and events may go, or what
+the archive keeps to answer for itself: `access.trusted-proxies`,
+`access.forwarded-header`, `access.allowed-networks`,
+`access.denied-networks`, `access.tenant-networks`, `access.failure-limit`,
+`access.failure-window`, `access.block-time`, `api.cors-origins`,
+`key.max-lifetime`, `download.link-lifetime`, `import.roots`,
+`import.allowed-roots`, `sender.destinations`, `sender.allow-plain-http`,
+`webhook.destinations`, `webhook.allow-plain-http`,
+`storage.directory-roots`, `download.direct`, `audit.retention`,
+`audit.seal-interval`, `delete.grace`, `key.default-lifetime`,
+`receiver.bind-addresses`, `receiver.ports`, `qr.caller-associations`,
+`qr.caller-finds-per-minute`, `storage.s3-endpoints`, `events.retention`,
+`retention.shorten-notice`, `retention.max-per-pass`,
+`retention.max-clock-step`, `deid.change-trial-studies`, `scrub.interval`,
+`scrub.archive-sample`, `replica.repair` and `storage.reserve`, besides the
+quotas, `deid.base-profile`, `worklist.keep`, `worklist.expire` and
+`receiver.allow-as-received`. With any of them an outside service could lock
+people out, have a host it controls believed as a proxy, let data leave in
+clear text, shorten what the audit, an undo and the event feed keep, or
+weaken what stands between a change and its effect (the notice before a
+retention rule makes data due sooner, the size of a disposal, how much a
+profile's trial reads) or between damage and its discovery. A setting's
+definition over the API says it is refused to a masked key
+(`refused_to_masked`).
+
+On a receiver that keeps files as received, a masked key may not turn it on
+or change its callers, the AE title they call, storage, listening address or
+port, accepted SOP classes and transfer syntaxes, size bounds, STOW-RS keys
+or import fields; it may turn it off or change its namespace. On any
+receiver, added or changed, it opens nothing to any caller (`--any-caller`),
+sets no naming rule with a plain placeholder (`{PatientID}`; a hashed one,
+`{#PatientID}`, is allowed), since labels are never withheld, and sets,
+changes or clears no TLS, since what arrives on a receiver's wire is the
+sender's original. It lets no value a delete holds arrive again
+(`correction allow`). A STOW-RS sender's URL and a DICOMweb node's, like a
+webhook's, are answered whole only to an admin whose key is not masked, and
+audited by origin and keyed digest.
+
+A masked key adds a receiver that de-identifies only with a profile version a
+person already chose: the tenant's base profile, a version another of its
+receivers de-identifies with now (as its profile or by an archive rule of the
+rule set it runs), or one a person's trial passed over another receiver's
+receptions (`nopacs receiver try-profile`). A new receiver has received nothing, so no
+trial can be run over its own receptions; without this rule the key could
+write a version that keeps dates and institutions and archive with it,
+untried.
+
+A list that answers instance ids or storage keys (a job's failures, scrub
+findings, corrections and their holds, a sample of a storage) answers a
+masked key an instance's id only while the catalog holds that instance with
+the profile version that de-identified it, in a series not marked as holding
+data archived as received; an instance archived as received, deleted or no
+longer found is withheld, since the record outlives it. Asked what became of
+an instance, it answers such an instance, and one deleted, as unknown.
+
+The flag is kept by every rotation and can never be removed (make a new key
+instead), a masked key can make and rotate only masked keys (a plain key's
+successor would hand it a plain secret), and every audit entry it makes carries the
+detail `masked` = `true`, so the log shows what an agent read.
+
+What a person writes into a profile (a rule's name, a pattern, a replacement value)
+is answered as written by `profile show`, `diff` and `describe`, to a masked key too:
+a rule that names a patient is that person's doing, so keep identifiers out of
+profile documents.
+
+Previews hide values from every key by default: `profile try` and
+`quarantine show --header` show each element's tag, VR, length, rule, action and
+whether it changed, but no value, unless `--show-values` asks; the server records
+that in the audit log. `nopacs agent-guide` prints every command and the shape of
+its `--json`, for an agent to read.
+
+What stays the installation's choice: de-identified data can still point to a
+person (dates, rare findings, free text a profile keeps). Which model may see which
+tenant, and under which agreement with its vendor, is decided by the site.
+
+## Networks and limits
+
+Settings say where requests may come from (`access.allowed-networks`,
+`access.denied-networks`, `access.tenant-networks`, `access.trusted-proxies`) and
+how a caller that keeps failing is slowed and then blocked
+(`access.failure-limit`, `access.failure-window`, `access.block-time`); see
+[the settings](../reference/settings.md). A receiver is closed by default too: it
+admits only the callers it lists, and "open to all" is something a person writes
+(`--any-caller`). Reading through a receiver (C-FIND, C-MOVE, C-GET) is closed apart
+from storing: only the callers its Query/Retrieve block lists may, whatever it admits
+to store, and never with "any caller". Such a caller holds no key, so nothing it
+reads can be masked: what was archived as received is answered only when the block
+says `allow_identified`, and a C-MOVE goes only to a sender the block lists. Every
+query and retrieve is audited, with its key tags and never their values
+([Query/Retrieve](../use/query-retrieve.md)).
+
+## Audit and sealing
+
+Every request is recorded: who (which key), what, when, from where, and the outcome
+(done, refused or failed). Which log it goes to: a refused request, always the
+installation's; an allowed request, the log of the tenant or the installation it
+concerns. A **change and its entry are written together or not at all**. The entry
+of a *read* or a *refusal* is written in batches, and when the server is
+overwhelmed it is dropped, counted and reported, never blocking the request
+(`nopacs_audit_entries_dropped_*` in [the metrics](../reference/metrics.md)).
+
+A **change of configuration says what it replaced**: a setting's value on the
+scope before and after; each field of a receiver, sender, storage, webhook or
+node that changed, before and after; a grant's role; a key's expiry, networks
+and client certificate. A credential or secret is recorded only as `replaced`,
+never its value, and the paths of the installation's disks
+(`storage.directory-roots`, `import.roots`; `nopacs setting list --definitions`
+marks them secret) only as `changed`. A value too long for one detail is
+recorded by its count, its SHA-256 and numbered pieces.
+
+A screen that reads the same thing again every few seconds would fill the log
+with identical reads. A caller that sends the header `Nopacs-Refresh: 1` (the
+interactive program does, on every call) has an identical read that succeeds
+within a minute of the last one written counted instead of written; the next
+entry written carries `repeated_reads` with the count. Changes, refusals and
+failures are always written.
+
+`nopacs audit list` reads the log; `--exclude-reads` leaves out the reads that
+succeeded, `--request-id` lists one request's entries, `--object` lists the
+entries about one patient, study or series of a tenant, `--method` those of
+one method, and the SEALED column
+says whether a signed checkpoint covers an entry yet. **Sealing** makes it tamper-evident: every
+`audit.seal-interval` the server gives each entry its place in a hash chain
+(SHA-256) and signs a checkpoint with Ed25519, using a key derived from the
+installation's key file and never stored. `nopacs audit verify` recomputes the chain
+and checks each signature; `nopacs audit export` writes the log as JSON lines that
+standard tools can check without the server.
+
+**Finding who touched a patient.** An entry about catalog data names it by its
+labels in the archive (`patient`, `patient/study`, `patient/study/series`),
+never by an original identifier. `--object PATIENT[/STUDY[/SERIES]]` matches
+whole labels: `--object pat-1` lists the entries about `pat-1` and everything
+under it, and never those about `pat-10`. A DICOMweb read is recorded the same
+way: a retrieve, metadata, frame or rendered read records the label path of
+the study or series it found for the UIDs in its address, not the UIDs. A
+search (QIDO-RS), and a read of UIDs the tenant does not hold, record no
+object, so `--object` does not list them; `--request-id` or `--method` does.
+`--method` takes a method's full name (`/nopacs.v1.CatalogService/GetSeries`)
+or its short form (`CatalogService/GetSeries`); a DICOMweb or download request
+is recorded by its route, as `audit list` shows it.
+
+`--object` compares the object as it is written, so in a tenant's log it also
+lists the entries whose object is that bare name: a storage, receiver, sender,
+retention rule or replica is recorded by its name, and a quarantined file, a
+job or a correction by its id. A patient whose label equals such a name, such
+as a storage named `main` and a patient labeled `main`, lists both; the
+METHOD column tells them apart, and `--method` narrows to one. Those objects
+carry no kind before the name, so a filter by object alone cannot tell them
+from a patient's label.
+
+What sealing shows, and what it cannot: it shows that an entry was removed or
+changed after it was sealed. An entry not yet sealed (at most one seal interval) can
+be removed without trace. Someone who holds the key file *and* can write every
+database can seal a rewritten log again, and a rollback of every database together
+is consistent. Only a public key, a sequence number or a digest **kept outside the
+installation** shows those: save `nopacs audit public-key` and the digest `export`
+prints. See [running](../operate/running.md#check-that-the-audit-log-was-not-changed).
+
+## Secrets at rest
+
+Secrets the installation holds (a tenant database's address, an S3 credential, the
+naming, UID and date-shift secrets of a tenant) are sealed with the installation's
+key file. A backup and a tenant export are encrypted. **Image data is not encrypted
+by NoPACs**: the storage does that (an encrypted disk or volume, S3 server-side
+encryption). Keep the key file apart from the backups.
+
+No flag takes a secret: a key comes from `NOPACS_KEY` or `--key-file`, a database
+address from a variable (`--db-env`, `--master-env`), a storage credential from
+`--credential-env` or `--credential-file`.
+
+## Input is hostile
+
+Sizes are bounded; names used in paths are checked before they reach a storage; a
+DICOM file is never trusted to be well formed, and one that is not goes to
+quarantine. A de-identifying receiver fails closed: a file the profile cannot
+process, or in which a removed value is found again, is held and never archived as
+it came ([de-identification](deidentification.md)).
+
+## What is weak
+
+- Whoever holds the local operator's account, or the key file and the databases,
+  holds everything. The audit seal is checked from outside to be sure.
+- A key's network and certificate limits are only as good as the network facts the
+  server sees; behind a proxy, `access.trusted-proxies` must be exactly right.
+- Entries of reads and refusals can be lost under load or a kill within the flush
+  interval; the loss is counted.
+- Limits on failed calls are kept in memory per server process: a restart, or
+  the end of `access.block-time`, lifts a block, and there is no command to lift
+  one sooner. While an address is blocked, a value of a key's exact form is
+  still checked, so good keys behind a shared address (NAT, a proxy) keep
+  working; a flood of well-formed random keys from such an address still costs
+  one read of the master database each, counts against the address and, past
+  the limit, is held for a second before it is answered. Anything else from a
+  blocked address is refused without a read.

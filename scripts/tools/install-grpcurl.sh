@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # install-grpcurl.sh VERSION DEST
 #
 # Downloads grpcurl's release archive for this system, checks it against the

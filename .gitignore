@@ -18,6 +18,16 @@ __pycache__/
 /clients/python/build/
 .pytest_cache/
 
+# The documentation site's installed packages and what its build makes
+/website/node_modules/
+/website/.next/
+/website/out/
+/website/.source/
+/website/content/docs/
+/website/public/images/
+/website/tsconfig.tsbuildinfo
+/website/next-env.d.ts
+
 # The TypeScript client's installed packages and compiled output
 /clients/typescript/node_modules/
 /clients/typescript/dist/

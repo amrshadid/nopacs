@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="170" viewBox="0 0 960 170" role="img" aria-label="curl: one method over Connect">
+<title>curl: one method over Connect</title>
+<rect x=".5" y=".5" width="959" height="169" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H959.5" stroke="#3c3c3c"/>
+<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">curl: one method over Connect</text>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="61" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">curl</text>
+<text x="76.8" y="61" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-s</text>
+<text x="102" y="61" textLength="436.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">http://127.0.0.1:8443/nopacs.v1.AccessService/WhoAmI</text>
+<text x="547.2" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">\</text>
+<text x="34.8" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-H</text>
+<text x="60" y="79" textLength="126" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">"Authorization:</text>
+<text x="194.4" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Bearer</text>
+<text x="253.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">$NOPACS_KEY"</text>
+<text x="362.4" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-H</text>
+<text x="387.6" y="79" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">'Content-Type:</text>
+<text x="513.6" y="79" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">application/json'</text>
+<text x="664.8" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-d</text>
+<text x="690" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">'{}'</text>
+<text x="18" y="97" textLength="344.4" lengthAdjust="spacing" fill="#d4d4d4">{"principal":{"key":{"id":"k8Zp2QvXn5Rt",</text>
+<text x="370.8" y="97" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"holder":"export</text>
+<text x="513.6" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">job",</text>
+<text x="564" y="97" textLength="302.4" lengthAdjust="spacing" fill="#d4d4d4">"createTime":"2026-12-04T09:00:00Z",</text>
+<text x="18" y="115" textLength="302.4" lengthAdjust="spacing" fill="#d4d4d4">"expireTime":"2027-03-04T09:00:00Z",</text>
+<text x="328.8" y="115" textLength="310.8" lengthAdjust="spacing" fill="#d4d4d4">"lastUseTime":"2026-12-04T09:00:00Z",</text>
+<text x="18" y="133" textLength="302.4" lengthAdjust="spacing" fill="#d4d4d4">"lastUseAddress":"127.0.0.1:52100"},</text>
+<text x="328.8" y="133" textLength="285.6" lengthAdjust="spacing" fill="#d4d4d4">"grants":[{"keyId":"k8Zp2QvXn5Rt",</text>
+<text x="622.8" y="133" textLength="210" lengthAdjust="spacing" fill="#d4d4d4">"scope":{"tenant":"lab"},</text>
+<text x="18" y="151" textLength="201.6" lengthAdjust="spacing" fill="#d4d4d4">"role":"ROLE_READER"}]},</text>
+<text x="228" y="151" textLength="243.6" lengthAdjust="spacing" fill="#d4d4d4">"serverVersion":"v0.0.0-dev",</text>
+<text x="480" y="151" textLength="176.4" lengthAdjust="spacing" fill="#d4d4d4">"serverCommit":"dev"}</text>
+</g></svg>
