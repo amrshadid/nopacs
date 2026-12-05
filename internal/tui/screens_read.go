@@ -12,9 +12,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amrshadid/go-dicom/tag"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/download"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/tagname"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -121,18 +124,26 @@ func headerPairs(in *v1.InstanceMetadata) []pair {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		ps = append(ps, pair{tagLabel(k), attributeText(tags[k])})
+		ps = append(ps, pair{tagLabel(k, tags), attributeText(tags[k])})
 	}
 	return ps
 }
 
-// tagLabel writes a tag key of the DICOM JSON model, eight hexadecimal digits,
-// as (gggg,eeee).
-func tagLabel(k string) string {
-	if len(k) == 8 {
-		return "(" + k[:4] + "," + k[4:] + ")"
+// tagLabel labels a tag key of the DICOM JSON model, eight hexadecimal
+// digits, by the element's name and the tag as (gggg,eeee): "Patient ID
+// (0010,0020)", so a person reads what each line is. tags is the header the
+// key is in, where a private element's creator is found (tagname.Of); an
+// element no dictionary names shows its tag alone.
+func tagLabel(k string, tags map[string]json.RawMessage) string {
+	t, err := tag.ParseTag(k)
+	if err != nil {
+		return output.Clean(k)
 	}
-	return k
+	name, _ := tagname.Of(t, func(key string) string { return firstValue(tags, key) })
+	if name == tagname.None {
+		return t.String()
+	}
+	return name + " " + t.String()
 }
 
 // attributeText writes one attribute: its value representation and its

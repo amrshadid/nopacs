@@ -147,7 +147,8 @@ Browsing instead: on a tenant's screen choose catalog and press enter; enter on 
 2. `nopacs study ingest lab1 PATIENT/STUDY`: every time it arrived, and what became of
    each file.
 3. `nopacs series show lab1 PATIENT/STUDY/SERIES --metadata`: the DICOM header of every
-   instance.
+   instance, each element by its name (`Series Description`), keyword, tag, VR and
+   value; the terminal program labels each line of a header the same way.
 
 Terminal program: the catalog, enter to go down a level, and on a series the actions (tab) have its record.
 

@@ -11,6 +11,13 @@ All notable changes to NoPACs are written here. The form is
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.
+- A DICOM header names each element for a person to read: `nopacs series
+  show --metadata` has a NAME column ("Patient ID") beside the keyword, and
+  the program labels each header line "Patient ID (0010,0020)", in the
+  catalog and in quarantine. A private (vendor) element is named from the
+  private dictionary under the creator that reserved its block ("CSA Image
+  Header Info"), or "private (CREATOR)" when the dictionary does not know
+  it, where it showed "-" before.
 
 ### Fixed
 

@@ -15,6 +15,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/cli/profiledoc"
+	"github.com/amrshadid/nopacs/internal/cli/tagname"
 )
 
 // A tag alone ("00081010") tells a person nothing and a keyword alone hides
@@ -122,7 +123,8 @@ func transferSyntaxName(u string) string {
 const maxHeaderValue = 64
 
 // headerRows reads an instance's header in the DICOM JSON model (PS3.18
-// F.2) into the rows of a table: keyword, tag, VR and value, in tag order.
+// F.2) into the rows of a table: name, keyword, tag, VR and value, in tag
+// order (tagname.Of names each element).
 // A person name shows its alphabetic form, a sequence the count of its items,
 // binary and bulk data what they are; a value longer than maxHeaderValue is
 // cut. A header that is not that model is an error: the caller shows it as
@@ -145,12 +147,16 @@ func headerRows(dicomJSON string) ([][]string, error) {
 	rows := make([][]string, 0, len(keys))
 	for _, k := range keys {
 		e := header[k]
-		keyword, shown := "-", k
+		name, keyword, shown := tagname.None, tagname.None, k
 		if t, err := tag.ParseTag(k); err == nil {
 			shown = t.String()
-			if kw := tag.GlobalDictionary().GetKeyword(t); kw != "" {
-				keyword = kw
-			}
+			name, keyword = tagname.Of(t, func(creatorKey string) string {
+				c := header[creatorKey]
+				if len(c.Value) == 0 {
+					return ""
+				}
+				return headerValue(c.Value[0])
+			})
 		}
 		var value string
 		switch {
@@ -175,7 +181,7 @@ func headerRows(dicomJSON string) ([][]string, error) {
 		if r := []rune(value); len(r) > maxHeaderValue {
 			value = string(r[:maxHeaderValue-1]) + "…"
 		}
-		rows = append(rows, []string{keyword, shown, output.Dash(e.VR), output.Clean(value)})
+		rows = append(rows, []string{name, keyword, shown, output.Dash(e.VR), output.Clean(value)})
 	}
 	return rows, nil
 }

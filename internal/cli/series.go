@@ -260,7 +260,7 @@ included.`,
 							if _, err := fmt.Fprintln(w, "(the header holds no attributes)"); err != nil {
 								return err
 							}
-						} else if err := output.Table(w, a.style(), []string{"KEYWORD", "TAG", "VR", "VALUE"}, rows); err != nil {
+						} else if err := output.Table(w, a.style(), []string{"NAME", "KEYWORD", "TAG", "VR", "VALUE"}, rows); err != nil {
 							return err
 						}
 						if in.GetBulkDataOmitted() {

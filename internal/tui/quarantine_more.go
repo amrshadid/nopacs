@@ -302,7 +302,7 @@ func heldHeaderPairs(h heldHeader) []pair {
 	sort.Strings(keys)
 	ps := make([]pair, 0, len(keys))
 	for _, k := range keys {
-		ps = append(ps, pair{tagLabel(k), attributeText(tags[k])})
+		ps = append(ps, pair{tagLabel(k, tags), attributeText(tags[k])})
 	}
 	return ps
 }
