@@ -919,6 +919,22 @@ func (e *env) tenantLog(name string) []master.AuditEntry {
 	}
 }
 
+// readEntries returns the entries of a tenant's log with this request id,
+// waiting up to five seconds for the first: a read's entry is queued when
+// its handler returns, which can be after the client has the whole body, so
+// one look right after the response can come before it.
+func (e *env) readEntries(tenant, requestID string) []master.AuditEntry {
+	e.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		en := entriesOf(e.tenantLog(tenant), requestID)
+		if len(en) > 0 || time.Now().After(deadline) {
+			return en
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // entriesOf returns the entries of a log with this request id.
 func entriesOf(log []master.AuditEntry, requestID string) []master.AuditEntry {
 	var out []master.AuditEntry
