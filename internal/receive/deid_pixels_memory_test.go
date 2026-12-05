@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"testing"
 
@@ -137,6 +138,10 @@ func TestPixelFillIsFrameByFrame(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's own memory hides the heap's")
 	}
+	// A low GC target keeps HeapAlloc near the live heap, so the growth
+	// measured is what the fill holds, not garbage a busy runner has not
+	// collected yet (17 MiB on a shared macOS runner without it).
+	defer debug.SetGCPercent(debug.SetGCPercent(5))
 	const rows, cols, frames = 512, 512, 100
 	rule := &v1.PixelRule{Name: "bar", Action: &v1.PixelRule_Redact{Redact: &v1.RedactPixels{Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 512, Height: 40}}}}}
 	en := pixelTestEngine(t, rule)

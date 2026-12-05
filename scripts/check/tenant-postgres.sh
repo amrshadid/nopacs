@@ -105,7 +105,7 @@ want "settings rows" 2 "$(q "SELECT count(*) FROM $t.settings")"
 want "audit rows" 5 "$(q "SELECT count(*) FROM $t.audit")"
 want "constraints that are not valid" 0 \
 	"$(q "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = '$schema' AND NOT c.convalidated")"
-want "the audit indexes" "audit_by_key audit_by_outcome audit_by_seq audit_by_tenant audit_by_time audit_pkey audit_unsealed" \
+want "the audit indexes" "audit_by_key audit_by_object audit_by_outcome audit_by_request audit_by_seq audit_by_tenant audit_by_time audit_pkey audit_unsealed" \
 	"$(q "SELECT string_agg(indexname, ' ' ORDER BY indexname COLLATE \"C\") FROM pg_indexes WHERE schemaname = '$schema' AND tablename = 'audit'")"
 # The columns that name or key something are compared bytewise, whatever the
 # database's locale. The baseline schema has at least this many; a later

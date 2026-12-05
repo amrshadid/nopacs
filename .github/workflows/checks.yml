@@ -43,8 +43,9 @@ jobs:
     # key, or the first run on a branch whose base has none) it compiles
     # everything and takes about fifteen. The limit must leave room for
     # that: a cold run that is stopped saves no cache, so the next run is
-    # cold too and is stopped again, for good.
-    timeout-minutes: 30
+    # cold too and is stopped again, for good. The Go 1.27 leg also runs the
+    # whole tree's tests for linux/386, about 26 minutes of it on a runner.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -258,7 +259,8 @@ jobs:
   postgres:
     name: Postgres ${{ matrix.postgres }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The driver's race tests, the plans at millions of rows and the outside checks: 11 to 15 minutes on a runner.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -605,7 +607,8 @@ jobs:
     name: macOS - Go 1.27
     if: github.event_name == 'push'
     runs-on: macos-latest
-    timeout-minutes: 15
+    # The whole tree's tests: past 12 minutes on a runner.
+    timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
