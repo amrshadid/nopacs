@@ -1,22 +1,27 @@
 name: Checks
 
-# Every pull request, whatever branch it targets, and every push to the two
-# branches that keep history. A feature branch is checked by its pull request,
-# so a push to one does not run this twice.
+# Every pull request into develop or main, and every push to develop (each the
+# merge of a pull request: develop's own record, and the run that saves the Go
+# caches the pull requests restore, since a pull request's caches serve only
+# itself). A change of documentation only runs the documentation checks and
+# skips the Go suite (.github/actions/changes). A pull request is checked
+# again when its base branch changes ("edited"): what it changes depends on
+# the base it would merge into.
 on:
   pull_request:
-  push:
     branches: [develop, main]
-  # By hand on any branch: how a change to this file is tried before it
-  # reaches develop.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [develop]
+  # By hand on any branch: the whole suite, whatever changed.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 # A new push to a pull request makes the run for the previous one worthless;
-# cancel it rather than spend the private repository's minutes finishing it.
-# Pushes to develop and main are never cancelled, so each merge is checked.
+# it is cancelled. A push to develop is never cancelled, so each merge saves
+# its caches and its record.
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -35,8 +40,61 @@ defaults:
 # Actions are pinned to a commit, with the release in the comment: a tag can be
 # moved to other code, a commit cannot.
 jobs:
+  # What the change holds: documentation only, or code as well. Every job
+  # of the Go suite waits for it and runs only for code.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.kind.outputs.code }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Documentation only, or code
+        id: kind
+        uses: ./.github/actions/changes
+
+  # The documentation's own checks, for every change: links and anchors
+  # resolve, the generated reference pages match the code, and no page or
+  # comment cites a note outside the repository. A few minutes with its
+  # cache (the reference generator links the database drivers), so a change
+  # to documentation alone is checked without the Go suite.
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/testkit/cmd/refdocs/*.go
+
+      - name: Links and anchors in README.md and docs/
+        run: make check-doc-links PYTHON=python3
+
+      - name: The generated reference pages match the code
+        run: make check-docs
+
+      - name: Comments and pages cite nothing outside the repository
+        run: make check-comments PYTHON=python3
+
   linux:
     name: Linux - Go ${{ matrix.go }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # A run that hangs is stopped long before GitHub's six hours. With its
     # cache restored this job takes about five minutes; with no cache (a new
@@ -180,6 +238,8 @@ jobs:
   # builds and vets in the Linux job.
   race:
     name: Race tests ${{ matrix.shard }}/6
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -207,6 +267,8 @@ jobs:
 
   builds:
     name: Builds - Go ${{ matrix.go }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -258,6 +320,8 @@ jobs:
   # refuses a newer server).
   postgres:
     name: Postgres ${{ matrix.postgres }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # The driver's race tests, the plans at millions of rows and the outside checks: 11 to 15 minutes on a runner.
     timeout-minutes: 30
@@ -349,6 +413,8 @@ jobs:
   # needs sudo, which the runner has without a password.
   server:
     name: Server - outside checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -405,6 +471,8 @@ jobs:
   # so a check that could not run fails the job instead of passing unseen.
   proof:
     name: 'Proof: the installed binary, from outside'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -479,6 +547,8 @@ jobs:
   # exact versions with their hashes.
   proof-reception:
     name: 'Proof: reception, from outside'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -539,6 +609,8 @@ jobs:
   # fetched so the base commit is there.
   bench:
     name: 'Speed: reception against the base'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -558,14 +630,16 @@ jobs:
           BASE: ${{ github.base_ref || 'develop' }}
         run: make bench-gate BENCH_BASE="origin/$BASE"
 
-  # there on every pull request. The newest Go only: Windows minutes count
-  # double against a private repository, and the older Go is tested on Linux.
+  # Windows for every pull request that changes code: paths, file locking and
+  # timing differ there. The newest Go only; the older Go is tested on Linux.
   # The tests run about eleven times slower there than on a laptop (SQLite
   # syncs every commit to disk), so the tree is split by package into four
   # shards that run side by side, every fourth package of go list each, as the
   # race job does.
   windows:
     name: Windows - Go 1.27 ${{ matrix.shard }}/4
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -600,12 +674,12 @@ jobs:
           echo "$pkgs"
           go test -count=1 -timeout 50m $pkgs
 
-  # macOS only after a merge: a macOS minute counts as ten against a private
-  # repository, and the work is done on macOS, where the tests run before every
-  # pull request. When the repository is public this joins the pull requests.
+  # macOS for every pull request that changes code: the repository is public,
+  # so its minutes cost nothing, and a timing fault once showed there first.
   macos:
     name: macOS - Go 1.27
-    if: github.event_name == 'push'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     # The whole tree's tests: past 12 minutes on a runner.
     timeout-minutes: 30
@@ -637,6 +711,8 @@ jobs:
   # failure, so a green job means the suite ran.
   s3:
     name: S3 (${{ matrix.server }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -687,6 +763,8 @@ jobs:
   # files. Linux only: none of it depends on the system.
   contract:
     name: API contract
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -728,6 +806,8 @@ jobs:
         run: |
           if [ -n "$BASE_REF" ]; then
             make proto-breaking PROTO_BASE="origin/$BASE_REF"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            make proto-breaking PROTO_BASE=origin/develop
           elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
             if git cat-file -e "$BEFORE^{commit}" 2> /dev/null; then
               make proto-breaking PROTO_BASE="$BEFORE"
@@ -804,6 +884,8 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
+      - changes
+      - docs
       - linux
       - race
       - builds
