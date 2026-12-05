@@ -267,6 +267,8 @@ reachable from the internet. So:
 
 | What you see | Why, and what to do |
 |---|---|
+| The assistant lists fewer tools than this page (no `view_series`, `view_instance`, `contact_sheet` or `image_attributes`) | The host runs an older `nopacs`. Find the command its configuration starts (the `command` of the server in the host's MCP configuration file), run that path with `version`, and replace the program if it is old. A host starts the program once and keeps it: quit the host entirely and open it again so it lists the tools anew. |
+| Every call answers `UNAUTHENTICATED` | The key in the context's key file is unknown, expired, suspended or revoked, or was replaced. Run `nopacs --context NAME whoami` with the same context the host names. If it is refused, make a new masked key with the same grants (`nopacs key show <old-id>` lists them), save it over the old one with `nopacs context add NAME --server URL --key-stdin --replace` (it checks the key with the server before it saves anything), and restart the host. |
 | The gateway will not start: "without TLS is refused" | It listens on an address other machines reach. Give `--tls-cert` and `--tls-key`, or listen on `127.0.0.1`. |
 | "give --public-url" | The gateway listens on all addresses and cannot know the one the providers reach. Give the `https://` address of the gateway as they see it. |
 | The connector says it cannot reach the server | The provider's cloud cannot open the address: check the firewall, the port and that the certificate is valid for the name in `--public-url`. |

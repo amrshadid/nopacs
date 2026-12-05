@@ -286,6 +286,35 @@ live storages.
 
 ## Restore
 
+> **Warning: a restore that can reach the live storages can harm the live
+> installation.** It reads each storage where the backup names it. When the
+> original storage is reachable at the restore, the restore takes its owner
+> record over, and the live installation then serves nothing of that tenant
+> (`State: fenced`) until it is taken back. In one case, a restored
+> installation started later where it reaches an original storage writes to
+> it beside the live installation, with nothing to stop it. A rehearsal or a
+> test restore is therefore safe only like this:
+>
+> 1. Copy the storages with their own tools (a directory's copy, a bucket's
+>    versioned copy).
+> 2. Restore on a machine that has no route to the originals, or name every
+>    copy at the restore with `--directory-root`, `--s3-endpoint` or
+>    `--s3-bucket`; once one copy is named, a storage given none is refused
+>    by name.
+> 3. Keep the originals out of reach of the restored installation for as long
+>    as it runs, after any restart too: the places named at the restore are
+>    the ones it reads from then on.
+> 4. Read the restore's own output before starting the server: it lists, for
+>    each storage, the place it was read at ("was" names the original).
+>
+> A replica, or a primary with replicas, cannot be pointed at a copy: restore
+> such an installation only where the originals cannot be reached, with the
+> copies at the same paths and endpoints. The run that shows each case, and
+> the drill that proves a restore whole (counts, digests and the audit
+> checkpoint), are in [Keep the restore away from the live
+> storages](#keep-the-restore-away-from-the-live-storages) and [Prove a
+> restore is whole](#prove-a-restore-is-whole).
+
 A restore loads a backup into a data directory that is absent, empty, or holds
 only the key file. The server must not run: the restore takes the same lock.
 

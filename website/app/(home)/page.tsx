@@ -257,7 +257,7 @@ export default function HomePage() {
               <div className="border-2 rule bg-[var(--sheet)] p-4 text-sm">
                 <p className="sheet-label mb-2 text-[var(--red)]">Notice</p>
                 <p className="text-[var(--ink-2)]">
-                  NoPACs is not a cleared medical device, and it is in early development with no release yet. Send it
+                  NoPACs is not a cleared medical device. Its first pre-release, v0.1.0-rc.1, is for trying it: send it
                   only synthetic or public test data until you have checked a profile.
                 </p>
               </div>

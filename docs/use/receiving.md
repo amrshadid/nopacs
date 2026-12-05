@@ -112,13 +112,24 @@ decoded for this comparison, and one such comparison runs at a time.
 
 ## When a sender may delete its copy
 
-A sender may discard its local copy when it receives C-STORE status 0000
-(Success) for that instance, or, for STOW-RS, an answer of status 200 or 202
-whose Referenced SOP Sequence (0008,1199) holds an item with that
-instance's Referenced SOP Instance UID (0008,1155), because NoPACs has
-already written the file whole to its incoming area and synced the file and
-its directory entry to the server's disk, so a crash or restart after the
-answer does not drop it and the next start archives it.
+Two decisions are separate: whether the archive has **kept** the instance
+(so you may delete your copy) and whether to **send it again**. The archive
+has kept an instance when it answers C-STORE status 0000 (Success) for it,
+or, for STOW-RS, an answer of status 200 or 202 whose Referenced SOP
+Sequence (0008,1199) holds an item with that instance's Referenced SOP
+Instance UID (0008,1155). Before it sends that answer NoPACs has written the
+file whole to its incoming area and synced the file and its directory entry
+to the server's disk, so a crash or restart after the answer does not drop
+it: the next start takes it up again, and it ends archived, or held in
+quarantine with its bytes when it cannot be archived (the table below).
+
+| What you received for the instance | Kept? | Delete your copy? | Send it again? |
+|---|---|---|---|
+| C-STORE 0000; STOW-RS listed in (0008,1199) | yes | yes | no |
+| STOW-RS listed in (0008,1198) with 0111H (another file under that UID) | yes, in quarantine for a person | yes | no: it changes nothing; the operator decides |
+| C-STORE A700, or the association refused as a temporary failure; STOW-RS (0008,1198) with A700H, or 503 with Retry-After (temporary) | no | no | yes, later |
+| STOW-RS (0008,1198) with A900H, C000H or 0110H (the request or the file is wrong) | no | no | only after fixing the request or the file |
+| No answer, a cut connection, or a plain-text 400, 408, 413 or 503 (unknown) | perhaps | no | yes: a copy already kept is answered success again and archived once |
 
 For a STOW-RS answer that is partly refused (202), decide instance by
 instance by the SOP Instance UID you sent:
@@ -154,11 +165,20 @@ and a file that cannot be archived is held in quarantine with its bytes.
 To know an instance is archived, ask for storage commitment
 ([Storage commitment](commitment.md)) or search the archive.
 
-Any other answer means the file is not kept: keep your copy and send it
-again. Sending again is always safe. A file the archive already holds with
-the same bytes is answered success again and archived once, so after a lost
-answer or a cut connection you resend everything that was not answered
-success.
+Every answer the table above does not list as kept means keep your copy;
+whether to send again follows the table. Sending the same bytes again is
+always safe: a file the archive already holds with the same bytes is
+answered success again and archived once, so after a lost answer or a cut
+connection you resend everything that was not answered success.
+
+What the tests exercise: the reception pipeline that both protocols hand a
+file to is killed with signal 9 before and after every durable step, started
+again, and checked (each file it acknowledged archived exactly once or held
+in quarantine, nothing half-made); the test is `TestCrashMatrix` in
+`internal/receive`, run on Linux and macOS. A server killed during a C-STORE
+association or a STOW-RS request over the network, and a power loss, are
+not exercised by a test; the promise for them rests on the sync before the
+answer, described below.
 
 | Case | What you see | What is durably stored | What you resend | What the operator can do |
 |---|---|---|---|---|

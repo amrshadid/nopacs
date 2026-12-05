@@ -4,7 +4,30 @@ All notable changes to NoPACs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0-rc.1] - 2026-12-05
+
+A pre-release for trying NoPACs with synthetic or public test data. It is not
+a cleared medical device.
+
+### Known issues
+
+- A restore that can reach the live storages can harm the live installation:
+  it takes their owner records over (the live tenant is then fenced), and in
+  one case a restored installation writes to an original storage beside the
+  live one. Rehearse a restore only on copies, named at the restore or on a
+  machine with no route to the originals
+  ([Restore](https://nopacs.shadid.dev/docs/operate/backup#restore)). A restore has no preview of
+  the places it will read.
+- A masked key is refused the rendered pictures of an image whose type says
+  it is a screen capture, a dose or a report page, but its frames and
+  retrieve routes still return pixels as stored: text burned into pixels
+  reaches it there.
+- An assistant run on the same computer as `nopacs mcp` can read the files
+  that computer holds; masking binds the key, not the computer
+  ([MCP](https://nopacs.shadid.dev/docs/use/mcp)).
+- After a C-STORE or STOW-RS success, a file lives on the server's incoming
+  disk alone until it is archived; on Windows a power loss right after the
+  answer can lose it ([Receiving](https://nopacs.shadid.dev/docs/use/receiving#when-a-sender-may-delete-its-copy)).
 
 ### Initial release
 
