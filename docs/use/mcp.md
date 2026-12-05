@@ -11,7 +11,8 @@ assistant, an agent framework) starts it as a program and talks to it over its
 standard input and output. An assistant in a browser connects instead from
 its provider's cloud to `nopacs mcp --listen`, the same server over HTTPS
 ([the gateway](#3-an-assistant-in-a-browser-the-gateway)). The assistant can then list tenants, browse the
-catalog, search, read a series' header, see whether a study has settled,
+catalog, search, read a series' header, look at a series' images
+([looking at images](#looking-at-images)), see whether a study has settled,
 follow jobs and take the rows of a search, and answer a person's questions with
 them; and, previewing each change first, change settings, receivers,
 profiles, retention rules and the like
@@ -116,7 +117,12 @@ can run on another machine than the archive and expose alone
 The gateway holds no key of its own. Every request carries `Authorization:
 Bearer` with either a masked key or a token the gateway issued when a person
 signed in on its approval page, and runs as that key: the archive's grants,
-network rules, masking and audit apply as to any client. It needs only where
+network rules, masking and audit apply as to any client. Two consequences: the
+archive sees the gateway's address, not the assistant's, so the audit's "from
+where" and a key's network rules name the gateway; and the TLS client
+certificate of the gateway's own context, if it has one, is presented for
+every assistant's key, so a key rule that asks for that certificate is met by
+any of them. It needs only where
 the archive is:
 
 ```sh
@@ -288,6 +294,10 @@ reachable from the internet. So:
 | `search_attributes` | The fields a tenant's conditions can name |
 | `series_metadata` | A series' DICOM header as archived, cut to the attributes named |
 | `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
+| `contact_sheet` | Many images of a series tiled into one picture, each tile labeled ([below](#looking-at-images)) |
+| `view_series` | Every image of a series in order, a page at a time, each with where it is |
+| `view_instance` | One image at up to 1,024 pixels, by its number or by instance and frame |
+| `image_attributes` | Every archived attribute of an instance, with the functional groups of the frames asked |
 | `list_jobs`, `get_job`, `job_report` | A tenant's jobs, one job, and a job's report |
 | `export_search` | The rows of a search as a table ([export](export.md)), at most 1,000, without writing a file |
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run |
@@ -296,7 +306,8 @@ reachable from the internet. So:
 Every patient, study and series a tool answers carries its [stable id](../concepts/archive.md#stable-ids)
 beside its labels. `list_studies` takes `patient_id`, `list_series` takes `patient_id` or
 `study_id`, and `series_metadata` and `study_completion` take `id`, each instead of the
-labels, so an assistant can keep a reference that survives a relabel.
+labels, so an assistant can keep a reference that survives a relabel. The four
+image tools take the series the same way, by its three labels or its `id`.
 
 Resources (what a host may attach to a conversation): `nopacs://guide/agent`,
 `nopacs://guide/conditions` (how to write a condition) and
@@ -325,14 +336,136 @@ a person can find it in the audit log.
   since the assistant gets the token with the preview and can make the second
   call alone. A person's approval comes from the host's own tool-approval
   prompt ([preview, then confirm](#preview-then-confirm)).
-- **Flood the assistant.** One answer is at most 256 KiB of text; a longer page
-  is cut, says so, and asks for a smaller limit. At most 4 requests run at once
+- **Show pixels that may carry a name.** A picture is drawn only of an
+  instance whose pixels the archive knows free of burned-in text
+  ([below](#what-the-assistant-is-shown)).
+- **Flood the assistant.** One answer is at most 256 KiB of text and 8 MiB of
+  pictures (as sent, base64); a longer page of rows is cut, says so, and asks
+  for a smaller limit, and an answer of pictures past its bound is refused
+  whole with how to ask for less. At most 4 requests run at once
   and 32 wait or run; each has `--timeout` (30 seconds unless set).
+
+**The masking holds only for what goes through `nopacs mcp`.** An assistant
+that can also run commands or read files on the computer (a coding assistant,
+an agent with shell or file tools) can read another key file of the same user
+or run `nopacs` with another context, and see what that key sees. Give such
+an assistant no shell or file access under an account that holds an unmasked
+key or context: run it as another user or in a sandbox, or keep only masked
+contexts on that computer.
 
 Standard output carries only the protocol. Standard error gets one line per
 request (its method, the tool, the outcome and the time it took), never an
 argument, a value or a confirm token; most hosts keep it in their log of the
 server.
+
+## Looking at images
+
+The assistant can look at a series as a person at a viewer would: the whole
+volume first, then the images it wants at full size. Every picture is drawn by
+the server's own rendering service (WADO-RS rendered resources) from the
+archived, de-identified file, and every request is in the audit log under the
+key.
+
+| Tool | Use it to |
+|---|---|
+| `contact_sheet` | See a whole volume in a few pictures: up to 64 tiles of 128 pixels in a sheet of 1,024 (100 tiles at most, tile sizes from 64 to 256), in order, each tile labeled in yellow with its instance number (a series of single-frame files), its frame number (one multi-frame file) or both as `instance:frame`. The text lists each tile's image number and place. |
+| `view_series` | Read every image in order, a page at a time: `count` images (8 unless asked, 50 at most) of `size` pixels (512 unless asked, 1,024 at most), the page ending early before its pictures pass 5 MiB. Each answer says `nextStart` until `complete` is true. |
+| `view_instance` | See one image at up to 1,024 pixels, by its `image` number, or by its instance's `position` and `frame` (the middle instance and its middle frame unless asked). |
+| `image_attributes` | Read every archived attribute of an instance, and for an enhanced multi-frame file the Shared and Per-frame Functional Groups (each frame's position, orientation, sequence and timing) of `frame_count` frames from `frame`. |
+
+A series is ordered the same way by every tool: its instances by Instance
+Number (those without one last), then each instance's frames. An image's
+number is its place in that order, so a series of 300 single-frame files and
+one enhanced file of 300 frames both have images 1 to 300. Each image comes
+with its instance position and number, its frame, and its slice location or
+image position; each answer with the series' technique as archived: modality,
+series description, body part, image type, and for MR the scanning sequence,
+sequence variant, repetition, echo and inversion times, flip angle and field
+strength, for CT the kVp and kernel, with slice thickness, pixel spacing,
+frame count, rows and columns. An image is drawn at its own size or smaller,
+never enlarged; `window` takes a preset (`brain`, `subdural`, `soft_tissue`,
+`mediastinum`, `lung`, `liver`, `bone`, in Hounsfield units for CT) or
+`window_center` with `window_width`, and keeps the image's own window unless
+given.
+
+A conversation, with a T1-weighted MR series:
+
+> **Person:** Is series 3 of pat-01's first study T1-weighted? Anything odd in
+> it?
+>
+> **Assistant** calls `list_series` for pat-01, then `contact_sheet` for series
+> 3: one sheet of 24 tiles labeled 1 to 24, and the technique: MR, SE, TR 500,
+> TE 12.
+>
+> **Assistant:** It is T1-weighted: a spin echo with a short TR (500 ms) and a
+> short TE (12 ms), and fat and white matter are bright on the sheet. Slices
+> 11 to 14 show a bright area by the left lateral ventricle; I looked closer.
+>
+> **Assistant** calls `view_instance` with `image` 12: one picture of 256
+> pixels, its slice location 42.5.
+>
+> **Assistant:** On slice 12 it is a rounded bright area of about 1 cm. This
+> is a description of the pictures, not a reading: a radiologist should look
+> at the series.
+
+### What the assistant is shown
+
+A picture shows whatever text is burned into the pixels, and no header rule
+removes it, so the server draws one for a masked key only when the archive
+knows the pixels clean, by the rules it already keeps:
+
+- the instance was archived through a de-identifying receiver (or a re-run),
+  never as received: a series archived as received is refused before any
+  picture is asked for, as its metadata is;
+- no pixel rule let it through at risk by accepting it as received;
+- its archived header is not at risk of burned-in text by the same judgment a
+  reception holds images by: Burned In Annotation (0028,0301) YES, a secondary
+  capture, an ultrasound or another modality or SOP class commonly drawn on
+  without Burned In Annotation NO, or a slide's label or overview. An image a
+  redact rule or a pixel template filled records Burned In Annotation NO and is
+  shown; one a detector filled keeps its header as received, since a detector
+  can miss, and is not.
+
+- its Image Type (0008,0008) does not name a picture of a screen or a page
+  (SCREEN SAVE, SCREEN CAPTURE, DOSE INFO, DOSE REPORT or REPORT) without
+  Burned In Annotation NO. A scanner stores its screen saves and dose pages
+  under its own SOP class, with the person's name on them, so this rule is
+  stricter than a reception's: such images are still archived and sent as
+  before, and only their pictures are refused to a masked key.
+
+An MR or CT image of its scanner is shown, a reconstruction typed
+`DERIVED\SECONDARY` (an MPR, a MIP) too. Anything else is refused, the tool
+error naming the reason and what an administrator can do (fill the text with
+a redact rule or a pixel template for the device and run de-identification
+of the pixels again, `nopacs deid rerun --pixels`), and no picture. When the
+archived header holds no Burned In Annotation at all, because a profile that
+keeps only the attributes it names dropped it, the refusal says so and
+suggests keeping (0028,0301) in the profile, where the device records NO.
+
+The text of `view_series`, `view_instance` and `contact_sheet` holds labels,
+positions and technique values, never a UID. `image_attributes` answers every
+archived attribute, so it holds the archived UIDs, which the de-identifying
+profile replaced (the same values a masked key's DICOMweb metadata answers),
+never the UIDs the archive received.
+
+### How much is read
+
+The tools list a series with one search of its instances, which answers only
+the few attributes they show (Instance Number, Number of Frames, rows and
+columns, slice location and position, and the technique above), so a call
+reads a light summary of each instance and no whole header. A multi-frame
+instance's header is read whole only for the images a call shows, for its
+frames' positions; a header the archive answers as too long for its metadata
+(past 1 MiB, as an enhanced file of a few thousand frames is) still gives its
+frame count through the search, and its images say that their positions are
+not shown. A series is at most 10,000 images, frames of every instance
+together: a larger one, or an instance whose Number of Frames claims more, is
+refused with the bound before any picture is asked for. An instance whose
+frame count the archive's answer does not give is shown as one image, and
+the series is then never called complete, with the reason. Pictures are asked
+for in batches no larger than a page can deliver, so the server draws, and
+records as viewed, only what the assistant is shown; an answer of the server
+past 32 MiB is refused with how to ask for less.
 
 ## Changing things through the assistant
 

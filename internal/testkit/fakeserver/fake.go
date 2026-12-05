@@ -53,6 +53,10 @@ type Server struct {
 	// ExportHandler, when set, answers GET /tenants/{tenant}/export, the
 	// plain HTTP route of the bulk export; unset, the route answers 404.
 	ExportHandler http.HandlerFunc
+	// DICOMwebHandler, when set, answers every request under
+	// /tenants/{tenant}/dicom-web/, the tenant's DICOMweb service; unset,
+	// those routes answer 404.
+	DICOMwebHandler http.HandlerFunc
 	// CallerKeyID is the id of the key RequireKey stands for, which WhoAmI
 	// reports.
 	CallerKeyID string

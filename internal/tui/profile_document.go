@@ -5,8 +5,11 @@ package tui
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -196,9 +199,17 @@ func (e docEditor) run(c *ctx) tea.Cmd {
 	if err != nil {
 		return func() tea.Msg { return deliverMsg{to: e.id, msg: docEditedMsg{err: err}} }
 	}
+	// The directory's time says when the edit began; a sweep at a later start
+	// leaves a directory that is in use.
+	now := time.Now()
+	_ = os.Chtimes(filepath.Dir(path), now, now)
 	args := append(append([]string{}, e.editor[1:]...), path)
 	cmd := exec.Command(e.editor[0], args...) // #nosec G204 -- the person's own editor, named by their environment.
 	id := e.id
+	exit := c.exit
+	if exit == nil {
+		exit = os.Exit
+	}
 	done := func(runErr error) tea.Msg {
 		defer remove()
 		if runErr != nil {
@@ -209,7 +220,11 @@ func (e docEditor) run(c *ctx) tea.Cmd {
 	}
 	runner := c.runEditor
 	if runner == nil {
-		runner = tea.ExecProcess
+		// The guard against a termination is live exactly while the editor
+		// process runs.
+		runner = func(cmd *exec.Cmd, done tea.ExecCallback) tea.Cmd {
+			return tea.Exec(&editorCommand{cmd: cmd, remove: remove, exit: exit}, done)
+		}
 	}
 	return runner(cmd, done)
 }

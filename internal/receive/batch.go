@@ -410,7 +410,9 @@ func (b *batcher) writeHolds(ctx context.Context, items []batchItem) {
 		records[i] = *it.d.hold
 	}
 	b.p.at("batch.before-hold")
-	written, err := b.p.store.HoldFiles(ctx, records, nil)
+	wctx, wcancel := context.WithTimeout(ctx, holdWriteLimit)
+	written, err := b.p.store.HoldFiles(wctx, records, nil)
+	wcancel()
 	if err != nil {
 		b.p.log.Warn("received files could not be held; they are kept and tried again", "files", len(items), "reason", safe(err))
 		for _, it := range items {
@@ -420,6 +422,11 @@ func (b *batcher) writeHolds(ctx context.Context, items []batchItem) {
 	}
 	b.p.at("batch.after-hold")
 	b.p.wake()
+	// The reads after the write get a budget of their own: a write that
+	// used most of its time must not make a held file look skipped and
+	// keep its landed name.
+	ctx, cancel := context.WithTimeout(ctx, holdWriteLimit)
+	defer cancel()
 	for _, it := range items {
 		if written < len(items) && !b.heldAsWritten(ctx, *it.d.hold, it.l.file.Path) {
 			// The store skipped this record: its id was taken by a record

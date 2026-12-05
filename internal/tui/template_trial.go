@@ -380,7 +380,7 @@ func (s templatePreviewScreen) items() []stepChoice {
 	}
 	out = append(out, stepChoice{tplBack, "back to the rectangles, every one kept"})
 	if !s.res.passed() && !s.stale {
-		out = append(out, stepChoice{anyway, "save though a sample did not fit; asks first"})
+		out = append(out, stepChoice{anyway, "save though a sample did not fit: one more question comes first, so a slip saves nothing"})
 	}
 	return append(out, stepChoice{tplLeave, "leave, saving nothing"})
 }

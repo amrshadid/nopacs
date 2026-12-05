@@ -231,10 +231,11 @@ Usage: `nopacs context`
 
 Save a context after checking its key against the server
 
-Usage: `nopacs context add <name> --server URL --key-file PATH [--ca-file PATH] [--tls-client-cert PATH --tls-client-key PATH] [--tenant NAME] [--replace] [flags]`
+Usage: `nopacs context add <name> --server URL (--key-file PATH | --key-stdin) [--ca-file PATH] [--tls-client-cert PATH --tls-client-key PATH] [--tenant NAME] [--replace] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--key-stdin` | bool |  | read the key from standard input, up to its end, instead of --key-file: it is kept in NAME.key beside the contexts file, readable only by you |
 | `--replace` | bool |  | replace a context of the same name |
 | `--tenant` | string |  | the tenant to act on where a command's tenant is optional |
 
@@ -2178,7 +2179,7 @@ Usage: `nopacs sender`
 
 Create a sender in a tenant
 
-Usage: `nopacs sender create <tenant> <name> --type dimse --host H --port N --called-aet T --calling-aet T [--enabled] | --type stow --url URL --authentication KIND [--credential-file F] [--enabled] [flags]`
+Usage: `nopacs sender create <tenant> <name> --host H --port N --called-aet T [--calling-aet T] [--enabled] | --url URL --authentication KIND [--credential-file F] [--enabled] [flags]`
 
 **Kind and switch**
 
@@ -2186,14 +2187,14 @@ Usage: `nopacs sender create <tenant> <name> --type dimse --host H --port N --ca
 |---|---|---|---|
 | `--allow-identified` | bool |  | whether the sender may also send instances archived as received, without their profile version recorded whole, or with an accepted pixel risk; false, the default, sends only de-identified instances. Needs admin on the installation, never a masked key (--allow-identified=false clears it) |
 | `--enabled` | bool |  | whether the sender sends; false, the default, keeps it stopped and its jobs wait (--enabled=false stops one) |
-| `--type` | string |  | the sender's type: dimse (a DICOM peer reached by C-STORE) or stow (a DICOMweb service reached by STOW-RS) (required) |
+| `--type` | string |  | the sender's type: dimse (a DICOM peer reached by C-STORE) or stow (a DICOMweb service reached by STOW-RS); default stow when --url or another stow flag is given, otherwise dimse |
 
 **DICOM (DIMSE)**
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--called-aet` | string |  | dimse: the peer's AE title, the Called AE Title of each association: 1 to 16 printable characters |
-| `--calling-aet` | string |  | dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters |
+| `--calling-aet` | string |  | dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters (default NOPACS on add) |
 | `--host` | string |  | dimse: the peer's host name or address |
 | `--max-associations` | int |  | the most associations (for a stow sender, requests) it holds open at once, from 1 to 16 (default 2) |
 | `--port` | int |  | dimse: the peer's TCP port |
@@ -2290,7 +2291,7 @@ Usage: `nopacs sender update <tenant> <name> [flags of the fields to change] [fl
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--called-aet` | string |  | dimse: the peer's AE title, the Called AE Title of each association: 1 to 16 printable characters |
-| `--calling-aet` | string |  | dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters |
+| `--calling-aet` | string |  | dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters (default NOPACS on add) |
 | `--host` | string |  | dimse: the peer's host name or address |
 | `--max-associations` | int |  | the most associations (for a stow sender, requests) it holds open at once, from 1 to 16 (default 2) |
 | `--port` | int |  | dimse: the peer's TCP port |

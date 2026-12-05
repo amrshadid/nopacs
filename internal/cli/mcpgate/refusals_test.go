@@ -131,6 +131,37 @@ func TestKeyRefusals(t *testing.T) {
 	}
 }
 
+// TestRefreshNeedsClientID guards the refresh of a public client (OAuth 2.1
+// 4.3.1): without client_id, in the form or as Basic's user, it is
+// invalid_request and spends nothing, so the same token then refreshes with
+// its client named; another client's id is invalid_grant; and a code
+// exchange without client_id is refused as well.
+func TestRefreshNeedsClientID(t *testing.T) {
+	r := newRig(t, nil)
+	_, c := r.codeFor(maskedKey)
+	res, body := r.postForm("/oauth/token", url.Values{"grant_type": {"authorization_code"}, "code": {c}, "code_verifier": {verifier}, "redirect_uri": {callback}}, nil)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(body, `"invalid_request"`) {
+		t.Errorf("a code exchange without client_id: %d %s", res.StatusCode, body)
+	}
+	id, c := r.codeFor(maskedKey)
+	_, tok := r.exchange(id, c, verifier)
+	rt, _ := tok["refresh_token"].(string)
+	if rt == "" {
+		t.Fatalf("exchange: %v", tok)
+	}
+	res, body = r.postForm("/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {rt}}, nil)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(body, `"invalid_request"`) || !strings.Contains(body, "client_id") {
+		t.Errorf("a refresh without client_id: %d %s", res.StatusCode, body)
+	}
+	other, _ := r.codeFor(maskedKey)
+	if res, m := r.refresh(other, rt); res.StatusCode != http.StatusBadRequest || m["error"] != "invalid_grant" {
+		t.Errorf("a refresh with another client's id: %d %v", res.StatusCode, m)
+	}
+	if res, m := r.refresh(id, rt); res.StatusCode != http.StatusOK || m["refresh_token"] == nil {
+		t.Errorf("the refresh with its client named, after the refused ones: %d %v", res.StatusCode, m)
+	}
+}
+
 // TestEndpointRefusals guards the MCP endpoint: no token is 401 with the
 // challenge naming the metadata; a tampered token, an expired one, a
 // refresh token, and a token whose key the archive now refuses are 401

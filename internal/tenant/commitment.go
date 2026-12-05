@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -41,6 +42,10 @@ const (
 	// but cannot vouch for it (a scrub found it damaged, or, for a block
 	// that commits protected instances, a replica does not yet hold it).
 	CommitmentProcessingFailure uint16 = 0x0110
+	// CommitmentClassConflict is 0119H, "Class / Instance conflict": the
+	// catalog holds an instance of the UID, but under a SOP Class UID other
+	// than the one the request's reference names.
+	CommitmentClassConflict uint16 = 0x0119
 )
 
 // CommitmentState is where a storage commitment request stands.
@@ -99,6 +104,18 @@ type CommitmentStart struct {
 	// Now is when it was taken; Deadline when what is still undecided is
 	// failed (commitment.timeout after Now).
 	Now, Deadline time.Time
+	// SupersedeBefore, when not zero, lets this request take the place of a
+	// commitment of the same receiver, Transaction UID and Calling AE Title
+	// that has not ended and was taken before that instant: the earlier one
+	// is ended undelivered, with its event, in the transaction that keeps
+	// this one. The server sets it to when the process started, so a request
+	// kept by an earlier process (whose N-ACTION response may never have been sent,
+	// as a crash between the two leaves it) does not make the requestor's
+	// retry a duplicate. One taken at or after it, or by another Calling AE
+	// Title, is still refused as a duplicate. Zero supersedes none, and so
+	// does an empty CallingAE (callers with no valid title share that
+	// identity).
+	SupersedeBefore time.Time
 }
 
 // Validate returns an Invalid error unless s can be kept.
@@ -142,6 +159,11 @@ func (s CommitmentStart) Validate() error {
 	if !s.Deadline.After(s.Now) {
 		return invalid("a commitment's deadline is after the time it was taken")
 	}
+	if !s.SupersedeBefore.IsZero() {
+		if err := master.ValidateTime("time", s.SupersedeBefore); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -183,6 +205,18 @@ type CommitmentRecord struct {
 	Decisions []CommitmentDecision
 }
 
+// CommittedInstance is an instance a commitment decided committed, with the
+// series the catalog holds it in, so the SOP Class it is stored under can be
+// read from that series' metadata file.
+type CommittedInstance struct {
+	// Seq is its place in the request, counted from 0.
+	Seq int
+	// SOPInstanceUID is the UID the receiver archives it under.
+	SOPInstanceUID string
+	// Series places the series that holds it.
+	Series label.Path
+}
+
 // CommitmentEnd ends a commitment: its report delivered or given up.
 type CommitmentEnd struct {
 	// ID names the commitment.
@@ -221,7 +255,9 @@ type Commitments interface {
 	// StartCommitment keeps a request, pending, with its event
 	// commitment_requested and its audit entry, in one transaction. An id
 	// taken is Conflict; so is a transaction key a commitment of the
-	// receiver holds that has not ended. A receiver holding
+	// receiver holds that has not ended, unless CommitmentStart.SupersedeBefore
+	// lets this request take the place of one of the same Calling AE Title
+	// taken before it. A receiver holding
 	// MaxOpenCommitments not ended, or whose open ones and this one would
 	// name more than MaxOpenCommitmentInstances, is Exhausted.
 	StartCommitment(ctx context.Context, s CommitmentStart, audit master.AuditEntry) (CommitmentRecord, error)
@@ -257,6 +293,19 @@ type Commitments interface {
 	// receiver whose report is due at now, earliest first, with Request
 	// and Decisions.
 	DueCommitmentReports(ctx context.Context, receiver string, now time.Time, limit int) ([]CommitmentRecord, error)
+	// CommittedInstances answers the instances of the commitment decided
+	// committed, in the order of the request, each with the series that
+	// holds it; an instance no longer in the catalog is left out. An
+	// unknown commitment is NotFound.
+	CommittedInstances(ctx context.Context, id string) ([]CommittedInstance, error)
+	// FailCommitmentInstances changes the instances of the commitment at
+	// the places seqs from committed to failed with the Failure Reason
+	// given, and the commitment's committed and failed counts with them. It
+	// is for an instance found, after it was decided, not to be one the
+	// request names (CommitmentClassConflict) or not to be vouched for
+	// (CommitmentProcessingFailure). A commitment that has ended is left
+	// as it is.
+	FailCommitmentInstances(ctx context.Context, id string, seqs []int, reason uint16) error
 	// CommitmentReportFailed records a failed attempt of a report: one
 	// more attempt, the next due at next, the failure's phrase. One ended
 	// is a precondition failure.

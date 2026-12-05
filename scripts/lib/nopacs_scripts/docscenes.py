@@ -18,7 +18,7 @@ SEARCH_MR = TENANT + ["choose:search", "down*10", "enter", "tab", "type:MR", "en
 
 SCENES = [
     {"name": "home", "title": "nopacs", "keys": [], "size": (110, 42),
-     "words": ["What the archive holds", "Tenants", "Keys", "Audit log", "up/down move", "━━━━ · ━━━━"]},
+     "words": ["What the archive holds", "Tenants", "Keys", "Audit log", "up/down move", "███╗   ██╗"]},
     {"name": "tenants", "title": "nopacs: Tenants", "keys": ["enter"],
      "words": ["Tenants  [1 row]", "lab", "ready"]},
     {"name": "tenant", "title": "nopacs: a tenant's places", "keys": TENANT,

@@ -73,6 +73,13 @@ type Tool struct {
 	// answered as a tool error (isError) with its text, so the assistant can
 	// correct the call; its text must hold nothing the assistant may not see.
 	Call func(ctx context.Context, args Args) (string, error)
+	// Answer, instead of Call, answers with parts of text and pictures (MCP
+	// 2025-06-18 and 2026-07-28, "Tool Result": TextContent and
+	// ImageContent; image content exists in every revision this server
+	// speaks). A tool sets Call or Answer, never both. Its text is bounded by
+	// MaxResult and its pictures by MaxImageResult, the answer refused whole
+	// past either; an error is answered as Call's is.
+	Answer func(ctx context.Context, args Args) ([]Content, error)
 }
 
 // Resource is one resource the server lists.
@@ -127,6 +134,9 @@ type Server struct {
 	// MaxResult bounds the text of a tool's answer, in bytes
 	// (DefaultMaxResult).
 	MaxResult int
+	// MaxImageResult bounds the pictures of a tool's answer, in bytes as
+	// sent, base64 encoded (DefaultMaxImageResult).
+	MaxImageResult int
 	// Timeout bounds one request (DefaultTimeout).
 	Timeout time.Duration
 
@@ -236,6 +246,9 @@ func (s *Server) prepare() error {
 	if s.MaxResult <= 0 {
 		s.MaxResult = DefaultMaxResult
 	}
+	if s.MaxImageResult <= 0 {
+		s.MaxImageResult = DefaultMaxImageResult
+	}
 	if s.Timeout <= 0 {
 		s.Timeout = DefaultTimeout
 	}
@@ -247,6 +260,14 @@ func (s *Server) prepare() error {
 		shape, err := readSchema(t.InputSchema)
 		if err != nil {
 			return fmt.Errorf("tool %s: %w", t.Name, err)
+		}
+		if t.Call != nil && t.Answer != nil {
+			return fmt.Errorf("tool %s sets both Call and Answer", t.Name)
+		}
+		if t.Call == nil && t.Answer == nil {
+			// A listed tool with no handler would fail every call it is
+			// offered for; it is refused when the server starts instead.
+			return fmt.Errorf("tool %s sets neither Call nor Answer", t.Name)
 		}
 		if _, dup := s.tools[t.Name]; dup {
 			return fmt.Errorf("tool %s is listed twice", t.Name)

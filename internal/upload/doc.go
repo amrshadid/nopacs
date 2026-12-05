@@ -23,7 +23,9 @@
 //   - Receivers and Choose find the STOW-RS receiver that takes the key.
 //   - Send sends each study in requests bounded by the receiver's request
 //     bound and a part count, two at once, streamed from disk, waiting
-//     out a 429 or 503 by its Retry-After and sending a request again
+//     out a 429 or 503 by its Retry-After (a 503 whose reason is a disk below
+//     its free-space reserve ends the send at once: it does not clear by
+//     itself) and sending a request again
 //     after a lost connection: an identical instance received twice is a
 //     duplicate the pipeline ignores, so a repeat is safe.
 //   - Follow follows the receptions the upload made until each settles.

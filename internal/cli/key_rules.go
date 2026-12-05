@@ -89,7 +89,9 @@ The successor holds the same grants, holder, networks and client certificate.
 The old key keeps working for the overlap (a day unless --overlap says
 otherwise, at most 30 days), then stops: whoever holds it has that long to
 switch to the successor. The successor lives as long as the old key was made
-to live, never longer than the installation's key.max-lifetime.
+to live, never longer than the installation's key.max-lifetime; the successor
+of a key that never expires never expires either, unless key.max-lifetime is
+set below its built-in 3650 days, when it ends that long from now.
 
 An admin on the installation can rotate any key; a key can rotate itself, so
 a system can renew its own key: run this with that key in NOPACS_KEY or

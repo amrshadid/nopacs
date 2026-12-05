@@ -2,7 +2,13 @@
 
 package engine
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/amrshadid/go-dicom/dataelem"
+	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/tag"
+)
 
 // TestPixelWorkRiskAccepted guards what a reception records as an accepted
 // pixel risk: only an image at risk of burned-in text that an accept rule
@@ -25,5 +31,45 @@ func TestPixelWorkRiskAccepted(t *testing.T) {
 		if got := c.w.RiskAccepted(); got != c.want {
 			t.Errorf("%s: RiskAccepted %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// TestScreenImageRisk guards the judgment of a masked key's pictures by
+// Image Type: a screen save, a screen capture, a dose page or a report is at
+// risk, whatever case or spacing it is written in, unless Burned In
+// Annotation is NO; a reconstruction typed DERIVED\SECONDARY (an MPR, a
+// MIP) is not; and an absent Burned In Annotation is told apart.
+func TestScreenImageRisk(t *testing.T) {
+	ds := func(imageType, bia string) *dataset.Dataset {
+		d := dataset.NewDataset()
+		if err := d.SetTextValue(tag.Tag(tagImageType), dataelem.CS, imageType); err != nil {
+			t.Fatal(err)
+		}
+		if bia != "" {
+			if err := d.SetTextValue(tag.Tag(tagBurnedInAnnotation), dataelem.CS, bia); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return d
+	}
+	for _, c := range []struct {
+		imageType, bia, want string
+	}{
+		{`DERIVED\SECONDARY\SCREEN SAVE`, "", "SCREEN SAVE"},
+		{`ORIGINAL\PRIMARY\screen capture `, "YES", "SCREEN CAPTURE"},
+		{`DERIVED\SECONDARY\DOSE INFO`, "", "DOSE INFO"},
+		{`DERIVED\SECONDARY\DOSE REPORT`, "", "DOSE REPORT"},
+		{`DERIVED\SECONDARY\REPORT`, "", "REPORT"},
+		{`DERIVED\SECONDARY\SCREEN SAVE`, "NO", ""},
+		{`DERIVED\SECONDARY\MPR`, "", ""},
+		{`DERIVED\SECONDARY\OTHER`, "", ""},
+	} {
+		got, risk := ScreenImageRisk(ds(c.imageType, c.bia))
+		if got != c.want || risk != (c.want != "") {
+			t.Errorf("%q, Burned In Annotation %q: %q %v, want %q", c.imageType, c.bia, got, risk, c.want)
+		}
+	}
+	if !BurnedInAnnotationAbsent(ds("ORIGINAL", "")) || BurnedInAnnotationAbsent(ds("ORIGINAL", "NO")) {
+		t.Error("an absent Burned In Annotation is not told from a present one")
 	}
 }

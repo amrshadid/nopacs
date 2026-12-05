@@ -79,16 +79,16 @@ func actorMay(ctx context.Context, stmt *sql.Stmt, by master.Actor) error {
 	if !by.IsKey() {
 		return nil
 	}
-	var revoked, expires sql.NullInt64
+	var revoked, suspended, expires sql.NullInt64
 	var role sql.NullString
-	err := stmt.QueryRowContext(ctx, by.KeyID(), by.Scope().TenantID).Scan(&revoked, &expires, &role)
+	err := stmt.QueryRowContext(ctx, by.KeyID(), by.Scope().TenantID).Scan(&revoked, &suspended, &expires, &role)
 	if errors.Is(err, sql.ErrNoRows) {
-		return by.Judge(false, time.Time{}, time.Time{}, "")
+		return by.Judge(false, time.Time{}, time.Time{}, time.Time{}, "")
 	}
 	if err != nil {
 		return err
 	}
-	return by.Judge(true, fromNullMicros(revoked), fromNullMicros(expires), master.Role(role.String))
+	return by.Judge(true, fromNullMicros(revoked), fromNullMicros(suspended), fromNullMicros(expires), master.Role(role.String))
 }
 
 // ListSettings implements master.Store.

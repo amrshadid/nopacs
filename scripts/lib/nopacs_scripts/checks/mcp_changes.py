@@ -145,9 +145,12 @@ def check_study(s, tenant, qid):
     hold."""
     tools = s.request("tools/list")["tools"]
     hints = {t["name"]: t["annotations"] for t in tools}
-    if len(tools) != 28 or hints["manage_settings"]["readOnlyHint"] is not False or hints["list_tenants"]["readOnlyHint"] is not True:
-        fail("tools/list: %d tools, hints %s" % (len(tools), hints.get("manage_settings")))
-    ok("tools/list: 28 tools; manage_settings is not read-only, list_tenants is")
+    images = ("view_series", "view_instance", "contact_sheet", "image_attributes")
+    if (len(tools) != 32 or hints["manage_settings"]["readOnlyHint"] is not False
+            or hints["list_tenants"]["readOnlyHint"] is not True
+            or any(hints.get(n, {}).get("readOnlyHint") is not True for n in images)):
+        fail("tools/list: %d tools, hints %s" % (len(tools), {n: hints.get(n) for n in ("manage_settings",) + images}))
+    ok("tools/list: 32 tools; manage_settings is not read-only; list_tenants and the four image tools are")
 
     setting = {"action": "setting set", "args": ["quarantine.warn-age", "14d"], "flags": {"tenant": tenant}}
     p = s.doc("manage_settings", setting)

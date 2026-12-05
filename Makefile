@@ -96,7 +96,7 @@ GOFILES = $(shell find . -path './.*' -prune -o -path './$(BIN)' -prune -o -name
 # start on any system of its kind without a C library beside it. linux/386 is
 # here because int is 32 bits there, and an overflow that fits everywhere else
 # fails to build or misbehaves.
-PLATFORMS := linux/amd64 linux/386 linux/arm64 darwin/arm64 windows/amd64
+PLATFORMS := linux/amd64 linux/386 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 # VERSION=v1.2.3 stamps a version over the one in the build information.
 VERSION ?=

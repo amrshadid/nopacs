@@ -3,6 +3,7 @@
 package api_test
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -67,9 +69,18 @@ func TestReceiverDeidentification(t *testing.T) {
 	}
 	plainRule := withProfile("plain-labels", 11123)
 	plainRule.Naming = &v1.NamingRule{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
-	if o := createReceiver("lab1", plainRule)(f.as(f.lab1Admin)); o.code() != connect.CodeFailedPrecondition ||
-		!strings.Contains(o.err.Error(), "the naming rule puts PatientID into a label as received") {
-		t.Errorf("a naming rule with a plain placeholder: %v", o.err)
+	refused := createReceiver("lab1", plainRule)(f.as(f.lab1Admin))
+	if refused.code() != connect.CodeFailedPrecondition || !strings.Contains(refused.err.Error(), "the naming rule puts PatientID into a label as received") {
+		t.Errorf("a naming rule with a plain placeholder: %v", refused.err)
+	}
+	// The refusal is placed under its template's field as a syntax error is.
+	var ce *connect.Error
+	if !errors.As(refused.err, &ce) {
+		t.Fatalf("no API error: %v", refused.err)
+	}
+	if nf, ok := codes.NamingFaultOfError(ce); !ok || nf.GetField() != "patient" || nf.Offset == nil || nf.GetOffset() != 4 ||
+		!strings.Contains(nf.GetFault(), "puts PatientID into a label as received") || nf.GetFix() != "write it as {#PatientID}" {
+		t.Errorf("the NamingFault detail of a plain placeholder: %v (found %v)", nf, ok)
 	}
 	got := mustCall[*v1.CreateReceiverResponse](t, "add deid", createReceiver("lab1", withProfile("deid", 11120))(f.as(f.lab1Admin))).GetReceiver()
 	if p := got.GetProfile(); p.GetName() != "research" || p.GetVersion() != 1 {

@@ -164,7 +164,9 @@ file the folder's access).
 
 A key expires after 90 days unless --expires says otherwise, and never later
 than the installation's key.max-lifetime; a key that never expires has to be
-asked for with --no-expiry, which only an admin on the installation can do.
+asked for with --no-expiry, which only an admin on the installation can do,
+and which is refused while key.max-lifetime is set below its built-in 3650
+days.
 --network, given once per network, limits where the key may be used from;
 --client-cert (a PEM file) or --client-cert-sha256 makes it work only with
 that TLS client certificate. With --json the whole answer, the key included,

@@ -968,7 +968,8 @@ type CreateKeyRequest_ExpireAfter struct {
 type CreateKeyRequest_NeverExpire struct {
 	// The key never expires. Must be true when set; false is refused as
 	// invalid, so a key without an expiry is always asked for in so many
-	// words.
+	// words. Refused as invalid while the installation's key.max-lifetime is
+	// set below its built-in 3650 days.
 	NeverExpire bool `protobuf:"varint,3,opt,name=never_expire,json=neverExpire,proto3,oneof"`
 }
 

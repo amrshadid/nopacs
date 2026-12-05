@@ -26,7 +26,13 @@ The command does five things, in order:
    a study, streamed from disk. A busy server's `429` or `503` is waited out:
    each wait as long as its `Retry-After` asks, up to two minutes, and at most
    30 waits for a request (about an hour in all), after which its files are
-   reported not confirmed; a request whose connection is
+   reported not confirmed. A `503` that says its reason is a full disk (the
+   `Nopacs-Refusal-Reason` header, `storage_nearly_full` or
+   `incoming_nearly_full`) is not waited out, since a disk below its free-space
+   reserve stays so until someone acts: the upload stops at once with "the
+   archive's storage is below its free-space reserve; free space or raise the
+   reserve, then run the upload again" (or the same for the incoming area), and
+   every file not yet sent is reported not sent. A request whose connection is
    lost is sent again, with every file it had not reached; a request the server
    finds too large (`413`) is sent again in halves.
 4. **Follow.** It follows the receptions your key's requests made until each
@@ -174,7 +180,7 @@ without following the receptions. `--quiet` draws no progress line.
 | refused, not of the study named (A9xxH) | the file's Study Instance UID is not the request's | the file changed after the scan: scan again |
 | stored with a warning (B000H, B006H, B007H) | kept, with attributes coerced or elements dropped | none; counted as stored |
 | not confirmed | the request was sent and no answer named the file (a connection lost on each of five tries, a server still busy after 30 waits, a server that stopped answering) | run the same upload again: what was archived comes back as duplicates |
-| not sent | the upload stopped first, or the file changed on disk after the scan | run the same upload again |
+| not sent | the upload stopped first (Ctrl-C, a refused key, or a server whose disk is below its free-space reserve), or the file changed on disk after the scan | fix what the error says (free space or raise the reserve on the server), then run the same upload again |
 | left out | the scan did not send it (see the reasons above) | fix the file, or ignore it |
 | still being handled | the follow ended before a reception did (its time is the receiver's quiet period and ten minutes) | `nopacs reception show lab1 ID` says how it ends |
 | failed reception | the server could not finish a reception | `nopacs reception show lab1 ID`, then `nopacs reception retry` |

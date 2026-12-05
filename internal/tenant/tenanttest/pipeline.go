@@ -52,6 +52,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"MPPSGrouped", testMPPSGrouped},
 		{"Commitments", testCommitments},
 		{"CommitmentsEndWithTheirReceiver", testCommitmentsEndWithTheirReceiver},
+		{"CommitmentsSupersede", testCommitmentsSupersede},
+		{"CommitmentsFailInstances", testCommitmentsFailInstances},
 		{"CommitmentBounds", testCommitmentBounds},
 		{"QRJobs", testQRJobs},
 		{"DeidentifiedRows", testDeidentifiedRows},

@@ -14,6 +14,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -89,7 +90,17 @@ func problemsError(err error, ps profile.Problems) error {
 	if derr != nil {
 		return err
 	}
-	return ce.WithDetail(detail)
+	ce = ce.WithDetail(detail)
+	// The first template fault is also a NamingFault, as a naming rule's
+	// syntax error is: its field is the problem's path in the rule and its
+	// index the rule's position from 1, so a client places it under the
+	// template's field without reading the message.
+	for _, p := range ps {
+		if p.Template != nil {
+			return ce.WithDetail(codes.NamingFaultDetail(p.Field, p.Rule, p.Template.Offset, p.Template.Fault, p.Template.Fix))
+		}
+	}
+	return ce
 }
 
 // problemsProto returns problems as the API answers them.

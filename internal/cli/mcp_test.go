@@ -74,7 +74,7 @@ func startMCPAt(t *testing.T, env map[string]string, now func() time.Time) *mcpC
 		_ = outW.Close()
 	}()
 	sc := bufio.NewScanner(outR)
-	sc.Buffer(make([]byte, 0, 1<<20), 4<<20)
+	sc.Buffer(make([]byte, 0, 1<<20), 16<<20) // an answer of pictures is up to 8 MiB of base64
 	return &mcpClient{t: t, in: inW, out: sc, stderr: stderr, code: code}
 }
 
@@ -198,8 +198,8 @@ func TestMCPSession(t *testing.T) {
 	r := maskedRig(t)
 	m := startMCP(t, r.env)
 	tools := m.request("tools/list", "")["tools"].([]any)
-	if len(tools) != 28 {
-		t.Errorf("%d tools listed, want 28 (13 that read, 14 that run commands, command_help)", len(tools))
+	if len(tools) != 32 {
+		t.Errorf("%d tools listed, want 32 (13 that read, 4 that show images, 14 that run commands, command_help)", len(tools))
 	}
 	checks := []struct{ tool, args, want string }{
 		{"list_tenants", `{}`, `"name":"lab1"`},
@@ -245,12 +245,14 @@ func TestMCPSession(t *testing.T) {
 	}
 	for uri, want := range map[string]string{
 		"nopacs://guide/conditions":               "has series (",
-		"nopacs://guide/agent":                    "Exit codes",
+		"nopacs://guide/agent":                    "Exit codes|contact_sheet: A contact sheet of a series",
 		"nopacs://tenants/lab1/search-attributes": `"field":"Modality"`,
 	} {
 		c := m.request("resources/read", fmt.Sprintf(`"uri":%q`, uri))["contents"].([]any)[0].(map[string]any)
-		if !strings.Contains(c["text"].(string), want) {
-			t.Errorf("%s: %v", uri, c)
+		for _, part := range strings.Split(want, "|") {
+			if !strings.Contains(c["text"].(string), part) {
+				t.Errorf("%s does not hold %q: %v", uri, part, c)
+			}
 		}
 	}
 	if code := m.close(); code != 0 {

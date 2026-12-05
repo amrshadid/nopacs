@@ -24,6 +24,26 @@ Search answers come from the catalog, and the metadata from files kept beside ea
 series; retrieved instances are sent as they are stored and compared with their SHA-256
 as they go out.
 
+## When a store is turned away
+
+A store the archive cannot take now is answered `503` with `Retry-After: 60` and a
+plain-text sentence, before any part is read. The response header
+`Nopacs-Refusal-Reason` carries a short fixed word for why, and the sentence says it
+in plain words (none holds a name or an identifier):
+
+| `Nopacs-Refusal-Reason` | Meaning | Clears by itself |
+|---|---|---|
+| `storage_nearly_full` | The receiver's storage is below its free-space reserve: free space or raise the reserve | no |
+| `incoming_nearly_full` | The incoming area's disk is below its free-space reserve: free space or raise the reserve | no |
+| `rebuilding` | The tenant's catalog is being rebuilt, or the tenant is not ready | yes |
+| `switching` | The receiver's storage is being switched to its replica | yes |
+| `over_limit` | The tenant is over its incoming limit | yes |
+| `stopping` | The receiver is stopping | yes |
+
+A sender that waits out every `503` keeps working as before; the
+[store helpers](clients.md#storing-files) of the Python and TypeScript clients
+stop at once on the first two, since waiting cannot help.
+
 ## What a search matches
 
 A key's value is read one way at every level, the way a
@@ -85,6 +105,27 @@ window, then color converted to RGB):
 - What a retrieve refuses a key, a rendered picture or thumbnail refuses it too, with
   the same status: a masked key is refused every picture of an instance archived as
   received, and of a series or study that holds one.
+- **A masked key is drawn only pixels known clean.** A picture shows any text
+  burned into the pixels, which no header rule removes (PS3.15 E.3.1), so a
+  rendered picture or thumbnail of an instance, a frame or a series is refused a
+  masked key with `403`, the body naming the reason and what an administrator can
+  do, and audited as refused, when the instance:
+  - was let through at risk of burned-in text by a pixel rule that accepted it as
+    received, or its de-identifying profile version cannot be told;
+  - has an archived header at risk by the judgment a reception holds images by:
+    Burned In Annotation (0028,0301) YES, a secondary capture, or a modality or SOP
+    class commonly drawn on (ultrasound among them) without Burned In Annotation NO,
+    or a slide's label or overview;
+  - has an Image Type (0008,0008) that names a screen save, a screen capture, a
+    dose page or a report (`SCREEN SAVE`, `SCREEN CAPTURE`, `DOSE INFO`,
+    `DOSE REPORT`, `REPORT`), without Burned In Annotation NO. This is stricter
+    than reception, which archives and sends such images as before.
+
+  An image a redact pixel rule or a pixel template filled records Burned In
+  Annotation NO and is drawn; one a detector filled keeps its header as received
+  and is not. An MR or CT image of its scanner, a `DERIVED\SECONDARY`
+  reconstruction among them, is drawn. A key that is not masked is drawn every
+  picture its grant allows.
 
 ## What it does not do
 

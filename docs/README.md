@@ -18,7 +18,7 @@ The pages are grouped by what you came to do:
 
 | Folder | You come to | Pages |
 |---|---|---|
-| [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; a first archive end to end; the command line on another machine |
+| [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; [connect to an archive someone runs for you](start/connect.md); a first archive end to end; the command line on another machine |
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification |
 | [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |

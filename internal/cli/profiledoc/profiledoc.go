@@ -227,11 +227,16 @@ func FieldsAtUnknown(raw []byte, unknown string) (where string, valid []string) 
 	return walk(v, (&v1.ProfileDocument{}).ProtoReflect().Descriptor(), "")
 }
 
+// EditorDirPrefix is the fixed start of the name of every file and
+// directory a document is edited in, so a program that finds one left by a
+// killed run can tell it is its own and remove it.
+const EditorDirPrefix = "nopacs-profile-"
+
 // TempFile writes the document to a new file in the temporary directory
 // only its owner can read (os.CreateTemp makes it 0600), named for the
 // profile so an editor shows which one it is.
 func TempFile(name string, text []byte) (string, error) {
-	f, err := os.CreateTemp("", "nopacs-profile-"+filepath.Base(name)+"-*.json")
+	f, err := os.CreateTemp("", EditorDirPrefix+filepath.Base(name)+"-*.json")
 	if err != nil {
 		return "", fault.Wrap(fault.Internal, err, "cannot make a file to edit the document in: "+err.Error())
 	}
@@ -244,7 +249,7 @@ func TempFile(name string, text []byte) (string, error) {
 // open: a text list may hold the names of staff. remove takes the file and
 // its directory away, and is safe to call more than once.
 func PrivateFile(name string, text []byte) (path string, remove func(), err error) {
-	dir, err := os.MkdirTemp("", "nopacs-profile-")
+	dir, err := os.MkdirTemp("", EditorDirPrefix)
 	if err != nil {
 		return "", func() {}, fault.Wrap(fault.Internal, err, "cannot make a directory to edit the document in: "+err.Error())
 	}

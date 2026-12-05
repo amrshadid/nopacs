@@ -104,7 +104,12 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   file larger than that goes alone). The tenant needs a STOW-RS receiver that lists
   the key, and the key needs the writer role or more. A 429 or 503 is waited out
   for its `Retry-After` (at most two minutes a wait, `max_waits` waits) and the
-  request is sent again. It returns a `nopacs.StoreResult`: `stored` and `refused`
+  request is sent again, except a 503 whose `Nopacs-Refusal-Reason` is
+  `storage_nearly_full` or `incoming_nearly_full` (a disk below its free-space
+  reserve, which does not clear by itself): that raises `nopacs.StorageFullError`
+  at once, a `nopacs.Error` with code `RESOURCE_EXHAUSTED`, a message that says
+  what to do (free space or raise the reserve, then retry) and `refusal_reason`
+  holding the token. It returns a `nopacs.StoreResult`: `stored` and `refused`
   list each instance the server answered by its SOP Instance UID (a refused one
   with its Failure Reason in `reason` and its words in `reason_text`),
   `stored_count` and `refused_count` total them, and `unlisted` counts files the

@@ -98,6 +98,12 @@ func (s accessService) serveCreateKey(ctx context.Context, req *v1.CreateKeyRequ
 		if !e.NeverExpire {
 			return nil, c.failWith(d, nil, facts, invalid("never_expire", "is true when set; leave expiry unset for the installation's key.default-lifetime"))
 		}
+		// An installation that lowered key.max-lifetime asked that no key
+		// outlive it: a key that never expires would, so it is refused
+		// rather than quietly given the maximum the caller did not ask for.
+		if !access.MayNeverExpire(maxLifetime) {
+			return nil, c.failWith(d, nil, facts, invalid("never_expire", "is refused while the installation's key.max-lifetime is "+maxLifetime.String()+", below its built-in 3650 days; ask for an expiry within it"))
+		}
 		exp = access.NeverExpire()
 	default:
 		// No expiry asked for: the installation's key.default-lifetime

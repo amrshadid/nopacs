@@ -209,14 +209,115 @@ func (m model) titleLine() string {
 	return c.st.bold(fit(title, c.w))
 }
 
-// hintLine is the command of the command line that does what the screen shows,
-// or nothing, so a person learns the command line from the screens.
-func (m model) hintLine() string {
+// maxHintRows is the most lines the command is wrapped onto.
+const maxHintRows = 4
+
+// hintLines are the lines of the command of the command line that does what
+// the screen shows, or none, so a person learns the command line from the
+// screens. A command longer than the width continues on the next line, and
+// every line but the last ends in a backslash, so the lines paste into a
+// shell as the one command (see wrapCommand); only a command that would need
+// more than maxHintRows lines ends in an ellipsis.
+func (m model) hintLines() []string {
 	text := m.commandOf(m.top())
 	if text == "" {
-		return ""
+		return nil
 	}
-	return m.c.st.faint(trunc("$ "+clean(text), m.c.w))
+	rows := wrapCommand("$ "+clean(text), m.c.w)
+	limit := maxHintRows
+	if m.c.h < 24 {
+		// A short terminal keeps its lines for the screen.
+		limit = 2
+	}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		rows[limit-1] = strings.TrimSuffix(rows[limit-1], "\\") + ellipsis
+	}
+	for i := range rows {
+		rows[i] = m.c.st.faint(rows[i])
+	}
+	return rows
+}
+
+// wrapCommand breaks a command into lines of at most w cells (when a quoted
+// word is not longer than that) that paste into a shell as the one command:
+// a break falls only between words, outside single quotes, with the line
+// ending in " \", which the shell reads as a space; the words and their
+// spaces are otherwise kept as they are. A word longer than a line, outside
+// quotes, is continued with a backslash alone, which a shell joins with
+// nothing between; one inside quotes stays whole on a line of its own, which
+// a terminal may clip, since a break inside quotes would paste a backslash.
+func wrapCommand(text string, w int) []string {
+	room := w - 2
+	if room < 8 {
+		room = 8
+	}
+	var words []string
+	start, quoted := 0, false
+	for i, r := range text {
+		switch {
+		case r == '\'':
+			quoted = !quoted
+		case r == ' ' && !quoted:
+			words = append(words, text[start:i])
+			start = i + 1
+		}
+	}
+	words = append(words, text[start:])
+	var rows []string
+	cur := ""
+	have := false
+	flush := func() {
+		rows = append(rows, cur)
+		cur, have = "", false
+	}
+	for _, word := range words {
+		if width(word) > room {
+			// Fill what is left of the line first, then continue the word.
+			if have {
+				cur += " "
+				flush()
+				rows[len(rows)-1] = strings.TrimSuffix(rows[len(rows)-1], " ") + " \\"
+			}
+			if strings.ContainsRune(word, '\'') {
+				rows = append(rows, word+" \\")
+				continue
+			}
+			var part strings.Builder
+			n := 0
+			for _, r := range word {
+				if n+width(string(r)) > room {
+					rows = append(rows, part.String()+"\\")
+					part.Reset()
+					n = 0
+				}
+				part.WriteRune(r)
+				n += width(string(r))
+			}
+			cur, have = part.String(), true
+			continue
+		}
+		switch {
+		case !have:
+			cur, have = word, true
+		case width(cur)+1+width(word) <= room:
+			cur += " " + word
+		default:
+			rows = append(rows, cur+" \\")
+			cur = word
+		}
+	}
+	if have {
+		rows = append(rows, cur)
+	}
+	// The last row never ends in a continuation.
+	if n := len(rows); n > 0 {
+		rows[n-1] = strings.TrimSuffix(strings.TrimSuffix(rows[n-1], "\\"), " ")
+		if rows[n-1] == "" && n > 1 {
+			rows = rows[:n-1]
+		}
+	}
+	return rows
 }
 
 // commandOf is the command a screen shows: its own, or, for a screen opened

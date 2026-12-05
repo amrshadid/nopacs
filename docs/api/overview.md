@@ -45,6 +45,13 @@ curl https://archive.example.org:8443/nopacs.v1.AccessService/WhoAmI \
   -H "Authorization: Bearer $NOPACS_KEY" -H 'content-type: application/json' -d '{}'
 ```
 
+On a computer other people also use, a header given on curl's command line
+can be read by them while it runs (`ps`, `/proc`). There, keep the header in a
+file only you can read and give curl the file:
+`(umask 077; printf 'Authorization: Bearer %s\n' "$NOPACS_KEY" > ~/.nopacs/auth-header)`,
+then `-H @$HOME/.nopacs/auth-header` in place of the `-H "Authorization: ..."`
+of the examples on these pages.
+
 ![A curl call of AccessService/WhoAmI with a reader's key, and the JSON answer](../images/screens/api-curl.svg)
 
 That call as it ran against a server on the loopback (plain HTTP is for a trial; the key, its id and the times are masked). The answer says who the key is and what it holds: here one grant, `ROLE_READER` on the tenant `lab`. `grpcurl` reaches the same method over gRPC, told the contract's files because the server offers no reflection:

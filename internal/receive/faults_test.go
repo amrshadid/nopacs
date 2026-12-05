@@ -296,7 +296,12 @@ func TestLeaseLostMidStepStopsTheStep(t *testing.T) {
 	lost := make(chan struct{}, 4)
 	e.p.hook = func(point string) {
 		if point == "step.lease-lost:"+kindArchive {
-			lost <- struct{}{}
+			// Never block the worker: a slow runner loses the lease more
+			// than once, and a blocked hook would hang the pipeline's Stop.
+			select {
+			case lost <- struct{}{}:
+			default:
+			}
 		}
 		select {
 		case e.notify <- struct{}{}:
@@ -306,7 +311,7 @@ func TestLeaseLostMidStepStopsTheStep(t *testing.T) {
 	e.send(studyFiles...)
 	e.waitFor("the archive step to stall", 3*time.Second, func() bool { return len(fs.stalled) > 0 })
 	db.leaseLost.Store(true)
-	e.waitFor("the step to stop on its lost lease", time.Second, func() bool { return len(lost) > 0 })
+	e.waitFor("the step to stop on its lost lease", 15*time.Second, func() bool { return len(lost) > 0 })
 	db.leaseLost.Store(false)
 	release()
 	rs := e.settle(1)

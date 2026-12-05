@@ -91,7 +91,12 @@ type app struct {
 	// flagRenames holds, per command's flag set, the earlier names of its
 	// flags that renameFlags recorded (renamed.go).
 	flagRenames map[*pflag.FlagSet]map[string]string
-	opts        struct {
+	// hidden, when set, takes the place of the read of a key from a terminal
+	// with the characters not shown, and exit the place of os.Exit when a
+	// signal ends a command that holds a key it staged: seams for tests.
+	hidden func(io.Reader, func()) ([]byte, bool, error)
+	exit   func(int)
+	opts   struct {
 		dataDir string
 		context string
 		server  string
@@ -187,7 +192,7 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 		if kind == fault.NotFound {
 			line = notFoundLine(cmd, ce, line)
 		}
-		line = rewordRefusal(line)
+		line = withFlagNames(cmd, rewordRefusal(line))
 		a.fail(line, err)
 		if hint := fixHint(cmd, ce); hint != "" && !a.opts.json {
 			a.line(hint)

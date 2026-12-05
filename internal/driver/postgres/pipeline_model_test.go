@@ -124,6 +124,13 @@ func (w *mworker) run() {
 	w.mu.Lock()
 	*w.others = append(*w.others, r.ID)
 	w.mu.Unlock()
+	w.archive(r)
+}
+
+// archive takes r, a reception this worker opened and is still receiving,
+// from its quiet step to its end, or as far as the others let it.
+func (w *mworker) archive(r tenant.Reception) {
+	var ok bool
 	if _, ok = w.step(r.ID, reception.Quiet, nil); !ok {
 		return
 	}
@@ -141,13 +148,17 @@ func (w *mworker) run() {
 	// worker may release or reject the record between the hold and this
 	// list. Leaving out only records still held would claim such a file
 	// again, and a second record of it would count it quarantined twice.
+	// The one exception is a record released back into this reception,
+	// which another worker can do while it is still receiving: the release
+	// counts the file quarantined no more, so it is claimed like any other.
 	kept, _, err := w.store.ListQuarantined(w.e.ctx, tenant.QuarantineFilter{ReceptionID: r.ID}, master.Page{Limit: 1000})
 	if !w.answer("list quarantined", err) {
 		return
 	}
 	for _, f := range got {
 		if !slices.ContainsFunc(kept, func(q tenant.QuarantinedFile) bool {
-			return q.SOPInstanceUID == f.SOPInstanceUID && q.SHA256 == f.SHA256
+			back := q.State == tenant.QuarantineReleased && q.ReleaseReception == r.ID
+			return q.SOPInstanceUID == f.SOPInstanceUID && q.SHA256 == f.SHA256 && !back
 		}) {
 			files = append(files, f)
 		}
@@ -250,6 +261,57 @@ func (w *mworker) interfere() {
 		}
 		w.answer("decide", err)
 	}
+}
+
+// TestPipelineModelReleaseIntoItsReception guards the model against one
+// interleaving the concurrent test meets only by chance: a file held while
+// its reception is receiving, released as it is by another worker before
+// the quiet step, joins that same reception again and is counted
+// quarantined no more, so the worker that runs the reception must claim and
+// archive it for the reception to end done with received = archived +
+// duplicate + quarantined.
+func TestPipelineModelReleaseIntoItsReception(t *testing.T) {
+	e := newCenv(t, 1, 4)
+	e.storage("store")
+	e.receiver("a", "store", 11112)
+	w := &mworker{e: e, rng: rand.New(rand.NewPCG(1, 49)), store: e.stores[0], mu: &sync.Mutex{}, others: &[]string{}} //nolint:gosec // G404: a seeded sequence for a test.
+	r, opened, err := w.store.OpenReception(e.ctx, "a", cUID(1, 0), e.id("rc"), clock)
+	if err != nil || !opened {
+		t.Fatalf("open: opened %v, %v", opened, err)
+	}
+	files := []tenant.ReceivedFile{cFile(r, 0, 0), cFile(r, 0, 2)}
+	if _, err := w.store.AddReceivedFiles(e.ctx, files, clock, nil); err != nil {
+		t.Fatal(err)
+	}
+	f := files[0]
+	q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
+		Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: r.Receiver, ReceptionID: r.ID,
+		SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
+		TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: clock}
+	if _, err := w.store.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.stores[0].ReleaseQuarantined(e.ctx, q.ID, tenant.ReleaseAsIs, "", e.id("rc"), clock, e.audit(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReleaseReception != r.ID {
+		t.Fatalf("the release joined %q, not the reception %q still receiving", got.ReleaseReception, r.ID)
+	}
+	w.archive(r)
+	for _, msg := range w.errs {
+		t.Error(msg)
+	}
+	end, _, err := w.store.Reception(e.ctx, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := end.Counts
+	if end.State != reception.Done || c.FilesReceived != 2 || c.FilesArchived != 2 || c.FilesQuarantined != 0 || c.FilesReleased != 1 {
+		t.Fatalf("the reception ended %s with %d received, %d archived, %d quarantined, %d released; want done, 2, 2, 0, 1",
+			end.State, c.FilesReceived, c.FilesArchived, c.FilesQuarantined, c.FilesReleased)
+	}
+	e.checkTotals("after the release")
 }
 
 // TestPipelineModelConcurrent guards the pipeline's invariants under real

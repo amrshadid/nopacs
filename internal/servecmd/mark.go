@@ -26,15 +26,17 @@ func printMark(opts Options, f serveFlags) {
 	writeMark(opts.Stderr, color, f)
 }
 
-// writeMark draws the mark with the version and the addresses beside it,
-// in color when color is true, and a blank line after it.
+// writeMark draws the name in block letters, with what the product is and
+// its version under them, then the addresses, in bold when color is true, and
+// a blank line after it.
 func writeMark(w io.Writer, color bool, f serveFlags) {
-	paint := brand.Paint{}
+	var paint func(string) string
 	if color {
 		paint = brand.ANSI
 	}
-	side := []string{brand.Name, brand.Tagline, "", "version " + version.Get().Version}
-	for _, l := range brand.Lines(paint, side...) {
+	lines := brand.Lines(paint)
+	lines = append(lines, "", brand.Name+" · "+brand.Tagline, "version "+version.Get().Version)
+	for _, l := range lines {
 		// An error here is a closed stderr; the log that follows meets it too.
 		_, _ = fmt.Fprintln(w, l)
 	}

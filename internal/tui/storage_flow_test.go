@@ -47,7 +47,7 @@ func TestStorageAddIsTestedThenSavedAndLandsOnItsScreen(t *testing.T) {
 		r.put(lblName, "cold")
 		r.pick(lblRoot, "fast")
 		r.put(lblPath, "cold")
-		r.expect("$ nopacs storage create lab1 cold --type dir --root fast --path cold --test-only")
+		r.expectJoined("$ nopacs storage create lab1 cold --type dir --root fast --path cold", "--test-only")
 		r.submit()
 		r.expect("Every step passed; nothing is saved yet.", "write", "read", "compare", "remove", "> Add", "$ nopacs storage create lab1 cold --type dir --root fast --path cold")
 		r.refuse("--test-only", "Add anyway")

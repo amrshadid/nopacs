@@ -96,46 +96,61 @@ func (a *app) location() (contexts.Location, error) { return contexts.Locate(a.e
 // newContextAdd builds "context add".
 func (a *app) newContextAdd() *cobra.Command {
 	var tenant string
-	var replace bool
+	var replace, keyStdin bool
 	cmd := &cobra.Command{
-		Use:   "add <name> --server URL --key-file PATH [--ca-file PATH] [--tls-client-cert PATH --tls-client-key PATH] [--tenant NAME] [--replace]",
+		Use:   "add <name> --server URL (--key-file PATH | --key-stdin) [--ca-file PATH] [--tls-client-cert PATH --tls-client-key PATH] [--tenant NAME] [--replace]",
 		Short: "Save a context after checking its key against the server",
 		Long: `Save a context. The key in --key-file is first sent to --server with a WhoAmI
 call, and the context is saved only if the server accepts it; the answer, who the
 key is and what it is granted, is printed. Only the key file's path is saved,
-never the key. The first context saved becomes the current one. A name that is
-taken is refused unless --replace is given. The flags are the ones every command
+never the key. A key given as text, where a file is awkward to make (a
+PowerShell prompt, a shell's "read -rs"), is piped in with --key-stdin: it is
+kept, once the server accepts it, in a file NAME.key with mode 0600 beside the
+contexts file, and that file's path is what the context holds; a file of that
+name that exists is refused unless --replace is given. On a terminal the key is
+asked for with its characters not shown. The key is never shown. The first
+context saved becomes the current one. A name that is taken is refused unless
+--replace is given. The flags are the ones every command
 takes, and only the flags are used here, not the environment, so what is checked
 is what is saved.`,
 		Example: `  nopacs context add prod --server https://nopacs.example.org:8443 --key-file ~/.nopacs/prod.key --ca-file ~/.nopacs/ca.pem
-  nopacs context add lab1 --server https://nopacs.example.org:8443 --key-file ~/.nopacs/lab1.key --tenant lab1`,
+  nopacs context add lab1 --server https://nopacs.example.org:8443 --key-file ~/.nopacs/lab1.key --tenant lab1
+  read -rs KEY && printf '%s\n' "$KEY" | nopacs context add prod --server https://nopacs.example.org:8443 --key-stdin`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			name := args[0]
 			if err := contexts.ValidName(name); err != nil {
 				return err
 			}
-			if a.opts.server == "" || a.opts.keyFile == "" {
-				return fault.New(fault.Invalid, "a context needs --server and --key-file")
+			if a.opts.server == "" || (a.opts.keyFile == "" && !keyStdin) {
+				return fault.New(fault.Invalid, "a context needs --server and --key-file (or --key-stdin)")
+			}
+			if keyStdin && a.opts.keyFile != "" {
+				return fault.New(fault.Invalid, "give the key as --key-file or as --key-stdin, not both")
 			}
 			if _, err := client.ParseServer(a.opts.server); err != nil {
 				return err
 			}
+			loc, err := a.location()
+			if err != nil {
+				return err
+			}
 			c := contexts.Context{Server: a.opts.server, Tenant: tenant}
-			var err error
+			keySrc := a.opts.keyFile
+			if keyStdin {
+				// The key read from standard input is kept in a file of its own
+				// beside the contexts file, which holds paths only.
+				keySrc = stdinKeyPath(loc, name)
+			}
 			for _, p := range []struct {
 				dst *string
 				src string
-			}{{&c.KeyFile, a.opts.keyFile}, {&c.CAFile, a.opts.caFile}, {&c.TLSClientCert, a.opts.clientCert}, {&c.TLSClientKey, a.opts.clientKey}} {
+			}{{&c.KeyFile, keySrc}, {&c.CAFile, a.opts.caFile}, {&c.TLSClientCert, a.opts.clientCert}, {&c.TLSClientKey, a.opts.clientKey}} {
 				if *p.dst, err = absPath(p.src); err != nil {
 					return err
 				}
 			}
 			if err := contexts.Validate(name, c); err != nil {
-				return err
-			}
-			loc, err := a.location()
-			if err != nil {
 				return err
 			}
 			file, err := contexts.Load(loc)
@@ -145,8 +160,20 @@ is what is saved.`,
 			if err := file.Free(name, replace, loc.Path); err != nil {
 				return err
 			}
+			checkKeyFile := c.KeyFile
+			var sk *stdinKey
+			if keyStdin {
+				if sk, err = a.beginStdinKey(c.KeyFile, replace); err != nil {
+					return err
+				}
+				// Gone after the key is moved into place, or when the key is
+				// refused or the run is ended: no copy of it stays under
+				// another name.
+				defer sk.close()
+				checkKeyFile = sk.path()
+			}
 			cl, err := client.New(client.Config{
-				Server: c.Server, KeyFile: c.KeyFile, CAFile: c.CAFile, ClientCert: c.TLSClientCert, ClientKey: c.TLSClientKey,
+				Server: c.Server, KeyFile: checkKeyFile, CAFile: c.CAFile, ClientCert: c.TLSClientCert, ClientKey: c.TLSClientKey,
 				Getenv: a.env.Getenv, Timeout: a.opts.timeout,
 			})
 			if err != nil {
@@ -163,8 +190,16 @@ is what is saved.`,
 				return err
 			}
 			a.warnVersion(res, name)
+			if sk != nil {
+				if err := sk.commit(); err != nil {
+					return err
+				}
+			}
 			current := file.Put(name, c)
 			if err := file.Save(loc); err != nil {
+				if sk != nil {
+					sk.rollback()
+				}
 				return err
 			}
 			if a.opts.json {
@@ -193,6 +228,7 @@ is what is saved.`,
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "the tenant to act on where a command's tenant is optional")
 	cmd.Flags().BoolVar(&replace, "replace", false, "replace a context of the same name")
+	cmd.Flags().BoolVar(&keyStdin, "key-stdin", false, "read the key from standard input, up to its end, instead of --key-file: it is kept in NAME.key beside the contexts file, readable only by you")
 	return cmd
 }
 

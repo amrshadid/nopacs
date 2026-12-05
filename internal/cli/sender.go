@@ -42,16 +42,22 @@ func (a *app) newSenderCreate() *cobra.Command {
 	var f senderFlags
 	var testOnly, existsOk bool
 	cmd := &cobra.Command{
-		Use:     "create <tenant> <name> --type dimse --host H --port N --called-aet T --calling-aet T [--enabled] | --type stow --url URL --authentication KIND [--credential-file F] [--enabled]",
+		Use:     "create <tenant> <name> --host H --port N --called-aet T [--calling-aet T] [--enabled] | --url URL --authentication KIND [--credential-file F] [--enabled]",
 		Aliases: []string{"add"},
 		Short:   "Create a sender in a tenant",
 		Long: `Add a sender to a tenant. Adding connects to nothing: "sender test" tries the
 peer. A sender is added stopped (--enabled turns it on), and its jobs wait while
 it is stopped, using none of their attempts.
 
-A dimse sender needs --host, --port, --called-aet (the peer's AE title) and
+--type says which kind: the sender is stow when --url or another stow flag is
+given, and dimse otherwise, so the flag is only needed to say it in so many
+words. --type dimse with --url (or
+any other stow flag), or --type stow with --host, --port or an AE title, is
+refused.
+
+A dimse sender needs --host, --port and --called-aet (the peer's AE title).
 --calling-aet (the title the server calls with, which the peer commonly admits
-by). Without --tls-ca-file its associations are plain TCP and every instance
+by) defaults to NOPACS. Without --tls-ca-file its associations are plain TCP and every instance
 crosses the network unencrypted, which is fit only for a network the site trusts.
 
 A stow sender needs --url (the base of the peer's DICOMweb service; requests go
@@ -76,6 +82,9 @@ The answer says whether the sender is up, down or not yet connected to.`,
       --authentication basic --username nopacs --credential-file ./archive3.pass`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if err := f.applyAddDefaults(cmd); err != nil {
+				return err
+			}
 			s, _, err := f.sender(cmd, args[1], "")
 			if err != nil {
 				return err

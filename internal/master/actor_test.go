@@ -50,7 +50,7 @@ func TestJudge(t *testing.T) {
 		{"expired, no grant", key(RoleAdmin, exp), true, time.Time{}, exp, "", fault.Unauthenticated, RefusedExpired},
 		{"not found", key(RoleAdmin, t0), false, time.Time{}, time.Time{}, "", fault.Unauthenticated, RefusedUnknownKey},
 	} {
-		err := c.by.Judge(c.found, c.revoked, c.expires, c.held)
+		err := c.by.Judge(c.found, c.revoked, time.Time{}, c.expires, c.held)
 		if c.kind == none {
 			if err != nil {
 				t.Errorf("%s: %v, want nil", c.name, err)
@@ -63,6 +63,31 @@ func TestJudge(t *testing.T) {
 		if r, ok := RefusalOf(err); !ok || r.Reason != c.reason {
 			t.Errorf("%s: %v, want a Refusal for %q", c.name, err, c.reason)
 		}
+	}
+	// A suspended key is no good, as a revoked one: Unauthenticated, before
+	// its role or its expiry is looked at; a revoked key that is also
+	// suspended is told as revoked.
+	for _, c := range []struct {
+		name             string
+		revoked, expires time.Time
+		held             Role
+		reason           string
+	}{
+		{"suspended", time.Time{}, exp, RoleAdmin, RefusedSuspended},
+		{"suspended, no grant", time.Time{}, exp, "", RefusedSuspended},
+		{"suspended, never expires", time.Time{}, time.Time{}, RoleAdmin, RefusedSuspended},
+		{"suspended and revoked", t0, exp, RoleAdmin, RefusedRevoked},
+	} {
+		err := key(RoleAdmin, t0).Judge(true, c.revoked, t0, c.expires, c.held)
+		if fault.KindOf(err) != fault.Unauthenticated {
+			t.Errorf("%s: kind %v (%v), want Unauthenticated", c.name, fault.KindOf(err), err)
+		}
+		if r, ok := RefusalOf(err); !ok || r.Reason != c.reason {
+			t.Errorf("%s: %v, want a Refusal for %q", c.name, err, c.reason)
+		}
+	}
+	if err := LocalOperator().Judge(true, time.Time{}, t0, time.Time{}, ""); err != nil {
+		t.Errorf("the local operator, with a suspension read: %v, want nil", err)
 	}
 }
 

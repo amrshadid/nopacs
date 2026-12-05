@@ -98,6 +98,10 @@ type ListenerSpec struct {
 	Sink receive.Sink
 	// Refusal says why the archive cannot take files now, "" when it can.
 	Refusal func() tenant.AssociationFailure
+	// Refuse is Refusal with the gate it came from, from one reading; a
+	// service that can say more than Refusal does (STOW-RS answers it in a
+	// header) calls it instead.
+	Refuse func() (tenant.AssociationFailure, tenant.RefusalGate)
 	// Report is told of each caller turned away; it never blocks.
 	Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
 	// Refused is told of each caller turned away because none of a

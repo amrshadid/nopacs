@@ -245,7 +245,7 @@ export default function HomePage() {
                 ))}
               </ul>
               <div className="flex flex-wrap gap-3">
-                <a href="https://amrshadid.github.io/go-dicom/" className="btn">
+                <a href="https://go-dicom.shadid.dev/" className="btn">
                   go-dicom documentation <ArrowRight className="size-4" />
                 </a>
                 <a href="https://github.com/amrshadid/go-dicom" className="btn">

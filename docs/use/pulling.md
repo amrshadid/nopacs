@@ -154,6 +154,10 @@ included. A retrieve job is therefore never retried: make a new one.
   pass, so the studies not yet started wait with it. A study whose node is down
   is asked for again at three later passes (about 1 hour 40 minutes) before it
   fails. Make a new retrieve once the node is back.
+- A C-MOVE node that sends no pending responses while it works fails a large
+  study after the sender's response timeout: the study's retrieve fails although
+  files may still arrive afterward. For such a node, raise the sender's response
+  timeout.
 - A DICOMweb search is read one match at a time (at most 10 000 matches, each
   at most 1 MiB); a tenant runs at most 4 queries of its nodes at once, a retrieve's
   query of its selection included, and a fifth is refused until one ends.

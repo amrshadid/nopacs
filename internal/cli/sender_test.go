@@ -188,14 +188,13 @@ func TestSenderUsageErrors(t *testing.T) {
 		code int
 		want string
 	}{
-		"bad type":     {[]string{"sender", "add", "lab1", "x", "--type", "tape"}, 2, "--type \"tape\" is not a sender type; use dimse or stow"},
-		"missing type": {[]string{"sender", "add", "lab1", "x", "--host", "h"}, 2, "required flag(s) \"type\" not set"},
+		"bad type": {[]string{"sender", "add", "lab1", "x", "--type", "tape"}, 2, "--type \"tape\" is not a sender type; use dimse or stow"},
 		"dimse with stow flags": {[]string{"sender", "add", "lab1", "x", "--type", "dimse", "--url", "https://h"}, 2,
-			"--type dimse takes --host, --port, --called-aet and --calling-aet"},
-		"stow with dimse flags": {[]string{"sender", "add", "lab1", "x", "--type", "stow", "--port", "104"}, 2, "--type stow takes --url and --authentication"},
+			"--type dimse takes --host, --port, --called-aet and --calling-aet, not --url"},
+		"stow with dimse flags": {[]string{"sender", "add", "lab1", "x", "--type", "stow", "--port", "104"}, 2, "--type stow takes --url and --authentication, not --port"},
 		"bad size":              {[]string{"sender", "add", "lab1", "x", "--type", "dimse", "--max-bytes-per-second", "5GB"}, 2, "--max-bytes-per-second \"5GB\""},
 		"bad authentication":    {[]string{"sender", "add", "lab1", "x", "--type", "stow", "--authentication", "digest"}, 2, "--authentication \"digest\" is not one of: none, basic, bearer, header"},
-		"no authentication":     {[]string{"sender", "add", "lab1", "x", "--type", "stow", "--url", "https://h/dicom-web"}, 2, "authentication: is required"},
+		"no authentication":     {[]string{"sender", "add", "lab1", "x", "--type", "stow", "--url", "https://h/dicom-web"}, 2, "--authentication: is required"},
 		"set nothing":           {[]string{"sender", "set", "lab1", "x"}, 2, "nothing to change"},
 		"tls both":              {[]string{"sender", "set", "lab1", "x", "--no-tls", "--tls-ca-file", "ca.pem"}, 2, "none of the others can be"},
 		"remove no yes":         {[]string{"sender", "remove", "lab1", "x"}, 2, "nothing was removed: this would remove sender \"x\" of tenant \"lab1\" and its credential; its jobs stay; run it again with --yes to do it"},
@@ -207,6 +206,32 @@ func TestSenderUsageErrors(t *testing.T) {
 		if res.code != c.code || res.stdout != "" || !strings.Contains(res.stderr, c.want) || strings.Count(res.stderr, "\n") > 2 {
 			t.Errorf("%s: %+v, want exit %d and one line with %q", name, res, c.code, c.want)
 		}
+	}
+}
+
+// TestSenderAddDefaults guards what an add decides when the type and the
+// calling AE title are left out: no --type and no --url is a dimse sender, a
+// --url alone is a stow sender, the calling title is NOPACS, and a given
+// --calling-aet is kept.
+func TestSenderAddDefaults(t *testing.T) {
+	r := newRig(t)
+	r.must("tenant", "create", "lab1")
+
+	d := r.run("sender", "add", "lab1", "d1", "--host", "pacs.lab.example", "--port", "104", "--called-aet", "ORTHANC")
+	if d.code != 0 || !strings.Contains(d.stdout, "Type:             dimse\n") || !strings.Contains(d.stdout, "Calling AE title: NOPACS\n") {
+		t.Errorf("dimse defaults: %+v", d)
+	}
+	k := r.run("sender", "add", "lab1", "d2", "--host", "pacs.lab.example", "--port", "104", "--called-aet", "ORTHANC", "--calling-aet", "MINE")
+	if k.code != 0 || !strings.Contains(k.stdout, "Calling AE title: MINE\n") {
+		t.Errorf("a given calling title: %+v", k)
+	}
+	w := r.run("sender", "add", "lab1", "w1", "--url", "https://pacs2.lab.example/dicom-web", "--authentication", "none")
+	if w.code != 0 || !strings.Contains(w.stdout, "Type:                      stow\n") {
+		t.Errorf("--url implies stow: %+v", w)
+	}
+	bad := r.run("sender", "add", "lab1", "x", "--type", "dimse", "--url", "https://h", "--authentication", "none")
+	if bad.code != 2 || !strings.Contains(bad.stderr, "--type dimse takes --host, --port, --called-aet and --calling-aet, not --url, --authentication") {
+		t.Errorf("--type dimse with --url: %+v", bad)
 	}
 }
 

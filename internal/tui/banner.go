@@ -8,24 +8,22 @@ import (
 	"github.com/amrshadid/nopacs/internal/brand"
 )
 
-// bannerMinWidth is the narrowest terminal the mark is drawn on: below it the
-// name is the plain word, which the card's title gives.
+// bannerMinWidth is the narrowest terminal the big letters are drawn on: below
+// it the name is the plain word, which the card's title gives.
 const bannerMinWidth = 60
 
-// bannerIndent is the margin the mark keeps from the screen's left edge.
+// bannerIndent is the margin the letters keep from the screen's left edge.
 const bannerIndent = "  "
 
-// bannerLines draws the mark of the name (internal/brand) with the name beside
-// it, or nothing when the terminal is narrower than bannerMinWidth; the caller
-// then shows the plain word. The mark's shapes read without color: solid above
-// the middle, hatch below, a dash-dot line between. The line is red when
-// emphasis is on. The card under the mark says what the product is, so only
-// the name stands beside it.
+// bannerLines draws the name in the big block letters (internal/brand), or
+// nothing when the terminal is narrower than bannerMinWidth; the caller then
+// shows the plain word. The card under the letters gives the name as it is
+// written and says what the product is.
 func bannerLines(c *ctx) []string {
 	if c.w < bannerMinWidth {
 		return nil
 	}
-	rows := brand.Lines(brand.Paint{Section: c.st.bad, Name: c.st.bold}, brand.Name)
+	rows := brand.Lines(c.st.bold)
 	for i := range rows {
 		rows[i] = bannerIndent + rows[i]
 	}

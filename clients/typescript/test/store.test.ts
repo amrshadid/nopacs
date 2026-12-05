@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { Code, createNopacsClient, download, failureWords, NopacsError, pages, store } from "../src/node.js";
+import { Code, createNopacsClient, download, failureWords, NopacsError, pages, StorageFullError, store } from "../src/node.js";
 import type { StoreResult } from "../src/node.js";
 import { sha256 } from "./archive.js";
 import { Server } from "./server.js";
@@ -231,6 +231,46 @@ describe("store against a stand-in service", () => {
     const err = await failure(() => store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")], maxWaits: 2 }));
     expect(err.code).toBe(Code.ResourceExhausted);
     expect(seen).toHaveLength(3);
+  });
+
+  it.each([
+    ["header", { "nopacs-refusal-reason": "storage_nearly_full" }, "the archive's storage is below its free-space reserve; free space or raise the reserve, then send again\n", "storage_nearly_full"],
+    ["header", { "nopacs-refusal-reason": "incoming_nearly_full" }, "the incoming area is below its free-space reserve; free space or raise the reserve, then send again\n", "incoming_nearly_full"],
+    ["words of an older server", {}, "the archive's storage is below its free-space reserve; free space or raise the reserve, then send again\n", "storage_nearly_full"],
+  ])("stops at once with a StorageFullError for a disk below its reserve (%s)", async (_name, headers, body, token) => {
+    seen = [];
+    script = [1, 2, 3].map(() => ({ status: 503, headers: { "retry-after": "60", ...headers }, body }));
+    const started = Date.now();
+    const err = await failure(() => store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] }));
+    expect(err).toBeInstanceOf(StorageFullError);
+    expect((err as StorageFullError).refusalReason).toBe(token);
+    expect(err.code).toBe(Code.ResourceExhausted);
+    expect(err.rawMessage).toContain("below its free-space reserve; free space or raise the reserve, then retry");
+    expect(seen).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it.each(["constructor", "__proto__", "toString"])("waits out a 503 whose reason token (%s) is no reason it knows", async (token) => {
+    seen = [];
+    script = [
+      { status: 503, headers: { "retry-after": "0", "nopacs-refusal-reason": token }, body: "x\n" },
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) },
+    ];
+    const result = await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(seen).toHaveLength(2);
+    expect(result.stored).toHaveLength(1);
+  });
+
+  it("still waits out a 503 for a rebuild or a switch", async () => {
+    seen = [];
+    script = [
+      { status: 503, headers: { "retry-after": "0", "nopacs-refusal-reason": "rebuilding" }, body: "the catalog is being rebuilt; send again later\n" },
+      { status: 503, headers: { "retry-after": "0", "nopacs-refusal-reason": "switching" }, body: "the storage is switching to its replica; send again later\n" },
+      { status: 202, headers: { "content-type": "application/dicom+json" }, body: account(["1.2.3"], []) },
+    ];
+    const result = await store({ baseUrl: base, key: "nopacs_a_b", tenant: "t1", files: [Buffer.from("AAAA")] });
+    expect(seen).toHaveLength(3);
+    expect(result.stored).toHaveLength(1);
   });
 
   it("carries the server's words of a refusal, on one line, and never the key", async () => {

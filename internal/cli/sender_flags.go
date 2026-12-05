@@ -56,19 +56,36 @@ var (
 	senderTLSFlags   = []string{"tls-ca-file", "tls-certificate-file", "tls-private-key-file", "tls-server-name"}
 )
 
+// senderFieldFlags is the flag of each field of a sender the server can name in
+// a refusal, so the command line answers with what was typed. Keep it with the
+// flags below: a test walks it to the flags of both commands.
+var senderFieldFlags = fieldFlags{
+	"enabled": {"enabled"}, "allow_identified": {"allow-identified"}, "max_associations": {"max-associations"},
+	"max_bytes_per_second": {"max-bytes-per-second"}, "connect_timeout": {"connect-timeout"}, "response_timeout": {"response-timeout"},
+	"dimse.host": {"host"}, "dimse.port": {"port"}, "dimse.called_ae_title": {"called-aet"}, "dimse.calling_ae_title": {"calling-aet"},
+	"dimse.tls.ca_file": {"tls-ca-file"}, "dimse.tls.certificate_file": {"tls-certificate-file"},
+	"dimse.tls.private_key_file": {"tls-private-key-file"}, "dimse.tls.server_name": {"tls-server-name"},
+	"stow.url": {"url"}, "stow.authentication": {"authentication"}, "stow.username": {"username"}, "stow.header_name": {"header-name"},
+	"stow.credential":      {"credential-env", "credential-file", "credential-stdin"}, //nolint:gosec // G101: flag names, not a credential.
+	"stow.tls.ca_file":     {"tls-ca-file"},
+	"stow.tls.server_name": {"tls-server-name"}, "stow.tls.certificate_file": {"tls-certificate-file"},
+	"stow.tls.private_key_file":      {"tls-private-key-file"},
+	"stow.max_instances_per_request": {"max-instances-per-request"}, "stow.max_request_bytes": {"max-request-size"},
+}
+
 // add registers the flags on a command. The type is chosen on add and follows
 // from the flags on set, where it cannot change.
 func (f *senderFlags) add(cmd *cobra.Command, forSet bool) {
 	fl := cmd.Flags()
+	setFieldFlags(cmd, "sender", senderFieldFlags)
 	if !forSet {
-		fl.StringVar(&f.typ, "type", "", "the sender's type: dimse (a DICOM peer reached by C-STORE) or stow (a DICOMweb service reached by STOW-RS) (required)")
-		_ = cmd.MarkFlagRequired("type")
+		fl.StringVar(&f.typ, "type", "", "the sender's type: dimse (a DICOM peer reached by C-STORE) or stow (a DICOMweb service reached by STOW-RS); default stow when --url or another stow flag is given, otherwise dimse")
 		_ = cmd.RegisterFlagCompletionFunc("type", cobra.FixedCompletions([]string{"dimse", "stow"}, cobra.ShellCompDirectiveNoFileComp))
 	}
 	fl.StringVar(&f.host, "host", "", "dimse: the peer's host name or address")
 	fl.Int64Var(&f.port, "port", 0, "dimse: the peer's TCP port")
 	fl.StringVar(&f.calledAET, "called-aet", "", "dimse: the peer's AE title, the Called AE Title of each association: 1 to 16 printable characters")
-	fl.StringVar(&f.callingAET, "calling-aet", "", "dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters")
+	fl.StringVar(&f.callingAET, "calling-aet", "", "dimse: the AE title the server calls with, which the peer commonly admits by: 1 to 16 printable characters (default "+defaultCallingAET+" on add)")
 	fl.StringVar(&f.url, "url", "", "stow: the base URL of the peer's DICOMweb service, such as https://pacs2.lab.example/dicom-web; requests go to <url>/studies")
 	fl.StringVar(&f.authentication, "authentication", "", "stow: how requests prove who sends them: "+strings.Join(enumNames(v1.StowAuthentication_name, stowAuthPrefix), ", ")+" (required on add)")
 	_ = cmd.RegisterFlagCompletionFunc("authentication", cobra.FixedCompletions(enumNames(v1.StowAuthentication_name, stowAuthPrefix), cobra.ShellCompDirectiveNoFileComp))
@@ -96,6 +113,47 @@ func (f *senderFlags) add(cmd *cobra.Command, forSet bool) {
 		}
 	}
 	cmd.MarkFlagsMutuallyExclusive("credential-env", "credential-file", "credential-stdin")
+}
+
+// defaultCallingAET is the AE title a dimse sender calls with when none is
+// given, the same title the interactive screens offer as the archive's own.
+const defaultCallingAET = "NOPACS"
+
+// applyAddDefaults fills what an add left out: the type is stow when --url or
+// another stow flag was given and dimse otherwise, and a dimse sender with no
+// --calling-aet calls with defaultCallingAET. A flag of the other type than the
+// one given is refused by sender, naming both.
+func (f *senderFlags) applyAddDefaults(cmd *cobra.Command) error {
+	fl := cmd.Flags()
+	if fl.Lookup("type") == nil {
+		return nil
+	}
+	dimse, stow := changedAny(cmd, dimseSenderFlags), changedAny(cmd, stowSenderFlags)
+	if dimse && stow {
+		// Refused by isStow in one sentence for both kinds of mix.
+		return nil
+	}
+	if f.typ == "" {
+		f.typ = "dimse"
+		if stow {
+			f.typ = "stow"
+		}
+	}
+	if f.typ == "dimse" && !stow && !fl.Changed("calling-aet") {
+		return fl.Set("calling-aet", defaultCallingAET)
+	}
+	return nil
+}
+
+// changedNames lists the flags of names that were given, each with its dashes.
+func changedNames(cmd *cobra.Command, names []string) string {
+	var out []string
+	for _, n := range names {
+		if cmd.Flags().Lookup(n) != nil && cmd.Flags().Changed(n) {
+			out = append(out, "--"+n)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // stowAuthPrefix is what every name of a stow authentication starts with.
@@ -214,12 +272,12 @@ func (f *senderFlags) isStow(cmd *cobra.Command) (stow, known bool, err error) {
 		switch f.typ {
 		case "dimse":
 			if st {
-				return false, false, fault.New(fault.Invalid, "--type dimse takes --host, --port, --called-aet and --calling-aet, not the stow flags")
+				return false, false, fault.New(fault.Invalid, "--type dimse takes --host, --port, --called-aet and --calling-aet, not "+changedNames(cmd, stowSenderFlags)+" (a stow sender's); drop one of them")
 			}
 			return false, true, nil
 		case "stow":
 			if dimse {
-				return false, false, fault.New(fault.Invalid, "--type stow takes --url and --authentication, not --host, --port, --called-aet or --calling-aet")
+				return false, false, fault.New(fault.Invalid, "--type stow takes --url and --authentication, not "+changedNames(cmd, dimseSenderFlags)+" (a dimse sender's); drop one of them")
 			}
 			return true, true, nil
 		}

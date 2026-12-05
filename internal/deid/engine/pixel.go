@@ -136,7 +136,7 @@ type pixelRules interface {
 // only the image's description and its Pixel Data, so the data set itself
 // is changed only when every other change is (applyPixels). In order:
 //
-//  1. An image at risk of burned-in text (burnedInRisk: Burned In
+//  1. An image at risk of burned-in text (BurnedInRisk: Burned In
 //     Annotation (0028,0301) YES, or not NO on a secondary capture, a SOP
 //     class or modality commonly drawn on; a
 //     whole slide only for its LABEL or OVERVIEW image or Specimen Label in
@@ -156,7 +156,7 @@ func (r *run) planPixels(img Image) error {
 		return nil
 	}
 	w := &PixelWork{}
-	risk, cause := burnedInRisk(ds)
+	risk, cause := BurnedInRisk(ds)
 	if risk {
 		w.AtRisk, w.RiskCause = true, cause
 	}

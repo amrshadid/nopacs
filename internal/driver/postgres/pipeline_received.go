@@ -249,7 +249,7 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			}
 			if len(added) == 0 {
 				if keysText != held[id].keys {
-					if _, err := tx.Exec(ctx, `UPDATE receptions SET key_ids = $1 WHERE id = $2`, keysText, id); err != nil {
+					if _, err := tx.Exec(ctx, `UPDATE receptions SET key_ids = $1 WHERE id = $2 AND state = 'receiving'`, keysText, id); err != nil {
 						return err
 					}
 				}

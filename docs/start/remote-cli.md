@@ -9,7 +9,9 @@ The server runs on one machine, as a service or as the container
 machines. They do not log in to the server. They run `nopacs`, the command line,
 on their own computer, and it talks to the server's API over the network with a
 **key** the server's administrator made for them. This page is the way from
-"I have a server" to "a colleague's laptop manages it".
+"I have a server" to "a colleague's laptop manages it". A person whose administrator
+already runs the server wants the shorter walk-through for users:
+[connect to an archive someone runs for you](connect.md).
 
 ```mermaid
 flowchart LR
@@ -51,8 +53,8 @@ server's machine.
 
 Each release carries one `nopacs` file for each system, named for the program, the
 system and the processor, and a file `SHA256SUMS` that lists the SHA-256 of every
-file of the release. No release is published yet; until one is, use the next
-way, or build from a checkout ([install](install.md#build)).
+file of the release. The first one, v0.1.0-rc.1, is a pre-release. You can also build
+from a checkout ([install](install.md#build)).
 
 | System | File |
 |---|---|
@@ -60,6 +62,7 @@ way, or build from a checkout ([install](install.md#build)).
 | Linux, 32-bit Intel or AMD | `nopacs-linux-386` |
 | Linux, 64-bit ARM | `nopacs-linux-arm64` |
 | macOS, Apple silicon | `nopacs-darwin-arm64` |
+| macOS, Intel | `nopacs-darwin-amd64` |
 | Windows, 64-bit | `nopacs-windows-amd64.exe` |
 
 There is no file for a Mac with an Intel processor: build it there with Go, as
@@ -105,7 +108,7 @@ program with `--entrypoint`. A one-off command needs no terminal:
 ```sh
 export NOPACS_KEY=$(cat ~/.nopacs/lab1.key)
 docker run --rm -e NOPACS_KEY -v ~/.nopacs/ca.pem:/ca.pem:ro \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 \
   --server https://archive.example.org:8443 --ca-file /ca.pem tenant list
 ```
 

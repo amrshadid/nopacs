@@ -1905,10 +1905,16 @@ export const NamingResultSchema: GenMessage<NamingResult> = /*@__PURE__*/
  * pattern or attribute is wrong, a default that is not allowed, a part no
  * extractor gives. It comes with the code INVALID_ARGUMENT from
  * CreateReceiver, UpdateReceiver, TestNaming, a rule set's change or
- * activation, and any of them with validate_only set, so a client places
- * the refusal under the field it belongs to without reading the message,
- * whose wording may change. It holds the rule's own text only, never a
- * value read from a file.
+ * activation, and any of them with validate_only set, and with
+ * FAILED_PRECONDITION when a receiver that de-identifies is given a rule
+ * that puts a value into a label as received. It is also on the
+ * INVALID_ARGUMENT that refuses a profile document whose template is wrong
+ * (CreateProfileVersion, ValidateProfile's refusals, a receiver's profile
+ * change); there the field is the problem's path in the rule, such as
+ * "action.replace.template", and index is the rule's position from 1. A
+ * client places the refusal under the field it belongs to without reading
+ * the message, whose wording may change. It holds the rule's own text only,
+ * never a value read from a file.
  *
  * @generated from message nopacs.v1.NamingFault
  */
@@ -1916,15 +1922,17 @@ export type NamingFault = Message<"nopacs.v1.NamingFault"> & {
   /**
    * The field the fault is in: "patient", "study" or "series" for a
    * template, "extractor" for an extractor, "extractors" for the list of
-   * them, "parts" for the parts given from outside the file.
+   * them, "parts" for the parts given from outside the file; for a
+   * profile's template, the problem's path in its rule.
    *
    * @generated from field: string field = 1;
    */
   field: string;
 
   /**
-   * For field "extractor", the extractor's number counted from 1; 0 for any
-   * other field.
+   * For field "extractor", the extractor's number counted from 1; for a
+   * profile's template, the rule's position counted from 1; 0 for any other
+   * field.
    *
    * @generated from field: int32 index = 2;
    */

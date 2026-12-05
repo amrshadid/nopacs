@@ -163,7 +163,12 @@ try {
     tenant needs a STOW-RS receiver that lists the key, and the key needs the
     writer role or more. A 429 or 503 is waited out for its `Retry-After` (at most
     two minutes a wait, `maxWaits` waits, 30 by default) and the request is sent
-    again. It resolves to `{ stored, refused, requests, unlisted }`: `stored` and
+    again, except a 503 whose `Nopacs-Refusal-Reason` is `storage_nearly_full` or
+    `incoming_nearly_full` (a disk below its free-space reserve, which does not
+    clear by itself): that throws a `StorageFullError` at once, a `NopacsError`
+    with `Code.ResourceExhausted`, a message that says what to do (free space or
+    raise the reserve, then retry) and `refusalReason` holding the token. It
+    resolves to `{ stored, refused, requests, unlisted }`: `stored` and
     `refused` list each instance the server answered by its `sopInstanceUid` (a
     refused one with its Failure Reason in `reason` and its words in
     `reasonText`), and `unlisted` counts files the answer does not list. A refused

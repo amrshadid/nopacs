@@ -85,12 +85,12 @@ func Kind(code connect.Code) fault.Kind {
 //     the tenant's ports make, which cannot import this package);
 //   - any other error carries its code's general reason (General).
 //
-// An Invalid error whose chain holds a *naming.SyntaxError also carries a
-// nopacs.v1.NamingFault detail, so every refusal of a naming rule, whichever
-// method made it, is placed in one spot.
+// An Invalid or Precondition error whose chain holds a *naming.SyntaxError
+// also carries a nopacs.v1.NamingFault detail, so every refusal of a naming
+// rule, whichever method made it, is placed in one spot.
 func ToConnect(err error) *connect.Error {
 	e := toConnect(err)
-	if nf := namingFault(err); nf != nil && e.Code() == connect.CodeInvalidArgument {
+	if nf := namingFault(err); nf != nil && (e.Code() == connect.CodeInvalidArgument || e.Code() == connect.CodeFailedPrecondition) {
 		e = e.WithDetail(nf)
 	}
 	return e

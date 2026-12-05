@@ -190,17 +190,14 @@ func (s *Server) callTool(ctx context.Context, m message) (map[string]any, *rpcE
 	if err != nil {
 		return toolText(err.Error(), true), nil, name
 	}
-	text, err := s.safeCall(ctx, t, args)
+	parts, err := s.safeAnswer(ctx, t, args)
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return toolText(fmt.Sprintf("the call took longer than %s and was stopped; ask for less (a smaller limit or a narrower condition)", s.Timeout), true), nil, name
 		}
 		return toolText(err.Error(), true), nil, name
 	}
-	if len(text) > s.MaxResult {
-		return toolText(fmt.Sprintf("the answer is %d bytes, more than the %d this server sends at once; ask for fewer rows (limit) or fewer attributes", len(text), s.MaxResult), true), nil, name
-	}
-	return toolText(text, false), nil, name
+	return s.contentResult(t, parts), nil, name
 }
 
 // safeCall runs a tool's function, turning a panic into an error: a fault

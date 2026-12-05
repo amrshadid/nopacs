@@ -254,7 +254,7 @@ one; the file is written on the host:
 docker run --rm --user "$(id -u nopacs)" \
   -v /etc/nopacs/backup.key:/key:ro -v /etc/nopacs/ca.pem:/ca.pem:ro \
   -v /var/backups/nopacs:/backups \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:v1.1.0 backup create \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 backup create \
   --server https://archive.example.org:8443 --key-file /key --ca-file /ca.pem \
   --out /backups/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup
 ```

@@ -376,7 +376,7 @@ func (en *Engine) Apply(ctx context.Context, ds *dataset.Dataset, rec Reception)
 // ApplyImage is Apply for a data set whose Pixel Data may be left in the
 // file, with what the work on its pixels reads (Image). The pixels are
 // judged by the header as received: an image at risk of burned-in text
-// (burnedInRisk: the DICOM library's judgment; a whole slide's VOLUME
+// (BurnedInRisk: the DICOM library's judgment; a whole slide's VOLUME
 // images are not at risk) no pixel rule matches is refused
 // (CauseBurnedInRisk); the last pixel rule that matches decides, filling
 // rectangles it names (redact) or the detector finds (detect), or leaving

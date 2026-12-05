@@ -41,7 +41,22 @@ type Answer struct {
 	Date time.Time
 	// Body is the start of the text of a refusal, the server's own words.
 	Body string
+	// Reason is the token the server's Nopacs-Refusal-Reason header gives
+	// for a 503, empty when it sent none: it tells a disk below its free-space
+	// reserve, which does not clear by itself, from a wait that does.
+	Reason string
 }
+
+// refusalReasonHeader is the response header that carries the gate behind a
+// 503. The tokens below are the server's; a test holds them to its list.
+const refusalReasonHeader = "Nopacs-Refusal-Reason"
+
+// The reasons for which waiting is useless: the disk stays below its
+// reserve until someone frees space or lowers the reserve.
+const (
+	reasonStorageNearlyFull  = "storage_nearly_full"
+	reasonIncomingNearlyFull = "incoming_nearly_full"
+)
 
 // Store sends one STOW-RS request: the instances next gives, in turn, as
 // the parts of one multipart/related body, into the study studyUID. It
@@ -78,6 +93,7 @@ type answerHeadersKey struct{}
 type answerHeaders struct {
 	status           int
 	retryAfter, date string
+	reason           string
 	answered         bool
 }
 
@@ -93,6 +109,7 @@ func (h headerMark) RoundTrip(r *http.Request) (*http.Response, error) {
 		if a, ok := r.Context().Value(answerHeadersKey{}).(*answerHeaders); ok {
 			a.answered, a.status = true, resp.StatusCode
 			a.retryAfter, a.date = resp.Header.Get("Retry-After"), resp.Header.Get("Date")
+			a.reason = strings.TrimSpace(resp.Header.Get(refusalReasonHeader))
 		}
 	}
 	return resp, err
@@ -109,7 +126,7 @@ func (h headerMark) CloseIdleConnections() {
 func (s stowStore) Store(ctx context.Context, studyUID string, next func() (io.Reader, error)) (Answer, error) {
 	h := &answerHeaders{}
 	res, err := s.c.StoreStream(context.WithValue(ctx, answerHeadersKey{}, h), studyUID, next)
-	ans := Answer{Status: h.status, Result: res, RetryAfter: retryafter.Read(h.retryAfter, time.Now(), maxRetryAfter), Date: httpDate(h.date)}
+	ans := Answer{Status: h.status, Result: res, RetryAfter: retryafter.Read(h.retryAfter, time.Now(), maxRetryAfter), Date: httpDate(h.date), Reason: h.reason}
 	var se *dicomweb.StatusError
 	switch {
 	case errors.As(err, &se):

@@ -31,6 +31,11 @@ const (
 // tenant at its incoming limit).
 type Refusal func() tenant.AssociationFailure
 
+// Refuse is Refusal with the gate behind it, from one reading of the gates:
+// the finer reason sent to the caller in a header and in the answer's words,
+// always the same one as the failure reported.
+type Refuse func() (tenant.AssociationFailure, tenant.RefusalGate)
+
 // Report is told of each request turned away for a reason the receiver's
 // health shows; it must not block.
 type Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
@@ -48,7 +53,10 @@ type Config struct {
 	// Refusal and Report are the supervisor's; nil never refuses and
 	// reports nothing.
 	Refusal Refusal
-	Report  Report
+	// Refuse, when set, is used instead of Refusal and also says which gate
+	// a refusal came from; nil sends the general answer.
+	Refuse Refuse
+	Report Report
 	// ReadStall bounds one read of a body; 0 is DefaultReadStall.
 	ReadStall time.Duration
 	// Drain bounds how long Stop waits for the requests in flight; 0 is

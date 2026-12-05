@@ -138,7 +138,7 @@ func (m model) Init() tea.Cmd {
 // fetch.
 func (m model) setTop() model {
 	m.c.topID = m.top().sid()
-	m.c.hinted = m.hintLine() != ""
+	m.c.hintRows = len(m.hintLines())
 	return m
 }
 
@@ -161,6 +161,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.c.w, m.c.h = msg.Width, msg.Height
+		// The command's lines depend on the width.
+		m.c.hintRows = len(m.hintLines())
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.key(msg)
@@ -454,7 +456,7 @@ func (m model) View() tea.View {
 		v.SetContent(strings.Join(tooSmall(c), "\n"))
 		return v
 	}
-	c.hinted = m.hintLine() != ""
+	c.hintRows = len(m.hintLines())
 	body := m.top().view(c)
 	if len(body) > c.bodyHeight() {
 		body = body[:c.bodyHeight()]
@@ -468,16 +470,11 @@ func (m model) View() tea.View {
 	if m.bar.open {
 		// The bar stands over the bottom of the body, above the hint line.
 		bar := m.barView()
-		end := c.h - 2
-		if c.hinted {
-			end--
-		}
+		end := c.h - 2 - c.hintRows
 		start := max(end-len(bar), 2)
 		copy(lines[start:end], bar[len(bar)-(end-start):])
 	}
-	if c.hinted {
-		lines[c.h-3] = m.hintLine()
-	}
+	copy(lines[c.h-2-c.hintRows:c.h-2], m.hintLines())
 	lines = append(lines, m.status(), m.hints())
 	for i, l := range lines {
 		lines[i] = strings.TrimRight(l, " ")
@@ -485,10 +482,7 @@ func (m model) View() tea.View {
 	v.SetContent(strings.Join(lines, "\n"))
 	if m.bar.open {
 		_, col := m.bar.input.render(c.w - 2)
-		end := c.h - 2
-		if c.hinted {
-			end--
-		}
+		end := c.h - 2 - c.hintRows
 		v.Cursor = tea.NewCursor(2+col, end-1)
 		return v
 	}

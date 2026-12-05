@@ -100,7 +100,8 @@ func TestRotateKeySelf(t *testing.T) {
 
 // TestRotateKeyRefusals guards the bounds of a rotation: an overlap out of
 // range, an unknown key, a revoked key, and a key that never expires making
-// a successor that never expires.
+// a successor that never expires at the built-in maximum lifetime and one
+// that ends at a lowered maximum.
 func TestRotateKeyRefusals(t *testing.T) {
 	e := newEnv(t)
 	k := e.key(t0.Add(time.Hour))
@@ -117,12 +118,22 @@ func TestRotateKeyRefusals(t *testing.T) {
 	_, _, err = e.access.RotateKey(e.ctx, e.admin("RotateKey"), gone.id, time.Hour, maxLife)
 	wantErr(t, "revoked", err, fault.Precondition, "")
 	never := e.key(time.Time{})
-	made, rotated, err := e.access.RotateKey(e.ctx, e.admin("RotateKey"), never.id, time.Hour, time.Hour)
+	made, rotated, err := e.access.RotateKey(e.ctx, e.admin("RotateKey"), never.id, time.Hour, maxLife)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !made.Key.Expires.IsZero() || !rotated.Expires.Equal(t0.Add(time.Hour)) {
-		t.Errorf("successor of a key with no expiry expires %v; rotated ends %v", made.Key.Expires, rotated.Expires)
+		t.Errorf("successor of a key with no expiry, at the built-in maximum, expires %v; rotated ends %v", made.Key.Expires, rotated.Expires)
+	}
+	// Below the built-in maximum, the installation asked that no key outlive
+	// it: the successor of a key that never expires ends at the maximum.
+	lowered := e.key(time.Time{})
+	made, _, err = e.access.RotateKey(e.ctx, e.admin("RotateKey"), lowered.id, time.Hour, 2*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !made.Key.Expires.Equal(t0.Add(2 * time.Hour)) {
+		t.Errorf("successor of a key with no expiry under a lowered maximum expires %v, want %v", made.Key.Expires, t0.Add(2*time.Hour))
 	}
 	_, _, err = e.access.RotateKey(e.ctx, access.Decision{}, k.id, time.Hour, maxLife)
 	wantErr(t, "zero decision", err, fault.Denied, access.MessageDenied)

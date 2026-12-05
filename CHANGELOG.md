@@ -55,6 +55,7 @@ series, keeps it whole, and serves it through an API with keys.
   Compose file with Postgres, upgrading and backup. The image runs with a
   read-only root file system and needs no `/tmp`; SQLite keeps its temporary
   data in memory.
+- The release's binaries include macOS Intel (darwin/amd64).
 
 #### Keys, grants and audit
 
@@ -73,6 +74,15 @@ series, keeps it whole, and serves it through an API with keys.
 - A whole key given where a key id goes is refused without being repeated:
   it never reaches an answer, a stored configuration or the audit log.
 - Limits on failed calls per caller and per key, which hold under a flood.
+  An address blocked for failed calls still lets a correctly formed key be
+  checked, so a good key behind a shared address (NAT, proxy) keeps working;
+  anything else from it is refused at once without a database read.
+- A suspended key is refused inside every change as well as at the door, so
+  a stream opened before a restore, or a change in flight, cannot act with
+  it.
+- `key.max-lifetime` also bounds keys without an end: while it is below its
+  built-in 3650 days, a key cannot be made never to expire, and rotating a
+  key made before gives a successor that ends at the maximum.
 - An audit log of every request and every change of configuration, in the
   master and in each tenant, written with the change it records. The logs are
   sealed: a SHA-256 hash chain over a canonical entry encoding, signed at
@@ -241,7 +251,9 @@ series, keeps it whole, and serves it through an API with keys.
   (field, extractor number, byte offset, fault, fix) on receiver create and
   update, validate-only checks, TestNaming and rule-set changes, so a client
   places the error without reading the message; the program's naming screen
-  uses it and reads the message text only from a server that sends none.
+  uses it and reads the message text only from a server that sends none. It
+  also places the refusal of a plain value at a receiver that de-identifies,
+  and the refusal of a profile's template.
 - Profiles per tenant, versioned, built on the composite bases
   `nopacs/longitudinal:1` and `nopacs/strict:1` (PS3.15 Annex E), with rules
   by tag, path, private element, value pattern and condition; lookup tables;
@@ -541,6 +553,14 @@ series, keeps it whole, and serves it through an API with keys.
   committed once the catalog holds it whole (written, read back against its
   SHA-256, not marked damaged; with protected, on every replica too); at
   `commitment.timeout` (1h) what is not is reported failed, 0112H or 0110H.
+  A reference whose SOP Instance UID is held under another SOP Class UID
+  than the one it names is reported failed 0119H (class / instance
+  conflict), checked against the class in the series' metadata file when the
+  report is built; one whose class cannot be read, or that left the catalog
+  after it was decided, is failed 0110H. A retry of a Transaction UID from
+  the same Calling AE Title whose earlier request was kept by a server
+  process that ended before answering it is kept in its place; the earlier
+  one ends undelivered.
   The N-ACTION is answered at once. Within the block's wait the report follows
   on the request's own association; otherwise, or when that association can no
   longer carry it, it goes on a new association to the listed sender of the
@@ -781,7 +801,13 @@ series, keeps it whole, and serves it through an API with keys.
 #### API, command line and clients
 
 - The program's job screen explains files a still-undoable correction held
-  back from a re-run, and opens the tenant's corrections to purge it.
+  back from a re-run, and opens the tenant's corrections to purge it. A
+  paused job says what the caller may do next (resume where allowed,
+  cancel). The command each screen shows wraps onto the next lines instead
+  of being cut at the terminal width, so a long command can be read and
+  copied whole. A profile edited in `$EDITOR` is removed from the temporary
+  directory if the program is ended by a signal, and a directory left by an
+  earlier killed run is removed at the next start.
 - The interactive program has a guided Naming form on every receiver: start
   from a preset, add extractors with the attribute picker, edit the three
   templates with their placeholders listed, see a live preview, and have a
@@ -800,10 +826,10 @@ series, keeps it whole, and serves it through an API with keys.
   command and the program says why.
 - The interactive program's home screen (when the terminal is tall enough)
   and `nopacs-server serve` (when standard error is a terminal) draw the
-  NoPACs mark: the logo's N and P sharing one stem, solid above the middle,
-  outlined and hatched below it, with a red dash-dot line across it. The
-  README shows the same logo. The mark reads without color, and nothing
-  extra is printed when standard error is not a terminal.
+  name NOPACS in big block letters; the server writes its version and
+  addresses under them. The letters read without color, and nothing extra
+  is printed when standard error is not a terminal. The NP mark is the
+  icon of the project and of the documentation site.
 - `nopacs upload <tenant> PATH...` sends DICOM files from this computer
   through the tenant's STOW-RS receiver that lists the key (PS3.18 10.5):
   a scan of headers only groups the files by study and leaves out each
@@ -819,7 +845,11 @@ series, keeps it whole, and serves it through an API with keys.
   key, 5 when the report file exists. The interactive program does the
   same under "upload files", with a live screen per study and a review
   that opens a held file, the study or the reception; "recent uploads"
-  lists the STOW-RS receptions. `nopacs mcp` offers no upload. The
+  lists the STOW-RS receptions. `nopacs mcp` offers no upload. When the
+  server's storage or incoming area is below its free-space reserve, the
+  upload stops at once, saying to free space or raise the reserve, instead
+  of waiting out the 503s; it still follows the studies stored before the
+  stop. The
   follow takes only its own key's receptions, one still open from an
   earlier run included; a file a cut or busy request never reached is sent
   again, a request the server finds too large (413) is split, Retry-After
@@ -846,12 +876,24 @@ series, keeps it whole, and serves it through an API with keys.
   purpose, with the flags a first receiver needs first, and the command
   reference groups them the same way. `nopacs` run with no command and no
   terminal prints the usage line and the commands by task, then exits 2.
+  `nopacs sender create` needs no `--type`: `--url` makes a stow sender and
+  anything else a dimse sender, and `--calling-aet` defaults to NOPACS; a
+  command that mixes the two kinds is refused naming the flags. When the
+  server refuses a sender, receiver or node, the command names the flags a
+  person typed, not the API's field paths.
 - The Python and TypeScript clients have a store helper
   (`client.store(tenant, files)`, and `store({ baseUrl, key, tenant, files })`
   on `nopacs/node`) that sends DICOM files through a tenant's STOW-RS service
   in requests bounded by file count and bytes, waits out 429 and 503 by their
   Retry-After, and answers per instance whether it was stored or refused with
-  its PS3.18 Failure Reason in words.
+  its PS3.18 Failure Reason in words. A store turned away because a disk is
+  below its free-space reserve says so: the STOW-RS 503 keeps its
+  Retry-After and carries a `Nopacs-Refusal-Reason` header
+  (`storage_nearly_full`, `incoming_nearly_full`, `rebuilding`, `switching`,
+  `over_limit`, `stopping`) and a sentence that names the gate. The helpers
+  stop at once on the two nearly-full reasons with a `StorageFullError`
+  (code `RESOURCE_EXHAUSTED`, with `refusal_reason`/`refusalReason`) instead
+  of waiting out the 503s; other 503s are still waited out.
 - `key create --out FILE` saves the new key in a new private file instead
   of printing it, and refuses a file already there before any key is made;
   `key rotate --out FILE` may name the key file the command reads, which is
@@ -934,8 +976,10 @@ series, keeps it whole, and serves it through an API with keys.
   EDITOR, lists a document's problems and opens again, shows the changes line
   by line, and stores the next version on confirmation only if the version
   read is still the latest (`--yes --note` without a terminal). A document
-  the server could not check is kept in a file the message names; an
-  interrupt removes it.
+  the server could not check is kept in a file the message names. The
+  editing happens in a private directory; on SIGTERM or SIGHUP the command
+  asks the editor to end before it kills it, restores the terminal, and
+  removes the document and its directory (exit 143 or 129).
 - Retrieval from a remote archive proposes the same 128 KiB maximum PDU
   length as sending and receiving (PS3.8 D.1).
 - The contract's words are uniform: every resource takes Create, Get, List,
@@ -1070,7 +1114,12 @@ series, keeps it whole, and serves it through an API with keys.
   builds). A context's default tenant stands in for the tenant of every
   command that takes it as its first argument or as an optional `--tenant`,
   and says which tenant it used; a command that removes something or changes
-  archived data always needs the tenant named. `nopacs context list --check`
+  archived data always needs the tenant named. `nopacs context add
+  --key-stdin` reads the key from a pipe or, on a terminal, from a prompt
+  that shows nothing. It keeps the key in `NAME.key` (mode 0600) beside the
+  contexts file, refuses an existing file without `--replace`, and removes
+  the staged key if the command is interrupted or the context cannot be
+  saved. `nopacs context list --check`
   asks every context's server who its key is, in parallel, and shows whether
   it answered, the key, its grants and the server's version, exiting 1 when
   any context does not answer.
@@ -1090,23 +1139,25 @@ series, keeps it whole, and serves it through an API with keys.
   every service and method, with its path, streaming and the role it needs,
   is generated from the contract the same way. A page for each role says what
   a key lets a person do, with the commands, and a guide sets up `nopacs` on
-  another machine with a key and a context; an opening page says why the archive
-  exists and what platforms are built on it, and a tour of the source and
-  how to contribute is added.
+  another machine with a key and a context; a page, "Connect to an archive
+  someone runs for you", does the same for a person who is handed a key; an
+  opening page says why the archive exists and what platforms are built on
+  it, and a tour of the source and how to contribute is added.
 - A documentation site built from the guides and the conformance statement
   (`make site`), with a path for people who use the archive, deploy it,
   administer it, and want to understand it in depth, and with search; it is
-  published to GitHub Pages. Its screenshots of the interactive program are
-  made by script from a real server on synthetic data (`make docs-screens`),
-  and `make check-docs-screens` fails when a screen no longer shows the words
-  its picture does; command transcripts of the API (curl, grpcurl, the Python
-  and TypeScript clients) are made the same way. An address the site does not
-  have answers a page that leads back to its main parts. Each page carries a
-  summary of at most 160 characters for search engines (the build fails
-  without one), a link preview picture and structured data (schema.org
-  TechArticle and BreadcrumbList); `llms.txt` and `llms-full.txt` give
-  language models the pages with absolute links, and `make site-check`
-  proves each link names a page of the built site.
+  published to GitHub Pages at <https://nopacs.shadid.dev/>. Its screenshots
+  of the interactive program are made by script from a real server on
+  synthetic data (`make docs-screens`), and `make check-docs-screens` fails
+  when a screen no longer shows the words its picture does; command
+  transcripts of the API (curl, grpcurl, the Python and TypeScript clients)
+  are made the same way. An address the site does not have answers a page that
+  leads back to its main parts. Each page carries a summary of at most 160
+  characters for search engines (the build fails without one), a link preview
+  picture and structured data (schema.org TechArticle and BreadcrumbList);
+  `llms.txt` and `llms-full.txt` give language models the pages with absolute
+  links, and `make site-check` proves each link names a page of the built
+  site.
 - A server removes what a crash left in a storage once, at its first open of
   the storage, whoever opens it; every later store of the same storage (a
   pipeline reopened, a tenant's corrections, an owner record, a storage test)
@@ -1701,6 +1752,17 @@ series, keeps it whole, and serves it through an API with keys.
   makes a key. A test fails when a command has neither a tool nor a recorded
   reason. Recipe: running NoPACs beside XNAT, then in front of it
   (`docs/use/recipes/xnat-in-front.md`).
+- `nopacs mcp` shows an assistant a series' images: `view_series`,
+  `view_instance`, `contact_sheet` and `image_attributes`. They read the
+  whole series by paging and contact sheets, and multi-frame images frame by
+  frame with their functional groups, through the archive's rendered
+  DICOMweb resources with the caller's own key. The series is read by a
+  light instance search, never by holding whole headers, and up to 10,000
+  images are paged through. A masked key is refused, with the reason and the
+  fix, any picture whose pixels may carry burned-in text: an image archived
+  as received or let through at risk by a pixel rule; one at risk by its
+  header; and one whose Image Type names a screen save, a screen capture, a
+  dose page or a report, unless Burned In Annotation says NO.
 - `nopacs mcp --listen` serves the same MCP tools over Streamable HTTP at
   `/mcp`, for assistants that connect from their provider's cloud rather than
   start a program. Each request runs as the masked key its bearer header
@@ -1718,7 +1780,8 @@ series, keeps it whole, and serves it through an API with keys.
   remembers a refused key for a minute, ends every sign-in of a key the
   archive has refused for ten minutes, and lets the archive refuse at most
   `--lookup-budget` keys a minute, half for keys it knows and half for new
-  ones (429 past each). One key has a bounded share of requests, sign-ins and
+  ones (429 past each). A refresh at the token endpoint requires `client_id`
+  (OAuth 2.1 4.3.1). One key has a bounded share of requests, sign-ins and
   pending approvals. TLS is required off loopback; a key that is not masked is
   refused unless `--allow-unmasked`. Checked with the MCP inspector, with a
   bearer key and with a token from the sign-in flow, against a real server.
@@ -1984,7 +2047,9 @@ series, keeps it whole, and serves it through an API with keys.
   the metadata file's digest. A switch's empty-compare check reads a
   rebuild compare made from the replica.
 - PlaceHold and ReleaseHold are served (`nopacs hold place`, `hold release`):
-  a hold's record is written on every primary before its row. The hold
+  a hold's record is written on every primary before its row. A release
+  whose request ends while a hold is being written returns "try again"
+  instead of waiting, and the hold's database writes are bounded. The hold
   worker's writes are fenced; retention adopts holds found on storage before
   its first disposal after a start; a relabel writes the moved holds' records
   at once; a storage removed or a replica detached keeps no hold record rows;

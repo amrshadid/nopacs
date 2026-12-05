@@ -131,12 +131,12 @@ const rolesForSQL = `SELECT t.id,
 	FROM (SELECT 1) AS one LEFT JOIN tenants AS t ON t.name = ?2`
 
 // actorSQL is the check of a change's actor (master.Actor): the key's revoked
-// time and expiry, and its role on the actor's scope, NULL when it holds no
+// time, suspended time and expiry, and its role on the actor's scope, NULL when it holds no
 // grant there; no row when the key does not exist. Two point lookups: the
 // keys' primary key and the grants' primary key at (key, scope). Inside a
 // write transaction, which SQLite begins with BEGIN IMMEDIATE, no other
 // writer runs between this read and the commit, so what it read still holds
 // when the change is written.
-const actorSQL = `SELECT k.revoked, k.expires,
+const actorSQL = `SELECT k.revoked, k.suspended, k.expires,
 	(SELECT role FROM grants WHERE key_id = ?1 AND scope = ?2)
 	FROM api_keys AS k WHERE k.id = ?1`

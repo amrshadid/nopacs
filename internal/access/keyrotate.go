@@ -138,7 +138,8 @@ func (a *Access) SetKeyRules(ctx context.Context, d Decision, id string, rules m
 // moment without a working key. The successor lives as long as the rotated
 // key was made to live, from now, but never longer than maxLifetime (the
 // installation's key.max-lifetime); a key made never to expire makes a
-// successor that never expires.
+// successor that never expires while key.max-lifetime is at its built-in
+// MaxKeyLifetime, and one that ends maxLifetime from now once it is lower.
 //
 // It needs the installation's admin, or the key id itself: a key may rotate
 // itself, so a system renews its own key with no person involved, with an
@@ -199,8 +200,14 @@ func (a *Access) RotateKey(ctx context.Context, d Decision, id string, overlap, 
 	}
 	now := entry.Time
 	var expires time.Time
-	if !old.Expires.IsZero() {
+	switch {
+	case !old.Expires.IsZero():
 		expires = now.Add(min(old.Expires.Sub(old.Created), maxLifetime))
+	case !MayNeverExpire(maxLifetime):
+		// A key made never to expire, rotated after key.max-lifetime was
+		// lowered: its successor ends at the maximum, or rotation would carry
+		// a key without an end past the bound the installation set.
+		expires = now.Add(maxLifetime)
 	}
 	made, err := secret.MakeAPIKey()
 	if err != nil {

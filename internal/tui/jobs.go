@@ -153,7 +153,7 @@ func newJobDetail(c *ctx, tenant, id string) (screen, tea.Cmd) {
 		cmd: "nopacs job show " + clean(tenant) + " " + clean(id)}
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		j, _ := ref.(*v1.Job)
-		return jobPanels(c, j)
+		return jobPanels(c, tenant, j)
 	}
 	d.topic = topicJobs
 	d.autoRefresh = c.refresh > 0
@@ -435,10 +435,10 @@ func countAndBytes(n, bytes int64) string {
 }
 
 // jobPanels are the panels of a job.
-func jobPanels(c *ctx, j *v1.Job) []panelSpec {
+func jobPanels(c *ctx, tenant string, j *v1.Job) []panelSpec {
 	panels := []panelSpec{
 		{title: "Progress", lines: jobProgressLines(c, j)},
-		rowsPanel(c, "State", jobStatePairs(j)),
+		rowsPanel(c, "State", append(jobStatePairs(j), pausedNext(c, tenant, j)...)),
 		rowsPanel(c, "What it does", jobWhatPairs(j)),
 		rowsPanel(c, "Timing", jobTimingPairs(c, j)),
 	}
@@ -548,6 +548,35 @@ func jobStatePairs(j *v1.Job) []pair {
 	}
 	return []pair{{"State", state}, {"Reason", j.GetReason()}, {"Retry of", j.GetRetryOf()}, {"Retried as", j.GetRetryJob()},
 		{"Made by", makerWords(j.GetCreatedByKeyId(), forwardMaker(j.GetSend()))}}
+}
+
+// pausedNext says what a person may do with a paused job, from the keys the
+// screen offers this caller: resume where it is allowed, cancel, and, when
+// resume is not this key's to give, whose it is. A paused job that says
+// nothing looks stuck to the operator who cannot resume it.
+func pausedNext(c *ctx, tenant string, j *v1.Job) []pair {
+	if !j.GetPaused() || output.JobEnded(j.GetState()) {
+		return nil
+	}
+	var resume, cancel bool
+	for _, a := range jobActions(c, tenant, j) {
+		resume = resume || a.help == "resume"
+		cancel = cancel || a.help == "cancel"
+	}
+	var words string
+	switch {
+	case resume && cancel:
+		words = "choose resume to go on, or cancel to stop it"
+	case resume:
+		words = "choose resume to go on"
+	case cancel && j.GetDeleteBatch() != nil:
+		words = "only an administrator resumes a batch delete; choose cancel to stop it"
+	case cancel:
+		words = "choose cancel to stop it"
+	default:
+		return nil
+	}
+	return []pair{{"Next", words}}
 }
 
 // makerWords names what made a record: its key, or, when no key did and the

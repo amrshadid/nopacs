@@ -4,6 +4,7 @@ package api_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	connect "connectrpc.com/connect/v2"
@@ -12,6 +13,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -80,6 +82,11 @@ func testCreateProfileVersion(t *testing.T) {
 	zero, one := int32(0), int32(1)
 	bad := basicDocument()
 	bad.Bases = append(bad.Bases, "annex-e/nothing:2026d")
+	badTemplate := basicDocument()
+	badTemplate.Rules = []*v1.ProfileRule{{Name: "label", Reason: "a label of a level that is not one",
+		Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "PatientComments"}},
+		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Replace{Replace: &v1.ReplaceAction{
+			Value: &v1.ReplaceAction_Template{Template: "S-{label:visit}"}}}}}}
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: createVersion("research", basicDocument(), nil), code: connect.CodeUnauthenticated},
 		{name: "operator", as: f.lab1Operator, call: createVersion("research", basicDocument(), nil), code: connect.CodePermissionDenied},
@@ -91,6 +98,18 @@ func testCreateProfileVersion(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				if p := problemsOf(o.err); len(p.GetProblems()) == 0 || p.GetProblems()[0].GetField() != "bases[2]" {
 					t.Errorf("the problems detail: %v", p)
+				}
+			}},
+		{name: "a template with a fault", as: f.lab1Admin, call: createVersion("research", badTemplate, nil), code: connect.CodeInvalidArgument, msg: "byte 3",
+			check: func(t *testing.T, o outcome) {
+				var ce *connect.Error
+				if !errors.As(o.err, &ce) {
+					t.Fatalf("no API error: %v", o.err)
+				}
+				nf, ok := codes.NamingFaultOfError(ce)
+				if !ok || nf.GetField() != "action.replace.template" || nf.GetIndex() != 1 || nf.Offset == nil || nf.GetOffset() != 2 ||
+					!strings.Contains(nf.GetFault(), "names no level") || !strings.Contains(nf.GetFix(), "{label:patient}") {
+					t.Errorf("the NamingFault detail: %v (found %v)", nf, ok)
 				}
 			}},
 		{name: "expects a version that is not there", as: f.lab1Admin, call: createVersion("research", basicDocument(), &one), code: connect.CodeFailedPrecondition},

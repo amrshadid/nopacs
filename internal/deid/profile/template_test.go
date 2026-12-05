@@ -96,6 +96,42 @@ func TestLabelPlaceholdersRefused(t *testing.T) {
 	}
 }
 
+// TestTemplateFaultsCarryParts guards the structured form of a template's
+// refusal: a bad_template problem holds where (byte offset from 0, or -1 when
+// the fault is not at one place), what is wrong and how to write it instead,
+// beside its sentence; a problem of another code holds none.
+func TestTemplateFaultsCarryParts(t *testing.T) {
+	cat := testCatalog(t)
+	for _, c := range []struct {
+		tmpl       string
+		sel        *v1.ProfileSelector
+		offset     int
+		fault, fix string
+	}{
+		{"S-{label:visit}", kw("PatientComments"), 2, "names no level", "{label:patient}"},
+		{"x{@run}", kw("PatientComments"), 1, "visit number only", "{@visit}"},
+		{"ab}", kw("PatientComments"), 2, "lone }", "}}"},
+		{"ab{", kw("PatientComments"), 2, "not closed", "close the placeholder"},
+		{"V{@visit:12}", kw("PatientComments"), 1, "digit", ""},
+		{"{PatientID}", kw("PatientComments"), 0, "is not a placeholder", "{#PatientID}"},
+		{"{label:patient}", kw("BodyPartExamined"), -1, "VR CS", "ClinicalTrialSubjectID"},
+	} {
+		_, problems := profile.Expand(&v1.ProfileDocument{Rules: []*v1.ProfileRule{rl("r", c.sel, replaceTemplate(c.tmpl))}}, cat)
+		if len(problems) != 1 || problems[0].Template == nil {
+			t.Errorf("%q: problems %v carry no template fault", c.tmpl, problems)
+			continue
+		}
+		f := problems[0].Template
+		if f.Offset != c.offset || !strings.Contains(f.Fault, c.fault) || !strings.Contains(f.Fix, c.fix) {
+			t.Errorf("%q: fault %+v, want offset %d, fault with %q, fix with %q", c.tmpl, *f, c.offset, c.fault, c.fix)
+		}
+	}
+	_, problems := profile.Expand(&v1.ProfileDocument{Rules: []*v1.ProfileRule{rl("r", kw("NoSuchKeyword"), replaceTemplate("x"))}}, cat)
+	if len(problems) == 0 || problems[0].Template != nil {
+		t.Errorf("a problem that is not about a template: %+v", problems)
+	}
+}
+
 // TestTemplateParts guards the one reader of the normalized form: literal
 // text with its braces written once, each kind of placeholder, and a text
 // that is not of the form.

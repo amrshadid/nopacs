@@ -121,6 +121,23 @@ type Problem struct {
 	Code Code
 	// Message is what is wrong, for a person.
 	Message string
+	// Template, set only for a bad_template problem, is the same fault as
+	// parts a client places under the template's field without reading the
+	// message.
+	Template *TemplateFault
+}
+
+// TemplateFault is a template's fault as parts, the fields of the API's
+// NamingFault detail: where in the template, what is wrong and how to write
+// it instead. It holds the template's own text only, never a value read from
+// a file.
+type TemplateFault struct {
+	// Offset is the byte offset in the template where the fault was found,
+	// from 0, or -1 when the fault is not at one place.
+	Offset int
+	// Fault says what is wrong; Fix says how to write it instead, empty
+	// when Fault says it.
+	Fault, Fix string
 }
 
 // String writes the problem in one line: where, the code, the sentence.
@@ -227,6 +244,13 @@ func (a at) in(field string) at {
 // index returns a place at a position, from 1, of a list field.
 func (a at) index(field string, i int) at {
 	return a.in(field + "[" + strconv.Itoa(i+1) + "]")
+}
+
+// addTemplate records a bad_template problem here whose sentence is the
+// formatted one and whose fault is also kept as parts (Problem.Template).
+func (a at) addTemplate(offset int, fault, fix, format string, args ...any) {
+	a.add(CodeBadTemplate, format, args...)
+	a.c.list[len(a.c.list)-1].Template = &TemplateFault{Offset: offset, Fault: fault, Fix: fix}
 }
 
 // add records a problem here.

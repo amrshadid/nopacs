@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/commitment"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -48,6 +49,10 @@ type fakeStore struct {
 	decides    int
 	readies    int
 	mark       string
+	// series are the metadata files of the series the instances are in, and
+	// placed says which series holds each archived UID.
+	series map[label.Path]storedSeries
+	placed map[string]label.Path
 }
 
 // fakeRow is one commitment with its instances.
@@ -58,7 +63,46 @@ type fakeRow struct {
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{senders: map[string]tenant.Sender{}, held: map[string]bool{}, rows: map[string]*fakeRow{}}
+	return &fakeStore{senders: map[string]tenant.Sender{}, held: map[string]bool{}, rows: map[string]*fakeRow{},
+		series: map[label.Path]storedSeries{}, placed: map[string]label.Path{}}
+}
+
+// CommittedInstances answers the instances of the commitment decided
+// committed, each with the series placed for it.
+func (f *fakeStore) CommittedInstances(_ context.Context, id string) ([]tenant.CommittedInstance, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[id]
+	if !ok {
+		return nil, fault.New(fault.NotFound, "no commitment")
+	}
+	var out []tenant.CommittedInstance
+	for i, d := range r.decisions {
+		// The store joins the instances table: an instance no longer held
+		// is left out.
+		if d != nil && d.Committed && f.held[r.start.Instances[i]] {
+			out = append(out, tenant.CommittedInstance{Seq: i, SOPInstanceUID: r.start.Instances[i], Series: f.placed[r.start.Instances[i]]})
+		}
+	}
+	return out, nil
+}
+
+// FailCommitmentInstances fails the instances at seqs with the reason.
+func (f *fakeStore) FailCommitmentInstances(_ context.Context, id string, seqs []int, reason uint16) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r := f.rows[id]
+	if r.rec.State != tenant.CommitmentReporting {
+		return nil
+	}
+	for _, seq := range seqs {
+		if r.decisions[seq].Committed {
+			r.decisions[seq] = &tenant.CommitmentDecision{Reason: reason}
+			r.rec.Committed--
+			r.rec.Failed++
+		}
+	}
+	return nil
 }
 
 func (f *fakeStore) Sender(_ context.Context, name string) (tenant.Sender, error) {
@@ -81,9 +125,17 @@ func (f *fakeStore) StartCommitment(_ context.Context, s tenant.CommitmentStart,
 		return tenant.CommitmentRecord{}, fault.New(fault.Exhausted, "at the bound")
 	}
 	for _, r := range f.rows {
-		if r.start.TransactionKey == s.TransactionKey && !r.rec.State.Ended() {
-			return tenant.CommitmentRecord{}, fault.New(fault.Conflict, "open")
+		if r.start.TransactionKey != s.TransactionKey || r.rec.State.Ended() {
+			continue
 		}
+		// As the store does: an open request of the same Calling AE Title
+		// kept before the instant is taken the place of.
+		if !s.SupersedeBefore.IsZero() && s.CallingAE != "" && r.rec.CallingAE == s.CallingAE && r.rec.RequestedAt.Before(s.SupersedeBefore) {
+			r.rec.State, r.rec.EndedAt = tenant.CommitmentUndelivered, s.Now
+			r.start.Request = nil
+			continue
+		}
+		return tenant.CommitmentRecord{}, fault.New(fault.Conflict, "open")
 	}
 	r := &fakeRow{start: s, rec: tenant.CommitmentRecord{ID: s.ID, Receiver: s.Receiver, CallingAE: s.CallingAE, Address: s.Address, Sender: s.Sender,
 		State: tenant.CommitmentPending, Instances: int64(len(s.Instances)), RequestedAt: s.Now, Deadline: s.Deadline}}
@@ -268,6 +320,12 @@ type harness struct {
 	now   time.Time
 	// current is the receiver as its listener runs it now.
 	current tenant.Receiver
+	// generation counts the services made, so their ids differ;
+	// checkClasses gives the next one the means to read stored classes.
+	generation   int
+	checkClasses bool
+	// processStart is when the harness's process started.
+	processStart time.Time
 }
 
 // withSender gives the tenant the DIMSE sender ct1 of called AE title CT1,
@@ -297,11 +355,56 @@ func reverse(b []byte) []byte {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{store: newFakeStore(), now: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)}
+	h.processStart = h.now
+	h.svc = h.newService(t)
+	return h
+}
+
+// restart replaces the service by a new one over the same store, as a
+// server that stopped and started again does, d later: a new process.
+func (h *harness) restart(t *testing.T, d time.Duration) {
+	t.Helper()
+	h.advance(d)
+	h.processStart = h.now
+	h.svc = h.newService(t)
+}
+
+// relisten replaces the service by a new one in the same process, d later,
+// as editing the receiver does.
+func (h *harness) relisten(t *testing.T, d time.Duration) {
+	t.Helper()
+	h.advance(d)
+	h.svc = h.newService(t)
+}
+
+// StoredClasses is what the harness's series hold: the class of each
+// instance by the archived UID, found says the metadata file is there, and
+// failure is a read that fails now.
+type storedSeries struct {
+	classes map[string]string
+	found   bool
+	failure error
+}
+
+// newService makes the service of the harness.
+func (h *harness) newService(t *testing.T) *commitment.Service {
+	t.Helper()
 	n := 0
 	var idMu sync.Mutex
+	var stored func(context.Context, label.Path) (map[string]string, bool, error)
+	if h.checkClasses {
+		stored = func(_ context.Context, path label.Path) (map[string]string, bool, error) {
+			h.store.mu.Lock()
+			defer h.store.mu.Unlock()
+			s := h.store.series[path]
+			return s.classes, s.found, s.failure
+		}
+	}
 	svc, err := commitment.New(commitment.Config{
-		Tenant: "lab",
-		Store:  func() (tenant.Pipeline, error) { return h.store, nil },
+		StoredClasses: stored,
+		ProcessStart:  h.processStart,
+		Tenant:        "lab",
+		Store:         func() (tenant.Pipeline, error) { return h.store, nil },
 		ArchivedUID: func(_ context.Context, _, uid string) (string, error) {
 			return "9." + uid, nil
 		},
@@ -335,7 +438,7 @@ func newHarness(t *testing.T) *harness {
 			idMu.Lock()
 			defer idMu.Unlock()
 			n++
-			return "id" + strconv.Itoa(n)
+			return "id" + strconv.Itoa(h.generation) + "-" + strconv.Itoa(n)
 		},
 		Now: func() time.Time {
 			h.mu.Lock()
@@ -347,8 +450,8 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	commitment.SetPoll(svc, 5*time.Millisecond)
-	h.svc = svc
-	return h
+	h.generation++
+	return svc
 }
 
 // advance moves the harness's clock.

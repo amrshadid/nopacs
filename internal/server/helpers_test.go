@@ -196,6 +196,12 @@ func newEnv(tb testing.TB, o options) *env {
 	if err != nil {
 		tb.Fatal(err)
 	}
+	// A test that does not measure the close deadline gives the audit
+	// writer's last flush 30 seconds: on a loaded Windows runner the
+	// default 4 seconds once passed before a few entries reached the disk.
+	if o.closeT == 0 {
+		o.closeT = 30 * time.Second
+	}
 	cfg := server.Config{
 		DataDir: e.dir, Lock: lock, Access: a, Master: m, Log: log,
 		Register: register, DefaultDeadline: o.deadline, Drain: o.drain,

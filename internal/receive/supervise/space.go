@@ -50,21 +50,48 @@ func (t *tenantRun) setGates(change func(*gateState)) {
 // for a switch is counted on the switch's gate, which records the count of
 // its pause.
 func (t *tenantRun) refusal(run *receiverRun) tenant.AssociationFailure {
+	failure, _ := t.refuse(run)
+	return failure
+}
+
+// refuse is refusal with the gate it came from, both read from one reading
+// of the gates, so what a caller is told, reports and audits is one reason
+// even when a gate changes at that moment.
+func (t *tenantRun) refuse(run *receiverRun) (tenant.AssociationFailure, tenant.RefusalGate) {
+	gate := t.gate(run)
+	switch gate {
+	case "":
+		return "", ""
+	case tenant.GateRebuilding:
+		return tenant.FailureTenantNotReady, gate
+	case tenant.GateSwitching:
+		if sg := t.switchGate(); sg != nil {
+			sg.CountRefused(*run.storage.Load())
+		}
+		return tenant.FailureStorageSwitching, gate
+	case tenant.GateIncomingNearlyFull, tenant.GateStorageNearlyFull:
+		return tenant.FailureNearlyFull, gate
+	}
+	return tenant.FailureIncomingLimit, gate
+}
+
+// gate names which gate refuses run's receiver now, "" when none, in the
+// order refusal reads them. A sender reads it, where the protocol has room
+// for it, to tell a disk below its reserve, which stays so until space is
+// freed, from a rebuild or a switch, which end by themselves.
+func (t *tenantRun) gate(run *receiverRun) tenant.RefusalGate {
 	g := t.gates.Load()
 	switch {
 	case g.rebuilding, g.notReady:
-		return tenant.FailureTenantNotReady
+		return tenant.GateRebuilding
 	case g.switching[*run.storage.Load()]:
-		if gate := t.switchGate(); gate != nil {
-			gate.CountRefused(*run.storage.Load())
-		}
-		return tenant.FailureStorageSwitching
+		return tenant.GateSwitching
 	case g.incomingFull:
-		return tenant.FailureNearlyFull
+		return tenant.GateIncomingNearlyFull
 	case g.fullStorages[*run.storage.Load()]:
-		return tenant.FailureNearlyFull
+		return tenant.GateStorageNearlyFull
 	case g.overLimit:
-		return tenant.FailureIncomingLimit
+		return tenant.GateOverLimit
 	}
 	return ""
 }

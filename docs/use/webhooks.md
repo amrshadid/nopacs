@@ -238,6 +238,10 @@ key and begins a new history of the feed, delivered from its first event.
 
 ## Limits
 
+A webhook made from groups or a preset holds the event types they named at that
+moment. An event type added in a later version reaches only a webhook made with
+"every type"; change the others to add it.
+
 One event is in flight per webhook, so a webhook delivers at most one event
 per round trip to its platform; events are per arrival and per step, never per
 file, which keeps this far from a bound in practice, but a slow platform falls

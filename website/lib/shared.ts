@@ -7,13 +7,13 @@ export const gitConfig = {
   branch: 'develop',
 };
 
-// The path GitHub Pages serves the site under (see next.config.mjs).
+// A path prefix for the site, empty at nopacs.shadid.dev (see next.config.mjs).
 export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
 // Where the site is published, for canonical URLs, the sitemap and link
 // previews.
-export const siteOrigin = 'https://amrshadid.github.io';
-export const siteUrl = `${siteOrigin}${basePath || '/nopacs'}`;
+export const siteOrigin = 'https://nopacs.shadid.dev';
+export const siteUrl = `${siteOrigin}${basePath}`;
 export const siteDescription =
   'NoPACs: a medical imaging archive in Go. It receives DICOM, de-identifies it, routes it to a storage, catalogs it as patient, study and series, keeps it whole, and serves it through an API with keys. Two static binaries, no CGO. Not a cleared medical device.';
 

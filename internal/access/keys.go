@@ -59,6 +59,12 @@ func ExpireAfter(d time.Duration) Expiry { return Expiry{after: d, set: true} }
 // key without an expiry is always asked for in so many words.
 func NeverExpire() Expiry { return Expiry{never: true, set: true} }
 
+// MayNeverExpire reports whether a key may be made, or rotated, to never
+// expire under maxLifetime, the installation's key.max-lifetime: only at its
+// built-in MaxKeyLifetime. An installation that lowered it asked that no key
+// live longer, and a key without an end would.
+func MayNeverExpire(maxLifetime time.Duration) bool { return maxLifetime >= MaxKeyLifetime }
+
 // expires returns the expiry time of a key made at now, the zero time for
 // never, or an Invalid error.
 func (e Expiry) expires(now time.Time) (time.Time, error) {

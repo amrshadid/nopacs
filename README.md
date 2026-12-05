@@ -1,6 +1,32 @@
-<img src="website/public/logo.svg" alt="NoPACs" width="64">
+<p align="center">
+  <img src="website/public/logo.svg" alt="NoPACs logo" width="128">
+</p>
 
-# NoPACs
+<h1 align="center">NoPACs</h1>
+
+<p align="center">
+  A medical imaging archive: receive DICOM, de-identify it, keep it whole, serve it through an API with keys.
+</p>
+
+<p align="center">
+  <a href="https://github.com/amrshadid/nopacs/releases"><img alt="Release" src="https://img.shields.io/github/v/release/amrshadid/nopacs?include_prereleases&sort=semver&label=release"></a>
+  <a href="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop"><img alt="Checks" src="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml/badge.svg?branch=develop"></a>
+  <a href="https://github.com/amrshadid/nopacs/actions/workflows/release.yml"><img alt="Release build" src="https://github.com/amrshadid/nopacs/actions/workflows/release.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/amrshadid/nopacs/actions/workflows/docs-site.yml"><img alt="Documentation site" src="https://github.com/amrshadid/nopacs/actions/workflows/docs-site.yml/badge.svg?branch=main"></a>
+  <br>
+  <a href="https://github.com/amrshadid/nopacs/pkgs/container/nopacs"><img alt="Container image" src="https://img.shields.io/badge/container-ghcr.io%2Famrshadid%2Fnopacs-2496ED?logo=docker&logoColor=white"></a>
+  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/amrshadid/nopacs/develop?logo=go"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/amrshadid/nopacs"></a>
+  <a href="https://nopacs.shadid.dev/"><img alt="Documentation" src="https://img.shields.io/badge/docs-nopacs.shadid.dev-0A7EA4"></a>
+</p>
+
+<p align="center">
+  <a href="https://nopacs.shadid.dev/">Documentation</a> ·
+  <a href="docs/start/install.md">Install</a> ·
+  <a href="https://github.com/amrshadid/nopacs/releases">Releases</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONFORMANCE.md">DICOM Conformance</a>
+</p>
 
 NoPACs is a medical imaging archive in one Go module, built as two static
 binaries: the server, `nopacs-server`, and the command line, `nopacs`. It
@@ -17,16 +43,22 @@ medical device. A site that uses it in clinical care is responsible for its own
 validation and for the regulatory obligations where it operates. This statement
 is outside the license.
 
-**Try it.** No release is published yet, so you build it ([Build](#build)), then
-follow [a first archive](docs/start/first-archive.md): about ten minutes, one
-machine, one synthetic test file.
+**Try it.** The first pre-release, v0.1.0-rc.1, is on the
+[releases page](https://github.com/amrshadid/nopacs/releases). Download the two
+programs for your system and check them against `SHA256SUMS`, or pull the
+container image `ghcr.io/amrshadid/nopacs:0.1.0-rc.1`
+([install](docs/start/install.md)); you can also build from source
+([Build](#build)). Then follow
+[a first archive](docs/start/first-archive.md): about ten minutes, one machine,
+one synthetic test file.
 
 **Read more.** The documentation site is
-<https://amrshadid.github.io/nopacs/>. Its machine-readable index, for AI
-assistants, is <https://amrshadid.github.io/nopacs/llms.txt>. The same pages are
+<https://nopacs.shadid.dev/>. Its machine-readable index, for AI
+assistants, is <https://nopacs.shadid.dev/llms.txt>. The same pages are
 in [docs/](docs/README.md).
 
-**State: early development, no release yet.** What runs today:
+**State: early development; v0.1.0-rc.1 is a pre-release.** It promises no upgrade
+path between builds yet ([upgrading](docs/operate/upgrading.md)). What runs today:
 
 - an installation made with `nopacs-server init` and served with
   `nopacs-server serve`, over TLS and a local socket;

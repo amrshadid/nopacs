@@ -71,7 +71,7 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 func (t *mcpTools) resources(ctx context.Context) ([]mcp.Resource, error) {
 	out := []mcp.Resource{
 		{URI: mcpGuideURI, Name: "agent-guide", Title: "NoPACs agent guide", MIMEType: "text/plain",
-			Description: "Every command of the nopacs command line with its flags, the shape of its JSON and its exit codes."},
+			Description: "The tools that show a series' images, then every command of the nopacs command line with its flags, the shape of its JSON and its exit codes."},
 		{URI: mcpConditionsURI, Name: "condition-language", Title: "The condition language", MIMEType: "text/markdown",
 			Description: "How to write the condition of a search: comparisons, fields, levels, and what is refused."},
 	}
@@ -102,7 +102,7 @@ func (t *mcpTools) read(ctx context.Context, uri string) (mcp.Contents, error) {
 		if err != nil {
 			return mcp.Contents{}, fmt.Errorf("INTERNAL: the agent guide could not be written: %w", err)
 		}
-		return mcp.Contents{MIMEType: "text/plain", Text: text}, nil
+		return mcp.Contents{MIMEType: "text/plain", Text: t.imageToolsGuide() + "\n" + text}, nil
 	case mcpConditionsURI:
 		return mcp.Contents{MIMEType: "text/markdown", Text: mcpConditions}, nil
 	}
@@ -126,4 +126,17 @@ func (t *mcpTools) read(ctx context.Context, uri string) (mcp.Contents, error) {
 		return mcp.Contents{}, fmt.Errorf("%w: %s", mcp.ErrRefused, err.Error())
 	}
 	return mcp.Contents{MIMEType: "application/json", Text: text}, nil
+}
+
+// imageToolsGuide is the first section of the agent resource: the tools
+// that show a series' images, which no command of the command line is,
+// each with what it does and what it refuses, written from the tools
+// themselves so the resource and the tools list never differ.
+func (t *mcpTools) imageToolsGuide() string {
+	var b strings.Builder
+	b.WriteString("IMAGE TOOLS\n\nThese tools of this server show a series' images and describe them; they take the series by its three labels or its id.\n\n")
+	for _, tool := range t.viewTools() {
+		b.WriteString(tool.Name + ": " + tool.Title + ".\n  " + tool.Description + "\n\n")
+	}
+	return b.String()
 }

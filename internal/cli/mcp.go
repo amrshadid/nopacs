@@ -23,6 +23,9 @@ const mcpInstructions = `Access to a NoPACs medical imaging archive through a ma
 	`Start with list_tenants, then list_patients or search. Read the resource nopacs://guide/conditions before writing a search condition, ` +
 	`and call search_attributes for the fields a tenant can search. Every list answers at most "limit" rows and a "nextPageToken" when more exist: ` +
 	`pass it back as "page_token" for the next page. ` +
+	`To look at a series: contact_sheet shows many of its images tiled and labeled, view_series pages through every image in order ` +
+	`(call again with start set to nextStart until complete), view_instance shows one image at up to 1024 pixels, and image_attributes ` +
+	`answers every archived attribute of an instance and of its frames. Only images whose pixels the archive knows free of burned-in text are shown. ` +
 	`The manage_ tools run the nopacs command line's configuration commands (settings, receivers, profiles, retention, quarantine, jobs, ...); ` +
 	`read command_help for a command first. A change takes two calls: the first answers a preview with a confirm_token, ` +
 	`which binds the change to that preview; show the preview to the person, and make the second call with the token, ` +
@@ -42,6 +45,14 @@ catalog of patients, studies and series, search and its fields, a series'
 metadata, a study's arrivals, jobs and their reports, the rows of a search)
 and resources (the agent guide, the condition language, a tenant's search
 fields).
+
+It shows the assistant a series' images as pictures the server's rendering
+service draws (WADO-RS rendered resources): contact sheets of many images,
+every image page by page, one image at up to 1024 pixels, and every archived
+attribute of an instance and of each of its frames. The server draws a
+picture for a masked key only of an instance archived de-identified whose
+pixels it knows free of burned-in text, and records each request in its
+audit log.
 
 Its manage_ tools run the configuration commands of this command line
 (settings, tenants, keys and grants, storages, receivers, profiles, routing,
@@ -68,8 +79,8 @@ log under the key. Standard output carries only the protocol; one line per
 request (its method, tool and outcome, never an argument, a value or a token)
 goes to standard error.
 
-Each answer is bounded: at most 200 rows a list, 1000 rows an export, and
-256 KiB of text; at most 4 requests run at once and 32 wait or run, each
+Each answer is bounded: at most 200 rows a list, 1000 rows an export,
+256 KiB of text and 8 MiB of pictures; at most 4 requests run at once and 32 wait or run, each
 within --timeout.
 
 With --listen it serves the same tools over HTTPS instead (MCP's Streamable
@@ -158,10 +169,11 @@ func (a *app) mcpServer(c *client.Client, root *cobra.Command) *mcp.Server {
 			Title: "A tenant's search fields", MIMEType: "application/json",
 			Description: "Every field a search condition can name in the tenant: what it holds, its kind, an example, whether it is ready.",
 		}},
-		Read:      t.read,
-		Log:       func(s string) { a.line("mcp: " + s) },
-		MaxResult: mcpMaxResult,
-		Timeout:   a.opts.timeout,
+		Read:           t.read,
+		Log:            func(s string) { a.line("mcp: " + s) },
+		MaxResult:      mcpMaxResult,
+		MaxImageResult: mcp.DefaultMaxImageResult,
+		Timeout:        a.opts.timeout,
 	}
 }
 

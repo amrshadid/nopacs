@@ -135,6 +135,21 @@ its first message. So a masked key cannot learn a value by guessing it. The serv
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 
+A rendered picture or thumbnail shows whatever text is burned into the pixels,
+which no header rule removes, so the server draws one for a masked key only of
+an instance whose pixels it knows clean: archived de-identified, not let
+through at risk by a pixel rule that accepted it as received, whose archived
+header is not at risk of burned-in text by the same judgment a reception holds
+images by (Burned In Annotation YES; a secondary capture, an ultrasound or
+another modality or SOP class commonly drawn on, without Burned In Annotation
+NO; a slide's label), and whose Image Type does not name a screen save, a
+screen capture, a dose page or a report without Burned In Annotation NO (a
+rule stricter than reception's, for pictures only). An image a redact rule or
+a pixel template filled records Burned In Annotation NO and is drawn; one a
+detector filled keeps its header as received and is not. Any other picture is
+refused `403` with the reason and what an administrator can do, and the
+refusal is audited.
+
 A masked key also never chooses where archived data goes: a send job, attaching or
 filling a replica, adding or changing a storage or a sender, and a receiver made to
 forward (`forward_to` or a route's senders) are refused to it (`PERMISSION_DENIED`,
@@ -343,3 +358,11 @@ it came ([de-identification](deidentification.md)).
   server sees; behind a proxy, `access.trusted-proxies` must be exactly right.
 - Entries of reads and refusals can be lost under load or a kill within the flush
   interval; the loss is counted.
+- Limits on failed calls are kept in memory per server process: a restart, or
+  the end of `access.block-time`, lifts a block, and there is no command to lift
+  one sooner. While an address is blocked, a value of a key's exact form is
+  still checked, so good keys behind a shared address (NAT, a proxy) keep
+  working; a flood of well-formed random keys from such an address still costs
+  one read of the master database each, counts against the address and, past
+  the limit, is held for a second before it is answered. Anything else from a
+  blocked address is refused without a read.

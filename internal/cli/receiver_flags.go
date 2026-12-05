@@ -58,11 +58,28 @@ type receiverFlags struct {
 	wl wlFlags
 }
 
+// receiverFieldFlags is the flag of each field of a receiver the server can
+// name in a refusal, so the command line answers with what was typed. Keep it
+// with the flags below: a test walks it to the flags of both commands.
+var receiverFieldFlags = fieldFlags{
+	"enabled": {"enabled"}, "storage": {"storage"}, "namespace": {"namespace"}, "quiet_period": {"quiet-period"},
+	"max_open_time": {"max-open-time"}, "forward_to": {"forward-to"}, "max_file_bytes": {"max-file-size"},
+	"stow.key_ids": {"allow-key"}, "stow.max_request_bytes": {"max-request-size"},
+	"dimse.port": {"port"}, "dimse.bind_address": {"bind-address"}, "dimse.ae_title": {"aet"},
+	"dimse.sop_classes": {"sop-class"}, "dimse.transfer_syntaxes": {"transfer-syntax"},
+	"dimse.tls.client_ca_file": {"tls-client-ca-file"},
+	"naming":                   {"naming-patient", "naming-study", "naming-series"},
+	"naming.patient":           {"naming-patient"}, "naming.study": {"naming-study"}, "naming.series": {"naming-series"},
+	"naming.extractors": {"naming-extract"}, "naming.preset": {"naming-preset"},
+	"deidentification": {"profile", "as-received"},
+}
+
 // add registers the flags on a command. The flags that only make sense when
 // changing a receiver (turning TLS off, admitting nobody, returning to the
 // default naming) are registered for set only.
 func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl := cmd.Flags()
+	setFieldFlags(cmd, "receiver", receiverFieldFlags)
 	if !forSet {
 		fl.StringVar(&f.typ, "type", "dimse", "the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; import, which takes the files its import jobs read from a directory; or job, which takes only what a transfer from another tenant hands it")
 	}

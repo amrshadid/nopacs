@@ -213,6 +213,38 @@ _CODES = {
 }
 
 
+#: The response header in which the server names why it answered 503.
+REFUSAL_REASON_HEADER = "Nopacs-Refusal-Reason"
+_FULL_REASONS = {
+    "storage_nearly_full": "the archive's storage is below its free-space reserve; free space or raise the reserve, then retry",
+    "incoming_nearly_full": "the archive's incoming area is below its free-space reserve; free space or raise the reserve, then retry",
+}
+
+
+class StorageFullError(Error):
+    """The archive refused the files because a disk is below its free-space reserve.
+
+    The refusal does not clear by itself, so the call stopped instead of waiting.
+    The code is RESOURCE_EXHAUSTED; ``refusal_reason`` is ``"storage_nearly_full"``
+    or ``"incoming_nearly_full"``. Free space or raise the reserve, then call again.
+    """
+
+    def __init__(self, refusal_reason: str, request_id: str = ""):
+        super().__init__(grpc.StatusCode.RESOURCE_EXHAUSTED, _FULL_REASONS[refusal_reason], request_id)
+        self.refusal_reason = refusal_reason
+
+
+def _full_reason(header: Optional[str], body: bytes) -> Optional[str]:
+    """The nearly-full reason of a 503, from the server's header, or from its words when an older server sent none."""
+    if header is not None and header.strip():
+        token = header.strip().lower()
+        return token if token in _FULL_REASONS else None
+    words = body.decode("utf-8", "replace").lower()
+    if "below its free-space reserve" in words:
+        return "incoming_nearly_full" if "incoming area" in words else "storage_nearly_full"
+    return None
+
+
 def _refusal(status: int, request_id: str, body: bytes) -> Error:
     """The client's error for a request the server refused whole, in the server's own words."""
     code = _CODES.get(status, grpc.StatusCode.UNKNOWN if status < 500 else grpc.StatusCode.UNAVAILABLE)
@@ -313,6 +345,11 @@ def store(
             except OSError as err:
                 raise Error(grpc.StatusCode.UNAVAILABLE, f"the files could not be stored: {type(err).__name__}") from None
             request_id = response.getheader("Nopacs-Request-Id") or ""
+            if status == 503:
+                # A disk below its reserve stays so until someone frees space: waiting only hides the reason.
+                full = _full_reason(response.getheader(REFUSAL_REASON_HEADER), data)
+                if full is not None:
+                    raise StorageFullError(full, request_id)
             if status in (429, 503):
                 waits += 1
                 if waits > max_waits:

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -74,6 +75,13 @@ type Config struct {
 	// names the tenant, the receiver and the commitment; Open opens them.
 	Seal func(ctx context.Context, receiver, id string, plain []byte) ([]byte, error)
 	Open func(ctx context.Context, receiver, id string, sealed []byte) ([]byte, error)
+	// StoredClasses reads the SOP Class UID each instance of the series with
+	// these labels is stored under, by the SOP Instance UID the receiver
+	// archives it under, from the series' metadata file; found is false for
+	// a series whose file is missing or not in its form. An instance whose
+	// line records no class has the empty class. Nil checks no class: a
+	// reference is then committed by its SOP Instance UID alone.
+	StoredClasses func(ctx context.Context, series label.Path) (classes map[string]string, found bool, err error)
 	// Send delivers a report on a new association to the tenant's sender
 	// named, connected as that sender connects, and fails unless the
 	// requestor answered it success.
@@ -99,6 +107,13 @@ type Config struct {
 	// entries in batches, which never blocks and may drop it under load.
 	// The entries of a request taken and of its end are written with them.
 	Audit func(p tenant.Pipeline, e master.AuditEntry)
+	// ProcessStart is when the server process started. A request kept before
+	// it was kept by an earlier process, whose N-ACTION response this one
+	// cannot have sent, and its requestor's retry replaces it. It is the
+	// process's, not the service's: a service is made again whenever its
+	// receiver is edited, and the requests this process has already
+	// acknowledged must stay taken. Zero uses the time the service is made.
+	ProcessStart time.Time
 	// NewID makes ids for commitments, audit entries and events.
 	NewID func() string
 	// Now is the clock.
@@ -112,6 +127,16 @@ type Config struct {
 type Service struct {
 	cfg Config
 	log *slog.Logger
+
+	// started is when the server process started (Config.ProcessStart). A
+	// request kept before it was kept by an earlier process, whose N-ACTION
+	// response this one cannot have sent: the requestor's retry of its
+	// Transaction UID replaces it (tenant.CommitmentStart.SupersedeBefore)
+	// instead of being refused as a duplicate until the row times out. A
+	// request kept since is live in this process, answered or being answered,
+	// and its Transaction UID stays taken (PS3.4 J.3.2: a Transaction UID
+	// names one request).
+	started time.Time
 
 	mu sync.Mutex
 	// held are the commitments a request's handler waits on to answer on
@@ -166,6 +191,10 @@ func New(cfg Config) (*Service, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{cfg: cfg, log: log, held: map[string]chan tenant.CommitmentRecord{}, taken: map[string]tenant.CommitmentRecord{}}
+	s.started = s.now()
+	if !cfg.ProcessStart.IsZero() {
+		s.started = cfg.ProcessStart.UTC().Truncate(time.Microsecond)
+	}
 	s.stop.ctx, s.stop.cancel = context.WithCancel(context.Background())
 	return s, nil
 }
@@ -453,7 +482,7 @@ func (s *Service) start(ctx context.Context, p tenant.Pipeline, r Request, id, s
 	now := s.now()
 	start := tenant.CommitmentStart{ID: id, Receiver: r.Receiver.Name, TransactionKey: key, CallingAE: r.Caller.CallingAE,
 		Address: r.Caller.addrPort(), Sender: sender, Protected: r.Receiver.DIMSE.Commitment.Protected, Instances: archived, Request: sealed,
-		Now: now, Deadline: now.Add(timeout)}
+		Now: now, Deadline: now.Add(timeout), SupersedeBefore: s.started}
 	if tenant.ValidateAETitle(start.CallingAE) != nil {
 		start.CallingAE = ""
 	}
@@ -551,7 +580,11 @@ func (s *Service) letGo(ctx context.Context, p tenant.Pipeline, r Request, rec t
 // (reportOnAssociation).
 func (s *Service) answerOnAssociation(ctx context.Context, p tenant.Pipeline, r Request, rec tenant.CommitmentRecord,
 	report ReportFunc) (*Result, error) {
-	result, err := buildResult(r.TransactionUID, r.Instances, rec.Decisions)
+	decisions, err := s.verifyClasses(ctx, p, rec, r.Instances)
+	if err != nil {
+		return nil, err
+	}
+	result, err := buildResult(r.TransactionUID, r.Instances, decisions)
 	if err != nil {
 		return nil, err
 	}

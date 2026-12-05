@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // TestAuthenticate guards the judgment of a credential on its own: a
@@ -176,5 +177,36 @@ func TestCanceledCheck(t *testing.T) {
 	if _, entries := e.recorded(); len(entries) != 1 || entries[0].Outcome != master.OutcomeFailed ||
 		strings.Contains(entries[0].Reason, "master database") {
 		t.Fatalf("entries %+v", entries)
+	}
+}
+
+// TestKeyShaped guards what the server still checks from a blocked
+// address: a key of the exact form, made or not, and nothing else (no key,
+// junk, a key one character short or long or outside base58, a link, the
+// local operator).
+func TestKeyShaped(t *testing.T) {
+	made, err := secret.MakeAPIKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := made.Key()
+	for _, c := range []struct {
+		name string
+		cred access.Credential
+		want bool
+	}{
+		{"a key made", access.APIKey(full), true},
+		{"a key of the form no one holds", access.APIKey("nopacs_" + strings.Repeat("1", 12) + "_" + strings.Repeat("z", 44)), true},
+		{"no key", access.APIKey(""), false},
+		{"junk", access.APIKey("nopacs_nope_nope"), false},
+		{"one short", access.APIKey(full[:len(full)-1]), false},
+		{"one long", access.APIKey(full + "1"), false},
+		{"outside base58", access.APIKey(full[:len(full)-1] + "0"), false},
+		{"a link", access.LinkToken(full), false},
+		{"the local operator", access.LocalOperator("501"), false},
+	} {
+		if got := c.cred.KeyShaped(); got != c.want {
+			t.Errorf("%s: KeyShaped %v, want %v", c.name, got, c.want)
+		}
 	}
 }

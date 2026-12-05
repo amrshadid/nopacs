@@ -5,6 +5,7 @@ package commitment
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -126,8 +127,21 @@ func (s *Service) report(ctx context.Context, p tenant.Pipeline, rec tenant.Comm
 		s.end(ctx, p, rec, tenant.CommitmentUndelivered, phrase)
 		return
 	}
-	result, err := s.resultOf(ctx, rec)
+	result, err := s.resultOf(ctx, p, rec)
 	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, errNotNow) {
+			// A class or a row that could not be read now: nothing is sent on a
+			// guess. The attempt counts and the next is a growing delay away,
+			// as a report the requestor did not take, so the row does not come
+			// back at every pass, and a day past its decision it ends
+			// undelivered.
+			s.log.Warn("commitment: a report could not be built now", "kind", fault.KindOf(err).String())
+			s.failAttempt(ctx, p, rec, "the stored classes could not be read")
+			return
+		}
 		s.end(ctx, p, rec, tenant.CommitmentUndelivered, "the request's sealed copy could not be opened")
 		return
 	}
@@ -139,10 +153,16 @@ func (s *Service) report(ctx context.Context, p tenant.Pipeline, rec tenant.Comm
 	if ctx.Err() != nil {
 		return
 	}
-	now := s.now()
 	// The phrase of a network failure is the library's, which names the
 	// association's peer and what failed, never a UID of the report.
-	phrase := err.Error()
+	s.failAttempt(ctx, p, rec, err.Error())
+}
+
+// failAttempt records a failed attempt of rec's report with its phrase, the
+// next a growing delay away, or ends the commitment undelivered once a day
+// has passed since its decision.
+func (s *Service) failAttempt(ctx context.Context, p tenant.Pipeline, rec tenant.CommitmentRecord, phrase string) {
+	now := s.now()
 	if now.Sub(rec.DecidedAt) >= GiveUp {
 		s.end(ctx, p, rec, tenant.CommitmentUndelivered, "the report was not delivered within a day: "+phrase)
 		return
@@ -178,7 +198,7 @@ func (s *Service) unlisted(ctx context.Context, p tenant.Pipeline, rec tenant.Co
 }
 
 // resultOf returns the report of a decided request from its sealed copy.
-func (s *Service) resultOf(ctx context.Context, rec tenant.CommitmentRecord) (*Result, error) {
+func (s *Service) resultOf(ctx context.Context, p tenant.Pipeline, rec tenant.CommitmentRecord) (*Result, error) {
 	plain, err := s.cfg.Open(ctx, rec.Receiver, rec.ID, rec.Request)
 	if err != nil {
 		return nil, err
@@ -191,7 +211,11 @@ func (s *Service) resultOf(ctx context.Context, rec tenant.CommitmentRecord) (*R
 	for i, r := range req.References {
 		refs[i] = Reference{SOPClassUID: r[0], SOPInstanceUID: r[1]}
 	}
-	return buildResult(req.Transaction, refs, rec.Decisions)
+	decisions, err := s.verifyClasses(ctx, p, rec, refs)
+	if err != nil {
+		return nil, err
+	}
+	return buildResult(req.Transaction, refs, decisions)
 }
 
 // end ends a commitment with its event and audit entry.

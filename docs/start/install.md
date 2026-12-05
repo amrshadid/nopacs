@@ -1,6 +1,6 @@
 # Install the two programs
 
-<!-- description: Install the NoPACs server and command line: build from source today, release binaries later, then a systemd unit or a container image. -->
+<!-- description: Install the NoPACs server and command line: release binaries, or build from source, then a systemd unit or a container image. -->
 
 [Documentation index](../README.md) · [A first archive](first-archive.md) · [Running NoPACs](../operate/running.md) · [Is the server up](../operate/health.md)
 
@@ -20,24 +20,44 @@ Both are static programs with no libraries to install.
 
 ## What exists today
 
-There is no release yet: you build the programs from a checkout of the source
-(below). Nothing is published, so there is no download to fetch.
+The first release, v0.1.0-rc.1, is a pre-release: it runs, but a later build may change
+the databases' schema with no way to carry data across
+([upgrading](../operate/upgrading.md)), so keep no data in it that you cannot send
+again. There are three ways to install: download the programs, pull the container
+image, or build from source.
 
 ## From a release binary
 
-When there is a release, each one will carry the files `make build` makes, named
-for the program, the operating system and the processor, with `.exe` on
-Windows:
+Each release on the [releases page](https://github.com/amrshadid/nopacs/releases)
+carries the files `make build` makes, named for the program, the operating system
+and the processor, with `.exe` on Windows, and a file `SHA256SUMS` that lists the
+SHA-256 of each:
 
 | Program | Files |
 |---|---|
-| `nopacs-server` | `nopacs-server-linux-amd64`, `nopacs-server-linux-arm64`, `nopacs-server-linux-386`, `nopacs-server-darwin-arm64`, `nopacs-server-windows-amd64.exe` |
-| `nopacs` | `nopacs-linux-amd64`, `nopacs-linux-arm64`, `nopacs-linux-386`, `nopacs-darwin-arm64`, `nopacs-windows-amd64.exe` |
+| `nopacs-server` | `nopacs-server-linux-amd64`, `nopacs-server-linux-arm64`, `nopacs-server-linux-386`, `nopacs-server-darwin-amd64`, `nopacs-server-darwin-arm64`, `nopacs-server-windows-amd64.exe` |
+| `nopacs` | `nopacs-linux-amd64`, `nopacs-linux-arm64`, `nopacs-linux-386`, `nopacs-darwin-amd64`, `nopacs-darwin-arm64`, `nopacs-windows-amd64.exe` |
 
-Take the two files for your system, rename them `nopacs-server` and `nopacs`,
-make them executable (`chmod 755`) and put them on the `PATH`, then run
-`nopacs version` and `nopacs-server version`: the two lines are the same. Until
-then `make build VERSION=v0.1.0` makes the same names in `bin/`.
+Download the two files for your system and `SHA256SUMS`, check them, rename them
+`nopacs-server` and `nopacs`, make them executable (`chmod 755`) and put them on
+the `PATH`:
+
+```sh
+# Linux (macOS: shasum -a 256 -c instead of sha256sum -c)
+sha256sum -c SHA256SUMS --ignore-missing
+chmod 755 nopacs-server-linux-amd64 nopacs-linux-amd64
+sudo mv nopacs-server-linux-amd64 /usr/local/bin/nopacs-server
+sudo mv nopacs-linux-amd64 /usr/local/bin/nopacs
+nopacs version
+nopacs-server version
+```
+
+The line of each file you downloaded must say `OK`; `FAILED` means the file is
+not the one the release published, so delete it and download it again. The two
+`version` lines are the same. The files are built by the release workflow, which
+also records a signed statement of where they came from:
+`gh attestation verify nopacs-linux-amd64 --repo amrshadid/nopacs` checks it.
+`make build VERSION=v0.1.0` makes the same names in `bin/` from a checkout.
 
 ## Build
 
@@ -235,20 +255,22 @@ works.
 
 ## Run it in a container
 
-The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) will hold the
+The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) holds the
 two programs on a base with no shell, and runs the server as a user that is not
-root. It is not published yet: build it from a checkout with `make image`, which
-tags it `nopacs:dev`, and use that name in place of `ghcr.io/amrshadid/nopacs`
-below. How to make the installation in
+root. Pull the release's tag with `docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.1`; a
+pre-release has its version tag only, no `latest`, so the commands below name
+it. To build it
+from a checkout instead, run `make image`, which tags it `nopacs:dev`, and use
+that name in place of `ghcr.io/amrshadid/nopacs`. How to make the installation in
 a volume, start the server, keep the key file outside the image, run the
 commands with `docker exec`, use Docker Compose with Postgres, upgrade and back
 up is in [Running NoPACs in a container](../operate/containerization.md).
 
 ```sh
 docker volume create nopacs-data
-docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs init
+docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 init
 docker run -d --name nopacs --stop-timeout 150 --ulimit nofile=65536:65536 \
-  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs serve
+  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 serve
 docker exec nopacs nopacs whoami        # the local socket, as the user in the container
 ```
 

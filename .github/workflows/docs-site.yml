@@ -1,6 +1,6 @@
 name: Documentation site
 
-# The documentation site at https://amrshadid.github.io/nopacs/, built with
+# The documentation site at https://nopacs.shadid.dev/, built with
 # Fumadocs from website/, the pages in docs/ and CONFORMANCE.md.
 #
 # Every push to main publishes it, so the site describes the released archive.
@@ -60,8 +60,6 @@ jobs:
 
       - name: Build
         working-directory: website
-        env:
-          NEXT_PUBLIC_BASE_PATH: /nopacs
         run: npm run build
 
       - name: Check the types

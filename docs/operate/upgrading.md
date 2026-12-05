@@ -4,11 +4,12 @@
 
 How the two programs and their databases change from one build to the next.
 
-## Before anything is released
+## Before the first full release
 
-**No release exists yet, and a build made during development may change the schema of
-the databases.** Until the first release, a change to a schema edits the first
-schema in place instead of adding a step to it. A binary refuses to open a database
+**The only release so far, v0.1.0-rc.1, is a pre-release, and a build made before the
+first full release may change the schema of the databases.** Until then, a change to
+a schema edits the first schema in place instead of adding a step to it, so v0.1.0-rc.1
+makes no promise that a later build opens its databases. A binary refuses to open a database
 whose first schema differs from its own:
 
 ```
@@ -18,14 +19,14 @@ database): ... a database made from another baseline schema is never migrated: m
 
 The database is not changed and not half opened. A backup or a tenant export is also
 refused by a binary of another schema, before anything is written, and a restore or an
-import refuses a file made from other schemas. So during development:
+import refuses a file made from other schemas. So until then:
 
-- do not keep data you need in an installation made by a development build;
+- do not keep data you need in an installation made by a pre-release or development build;
 - to try a newer build, make a new installation, or send the data again.
 
-## From the first release
+## From the first full release
 
-From the first release a change to a schema is a **migration**: a numbered file
+From the first full release a change to a schema is a **migration**: a numbered file
 applied once, forward only, never edited after it is merged. The server applies the
 migrations of the databases it opens when it starts, under a lock that holds across
 processes, so two servers do not migrate at once.

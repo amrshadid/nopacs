@@ -143,6 +143,8 @@ func newModel(ctxt context.Context, o Options) model {
 // shown whichever way it ends, a panic included: Bubble Tea restores the
 // terminal before it reports one, and Run turns that into an error.
 func Run(ctx context.Context, o Options) error {
+	// What a run killed in its editor left behind goes before anything else.
+	removeEditorLeftovers(os.TempDir(), time.Now(), editorLeftoverAge)
 	m := newModel(ctx, o)
 	return runProgram(m, m.c, o)
 }

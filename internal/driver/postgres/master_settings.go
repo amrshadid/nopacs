@@ -39,10 +39,11 @@ func (m *Master) ListSettings(ctx context.Context, page master.Page) ([]master.S
 }
 
 // actorSQL is the check of a change's actor (master.Actor): the key's revoked
-// time and expiry, and its role on the actor's scope, NULL when it holds no
-// grant there; no row when the key does not exist. Two point lookups: the
-// keys' primary key and the grants' primary key at (key, scope).
-const actorSQL = `SELECT k.revoked, k.expires,
+// time, suspended time and expiry, and its role on the actor's scope, NULL
+// when it holds no grant there; no row when the key does not exist. Two
+// point lookups: the keys' primary key and the grants' primary key at (key,
+// scope).
+const actorSQL = `SELECT k.revoked, k.suspended, k.expires,
 	(SELECT role FROM grants WHERE key_id = $1 AND scope = $2)
 	FROM api_keys AS k WHERE k.id = $1`
 
@@ -58,11 +59,11 @@ func (m *Master) CheckActor(ctx context.Context, by master.Actor) error {
 	if !by.IsKey() {
 		return nil
 	}
-	found, revoked, expires, role, err := readActor(ctx, m.pool, actorSQL, by)
+	r, err := readActor(ctx, m.pool, actorSQL, by)
 	if err != nil {
 		return m.fail(ctx, err, "the acting key cannot be read")
 	}
-	return by.Judge(found, revoked, expires, role)
+	return r.judge(by)
 }
 
 // actorCheck returns checkActor for the shared settings operations to run
@@ -104,7 +105,7 @@ func checkActor(ctx context.Context, tx pgx.Tx, by master.Actor, lock tenantLock
 	var one int
 	err := tx.QueryRow(ctx, `SELECT 1 FROM api_keys WHERE id = $1 FOR SHARE`, by.KeyID()).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return by.Judge(false, time.Time{}, time.Time{}, "")
+		return actorRead{}.judge(by)
 	}
 	if err != nil {
 		return err
@@ -123,14 +124,27 @@ func checkActor(ctx context.Context, tx pgx.Tx, by master.Actor, lock tenantLock
 			return err
 		}
 	}
-	found, revoked, expires, role, err := readActor(ctx, tx, actorSQL, by)
+	r, err := readActor(ctx, tx, actorSQL, by)
 	if err != nil {
 		return err
 	}
 	if tenantGone {
-		role = ""
+		r.role = ""
 	}
-	return by.Judge(found, revoked, expires, role)
+	return r.judge(by)
+}
+
+// actorRead is what actorSQL read of an acting key; the zero actorRead is a
+// key that was not found.
+type actorRead struct {
+	found                       bool
+	revoked, suspended, expires time.Time
+	role                        master.Role
+}
+
+// judge returns by.Judge's answer for what was read.
+func (r actorRead) judge(by master.Actor) error {
+	return by.Judge(r.found, r.revoked, r.suspended, r.expires, r.role)
 }
 
 // rowQuerier is what a pool and a transaction share for a one-row query.
@@ -139,20 +153,21 @@ type rowQuerier interface {
 }
 
 // readActor runs query, actorSQL with or without its lock, for by's key.
-func readActor(ctx context.Context, q rowQuerier, query string, by master.Actor) (found bool, revoked, expires time.Time, role master.Role, err error) {
-	var rev, exp *time.Time
+func readActor(ctx context.Context, q rowQuerier, query string, by master.Actor) (actorRead, error) {
+	var rev, sus, exp *time.Time
 	var r *string
-	err = q.QueryRow(ctx, query, by.KeyID(), by.Scope().TenantID).Scan(&rev, &exp, &r)
+	err := q.QueryRow(ctx, query, by.KeyID(), by.Scope().TenantID).Scan(&rev, &sus, &exp, &r)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, time.Time{}, time.Time{}, "", nil
+		return actorRead{}, nil
 	}
 	if err != nil {
-		return false, time.Time{}, time.Time{}, "", err
+		return actorRead{}, err
 	}
+	out := actorRead{found: true, revoked: fromNullMicros(rev), suspended: fromNullMicros(sus), expires: fromNullMicros(exp)}
 	if r != nil {
-		role = master.Role(*r)
+		out.role = master.Role(*r)
 	}
-	return true, fromNullMicros(rev), fromNullMicros(exp), role, nil
+	return out, nil
 }
 
 // masterLists names the master's settings and audit lists in their cursors,

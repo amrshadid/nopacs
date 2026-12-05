@@ -47,12 +47,25 @@ func editorRig(t *testing.T, r *rig, steps ...string) (env map[string]string, tm
 	return env, tmp
 }
 
-// editedFiles lists the files "profile edit" left in dir.
+// editedFiles lists the files "profile edit" left in dir: the files in each
+// directory it made, and the directory itself when it is empty, so a directory
+// left behind is counted as well.
 func editedFiles(t *testing.T, dir string) []string {
 	t.Helper()
-	got, err := filepath.Glob(filepath.Join(dir, "nopacs-profile-*"))
+	dirs, err := filepath.Glob(filepath.Join(dir, "nopacs-profile-*"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range dirs {
+		inside, err := os.ReadDir(d)
+		if err != nil || len(inside) == 0 {
+			got = append(got, d)
+			continue
+		}
+		for _, f := range inside {
+			got = append(got, filepath.Join(d, f.Name()))
+		}
 	}
 	return got
 }

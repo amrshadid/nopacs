@@ -12,8 +12,10 @@ import (
 
 	gdweb "github.com/amrshadid/go-dicom/dicomweb"
 
+	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // pictureItem is one instance's frames a request draws, counted from 1.
@@ -209,6 +211,9 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		if err != nil {
 			return nil, err
 		}
+		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+			return nil, perr
+		}
 		numbers := x.res.FrameNumbers
 		for _, n := range numbers {
 			if n > src.count() {
@@ -258,6 +263,11 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		if err != nil {
 			return nil, err
 		}
+		// Refused, not passed over, even for a thumbnail: the request ends
+		// with the reason a person can act on.
+		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+			return nil, perr
+		}
 		n := src.count()
 		if thumbnail {
 			n = 1
@@ -282,6 +292,97 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		return nil, &dicomweb.Error{Status: http.StatusNotImplemented, Message: messageNoneDrawn}
 	}
 	return items, nil
+}
+
+// maskedPictureRefusal returns why no picture of src is drawn for a masked
+// key, nil when one may be. A masked key is held by a service outside the
+// site, and a picture shows whatever text is burned into the pixels, which
+// no header rule removes (PS3.15 E.3.1, Clean Pixel Data Option). So a
+// picture is drawn for it only of pixels the archive's own rules know clean,
+// judged by what the archive keeps of the instance:
+//
+//   - the instance's provenance, by the rule every path that hands an
+//     archived instance outside asks (tenant.SendRefusal, for a destination
+//     not allowed identified data): archived de-identified by a profile
+//     version it names whole, and not let through at risk by a pixel rule
+//     that accepted it as received;
+//   - its archived header, by the judgment a reception holds images by
+//     (engine.BurnedInRisk): an image a redact rule or a pixel template
+//     filled records Burned In Annotation NO and passes; one still at risk
+//     (Burned In Annotation YES, a secondary capture or a modality or SOP
+//     class commonly drawn on without NO, a slide's label) does not, which
+//     takes in an image a detector filled, whose header keeps what was
+//     received since a detector can miss;
+//   - its Image Type, stricter than a reception's judgment: an image whose
+//     Image Type names a screen save or capture, a dose page or a report
+//     (engine.ScreenImageRisk) is stored under its scanner's SOP class and
+//     drawn with the person's name on it, so it is refused unless Burned In
+//     Annotation says NO.
+//
+// Anything else (an MR or CT image of its scanner, a reconstruction typed
+// DERIVED\SECONDARY) is shown. A header without Pixel Data, which the
+// judgment would read as no risk, is refused: openPixels found pixels, so
+// the header read is not the image's.
+func maskedPictureRefusal(masked bool, src *pixelSource) *dicomweb.Error {
+	if !masked {
+		return nil
+	}
+	refuse := func(why, fix string) *dicomweb.Error {
+		return &dicomweb.Error{Status: http.StatusForbidden, Message: why + ", so its pixels are not known free of burned-in text and no picture of it is drawn for a masked key; " + fix}
+	}
+	const fixRule = "an administrator can fill the text with a redact pixel rule or a pixel template for its device (nopacs deid template create) in the receiver's profile and run de-identification of its pixels again (nopacs deid rerun --pixels), which records Burned In Annotation NO"
+	if code, refused := tenant.SendRefusal(src.held.Provenance(), false); refused {
+		switch code {
+		case tenant.FailurePixelRiskAccepted:
+			return refuse("the instance's image was at risk of burned-in text and a pixel rule of its profile accepted it as received", fixRule)
+		case tenant.FailureNoProfileProvenance:
+			return refuse("which profile version de-identified the instance cannot be told", "an administrator can run de-identification of it again (nopacs deid rerun)")
+		default:
+			return refuse("the instance was archived as received", "a person with a key that is not masked can view it")
+		}
+	}
+	if _, ok := src.attrs.Get(tagPixelData); !ok {
+		return refuse("the instance's header was read without its Pixel Data", "retrieve it with a key that is not masked")
+	}
+	// An image that would be cleared by Burned In Annotation NO and holds
+	// none is told so, with the fix of keeping the attribute: a profile
+	// that keeps only what it names drops it.
+	absent := engine.BurnedInAnnotationAbsent(src.attrs)
+	unsaid, fix := ", and Burned In Annotation (0028,0301) does not say NO", fixRule
+	if absent {
+		unsaid = ", and the archived header holds no Burned In Annotation (0028,0301), which a profile that keeps only the attributes it names drops"
+		fix = fixAbsent
+	}
+	if risk, cause := engine.BurnedInRisk(src.attrs); risk {
+		if cause == "burned_in_annotation" || cause == "slide_label" {
+			return refuse("the instance's archived header says "+riskWords(cause), fixRule)
+		}
+		return refuse("the instance's archived header says "+riskWords(cause)+unsaid, fix)
+	}
+	if value, risk := engine.ScreenImageRisk(src.attrs); risk {
+		return refuse("the instance's archived Image Type (0008,0008) says "+value+", a picture of a screen or a page, which is drawn with the person's details"+unsaid, fix)
+	}
+	return nil
+}
+
+// fixAbsent is what an administrator can do for an image at risk whose
+// header lost Burned In Annotation (0028,0301).
+const fixAbsent = "an administrator can keep Burned In Annotation (0028,0301) in the receiver's profile, when the device records NO, or fill the text with a redact pixel rule or a pixel template for its device (nopacs deid template create) and run de-identification of its pixels again (nopacs deid rerun --pixels), which records Burned In Annotation NO"
+
+// riskWords says in words why an archived header is at risk of burned-in
+// text, for the cause engine.BurnedInRisk names.
+func riskWords(cause string) string {
+	switch cause {
+	case "burned_in_annotation":
+		return "Burned In Annotation (0028,0301) YES"
+	case "secondary_capture":
+		return "a secondary capture"
+	case "sop_class":
+		return "a SOP class of images commonly drawn on"
+	case "slide_label":
+		return "a slide's label or overview image"
+	}
+	return "a modality of images commonly drawn on"
 }
 
 // pictureRefusal is the refusal go-dicom gives a request for pictures it

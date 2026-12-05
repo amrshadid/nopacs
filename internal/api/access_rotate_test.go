@@ -134,6 +134,44 @@ func TestCreateKeyRulesAndMaximum(t *testing.T) {
 	}
 }
 
+// TestNeverExpiringKeyUnderLoweredMaximum guards key.max-lifetime against
+// keys without an end: at the built-in maximum a key may be made never to
+// expire; once the maximum is lowered such a key is refused, naming the
+// setting, and rotating one made before gives a successor that ends at the
+// maximum rather than another key that never expires.
+func TestNeverExpiringKeyUnderLoweredMaximum(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	admin := f.as(f.instAdmin)
+	never := &v1.CreateKeyRequest_NeverExpire{NeverExpire: true}
+	old, err := admin.access.CreateKey(ctx, &v1.CreateKeyRequest{Holder: "forever", Expiry: never})
+	if err != nil {
+		t.Fatalf("a key that never expires, at the built-in maximum: %v", err)
+	}
+	if old.GetKey().GetExpireTime() != nil {
+		t.Fatalf("a key made never to expire ends at %v", old.GetKey().GetExpireTime())
+	}
+	if _, err := f.as(local).settings.SetSetting(ctx, &v1.SetSettingRequest{Setting: &v1.Setting{Name: "key.max-lifetime", Scope: installation(), Value: "2d"}}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = admin.access.CreateKey(ctx, &v1.CreateKeyRequest{Holder: "forever again", Expiry: never})
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "key.max-lifetime") {
+		t.Errorf("a key that never expires under a lowered maximum: %v, want invalid naming key.max-lifetime", err)
+	}
+	res, err := admin.access.RotateKey(ctx, &v1.RotateKeyRequest{Id: old.GetKey().GetId()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := res.GetKey()
+	if k.GetExpireTime() == nil {
+		t.Fatal("the successor of a key that never expires never expires either, past key.max-lifetime")
+	}
+	if life := k.GetExpireTime().AsTime().Sub(k.GetCreateTime().AsTime()); life != 48*time.Hour {
+		t.Errorf("the successor lives %v, want the maximum, 48h", life)
+	}
+}
+
 // TestStatusExpiringKeys guards the status of every tenant: it lists the
 // keys about to expire, and nothing for one tenant.
 func TestStatusExpiringKeys(t *testing.T) {

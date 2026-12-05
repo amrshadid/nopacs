@@ -177,7 +177,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 				// No port: found by the STOW-RS route while it runs.
 				return stow.New(stow.Config{
 					Tenant: spec.Tenant, Receiver: spec.Receiver, Sink: spec.Sink, Directory: stowReceivers,
-					Refusal: stow.Refusal(spec.Refusal), Report: stow.Report(spec.Report),
+					Refusal: stow.Refusal(spec.Refusal), Refuse: stow.Refuse(spec.Refuse), Report: stow.Report(spec.Report),
 					Logger: log.With("tenant", spec.Tenant),
 				})
 			}

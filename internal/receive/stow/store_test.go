@@ -228,6 +228,62 @@ func TestServeRefusesTheWholeRequest(t *testing.T) {
 	}
 }
 
+// TestServeNamesTheGateOfA503 guards that every 503 keeps Retry-After and
+// says its gate in a stable header token and in its own words, so a client
+// can stop for a disk below its reserve (which does not clear by itself)
+// and keep waiting for a rebuild or a switch.
+func TestServeNamesTheGateOfA503(t *testing.T) {
+	var gate atomic.Value
+	gate.Store(tenant.GateStorageNearlyFull)
+	r := newRig(t, 1<<20, 1<<24, func(c *Config) {
+		c.Refuse = func() (tenant.AssociationFailure, tenant.RefusalGate) {
+			return tenant.FailureNearlyFull, gate.Load().(tenant.RefusalGate)
+		}
+	})
+	body, ct := multipartBody(t, dicomParts(corpus(t, "ct5n-2062.dcm")))
+	for _, c := range []struct {
+		gate  tenant.RefusalGate
+		words string
+	}{
+		{tenant.GateStorageNearlyFull, "the archive's storage is below its free-space reserve; free space or raise the reserve, then send again"},
+		{tenant.GateIncomingNearlyFull, "the incoming area is below its free-space reserve; free space or raise the reserve, then send again"},
+		{tenant.GateRebuilding, "the catalog is being rebuilt; send again later"},
+		{tenant.GateSwitching, "the storage is switching to its replica; send again later"},
+		{tenant.GateOverLimit, "the tenant is over its incoming limit; send again later"},
+	} {
+		gate.Store(c.gate)
+		w, _ := r.serve("", body, ct)
+		if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") != "60" ||
+			w.Header().Get(RefusalReasonHeader) != string(c.gate) || strings.TrimSpace(w.Body.String()) != c.words {
+			t.Errorf("%s: %d %q %q %q", c.gate, w.Code, w.Header().Get("Retry-After"), w.Header().Get(RefusalReasonHeader), w.Body)
+		}
+	}
+	if n := len(r.sink.stored()); n != 0 {
+		t.Errorf("%d files reached the pipeline", n)
+	}
+}
+
+// TestServeTakesFailureAndGateFromOneReading guards that the failure
+// reported to the receiver's health and the gate sent to the caller come
+// from the one answer of Refuse, never from two readings that a change of
+// state could split: Refusal, when Refuse is set, is not asked.
+func TestServeTakesFailureAndGateFromOneReading(t *testing.T) {
+	var reported atomic.Value
+	r := newRig(t, 1<<20, 1<<24, func(c *Config) {
+		c.Refusal = func() tenant.AssociationFailure { return tenant.FailureNearlyFull }
+		c.Refuse = func() (tenant.AssociationFailure, tenant.RefusalGate) {
+			return tenant.FailureTenantNotReady, tenant.GateRebuilding
+		}
+		c.Report = func(f tenant.AssociationFailure, _ tenant.GroupCaller) { reported.Store(string(f)) }
+	})
+	body, ct := multipartBody(t, dicomParts(corpus(t, "ct5n-2062.dcm")))
+	w, _ := r.serve("", body, ct)
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get(RefusalReasonHeader) != "rebuilding" ||
+		reported.Load() != string(tenant.FailureTenantNotReady) {
+		t.Errorf("%d header %q reported %v", w.Code, w.Header().Get(RefusalReasonHeader), reported.Load())
+	}
+}
+
 // TestServeRequestPastItsLimit guards 413 for a request larger than the
 // receiver's largest request, and that the part sent whole before the
 // limit is kept, being durable and owed.

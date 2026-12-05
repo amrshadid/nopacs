@@ -50,19 +50,23 @@ const (
 // The phrases of a request refused whole, sent as its answer's text and
 // kept as its audit entry's reason: fixed, holding nothing the client sent.
 const (
-	phraseMediaType   = `instances are stored as multipart/related; type="application/dicom"`
-	phraseMetadata    = `instances are stored as multipart/related; type="application/dicom": metadata with its bulk data in separate parts (application/dicom+json) is not taken`
-	phraseBoundary    = "the multipart body names no boundary"
-	phraseMalformed   = "the request body is not well-formed multipart"
-	phraseNoParts     = "the request holds no instances"
-	phraseTooLarge    = "the request is larger than the receiver's largest request; the instances it held whole before that are kept"
-	phraseTooMany     = "the request holds more than 10000 parts; the instances before that are kept, and the rest are sent in another request"
-	phrasePartHeader  = "a part's header is larger than 16 KiB"
-	phraseCutPart     = "the request body ended inside a part; that part is not kept, and the instances held whole before it are"
-	phraseUnavailable = "the archive cannot take instances now; send them again later"
-	phraseStopping    = "the receiver is stopping; send the instances again"
-	phraseStalled     = "the request body stopped arriving"
+	phraseMediaType  = `instances are stored as multipart/related; type="application/dicom"`
+	phraseMetadata   = `instances are stored as multipart/related; type="application/dicom": metadata with its bulk data in separate parts (application/dicom+json) is not taken`
+	phraseBoundary   = "the multipart body names no boundary"
+	phraseMalformed  = "the request body is not well-formed multipart"
+	phraseNoParts    = "the request holds no instances"
+	phraseTooLarge   = "the request is larger than the receiver's largest request; the instances it held whole before that are kept"
+	phraseTooMany    = "the request holds more than 10000 parts; the instances before that are kept, and the rest are sent in another request"
+	phrasePartHeader = "a part's header is larger than 16 KiB"
+	phraseCutPart    = "the request body ended inside a part; that part is not kept, and the instances held whole before it are"
+	phraseStalled    = "the request body stopped arriving"
 )
+
+// RefusalReasonHeader names the response header that carries the gate behind
+// a 503: a stable token (tenant.RefusalGate) a client reads to tell a disk
+// below its free-space reserve, which does not clear by itself, from a
+// rebuild, a switch or a restart, which do.
+const RefusalReasonHeader = "Nopacs-Refusal-Reason"
 
 // Request is what the route tells Serve of a request its check allowed.
 type Request struct {
@@ -188,10 +192,17 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 	if why != "" {
 		return plain(w, refusal, why)
 	}
-	if failure := e.cfg.Refusal(); failure != "" {
+	failure, gate := e.cfg.Refusal(), tenant.RefusalGate("")
+	if e.cfg.Refuse != nil {
+		failure, gate = e.cfg.Refuse()
+	}
+	if failure != "" {
 		e.cfg.Report(failure, groupCaller(req.Caller))
 		w.Header().Set("Retry-After", "60")
-		return plain(w, http.StatusServiceUnavailable, phraseUnavailable)
+		if gate != "" {
+			w.Header().Set(RefusalReasonHeader, string(gate))
+		}
+		return plain(w, http.StatusServiceUnavailable, gate.Phrase())
 	}
 
 	stall := e.cfg.ReadStall
@@ -353,7 +364,8 @@ func (e *Endpoint) bodyFailed(ctx context.Context, w http.ResponseWriter, f *inF
 // started again, takes the instances.
 func stopping(w http.ResponseWriter) Result {
 	w.Header().Set("Retry-After", "60")
-	return plain(w, http.StatusServiceUnavailable, phraseStopping)
+	w.Header().Set(RefusalReasonHeader, string(tenant.GateStopping))
+	return plain(w, http.StatusServiceUnavailable, tenant.GateStopping.Phrase())
 }
 
 // storePart decides one part: refused before anything of it is kept, or

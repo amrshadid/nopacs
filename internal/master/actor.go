@@ -146,6 +146,9 @@ const (
 	RefusedUnknownKey = "unknown key"
 	// RefusedRevoked is a key that was revoked.
 	RefusedRevoked = "key revoked"
+	// RefusedSuspended is a key suspended until the local operator
+	// reinstates it, as every key is after a restore.
+	RefusedSuspended = "key suspended"
 	// RefusedExpired is a key whose expiry is at or before the change.
 	RefusedExpired = "key expired"
 	// RefusedNoRole is a key without the role the change needs on its scope.
@@ -154,7 +157,7 @@ const (
 
 // Refusal is in the chain of the error a change returns when its actor may
 // no longer act; nothing was written. The error's kind is Unauthenticated for
-// a key that is no good (unknown, revoked, expired) and Denied for a key
+// a key that is no good (unknown, revoked, suspended, expired) and Denied for a key
 // without the role, the kinds the access check answers for the same causes.
 // Reason is one of the Refused constants. Find it with RefusalOf.
 type Refusal struct {
@@ -183,15 +186,20 @@ const (
 )
 
 // Judge decides whether a may make its change, from what a store read inside
-// the change's transaction: whether the key was found, its revoked time and
-// its expiry (the zero time for none), and the role it holds on a.Scope()
-// (the empty Role for none). It returns nil for an actor that is not a key,
-// and otherwise nil or an error with a Refusal in its chain. It is the one
-// statement of the rule every driver applies, so the drivers differ only in
-// how they read. It reads a key's clock once, when the driver calls it,
-// which is after the driver holds its locks and has read the key, so the
-// expiry is judged at the moment the change is decided.
-func (a Actor) Judge(found bool, revoked, expires time.Time, role Role) error {
+// the change's transaction: whether the key was found, its revoked time, its
+// suspended time and its expiry (the zero time for none), and the role it
+// holds on a.Scope() (the empty Role for none). It returns nil for an actor
+// that is not a key, and otherwise nil or an error with a Refusal in its
+// chain. It is the one statement of the rule every driver applies, so the
+// drivers differ only in how they read. It reads a key's clock once, when
+// the driver calls it, which is after the driver holds its locks and has
+// read the key, so the expiry is judged at the moment the change is decided.
+//
+// A suspended key is refused as a revoked one is: the access check refuses
+// it at the door, and a change already past the door (a stream opened
+// before a restore suspended every key, or a key suspended between its
+// check and its commit) must not be let through by this second look.
+func (a Actor) Judge(found bool, revoked, suspended, expires time.Time, role Role) error {
 	if a.kind != actorKey {
 		return nil
 	}
@@ -201,6 +209,8 @@ func (a Actor) Judge(found bool, revoked, expires time.Time, role Role) error {
 		reason = RefusedUnknownKey
 	case !revoked.IsZero():
 		reason = RefusedRevoked
+	case !suspended.IsZero():
+		reason = RefusedSuspended
 	case !expires.IsZero() && !a.clock().Before(expires):
 		reason = RefusedExpired
 	case a.role != "" && !role.Includes(a.role):

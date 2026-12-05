@@ -132,6 +132,7 @@ func (t *tenantRun) start(run *receiverRun) {
 		l, err = t.sup.cfg.NewListener(ListenerSpec{
 			Tenant: t.name, Receiver: r, BindAddress: bind, Sink: t.sink,
 			Refusal: func() tenant.AssociationFailure { return t.refusal(run) },
+			Refuse:  func() (tenant.AssociationFailure, tenant.RefusalGate) { return t.refuse(run) },
 			Refused: func(service tenant.RefusedService, c tenant.GroupCaller) {
 				t.sup.refused.add(t.name, r.Name, service, c, t.sup.cfg.Now())
 			},

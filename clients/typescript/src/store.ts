@@ -135,6 +135,46 @@ const CODES: Record<number, Code> = {
   503: Code.Unavailable,
 };
 
+/** The response header in which the server names why it answered 503. */
+export const REFUSAL_REASON_HEADER = "nopacs-refusal-reason";
+
+const FULL_REASONS = {
+  storage_nearly_full: "the archive's storage is below its free-space reserve; free space or raise the reserve, then retry",
+  incoming_nearly_full: "the archive's incoming area is below its free-space reserve; free space or raise the reserve, then retry",
+} as const;
+
+/** Why a disk is below its free-space reserve: the storage or the incoming area. */
+export type StorageFullReason = keyof typeof FULL_REASONS;
+
+/**
+ * The archive refused the files because a disk is below its free-space
+ * reserve. The refusal does not clear by itself, so the call stopped instead
+ * of waiting. The code is `Code.ResourceExhausted`. Free space or raise the
+ * reserve, then call again.
+ */
+export class StorageFullError extends NopacsError {
+  /** `storage_nearly_full` or `incoming_nearly_full`. */
+  readonly refusalReason: StorageFullReason;
+
+  /** Makes the error for a refusal reason and the call's request id. */
+  constructor(refusalReason: StorageFullReason, requestId = "") {
+    super(Code.ResourceExhausted, FULL_REASONS[refusalReason], requestId);
+    this.refusalReason = refusalReason;
+  }
+}
+
+/** The nearly-full reason of a 503, from the server's header, or from its words when an older server sent none. */
+function fullReason(header: string | string[] | undefined, body: Buffer): StorageFullReason | undefined {
+  const value = Array.isArray(header) ? header[0] : header;
+  if (value !== undefined && value.trim() !== "") {
+    const token = value.trim().toLowerCase();
+    return Object.hasOwn(FULL_REASONS, token) ? (token as StorageFullReason) : undefined;
+  }
+  const words = body.toString("utf8").toLowerCase();
+  if (!words.includes("below its free-space reserve")) return undefined;
+  return words.includes("incoming area") ? "incoming_nearly_full" : "storage_nearly_full";
+}
+
 type Sized = { file: StoreFile; size: number };
 
 async function sizeOf(file: StoreFile): Promise<number> {
@@ -333,7 +373,10 @@ function account(body: Buffer): { stored: StoredInstance[]; refused: RefusedInst
  * holds at most `maxParts` files and `maxBytes` bytes (a file larger than that
  * goes alone), and a file is read from disk only as its request is sent. A 429
  * or 503 is waited out for the `Retry-After` it names (at most two minutes a
- * wait, `maxWaits` waits), and the same request is sent again.
+ * wait, `maxWaits` waits), and the same request is sent again, except a 503
+ * whose `Nopacs-Refusal-Reason` is `storage_nearly_full` or
+ * `incoming_nearly_full` (a disk below its free-space reserve, which does not
+ * clear by itself): that throws a {@link StorageFullError} at once.
  *
  * The result lists, for each instance the server answered, its SOP Instance
  * UID and whether it was kept (`stored`) or refused (`refused`, with the
@@ -378,6 +421,11 @@ export async function store(options: StoreOptions): Promise<StoreResult> {
       }
       if (answer.status !== 429 && answer.status !== 503) break;
       const requestId = String(answer.headers[REQUEST_ID_HEADER] ?? "");
+      if (answer.status === 503) {
+        // A disk below its reserve stays so until someone frees space: waiting only hides the reason.
+        const full = fullReason(answer.headers[REFUSAL_REASON_HEADER], answer.body);
+        if (full !== undefined) throw new StorageFullError(full, requestId);
+      }
       waits++;
       if (waits > maxWaits) {
         throw new NopacsError(CODES[answer.status]!, `the server was still busy (HTTP ${answer.status}) after ${maxWaits} waits`, requestId);

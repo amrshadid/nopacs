@@ -533,6 +533,14 @@ func (s *sender) outcome(study int, opened []int, started time.Time, ans Answer,
 func (s *sender) answered(study int, opened []int, ans Answer) attempt {
 	st := s.plan.Studies[study]
 	switch code := ans.Status; {
+	case code == http.StatusServiceUnavailable && (ans.Reason == reasonStorageNearlyFull || ans.Reason == reasonIncomingNearlyFull):
+		// A disk below its reserve stays so until someone acts: waiting up to
+		// an hour for it would only hide why the upload does not move.
+		what := "the archive's storage is below its free-space reserve; free space or raise the reserve, then run the upload again"
+		if ans.Reason == reasonIncomingNearlyFull {
+			what = "the archive's incoming area is below its free-space reserve; free space or raise the reserve, then run the upload again"
+		}
+		return attempt{again: opened, fatal: fault.New(fault.Precondition, what)}
 	case code == http.StatusTooManyRequests || code == http.StatusServiceUnavailable:
 		wait := ans.RetryAfter
 		if wait <= 0 {

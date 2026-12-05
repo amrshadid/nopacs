@@ -433,6 +433,28 @@ func testInstallationSuspended(e *env) {
 	if !found {
 		e.Errorf("no event says the key %s was suspended", k.ID)
 	}
+	// A suspended key may not act, though its request was let in before the
+	// suspension (a stream opened earlier, a change between its check and
+	// its commit): refused as a key no good, both by the check alone and
+	// inside a change, which writes nothing; the local operator still acts.
+	_, by := e.adminKey()
+	victim := e.mustKey()
+	_, err = sus.SuspendKeys(e.ctx, T0.Add(2*time.Hour), e.audit())
+	e.ok("SuspendKeys", err)
+	refusedSuspended := func(what string, err error) {
+		e.Helper()
+		e.wantKind(what, err, fault.Unauthenticated)
+		if r, ok := master.RefusalOf(err); !ok || r.Reason != master.RefusedSuspended {
+			e.Errorf("%s: %v, want a refusal for %q", what, err, master.RefusedSuspended)
+		}
+	}
+	refusedSuspended("CheckActor of a suspended key", e.s.CheckActor(e.ctx, by))
+	_, err = e.s.RevokeKey(e.ctx, victim.ID, T0, e.audit(), by)
+	refusedSuspended("RevokeKey by a suspended key", err)
+	if got, err := e.s.Key(e.ctx, victim.ID); err != nil || !got.Revoked.IsZero() {
+		e.Errorf("a change refused to a suspended key revoked %s (%v, %v)", victim.ID, got.Revoked, err)
+	}
+	e.ok("CheckActor of the local operator", e.s.CheckActor(e.ctx, master.LocalOperator()))
 }
 
 // testInstallationWebhooks guards that the master keeps the installation's

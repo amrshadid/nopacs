@@ -175,7 +175,7 @@ func checkTemplate(a at, s string) (string, bool) {
 				i++
 				continue
 			}
-			a.add(CodeBadTemplate, "a lone } at byte %d; write }} for a brace", i+1)
+			a.addTemplate(i, "a lone } ends no placeholder", "write }} for a brace", "a lone } at byte %d; write }} for a brace", i+1)
 			return "", false
 		case '{':
 			if i+1 < len(s) && s[i+1] == '{' {
@@ -185,7 +185,7 @@ func checkTemplate(a at, s string) (string, bool) {
 			}
 			end := strings.IndexByte(s[i:], '}')
 			if end < 0 {
-				a.add(CodeBadTemplate, "a { at byte %d is not closed", i+1)
+				a.addTemplate(i, "a { is not closed", "close the placeholder with }, or write {{ for a brace", "a { at byte %d is not closed", i+1)
 				return "", false
 			}
 			norm, ok := checkPlaceholderAt(a, s[i+1:i+end], i+1)
@@ -218,26 +218,29 @@ func checkPlaceholderAt(a at, inner string, pos int) (string, bool) {
 	case inner == labelPatient, inner == labelStudy, inner == labelSeries:
 		return inner, true
 	case strings.HasPrefix(inner, "label:") || strings.EqualFold(inner, "label"):
-		a.add(CodeBadTemplate, "{%s} at byte %d names no level the archive labels: write {label:patient}, {label:study} or {label:series}", clipText(inner), pos)
+		a.addTemplate(pos-1, "names no level the archive labels", "write {label:patient}, {label:study} or {label:series}",
+			"{%s} at byte %d names no level the archive labels: write {label:patient}, {label:study} or {label:series}", clipText(inner), pos)
 		return "", false
 	case strings.HasPrefix(inner, "@"):
 		head, _, _ := strings.Cut(inner, "|")
 		head, _, _ = strings.Cut(head, ":")
 		_, width, err := naming.CounterPlaceholder(inner)
 		if head != "@"+naming.VisitCounter {
-			a.add(CodeBadTemplate, "{%s} at byte %d: a profile's template writes the study's visit number only; write {@visit} or {@visit:2}", clipText(inner), pos)
+			a.addTemplate(pos-1, "a profile's template writes the study's visit number only", "write {@visit} or {@visit:2}",
+				"{%s} at byte %d: a profile's template writes the study's visit number only; write {@visit} or {@visit:2}", clipText(inner), pos)
 			return "", false
 		}
 		if err != nil {
-			msg := err.Error()
+			msg, fix := err.Error(), ""
 			var se *naming.SyntaxError
 			if errors.As(err, &se) {
-				msg = se.Msg
-				if se.Fix != "" {
-					msg += "; " + se.Fix
-				}
+				msg, fix = se.Msg, se.Fix
 			}
-			a.add(CodeBadTemplate, "at byte %d: %s", pos, msg)
+			words := msg
+			if fix != "" {
+				words += "; " + fix
+			}
+			a.addTemplate(pos-1, msg, fix, "at byte %d: %s", pos, words)
 			return "", false
 		}
 		if width > 0 {
@@ -247,8 +250,10 @@ func checkPlaceholderAt(a at, inner string, pos int) (string, bool) {
 	}
 	name, hashed := strings.CutPrefix(inner, "#")
 	if !hashed {
-		a.add(CodeBadTemplate, "{%s} at byte %d is not a placeholder: a template holds {#Keyword} (the keyed hash of an element), "+
-			"{label:patient}, {label:study}, {label:series} or {@visit}, and nothing read as received; write {#%s} for its keyed hash",
+		a.addTemplate(pos-1, "is not a placeholder: a template holds {#Keyword} (the keyed hash of an element), {label:patient}, {label:study}, {label:series} or {@visit}, and nothing read as received",
+			"write {#"+clipText(inner)+"} for its keyed hash",
+			"{%s} at byte %d is not a placeholder: a template holds {#Keyword} (the keyed hash of an element), "+
+				"{label:patient}, {label:study}, {label:series} or {@visit}, and nothing read as received; write {#%s} for its keyed hash",
 			clipText(inner), pos, clipText(inner))
 		return "", false
 	}
@@ -279,7 +284,8 @@ func checkPlaceholder(a at, name string) (uint32, bool) {
 	}
 	vrs := dictVRs(t)
 	if len(vrs) != 1 || !slices.Contains(textVRs, vrs[0]) {
-		a.add(CodeBadTemplate, "{#%s} is not a text element: a placeholder hashes an element of VR %s", clipText(name), strings.Join(textVRs, ", "))
+		a.addTemplate(-1, "a hashed placeholder names an element that is not text", "hash an element of VR "+strings.Join(textVRs, ", "),
+			"{#%s} is not a text element: a placeholder hashes an element of VR %s", clipText(name), strings.Join(textVRs, ", "))
 		return 0, false
 	}
 	return t, true
@@ -296,7 +302,9 @@ func checkArchiveFits(a at, norm string, vrs []string) bool {
 		return true
 	}
 	if slices.Contains(vrs, "CS") {
-		a.add(CodeBadTemplate, "a label holds lower-case letters, '.' and '-', which a value of VR CS cannot (PS3.5 6.2); write the label into a text element of VR LO, SH, LT, ST, UC, UT or PN, such as ClinicalTrialSubjectID")
+		a.addTemplate(-1, "a label holds lower-case letters, '.' and '-', which a value of VR CS cannot (PS3.5 6.2)",
+			"write the label into a text element of VR LO, SH, LT, ST, UC, UT or PN, such as ClinicalTrialSubjectID",
+			"a label holds lower-case letters, '.' and '-', which a value of VR CS cannot (PS3.5 6.2); write the label into a text element of VR LO, SH, LT, ST, UC, UT or PN, such as ClinicalTrialSubjectID")
 		return false
 	}
 	return true

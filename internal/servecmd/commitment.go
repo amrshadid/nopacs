@@ -6,10 +6,13 @@ import (
 	"context"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/commitment"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -40,6 +43,33 @@ func commitmentConfig(w qrWiring, pipes *runningPipelines, tenantName string) *c
 			}
 			row, err := p.TransferRow(ctx, receiver, uid, tenant.SHA256{})
 			return row.SOPInstanceUID, err
+		},
+		// The class an instance is stored under is read from its series'
+		// metadata file, from its storage or a replica in step, as the image
+		// level of a query reads it (qr.SeriesInstanceClasses).
+		StoredClasses: func(ctx context.Context, path label.Path) (map[string]string, bool, error) {
+			p, err := q.Store()
+			if err != nil {
+				return nil, false, err
+			}
+			sc, err := p.CatalogSeries(ctx, path)
+			if err != nil {
+				return nil, false, err
+			}
+			stores := checkedread.NewStores(place.Opener{Values: values, Keys: w.d.Keys, StaleUploadAge: -1}, func(ctx context.Context, name string) (string, error) {
+				row, err := w.d.Master.TenantByName(ctx, name)
+				return row.ID, err
+			}, p, tenantName)
+			defer stores.Close()
+			classes, found, err := qr.SeriesInstanceClasses(ctx, stores, sc)
+			if err != nil || !found {
+				return nil, false, err
+			}
+			out := make(map[string]string, len(classes))
+			for uid, c := range classes {
+				out[uid] = c.SOPClassUID
+			}
+			return out, true, nil
 		},
 		Seal: func(ctx context.Context, receiver, id string, plain []byte) ([]byte, error) {
 			tid, err := tenantID(ctx)
@@ -83,6 +113,14 @@ func commitmentConfig(w qrWiring, pipes *runningPipelines, tenantName string) *c
 				w.d.Access.RecordEntryTo(p, e)
 			}
 		},
-		NewID: randid.ID,
+		ProcessStart: processStart,
+		NewID:        randid.ID,
 	}
 }
+
+// processStart is when this process started: a commitment request kept before
+// it was kept by an earlier process, and is the one its requestor's retry
+// replaces. It is read once, not at each service, because a receiver's edit
+// makes its service again and the requests this process acknowledged must
+// stay taken.
+var processStart = time.Now().UTC()

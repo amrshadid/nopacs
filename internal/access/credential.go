@@ -4,6 +4,8 @@ package access
 
 import (
 	"strconv"
+
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // Credential is what a request presents: a key, the local operator, or
@@ -80,6 +82,21 @@ func (c Credential) Reread() Credential {
 
 // GoString is String, for the %#v verb.
 func (c Credential) GoString() string { return c.String() }
+
+// KeyShaped reports whether c is a presented key of a key's exact form,
+// nopacs_, an id and a secret of their lengths in base58
+// (secret.ParseAPIKey), judged on its characters alone: no store is read.
+// The server lets such a key be checked from an address blocked for failed
+// calls, so a flood of malformed values from a shared address cannot lock
+// out the good keys behind it, while anything else from that address is
+// refused without costing a read.
+func (c Credential) KeyShaped() bool {
+	if c.local || c.link != "" || c.key == "" {
+		return false
+	}
+	_, _, err := secret.ParseAPIKey(c.key)
+	return err == nil
+}
 
 // KeyID returns the id of the key Authenticate accepted in c, or "" for a
 // credential it did not accept or the local operator. The server keys its

@@ -68,7 +68,7 @@ type Pipeline struct {
 	//
 	// It is taken before any database transaction, and nothing that holds
 	// a transaction, mu or the batcher's lock waits on it.
-	naming sync.Mutex
+	naming nameLock
 
 	// wg holds every goroutine the pipeline starts; Stop waits for it.
 	wg sync.WaitGroup
@@ -142,10 +142,49 @@ func New(cfg Config) (*Pipeline, error) {
 		receivers:  newReceiverCache(cfg.Store, cfg.Clock),
 		receptions: newReceptionCache(),
 		poke:       make(chan struct{}, 1),
+		naming:     make(nameLock, 1),
 	}
 	p.batch = newBatcher(p)
 	return p, nil
 }
+
+// nameLock is Pipeline.naming: a one-slot semaphore, so a waiter can give up
+// when its context ends, which a sync.Mutex does not allow. A release request
+// waits on it behind a hold's writer, and must not wait past its own
+// deadline or cancel.
+type nameLock chan struct{}
+
+// holdWriteLimit bounds the database writes of one hold batch, which run
+// under Pipeline.naming. Without a bound a database that never answers
+// would keep the lock, and with it every release, forever. It is far above
+// a healthy batch of holds (a few hundred rows in one transaction) and
+// below the time an operator waits before calling the archive hung; a hold
+// that times out is kept and tried again.
+const holdWriteLimit = 2 * time.Minute
+
+// Lock takes the lock and waits as long as it takes: for a hold's writer,
+// whose own writes are bounded by holdWriteLimit.
+func (l nameLock) Lock() { l <- struct{}{} }
+
+// lock takes the lock, or gives up with the context's error as an
+// Unavailable fault when ctx ends first, so a caller that can be asked again
+// is never held by a writer that is slow.
+func (l nameLock) lock(ctx context.Context) error {
+	select {
+	case l <- struct{}{}:
+		return nil
+	default:
+	}
+	select {
+	case l <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fault.Wrap(fault.Unavailable, ctx.Err(), "the release waited too long for a hold being written; try again")
+	}
+}
+
+// Unlock lets the lock go. It must follow a Lock or a successful lock.
+func (l nameLock) Unlock() { <-l }
 
 // Stats returns the pipeline's running counts.
 func (p *Pipeline) Stats() *Stats { return &p.stats }

@@ -98,7 +98,13 @@ func expiryOptions(now time.Time, loc *time.Location, most time.Duration) []expi
 		end := now.Add(o.span)
 		out = append(out, expiryOption{words: o.words + ": until " + end.In(loc).Format("2006-01-02") + ", " + relTime(end, now), span: o.span})
 	}
-	return append(out, expiryOption{words: "a date: typed next", date: true}, expiryOption{words: "never: it works until it is revoked", never: true})
+	out = append(out, expiryOption{words: "a date: typed next", date: true})
+	// The server refuses a key without an end while key.max-lifetime is
+	// below its built-in maximum, so the form does not offer one.
+	if most > 0 && most < settings.MaxKeyLifetime {
+		return out
+	}
+	return append(out, expiryOption{words: "never: it works until it is revoked", never: true})
 }
 
 // maxKeyLifetime is the installation's longest key lifetime as the settings

@@ -186,12 +186,20 @@ func (g *Gateway) exchange(w http.ResponseWriter, form url.Values, clientID stri
 // (OAuth 2.1 4.3.1). The key is asked of the archive again, so a key
 // revoked since is refused here too.
 func (g *Gateway) refresh(ctx context.Context, w http.ResponseWriter, form url.Values, clientID, addr string) {
+	// Every client here is public, and a public client names itself on a
+	// refresh (OAuth 2.1 4.3.1): without client_id a stolen refresh token
+	// would be redeemed with nothing else to show, so it is refused before
+	// the token is read or its rotation spent.
+	if clientID == "" {
+		oauthError(w, http.StatusBadRequest, "invalid_request", "a refresh needs refresh_token and client_id")
+		return
+	}
 	gr, err := g.openGrant(kindRefresh, form.Get("refresh_token"))
 	if err != nil {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", err.Error())
 		return
 	}
-	if clientID != "" && clientDigest(clientID) != gr.Client {
+	if clientDigest(clientID) != gr.Client {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token was issued to another client")
 		return
 	}

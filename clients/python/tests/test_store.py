@@ -250,6 +250,41 @@ def test_a_server_that_stays_busy_ends_the_call_with_an_error(stand_in):
     assert waits == [1.0, 1.0]
 
 
+@pytest.mark.parametrize(
+    "headers,body,token",
+    [
+        ({"Nopacs-Refusal-Reason": "storage_nearly_full"}, b"the archive's storage is below its free-space reserve; free space or raise the reserve, then send again\n", "storage_nearly_full"),
+        ({"Nopacs-Refusal-Reason": "incoming_nearly_full"}, b"the incoming area is below its free-space reserve; free space or raise the reserve, then send again\n", "incoming_nearly_full"),
+        # An older server sends no header: its words say the same.
+        ({}, b"the archive's storage is below its free-space reserve; free space or raise the reserve, then send again\n", "storage_nearly_full"),
+    ],
+)
+def test_a_disk_below_its_reserve_stops_the_call_with_a_typed_error(stand_in, headers, body, token):
+    """A 503 for a disk below its reserve raises StorageFullError at once, with no wait and no second request."""
+    _Stow.script = [(503, {"Retry-After": "60", **headers}, body)] * 3
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    waits = []
+    with pytest.raises(nopacs.StorageFullError) as caught:
+        store_module.store(target, "t1", [b"AAAA"], sleep=waits.append)
+    assert waits == [] and len(_Stow.seen) == 1
+    assert caught.value.refusal_reason == token
+    assert caught.value.code == grpc.StatusCode.RESOURCE_EXHAUSTED
+    assert "below its free-space reserve; free space or raise the reserve, then retry" in caught.value.message
+
+
+def test_a_rebuild_or_a_switch_is_still_waited_out(stand_in):
+    """A 503 for a rebuild, a switch or a limit is transient: it is waited out as before."""
+    _Stow.script = [
+        (503, {"Retry-After": "3", "Nopacs-Refusal-Reason": "rebuilding"}, b"the catalog is being rebuilt; send again later\n"),
+        (503, {"Retry-After": "4", "Nopacs-Refusal-Reason": "switching"}, b"the storage is switching to its replica; send again later\n"),
+        (202, {"Content-Type": "application/dicom+json"}, _account(["1.2.3"], [])),
+    ]
+    waits = []
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    result = store_module.store(target, "t1", [b"AAAA"], sleep=waits.append)
+    assert waits == [3.0, 4.0] and result.stored_count == 1
+
+
 def test_a_refusal_with_a_body_carries_the_servers_words_and_never_the_key(stand_in):
     """A 403 with a plain-text body raises PERMISSION_DENIED with the body's words, one line, and not the key."""
     _Stow.script = [(403, {}, b"the key is not\nlisted by a receiver")]

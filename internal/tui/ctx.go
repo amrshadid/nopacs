@@ -49,9 +49,9 @@ type ctx struct {
 	nextCall int
 	pending  map[int]*pendingCall
 	topID    int
-	// hinted says the screen on top shows the hint line with its command, so
-	// its body is a line shorter.
-	hinted bool
+	// hintRows is how many lines the screen on top shows its command on (0:
+	// none), so its body is that many lines shorter.
+	hintRows int
 	// acc is what the caller may do, from who-am-I; nil until known.
 	acc *access
 	// marked holds the references marked in the catalog and in search
@@ -87,6 +87,9 @@ type ctx struct {
 	// nil is tea.ExecProcess. It is a test seam: a test edits the file in
 	// place of a terminal it does not have.
 	runEditor func(*exec.Cmd, tea.ExecCallback) tea.Cmd
+	// exit ends the process when a signal arrives while the editor runs; nil
+	// is os.Exit. A test sets it so the signal does not end the test.
+	exit func(int)
 	// uploadVia, when set, makes the STOW-RS client an upload sends through
 	// and says who the caller is, in place of the program's own client. It
 	// is a test seam: a test's client holds no key, which no STOW-RS
@@ -118,10 +121,7 @@ func (c *ctx) newID() int {
 
 // bodyHeight is the number of lines a screen may draw.
 func (c *ctx) bodyHeight() int {
-	if c.hinted {
-		return max(c.h-chrome-1, 1)
-	}
-	return max(c.h-chrome, 1)
+	return max(c.h-chrome-c.hintRows, 1)
 }
 
 // call makes the command for one API call owned by a screen. The function runs

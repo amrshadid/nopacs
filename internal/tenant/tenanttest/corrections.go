@@ -31,6 +31,7 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"DeleteUndoKeepsAETitles", testDeleteUndoKeepsAETitles},
 		{"DeleteRefusals", testDeleteRefusals},
 		{"DeleteInstance", testDeleteInstance},
+		{"CommitmentsInstanceDeletedAfterDecision", testCommitmentsInstanceDeletedAfterDecision},
 		{"DeleteLastInstanceIsTheSeries", testDeleteLastInstance},
 		{"StudyIdentityGoesWithThePurge", testStudyIdentityGoesWithThePurge},
 		{"SeriesDeviceGoesWithThePurge", testSeriesDeviceGoesWithThePurge},

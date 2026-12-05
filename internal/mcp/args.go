@@ -89,6 +89,18 @@ func parseArgs(raw json.RawMessage, s schemaShape) (Args, error) {
 	return a, nil
 }
 
+// ArgsOf reads a JSON object of arguments as a call's are read, each name
+// exact and none repeated, without a schema to check them against: for a
+// program that runs a tool's function outside a server, as a check of the
+// function alone does.
+func ArgsOf(raw json.RawMessage) (Args, error) {
+	f, err := objectFields(raw)
+	if err != nil {
+		return Args{}, fmt.Errorf("the arguments must be one JSON object: %s", clip(err.Error()))
+	}
+	return Args{fields: f}, nil
+}
+
 // quoteList writes names quoted and joined, or "no arguments".
 func quoteList(names []string) string {
 	if len(names) == 0 {
@@ -138,6 +150,19 @@ func (a Args) Int(name string, def, lo, hi int) (int, error) {
 		return 0, fmt.Errorf("the argument %q must be an integer from %d to %d", name, lo, hi)
 	}
 	return int(v), nil
+}
+
+// Number returns a numeric argument and whether it was given, and an error
+// when it is not a finite number from lo to hi.
+func (a Args) Number(name string, lo, hi float64) (float64, bool, error) {
+	if !a.Has(name) {
+		return 0, false, nil
+	}
+	var v float64
+	if err := json.Unmarshal(a.fields[name], &v); err != nil || v < lo || v > hi {
+		return 0, false, fmt.Errorf("the argument %q must be a number from %g to %g", name, lo, hi)
+	}
+	return v, true, nil
 }
 
 // Bool returns a boolean argument, false when it was not given.

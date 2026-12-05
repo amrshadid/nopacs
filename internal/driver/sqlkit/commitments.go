@@ -107,6 +107,9 @@ func (k Sending) StartCommitment(ctx context.Context, s tenant.CommitmentStart, 
 			}
 			return fault.New(fault.Conflict, "a commitment with this id exists")
 		}
+		if err := supersedeInTx(ctx, tx, k, s); err != nil {
+			return err
+		}
 		if open, err := exists(ctx, tx, `SELECT 1 FROM commitments WHERE receiver = ? AND transaction_key = ? AND state IN ('pending', 'reporting')`,
 			s.Receiver, s.TransactionKey); err != nil || open {
 			if err != nil {

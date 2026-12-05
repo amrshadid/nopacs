@@ -18,12 +18,14 @@ the server writes to, the key file kept apart, a Secret for the TLS files, a
 Service for the API and each DICOM port), but no Kubernetes manifest is given
 here yet: one is added when it has been run on a cluster.
 
-The image will be published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
-`linux/arm64`, with each release. **No release is published yet**, so there is
-nothing to pull: build the image from a checkout with `make image`, which tags it
-`nopacs:dev` (`make image IMAGE=name:tag` changes the tag) and stamps the version.
-Where this page says `ghcr.io/amrshadid/nopacs`, use your own tag until a release
-exists. The image is built from `Dockerfile` in the repository, runs as the user
+The image is published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
+`linux/arm64`, with each release. The first release, v0.1.0-rc.1, is a pre-release, and
+a pre-release's image has its version tag only (`0.1.0-rc.1`), no `latest` and no
+major or minor tag: pull `ghcr.io/amrshadid/nopacs:0.1.0-rc.1`, and where this page
+says `ghcr.io/amrshadid/nopacs` with no tag, add `:0.1.0-rc.1`. To build the image from
+a checkout instead, run `make image`, which tags it `nopacs:dev` (`make image
+IMAGE=name:tag` changes the tag) and stamps the version; use that tag in place of
+the published one. The image is built from `Dockerfile` in the repository, runs as the user
 `nonroot` (id 65532), and carries OCI labels for its version, source and license.
 A release's image also carries a signed build provenance and a software bill of
 materials; see [Check what you pulled](#check-what-you-pulled).
@@ -157,9 +159,13 @@ Other computers use `nopacs` with a key: [the command line on another machine](.
 The API is `https://HOST:8443`. A person or a program uses a key:
 
 ```sh
-export NOPACS_KEY=nopacs_...
+read -rs NOPACS_KEY && export NOPACS_KEY
 nopacs whoami --server https://archive.example.org:8443 --ca-file ca.pem
 ```
+
+`read -rs` asks for the key without showing it, so it never enters the shell's
+history; a context (`nopacs context add --key-stdin`) keeps it in a private
+file for later sessions.
 
 `nopacs` also runs from a release's binary on any machine
 ([install](../start/install.md)); `docker exec` is the way for what must touch the
@@ -252,7 +258,7 @@ A new image is a new tag; the data volume stays. Back up first
 ([backup](backup.md): `docker exec nopacs nopacs backup create`), then:
 
 ```sh
-docker pull ghcr.io/amrshadid/nopacs:v1.1.0
+docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.1
 docker stop nopacs && docker rm nopacs
 docker run -d --name nopacs ...        # the same command, the new tag
 docker exec nopacs nopacs version
@@ -281,11 +287,11 @@ both, and the key file apart:
 ## Check what you pulled
 
 A release's image is signed by the workflow that built it. `gh attestation
-verify oci://ghcr.io/amrshadid/nopacs:v1.1.0 --repo amrshadid/nopacs` checks
+verify oci://ghcr.io/amrshadid/nopacs:0.1.0-rc.1 --repo amrshadid/nopacs` checks
 that this digest was built from this repository by its release workflow;
-`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:v1.1.0` lists the two
+`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:0.1.0-rc.1` lists the two
 architectures and the software bill of materials and provenance stored beside
-each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:v1.1.0 version`
+each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 version`
 prints the version and the commit it was built from.
 
 ## What is weak
@@ -296,8 +302,9 @@ prints the version and the commit it was built from.
 - **No `/tmp` is needed.** The server keeps SQLite's temporary data in memory and makes no temporary file outside its data directory, so `--read-only` works without `--tmpfs`.
 - **The key file has one place**, `/var/lib/nopacs/key`; a different place is a
   mount over it.
-- **The signature and bill-of-materials commands above were not run**: no image is
-  published yet, so there is nothing to check.
+- **The signature and bill-of-materials commands above were not run against a
+  published image**: they are written from what the release workflow makes, and
+  the first release is the first image they can be run on.
 - **The image was built and run here on one architecture** (`linux/arm64`, under
   Docker 29 on Colima); the other is built from the same source for the same
   base and was not run.

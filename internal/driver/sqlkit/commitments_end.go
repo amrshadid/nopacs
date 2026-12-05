@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -82,6 +83,109 @@ const (
 // PhraseCommitmentsEnded is what a driver ends a receiver's open
 // commitments with when it removes the receiver or its block.
 const PhraseCommitmentsEnded = phraseReceiverGone
+
+// phraseSuperseded is what a commitment is ended with when its requestor's
+// retry of the same Transaction UID takes its place.
+const phraseSuperseded = "the requestor asked again with the same Transaction UID before this request was answered"
+
+// supersedeInTx ends undelivered, with their events, the commitments the
+// request s may take the place of (tenant.CommitmentStart.SupersedeBefore):
+// those of its receiver, Transaction UID and Calling AE Title that have not
+// ended and were taken before that instant. A retry of a request whose
+// N-ACTION response was never sent, as a crash between keeping it and
+// answering it leaves, is then accepted at once; a request of another
+// Calling AE Title, or one taken since the instant, still holds the
+// Transaction UID (PS3.4 J.3.2: the UID is the requestor's to keep unique).
+//
+// A request whose Calling AE Title is empty (one that was not a valid title is
+// kept with none) supersedes nothing: two callers with invalid titles would
+// share that identity, and one could end the other's request.
+//
+// Like the sweep's ends, this one writes its event but no audit entry: an
+// entry needs an id the service makes, and the store is given only the audit
+// entry of the request that is kept, which records the retry itself.
+func supersedeInTx(ctx context.Context, tx SendingTx, k Sending, s tenant.CommitmentStart) error {
+	if s.SupersedeBefore.IsZero() || s.CallingAE == "" {
+		return nil
+	}
+	var ids []string
+	if err := tx.Query(ctx, `SELECT id FROM commitments WHERE receiver = ? AND transaction_key = ? AND calling_ae = ?
+		AND state IN ('pending', 'reporting') AND requested_at < ? ORDER BY id`+k.D.Lock,
+		[]any{s.Receiver, s.TransactionKey, s.CallingAE, k.D.Time(s.SupersedeBefore)}, func(r Row) error {
+			var id string
+			err := r.Scan(&id)
+			ids = append(ids, id)
+			return err
+		}); err != nil {
+		return err
+	}
+	events := make([]tenant.EventRecord, 0, len(ids))
+	for _, id := range ids {
+		ev, _, err := endInTx(ctx, tx, k.D, id, tenant.CommitmentUndelivered, false, phraseSuperseded, s.Now)
+		if err != nil {
+			return err
+		}
+		events = append(events, ev)
+	}
+	return tx.WriteEvents(ctx, events...)
+}
+
+// CommittedInstances implements tenant.Commitments.
+func (k Sending) CommittedInstances(ctx context.Context, id string) ([]tenant.CommittedInstance, error) {
+	if err := master.ValidateID("commitment id", id); err != nil {
+		return nil, err
+	}
+	var out []tenant.CommittedInstance
+	err := k.Host.Read(ctx, "the commitment's instances cannot be read", func(tx SendingTx) error {
+		out = nil
+		if _, err := commitmentIn(ctx, tx, id, "", false); err != nil {
+			return err
+		}
+		return tx.Query(ctx, `SELECT ci.seq, ci.sop_instance_uid, s.patient_label, s.study_label, s.label
+			FROM commitment_instances ci JOIN instances i ON i.sop_instance_uid = ci.sop_instance_uid JOIN series s ON s.id = i.series_id
+			WHERE ci.commitment_id = ? AND ci.state = 'committed' ORDER BY ci.seq`, []any{id}, func(r Row) error {
+			var c tenant.CommittedInstance
+			var seq int64
+			err := r.Scan(&seq, &c.SOPInstanceUID, &c.Series.Patient, &c.Series.Study, &c.Series.Series)
+			c.Seq = int(seq)
+			out = append(out, c)
+			return err
+		})
+	})
+	return out, err
+}
+
+// FailCommitmentInstances implements tenant.Commitments.
+func (k Sending) FailCommitmentInstances(ctx context.Context, id string, seqs []int, reason uint16) error {
+	if err := master.ValidateID("commitment id", id); err != nil {
+		return err
+	}
+	if reason == 0 {
+		return fault.New(fault.Invalid, "an instance fails with a Failure Reason")
+	}
+	return k.Host.Write(ctx, "the commitment's instances cannot be failed", func(tx SendingTx) error {
+		r, err := commitmentIn(ctx, tx, id, k.D.Lock, false)
+		if err != nil {
+			return err
+		}
+		if r.State != tenant.CommitmentReporting {
+			return nil
+		}
+		for _, seq := range seqs {
+			if _, err := tx.Exec(ctx, `UPDATE commitment_instances SET state = 'failed', reason = ?
+				WHERE commitment_id = ? AND seq = ? AND state = 'committed'`, int64(reason), id, int64(seq)); err != nil {
+				return err
+			}
+		}
+		var committed int64
+		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM commitment_instances WHERE commitment_id = ? AND state = 'committed'`, []any{id},
+			&committed); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE commitments SET committed = ?, failed = instances - ? WHERE id = ?`, committed, committed, id)
+		return err
+	})
+}
 
 // SweepCommitments implements tenant.Commitments.
 func (k Sending) SweepCommitments(ctx context.Context, now time.Time) (int64, error) {

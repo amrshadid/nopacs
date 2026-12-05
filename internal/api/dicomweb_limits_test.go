@@ -82,10 +82,10 @@ func peakHeap(f func()) uint64 {
 // instances with includefield=all, whose results each hold a data set of
 // up to a megabyte: the answer is written one result at a time, as a JSON
 // array that is whole and valid, so the heap does not grow with the
-// answer; 24 results of about 840 KB each never raise the live heap by
-// more than a few of them.
+// answer; 48 results of about 840 KB each (about 38 MiB) never raise the
+// live heap by more than a few of them, well below the whole answer.
 func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
-	const n = 24
+	const n = 48
 	f := newPlaceFixture(t)
 	receiveArchive(t, f, longHeaders(t, n))
 	s := serveWeb(t, f.env)
@@ -120,8 +120,8 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 		t.Fatalf("the second answer held %d bytes, the first %d", read, len(a.body))
 	}
 	t.Logf("the heap rose by %.1f MiB during a search of %d MiB of results", float64(rise)/(1<<20), read>>20)
-	if rise > 16<<20 {
-		t.Errorf("the heap rose by %d MiB during a search of %d MiB of results, want under 16 MiB", rise>>20, read>>20)
+	if rise > 24<<20 {
+		t.Errorf("the heap rose by %d MiB during a search of %d MiB of results, want under 24 MiB", rise>>20, read>>20)
 	}
 }
 

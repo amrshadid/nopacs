@@ -314,6 +314,36 @@ func (r *Rule) uses(c counter) bool {
 func (r *Rule) Plain() []string {
 	var out []string
 	seen := map[string]bool{}
+	r.eachPlain(func(_ template, _ piece, name string) bool {
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+		return true
+	})
+	return out
+}
+
+// PlainFault places the first placeholder Plain lists as a SyntaxError (the
+// template it is in, its byte offset, what is wrong and how to write it), so
+// the refusal of a plain value at a receiver that de-identifies is placed
+// under its field as a rule's syntax error is. It is nil when the rule has
+// no such placeholder.
+func (r *Rule) PlainFault() *SyntaxError {
+	var out *SyntaxError
+	r.eachPlain(func(t template, p piece, name string) bool {
+		out = &SyntaxError{Field: t.level, Offset: p.off, Msg: "puts " + name + " into a label as received, and a receiver that de-identifies makes its labels from hashed values only", Fix: "write it as {#...}"}
+		if p.attr != "" && !p.given && p.part == "" {
+			out.Fix = "write it as {#" + p.attr + "}"
+		}
+		return false
+	})
+	return out
+}
+
+// eachPlain calls f for each placeholder Plain lists, with its template, the
+// piece and its name, until f returns false.
+func (r *Rule) eachPlain(f func(t template, p piece, name string) bool) {
 	for _, t := range r.templates {
 		for _, p := range t.pieces {
 			if p.literal != "" || p.hash || p.counter != 0 {
@@ -326,11 +356,9 @@ func (r *Rule) Plain() []string {
 			case p.part != "":
 				name = p.part + " of " + r.extractors[p.ext].attr
 			}
-			if !seen[name] {
-				seen[name] = true
-				out = append(out, name)
+			if !f(t, p, name) {
+				return
 			}
 		}
 	}
-	return out
 }

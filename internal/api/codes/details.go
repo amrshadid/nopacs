@@ -162,6 +162,22 @@ func namingFault(err error) *connect.ErrorDetail {
 	return detail(NamingFaultType, m)
 }
 
+// NamingFaultDetail returns a NamingFault detail from its parts, for a
+// refusal that places a fault in text (a profile's template) without being a
+// *naming.SyntaxError. An offset below zero leaves the offset absent; the
+// parts hold the text's own words only, never a value read from a file.
+func NamingFaultDetail(field string, index, offset int, fault, fix string) *connect.ErrorDetail {
+	m := &v1.NamingFault{Field: field, Fault: fault, Fix: fix}
+	if index > 0 {
+		m.Index = int32(min(index, 1<<30)) //nolint:gosec // G115: bounded by the min.
+	}
+	if offset >= 0 {
+		off := int32(min(offset, 1<<30)) //nolint:gosec // G115: bounded by the min.
+		m.Offset = &off
+	}
+	return detail(NamingFaultType, m)
+}
+
 // NamingFaultOfError returns the NamingFault detail of an API error, and
 // false when it has none or none that decodes.
 func NamingFaultOfError(e *connect.Error) (*v1.NamingFault, bool) {

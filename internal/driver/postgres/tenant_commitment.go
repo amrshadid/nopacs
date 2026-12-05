@@ -44,6 +44,16 @@ func (t *Tenant) DueCommitmentReports(ctx context.Context, receiver string, now 
 	return t.sending().DueCommitmentReports(ctx, receiver, now, limit)
 }
 
+// CommittedInstances implements tenant.Commitments.
+func (t *Tenant) CommittedInstances(ctx context.Context, id string) ([]tenant.CommittedInstance, error) {
+	return t.sending().CommittedInstances(ctx, id)
+}
+
+// FailCommitmentInstances implements tenant.Commitments.
+func (t *Tenant) FailCommitmentInstances(ctx context.Context, id string, seqs []int, reason uint16) error {
+	return t.sending().FailCommitmentInstances(ctx, id, seqs, reason)
+}
+
 // CommitmentReportFailed implements tenant.Commitments.
 func (t *Tenant) CommitmentReportFailed(ctx context.Context, id string, next time.Time, lastError string) error {
 	return t.sending().CommitmentReportFailed(ctx, id, next, lastError)

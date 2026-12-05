@@ -26,6 +26,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 )
 
@@ -194,9 +195,17 @@ func TestUntrustedProxyIgnored(t *testing.T) {
 // in a minute and a block of an hour, on a clock the test moves, with
 // slowed refusals held for delay.
 func guarded(t *testing.T, limit int, delay time.Duration) (*env, *atomic.Int64) {
+	return guardedWith(t, limit, delay, nil)
+}
+
+// guardedWith is guarded, with the master as the access package sees it
+// wrapped by store (nil for none), for a test that counts what the check
+// reads.
+func guardedWith(t *testing.T, limit int, delay time.Duration, store func(access.Store) access.Store) (*env, *atomic.Int64) {
 	var offset atomic.Int64
 	sink := &eventSink{}
 	e := newEnv(t, options{
+		store: store,
 		accessRules: rulesOf(func(r *server.AccessRules) {
 			r.FailureLimit, r.FailureWindow, r.BlockTime = limit, time.Minute, time.Hour
 		}),
@@ -223,13 +232,26 @@ func (s *eventSink) raise(e access.Event) {
 
 // TestAddressBlocked guards the limit per address: past the limit a bad
 // key's refusal is slowed, at twice it the address is blocked, audited once
-// as a block, and then even a good key from it is refused, until the block
-// ends.
+// as a block. While it lasts, a junk value from the address is refused at
+// once without a read of the master, audited as the block; a good key from
+// it is still served, so junk from a shared address cannot lock out the
+// keys behind it; a value of a key's form that no one holds is read and
+// refused, and counts against the address again; and a key blocked on its
+// own stays refused. After the block a good key is served as before.
 func TestAddressBlocked(t *testing.T) {
 	const delay = 300 * time.Millisecond
-	e, offset := guarded(t, 2, delay)
+	reads := &keyReads{}
+	e, offset := guardedWith(t, 2, delay, func(s access.Store) access.Store { reads.Store = s; return reads })
 	key := e.makeKey(nopacsv1.Role_ROLE_UNSPECIFIED, nil)
+	weak := e.makeKey(nopacsv1.Role_ROLE_UNSPECIFIED, nil)
 	c := e.tlsClient(false)
+	// The weak key is blocked on its own first, refused its grants twice the
+	// limit, before the address is blocked.
+	for range 4 {
+		if got := e.post(c, listKeysPath, weak, nil); got != http.StatusForbidden {
+			t.Fatalf("%d, want 403", got)
+		}
+	}
 	var took []time.Duration
 	for range 4 {
 		start := time.Now()
@@ -241,13 +263,50 @@ func TestAddressBlocked(t *testing.T) {
 	if took[1] >= delay || took[2] < delay || took[3] < delay {
 		t.Errorf("refusals took %v; the third and fourth, past the limit of 2, are held %v", took, delay)
 	}
-	if got := e.post(c, whoAmIPath, key, nil); got != http.StatusUnauthorized {
-		t.Errorf("a good key from a blocked address: %d, want 401", got)
+	before := reads.n.Load()
+	for _, junk := range []string{"nopacs_nope_nope", strings.Repeat("x", 64), "nopacs_" + strings.Repeat("0", 12) + "_" + strings.Repeat("1", 44)} {
+		start := time.Now()
+		if got := e.post(c, whoAmIPath, junk, nil); got != http.StatusUnauthorized {
+			t.Errorf("a junk value from a blocked address: %d, want 401", got)
+		}
+		if d := time.Since(start); d >= delay {
+			t.Errorf("a junk value from a blocked address took %v, want refused at once", d)
+		}
+	}
+	if n := reads.n.Load() - before; n != 0 {
+		t.Errorf("junk values from a blocked address read %d keys, want none", n)
+	}
+	if got := e.post(c, whoAmIPath, key, nil); got != http.StatusOK {
+		t.Errorf("a good key from a blocked address: %d, want 200", got)
+	}
+	if got := e.post(c, whoAmIPath, weak, nil); got != http.StatusUnauthorized {
+		t.Errorf("a key blocked on its own, from a blocked address: %d, want 401", got)
+	}
+	stranger, err := secret.MakeAPIKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Read and refused as any key is, and counted against the address: the
+	// third, past the limit of 2 since the block started, is held.
+	before = reads.n.Load()
+	took = took[:0]
+	for range 3 {
+		start := time.Now()
+		if got := e.post(c, whoAmIPath, stranger.Key(), nil); got != http.StatusUnauthorized {
+			t.Errorf("a key no one holds, from a blocked address: %d, want 401", got)
+		}
+		took = append(took, time.Since(start))
+	}
+	if n := reads.n.Load() - before; n != 3 {
+		t.Errorf("three values of a key's form from a blocked address read %d keys, want 3", n)
+	}
+	if took[1] >= delay || took[2] < delay {
+		t.Errorf("the refusals of a key no one holds took %v; the third, past the limit, is held %v", took, delay)
 	}
 	refused := e.entries(master.OutcomeRefused)
 	blocked := withReason(refused, access.RuleReason(access.RuleAddressBlocked))
-	if len(blocked) != 2 {
-		t.Errorf("%d entries of the block (its start and the good key refused), want 2: %+v", len(blocked), refused)
+	if len(blocked) != 4 {
+		t.Errorf("%d entries of the block (its start and the three junk values), want 4: %+v", len(blocked), refused)
 	}
 	offset.Store(int64(time.Hour + time.Second))
 	if got := e.post(c, whoAmIPath, key, nil); got != http.StatusOK {

@@ -293,8 +293,10 @@ class AccessServiceServicer:
         working key. The successor lives as long as the rotated key was made to
         live, counted from now, but never longer than the installation's setting
         key.max-lifetime (built-in default 3650 days); a key made never to
-        expire makes a successor that never expires. A key is rotated at most
-        once; its successor may be rotated in turn. A key rotating itself,
+        expire makes a successor that never expires while key.max-lifetime is
+        at its built-in 3650 days, and one that ends key.max-lifetime from now
+        when the setting is lower. A key is rotated at most once; its successor
+        may be rotated in turn. A key rotating itself,
         without admin on the installation, keeps working at least an hour beside
         its successor, so a thief holding it cannot cut its holder off at once.
         A masked caller rotates only masked keys: a plain key's successor, and

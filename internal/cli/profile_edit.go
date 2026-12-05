@@ -90,6 +90,14 @@ type profileEdit struct {
 	// document is kept; a file no message names is removed, so no copy of a
 	// profile is left behind unseen.
 	named bool
+	// remove takes the file and its directory away; nil before the file is
+	// made.
+	remove func()
+	// exit ends the program on a termination while the editor runs: os.Exit,
+	// unless a test says otherwise.
+	exit func(int)
+	// guard is armed for the whole run once the file exists.
+	guard *profiledoc.Guard
 }
 
 // run edits, checks, compares and stores. The file the document is edited
@@ -116,12 +124,22 @@ func (e *profileEdit) run(ctx context.Context) error {
 	if err != nil {
 		return fault.Wrap(fault.Internal, err, "writing the document: "+err.Error())
 	}
-	if e.path, err = profiledoc.TempFile(e.name, shown); err != nil {
+	// A directory of its own: nobody else on the machine can list or open the
+	// document, which may hold the names of staff, and a termination removes
+	// it with the file.
+	var remove func()
+	if e.path, remove, err = profiledoc.PrivateFile(e.name, shown); err != nil {
 		return err
 	}
+	e.remove = remove
+	// Armed from here to the end of the command, so the questions asked after
+	// the editor closes are covered too, until the document is no longer
+	// needed.
+	e.guard = e.newGuard()
+	defer e.guard.Stop()
 	defer func() {
 		if !e.named || ctx.Err() != nil {
-			_ = os.Remove(e.path)
+			remove()
 		}
 	}()
 	text, doc, warnings, err := e.edit(ctx, before)
@@ -256,6 +274,19 @@ func (e *profileEdit) kept(what string) error {
 	return fault.New(fault.Invalid, what+"; the edited document is kept in "+output.Clean(e.path))
 }
 
+// newGuard arms the guard of the edited document: a SIGTERM or SIGHUP removes
+// it and ends the command.
+func (e *profileEdit) newGuard() *profiledoc.Guard {
+	exit, remove := e.exit, e.remove
+	if exit == nil {
+		exit = os.Exit
+	}
+	if remove == nil {
+		remove = func() {}
+	}
+	return profiledoc.NewGuard(remove, exit)
+}
+
 // openEditor runs the editor on the file and waits for it to close. The
 // editor gets the terminal itself when the command has one; standard input
 // that is not a terminal (a pipe, a file of answers) is never handed to it,
@@ -269,7 +300,16 @@ func (e *profileEdit) openEditor(ctx context.Context) error {
 	if f, ok := e.a.env.Stdout.(*os.File); ok && tui.IsTerminal(f) {
 		ed.Stdout = f
 	}
-	if err := ed.Run(); err != nil {
+	// A context canceled while the editor runs (the command was sent SIGTERM)
+	// asks it to end and kills it only after a grace period, so a full-screen
+	// editor can put the terminal back.
+	profiledoc.SoftCancel(ed)
+	g := e.guard
+	if g == nil {
+		g = e.newGuard()
+		defer g.Stop()
+	}
+	if err := g.RunEditor(ed); err != nil {
 		if ctx.Err() != nil {
 			// Interrupted: the editor was stopped and its file goes with it.
 			return fault.Wrap(fault.Invalid, ctx.Err(), "interrupted; nothing was stored")

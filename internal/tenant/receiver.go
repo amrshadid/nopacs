@@ -422,8 +422,14 @@ func (r Receiver) Validate() error {
 		// each field is valid, and the same rule is taken by a receiver
 		// that archives as received.
 		if plain := rule.Plain(); r.Deidentifies() && len(plain) > 0 {
-			return Precondition("receiver.naming: a receiver that de-identifies makes its labels from hashed values only, and the naming rule puts " +
-				strings.Join(plain, ", ") + " into a label as received; write each as {#...}")
+			msg := "receiver.naming: a receiver that de-identifies makes its labels from hashed values only, and the naming rule puts " +
+				strings.Join(plain, ", ") + " into a label as received; write each as {#...}"
+			// The first such placeholder rides in the chain as a syntax error
+			// does, so the API places the refusal under its template's field.
+			if at := rule.PlainFault(); at != nil {
+				return fault.Wrap(fault.Precondition, at, msg)
+			}
+			return Precondition(msg)
 		}
 	}
 	switch r.Type {
@@ -562,8 +568,12 @@ func (r Receiver) CheckRuleSet(rs RuleSet) error {
 		// As for the receiver's own rule (Validate): a label is kept
 		// before any file is de-identified.
 		if plain := rule.Plain(); r.Deidentifies() && len(plain) > 0 {
-			return Precondition("rule set: archive rule " + a.Name + ": a receiver that de-identifies makes its labels from hashed values only, " +
-				"and the naming rule puts " + strings.Join(plain, ", ") + " into a label as received; write each as {#...}")
+			msg := "rule set: archive rule " + a.Name + ": a receiver that de-identifies makes its labels from hashed values only, " +
+				"and the naming rule puts " + strings.Join(plain, ", ") + " into a label as received; write each as {#...}"
+			if at := rule.PlainFault(); at != nil {
+				return fault.Wrap(fault.Precondition, at, msg)
+			}
+			return Precondition(msg)
 		}
 	}
 	if r.Deidentifies() {

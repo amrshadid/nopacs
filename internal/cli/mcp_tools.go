@@ -65,9 +65,10 @@ func schema(required []string, props ...string) json.RawMessage {
 }
 
 // list is every tool, in the order an assistant meets them: the read tools,
-// then the tools that run the command line's commands.
+// the tools that show images, then the tools that run the command line's
+// commands.
 func (t *mcpTools) list() []mcp.Tool {
-	return append(t.readTools(), t.changeTools()...)
+	return append(append(t.readTools(), t.viewTools()...), t.changeTools()...)
 }
 
 // readTools are the tools that read the archive.

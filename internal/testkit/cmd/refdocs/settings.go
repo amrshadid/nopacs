@@ -46,7 +46,7 @@ var settingForms = map[string]string{
 	"job.send-batch-max":             "A whole number. The most targets one batch send (`job create --file` or `--from-search`) names; each target is one send job, all made in one transaction.",
 	"key.default-lifetime":           "A period. How long a key made with no expiry works.",
 	"key.expiry-warning":             "A period. A key expiring within it is listed in the status of every tenant and reported in the server's log once a day.",
-	"key.max-lifetime":               "A period. No key is made or rotated to live longer.",
+	"key.max-lifetime":               "A period. No key is made or rotated to live longer; while it is below 3650d a key cannot be made never to expire, and the successor of one made earlier ends this long after its rotation.",
 	"quarantine.warn-age":            "A period. Past it, the oldest file held in quarantine makes the tenant's status warn.",
 	"quarantine.warn-bytes":          "A size; `0` for no warning. Past it, the bytes held in quarantine make the tenant's status warn.",
 	"quota.bytes":                    "Empty for no bound, or a size of at least one byte. The most bytes of instance files the tenant may hold on its storages, counted from each file's record to its purge; at it, new files are refused as a temporary failure (DIMSE A700H, STOW-RS 507, an import waits) and what was received is archived.",

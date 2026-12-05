@@ -172,7 +172,8 @@ func (s *Server) front(next http.Handler) http.Handler {
 		s.at(ctx, pointFront)
 		// The installation's networks are judged before anything else, and
 		// a blocked address before its key is read: neither costs the
-		// master a read.
+		// master a read, but for a value of a key's form from a blocked
+		// address, which is read as any key is.
 		if rule := installationRefusal(rules, o); rule != "" {
 			// Counted and slowed as a bad key is, so a refused network
 			// cannot probe the server at full speed either.
@@ -183,13 +184,21 @@ func (s *Server) front(next http.Handler) http.Handler {
 			refuse(err)
 			return
 		}
+		cred := s.credentialOf(r, local, isLocal)
 		if !o.local && o.addr.IsValid() {
-			if blocked, _ := s.guard.addresses.blocked(addressKey(o.addr), s.guard.now()); blocked {
+			// A blocked address is often shared (a NAT, a proxy): a block
+			// that refused every request from it would let anyone behind it
+			// lock the others out with a stream of junk values. So a value
+			// of a key's exact form is still checked, and a good key with
+			// its grant is served; a refused one counts against the address
+			// again below. Anything else is refused here, on its characters
+			// alone, without a read of the master.
+			if blocked, _ := s.guard.addresses.blocked(addressKey(o.addr), s.guard.now()); blocked && !cred.KeyShaped() {
 				refuse(s.access.RecordRefusal(facts, "", access.RuleAddressBlocked, false, time.Time{}))
 				return
 			}
 		}
-		accepted, err := s.access.Authenticate(ctx, s.credentialOf(r, local, isLocal), facts)
+		accepted, err := s.access.Authenticate(ctx, cred, facts)
 		if err != nil {
 			if fault.KindOf(err) == fault.Unauthenticated && s.failAddress(o, rules, facts) {
 				s.guard.wait(ctx)

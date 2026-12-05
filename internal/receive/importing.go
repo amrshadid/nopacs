@@ -116,6 +116,8 @@ func (p *Pipeline) holdAtOnce(ctx context.Context, l landed, q tenant.Quarantine
 	// As in writeHolds: a release of the record waits for its name.
 	p.naming.Lock()
 	defer p.naming.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, holdWriteLimit)
+	defer cancel()
 	p.at("import.before-hold")
 	written, err := p.store.HoldFiles(ctx, []tenant.QuarantinedFile{q}, nil)
 	if err != nil {

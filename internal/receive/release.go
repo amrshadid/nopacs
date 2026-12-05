@@ -96,7 +96,9 @@ func (p *Pipeline) Release(ctx context.Context, rel tenant.Release, audit master
 // release.before-store runs under it, so it cannot call Release in the
 // same goroutine.
 func (p *Pipeline) releaseNamed(ctx context.Context, rel tenant.Release, audit master.AuditEntry, guard tenant.Guard) (q, out tenant.QuarantinedFile, err error) {
-	p.naming.Lock()
+	if err := p.naming.lock(ctx); err != nil {
+		return q, tenant.QuarantinedFile{}, err
+	}
 	defer p.naming.Unlock()
 	q, err = p.store.QuarantinedFile(ctx, rel.ID)
 	if err != nil {

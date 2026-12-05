@@ -313,3 +313,21 @@ func TestTemplateKeysFollowTheRoleAndTheMask(t *testing.T) {
 	helpOf(r, "Pixel templates of t000")
 	r.refuse("add from a sample", "change the rectangles")
 }
+
+// TestTemplateSaveIsOneConfirmWhenEverySampleFits guards the other side of the
+// double question: when no sample failed the template is saved by the first
+// choice of Save, with no second question.
+func TestTemplateSaveIsOneConfirmWhenEverySampleFits(t *testing.T) {
+	r := newRig(t, 120, 40, templateSetup)
+	withResearch(t, r)
+	r.key("enter", "enter", "z", "a", "right", "tab", "enter", "enter", "enter", "tab", "tab", "enter", "enter", "enter")
+	r.key("enter", "enter", "enter", "enter", "enter", "enter", "a")
+	addRectangle(r, "0", "0", "640", "40")
+	r.key("n", "tab", "tab", "tab", "tab", "enter", "enter", "enter")
+	r.expect("Every sample fit")
+	r.refuse("Save anyway")
+	r.key("enter")
+	if r.calls("CreatePixelTemplates") != 1 {
+		t.Fatalf("one confirm saved %d templates, want 1", r.calls("CreatePixelTemplates"))
+	}
+}

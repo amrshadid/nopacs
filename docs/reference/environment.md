@@ -139,6 +139,7 @@ Nobody sets these by hand.
 | `NOPACS_PROOF_REMOTE` | Carries an address that cannot be reached from a proof script to `tenant create --db-env`, to see the refusal. |
 | `NOPACS_RECEIVE_CRASH_DEID` | Tells the crash test's child process which de-identification crash point to stop at. |
 | `NOPACS_RECEIVE_CRASH_RELEASE` | Tells the crash test's child process which release crash point to stop at. |
+| `NOPACS_RECEIVE_CRASH_RELEASE_RACE` | Tells the release crash test's child process to force a release between a hold's record and its rename. |
 | `NOPACS_RECEIVE_CRASH_ROUTE` | Tells the crash test's child process which routing crash point to stop at. |
 | `NOPACS_RECEIVE_CRASH_UNMATCHED` | Tells the crash test's child process which crash point of an unrouted file to stop at. |
 | `NOPACS_TEST_SILENT_DB` | Carries a database address that never answers to a test of `init`, named by `--master-env`. |

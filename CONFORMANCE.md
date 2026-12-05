@@ -140,12 +140,17 @@ These are known, and stated plainly:
   failing for two minutes the request is let go, and a report may then also
   go on a new association, a second report of the same result. While the
   association waits for a report, requests the requestor sends on it are
-  served after the report or the wait. The SOP Class of a reference is not
-  checked against the class stored (0119H is never reported). A crash
-  between keeping a request and its N-ACTION-RSP leaves it pending, and a
-  retry of the same Transaction UID is refused until it ends. A listed
-  caller may give another listed sender's AE title and have the report go
-  there.
+  served after the report or the wait. The SOP Class of a reference is
+  checked against the class stored, from the series' metadata file, when
+  the report is built: a held instance of another class is reported failed
+  0119H, and one whose class cannot be read, or that left the catalog after
+  it was decided, is reported failed 0110H. A request kept by an earlier
+  server process, whose N-ACTION-RSP may never have been sent, is replaced
+  by a retry of the same Transaction UID from the same Calling AE Title; a
+  request kept by this process, one of another caller, and any request
+  whose Calling AE Title is not a valid title, still refuse the UID until
+  it ends. A listed caller may give another listed sender's AE title and
+  have the report go there.
 - **Query/Retrieve.** Instances after a C-CANCEL, or after the requestor is
   gone, are counted refused in the job. A C-MOVE holding one instance past
   `qr.transcode-max-bytes` sends that whole move as stored, so compressed
@@ -890,14 +895,15 @@ instances.
 | 0115 Invalid argument value | no references, more than 20,000, a reference or Transaction UID that is not a UID |
 | 0124 Not authorized | a caller the block does not list, or TLS required |
 | 0213 Resource limitation | the archive not ready; the receiver holding 100 requests not ended, or 200,000 instances; the caller past `qr.caller-associations` |
-| 0110 Processing failure | no destination for the requestor's title and no wait; a Transaction UID whose request has not ended; a request the library cannot read, such as an item of the Referenced SOP Sequence that is not a data set |
+| 0110 Processing failure | no destination for the requestor's title and no wait; a Transaction UID whose request, of this run or of another caller, has not ended; a request the library cannot read, such as an item of the Referenced SOP Sequence that is not a data set |
 
 ###### Failure reasons in the report
 
 | Failure Reason | When |
 |---|---|
 | 0112 No such object instance | the catalog holds no instance of the UID |
-| 0110 Processing failure | the catalog holds it but cannot vouch for it (marked damaged, or a replica not in step with `--commit-protected`) |
+| 0119 Class / Instance conflict | the catalog holds the instance, but under another SOP Class UID than the reference names |
+| 0110 Processing failure | the catalog holds it but cannot vouch for it (marked damaged, or a replica not in step with `--commit-protected`), or its stored class cannot be read |
 
 ###### 4.2.1.4.5 Activity: Modality Worklist
 
@@ -1155,7 +1161,17 @@ an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
 viewport, quality and iccprofile of PS3.18 8.3.5.1; annotation is answered
 with a Warning and not drawn; image/gif is 406. A request turns at most 256
 frames into pixels, at most 128 MiB decoded a frame and 1 GiB in all (413
-past them). The resources, media types and limits are in
+past them). A key made for an AI agent or another outside service (a masked key) is
+answered 403, with the reason and what an administrator can do, and the
+refusal is audited, for a rendered resource or thumbnail of an instance
+whose pixels the archive does not know free of burned-in text (PS3.15
+E.3.1): one archived as received or let through at risk by a pixel rule; one
+whose archived header is at risk by Burned In Annotation (0028,0301) YES, a
+secondary capture, or a modality or SOP class commonly drawn on, without
+Burned In Annotation NO; or one whose Image Type (0008,0008) names a screen
+save, a screen capture, a dose page or a report (SCREEN SAVE, SCREEN
+CAPTURE, DOSE INFO, DOSE REPORT, REPORT) without Burned In Annotation NO.
+The resources, media types and limits are in
 [DICOMweb](docs/api/dicomweb.md).
 
 STOW-RS answers each part refused with a Failure Reason (0008,1197) in the
@@ -1173,6 +1189,14 @@ its own when the conformance statement defines them; 0111 is such a use.
 The answer for 0111 is best effort: it is made from a read before the part
 is claimed, so an undo or a delete in between can make it differ from what
 becomes of the part.
+
+A request the archive cannot take now (a disk below its free-space reserve,
+a catalog rebuild, a storage switch, an incoming limit, or a stopping
+receiver) is answered 503 with `Retry-After: 60` and a plain-text sentence.
+The response header `Nopacs-Refusal-Reason` holds a fixed token:
+`storage_nearly_full`, `incoming_nearly_full`, `rebuilding`, `switching`,
+`over_limit` or `stopping`. The first two do not clear until space is freed
+or the reserve is lowered.
 
 ## 5 Media interchange
 

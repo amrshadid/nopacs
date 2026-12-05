@@ -77,6 +77,14 @@ const result = await store({ baseUrl, key, tenant: "lab1", files: ["CT.dcm", "MR
 console.log(result.stored.length, "stored,", result.refused.length, "refused");
 ```
 
+A `503` that says a disk is below its free-space reserve (its
+`Nopacs-Refusal-Reason` header is `storage_nearly_full` or `incoming_nearly_full`)
+does not clear by itself, so the helper stops at once instead of waiting: Python
+raises `nopacs.StorageFullError`, TypeScript throws `StorageFullError`, both with
+the code `RESOURCE_EXHAUSTED`, a `refusal_reason` (`refusalReason`) holding the
+token, and the message "free space or raise the reserve, then retry". A `503` for
+a rebuild, a storage switch or a limit is waited out as before.
+
 A refused instance is part of the answer, not an error. A request the server
 refuses whole (a key no receiver lists, a tenant with no STOW-RS receiver) raises
 the client's error with the server's code and words. A call that fails part way
@@ -94,4 +102,5 @@ HTTP ([the overview](overview.md)).
 
 The clients are version 0.0.0 and follow the contract as it stands, which is not yet
 frozen. The contract is checked for breaking changes against the previous commit on
-each change (`make proto-breaking`), but no release has promised a version yet.
+each change (`make proto-breaking`), but the first release, v0.1.0-rc.1, is a pre-release and promises no version of the
+contract yet.

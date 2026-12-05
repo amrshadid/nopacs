@@ -24,8 +24,9 @@
 // dual-era server).
 //
 // What the package serves is only what its caller gives it: tools, each with
-// a JSON Schema for its arguments and a function that answers, and text
-// resources. It knows nothing of the archive, opens no file and no
+// a JSON Schema for its arguments and a function that answers, with text or
+// with text and pictures (JPEG or PNG image content, base64 in the result),
+// and text resources. It knows nothing of the archive, opens no file and no
 // connection, and holds no secret of anyone's: the one key it has, which
 // signs the confirm tokens of two-step changes (Confirmations), is drawn at
 // random for each process and never written down.
@@ -39,6 +40,7 @@
 // Server.MaxInFlight requests run at once, others wait up to Server.MaxQueued
 // in all and one past that is refused at once, so reading never stops and a
 // cancellation is always read; each request has Server.Timeout, a client's
-// cancellation notification stops the one it names, and an answer longer than
-// Server.MaxResult is replaced by a tool error that says so.
+// cancellation notification stops the one it names, and an answer whose text
+// is longer than Server.MaxResult, or whose pictures are larger than
+// Server.MaxImageResult, is replaced whole by a tool error that says so.
 package mcp

@@ -30,7 +30,7 @@ func TestBackupIsWrittenPrivatelyAndSaysItsSize(t *testing.T) {
 	// The command names the path typed, quoted where a shell needs it (a
 	// Windows path's backslashes); its start is enough, since a long path is
 	// cut at the screen's edge.
-	r.expect("$ nopacs backup create --out " + shellArg(out)[:8])
+	r.expectJoined("$ nopacs backup create --out \\ " + shellArg(out)[:8])
 	r.submit()
 	r.expect("Backed up the installation", out, "2.9 KiB", "readable by you alone")
 	got, err := os.ReadFile(out)

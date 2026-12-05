@@ -64,9 +64,23 @@ var (
 	webNodeFlags   = []string{"url", "authentication", "username", "header-name", "credential-env", "credential-file", "credential-stdin"}
 )
 
+// nodeFieldFlags is the flag of each field of a node the server can name in a
+// refusal, so the command line answers with what was typed. Keep it with the
+// flags below: a test walks it to the flags of both commands.
+var nodeFieldFlags = fieldFlags{
+	"receiver": {"receiver"}, "allow_identified": {"allow-identified"}, "max_associations": {"max-associations"},
+	"connect_timeout": {"connect-timeout"}, "response_timeout": {"response-timeout"},
+	"dimse.host": {"host"}, "dimse.port": {"port"}, "dimse.called_ae_title": {"called-aet"}, "dimse.calling_ae_title": {"calling-aet"},
+	"dimse.model": {"model"}, "dimse.method": {"method"}, "dimse.store_ae_title": {"store-aet"},
+	"dicomweb.url": {"url"}, "dicomweb.authentication": {"authentication"}, "dicomweb.username": {"username"},
+	"dicomweb.header_name": {"header-name"},
+	"dicomweb.credential":  {"credential-env", "credential-file", "credential-stdin"}, //nolint:gosec // G101: flag names, not a credential.
+}
+
 // add registers the flags on a command.
 func (f *nodeFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl := cmd.Flags()
+	setFieldFlags(cmd, "node", nodeFieldFlags)
 	fl.StringVar(&f.host, "host", "", "dimse: the node's host name or address")
 	fl.Int64Var(&f.port, "port", 0, "dimse: the node's TCP port")
 	fl.StringVar(&f.calledAET, "called-aet", "", "dimse: the node's AE title: 1 to 16 printable characters")

@@ -73,6 +73,13 @@ func (s *Server) handler() http.Handler {
 		}
 		s.ExportHandler(w, r)
 	})
+	mux.HandleFunc("/tenants/{tenant}/dicom-web/", func(w http.ResponseWriter, r *http.Request) {
+		if s.DICOMwebHandler == nil {
+			http.NotFound(w, r)
+			return
+		}
+		s.DICOMwebHandler(w, r)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 		r.Body = io.NopCloser(bytes.NewReader(body))

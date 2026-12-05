@@ -11,19 +11,19 @@ import (
 )
 
 // TestHomeBannerAndCard guards the title block of the home screen: the big
-// mark of the name above the card when the height allows, the card always
-// under it and never beside it, none below 60 columns, the card titled with the name as it is
+// letters of the name above the card when the height allows, the card always
+// under them and never beside them, none below 60 columns, the card titled with the name as it is
 // written and carrying the server, version, who is signed in and their access.
 func TestHomeBannerAndCard(t *testing.T) {
 	for _, s := range []struct {
 		w, h   int
 		banner bool
-	}{{80, 40, true}, {120, 46, true}, {80, 34, false}, {59, 24, false}} {
+	}{{80, 40, true}, {120, 46, true}, {80, 30, false}, {59, 25, false}} {
 		r := newRig(t, s.w, s.h, addLab)
 		r.expect("┌─ NoPACs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
-		has := strings.Contains(r.screen(), "╱") && strings.Contains(r.screen(), "━━━━ · ━━━━")
+		has := strings.Contains(r.screen(), "███╗   ██╗")
 		for _, l := range r.lines() {
-			if strings.ContainsAny(l, "█╱━") && strings.Contains(l, "│") {
+			if strings.Contains(l, "██") && strings.Contains(l, "│") {
 				t.Errorf("%dx%d: the card stands beside the banner:\n%s", s.w, s.h, r.screen())
 				break
 			}
@@ -35,17 +35,13 @@ func TestHomeBannerAndCard(t *testing.T) {
 	}
 }
 
-// TestBannerIsTheMark guards the banner's lines: the mark's rows with the name
-// beside them at a usable width, the red section line only with color on, the
-// same shapes without color, and nothing below the minimum width, so the
-// caller shows the plain word.
-func TestBannerIsTheMark(t *testing.T) {
+// TestBannerIsTheLetters guards the banner's lines: the name in the block
+// letters at a usable width, plain characters with color off, bold with it
+// on, and nothing below the minimum width, so the caller shows the plain word.
+func TestBannerIsTheLetters(t *testing.T) {
 	plain := bannerLines(&ctx{w: 100})
-	if len(plain) != brand.Height() {
-		t.Fatalf("the mark draws %d lines, want %d", len(plain), brand.Height())
-	}
-	if !strings.Contains(plain[1], "NoPACs") {
-		t.Errorf("the name is not beside the mark: %q", plain[1])
+	if len(plain) != brand.Rows || !strings.Contains(plain[0], "███╗   ██╗") {
+		t.Fatalf("the banner is not the block letters: %q", plain)
 	}
 	for _, l := range plain {
 		if strings.Contains(l, "\x1b") {
@@ -54,7 +50,7 @@ func TestBannerIsTheMark(t *testing.T) {
 	}
 	colored := bannerLines(&ctx{w: 100, st: styler{on: true}})
 	if !strings.Contains(strings.Join(colored, "\n"), "\x1b[") {
-		t.Errorf("with emphasis on, the section line is not painted")
+		t.Errorf("with emphasis on, the letters are not bold")
 	}
 	if got := bannerLines(&ctx{w: bannerMinWidth - 1}); got != nil {
 		t.Errorf("a narrow terminal drew a banner: %q", got)

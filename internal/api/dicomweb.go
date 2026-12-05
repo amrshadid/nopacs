@@ -168,14 +168,21 @@ func (x *webRequest) facts(more map[string]string) access.Facts {
 }
 
 // refuse answers a request the protocol refuses with its status and
-// message as plain text, and records it as failed with that message.
+// message as plain text, and records it with that message: refused when
+// the status is 403, a denial of what the key may see, as outcomeOf
+// records a denied call; failed otherwise, a request the caller was
+// allowed to try.
 func (x *webRequest) refuse(e *dicomweb.Error) error {
 	h := x.w.Header()
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(e.Message)+1))
 	x.w.WriteHeader(e.Status)
 	_, _ = x.w.Write([]byte(e.Message + "\n")) // #nosec G705 -- plain text with nosniff, never HTML.
-	x.c.record(x.d, x.st, master.OutcomeFailed, e.Message, x.facts(nil))
+	outcome := master.OutcomeFailed
+	if e.Status == http.StatusForbidden {
+		outcome = master.OutcomeRefused
+	}
+	x.c.record(x.d, x.st, outcome, e.Message, x.facts(nil))
 	return nil
 }
 

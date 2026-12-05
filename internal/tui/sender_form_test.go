@@ -429,3 +429,12 @@ func TestRemoveSenderListsTheReceiversThatForwardToIt(t *testing.T) {
 		t.Errorf("the refused removal made %d calls", got)
 	}
 }
+
+// TestDefaultCallingAETIsTheOneTheCommandLineUses guards the title the sender
+// form offers: the command line calls with the same literal when none is
+// given, and its own test asserts it, so the two defaults stay equal.
+func TestDefaultCallingAETIsTheOneTheCommandLineUses(t *testing.T) {
+	if defaultCallingAET != "NOPACS" {
+		t.Fatalf("the screens offer %q, but the command line calls with NOPACS", defaultCallingAET)
+	}
+}

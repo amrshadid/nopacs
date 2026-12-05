@@ -48,6 +48,10 @@ const DefaultTimeout = 30 * time.Second
 // so a larger file is a mistake (a binary, a log) and is refused unread.
 const maxKeyFile = 1024
 
+// MaxKeyBytes is the most a key may be, in a key file or given on standard
+// input.
+const MaxKeyBytes = maxKeyFile
+
 // SocketPath returns where the local socket of a data directory is, as the
 // installation's layout fixes it.
 func SocketPath(dataDir string) string {

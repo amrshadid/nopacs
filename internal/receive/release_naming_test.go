@@ -4,8 +4,10 @@ package receive
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -246,4 +248,46 @@ func TestASecondReleaseRefusedLeavesTheFirstsName(t *testing.T) {
 		t.Fatalf("the record after both releases: %+v %v, want the first's release", got, err)
 	}
 	e.requireHeldAgain(q)
+}
+
+// TestAReleaseWaitingForAHoldGivesUpWhenItsContextEnds guards a release
+// request against a hold's writer that keeps Pipeline.naming (a database
+// that is slow to answer): the request's own deadline ends the wait with an
+// unavailable fault that says to try again, at once and not when the writer
+// lets go, and the record is still held with its file under its recorded
+// name, so nothing is lost; the same release succeeds once the writer is done.
+func TestAReleaseWaitingForAHoldGivesUpWhenItsContextEnds(t *testing.T) {
+	e := newEnv(t, envOptions{})
+	e.sendBytes([]byte("not a DICOM file at all"), Received)
+	e.waitFor("the hold", time.Second, func() bool { return len(e.held()) == 1 && e.p.batch.idle() })
+	q := e.held()[0]
+
+	e.p.naming.Lock()
+	ctx, cancel := context.WithTimeout(e.ctx, 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := e.p.Release(ctx, tenant.Release{ID: q.ID, Mode: tenant.ReleaseAsIs}, e.audit(), nil)
+	waited := time.Since(start)
+	e.p.naming.Unlock()
+
+	if fault.KindOf(err) != fault.Unavailable || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the release behind a hold: %v, want an unavailable fault wrapping the deadline", err)
+	}
+	if !strings.Contains(err.Error(), "try again") {
+		t.Errorf("the release's error %q does not say to try again", err)
+	}
+	if waited > 5*time.Second {
+		t.Errorf("the release waited %v behind the lock, want it to end with its context", waited)
+	}
+	got, gerr := e.store.QuarantinedFile(e.ctx, q.ID)
+	if gerr != nil || got.State != tenant.QuarantineHeld {
+		t.Fatalf("the record after the refused release: %+v %v, want still held", got, gerr)
+	}
+	if _, serr := os.Stat(e.recordedName(q.Incoming)); serr != nil {
+		t.Fatalf("the file after the refused release lost its recorded name: %v", serr)
+	}
+	out, err := e.p.Release(e.ctx, tenant.Release{ID: q.ID, Mode: tenant.ReleaseAsIs}, e.audit(), nil)
+	if err != nil || out.State != tenant.QuarantineReleased {
+		t.Fatalf("the release once the writer let go: %+v %v", out, err)
+	}
 }

@@ -82,6 +82,7 @@ const groups = [
     blurb: 'Install the programs or the image, choose a database, make a first archive, check the server is up.',
     pages: [
       'start/install',
+      'start/connect',
       'start/remote-cli',
       'start/first-archive',
       'operate/containerization',

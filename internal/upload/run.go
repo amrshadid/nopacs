@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // RunOptions are an upload's send and follow, after its plan and receiver
@@ -25,6 +26,12 @@ type RunOptions struct {
 	// OnSent, when set, is told the report of the send before the follow
 	// starts, so a front-end can show the answers while it waits.
 	OnSent func(*Report)
+
+	// test holds the seams of the tests.
+	test struct {
+		// follow takes the place of Follow.
+		follow func(context.Context, *client.Client, FollowOptions) (*Followed, error)
+	}
 }
 
 // Run sends the plan through store and follows what the server made of it,
@@ -40,20 +47,30 @@ func Run(ctx context.Context, cl *client.Client, store Store, plan *Plan, o RunO
 	if o.OnSent != nil {
 		o.OnSent(rep)
 	}
-	if err != nil || sent.Stopped || o.NoWait {
+	// A stop for a disk below its free-space reserve (a Precondition) leaves
+	// studies stored before it: they are followed, so their outcome is shown
+	// beside the error. Any other failure ends the upload where it is.
+	if err != nil && fault.KindOf(err) != fault.Precondition {
+		return rep, err
+	}
+	if sent.Stopped || o.NoWait {
 		return rep, err
 	}
 	studies := StoredStudies(rep)
 	if len(studies) == 0 {
-		return rep, nil
+		return rep, err
 	}
 	f := o.Follow
 	f.Tenant, f.Receiver, f.Since, f.Studies, f.Paths = o.Tenant, o.Receiver, sent.Since, studies, PathsByUID(plan)
 	f.MatchUID = o.Receiver.AsReceived && !o.Caller.Masked
 	f.KeyID = o.Caller.KeyID
-	followed, err := Follow(ctx, cl, f)
-	if err != nil {
-		return rep, err
+	follow := Follow
+	if o.test.follow != nil {
+		follow = o.test.follow
 	}
-	return Build(o.Tenant, o.Receiver, plan, sent, followed), nil
+	followed, ferr := follow(ctx, cl, f)
+	if ferr != nil {
+		return rep, ferr
+	}
+	return Build(o.Tenant, o.Receiver, plan, sent, followed), err
 }
