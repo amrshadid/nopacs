@@ -5,16 +5,15 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"runtime"
-	"runtime/debug"
 	"runtime/metrics"
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,44 +43,45 @@ func longHeaders(t *testing.T, n int) [][]byte {
 	return out
 }
 
-// peakHeap runs f with the collector run often and returns how far the
-// live heap rose above where it was before f, at the highest of the samples
-// taken while f ran. The live heap is what the collector's last cycle found
-// still reachable (/gc/heap/live:bytes), not what is allocated
-// (MemStats.HeapAlloc): the latter also counts garbage the collector has
-// not reached yet, which on a slow runner was most of the answer, though
-// nothing held it. An answer held whole is reachable and counts either way.
-func peakHeap(f func()) uint64 {
-	defer debug.SetGCPercent(debug.SetGCPercent(5))
+// heldWhileStalled asks for an answer with open and reads its body to its
+// end, stopping after every step bytes as a slow client does, and returns
+// how far the live heap stood above where it was before the request, at
+// the highest of those stops, and the bytes read. At each stop the server,
+// its socket's buffers full, waits in a write holding what it holds
+// between two results; two collections then leave only what is reachable.
+// The live heap a sampler reads while the server runs is not that: an
+// object made during a collection's mark is counted live for that cycle,
+// so it also counts the garbage of the results made while the collector
+// ran, which grows with how slow the runner is (27 MiB on one runner, 7 on
+// a faster one, for the same answer) and says nothing of what the server
+// holds.
+func heldWhileStalled(open func() io.ReadCloser, step int64) (uint64, int64, error) {
 	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
 	live := func() uint64 {
+		runtime.GC()
+		runtime.GC()
 		metrics.Read(sample)
 		return sample[0].Value.Uint64()
 	}
-	runtime.GC()
 	base := live()
-	var peak atomic.Uint64
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			if v := live(); v > peak.Load() {
-				peak.Store(v)
-			}
-			select {
-			case <-stop:
-				return
-			case <-time.After(time.Millisecond):
-			}
+	body := open()
+	defer func() { _ = body.Close() }()
+	var high uint64
+	var read int64
+	for {
+		n, err := io.CopyN(io.Discard, body, step)
+		read += n
+		if errors.Is(err, io.EOF) {
+			return high - min(high, base), read, nil
 		}
-	}()
-	f()
-	close(stop)
-	<-done
-	if p := peak.Load(); p > base {
-		return p - base
+		if err != nil {
+			return 0, read, err
+		}
+		// The server fills the socket's buffers and stops in its write in
+		// well under this.
+		time.Sleep(20 * time.Millisecond)
+		high = max(high, live())
 	}
-	return 0
 }
 
 // TestDICOMwebSearchStreamsItsAnswer guards the memory of a search of
@@ -89,7 +89,8 @@ func peakHeap(f func()) uint64 {
 // up to a megabyte: the answer is written one result at a time, as a JSON
 // array that is whole and valid, so the heap does not grow with the
 // answer; 48 results of about 840 KB each (about 38 MiB) never raise the
-// live heap by more than a few of them, well below the whole answer.
+// live heap, measured where the server waits on a slow client, by more
+// than a few of them, well below the whole answer.
 func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	const n = 48
 	f := newPlaceFixture(t)
@@ -105,8 +106,8 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	}
 	// The same search again, its body counted and let go as it arrives, so
 	// what the heap holds is the server's.
-	var read int64
-	rise := peakHeap(func() {
+	status := 0
+	rise, read, err := heldWhileStalled(func() io.ReadCloser {
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.url+path, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -116,18 +117,22 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		read, err = io.Copy(io.Discard, res.Body)
-		_ = res.Body.Close()
-		if err != nil || res.StatusCode != http.StatusOK {
-			t.Fatalf("status %d, read %v", res.StatusCode, err)
-		}
-	})
+		status = res.StatusCode
+		return res.Body
+	}, 2<<20)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("status %d, read %v", status, err)
+	}
 	if read != int64(len(a.body)) {
 		t.Fatalf("the second answer held %d bytes, the first %d", read, len(a.body))
 	}
 	t.Logf("the heap rose by %.1f MiB during a search of %d MiB of results", float64(rise)/(1<<20), read>>20)
-	if rise > 24<<20 {
-		t.Errorf("the heap rose by %d MiB during a search of %d MiB of results, want under 24 MiB", rise>>20, read>>20)
+	// Twelve MiB is about fourteen results: the result being written, the
+	// copies its encoding makes and the encoder's pooled buffers, with room
+	// for a runner's own (2 to 5 MiB measured), and under a third of
+	// the answer, so a server that kept even part of it would pass it.
+	if rise > 12<<20 {
+		t.Errorf("the heap rose by %d MiB during a search of %d MiB of results, want under 12 MiB", rise>>20, read>>20)
 	}
 }
 
