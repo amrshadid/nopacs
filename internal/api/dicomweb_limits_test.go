@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,24 +44,29 @@ func longHeaders(t *testing.T, n int) [][]byte {
 	return out
 }
 
-// peakHeap runs f with the collector run often, so the heap in use follows
-// what is live, and returns how far the heap in use rose above where it
-// was before f, at the highest of the samples taken while f ran.
+// peakHeap runs f with the collector run often and returns how far the
+// live heap rose above where it was before f, at the highest of the samples
+// taken while f ran. The live heap is what the collector's last cycle found
+// still reachable (/gc/heap/live:bytes), not what is allocated
+// (MemStats.HeapAlloc): the latter also counts garbage the collector has
+// not reached yet, which on a slow runner was most of the answer, though
+// nothing held it. An answer held whole is reachable and counts either way.
 func peakHeap(f func()) uint64 {
 	defer debug.SetGCPercent(debug.SetGCPercent(5))
-	var ms runtime.MemStats
+	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	live := func() uint64 {
+		metrics.Read(sample)
+		return sample[0].Value.Uint64()
+	}
 	runtime.GC()
-	runtime.ReadMemStats(&ms)
-	base := ms.HeapAlloc
+	base := live()
 	var peak atomic.Uint64
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		var m runtime.MemStats
 		for {
-			runtime.ReadMemStats(&m)
-			if m.HeapAlloc > peak.Load() {
-				peak.Store(m.HeapAlloc)
+			if v := live(); v > peak.Load() {
+				peak.Store(v)
 			}
 			select {
 			case <-stop:
