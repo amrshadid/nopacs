@@ -97,10 +97,14 @@ installed only if its SHA-256 matches the one in `scripts/tools/buf.sha256`.
 `make` needs a Unix shell; on Windows run `go vet ./...` and `go test ./...`
 directly.
 
-The workflows in `.github/workflows` describe the same gates on Linux with Go
+The workflows in `.github/workflows` run the same gates on Linux with Go
 1.26 and 1.27, on Windows and on macOS, with Postgres 16 and 18 and two S3
-servers (Silo and RustFS); they are not run on each push, and the gates above
-are run locally instead. `make test-postgres` and `make test-s3` run the
+servers (Silo and RustFS). They run on every pull request into `develop` or
+`main` and on every push to `develop`; `CI Passed` is the one check the
+branches require. A change to documentation alone runs only `check-doc-links`,
+`check-docs` and `check-comments` ([how a change gets in](../../CONTRIBUTING.md#how-a-change-gets-in)).
+Before a push, run the gates of the packages you changed locally; the whole
+run is the workflow's. `make test-postgres` and `make test-s3` run the
 database drivers, the S3 driver and the reception end to end against those
 services, and fail if the service they need is missing. Without one, the
 tests that need it skip and say so in the log.
