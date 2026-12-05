@@ -26,6 +26,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/incoming"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // t0 is the fake clock's start.
@@ -133,10 +134,12 @@ type envOptions struct {
 // sealTenant is the tenant id a pipeline given envOptions.keys seals for.
 const sealTenant = "T0000000000000000000000000000001"
 
-// newEnv makes a tenant, its storage and receiver, and a started pipeline.
+// newEnv makes a tenant, its storage and receiver, and a started pipeline,
+// in a directory testkit.TempDir removes: its SQLite file can stay held on
+// Windows a while after it is closed.
 func newEnv(t testing.TB, opts envOptions) *env {
 	t.Helper()
-	return newEnvAt(t, t.TempDir(), t0, opts)
+	return newEnvAt(t, testkit.TempDir(t), t0, opts)
 }
 
 // newEnvAt is newEnv in the data directory given, with the clock starting
