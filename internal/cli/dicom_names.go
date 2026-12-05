@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -148,9 +149,13 @@ func headerRows(dicomJSON string) ([][]string, error) {
 		keyword, shown := "-", k
 		if t, err := tag.ParseTag(k); err == nil {
 			shown = t.String()
-			if kw := tag.GlobalDictionary().GetKeyword(t); kw != "" {
-				keyword = kw
-			}
+			keyword = headerKeyword(t, func(creatorKey string) string {
+				c := header[creatorKey]
+				if len(c.Value) == 0 {
+					return ""
+				}
+				return headerValue(c.Value[0])
+			})
 		}
 		var value string
 		switch {
@@ -178,6 +183,47 @@ func headerRows(dicomJSON string) ([][]string, error) {
 		rows = append(rows, []string{keyword, shown, output.Dash(e.VR), output.Clean(value)})
 	}
 	return rows, nil
+}
+
+// headerKeyword names a header element. A standard one takes its keyword
+// from PS3.6. A private one (odd group, PS3.5 7.8) has no keyword there: its
+// meaning is set by the private creator that reserved its block, the value of
+// (gggg,00xx) where xx is the element's high byte (PS3.5 7.8.1). So a creator
+// element is named PrivateCreator, and a private data element takes its name
+// from the private dictionary under that creator, written "private" with the
+// creator when the dictionary does not know it, so a reader still sees whose
+// it is. creator returns the value of a header element by its JSON key, or ""
+// when the header lacks it. "-" means no name could be found.
+func headerKeyword(t tag.Tag, creator func(key string) string) string {
+	if !t.IsPrivate() {
+		if kw := tag.GlobalDictionary().GetKeyword(t); kw != "" {
+			return kw
+		}
+		return "-"
+	}
+	el := t.Element()
+	switch {
+	case t.IsPrivateCreator():
+		return "PrivateCreator"
+	case el < 0x0100:
+		// (gggg,0000) to (gggg,000F): a group length or reserved, owned by no
+		// creator.
+		if kw := tag.GlobalDictionary().GetKeyword(t); kw != "" {
+			return kw
+		}
+		return "-"
+	}
+	name := strings.TrimSpace(creator(fmt.Sprintf("%04X00%02X", t.Group(), el>>8)))
+	if name == "" {
+		return "private"
+	}
+	// The private dictionary keys each element as if its creator had
+	// reserved block 0x10, so the block a file used is folded to it.
+	if info := tag.New(t.Group(), 0x1000|el&0x00FF).GetPrivateTagInfo(name); info != nil &&
+		info.Keyword != "" && info.Keyword != "Unknown" {
+		return info.Keyword
+	}
+	return "private (" + output.Clean(name) + ")"
 }
 
 // headerValue words one value of a header element: a string or number as

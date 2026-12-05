@@ -65,7 +65,7 @@ func TestHeaderRows(t *testing.T) {
 		{"ReferencedImageSequence", "(0008,1140)", "SQ", "(2 items)"},
 		{"PatientName", "(0010,0010)", "PN", "DOE^J"},
 		{"InstanceNumber", "(0020,0013)", "IS", "-"},
-		{"-", "(0009,1001)", "LO", "x"},
+		{"private", "(0009,1001)", "LO", "x"},
 		{"PixelData", "(7FE0,0010)", "OB", "(binary)"},
 	}
 	// Private tags sort by their digits, between the standard ones.
@@ -86,5 +86,35 @@ func TestHeaderRows(t *testing.T) {
 	}
 	if got := transferSyntaxName("1.2.840.10008.1.2.1"); got != "Explicit VR Little Endian (1.2.840.10008.1.2.1)" {
 		t.Errorf("transferSyntaxName = %q", got)
+	}
+}
+
+// TestHeaderRowsNamePrivateElements guards the names of private elements,
+// which PS3.6 does not list: a creator element is PrivateCreator; a data
+// element is named from the private dictionary under the creator that
+// reserved its block, whichever block the file used; one the dictionary does
+// not know is "private" with its creator, so a reader still sees whose it is.
+func TestHeaderRowsNamePrivateElements(t *testing.T) {
+	rows, err := headerRows(`{"00290011":{"vr":"LO","Value":["SIEMENS CSA HEADER "]},` +
+		`"00291110":{"vr":"OB","InlineBinary":"AAAA"},"00291199":{"vr":"LO","Value":["y"]},` +
+		`"00430010":{"vr":"LO","Value":["ACME LAB"]},"00431001":{"vr":"LO","Value":["z"]}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"(0029,0011)": "PrivateCreator",
+		"(0029,1110)": "CSAImageHeaderInfo",
+		"(0029,1199)": "private (SIEMENS CSA HEADER)",
+		"(0043,0010)": "PrivateCreator",
+		"(0043,1001)": "private (ACME LAB)",
+	}
+	for _, r := range rows {
+		if w, ok := want[r[1]]; !ok || r[0] != w {
+			t.Errorf("row %s named %q, want %q", r[1], r[0], w)
+		}
+		delete(want, r[1])
+	}
+	for k := range want {
+		t.Errorf("no row for %s", k)
 	}
 }
