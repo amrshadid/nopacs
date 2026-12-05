@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -122,6 +123,10 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	if testing.Short() || raceOn {
 		t.Skip("measures the heap of a 20 MiB file: not with -short, and not under the race detector")
 	}
+	// A low GC target keeps HeapAlloc near the live heap, so the peaks
+	// compared are what the runs hold, not garbage a busy runner has not
+	// collected yet.
+	defer debug.SetGCPercent(debug.SetGCPercent(5))
 	file := multiFrame(t, 512, 512, 40)
 	v, err := profile.New("research", 1, basicProfile(), profile.Shipped())
 	if err != nil {
@@ -148,7 +153,10 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	_, with := try(false)
 	size := uint64(len(file))
 	t.Logf("a %d-byte file: peak %.2fx without values, %.2fx with them", size, float64(without)/float64(size), float64(with)/float64(size))
-	if without > 5*size/2 || without > with+size/100 {
+	// The two peaks are sampled, not exact, and differ by a few percent of
+	// the file either way from run to run; a copy of a value as large as
+	// the file would add all of it, so a tenth of the file tells them apart.
+	if without > 5*size/2 || without > with+size/10 {
 		t.Errorf("a dry run holds %d bytes over a %d-byte file (with values %d)", without, size, with)
 	}
 }

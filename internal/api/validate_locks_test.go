@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,7 +128,7 @@ func TestValidatedEntryNamesTheDestination(t *testing.T) {
 	t.Parallel()
 	f := newWebhookFixture(t)
 	f.hooks.result = api.WebhookTestResult{Code: 204, Delivered: true}
-	o := call(f.as(f.lab1Admin).webhooks.CreateWebhook, &v1.CreateWebhookRequest{Tenant: "lab1", Name: "w", Url: "https://hooks.lab.example/in?token=abc", ValidateOnly: true})
+	o := call(f.as(f.lab1Admin).webhooks.CreateWebhook, &v1.CreateWebhookRequest{Tenant: "lab1", Name: "w", Url: "https://hooks.lab.example/in?token=zq-secret", ValidateOnly: true})
 	if o.err != nil {
 		t.Fatal(o.err)
 	}
@@ -149,10 +150,5 @@ func TestValidatedEntryNamesTheDestination(t *testing.T) {
 
 // containsToken reports whether s holds the test URL's token.
 func containsToken(s string) bool {
-	for i := 0; i+3 <= len(s); i++ {
-		if s[i:i+3] == "abc" {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(s, "zq-secret")
 }

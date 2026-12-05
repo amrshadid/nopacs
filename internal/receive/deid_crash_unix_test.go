@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -286,14 +287,27 @@ func TestDeidReleaseCrashChild(t *testing.T) {
 		t.Fatal("the release was not killed at release.after-store")
 	}
 	e := releaseCrashEnv(t, dataDir, 2, nil)
+	// What the wait saw last, logged if it times out, so a run that hangs
+	// on a slow runner says which reception, in which state, it waited on.
+	var last string
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the wait saw last: %s", last)
+		}
+	})
 	e.waitFor("every reception to end", 3*time.Second, func() bool {
 		rs := e.receptions()
+		idle := e.p.batch.idle()
+		last = fmt.Sprintf("batch idle %v;", idle)
+		for _, r := range rs {
+			last += fmt.Sprintf(" %s at %s %s;", r.ID, r.Receiver, r.State)
+		}
 		for _, r := range rs {
 			if !r.State.Ended() {
 				return false
 			}
 		}
-		return len(rs) > 0 && e.p.batch.idle()
+		return len(rs) > 0 && idle
 	})
 }
 
