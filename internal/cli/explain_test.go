@@ -246,7 +246,10 @@ func TestRefusalsSayHowToMendThem(t *testing.T) {
 	} {
 		r.fake.FailWith(c.proc, connect.CodeFailedPrecondition, c.msg)
 		res := r.run(c.args...)
-		if res.code != 5 || !strings.Contains(res.stderr, c.msg) || !strings.Contains(res.stderr, "\nnopacs: ") || !strings.Contains(res.stderr, c.want) {
+		// The command line names the flag for the server's field, so only the
+		// words after the field are the server's own.
+		words := c.msg[strings.Index(c.msg, ": ")+2:]
+		if res.code != 5 || !strings.Contains(res.stderr, words) || !strings.Contains(res.stderr, "\nnopacs: ") || !strings.Contains(res.stderr, c.want) {
 			t.Errorf("%v: exit %d, standard error %q, want the hint %q", c.args, res.code, res.stderr, c.want)
 		}
 		if json := r.run(append(c.args, "--json")...); strings.Contains(json.stderr, "nopacs setting add") && strings.Count(json.stderr, "\n") != 1 {

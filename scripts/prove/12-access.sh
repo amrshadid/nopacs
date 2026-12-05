@@ -159,23 +159,30 @@ fi
 
 # 12.6 An address blocked for bad keys; behind the trusted proxy each
 # forwarded address is its own caller, so the block does not reach the
-# proxy itself.
+# proxy itself. A blocked address is often shared (a NAT, a proxy), so a
+# value of a key's form is still checked from it and a good key keeps
+# working, while a value of any other form is refused by the block without
+# a read of the master.
 acc_set access.failure-limit 2
+printf '%s\n' not-a-key > "$acc/keys/junk"
 times=""
 for i in 1 2 3 4; do
 	acc_call bogus "$who" '{}' 'X-Forwarded-For: 198.51.100.66'
 	times="$times $ACC_HTTP/${ACC_TIME}s"
 done
+before=$(acc_sql "select count(*) from audit where reason = 'refused by the rule address-blocked' and remote_addr = '198.51.100.66'")
+acc_call junk "$who" '{}' 'X-Forwarded-For: 198.51.100.66'
+junk=$ACC_HTTP
+nblock=$(acc_sql "select count(*) from audit where reason = 'refused by the rule address-blocked' and remote_addr = '198.51.100.66'")
 acc_call admin "$who" '{}' 'X-Forwarded-For: 198.51.100.66'
-blocked=$ACC_HTTP
+good=$ACC_HTTP
 acc_call admin "$who" '{}' 'X-Forwarded-For: 198.51.100.67'
 other=$ACC_HTTP
 slow=$(printf '%s\n' "$times" | awk '{ split($3, a, "/"); sub(/s$/, "", a[2]); print (a[2] >= 1.0) ? "yes" : "no" }')
-nblock=$(acc_sql "select count(*) from audit where reason = 'refused by the rule address-blocked' and remote_addr = '198.51.100.66'")
-if [ "$blocked" = 401 ] && [ "$other" = 200 ] && [ "$slow" = yes ] && [ "$nblock" -ge 2 ]; then
-	ok "12.6 an address that keeps sending bad keys is slowed, then blocked" "access.failure-limit 2, four bad keys from 198.51.100.66:$times (the third held 1 s); then the admin key from it: HTTP $blocked; from 198.51.100.67: HTTP $other; $nblock audit entries of the block"
+if [ "$junk" = 401 ] && [ "$nblock" -gt "$before" ] && [ "$good" = 200 ] && [ "$other" = 200 ] && [ "$slow" = yes ]; then
+	ok "12.6 an address that keeps sending bad keys is slowed, then blocked" "access.failure-limit 2, four bad keys from 198.51.100.66:$times (the third held 1 s); then a value not of a key's form from it: HTTP $junk, audited as refused by the block ($before -> $nblock entries); the admin key from it: HTTP $good (a good key behind a shared address keeps working); from 198.51.100.67: HTTP $other"
 else
-	fail "12.6 an address that keeps sending bad keys is slowed, then blocked" "times:$times; blocked $blocked; other $other; slowed $slow; block entries $nblock"
+	fail "12.6 an address that keeps sending bad keys is slowed, then blocked" "times:$times; junk $junk; block entries $before -> $nblock; good key $good; other $other; slowed $slow"
 fi
 
 # 12.7 A valid key blocked after repeated refusals for its grants.

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -245,7 +246,15 @@ func TestDownloadRefusesAndAudits(t *testing.T) {
 		t.Fatalf("a range in a window: %d", got.status)
 	}
 	whole := s.get(t, http.MethodGet, d.url(""), f.lab1Reader)
+	// A download's entry is written when its handler ends, which can be just
+	// after the client has read the last byte; wait until both are there.
 	log := f.tenantLog("lab1")
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); log = f.tenantLog("lab1") {
+		if len(entriesOf(log, got.header.Get(api.RequestIDHeader))) == 1 && len(entriesOf(log, whole.header.Get(api.RequestIDHeader))) == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	object := d.path.Patient + "/" + d.path.Study + "/" + d.path.Series
 	for _, c := range []struct {
 		requestID   string

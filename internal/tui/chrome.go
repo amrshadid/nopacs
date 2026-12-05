@@ -234,7 +234,9 @@ func (m model) hintLines() []string {
 		rows[limit-1] = strings.TrimSuffix(rows[limit-1], "\\") + ellipsis
 	}
 	for i := range rows {
-		rows[i] = m.c.st.faint(rows[i])
+		// A quoted word longer than a line (a long Windows path) stays whole
+		// in its row; the row is cut at the screen's edge, never drawn past it.
+		rows[i] = m.c.st.faint(trunc(rows[i], m.c.w))
 	}
 	return rows
 }

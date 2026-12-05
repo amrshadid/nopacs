@@ -223,8 +223,11 @@ var statusTables = []statusTable{
 		},
 	},
 	{
-		title:   "Failure reasons in the report",
-		sources: []statusSource{{file: "internal/driver/sqlkit/commitments.go"}},
+		title: "Failure reasons in the report",
+		sources: []statusSource{
+			{file: "internal/driver/sqlkit/commitments.go"},
+			{file: "internal/commitment/classes.go", funcs: []string{"verifyClasses"}},
+		},
 	},
 	{
 		title: "Modality Worklist statuses",

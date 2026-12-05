@@ -29,8 +29,12 @@ func TestBackupIsWrittenPrivatelyAndSaysItsSize(t *testing.T) {
 	r.put(lblBackupFile, out)
 	// The command names the path typed, quoted where a shell needs it (a
 	// Windows path's backslashes); its start is enough, since a long path is
-	// cut at the screen's edge.
-	r.expectJoined("$ nopacs backup create --out \\ " + shellArg(out)[:8])
+	// cut at the screen's edge. Whether the command breaks before the path
+	// depends on the path's length, so the breaks are joined first.
+	joined := strings.ReplaceAll(strings.Join(strings.Fields(r.screen()), " "), " \\ ", " ")
+	if want := "$ nopacs backup create --out " + shellArg(out)[:8]; !strings.Contains(joined, want) {
+		t.Errorf("the screen does not show %q:\n%s", want, r.screen())
+	}
 	r.submit()
 	r.expect("Backed up the installation", out, "2.9 KiB", "readable by you alone")
 	got, err := os.ReadFile(out)
