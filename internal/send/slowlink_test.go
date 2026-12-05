@@ -13,6 +13,31 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
+// The slow link of these tests, and why it is not slower. The sender sees
+// a peer's progress only as its own writes are taken by its kernel, so
+// what the kernel holds when the last byte is written still has to cross
+// the link before the peer can answer, and that time counts against the
+// response timeout. On Linux the socket's send buffer grows on its own up
+// to net.ipv4.tcp_wmem's largest value, 4 MiB by default, and over loopback
+// (an MSS of 64 KiB) it starts near 2.6 MiB: at 512 KiB/s that is five
+// seconds, the whole response timeout, and the C-STORE failed for want of
+// an answer on every attempt, so the job never ended. At slowRate the most
+// a Linux kernel holds, with what the proxy's own small read buffer holds,
+// crosses in about two seconds, well inside the timeout, while the
+// instance still takes twice the timeout to cross.
+const (
+	// slowRate is the link's rate in bytes a second.
+	slowRate = 2 << 20
+	// slowLinkBuffer is the proxy's receive buffer for the client: the
+	// link holds little of its own, as a slow line does.
+	slowLinkBuffer = 64 << 10
+	// slowTimeout is the senders' response timeout, the least allowed.
+	slowTimeout = tenant.MinResponseTimeout
+	// slowInstance is the instance sent over the link: twice the response
+	// timeout at slowRate.
+	slowInstance = 2 * int64(slowTimeout/time.Second) * slowRate
+)
+
 // startThrottle starts a TCP proxy to target on a loopback port that passes
 // what the client sends at rate bytes a second, steadily, as a slow link
 // does, and what the peer sends back at once.
@@ -38,6 +63,10 @@ func startThrottle(t *testing.T, target string, rate int) string {
 				_ = c.Close()
 				continue
 			}
+			// What the proxy's kernel takes from the client before the
+			// proxy reads it is on the link but not yet across: kept small,
+			// so the client's writes follow what crosses.
+			_ = c.(*net.TCPConn).SetReadBuffer(slowLinkBuffer)
 			mu.Lock()
 			conns = append(conns, c, up)
 			mu.Unlock()
@@ -89,28 +118,39 @@ func startThrottle(t *testing.T, target string, rate int) string {
 	return l.Addr().String()
 }
 
+// waitSlow waits for the job to end, or for its first failed attempt, and
+// fails the test unless it ended done with none: an attempt that fails on
+// a slow link fails every time, so the test ends at the first rather than
+// waiting out the bound on the retries, and names its reason.
+func waitSlow(t *testing.T, f *fixture, s *Supervisor, rec *recording, id string) {
+	t.Helper()
+	j := f.waitJob(s, id, 3*time.Minute, func(j tenant.Job) bool {
+		_, failed := rec.counts()
+		return ended(j) || failed > 0
+	})
+	if why := rec.failedReasons(); j.State != tenant.JobDone || len(why) != 0 {
+		t.Errorf("job %s %+v with failed attempts %q, want done with none", j.State, j.Counts, why)
+	}
+}
+
 // TestSlowSteadyLinksComplete guards that a peer that is slow but keeps
 // taking bytes is never cut, whatever an instance's size: a stall, not a
-// total, ends a send. An instance of 8 MiB over a link of 512 KiB/s (16
-// seconds, three times the response timeout of 5 seconds) is sent by
-// C-STORE and by STOW-RS, and two instances of 2 MiB on two associations
-// sharing the sender's 256 KiB/s are both sent; no attempt fails.
+// total, ends a send. An instance that takes twice the response timeout
+// to cross a slow link (slowInstance at slowRate) is sent by C-STORE and
+// by STOW-RS, and two instances of 2 MiB on two associations sharing the
+// sender's 256 KiB/s are both sent; no attempt fails.
 func TestSlowSteadyLinksComplete(t *testing.T) {
-	big := generated(t, 1, 8<<20)
+	big := generated(t, 1, slowInstance)
 	two := generated(t, 2, 2<<20)
 	t.Run("dimse", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)
 		peer := &dimsePeer{hash: true}
 		f.archive("stu-1", seriesFiles{"mr", big})
-		f.addDIMSE("peer", startThrottle(t, startPeer(t, peer), 512<<10), func(s *tenant.Sender) { s.ResponseTimeout = 5 * time.Second })
+		f.addDIMSE("peer", startThrottle(t, startPeer(t, peer), slowRate), func(s *tenant.Sender) { s.ResponseTimeout = slowTimeout })
 		rec := f.record()
 		job := f.createJob("peer", "stu-1")
-		s := f.start(f.config())
-		j := f.waitJob(s, job.ID, 3*time.Minute, ended)
-		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
-			t.Errorf("job %s %+v with %d failed attempts, want done with none", j.State, j.Counts, failed)
-		}
+		waitSlow(t, f, f.start(f.config()), rec, job.ID)
 	})
 	t.Run("stow", func(t *testing.T) {
 		t.Parallel()
@@ -121,17 +161,13 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		srv := httptest.NewServer(peer)
 		t.Cleanup(srv.Close)
 		f.archive("stu-1", seriesFiles{"mr", big})
-		f.addStow("pacs", "http://"+startThrottle(t, srv.Listener.Addr().String(), 512<<10)+"/dicom-web", func(s *tenant.Sender) {
+		f.addStow("pacs", "http://"+startThrottle(t, srv.Listener.Addr().String(), slowRate)+"/dicom-web", func(s *tenant.Sender) {
 			s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
-			s.ResponseTimeout = 5 * time.Second
+			s.ResponseTimeout = slowTimeout
 		})
 		rec := f.record()
 		job := f.createJob("pacs", "stu-1")
-		s := f.start(f.config())
-		j := f.waitJob(s, job.ID, 3*time.Minute, ended)
-		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
-			t.Errorf("job %s %+v with %d failed attempts, want done with none", j.State, j.Counts, failed)
-		}
+		waitSlow(t, f, f.start(f.config()), rec, job.ID)
 	})
 	t.Run("shared rate", func(t *testing.T) {
 		t.Parallel()
@@ -145,10 +181,6 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		})
 		rec := f.record()
 		job := f.createJob("peer", "stu-1")
-		s := f.start(f.config())
-		j := f.waitJob(s, job.ID, 3*time.Minute, ended)
-		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
-			t.Errorf("job %s %+v with %d failed attempts, want done with none", j.State, j.Counts, failed)
-		}
+		waitSlow(t, f, f.start(f.config()), rec, job.ID)
 	})
 }

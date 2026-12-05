@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/master"
 )
@@ -117,7 +118,10 @@ func call(t *testing.T, hc *http.Client, base, path string, p rpcProtocol, autho
 // NOPACS_SERVED_ANSWERS set to a file name, the served method's answers
 // are written there, so the answers of two builds can be compared.
 func TestNotServedRefusedAsServed(t *testing.T) {
-	e := newEnv(t, options{})
+	// Every call here is a refusal that queues an audit entry; the stop
+	// flushes them in one transaction, which on Windows's slow file commits
+	// can pass the default close bound (4 s) on a shared runner.
+	e := newEnv(t, options{closeT: time.Minute})
 	hc := e.tlsClient(true)
 	var dump strings.Builder
 	for _, p := range rpcProtocols {

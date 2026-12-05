@@ -61,6 +61,12 @@ func TestSurveyNamesEachStorage(t *testing.T) {
 	if got := survey(); !got.Answers || !strings.Contains(got.Problem, "removed") || got.Generation != 0 {
 		t.Errorf("a record this tenant wrote, gone: %+v", got)
 	}
+	// The rig's own store holds its root directory open; Windows refuses to
+	// rename a directory with an open handle. Close is idempotent, so the
+	// rig's cleanup closing it again is harmless.
+	if err := r.storage.Close(); err != nil {
+		t.Fatal(err)
+	}
 	root := filepath.Join(r.root, "lab")
 	if err := os.Rename(root, root+".away"); err != nil {
 		t.Fatal(err)

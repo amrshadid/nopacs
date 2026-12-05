@@ -32,6 +32,8 @@ type recording struct {
 	released []tenant.WorkFence
 	reasons  []string
 	failed   []tenant.WorkFence
+	// failReasons are the reasons of the failed units, in order.
+	failReasons []string
 }
 
 // ReleaseJobUnit records the release, then makes it.
@@ -45,7 +47,7 @@ func (r *recording) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, 
 // FailWork records the failure, then makes it.
 func (r *recording) FailWork(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time) (tenant.Work, error) {
 	r.mu.Lock()
-	r.failed = append(r.failed, fence)
+	r.failed, r.failReasons = append(r.failed, fence), append(r.failReasons, reason)
 	r.mu.Unlock()
 	return r.feedPipeline.FailWork(ctx, fence, reason, now)
 }
@@ -55,6 +57,13 @@ func (r *recording) counts() (released, failed int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.released), len(r.failed)
+}
+
+// failedReasons returns the reasons of the failed units, in order.
+func (r *recording) failedReasons() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.failReasons...)
 }
 
 // record makes the fixture's supervisor work through a recording database.

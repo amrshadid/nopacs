@@ -4,6 +4,7 @@ package servecmd
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,9 @@ func TestWriteMarkNamesTheVersionAndTheAddresses(t *testing.T) {
 	f := serveFlags{dataDir: "/data", listen: "127.0.0.1:8443", tlsCert: "c.pem"}
 	writeMark(&plain, false, f)
 	writeMark(&colored, true, f)
-	for _, want := range []string{"NoPACs", "medical imaging archive", "version ", "━━━━ · ━━━━", "╱", "local socket /data/run/nopacs.sock", "network      https://127.0.0.1:8443"} {
+	// The socket is shown as the operating system spells its path.
+	socket := "local socket " + filepath.Join("/data", "run", "nopacs.sock")
+	for _, want := range []string{"NoPACs", "medical imaging archive", "version ", "━━━━ · ━━━━", "╱", socket, "network      https://127.0.0.1:8443"} {
 		if !strings.Contains(plain.String(), want) {
 			t.Errorf("the mark lacks %q:\n%s", want, plain.String())
 		}

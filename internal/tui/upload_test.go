@@ -46,6 +46,12 @@ func (s *tuiSTOW) Store(_ context.Context, _ string, next func() (io.Reader, err
 			return upload.Answer{}, err
 		}
 		b, err := io.ReadAll(part)
+		// The real client closes a part that is a Closer once it is read;
+		// left open, the file stays locked and Windows cannot remove the
+		// test's directory.
+		if c, ok := part.(io.Closer); ok {
+			_ = c.Close()
+		}
 		if err != nil {
 			return upload.Answer{}, err
 		}

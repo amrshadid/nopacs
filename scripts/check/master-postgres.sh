@@ -110,8 +110,12 @@ want "constraints that are not valid" 0 \
 want "grants with no key" 0 "$(q "SELECT count(*) FROM $s.grants g LEFT JOIN $s.api_keys k ON k.id = g.key_id WHERE k.id IS NULL")"
 want "grants on a tenant that is gone" 0 \
 	"$(q "SELECT count(*) FROM $s.grants g LEFT JOIN $s.tenants t ON t.id = g.tenant_id WHERE g.tenant_id IS NOT NULL AND t.id IS NULL")"
-want "time columns are timestamptz" "api_keys.created audit.at audit_checkpoints.at schema_migrations.applied tenants.created" \
-	"$(q "SELECT string_agg(table_name || '.' || column_name, ' ' ORDER BY table_name COLLATE \"C\", column_name COLLATE \"C\") FROM information_schema.columns WHERE table_schema = '$schema' AND data_type = 'timestamp with time zone' AND column_name IN ('created', 'at', 'applied') AND is_nullable = 'NO'")"
+# Every time column (created, at, applied) is timestamptz and not null, by
+# rule rather than by a list, so a table added later is held to it too.
+want "time columns that are not timestamptz" "" \
+	"$(q "SELECT coalesce(string_agg(table_name || '.' || column_name, ' ' ORDER BY table_name COLLATE \"C\", column_name COLLATE \"C\"), '') FROM information_schema.columns WHERE table_schema = '$schema' AND column_name IN ('created', 'at', 'applied') AND (data_type <> 'timestamp with time zone' OR is_nullable <> 'NO')")"
+want "time columns that are timestamptz, at least" 1 \
+	"$(q "SELECT (count(*) >= 5)::int FROM information_schema.columns WHERE table_schema = '$schema' AND data_type = 'timestamp with time zone' AND column_name IN ('created', 'at', 'applied')")"
 want "details is jsonb" jsonb "$(q "SELECT data_type FROM information_schema.columns WHERE table_schema = '$schema' AND table_name = 'audit' AND column_name = 'details'")"
 # The columns that are compared or ordered carry the byte-order collation.
 # The columns that name or key something are compared bytewise, whatever the

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -196,7 +197,9 @@ func TestUploadReportsWhatBecameOfEachFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(report); err != nil || info.Mode().Perm() != 0o600 {
+	// Windows keeps no permission bits: every file reports 0666 whatever
+	// mode it was made with, so the mode is only checked elsewhere.
+	if info, err := os.Stat(report); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("the report file's mode: %v %v", info.Mode(), err)
 	}
 	d := decodeUpload(t, b)
