@@ -66,6 +66,10 @@ func SetBackupLimit(h Handlers, limit time.Duration) { h.c.seams.backupLimit = l
 // results in place of the 64 MiB it holds.
 func SetWebMaxAnswer(h Handlers, n int64) { h.c.seams.maxAnswer = n }
 
+// SetWebResultMade makes made run as each result of a DICOMweb search by h
+// is made, before it is written.
+func SetWebResultMade(h Handlers, made func()) { h.c.seams.resultMade = made }
+
 // SetWebMaxPassed makes every DICOMweb search by h pass over at most n rows
 // it does not keep, in place of the 10,000 it passes over.
 func SetWebMaxPassed(h Handlers, n int) { h.c.seams.maxPassed = n }

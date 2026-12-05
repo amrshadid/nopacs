@@ -149,6 +149,9 @@ func (x *webRequest) search(ctx context.Context) error {
 	sent := 0
 	sep := "["
 	err = ans.each(stream.ctx, func(r *dicomweb.Result) error {
+		if x.c.seams.resultMade != nil {
+			x.c.seams.resultMade()
+		}
 		b, err := json.Marshal(r)
 		if err != nil {
 			return fault.Wrap(fault.Internal, err, "api: a search's result cannot be written as DICOM JSON")
