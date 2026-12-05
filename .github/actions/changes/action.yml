@@ -1,0 +1,49 @@
+# What a pull request changes, compared with the branch it targets: only
+# documentation, or code as well. Written once, for the checks (which skip the
+# Go suite for a change to documentation alone) and for the branch policy
+# (which lets such a change into main without a new version, publishing the
+# site and no release).
+#
+# Documentation is docs/, website/, CONFORMANCE.md, README.md, CHANGELOG.md
+# and the issue and pull request templates. Anything else, a workflow
+# included, is code: a change to how the checks run is checked by them.
+#
+# The checkout must have the whole history (fetch-depth: 0), so the base
+# branch is there to compare with. Outside a pull request (a run started by
+# hand) everything counts as code.
+name: Changes
+description: Whether a pull request changes only documentation.
+outputs:
+  code:
+    description: "'true' when the change touches anything but documentation."
+    value: ${{ steps.kind.outputs.code }}
+runs:
+  using: composite
+  steps:
+    - name: Compare with the base branch
+      id: kind
+      shell: bash
+      env:
+        # Through the environment, never pasted into the script with ${{ }}:
+        # a branch name is chosen by whoever opens the pull request.
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        if [ -z "$BASE_REF" ]; then
+          echo "Not a pull request: everything is checked."
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # The checkout of a pull request is its merge with the base, so the
+        # difference from the base is exactly what merging would change.
+        files=$(git diff --name-only "origin/$BASE_REF" HEAD)
+        printf 'Changed:\n%s\n' "$files"
+        docs='^(docs/|website/|CONFORMANCE\.md$|README\.md$|CHANGELOG\.md$|\.github/ISSUE_TEMPLATE/|\.github/PULL_REQUEST_TEMPLATE\.md$)'
+        # A here-string, not a pipe: grep -q stops at its first match, and
+        # under pipefail the writer it leaves behind could fail the test and
+        # call a change to code documentation only.
+        if [ -n "$files" ] && ! grep -Evq "$docs" <<< "$files"; then
+          echo "Documentation only: the Go suite is skipped."
+          echo "code=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        fi
