@@ -170,7 +170,7 @@ func TestSeriesShow(t *testing.T) {
 		t.Errorf("series show --verbose lacks the archive ids:\n%s", res.stdout)
 	}
 	res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--metadata")
-	table := "KEYWORD   TAG          VR  VALUE\nModality  (0008,0060)  CS  MR\n"
+	table := "NAME      KEYWORD   TAG          VR  VALUE\nModality  Modality  (0008,0060)  CS  MR\n"
 	want := "\nInstance 1.2.3.1.1 (transfer syntax Explicit VR Little Endian (1.2.840.10008.1.2.1))\n" + table +
 		"\nInstance 1.2.3.1.2 (transfer syntax Explicit VR Little Endian (1.2.840.10008.1.2.1))\n" + table
 	if res.code != 0 || !strings.HasSuffix(res.stdout, want) {

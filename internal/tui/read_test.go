@@ -54,7 +54,8 @@ func TestBrowseSeriesAndHeaders(t *testing.T) {
 		r.key("m")
 		r.expect("Instances of ser-1", "NUMBER", "SOP CLASS", "1.2.3.1", "whole", "1.2.3.2", "too large")
 		r.key("enter")
-		r.expect("Header of 1.2.3.1", "(0008,0060)", "CS: MR", "(0010,0010)", "PN: Doe^Jane", "(0008,2112)", "SQ: 2 item(s)", "(7FE0,0010)", "OB: bulk data")
+		// Each line is labeled by the element's name beside its tag.
+		r.expect("Header of 1.2.3.1", "Modality (0008,0060)", "CS: MR", "Patient's Name (0010,0010)", "PN: Doe^Jane", "Source Image Sequence", "(0008,2112)", "SQ: 2 item(s)", "(7FE0,0010)", "OB: bulk data")
 		lines := r.lines()
 		var tags []string
 		for _, l := range lines {

@@ -61,12 +61,12 @@ func TestHeaderRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := [][]string{
-		{"Modality", "(0008,0060)", "CS", `MR\CT`},
-		{"ReferencedImageSequence", "(0008,1140)", "SQ", "(2 items)"},
-		{"PatientName", "(0010,0010)", "PN", "DOE^J"},
-		{"InstanceNumber", "(0020,0013)", "IS", "-"},
-		{"private", "(0009,1001)", "LO", "x"},
-		{"PixelData", "(7FE0,0010)", "OB", "(binary)"},
+		{"Modality", "Modality", "(0008,0060)", "CS", `MR\CT`},
+		{"Referenced Image Sequence", "ReferencedImageSequence", "(0008,1140)", "SQ", "(2 items)"},
+		{"Patient's Name", "PatientName", "(0010,0010)", "PN", "DOE^J"},
+		{"Instance Number", "InstanceNumber", "(0020,0013)", "IS", "-"},
+		{"private", "-", "(0009,1001)", "LO", "x"},
+		{"Pixel Data", "PixelData", "(7FE0,0010)", "OB", "(binary)"},
 	}
 	// Private tags sort by their digits, between the standard ones.
 	if len(rows) != len(want) {
@@ -74,11 +74,11 @@ func TestHeaderRows(t *testing.T) {
 	}
 	got := map[string][]string{}
 	for _, r := range rows {
-		got[r[1]] = r
+		got[r[2]] = r
 	}
 	for _, w := range want {
-		if g := got[w[1]]; strings.Join(g, "|") != strings.Join(w, "|") {
-			t.Errorf("row %s = %v, want %v", w[1], g, w)
+		if g := got[w[2]]; strings.Join(g, "|") != strings.Join(w, "|") {
+			t.Errorf("row %s = %v, want %v", w[2], g, w)
 		}
 	}
 	if _, err := headerRows("not json"); err == nil {
@@ -102,17 +102,17 @@ func TestHeaderRowsNamePrivateElements(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"(0029,0011)": "PrivateCreator",
-		"(0029,1110)": "CSAImageHeaderInfo",
-		"(0029,1199)": "private (SIEMENS CSA HEADER)",
-		"(0043,0010)": "PrivateCreator",
-		"(0043,1001)": "private (ACME LAB)",
+		"(0029,0011)": "Private Creator|PrivateCreator",
+		"(0029,1110)": "CSA Image Header Info|CSAImageHeaderInfo",
+		"(0029,1199)": "private (SIEMENS CSA HEADER)|-",
+		"(0043,0010)": "Private Creator|PrivateCreator",
+		"(0043,1001)": "private (ACME LAB)|-",
 	}
 	for _, r := range rows {
-		if w, ok := want[r[1]]; !ok || r[0] != w {
-			t.Errorf("row %s named %q, want %q", r[1], r[0], w)
+		if w, ok := want[r[2]]; !ok || r[0]+"|"+r[1] != w {
+			t.Errorf("row %s named %q, want %q", r[2], r[0]+"|"+r[1], w)
 		}
-		delete(want, r[1])
+		delete(want, r[2])
 	}
 	for k := range want {
 		t.Errorf("no row for %s", k)
