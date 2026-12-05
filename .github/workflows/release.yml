@@ -226,8 +226,11 @@ jobs:
           name: binaries
           path: bin
 
-      # The notes are the changelog's first section, then how to check and
-      # pull what was published.
+      # The notes are the changelog's first section up to its list of what
+      # the product does (the version's words and its known issues), the
+      # headings of that list with a link to the whole of it, then how to
+      # check and pull what was published: a release body holds at most
+      # 125,000 characters, which the whole section passes.
       - name: Create the release and its tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -235,8 +238,15 @@ jobs:
           PRE: ${{ needs.decide.outputs.prerelease }}
           SHA: ${{ github.sha }}
         run: |
-          awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > notes.txt
+          awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > section.txt
+          awk '/^### / && !/^### Known issues/{exit} {print}' section.txt > notes.txt
           {
+            echo
+            echo "## What it does"
+            echo
+            grep '^#### ' section.txt | sed 's/^#### /- /'
+            echo
+            echo "The whole list: [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/v${VERSION}/CHANGELOG.md)."
             echo
             echo "## Check and pull"
             echo
@@ -245,6 +255,11 @@ jobs:
             echo "docker pull ghcr.io/${GITHUB_REPOSITORY}:${VERSION}"
             echo '```'
           } >> notes.txt
+          size=$(wc -c < notes.txt)
+          if [ "$size" -gt 120000 ]; then
+            echo "the release notes hold $size characters; a release body holds at most 125,000" >&2
+            exit 1
+          fi
           flags=()
           [ "$PRE" = true ] && flags+=(--prerelease)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
