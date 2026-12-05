@@ -155,10 +155,12 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	size := uint64(len(file))
 	t.Logf("a %d-byte file: peak %.2fx without values, %.2fx with them", size, float64(without)/float64(size), float64(with)/float64(size))
 	// The run without the copies peaks a few percent of the file above the
-	// run with them (3% on 64-bit, 12% on linux/386), sampled; a copy of a
-	// value as large as the file would add all of it, so a quarter of the
-	// file tells the two apart.
-	if without > 5*size/2 || without > with+size/4 {
+	// run with them on 64-bit, sampled; a copy of a value as large as the
+	// file would add all of it, so a quarter of the file tells the two
+	// apart. On 32-bit the sampled peak of that run swings from 1.4 to 1.6
+	// times the file from one run to the next, too far for the comparison,
+	// so there only the bound of 2.5 times holds.
+	if without > 5*size/2 || (strconv.IntSize == 64 && without > with+size/4) {
 		t.Errorf("a dry run holds %d bytes over a %d-byte file (with values %d)", without, size, with)
 	}
 }
