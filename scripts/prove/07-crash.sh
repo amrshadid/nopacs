@@ -147,3 +147,19 @@ else
 	fail "7.3 kills landed inside the creation" "none of $kills kills found the row upgrading: $n_before before, $n_after after; the check proved nothing" "${crash_table[@]+"${crash_table[@]}"}"
 fi
 stop_server "$crash_pid"
+
+# 7.4 to 7.8: the promise to a sender, that it may delete its copy once the
+# receiver answers success. A server of its own is killed with signal 9 the
+# moment dcmtk's storescu has the last C-STORE success, and again the moment
+# curl has a STOW-RS answer listing the instances kept; each time it is
+# started again and what was answered success is read from outside. The part
+# starts and ends its server itself (scripts/prove/crash.py).
+if [ -n "$reading_lacks" ]; then
+	skip "7.4-7.8 kills during C-STORE and STOW-RS" "$reading_lacks"
+else
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+		-subj /CN=nopacs-crash-proof -addext subjectAltName=IP:127.0.0.1 \
+		-keyout "$work/kr-key.pem" -out "$work/kr-cert.pem" 2> /dev/null
+	"$PYTHON" "$root/scripts/prove/crash.py" --work "$work" --bin "$bin" --sbin "$sbin" --storescu "$STORESCU" \
+		--port "$(free_port)" --cert "$work/kr-cert.pem" --key "$work/kr-key.pem" || fail "7.4 kills during C-STORE and STOW-RS: the part ran" "crash.py exited with status $?"
+fi

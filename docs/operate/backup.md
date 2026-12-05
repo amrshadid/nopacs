@@ -290,9 +290,11 @@ live storages.
 > installation.** It reads each storage where the backup names it. When the
 > original storage is reachable at the restore, the restore takes its owner
 > record over, and the live installation then serves nothing of that tenant
-> (`State: fenced`) until it is taken back. In one case, a restored
-> installation started later where it reaches an original storage writes to
-> it beside the live installation, with nothing to stop it. A rehearsal or a
+> (`State: fenced`) until it is taken back. A restored installation started
+> later where it reaches an original storage is fenced instead, and writes
+> nothing there, but serves nothing of that tenant either; the one case it
+> cannot tell apart is described under [The original reachable
+> later](#keep-the-restore-away-from-the-live-storages). A rehearsal or a
 > test restore is therefore safe only like this:
 >
 > 1. Copy the storages with their own tools (a directory's copy, a bucket's
@@ -304,8 +306,14 @@ live storages.
 > 3. Keep the originals out of reach of the restored installation for as long
 >    as it runs, after any restart too: the places named at the restore are
 >    the ones it reads from then on.
-> 4. Read the restore's own output before starting the server: it lists, for
->    each storage, the place it was read at ("was" names the original).
+> 4. Run the restore first with `--dry-run`, which writes nothing, and read
+>    its output: for each storage, the place it would be read at ("was" names
+>    the original), whether that place answers, the owner record found there,
+>    and what the restore would do with it. It checks the file, the flags and
+>    the storages, not the databases the restore loads, so the restore can
+>    still refuse after it. Run the restore itself only when
+>    no place listed is one a live installation writes; its own output lists
+>    the places again.
 >
 > A replica, or a primary with replicas, cannot be pointed at a copy: restore
 > such an installation only where the originals cannot be reached, with the
@@ -327,8 +335,9 @@ The flags are `--key-file` (default: the data directory's), `--master-env` (the
 variable holding the address of an *empty* database for the master, when it is
 not SQLite in the data directory), `--scratch-schema` (the Postgres schema a
 tenant on Postgres has its catalog rebuilt in; it must exist, and the tenant's
-own database must be empty), `--take-over`, `--skip-object-check` (below), and
-the three that point the restore at copies of the storages
+own database must be empty), `--take-over`, `--skip-object-check` (below),
+`--dry-run` (below), and the three that point the restore at copies of the
+storages
 ([Keep the restore away from the live storages](#keep-the-restore-away-from-the-live-storages)):
 
 - `--directory-root NAME=PATH` gives the directory root `NAME` (one
@@ -356,6 +365,57 @@ does not stop the restore), and the restored installation keeps them; the
 report names each (`Storages read at the copies given, ...`, each endpoint as
 stored, normalized) and so does the restore's audit entry. An endpoint refused
 is never echoed: one written with user information would carry a credential.
+
+### See what a restore would do: `--dry-run`
+
+`--dry-run` opens the backup with the key file, checks it whole, and writes
+nothing: no data directory is made, no database loaded, no owner record
+written, and each storage is opened for reading only. It checks the file, the
+flags and the storages as the restore does, with the restore's refusals and
+exit status for those (a data directory that is not empty, a copy named for
+one storage and none for another, a record naming another tenant): 0 when the
+restore would proceed as far as those checks go.
+
+It does not open the databases the restore would load, so a refusal that needs
+one, or the lock, is met only by the restore itself: a Postgres master that is
+not empty or does not answer, the data directory locked by another process (a
+server still running), a tenant database that does not open, a setting the
+master refuses. It reads each storage's row as the backup holds it, before the
+restore brings the backup's schema up to this version.
+
+```sh
+nopacs-server backup restore /backups/nopacs.backup --data-dir /srv/test/nopacs \
+  --key-file /safe/nopacs.key --directory-root archive=/srv/test/archive-copy --dry-run
+```
+
+```text
+Dry run of a restore of installation mljydt5agiznztllupvezwpheu from a backup made at 2026-12-04T22:04:33Z. Nothing was written: no data
+directory, no database, no owner record; each storage was opened for reading only.
+
+Storages the restore would read at the copies given, not where the backup names them (and read there from now on):
+  root archive: /srv/test/archive-copy (was /srv/archive)
+
+Tenant lab1:
+  storage main (directory)
+    read at:      /srv/test/archive-copy/lab1
+    was:          /srv/archive/lab1
+    answers:      yes
+    owner record: installation mljydt5agiznztllupvezwpheu, tenant d2x7k4qbn5mfwz3hcj6ruvteaa, generation 1
+    the backup holds owner generation 1
+    the restore would: take it over at owner generation 2
+
+The restore would proceed: every storage marked "take it over" would have its owner record taken one
+generation further at the place shown. Make sure no live installation still writes any of those places.
+```
+
+Each storage says what the restore would do with it: take it over at the
+generation named; leave it as it is and its tenant fenced (its record names
+another installation, with that record's words); or refuse, with the reason
+(it does not answer, or its record names another tenant, a later generation,
+or this installation without a MAC its key file makes). A refusal ends the
+output with `The restore would REFUSE before writing anything`, then the
+restore's own error. A place that is a live storage's, here or in a `was`
+line you did not mean to read, is the place to stop.
 
 What it does, in order:
 
@@ -635,19 +695,37 @@ endpoints. What happens when a restore reads an original, seen in the run:
   suspends every key and rebuilds the catalog), then `nopacs tenant reclaim`.
 - **The original reachable later.** A restored installation whose copy sat at
   the original's path, started later where that path reaches the original
-  storage, is fenced only when the original holds **no owner record**: `State:
-  fenced`, reason `the storage main holds no owner record, and this tenant
-  wrote one at generation 1: it is not the storage the tenant took over, ...`;
-  the original storage is left as it was. When the original holds a record of
-  this same installation at generation G (it exported, or reclaimed, before
-  the backup) and the restored database is at G+1 (the restore took the copy
-  one generation past the backup's G), the record is accepted as one an
-  advance left a generation behind, and the restored installation writes the
-  original storage beside the live one, with nothing to stop it. So restore
-  onto copies with `--directory-root`, `--s3-endpoint` or `--s3-bucket`
-  (the restored installation then reads the copies' own places from then
-  on), or keep the originals out of reach of the restored installation for
-  as long as it runs.
+  storage, is fenced, and the original storage is left as it was. When the
+  original holds no owner record: `State: fenced`, reason `the storage main
+  holds no owner record, and this tenant wrote one at generation 1: it is not
+  the storage the tenant took over, ...`. When it holds a record of this same
+  installation at generation G (it exported, or reclaimed, before the backup)
+  and the restored database is at G+1 (the restore took the copy one
+  generation past the backup's G): reason `the storage main's owner record is
+  at generation 1, behind the 2 this tenant's database holds, and no write of
+  generation 2 is pending: this is not the place the tenant took over ...`.
+  When the live installation moved the original on after the backup (an
+  export or a reclaim), so that the original and the restored copy are at the
+  same generation: reason `the storage main's owner record is at generation
+  2, the generation this tenant's database holds, but was written at ...`, since
+  every record is written with the time the database records beside its
+  generation, and a record of that generation written at another time is
+  another copy's.
+  A record behind the database is accepted only one generation behind and
+  only while the database marks that generation's write pending, which only
+  an export or a reclaim stopped between its database write and its record's
+  write leaves; a restore never leaves the mark. That acceptance is the one
+  case not fenced: when the restored installation's own export or reclaim
+  was stopped in that way, and the original happens to sit exactly one
+  generation behind, the restored installation cannot tell the original from
+  its copy, and its next export or reclaim there writes the original's
+  record. Keep the originals out of reach, as below. The fenced tenant serves
+  nothing until the restored installation reads its own copies again. So
+  restore onto copies with `--directory-root`, `--s3-endpoint` or
+  `--s3-bucket` (the restored installation then reads the copies' own places
+  from then on), check the places with `--dry-run` first, and keep the
+  originals out of reach of the restored installation for as long as it
+  runs.
 
 ### Restore and check
 

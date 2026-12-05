@@ -2984,6 +2984,7 @@ Usage: `nopacs-server backup restore FILE | --reconcile-only [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--directory-root` | stringArray |  | NAME=PATH: read the directory storages under the root NAME at PATH, a copy, and keep reading them there (repeatable) |
+| `--dry-run` | bool |  | write nothing: print where each storage would be read, the owner record there, and what the restore would do with it |
 | `--key-file` | string |  | the installation key file the backup was made with; default the data directory's |
 | `--leave-storage` | stringArray |  | TENANT/STORAGE: with copies named, read this storage where the backup names it, on purpose (repeatable) |
 | `--master-env` | string |  | the name of an environment variable holding the address of the empty database to restore the master into (with --reconcile-only, of the master the site restored), when it is not SQLite in the data directory |

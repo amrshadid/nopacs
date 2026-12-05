@@ -265,7 +265,7 @@ func printSummary(opts Options, out string, sum backup.Summary) error {
 // backupRestore returns "backup restore".
 func backupRestore(opts Options) *cobra.Command {
 	var keyFile, masterEnv, scratch string
-	var takeOver, reconcileOnly, skipObjects bool
+	var takeOver, reconcileOnly, skipObjects, dryRun bool
 	var roots, endpoints, buckets, leave []string
 	cmd := &cobra.Command{
 		Use:   "restore FILE | --reconcile-only",
@@ -349,6 +349,23 @@ refused by name, before anything is written. A replica, or a primary with
 replicas, cannot be pointed at a copy. With --reconcile-only, only
 --directory-root and --leave-storage.
 
+--dry-run reads the backup with the key file and writes nothing: no data
+directory is made, no database loaded, no owner record written, and each
+storage is opened for reading only. It prints, for each tenant and each
+storage, the place the restore would read it at (with "was" naming the
+backup's place when a copy is given), whether that place answers, the owner
+record found there (installation, tenant, generation, or none), and what the
+restore would do with it: take it over at the generation named, leave it and
+the tenant fenced, or refuse, and why. It checks the file, the flags and the
+storages as the restore does, with the restore's refusals and exit status for
+those; it does not open the databases the restore would load, so it cannot
+meet a refusal that needs one or the lock: a Postgres master that is not
+empty or does not answer, the data directory locked by another process, a
+tenant database that does not open, a setting the master refuses. It reads
+the storages' rows as the backup holds them, before the restore migrates
+them. 0 says the restore would proceed as far as those checks go. Read it
+before every restore on a machine that may reach the live storages.
+
 After each tenant's catalog is rebuilt, every object it names is asked for
 by its size on the storage its reads go to (a stat or an S3 HEAD, not a
 read; a replica's copy is not asked). An object missing or of another size
@@ -377,6 +394,10 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 			}
 			run := restoreRun{dir: dir, keyFile: keyFile, masterEnv: masterEnv, scratch: scratch, takeOver: takeOver, relocation: moved,
 				skipObjects: skipObjects}
+			if dryRun && reconcileOnly {
+				return fault.New(fault.Invalid, "--dry-run reads a backup FILE and says what its restore would do; --reconcile-only reads none: "+
+					"give one or the other")
+			}
 			if reconcileOnly {
 				if len(args) != 0 {
 					return fault.New(fault.Invalid, "--reconcile-only reads no backup: give no FILE, or leave out --reconcile-only to restore FILE")
@@ -385,6 +406,9 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 			}
 			if len(args) != 1 {
 				return fault.New(fault.Invalid, "give the backup FILE to restore, or --reconcile-only for databases the site restored itself")
+			}
+			if dryRun {
+				return runBackupRestoreDry(cmd.Context(), opts, args[0], run)
 			}
 			return runBackupRestore(cmd.Context(), opts, args[0], run)
 		},
@@ -399,6 +423,7 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	cmd.Flags().StringArrayVar(&buckets, "s3-bucket", nil, "TENANT/STORAGE=BUCKET: read the S3 storage STORAGE of TENANT in BUCKET, a copy (repeatable)")
 	cmd.Flags().StringArrayVar(&leave, "leave-storage", nil, "TENANT/STORAGE: with copies named, read this storage where the backup names it, on purpose (repeatable)")
 	cmd.Flags().BoolVar(&skipObjects, "skip-object-check", false, "do not ask each object the rebuilt catalog names for its size on its storage; run a scrub instead")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "write nothing: print where each storage would be read, the owner record there, and what the restore would do with it")
 	return cmd
 }
 
@@ -493,6 +518,36 @@ func runBackupRestore(ctx context.Context, opts Options, file string, run restor
 	rep, err := backup.Restore(ctx, backup.RestoreConfig{File: file, Keys: keys, KeyFile: abs, DataDir: run.dir, MasterAddress: address,
 		Scratch: run.scratch, TakeOver: run.takeOver, Relocation: run.relocation, SkipObjectCheck: run.skipObjects})
 	return printRestore(opts, run.dir, rep, err)
+}
+
+// runBackupRestoreDry says what a restore of file into run.dir would do,
+// writing nothing (backup.DryRun): the plan on standard output, and the
+// restore's refusal, when it would refuse, as the command's error.
+func runBackupRestoreDry(ctx context.Context, opts Options, file string, run restoreRun) error {
+	keyFile := run.keyFile
+	if keyFile == "" {
+		keyFile = filepath.Join(run.dir, KeyFileName)
+	}
+	abs, err := filepath.Abs(keyFile)
+	if err != nil {
+		return fault.Wrap(fault.Invalid, err, "the key file "+keyFile+" is not a usable path")
+	}
+	keys, err := secret.LoadKeyFile(abs)
+	if err != nil {
+		return err
+	}
+	// Refused as the restore refuses it: a --master-env naming no variable.
+	if _, _, err := masterAddress(run.dir, run.masterEnv, opts.Getenv); err != nil {
+		return err
+	}
+	plan, err := backup.DryRun(ctx, backup.RestoreConfig{File: file, Keys: keys, KeyFile: abs, DataDir: run.dir, TakeOver: run.takeOver,
+		Relocation: run.relocation})
+	if plan.Installation != "" {
+		if perr := plan.Print(opts.Stdout); perr != nil {
+			return perr
+		}
+	}
+	return err
 }
 
 // printRestore prints the report of a restore or a reconcile that ended

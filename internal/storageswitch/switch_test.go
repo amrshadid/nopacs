@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"reflect"
 	"testing"
 	"time"
@@ -318,6 +319,54 @@ func TestForeignOwnerRecordRefuses(t *testing.T) {
 	}
 	if done := f.wait(s, sw.ID); done.State != tenant.SwitchRefused || done.Refusal != tenant.RefusalOwnerNotTaken {
 		t.Fatalf("a switch onto a place another installation owns ended as %+v", done)
+	}
+	release, err := s.Gate().Enter(f.ctx, "main")
+	if err != nil {
+		t.Fatalf("a write after the refusal was refused: %v", err)
+	}
+	release()
+}
+
+// TestOwnerRecordBehindTheDatabaseRefuses guards the owner step against a
+// replica's place holding this installation's own record, verifying, one
+// generation behind the generation the database holds with no write of it
+// pending: the place is not the one the tenant took over (a restored
+// installation that reaches the original), so it is not taken over, the
+// switch is refused with the owner phrase, the record is left as it was,
+// and writes resume.
+func TestOwnerRecordBehindTheDatabaseRefuses(t *testing.T) {
+	f := newFixture(t)
+	f.archive(1, "ser-1", 1)
+	f.attach()
+	f.replicate()
+	f.inStep()
+	behind, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: testInstallation, Tenant: testTenantID, Generation: 1,
+		Written: time.Now().UTC()}, f.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.place("copy").Put(f.ctx, layout.OwnerKey, bytes.NewReader(behind)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.p.SetStorageOwner(f.ctx, "copy", 2, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	s := f.switcher(f.config())
+	sw, err := s.Begin(f.ctx, f.request(f.preview(s, true).Confirm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := f.wait(s, sw.ID); done.State != tenant.SwitchRefused || done.Refusal != tenant.RefusalOwnerNotTaken {
+		t.Fatalf("a switch onto a place holding a record behind the database ended as %+v", done)
+	}
+	rc, err := f.place("copy").Read(f.ctx, layout.OwnerKey, 0, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(rc)
+	_ = rc.Close()
+	if err != nil || !bytes.Equal(got, behind) {
+		t.Fatalf("the refused switch changed the place's owner record: %s (%v)", got, err)
 	}
 	release, err := s.Gate().Enter(f.ctx, "main")
 	if err != nil {

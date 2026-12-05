@@ -148,6 +148,53 @@ func TestRestoreCopyFlags(t *testing.T) {
 	}
 }
 
+// TestRestoreDryRun guards "nopacs-server backup restore --dry-run": it
+// prints that nothing was written and that the restore would proceed, and
+// makes no data directory; a relocation the backup does not fit is refused
+// with the restore's own error, before any data directory is made; and
+// --dry-run with --reconcile-only is refused, printing nothing.
+func TestRestoreDryRun(t *testing.T) {
+	dir := shortDir(t)
+	if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(filepath.Dir(dir), "inst.backup")
+	if _, err := run(t, nil, "backup", "create", "--data-dir", dir, "--out", file); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(dir, servecmd.KeyFileName)
+	target := filepath.Join(shortDir(t), "never")
+	text, err := run(t, nil, "backup", "restore", file, "--data-dir", target, "--key-file", key, "--dry-run")
+	if err != nil {
+		t.Fatalf("the dry run: %v\n%s", err, text)
+	}
+	for _, want := range []string{"Dry run of a restore of installation", "Nothing was written", "The restore would proceed"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("the dry run does not say %q:\n%s", want, text)
+		}
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Fatal("the dry run made the data directory")
+	}
+	_, dryErr := run(t, nil, "backup", "restore", file, "--data-dir", target, "--key-file", key, "--dry-run", "--directory-root", "fast=/srv/copy")
+	_, realErr := run(t, nil, "backup", "restore", file, "--data-dir", target, "--key-file", key, "--directory-root", "fast=/srv/copy")
+	if dryErr == nil || realErr == nil || dryErr.Error() != realErr.Error() {
+		t.Fatalf("the dry run refused with %v; the restore with %v", dryErr, realErr)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Fatal("a refused dry run made the data directory")
+	}
+	var stdout, stderr bytes.Buffer
+	root := newRoot(servecmd.Options{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
+	root.SetArgs([]string{"backup", "restore", "--reconcile-only", "--dry-run", "--data-dir", dir})
+	if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), "--dry-run reads a backup FILE") {
+		t.Fatalf("a dry run with --reconcile-only answered %v", err)
+	}
+	if stdout.Len()+stderr.Len() != 0 {
+		t.Fatalf("a refused dry run printed:\n%s%s", stdout.String(), stderr.String())
+	}
+}
+
 // TestRestoreThatStopsSaysSo guards the report "nopacs-server backup
 // restore" prints when it fails after it has read the backup: it says the
 // restore did not finish, never "Restored installation", and says nothing of

@@ -396,12 +396,16 @@ func TestImportRefusesATenantsDataLeft(t *testing.T) {
 
 // TestOwnerCheckJudges guards each finding of the owner check against the
 // generation the tenant's database holds: no record lets it write; a
-// record of its own at the generation held, verifying, lets it write; one
-// without a MAC this key file makes, one naming another tenant, one at a
-// later generation, and a record that is not one, each fence it with a
-// reason naming the storage; reclaim then refuses with the same reason. A
-// record one generation behind the database is reclaimable, two behind is
-// not, and a record this tenant wrote that is gone is not, and fences it.
+// record of its own at the generation held, written at the time the
+// database recorded, verifying, lets it write; one without a MAC this key
+// file makes, one naming another tenant, one at a later generation, one at
+// an earlier generation with no write pending, one at the generation held
+// written at another time, and
+// a record that is not one, each fence it with a reason naming the storage;
+// reclaim then refuses with the same reason. A record one generation behind
+// a generation the database holds marked pending neither fences it nor stops
+// its reclaim, two behind does both, and a record this tenant wrote that is
+// gone stops its reclaim and fences it.
 func TestOwnerCheckJudges(t *testing.T) {
 	r := newRig(t, false)
 	c := r.ownerCheck()
@@ -411,9 +415,15 @@ func TestOwnerCheckJudges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A record is written at the time the database records, as every writer
+	// of a record writes both.
+	written := time.Now().UTC().Truncate(time.Microsecond)
 	signed := func(o record.Owner) []byte {
 		t.Helper()
-		o.Format, o.Written = record.Format, time.Now()
+		o.Format = record.Format
+		if o.Written.IsZero() {
+			o.Written = written
+		}
 		b, err := record.EncodeOwner(o, r.keys)
 		if err != nil {
 			t.Fatal(err)
@@ -423,7 +433,7 @@ func TestOwnerCheckJudges(t *testing.T) {
 	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
 		t.Fatalf("no record: %q %v", reason, err)
 	}
-	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 2, time.Now()); err != nil {
+	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 2, written); err != nil {
 		t.Fatal(err)
 	}
 	put(signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 2}))
@@ -443,7 +453,8 @@ func TestOwnerCheckJudges(t *testing.T) {
 		"later":        {signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 3}), "generation 3"},
 		"another inst": {signed(record.Owner{Installation: "inst-B", Tenant: tenantID, Generation: 1}), "names installation inst-B"},
 		"not a record": {[]byte("{}\n"), "not one this installation writes"},
-		"older":        {signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 1}), ""},
+		"older":        {signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 1}), "behind the 2"},
+		"elsewhere":    {signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 2, Written: written.Add(time.Second)}), "written at"},
 	} {
 		put(tc.b)
 		reason, err := c.Fence(r.ctx, tenantID, "lab", r.st)
@@ -456,17 +467,30 @@ func TestOwnerCheckJudges(t *testing.T) {
 			}
 		}
 	}
-	// One generation behind the database is what an advance that wrote the
-	// database and not the record leaves; two behind is not.
+	// One generation behind a generation marked pending is what an advance
+	// that wrote the database and not the record leaves; two behind is not.
 	put(signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 1}))
-	if err := c.Reclaimable(r.ctx, tenantID, "lab", r.st); err != nil {
-		t.Errorf("a record one generation behind, reclaim: %v", err)
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 2, time.Now()); err != nil {
+		t.Fatal(err)
 	}
-	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 3, time.Now()); err != nil {
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
+		t.Errorf("a record one generation behind a pending one: fence %q, %v", reason, err)
+	}
+	if err := c.Reclaimable(r.ctx, tenantID, "lab", r.st); err != nil {
+		t.Errorf("a record one generation behind a pending one, reclaim: %v", err)
+	}
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 3, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Reclaimable(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "generation 1") {
 		t.Errorf("a record two generations behind, reclaim: %v", err)
+	}
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "behind the 3") {
+		t.Errorf("a record two generations behind a pending one: fence %q, %v", reason, err)
+	}
+	// The write of generation 3 recorded done, then the record removed.
+	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 3, time.Now()); err != nil {
+		t.Fatal(err)
 	}
 	if err := r.storage.Delete(r.ctx, layout.OwnerKey); err != nil {
 		t.Fatal(err)

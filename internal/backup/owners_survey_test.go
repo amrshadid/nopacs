@@ -25,9 +25,12 @@ import (
 func TestSurveyNamesEachStorage(t *testing.T) {
 	r := newRig(t, false)
 	c := r.ownerCheck()
+	// Every record is written at the time the database records, as every
+	// writer of a record writes both.
+	written := time.Now().UTC().Truncate(time.Microsecond)
 	put := func(o record.Owner) {
 		t.Helper()
-		o.Format, o.Written = record.Format, time.Now()
+		o.Format, o.Written = record.Format, written
 		b, err := record.EncodeOwner(o, r.keys)
 		if err != nil {
 			t.Fatal(err)
@@ -44,7 +47,7 @@ func TestSurveyNamesEachStorage(t *testing.T) {
 		}
 		return got[0]
 	}
-	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 2, time.Now()); err != nil {
+	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 2, written); err != nil {
 		t.Fatal(err)
 	}
 	put(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 2})

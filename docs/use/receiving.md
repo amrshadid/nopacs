@@ -175,10 +175,22 @@ What the tests exercise: the reception pipeline that both protocols hand a
 file to is killed with signal 9 before and after every durable step, started
 again, and checked (each file it acknowledged archived exactly once or held
 in quarantine, nothing half-made); the test is `TestCrashMatrix` in
-`internal/receive`, run on Linux and macOS. A server killed during a C-STORE
-association or a STOW-RS request over the network, and a power loss, are
-not exercised by a test; the promise for them rests on the sync before the
-answer, described below.
+`internal/receive`, run on Linux and macOS. The whole server is also killed
+over the network, by the proof run (`make prove`, section 7, rows 7.4 to
+7.8, on Linux and macOS): the real server binary gets signal 9 the moment
+dcmtk's `storescu` has read the last C-STORE status 0000 of four files in one
+association, and again the moment `curl` has the answer of a STOW-RS request
+that lists the four instances in the Referenced SOP Sequence (0008,1199),
+both well inside the receiver's quiet period, so nothing is archived yet and
+the files are only in the incoming area. The server is then started again,
+and what it answered success for is read from outside: each instance
+archived exactly once with the bytes sent (or held in quarantine), the
+catalog counting it once, every reception done, nothing left in the incoming
+area. The same files sent again are answered success again and archived
+once. What is not exercised: a power loss (the machine stopping with
+unwritten disk caches), and, on Windows, the separate sync of the directory
+entry is not synced separately;
+the promise for them rests on the sync before the answer, described below.
 
 | Case | What you see | What is durably stored | What you resend | What the operator can do |
 |---|---|---|---|---|

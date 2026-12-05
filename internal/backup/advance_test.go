@@ -89,9 +89,10 @@ func TestAnAdvanceLeavesAPutInProgress(t *testing.T) {
 }
 
 // TestAReclaimAfterAHalfAdvanceStillRefusesAnOlderExport guards a reclaim
-// tried again after one whose advance wrote the database's generation and
-// not the record: the retry is accepted, takes the record past the
-// generation the export holds, and an import of that export is refused.
+// tried again after one whose advance wrote the database's generation,
+// marked pending, and not the record: the retry is accepted, writes the
+// generation marked pending, past the generation the export holds, and
+// clears the mark, and an import of that export is refused.
 func TestAReclaimAfterAHalfAdvanceStillRefusesAnOlderExport(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
@@ -100,11 +101,22 @@ func TestAReclaimAfterAHalfAdvanceStillRefusesAnOlderExport(t *testing.T) {
 	if err != nil || len(held) != 1 {
 		t.Fatalf("the generations after the export: %+v %v", held, err)
 	}
-	if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", held[0].Generation+1, time.Now()); err != nil {
+	next := held[0].Generation + 1
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", next, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.ownerCheck().Reclaim(r.ctx, tenantID, "lab", r.st); err != nil {
+	owners, err := r.ownerCheck().Reclaim(r.ctx, tenantID, "lab", r.st)
+	if err != nil {
 		t.Fatalf("the reclaim tried again: %v", err)
+	}
+	if len(owners) != 1 || owners[0].Generation != next {
+		t.Fatalf("the reclaim tried again wrote %+v, want the generation marked pending, %d", owners, next)
+	}
+	if o := r.ownerRecord(); o.Generation != next {
+		t.Fatalf("the owner record after the reclaim is at %d, want %d", o.Generation, next)
+	}
+	if after, err := r.st.(tenant.Restoring).StorageOwners(r.ctx); err != nil || len(after) != 1 || after[0].Generation != next || after[0].Pending {
+		t.Fatalf("the generations after the reclaim: %+v %v; want %d with no mark", after, err, next)
 	}
 	tg := newTarget(t, r)
 	if _, err := tg.importInto(r, path, key, false); fault.KindOf(err) != fault.Conflict {

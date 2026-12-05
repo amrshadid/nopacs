@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // maxClaimTries bounds how many times a claim reads the owner record again
@@ -26,15 +27,20 @@ type OwnerClaim struct {
 	Installation, Tenant string
 	// Held is the generation the tenant's database holds for the storage: the
 	// record written is one past it and one past the record found.
-	Held int64
+	// HeldWritten is the time the database recorded with it, and Pending
+	// whether it holds it marked pending (StandingOf).
+	Held        int64
+	HeldWritten time.Time
+	Pending     bool
 	// Keys authenticates the record written and the record found that names
 	// this installation (secret.Keys).
 	Keys record.OwnerKeyring
 	// Judge decides whether the record found (decodeErr when it did not
 	// decode) lets the claim go on; an error refuses it. Nil is the rule of
 	// an installation that never takes another's storage: the record must
-	// decode, name this installation and tenant, be at no later generation
-	// than Held, and verify under Keys.
+	// decode, name this installation and tenant, agree with Held
+	// (StandingOf: at Held and written at HeldWritten, or one behind a Held
+	// marked pending), and verify under Keys.
 	Judge func(found record.Owner, decodeErr error) error
 }
 
@@ -165,6 +171,55 @@ func WriteOwnerIf(ctx context.Context, st blob.Store, o record.Owner, keys recor
 		now.Record.Installation+" at generation "+strconv.FormatInt(now.Record.Generation, 10)+"; ownership was not taken")
 }
 
+// OwnerStanding is how an owner record naming this installation and the
+// tenant stands against the owner generation the tenant's database holds
+// for its storage (StandingOf).
+type OwnerStanding int
+
+// How a record stands against the generation held.
+const (
+	// OwnerAgrees is a record this installation left there: at the
+	// generation held and written at the time the database recorded, or
+	// one generation behind a generation held marked pending, which only a
+	// writer stopped between its database write and its record's write
+	// leaves.
+	OwnerAgrees OwnerStanding = iota
+	// OwnerPast is a record past the generation held: a restore or an
+	// import took the storage over since.
+	OwnerPast
+	// OwnerBehind is any other record behind the generation held: this
+	// installation moved past it elsewhere, as on the original storage a
+	// restored installation reaches, which another copy of this
+	// installation may still write.
+	OwnerBehind
+	// OwnerElsewhere is a record at the generation held written at another
+	// time than the database recorded: another copy of this installation
+	// wrote that generation, as when the live installation advanced the
+	// original once after the backup, and a restore took the copy to the
+	// same generation.
+	OwnerElsewhere
+)
+
+// StandingOf says how the record found, naming this installation and the
+// tenant, stands against held, the database's row for the storage. Every
+// writer of a record writes it and the row with one time, at microseconds,
+// which both databases keep, so a record at the generation held written at
+// another time is another writer's.
+func StandingOf(found record.Owner, held tenant.StorageOwner) OwnerStanding {
+	switch {
+	case found.Generation > held.Generation:
+		return OwnerPast
+	case found.Generation == held.Generation:
+		if !found.Written.UTC().Truncate(time.Microsecond).Equal(held.Written.UTC().Truncate(time.Microsecond)) {
+			return OwnerElsewhere
+		}
+		return OwnerAgrees
+	case held.Pending && found.Generation == held.Generation-1:
+		return OwnerAgrees
+	}
+	return OwnerBehind
+}
+
 // defaultJudge is the rule of a claim that takes no other installation's
 // storage.
 func (c OwnerClaim) defaultJudge(o record.Owner, decodeErr error) error {
@@ -175,9 +230,17 @@ func (c OwnerClaim) defaultJudge(o record.Owner, decodeErr error) error {
 		return fault.New(fault.Precondition, "the owner record on the storage names another installation")
 	case o.Tenant != c.Tenant:
 		return fault.New(fault.Precondition, "the owner record on the storage names another tenant")
-	case o.Generation > c.Held:
+	}
+	switch StandingOf(o, tenant.StorageOwner{Generation: c.Held, Written: c.HeldWritten, Pending: c.Pending}) {
+	case OwnerPast:
 		return fault.New(fault.Precondition, "the owner record on the storage is at generation "+strconv.FormatInt(o.Generation, 10)+
 			", past the "+strconv.FormatInt(c.Held, 10)+" this tenant's database holds")
+	case OwnerBehind:
+		return fault.New(fault.Precondition, "the owner record on the storage is at generation "+strconv.FormatInt(o.Generation, 10)+
+			", behind the "+strconv.FormatInt(c.Held, 10)+" this tenant's database holds, with no write of it pending")
+	case OwnerElsewhere:
+		return fault.New(fault.Precondition, "the owner record on the storage is at the generation this tenant's database holds, written at "+
+			"another time: another copy of this installation wrote it")
 	}
 	if err := record.VerifyOwner(o, c.Keys); err != nil {
 		if errors.Is(err, record.ErrUnauthenticated) {

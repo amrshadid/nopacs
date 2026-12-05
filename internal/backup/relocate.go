@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -102,10 +103,21 @@ func (r Relocation) moves() bool {
 // storages.
 type places struct {
 	roots, endpoints string
+	// installation and keyCheck are the master's installation id and key
+	// check, which a dry run of a restore checks the key file against as
+	// the restore does once the master is loaded.
+	installation, keyCheck string
 	// storages are each tenant's storages, by the tenant's name: only the
-	// fields that say where it is and whether it is a replica's or a
-	// primary's are kept.
+	// fields that say where it is, how an S3 storage is reached, and
+	// whether it is a replica's or a primary's are kept.
 	storages map[string][]tenant.Storage
+	// secrets are the sealed secret access keys of each tenant's S3
+	// storages, by the tenant's name then the storage's, and owners the
+	// owner generations each tenant's database holds, the same way: what a
+	// dry run of a restore opens the storages and judges their owner
+	// records with, writing no database.
+	secrets map[string]map[string][]byte
+	owners  map[string]map[string]tenant.StorageOwner
 }
 
 // placesRows collects places from the rows a backup holds, as Verify reads
@@ -124,23 +136,30 @@ func (c *placesRows) begin(tenantName string) {
 	}
 	if c.p.storages == nil {
 		c.p.storages = map[string][]tenant.Storage{}
+		c.p.secrets = map[string]map[string][]byte{}
+		c.p.owners = map[string]map[string]tenant.StorageOwner{}
 	}
 	if _, ok := c.p.storages[tenantName]; !ok {
 		c.p.storages[tenantName] = nil
+		c.p.secrets[tenantName] = map[string][]byte{}
+		c.p.owners[tenantName] = map[string]tenant.StorageOwner{}
 	}
 }
 
 // row takes one row of the section being read, of the master when tenant
 // is empty.
 func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
-	at := func(name string) string {
+	value := func(name string) any {
 		for i, col := range cols {
 			if col.Name == name && i < len(values) {
-				s, _ := values[i].(string)
-				return s
+				return values[i]
 			}
 		}
-		return ""
+		return nil
+	}
+	at := func(name string) string {
+		s, _ := value(name).(string)
+		return s
 	}
 	switch {
 	case c.tenant == "" && table == "settings":
@@ -149,12 +168,26 @@ func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
 			c.p.roots = at("value")
 		case settings.StorageS3Endpoints:
 			c.p.endpoints = at("value")
+		case server.InstallationIDSetting:
+			c.p.installation = at("value")
+		case server.KeyCheckSetting:
+			c.p.keyCheck = at("value")
 		}
 	case c.tenant != "" && table == "storages":
 		s := tenant.Storage{Name: at("name"), Type: tenant.StorageType(at("type")), ReplicaOf: at("replica_of")}
 		s.Directory.Root, s.Directory.Path = at("dir_root"), at("dir_path")
 		s.S3.Endpoint, s.S3.Bucket, s.S3.Prefix = at("s3_endpoint"), at("s3_bucket"), at("s3_prefix")
+		s.S3.Region, s.S3.AccessKeyID = at("s3_region"), at("s3_access_key_id")
+		s.S3.PathStyle, s.S3.KeepVersions = intOf(value("s3_path_style")) != 0, intOf(value("s3_keep_versions")) != 0
 		c.p.storages[c.tenant] = append(c.p.storages[c.tenant], s)
+		// The row's buffer may be read into again: the sealed bytes are
+		// copied.
+		if b, ok := value("s3_secret").([]byte); ok {
+			c.p.secrets[c.tenant][s.Name] = slices.Clone(b)
+		}
+	case c.tenant != "" && table == "storage_owners":
+		o := tenant.StorageOwner{Storage: at("storage"), Generation: intOf(value("generation")), Pending: intOf(value("pending")) != 0}
+		c.p.owners[c.tenant][o.Storage] = o
 	}
 }
 

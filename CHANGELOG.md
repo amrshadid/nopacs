@@ -11,13 +11,18 @@ a cleared medical device.
 
 ### Known issues
 
-- A restore that can reach the live storages can harm the live installation:
-  it takes their owner records over (the live tenant is then fenced), and in
-  one case a restored installation writes to an original storage beside the
-  live one. Rehearse a restore only on copies, named at the restore or on a
-  machine with no route to the originals
-  ([Restore](https://nopacs.shadid.dev/docs/operate/backup#restore)). A restore has no preview of
-  the places it will read.
+- A restore that can reach the live storages takes their owner records over,
+  and the live tenant is then fenced until it is taken back. Rehearse a
+  restore only on copies, named at the restore or on a machine with no route
+  to the originals, and read `nopacs-server backup restore --dry-run` first
+  ([Restore](https://nopacs.shadid.dev/docs/operate/backup#restore)).
+- A restored installation cannot tell an original storage from its own copy
+  in one case: its own export or reclaim was stopped between the database
+  write and the record write, and the original sits exactly one generation
+  behind. Its next export or reclaim there then writes the original's record.
+  Keep the original storages out of reach of a restored installation, or
+  restore onto copies with `--directory-root`, `--s3-endpoint` or
+  `--s3-bucket`.
 - A masked key is refused the rendered pictures of an image whose type says
   it is a screen capture, a dose or a report page, but its frames and
   retrieve routes still return pixels as stored: text burned into pixels
@@ -1319,10 +1324,32 @@ series, keeps it whole, and serves it through an API with keys.
   when it reached every one, and records each as a scrub finding that marks
   its instance; the command then exits non-zero with the installation
   restored. A scrub of every storage, which also reads the replicas and the
-  bytes, is queued after it. `--skip-object-check` leaves the check out. An
-  owner record's advance is marked pending in the tenant's database until the
-  record is written, so a record that failed to write, or is being written,
-  never fences the tenant.
+  bytes, is queued after it. `--skip-object-check` leaves the check out.
+  `--dry-run` reads the backup with the key file and writes nothing. For each
+  tenant and storage it prints the place the restore would read (with the
+  backup's place when a copy is named), whether that place answers, the owner
+  record found there, and what the restore would do: take it over at a named
+  generation, leave it with the tenant fenced, or refuse, and why. It checks
+  the file, the flags and the storages, with the restore's refusals and exit
+  status for those. It does not open the databases the restore would load and
+  takes no lock, so it cannot meet a Postgres master that is not empty or
+  does not answer, a data directory locked by another process, a tenant
+  database that does not open, or a setting the master refuses. It reads
+  storage rows as the backup holds them, before the restore migrates them.
+  A server fences a tenant whose storage holds an owner record this tenant's
+  database does not account for, with a reason naming the storage, both
+  generations and what to do: a missing record where one was written, a
+  record behind the database, or a record at the same generation written at
+  another time than the database recorded. A record one generation behind is
+  accepted only while the database marks that generation's write pending,
+  the state an export, a reclaim or a storage switch leaves when stopped
+  between its database write and its record write; the next attempt writes
+  that same generation, not one past it. A storage switch refuses a replica
+  place that holds no record where the tenant recorded one. A restored
+  installation that later reaches an original storage is fenced there and
+  writes nothing to it. The fence check reads again, re-listing the
+  storages, before it fences, so a concurrent advance or storage switch does
+  not fence by mistake.
 - Proof tools for archive tiers, replicas and retention: an archive-tier S3
   proxy (`scripts/prove/s3_stub.py`), a comparison of two storage trees
   (`tree_compare.py`), and a test-only clock (`internal/clock`, build tag
