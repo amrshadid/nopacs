@@ -98,7 +98,14 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 		}(stores[i])
 	}
 	// Pruner.
-	var pruned atomic.Int64
+	//
+	// A write that waited out the busy timeout fails with SQLITE_BUSY and
+	// leaves nothing behind; a server's caller tries it again later. Eight
+	// writers and a pruner on two stores of one file wait that long on a
+	// loaded runner's disk (seen on Windows), so such a failure is counted,
+	// not an error: what the test guards is that no reader misses or repeats
+	// an event, checked below for every page whatever failed.
+	var pruned, busy atomic.Int64
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -113,6 +120,10 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 				return
 			}
 			n, _, err := stores[k%2].PruneEvents(ctx, fixtureAt(k/2), 1+k%7)
+			if isBusy(err) {
+				busy.Add(1)
+				continue
+			}
 			if err != nil {
 				t.Errorf("prune: %v", err)
 				return
@@ -194,7 +205,9 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 						}
 						batch[k] = tenant.EventAppend{Key: fmt.Sprintf("k%d", key), Event: e}
 					}
-					if _, err := p.AppendEvents(ctx, batch); err != nil {
+					if _, err := p.AppendEvents(ctx, batch); isBusy(err) {
+						busy.Add(1)
+					} else if err != nil {
 						t.Errorf("append: %v", err)
 					}
 				}
@@ -352,8 +365,8 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 	}
 	var marks int64
 	_ = a.p.read.QueryRow(`SELECT pruned_through FROM event_marks`).Scan(&marks)
-	t.Logf("%d events committed, %d pages read, %d bad, %d expired cursors, %d pruned (mark %d), %d interrupted neighbors",
-		len(ids), len(recs), bad, expired.Load(), pruned.Load(), marks, rollbacks.Load())
+	t.Logf("%d events committed, %d pages read, %d bad, %d expired cursors, %d pruned (mark %d), %d interrupted neighbors, %d writes busy",
+		len(ids), len(recs), bad, expired.Load(), pruned.Load(), marks, rollbacks.Load(), busy.Load())
 	check := func(what, q string) {
 		var n int64
 		if err := a.p.read.QueryRow(q).Scan(&n); err != nil {

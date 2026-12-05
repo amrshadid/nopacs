@@ -866,10 +866,11 @@ func (e *env) tenant(name string) {
 }
 
 // flush waits until the access package's audit writer has written what it
-// holds.
+// holds. Its deadline is long: many parallel tests share a loaded runner's
+// disk, and a slow write there once took the flush past five seconds.
 func (e *env) flush() {
 	e.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := e.access.FlushAudit(ctx); err != nil {
 		e.t.Fatal(err)
