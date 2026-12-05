@@ -137,6 +137,27 @@ func TestWritesPauseDuringTheSwitch(t *testing.T) {
 	release()
 }
 
+// TestARefusalBeforeTheRunBeginsIsCounted guards the switch's count of
+// refused writes: a write refused after the switch is accepted and before
+// its run begins (the row already says the primary is switching) belongs to
+// the switch's pause, so the record counts it.
+func TestARefusalBeforeTheRunBeginsIsCounted(t *testing.T) {
+	f := newFixture(t)
+	f.archive(1, "ser-1", 2)
+	f.attach()
+	s := f.switcher(f.config())
+	s.setBeforeLaunch(func() { s.Gate().CountRefused("main") })
+	sw, err := s.Begin(f.ctx, f.request(f.preview(s, true).Confirm))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.replicate()
+	done := f.wait(s, sw.ID)
+	if done.State != tenant.SwitchDone || done.AssociationsRefused != 1 {
+		t.Fatalf("the switch ended as %+v; want done with the one refusal before its run counted", done)
+	}
+}
+
 // TestWriteInFlightFinishesBeforeTheSwap guards a write admitted before the
 // switch began: the switch waits for it to release before it drains, so the
 // series it commits is copied to the replica and served from the new place

@@ -295,6 +295,11 @@ func (s *Switcher) Begin(ctx context.Context, r Request) (tenant.StorageSwitch, 
 	if !s.open() {
 		return tenant.StorageSwitch{}, fault.New(fault.Unavailable, "the server is stopping; try again shortly")
 	}
+	// The refusals are counted from before the switch is accepted: once
+	// its row is written, a write to the primary may be refused (by this
+	// process's pause or by the row itself) before the run begins, and a
+	// count taken later would leave that refusal out of the switch's record.
+	refused0 := s.gate.refusedCount(r.Primary)
 	sw, made, err := s.cfg.DB.BeginSwitch(ctx, tenant.SwitchStart{ID: s.cfg.NewID(), Primary: r.Primary, Replica: r.Replica, Token: r.Confirm,
 		SkipVerification: r.SkipVerification, SkipReason: r.SkipReason, Now: now}, r.Audit, r.Guard)
 	if err != nil || !made {
@@ -303,7 +308,7 @@ func (s *Switcher) Begin(ctx context.Context, r Request) (tenant.StorageSwitch, 
 	if s.seams.beforeLaunch != nil {
 		s.seams.beforeLaunch()
 	}
-	if !s.launch(sw, drain) {
+	if !s.launch(sw, drain, refused0) {
 		return sw, fault.New(fault.Unavailable, "the server is stopping; the switch accepted does not run and is refused when the server starts again")
 	}
 	return sw, nil
@@ -409,8 +414,9 @@ func (s *Switcher) open() bool {
 // counted under the same lock Stop marks the Switcher stopped with, so no
 // run is added to the wait group after Stop has begun to wait on it. A
 // switch accepted and not run stays accepted for the next start to refuse
-// (Recover).
-func (s *Switcher) launch(sw tenant.StorageSwitch, drain time.Duration) bool {
+// (Recover). refused0 is the primary's refusal count before the switch was
+// accepted, which the run's record counts from.
+func (s *Switcher) launch(sw tenant.StorageSwitch, drain time.Duration, refused0 int64) bool {
 	done := make(chan struct{})
 	s.mu.Lock()
 	if s.stopped {
@@ -428,7 +434,7 @@ func (s *Switcher) launch(sw tenant.StorageSwitch, drain time.Duration) bool {
 			s.mu.Unlock()
 			close(done)
 		}()
-		s.run(sw, drain)
+		s.run(sw, drain, refused0)
 	}()
 	return true
 }

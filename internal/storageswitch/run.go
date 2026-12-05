@@ -22,13 +22,14 @@ var errStopped = errors.New("storageswitch: the server is stopping")
 
 // run carries an accepted switch through its pause, drain, owner record and
 // swap, or refuses it; the gate of its primary is paused from its first
-// step and resumed at its end either way.
-func (s *Switcher) run(sw tenant.StorageSwitch, drain time.Duration) {
+// step and resumed at its end either way. refused0 is the primary's refusal
+// count before the switch was accepted: the switch records the refusals
+// since then.
+func (s *Switcher) run(sw tenant.StorageSwitch, drain time.Duration, refused0 int64) {
 	start := s.cfg.Clock.Now()
 	deadline := start.Add(drain)
 	s.gate.pause(sw.Primary)
 	defer s.gate.resume(sw.Primary)
-	refused0 := s.gate.refusedCount(sw.Primary)
 	log := s.log.With("primary", sw.Primary, "replica", sw.Replica, "switch", sw.ID)
 	log.Info("a switch began: writes to the primary pause")
 	refuse := func(phrase string) {
