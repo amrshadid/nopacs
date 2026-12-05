@@ -1,6 +1,6 @@
 name: Release
 
-# Every merge into main publishes a release of the version in the file VERSION:
+# Every merge into main that names a new version in the file VERSION publishes:
 # the two programs for each system with their checksums, the server's
 # container image, and a GitHub release that carries the tag v<VERSION>.
 #
@@ -10,8 +10,9 @@ name: Release
 # built here too, from the same commit.
 #
 # The branch policy refuses a pull request into main whose VERSION is already
-# released, so each merge publishes. A run whose tag exists anyway (started
-# again by hand) publishes nothing and says so.
+# released, unless it changes documentation only: such a merge finds its tag
+# and builds and publishes nothing (the documentation site workflow publishes
+# the pages). A run whose tag exists anyway says so.
 #
 # Started by hand (workflow_dispatch), or by a pull request that changes this
 # file, the Dockerfile or the Makefile, it builds the binaries and the image
@@ -88,6 +89,7 @@ jobs:
   binaries:
     name: Build the programs
     needs: decide
+    if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -137,6 +139,7 @@ jobs:
   image:
     name: Build the image
     needs: decide
+    if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     # Two architectures, the arm64 one compiled on the amd64 runner without
     # emulation (see the Dockerfile): a build takes a few minutes.

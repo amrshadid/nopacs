@@ -10,6 +10,7 @@ What you ran (the `make` targets and the outside checks) and what it showed.
 
 ## Checklist
 
+- [ ] The pull request targets `develop` (only a maintainer's pull request from `develop` targets `main`).
 - [ ] Every commit is signed off (`git commit -s`), as CONTRIBUTING.md describes.
 - [ ] `CHANGELOG.md` and the pages in `docs/` that describe the behavior are updated.
 - [ ] A fix has a test that fails without it.
