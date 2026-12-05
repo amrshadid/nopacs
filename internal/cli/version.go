@@ -98,8 +98,9 @@ func (a *app) warnVersion(res *v1.WhoAmIResponse, who string) {
 	if who != "" {
 		who = " (" + who + ")"
 	}
-	a.line("warning: the server" + who + " is " + res.GetServerVersion() + " and this program is " +
-		version.Get().Version + "; they may not understand each other (see nopacs version)")
+	local, remote := version.Names(version.Get(), remoteInfo(res))
+	a.line("warning: the server" + who + " is " + output.Clean(remote) + " and this program is " +
+		local + "; they may not understand each other (see nopacs version)")
 }
 
 // whoamiTable writes the caller, the server's build and, for a key, its grants.

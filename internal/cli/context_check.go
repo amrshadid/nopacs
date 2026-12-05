@@ -129,8 +129,9 @@ func (a *app) checkOut(docs []checkDoc, current, path string) error {
 			failed++
 		}
 		if d.State == contexts.StateUp && d.VersionDiffers {
-			a.line("warning: the server of context " + d.Name + " is " + d.ServerVersion + " and this program is " +
-				version.Get().Version + "; they may not understand each other (see nopacs version)")
+			local, remote := version.Names(version.Get(), version.Info{Version: d.ServerVersion, Commit: d.ServerCommit})
+			a.line("warning: the server of context " + d.Name + " is " + output.Clean(remote) + " and this program is " +
+				local + "; they may not understand each other (see nopacs version)")
 		}
 	}
 	var err error
