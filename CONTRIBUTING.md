@@ -51,9 +51,11 @@ One path for every change, from anyone:
 1. Branch from `develop`: `feat/<topic>`, `fix/<topic>` or `docs/<topic>`.
 2. Open a pull request into `develop`. The checks run on it, and again on
    each push to the branch. A change to documentation alone (`docs/`,
-   `website/`, `CONFORMANCE.md`, `README.md`, `CHANGELOG.md`) runs only the
-   documentation checks and the site's build; any other change runs the
-   whole suite on Linux, macOS and Windows.
+   `website/`, `README.md`, `CHANGELOG.md`) runs only the documentation
+   checks; any other change, `CONFORMANCE.md` included (tests compare it
+   with the code), runs the whole suite on Linux, macOS and Windows. A change
+   to `docs/` or `website/` also builds the documentation site, as a check of
+   its own.
 3. When `CI Passed` is green and the change is reviewed, it is merged into
    `develop`.
 
@@ -62,9 +64,11 @@ Releases are made by the maintainers:
 - **A release** is a pull request from `develop` into `main` that raises
   `VERSION`. Merging it publishes the programs, the container image, the
   GitHub release and the documentation site.
-- **A documentation fix** can go live without a release: a pull request from
-  `develop` into `main` that changes documentation only may keep `VERSION`.
-  Merging it publishes the site and nothing else.
+- **A documentation fix** goes live without a release when `develop` holds
+  nothing unreleased but documentation: the pull request from `develop` into
+  `main` may then keep `VERSION`, and merging it publishes the site alone.
+- After each merge into `main`, `develop` is moved forward to `main`, so the
+  two branches start the next change level.
 
 `main` takes pull requests from `develop` only, and neither branch is
 rewritten or force-pushed.
