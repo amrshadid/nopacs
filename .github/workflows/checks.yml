@@ -558,12 +558,18 @@ jobs:
 
   # there on every pull request. The newest Go only: Windows minutes count
   # double against a private repository, and the older Go is tested on Linux.
+  # The tests run about eleven times slower there than on a laptop (SQLite
+  # syncs every commit to disk), so the tree is split by package into four
+  # shards that run side by side, every fourth package of go list each, as the
+  # race job does.
   windows:
-    name: Windows - Go 1.27
+    name: Windows - Go 1.27 ${{ matrix.shard }}/4
     runs-on: windows-latest
-    # The whole tree's tests without the race detector: about half an hour
-    # on a Windows runner.
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -580,10 +586,17 @@ jobs:
         run: go version
 
       - name: go vet
+        if: matrix.shard == 1
         run: go vet ./...
 
-      - name: go test
-        run: go test -count=1 -v ./...
+      - name: go test, this shard's packages
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 4 == k % 4')
+          echo "$pkgs"
+          go test -count=1 -timeout 50m $pkgs
 
   # macOS only after a merge: a macOS minute counts as ten against a private
   # repository, and the work is done on macOS, where the tests run before every

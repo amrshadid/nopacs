@@ -233,16 +233,19 @@ func TestProfileTryCommand(t *testing.T) {
 	if res := r.run("profile", "try", "lab1", one); res.code != 2 {
 		t.Errorf("no profile: %+v", res)
 	}
-	// Past the bound by its size alone: a sparse file, never read.
+	// Past the bound by its size alone, a file never read. Just past it, not
+	// far: Windows makes no sparse file of a truncate, and a terabyte filled
+	// a runner's disk.
 	big := filepath.Join(dir, "big.dcm")
 	bf, err := os.Create(big) // #nosec G304 -- the test's own temporary directory.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bf.Truncate(1 << 40); err != nil {
-		t.Fatal(err)
-	}
+	terr := bf.Truncate(3<<20 + 1)
 	_ = bf.Close()
+	if terr != nil {
+		t.Fatal(terr)
+	}
 	if res := r.run("profile", "try", "lab1", "--profile", "research", big); res.code != 2 || !strings.Contains(res.stderr, "3MiB") {
 		t.Errorf("a file too large: %+v", res)
 	}

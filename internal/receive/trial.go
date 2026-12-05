@@ -344,21 +344,22 @@ const TrialCauseLookupTable = "lookup_table"
 // and trialWriteHeadroom), what the check after holds while it reads the
 // written file (checkBytes, as check.Reservation answers for it: a window
 // of it, one value of unknown kind, the longest text value decoded and
-// the automata of the needles' forms, never a copy of the file), and an
-// eighth of the file more for what the data sets hold
-// beside the copies; and when a rule decoded its pixels, the room of a
+// the automata of the needles' forms, never a copy of the file), and a
+// quarter of the file more for what the data sets hold beside the copies
+// (an eighth was measured short on linux/386, where a 20 MiB native image
+// peaked at 2.62 times the file); and when a rule decoded its pixels, the room of a
 // second written file, for the frames decoded and filled as the written
 // file is made (measured at up to about half the decoded bytes, on top of
 // the written file). Measured (TestATrialsPeakIsWithinWhatItTakes), each
 // peak against the estimate logged there: a 20 MiB native image peaks at
-// about 2.0 times the file (the estimate 2.26); an RLE image of 6 MiB
+// about 2.0 times the file on 64-bit and 2.6 on 386 (the estimate 2.54); an RLE image of 6 MiB
 // decoded to 20 MiB at 6.3 to 7.4 times (the estimate 10.6). The header's
 // data sets, parsed before the copies are taken, and the elements of the
 // written header the check reads, are bounded by receiver.header-limit,
 // not here.
 func trialBytes(n int, grown, checkBytes int64) int64 {
 	written := int64(n) + grown + trialWriteHeadroom
-	out := int64(n) + written + checkBytes + int64(n)/8
+	out := int64(n) + written + checkBytes + int64(n)/4
 	if grown > 0 {
 		out += written
 	}

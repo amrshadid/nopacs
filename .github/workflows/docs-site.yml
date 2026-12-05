@@ -68,6 +68,10 @@ jobs:
         working-directory: website
         run: npm run types:check
 
+      - name: Check the links of llms.txt
+        working-directory: website
+        run: node scripts/check-llms.mjs
+
       - name: Keep the site for publishing
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

@@ -189,9 +189,10 @@ func TestScalePipelinePlans(t *testing.T) {
 	// allowSort is a statement that reads every row of one reception, as a
 	// count or a group does.
 	const sortBound = 1000
-	// event_marks is one row; event_checkpoints is one row an hour of the
-	// retention period, those that can prune nothing more removed.
-	smallTables := []string{"storages", "receivers", "catalog_totals", "quarantine_totals", "event_marks", "event_checkpoints"}
+	// event_marks and event_history are one row each (a check holds them
+	// so); event_checkpoints is one row an hour of the retention period,
+	// those that can prune nothing more removed.
+	smallTables := []string{"storages", "receivers", "catalog_totals", "quarantine_totals", "event_marks", "event_history", "event_checkpoints"}
 	rowsOf := regexp.MustCompile(`rows=([0-9]+)`)
 	bad := func(plan string, allowSort bool) string {
 		for _, line := range strings.Split(plan, "\n") {
