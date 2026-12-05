@@ -113,6 +113,9 @@ func (p *Pipeline) recordAtOnce(ctx context.Context, l landed, f tenant.Received
 // arrived (not DICOM, a placing UID missing, one that must be
 // de-identified at a receiver that does not...), with its arrival.
 func (p *Pipeline) holdAtOnce(ctx context.Context, l landed, q tenant.QuarantinedFile) Outcome {
+	// As in writeHolds: a release of the record waits for its name.
+	p.naming.Lock()
+	defer p.naming.Unlock()
 	p.at("import.before-hold")
 	written, err := p.store.HoldFiles(ctx, []tenant.QuarantinedFile{q}, nil)
 	if err != nil {

@@ -227,6 +227,11 @@ func readAll(t *testing.T, s blob.Store, key string) []byte {
 // TestDeidReleaseCrash.
 const crashReleaseEnv = "NOPACS_RECEIVE_CRASH_RELEASE"
 
+// crashReleaseRaceEnv, when set, makes the child of TestDeidReleaseCrash
+// release the file between the write of its hold and the batch giving it
+// its recorded name.
+const crashReleaseRaceEnv = "NOPACS_RECEIVE_CRASH_RELEASE_RACE"
+
 // releaseCrashEnv is the env of TestDeidReleaseCrash: dimse archives as
 // received and takes only SOP class 1.2.3.4, so a CT file it receives is
 // held; deidb de-identifies.
@@ -265,7 +270,9 @@ func releaseCrashEnv(t *testing.T, dataDir string, run int, hook func(string)) *
 // is killed with signal 9 when the store has recorded the release
 // (release.after-store), before the file is checked again; its second run,
 // with dimse now taking every class, runs until every reception has ended.
-// Run alone, it does nothing.
+// With crashReleaseRaceEnv set, the release comes while the batch has
+// written the hold and not yet given the file its recorded name. Run alone,
+// it does nothing.
 func TestDeidReleaseCrashChild(t *testing.T) {
 	dataDir := os.Getenv(crashReleaseEnv)
 	if dataDir == "" {
@@ -273,8 +280,30 @@ func TestDeidReleaseCrashChild(t *testing.T) {
 	}
 	run, _ := strconv.Atoi(os.Getenv(crashRunEnv))
 	if run == 1 {
-		e := releaseCrashEnv(t, dataDir, 1, func(p string) {
-			if p == "release.after-store" {
+		race := os.Getenv(crashReleaseRaceEnv) != ""
+		unrecorded := make(chan struct{})
+		var e *env
+		e = releaseCrashEnv(t, dataDir, 1, func(p string) {
+			switch {
+			case race && p == "batch.after-hold":
+				// The hold's row is written and its file not yet given its
+				// recorded name: the release comes in here. A pipeline
+				// that orders the two makes the release wait for the name,
+				// so this wait ends at its bound.
+				select {
+				case <-unrecorded:
+				case <-time.After(time.Second):
+				}
+			case race && p == "release.before-store":
+				close(unrecorded)
+			case p == "release.after-store":
+				if race {
+					// Killed only once the batch has done with the hold,
+					// so a name it gives after the release's is on disk.
+					for deadline := time.Now().Add(time.Minute); !e.p.batch.idle() && time.Now().Before(deadline); {
+						time.Sleep(time.Millisecond)
+					}
+				}
 				_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 				select {}
 			}
@@ -287,6 +316,12 @@ func TestDeidReleaseCrashChild(t *testing.T) {
 		t.Fatal("the release was not killed at release.after-store")
 	}
 	e := releaseCrashEnv(t, dataDir, 2, nil)
+	// The start's Recover has run: the released file is still in the
+	// incoming area, or already recorded in a reception. Neither means the
+	// start removed it, which no later wait would undo.
+	if e.incomingFiles() == 0 && len(e.receptions()) == 0 {
+		t.Fatal("the released file was lost: the start removed it from the incoming area and no reception holds it")
+	}
 	// What the wait saw last, logged if it times out, so a run that hangs
 	// on a slow runner says which reception, in which state, it waited on.
 	var last string
@@ -317,15 +352,29 @@ func TestDeidReleaseCrashChild(t *testing.T) {
 // release.after-store, then started again, archives the file through the
 // receiver the release named, de-identified (its reception at deidb,
 // holding the remapped study), and no object on the storage holds the
-// patient's name.
+// patient's name. It does so for a release after the batch gave the held
+// file its recorded name, and for one that comes between the hold's write
+// and that name: a name given after the release's would leave the file
+// recorded with no row keeping it, which the start removes.
 func TestDeidReleaseCrash(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts child processes")
 	}
+	t.Run("after the recorded name", func(t *testing.T) { releaseCrash(t, false) })
+	t.Run("before the recorded name", func(t *testing.T) { releaseCrash(t, true) })
+}
+
+// releaseCrash runs the two children of TestDeidReleaseCrash, the release
+// racing the hold's recorded name when race is set, and checks what they
+// left.
+func releaseCrash(t *testing.T, race bool) {
 	dataDir := t.TempDir()
 	for run := 1; run <= 2; run++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestDeidReleaseCrashChild$", "-test.count=1") // #nosec G204 G702 -- the test binary itself.
 		cmd.Env = append(os.Environ(), crashReleaseEnv+"="+dataDir, crashRunEnv+"="+strconv.Itoa(run))
+		if race {
+			cmd.Env = append(cmd.Env, crashReleaseRaceEnv+"=1")
+		}
 		out, err := cmd.CombinedOutput()
 		var ee *exec.ExitError
 		killed := errors.As(err, &ee) && ee.Sys().(syscall.WaitStatus).Signaled() && ee.Sys().(syscall.WaitStatus).Signal() == syscall.SIGKILL

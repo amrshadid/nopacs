@@ -117,8 +117,9 @@ func peakOf(fn func()) uint64 {
 // file of 40 frames of 512 by 512 (20 MiB), passed by the basic profile,
 // beyond the file itself: at most 2.5 times the file (the written copy,
 // given its room once, and the check's reading of it), the factor doc.go
-// states; and never more without the copies of values than with them
-// (bulk values stay in the file, so those copies are small here).
+// states; and not a copy of the file more without the copies of values
+// than with them (bulk values stay in the file, so those copies are small
+// here).
 func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	if testing.Short() || raceOn {
 		t.Skip("measures the heap of a 20 MiB file: not with -short, and not under the race detector")
@@ -153,10 +154,11 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	_, with := try(false)
 	size := uint64(len(file))
 	t.Logf("a %d-byte file: peak %.2fx without values, %.2fx with them", size, float64(without)/float64(size), float64(with)/float64(size))
-	// The two peaks are sampled, not exact, and differ by a few percent of
-	// the file either way from run to run; a copy of a value as large as
-	// the file would add all of it, so a tenth of the file tells them apart.
-	if without > 5*size/2 || without > with+size/10 {
+	// The run without the copies peaks a few percent of the file above the
+	// run with them (3% on 64-bit, 12% on linux/386), sampled; a copy of a
+	// value as large as the file would add all of it, so a quarter of the
+	// file tells the two apart.
+	if without > 5*size/2 || without > with+size/4 {
 		t.Errorf("a dry run holds %d bytes over a %d-byte file (with values %d)", without, size, with)
 	}
 }

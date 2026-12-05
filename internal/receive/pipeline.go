@@ -54,6 +54,21 @@ type Pipeline struct {
 	mu        sync.Mutex
 	stopping  bool
 	accepting sync.WaitGroup
+	// naming orders every name given to a held file around a release of
+	// its record. A hold's writer holds it from the write of the record
+	// until the recorded name is given (writeHolds, holdAtOnce); Release
+	// holds it from its read of the record, through the landed name and
+	// the store's release, to the recorded name it gives back when the
+	// store refuses (releaseNamed). Without it a recorded name given
+	// between a release's landed name and its recorded release (a hold's
+	// write that lands after a release came in, its retry after a lost
+	// commit answer, a second release's refusal) leaves the file recorded
+	// with only a released row keeping it, which a crash before its check
+	// turns into a file the next start removes as let go.
+	//
+	// It is taken before any database transaction, and nothing that holds
+	// a transaction, mu or the batcher's lock waits on it.
+	naming sync.Mutex
 
 	// wg holds every goroutine the pipeline starts; Stop waits for it.
 	wg sync.WaitGroup

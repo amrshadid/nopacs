@@ -43,12 +43,20 @@ import (
 //  2. Release in the store. A file with its UIDs and checksum joins a
 //     reception of its study as a received file (the store's rule); one
 //     without them joins nothing, and its record no longer keeps its bytes.
+//     A refusal gives the recorded name back.
 //  3. A file that joined a reception gets its recorded name back, and its
 //     reception its quiet unit. One that joined nothing is checked again by
 //     the receiver's rules now, as a file that just arrived, and recorded or
 //     held again with ReleasedFrom naming this record. A crash between 2
 //     and 3 leaves its bytes under the landed name with no record keeping
 //     them, which a restart checks the same way.
+//
+// Steps 1 and 2 run under Pipeline.naming, from the read of the record to
+// the store's answer (releaseNamed), so no other name is given to the file
+// between them: a hold's writer names the file before step 1 or after step
+// 2, and a second release of the record reads it only once this one is
+// answered. Step 3 runs after the lock is let go, since checking the file
+// again may hold it (writeHolds, holdAtOnce).
 func (p *Pipeline) Release(ctx context.Context, rel tenant.Release, audit master.AuditEntry, guard tenant.Guard) (tenant.QuarantinedFile, error) {
 	leave, err := p.enterDecision()
 	if err != nil {
@@ -61,28 +69,57 @@ func (p *Pipeline) Release(ctx context.Context, rel tenant.Release, audit master
 	if rel.Now.IsZero() {
 		rel.Now = p.now()
 	}
-	q, err := p.store.QuarantinedFile(ctx, rel.ID)
+	q, out, err := p.releaseNamed(ctx, rel, audit, guard)
+	if err != nil || q.State != tenant.QuarantineHeld {
+		return out, err
+	}
+	p.at("release.after-store")
+	return out, p.afterRelease(ctx, q, out)
+}
+
+// releaseNamed does steps 1 and 2 of Release under Pipeline.naming: it
+// reads the record, gives a held file its landed name, records the release,
+// and gives the recorded name back when the store refuses it. q is the
+// record as read; out is the store's answer.
+//
+// The lock is held from the read to the end of the store's answer, so no
+// other name is given to the file in between: not a hold's writer giving
+// the recorded name after a lost commit answer (its retry finds the record
+// still held and names the file), and not a second release of the same
+// record whose store refusal gives the recorded name back. Either, landing
+// between the landed name and the recorded release, would leave the file
+// recorded with only a released row keeping it, which a crash before its
+// check turns into a file the next start removes as let go.
+//
+// The lock is taken before any database transaction, and nothing holding a
+// transaction, Pipeline.mu or the batcher's lock waits on it. A hook at
+// release.before-store runs under it, so it cannot call Release in the
+// same goroutine.
+func (p *Pipeline) releaseNamed(ctx context.Context, rel tenant.Release, audit master.AuditEntry, guard tenant.Guard) (q, out tenant.QuarantinedFile, err error) {
+	p.naming.Lock()
+	defer p.naming.Unlock()
+	q, err = p.store.QuarantinedFile(ctx, rel.ID)
 	if err != nil {
-		return tenant.QuarantinedFile{}, err
+		return q, tenant.QuarantinedFile{}, err
 	}
 	if q.State != tenant.QuarantineHeld {
-		return p.store.ReleaseFile(ctx, rel, audit, guard)
+		out, err = p.store.ReleaseFile(ctx, rel, audit, guard)
+		return q, out, err
 	}
 	if q.ContentKept {
 		if err := p.area.Unrecord(q.Incoming); err != nil {
-			return tenant.QuarantinedFile{}, err
+			return q, tenant.QuarantinedFile{}, err
 		}
 	}
 	p.at("release.before-store")
-	out, err := p.store.ReleaseFile(ctx, rel, audit, guard)
+	out, err = p.store.ReleaseFile(ctx, rel, audit, guard)
 	if err != nil {
 		if q.ContentKept {
 			_ = p.area.Commit(q.Incoming)
 		}
-		return tenant.QuarantinedFile{}, err
+		return q, tenant.QuarantinedFile{}, err
 	}
-	p.at("release.after-store")
-	return out, p.afterRelease(ctx, q, out)
+	return q, out, nil
 }
 
 // afterRelease does what follows a release the store recorded: before is

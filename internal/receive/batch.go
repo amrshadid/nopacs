@@ -399,8 +399,12 @@ func (b *batcher) flush(ctx context.Context, items []batchItem) {
 	}
 }
 
-// writeHolds records the holds, then gives each file its recorded name.
+// writeHolds records the holds, then gives each file its recorded name,
+// under Pipeline.naming, so a release of a record it wrote waits for the
+// name.
 func (b *batcher) writeHolds(ctx context.Context, items []batchItem) {
+	b.p.naming.Lock()
+	defer b.p.naming.Unlock()
 	records := make([]tenant.QuarantinedFile, len(items))
 	for i, it := range items {
 		records[i] = *it.d.hold
