@@ -40,7 +40,11 @@ func (m *Master) SuspendKeys(ctx context.Context, now time.Time, audit master.Au
 			return err
 		}
 		n = tag.RowsAffected()
-		entry := audit.WithDetails(master.DetailSuspended, strconv.FormatInt(n, 10))
+		requests, err := expirePendingOnRestore(ctx, tx, now)
+		if err != nil {
+			return err
+		}
+		entry := audit.WithDetails(master.DetailSuspended, strconv.FormatInt(n, 10), master.DetailRequestsExpired, strconv.FormatInt(requests, 10))
 		if err := insertAudit(ctx, tx, m.red, entry); err != nil {
 			return err
 		}
