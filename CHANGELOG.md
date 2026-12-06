@@ -106,6 +106,14 @@ All notable changes to NoPACs are written here. The form is
   before its body is read. An approval reads `key.request.tenants` inside
   its own transaction, so a tenant taken off the list is refused at once. No
   secret, hash or code is written to a log, event or audit entry.
+- A key asked for by a person who holds none is told on the installation's
+  event feed, followed by `nopacs tenant watch --installation` and delivered
+  by the installation's webhooks, as `KEY_CHANGED` with the change
+  `KEY_CHANGE_REQUESTED`: the request's id (the id the key will have), the
+  tenant, the role, whether a masked key is asked and the request's audit
+  entry, never the holder or the justification the asker wrote. Its
+  approval is told as the key's creation. `make check-key-request` drives
+  the feature against the built server with curl and the command line.
 - `nopacs key request` asks for a key from the command line when you hold
   none: it makes the secret on your computer, sends the server only its
   SHA-256, keeps the key in `NAME.key` (mode 0600, written by the same

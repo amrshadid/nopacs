@@ -169,6 +169,7 @@ class KeyChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     KEY_CHANGE_EXPIRING: _ClassVar[KeyChange]
     KEY_CHANGE_EXPIRED: _ClassVar[KeyChange]
     KEY_CHANGE_BLOCKED: _ClassVar[KeyChange]
+    KEY_CHANGE_REQUESTED: _ClassVar[KeyChange]
 
 class GrantChange(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -330,6 +331,7 @@ KEY_CHANGE_REINSTATED: KeyChange
 KEY_CHANGE_EXPIRING: KeyChange
 KEY_CHANGE_EXPIRED: KeyChange
 KEY_CHANGE_BLOCKED: KeyChange
+KEY_CHANGE_REQUESTED: KeyChange
 GRANT_CHANGE_UNSPECIFIED: GrantChange
 GRANT_CHANGE_SET: GrantChange
 GRANT_CHANGE_REMOVED: GrantChange
@@ -1135,20 +1137,26 @@ class Event(_message.Message):
     def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., study_moved: _Optional[_Union[StudyMoved, _Mapping]] = ..., patient_merged: _Optional[_Union[PatientMerged, _Mapping]] = ..., study_settled: _Optional[_Union[StudySettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ..., commitment_requested: _Optional[_Union[CommitmentRequested, _Mapping]] = ..., commitment_answered: _Optional[_Union[CommitmentAnswered, _Mapping]] = ..., commitment_refused: _Optional[_Union[CommitmentRefused, _Mapping]] = ..., worklist_step_created: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_updated: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_canceled: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_removed: _Optional[_Union[WorklistStepRemoved, _Mapping]] = ..., worklist_refused: _Optional[_Union[WorklistRefused, _Mapping]] = ..., mpps_in_progress: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_completed: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_discontinued: _Optional[_Union[MppsChanged, _Mapping]] = ..., study_completed: _Optional[_Union[StudyCompleted, _Mapping]] = ..., retention_due: _Optional[_Union[RetentionDue, _Mapping]] = ..., key_changed: _Optional[_Union[KeyChanged, _Mapping]] = ..., grant_changed: _Optional[_Union[GrantChanged, _Mapping]] = ..., tenant_changed: _Optional[_Union[TenantChanged, _Mapping]] = ..., config_changed: _Optional[_Union[ConfigChanged, _Mapping]] = ..., mpps_expired: _Optional[_Union[MppsChanged, _Mapping]] = ..., reception_progress: _Optional[_Union[ReceptionProgressed, _Mapping]] = ...) -> None: ...
 
 class KeyChanged(_message.Message):
-    __slots__ = ("key", "change", "successor", "until", "actor_key", "audit_entry")
+    __slots__ = ("key", "change", "successor", "until", "actor_key", "audit_entry", "tenant", "role", "masked")
     KEY_FIELD_NUMBER: _ClassVar[int]
     CHANGE_FIELD_NUMBER: _ClassVar[int]
     SUCCESSOR_FIELD_NUMBER: _ClassVar[int]
     UNTIL_FIELD_NUMBER: _ClassVar[int]
     ACTOR_KEY_FIELD_NUMBER: _ClassVar[int]
     AUDIT_ENTRY_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    MASKED_FIELD_NUMBER: _ClassVar[int]
     key: str
     change: KeyChange
     successor: str
     until: _timestamp_pb2.Timestamp
     actor_key: str
     audit_entry: str
-    def __init__(self, key: _Optional[str] = ..., change: _Optional[_Union[KeyChange, str]] = ..., successor: _Optional[str] = ..., until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ...) -> None: ...
+    tenant: str
+    role: _access_pb2.Role
+    masked: bool
+    def __init__(self, key: _Optional[str] = ..., change: _Optional[_Union[KeyChange, str]] = ..., successor: _Optional[str] = ..., until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., actor_key: _Optional[str] = ..., audit_entry: _Optional[str] = ..., tenant: _Optional[str] = ..., role: _Optional[_Union[_access_pb2.Role, str]] = ..., masked: _Optional[bool] = ...) -> None: ...
 
 class GrantChanged(_message.Message):
     __slots__ = ("key", "tenant", "tenant_id", "change", "role", "previous_role", "actor_key", "audit_entry")

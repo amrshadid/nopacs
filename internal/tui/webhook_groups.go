@@ -161,7 +161,7 @@ var eventMeaning = map[v1.EventType]string{
 	evMppsExpired:         "a procedure step was removed at its keep time before its study was complete",
 	evStudyCompleted:      "a completed procedure step's images are all archived or quarantined",
 	evRetentionDue:        "a study became due under a retention rule",
-	evKeyChanged:          "a key was made, renewed, extended, revoked or reinstated",
+	evKeyChanged:          "a key was asked for, made, renewed, extended, revoked or reinstated",
 	evGrantChanged:        "a grant was set or removed",
 	evTenantChanged:       "a tenant was made, changed or removed",
 	evConfigChanged:       "a setting, receiver, storage or webhook changed",

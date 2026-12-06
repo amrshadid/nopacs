@@ -64,7 +64,7 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `MPPS_DISCONTINUED` | 36 | An MPPS was discontinued (MppsChanged). |
 | `STUDY_COMPLETED` | 37 | A completed MPPS's every instance is archived or quarantined: its study is complete (StudyCompleted). |
 | `RETENTION_DUE` | 38 | A study became due under a retention rule (RetentionDue): once for a study under a rule. |
-| `KEY_CHANGED` | 39 | A key was created, revoked, rotated, its rules changed, extended, suspended, reinstated, or is expiring, expired or blocked (KeyChanged). Only in the installation's feed. |
+| `KEY_CHANGED` | 39 | A key was created, revoked, rotated, its rules changed, extended, suspended, reinstated, or is expiring, expired or blocked, or a key was asked for by a person who holds none (KeyChanged). Only in the installation's feed. |
 | `GRANT_CHANGED` | 40 | A grant was set or removed (GrantChanged). Only in the installation's feed. |
 | `TENANT_CHANGED` | 41 | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |
 | `CONFIG_CHANGED` | 42 | A configuration was made, changed or removed (ConfigChanged): in a tenant's feed, the tenant's own; in the installation's feed, the installation's settings and webhooks, and a copy of every tenant's. It names the acting key and its audit entry, so a Watch tells it only to an admin of the tenant or of the installation: a reader's or an operator's stream leaves it out, as a filter leaves out a type. |

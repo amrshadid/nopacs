@@ -281,10 +281,15 @@ request only for a person. For a request that is not masked, `--masked` on
 `key approve` (the choice "masked" in the program) makes the key masked anyway;
 a masked request always gives a masked key.
 
-Each request, refusal, wrong code and approval is an audit entry, and a new
-request raises the notice `key.requested` on the installation's side, with its
-id, tenant, role and whether it is masked, never the holder or the reason, which
-a stranger wrote. None of them holds the secret, its fingerprint or the code.
+Each request, refusal, wrong code and approval is an audit entry. A new request
+is also told on the installation's event feed, the one `nopacs tenant watch
+--installation` follows and the installation's webhooks deliver, as a
+`KEY_CHANGED` event with the change `KEY_CHANGE_REQUESTED`: it carries the
+request's id (the id the key will have), the tenant, the role, whether a masked
+key is asked, and the request's audit entry, never the holder or the reason,
+which a stranger wrote. The server's log has the same notice as `key.requested`.
+An approval is told as the key's creation, as any new key is. None of them holds
+the secret, its fingerprint or the code.
 
 **A flood.** An address may make only `key.request.per-address` requests an
 hour, but many addresses together can fill the waiting list

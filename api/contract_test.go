@@ -1592,6 +1592,7 @@ var textFields = []string{
 	"nopacs.v1.KeyChanged.successor",
 	"nopacs.v1.KeyChanged.actor_key",
 	"nopacs.v1.KeyChanged.audit_entry",
+	"nopacs.v1.KeyChanged.tenant",
 	"nopacs.v1.GrantChanged.key",
 	"nopacs.v1.GrantChanged.tenant",
 	"nopacs.v1.GrantChanged.tenant_id",

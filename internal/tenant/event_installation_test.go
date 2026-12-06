@@ -37,14 +37,18 @@ func TestConfigEventNamesFieldsNotValues(t *testing.T) {
 
 // TestInstallationEventsValidated guards the payloads' rules: an
 // installation's event names ids and its audit entry, and the feed takes
-// from the server only a key expiring, expired or blocked.
+// from the server only a key expiring, expired, blocked or asked for, a
+// request naming its tenant and role and nothing but a request naming them.
 func TestInstallationEventsValidated(t *testing.T) {
 	at := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	for _, p := range []EventPayload{
-		&KeyChanged{Key: "k1", Change: KeyCreated},                   // no audit entry
-		&KeyChanged{Key: "k1", Change: KeyRotated, AuditEntry: "e1"}, // no successor
-		&KeyChanged{Key: "k1", Change: "lost", AuditEntry: "e1"},     // no such change
-		&GrantChanged{Key: "k1", Change: GrantSet, AuditEntry: "e1"}, // no role
+		&KeyChanged{Key: "k1", Change: KeyCreated},                                                           // no audit entry
+		&KeyChanged{Key: "k1", Change: KeyRotated, AuditEntry: "e1"},                                         // no successor
+		&KeyChanged{Key: "k1", Change: "lost", AuditEntry: "e1"},                                             // no such change
+		&KeyChanged{Key: "k1", Change: KeyRequested, Role: master.RoleReader, AuditEntry: "e1"},              // no tenant
+		&KeyChanged{Key: "k1", Change: KeyRequested, Tenant: "lab", AuditEntry: "e1"},                        // no role
+		&KeyChanged{Key: "k1", Change: KeyCreated, Tenant: "lab", Role: master.RoleReader, AuditEntry: "e1"}, // not a request
+		&GrantChanged{Key: "k1", Change: GrantSet, AuditEntry: "e1"},                                         // no role
 		&LifecycleChanged{TenantID: "t1", Tenant: "lab", Change: TenantRemoved, State: master.StateReady, AuditEntry: "e1"},
 		&ConfigChanged{Kind: ConfigStorage, Change: ConfigCreated, Fields: []string{"a b"}, AuditEntry: "e1"},
 	} {
@@ -58,6 +62,16 @@ func TestInstallationEventsValidated(t *testing.T) {
 	}
 	if err := ValidateInstallationAppends([]EventAppend{{Key: "n1", Event: notice}}); err != nil {
 		t.Errorf("an expired key's notice was refused: %v", err)
+	}
+	asked, err := KeyRequestEvent("k2", "lab", master.RoleReader, true, "e2", at)
+	if err != nil {
+		t.Fatalf("KeyRequestEvent: %v", err)
+	}
+	if err := ValidateInstallationAppends([]EventAppend{{Key: "n3", Event: asked}}); err != nil {
+		t.Errorf("a key request's notice was refused: %v", err)
+	}
+	if _, err := KeyNoticeEvent("k2", KeyRequested, time.Time{}, "", at); err == nil {
+		t.Error("KeyNoticeEvent made a request's notice with no tenant or role")
 	}
 	created, _ := KeyEvent(master.AuditEntry{ID: "e1", Time: at}, "k1", KeyCreated, "", time.Time{})
 	if err := ValidateInstallationAppends([]EventAppend{{Key: "n2", Event: created}}); err == nil {

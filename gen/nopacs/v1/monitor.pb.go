@@ -211,8 +211,9 @@ const (
 	// study under a rule.
 	EventType_EVENT_TYPE_RETENTION_DUE EventType = 38
 	// A key was created, revoked, rotated, its rules changed, extended,
-	// suspended, reinstated, or is expiring, expired or blocked
-	// (KeyChanged). Only in the installation's feed.
+	// suspended, reinstated, or is expiring, expired or blocked, or a key was
+	// asked for by a person who holds none (KeyChanged). Only in the
+	// installation's feed.
 	EventType_EVENT_TYPE_KEY_CHANGED EventType = 39
 	// A grant was set or removed (GrantChanged). Only in the installation's
 	// feed.
@@ -999,6 +1000,13 @@ const (
 	// It was refused too often for its grants and is blocked until until;
 	// audit_entry is the refusal that blocked it.
 	KeyChange_KEY_CHANGE_BLOCKED KeyChange = 10
+	// It was asked for by a person who holds no key (AccessService.RequestKey)
+	// and waits for an installation's admin: key is the request's id, the id
+	// the key will have if it is approved; tenant, role and masked say what
+	// was asked. The holder and the justification are never told: they are a
+	// caller's own text with no key behind it. Its approval is told as
+	// KEY_CHANGE_CREATED.
+	KeyChange_KEY_CHANGE_REQUESTED KeyChange = 11
 )
 
 // Enum value maps for KeyChange.
@@ -1015,6 +1023,7 @@ var (
 		8:  "KEY_CHANGE_EXPIRING",
 		9:  "KEY_CHANGE_EXPIRED",
 		10: "KEY_CHANGE_BLOCKED",
+		11: "KEY_CHANGE_REQUESTED",
 	}
 	KeyChange_value = map[string]int32{
 		"KEY_CHANGE_UNSPECIFIED":   0,
@@ -1028,6 +1037,7 @@ var (
 		"KEY_CHANGE_EXPIRING":      8,
 		"KEY_CHANGE_EXPIRED":       9,
 		"KEY_CHANGE_BLOCKED":       10,
+		"KEY_CHANGE_REQUESTED":     11,
 	}
 )
 
@@ -6304,7 +6314,14 @@ type KeyChanged struct {
 	ActorKey string `protobuf:"bytes,5,opt,name=actor_key,json=actorKey,proto3" json:"actor_key,omitempty"`
 	// The id of the audit entry that records the change (AuditService);
 	// empty for a key expiring or expired.
-	AuditEntry    string `protobuf:"bytes,6,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	AuditEntry string `protobuf:"bytes,6,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	// With KEY_CHANGE_REQUESTED, the name of the tenant the key is asked on;
+	// empty otherwise.
+	Tenant string `protobuf:"bytes,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// With KEY_CHANGE_REQUESTED, the role asked; unspecified otherwise.
+	Role Role `protobuf:"varint,8,opt,name=role,proto3,enum=nopacs.v1.Role" json:"role,omitempty"`
+	// With KEY_CHANGE_REQUESTED, whether a masked key is asked.
+	Masked        bool `protobuf:"varint,9,opt,name=masked,proto3" json:"masked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6379,6 +6396,27 @@ func (x *KeyChanged) GetAuditEntry() string {
 		return x.AuditEntry
 	}
 	return ""
+}
+
+func (x *KeyChanged) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *KeyChanged) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *KeyChanged) GetMasked() bool {
+	if x != nil {
+		return x.Masked
+	}
+	return false
 }
 
 // GrantChanged is a grant set or removed. A tenant removed tells each grant
@@ -8384,7 +8422,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0econfig_changed\x18. \x01(\v2\x18.nopacs.v1.ConfigChangedH\x00R\rconfigChanged\x12;\n" +
 	"\fmpps_expired\x18/ \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\vmppsExpired\x12O\n" +
 	"\x12reception_progress\x180 \x01(\v2\x1e.nopacs.v1.ReceptionProgressedH\x00R\x11receptionProgressB\t\n" +
-	"\apayload\"\xda\x01\n" +
+	"\apayload\"\xaf\x02\n" +
 	"\n" +
 	"KeyChanged\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
@@ -8393,7 +8431,10 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x05until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x1b\n" +
 	"\tactor_key\x18\x05 \x01(\tR\bactorKey\x12\x1f\n" +
 	"\vaudit_entry\x18\x06 \x01(\tR\n" +
-	"auditEntry\"\x9e\x02\n" +
+	"auditEntry\x12\x16\n" +
+	"\x06tenant\x18\a \x01(\tR\x06tenant\x12#\n" +
+	"\x04role\x18\b \x01(\x0e2\x0f.nopacs.v1.RoleR\x04role\x12\x16\n" +
+	"\x06masked\x18\t \x01(\bR\x06masked\"\x9e\x02\n" +
 	"\fGrantChanged\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x1b\n" +
@@ -8641,7 +8682,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x11StorageSpaceState\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_NEARLY_FULL\x10\x01\x12!\n" +
-	"\x1dSTORAGE_SPACE_STATE_RECOVERED\x10\x02*\xa4\x02\n" +
+	"\x1dSTORAGE_SPACE_STATE_RECOVERED\x10\x02*\xbe\x02\n" +
 	"\tKeyChange\x12\x1a\n" +
 	"\x16KEY_CHANGE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12KEY_CHANGE_CREATED\x10\x01\x12\x16\n" +
@@ -8654,7 +8695,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x13KEY_CHANGE_EXPIRING\x10\b\x12\x16\n" +
 	"\x12KEY_CHANGE_EXPIRED\x10\t\x12\x16\n" +
 	"\x12KEY_CHANGE_BLOCKED\x10\n" +
-	"*[\n" +
+	"\x12\x18\n" +
+	"\x14KEY_CHANGE_REQUESTED\x10\v*[\n" +
 	"\vGrantChange\x12\x1c\n" +
 	"\x18GRANT_CHANGE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10GRANT_CHANGE_SET\x10\x01\x12\x18\n" +
@@ -8948,48 +8990,49 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	35,  // 116: nopacs.v1.Event.reception_progress:type_name -> nopacs.v1.ReceptionProgressed
 	11,  // 117: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
 	83,  // 118: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
-	12,  // 119: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
-	107, // 120: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
-	107, // 121: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
-	13,  // 122: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
-	87,  // 123: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
-	87,  // 124: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
-	14,  // 125: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
-	15,  // 126: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
-	16,  // 127: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	17,  // 128: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	95,  // 129: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
-	8,   // 130: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
-	7,   // 131: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
-	95,  // 132: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
-	5,   // 133: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
-	95,  // 134: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
-	6,   // 135: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
-	108, // 136: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
-	108, // 137: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
-	4,   // 138: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
-	95,  // 139: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
-	2,   // 140: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
-	3,   // 141: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
-	95,  // 142: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
-	109, // 143: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
-	83,  // 144: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	76,  // 145: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	77,  // 146: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	93,  // 147: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 148: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	78,  // 149: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	58,  // 150: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	73,  // 151: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	31,  // 152: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	74,  // 153: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	32,  // 154: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	75,  // 155: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	154, // [154:156] is the sub-list for method output_type
-	152, // [152:154] is the sub-list for method input_type
-	152, // [152:152] is the sub-list for extension type_name
-	152, // [152:152] is the sub-list for extension extendee
-	0,   // [0:152] is the sub-list for field type_name
+	107, // 119: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
+	12,  // 120: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
+	107, // 121: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
+	107, // 122: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
+	13,  // 123: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
+	87,  // 124: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
+	87,  // 125: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
+	14,  // 126: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
+	15,  // 127: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
+	16,  // 128: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	17,  // 129: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	95,  // 130: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	8,   // 131: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	7,   // 132: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	95,  // 133: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
+	5,   // 134: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
+	95,  // 135: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
+	6,   // 136: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
+	108, // 137: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
+	108, // 138: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
+	4,   // 139: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
+	95,  // 140: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
+	2,   // 141: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
+	3,   // 142: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
+	95,  // 143: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
+	109, // 144: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	83,  // 145: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	76,  // 146: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	77,  // 147: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	93,  // 148: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 149: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	78,  // 150: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	58,  // 151: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	73,  // 152: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	31,  // 153: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	74,  // 154: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	32,  // 155: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	75,  // 156: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	155, // [155:157] is the sub-list for method output_type
+	153, // [153:155] is the sub-list for method input_type
+	153, // [153:153] is the sub-list for extension type_name
+	153, // [153:153] is the sub-list for extension extendee
+	0,   // [0:153] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }

@@ -745,8 +745,9 @@ enum EventType {
   EVENT_TYPE_RETENTION_DUE = 38;
 
   // A key was created, revoked, rotated, its rules changed, extended,
-  // suspended, reinstated, or is expiring, expired or blocked
-  // (KeyChanged). Only in the installation's feed.
+  // suspended, reinstated, or is expiring, expired or blocked, or a key was
+  // asked for by a person who holds none (KeyChanged). Only in the
+  // installation's feed.
   EVENT_TYPE_KEY_CHANGED = 39;
 
   // A grant was set or removed (GrantChanged). Only in the installation's
@@ -1856,6 +1857,14 @@ enum KeyChange {
   // It was refused too often for its grants and is blocked until until;
   // audit_entry is the refusal that blocked it.
   KEY_CHANGE_BLOCKED = 10;
+
+  // It was asked for by a person who holds no key (AccessService.RequestKey)
+  // and waits for an installation's admin: key is the request's id, the id
+  // the key will have if it is approved; tenant, role and masked say what
+  // was asked. The holder and the justification are never told: they are a
+  // caller's own text with no key behind it. Its approval is told as
+  // KEY_CHANGE_CREATED.
+  KEY_CHANGE_REQUESTED = 11;
 }
 
 // KeyChanged is a change of a key: its id, never its value or its hash.
@@ -1881,6 +1890,16 @@ message KeyChanged {
   // The id of the audit entry that records the change (AuditService);
   // empty for a key expiring or expired.
   string audit_entry = 6;
+
+  // With KEY_CHANGE_REQUESTED, the name of the tenant the key is asked on;
+  // empty otherwise.
+  string tenant = 7;
+
+  // With KEY_CHANGE_REQUESTED, the role asked; unspecified otherwise.
+  Role role = 8;
+
+  // With KEY_CHANGE_REQUESTED, whether a masked key is asked.
+  bool masked = 9;
 }
 
 // GrantChange is what happened to a grant. A value added in a later
