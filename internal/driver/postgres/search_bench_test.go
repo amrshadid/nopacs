@@ -5,7 +5,11 @@ package postgres
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -51,5 +55,54 @@ func benchCommitSearch(b *testing.B, preload int) {
 		seed uint64
 	}{{"bare", false, 100}, {"with search row", true, 101}} {
 		b.Run(c.name, func(b *testing.B) { testkit.BenchCommitSeries(b, s, c.with, c.seed) })
+	}
+}
+
+// BenchmarkSearchRead measures a page of 100 series after a cursor, of a
+// search of a tenant of 5,000 series: in the order of ids, with no condition
+// and with one on Modality; then sorted by SliceThickness descending, read
+// from its index (no condition) and sorted by the database (the condition on
+// Modality). The pages by id are what a search without an order costs.
+func BenchmarkSearchRead(b *testing.B) {
+	ctx := context.Background()
+	address := withParams(b, newSchema(b), map[string]string{"pool_max_conns": "16"})
+	s := openTenantAt(b, address, "bench")
+	profile := testkit.FileProfile{SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: 524288, Modality: "MR"}
+	if _, err := testkit.GenerateTenant(ctx, s, testkit.TenantShape{Instances: benchSearchPreload, SeriesInstances: 1, SearchRows: true, Seed: 1,
+		Profiles: []testkit.FileProfile{profile}, Workers: 8}); err != nil {
+		b.Fatal(err)
+	}
+	mustExec(b, admin(b, address), `VACUUM (ANALYZE) series_search`, `ANALYZE`)
+	modality, err := query.Parse(`Modality == "MR"`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		cond  query.Node
+		order string
+	}{
+		{"by id", nil, ""},
+		{"by id where Modality", modality, ""},
+		{"index order", nil, "SliceThickness desc"},
+		{"sorted by the database", modality, "SliceThickness desc"},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			o, err := query.ParseOrder(c.order)
+			if err != nil {
+				b.Fatal(err)
+			}
+			q := tenant.SearchQuery{Level: query.LevelSeries, Condition: c.cond, Order: o, SortRows: 100000, Now: time.Now(), Page: master.Page{Limit: 100}}
+			first, err := s.Search(ctx, q)
+			if err != nil || first.Next == "" {
+				b.Fatalf("the first page: %v, next %q", err, first.Next)
+			}
+			q.Page.Cursor = first.Next
+			for b.Loop() {
+				if _, err := s.Search(ctx, q); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

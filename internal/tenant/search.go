@@ -25,8 +25,12 @@ type Searching interface {
 	// never); as a precondition failure when it names an attribute still
 	// being filled for the series already archived (SearchAttributeState).
 	// The page is of the rows of the condition's level in order of their
-	// ids, a keyset cursor resuming after the last, so a row archived or
-	// removed meanwhile neither shifts a page nor repeats a row.
+	// ids, or in SearchQuery.Order, a keyset cursor resuming after the
+	// last, so a row archived or removed meanwhile neither shifts a page
+	// nor repeats a row. An order is refused as Invalid when a field does
+	// not sort at the level (query.Registry.ResolveOrder), and as a
+	// precondition failure when the database must sort the matches and
+	// they are more than SearchQuery.SortRows.
 	Search(ctx context.Context, q SearchQuery) (SearchResult, error)
 	// SearchAttributes lists each attribute the search tables hold and
 	// whether its column is filled for every series.
@@ -57,6 +61,23 @@ type SearchQuery struct {
 	// search.facet-rows): a count that reaches it says so and stops, and a
 	// facet of more rows is refused with the bound. It is at least one.
 	CountRows int64
+	// Order, when not empty, sorts the rows by up to query.MaxOrderFields
+	// fields (query.ParseOrder), each held once at Level, ascending or
+	// descending, an absent value last either way, then by the row's id the
+	// first field's way; empty, the rows come by id. The page token is bound
+	// to the order as query.PrintOrder writes it resolved, so a token of
+	// another order is refused. An order of one field that has an index on
+	// (field, id) (search.OrderIndexes), with no condition or one comparing
+	// only that field, is read from the index whatever the tenant's size;
+	// any other is sorted by the database, which the first page bounds by
+	// SortRows. A field still being filled for the series already archived
+	// is refused as a condition naming it is.
+	Order []query.OrderField
+	// SortRows bounds the rows a search the database must sort may match
+	// (the setting search.sort-rows): the first page counts them up to it
+	// and refuses a search of more; the later pages count nothing again. It
+	// is at least one.
+	SortRows int64
 	// Fields, when not empty, asks for the values the search tables hold
 	// of each row of the page: the fields (as a condition names them) held
 	// at Level or at a level above it. They come back in SearchResult.Values.

@@ -37,6 +37,108 @@ func Tables() []string {
 	return out
 }
 
+// OrderIndex is an index that gives the rows of a level in the order of one
+// field and then the row's id, read forward or backward: a search sorted by
+// that field alone, with no condition or one on that field only, walks it,
+// and a page costs the same whatever the tenant's size.
+type OrderIndex struct {
+	// Field is the field, as query.FieldString writes it.
+	Field string
+	// Table is the table the index is on, and Name the index's name on
+	// Postgres.
+	Table, Name string
+	// Column is the column the index begins with: the column the field
+	// sorts by (its folded column when it has one).
+	Column string
+	// Key is the row's id the index ends with.
+	Key string
+	// Unique says no two rows hold the same value: a unique index orders
+	// the rows by the column alone, which is their order by the column and
+	// then the id.
+	Unique bool
+	// Held says every row holds a value (a column NOT NULL that keeps no
+	// absent value as empty text): a walk has no rows without one to read,
+	// and a condition of no value would read the table whole on SQLite,
+	// which does not know it holds for no row.
+	Held bool
+	// Rebuilt says the tenant schema's order migration (OrderDDL) made the
+	// index again on Postgres as (Column, Key): a Postgres btree on Column
+	// alone keeps the rows of one value in no order of id. SQLite's index on
+	// a column ends with the rowid, which is Key, so it serves as it is.
+	Rebuilt bool
+}
+
+// OrderIndexes returns the indexes that give a level's rows in the order of
+// one field: every single-valued attribute of the series' row (by its folded
+// column when it has one), and the catalog's study date, calling and called
+// AE titles, study label, Study Instance UID and patient label. A field not
+// listed sorts only a search that matches a bounded number of rows (the
+// database sorts them): an attribute with several values has no single
+// value to sort by, and the series' label and UID are read through the
+// view's join, which an index of the search table cannot order.
+func OrderIndexes() []OrderIndex {
+	out := []OrderIndex{
+		{Field: "patient.label", Table: "patients", Name: "patients_folded_key", Column: "folded", Key: "id", Unique: true, Held: true},
+		{Field: "study.date", Table: "studies", Name: "studies_by_study_date", Column: "study_date", Key: "id"},
+		{Field: "calling_ae", Table: "studies", Name: "studies_by_calling_ae", Column: "calling_ae", Key: "id"},
+		{Field: "called_ae", Table: "studies", Name: "studies_by_called_ae", Column: "called_ae", Key: "id"},
+		{Field: "study.label", Table: "studies", Name: "studies_by_folded_label", Column: "folded", Key: "id", Rebuilt: true, Held: true},
+		{Field: "study.study_uid", Table: "studies", Name: "studies_study_uid_key", Column: "study_uid", Key: "id", Unique: true, Held: true},
+	}
+	for _, a := range singles() {
+		col := a.Column()
+		if a.Folded {
+			col = a.FoldedColumn()
+		}
+		out = append(out, OrderIndex{Field: a.Keyword, Table: SeriesTable, Name: SeriesTable + "_" + col, Column: col, Key: "series_id", Rebuilt: true})
+	}
+	return out
+}
+
+// IndexOrder returns the index that gives the rows in the order of a field,
+// written as query.FieldString writes it, and whether it has one.
+func IndexOrder(field string) (OrderIndex, bool) {
+	for _, o := range OrderIndexes() {
+		if o.Field == field {
+			return o, true
+		}
+	}
+	return OrderIndex{}, false
+}
+
+// OrderDDL returns the text of the tenant schema's order migration for one
+// database: on Postgres each index OrderIndexes marks Rebuilt is made again
+// as (column, id), under its own name, so a search sorted by its field walks
+// it in either direction without a sort; on SQLite nothing changes, since
+// every index there already ends with the rowid, and the file says so. It is
+// what migrations/tenant/0002_search_order.sql holds, and a test of each
+// driver compares the two.
+func OrderDDL(d Dialect) string {
+	var b strings.Builder
+	b.WriteString("-- The indexes a search sorted by one field walks: each gives the rows in the order of the\n")
+	b.WriteString("-- field's column and then the row's id, read forward for an ascending order and backward\n")
+	b.WriteString("-- for a descending one, so a page costs the same whatever the tenant's size.\n")
+	if d != Postgres {
+		b.WriteString("--\n")
+		b.WriteString("-- SQLite needs none made: an index on a column ends with the rowid, which is the row's id\n")
+		b.WriteString("-- (series_search.series_id, studies.id, patients.id), so the indexes of the baseline serve.\n")
+		b.WriteString("SELECT 1;\n")
+		return b.String()
+	}
+	b.WriteString("--\n")
+	b.WriteString("-- A Postgres btree on the column alone keeps the rows of one value in no order of id, so\n")
+	b.WriteString("-- each is made again as (column, id) under its own name; it serves every comparison the\n")
+	b.WriteString("-- one-column index served.\n")
+	for _, o := range OrderIndexes() {
+		if !o.Rebuilt {
+			continue
+		}
+		b.WriteString("DROP INDEX " + o.Name + ";\n")
+		b.WriteString("CREATE INDEX " + o.Name + " ON " + o.Table + " (" + o.Column + ", " + o.Key + ");\n")
+	}
+	return b.String()
+}
+
 // sqlType returns the column type of an attribute's exact column.
 func sqlType(d Dialect, t query.ColumnType) string {
 	switch {

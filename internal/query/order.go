@@ -197,14 +197,20 @@ type SortKey struct {
 
 // Sort is an order compiled for one level's table: the ORDER BY of its
 // pages, the values a page token holds, and the keyset condition that starts
-// the next page after a row. Its keys are followed by the row's id,
-// ascending, always, so the order is total and a walk by pages neither
-// repeats nor loses a row.
+// the next page after a row. Its keys are followed by the row's id, so the
+// order is total and a walk by pages neither repeats nor loses a row. The id
+// goes the first key's way (ascending when there is none): an order of one
+// field is then the index on (field, id) read forward or backward, which
+// both databases walk without sorting, and a descending order is the
+// ascending one reversed but for the absent values, last in both.
 type Sort struct {
 	// Keys are the fields sorted by, in order; none sorts by id alone.
 	Keys []SortKey
 	// ID is the row's id, qualified by the table's alias: the last key.
 	ID string
+	// Descending says the id sorts from the largest down: the first key
+	// does.
+	Descending bool
 }
 
 // Sort compiles an order for a search over the rows of level, whose table
@@ -236,6 +242,7 @@ func (r *Registry) Sort(o []OrderField, level Level, alias string) (Sort, error)
 		}
 		s.Keys = append(s.Keys, SortKey{Field: FieldString(f.Field), Descending: f.Descending, Column: col, Expr: expr})
 	}
+	s.Descending = len(o) > 0 && o[0].Descending
 	return s, nil
 }
 
@@ -253,7 +260,7 @@ func (s Sort) Values() []string {
 // OrderBy returns the ORDER BY list: each key with its direction and NULLS
 // LAST, written out because the databases differ without it (Postgres puts
 // NULL first when descending, SQLite first when ascending), then the row's
-// id ascending.
+// id the first key's way.
 func (s Sort) OrderBy() string {
 	var b strings.Builder
 	for _, k := range s.Keys {
@@ -264,7 +271,19 @@ func (s Sort) OrderBy() string {
 		b.WriteString(" NULLS LAST, ")
 	}
 	b.WriteString(s.ID)
+	if s.Descending {
+		b.WriteString(" DESC")
+	}
 	return b.String()
+}
+
+// IDAfter returns the comparison of the row's id that holds after id in the
+// order: "<" when the id sorts from the largest down, else ">".
+func (s Sort) IDAfter() string {
+	if s.Descending {
+		return " < "
+	}
+	return " > "
 }
 
 // After returns the condition that holds for the rows after the row whose
@@ -279,7 +298,8 @@ func (s Sort) OrderBy() string {
 // after it in the key's direction, or is absent (an absent value sorts
 // last), or is equal and the row is after by the keys that follow; for a key
 // whose value is absent, only a row whose value is absent too and that is
-// after by the keys that follow. The last key is the id: greater.
+// after by the keys that follow. The last key is the id: greater, or less
+// when it sorts from the largest down (IDAfter).
 func (s Sort) After(values []any, id int64, bind func(any) string) (string, error) {
 	if len(values) != len(s.Keys) {
 		return "", invalid("a page token holds " + strconv.Itoa(len(values)) + " sort values for an order of " + strconv.Itoa(len(s.Keys)))
@@ -301,7 +321,7 @@ func (s Sort) After(values []any, id int64, bind func(any) string) (string, erro
 // text.
 func (s Sort) after(b *strings.Builder, vals []any, i int, id int64, bind func(any) string) {
 	if i == len(s.Keys) {
-		b.WriteString(s.ID + " > " + bind(id))
+		b.WriteString(s.ID + s.IDAfter() + bind(id))
 		return
 	}
 	k := s.Keys[i]

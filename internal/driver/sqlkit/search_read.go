@@ -117,13 +117,20 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 	default:
 		return out, fault.New(fault.Invalid, "a search lists patients, studies or series")
 	}
-	if q.Condition != nil {
+	if q.Condition != nil || len(q.Order) > 0 {
 		used := map[string]bool{}
 		for _, f := range query.Fields(q.Condition) {
 			used[f] = true
 		}
 		if q.Facet != nil {
 			used[query.FieldString(*q.Facet)] = true
+		}
+		// A field being filled holds no value yet for the series archived
+		// before it, which would sort them last as if absent.
+		if order, err := search.Registry().ResolveOrder(q.Order, q.Level); err == nil {
+			for _, o := range order {
+				used[query.FieldString(o.Field)] = true
+			}
 		}
 		building, err := r.notReady(ctx)
 		if err != nil {
@@ -155,33 +162,15 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		sq.Where = "(" + sq.Where + ") AND " + sq.Alias + ".parent_study_id IN (SELECT id FROM studies WHERE study_uid = " +
 			r.Dialect.Placeholder(len(sq.Args)) + ")"
 	}
-	reg, _ := search.Registry().Table(q.Level)
-	key := sq.Alias + "." + reg.Key
-	binding := r.Run.Binding(string(q.Level), query.Print(q.Condition), strconv.FormatBool(q.Hide), q.StudyUID)
-	after := int64(0)
-	if q.Page.Cursor != "" {
-		f, err := DecodeCursor(q.Page.Cursor, ListSearch, binding, 1)
-		if err != nil {
-			return out, err
-		}
-		if after, err = DecodeCursorInt(f[0]); err != nil {
-			return out, err
-		}
+	parts := []string{string(q.Level), query.Print(q.Condition), strconv.FormatBool(q.Hide), q.StudyUID}
+	var ids []int64
+	if len(q.Order) > 0 {
+		ids, out.Next, err = r.sortedPage(ctx, q, sq, parts)
+	} else {
+		ids, out.Next, err = r.idPage(ctx, q, sq, parts)
 	}
-	args := slices.Clone(sq.Args)
-	where := sq.Where
-	if after > 0 {
-		args = append(args, after)
-		where = "(" + where + ") AND " + key + " > " + r.Dialect.Placeholder(len(args))
-	}
-	text := "SELECT " + key + " FROM " + sq.From + " WHERE " + where + " ORDER BY " + key + " LIMIT " + strconv.Itoa(q.Page.Limit+1) // #nosec G202 -- the compiler's text: registry names and placeholders; the limit a validated int.
-	ids, err := rows(ctx, r.Run, "the search cannot be run", CatalogRead{SQL: text, Args: args}, func(row Row, id *int64) error { return row.Scan(id) })
 	if err != nil {
 		return out, err
-	}
-	ids, _, more := Cut(ids, q.Page.Limit)
-	if more {
-		out.Next = EncodeCursor(ListSearch, binding, strconv.FormatInt(ids[len(ids)-1], 10))
 	}
 	if err := r.load(ctx, q.Level, ids, q.Fields, q.Hide, &out); err != nil {
 		return out, err
@@ -206,6 +195,41 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		}
 	}
 	return out, nil
+}
+
+// idPage reads the ids of one page of a search without an order, in the
+// order of the ids, and the cursor of the next page, empty after the last;
+// the cursor is bound to parts.
+func (r SearchReader[T]) idPage(ctx context.Context, q tenant.SearchQuery, sq query.SQL, parts []string) ([]int64, string, error) {
+	reg, _ := search.Registry().Table(q.Level)
+	key := sq.Alias + "." + reg.Key
+	binding := r.Run.Binding(parts...)
+	after := int64(0)
+	if q.Page.Cursor != "" {
+		f, err := DecodeCursor(q.Page.Cursor, ListSearch, binding, 1)
+		if err != nil {
+			return nil, "", err
+		}
+		if after, err = DecodeCursorInt(f[0]); err != nil {
+			return nil, "", err
+		}
+	}
+	args := slices.Clone(sq.Args)
+	where := sq.Where
+	if after > 0 {
+		args = append(args, after)
+		where = "(" + where + ") AND " + key + " > " + r.Dialect.Placeholder(len(args))
+	}
+	text := "SELECT " + key + " FROM " + sq.From + " WHERE " + where + " ORDER BY " + key + " LIMIT " + strconv.Itoa(q.Page.Limit+1) // #nosec G202 -- the compiler's text: registry names and placeholders; the limit a validated int.
+	ids, err := rows(ctx, r.Run, "the search cannot be run", CatalogRead{SQL: text, Args: args}, func(row Row, id *int64) error { return row.Scan(id) })
+	if err != nil {
+		return nil, "", err
+	}
+	ids, _, more := Cut(ids, q.Page.Limit)
+	if !more {
+		return ids, "", nil
+	}
+	return ids, EncodeCursor(ListSearch, binding, strconv.FormatInt(ids[len(ids)-1], 10)), nil
 }
 
 // searchError returns the error of a refused condition as the contract's

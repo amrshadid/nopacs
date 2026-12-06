@@ -86,7 +86,10 @@ func TestTenantContract(t *testing.T) {
 // the first release on a listed checksum is never changed, and a new file
 // is added to the list.
 func TestShippedTenantMigrationsUnchanged(t *testing.T) {
-	want := []string{"0001_baseline.sql " + shippedTenantBaseline}
+	want := []string{
+		"0001_baseline.sql " + shippedTenantBaseline,
+		"0002_search_order.sql 449fa7af80dae06fa40b41606d9f48c080e85d21a8002e21e4da83c231e62c8b",
+	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)
 	}

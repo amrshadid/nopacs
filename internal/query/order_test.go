@@ -203,7 +203,7 @@ func TestResolveOrderWritesTheRegistryField(t *testing.T) {
 // TestSortSQL guards the text of a compiled order on both placeholder forms:
 // the folded column for a text field that has one, NULLIF for a column that
 // keeps an absent value as empty text, NULLS LAST written on every key, the
-// id last and ascending, and the keyset condition with its values bound in
+// id last and the first key's way, and the keyset condition with its values bound in
 // the order the text holds them (an absent value as its own branch).
 func TestSortSQL(t *testing.T) {
 	r := orderRegistry(t)
@@ -218,7 +218,7 @@ func TestSortSQL(t *testing.T) {
 	if got := strings.Join(s.Values(), ", "); got != "t0.modality_folded, NULLIF(t0.calling_ae, '')" {
 		t.Errorf("Values = %s", got)
 	}
-	if got, want := s.OrderBy(), "t0.modality_folded DESC NULLS LAST, NULLIF(t0.calling_ae, '') NULLS LAST, t0.row_id"; got != want {
+	if got, want := s.OrderBy(), "t0.modality_folded DESC NULLS LAST, NULLIF(t0.calling_ae, '') NULLS LAST, t0.row_id DESC"; got != want {
 		t.Errorf("OrderBy = %s\nwant      %s", got, want)
 	}
 	for _, c := range []struct {
@@ -229,14 +229,14 @@ func TestSortSQL(t *testing.T) {
 	}{
 		{Postgres, []any{"mr", "AE1"},
 			"(t0.modality_folded < $1 OR t0.modality_folded IS NULL OR (t0.modality_folded = $2 AND " +
-				"(NULLIF(t0.calling_ae, '') > $3 OR NULLIF(t0.calling_ae, '') IS NULL OR (NULLIF(t0.calling_ae, '') = $4 AND t0.row_id > $5))))",
+				"(NULLIF(t0.calling_ae, '') > $3 OR NULLIF(t0.calling_ae, '') IS NULL OR (NULLIF(t0.calling_ae, '') = $4 AND t0.row_id < $5))))",
 			[]any{"mr", "mr", "AE1", "AE1", int64(42)}},
 		{SQLite, []any{"mr", ""},
 			"(t0.modality_folded < ? OR t0.modality_folded IS NULL OR (t0.modality_folded = ? AND " +
-				"(NULLIF(t0.calling_ae, '') IS NULL AND t0.row_id > ?)))",
+				"(NULLIF(t0.calling_ae, '') IS NULL AND t0.row_id < ?)))",
 			[]any{"mr", "mr", int64(42)}},
 		{SQLite, []any{nil, nil},
-			"(t0.modality_folded IS NULL AND (NULLIF(t0.calling_ae, '') IS NULL AND t0.row_id > ?))",
+			"(t0.modality_folded IS NULL AND (NULLIF(t0.calling_ae, '') IS NULL AND t0.row_id < ?))",
 			[]any{int64(42)}},
 	} {
 		var args []any
@@ -357,7 +357,7 @@ func sortKeyOf(r orderRow, field string) any {
 }
 
 // referenceOrder sorts the rows in Go: each key in its direction, an absent
-// value last either way, then the id ascending.
+// value last either way, then the id the first key's way.
 func referenceOrder(rows []orderRow, o []OrderField) []int64 {
 	sorted := slices.Clone(rows)
 	slices.SortFunc(sorted, func(a, b orderRow) int {
@@ -386,6 +386,9 @@ func referenceOrder(rows []orderRow, o []OrderField) []int64 {
 			if c != 0 {
 				return c
 			}
+		}
+		if len(o) > 0 && o[0].Descending {
+			return int(b.id - a.id)
 		}
 		return int(a.id - b.id)
 	})

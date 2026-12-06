@@ -174,6 +174,7 @@ func TestTenantFailingFiles(t *testing.T) {
 func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 	want := []string{
 		"0001_baseline.sql " + shippedTenantBaseline,
+		"0002_search_order.sql e651d821b4ea3534fb903abcbdde88b07a8fc97b4152c66ff66605cb54365b99",
 	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)
