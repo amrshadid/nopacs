@@ -142,17 +142,25 @@ func TestApproveWrongCode(t *testing.T) {
 	}
 }
 
-// TestApproveTenantNoLongerListed guards the check the master cannot make:
-// a request whose tenant was taken out of key.request.tenants since it was
-// made is not approved.
+// TestApproveTenantNoLongerListed guards that a request whose tenant was
+// taken out of key.request.tenants since it was made is not approved, even
+// at once, while the settings of key requests this package keeps for a few
+// seconds still list it: the approval's own transaction reads the list.
 func TestApproveTenantNoLongerListed(t *testing.T) {
 	e := newAskEnv(t)
 	_, got := e.pending("192.0.2.7:1")
-	e.set(settings.KeyRequestTenants, "clinic")
+	// The clock is not moved: the list read for the request above is still
+	// the one this package keeps.
+	if err := e.master.SetSetting(e.ctx, settings.KeyRequestTenants, "clinic", e.setupEntry(), master.LocalOperator()); err != nil {
+		t.Fatal(err)
+	}
 	_, err := e.access.ApproveKeyRequest(e.ctx, e.admin("ApproveKeyRequest"), access.RequestApproval{ID: got.ID, Code: got.Code})
-	wantErr(t, "tenant no longer listed", err, fault.Precondition, "")
+	wantErr(t, "tenant no longer listed", err, fault.Precondition, master.ReasonTenantNotListed)
 	if r, _ := e.master.KeyRequest(e.ctx, got.ID); r.State != master.RequestPending {
 		t.Fatalf("state %s, want pending", r.State)
+	}
+	if _, err := e.master.Key(e.ctx, got.ID); fault.KindOf(err) != fault.NotFound {
+		t.Fatalf("a key exists for the request whose tenant is no longer listed (%v)", err)
 	}
 }
 

@@ -584,7 +584,11 @@ service AccessService {
   // byte the same, so an installation tells nothing of its tenants to a
   // caller without a key. The installation's networks and an address
   // blocked for its failed calls are judged first, as for every request.
-  // The message is at most 4 KiB.
+  // The message is at most 4 KiB and is sent uncompressed: a call naming a
+  // compression of its body (Content-Encoding, Connect-Content-Encoding or
+  // grpc-encoding other than identity) is answered UNAUTHENTICATED as a
+  // request without a key, before its body is read. Every answer but invalid
+  // and resource exhausted comes no sooner than 250 ms after the call began.
   //
   // Role: none; the caller holds no key.
   // Audit: one entry in the installation's log, with the request's id as

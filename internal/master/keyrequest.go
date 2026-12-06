@@ -8,10 +8,12 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -57,16 +59,18 @@ type KeyRequests interface {
 	RecordWrongCode(ctx context.Context, id string, now time.Time, max int, audit AuditEntry, by Actor) (KeyRequest, error)
 	// ApproveKeyRequest makes the key a.ID asks for, in one transaction:
 	// the actor is checked; the request must be pending and not past its
-	// expiry at a.Now, and its tenant must still exist; its code's digest
-	// must equal a.CodeHash (CodeMatches). The key is then added with the
+	// expiry at a.Now, its tenant must still exist and still be listed in
+	// the installation's RequestTenantSetting as the transaction reads it
+	// (RequestTenantListed); its code's digest must equal a.CodeHash
+	// (CodeMatches). The key is then added with the
 	// request's id and hash as CreateKeyWithGrants adds one, with the one
 	// grant and the key's own creation event, under the audit entry
 	// ApprovedEntry makes, and the request is marked approved. It returns
 	// the key as stored, without its hash.
 	//
 	// Every decision lost to another (the request approved, refused or
-	// expired meanwhile, its tenant removed) is Precondition, and writes
-	// nothing. A wrong code is counted as RecordWrongCode counts it, with
+	// expired meanwhile, its tenant removed or no longer listed) is
+	// Precondition, and writes nothing. A wrong code is counted as RecordWrongCode counts it, with
 	// its entry, and the call returns Precondition with ErrWrongCode in its
 	// chain once that is committed; the caller writes no entry of its own
 	// for it. A key that already holds the request's id refuses the request
@@ -149,7 +153,29 @@ const (
 	// ReasonKeyIDTaken is the reason of a request refused because a key
 	// already holds its id: the asker asks again, with a new id.
 	ReasonKeyIDTaken = "a key already holds this request's id; ask again"
+	// ReasonTenantNotListed is the reason of an approval refused because
+	// the request's tenant is no longer listed in key.request.tenants.
+	ReasonTenantNotListed = "the tenant is not listed in key.request.tenants"
 )
+
+// RequestTenantSetting is the installation setting that lists the tenants
+// key requests may be made and approved on. An approval reads it inside its
+// own transaction, so a tenant taken off the list is never approved on
+// afterwards, however recently another reader cached the list.
+const RequestTenantSetting = settings.KeyRequestTenants
+
+// RequestTenantListed returns nil when value, RequestTenantSetting as the
+// master stores it (empty when no value is stored, its default), lists the
+// tenant name, and otherwise the Precondition error ReasonTenantNotListed. A
+// value that does not read lists no tenant: a rule that cannot be read lets
+// no one in.
+func RequestTenantListed(value, name string) error {
+	names, err := settings.ParseKeyRequestTenants(value)
+	if err != nil || name == "" || !slices.Contains(names, name) {
+		return fault.New(fault.Precondition, ReasonTenantNotListed)
+	}
+	return nil
+}
 
 // ErrKeyRequestsFull is in the chain of the Exhausted error of a request
 // refused because its tenant, or the installation, holds as many pending

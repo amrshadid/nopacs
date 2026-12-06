@@ -193,6 +193,9 @@ type accessSeams struct {
 	// cancel cut short before Close counts anything, the order in which a
 	// miscount would show.
 	afterCancel func()
+	// holdUntil replaces RequestKey's wait for its floor, so a test sees
+	// until when each answer would be held without waiting for it.
+	holdUntil func(ctx context.Context, until time.Time)
 }
 
 // verify reports whether the presented secret sec hashes to stored, in

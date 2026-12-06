@@ -3,7 +3,10 @@
 package access
 
 import (
+	"context"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/secret"
 )
@@ -30,6 +33,25 @@ func WaitForWorkersAfterCancel(a *Access) {
 	a.seams.afterCancel = func() {
 		<-a.marksDone
 		<-a.auditDone
+	}
+}
+
+// HoldKeyRequestAnswers replaces a's wait for RequestKey's floor with one
+// that waits for nothing and notes how long the answer was still to be held
+// when the call reached it, and returns those times so far, one per call
+// that waited.
+func HoldKeyRequestAnswers(a *Access) func() []time.Duration {
+	var mu sync.Mutex
+	var held []time.Duration
+	a.seams.holdUntil = func(_ context.Context, until time.Time) {
+		mu.Lock()
+		defer mu.Unlock()
+		held = append(held, time.Until(until))
+	}
+	return func() []time.Duration {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]time.Duration(nil), held...)
 	}
 }
 

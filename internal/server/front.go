@@ -208,6 +208,17 @@ func (s *Server) front(next http.Handler) http.Handler {
 			}
 		}
 		if k, ok := s.keylessOpen(ctx, r); ok {
+			if compressedRequest(r) {
+				// Answered as a call without a key, before any of its body is
+				// read: the answer says nothing of the feature or a tenant,
+				// and the call is counted and slowed as a bad key is.
+				k.RecordKeyless(facts, reasonKeylessCompressed)
+				if s.failAddress(o, rules, facts) {
+					s.guard.wait(ctx)
+				}
+				refuse(errKeylessCompressed)
+				return
+			}
 			s.serveKeyless(w, r.WithContext(ctx), next, k, facts, o, rules)
 			return
 		}
@@ -249,11 +260,58 @@ func (s *Server) front(next http.Handler) http.Handler {
 	})
 }
 
-// KeylessBodyBytes bounds the body of a keyless call: a key request's
-// fields (a holder of 256 bytes, a justification of 500, a hash of 32) fit
-// in 4 KiB with room to spare, and a caller with no key gets no more of the
-// server's memory than that. The read still ends at the body's read bound.
+// KeylessBodyBytes bounds the message of a keyless call, both as sent and
+// as decoded: a key request's fields (a holder of 256 bytes, a
+// justification of 500, a hash of 32) fit in 4 KiB with room to spare, and a
+// caller with no key gets no more of the server's memory for its message
+// than that (OWASP API4:2023). The body is bounded as sent (serveKeyless);
+// a compressed body, which could decode to many times its size, is never
+// read (compressedRequest); and the RPC library reads no keyless message
+// past this bound whatever its form (keylessReadBound). The read still ends
+// at the body's read bound.
 const KeylessBodyBytes = 4 << 10
+
+// The request headers and the query parameter that name a request's
+// compression, in each wire form the RPC library reads: the Connect
+// protocol's unary (Content-Encoding, or the compression parameter of a GET)
+// and streaming forms, and gRPC's and gRPC-Web's (Grpc-Encoding).
+const (
+	headerContentEncoding        = "Content-Encoding"
+	headerConnectContentEncoding = "Connect-Content-Encoding"
+	headerGRPCEncoding           = "Grpc-Encoding"
+	queryCompression             = "compression"
+	// identityEncoding is the one encoding that is no compression.
+	identityEncoding = "identity"
+)
+
+// compressedRequest reports whether r names any compression of its body
+// other than identity, in any of the forms the RPC library reads. A gzip
+// body of 4 KiB decodes to some 4 MB, which the library would decode before
+// any handler could judge the call; a keyless call with one is refused
+// before its body is read.
+func compressedRequest(r *http.Request) bool {
+	for _, name := range []string{headerContentEncoding, headerConnectContentEncoding, headerGRPCEncoding} {
+		for _, v := range r.Header.Values(name) {
+			if v = strings.TrimSpace(v); v != "" && v != identityEncoding {
+				return true
+			}
+		}
+	}
+	for _, v := range r.URL.Query()[queryCompression] {
+		if v != "" && v != identityEncoding {
+			return true
+		}
+	}
+	return false
+}
+
+// reasonKeylessCompressed is the reason of the entry of a keyless call
+// refused because it named a compression of its body.
+const reasonKeylessCompressed = "a keyless call's body may not be compressed"
+
+// errKeylessCompressed answers a keyless call that named a compression of
+// its body: the answer any call without a key gets.
+var errKeylessCompressed = fault.New(fault.Unauthenticated, access.MessageUnauthenticated)
 
 // keylessFrontKey is the context key that marks a request the front step
 // let through as a keyless call; its value is a *keylessFront.

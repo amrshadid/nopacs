@@ -17,6 +17,7 @@ import (
 // the winner.
 func testApproveRace(e *env) {
 	lab := e.mustTenant("lab")
+	e.listRequestTenants("lab")
 	k1, by1 := e.adminKey()
 	k2, by2 := e.adminKey()
 	for round := range 20 {
@@ -64,6 +65,7 @@ func testApproveRace(e *env) {
 // the request reads expired and the approval is Precondition with no key.
 func testApproveExpireRace(e *env) {
 	lab := e.mustTenant("lab")
+	e.listRequestTenants("lab")
 	_, by := e.adminKey()
 	approved, expired := 0, 0
 	for round := range 20 {

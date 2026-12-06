@@ -5,7 +5,6 @@ package access
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -125,11 +124,12 @@ func (a *Access) ListKeyRequests(ctx context.Context, d Decision, filter Request
 // on its tenant, and returns it without its hash; the asker already holds
 // its secret. It needs the installation's admin, not masked. Before the
 // master's transaction, which checks the admin again, the request's state,
-// its expiry by the server's clock, that its tenant still exists and the
-// code (master.KeyRequests.ApproveKeyRequest), it checks what the master
-// cannot: that the request's tenant is still listed in key.request.tenants
-// (Precondition otherwise), and the key's lifetime against key.max-lifetime
-// (Invalid past it; zero takes key.default-lifetime).
+// its expiry by the server's clock, that its tenant still exists and is
+// still listed in key.request.tenants as the transaction reads it (never a
+// list cached here, which could still name a tenant just taken off it), and
+// the code (master.KeyRequests.ApproveKeyRequest), it checks the key's
+// lifetime against key.max-lifetime (Invalid past it; zero takes
+// key.default-lifetime).
 //
 // A wrong code is counted and its entry written by the master, which
 // returns Precondition with master.ErrWrongCode in its chain; the
@@ -159,19 +159,11 @@ func (a *Access) ApproveKeyRequest(ctx context.Context, d Decision, ap RequestAp
 	if a.keys == nil {
 		return master.Key{}, a.failAfter(entry, fault.New(fault.Precondition, reasonNoInstallKey))
 	}
-	s, err := a.askSettingsNow(ctx)
-	if err != nil {
-		return master.Key{}, a.failAfter(entry, err)
-	}
 	r, err := a.store.KeyRequest(ctx, ap.ID)
 	if err != nil {
 		return master.Key{}, a.failAfter(entry, err)
 	}
 	entry.TenantName = clipTenantName(r.TenantName)
-	// A removed tenant has no name; the master refuses its request.
-	if r.TenantName != "" && !slices.Contains(s.tenants, r.TenantName) {
-		return master.Key{}, a.failAfter(entry, fault.New(fault.Precondition, reasonNotListed))
-	}
 	after, err := a.approvedLifetime(ctx, ap.ExpireAfter)
 	if err != nil {
 		return master.Key{}, a.failAfter(entry, err)

@@ -44,6 +44,20 @@ func scanKeyRequest(row interface{ Scan(...any) error }) (master.KeyRequest, err
 	return r, err
 }
 
+// requestTenantListedIn returns the Precondition error of an approval on
+// the tenant name when the installation's master.RequestTenantSetting, read
+// in tx, no longer lists it (master.RequestTenantListed). A write
+// transaction holds the database's one writer, so no change of the setting
+// lands between this read and the approval.
+func requestTenantListedIn(ctx context.Context, tx *sql.Tx, name string) error {
+	var value string
+	err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE name = ?`, master.RequestTenantSetting).Scan(&value)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return master.RequestTenantListed(value, name)
+}
+
 // keyRequestIn reads the request id in tx, with its code's digest, or
 // NotFound.
 func keyRequestIn(ctx context.Context, tx *sql.Tx, id string) (master.KeyRequest, []byte, error) {
@@ -263,6 +277,9 @@ func (m *Master) ApproveKeyRequest(ctx context.Context, a master.KeyApproval, au
 		}
 		if r.TenantName == "" {
 			return fault.New(fault.Precondition, "the key request's tenant was removed")
+		}
+		if err := requestTenantListedIn(ctx, tx, r.TenantName); err != nil {
+			return err
 		}
 		if !master.CodeMatches(code, a.CodeHash) {
 			n, refused, err := countWrongCode(ctx, tx, r.ID, a.Now, a.MaxWrongCodes, by)

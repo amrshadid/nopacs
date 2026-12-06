@@ -4,11 +4,24 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 )
+
+// keylessReadBound returns, for a keyless procedure, the option that has
+// the RPC library read no message past KeylessBodyBytes. The library holds
+// its bound to a message as decoded, so this bound holds whatever form the
+// message comes in, even one the front step's checks did not foresee.
+func keylessReadBound(spec connect.Spec) []connecthttp.Option {
+	if !slices.Contains(keylessProcedures, spec.Procedure) {
+		return nil
+	}
+	return []connecthttp.Option{connecthttp.WithReadMaxBytes(KeylessBodyBytes)}
+}
 
 // keylessFront is what the front step gives a keyless call it let through
 // (serveKeyless), under keylessFrontKey: the writer the RPC library answers

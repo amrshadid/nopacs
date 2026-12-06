@@ -94,7 +94,7 @@ const (
 // the log; none reaches the asker.
 const (
 	reasonRequestsOff     = "key requests are off: key.request.tenants lists no tenant"
-	reasonNotListed       = "the tenant is not listed in key.request.tenants"
+	reasonNotListed       = master.ReasonTenantNotListed
 	reasonRequestsFull    = "as many key requests as allowed are pending"
 	reasonTooManyAsks     = "the address made more key requests than key.request.per-address allows"
 	reasonBadAsk          = "the key request is not valid: "
@@ -419,7 +419,25 @@ func (a *Access) uniform(ctx context.Context, e master.AuditEntry, reason string
 // long-list rule) and the justification's length and SHA-256, never its
 // text, the hash or the code. A refusal's entry goes through the refusals'
 // queue. EventKeyRequested is raised for a request made.
+//
+// Every answer but those of steps 2 and 3, which are the same whatever
+// tenant the request names, is given no sooner than RequestKeyFloor after
+// the call began (holdAnswer), so the time of an answer does not tell
+// which of the refusals of step 4 it was, nor a refusal from a request
+// made.
 func (a *Access) RequestKey(ctx context.Context, facts Request, ask KeyAsk) (AskedKey, error) {
+	start := time.Now()
+	atOnce := false
+	got, err := a.requestKey(ctx, facts, ask, &atOnce)
+	if !atOnce {
+		a.holdAnswer(ctx, start)
+	}
+	return got, err
+}
+
+// requestKey is RequestKey without its floor; it sets *atOnce for an answer
+// that is the same whatever the tenant named, which is given at once.
+func (a *Access) requestKey(ctx context.Context, facts Request, ask KeyAsk, atOnce *bool) (AskedKey, error) {
 	entry := a.newEntry(facts)
 	entry.ID = a.newID()
 	if entry.Method == "" {
@@ -439,6 +457,7 @@ func (a *Access) RequestKey(ctx context.Context, facts Request, ask KeyAsk) (Ask
 	if !facts.Local && a.askedTooOften(facts.RemoteAddress, entry.Time, s.perAddress) {
 		a.record(entry, master.OutcomeRefused, reasonTooManyAsks)
 		noteKeyless(ctx, true)
+		*atOnce = true
 		return AskedKey{}, fault.New(fault.Exhausted, MessageTooManyRequests)
 	}
 	made, err := secret.MakeAPIKey()
@@ -459,6 +478,7 @@ func (a *Access) RequestKey(ctx context.Context, facts Request, ask KeyAsk) (Ask
 	if err := r.Validate(); err != nil {
 		a.record(entry, master.OutcomeRefused, reasonBadAsk+fault.Message(err))
 		noteKeyless(ctx, true)
+		*atOnce = true
 		return AskedKey{}, fault.New(fault.Invalid, fault.Message(err))
 	}
 	if master.ValidateTenantName(ask.Tenant) != nil || !slices.Contains(s.tenants, ask.Tenant) {

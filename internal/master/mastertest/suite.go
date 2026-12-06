@@ -94,6 +94,7 @@ func Run(t *testing.T, open Open) {
 		{"KeyRequestBounds", testKeyRequestBounds},
 		{"ApproveKeyRequest", testApproveKeyRequest},
 		{"ApproveRefusals", testApproveRefusals},
+		{"ApproveUnlisted", testApproveUnlisted},
 		{"WrongCodes", testWrongCodes},
 		{"RefuseKeyRequests", testRefuseKeyRequests},
 		{"ExpireAndPruneKeyRequests", testExpireAndPruneKeyRequests},

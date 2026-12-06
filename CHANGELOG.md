@@ -59,8 +59,14 @@ All notable changes to NoPACs are written here. The form is
   `key.request.open-per-tenant` (20), `key.request.open` (100) and
   `key.request.lifetime` (8h). A tenant not listed, unknown, full, or
   refusing the address answers as a call without a key, byte for byte
-  the same answer as any other method without a key. No secret, hash or
-  code is written to a log, event or audit entry.
+  the same answer as any other method without a key, and every answer to a
+  request naming a tenant (a refusal or a request made) comes no sooner than
+  250 ms after the call began, so its time tells no more than its bytes. A
+  keyless call's message is at most 4 KiB, as sent and as decoded; one that
+  names a compression of its body is answered as a call without a key
+  before its body is read. An approval reads `key.request.tenants` inside
+  its own transaction, so a tenant taken off the list is refused at once. No
+  secret, hash or code is written to a log, event or audit entry.
 - `nopacs key request` asks for a key from the command line when you hold
   none: it makes the secret on your computer, sends the server only its
   SHA-256, keeps the key in `NAME.key` (mode 0600, written by the same

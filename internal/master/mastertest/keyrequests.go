@@ -51,6 +51,13 @@ func approval(r master.KeyRequest) master.KeyApproval {
 	return master.KeyApproval{ID: r.ID, CodeHash: digest(r.ID), Expires: T0.Add(30 * 24 * time.Hour), Now: T0.Add(time.Minute), MaxWrongCodes: 5}
 }
 
+// listRequestTenants sets the installation's key.request.tenants to names,
+// the tenants requests may be approved on.
+func (e *env) listRequestTenants(names ...string) {
+	e.Helper()
+	e.ok("SetSetting "+master.RequestTenantSetting, e.s.SetSetting(e.ctx, master.RequestTenantSetting, strings.Join(names, ","), e.audit(), master.LocalOperator()))
+}
+
 // request reads the request id, failing the test when it cannot.
 func (e *env) request(id string) master.KeyRequest {
 	e.Helper()
@@ -255,6 +262,7 @@ func testKeyRequestBounds(e *env) {
 // that approved it.
 func testApproveKeyRequest(e *env) {
 	lab := e.mustTenant("lab")
+	e.listRequestTenants("lab")
 	admin, by := e.adminKey()
 	r := e.keyRequest(lab.ID)
 	r.Masked = true
@@ -311,6 +319,7 @@ func testApproveKeyRequest(e *env) {
 // key, and only the refusal for a taken id writes its entry.
 func testApproveRefusals(e *env) {
 	lab := e.mustTenant("lab")
+	e.listRequestTenants("lab", "gone")
 	_, by := e.adminKey()
 	precondition := func(what string, r master.KeyRequest, a master.KeyApproval) {
 		e.Helper()
@@ -419,6 +428,7 @@ func testApproveRefusals(e *env) {
 // counts nothing.
 func testWrongCodes(e *env) {
 	lab := e.mustTenant("lab")
+	e.listRequestTenants("lab")
 	_, by := e.adminKey()
 	r := e.mustRequest(lab.ID)
 	wrong := approval(r)
@@ -569,6 +579,7 @@ func testExpireAndPruneKeyRequests(e *env) {
 // since the backup, and leaves decided ones as they are.
 func testRestoreExpiresKeyRequests(e *env) {
 	lab := e.mustTenant("lab")
+	e.listRequestTenants("lab")
 	pending := []master.KeyRequest{e.mustRequest(lab.ID), e.mustRequest(lab.ID)}
 	refused := e.mustRequest(lab.ID)
 	e.ok("RefuseKeyRequest", e.s.RefuseKeyRequest(e.ctx, refused.ID, "no", T0.Add(time.Minute), e.audit(), master.LocalOperator()))

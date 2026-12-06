@@ -60,6 +60,20 @@ type codeScanner struct {
 // Scan implements the scan scanKeyRequest makes, with one destination more.
 func (c codeScanner) Scan(dest ...any) error { return c.row.Scan(append(dest, c.code)...) }
 
+// requestTenantListedIn returns the Precondition error of an approval on
+// the tenant name when the installation's master.RequestTenantSetting, read
+// in tx, no longer lists it (master.RequestTenantListed). The setting's row
+// is read FOR SHARE: a change of the list waits for the approval to end, and
+// the approval waits for a change not yet committed and reads its result.
+func requestTenantListedIn(ctx context.Context, tx pgx.Tx, name string) error {
+	var value string
+	err := tx.QueryRow(ctx, `SELECT value FROM settings WHERE name = $1 FOR SHARE`, master.RequestTenantSetting).Scan(&value)
+	if err != nil && !isNoRow(err) {
+		return err
+	}
+	return master.RequestTenantListed(value, name)
+}
+
 // lockKeyRequest reads the request id in tx with its code's digest, locking
 // its row FOR UPDATE, which every decision and expiry of it takes: two
 // decisions are ordered, and the second reads the first's state. NotFound
@@ -275,6 +289,9 @@ func (m *Master) ApproveKeyRequest(ctx context.Context, a master.KeyApproval, au
 			if isNoRow(err) {
 				return fault.New(fault.Precondition, "the key request's tenant was removed")
 			}
+			return err
+		}
+		if err := requestTenantListedIn(ctx, tx, r.TenantName); err != nil {
 			return err
 		}
 		if !master.CodeMatches(code, a.CodeHash) {
