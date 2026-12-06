@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="386" viewBox="0 0 960 386" role="img" aria-label="nopacs: contexts">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="422" viewBox="0 0 960 422" role="img" aria-label="nopacs: contexts">
 <title>nopacs: contexts</title>
-<rect x=".5" y=".5" width="959" height="385" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<rect x=".5" y=".5" width="959" height="421" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
 <circle cx="18" cy="17" r="5" fill="#f14c4c"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: contexts</text>
-<path d="M18 102h924v18h-924z" fill="#d4d4d4"/>
-<path d="M22.2 165L26.4 165M22.2 165L22.2 174M30.6 165L26.4 165M30.6 165L34.8 165M89.4 165L85.2 165M89.4 165L93.6 165M97.8 165L93.6 165M97.8 165L102 165M106.2 165L102 165M106.2 165L110.4 165M114.6 165L110.4 165M114.6 165L118.8 165M123 165L118.8 165M123 165L127.2 165M131.4 165L127.2 165M131.4 165L135.6 165M139.8 165L135.6 165M139.8 165L144 165M148.2 165L144 165M148.2 165L152.4 165M156.6 165L152.4 165M156.6 165L160.8 165M165 165L160.8 165M165 165L169.2 165M173.4 165L169.2 165M173.4 165L177.6 165M181.8 165L177.6 165M181.8 165L186 165M190.2 165L186 165M190.2 165L194.4 165M198.6 165L194.4 165M198.6 165L202.8 165M207 165L202.8 165M207 165L211.2 165M215.4 165L211.2 165M215.4 165L219.6 165M223.8 165L219.6 165M223.8 165L228 165M232.2 165L228 165M232.2 165L236.4 165M240.6 165L236.4 165M240.6 165L244.8 165M249 165L244.8 165M249 165L253.2 165M257.4 165L253.2 165M257.4 165L261.6 165M265.8 165L261.6 165M265.8 165L270 165M274.2 165L270 165M274.2 165L278.4 165M282.6 165L278.4 165M282.6 165L286.8 165M291 165L286.8 165M291 165L295.2 165M299.4 165L295.2 165M299.4 165L299.4 174M22.2 183L22.2 174M22.2 183L22.2 192M299.4 183L299.4 174M299.4 183L299.4 192M22.2 201L22.2 192M22.2 201L22.2 210M299.4 201L299.4 192M299.4 201L299.4 210M22.2 219L22.2 210M22.2 219L22.2 228M299.4 219L299.4 210M299.4 219L299.4 228M22.2 237L22.2 228M22.2 237L22.2 246M299.4 237L299.4 228M299.4 237L299.4 246M22.2 255L22.2 246M22.2 255L22.2 264M299.4 255L299.4 246M299.4 255L299.4 264M22.2 273L26.4 273M22.2 273L22.2 264M30.6 273L26.4 273M30.6 273L34.8 273M39 273L34.8 273M39 273L43.2 273M47.4 273L43.2 273M47.4 273L51.6 273M55.8 273L51.6 273M55.8 273L60 273M64.2 273L60 273M64.2 273L68.4 273M72.6 273L68.4 273M72.6 273L76.8 273M81 273L76.8 273M81 273L85.2 273M89.4 273L85.2 273M89.4 273L93.6 273M97.8 273L93.6 273M97.8 273L102 273M106.2 273L102 273M106.2 273L110.4 273M114.6 273L110.4 273M114.6 273L118.8 273M123 273L118.8 273M123 273L127.2 273M131.4 273L127.2 273M131.4 273L135.6 273M139.8 273L135.6 273M139.8 273L144 273M148.2 273L144 273M148.2 273L152.4 273M156.6 273L152.4 273M156.6 273L160.8 273M165 273L160.8 273M165 273L169.2 273M173.4 273L169.2 273M173.4 273L177.6 273M181.8 273L177.6 273M181.8 273L186 273M190.2 273L186 273M190.2 273L194.4 273M198.6 273L194.4 273M198.6 273L202.8 273M207 273L202.8 273M207 273L211.2 273M215.4 273L211.2 273M215.4 273L219.6 273M223.8 273L219.6 273M223.8 273L228 273M232.2 273L228 273M232.2 273L236.4 273M240.6 273L236.4 273M240.6 273L244.8 273M249 273L244.8 273M249 273L253.2 273M257.4 273L253.2 273M257.4 273L261.6 273M265.8 273L261.6 273M265.8 273L270 273M274.2 273L270 273M274.2 273L278.4 273M282.6 273L278.4 273M282.6 273L286.8 273M291 273L286.8 273M291 273L295.2 273M299.4 273L295.2 273M299.4 273L299.4 264" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+<path d="M18 138h924v18h-924z" fill="#d4d4d4"/>
+<path d="M22.2 201L26.4 201M22.2 201L22.2 210M30.6 201L26.4 201M30.6 201L34.8 201M89.4 201L85.2 201M89.4 201L93.6 201M97.8 201L93.6 201M97.8 201L102 201M106.2 201L102 201M106.2 201L110.4 201M114.6 201L110.4 201M114.6 201L118.8 201M123 201L118.8 201M123 201L127.2 201M131.4 201L127.2 201M131.4 201L135.6 201M139.8 201L135.6 201M139.8 201L144 201M148.2 201L144 201M148.2 201L152.4 201M156.6 201L152.4 201M156.6 201L160.8 201M165 201L160.8 201M165 201L169.2 201M173.4 201L169.2 201M173.4 201L177.6 201M181.8 201L177.6 201M181.8 201L186 201M190.2 201L186 201M190.2 201L194.4 201M198.6 201L194.4 201M198.6 201L202.8 201M207 201L202.8 201M207 201L211.2 201M215.4 201L211.2 201M215.4 201L219.6 201M223.8 201L219.6 201M223.8 201L228 201M232.2 201L228 201M232.2 201L236.4 201M240.6 201L236.4 201M240.6 201L244.8 201M249 201L244.8 201M249 201L253.2 201M257.4 201L253.2 201M257.4 201L261.6 201M265.8 201L261.6 201M265.8 201L270 201M274.2 201L270 201M274.2 201L278.4 201M282.6 201L278.4 201M282.6 201L286.8 201M291 201L286.8 201M291 201L295.2 201M299.4 201L295.2 201M299.4 201L299.4 210M22.2 219L22.2 210M22.2 219L22.2 228M299.4 219L299.4 210M299.4 219L299.4 228M22.2 237L22.2 228M22.2 237L22.2 246M299.4 237L299.4 228M299.4 237L299.4 246M22.2 255L22.2 246M22.2 255L22.2 264M299.4 255L299.4 246M299.4 255L299.4 264M22.2 273L22.2 264M22.2 273L22.2 282M299.4 273L299.4 264M299.4 273L299.4 282M22.2 291L22.2 282M22.2 291L22.2 300M299.4 291L299.4 282M299.4 291L299.4 300M22.2 309L26.4 309M22.2 309L22.2 300M30.6 309L26.4 309M30.6 309L34.8 309M39 309L34.8 309M39 309L43.2 309M47.4 309L43.2 309M47.4 309L51.6 309M55.8 309L51.6 309M55.8 309L60 309M64.2 309L60 309M64.2 309L68.4 309M72.6 309L68.4 309M72.6 309L76.8 309M81 309L76.8 309M81 309L85.2 309M89.4 309L85.2 309M89.4 309L93.6 309M97.8 309L93.6 309M97.8 309L102 309M106.2 309L102 309M106.2 309L110.4 309M114.6 309L110.4 309M114.6 309L118.8 309M123 309L118.8 309M123 309L127.2 309M131.4 309L127.2 309M131.4 309L135.6 309M139.8 309L135.6 309M139.8 309L144 309M148.2 309L144 309M148.2 309L152.4 309M156.6 309L152.4 309M156.6 309L160.8 309M165 309L160.8 309M165 309L169.2 309M173.4 309L169.2 309M173.4 309L177.6 309M181.8 309L177.6 309M181.8 309L186 309M190.2 309L186 309M190.2 309L194.4 309M198.6 309L194.4 309M198.6 309L202.8 309M207 309L202.8 309M207 309L211.2 309M215.4 309L211.2 309M215.4 309L219.6 309M223.8 309L219.6 309M223.8 309L228 309M232.2 309L228 309M232.2 309L236.4 309M240.6 309L236.4 309M240.6 309L244.8 309M249 309L244.8 309M249 309L253.2 309M257.4 309L253.2 309M257.4 309L261.6 309M265.8 309L261.6 309M265.8 309L270 309M274.2 309L270 309M274.2 309L278.4 309M282.6 309L278.4 309M282.6 309L286.8 309M291 309L286.8 309M291 309L295.2 309M299.4 309L295.2 309M299.4 309L299.4 300" fill="none" stroke="#d4d4d4" stroke-width="1"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
 <text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
 <text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
@@ -17,70 +17,94 @@
 <text x="782.4" y="79" textLength="67.2" lengthAdjust="spacing" fill="#797979">operator</text>
 <text x="858" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">(user</text>
 <text x="908.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#797979">502)</text>
-<text x="34.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NAME</text>
-<text x="102" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SERVER</text>
-<text x="303.6" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">TENANT</text>
-<text x="370.8" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STATE</text>
-<text x="446.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NOTE</text>
-<text x="18" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
-<text x="34.8" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">lab1</text>
-<text x="102" y="115" textLength="176.4" lengthAdjust="spacing" fill="#1e1e1e">http://127.0.0.1:8443</text>
-<text x="303.6" y="115" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">lab</text>
-<text x="370.8" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
-<text x="387.6" y="115" textLength="16.8" lengthAdjust="spacing" fill="#1e1e1e">up</text>
-<text x="446.4" y="115" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">the</text>
-<text x="480" y="115" textLength="58.8" lengthAdjust="spacing" fill="#1e1e1e">default</text>
-<text x="18" y="151" textLength="50.4" lengthAdjust="spacing" fill="#797979">enter:</text>
-<text x="76.8" y="151" textLength="50.4" lengthAdjust="spacing" fill="#797979">switch</text>
-<text x="135.6" y="151" textLength="16.8" lengthAdjust="spacing" fill="#797979">to</text>
-<text x="160.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#797979">this</text>
-<text x="202.8" y="151" textLength="58.8" lengthAdjust="spacing" fill="#797979">context</text>
-<text x="270" y="151" textLength="58.8" lengthAdjust="spacing" fill="#797979">without</text>
-<text x="337.2" y="151" textLength="58.8" lengthAdjust="spacing" fill="#797979">leaving</text>
-<text x="404.4" y="151" textLength="25.2" lengthAdjust="spacing" fill="#797979">the</text>
-<text x="438" y="151" textLength="67.2" lengthAdjust="spacing" fill="#797979">program;</text>
-<text x="513.6" y="151" textLength="33.6" lengthAdjust="spacing" fill="#797979">tab,</text>
-<text x="555.6" y="151" textLength="33.6" lengthAdjust="spacing" fill="#797979">then</text>
-<text x="597.6" y="151" textLength="33.6" lengthAdjust="spacing" fill="#797979">add,</text>
-<text x="639.6" y="151" textLength="50.4" lengthAdjust="spacing" fill="#797979">remove</text>
-<text x="698.4" y="151" textLength="16.8" lengthAdjust="spacing" fill="#797979">or</text>
-<text x="723.6" y="151" textLength="42" lengthAdjust="spacing" fill="#797979">check</text>
-<text x="774" y="151" textLength="58.8" lengthAdjust="spacing" fill="#797979">servers</text>
-<text x="841.2" y="151" textLength="50.4" lengthAdjust="spacing" fill="#797979">(which</text>
-<text x="900" y="151" textLength="42" lengthAdjust="spacing" fill="#797979">asks…</text>
-<text x="43.2" y="169" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab1</text>
-<text x="34.8" y="187" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Name</text>
-<text x="102" y="187" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">lab1</text>
-<text x="34.8" y="205" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Server</text>
-<text x="102" y="205" textLength="176.4" lengthAdjust="spacing" fill="#d4d4d4">http://127.0.0.1:8443</text>
-<text x="34.8" y="223" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenant</text>
-<text x="102" y="223" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
-<text x="34.8" y="241" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">State</text>
-<text x="102" y="241" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
-<text x="118.8" y="241" textLength="16.8" lengthAdjust="spacing" fill="#0dbc79">up</text>
-<text x="34.8" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Note</text>
-<text x="102" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">the</text>
-<text x="135.6" y="259" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">default</text>
-<text x="858" y="313" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
-<text x="891.6" y="313" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
-<text x="908.4" y="313" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
-<text x="933.6" y="313" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
-<text x="18" y="331" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
-<text x="34.8" y="331" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
-<text x="93.6" y="331" textLength="58.8" lengthAdjust="spacing" fill="#797979">context</text>
-<text x="160.8" y="331" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
-<text x="18" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
-<text x="85.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
-<text x="135.6" y="367" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
-<text x="186" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
-<text x="236.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
-<text x="253.2" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
-<text x="320.4" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
-<text x="354" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
-<text x="429.6" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
-<text x="463.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
-<text x="513.6" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
-<text x="530.4" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
-<text x="580.8" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
-<text x="597.6" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">more</text>
+<text x="18" y="97" textLength="8.4" lengthAdjust="spacing" fill="#797979">A</text>
+<text x="34.8" y="97" textLength="58.8" lengthAdjust="spacing" fill="#797979">context</text>
+<text x="102" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">is</text>
+<text x="127.2" y="97" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
+<text x="144" y="97" textLength="42" lengthAdjust="spacing" fill="#797979">saved</text>
+<text x="194.4" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">way</text>
+<text x="228" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">to</text>
+<text x="253.2" y="97" textLength="42" lengthAdjust="spacing" fill="#797979">reach</text>
+<text x="303.6" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">one</text>
+<text x="337.2" y="97" textLength="58.8" lengthAdjust="spacing" fill="#797979">server:</text>
+<text x="404.4" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">its</text>
+<text x="438" y="97" textLength="58.8" lengthAdjust="spacing" fill="#797979">address</text>
+<text x="505.2" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">and</text>
+<text x="538.8" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">the</text>
+<text x="572.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">file</text>
+<text x="614.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">that</text>
+<text x="656.4" y="97" textLength="42" lengthAdjust="spacing" fill="#797979">holds</text>
+<text x="706.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">your</text>
+<text x="748.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">key.</text>
+<text x="790.8" y="97" textLength="50.4" lengthAdjust="spacing" fill="#797979">Switch</text>
+<text x="849.6" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">to</text>
+<text x="874.8" y="97" textLength="58.8" lengthAdjust="spacing" fill="#797979">another</text>
+<text x="18" y="115" textLength="58.8" lengthAdjust="spacing" fill="#797979">without</text>
+<text x="85.2" y="115" textLength="67.2" lengthAdjust="spacing" fill="#797979">leaving.</text>
+<text x="34.8" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NAME</text>
+<text x="102" y="133" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SERVER</text>
+<text x="303.6" y="133" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">TENANT</text>
+<text x="370.8" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STATE</text>
+<text x="446.4" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NOTE</text>
+<text x="18" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
+<text x="34.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">lab1</text>
+<text x="102" y="151" textLength="176.4" lengthAdjust="spacing" fill="#1e1e1e">http://127.0.0.1:8443</text>
+<text x="303.6" y="151" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">lab</text>
+<text x="370.8" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
+<text x="387.6" y="151" textLength="16.8" lengthAdjust="spacing" fill="#1e1e1e">up</text>
+<text x="446.4" y="151" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">the</text>
+<text x="480" y="151" textLength="58.8" lengthAdjust="spacing" fill="#1e1e1e">default</text>
+<text x="18" y="187" textLength="50.4" lengthAdjust="spacing" fill="#797979">enter:</text>
+<text x="76.8" y="187" textLength="50.4" lengthAdjust="spacing" fill="#797979">switch</text>
+<text x="135.6" y="187" textLength="16.8" lengthAdjust="spacing" fill="#797979">to</text>
+<text x="160.8" y="187" textLength="33.6" lengthAdjust="spacing" fill="#797979">this</text>
+<text x="202.8" y="187" textLength="58.8" lengthAdjust="spacing" fill="#797979">context</text>
+<text x="270" y="187" textLength="58.8" lengthAdjust="spacing" fill="#797979">without</text>
+<text x="337.2" y="187" textLength="58.8" lengthAdjust="spacing" fill="#797979">leaving</text>
+<text x="404.4" y="187" textLength="25.2" lengthAdjust="spacing" fill="#797979">the</text>
+<text x="438" y="187" textLength="67.2" lengthAdjust="spacing" fill="#797979">program;</text>
+<text x="513.6" y="187" textLength="33.6" lengthAdjust="spacing" fill="#797979">tab,</text>
+<text x="555.6" y="187" textLength="33.6" lengthAdjust="spacing" fill="#797979">then</text>
+<text x="597.6" y="187" textLength="33.6" lengthAdjust="spacing" fill="#797979">make</text>
+<text x="639.6" y="187" textLength="67.2" lengthAdjust="spacing" fill="#797979">default,</text>
+<text x="715.2" y="187" textLength="33.6" lengthAdjust="spacing" fill="#797979">add,</text>
+<text x="757.2" y="187" textLength="50.4" lengthAdjust="spacing" fill="#797979">remove</text>
+<text x="816" y="187" textLength="16.8" lengthAdjust="spacing" fill="#797979">or</text>
+<text x="841.2" y="187" textLength="42" lengthAdjust="spacing" fill="#797979">check</text>
+<text x="891.6" y="187" textLength="50.4" lengthAdjust="spacing" fill="#797979">serve…</text>
+<text x="43.2" y="205" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab1</text>
+<text x="34.8" y="223" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Name</text>
+<text x="102" y="223" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">lab1</text>
+<text x="34.8" y="241" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Server</text>
+<text x="102" y="241" textLength="176.4" lengthAdjust="spacing" fill="#d4d4d4">http://127.0.0.1:8443</text>
+<text x="34.8" y="259" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenant</text>
+<text x="102" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="34.8" y="277" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">State</text>
+<text x="102" y="277" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="118.8" y="277" textLength="16.8" lengthAdjust="spacing" fill="#0dbc79">up</text>
+<text x="34.8" y="295" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Note</text>
+<text x="102" y="295" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">the</text>
+<text x="135.6" y="295" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">default</text>
+<text x="858" y="349" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
+<text x="891.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="908.4" y="349" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="933.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="18" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
+<text x="93.6" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">context</text>
+<text x="160.8" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
+<text x="18" y="403" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
+<text x="85.2" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
+<text x="135.6" y="403" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
+<text x="186" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
+<text x="236.4" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
+<text x="253.2" y="403" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
+<text x="320.4" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
+<text x="354" y="403" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
+<text x="429.6" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
+<text x="463.2" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
+<text x="513.6" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
+<text x="530.4" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
+<text x="580.8" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
+<text x="597.6" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">more</text>
 </g></svg>

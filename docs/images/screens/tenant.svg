@@ -17,7 +17,7 @@
 <text x="740.4" y="61" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
 <text x="757.2" y="61" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">live</text>
 <text x="807.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#797979">updated</text>
-<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">15:27:58</text>
+<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">20:54:26</text>
 <text x="18" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenant</text>
 <text x="76.8" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
 <text x="732" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">local</text>
@@ -31,8 +31,8 @@
 <text x="160.8" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">database</text>
 <text x="236.4" y="97" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">·</text>
 <text x="253.2" y="97" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">created</text>
-<text x="320.4" y="97" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
-<text x="412.8" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">15:27:43</text>
+<text x="320.4" y="97" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-06</text>
+<text x="412.8" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">20:54:10</text>
 <text x="488.4" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">+02:00</text>
 <text x="43.2" y="115" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Holds</text>
 <text x="513.6" y="115" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Space</text>
@@ -49,7 +49,7 @@
 <text x="564" y="151" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">67.0</text>
 <text x="606" y="151" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">KiB</text>
 <text x="639.6" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">used,</text>
-<text x="690" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">212.9</text>
+<text x="690" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">180.7</text>
 <text x="740.4" y="151" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">GiB</text>
 <text x="774" y="151" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">free</text>
 <text x="505.2" y="169" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Quota</text>
@@ -70,7 +70,7 @@
 <text x="169.2" y="241" textLength="16.8" lengthAdjust="spacing" fill="#797979">AE</text>
 <text x="194.4" y="241" textLength="67.2" lengthAdjust="spacing" fill="#797979">ARCHIVE,</text>
 <text x="270" y="241" textLength="33.6" lengthAdjust="spacing" fill="#797979">port</text>
-<text x="312" y="241" textLength="42" lengthAdjust="spacing" fill="#797979">65395</text>
+<text x="312" y="241" textLength="42" lengthAdjust="spacing" fill="#797979">60694</text>
 <text x="505.2" y="241" textLength="8.4" lengthAdjust="spacing" fill="#ff8700">●</text>
 <text x="522" y="241" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
 <text x="538.8" y="241" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">file(s)</text>
@@ -86,7 +86,7 @@
 <text x="169.2" y="259" textLength="16.8" lengthAdjust="spacing" fill="#797979">AE</text>
 <text x="194.4" y="259" textLength="67.2" lengthAdjust="spacing" fill="#797979">ARCHIVE,</text>
 <text x="270" y="259" textLength="33.6" lengthAdjust="spacing" fill="#797979">port</text>
-<text x="312" y="259" textLength="42" lengthAdjust="spacing" fill="#797979">65394</text>
+<text x="312" y="259" textLength="42" lengthAdjust="spacing" fill="#797979">60693</text>
 <text x="522" y="259" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">quarantine</text>
 <text x="614.4" y="259" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">below</text>
 <text x="664.8" y="259" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">to</text>

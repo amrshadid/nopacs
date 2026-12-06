@@ -593,7 +593,8 @@ The program is worked by the arrows and enter. The pictures below are made by a
 script from a real server holding synthetic data, so they show what the program
 draws (`make docs-screens` makes them again, and `make check-docs-screens` fails
 when a screen no longer shows the words its picture does); the labels, times and
-ports differ from one run to the next.
+ports differ from one run to the next. The page [Screens of the interactive
+program](../reference/screens.md) lists every screen, not only these.
 
 ![The program's home screen: the title card, what each tenant holds, and the numbered menu](../images/screens/home.svg)
 
@@ -641,7 +642,25 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   first (only the keys the caller has), the `nopacs` commands that do the same, each
   with a line of what it does, and the page of these docs that goes further.
   Up, down and page keys scroll it; any other key closes it. A form takes text, so
-  `?` is a letter there; the screen it was opened from has the page.
+  `?` is a letter there and `ctrl+g` opens the page instead; the screen it was opened
+  from has the page.
+- **What a screen is for.** Every screen draws a line under its title that says what
+  the screen is for and what to do on it (at most two rows, left out below 20 rows),
+  and a form begins with its own introduction. A flow ends on its result: a backfill,
+  a disposal, a re-run, a check and a dry run of de-identification land on their job's
+  screen, where the job's progress and next step are, rather than on a line saying it
+  was queued. [Screens of the interactive program](../reference/screens.md) lists
+  every screen with its purpose, who may open it, its keys, the API methods it calls,
+  its command and what can be undone; it is made from the same table the program is
+  built on.
+- **Names are checked before anything is sent.** A form checks what was typed in a
+  field of a known kind with the server's own parser before it calls the server: an AE
+  title (at most 16 characters, PS3.5 6.2), a UID (PS3.5 9.1), a duration, a size such
+  as `256MiB`, a retention period or start, and a catalog filter. The cursor goes to
+  the first wrong field and the form says what is wrong and what is allowed, so a
+  refusal does not arrive after the call. The AE titles of this server, on a node and
+  on a new sender, are picked from the receivers' titles; a title that is not in the
+  list can still be typed, and it is checked.
 - **Live screens.** A screen about things that change by themselves refreshes while
   it is open: from the tenant's event stream where the server sends events
   (receptions, quarantine, jobs, a tenant's status), else every few seconds
@@ -689,6 +708,12 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   the screen says the condition in words and as the `nopacs search` command, and
   its actions (tab) run it and count the rows ("run and count"), change the level,
   remove the last condition, offer worked examples and type a condition by hand.
+  The order of the rows is chosen there too: up to three fields, picked from those the
+  server marks sortable at the level searched (`a` adds one, `d` removes one, left and
+  right choose the direction). The order shows beside the conditions, in the command
+  the screen prints, in the results and in an export, and a typed search carries it;
+  changing the level clears it, since each level sorts by its own fields. It is
+  `nopacs search --order` on the command line.
 - **Keys and their expiry.** The key list shows when each key stops as a date and
   as how far off ("in 12 days", "expired 3 days ago"), when it was last used and
   the roles each key holds (the server sends them with the list; `nopacs key list`
@@ -698,6 +723,16 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   studies by study date); the instance level shows each file's size; renew makes
   a key's successor with the same holder and roles while the old key works
   on for an overlap you choose; revoke asks for the id first.
+- **Key requests.** A person who holds no key can ask for one (`nopacs key request`);
+  an installation administrator whose own key is not masked decides in the Keys area,
+  "pending key requests" (`p`; `nopacs key requests` on the command line). The panel
+  lists each request with its tenant, the role asked, whether the key is masked, and
+  what the asker wrote, marked as their claim. Approve takes the code the asker reads
+  out, with the role (never above the one asked, never admin), the life and the masked
+  flag picked and the asker's choices preset; it warns that an unmasked key sees
+  original patient values. Refuse takes a reason, and refuse all asks the server for
+  the count first, for every tenant or for one. Each ends on a summary before anything
+  is sent, and then on its result.
 - **Making a key** (choose new on the key list) is one guided flow: the holder, the
   expiry (30 days, 90 days, a year or a date, bounded by the installation's
   longest key lifetime; a typed date lasts whole days, rounded up), masked or
@@ -749,6 +784,19 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   port, the host, the callers). A sender is removed with its name typed and can
   cancel its queued and running jobs in the same step. A query's rows appear
   while the node is still answering.
+- **Moving a tenant to another storage.** A storage's screen names the next step of
+  moving off it, worked out from what the server holds (the storage's replicas, the
+  series still pending or copying, and whether a switch is running), so the move can
+  be left and picked up at any step with nothing kept by the program. "Move to another
+  storage" lists the five steps: attach an empty storage as a replica, copy what the
+  replica lacks (backfill), wait until the replica is in step, preview the switch, and
+  confirm it. The screen says what the current step is for, what the choice does and
+  what comes next. Nothing is sent before a summary is confirmed, the switch is tried
+  as a validate-only call before the real one, and the attach is undone from the same
+  screen while no switch runs. The commands are `nopacs replica attach`, `replica
+  backfill` and `replica switch`. The screen reads the server when it opens and at the
+  wait and switch steps, so after a backfill finishes it may still show the copy step
+  until it is left and opened again.
 - **Retention, holds and corrections.** Retention shows the forecast by month and
   the studies due within 30, 90 and 365 days; a rule is added or changed in steps
   and saved only after the server's check, and a removal shows what becomes due.
@@ -784,6 +832,9 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   delete asks for the tenant's name), detaching a replica, repairing a primary, removing a rule,
   releasing a hold and disposing of studies. A switch is confirmed by typing the
   first characters of the token its preview showed, or the primary's name.
-- **Terminal.** It fits 80 by 24 and redraws on resize; there is no color when
+- **Terminal.** It fits 80 by 24 and redraws on resize; at that size the home screen
+  keeps its whole menu and gives way in the tenant summary above it, dropping the line
+  that counts more tenants, then the held-files line, then tenant rows down to one,
+  and the server card loses its box last, so no menu line is ever cut; there is no color when
   `NO_COLOR` is set, with `TERM=dumb`, or on Windows. The terminal is restored
   on quit, on SIGTERM and SIGINT, and on a panic.

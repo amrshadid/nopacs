@@ -19,16 +19,9 @@
 <text x="513.6" y="79" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">application/json'</text>
 <text x="664.8" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-d</text>
 <text x="690" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">'{}'</text>
-<text x="18" y="97" textLength="344.4" lengthAdjust="spacing" fill="#d4d4d4">{"principal":{"key":{"id":"k8Zp2QvXn5Rt",</text>
-<text x="370.8" y="97" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"holder":"export</text>
-<text x="513.6" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">job",</text>
-<text x="564" y="97" textLength="302.4" lengthAdjust="spacing" fill="#d4d4d4">"createTime":"2026-12-04T09:00:00Z",</text>
-<text x="18" y="115" textLength="302.4" lengthAdjust="spacing" fill="#d4d4d4">"expireTime":"2027-03-04T09:00:00Z",</text>
-<text x="328.8" y="115" textLength="310.8" lengthAdjust="spacing" fill="#d4d4d4">"lastUseTime":"2026-12-04T09:00:00Z",</text>
-<text x="18" y="133" textLength="302.4" lengthAdjust="spacing" fill="#d4d4d4">"lastUseAddress":"127.0.0.1:52100"},</text>
-<text x="328.8" y="133" textLength="285.6" lengthAdjust="spacing" fill="#d4d4d4">"grants":[{"keyId":"k8Zp2QvXn5Rt",</text>
-<text x="622.8" y="133" textLength="210" lengthAdjust="spacing" fill="#d4d4d4">"scope":{"tenant":"lab"},</text>
-<text x="18" y="151" textLength="201.6" lengthAdjust="spacing" fill="#d4d4d4">"role":"ROLE_READER"}]},</text>
-<text x="228" y="151" textLength="243.6" lengthAdjust="spacing" fill="#d4d4d4">"serverVersion":"v0.0.0-dev",</text>
-<text x="480" y="151" textLength="176.4" lengthAdjust="spacing" fill="#d4d4d4">"serverCommit":"dev"}</text>
+<text x="18" y="97" textLength="478.8" lengthAdjust="spacing" fill="#d4d4d4">{"principal":{"key":{"id":"k8Zp2QvXn5Rt","holder":"export</text>
+<text x="505.2" y="97" textLength="226.8" lengthAdjust="spacing" fill="#d4d4d4">job","createTime":"2026-12-</text>
+<text x="18" y="115" textLength="613.2" lengthAdjust="spacing" fill="#d4d4d4">04T09:00:00Z","expireTime":"2027-03-04T09:00:00Z","lastUseTime":"2026-12-</text>
+<text x="18" y="133" textLength="924" lengthAdjust="spacing" fill="#d4d4d4">04T09:00:00Z","lastUseAddress":"127.0.0.1:52100"},"grants":[{"keyId":"k8Zp2QvXn5Rt","scope":{"tenant":"lab"},"</text>
+<text x="18" y="151" textLength="613.2" lengthAdjust="spacing" fill="#d4d4d4">role":"ROLE_READER"}]},"serverVersion":"v0.0.0-dev","serverCommit":"dev"}</text>
 </g></svg>

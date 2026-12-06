@@ -284,10 +284,10 @@ func pagesData() map[topic]helpPage {
 			name: "search results",
 			what: []string{
 				"Search finds series, studies or patients whose headers match conditions you wrote, such as Modality = MR. The result is a list at the level you chose, with how many rows match.",
-				"Facet values count the matches by one attribute, for example how many of each modality.",
+				"Facet values count the matches by one attribute, for example how many of each modality. The rows come in the order chosen in the builder (up to three fields, each ascending or descending), named under the list.",
 			},
 			keys: []keyHelp{
-				{"f", "change the search: back to the builder; changes nothing"},
+				{"f", "change the search: back to the builder, where the order is changed; changes nothing"},
 				{"v", "facet values: counts of a chosen attribute among the matches"},
 				{"space", "marks a row for the selection; tab then download (with a plan first), send, transfer (an admin) or selection shows the selection"},
 				{"E", "writes the rows to a file as CSV or JSON Lines; kept only when the server proves it reached the last row; the condition is not shown again"},
