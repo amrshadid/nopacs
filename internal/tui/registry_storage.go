@@ -42,6 +42,10 @@ func storagePlaces() []Place {
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return nil, newEditStorageFlow(c, a.tenant, a.name)
 			}},
+		{ID: "tenant/storage/move", Parent: "tenant/storage", Words: "move to another storage", Title: "Move {name} to another storage", Command: "nopacs replica attach {tenant} NEW --primary {name}",
+			Topic: string(topicSwitch), need: adminPlain, Undo: "nopacs replica detach TENANT REPLICA before the switch; after it, nopacs replica switch TENANT PRIMARY REPLICA swaps the places back",
+			Methods: []string{"MonitorService.GetStatus", "StorageService.GetStorage"},
+			open:    listByName(newMoveScreen)},
 		{ID: "tenant/storage/test", Parent: "tenant/storage", Words: "test storage", Title: "Test of storage {name}", Command: "nopacs storage test {tenant} {name}",
 			Topic: string(topicStorages), need: adminNeed, Methods: []string{"StorageService.TestStorage"},
 			open: listByName(newStorageTest)},

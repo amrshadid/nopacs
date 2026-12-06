@@ -259,8 +259,10 @@ func pagesCare() map[topic]helpPage {
 			name: "storage switch",
 			what: []string{
 				"A switch makes a replica the primary storage. While it runs, the receivers that write to the old primary refuse new data, so nothing is written to the storage being left. The screen reads the switch's progress.",
+				"Moving a tenant to another storage is five steps: attach an empty storage as a replica, copy what it lacks, wait until it is in step, preview the switch, confirm it. The storage's screen names the next step; choose \"move to another storage\" there. The program keeps no note of where you stopped: the step is worked out from what the server says each time, so you can leave at any step and come back, even from another machine.",
+				"Before the confirmation nothing is lost: undo an attach by detaching the replica. After it, the names stay and the places swap; switching again swaps them back.",
 			},
-			keys: []keyHelp{{"r", "read the status again"}},
+			keys: []keyHelp{{"r", "read the status again"}, {"u", "on the move screen: undo the attach by detaching the replica"}},
 			cmds: []keyHelp{cmd("nopacs job list <tenant>", "the jobs, the switch among them")},
 			more: "docs/operate/moving-off-a-storage.md",
 		},

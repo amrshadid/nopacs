@@ -28,6 +28,12 @@ All notable changes to NoPACs are written here. The form is
   others is left out, and shows a summary of what the copy reads (counted
   from the tenant's status, read again just before) before anything is
   attached; from a storage's screen that storage is preset as the primary.
+- Moving a tenant to another storage is a guided flow in the program: a
+  storage's screen names the next step (attach an empty storage as a
+  replica, copy what it lacks, wait until it is in step, preview the switch,
+  confirm it), each worked out from what the server holds so it can be left
+  and resumed at any step, and each says what it is for, what the choice
+  does and how to undo it.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.
