@@ -117,19 +117,21 @@ func (h routeHandler) CreateRuleSet(_ context.Context, req *v1.CreateRuleSetRequ
 		return nil, fault.New(fault.Invalid, "rule_set: is required")
 	}
 	s.rts.creates = append(s.rts.creates, proto.Clone(req).(*v1.CreateRuleSetRequest))
+	// A version naming a storage or a sender the tenant lacks is refused when it
+	// is made, as the server refuses it, not only when it is activated.
+	for _, a := range req.GetRuleSet().GetArchiveRules() {
+		if _, ok := s.arch.storages[key(req.GetTenant(), a.GetStorage())]; !ok {
+			return nil, fault.New(fault.Precondition, "archive rule "+a.GetName()+": the tenant has no storage named "+a.GetStorage())
+		}
+	}
+	for _, f := range req.GetRuleSet().GetForwardRules() {
+		if err := s.forwardable(req.GetTenant(), f.GetSenders()); err != nil {
+			return nil, err
+		}
+	}
 	if req.GetActivate() {
 		if err := checkForce(req.GetRuleSet(), req.GetForce(), req.GetForceReason()); err != nil {
 			return nil, err
-		}
-		for _, a := range req.GetRuleSet().GetArchiveRules() {
-			if _, ok := s.arch.storages[key(req.GetTenant(), a.GetStorage())]; !ok {
-				return nil, fault.New(fault.Precondition, "archive rule "+a.GetName()+": the tenant has no storage named "+a.GetStorage())
-			}
-		}
-		for _, f := range req.GetRuleSet().GetForwardRules() {
-			if err := s.forwardable(req.GetTenant(), f.GetSenders()); err != nil {
-				return nil, err
-			}
 		}
 	}
 	if s.rts.sets == nil {

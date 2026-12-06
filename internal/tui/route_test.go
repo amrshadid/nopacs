@@ -55,7 +55,7 @@ func openRuleSets(r *rig) {
 
 // TestRuleSetVersionsAreListedViewedAndActivated guards a receiver's rule sets:
 // the versions are listed newest first with the running one marked; a version
-// opens on its rules; activating asks for the version typed and moves the mark;
+// opens on its rules; activating asks for the receiver's name typed and moves the mark;
 // and running none is a choice of its own.
 func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
@@ -70,18 +70,18 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 		r.expectRow("Archive rule 1", "lab-c")
 		r.key("esc")
 
-		// Version 2 is under the cursor: activating asks for its number typed.
+		// Version 2 is under the cursor: activating asks for the receiver's name typed.
 		activations := r.calls("ActivateRuleSet")
 		r.key("a")
-		r.expect("Run rule set 2 on scanner1", "Type the version")
-		r.typeText("1")
+		r.expect("Run rule set 2 on scanner1", "Type the name")
+		r.typeText("2")
 		r.key("enter")
-		r.expect("not done: type 2 exactly")
+		r.expect("not done: type scanner1 exactly")
 		if r.calls("ActivateRuleSet") != activations {
-			t.Fatalf("an activation was sent with the version typed wrong")
+			t.Fatalf("an activation was sent with the receiver's name typed wrong")
 		}
 		r.key("ctrl+u")
-		r.typeText("2")
+		r.typeText("scanner1")
 		r.key("enter")
 		if r.calls("ActivateRuleSet") != activations+1 {
 			t.Fatalf("the activation was not sent")
@@ -91,7 +91,7 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 		// None: version 0.
 		r.key("z")
 		r.expect("Run no rule set on scanner1")
-		r.typeText("0")
+		r.typeText("scanner1")
 		r.key("enter")
 		r.expect("receiver scanner1 runs no rule set")
 	})

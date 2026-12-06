@@ -504,12 +504,14 @@ the state of the identity rewrite, a refusal included), a batch delete from rows
 marked in the catalog or from a catalog filter, with each target's outcome and the
 job's pause, resume and cancel, a transfer of a patient or a study into another
 tenant, copy or move, with its steps, a receiver's rule set versions (view,
-make the next from a JSON file, activate, force an activation with a reason, run
-none, explain a file or an archived instance, dry run, hit counts), a tenant's
+make the next from the one under the cursor by adding, changing, moving and removing
+its archive rules, or from a JSON file; try it on the latest studies and run it with the
+receiver's name typed, force an activation with a reason, run none, explain a file or an
+archived instance, hit counts), a tenant's
 storage quota and its warning, a sender's allow-identified mark, and a replica's
 attach (with its tier and recall settings), backfill, a recall from an archive
-tier and a sample to verify. The program takes the path of a rule set's JSON file
-and does not edit one. It also has the tenant's de-identification screens: the
+tier and a sample to verify. A rule set's forward rules are kept as they are when a
+version is made from another; a JSON file changes them. It also has the tenant's de-identification screens: the
 coverage report of the elements no rule named, with a refresh as a job; the
 pixel templates, added from a JSON or CSV file and removed; a profile's versions
 with where each is in force and what each does in plain words; a new version from

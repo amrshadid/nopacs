@@ -12,15 +12,15 @@ import (
 )
 
 // newRuleSetList makes the list of a receiver's rule set versions, the newest
-// first, with the one it runs marked. A version opens on its rules; the keys
-// activate one (n makes the next from a JSON file, f forces an activation past
-// an untried profile version, z runs none), explain what one decides for a file
-// or an archived instance, try one on the latest studies and count the
-// receptions each rule routed. The program does not edit the JSON file a rule
-// set is written in: it takes the path of one.
+// first, with the one it runs marked. A version opens on its rules; the actions
+// make the next version from the one under the cursor (its rules added to,
+// removed and moved on a screen) or from a JSON file, activate one (an
+// activation past an untried profile version is its own action, with a
+// reason), explain what one decides for a file or an archived instance, try one
+// on the latest studies and count the receptions each rule routed.
 func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 	l := newList(c, topicRuleSets, "Rule sets of "+clean(receiver), []column{{"VERSION", 7, 8}, {"RUNNING", 7, 7}, {"MADE", 8, 19}, {"BY", 6, 26}, {"ARCHIVE", 7, 8}, {"FORWARD", 7, 8}, {"COMMENT", 7, 60}},
-		"no rule set yet; tab, then new from file, makes one from a JSON file (the program does not edit one)")
+		"no rule set yet; tab, then new version from this one, builds the first from its rules, or new from file takes a JSON file")
 	l.crumbText = "rule sets"
 	l.cmd = "nopacs route list " + clean(tenant) + " " + clean(receiver) + "     (versions of its rule set)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -31,7 +31,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 		return push(newRuleSetDetail(c, tenant, rs), nil)
 	}
 	l.note = func(row) string {
-		return "tab, then new from file, makes a version from a JSON file; activate, force activate and run none are chosen the same way"
+		return "tab, then new from file, makes a version from a JSON file; new version from this one edits its rules; activate, force activate and run none are chosen the same way"
 	}
 	version := func(ref any) int32 {
 		rs, _ := ref.(*v1.RuleSet)
@@ -47,20 +47,28 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 				return push(newExplainForm(c, tenant, receiver, version(ref)), nil)
 			}},
 			action{key: "d", help: "dry run", do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				return push(newDryRunForm(c, tenant, receiver, version(ref)), nil)
+				return push(newDryRunForm(c, tenant, receiver, version(ref), 0), nil)
 			}})
 	}
 	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		// A masked key is refused every change of a receiver's rules.
 		l.actions = append(l.actions,
+			action{key: "v", help: "new version from this one", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				// With no row the first version is built from no rules.
+				rs, _ := ref.(*v1.RuleSet)
+				s, cmd := newRuleSetEditor(c, tenant, receiver, rs)
+				return push(s, cmd)
+			}},
 			action{key: "n", help: "new from file", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newCreateRuleSetForm(c, tenant, receiver), nil) }},
 			action{key: "a", help: "activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				return push(newActivateForm(c, tenant, receiver, version(ref)), nil)
+				return push(newActivateForm(c, tenant, receiver, version(ref), nil, 1), nil)
 			}},
 			action{key: "f", help: "force activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				return push(newForceActivateForm(c, tenant, receiver, version(ref)), nil)
+				return push(newForceActivateForm(c, tenant, receiver, version(ref), 1), nil)
 			}},
-			action{key: "z", help: "run none", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newActivateForm(c, tenant, receiver, 0), nil) }})
+			action{key: "z", help: "run none", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+				return push(newActivateForm(c, tenant, receiver, 0, nil, 1), nil)
+			}})
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -78,10 +86,13 @@ func newRuleSetDetail(c *ctx, tenant string, rs *v1.RuleSet) screen {
 	return d
 }
 
-// newActivateForm asks for the version's number to be typed, then makes the
-// receiver run it, or none (0). It applies to receptions identified from then
-// on; a study already made keeps where it went.
-func newActivateForm(c *ctx, tenant, receiver string, version int32) screen {
+// newActivateForm asks for the receiver's name to be typed, then makes the
+// receiver run the version, or none (0). It applies to receptions identified
+// from then on; a study already made keeps where it went. tried, when the
+// version was just tried on the latest studies, is shown above the question so
+// what the change does is read before it is made; pop is how many screens to
+// leave when it is done.
+func newActivateForm(c *ctx, tenant, receiver string, version int32, tried *v1.DryRunRoutesResponse, pop int) screen {
 	word := strconv.Itoa(int(version))
 	heading := "Run rule set " + word + " on " + clean(receiver)
 	about := "The receiver runs this version for receptions identified from now on; a study already made keeps where it went."
@@ -89,21 +100,55 @@ func newActivateForm(c *ctx, tenant, receiver string, version int32) screen {
 		heading = "Run no rule set on " + clean(receiver)
 		about = "The receiver then runs no rule set: every study goes as the receiver says."
 	}
+	intro := []string{about}
+	switch {
+	case tried != nil:
+		intro = append(intro, triedLines(tried)...)
+	case version != 0:
+		intro = append(intro, "It was not tried here first: the dry run, from the version's actions, shows what it would do to the latest studies.")
+	}
+	intro = append(intro,
+		"An archive rule that names a storage or a profile the tenant lacks refuses the activation; a profile version not tried over the receiver's last receptions is refused too, and forcing it is its own action, with a reason.",
+		"To undo, activate the earlier version again: every version is kept.")
 	f := formScreen{
 		base:     base{c.newID()},
 		heading:  heading,
-		intro:    []string{about, "An archive rule that names a storage or a profile the tenant lacks refuses the activation."},
-		fields:   []formField{{label: "Type the version", hint: word}},
-		want:     word,
+		intro:    intro,
+		fields:   []formField{{label: lblTypeName, hint: clean(receiver)}},
+		want:     receiver,
 		confirms: true,
 		verb:     "activate",
-		pop:      1,
+		pop:      pop,
 		refusal:  true,
+		cmd:      "nopacs route activate " + clean(tenant) + " " + clean(receiver) + " " + word,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return activateRuleSet(c, f.id, tenant, receiver, version, false, ""), nil
 	}
 	return f
+}
+
+// maxTriedChanged is how many changed studies the activation's question names.
+const maxTriedChanged = 3
+
+// triedLines say what a dry run found, for the question that follows it: the
+// totals and the first studies that would go elsewhere.
+func triedLines(r *v1.DryRunRoutesResponse) []string {
+	studies := itoa(int64(len(r.GetStudies()))) + " studies"
+	if len(r.GetStudies()) == 1 {
+		studies = "1 study"
+	}
+	out := []string{"Tried on the latest " + studies + ": " + itoa(int64(r.GetSame())) + " the same, " + itoa(int64(r.GetChanged())) + " changed, " +
+		itoa(int64(r.GetUnknown())) + " unknown."}
+	shown := 0
+	for _, s := range r.GetStudies() {
+		if s.GetOutcome() != v1.DryRunOutcome_DRY_RUN_OUTCOME_CHANGED || shown == maxTriedChanged {
+			continue
+		}
+		shown++
+		out = append(out, "  "+s.GetPatientLabel()+"/"+s.GetStudyLabel()+" went by "+whenOr(s.GetRecordedArchiveRule(), "the receiver")+", would go by "+whenOr(s.GetArchiveRule(), "the receiver"))
+	}
+	return out
 }
 
 // newExplainForm asks what to explain: an archived instance, or a DICOM file on
@@ -155,19 +200,23 @@ func newExplainForm(c *ctx, tenant, receiver string, version int32) screen {
 }
 
 // newDryRunForm asks how many of the latest studies a version is tried on; a
-// dry run only reads.
-func newDryRunForm(c *ctx, tenant, receiver string, version int32) screen {
+// dry run only reads. Its result is where running the version is chosen, with
+// the receiver's name typed; under is how many screens lie below the one the
+// form was opened from that the activation also leaves.
+func newDryRunForm(c *ctx, tenant, receiver string, version int32, under int) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Try rule set " + strconv.Itoa(int(version)) + " of " + clean(receiver),
 		intro: []string{
 			"The version is tried on the receiver's latest studies, and each is shown with the rules that routed it beside those the version would choose. Nothing is changed.",
 			"A study whose result depends on a value its profile removed is unknown, never counted as matching or not.",
+			"The result then offers to run the version on the receiver, so what it does is read before it is chosen.",
 		},
 		fields:  []formField{filled("Studies", "how many of the latest, 1 to 1000", "100")},
 		verb:    "try",
 		pop:     1,
 		refusal: true,
+		cmd:     "nopacs route dry-run " + clean(tenant) + " " + clean(receiver) + " --version " + strconv.Itoa(int(version)) + " --studies N",
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		n, err := wholeIn(f.value(0), "studies", 1, 1000)
@@ -181,7 +230,32 @@ func newDryRunForm(c *ctx, tenant, receiver string, version int32) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		d := detailScreen{base: base{c.newID()}, heading: "Dry run of " + clean(receiver) + "@" + strconv.Itoa(int(m.res.GetVersion())), ref: m, panels: dryRunPanels}
+		d := detailScreen{base: base{c.newID()}, heading: "Dry run of " + clean(receiver) + "@" + strconv.Itoa(int(m.res.GetVersion())), ref: m, panels: dryRunPanels, topic: topicRuleSets,
+			cmd: "nopacs route activate " + clean(tenant) + " " + clean(receiver) + " " + strconv.Itoa(int(m.res.GetVersion()))}
+		// The version run is the one the server tried, never the one the form
+		// was asked for: version 0 of a dry run is the running one, and
+		// activating 0 would run none.
+		if v := m.res.GetVersion(); v > 0 && c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
+			pop := 2 + under
+			d.panels = func(c *ctx, ref any) []panelSpec {
+				next := rowsPanel(c, "What next", []pair{
+					{"This", "what the version would decide for the latest studies; nothing was changed"},
+					{"Run it", "the receiver runs version " + strconv.Itoa(int(v)) + " from the next reception; its name is typed to confirm"},
+					{"Force it", "for a profile version not tried over its last receptions; a reason is kept in the audit log"},
+					{"Not now", "esc leaves the receiver as it is"},
+				})
+				next.wide = true
+				return append([]panelSpec{next}, dryRunPanels(c, ref)...)
+			}
+			d.actions = []action{
+				{key: "r", help: "run it on the receiver", group: "Run it", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+					return push(newActivateForm(c, tenant, receiver, v, m.res, pop), nil)
+				}},
+				{key: "f", help: "force it past an untried profile version, with a reason", group: "Run it", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+					return push(newForceActivateForm(c, tenant, receiver, v, pop), nil)
+				}},
+			}
+		}
 		return d, nil, true
 	}
 	return f

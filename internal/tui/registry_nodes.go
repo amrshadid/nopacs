@@ -111,21 +111,28 @@ func nodePlaces() []Place {
 		{ID: "tenant/receiver/versions", Parent: "tenant/receiver", Words: "route versions", Title: "Rule sets of {name}", Command: "nopacs route list {tenant} {name}",
 			Topic: string(topicRuleSets), need: readerNeed, Methods: []string{"RouteService.ListRuleSets", "RouteService.GetRuleSet"},
 			open: listByName(newRuleSetList)},
-		{ID: "tenant/receiver/route/new", Parent: "tenant/receiver/versions", Words: "new rule set", Title: "Make a rule set version for {name}", Command: "nopacs route create {tenant} {name}",
-			Topic: string(topicRuleSets), need: adminNeed, Undo: "nopacs route activate TENANT RECEIVER the version that was active",
+		{ID: "tenant/receiver/route/new", Parent: "tenant/receiver/versions", Words: "new rule set version", Title: "Make a rule set version for {name}", Command: "nopacs route create {tenant} {name}",
+			Topic: string(topicRuleSets), need: adminNeed, Undo: "nothing runs until it is activated; to take it back, nopacs route activate TENANT RECEIVER the version that was active",
+			Methods: with(choiceMethods, "RouteService.CreateRuleSet", "RouteService.GetRuleSet", "ProfileService.ListProfileVersions"),
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				// From the version the place names, else from the one the receiver runs.
+				return newRuleSetEditorFrom(c, a.tenant, a.name, nil, ruleSetVersion(a))
+			}},
+		{ID: "tenant/receiver/route/file", Parent: "tenant/receiver/versions", Words: "new rule set from file", Title: "Make a rule set version for {name} from a file", Command: "nopacs route create {tenant} {name} FILE",
+			Topic: string(topicRuleSets), need: adminNeed, Undo: "nothing runs until it is activated; to take it back, nopacs route activate TENANT RECEIVER the version that was active",
 			Methods: []string{"RouteService.CreateRuleSet"},
 			open:    formByName(newCreateRuleSetForm)},
 		{ID: "tenant/receiver/route/activate", Parent: "tenant/receiver/versions", Words: "activate rule set", Title: "Run rule set {other} on {name}", Command: "nopacs route activate {tenant} {name}",
 			Topic: string(topicRuleSets), need: adminNeed, Undo: "nopacs route activate TENANT RECEIVER the version that was active",
 			Methods: []string{"RouteService.ActivateRuleSet"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
-				return newActivateForm(c, a.tenant, a.name, ruleSetVersion(a)), nil
+				return newActivateForm(c, a.tenant, a.name, ruleSetVersion(a), nil, 1), nil
 			}},
 		{ID: "tenant/receiver/route/force", Parent: "tenant/receiver/versions", Words: "force activate rule set", Title: "Force rule set {other} on {name}", Command: "nopacs route activate {tenant} {name} --force",
 			Topic: string(topicRuleSets), need: adminNeed, Undo: "nopacs route activate TENANT RECEIVER the version that was active",
 			Methods: []string{"RouteService.ActivateRuleSet"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
-				return newForceActivateForm(c, a.tenant, a.name, ruleSetVersion(a)), nil
+				return newForceActivateForm(c, a.tenant, a.name, ruleSetVersion(a), 1), nil
 			}},
 		{ID: "tenant/receiver/route/explain", Parent: "tenant/receiver/versions", Words: "explain route", Title: "Explain rule set {other} of {name}", Command: "nopacs route explain {tenant} {name}",
 			Topic: string(topicRuleSets), need: readerNeed, Methods: []string{"RouteService.ExplainRoute"},
@@ -135,7 +142,7 @@ func nodePlaces() []Place {
 		{ID: "tenant/receiver/route/dryrun", Parent: "tenant/receiver/versions", Words: "dry run routes", Title: "Try rule set {other} of {name}", Command: "nopacs route dry-run {tenant} {name}",
 			Topic: string(topicRuleSets), need: readerNeed, Methods: []string{"RouteService.DryRunRoutes"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
-				return newDryRunForm(c, a.tenant, a.name, ruleSetVersion(a)), nil
+				return newDryRunForm(c, a.tenant, a.name, ruleSetVersion(a), 0), nil
 			}},
 		{ID: "tenant/receiver/route/hits", Parent: "tenant/receiver/versions", Words: "route hits", Title: "Route hits of {name}", Command: "nopacs route hits {tenant} {name}",
 			Topic: string(topicRuleSets), need: readerNeed, Methods: []string{"RouteService.GetRouteHits"},

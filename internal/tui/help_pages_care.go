@@ -191,15 +191,17 @@ func pagesCare() map[topic]helpPage {
 		topicRuleSets: {
 			name: "rule sets",
 			what: []string{
-				"A rule set is one version of a receiver's routing rules. A new version is checked and then made the running one by activating it; the earlier ones are kept so a change can be undone by activating one again.",
+				"A rule set is one version of a receiver's routing rules. A new version is made from the one under the cursor by adding, changing, moving and removing its archive rules: each rule is a match (a field of the file, a test and a value), a storage and, if you choose, a profile version, all picked from what the tenant holds. A version made is stored and not running.",
+				"Running one is a second step: try it on the receiver's latest studies, read what it would have done, then run it by typing the receiver's name. Forcing past a profile version not tried over the receiver's last receptions is its own choice, with a reason. Every version is kept, so activating an earlier one undoes a change.",
 			},
 			keys: []keyHelp{
-				{"n", "make a new version from a file; does not run it yet"},
-				{"a", "activate the selected version: it starts routing new files; asks first"},
-				{"f", "force activate: activates even when the check warns; asks first"},
+				{"v", "make a new version from the one under the cursor, as a list of rules to add, change, move and remove; not running yet"},
+				{"n", "make a new version from a file; not running yet"},
+				{"a", "activate the selected version: it starts routing new files; the receiver's name is typed first"},
+				{"f", "force activate: although a profile version was not tried; a reason is asked and the receiver's name typed first"},
 				{"x", "says which rule a file would take, and why; reads only"},
-				{"d", "runs the version over archived studies to see what it would have done; reads only"},
-				{"z", "run none: stops routing by rules; asks first"},
+				{"d", "dry run: the version over the latest studies, to see what it would have done; the result offers to run it"},
+				{"z", "run none: stops routing by rules; the receiver's name is typed first"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs route create <tenant> <receiver> FILE --comment TEXT", "make a version"),

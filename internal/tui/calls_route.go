@@ -117,11 +117,15 @@ func activateRuleSet(c *ctx, owner int, tenant, receiver string, version int32, 
 	})
 }
 
+// ruleSetMadeMsg is the answer of making a version: the version as stored. It
+// is never running: the receiver keeps its rules until a person activates it.
+type ruleSetMadeMsg struct{ rs *v1.RuleSet }
+
 // createRuleSet makes a receiver's next rule set version from a file on this
 // machine, as "route create" does: the file is read here, in the command,
-// never in the screen's update. With activate the receiver runs it at once, in
-// the same change; force and its reason are sent only then.
-func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string, activate, force bool, reason string) tea.Cmd {
+// never in the screen's update. The version is made without activating it, so
+// it can be tried on the latest studies first.
+func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		rs, err := ruleset.ReadFile(path)
@@ -132,17 +136,26 @@ func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *st
 		if comment != nil {
 			rs.Comment = *comment
 		}
-		res, err := client.Call(ctx, cl, "route create", func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
-			return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs, Activate: activate, Force: force, ForceReason: reason})
-		})
-		return answer(res, err, func(r *v1.CreateRuleSetResponse) tea.Msg {
-			note := "rule set version " + strconv.Itoa(int(r.GetRuleSet().GetVersion())) + " made for receiver " + receiver
-			if activate {
-				note += " and running"
-			}
-			return actionDoneMsg{note: note}
-		})
+		return makeRuleSetCall(ctx, cl, tenant, receiver, rs)
 	})
+}
+
+// makeRuleSet makes a receiver's next rule set version from the rules a
+// person built on a screen, not running.
+func makeRuleSet(c *ctx, owner int, tenant, receiver string, rs *v1.RuleSet) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		return makeRuleSetCall(ctx, cl, tenant, receiver, rs)
+	})
+}
+
+// makeRuleSetCall sends a rule set to be made the receiver's next version and
+// answers the version stored.
+func makeRuleSetCall(ctx context.Context, cl *client.Client, tenant, receiver string, rs *v1.RuleSet) tea.Msg {
+	res, err := client.Call(ctx, cl, "route create", func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
+		return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs})
+	})
+	return answer(res, err, func(r *v1.CreateRuleSetResponse) tea.Msg { return ruleSetMadeMsg{rs: r.GetRuleSet()} })
 }
 
 // explainRoute asks what a version decides for one file or one archived

@@ -24,35 +24,37 @@ func ruleSetFile(t *testing.T, content string) string {
 
 const profiledRuleSet = `{"archiveRules":[{"name":"lab-new","storage":"main","when":"Modality = \"MR\"","profile":{"name":"research","version":1}}],"comment":"from the file"}`
 
-// TestNewRuleSetVersionIsMadeFromAFileAndForcedWithAReason guards the creation of
+// TestNewRuleSetVersionIsMadeFromAFileAndLandsNotRunning guards the creation of
 // a version from a JSON file: the file is read and sent as the command sends it
-// (the receiver, the rules, a comment that replaces the file's, activate and
-// force); a file that is not a rule set is refused before anything is sent; a
-// force needs activate and a reason; an activation the server refuses for an
-// untried profile version shows its reason on the form and stores nothing, and
-// the same with force and its reason goes through.
-func TestNewRuleSetVersionIsMadeFromAFileAndForcedWithAReason(t *testing.T) {
+// (the receiver, the rules, a comment that replaces the file's), never with an
+// activation; a file that is not a rule set is refused before anything is sent;
+// a refusal for a storage the tenant lacks shows its reason on the form and
+// stores nothing; and a made version lands on a screen that says it is not
+// running and offers its dry run, with the receiver still on its earlier
+// version.
+func TestNewRuleSetVersionIsMadeFromAFileAndLandsNotRunning(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, routeSetup)
 		makeRuleSets(t, r)
 		openRuleSets(r)
 		r.key("n")
-		r.expect("Make a rule set version for scanner1", "File", "Comment", "Activate", "Force", "Force reason")
-		creates, _ := r.fake.RouteChanges()
-		base := len(creates)
+		r.expect("Make a rule set version for scanner1 from a file", "File", "Comment")
+		r.refuse("Activate", "Force")
+		creates, activations := r.fake.RouteChanges()
+		base, baseActs := len(creates), len(activations)
 
 		// No file, a file that is not there, a misspelled field: nothing is sent.
-		r.key("enter", "enter", "enter", "enter", "enter")
+		r.key("enter", "enter")
 		r.expect("give the path of the rule set's file")
-		r.key("up", "up", "up", "up")
+		r.key("up")
 		r.typeText(filepath.Join(t.TempDir(), "absent.json"))
-		r.key("enter", "enter", "enter", "enter", "enter")
+		r.key("enter", "enter")
 		if w >= 200 {
 			r.expect("cannot read")
 		}
-		r.key("up", "up", "up", "up", "ctrl+u")
+		r.key("up", "ctrl+u")
 		r.typeText(ruleSetFile(t, `{"archiveRule":[]}`))
-		r.key("enter", "enter", "enter", "enter", "enter")
+		r.key("enter", "enter")
 		if w >= 200 {
 			r.expect("is not a rule set")
 		}
@@ -60,27 +62,25 @@ func TestNewRuleSetVersionIsMadeFromAFileAndForcedWithAReason(t *testing.T) {
 			t.Fatalf("a version was sent from a file that is not a rule set")
 		}
 
-		// A force without an activation, and a reason without a force.
-		r.key("up", "up", "up", "up", "ctrl+u")
-		r.typeText(ruleSetFile(t, profiledRuleSet))
-		r.key("down", "down", "down", "right", "down")
-		r.typeText("because")
-		r.key("enter")
-		r.expect("force is for an activation")
-		r.key("up", "left", "down", "enter")
-		r.expect("a force reason goes with force yes")
-		if got, _ := r.fake.RouteChanges(); len(got) != base {
-			t.Fatalf("a version was sent with a force that does not hold")
+		// A storage the tenant lacks is refused by the server: shown on the form.
+		r.key("up", "ctrl+u")
+		r.typeText(ruleSetFile(t, `{"archiveRules":[{"name":"lab-x","storage":"absent"}]}`))
+		r.key("enter", "enter")
+		r.expect("the tenant has no storage named absent")
+		if n := countVersions(t, r); n != 2 {
+			t.Fatalf("a rule naming a storage the tenant lacks was stored: %d versions", n)
 		}
+		base++
 
-		// Made, not activated: the comment replaces the file's.
-		r.key("ctrl+u")
-		r.key("up", "up", "up")
+		// Made: the comment replaces the file's, nothing is activated.
+		r.key("up", "ctrl+u")
+		r.typeText(ruleSetFile(t, profiledRuleSet))
+		r.key("enter")
 		r.typeText("by hand")
-		r.key("enter", "enter", "enter", "enter")
-		creates, _ = r.fake.RouteChanges()
-		if len(creates) != base+1 {
-			t.Fatalf("the version was not sent")
+		r.key("enter")
+		creates, activations = r.fake.RouteChanges()
+		if len(creates) != base+1 || len(activations) != baseActs {
+			t.Fatalf("the version was not sent as a creation alone: %d creations, %d activations", len(creates)-base, len(activations)-baseActs)
 		}
 		q := creates[len(creates)-1]
 		if q.GetTenant() != "t000" || q.GetReceiver() != "scanner1" || q.GetActivate() || q.GetForce() || q.GetForceReason() != "" ||
@@ -88,32 +88,13 @@ func TestNewRuleSetVersionIsMadeFromAFileAndForcedWithAReason(t *testing.T) {
 			q.GetRuleSet().GetComment() != "by hand" {
 			t.Fatalf("the request: %v", q)
 		}
-		r.expect("rule set version 3 made for receiver scanner1", "Rule sets of scanner1", "by hand")
-		r.refuse("and running")
-
-		// Activated at once: refused for the untried profile, shown on the form.
-		r.key("n")
-		r.typeText(ruleSetFile(t, profiledRuleSet))
-		r.key("down", "down", "right", "enter", "enter", "enter")
-		r.expect("Make a rule set version for scanner1", "was not tried")
-		creates, _ = r.fake.RouteChanges()
-		if len(creates) != base+2 || !creates[len(creates)-1].GetActivate() || creates[len(creates)-1].GetForce() {
-			t.Fatalf("the activation asked: %v", creates)
-		}
+		r.expect("Rule set scanner1@3 is made, not running", "try it on the latest studies", "Running", "no")
 		if n := countVersions(t, r); n != 3 {
-			t.Fatalf("a version was stored by a refused activation: %d", n)
+			t.Fatalf("%d versions held, want 3", n)
 		}
-
-		// Forced, with its reason.
-		r.key("up", "right", "down")
-		r.typeText("the site accepts it")
-		r.key("enter")
-		creates, _ = r.fake.RouteChanges()
-		q = creates[len(creates)-1]
-		if !q.GetActivate() || !q.GetForce() || q.GetForceReason() != "the site accepts it" {
-			t.Fatalf("the forced creation asked: %v", q)
-		}
-		r.expect("rule set version 4 made for receiver scanner1 and running", "Rule sets of scanner1")
+		r.key("esc")
+		r.expect("Rule sets of scanner1", "by hand")
+		r.expectRow("1", "yes")
 	})
 }
 
@@ -127,11 +108,12 @@ func countVersions(t *testing.T, r *rig) int {
 	return len(res.GetRuleSets())
 }
 
-// TestForceActivateAsksForTheVersionAndTheReason guards the forced activation of
-// a version: the version's number is typed first, the reason is needed, and the
-// request carries force and the reason; the plain activation of the same version
-// is refused on its form with the server's reason, which names the way out.
-func TestForceActivateAsksForTheVersionAndTheReason(t *testing.T) {
+// TestForceActivateAsksForTheReceiversNameAndTheReason guards the forced
+// activation of a version: the receiver's name is typed first, the reason is
+// needed, and the request carries force and the reason; the plain activation of
+// the same version is refused on its form with the server's reason, which names
+// the way out.
+func TestForceActivateAsksForTheReceiversNameAndTheReason(t *testing.T) {
 	r := newRig(t, 140, 40, routeSetup)
 	makeRuleSets(t, r)
 	if _, err := r.m.c.client.Routes.CreateRuleSet(t.Context(), &v1.CreateRuleSetRequest{Tenant: "t000", Receiver: "scanner1",
@@ -142,18 +124,18 @@ func TestForceActivateAsksForTheVersionAndTheReason(t *testing.T) {
 	// Version 3 is the newest, under the cursor. The plain activation is refused.
 	r.key("a")
 	r.expect("Run rule set 3 on scanner1")
-	r.typeText("3")
+	r.typeText("scanner1")
 	r.key("enter")
 	r.expect("Run rule set 3 on scanner1", "was not tried over the receiver's last receptions")
 	r.key("esc")
 
 	r.key("f")
-	r.expect("Force rule set 3 on scanner1", "Type the version", "Reason", "audit log")
+	r.expect("Force rule set 3 on scanner1", "Type the name", "Reason", "audit log")
 	_, before := r.fake.RouteChanges()
 	r.key("enter", "enter")
-	r.expect("not done: type 3 exactly")
+	r.expect("not done: type scanner1 exactly")
 	r.key("up", "ctrl+u")
-	r.typeText("3")
+	r.typeText("scanner1")
 	r.key("enter", "enter")
 	r.expect("say why the activation is forced")
 	if _, got := r.fake.RouteChanges(); len(got) != len(before) {
@@ -169,7 +151,9 @@ func TestForceActivateAsksForTheVersionAndTheReason(t *testing.T) {
 	r.expect("receiver scanner1 runs rule set version 3", "Rule sets of scanner1")
 
 	// Retiring: running none is an activation of version 0, with no force.
-	r.key("z", "0", "enter")
+	r.key("z")
+	r.typeText("scanner1")
+	r.key("enter")
 	_, got = r.fake.RouteChanges()
 	if q := got[len(got)-1]; q.GetVersion() != 0 || q.GetForce() {
 		t.Fatalf("running none asked: %v", q)
@@ -194,12 +178,12 @@ func TestRuleSetChangeKeysFollowTheRoleAndTheMask(t *testing.T) {
 		return r
 	}
 	r := open(v1.Role_ROLE_OPERATOR, false)
-	r.refuse("new from file", "force activate", "activate", "run none")
+	r.refuse("new from file", "new version from this one", "force activate", "activate", "run none")
 	r = open(v1.Role_ROLE_ADMIN, false)
-	r.expect("new from file", "force activate", "activate", "run none")
+	r.expect("new from file", "new version from this one", "force activate", "activate", "run none")
 	r = open(v1.Role_ROLE_ADMIN, true)
 	r.expect("hits")
-	r.refuse("new from file", "force activate", "run none")
+	r.refuse("new from file", "new version from this one", "force activate", "run none")
 }
 
 // TestRuleSetFormClearsTheFilesCommentWithTwoQuotes guards the comment field of
@@ -215,17 +199,19 @@ func TestRuleSetFormClearsTheFilesCommentWithTwoQuotes(t *testing.T) {
 
 	r.key("n")
 	r.typeText(ruleSetFile(t, profiledRuleSet))
-	r.key("enter", "enter", "enter", "enter", "enter")
+	r.key("enter", "enter")
 	creates, _ = r.fake.RouteChanges()
 	if len(creates) != base+1 || creates[base].GetRuleSet().GetComment() != "from the file" {
 		t.Fatalf("an empty comment field changed the file's comment: %v", creates)
 	}
+	r.expect("is made, not running")
+	r.key("esc")
 
 	r.key("n")
 	r.typeText(ruleSetFile(t, profiledRuleSet))
 	r.key("enter")
 	r.typeText(`""`)
-	r.key("enter", "enter", "enter", "enter")
+	r.key("enter")
 	creates, _ = r.fake.RouteChanges()
 	if len(creates) != base+2 || creates[base+1].GetRuleSet().GetComment() != "" || len(creates[base+1].GetRuleSet().GetArchiveRules()) != 1 {
 		t.Fatalf("two quotes did not clear the file's comment: %v", creates)

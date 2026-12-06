@@ -18,6 +18,14 @@ All notable changes to NoPACs are written here. The form is
   private dictionary under the creator that reserved its block ("CSA Image
   Header Info"), or "private (CREATOR)" when the dictionary does not know
   it, where it showed "-" before.
+- The program edits a receiver's rule sets: a new version is made from the
+  one under the cursor by adding, changing, moving and removing its archive
+  rules (match, storage, profile version, all picked), made not running,
+  tried on the latest studies, and run with the receiver's name typed;
+  forcing past an untried profile version is its own choice with a reason.
+- Arrows alone move through the program: up and down between rows, left
+  and right between choices side by side; a letter no longer moves the
+  cursor.
 - A search may name a catalog field by the DICOM keyword or tag of the
   value it holds (StudyInstanceUID, SeriesInstanceUID, StudyDate;
   ModalitiesInStudy at the study level, meaning a study holding a series of
