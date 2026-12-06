@@ -71,6 +71,14 @@ func TestSearchOrderPlans(t *testing.T) {
 		{query.LevelStudy, "study.label", "", false, "stu-2", "studies"},
 		{query.LevelStudy, "study.study_uid desc", "", false, "2.25.1.2500", "studies"},
 		{query.LevelPatient, "patient.label desc", "", false, "pat-000500", "patients"},
+		// The moment each row was first archived, the catalog's own column
+		// and its (created, id) index at each level; the series' through the
+		// view's join, which the walk of series_by_created drives (the
+		// search row is then read by its key, never whole).
+		{query.LevelSeries, "series.created desc", "", false, time.UnixMicro(500003000).UTC(), "series_search"},
+		{query.LevelSeries, "series.created", "", true, time.UnixMicro(500003000).UTC(), "series_search"},
+		{query.LevelStudy, "study.created desc", "", false, time.UnixMicro(500000000).UTC(), "studies"},
+		{query.LevelPatient, "patient.created", "", false, time.UnixMicro(500000000).UTC(), "patients"},
 	} {
 		comp := query.Compiler{Registry: search.Registry(), Dialect: query.Postgres, Now: time.Now()}
 		if c.hide {
@@ -96,7 +104,7 @@ func TestSearchOrderPlans(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ix, ok := search.IndexOrder(s.Keys[0].Field)
+		ix, ok := search.IndexOrder(s.Keys[0].Field, c.level)
 		if !ok {
 			t.Fatalf("%s has no index order", c.order)
 		}
@@ -123,6 +131,9 @@ func TestSearchOrderPlans(t *testing.T) {
 			for i, p := range parts {
 				read := p.Read(sq, s, orderPageRows)
 				plan := planOf(t, connQuerier{conn}, false, read.SQL, read.Args...)
+				if testing.Verbose() {
+					t.Logf("%s, part %d:\n%s\n%s", what, i+1, read.SQL, plan)
+				}
 				if why := orderPlanFault(plan, ix.Name, c.table, p.ByID); why != "" {
 					t.Errorf("%s, part %d: %s\n%s\n%s", what, i+1, why, read.SQL, plan)
 				}

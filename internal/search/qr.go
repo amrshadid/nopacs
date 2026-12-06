@@ -79,15 +79,20 @@ func CFindField(t uint32) (query.Field, bool) {
 // the field is held at another level; field is the field's name. It
 // returns false for an attribute no search field matches. A C-FIND and a
 // QIDO-RS search both map their keys here, so one key reads the same
-// column, by the same comparison, in both services.
+// column, by the same comparison, in both services. A field held at the
+// level searched is matched on that level's own column, as a condition
+// written there is; else on the topmost level that holds it.
 func KeyCondition(level query.Level, t uint32, n query.Node) (cond query.Node, field string, ok bool) {
 	f, ok := CFindField(t)
 	if !ok {
 		return nil, "", false
 	}
-	col, _ := Registry().Column(f)
+	col, here := Registry().ColumnAt(f, level)
+	if !here {
+		col, _ = Registry().Column(f)
+	}
 	cond = onField(n, f, col.Index&query.IndexExact == 0)
-	if col.Level != level {
+	if !here {
 		cond = &query.Has{Level: col.Level, Child: cond}
 	}
 	return cond, query.FieldString(f), true

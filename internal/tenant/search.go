@@ -120,7 +120,8 @@ type SearchResult struct {
 
 // SearchValues are the values the search tables hold of one row, by field:
 // each text as its column holds it, a number written in its shortest exact
-// form. A field the row has no value for is absent; a field with several
+// form, a timestamp as RFC 3339 text in UTC to the microsecond (the same
+// from either database). A field the row has no value for is absent; a field with several
 // values lists them in the order the file wrote them, an empty value between
 // two others as "" so each keeps its place, and a person's name whole, its
 // component groups joined by "=" (PS3.5 6.2.1.2).

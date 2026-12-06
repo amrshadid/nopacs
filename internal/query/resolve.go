@@ -106,16 +106,30 @@ func (rv resolver) leaf(n *Leaf, level Level) (Node, error) {
 	var up Level
 	if a, ok := rv.r.aliases[written]; ok {
 		if a.At != "" {
-			target := rv.r.cols[a.Target]
+			// An alias kept to a level names a target held at one level
+			// (NewRegistry).
+			target := rv.r.levels[a.Target][0]
 			if level != a.At {
 				return nil, &fieldError{field: written, why: "it is compared only at level " + string(a.At) + ", where it means has " +
-					string(target.Level) + " (" + a.Target + " ...); at level " + string(level) + " compare " + a.Target}
+					string(target) + " (" + a.Target + " ...); at level " + string(level) + " compare " + a.Target}
 			}
-			up = target.Level
+			up = target
 		}
 		l.Field = a.target
 	}
-	if col, ok := rv.r.cols[FieldString(l.Field)]; ok && col.UID && l.Op != OpContains && l.Op != OpWords && l.Op != OpMatches {
+	// The column is the one of the level the leaf is compared at; a field
+	// not held there, which Compile refuses, is checked by the column of the
+	// topmost level that holds it, so its values are refused the same way
+	// wherever it is written.
+	at := level
+	if up != "" {
+		at = up
+	}
+	col, ok := rv.r.ColumnAt(l.Field, at)
+	if !ok {
+		col, ok = rv.r.Column(l.Field)
+	}
+	if ok && col.UID && l.Op != OpContains && l.Op != OpWords && l.Op != OpMatches {
 		// A UID has no case or accent: its folded form is itself, so "="
 		// and "nocase" compare it exactly, on the exact index.
 		l.Fold = false

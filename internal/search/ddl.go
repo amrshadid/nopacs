@@ -45,6 +45,9 @@ func Tables() []string {
 type OrderIndex struct {
 	// Field is the field, as query.FieldString writes it.
 	Field string
+	// Level is the level whose rows the index orders: the field's column
+	// at that level (a field may be held at several).
+	Level query.Level
 	// Table is the table the index is on, and Name the index's name on
 	// Postgres.
 	Table, Name string
@@ -71,36 +74,48 @@ type OrderIndex struct {
 
 // OrderIndexes returns the indexes that give a level's rows in the order of
 // one field: every single-valued attribute of the series' row (by its folded
-// column when it has one), and the catalog's study date, calling and called
-// AE titles, study label, Study Instance UID and patient label. A field not
-// listed sorts only a search that matches a bounded number of rows (the
-// database sorts them): an attribute with several values has no single
-// value to sort by, and the series' label and UID are read through the
-// view's join, which an index of the search table cannot order.
+// column when it has one), the catalog's study date, calling and called AE
+// titles, study label, Study Instance UID and patient label, and the moment
+// each patient, study and series was first archived. A field not listed
+// sorts only a search that matches a bounded number of rows (the database
+// sorts them): an attribute with several values has no single value to sort
+// by, and the series' label and UID are read through the view's join, which
+// an index of the search table cannot order. The series' created is read
+// through that join too, but its index is the catalog's (created, id): its
+// column breaks ties by the catalog's id the view holds (catalog_id,
+// query.Column.JoinKey), and a walk of the index is joined to the search
+// row by its key. Every series' search row has its catalog row (the
+// catalog writes, hides and removes both in one transaction), so the
+// series' created is held as the catalog holds it, NOT NULL.
 func OrderIndexes() []OrderIndex {
 	out := []OrderIndex{
-		{Field: "patient.label", Table: "patients", Name: "patients_folded_key", Column: "folded", Key: "id", Unique: true, Held: true},
-		{Field: "study.date", Table: "studies", Name: "studies_by_study_date", Column: "study_date", Key: "id"},
-		{Field: "calling_ae", Table: "studies", Name: "studies_by_calling_ae", Column: "calling_ae", Key: "id"},
-		{Field: "called_ae", Table: "studies", Name: "studies_by_called_ae", Column: "called_ae", Key: "id"},
-		{Field: "study.label", Table: "studies", Name: "studies_by_folded_label", Column: "folded", Key: "id", Rebuilt: true, Held: true},
-		{Field: "study.study_uid", Table: "studies", Name: "studies_study_uid_key", Column: "study_uid", Key: "id", Unique: true, Held: true},
+		{Field: "patient.label", Level: query.LevelPatient, Table: "patients", Name: "patients_folded_key", Column: "folded", Key: "id", Unique: true, Held: true},
+		{Field: "patient.created", Level: query.LevelPatient, Table: "patients", Name: "patients_by_created", Column: "created", Key: "id", Held: true},
+		{Field: "study.date", Level: query.LevelStudy, Table: "studies", Name: "studies_by_study_date", Column: "study_date", Key: "id"},
+		{Field: "calling_ae", Level: query.LevelStudy, Table: "studies", Name: "studies_by_calling_ae", Column: "calling_ae", Key: "id"},
+		{Field: "called_ae", Level: query.LevelStudy, Table: "studies", Name: "studies_by_called_ae", Column: "called_ae", Key: "id"},
+		{Field: "study.label", Level: query.LevelStudy, Table: "studies", Name: "studies_by_folded_label", Column: "folded", Key: "id", Rebuilt: true, Held: true},
+		{Field: "study.study_uid", Level: query.LevelStudy, Table: "studies", Name: "studies_study_uid_key", Column: "study_uid", Key: "id", Unique: true, Held: true},
+		{Field: "study.created", Level: query.LevelStudy, Table: "studies", Name: "studies_by_created", Column: "created", Key: "id", Held: true},
+		{Field: "series.created", Level: query.LevelSeries, Table: "series", Name: "series_by_created", Column: "created", Key: "id", Held: true},
 	}
 	for _, a := range singles() {
 		col := a.Column()
 		if a.Folded {
 			col = a.FoldedColumn()
 		}
-		out = append(out, OrderIndex{Field: a.Keyword, Table: SeriesTable, Name: SeriesTable + "_" + col, Column: col, Key: "series_id", Rebuilt: true})
+		out = append(out, OrderIndex{Field: a.Keyword, Level: query.LevelSeries, Table: SeriesTable, Name: SeriesTable + "_" + col, Column: col,
+			Key: "series_id", Rebuilt: true})
 	}
 	return out
 }
 
-// IndexOrder returns the index that gives the rows in the order of a field,
-// written as query.FieldString writes it, and whether it has one.
-func IndexOrder(field string) (OrderIndex, bool) {
+// IndexOrder returns the index that gives the rows of a level in the order
+// of a field, written as query.FieldString writes it, and whether it has
+// one: a field held at several levels has an index, or none, at each.
+func IndexOrder(field string, level query.Level) (OrderIndex, bool) {
 	for _, o := range OrderIndexes() {
-		if o.Field == field {
+		if o.Field == field && o.Level == level {
 			return o, true
 		}
 	}
@@ -110,7 +125,8 @@ func IndexOrder(field string) (OrderIndex, bool) {
 // OrderDDL returns the text of the tenant schema's order migration for one
 // database: in both, every text a series' row (and its hidden copy) keeps
 // longer than MaxText bytes is cut as Cap cuts it (capTexts), so a row
-// written before the cut sorts and resumes as a new one does; on Postgres
+// written before the cut sorts and resumes as a new one does; the series'
+// view is made again with the catalog's created (seriesView); on Postgres
 // each index OrderIndexes marks Rebuilt is made again as (column, id), under
 // its own name, so a search sorted by its field walks it in either direction
 // without a sort; on SQLite no index changes, since every index there
@@ -125,6 +141,11 @@ func OrderDDL(d Dialect) string {
 	for _, table := range []string{SeriesTable, HiddenPrefix + SeriesTable} {
 		b.WriteString(capTexts(d, table))
 	}
+	b.WriteString("--\n")
+	b.WriteString("-- A search of series reads the moment each was first archived through its view, so a search\n")
+	b.WriteString("-- sorted by it walks the catalog's series_by_created and joins the series' row by its key.\n")
+	b.WriteString("DROP VIEW " + SeriesView + ";\n")
+	b.WriteString(seriesView(d, true))
 	b.WriteString("--\n")
 	b.WriteString("-- The indexes a search sorted by one field walks: each gives the rows in the order of the\n")
 	b.WriteString("-- field's column and then the row's id, read forward for an ascending order and backward\n")
@@ -199,6 +220,28 @@ func cutAt(starts func(i int) string) string {
 		" WHEN " + starts(MaxText-1) + " THEN " + strconv.Itoa(MaxText-1) +
 		" WHEN " + starts(MaxText-2) + " THEN " + strconv.Itoa(MaxText-2) +
 		" ELSE " + strconv.Itoa(MaxText-3) + " END"
+}
+
+// seriesView returns the statement that makes SeriesView: the series' row
+// with the series' UID and labels and its study and patient from the
+// catalog, and with created the moment the catalog first archived the
+// series and catalog_id the catalog's id of the series (series_id through
+// the join, what a sort by created breaks ties by), which the tenant
+// schema's order migration adds (OrderDDL). The columns are those the
+// baseline's view holds, in its order, the two added after them all.
+func seriesView(d Dialect, created bool) string {
+	var cols []string
+	for _, def := range columnDefs(d) {
+		cols = append(cols, "ss."+strings.Fields(def)[0])
+	}
+	last := strings.Join(cols, ", ")
+	if created {
+		last += ", s.created AS created, s.id AS catalog_id"
+	}
+	return "CREATE VIEW " + SeriesView + " AS SELECT ss.series_id, s.study_id AS parent_study_id, se.patient_id AS parent_patient_id, s.series_uid AS series_uid,\n" +
+		"    s.label AS label, s.folded AS label_folded,\n" +
+		"    " + last + "\n" +
+		"    FROM " + SeriesTable + " AS ss LEFT JOIN series AS s ON s.id = ss.series_id LEFT JOIN studies AS se ON se.id = s.study_id;\n"
 }
 
 // sqlType returns the column type of an attribute's exact column.
@@ -352,18 +395,11 @@ func DDL(d Dialect) string {
 		w("END;")
 	}
 	w("")
-	var cols []string
-	for _, def := range defs {
-		cols = append(cols, "ss."+strings.Fields(def)[0])
-	}
 	w("-- What a search over series reads: the series' row with the study and patient the")
 	w("-- catalog holds it under now, so a move or a merge changes no row of the search table.")
 	w("-- Both joins are on a primary key and a search that names neither column does not")
 	w("-- make them.")
-	w("CREATE VIEW %s AS SELECT ss.series_id, s.study_id AS parent_study_id, se.patient_id AS parent_patient_id, s.series_uid AS series_uid,", SeriesView)
-	w("    s.label AS label, s.folded AS label_folded,")
-	w("    %s", strings.Join(cols, ", "))
-	w("    FROM %s AS ss LEFT JOIN series AS s ON s.id = ss.series_id LEFT JOIN studies AS se ON se.id = s.study_id;", SeriesTable)
+	b.WriteString(seriesView(d, false))
 	w("")
 	w("CREATE INDEX studies_by_calling_ae ON studies (calling_ae, id);")
 	w("CREATE INDEX studies_by_called_ae ON studies (called_ae, id);")

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/query"
@@ -40,12 +41,29 @@ const (
 
 // SortPosition is the row a page of a sorted search resumes after: its sort
 // values, one per key of the order (nil for an absent value, a string for
-// text, a date or a time, a float64 for a number), and its id.
+// text, a date or a time, a float64 for a number, a time.Time in UTC for a
+// timestamp), and its id.
 type SortPosition struct {
 	// Values are the row's sort values, as query.Sort.Values selects them.
 	Values []any
 	// ID is the row's id.
 	ID int64
+}
+
+// bound returns the position with each timestamp in the form the driver's
+// columns hold a time (CatalogSQL.Time: microseconds on SQLite, a time on
+// Postgres), what a statement binds; nil stays nil.
+func (r SearchReader[T]) bound(p *SortPosition) *SortPosition {
+	if p == nil {
+		return nil
+	}
+	out := &SortPosition{ID: p.ID, Values: slices.Clone(p.Values)}
+	for i, v := range out.Values {
+		if t, ok := v.(time.Time); ok {
+			out.Values[i] = r.SQL.Time(t)
+		}
+	}
+	return out
 }
 
 // SortPart is one statement of a page walked in index order: a condition on
@@ -71,6 +89,8 @@ type SortPart struct {
 // for the same alias (s, of one key) and the index that gives that order
 // (ix). Each part is one range of the index, read forward for an ascending
 // field and backward for a descending one, the row's id going the same way.
+// The values of after are bound as they are: a timestamp in the form the
+// driver's columns hold a time.
 //
 // The parts split what one ORDER BY with NULLS LAST would mix, so that no
 // part needs a sort: an index keeps absent values (NULL, or empty text on a
@@ -95,8 +115,14 @@ func IndexOrderParts(sq query.SQL, s query.Sort, ix search.OrderIndex, d query.D
 	}
 	col := sq.Alias + "." + ix.Column
 	present, absent := col+" IS NOT NULL", col+" IS NULL"
-	if k.Column.EmptyAbsent {
+	switch {
+	case k.Column.EmptyAbsent:
 		present, absent = col+" <> ''", col+" = ''"
+	case k.Column.JoinKey != "":
+		// A column read through an outer join: a comparison no NULL meets
+		// lets the database read the join as an inner one, from the
+		// joined table's index (SQLite takes no IS NOT NULL so).
+		present = col + " = " + col
 	}
 	dir, past := "", " > "
 	if k.Descending {
@@ -175,7 +201,7 @@ func indexOrder(q tenant.SearchQuery, s query.Sort) (search.OrderIndex, bool) {
 		return search.OrderIndex{}, false
 	}
 	k := s.Keys[0]
-	ix, ok := search.IndexOrder(k.Field)
+	ix, ok := search.IndexOrder(k.Field, q.Level)
 	if !ok {
 		return search.OrderIndex{}, false
 	}
@@ -263,7 +289,7 @@ func (r SearchReader[T]) sortedPage(ctx context.Context, q tenant.SearchQuery, s
 
 // indexPage reads up to a page and one row in index order, part by part.
 func (r SearchReader[T]) indexPage(ctx context.Context, q tenant.SearchQuery, sq query.SQL, s query.Sort, ix search.OrderIndex, after *SortPosition) ([]SortPosition, error) {
-	parts, err := IndexOrderParts(sq, s, ix, r.Dialect, after)
+	parts, err := IndexOrderParts(sq, s, ix, r.Dialect, r.bound(after))
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +326,7 @@ func (r SearchReader[T]) boundedPage(ctx context.Context, q tenant.SearchQuery, 
 	args := slices.Clone(sq.Args)
 	where := "(" + sq.Where + ")"
 	if after != nil {
-		cond, err := s.After(after.Values, after.ID, func(v any) string {
+		cond, err := s.After(r.bound(after).Values, after.ID, func(v any) string {
 			args = append(args, v)
 			return r.Dialect.Placeholder(len(args))
 		})
@@ -314,16 +340,25 @@ func (r SearchReader[T]) boundedPage(ctx context.Context, q tenant.SearchQuery, 
 }
 
 // sortedRows runs a read of SortPart.Read and scans each row's id and sort
-// values: a number as a float64, text as a string, an absent value as nil.
+// values: a number as a float64, a timestamp as a time.Time in UTC, text as
+// a string, an absent value as nil.
 func (r SearchReader[T]) sortedRows(ctx context.Context, read CatalogRead, s query.Sort) ([]SortPosition, error) {
+	stamps := slices.ContainsFunc(s.Keys, func(k query.SortKey) bool { return k.Column.Type == query.TypeTimestamp })
 	return rows(ctx, r.Run, "the search cannot be run", read, func(row Row, out *SortPosition) error {
 		nums := make([]sql.NullFloat64, len(s.Keys))
 		texts := make([]sql.NullString, len(s.Keys))
+		var times []DBTime
+		if stamps {
+			times = make([]DBTime, len(s.Keys))
+		}
 		dest := []any{&out.ID}
 		for i, k := range s.Keys {
-			if k.Column.Type == query.TypeNumber {
+			switch k.Column.Type {
+			case query.TypeNumber:
 				dest = append(dest, &nums[i])
-			} else {
+			case query.TypeTimestamp:
+				dest = append(dest, &times[i])
+			default:
 				dest = append(dest, &texts[i])
 			}
 		}
@@ -332,11 +367,20 @@ func (r SearchReader[T]) sortedRows(ctx context.Context, read CatalogRead, s que
 		}
 		out.Values = make([]any, len(s.Keys))
 		for i, k := range s.Keys {
-			switch {
-			case k.Column.Type == query.TypeNumber && nums[i].Valid:
-				out.Values[i] = nums[i].Float64
-			case k.Column.Type != query.TypeNumber && texts[i].Valid:
-				out.Values[i] = texts[i].String
+			switch k.Column.Type {
+			case query.TypeNumber:
+				if nums[i].Valid {
+					out.Values[i] = nums[i].Float64
+				}
+			case query.TypeTimestamp:
+				// DBTime reads NULL as the zero time.
+				if !times[i].T.IsZero() {
+					out.Values[i] = times[i].T
+				}
+			default:
+				if texts[i].Valid {
+					out.Values[i] = texts[i].String
+				}
 			}
 		}
 		return nil
@@ -346,14 +390,17 @@ func (r SearchReader[T]) sortedRows(ctx context.Context, read CatalogRead, s que
 // sortCursor returns the cursor of a sorted page that resumes after row: the
 // case the walk is served by, the row's id, and each sort value with its
 // kind, so a number is read back as a number and text as text: "-" for an
-// absent value, "n" and the number in its shortest exact form, "t" and the
-// text.
+// absent value, "n" and the number in its shortest exact form, "u" and a
+// timestamp's microseconds since 1970 (the precision both databases keep),
+// "t" and the text.
 func sortCursor(binding, kase string, row SortPosition) string {
 	fields := []string{kase, strconv.FormatInt(row.ID, 10)}
 	for _, v := range row.Values {
 		switch v := v.(type) {
 		case float64:
 			fields = append(fields, "n"+strconv.FormatFloat(v, 'g', -1, 64))
+		case time.Time:
+			fields = append(fields, "u"+strconv.FormatInt(v.UnixMicro(), 10))
 		case string:
 			fields = append(fields, "t"+v)
 		default:
@@ -383,6 +430,7 @@ func decodeSortCursor(cursor, binding, kase string, s query.Sort) (*SortPosition
 	for i, k := range s.Keys {
 		v := f[2+i]
 		number := k.Column.Type == query.TypeNumber
+		stamp := k.Column.Type == query.TypeTimestamp
 		switch {
 		case v == "-":
 		case number && len(v) > 1 && v[0] == 'n':
@@ -391,7 +439,13 @@ func decodeSortCursor(cursor, binding, kase string, s query.Sort) (*SortPosition
 				return nil, errBadCursor()
 			}
 			pos.Values[i] = n
-		case !number && v != "" && v[0] == 't':
+		case stamp && len(v) > 1 && v[0] == 'u':
+			n, err := strconv.ParseInt(v[1:], 10, 64)
+			if err != nil {
+				return nil, errBadCursor()
+			}
+			pos.Values[i] = time.UnixMicro(n).UTC()
+		case !number && !stamp && v != "" && v[0] == 't':
 			pos.Values[i] = v[1:]
 		default:
 			return nil, errBadCursor()

@@ -108,6 +108,7 @@ file's header:
 | `study.receiver`, `calling_ae`, `called_ae` | study | text: the receiver's name, the sender's and the receiver's AE titles | `==`, `in`, `prefix`, `like` (exact only) |
 | `study.study_uid` | study | UID: the Study Instance UID | `==` and `=` (the same for a UID), `in`, `prefix`, `like`, `present` |
 | `series.series_uid` | series | UID: the Series Instance UID | the same |
+| `patient.created`, `study.created`, `series.created` | patient, study, series | date and time: when the row was first archived, shown as RFC 3339 in UTC | nothing; a search sorts by it (`--order 'series.created desc'`), read from its index at any size |
 
 A UID has no case or accent, so `=` compares it exactly, as `==` does, on its
 index. A value compared with a UID must be one (PS3.5 9.1): at most 64 bytes of

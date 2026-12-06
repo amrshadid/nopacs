@@ -198,6 +198,14 @@ func Registry() *query.Registry {
 			// (PS3.5 9.1) and compared exactly, its folded form itself.
 			{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact, UID: true},
 			{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact, UID: true},
+			// The moment each row was first archived, the catalog's own
+			// column at each level: a search is sorted by it, newest or
+			// oldest first, walking the catalog's index on (created, id).
+			// The series' is read through the view's join of the catalog's
+			// row, whose id the view holds as catalog_id.
+			{Field: "patient.created", Level: query.LevelPatient, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact},
+			{Field: "study.created", Level: query.LevelStudy, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact},
+			{Field: "series.created", Level: query.LevelSeries, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact, JoinKey: "catalog_id"},
 		}
 		for _, a := range attributes {
 			cols = append(cols, query.Column{

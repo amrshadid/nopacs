@@ -133,8 +133,10 @@ func (c Compiler) restricted(where string, level Level, alias string) string {
 // without its check of UID values) and it is checked (Check); every field
 // must be
 // in the registry at the level it is compared at (a field of another
-// level is reached through "has"); its values must be of the column's
-// type. A condition no index serves is refused with a *NotServedError:
+// level is reached through "has"; a field held at several levels is the
+// column of the level it is compared at); its values must be of the
+// column's type, and a timestamp is compared by none. A condition no index
+// serves is refused with a *NotServedError:
 // a leaf is served by an index of the kind its operator needs, an "and" by
 // one served child, an "or" by every child, a "has" by its child; a "not"
 // alone never, "absent" of a multi-valued attribute never (it holds for
@@ -238,16 +240,22 @@ func (c Compiler) served(n Node, level Level) (bool, *NotServedError, error) {
 	return false, nil, invalid("a node is missing")
 }
 
-// column returns a leaf's column, refusing a field the registry does not
-// have, one held at another level, and values of another type.
+// column returns a leaf's column at the level it is compared at, refusing a
+// field the registry does not have, one held only at other levels, and
+// values of another type. A field held at several levels is the column of
+// the level compared: inside "has" the other level's, outside it this one's.
 func (c Compiler) column(l *Leaf, level Level) (Column, error) {
 	name := FieldString(l.Field)
-	col, ok := c.Registry.Column(l.Field)
+	col, ok := c.Registry.ColumnAt(l.Field, level)
 	if !ok {
-		return Column{}, &fieldError{field: name, why: "it is not a search attribute; it must be added to the search table and indexed", unknown: true}
+		held := c.Registry.Levels(l.Field)
+		if len(held) == 0 {
+			return Column{}, &fieldError{field: name, why: "it is not a search attribute; it must be added to the search table and indexed", unknown: true}
+		}
+		return Column{}, &fieldError{field: name, why: "it is held at level " + heldAt(held) + "; compare it inside has " + string(held[0]) + " (...)"}
 	}
-	if col.Level != level {
-		return Column{}, &fieldError{field: name, why: "it is held at level " + string(col.Level) + "; compare it inside has " + string(col.Level) + " (...)"}
+	if col.Type == TypeTimestamp {
+		return Column{}, &fieldError{field: name, why: "it is the moment a row was archived, which a search is sorted by and no condition compares"}
 	}
 	if l.Op == OpMatches {
 		return col, nil

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/amrshadid/go-dicom/tag"
 )
@@ -30,6 +31,14 @@ const (
 	TypeTime
 	// TypeDateTime holds YYYYMMDDHHMMSS[.F].
 	TypeDateTime
+	// TypeTimestamp holds a moment the archive recorded (when a row was
+	// first archived), as each database holds a time: microseconds since
+	// 1970 in an integer on SQLite, a timestamp with time zone on Postgres.
+	// A search is sorted by it; no condition compares it, since no value of
+	// the language names a moment (a date or a date-time names a day or a
+	// time of a day, in no zone). A sort value of it is a time.Time, bound
+	// in the database's own form by the caller.
+	TypeTimestamp
 )
 
 // Index is the set of indexes a column has, which decides the comparisons
@@ -54,9 +63,11 @@ const (
 type Column struct {
 	// Field is the field as Parse reads it ("SeriesDescription",
 	// "study.date", "(0018,0050)"); the registry keys the column by its
-	// canonical spelling (FieldString).
+	// canonical spelling (FieldString) and its level.
 	Field string
-	// Level is the level whose table holds the column.
+	// Level is the level whose table holds the column. One field may be
+	// held at several levels, a column at each: a comparison of it means the
+	// value of the rows of the level it is evaluated at.
 	Level Level
 	// Type is the type of its values.
 	Type ColumnType
@@ -86,6 +97,16 @@ type Column struct {
 	// range then compare it with '' too, since an attribute with no value
 	// is absent and matches no range (PS3.4 C.2.2.2.5).
 	EmptyAbsent bool
+	// JoinKey, when not empty, says Exact is read from another table than
+	// the level's, through an outer join on the row's id (a view's column of
+	// the catalog's row), and names the column holding that table's id,
+	// equal to the level's Key on every row the join finds. An order whose
+	// first field it is breaks its ties by JoinKey, so the other table's
+	// index on (column, id) gives the order without a sort, and a walk of
+	// that index asks for a value with a comparison no NULL meets (column =
+	// column): a database reads an outer join from its own side otherwise
+	// (SQLite takes no IS NOT NULL as such a comparison).
+	JoinKey string
 	// UID says the column holds a unique identifier (PS3.5 9.1): text of
 	// digits and dots, with no case or accent, so its folded form is itself.
 	// A folded comparison of it is compared exactly, on its exact index, and
@@ -106,8 +127,9 @@ type Alias struct {
 	Target string
 	// At, when set, is the one level a comparison of the alias is made at:
 	// there it means "has" a row of Target's level whose Target matches, and
-	// at any other level it is refused. Empty: the alias is Target wherever
-	// Target is.
+	// at any other level it is refused; Target is then held at one level, so
+	// the "has" has one level to reach. Empty: the alias is Target wherever
+	// Target is, at each level that holds it.
 	At Level
 }
 
@@ -128,11 +150,24 @@ type Table struct {
 }
 
 // Registry is the search tables and their columns: the only source of the
-// identifiers a compiled query holds.
+// identifiers a compiled query holds. A column is keyed by its field and its
+// level, so one field may be held at several levels (an attribute that
+// varies inside a series, held by each instance's row and by the series'
+// row): a condition, an order or a facet reads the column of the level it
+// is evaluated at, and the value of another level only through "has".
 type Registry struct {
-	tables  map[Level]Table
-	cols    map[string]Column
+	tables map[Level]Table
+	cols   map[colKey]Column
+	// levels lists, for each field, the levels that hold it, from the top.
+	levels  map[string][]Level
 	aliases map[string]alias
+}
+
+// colKey is what a column is keyed by: its field as FieldString writes it,
+// and its level.
+type colKey struct {
+	field string
+	level Level
 }
 
 // identifier is the form of every table and column name the registry
@@ -142,14 +177,15 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 // NewRegistry checks the tables and columns and returns their registry.
 // Every name must be a plain identifier (lower-case letters, digits and
 // "_", at most 63 bytes, which Postgres keeps whole); every column's field
-// must parse and appear once; its level must have a table; a folded column
-// or a folded index is text only; a trigram index needs a folded column; a
-// UID column is text with an exact index and no folded column or values
-// table. Each alias must parse, name no registered field and appear once,
-// name a registered target, and, when it is kept to a level, a level with a
-// table other than its target's.
+// must parse and appear once at its level (it may appear at other levels,
+// a column at each, of one type); its level must have a table; a folded
+// column or a folded index is text only; a trigram index needs a folded
+// column; a UID column is text with an exact index and no folded column or
+// values table. Each alias must parse, name no registered field and appear
+// once, name a registered target, and, when it is kept to a level, a target
+// held at one level, other than the one it is kept to, which has a table.
 func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, error) {
-	r := &Registry{tables: map[Level]Table{}, cols: map[string]Column{}, aliases: map[string]alias{}}
+	r := &Registry{tables: map[Level]Table{}, cols: map[colKey]Column{}, levels: map[string][]Level{}, aliases: map[string]alias{}}
 	for _, t := range tables {
 		if t.Level.depth() < 0 {
 			return nil, errors.New("query: a table's level is unknown")
@@ -180,14 +216,23 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 			return nil, err
 		}
 		key := FieldString(f)
-		if _, dup := r.cols[key]; dup {
-			return nil, errors.New("query: field " + key + " is registered twice")
+		if _, dup := r.cols[colKey{key, c.Level}]; dup {
+			return nil, errors.New("query: field " + key + " is registered twice at level " + string(c.Level))
 		}
 		if _, ok := r.tables[c.Level]; !ok {
 			return nil, errors.New("query: field " + key + " is at a level with no table")
 		}
-		if c.Type < TypeText || c.Type > TypeDateTime {
+		if c.Type < TypeText || c.Type > TypeTimestamp {
 			return nil, errors.New("query: field " + key + " has no type")
+		}
+		if c.Type == TypeTimestamp && (c.Values != "" || c.EmptyAbsent) {
+			return nil, errors.New("query: field " + key + " is a timestamp: one value in its level's table, NULL when absent")
+		}
+		if lv := r.levels[key]; len(lv) > 0 && r.cols[colKey{key, lv[0]}].Type != c.Type {
+			// A value is parsed by its field's kind before its level is
+			// known (a QIDO-RS key, a C-FIND key, a facet's value), so one
+			// field has one type at every level.
+			return nil, errors.New("query: field " + key + " is of another type at level " + string(c.Level) + " than at " + string(lv[0]))
 		}
 		names := []string{c.Exact}
 		if c.Folded != "" {
@@ -198,6 +243,12 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 		}
 		if c.Values != "" {
 			names = append(names, c.Values)
+		}
+		if c.JoinKey != "" {
+			if c.Values != "" {
+				return nil, errors.New("query: field " + key + " is multi-valued and read through no join")
+			}
+			names = append(names, c.JoinKey)
 		}
 		for _, n := range names {
 			if !identifier.MatchString(n) {
@@ -221,7 +272,8 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 		if c.UID && (c.Type != TypeText || c.Folded != "" || c.Values != "" || c.Index != IndexExact) {
 			return nil, errors.New("query: field " + key + " is a UID: text with an exact index, no folded column and no values table")
 		}
-		r.cols[key] = c
+		r.cols[colKey{key, c.Level}] = c
+		r.levels[key] = insertLevel(r.levels[key], c.Level)
 	}
 	for _, a := range aliases {
 		f, err := ParseField(a.Field)
@@ -229,7 +281,7 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 			return nil, err
 		}
 		key := FieldString(f)
-		if _, dup := r.cols[key]; dup {
+		if len(r.levels[key]) > 0 {
 			return nil, errors.New("query: alias " + key + " is a registered field")
 		}
 		if _, dup := r.aliases[key]; dup {
@@ -239,12 +291,15 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 		if err != nil {
 			return nil, err
 		}
-		target, ok := r.cols[FieldString(tf)]
-		if !ok {
+		held := r.levels[FieldString(tf)]
+		if len(held) == 0 {
 			return nil, errors.New("query: alias " + key + " names " + a.Target + ", which is not registered")
 		}
 		if a.At != "" {
-			if _, ok := r.tables[a.At]; !ok || a.At == target.Level {
+			if len(held) != 1 {
+				return nil, errors.New("query: alias " + key + " is kept to a level and names " + a.Target + ", held at several levels; a has reaches one")
+			}
+			if _, ok := r.tables[a.At]; !ok || a.At == held[0] {
 				return nil, errors.New("query: alias " + key + " is kept to a level with no table or to its target's own")
 			}
 		}
@@ -264,10 +319,59 @@ func isPersonName(f Field) bool {
 	return last.Creator == "" && (last.Tag>>16)%2 == 0 && tag.Tag(last.Tag).GetVR() == "PN"
 }
 
-// Column returns the column of a field, and whether the registry has one.
+// insertLevel returns levels with l added in its place from the top.
+func insertLevel(levels []Level, l Level) []Level {
+	out := append(levels, l)
+	for i := len(out) - 1; i > 0 && out[i].depth() < out[i-1].depth(); i-- {
+		out[i], out[i-1] = out[i-1], out[i]
+	}
+	return out
+}
+
+// Column returns the column of a field at the topmost level that holds it,
+// and whether the registry has one at any level. It is for a caller that
+// asks of the field alone (its type, whether it is searchable); one that
+// evaluates it over the rows of a level asks ColumnAt, since a field held
+// at a lower level as well means another column there.
 func (r *Registry) Column(f Field) (Column, bool) {
-	c, ok := r.cols[FieldString(f)]
+	name := FieldString(f)
+	lv := r.levels[name]
+	if len(lv) == 0 {
+		return Column{}, false
+	}
+	return r.cols[colKey{name, lv[0]}], true
+}
+
+// ColumnAt returns the column of a field at a level: the one a comparison,
+// an order or a facet of the rows of that level reads. It reports false
+// when the level holds no column of the field, which may be held at
+// another (Levels).
+func (r *Registry) ColumnAt(f Field, level Level) (Column, bool) {
+	c, ok := r.cols[colKey{FieldString(f), level}]
 	return c, ok
+}
+
+// Levels returns the levels that hold a column of a field, from the top;
+// none for a field the registry does not have.
+func (r *Registry) Levels(f Field) []Level {
+	return append([]Level(nil), r.levels[FieldString(f)]...)
+}
+
+// heldAt writes the levels that hold a field for a message: "series", or
+// "series and instance".
+func heldAt(levels []Level) string {
+	var b strings.Builder
+	for i, l := range levels {
+		switch {
+		case i == 0:
+		case i == len(levels)-1:
+			b.WriteString(" and ")
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(string(l))
+	}
+	return b.String()
 }
 
 // Alias returns the alias a field is, with its target as FieldString writes

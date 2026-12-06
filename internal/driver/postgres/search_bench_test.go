@@ -62,7 +62,9 @@ func benchCommitSearch(b *testing.B, preload int) {
 // search of a tenant of 5,000 series: in the order of ids, with no condition
 // and with one on Modality; then sorted by SliceThickness descending, read
 // from its index (no condition) and sorted by the database (the condition on
-// Modality). The pages by id are what a search without an order costs.
+// Modality); then sorted by series.created descending, the catalog's index
+// walked through the view's join. The pages by id are what a search without
+// an order costs.
 func BenchmarkSearchRead(b *testing.B) {
 	ctx := context.Background()
 	address := withParams(b, newSchema(b), map[string]string{"pool_max_conns": "16"})
@@ -86,6 +88,7 @@ func BenchmarkSearchRead(b *testing.B) {
 		{"by id where Modality", modality, ""},
 		{"index order", nil, "SliceThickness desc"},
 		{"sorted by the database", modality, "SliceThickness desc"},
+		{"index order by series.created", nil, "series.created desc"},
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			o, err := query.ParseOrder(c.order)

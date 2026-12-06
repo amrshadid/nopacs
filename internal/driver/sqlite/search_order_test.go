@@ -98,6 +98,14 @@ func TestSearchOrderPlans(t *testing.T) {
 		{query.LevelStudy, "study.label", "", false, "stu-2"},
 		{query.LevelStudy, "study.study_uid desc", "", false, "2.25.1.2500"},
 		{query.LevelPatient, "patient.label desc", "", false, "pat-000500"},
+		// The moment each row was first archived, the catalog's own column
+		// and its (created, id) index at each level; the series' through the
+		// view's join, which the walk of series_by_created drives. SQLite
+		// holds a time as microseconds since 1970.
+		{query.LevelSeries, "series.created desc", "", false, int64(417002500)},
+		{query.LevelSeries, "series.created", "", true, int64(417002500)},
+		{query.LevelStudy, "study.created desc", "", false, int64(2500000000)},
+		{query.LevelPatient, "patient.created", "", false, int64(2500000000)},
 	} {
 		comp := query.Compiler{Registry: search.Registry(), Dialect: query.SQLite, Now: time.Now()}
 		if c.hide {
@@ -121,7 +129,7 @@ func TestSearchOrderPlans(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ix, ok := search.IndexOrder(srt.Keys[0].Field)
+		ix, ok := search.IndexOrder(srt.Keys[0].Field, c.level)
 		if !ok {
 			t.Fatalf("%s has no index order", c.order)
 		}
@@ -137,6 +145,9 @@ func TestSearchOrderPlans(t *testing.T) {
 			for i, p := range parts {
 				read := p.Read(sq, srt, 101)
 				plan := explainSQLite(t, db, read.SQL, read.Args...)
+				if testing.Verbose() {
+					t.Logf("%s where %q after %v, part %d:\n%s\n%s", c.order, c.cond, after, i+1, read.SQL, plan)
+				}
 				if why := sqliteOrderFault(strings.Split(plan, "\n"), index, p.ByID); why != "" {
 					t.Errorf("%s where %q after %v, part %d: %s\n%s\n%s", c.order, c.cond, after, i+1, why, read.SQL, plan)
 				}

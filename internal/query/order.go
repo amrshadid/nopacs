@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // MaxOrderFields is the most fields an order names before the row's id: each
@@ -149,10 +150,12 @@ func (r *Registry) sortField(f Field, level Level) (Field, string, error) {
 	written := FieldString(f)
 	if a, ok := r.aliases[written]; ok {
 		if a.At != "" {
-			target := r.cols[a.Target]
-			return Field{}, written, &fieldError{field: written, why: "it means has " + string(target.Level) + " (" + a.Target +
+			// An alias kept to a level names a target held at one level
+			// (NewRegistry).
+			target := r.levels[a.Target][0]
+			return Field{}, written, &fieldError{field: written, why: "it means has " + string(target) + " (" + a.Target +
 				" ...), a value of other rows than the " + string(level) + "'s own; sort by " + a.Target + " in a search of " +
-				string(target.Level)}
+				string(target)}
 		}
 		f = a.target
 	}
@@ -163,16 +166,21 @@ func (r *Registry) sortField(f Field, level Level) (Field, string, error) {
 }
 
 // sortColumn returns the column the rows of level are sorted by for the
-// registered field f, written as written. A field held at more than one
-// level (the time a row was archived is one per level) is to be looked up
-// by its level here; today the registry keys a column by its field alone.
+// registered field f, written as written: the field's column at that level,
+// so a field held at several levels sorts each level's rows by their own
+// value.
 func (r *Registry) sortColumn(f Field, level Level, written string) (Column, error) {
-	col, ok := r.cols[FieldString(f)]
+	col, ok := r.ColumnAt(f, level)
 	if !ok {
-		return Column{}, &fieldError{field: written, why: "it is not a search attribute, so the rows cannot be sorted by it", unknown: true}
-	}
-	if col.Level != level {
-		return Column{}, &fieldError{field: written, why: "it is held at level " + string(col.Level) + "; a " + string(level) +
+		held := r.Levels(f)
+		if len(held) == 0 {
+			return Column{}, &fieldError{field: written, why: "it is not a search attribute, so the rows cannot be sorted by it", unknown: true}
+		}
+		a := "a "
+		if level == LevelInstance {
+			a = "an "
+		}
+		return Column{}, &fieldError{field: written, why: "it is held at level " + heldAt(held) + "; " + a + string(level) +
 			" cannot be sorted by it"}
 	}
 	if col.Values != "" {
@@ -208,7 +216,8 @@ type SortKey struct {
 type Sort struct {
 	// Keys are the fields sorted by, in order; none sorts by id alone.
 	Keys []SortKey
-	// ID is the row's id, qualified by the table's alias: the last key.
+	// ID is the row's id, qualified by the table's alias: the last key. It
+	// is the table's Key, or the first key's JoinKey when it has one.
 	ID string
 	// Descending says the id sorts from the largest down: the first key
 	// does.
@@ -234,7 +243,7 @@ func (r *Registry) Sort(o []OrderField, level Level, alias string) (Sort, error)
 	t := r.tables[level]
 	s := Sort{ID: alias + "." + t.Key}
 	for _, f := range o {
-		col := r.cols[FieldString(f.Field)]
+		col, _ := r.ColumnAt(f.Field, level)
 		expr := alias + "." + col.Exact
 		if col.Folded != "" {
 			expr = alias + "." + col.Folded
@@ -245,6 +254,11 @@ func (r *Registry) Sort(o []OrderField, level Level, alias string) (Sort, error)
 		s.Keys = append(s.Keys, SortKey{Field: FieldString(f.Field), Descending: f.Descending, Column: col, Expr: expr})
 	}
 	s.Descending = len(o) > 0 && o[0].Descending
+	if len(s.Keys) > 0 && s.Keys[0].Column.JoinKey != "" {
+		// The row's id as the joined table holds it: the same value, which
+		// that table's index on (column, id) ends with.
+		s.ID = alias + "." + s.Keys[0].Column.JoinKey
+	}
 	return s, nil
 }
 
@@ -291,7 +305,8 @@ func (s Sort) IDAfter() string {
 // After returns the condition that holds for the rows after the row whose
 // sort values are values (one per key, as Values selects them: nil for an
 // absent value, a string for text, a date or a time, a float64 or an int64
-// for a number) and whose id is id, in the order OrderBy writes. Each value
+// for a number, a timestamp as its database binds it: a time.Time, or
+// SQLite's int64 of microseconds) and whose id is id, in the order OrderBy writes. Each value
 // is bound through bind, which returns its placeholder, in the order the
 // text holds them; the text holds only the keys' SQL, fixed fragments and
 // placeholders.
@@ -344,11 +359,21 @@ func (s Sort) after(b *strings.Builder, vals []any, i int, id int64, bind func(a
 
 // sortValue checks one value a page token holds for k and returns it as the
 // key compares it: nil for absent (and for empty text on an EmptyAbsent
-// column, which its key reads as absent), a float64 for a number, a string
-// otherwise. A value of another kind is refused, naming the field.
+// column, which its key reads as absent), a float64 for a number, a
+// timestamp as it is given, a string otherwise. A value of another kind is
+// refused, naming the field.
 func sortValue(k SortKey, v any) (any, error) {
 	if v == nil {
 		return nil, nil
+	}
+	if k.Column.Type == TypeTimestamp {
+		// A time.Time, or the integer of microseconds SQLite holds: the
+		// caller gives it in the form its database binds.
+		switch v.(type) {
+		case time.Time, int64:
+			return v, nil
+		}
+		return nil, &fieldError{field: k.Field, why: "a page token holds a value that is not a time for it"}
 	}
 	if k.Column.Type == TypeNumber {
 		switch n := v.(type) {

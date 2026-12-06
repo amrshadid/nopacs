@@ -83,7 +83,8 @@ func columnKind(t query.ColumnType) string {
 		return KindDate
 	case query.TypeTime:
 		return KindTime
-	case query.TypeDateTime:
+	case query.TypeDateTime, query.TypeTimestamp:
+		// A timestamp is shown as a day and a time (RFC 3339, UTC).
 		return KindDateTime
 	}
 	return KindText
@@ -101,6 +102,9 @@ var catalogFields = []Description{
 	{Field: "series.label", Kind: KindText, Level: "series", Text: "The series' label in the archive.", Example: "ser-0003"},
 	{Field: "study.study_uid", Kind: KindUID, Level: "study", Text: "The study's Study Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
 	{Field: "series.series_uid", Kind: KindUID, Level: "series", Text: "The series' Series Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
+	{Field: "patient.created", Kind: KindDateTime, Level: "patient", Text: "When the patient was first archived; a search sorts by it, no condition compares it.", Example: "2024-03-15T09:30:00"},
+	{Field: "study.created", Kind: KindDateTime, Level: "study", Text: "When the study was first archived; a search sorts by it, no condition compares it.", Example: "2024-03-15T09:30:00"},
+	{Field: "series.created", Kind: KindDateTime, Level: "series", Text: "When the series was first archived; a search sorts by it, no condition compares it.", Example: "2024-03-15T09:30:00"},
 }
 
 // Descriptions returns what every field a search can name holds: the

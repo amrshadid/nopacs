@@ -108,6 +108,14 @@ UPDATE hidden_series_search SET
      OR length(CAST(study_id AS BLOB)) > 256
      OR length(CAST(study_id_folded AS BLOB)) > 256;
 --
+-- A search of series reads the moment each was first archived through its view, so a search
+-- sorted by it walks the catalog's series_by_created and joins the series' row by its key.
+DROP VIEW series_search_view;
+CREATE VIEW series_search_view AS SELECT ss.series_id, s.study_id AS parent_study_id, se.patient_id AS parent_patient_id, s.series_uid AS series_uid,
+    s.label AS label, s.folded AS label_folded,
+    ss.source_uid, ss.modality, ss.modality_folded, ss.series_description, ss.series_description_folded, ss.series_number, ss.protocol_name, ss.protocol_name_folded, ss.study_description, ss.study_description_folded, ss.body_part_examined, ss.body_part_examined_folded, ss.manufacturer, ss.manufacturer_folded, ss.manufacturer_model_name, ss.manufacturer_model_name_folded, ss.station_name, ss.station_name_folded, ss.sequence_name, ss.sequence_name_folded, ss.patient_sex, ss.patient_age, ss.magnetic_field_strength, ss.slice_thickness, ss.repetition_time, ss.echo_time, ss.flip_angle, ss.acquisition_date, ss.acquisition_date_time, ss.patient_id, ss.patient_id_folded, ss.accession_number, ss.accession_number_folded, ss.study_id, ss.study_id_folded, ss.study_time, s.created AS created, s.id AS catalog_id
+    FROM series_search AS ss LEFT JOIN series AS s ON s.id = ss.series_id LEFT JOIN studies AS se ON se.id = s.study_id;
+--
 -- The indexes a search sorted by one field walks: each gives the rows in the order of the
 -- field's column and then the row's id, read forward for an ascending order and backward
 -- for a descending one, so a page costs the same whatever the tenant's size.

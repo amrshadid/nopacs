@@ -253,8 +253,18 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 	if !ok {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is not a search attribute")
 	}
+	if at, ok := search.Registry().ColumnAt(*q.Facet, q.Level); ok {
+		// A field held at several levels counts the values of the level
+		// searched.
+		col = at
+	}
 	if col.Level != q.Level {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is held at level "+string(col.Level)+", not "+string(q.Level))
+	}
+	if col.Type == query.TypeTimestamp {
+		// Nearly every row's moment is its own: a count by it would be a
+		// list of the rows, one each.
+		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is the moment a row was archived; sort by it instead")
 	}
 	reg, _ := search.Registry().Table(q.Level)
 	from, value, count := sq.From, sq.Alias+"."+col.Exact, "count(*)"

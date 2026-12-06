@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/query"
@@ -233,11 +234,15 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 			var id int64
 			texts := make([]sql.NullString, len(single))
 			nums := make([]sql.NullFloat64, len(single))
+			times := make([]DBTime, len(single))
 			dest := []any{&id}
 			for i, w := range single {
-				if w.col.Type == query.TypeNumber {
+				switch w.col.Type {
+				case query.TypeNumber:
 					dest = append(dest, &nums[i])
-				} else {
+				case query.TypeTimestamp:
+					dest = append(dest, &times[i])
+				default:
 					dest = append(dest, &texts[i])
 				}
 			}
@@ -245,11 +250,18 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 				return err
 			}
 			for i, w := range single {
-				if w.col.Type == query.TypeNumber {
+				switch {
+				case w.col.Type == query.TypeNumber:
 					if nums[i].Valid {
 						add(id, w.name, strconv.FormatFloat(nums[i].Float64, 'g', -1, 64))
 					}
-				} else if texts[i].Valid {
+				case w.col.Type == query.TypeTimestamp:
+					// The same text from either database (RFC 3339, UTC, to
+					// the microsecond both keep); DBTime reads NULL as zero.
+					if !times[i].T.IsZero() {
+						add(id, w.name, times[i].T.Format(time.RFC3339Nano))
+					}
+				case texts[i].Valid:
 					add(id, w.name, texts[i].String)
 				}
 			}

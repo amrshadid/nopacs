@@ -29,6 +29,12 @@ All notable changes to NoPACs are written here. The form is
   sortable at the level (`a` adds, `d` removes, left and right choose the
   direction), shows the order in force on the pane, the command and the
   results, and carries it into the typed search form and the export.
+- A search and its export may be sorted by the moment each patient, study
+  and series was first archived (`patient.created`, `study.created`,
+  `series.created`), newest or oldest first, read from the catalog's index
+  at any size; the value is shown as RFC 3339 time in UTC, and no condition
+  or facet compares it. A field held at more than one level is resolved by
+  the level a condition or an order is read at.
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.
