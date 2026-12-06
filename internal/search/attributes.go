@@ -243,7 +243,17 @@ func Registry() *query.Registry {
 		r, err := query.NewRegistry([]query.Table{
 			{Level: query.LevelPatient, Name: "patients", Key: "id"},
 			{Level: query.LevelStudy, Name: "studies", Key: "id", Parents: map[query.Level]string{query.LevelPatient: "patient_id"}},
-			{Level: query.LevelSeries, Name: SeriesView, Key: "series_id", Parents: map[query.Level]string{query.LevelPatient: "parent_patient_id", query.LevelStudy: "parent_study_id"}},
+			// The view's parent columns come through outer joins, which
+			// SQLite does not reorder, so there a "has" of a study or a
+			// patient finds the series through the catalog's index of a
+			// study's series (series_by_study_created) instead, and a
+			// patient's studies through studies_by_patient_created.
+			{Level: query.LevelSeries, Name: SeriesView, Key: "series_id",
+				Parents: map[query.Level]string{query.LevelPatient: "parent_patient_id", query.LevelStudy: "parent_study_id"},
+				Through: map[query.Level]query.Link{
+					query.LevelPatient: {Table: "series", Key: "id", Parent: "study_id", Via: query.LevelStudy},
+					query.LevelStudy:   {Table: "series", Key: "id", Parent: "study_id", Via: query.LevelStudy},
+				}},
 		}, cols, aliases...)
 		if err != nil {
 			// The attributes are constants of this package; a registry

@@ -85,6 +85,9 @@ func (w *writer) has(h *Has, level Level, alias string, depth int) (string, erro
 	}
 	some := w.c.restricted(child, h.Level, inner)
 	in := alias + "." + outer + " IN (SELECT " + inner + "." + innerCol + " FROM " + t.Name + " " + inner + " WHERE " + some + ")"
+	if up, ok := w.through(level, h.Level, alias, inner, "SELECT "+inner+"."+t.Key+" FROM "+t.Name+" "+inner+" WHERE "+some); ok {
+		in = up
+	}
 	if !h.Every {
 		return in, nil
 	}
@@ -106,6 +109,35 @@ func (w *writer) has(h *Has, level Level, alias string, depth int) (string, erro
 	out := "(" + in + " AND NOT EXISTS (SELECT 1 FROM " + t.Name + " " + inner + " WHERE " + inner + "." + innerCol + " = " +
 		alias + "." + outer + seen + " AND NOT COALESCE(" + none + ", FALSE)))"
 	return out, w.checkSize(len(out))
+}
+
+// through writes the IN of a "has" up from level to the level above it
+// through the link the level's table names for it (Table.Through), on a
+// database that keeps an outer join's order (Dialect.OuterJoinsFixed), and
+// reports whether it did: the row's key among the keys the link's
+// index finds for the parents in ids, the subquery of the ids at level to
+// whose rows match (through the Via level's table first when the link
+// holds the ids of a level between). The database then reads the rows of
+// this level by their key, never every row to compare a parent column it
+// cannot reach by an index. No restriction (Compiler.Restrict) is added at
+// the Via level: the row's own parent there is the one its Parents column
+// names, which the other writing reads with none either.
+func (w *writer) through(level, to Level, alias, inner, ids string) (string, bool) {
+	if !w.c.Dialect.OuterJoinsFixed() {
+		return "", false
+	}
+	t, _ := w.c.Registry.Table(level)
+	l, ok := t.Through[to]
+	if !ok {
+		return "", false
+	}
+	if l.Via != to {
+		v, _ := w.c.Registry.Table(l.Via)
+		m := inner + "m"
+		ids = "SELECT " + m + "." + v.Key + " FROM " + v.Name + " " + m + " WHERE " + m + "." + v.Parents[to] + " IN (" + ids + ")"
+	}
+	k := inner + "l"
+	return alias + "." + t.Key + " IN (SELECT " + k + "." + l.Key + " FROM " + l.Table + " " + k + " WHERE " + k + "." + l.Parent + " IN (" + ids + "))", true
 }
 
 // checkSize refuses a query that has grown past the bounds of the SQL or of

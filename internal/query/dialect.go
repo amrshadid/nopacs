@@ -47,6 +47,13 @@ func (postgresDialect) TextMatch(m TextMatch, bind func(any) string) string {
 	return m.Column + " LIKE " + bind(p) + ` ESCAPE '\'`
 }
 
+// OuterJoinsFixed reports false: Postgres makes a view's outer join an
+// inner one where a condition on its columns rejects NULL, and reorders
+// it to drive the search from the index of the table the condition names,
+// so the view's parent columns serve; a link there would only add a join, and
+// an "or" of two links on the one key is filtered row by row.
+func (postgresDialect) OuterJoinsFixed() bool { return false }
+
 // TrigramServes reports whether the text holds a run of three letters or
 // digits: pg_trgm makes its trigrams from the words of a pattern, a word
 // being a run of letters and digits, and a LIKE pattern whose words are
@@ -109,6 +116,14 @@ func (sqliteDialect) TextMatch(m TextMatch, bind func(any) string) string {
 func (sqliteDialect) TrigramServes(text string) bool {
 	return utf8.RuneCountInString(text) >= MinContains
 }
+
+// OuterJoinsFixed reports true: SQLite's planner keeps a LEFT JOIN's
+// tables in the order written, so a condition on a column the joined
+// table gives cannot drive the search from that table's index, and every
+// row of the left table is read to test it ("outer joins are neither
+// commutative nor associative and hence will not be reordered", SQLite,
+// "The SQLite Query Optimizer Overview", Joins).
+func (sqliteDialect) OuterJoinsFixed() bool { return true }
 
 // PrefixRange returns the range of text that starts with p, in the order
 // of its UTF-8 bytes, which is the order of its code points: lo is p, and

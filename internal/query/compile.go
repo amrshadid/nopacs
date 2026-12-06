@@ -39,6 +39,12 @@ type Dialect interface {
 	// run of literal text: a contains term, a word of words, or one run
 	// of a pattern between its wildcards.
 	TrigramServes(text string) bool
+	// OuterJoinsFixed reports whether the database keeps the order of a
+	// view's outer joins, so a condition on a column an outer join gives
+	// is read row by row of the table the join starts from: a "has" is
+	// then written through the level's link (Table.Through), where it has
+	// one.
+	OuterJoinsFixed() bool
 }
 
 // TextMatch is a text match a dialect writes.

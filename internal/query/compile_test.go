@@ -16,10 +16,27 @@ import (
 // field with no index.
 func testRegistry(t *testing.T) *Registry {
 	t.Helper()
+	return registryThrough(t, nil)
+}
+
+// linkedRegistry is testRegistry with the series' table reaching its study
+// and its patient through a link (Table.Through): its own study_id column,
+// and the study's patient_id for a patient.
+func linkedRegistry(t *testing.T) *Registry {
+	t.Helper()
+	l := Link{Table: "series_search", Key: "series_id", Parent: "study_id", Via: LevelStudy}
+	return registryThrough(t, map[Level]Link{LevelStudy: l, LevelPatient: l})
+}
+
+// registryThrough returns testRegistry's tables and columns, the series'
+// table with the links through given.
+func registryThrough(t *testing.T, through map[Level]Link) *Registry {
+	t.Helper()
 	r, err := NewRegistry([]Table{
 		{Level: LevelPatient, Name: "patient_search", Key: "patient_id"},
 		{Level: LevelStudy, Name: "study_search", Key: "study_id", Parents: map[Level]string{LevelPatient: "patient_id"}},
-		{Level: LevelSeries, Name: "series_search", Key: "series_id", Row: "rowid", Parents: map[Level]string{LevelPatient: "patient_id", LevelStudy: "study_id"}},
+		{Level: LevelSeries, Name: "series_search", Key: "series_id", Row: "rowid", Parents: map[Level]string{LevelPatient: "patient_id", LevelStudy: "study_id"},
+			Through: through},
 	}, []Column{
 		{Field: "SeriesDescription", Level: LevelSeries, Type: TypeText, Exact: "series_description", Folded: "series_description_folded",
 			Index: IndexExact | IndexFolded | IndexTrigram, Trigram: "series_search_description_fts"},
@@ -367,11 +384,64 @@ func TestNewRegistryRefusals(t *testing.T) {
 		"parent below":   {[]Table{{Level: LevelStudy, Name: "s", Key: "id", Parents: map[Level]string{LevelSeries: "series_id"}}}, nil},
 		"two tables":     {[]Table{tables[0], tables[0]}, nil},
 		"no type":        {tables, []Column{{Field: "Modality", Level: LevelSeries, Exact: "m"}}},
+		"link without parent": {[]Table{{Level: LevelStudy, Name: "s", Key: "id",
+			Through: map[Level]Link{LevelPatient: {Table: "l", Key: "id", Parent: "p", Via: LevelPatient}}}}, nil},
+		"link via below": {[]Table{{Level: LevelStudy, Name: "s", Key: "id", Parents: map[Level]string{LevelPatient: "patient_id"},
+			Through: map[Level]Link{LevelPatient: {Table: "l", Key: "id", Parent: "p", Via: LevelSeries}}}}, nil},
+		"link quoted": {[]Table{{Level: LevelStudy, Name: "s", Key: "id", Parents: map[Level]string{LevelPatient: "patient_id"},
+			Through: map[Level]Link{LevelPatient: {Table: `l"; DROP`, Key: "id", Parent: "p", Via: LevelPatient}}}}, nil},
+		"link via no parent": {[]Table{{Level: LevelPatient, Name: "p", Key: "id"}, {Level: LevelStudy, Name: "s", Key: "id"},
+			{Level: LevelSeries, Name: "c", Key: "id", Parents: map[Level]string{LevelPatient: "patient_id"},
+				Through: map[Level]Link{LevelPatient: {Table: "l", Key: "id", Parent: "study_id", Via: LevelStudy}}}}, nil},
 	}
 	for name, b := range bad {
 		if _, err := NewRegistry(b.tables, b.cols); err == nil {
 			t.Errorf("%s: taken", name)
 		}
+	}
+}
+
+// TestCompileThrough guards the SQL of a "has" up to a level the table is
+// linked to (Table.Through): the row's key among the link's keys for the
+// parents that match, through the Via level's table for a level above it;
+// the correlated half of "every" still probes the parent column, a "has"
+// down the levels is not changed, and on Postgres, which reorders outer
+// joins, the parent column is read as before.
+func TestCompileThrough(t *testing.T) {
+	c := Compiler{Registry: linkedRegistry(t), Dialect: SQLite, Now: time.Now()}
+	for _, k := range []struct {
+		cond  string
+		level Level
+		want  string
+	}{
+		{`has study (study.date >= 2024-01-01)`, LevelSeries,
+			`t0.series_id IN (SELECT t1l.series_id FROM series_search t1l WHERE t1l.study_id IN (SELECT t1.study_id FROM study_search t1 WHERE (t1.study_date >= ? AND t1.study_date <> '')))`},
+		{`has patient (patient.label == "SUBJ-1")`, LevelSeries,
+			`t0.series_id IN (SELECT t1l.series_id FROM series_search t1l WHERE t1l.study_id IN (SELECT t1m.study_id FROM study_search t1m WHERE t1m.patient_id IN (SELECT t1.patient_id FROM patient_search t1 WHERE t1.label = ?)))`},
+		{`every patient (patient.label == "SUBJ-1")`, LevelSeries,
+			`(t0.series_id IN (SELECT t1l.series_id FROM series_search t1l WHERE t1l.study_id IN (SELECT t1m.study_id FROM study_search t1m WHERE t1m.patient_id IN (SELECT t1.patient_id FROM patient_search t1 WHERE t1.label = ?))) AND ` +
+				`NOT EXISTS (SELECT 1 FROM patient_search t1 WHERE t1.patient_id = t0.patient_id AND NOT COALESCE(t1.label = ?, FALSE)))`},
+		{`has patient (patient.label == "SUBJ-1")`, LevelStudy,
+			`t0.patient_id IN (SELECT t1.patient_id FROM patient_search t1 WHERE t1.label = ?)`},
+		{`has series (Modality == "CT")`, LevelStudy,
+			`t0.study_id IN (SELECT t1.study_id FROM series_search t1 WHERE t1.modality = ?)`},
+	} {
+		q, err := c.Compile(mustParse(t, k.cond), k.level)
+		if err != nil {
+			t.Fatalf("%q: %v", k.cond, err)
+		}
+		if q.Where != k.want {
+			t.Errorf("%q at %s:\n got %s\nwant %s", k.cond, k.level, q.Where, k.want)
+		}
+	}
+	// Postgres reorders outer joins, so its "has" reads the parent column.
+	pg := Compiler{Registry: linkedRegistry(t), Dialect: Postgres, Now: time.Now()}
+	q, err := pg.Compile(mustParse(t, `has patient (patient.label == "SUBJ-1")`), LevelSeries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `t0.patient_id IN (SELECT t1.patient_id FROM patient_search t1 WHERE t1.label = $1)`; q.Where != want {
+		t.Errorf("Postgres:\n got %s\nwant %s", q.Where, want)
 	}
 }
 

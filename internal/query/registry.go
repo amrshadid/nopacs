@@ -147,6 +147,36 @@ type Table struct {
 	// Parents names, for each level above, the column holding the id of
 	// the row's ancestor at that level.
 	Parents map[Level]string
+	// Through names, for a level above, the indexed table a "has" of that
+	// level finds this level's rows through: the keys of the rows whose
+	// ancestor matches, read from the link's index, then this table's rows
+	// by their key. It is for a table whose Parents columns no index of the
+	// database reaches, such as a view whose joins are outer joins, which
+	// SQLite does not reorder: a condition on such a column reads every row
+	// of the table. It is used on a database whose Dialect says so
+	// (OuterJoinsFixed). A level without one is joined through its Parents
+	// column, which every level in Through also has (the correlated half of
+	// "every" probes it row by row).
+	Through map[Level]Link
+}
+
+// Link is a table whose index finds the rows of one level that belong with
+// a row above: for a level of Table.Through, the column Key of the link's
+// rows (this level's ids) whose Parent column (indexed) holds an id at
+// level Via, Via being the level reached or one between, whose own table's
+// Parents column then reaches it.
+type Link struct {
+	// Table is the link's table.
+	Table string
+	// Key is its column holding the id the level's table holds as Key.
+	Key string
+	// Parent is its indexed column holding the id of the row's parent at
+	// level Via.
+	Parent string
+	// Via is the level whose ids Parent holds: the level reached, or one
+	// between it and the table's, whose table has a Parents column for the
+	// level reached.
+	Via Level
 }
 
 // Registry is the search tables and their columns: the only source of the
@@ -181,7 +211,10 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 // a column at each, of one type); its level must have a table; a folded
 // column or a folded index is text only; a trigram index needs a folded
 // column; a UID column is text with an exact index and no folded column or
-// values table. Each alias must parse, name no registered field and appear
+// values table. A table's link to a level above (Table.Through) needs its
+// parent column for that level, a Via between the two levels and, when
+// Via is not the level reached, a Via table with a parent column for it.
+// Each alias must parse, name no registered field and appear
 // once, name a registered target, and, when it is kept to a level, a target
 // held at one level, other than the one it is kept to, which has a table.
 func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, error) {
@@ -203,12 +236,31 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 			}
 			names = append(names, p)
 		}
+		for lv, l := range t.Through {
+			if _, ok := t.Parents[lv]; !ok {
+				return nil, errors.New("query: table " + t.Name + " is linked to level " + string(lv) + " without a parent column for it")
+			}
+			if l.Via.depth() < lv.depth() || l.Via.depth() >= t.Level.depth() {
+				return nil, errors.New("query: table " + t.Name + " is linked to level " + string(lv) + " through a level not between them")
+			}
+			names = append(names, l.Table, l.Key, l.Parent)
+		}
 		for _, n := range names {
 			if !identifier.MatchString(n) {
 				return nil, errors.New("query: " + strconv.Quote(n) + " is not a plain identifier")
 			}
 		}
 		r.tables[t.Level] = t
+	}
+	for _, t := range r.tables {
+		for lv, l := range t.Through {
+			if l.Via == lv {
+				continue
+			}
+			if _, ok := r.tables[l.Via].Parents[lv]; !ok {
+				return nil, errors.New("query: table " + t.Name + " is linked to level " + string(lv) + " through level " + string(l.Via) + ", whose table has no parent column for it")
+			}
+		}
 	}
 	for _, c := range cols {
 		f, err := ParseField(c.Field)
