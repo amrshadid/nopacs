@@ -46,6 +46,10 @@ type Place struct {
 	Undo string
 	// Topic is its help page.
 	Topic string
+	// Purpose is what the screen is for, in a sentence or two: the line the
+	// program draws under the title of every screen that does not explain
+	// itself in its body (a form does, in its introduction).
+	Purpose string
 
 	// about is the line a menu writes beside it.
 	about string
@@ -139,6 +143,9 @@ func registry() []Place {
 		}
 		placeIndex = make(map[string]int, len(allPlaces))
 		for i, p := range allPlaces {
+			if p.Purpose == "" {
+				allPlaces[i].Purpose = placePurposes[p.ID]
+			}
 			placeIndex[p.ID] = i
 		}
 	})

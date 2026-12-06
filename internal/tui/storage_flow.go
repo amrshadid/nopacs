@@ -129,6 +129,7 @@ func storageSpec(tenant string, set choiceSet, st *v1.Storage) trialSpec {
 	}
 	spec := trialSpec{
 		heading: "Add a storage to " + clean(tenant), noun: "storage", topic: topicStorages,
+		purpose: "A storage is where the archive's bytes live: a directory or an S3 bucket. Receivers write to it.",
 		fieldsFor: func(_ *ctx, typ string, prev map[string]string) []formField {
 			return withValues(storageFields(set, typ, st), prev)
 		},

@@ -42,6 +42,13 @@ All notable changes to NoPACs are written here. The form is
 - In the program, on a receiver's rule sets `r` runs the dry run and `g`
   activates a version, and on the findings list `w` repairs all, so `a`
   (add) and `d` (remove) mean only that on every screen.
+- Every screen of the program says what it is for in a line under its
+  title, forms start with it, and a screen that takes text opens its help
+  with ctrl+g. The webhook event-type screen explains each preset, group
+  and type where it is chosen and the limit of 16; the selection says what
+  each action does with it; backfill, disposal, re-run and the
+  de-identification checks end on their job; activating a rule set version
+  starts with its dry run.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

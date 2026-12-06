@@ -118,7 +118,7 @@ func TestReplicaBackfillNotServed(t *testing.T) {
 	r.refuse("internal error")
 	r.fake.ServeBackfill()
 	r.key("enter")
-	r.expect("copy job job_1 queued")
+	r.expect("Job job_1", "copy job job_1 queued")
 }
 
 // TestRepairNeedsTheStorageNameTyped guards the repair screens: the findings

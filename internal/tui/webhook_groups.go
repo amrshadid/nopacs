@@ -167,6 +167,51 @@ var eventMeaning = map[v1.EventType]string{
 	evConfigChanged:       "a setting, receiver, storage or webhook changed",
 }
 
+// groupAbout says, by group name, when its types fire and what a platform does
+// with them, so a person marks a group knowing what will be delivered.
+var groupAbout = map[string]string{
+	"Reception":                 "A reception is one incoming transfer. These fire when one reaches a step, such as stored or done, and when a receiver goes up or down.",
+	"Archive and study settled": "These fire when an arrival ends and its study is settled, a storage fills or switches, a replica falls behind, a scrub finds something or a quota is passed.",
+	"Quarantine":                "These fire when a file is held back, when someone releases or rejects it, and when what is held grows old or large.",
+	"Jobs":                      "These fire when a background job is made or changes state, and, when named, with its running counts.",
+	"Sending and Q/R":           "These fire when a sender goes up or down, its allow-identified mark changes, or a storage commitment is asked for or answered.",
+	"Corrections":               "These fire when a correction changes what the catalog shows: a study filed under another patient, or patients merged.",
+	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
+	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
+	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
+	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",
+	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, or the configuration changes.",
+}
+
+// presetAbout says, by preset name, what marking it picks and when it fires.
+var presetAbout = map[string]string{
+	"a study is archived and settled":  "Marks study-settled alone. It fires once when a study's arrival has ended: the usual cue that the study can be read.",
+	"anything that failed or was held": "Marks the types that report trouble: a held file, a refused caller, a scrub finding, a replica behind, a full storage or quota, a sender, receiver or webhook that went down.",
+	"configuration changes":            "Marks the types that report a changed setting, receiver, storage or webhook, or a sender's allow-identified mark.",
+	"keys, grants and tenants":         "Marks key-changed, grant-changed and tenant-changed: who may call the API, and which tenants exist.",
+}
+
+// eventRowAbout is the line under the screen about the row under the cursor:
+// what marking it does and when it fires.
+func (s eventTypesScreen) eventRowAbout(r eventRow) string {
+	switch r.kind {
+	case rowPreset:
+		p := eventPresetsFor(s.inst)[r.index]
+		text := presetAbout[p.name]
+		if p.name == "configuration changes" && s.inst {
+			text = "Marks config-changed: a setting, receiver, storage or webhook changed."
+		}
+		return "Preset: " + text + " It replaces what is marked now (" + plural(len(p.types), "type") + ")."
+	case rowEvery:
+		return "Every type: marks none, so the webhook delivers every type, with no limit, and types added to the archive later too. Reception progress is sent only when it is named."
+	case rowGroup:
+		g := eventGroupsFor(s.inst)[r.index]
+		return g.name + ": " + groupAbout[g.name] + " Marking the group marks its " + itoa(int64(len(g.types))) + " types now; a type added to the group later is not added to a webhook made before it."
+	}
+	t := v1.EventType(v1.EventType_value[eventTypePrefix+strings.ToUpper(strings.ReplaceAll(r.word, "-", "_"))])
+	return r.word + ": " + eventMeaning[t] + "."
+}
+
 // eventGroupsFor are the groups offered to a webhook of a tenant or of the
 // installation.
 func eventGroupsFor(inst bool) []eventGroup {
@@ -297,7 +342,7 @@ func (s eventTypesScreen) command(c *ctx) string { return s.form.command(c) }
 
 // keys lists the screen's keys.
 func (eventTypesScreen) keys() []keyHelp {
-	return []keyHelp{{"up/down", "move"}, {"space", "mark or unmark"}, {"enter", "done"}, {"esc", "keep what the form had"}}
+	return []keyHelp{{"up/down", "move"}, {"space", "mark or unmark"}, {"enter", "keep the marks"}, {"esc", "leave as it was"}}
 }
 
 // count is how many types are marked.
@@ -440,12 +485,21 @@ func (s eventTypesScreen) view(c *ctx) []string {
 			nameW = max(nameW, width(r.word))
 		}
 	}
-	count := "every type is delivered"
+	count := "every type is delivered (none is marked, and there is no limit)"
 	if n := s.count(); n > 0 {
-		count = itoa(int64(n)) + " of " + itoa(maxWebhookTypes) + " types marked"
+		count = itoa(int64(n)) + " of " + itoa(maxWebhookTypes) + " types marked (a webhook names at most " + itoa(maxWebhookTypes) + ")"
 	}
-	head := append(wrap(count+". The body of each type is in the events reference (docs/reference/events.md).", c.w), "")
-	room := max(c.bodyHeight()-len(head)-2, 3)
+	head := append(wrap(count+". Space marks the row under the cursor; the body of each type is in docs/reference/events.md.", c.w), "")
+	// What the row under the cursor does stays at the bottom, so each preset,
+	// group and type is explained where it is chosen.
+	foot := []string{""}
+	for _, l := range wrap(s.eventRowAbout(s.rows[s.cursor]), c.w) {
+		foot = append(foot, c.st.faint(l))
+	}
+	if s.msg != "" {
+		foot = append(foot, c.st.bad(trunc(s.msg, c.w)))
+	}
+	room := max(c.bodyHeight()-len(head)-len(foot), 3)
 	from := max(min(s.cursor-room/2, len(s.rows)-room), 0)
 	lines := slices.Clone(head)
 	for i := from; i < min(from+room, len(s.rows)); i++ {
@@ -455,8 +509,8 @@ func (s eventTypesScreen) view(c *ctx) []string {
 			lines = append(lines, "  "+s.rowText(c.st, c.w-2, s.rows[i], nameW))
 		}
 	}
-	if s.msg != "" {
-		lines = append(lines, "", c.st.bad(trunc(s.msg, c.w)))
+	for len(lines) < len(head)+room {
+		lines = append(lines, "")
 	}
-	return lines
+	return append(lines, foot...)
 }

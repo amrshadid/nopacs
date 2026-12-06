@@ -52,6 +52,9 @@ type ctx struct {
 	// hintRows is how many lines the screen on top shows its command on (0:
 	// none), so its body is that many lines shorter.
 	hintRows int
+	// purposeRows is how many lines under the title say what the screen on
+	// top is for (0: none).
+	purposeRows int
 	// acc is what the caller may do, from who-am-I; nil until known.
 	acc *access
 	// marked holds the references marked in the catalog and in search
@@ -121,7 +124,7 @@ func (c *ctx) newID() int {
 
 // bodyHeight is the number of lines a screen may draw.
 func (c *ctx) bodyHeight() int {
-	return max(c.h-chrome-c.hintRows, 1)
+	return max(c.h-chrome-c.hintRows-c.purposeRows, 1)
 }
 
 // call makes the command for one API call owned by a screen. The function runs

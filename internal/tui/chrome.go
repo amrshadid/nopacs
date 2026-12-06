@@ -416,5 +416,11 @@ func (m model) hints() string {
 	}
 	_, guarded := m.top().(guard)
 	help := !m.top().editing() && !guarded
-	return c.st.faint(fitKeys(m.top().keys(), c.w, help))
+	keys := m.top().keys()
+	if m.top().editing() && !guarded {
+		// A screen taking text has the letters, ? among them, so its help is
+		// one key that is no letter.
+		keys = append(keys[:len(keys):len(keys)], keyHelp{helpKey, "help"})
+	}
+	return c.st.faint(fitKeys(keys, c.w, help))
 }

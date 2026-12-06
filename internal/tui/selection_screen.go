@@ -91,7 +91,22 @@ func selectionNote(c *ctx, tenant string) []string {
 	if unknown > 0 {
 		line += " (" + plural(unknown, "reference") + " opened by name not counted)"
 	}
-	return []string{line, "A plan lists the archive and counts the files exactly: choose download to see it before anything is fetched."}
+	return []string{line, "A plan lists the archive and counts the files exactly: choose download to see it before anything is fetched.", selectionNext(c, tenant)}
+}
+
+// selectionNext says what the selection can be used for, by the keys this
+// caller has: each takes the whole selection and shows what it would do before
+// it does it.
+func selectionNext(c *ctx, tenant string) string {
+	parts := []string{"download it to a folder"}
+	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_OPERATOR) {
+		parts = append(parts, "send it to a sender")
+	}
+	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
+		parts = append(parts, "copy or move it to another tenant", "delete it as a batch")
+	}
+	parts = append(parts, "write the references to a file")
+	return "Next, tab opens the actions: " + strings.Join(parts, "; ") + ". Download, send, transfer and delete show what they will do before you confirm; d drops the mark under the cursor."
 }
 
 // selectionSet is the selection as a download's set.
@@ -113,7 +128,15 @@ func newSelectionScreen(c *ctx, tenant string) (screen, tea.Cmd) {
 		id, gen := l.id, l.gen
 		return func() tea.Msg { return deliverMsg{to: id, msg: pageMsg{gen: gen, rows: rows, whole: true}} }
 	}
-	l.paneRows, l.pane = 3, func(c *ctx, _ listScreen, _ *row) []string { return paneOf(c, selectionNote(c, tenant)...) }
+	l.paneRows, l.pane = 8, func(c *ctx, _ listScreen, _ *row) []string {
+		// Each line of the note is worded over the width: what the selection
+		// can be used for is read whole, not cut at the edge.
+		var lines []string
+		for _, n := range selectionNote(c, tenant) {
+			lines = append(lines, wrap(clean(n), c.w)...)
+		}
+		return paneOf(c, lines...)
+	}
 	refresh := func(self screen) tea.Cmd {
 		id := self.sid()
 		return func() tea.Msg { return deliverMsg{to: id, msg: reloadMsg{}} }

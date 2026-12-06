@@ -189,6 +189,7 @@ func newBackfillReplica(c *ctx, tenant, replica string) screen {
 		fields: []formField{{label: "Start the copy", choices: []string{"no", "yes"}}},
 		verb:   "start",
 		pop:    1,
+		result: landOnJobPop(tenant),
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		if f.value(0) != "yes" {

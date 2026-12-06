@@ -109,7 +109,8 @@ func (sf *senderFlow) addFields(typ string) []formField {
 func (sf *senderFlow) spec() trialSpec {
 	s := trialSpec{
 		heading: "Add a sender to " + clean(sf.tenant), noun: "sender", topic: topicSenders,
-		intro: []string{"The test connects from the server to the peer: a DICOM echo (C-ECHO), or for DICOMweb a search of one study. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
+		purpose: "A sender is a place this tenant sends studies to: a DICOM peer or a DICOMweb server.",
+		intro:   []string{"The test connects from the server to the peer: a DICOM echo (C-ECHO), or for DICOMweb a search of one study. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
 		fieldsFor: func(_ *ctx, typ string, prev map[string]string) []formField {
 			if sf.sd != nil {
 				return senderEditFields(sf.sd)

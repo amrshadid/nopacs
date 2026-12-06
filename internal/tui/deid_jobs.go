@@ -260,9 +260,12 @@ func (s deidSummaryScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		s.busy, s.msg = true, ""
 		return s, startDeid(c, s.id, s.m.tenant, s.m.job)
-	case actionDoneMsg:
+	case jobQueuedMsg:
+		// The summary and the form under it are left, and the job opens on
+		// the list they came from: its progress and what to do next.
 		s.busy = false
-		return s, backThen(2, msg.note, nil)
+		js, cmd := newJobDetail(c, s.m.tenant, msg.job)
+		return s, backThen(2, msg.note, push(js, cmd))
 	case failMsg:
 		s.busy = false
 		s.msg = refusalLine(msg.err)
@@ -306,7 +309,7 @@ func startDeid(c *ctx, owner int, tenant string, dj *v1.DeidJob) tea.Cmd {
 			if dj.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN {
 				what = "dry-run job "
 			}
-			return actionDoneMsg{note: what + r.GetJob().GetId() + " queued; the tenant's jobs screen lists the jobs"}
+			return jobQueuedMsg{job: r.GetJob().GetId(), note: what + r.GetJob().GetId() + " queued"}
 		})
 	})
 }

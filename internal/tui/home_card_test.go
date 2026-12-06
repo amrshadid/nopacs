@@ -102,7 +102,10 @@ func TestTablesFillTheHeightAndShowTheirPosition(t *testing.T) {
 				rows++
 			}
 		}
-		if rows < h-4-1-1-4 {
+		// The body is the height less the header, title, footer and command
+		// lines, less the lines under the title that say what the list is for
+		// and the card of the selected row.
+		if rows < h-4-1-1-4-maxPurposeRows {
 			t.Errorf("only %d rows are drawn on %d lines", rows, h)
 		}
 		r.key("pgdown")

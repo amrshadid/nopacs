@@ -141,7 +141,7 @@ func (m model) Init() tea.Cmd {
 // fetch.
 func (m model) setTop() model {
 	m.c.topID = m.top().sid()
-	m.c.hintRows = len(m.hintLines())
+	m.syncChrome()
 	return m
 }
 
@@ -164,8 +164,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.c.w, m.c.h = msg.Width, msg.Height
-		// The command's lines depend on the width.
-		m.c.hintRows = len(m.hintLines())
+		// The command's lines and the purpose's depend on the size.
+		m.syncChrome()
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.key(msg)
@@ -418,7 +418,7 @@ func (m model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openBar()
 	case name == "q" && !top.editing() && !guarded && !isHelp:
 		return m, m.quit()
-	case name == "?" && !top.editing() && !isHelp:
+	case (name == "?" && !top.editing() || name == helpKey && top.editing() && !guarded) && !isHelp:
 		m.stack = append(m.stack, newHelp(m.c, m.stack))
 		return m.setTop(), nil
 	case name == "ctrl+p" && !top.editing() && !isHelp:
@@ -460,13 +460,14 @@ func (m model) View() tea.View {
 		v.SetContent(strings.Join(tooSmall(c), "\n"))
 		return v
 	}
-	c.hintRows = len(m.hintLines())
+	m.syncChrome()
 	body := m.top().view(c)
 	if len(body) > c.bodyHeight() {
 		body = body[:c.bodyHeight()]
 	}
 	lines := make([]string, 0, c.h)
 	lines = append(lines, m.header(), m.titleLine())
+	lines = append(lines, m.purposeLines()...)
 	lines = append(lines, body...)
 	for len(lines) < c.h-2 {
 		lines = append(lines, "")
@@ -475,7 +476,7 @@ func (m model) View() tea.View {
 		// The bar stands over the bottom of the body, above the hint line.
 		bar := m.barView()
 		end := c.h - 2 - c.hintRows
-		start := max(end-len(bar), 2)
+		start := max(end-len(bar), 2+c.purposeRows)
 		copy(lines[start:end], bar[len(bar)-(end-start):])
 	}
 	copy(lines[c.h-2-c.hintRows:c.h-2], m.hintLines())
@@ -492,7 +493,7 @@ func (m model) View() tea.View {
 	}
 	if cur, ok := m.top().(cursorer); ok {
 		if x, y, show := cur.cursorAt(c); show {
-			v.Cursor = tea.NewCursor(x, y+2)
+			v.Cursor = tea.NewCursor(x, y+2+c.purposeRows)
 		}
 	}
 	return v

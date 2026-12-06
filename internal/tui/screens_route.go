@@ -60,8 +60,11 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 				return push(s, cmd)
 			}},
 			action{key: "n", help: "new from file", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newCreateRuleSetForm(c, tenant, receiver), nil) }},
-			action{key: "g", help: "activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				return push(newActivateForm(c, tenant, receiver, version(ref), nil, 1), nil)
+			action{key: "g", help: "activate (tries it on the latest studies first)", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				// An activation changes what every later reception does, so
+				// what the version would decide is shown before the name is
+				// asked for; the dry run's result offers the activation.
+				return push(newDryRunForm(c, tenant, receiver, version(ref), 0), nil)
 			}},
 			action{key: "f", help: "force activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newForceActivateForm(c, tenant, receiver, version(ref), 1), nil)
@@ -239,10 +242,10 @@ func newDryRunForm(c *ctx, tenant, receiver string, version int32, under int) sc
 			pop := 2 + under
 			d.panels = func(c *ctx, ref any) []panelSpec {
 				next := rowsPanel(c, "What next", []pair{
-					{"This", "what the version would decide for the latest studies; nothing was changed"},
-					{"Run it", "the receiver runs version " + strconv.Itoa(int(v)) + " from the next reception; its name is typed to confirm"},
-					{"Force it", "for a profile version not tried over its last receptions; a reason is kept in the audit log"},
-					{"Not now", "esc leaves the receiver as it is"},
+					{"Shows", "what version " + strconv.Itoa(int(v)) + " would decide for the latest studies"},
+					{"Run it", "from the next reception; the receiver's name is typed to confirm"},
+					{"Force it", "past an untried profile version, with a reason in the audit log"},
+					{"Not now", "esc leaves the receiver as it is; nothing was changed"},
 				})
 				next.wide = true
 				return append([]panelSpec{next}, dryRunPanels(c, ref)...)

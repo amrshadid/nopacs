@@ -98,7 +98,7 @@ func TestFilterNarrowsLoadedRows(t *testing.T) {
 	r.key("enter")
 	r.key("/")
 	r.typeText("t02")
-	r.expect("Tenants  [10 of 30 rows, matching \"t02\"]", "/ t02", "t020", "t029")
+	r.expect("Tenants  [10 of 30 rows, matching \"t02\"]", "/ t02", "t020", "t028")
 	r.refuse("t010")
 	r.key("enter")
 	r.expect("filter: t02 (esc clears)")

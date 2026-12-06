@@ -61,7 +61,7 @@ func TestRerunIsPreviewedThenRunWithAReason(t *testing.T) {
 	r.expect("say why the profile is re-run")
 	r.typeText("the site now removes KVP")
 	r.key("enter")
-	r.expect("re-run job job_2 queued")
+	r.expect("Job job_2", "re-run job job_2 queued")
 	got := listedJobs(t, r)
 	if len(got) != 2 || got[1].GetDeid().GetMode() != v1.DeidJobMode_DEID_JOB_MODE_RERUN || got[1].GetDeid().GetReason() != "the site now removes KVP" || got[1].GetDeid().GetProfile() != "research" {
 		t.Fatalf("the run made: %v", got)

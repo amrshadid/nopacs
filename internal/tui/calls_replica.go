@@ -110,7 +110,7 @@ func backfillReplica(c *ctx, owner int, tenant, replica string) tea.Cmd {
 		if err != nil {
 			return failMsg{client.OrNotServed("replica backfill", err)}
 		}
-		return actionDoneMsg{note: "copy job " + res.GetJob().GetId() + " queued"}
+		return jobQueuedMsg{job: res.GetJob().GetId(), note: "copy job " + res.GetJob().GetId() + " queued: it copies what the replica lacks, and the job shows how far it has come"}
 	})
 }
 

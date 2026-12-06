@@ -71,9 +71,15 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 		r.key("esc")
 
 		// Version 2 is under the cursor: activating asks for the receiver's name typed.
+		// Activating leads through the dry run: what the version would decide
+		// is read before the name is asked for.
 		activations := r.calls("ActivateRuleSet")
 		r.key("g")
-		r.expect("Run rule set 2 on scanner1", "Type the name")
+		r.expect("Try rule set 2 of scanner1")
+		r.key("enter")
+		r.expect("Dry run of scanner1@2", "run it on the receiver")
+		r.key("r")
+		r.expect("Run rule set 2 on scanner1", "Type the name", "Tried on the latest")
 		r.typeText("2")
 		r.key("enter")
 		r.expect("not done: type scanner1 exactly")

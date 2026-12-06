@@ -13,6 +13,10 @@ import (
 // about the thing on the screen and not only about the keys.
 type topic string
 
+// helpKey opens the help of a screen that takes text, where "?" is a letter
+// to type. It is the key nano uses for the same.
+const helpKey = "ctrl+g"
+
 // helpPage is what "?" shows for a feature: what it is and why a person uses
 // it, each key with what it changes and whether it asks first, the commands of
 // the command line that do the same, and where to read more.
@@ -126,6 +130,9 @@ func newHelp(c *ctx, stack []screen) helpScreen {
 			}
 			entries = append(entries, keyHelp{pe.words, what})
 		}
+	}
+	if _, guarded := below.(guard); below.editing() && !guarded {
+		entries = append(entries, keyHelp{helpKey, "this help, on a screen where ? is a letter to type"})
 	}
 	if !below.editing() {
 		entries = append(entries, opened...)

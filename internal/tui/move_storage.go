@@ -253,6 +253,16 @@ func newMoveBackfill(c *ctx, tenant, primary, replica string) screen {
 	f.intro = append([]string{"Step 2 of 5 in moving off " + clean(primary) + ": copy what " + clean(replica) + " lacks, then wait for it to be in step."}, f.intro...)
 	f.cmd = "nopacs replica backfill " + clean(tenant) + " " + clean(replica)
 	f.topic = topicSwitch
+	// The move's own screen is where the copy is followed: it shows how far
+	// the replica is from being in step and offers the next step, so the job
+	// is not opened over it.
+	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+		m, ok := msg.(jobQueuedMsg)
+		if !ok {
+			return f, nil, false
+		}
+		return f, backThen(max(f.pop, 1), m.note, nil), true
+	}
 	return f
 }
 

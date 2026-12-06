@@ -32,6 +32,21 @@ func landOnJob(tenant string) func(c *ctx, f formScreen, msg tea.Msg) (screen, t
 	}
 }
 
+// landOnJobPop is landOnJob for a form that was reached through other screens
+// (a preview, a summary): they are left, back to the form's own list, and the
+// job's screen opens on top of it, so esc from the job returns to where the
+// flow began and never to a preview whose confirmation is used.
+func landOnJobPop(tenant string) func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+	return func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+		m, ok := msg.(jobQueuedMsg)
+		if !ok {
+			return f, nil, false
+		}
+		js, cmd := newJobDetail(c, tenant, m.job)
+		return f, backThen(max(f.pop, 1), m.note, push(js, cmd)), true
+	}
+}
+
 // newFindingList makes the list of what scrubs found on a tenant's storages,
 // every kind, held now. s starts a scrub of one storage or all of them, b a
 // rebuild of the catalog from the storages; both ask first.

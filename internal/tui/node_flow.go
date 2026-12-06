@@ -78,7 +78,8 @@ func newEditNodeFlow(c *ctx, tenant, name string) tea.Cmd {
 func (nf *nodeFlow) spec() trialSpec {
 	s := trialSpec{
 		heading: "Add a node to " + clean(nf.tenant), noun: "node", topic: topicNodes,
-		intro: []string{"The test asks the node from the server: an echo, then for a DICOM peer a C-FIND for one study that matches nothing and asks for nothing that names a patient. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
+		purpose: "A node is another archive this tenant asks which studies it holds, and pulls studies from.",
+		intro:   []string{"The test asks the node from the server: an echo, then for a DICOM peer a C-FIND for one study that matches nothing and asks for nothing that names a patient. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
 		fieldsFor: func(_ *ctx, typ string, prev map[string]string) []formField {
 			if nf.n != nil {
 				return nodeFields(nf.set, nf.n, nf.n.GetDicomweb() != nil)

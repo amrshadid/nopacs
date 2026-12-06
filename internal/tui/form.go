@@ -431,6 +431,11 @@ func (f formScreen) layoutLines(c *ctx) (lines []string, cx, cy int) {
 	status, lines := lines[len(lines)-n:], lines[:len(lines)-n]
 	shown := room - len(status)
 	from := min(max(at-shown/2, 0), max(len(lines)-shown, 0))
+	if at+1+maxHintLines <= shown {
+		// The field being filled and its hint fit under the introduction: the
+		// form starts at its top, so it says what it is for before it scrolls.
+		from = 0
+	}
 	lines = append(append([]string{}, lines[from:min(from+shown, len(lines))]...), status...)
 	return lines, cx, cy - from
 }

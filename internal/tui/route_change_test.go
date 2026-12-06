@@ -121,9 +121,18 @@ func TestForceActivateAsksForTheReceiversNameAndTheReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	openRuleSets(r)
-	// Version 3 is the newest, under the cursor. The plain activation is refused.
+	// Version 3 is the newest, under the cursor. Activating leads to the dry run
+	// first, whose result offers the activation; the server refuses it.
+	r.fake.SetRouteAnswers(nil, &v1.DryRunRoutesResponse{Version: 3, Same: 1}, nil)
 	r.key("g")
-	r.expect("Run rule set 3 on scanner1")
+	r.expect("Try rule set 3 of scanner1")
+	if r.calls("ActivateRuleSet") != 0 {
+		t.Fatal("activate asked the server to run the version before it was tried")
+	}
+	r.key("enter")
+	r.expect("Dry run of scanner1@3", "run it on the receiver")
+	r.key("r")
+	r.expect("Run rule set 3 on scanner1", "Tried on the latest")
 	r.typeText("scanner1")
 	r.key("enter")
 	r.expect("Run rule set 3 on scanner1", "was not tried over the receiver's last receptions")

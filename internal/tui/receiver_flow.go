@@ -214,6 +214,7 @@ func (rf *receiverFlow) blockFields(c *ctx) []formField {
 func (rf *receiverFlow) spec(askType bool) trialSpec {
 	s := trialSpec{
 		heading: "Add a receiver to " + clean(rf.tenant), noun: "receiver", topic: topicReceivers,
+		purpose:   "A receiver is how data comes in: a DICOM listener, an upload endpoint or an import. It takes data only from the senders you list.",
 		fieldsFor: rf.fieldsFor, cmdOf: rf.command, test: rf.test, save: rf.save, land: rf.land, after: rf.after,
 	}
 	switch {
