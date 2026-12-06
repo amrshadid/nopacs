@@ -43,6 +43,8 @@ each include the ones before them:
 | add a storage, a receiver, a route, a profile | admin | `nopacs storage create`, `receiver create`, `route create`, `profile create` |
 | let another key use my tenant | admin on the tenant | `nopacs grant set KEY --role reader --tenant lab1` |
 | read the tenant's audit log | admin | `nopacs audit list --tenant lab1` |
+| check that the tenant's audit log was not changed | admin on the tenant | `nopacs audit verify --tenant lab1` |
+| check that the installation's own audit log was not changed | admin on the installation | `nopacs audit verify` ([running](../operate/running.md#check-that-the-audit-log-was-not-changed)) |
 | make a tenant, make keys, back up | admin on the installation | `nopacs tenant create`, `nopacs key create`, `nopacs backup create` |
 
 A command that the key's role does not allow is refused (`permission denied`, exit

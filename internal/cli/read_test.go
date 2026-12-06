@@ -244,7 +244,7 @@ func TestDownload(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
 
 	res := r.run("dataset", "download", "lab1", "pat-a", "--out", out)
-	expect(t, res, 0, "downloaded 4 files (4.0 KiB) to "+out+"; 0 already complete; 0 failed\n", "")
+	expect(t, res, 0, "downloaded 4 files (4.0 KiB) to "+out+": 0 resumed, 0 already complete, 0 failed\n", "")
 	tree := readTree(t, out)
 	for path, want := range map[string]*fakeserver.Instance{
 		"pat-a/stu-1/ser-1/1.2.3.1.1.dcm": inst("1.2.3.1.1", 700), "pat-a/stu-1/ser-1/1.2.3.1.2.dcm": inst("1.2.3.1.2", 1300),
@@ -276,7 +276,7 @@ func TestDownload(t *testing.T) {
 	}
 
 	one := filepath.Join(t.TempDir(), "one")
-	expect(t, r.run("dataset", "download", "lab1", "pat-b/stu-1/ser-1", "--out", one, "--quiet"), 0, "downloaded 1 file (100 B) to "+one+"; 0 already complete; 0 failed\n", "")
+	expect(t, r.run("dataset", "download", "lab1", "pat-b/stu-1/ser-1", "--out", one, "--quiet"), 0, "downloaded 1 file (100 B) to "+one+": 0 resumed, 0 already complete, 0 failed\n", "")
 	if got := readTree(t, one); len(got) != 1 || !bytes.Equal(got["pat-b/stu-1/ser-1/1.2.3.4.1.dcm"], inst("1.2.3.4.1", 100).Data) {
 		t.Errorf("a series: %v", got)
 	}
@@ -369,7 +369,7 @@ func TestDownloadResumes(t *testing.T) {
 	r.fake.DropReadFilesAfter(1)
 	again := filepath.Join(t.TempDir(), "again")
 	before := len(r.fake.ReadFilesRequests())
-	expect(t, r.run("dataset", "download", "lab1", "pat-a", "--out", again), 0, "downloaded 4 files (4.0 KiB) to "+again+"; 0 already complete; 0 failed\n", "")
+	expect(t, r.run("dataset", "download", "lab1", "pat-a", "--out", again), 0, "downloaded 4 files (4.0 KiB) to "+again+": 0 resumed, 0 already complete, 0 failed\n", "")
 	reqs := r.fake.ReadFilesRequests()[before:]
 	if len(reqs) < 3 || reqs[len(reqs)-1].GetStartAfter().GetInstanceId() != "1.2.3.1.1" {
 		t.Errorf("the stream was reopened with %v, want a start after the first instance", reqs)

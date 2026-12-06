@@ -135,15 +135,15 @@ its kind and seq, and the command exits 1 so a script sees it.`,
 
 // verifyTable writes what a verification found, for a person.
 func (a *app) verifyTable(w io.Writer, tenant string, r *v1.VerifyAuditResponse) error {
-	intact := "yes"
-	if !r.GetIntact() {
-		intact = "NO"
-	}
 	pairs := []output.Pair{
 		{Label: "Log", Value: logText(tenant)},
-		{Label: "Intact", Value: intact},
+		{Label: "Status", Value: output.AuditStatus(r)},
 		{Label: "Checked", Value: nounCount(r.GetEntriesChecked(), "entry", "entries") + ", " + nounCount(r.GetCheckpointsChecked(), "checkpoint", "checkpoints")},
-		{Label: "Unsealed", Value: fmt.Sprintf("%d (sealed at the next pass; no verification covers them)", r.GetUnsealedEntries())},
+	}
+	// Entries waiting for a seal are covered by no verification; the line
+	// is only worth a person's attention when there are some.
+	if n := r.GetUnsealedEntries(); n > 0 {
+		pairs = append(pairs, output.Pair{Label: "Unsealed", Value: fmt.Sprintf("%d (sealed at the next pass; no verification covers them)", n)})
 	}
 	if lc := r.GetLastCheckpoint(); lc != nil {
 		pairs = append(pairs,

@@ -141,14 +141,12 @@ func addSealPage(total, res *v1.VerifyAuditResponse, from int64) (int64, error) 
 // sealLines are the labeled lines of a verification.
 func sealLines(c *ctx, ref any) []pair {
 	r, _ := ref.(*v1.VerifyAuditResponse)
-	intact := "yes"
-	if !r.GetIntact() {
-		intact = "NO: the log was changed or cut"
-	}
 	ps := []pair{
-		{"Intact", intact},
+		{"Status", output.AuditStatus(r)},
 		{"Checked", itoa(r.GetEntriesChecked()) + " entries, " + itoa(r.GetCheckpointsChecked()) + " checkpoints"},
-		{"Unsealed", itoa(r.GetUnsealedEntries()) + " (sealed at the next pass; no verification covers them)"},
+	}
+	if n := r.GetUnsealedEntries(); n > 0 {
+		ps = append(ps, pair{"Unsealed", itoa(n) + " (sealed at the next pass; no verification covers them)"})
 	}
 	if lc := r.GetLastCheckpoint(); lc != nil {
 		ps = append(ps, pair{"Last checkpoint", "seq " + itoa(lc.GetFromSeq()) + " to " + itoa(lc.GetToSeq()) + ", " + output.Time(lc.GetTime(), c.loc)},

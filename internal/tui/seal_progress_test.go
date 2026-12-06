@@ -31,7 +31,7 @@ func TestSealVerifyRunsPageByPage(t *testing.T) {
 				t.Errorf("page %d asks from seq %d, not past the last page's %d", i, reqs[i].GetFromSeq(), reqs[i-1].GetFromSeq())
 			}
 		}
-		r.expect("Intact", "yes", "entries, ")
+		r.expect("Status", "● verified: 112 entries, 5 checkpoints")
 	})
 }
 
@@ -55,7 +55,7 @@ func TestSealVerifyShowsProgressAndStopsBetweenPages(t *testing.T) {
 				t.Errorf("the progress does not say %q:\n%s", want, running)
 			}
 		}
-		if strings.Contains(running, "Intact") {
+		if strings.Contains(running, "Status") {
 			t.Errorf("a verification still running gives a verdict:\n%s", running)
 		}
 		if ks := next.keys(); len(ks) != 1 || ks[0].key != "esc" {
@@ -77,8 +77,8 @@ func TestSealVerifyShowsProgressAndStopsBetweenPages(t *testing.T) {
 
 // TestSealVerifyFailureIsNoVerdict guards a verification that ends early: a
 // page the server fails, or an answer whose next seq does not move forward,
-// is drawn as a failure with no verdict (the totals so far would read "Intact:
-// yes"), says why on the screen itself, and ctrl+r or v, the keys the screen
+// is drawn as a failure with no verdict (the totals so far would read "Status:
+// verified"), says why on the screen itself, and ctrl+r or v, the keys the screen
 // names, verify again from the first entry, also after a stop.
 func TestSealVerifyFailureIsNoVerdict(t *testing.T) {
 	r := newRig(t, 120, 40, addAuditMix)
@@ -94,7 +94,7 @@ func TestSealVerifyFailureIsNoVerdict(t *testing.T) {
 			t.Errorf("a failed verification does not say %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Intact") {
+	if strings.Contains(out, "Status") {
 		t.Errorf("a failed verification draws a verdict from the pages before it:\n%s", out)
 	}
 
@@ -104,7 +104,7 @@ func TestSealVerifyFailureIsNoVerdict(t *testing.T) {
 		t.Errorf("an answer that does not go forward is reported by a command the program drops: %T", cmd())
 	}
 	out = strings.Join(stuck.view(c), "\n")
-	if !strings.Contains(out, "failed") || strings.Contains(out, "Intact") {
+	if !strings.Contains(out, "failed") || strings.Contains(out, "Status") {
 		t.Errorf("an answer that does not go forward is not drawn as a failure:\n%s", out)
 	}
 
@@ -125,11 +125,42 @@ func TestSealVerifyFailureIsNoVerdict(t *testing.T) {
 func TestSealVerifyRunsAgainAfterVerdict(t *testing.T) {
 	r := newRig(t, 120, 40, addAuditMix)
 	r.key("4", "v")
-	r.expect("Audit seal of the installation", "Intact")
+	r.expect("Audit seal of the installation", "Status")
 	before := len(r.fake.VerifyRequests())
 	r.key("v")
-	r.expect("Intact")
+	r.expect("Status")
 	if after := len(r.fake.VerifyRequests()); after <= before {
 		t.Errorf("v on a finished verification asked the server %d more times, want at least one", after-before)
+	}
+}
+
+// TestSealLinesSayWhatWasVerified guards the verdict lines of the audit
+// panel: a log with nothing sealed reads "nothing verified yet" and not as a
+// success, the unsealed caveat appears only when entries wait, and a broken
+// log says how many problems it has.
+func TestSealLinesSayWhatWasVerified(t *testing.T) {
+	r := newRig(t, 120, 40, addAuditMix)
+	c := r.m.c
+	text := func(res *v1.VerifyAuditResponse) string {
+		var b strings.Builder
+		for _, p := range sealLines(c, res) {
+			b.WriteString(p.label + ": " + p.value + "\n")
+		}
+		return b.String()
+	}
+	for name, tc := range map[string]struct {
+		res    *v1.VerifyAuditResponse
+		want   string
+		absent string
+	}{
+		"nothing sealed, entries waiting": {&v1.VerifyAuditResponse{Intact: true, UnsealedEntries: 9}, "Status: nothing verified yet: no entry is sealed (9 waiting for the next seal)\n", ""},
+		"sealed, none waiting":            {&v1.VerifyAuditResponse{Intact: true, EntriesChecked: 7, CheckpointsChecked: 1}, "Status: verified: 7 entries, 1 checkpoint\n", "Unsealed"},
+		"sealed, some waiting":            {&v1.VerifyAuditResponse{Intact: true, EntriesChecked: 7, CheckpointsChecked: 1, UnsealedEntries: 2}, "Unsealed: 2 (sealed at the next pass", ""},
+		"broken":                          {&v1.VerifyAuditResponse{Intact: false, EntriesChecked: 7, Problems: []*v1.AuditVerifyProblem{{Seq: 3}, {Seq: 4}}}, "Status: NOT intact: 2 problems\n", "verified:"},
+	} {
+		out := text(tc.res)
+		if !strings.Contains(out, tc.want) || (tc.absent != "" && strings.Contains(out, tc.absent)) {
+			t.Errorf("%s: lines are\n%s", name, out)
+		}
 	}
 }
