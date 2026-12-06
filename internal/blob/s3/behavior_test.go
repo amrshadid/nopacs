@@ -234,14 +234,14 @@ func TestRedirectNotFollowed(t *testing.T) {
 	t.Cleanup(other.Close)
 	f := newFakeS3(t)
 	var redirect atomic.Bool
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if redirect.Load() {
 			w.Header().Set("Location", other.URL+r.URL.Path)
 			w.WriteHeader(http.StatusTemporaryRedirect)
 			return true
 		}
 		return false
-	}
+	})
 	s := openFake(t, f, nil)
 	redirect.Store(true)
 	ctx := context.Background()
@@ -271,7 +271,7 @@ func TestErrorsLeakNothing(t *testing.T) {
 	f := newFakeS3(t)
 	var mode atomic.Value
 	mode.Store("ok")
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		switch mode.Load().(string) {
 		case "forbidden":
 			xmlError(w, 403, "AccessDenied", "secret-server-words "+fakeKey+" "+fakeBucket)
@@ -290,7 +290,7 @@ func TestErrorsLeakNothing(t *testing.T) {
 			return false
 		}
 		return true
-	}
+	})
 	s := openFake(t, f, nil)
 	ctx := context.Background()
 	for _, m := range []string{"forbidden", "unknown", "busy", "html", "reset"} {
@@ -362,13 +362,13 @@ func TestRetries(t *testing.T) {
 
 	var fails atomic.Int64
 	fails.Store(2)
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodHead && fails.Add(-1) >= 0 {
 			xmlError(w, 503, "SlowDown", "busy")
 			return true
 		}
 		return false
-	}
+	})
 	if err := s.Delete(ctx, "k"); err != nil {
 		t.Fatal(err)
 	}
@@ -397,26 +397,26 @@ func TestRetries(t *testing.T) {
 		t.Errorf("giving up took %v", time.Since(start))
 	}
 
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodHead {
 			xmlError(w, 403, "AccessDenied", "no")
 			return true
 		}
 		return false
-	}
+	})
 	before = f.count(http.MethodHead, "")
 	_, _ = s.Stat(ctx, "k")
 	if got := f.count(http.MethodHead, "") - before; got != 1 {
 		t.Errorf("a refused Stat made %d requests, want 1", got)
 	}
 
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodPost && r.URL.Query().Has("uploadId") {
 			xmlError(w, 503, "SlowDown", "busy")
 			return true
 		}
 		return false
-	}
+	})
 	data := blobtest.PatternBytes(1, 2*MinPartSize+10)
 	_, err = s.Put(ctx, "big", bytes.NewReader(data))
 	if fault.KindOf(err) != fault.Unavailable {
@@ -571,7 +571,7 @@ func TestSlowServers(t *testing.T) {
 	t.Cleanup(func() { close(stall) })
 	var mode atomic.Value
 	mode.Store("hang")
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		switch mode.Load().(string) {
 		case "hang":
 			<-stall
@@ -592,7 +592,7 @@ func TestSlowServers(t *testing.T) {
 			return false
 		}
 		return true
-	}
+	})
 	for op, call := range map[string]func() error{
 		"stat":   func() error { _, err := s.Stat(ctx, "k"); return err },
 		"delete": func() error { return s.Delete(ctx, "k") },
@@ -677,7 +677,7 @@ func TestWrongAnswers(t *testing.T) {
 	f.badEcho.Store(false)
 	var mode atomic.Value
 	mode.Store("xml")
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		switch mode.Load().(string) {
 		case "xml":
 			fmt.Fprint(w, "<ListBucketResult><Contents><Key>k</Key></Contents><IsTruncated>true")
@@ -693,7 +693,7 @@ func TestWrongAnswers(t *testing.T) {
 			return false
 		}
 		return true
-	}
+	})
 	if _, err := s.List(ctx, blob.ListOptions{}); err == nil {
 		t.Error("List of malformed XML succeeded")
 	} else {
@@ -724,13 +724,13 @@ func TestMultipartAbortedOnFailure(t *testing.T) {
 	t.Run("part refused", func(t *testing.T) {
 		f := newFakeS3(t)
 		s := openFake(t, f, func(c *Config) { c.PartSize = MinPartSize })
-		f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+		f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 			if r.URL.Query().Get("partNumber") == "2" {
 				xmlError(w, 400, "InvalidPart", "secret-server-words")
 				return true
 			}
 			return false
-		}
+		})
 		_, err := s.Put(ctx, "k", bytes.NewReader(big))
 		noLeak(t, "refused part", err)
 		if err == nil {
@@ -772,14 +772,14 @@ func TestMultipartAbortedOnFailure(t *testing.T) {
 		// The limit is lowered to 3 parts so that the test does not send 50 GB;
 		// the reader is infinite, so the Put ends when the count is exceeded.
 		s.set.maxParts = 3
-		f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+		f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 			if r.Method == http.MethodPut && r.URL.Query().Has("partNumber") {
 				w.Header().Set("ETag", `"p"`)
 				w.Header().Set("x-amz-checksum-sha256", r.Header.Get("x-amz-checksum-sha256"))
 				return true
 			}
 			return false
-		}
+		})
 		start := time.Now()
 		_, err := s.Put(ctx, "k", blobtest.Pattern(1, 1<<40))
 		if fault.KindOf(err) != fault.Invalid {
