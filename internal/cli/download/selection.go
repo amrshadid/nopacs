@@ -38,8 +38,36 @@ type selectionDoc struct {
 	Refs []string `json:"refs"`
 	// Exclude are the references taken out of the set, written as Refs.
 	Exclude []string `json:"exclude,omitempty"`
+	// Search is the search a frozen set was made by, and Frozen the files that
+	// search found when it ran, each with the length and SHA-256 the archive
+	// announced. Both are absent from a set chosen by references.
+	Search *SearchRecord `json:"search,omitempty"`
+	Frozen []FrozenFile  `json:"frozen,omitempty"`
 	// Files are the files known to be whole and checked, in path order.
 	Files []selFile `json:"files"`
+}
+
+// SearchRecord is the search a frozen set was made by: what a later run
+// compares a search with, so a selection file never mixes the files of two
+// searches.
+type SearchRecord struct {
+	// Level is "patient", "study" or "series", the level the search listed.
+	Level string `json:"level"`
+	// Condition is the search condition as the person wrote it.
+	Condition string `json:"condition"`
+	// At is when the set was frozen, in UTC.
+	At time.Time `json:"at"`
+}
+
+// FrozenFile is one file of a frozen set: its place, as
+// patient/study/series/instance, and the length and SHA-256 the archive
+// announced when the set was frozen.
+type FrozenFile struct {
+	// Ref is the file's reference, four labels joined by slashes.
+	Ref string `json:"ref"`
+	// Bytes and SHA256 are the announced length and checksum.
+	Bytes  int64  `json:"bytes"`
+	SHA256 string `json:"sha256"`
 }
 
 // selFile records one file that was whole and matched what the server
@@ -67,6 +95,9 @@ type selection struct {
 	layout   string
 	refs     []string
 	excludes []string
+	// search and frozen are the frozen set the file holds, when it holds one.
+	search *SearchRecord
+	frozen []FrozenFile
 
 	mu    sync.Mutex
 	files map[string]selFile
@@ -108,6 +139,7 @@ func loadSelection(path, tenant, layout string, refs, excludes []string) (*selec
 	for _, e := range doc.Files {
 		s.files[e.Path] = e
 	}
+	s.search, s.frozen = doc.Search, doc.Frozen
 	// A set chosen otherwise than the file says is written back at the next
 	// save, so the file always names the set its files belong to.
 	if !slices.Equal(doc.Refs, refs) || !slices.Equal(doc.Exclude, excludes) {
@@ -122,6 +154,10 @@ type Saved struct {
 	Tenant, Layout string
 	// Refs and Excludes are the references and the exclusions.
 	Refs, Excludes [][]string
+	// Search and Frozen are the search and the files it found when the set
+	// was frozen; both are empty for a set chosen by references.
+	Search *SearchRecord
+	Frozen []FrozenFile
 }
 
 // SelectionRefs reads the set a selection file was made for, so the same
@@ -140,7 +176,7 @@ func SelectionRefs(path string) (saved Saved, found bool, err error) {
 	if err := json.NewDecoder(io.LimitReader(f, maxSelectionBytes)).Decode(&doc); err != nil || doc.Format != SelectionFormat {
 		return Saved{}, false, fmt.Errorf("%s is not a selection file this program wrote (format %q): move it away, or name another with --selection", path, SelectionFormat)
 	}
-	saved = Saved{Tenant: doc.Tenant, Layout: doc.Layout}
+	saved = Saved{Tenant: doc.Tenant, Layout: doc.Layout, Search: doc.Search, Frozen: doc.Frozen}
 	for _, list := range []struct {
 		texts []string
 		out   *[][]string
@@ -184,16 +220,29 @@ func (s *selection) record(rel, sha string, length int64, st fs.FileInfo) {
 }
 
 // prune forgets every file that is not in keep: the files of an earlier
-// choice that the set no longer holds.
-func (s *selection) prune(keep map[string]bool) {
+// choice that the set no longer holds. It returns their paths in order; the
+// files themselves stay on disk.
+func (s *selection) prune(keep map[string]bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var gone []string
 	for p := range s.files {
 		if !keep[p] {
 			delete(s.files, p)
 			s.dirty = true
+			gone = append(gone, p)
 		}
 	}
+	sort.Strings(gone)
+	return gone
+}
+
+// freeze replaces the frozen set with the one a search just found, so the
+// next save writes it.
+func (s *selection) freeze(search SearchRecord, files []FrozenFile) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.search, s.frozen, s.dirty = &search, files, true
 }
 
 // forget drops rel, so a file that failed in this run is not claimed as whole
@@ -246,7 +295,7 @@ func (s *selection) save() error {
 	s.dirty = false
 	s.mu.Unlock()
 	began := time.Now()
-	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Files: s.entries()}
+	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Search: s.search, Frozen: s.frozen, Files: s.entries()}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	if err := enc.Encode(&doc); err != nil {

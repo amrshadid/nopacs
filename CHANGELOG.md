@@ -26,6 +26,15 @@ All notable changes to NoPACs are written here. The form is
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.
+- `nopacs dataset download --search CONDITION [--level series|study|patient]`
+  downloads what a search finds. The set is frozen in the selection file
+  (the files with their announced SHA-256, beside the search) before the
+  first byte; a rerun with `--selection` alone, or the same search, fetches
+  only that set, names a file deleted since as removed (exit 4) and one
+  edited since as changed; another search on that file is refused;
+  `--refresh` searches again and names the files no longer in the set
+  without deleting them; a set of more than 1,000,000 files is refused
+  before any byte.
 - A search may name a catalog field by the DICOM keyword or tag of the
   value it holds (StudyInstanceUID, SeriesInstanceUID, StudyDate;
   ModalitiesInStudy at the study level, meaning a study holding a series of

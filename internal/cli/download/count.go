@@ -3,6 +3,8 @@
 package download
 
 import (
+	"time"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
 
@@ -20,6 +22,12 @@ type Plan struct {
 	// ExcludedFiles and ExcludedBytes are the files the references name that
 	// an exclusion took out.
 	ExcludedFiles, ExcludedBytes int64
+	// Frozen says the set is a search's, frozen at FrozenAt; RemovedFiles
+	// and ChangedFiles count the files of a frozen set resumed after the
+	// archive changed: no longer held, and held with another SHA-256.
+	Frozen                     bool
+	FrozenAt                   time.Time
+	RemovedFiles, ChangedFiles int64
 	// Unmatched are the exclusions that took nothing out, as written: most
 	// often a mistyped label, so they are said rather than passed over.
 	Unmatched []string

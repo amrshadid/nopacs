@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -23,7 +24,7 @@ func (a *app) newDownload() *cobra.Command {
 	var parallel int
 	var set downloadSet
 	cmd := &cobra.Command{
-		Use:   "download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit]",
+		Use:   "download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters | --search COND [--level L] [--refresh]] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit]",
 		Short: "Download chosen patients, studies, series or instances, checked as they arrive",
 		Long: `Download the DICOM files of a chosen set, each as it was archived, byte for byte.
 
@@ -31,9 +32,26 @@ The set is any mix of: references after the tenant (a patient, one study of
 it, one series, or one instance of a series by its id), a file of references
 (--refs-file, one per line, - for standard input), the series a filter selects
 (--modality, --description-prefix, --receiver, --since,
---until: the filters of catalog series, over the whole tenant), or,
-to resume, the set a --selection file from an earlier run holds. A file that
-two references name is fetched once.
+--until: the filters of catalog series, over the whole tenant), the rows a
+search finds (--search), or, to resume, the set a --selection file from an
+earlier run holds. A file that two references name is fetched once.
+
+A search (--search CONDITION, written as in the search command; --level series,
+study or patient says what it lists, series by default; references,
+--refs-file and the series filters do not go with it) is frozen before the first
+byte: the command lists every file of every row it finds and records them, with
+the length and SHA-256 the archive announced, in the selection file, which a
+search always has (<out>.selection.json unless --selection names another). A
+series archived or a file added after that is not in the set. Run the command
+again with --selection FILE alone, or with the same --search, to continue that
+set: a file deleted since is named on standard error as removed, the rest is
+fetched, and the command exits 4 (not found) at the end; a file edited since is
+fetched as it is now and named as changed. The same file with another --search
+is refused, naming the file. --refresh searches again into the same directory
+and freezes a new set: files still in it are kept, new ones are fetched, and
+files in the directory that are no longer in the set are named and never
+deleted. A search finding more than 1,000,000 files is refused before any byte;
+narrow the condition or search at the patient level.
 
 Exclusions take a part out of a wider set: --exclude REF (repeated), or a line
 of the file written !REF. "These three patients but not that study" is three
@@ -91,6 +109,7 @@ standard output. Needs the reader role on the tenant.`,
   nopacs dataset download lab1 pat-3f9a/stu-81c2/ser-07d4/1.2.840.113619.2.55.3.7 --out ./out --quiet
   nopacs dataset download lab1 --refs-file series.txt --out ./out --parallel 8 --selection ./out.selection.json
   nopacs dataset download lab1 --modality MR --since 30d --out ./mr --limit-rate 50MiB
+  nopacs dataset download lab1 --search 'Modality == "PT" and StudyDate >= 2024-01-01' --out ./pt
   nopacs dataset download lab1 pat-3f9a --out ./bag --layout bagit --progress json`,
 		Args: rangeArgs(1, 100000),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -123,12 +142,18 @@ standard output. Needs the reader role on the tenant.`,
 				return err
 			}
 			defer closeClient()
-			refs, excludes, err := a.downloadRefs(ctx, cmd, c, args[0], args[1:], &set)
+			if set.search != "" && set.selection == "" {
+				// A frozen set lives in the selection file, so a search always has one.
+				set.selection = filepath.Clean(to) + ".selection.json"
+			}
+			ch, err := a.downloadRefs(ctx, cmd, c, args[0], args[1:], &set)
 			if err != nil {
 				return err
 			}
 			opts := download.Options{
-				Client: c, Tenant: args[0], Refs: refs, Exclude: excludes, Dir: to, PlanOnly: planOnly,
+				Client: c, Tenant: args[0], Refs: ch.refs, Exclude: ch.excludes, Dir: to, PlanOnly: planOnly,
+				Search: ch.search, Frozen: ch.frozen, Refresh: set.refresh,
+				OnNote:   func(m string) { _, _ = fmt.Fprintf(a.env.Stderr, "nopacs: %s\n", m) },
 				Parallel: parallel, LimitRate: limit, SelectionPath: set.selection, Layout: lay,
 				OnProgress: rep.show, OnFailure: rep.failure, OnThrottle: rep.throttled, OnPlan: rep.plan,
 			}
@@ -210,6 +235,14 @@ type downloadJSON struct {
 	Selection string `json:"selection,omitempty"`
 	// Layout is "bagit" when a bag was written.
 	Layout string `json:"layout,omitempty"`
+	// Removed names the files of a frozen set the archive no longer holds.
+	Removed []string `json:"removed,omitempty"`
+	// Changed counts the files of a frozen set fetched with another SHA-256
+	// than the frozen one.
+	Changed int64 `json:"changed,omitempty"`
+	// NoLongerInSet names the files a --refresh left out of the new set; they
+	// stay on disk.
+	NoLongerInSet []string `json:"noLongerInSet,omitempty"`
 	// Seconds is how long the download took.
 	Seconds float64 `json:"seconds"`
 	// Plan is what the set held when it was listed.
@@ -225,7 +258,7 @@ func (a *app) downloadResult(tenant, dir, selection, layout string, r *download.
 	}
 	if err := a.write(func(w io.Writer) error {
 		if a.opts.json {
-			return output.JSONValue(w, downloadJSON{Tenant: tenant, Directory: dir, Files: r.Files, Bytes: r.Bytes, Skipped: r.Skipped, Resumed: r.Resumed, Total: r.Total, Failed: failed, Selection: selection, Layout: layout, Seconds: roundSeconds(r.Elapsed), Plan: planDoc(r.Plan)})
+			return output.JSONValue(w, downloadJSON{Tenant: tenant, Directory: dir, Files: r.Files, Bytes: r.Bytes, Skipped: r.Skipped, Resumed: r.Resumed, Total: r.Total, Failed: failed, Selection: selection, Layout: layout, Removed: r.Removed, Changed: r.Changed, NoLongerInSet: r.NoLongerInSet, Seconds: roundSeconds(r.Elapsed), Plan: planDoc(r.Plan)})
 		}
 		_, err := fmt.Fprintf(w, "downloaded %s (%s) to %s; %d already complete; %d failed", nounCount(r.Files, "file", "files"), output.Human(r.Bytes), output.Clean(dir), r.Skipped, len(failed))
 		if r.Bag != "" {
@@ -238,12 +271,18 @@ func (a *app) downloadResult(tenant, dir, selection, layout string, r *download.
 	}); err != nil {
 		return err
 	}
+	if !a.opts.json && len(r.NoLongerInSet) > 0 {
+		_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: %s no longer in the set and kept in %s: %s\n", nounCount(int64(len(r.NoLongerInSet)), "file is", "files are"), output.Clean(dir), output.Clean(strings.Join(r.NoLongerInSet, ", ")))
+	}
 	if len(r.Failures) > 0 {
 		what := fmt.Sprintf("%d files did not match what the archive announced, or the archive reported them damaged, and were removed", len(r.Failures))
 		if len(r.Failures) == 1 {
 			what = "1 file did not match what the archive announced, or the archive reported it damaged, and was removed"
 		}
 		return fault.New(fault.DataLoss, what+"; every other file of the set was fetched and checked: "+output.Clean(strings.Join(r.Failures, "; ")))
+	}
+	if len(r.Removed) > 0 {
+		return fault.New(fault.NotFound, fmt.Sprintf("%s removed from the archive since the set was frozen; every other file of the set was fetched and checked: %s", nounCount(int64(len(r.Removed)), "file was", "files were"), output.Clean(strings.Join(r.Removed, ", "))))
 	}
 	return nil
 }

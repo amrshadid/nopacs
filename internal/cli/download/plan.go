@@ -76,17 +76,34 @@ func (r *run) list(ctx context.Context, refs [][]string) ([]*lane, error) {
 	for _, l := range listings(refs) {
 		files, err := r.announce(ctx, l.ref)
 		if err != nil {
+			if r.frozen != nil && l.instances != nil && fault.KindOf(err) == fault.NotFound {
+				// The whole series is gone, or now under other labels.
+				for _, id := range l.order {
+					r.gone(l.ref, id)
+				}
+				continue
+			}
 			return nil, err
 		}
 		if l.instances != nil {
 			held := map[string]bool{}
 			for _, f := range files {
 				held[f.GetInstanceId()] = true
+				if want, ok := r.frozen[refText(append(append([]string(nil), l.ref...), f.GetInstanceId()))]; ok && want != f.GetSha256() {
+					r.note("changed since the set was frozen: " + output.Clean(refText(l.ref)+"/"+f.GetInstanceId()) + "; fetched as it is now")
+					r.mu.Lock()
+					r.changed++
+					r.mu.Unlock()
+				}
 			}
 			for _, id := range l.order {
-				if !held[id] {
+				if held[id] {
+					continue
+				}
+				if r.frozen == nil {
 					return nil, fault.New(fault.NotFound, fmt.Sprintf("the series %s holds no instance %s", output.Clean(refText(l.ref)), output.Clean(id)))
 				}
+				r.gone(l.ref, id)
 			}
 		}
 		more, err := r.cut(files, seen, l.instances)
@@ -95,8 +112,35 @@ func (r *run) list(ctx context.Context, refs [][]string) ([]*lane, error) {
 		}
 		lanes = append(lanes, more...)
 	}
-	r.sel.prune(seen)
+	// A frozen set being resumed is the set: what the archive no longer holds
+	// stays recorded as whole on disk, so a later refresh can name it.
+	if r.frozen == nil {
+		if gone := r.sel.prune(seen); r.o.Refresh {
+			r.noLonger = gone
+		}
+	}
 	return lanes, nil
+}
+
+// gone records that a file of the frozen set is no longer in the archive
+// under its place: deleted, or its series relabeled or moved. It is named
+// and the rest of the set goes on.
+func (r *run) gone(series []string, id string) {
+	name := refText(series) + "/" + id
+	r.note("removed since the set was frozen: " + output.Clean(name) + " (deleted, or its series relabeled or moved; --refresh searches again)")
+	r.mu.Lock()
+	r.removed = append(r.removed, name)
+	r.mu.Unlock()
+}
+
+// note tells the caller of a change in the set, in a sentence that names it.
+func (r *run) note(message string) {
+	if r.o.OnNote == nil {
+		return
+	}
+	r.repMu.Lock()
+	defer r.repMu.Unlock()
+	r.o.OnNote(message)
 }
 
 // announce returns the announcements of a reference, in the stream's order.
@@ -217,6 +261,12 @@ func (r *run) cut(files []*v1.ArchivedFile, seen map[string]bool, instances map[
 			continue
 		}
 		seen[rel] = true
+		if r.freezing {
+			if len(r.frozenList) >= r.maxFrozen {
+				return nil, fault.New(fault.Invalid, fmt.Sprintf("the search finds more than %d files, the most one frozen set holds; nothing was fetched: narrow the condition, or search at a higher level", r.maxFrozen))
+			}
+			r.frozenList = append(r.frozenList, FrozenFile{Ref: refText(parts4(f)), Bytes: f.GetLength(), SHA256: f.GetSha256()})
+		}
 		r.mu.Lock()
 		r.filesTotal++
 		r.count.add(f)
@@ -261,6 +311,12 @@ func (r *run) alreadyWhole(final string, f *v1.ArchivedFile) bool {
 	r.count.whole(f)
 	r.mu.Unlock()
 	return true
+}
+
+// parts4 is the four names of an announced file as a reference.
+func parts4(f *v1.ArchivedFile) []string {
+	p := parts(f)
+	return p[:]
 }
 
 // position is the place of an announced file in the stream's order.
