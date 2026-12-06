@@ -44,6 +44,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // TestMain runs the package's tests, then fails if goroutines are left
@@ -381,7 +382,10 @@ func newEnv(t testing.TB) *env { return newEnvChecking(t, 20*time.Millisecond) }
 func newEnvChecking(t testing.TB, interval time.Duration) *env {
 	t.Helper()
 	ctx := context.Background()
-	dir := t.TempDir()
+	// testkit.TempDir, not t.TempDir: on Windows a tenant's database can
+	// still be held for a moment after the server closes it, and Go's own
+	// cleanup gives up after about two seconds.
+	dir := testkit.TempDir(t)
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a directory needs its execute bit.
 		t.Fatal(err)
 	}
