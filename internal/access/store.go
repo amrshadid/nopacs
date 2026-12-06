@@ -72,6 +72,11 @@ type Store interface {
 	// ReinstateKeys clears the suspension of keys, by id or all, with an
 	// audit entry per key reinstated, if by is the local operator.
 	ReinstateKeys(ctx context.Context, ids []string, all bool, audit master.AuditEntry, by master.Actor) ([]master.Key, int64, error)
+	// Setting returns the value stored for an installation setting,
+	// NotFound when none is: the settings of key requests are read here.
+	Setting(ctx context.Context, name string) (string, error)
+	// KeyRequests holds the keys asked for by people who hold none.
+	master.KeyRequests
 }
 
 // The master port must keep satisfying Store; if it changes, the build fails

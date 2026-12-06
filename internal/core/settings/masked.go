@@ -27,8 +27,8 @@ const (
 	// forwarded address is believed, the limits on failed calls and on what
 	// one Query/Retrieve caller may ask, the addresses and ports receivers
 	// may listen on, the browser origins that may read answers, the life of
-	// a key or a download link, and the server's directories an import may
-	// read. With
+	// a key or a download link, who may ask for a key without one and how
+	// often, and the server's directories an import may read. With
 	// any of them a key could lock people out, defeat their keys' network
 	// rules, or outlive the review a person gave it.
 	MaskedTrust
@@ -72,25 +72,30 @@ var maskedRefusals = map[string]MaskedReason{
 	WorklistExpire:          MaskedWorklist,
 	ReceiverAllowAsReceived: MaskedIdentified,
 
-	AccessTrustedProxies:   MaskedTrust,
-	AccessForwardedHeader:  MaskedTrust,
-	AccessAllowedNetworks:  MaskedTrust,
-	AccessDeniedNetworks:   MaskedTrust,
-	AccessTenantNetworks:   MaskedTrust,
-	AccessFailureLimit:     MaskedTrust,
-	AccessFailureWindow:    MaskedTrust,
-	AccessBlockTime:        MaskedTrust,
-	APICORSOrigins:         MaskedTrust,
-	ServerPublicURL:        MaskedTrust,
-	KeyMaxLifetime:         MaskedTrust,
-	DownloadLinkLifetime:   MaskedTrust,
-	ImportRoots:            MaskedTrust,
-	ImportAllowedRoots:     MaskedTrust,
-	KeyDefaultLifetime:     MaskedTrust,
-	ReceiverBindAddresses:  MaskedTrust,
-	ReceiverPorts:          MaskedTrust,
-	QRCallerAssociations:   MaskedTrust,
-	QRCallerFindsPerMinute: MaskedTrust,
+	AccessTrustedProxies:    MaskedTrust,
+	AccessForwardedHeader:   MaskedTrust,
+	AccessAllowedNetworks:   MaskedTrust,
+	AccessDeniedNetworks:    MaskedTrust,
+	AccessTenantNetworks:    MaskedTrust,
+	AccessFailureLimit:      MaskedTrust,
+	AccessFailureWindow:     MaskedTrust,
+	AccessBlockTime:         MaskedTrust,
+	APICORSOrigins:          MaskedTrust,
+	ServerPublicURL:         MaskedTrust,
+	KeyMaxLifetime:          MaskedTrust,
+	DownloadLinkLifetime:    MaskedTrust,
+	ImportRoots:             MaskedTrust,
+	ImportAllowedRoots:      MaskedTrust,
+	KeyDefaultLifetime:      MaskedTrust,
+	KeyRequestTenants:       MaskedTrust,
+	KeyRequestPerAddress:    MaskedTrust,
+	KeyRequestOpenPerTenant: MaskedTrust,
+	KeyRequestOpen:          MaskedTrust,
+	KeyRequestLifetime:      MaskedTrust,
+	ReceiverBindAddresses:   MaskedTrust,
+	ReceiverPorts:           MaskedTrust,
+	QRCallerAssociations:    MaskedTrust,
+	QRCallerFindsPerMinute:  MaskedTrust,
 
 	SenderDestinations:    MaskedDestination,
 	SenderAllowPlainHTTP:  MaskedDestination,

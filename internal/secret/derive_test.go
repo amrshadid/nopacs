@@ -344,7 +344,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, RetrieveStudy + 1, 255} {
+	for _, p := range []Purpose{0, KeyRequestDigest + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}

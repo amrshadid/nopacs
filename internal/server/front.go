@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,15 +100,20 @@ func isPath(r *http.Request, p string) bool {
 //
 //  1. A public path (public) goes straight to the router, unauthenticated,
 //     as the health service has always been.
-//  2. Otherwise the credential is read from the request's headers alone (a
-//     bearer key, else the local operator on the local socket, else none)
-//     and Authenticate judges it, reading the key once.
+//  2. Otherwise the installation's networks and a blocked address are
+//     judged. A keyless call (keylessOpen: asking for a key, or following
+//     the request, while key requests are on) then goes to the router
+//     without a key, with its own body bound, and its handler judges it
+//     (serveKeyless). Any other request's credential is read from its
+//     headers alone (a bearer key, else the local operator on the local
+//     socket, else none) and Authenticate judges it, reading the key once.
 //  3. A caller who is not authenticated is answered at once, by
 //     writeWireError, with a refusal chosen by the request's protocol
 //     family alone (wireOf): not by the path, the HTTP method, whether
 //     anything serves the path, or the body, which is never read.
-//  4. Only an authenticated caller reaches the router (route), with the
-//     accepted credential in its context, which the request path then uses.
+//  4. Only an authenticated caller, or a keyless call, reaches the router
+//     (route), with the accepted credential in its context, which the
+//     request path then uses.
 //
 // Each request writes exactly one audit entry, but for those deliberately
 // not audited: a request to a public path (the health service), a request
@@ -119,6 +125,9 @@ func isPath(r *http.Request, p string) bool {
 //     whose check could not finish (failed);
 //   - notServed, for a path nothing serves (failed, served=false);
 //   - the check, for a caller it refuses;
+//   - the access package, for a keyless call its handler took up; or pass,
+//     when such a call wrote none (keylessPass); or serveKeyless, when the
+//     RPC library answered it before its handler ran;
 //   - the handler, for a request the check allowed; or pass, when such a
 //     request ends without one (its message could not be read or came too
 //     late, the handler failed, panicked, was canceled or ran past its
@@ -198,6 +207,10 @@ func (s *Server) front(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if k, ok := s.keylessOpen(ctx, r); ok {
+			s.serveKeyless(w, r.WithContext(ctx), next, k, facts, o, rules)
+			return
+		}
 		accepted, err := s.access.Authenticate(ctx, cred, facts)
 		if err != nil {
 			if fault.KindOf(err) == fault.Unauthenticated && s.failAddress(o, rules, facts) {
@@ -234,6 +247,72 @@ func (s *Server) front(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// KeylessBodyBytes bounds the body of a keyless call: a key request's
+// fields (a holder of 256 bytes, a justification of 500, a hash of 32) fit
+// in 4 KiB with room to spare, and a caller with no key gets no more of the
+// server's memory than that. The read still ends at the body's read bound.
+const KeylessBodyBytes = 4 << 10
+
+// keylessFrontKey is the context key that marks a request the front step
+// let through as a keyless call.
+type keylessFrontKey struct{}
+
+// keylessOpen reports whether r is a keyless call to serve now: its path is
+// exactly one of the keyless procedures, a handler serves it, and the
+// access check serves key requests and says they are on. It returns the
+// check as a KeylessChecker. A keyless procedure while key requests are off
+// is judged as any request without a key is, so an installation without
+// the feature answers nothing new.
+func (s *Server) keylessOpen(ctx context.Context, r *http.Request) (KeylessChecker, bool) {
+	if r.URL.RawPath != "" || !slices.Contains(keylessProcedures, r.URL.Path) {
+		return nil, false
+	}
+	if _, served := s.procs[r.URL.Path]; !served {
+		return nil, false
+	}
+	k, ok := s.access.(KeylessChecker)
+	if !ok || !k.KeyRequestsOpen(ctx) {
+		return nil, false
+	}
+	return k, true
+}
+
+// serveKeyless lets a keyless call through to the router without a key:
+// its body bounded to KeylessBodyBytes, its read bound kept (it is never
+// lifted, as a check lifts it, and its HTTP/1 connection is not kept), and
+// the request marked so the request path runs it as one (keylessPass). The
+// call's handler judges it through the access package and writes its one
+// entry. A call the RPC library answered before the handler ran (its form
+// refused) has its entry written here, failed with the HTTP status, and is
+// counted against the address as a failed call.
+func (s *Server) serveKeyless(w http.ResponseWriter, r *http.Request, next http.Handler, k KeylessChecker, facts access.Request, o origin, rules AccessRules) {
+	ctx := context.WithValue(r.Context(), keylessFrontKey{}, true)
+	r.Body = http.MaxBytesReader(w, r.Body, KeylessBodyBytes)
+	defer func() {
+		if m, ok := ctx.Value(pathMarkKey{}).(*pathMark); ok && m.audited.Load() {
+			return
+		}
+		f := facts
+		if sw, ok := w.(*statusWriter); ok {
+			f.Details = map[string]string{statusDetail: strconv.Itoa(sw.Status())}
+		}
+		reason := uncheckedReason
+		switch {
+		case errors.Is(ctx.Err(), context.Canceled):
+			reason = reasonCanceled
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			reason = reasonDeadline
+		}
+		k.RecordKeyless(f, reason)
+		if reason == uncheckedReason {
+			// The answer is already written, so the call is counted and not
+			// held.
+			s.failAddress(o, rules, facts)
+		}
+	}()
+	next.ServeHTTP(w, r.WithContext(ctx))
 }
 
 // errRulesUnread answers a request when the installation's access settings

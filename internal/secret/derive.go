@@ -77,6 +77,16 @@ const (
 	// a key of its own, so a study key is never a delete's confirm token
 	// or any other MAC, whatever the messages have in common.
 	RetrieveStudy
+	// KeyRequestCode derives the HMAC-SHA-256 key (RFC 2104) a key request's
+	// code is made with, from the request's id (see RequestCodeMAC): keyed,
+	// so the code can be made again for the asker while a copy of the
+	// database without the key file cannot tell it.
+	KeyRequestCode
+	// KeyRequestDigest derives the HMAC-SHA-256 key (RFC 2104) of the digest
+	// the master keeps of a key request's code (see RequestDigestMAC): keyed,
+	// so the 34.5 bits of a code cannot be tried one by one against a copy
+	// of the database, and a key of its own, so the digest is never the code.
+	KeyRequestDigest
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
@@ -91,6 +101,8 @@ var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info string
 	AuditURL:           "nopacs/audit-url/v1",
 	RequestFingerprint: "nopacs/request-fingerprint/v1",
 	RetrieveStudy:      "nopacs/retrieve-study/v1",
+	KeyRequestCode:     "nopacs/key-request-code/v1",
+	KeyRequestDigest:   "nopacs/key-request-digest/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the
@@ -350,6 +362,38 @@ func (k *Keys) FingerprintMAC(version uint32, message []byte) ([]byte, error) {
 		return nil, err
 	}
 	dd, err := d.need(RequestFingerprint)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(dd.key[:])
+	return hmacSHA256(dd.key, message), nil
+}
+
+// RequestCodeMAC returns the HMAC-SHA-256 (RFC 2104) of message under the
+// key derived for KeyRequestCode from the given version of the
+// installation key: the bytes a key request's code is drawn from. A
+// version the key file does not hold is NotFound.
+func (k *Keys) RequestCodeMAC(version uint32, message []byte) ([]byte, error) {
+	return k.purposeMAC(KeyRequestCode, version, message)
+}
+
+// RequestDigestMAC returns the HMAC-SHA-256 (RFC 2104) of message under
+// the key derived for KeyRequestDigest from the given version of the
+// installation key: the digest of a key request's code the master keeps
+// and compares. A version the key file does not hold is NotFound.
+func (k *Keys) RequestDigestMAC(version uint32, message []byte) ([]byte, error) {
+	return k.purposeMAC(KeyRequestDigest, version, message)
+}
+
+// purposeMAC returns the HMAC-SHA-256 of message under the key derived for
+// p from version, made for the call and cleared after it, so its bytes
+// never leave the package.
+func (k *Keys) purposeMAC(p Purpose, version uint32, message []byte) ([]byte, error) {
+	d, err := k.DeriveVersion(p, version)
+	if err != nil {
+		return nil, err
+	}
+	dd, err := d.need(p)
 	if err != nil {
 		return nil, err
 	}

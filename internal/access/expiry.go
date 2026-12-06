@@ -38,8 +38,11 @@ const expiryTimeout = time.Minute
 type expiryWatch struct {
 	warning  func(ctx context.Context) (time.Duration, error)
 	interval time.Duration
-	done     chan struct{}
-	raised   map[string]time.Time
+	// requestsDue is how often the key requests are swept
+	// (sweepKeyRequests).
+	requestsDue time.Duration
+	done        chan struct{}
+	raised      map[string]time.Time
 	// rounds counts the rounds finished, read by a test that waits for
 	// rounds rather than for time.
 	rounds atomic.Int64
@@ -73,15 +76,23 @@ func (a *Access) ExpiringKeys(ctx context.Context, within time.Duration) ([]mast
 }
 
 // expiryWorker raises EventKeyExpiring for each key about to expire, at
-// once and then every interval, until Close.
+// once and then every interval, and sweeps the key requests at once and
+// then every requestsDue (sweepKeyRequests), until Close: the server's own
+// upkeep of keys, in one goroutine.
 func (a *Access) expiryWorker() {
 	defer close(a.expiry.done)
 	t := time.NewTicker(a.expiry.interval)
 	defer t.Stop()
+	r := time.NewTicker(a.expiry.requestsDue)
+	defer r.Stop()
+	a.expiryRound()
+	a.sweepKeyRequests()
 	for {
-		a.expiryRound()
 		select {
 		case <-t.C:
+			a.expiryRound()
+		case <-r.C:
+			a.sweepKeyRequests()
 		case <-a.stop:
 			return
 		}

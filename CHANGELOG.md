@@ -31,6 +31,20 @@ All notable changes to NoPACs are written here. The form is
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.
+- A person who holds no key can ask for one: `AccessService/RequestKey`
+  takes only the SHA-256 of a secret the asker made and answers the
+  request's id and an eight-letter code (RFC 8628 6.1's consonants,
+  `XXXX-XXXX`) derived from the installation key; `KeyRequestStatus`, called
+  with the key the asker built, answers where the request stands (a poll
+  faster than every 5 seconds answers `slow_down`, RFC 8628 3.5). An
+  installation admin, never a masked key, lists, approves (the code typed, a
+  role at most the one asked, an expiry within `key.max-lifetime`) or refuses
+  requests. Off unless `key.request.tenants` lists a tenant; bounded by
+  `key.request.per-address` (5 an hour, IPv6 by /64),
+  `key.request.open-per-tenant` (20), `key.request.open` (100) and
+  `key.request.lifetime` (8h). A tenant not listed, unknown, full, or
+  refusing the address answers as a call without a key. No secret, hash or
+  code is written to a log, event or audit entry.
 - `nopacs dataset download --search CONDITION [--level series|study|patient]`
   downloads what a search finds. The set is frozen in the selection file
   (the files with their announced SHA-256, beside the search) before the

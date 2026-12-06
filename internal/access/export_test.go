@@ -37,6 +37,15 @@ func WaitForWorkersAfterCancel(a *Access) {
 // test can wait for rounds instead of for time.
 func ExpiryRounds(a *Access) int64 { return a.expiry.rounds.Load() }
 
+// SweepKeyRequests runs one sweep of a's key requests now, as the expiry
+// worker does every KeyRequestInterval, so a test need not wait for it.
+func SweepKeyRequests(a *Access) { a.sweepKeyRequests() }
+
+// CodeDigest returns the digest a keeps of a key request's code, so a test
+// can show the master holds that and nothing a copy of it could confirm a
+// guess with.
+func CodeDigest(a *Access, code string) ([]byte, error) { return a.codeDigest(code) }
+
 // ReadsRounds returns how many times a has read audit.reads, so a test can
 // wait for a read instead of for time.
 func ReadsRounds(a *Access) int64 { return a.reads.rounds.Load() }

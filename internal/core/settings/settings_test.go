@@ -57,6 +57,11 @@ func TestBuiltin(t *testing.T) {
 		AccessBlockTime:         {InstallationOnly, "15m", false},
 		KeyMaxLifetime:          {InstallationOnly, "3650d", false},
 		KeyExpiryWarning:        {InstallationOnly, "7d", false},
+		KeyRequestTenants:       {InstallationOnly, "", false},
+		KeyRequestPerAddress:    {InstallationOnly, "5", false},
+		KeyRequestOpenPerTenant: {InstallationOnly, "20", false},
+		KeyRequestOpen:          {InstallationOnly, "100", false},
+		KeyRequestLifetime:      {InstallationOnly, "8h", false},
 
 		SenderDestinations:          {InstallationOnly, "", false},
 		SenderAllowPlainHTTP:        {InstallationOnly, "false", false},
