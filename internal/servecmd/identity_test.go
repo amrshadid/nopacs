@@ -185,7 +185,11 @@ func TestDrainMustBePositive(t *testing.T) {
 // earlierBuildMaster turns a master made by init into one an earlier
 // development build made: its first recorded migration is the first file of
 // the chain the baseline replaced, and a later file is recorded after it.
+// The records past the first are removed first: a master made by init
+// records every migration this binary has, and the earlier chain's second
+// file takes their place.
 var earlierBuildMaster = []string{
+	"DELETE FROM schema_migrations WHERE version > 1",
 	"UPDATE schema_migrations SET name = '0001_init.sql' WHERE version = 1",
 	"INSERT INTO schema_migrations (version, name, checksum, applied) SELECT 2, '0002_key_rules.sql', checksum, applied FROM schema_migrations WHERE version = 1",
 }
