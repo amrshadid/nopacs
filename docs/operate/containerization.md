@@ -37,6 +37,7 @@ materials; see [Check what you pulled](#check-what-you-pulled).
 | A container runtime | Docker, Podman or anything that runs OCI images. The commands below are Docker's. |
 | A volume for `/var/lib/nopacs` | The data directory: the databases, the key file, the incoming area and the local socket. The container's own files are thrown away with it; this is not. |
 | A volume for each directory storage | The archived files. The image makes `/srv/archive` for the first one; more are mounted where you like and named in `storage.directory-roots`. |
+| Files owned by, or readable by, user 65532 | The container runs as `nonroot` (id 65532): a storage's volume, a key directory and key file given with `--key-file`, a backup to restore, a CA file in `SSL_CERT_FILE` and the TLS files must be ones it may read (and the volumes ones it may write). A file copied in as root with mode 600 is refused with the path and the user named ([the key file](#the-key-file), [a private certificate authority](#a-private-certificate-authority)). |
 | The installation key file, and a copy of it | It seals every secret the installation keeps (storage credentials, database passwords). Losing it loses them all. It is `/var/lib/nopacs/key` in the volume; [copy it out](#the-key-file) and keep the copy apart from the backups. |
 | Ports | The API, `8443` by convention (the server listens on the network only when given `--listen`), and one DICOM port for each receiver (the examples use `11112`). Publish only what you use. A port below 1024 needs `--cap-add NET_BIND_SERVICE`, or publish it onto a higher one (`-p 104:11112`). |
 | A TLS certificate and key for the API | In a container the server's loopback is not reachable from outside, and the server serves the network without TLS only on loopback, so `--listen 0.0.0.0:8443` needs `--tls-cert` and `--tls-key`. A renewed certificate in the same files is picked up without a restart. [Get a TLS certificate](running.md#get-a-tls-certificate) says how to have one. |
@@ -81,6 +82,42 @@ it, read only:
 ```
 
 The container then reads a file the volume's backup never held.
+
+Every file the container reads, it reads as user 65532, not as the person
+who copied it in. A key file given with `--key-file` (to `backup verify` or
+`backup restore`, which take it from any directory) must belong to that user
+and be private to it, and so must its directory: the key file is refused
+when another user owns it or its directory, when another user may open the
+file, or when another user may change the directory. A key copied in as root is answered `secret: the directory
+/keys is owned by uid 0, not by uid 65532 that nopacs runs as; give it to
+that user with: chown 65532 /keys`. On a volume, as root:
+
+```sh
+docker run --rm -v nopacs-keys:/v alpine:3.20 sh -c \
+  'chown -R 65532:65532 /v && chmod 0700 /v && chmod 0400 /v/nopacs.key'
+```
+
+### A private certificate authority
+
+An S3 server whose certificate a private authority issued is trusted through
+`SSL_CERT_FILE`, a PEM file of the authority's public certificate, named in
+the server's environment; on Linux the image's own list of authorities is
+still read beside it. Mount it read only, on a path of its own, readable by
+user 65532 (it is a public certificate, so `chmod 444` is right):
+
+```sh
+-v nopacs-ca:/ca:ro -e SSL_CERT_FILE=/ca/ca.crt
+```
+
+The same file serves `backup restore`, its `--dry-run` and `storage test`,
+which open the storages too. A file the container cannot read is skipped
+without a word by the system's loader, and the storage then reads `the
+storage's TLS certificate is not trusted (signed by an unknown authority);
+SSL_CERT_FILE /ca/ca.crt cannot be read by user 65532: permission denied
+(read once per process; restart after changing it)`
+([troubleshooting](troubleshooting.md#a-storage-over-tls-cannot-be-opened)).
+The file is read once, the first time the process checks a certificate:
+restart the container after changing it.
 
 ### 2. Start the server
 

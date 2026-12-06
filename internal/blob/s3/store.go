@@ -118,8 +118,8 @@ func clientOptions(set settings, tr *http.Transport) awss3.Options {
 		ResponseChecksumValidation:  aws.ResponseChecksumValidationWhenRequired,
 		// Three attempts in all, backing off exponentially to five seconds,
 		// for what is safe to repeat: every request here is idempotent, a
-		// body is a buffer the SDK can send again, and a refused address is
-		// never retried. The SDK's own default is three attempts too, with
+		// body is a buffer the SDK can send again, and a refused address or
+		// TLS certificate is never retried. The SDK's own default is three attempts too, with
 		// backoff up to twenty seconds and a retry budget that fails calls
 		// when many fail at once; neither suits a service that needs a
 		// prompt, clear answer.
@@ -128,7 +128,7 @@ func clientOptions(set settings, tr *http.Transport) awss3.Options {
 			o.MaxBackoff = 5 * time.Second
 			o.RateLimiter = ratelimit.None
 			o.Retryables = append([]retry.IsErrorRetryable{retry.IsErrorRetryableFunc(func(err error) aws.Ternary {
-				if errors.Is(err, ErrAddressNotAllowed) || errors.Is(err, errAnswerTooLarge) {
+				if errors.Is(err, ErrAddressNotAllowed) || errors.Is(err, errAnswerTooLarge) || tlsRefused(err) {
 					return aws.FalseTernary
 				}
 				return aws.UnknownTernary

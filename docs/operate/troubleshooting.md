@@ -113,6 +113,41 @@ and `nopacs receiver show <tenant> <name>`.
 - **A reception failed.** `nopacs reception show` names the step; once the cause is
   mended, `nopacs reception retry`.
 
+## A storage over TLS cannot be opened
+
+An S3 storage reached with `https://` checks the server's certificate. When the
+check fails, `nopacs storage test` names the fault `tls failed` (and exits 1),
+and the server's log and a restore's dry run (`answers: NO: ...`) give the
+reason, after `failed:`. None of the messages holds a
+credential or a URL with its query; the wrong-name message names the
+certificate's names and the one asked for.
+
+| The message says | What it means, and what to do |
+|---|---|
+| `the storage's TLS certificate is not trusted (signed by an unknown authority)` | The certificate was issued by an authority this process does not trust, usually a private one. Name a file holding the authority's public certificate (PEM) in the server's environment as `SSL_CERT_FILE`; on Linux the system's directory of authorities (`/etc/ssl/certs`) is still read beside it. In a container, mount it read only and make it readable by the container's user (`chmod 444`); see [containerization](containerization.md#a-private-certificate-authority). On macOS the same case reads `is not trusted by this system`, and the authority goes in the system's keychain: `SSL_CERT_FILE` plays no part there, and the message does not name it. |
+| the same, then `; SSL_CERT_FILE /ca/ca.crt cannot be read by user 65532: permission denied (read once per process; restart after changing it)` | `SSL_CERT_FILE` names a file this process cannot read, so it was skipped without a word and only the system's authorities were tried. The file is read once, the first time the process checks a certificate, so restart the server (or run the command again) after mending it. Here the file was copied in as root with mode 600 and the container runs as user 65532: `chmod 444 /ca/ca.crt` (it is a public certificate), or give it to that user. |
+| the same, then `; SSL_CERT_FILE ... holds no PEM certificate (read once per process; restart after changing it)` | The file is readable but holds no certificate: a private key, a DER file or an empty file. Convert it with `openssl x509 -in ca.der -inform der -out ca.crt`. |
+| `the storage's TLS certificate is for another name (it names s3.internal.example, not s3)` | The endpoint's host is not a name the certificate is for. Use the name the certificate gives in the endpoint, or issue a certificate for the endpoint's name. On a rehearsal network, the copy's certificate must be for the name the backup saved ([backup](backup.md#rehearse-a-restore-on-an-isolated-network)). |
+| `the storage's TLS certificate expired at 2026-01-02T03:04:05Z` | Renew the server's certificate. `is not valid until ...` instead means this machine's clock is behind the certificate's start: check the clock. |
+| `a certificate of the storage's TLS chain (an authority) expired at 2026-01-02T03:04:05Z` | An authority above the server's certificate is out of its dates; renewing the server's certificate alone does not mend it. Renew the authority (or move to its successor) and give the new one in `SSL_CERT_FILE` or the storage's bundle. |
+| `the storage's TLS certificate is not valid for a server (its issuer or its uses do not allow it)` | The certificate's key usage or its issuer's constraints do not allow a server certificate for this name. Issue one with the server authentication usage. |
+| `the storage did not answer in TLS (the endpoint may be plain http)` | The endpoint answers in plain HTTP. Use `http://` and list it with `plain-http` in `storage.s3-endpoints`, or turn TLS on at the server. |
+
+A refused certificate is not retried: the same certificate would be refused
+again, so the message comes at once.
+
+## A file or directory cannot be read
+
+A path a command or the server could not open names the path, the user id it
+was opened as, and the system's reason: `secret: the key file
+/keys/nopacs.key cannot be opened by user 65532: permission denied`, `backup:
+the backup /backup/nopacs.backup cannot be opened by user 65532: permission
+denied`. In a container that user is the image's (65532), not the one who
+copied the file in: give the file to it (`chown 65532:65532`) or make it
+readable. A key file and its directory must also belong to that user and be
+private to it: `secret: the directory /keys is owned by uid 0, not by uid
+65532 that nopacs runs as; give it to that user with: chown 65532 /keys`.
+
 ## Reads fail
 
 - **`DATA_LOSS` (exit 10).** A stored file is missing or its bytes do not match the

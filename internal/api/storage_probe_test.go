@@ -4,6 +4,8 @@ package api
 
 import (
 	"context"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -68,7 +70,8 @@ func TestDirectoryFaultReadsCauses(t *testing.T) {
 // TestS3FaultReadsClasses guards the classification of an S3 storage's
 // failures: each real failure of the driver against a server that answers
 // it (credentials refused, a bucket missing, a redirect, an address not
-// allowed, nothing listening) is the fault the contract names, and stays
+// allowed, nothing listening, a certificate no root trusts) is the fault
+// the contract names, and stays
 // that fault when the driver's message is reworded, since the driver's
 // class is read, not its words.
 func TestS3FaultReadsClasses(t *testing.T) {
@@ -91,6 +94,10 @@ func TestS3FaultReadsClasses(t *testing.T) {
 	}
 	closed := "http://" + l.Addr().String()
 	_ = l.Close()
+	// A server whose own certificate no root of this process trusts.
+	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	untrusted.Config.ErrorLog = log.New(io.Discard, "", 0)
+	t.Cleanup(untrusted.Close)
 	all := func(netip.Addr) bool { return true }
 	none := func(netip.Addr) bool { return false }
 	for _, c := range []struct {
@@ -104,6 +111,7 @@ func TestS3FaultReadsClasses(t *testing.T) {
 		{"redirect", answer(http.StatusMovedPermanently, "PermanentRedirect"), all, v1.StorageFault_STORAGE_FAULT_WRONG_ANSWER},
 		{"address not allowed", answer(http.StatusOK, ""), none, v1.StorageFault_STORAGE_FAULT_ADDRESS_NOT_ALLOWED},
 		{"nothing listening", closed, all, v1.StorageFault_STORAGE_FAULT_UNREACHABLE},
+		{"certificate not trusted", untrusted.URL, all, v1.StorageFault_STORAGE_FAULT_TLS_FAILED},
 	} {
 		_, err := s3.Open(context.Background(), s3.Config{
 			Endpoint: c.endpoint, Region: "us-east-1", Bucket: "archive", PathStyle: true,
