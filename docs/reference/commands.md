@@ -446,13 +446,14 @@ Usage: `nopacs dataset check <tenant> <manifest>`
 
 Download chosen patients, studies, series or instances, checked as they arrive
 
-Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
+Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters | --search COND [--level L] [--refresh]] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
 | `--exclude` | stringArray |  | take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more) |
 | `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out |
+| `--level` | string |  | the level --search lists: series (the default), study or patient; each row is downloaded whole |
 | `--limit-rate` | string |  | the most bytes per second all streams receive together, such as 10MiB (default: no bound) |
 | `--modality` | string |  | download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference) |
 | `--out` | string |  | the directory to download into (made when missing) |
@@ -461,8 +462,10 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--progress` | string | `auto` | auto (a line on a terminal), text, json (one JSON document per line on standard error) or none |
 | `--quiet` | bool |  | show no progress on standard error (the same as --progress none) |
 | `--receiver` | string |  | download every series first archived through the receiver of this name (the filter of catalog series; names no reference) |
+| `--refresh` | bool |  | with --search, search again and freeze a new set into the same directory: files still in it stay, new ones are fetched, and files no longer in it are named and kept on disk |
 | `--refs-file` | string |  | a file of references to download, one <patient>[/<study>[/<series>[/<instance>]]] per line, a line !REF taking that part out, blank lines and lines starting with # ignored; - reads standard input |
-| `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again |
+| `--search` | string |  | download every series (or study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other |
+| `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json |
 | `--since` | string |  | download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series) |
 | `--until` | string |  | download only series first archived before this time, written like --since (with a series filter) |
 
