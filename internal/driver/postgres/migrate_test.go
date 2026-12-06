@@ -253,7 +253,10 @@ func TestStoresRefuseEarlierBuilds(t *testing.T) {
 					t.Fatal(err)
 				}
 				conn := admin(t, address)
-				mustExec(t, conn, change, `INSERT INTO schema_migrations VALUES (2, '0002_pipeline.sql', '\x00'::bytea, now())`)
+				// The earlier build recorded its baseline and one file of its own
+				// after it; this build's later files are not part of that record.
+				mustExec(t, conn, change, `DELETE FROM schema_migrations WHERE version > 1`,
+					`INSERT INTO schema_migrations VALUES (2, '0002_pipeline.sql', '\x00'::bytea, now())`)
 				err := s.Migrate(ctx)
 				if !errors.Is(err, sqlkit.ErrEarlierBuild) || !strings.Contains(fault.Message(err), "made by an earlier development build") ||
 					!strings.Contains(fault.Message(err), "make it again") {

@@ -252,7 +252,10 @@ func TestStoresRefuseEarlierBuilds(t *testing.T) {
 				if err := s.Migrate(ctx); err != nil {
 					t.Fatal(err)
 				}
-				for _, q := range []string{change, `INSERT INTO schema_migrations VALUES (2, '0002_pipeline.sql', zeroblob(32), 1)`} {
+				// The earlier build recorded its baseline and one file of its own
+				// after it; this build's later files are not part of that record.
+				for _, q := range []string{change, `DELETE FROM schema_migrations WHERE version > 1`,
+					`INSERT INTO schema_migrations VALUES (2, '0002_pipeline.sql', zeroblob(32), 1)`} {
 					if _, err := p.write.ExecContext(ctx, q); err != nil {
 						t.Fatal(err)
 					}
