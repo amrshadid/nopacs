@@ -61,7 +61,7 @@ One path for every change, from anyone:
    - code: the static checks and the race tests of the packages the change
      can affect, on Linux, plus the jobs of the areas it touches (the
      database drivers against Postgres, the storage drivers against S3
-     servers, the clients against the contract, the reception proofs); a
+     servers, the clients against the contract, the reception proof); a
      change to the module, the workflows, the Makefile or the shared test
      kit runs everything.
 4. When `CI Passed` is green and the change is reviewed, it is merged into
