@@ -526,7 +526,8 @@ header search with its attributes, a condition, a level, a count, a facet and
 pages of rows. A storage and a receiver are added and changed as trials: the
 type, then its fields (a directory's root and a bucket's endpoint are picked from
 the installation's lists, a receiver's storage and profile version from the
-tenant's), then a test the server runs without saving (`--test-only` on the
+tenant's; the profile is picked first, and archiving as received stays a choice
+where the tenant allows it), then a test the server runs without saving (`--test-only` on the
 command line shown: write, read, compare and remove for a storage; the port bound
 for a moment, the TLS files and the profile version for a receiver, with a sample
 file to try the profile on), and only then the save, with the etag the thing was
@@ -534,7 +535,7 @@ read with, so a change made by someone else meanwhile says so and offers to read
 again. After a receiver is added the program says what the sender must set: the
 AE title, the port, the host and the callers allowed; the host is the
 installation's `server.public-url` when it is set, and otherwise the host the
-program reached the server at. A new tenant ends on a list
+program reached the server at. A new tenant (`a` on the Tenants list) ends on a list
 of next steps (a storage, a receiver, access, the tenant's own screen). Every
 change asks first. Retention shows the clock of every
 tenant and confirms the time for all that are paused; Contexts lists the
@@ -703,11 +704,17 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   row's actions (tab) show a series' record and checksum ("record") and download
   what the row stands for ("download"), and enter on an instance shows its header.
 - **Searching.** On a tenant, choose search and press enter for a guided search. The attributes it can
-  search on are listed with what each means and an example; enter adds a condition
-  on the selected one in steps (how to match, then the value in its expected form),
-  the screen says the condition in words and as the `nopacs search` command, and
-  its actions (tab) run it and count the rows ("run and count"), change the level,
-  remove the last condition, offer worked examples and type a condition by hand.
+  search on are listed with what each means and an example (every attribute has one);
+  enter adds a condition
+  on the selected one in steps (how to match, then the value in its expected form;
+  for a text attribute the archive's own values are offered as a list, and a value
+  typed that is none of them is still taken; a time is written `09:30:00`), the
+  screen says the condition in words and as the `nopacs search` command. The `$` line
+  above the keys quotes the real condition for the shell, so it pastes as shown.
+  The screen's actions (tab) run it and count the rows ("run and count"), change the level,
+  remove the last condition, offer worked examples and type a condition by hand. On
+  the rows found, `v` asks for a field and lists the values the rows hold of it, with
+  how many rows have each.
   The order of the rows is chosen there too: up to three fields, picked from those the
   server marks sortable at the level searched (`a` adds one, `d` removes one, left and
   right choose the direction). The order shows beside the conditions, in the command
@@ -762,9 +769,13 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   screen. Every table cell, numbers included, starts at the left of its column.
 - **Marking and downloading.** Space marks a patient, study, series or instance in
   the catalog and in search results, per tenant, with the signs `[x]` (marked),
-  `(x)` (inside a marked branch, taken out), `[-]` and `[~]` (part marked).
+  `(x)` (inside a marked branch, so taken with it), `[-]` (left out of a marked
+  branch) and `[~]` (something under it is marked).
   Marking inside a marked branch leaves that part out of it. Tab opens the
   list's actions; "view the selection" opens it as a tree with counts and sizes,
+  each file counted once (a series marked and then its study is the study's files
+  once, and a part left out is taken off once; the plan, which lists the archive,
+  is the exact count),
   and its actions download it (with a plan first), show examples, send it,
   transfer it (admin) and batch-delete it (admin). A download shows its plan first
   (patients, studies, series, files, bytes, what is already whole, what an
@@ -772,6 +783,14 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   a references file offered past six; "export" on search results does what
   `nopacs search export` does. Send, transfer and batch delete refuse a selection
   that holds exclusions where the command takes none.
+- **Adding a receiver** checks before it calls: the name (1 to 63 lowercase letters,
+  digits and hyphens, starting with a letter), the AE title and the other fields
+  are checked here first, and the cursor moves to the first wrong field with what is
+  allowed. A DICOM receiver's port is picked from the ports the installation
+  allotted to the tenant that no receiver holds (the first 50 are listed; another
+  allotted port can be typed); with none free the form says so and names the setting,
+  `receiver.ports`, an administrator changes. The command line shown is quoted
+  for the shell. Esc asks before it drops typed values.
 - **Receivers, senders, nodes and storages** are added as trials: a receiver,
   sender or node on `a`, a try on `t`, a change on `e`, removal on `d`; turning
   it on or off, a receiver's routes, a node's query and retrieve, its receptions
@@ -821,10 +840,20 @@ Help: `?` on any screen opens a page about it, with its keys and the commands th
   a new file only its owner can read, never replacing one, and the screen shows its
   size and SHA-256. A worklist step is made from a form whose stations come from
   the callers the receivers' worklist blocks name.
-- **Moving about.** Arrows or `j`/`k`, page up and down, enter to open, esc to go
+- **Moving about.** Arrows, page up and down, enter to open, esc to go
   back (or to cancel a call that is waiting), `/` for the bar, `?` for the keys of
-  the screen, `q` to quit. A list loads 100 rows and the next 100 when the cursor
-  nears the end.
+  the screen, `q` to quit; a letter never moves the cursor. A list loads 100 rows
+  and the next 100 when the cursor nears the end. In a form, esc asks before it
+  drops what was typed: esc again leaves, any other key keeps the form.
+- **Lists that fail, and narrow terminals.** A list that cannot be loaded shows the
+  server's own reason and says whether trying again can help. At 80 columns a table
+  drops columns from the right before it cuts a time or a label, and the full row
+  is in the pane under the table.
+- **A masked key and what was archived as received.** A key made `--masked` is
+  never answered an original value. On a series archived as received the program
+  says so instead of opening an empty list: the series has no instances list and no
+  download for that key, while its labels, counts, sizes and times are shown (see
+  [masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
 - **Nothing destructive happens on one key.** Revoking a key and removing a
   grant, a setting override or a tenant need its id or name typed; so do
   deleting, relabeling, replacing, editing, moving, merging, transferring,

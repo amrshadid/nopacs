@@ -126,6 +126,9 @@ from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
 study or series archived as received, and an order by one lists them last.
+In the interactive program a masked key's holder who opens such a series is told
+why it has no instances list and no download ("a masked key is never answered an
+original value"), instead of meeting an empty list or a failed download.
 Its DICOMweb search of studies and series, with or without a condition, leaves
 out every study that holds an instance archived as received and every series in
 or of one, so pages and counts never show what was left out; its DICOMweb search

@@ -360,7 +360,12 @@ The program builds a search by choosing, so no condition is typed. On a tenant's
 screen choose search and press enter: the list names every attribute with what it
 means and an example. Enter on an attribute opens a form: left and right choose how
 to match, tab moves to the value, enter adds the condition. The screen says the
-search in words and as the `nopacs search` command that does the same.
+search in words and as the `nopacs search` command that does the same; the `$` line
+above the keys quotes the real condition for the shell, so it pastes as shown.
+Every attribute has an example. For a text attribute the form offers the values the
+archive holds as a list (a value typed that is none of them is still taken), and a
+time is written `09:30:00`. On the rows found, `v` asks for a field and lists the
+values the rows hold of it with how many rows have each, as `--facet` does.
 
 ![The search screen after a condition was added: the attributes, the search in words and the command that does the same](../images/screens/search.svg)
 

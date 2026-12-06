@@ -54,7 +54,7 @@ func dataPlaces() []Place {
 				p := path(a)
 				return fetched(newSeriesDetail(c, a.tenant, &v1.Series{PatientLabel: p[0], StudyLabel: p[1], Label: p[2]}), nil)
 			}},
-		{ID: "tenant/series/instances", Parent: "tenant/series", Words: "instances headers", Title: "Instances of {name}", Command: "nopacs series show {tenant} {name} --instances",
+		{ID: "tenant/series/instances", Parent: "tenant/series", Words: "instances headers", Title: "Instances of {name}", Command: "nopacs series show {tenant} {name} --metadata",
 			Topic: string(topicCatalog), need: readerNeed, Methods: []string{"MetadataService.GetSeriesMetadata"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				p := path(a)
