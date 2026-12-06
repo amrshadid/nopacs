@@ -506,10 +506,14 @@ jobs:
   # again to show that a tenant stops alone; the second operating system user
   # is made with sudo. NOPACS_PROVE_STRICT=1: nothing may be skipped here,
   # so a check that could not run fails the job instead of passing unseen.
+  # It runs on full runs only (a push to develop, a pull request into main):
+  # it takes about thirteen minutes and was the longest job of a pull
+  # request's fast lane, while the reception proof and the race tests of the
+  # changed packages still run there.
   proof:
     name: 'Proof: the installed binary, from outside'
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
