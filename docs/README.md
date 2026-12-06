@@ -23,7 +23,7 @@ The pages are grouped by what you came to do:
 | [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
 | [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients |
-| [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, environment variables, all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
+| [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, environment variables, the [screens of the interactive program](reference/screens.md), all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
 | [develop](develop/architecture.md) | change the code | architecture; the databases; testing; gates; guides |
 
 ## By reader
@@ -100,7 +100,7 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | check that the audit log was not changed | [Running NoPACs](operate/running.md#check-that-the-audit-log-was-not-changed) |
 | pick SQLite or Postgres | [Choosing a database](operate/database.md) |
 | find out why something fails | [Troubleshooting](operate/troubleshooting.md), [error kinds and codes](reference/errors.md) |
-| look up a setting, a flag, a metric | [settings](reference/settings.md), [commands](reference/commands.md), [API methods](reference/api.md), [metrics](reference/metrics.md), [events](reference/events.md), [environment](reference/environment.md) |
+| look up a setting, a flag, a metric | [settings](reference/settings.md), [commands](reference/commands.md), [API methods](reference/api.md), [metrics](reference/metrics.md), [events](reference/events.md), [environment](reference/environment.md), [screens](reference/screens.md) |
 | know which SOP classes, transfer syntaxes and DIMSE statuses the archive supports | [DICOM Conformance Statement](../CONFORMANCE.md) |
 | call the API from code | [The API overview](api/overview.md), [the clients](api/clients.md) |
 | look up a method's path, role and streaming | [API reference](reference/api.md) |

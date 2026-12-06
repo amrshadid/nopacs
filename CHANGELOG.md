@@ -93,6 +93,10 @@ All notable changes to NoPACs are written here. The form is
   field that is wrong; the AE titles of this server on a node and on a new
   sender are picked from the receivers' titles, with a typed one still
   allowed.
+- The interactive program's screens have a generated reference page
+  (`docs/reference/screens.md`): every screen with its purpose, who may
+  open it, its keys, the API methods it calls, the equivalent command and
+  what can be undone, kept in step by `make check-docs`.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.
