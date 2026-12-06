@@ -300,6 +300,24 @@ figure.shiki {
   max-width: 66ch;
 }
 
+/* A picture on its own (the program's screens, consoles drawn as SVG) is
+   not running text: it keeps the page's full width, as code does, so a
+   short console lines up with the code blocks around it, and it wears the
+   same ruled box and shadow. */
+.prose > p:has(> img:only-child),
+#nd-page > p:has(> img:only-child),
+.prose > :where(ol, ul):has(> li > p > img:only-child) {
+  max-width: none;
+}
+/* A list widened for its pictures keeps its own text at the measure. */
+.prose > :where(ol, ul):has(> li > p > img:only-child) > li > :where(p:not(:has(> img:only-child)), ul, ol, blockquote) {
+  max-width: 66ch;
+}
+.prose p > img:only-child {
+  width: 100%;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
 /* Callouts: a square ruled box with a solid bar in the sheets' colors:
    note blue, tip green, warning and caution red. */
 :root {
