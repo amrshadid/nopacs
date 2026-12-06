@@ -136,8 +136,13 @@ const (
 // states. A Role line not here fails the test, so a change of the proto
 // text is a change of this table, made on purpose.
 var rolePhrases = map[string]roleShape{
-	"admin on the installation.":                 fixedAdmin,
-	"none; any caller the server authenticates.": fixedAuthenticated,
+	"admin on the installation.": fixedAdmin,
+	// A masked admin is refused by package access, after the table's
+	// requirement of an admin on the installation (TestEveryMethod's tables
+	// for the three methods).
+	"admin on the installation, not masked: a masked key is answered permission denied with the message \"a masked key may not make this decision; a person does\".": fixedAdmin,
+	"admin on the installation, not masked (as ListKeyRequests).": fixedAdmin,
+	"none; any caller the server authenticates.":                  fixedAuthenticated,
 	// The table lets any authenticated caller reach RotateKey; package access
 	// decides admin or the key itself before anything else (TestRotateKey*
 	// there, and the API's own test of a key rotating another).
@@ -468,6 +473,15 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 		}
 	}
 	for proc, text := range lines {
+		// The two methods a caller without a key makes are judged by the
+		// server's front step, not by the method table (keylessProcedures);
+		// their Role lines say none.
+		if keylessProcedures[proc] {
+			if !strings.HasPrefix(text, "none; ") {
+				t.Errorf("%s is called without a key, but its Role line is %q", proc, text)
+			}
+			continue
+		}
 		var m requirementTable = api.Methods{}
 		if inServices(notServed, proc) {
 			// What is not served is left out of contractMethods, which
