@@ -30,13 +30,13 @@ func TestNotOnline(t *testing.T) {
 			t.Fatalf("Put %s: %v", k, err)
 		}
 	}
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/cold") {
 			return false
 		}
 		xmlError(w, http.StatusForbidden, "InvalidObjectState", "secret-server-words GLACIER")
 		return true
-	}
+	})
 	for name, read := range map[string]func() error{
 		"whole":  func() error { return second(s.Read(ctx, "cold", 0, -1)) },
 		"ranged": func() error { return second(s.Read(ctx, "cold", 2, 3)) },
@@ -63,10 +63,10 @@ func TestNotOnline(t *testing.T) {
 		t.Errorf("Read warm = %q, %v; want its bytes", got, err)
 	}
 	// An AccessDenied 403 stays a refusal, never not online.
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		xmlError(w, http.StatusForbidden, "AccessDenied", "no")
 		return true
-	}
+	})
 	if err := second(s.Read(ctx, "warm", 0, -1)); errors.Is(err, blob.ErrNotOnline) || !errors.Is(err, ErrRefused) {
 		t.Errorf("a read refused with AccessDenied = %v, want refused and not online", err)
 	}

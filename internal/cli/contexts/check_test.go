@@ -58,20 +58,26 @@ func TestCheckMissingClientCertificateIsKeyRefused(t *testing.T) {
 }
 
 // TestCheckHasOneDeadline guards the time of a check: the configuration's
-// timeout bounds both calls together, so a client that is slow to make, twice,
-// ends the check at the timeout and not at twice that.
+// timeout starts before the first client is made and bounds the calls
+// together, so a slow client and a server that does not answer end the check
+// at the timeout, not at the timeout plus the time the client took.
 func TestCheckHasOneDeadline(t *testing.T) {
 	fake := fakeserver.New()
 	fake.Delay = 5 * time.Second
 	addr := fake.ServeHTTP(t)
 	dial := func(cfg client.Config) (*client.Client, error) {
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(1500 * time.Millisecond)
 		return client.New(cfg)
 	}
 	start := time.Now()
-	res := Check(context.Background(), dial, client.Config{Server: addr, KeyFile: writeKey(t), Timeout: 300 * time.Millisecond}, "test")
-	if took := time.Since(start); took > 500*time.Millisecond {
-		t.Errorf("the check took %v with a timeout of 300ms", took)
+	res := Check(context.Background(), dial, client.Config{Server: addr, KeyFile: writeKey(t), Timeout: time.Second}, "test")
+	// Making the client outlasts the timeout: with one deadline the health
+	// call starts already late and the check ends near 1.5s; a deadline
+	// started after the client was made ends near 2.5s. The bound sits
+	// between, with room for a loaded runner (a 200ms margin was once too
+	// small).
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the check took %v with a timeout of 1s", took)
 	}
 	if res.State != StateDown || !strings.Contains(res.Reason, "no answer") {
 		t.Errorf("state = %q, reason = %q; want down with no answer", res.State, res.Reason)

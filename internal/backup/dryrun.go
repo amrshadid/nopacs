@@ -12,6 +12,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -169,7 +170,7 @@ func DryRun(ctx context.Context, cfg RestoreConfig) (Plan, error) {
 	}
 	f, err := os.Open(cfg.File) // #nosec G304 -- the file a person named on the command line.
 	if err != nil {
-		return Plan{}, fault.Wrap(fault.Invalid, err, "backup: the backup "+cfg.File+" cannot be opened")
+		return Plan{}, fault.Wrap(fault.Invalid, err, "backup: the backup "+cfg.File+" cannot be opened"+fileerr.Why(err))
 	}
 	defer func() { _ = f.Close() }()
 	v, err := Verify(f, cfg.Keys)

@@ -86,7 +86,7 @@ func TestAnswersAreBounded(t *testing.T) {
 	ctx := context.Background()
 	var mode atomic.Value
 	mode.Store("")
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		switch mode.Load().(string) {
 		case "listing":
 			if r.Method == http.MethodGet {
@@ -116,7 +116,7 @@ func TestAnswersAreBounded(t *testing.T) {
 			}
 		}
 		return false
-	}
+	})
 	for _, m := range []string{"listing", "error", "put", "headers"} {
 		mode.Store(m)
 		before := f.hits.Load()
@@ -156,7 +156,7 @@ func TestAnswersAreBounded(t *testing.T) {
 	pfx := longestPrefix()
 	big := openFake(t, f, func(c *Config) { c.Prefix = pfx })
 	tail := keyOfLength(blob.MaxKeyLength-4, 'k')
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method != http.MethodGet || r.URL.Query().Get("list-type") != "2" {
 			return false
 		}
@@ -171,7 +171,7 @@ func TestAnswersAreBounded(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, b.String())
 		return true
-	}
+	})
 	p, err := big.List(ctx, blob.ListOptions{Limit: 1000})
 	if err != nil || len(p.Keys) != 1000 || len(p.Keys[0]) != blob.MaxKeyLength {
 		t.Errorf("a page of 1,000 longest keys = %d keys, %v", len(p.Keys), err)
@@ -180,7 +180,7 @@ func TestAnswersAreBounded(t *testing.T) {
 
 // ranged answers a ranged GET with the headers and body a test gives.
 func ranged(f *fakeS3, status int, header map[string]string, body []byte, hang bool) {
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method != http.MethodGet || r.URL.Query().Get("x-id") != "GetObject" {
 			return false
 		}
@@ -193,7 +193,7 @@ func ranged(f *fakeS3, status int, header map[string]string, body []byte, hang b
 			w.(http.Flusher).Flush()
 		}
 		return true
-	}
+	})
 }
 
 // TestReadGivesExactlyTheBytesAsked guards that a Read returns exactly the
@@ -265,7 +265,7 @@ func TestReadGivesExactlyTheBytesAsked(t *testing.T) {
 	}
 	// A body that stops short of what its headers say, and a whole object of
 	// no stated length, are errors too.
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method != http.MethodGet {
 			return false
 		}
@@ -277,7 +277,7 @@ func TestReadGivesExactlyTheBytesAsked(t *testing.T) {
 		c, _, _ := hj.Hijack()
 		_ = c.Close()
 		return true
-	}
+	})
 	if r, err := s.Read(ctx, "k", 10, 5); err == nil {
 		b, err := io.ReadAll(r)
 		_ = r.Close()
@@ -285,7 +285,7 @@ func TestReadGivesExactlyTheBytesAsked(t *testing.T) {
 			t.Errorf("a body cut after 3 of 5 bytes read as %d bytes with no error", len(b))
 		}
 	}
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method != http.MethodGet {
 			return false
 		}
@@ -294,7 +294,7 @@ func TestReadGivesExactlyTheBytesAsked(t *testing.T) {
 		w.(http.Flusher).Flush() // Chunked: no length.
 		_, _ = w.Write(obj[10:])
 		return true
-	}
+	})
 	if r, err := s.Read(ctx, "k", 0, -1); err == nil {
 		_ = r.Close()
 		t.Error("a whole object of no stated length was accepted")
@@ -314,13 +314,13 @@ func TestReadWaitsBoundedForTheFirstByte(t *testing.T) {
 	s.set.callTimeout = 300 * time.Millisecond
 	stall := make(chan struct{})
 	t.Cleanup(func() { close(stall) })
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodGet {
 			<-stall
 			return true
 		}
 		return false
-	}
+	})
 	start := time.Now()
 	_, err := s.Read(ctx, "k", 0, 5)
 	if fault.KindOf(err) != fault.Unavailable || time.Since(start) > 20*time.Second {
@@ -524,13 +524,13 @@ func TestListingMalformedAnswersFail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeS3(t)
 			s := openFake(t, f, func(cfg *Config) { cfg.Prefix = "" })
-			f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 				if r.Method != http.MethodGet || r.URL.Query().Get("list-type") != "2" {
 					return false
 				}
 				_, _ = io.WriteString(w, c.answer(r.URL.Query().Get("start-after")))
 				return true
-			}
+			})
 			// The names above are as the server sees them: under "p/" the
 			// storage's prefix is "p".
 			s.set.prefix = "p/"
@@ -744,13 +744,13 @@ func TestListingSkipsAFoldedGroupWithForeignNames(t *testing.T) {
 	f := newFakeS3(t)
 	s := openFake(t, f, nil)
 	keys := []string{"d/a", "d/a b", "d/x/b", "d/x/~a", "d/x/\u00e9", "d/y", "d/zz~", "e/z"}
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method != http.MethodGet || r.URL.Query().Get("list-type") != "2" {
 			return false
 		}
 		_, _ = io.WriteString(w, listFromKeys(keys, r.URL.Query()))
 		return true
-	}
+	})
 	before := f.hits.Load()
 	opts := blob.ListOptions{Prefix: "d/", Delimiter: "/", Limit: 2}
 	var all []string

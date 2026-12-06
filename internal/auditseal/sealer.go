@@ -109,6 +109,15 @@ type Sealer struct {
 	// excluded counts, by tenant id, the HandOff calls not yet resumed: a
 	// pass leaves those tenants' logs alone.
 	excluded map[string]int
+	seams    seams
+}
+
+// seams are the test seams of a Sealer; the zero value is the real clock's
+// timers.
+type seams struct {
+	// after returns a channel that receives once d has passed; nil is
+	// time.After.
+	after func(d time.Duration) <-chan time.Time
 }
 
 // Pause waits for a pass that is running to end and keeps any other from
@@ -168,24 +177,57 @@ func New(cfg Config) (*Sealer, error) {
 	return &Sealer{cfg: cfg, log: log, passing: make(chan struct{}, 1)}, nil
 }
 
-// Start runs a pass at once and then one every interval, read again after
-// each pass, in a goroutine that Stop ends.
+// Start runs a pass at once and then one each time the interval has passed
+// since the last, in a goroutine that Stop ends. The loop wakes at least
+// every settings.MinSealInterval and reads the interval again each time, so
+// a shortened audit.seal-interval takes effect within that wake: a timer set
+// once for the old, longer interval would seal nothing until it ran out,
+// while Verify already judges a stall by the new one. A lengthened interval
+// still waits its full length.
 func (s *Sealer) Start(context.Context) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.stop = cancel
 	s.done.Go(func() {
+		s.Pass(ctx)
+		last := s.cfg.Now()
 		for {
-			s.Pass(ctx)
-			t := time.NewTimer(s.interval(ctx))
 			select {
 			case <-ctx.Done():
-				t.Stop()
 				return
-			case <-t.C:
+			case <-s.after(s.untilDue(ctx, last)):
+			}
+			if s.cfg.Now().Sub(last) >= s.interval(ctx) {
+				s.Pass(ctx)
+				last = s.cfg.Now()
 			}
 		}
 	})
 	return nil
+}
+
+// untilDue returns how long the loop waits before it reads the interval
+// again: until the next pass is due, at most settings.MinSealInterval.
+func (s *Sealer) untilDue(ctx context.Context, last time.Time) time.Duration {
+	d := s.interval(ctx) - s.cfg.Now().Sub(last)
+	if d > settings.MinSealInterval {
+		d = settings.MinSealInterval
+	}
+	if d <= 0 {
+		// The loop calls this right after a pass, or after a wake that found
+		// no pass due, so the interval has not passed; d reaches zero only
+		// when the setting is shortened between the two reads: wait a moment
+		// rather than spin.
+		d = time.Second
+	}
+	return d
+}
+
+// after returns a channel that receives once d has passed.
+func (s *Sealer) after(d time.Duration) <-chan time.Time {
+	if s.seams.after != nil {
+		return s.seams.after(d)
+	}
+	return time.After(d)
 }
 
 // Stop ends the timer and waits for a pass running. It runs no pass of its

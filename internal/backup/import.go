@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -277,7 +278,7 @@ func importTenant(ctx context.Context, cfg ImportConfig) (ImportReport, error) {
 	}
 	f, err := os.Open(cfg.File) // #nosec G304 -- the file a person named on the command line.
 	if err != nil {
-		return rep, fault.Wrap(fault.Invalid, err, "backup: the export "+cfg.File+" cannot be opened")
+		return rep, fault.Wrap(fault.Invalid, err, "backup: the export "+cfg.File+" cannot be opened"+fileerr.Why(err))
 	}
 	defer func() { _ = f.Close() }()
 	v, err := Verify(f, tk)
@@ -425,7 +426,7 @@ func createTenantDB(ctx context.Context, cfg ImportConfig, row master.Tenant) (t
 		return nil, fault.New(fault.Conflict, "backup: "+path+" exists: an import was interrupted, or a tenant of that name was removed and its file left; "+
 			"move it away before importing")
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, fault.Wrap(fault.Internal, err, "backup: "+path+" cannot be checked")
+		return nil, fault.Wrap(fault.Internal, err, "backup: "+path+" cannot be checked"+fileerr.Why(err))
 	}
 	if err := server.EnsurePrivateDir(cfg.DataDir + string(os.PathSeparator) + driver.TenantsDir); err != nil {
 		return nil, err
