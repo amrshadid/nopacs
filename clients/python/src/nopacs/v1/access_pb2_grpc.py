@@ -105,6 +105,31 @@ class AccessServiceStub:
                 request_serializer=nopacs_dot_v1_dot_access__pb2.ReinstateKeysRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_access__pb2.ReinstateKeysResponse.FromString,
                 _registered_method=True)
+        self.RequestKey = channel.unary_unary(
+                '/nopacs.v1.AccessService/RequestKey',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.RequestKeyRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.RequestKeyResponse.FromString,
+                _registered_method=True)
+        self.KeyRequestStatus = channel.unary_unary(
+                '/nopacs.v1.AccessService/KeyRequestStatus',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.KeyRequestStatusRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.KeyRequestStatusResponse.FromString,
+                _registered_method=True)
+        self.ListKeyRequests = channel.unary_unary(
+                '/nopacs.v1.AccessService/ListKeyRequests',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.ListKeyRequestsRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.ListKeyRequestsResponse.FromString,
+                _registered_method=True)
+        self.ApproveKeyRequest = channel.unary_unary(
+                '/nopacs.v1.AccessService/ApproveKeyRequest',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.ApproveKeyRequestRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.ApproveKeyRequestResponse.FromString,
+                _registered_method=True)
+        self.RefuseKeyRequest = channel.unary_unary(
+                '/nopacs.v1.AccessService/RefuseKeyRequest',
+                request_serializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestResponse.FromString,
+                _registered_method=True)
 
 
 class AccessServiceServicer:
@@ -386,6 +411,161 @@ class AccessServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def RequestKey(self, request, context):
+        """RequestKey asks for a key by a person who holds none: the one method,
+        with KeyRequestStatus, that a request without a key may call. The
+        asker makes the key's secret and sends only its SHA-256 (hash), so the
+        secret never reaches the server; the answer is the id the key will have
+        and a code the asker reads out to an installation's admin, out of band,
+        who types it to approve (ApproveKeyRequest). The asker builds the key
+        as nopacs_<id>_<secret> and follows the request with KeyRequestStatus,
+        presenting that key; it works nowhere else until it is approved.
+
+        The secret is made as the server makes a key's: 44 characters of the
+        base58 alphabet (123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz)
+        from a cryptographically secure source, and hash is the SHA-256 of
+        those 44 characters as ASCII. The server cannot see how random a
+        client's secret is; one made otherwise is the client's weakness.
+
+        Requests are off until the installation lists tenants in its setting
+        key.request.tenants. While they are off, and for a tenant that is not
+        listed, does not exist, already holds key.request.open-per-tenant
+        pending requests (or the installation key.request.open), or whose
+        access.tenant-networks the caller's address is outside, the answer is
+        UNAUTHENTICATED with the message of any request without a key, byte for
+        byte the same, so an installation tells nothing of its tenants to a
+        caller without a key. The installation's networks and an address
+        blocked for its failed calls are judged first, as for every request.
+        The message is at most 4 KiB.
+
+        Role: none; the caller holds no key.
+        Audit: one entry in the installation's log, with the request's id as
+        its object, the tenant, and the role, whether the key is masked, the
+        holder and the justification's length and SHA-256 in details (never
+        its text, the hash or the code). A refused request's entry is written
+        as every refusal of a caller without a key is, and may be dropped and
+        counted under a flood. A request made is also told on the
+        installation's feed, without the holder or the justification.
+        Errors: unauthenticated (as above), invalid (the request breaks a rule
+        stated on its fields), conflict (another pending request holds the
+        hash: the asker makes a new secret; or the drawn id was taken, which
+        asking again mends), resource exhausted (the caller's address made
+        key.request.per-address requests within the hour), unavailable (the
+        master database does not answer). An invalid, refused or unknown
+        request counts as a failed call of its address (the package's comment,
+        "Failed calls"); a request made does not.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def KeyRequestStatus(self, request, context):
+        """KeyRequestStatus answers the asker of a request where it stands. The
+        request carries the key the asker built (nopacs_<id>_<secret>) in the
+        Authorization header as any key, and nothing in its message. While the
+        request is pending the answer carries its code again, so an asker that
+        lost it recovers it. A request unknown, removed (an hour after it was
+        decided or expired) or asked for with a wrong secret is answered as
+        expired, alike in what is answered and in the time it takes. A status
+        asked sooner than poll_interval (5 seconds) after the last one
+        answered is answered RESOURCE_EXHAUSTED, its message beginning
+        "slow_down" (RFC 8628 3.5), with a google.rpc.RetryInfo detail of 5
+        seconds. Once approved, the key works as any key does; this method then
+        answers approved until the request is removed.
+
+        Off, as RequestKey is off: UNAUTHENTICATED with the message of any
+        request without a key.
+
+        Role: none; the key of the request, pending or not.
+        Audit: one entry in the installation's log, with the request's id as
+        its object and the state answered in details; polls that answer the
+        same within a minute are folded as repeated reads are (the package's
+        comment, "Repeated reads"). Never the code or the secret.
+        Errors: unauthenticated (no key, or a value not of a key's form, or
+        requests are off), resource exhausted (slow_down), unavailable (the
+        master database does not answer). A wrong secret and an unknown request
+        count as failed calls of the address; a correct poll, slowed down or
+        not, never does, so a person waiting on a request is never blocked for
+        it.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListKeyRequests(self, request, context):
+        """ListKeyRequests answers the key requests, oldest first, without their
+        codes or hashes: the code is told only to its asker, so an admin cannot
+        be talked into approving a look-alike request by a code read off a
+        list. Everything a request carries that its asker wrote (holder,
+        justification) is the asker's claim, which no one has checked.
+
+        Role: admin on the installation, not masked: a masked key is answered
+        permission denied with the message "a masked key may not make this
+        decision; a person does".
+        Audit: one entry in the installation's log, with the filter in details.
+        Errors: unauthenticated, permission denied (also a tenant's admin and a
+        masked key), invalid, not found (no tenant has that name: a caller who
+        may list requests may list every tenant), unavailable (the master
+        database does not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ApproveKeyRequest(self, request, context):
+        """ApproveKeyRequest makes the key a pending request asks for, with one
+        grant on its tenant, when the code the asker read out matches. The key
+        has the request's id and the asker's hash, so the key the asker built
+        works from this call on; its secret is never answered. The approver may
+        lower the role, give the key another holder, shorten its life, narrow
+        its networks or make it masked; never raise the role past what was
+        asked or drop masking that was asked. An approved key always expires,
+        after expire_after or the installation's key.default-lifetime, never
+        past key.max-lifetime. The key is then a key like any other: it
+        rotates, is revoked and is suspended by a restore. Five wrong codes
+        refuse the request.
+
+        Role: admin on the installation, not masked (as ListKeyRequests).
+        Audit: one entry in the installation's log, with the request's id as
+        its object and "code" matched, the role, the scope, the expiry and
+        whether the key is masked in details; never the code. A wrong code
+        writes the entry instead, refused, with "code" wrong and the count. The
+        new key is also an event (EVENT_TYPE_KEY_CHANGED), as a key made is.
+        Errors: unauthenticated, permission denied (also a tenant's admin and a
+        masked key), invalid (also a role above the one asked, an expire_after
+        past key.max-lifetime, networks not in their one written form), not
+        found (no request has that id), precondition (the code does not match;
+        the request is no longer pending or has expired; its tenant was removed
+        or is no longer listed in key.request.tenants; a key already holds its
+        id, which refuses the request), unavailable (the master database does
+        not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RefuseKeyRequest(self, request, context):
+        """RefuseKeyRequest refuses one pending request, or every pending one
+        (all_pending), on one tenant or on all, with a reason the asker is
+        shown by KeyRequestStatus: the way to answer a person, and to clear a
+        flood of requests.
+
+        Role: admin on the installation, not masked (as ListKeyRequests).
+        Audit: one entry per request refused in the installation's log, with
+        the request's id as its object and the reason in details; a call with
+        all_pending that refuses none writes one entry with no object and the
+        detail "refused" 0.
+        Errors: unauthenticated, permission denied (also a tenant's admin and a
+        masked key), invalid (also both id and all_pending, or neither; a
+        tenant without all_pending; a reason empty or past 500 bytes), not
+        found (no request has that id, or no tenant has that name),
+        precondition (the request is no longer pending, or has expired),
+        unavailable (the master database does not answer).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AccessServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -448,6 +628,31 @@ def add_AccessServiceServicer_to_server(servicer, server):
                     servicer.ReinstateKeys,
                     request_deserializer=nopacs_dot_v1_dot_access__pb2.ReinstateKeysRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_access__pb2.ReinstateKeysResponse.SerializeToString,
+            ),
+            'RequestKey': grpc.unary_unary_rpc_method_handler(
+                    servicer.RequestKey,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.RequestKeyRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.RequestKeyResponse.SerializeToString,
+            ),
+            'KeyRequestStatus': grpc.unary_unary_rpc_method_handler(
+                    servicer.KeyRequestStatus,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.KeyRequestStatusRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.KeyRequestStatusResponse.SerializeToString,
+            ),
+            'ListKeyRequests': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListKeyRequests,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.ListKeyRequestsRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.ListKeyRequestsResponse.SerializeToString,
+            ),
+            'ApproveKeyRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.ApproveKeyRequest,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.ApproveKeyRequestRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.ApproveKeyRequestResponse.SerializeToString,
+            ),
+            'RefuseKeyRequest': grpc.unary_unary_rpc_method_handler(
+                    servicer.RefuseKeyRequest,
+                    request_deserializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -785,6 +990,141 @@ class AccessService:
             '/nopacs.v1.AccessService/ReinstateKeys',
             nopacs_dot_v1_dot_access__pb2.ReinstateKeysRequest.SerializeToString,
             nopacs_dot_v1_dot_access__pb2.ReinstateKeysResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RequestKey(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/RequestKey',
+            nopacs_dot_v1_dot_access__pb2.RequestKeyRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.RequestKeyResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def KeyRequestStatus(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/KeyRequestStatus',
+            nopacs_dot_v1_dot_access__pb2.KeyRequestStatusRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.KeyRequestStatusResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListKeyRequests(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/ListKeyRequests',
+            nopacs_dot_v1_dot_access__pb2.ListKeyRequestsRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.ListKeyRequestsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ApproveKeyRequest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/ApproveKeyRequest',
+            nopacs_dot_v1_dot_access__pb2.ApproveKeyRequestRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.ApproveKeyRequestResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RefuseKeyRequest(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.AccessService/RefuseKeyRequest',
+            nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestRequest.SerializeToString,
+            nopacs_dot_v1_dot_access__pb2.RefuseKeyRequestResponse.FromString,
             options,
             channel_credentials,
             insecure,

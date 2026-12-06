@@ -20,7 +20,7 @@ const listKeyRequests = "key-requests"
 // keyRequestColumns are a request's columns with its tenant's name, joined,
 // never its code's digest, which only the changes that judge a code read.
 const keyRequestColumns = `r.id, r.hash, r.holder, r.tenant_id, coalesce(t.name, ''), r.role, r.masked, r.justification,
-	r.wrong_codes, r.address, r.created, r.expires, r.state, r.decided_by, r.decided_at, r.reason`
+	r.code_version, r.wrong_codes, r.address, r.created, r.expires, r.state, r.decided_by, r.decided_at, r.reason`
 
 // keyRequestFrom joins each request to its tenant, for the name.
 const keyRequestFrom = ` FROM key_requests r LEFT JOIN tenants t ON t.id = r.tenant_id`
@@ -38,8 +38,13 @@ func scanKeyRequest(row scanner) (master.KeyRequest, error) {
 	var role, state string
 	var created, expires time.Time
 	var decided *time.Time
+	var version int32
 	err := row.Scan(&r.ID, &r.Hash, &r.Holder, &r.TenantID, &r.TenantName, &role, &r.Masked, &r.Justification,
-		&r.WrongCodes, &r.Address, &created, &expires, &state, &r.DecidedBy, &decided, &r.Reason)
+		&version, &r.WrongCodes, &r.Address, &created, &expires, &state, &r.DecidedBy, &decided, &r.Reason)
+	if err == nil && version < 1 {
+		err = fault.New(fault.DataLoss, "a key request's code version is out of its range")
+	}
+	r.CodeVersion = uint32(version) //nolint:gosec // G115: checked to be positive above; an int32 is at most master.MaxCodeVersion.
 	r.Role, r.State = master.Role(role), master.KeyRequestState(state)
 	r.Created, r.Expires, r.DecidedAt = created.UTC(), expires.UTC(), fromNullMicros(decided)
 	return r, err
@@ -103,9 +108,9 @@ func (m *Master) CreateKeyRequest(ctx context.Context, r master.KeyRequest, boun
 		if bounds.Full(onTenant, total) {
 			return master.FullError()
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO key_requests (id, hash, holder, tenant_id, role, masked, justification, code_hash, address, created, expires, state)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending')`,
-			r.ID, r.Hash, r.Holder, r.TenantID, string(r.Role), r.Masked, r.Justification, r.CodeHash, r.Address, micros(r.Created), micros(r.Expires))
+		_, err := tx.Exec(ctx, `INSERT INTO key_requests (id, hash, holder, tenant_id, role, masked, justification, code_hash, code_version, address, created, expires, state)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending')`,
+			r.ID, r.Hash, r.Holder, r.TenantID, string(r.Role), r.Masked, r.Justification, r.CodeHash, int32(r.CodeVersion), r.Address, micros(r.Created), micros(r.Expires)) //nolint:gosec // G115: Validate keeps CodeVersion within master.MaxCodeVersion.
 		if isUniqueViolation(err) {
 			return fault.Wrap(fault.Conflict, master.ErrKeyRequestHashTaken, "another key request holds this hash; make a new secret")
 		}

@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
-
 	nopacsv1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
@@ -21,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit"
+	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
 
 // keyless holds the stand-in handlers of the two keyless calls: what they
@@ -37,42 +36,21 @@ type keyless struct {
 	last   access.KeyAskStatus
 }
 
-// whoAmISchema is the schema the stand-ins are registered with: an empty
-// request and answer, which is all the tests send.
-func whoAmISchema() any {
-	return nopacsv1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("WhoAmI")
-}
-
-// register registers the stand-ins at the keyless procedures. Each calls
-// the access package as the API's handlers do, with the Call's facts and
-// credential, and answers an empty message.
-func (k *keyless) register(s *connect.Server) {
-	unary := func(p string, run func(ctx context.Context, call *server.Call) error) connect.Method {
-		return connect.Method{
-			Spec: connect.Spec{StreamType: connect.StreamTypeUnary, Schema: whoAmISchema(), Procedure: p},
-			Handler: func(ctx context.Context, _ connect.Spec, st connect.ServerStream) error {
-				k.runs.Add(1)
-				var req nopacsv1.WhoAmIRequest
-				if err := st.Receive(&req); err != nil {
-					return err
-				}
-				call, _ := server.CallFrom(ctx)
-				if err := run(ctx, call); err != nil {
-					return err
-				}
-				return st.Send(&nopacsv1.WhoAmIResponse{})
-			},
-		}
-	}
-	s.Register(
-		unary(server.AccessServiceRequestKeyProcedure, func(ctx context.Context, call *server.Call) error {
+// handlers are the stand-ins of the keyless procedures. Each calls the
+// access package as the API's handlers do, with the Call's facts and
+// credential; the stand-in service answers an empty message.
+func (k *keyless) handlers() *servertest.KeylessHandlers {
+	return &servertest.KeylessHandlers{
+		RequestKey: func(ctx context.Context, call *server.Call) error {
+			k.runs.Add(1)
 			got, err := k.env.access.RequestKey(ctx, call.Facts, k.ask)
 			k.mu.Lock()
 			k.made = got
 			k.mu.Unlock()
 			return err
-		}),
-		unary(server.AccessServiceKeyRequestStatusProcedure, func(ctx context.Context, call *server.Call) error {
+		},
+		KeyRequestStatus: func(ctx context.Context, call *server.Call) error {
+			k.runs.Add(1)
 			got, err := k.env.access.KeyRequestStatus(ctx, call.Credential, call.Facts)
 			if err == nil {
 				k.mu.Lock()
@@ -80,8 +58,8 @@ func (k *keyless) register(s *connect.Server) {
 				k.mu.Unlock()
 			}
 			return err
-		}),
-	)
+		},
+	}
 }
 
 // keylessEnv starts a server with the stand-ins, the installation key, the
@@ -90,7 +68,7 @@ func (k *keyless) register(s *connect.Server) {
 func keylessEnv(t *testing.T, tenants string, limit int) (*env, *keyless) {
 	t.Helper()
 	k := &keyless{}
-	o := options{keys: testkit.InstallationKeys(t), register: k.register}
+	o := options{keys: testkit.InstallationKeys(t)}
 	if limit > 0 {
 		o.accessRules = rulesOf(func(r *server.AccessRules) {
 			r.FailureLimit, r.FailureWindow, r.BlockTime = limit, time.Minute, time.Hour
@@ -99,6 +77,7 @@ func keylessEnv(t *testing.T, tenants string, limit int) (*env, *keyless) {
 	}
 	e := newEnv(t, o)
 	k.env = e
+	e.standins.Keyless.Store(k.handlers())
 	setup := func() master.AuditEntry {
 		return master.AuditEntry{ID: "setup-" + randID(), Time: time.Now(), LocalUser: "0", Method: "Setup", Outcome: master.OutcomeDone}
 	}
@@ -258,5 +237,75 @@ func TestKeylessBodyBound(t *testing.T) {
 	got := withReason(e.entries(master.OutcomeFailed), "the request's message could not be read")
 	if len(got) != 1 || got[0].Method != server.AccessServiceRequestKeyProcedure {
 		t.Fatalf("entries of the message past the bound: %+v", got)
+	}
+}
+
+// postFull posts body of the content type ctype to path over c with
+// authorization (a whole key, or none) and returns the answer's status, its
+// headers but those that differ on every answer (Date, the request id), and
+// its body.
+func (e *env) postFull(c *http.Client, path, ctype, authorization, body string) (int, http.Header, string) {
+	e.t.Helper()
+	req, err := http.NewRequestWithContext(e.ctx, http.MethodPost, e.netURL+path, strings.NewReader(body))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", ctype)
+	if authorization != "" {
+		req.Header.Set("Authorization", "Bearer "+authorization)
+	}
+	res, err := c.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	h := res.Header.Clone()
+	h.Del("Date")
+	h.Del(server.RequestIDHeader)
+	return res.StatusCode, h, string(b)
+}
+
+// TestKeylessRefusalIsTheUniformOne guards that while key requests are on,
+// a keyless call its handler refuses as a call without a key (no key, a
+// value not of a key's form, a tenant not listed) is answered the very
+// bytes a call of any other method without a key is: status, headers and
+// body, in Connect's JSON and its binary form alike, so the refusal tells a
+// caller nothing beyond the server's one answer to a caller without a key.
+func TestKeylessRefusalIsTheUniformOne(t *testing.T) {
+	e, k := keylessEnv(t, "lab", 0)
+	k.ask.Tenant = "other"
+	c := e.tlsClient(false)
+	for _, form := range []struct{ ctype, body string }{{"application/json", "{}"}, {"application/proto", ""}} {
+		wantCode, wantHeader, wantBody := e.postFull(c, whoAmIPath, form.ctype, "", form.body)
+		if wantCode != http.StatusUnauthorized {
+			t.Fatalf("WhoAmI without a key: %d", wantCode)
+		}
+		for _, tc := range []struct{ name, path, key string }{
+			{"a status without a key", server.AccessServiceKeyRequestStatusProcedure, ""},
+			{"a status with a value not of a key's form", server.AccessServiceKeyRequestStatusProcedure, "not-a-key"},
+			{"a request for a tenant not listed", server.AccessServiceRequestKeyProcedure, ""},
+		} {
+			code, header, body := e.postFull(c, tc.path, form.ctype, tc.key, form.body)
+			if code != wantCode || body != wantBody {
+				t.Errorf("%s, %s: %d %s; want %d %s", form.ctype, tc.name, code, body, wantCode, wantBody)
+			}
+			for name := range wantHeader {
+				if strings.Join(header.Values(name), ",") != strings.Join(wantHeader.Values(name), ",") {
+					t.Errorf("%s, %s: header %s is %q, want %q", form.ctype, tc.name, name, header.Values(name), wantHeader.Values(name))
+				}
+			}
+			for name := range header {
+				if _, ok := wantHeader[name]; !ok {
+					t.Errorf("%s, %s: header %s %q, which the uniform refusal does not carry", form.ctype, tc.name, name, header.Values(name))
+				}
+			}
+		}
+	}
+	if n := k.runs.Load(); n != 6 {
+		t.Errorf("the handlers ran %d times; want 6: the refusals are theirs", n)
 	}
 }

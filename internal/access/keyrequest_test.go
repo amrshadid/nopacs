@@ -123,7 +123,7 @@ func askFacts(method, remote string) access.Request {
 // requestKey makes a request in a keyless context and returns its answer
 // and how the call noted its end.
 func (e *askEnv) requestKey(remote string, ask access.KeyAsk) (access.AskedKey, error, bool) {
-	ctx := access.KeylessCall(e.ctx)
+	ctx := access.KeylessCall(e.ctx, access.APIKey(""), askFacts(methodAsk, remote))
 	got, err := e.access.RequestKey(ctx, askFacts(methodAsk, remote), ask)
 	recorded, failed := access.KeylessOutcome(ctx)
 	if !recorded {
@@ -135,7 +135,7 @@ func (e *askEnv) requestKey(remote string, ask access.KeyAsk) (access.AskedKey, 
 // status asks a request's status with key and returns its answer and
 // whether the call counts as failed.
 func (e *askEnv) status(key string) (access.KeyAskStatus, error, bool) {
-	ctx := access.KeylessCall(e.ctx)
+	ctx := access.KeylessCall(e.ctx, access.APIKey(key), askFacts(methodStatus, "192.0.2.7:51000"))
 	got, err := e.access.KeyRequestStatus(ctx, access.APIKey(key), askFacts(methodStatus, "192.0.2.7:51000"))
 	recorded, failed := access.KeylessOutcome(ctx)
 	if !recorded {
@@ -176,7 +176,7 @@ func TestKeyRequestsOffAnswerAsNoKey(t *testing.T) {
 	if noKeys.access.KeyRequestsOpen(noKeys.ctx) {
 		t.Fatal("KeyRequestsOpen without the installation key")
 	}
-	_, err = noKeys.access.RequestKey(access.KeylessCall(noKeys.ctx), askFacts(methodAsk, "192.0.2.7:1"), a.ask("lab"))
+	_, err = noKeys.access.RequestKey(access.KeylessCall(noKeys.ctx, access.APIKey(""), askFacts(methodAsk, "192.0.2.7:1")), askFacts(methodAsk, "192.0.2.7:1"), a.ask("lab"))
 	wantErr(t, "request without the installation key", err, fault.Unauthenticated, access.MessageUnauthenticated)
 }
 
@@ -302,7 +302,7 @@ func TestRequestKeyPerAddress(t *testing.T) {
 	local := askFacts(methodAsk, "")
 	local.Local = true
 	for i := range 4 {
-		if _, err := e.access.RequestKey(access.KeylessCall(e.ctx), local, newAsker(t).ask("lab")); err != nil {
+		if _, err := e.access.RequestKey(access.KeylessCall(e.ctx, access.LocalOperator("501"), local), local, newAsker(t).ask("lab")); err != nil {
 			t.Fatalf("local request %d: %v", i, err)
 		}
 	}

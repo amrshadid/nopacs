@@ -49,6 +49,15 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"ReinstateKeys": func(c clients) outcome {
 			return call(c.access.ReinstateKeys, &v1.ReinstateKeysRequest{KeyIds: []string{f.noGrantID}})
 		},
+		"ListKeyRequests": func(c clients) outcome {
+			return call(c.access.ListKeyRequests, &v1.ListKeyRequestsRequest{})
+		},
+		"ApproveKeyRequest": func(c clients) outcome {
+			return call(c.access.ApproveKeyRequest, &v1.ApproveKeyRequestRequest{Id: f.noGrantID, Code: "BBBB-BBBB"})
+		},
+		"RefuseKeyRequest": func(c clients) outcome {
+			return call(c.access.RefuseKeyRequest, &v1.RefuseKeyRequestRequest{Id: f.noGrantID, Reason: "r"})
+		},
 		"CreateTenant": createTenant("lab9", sqliteType, ""),
 		"GetTenant":    func(c clients) outcome { return call(c.tenants.GetTenant, &v1.GetTenantRequest{Name: "lab1"}) },
 		"ListTenants":  func(c clients) outcome { return call(c.tenants.ListTenants, &v1.ListTenantsRequest{}) },

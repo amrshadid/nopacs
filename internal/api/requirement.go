@@ -223,6 +223,13 @@ var rules = map[string]rule{
 	nopacsv1connect.AccessServiceRotateKeyProcedure: fixed(access.Authenticated()),
 	// "Role: none; any caller the server authenticates."
 	nopacsv1connect.AccessServiceWhoAmIProcedure: fixed(access.Authenticated()),
+	// The decisions on key requests: admin on the installation, further
+	// kept from a masked key by package access. RequestKey and
+	// KeyRequestStatus are not here: no key is checked for them, and the
+	// server judges them before any line of this table is read.
+	nopacsv1connect.AccessServiceListKeyRequestsProcedure:   fixed(installationAdmin),
+	nopacsv1connect.AccessServiceApproveKeyRequestProcedure: fixed(installationAdmin),
+	nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  fixed(installationAdmin),
 
 	// TenantService.
 	nopacsv1connect.TenantServiceCreateTenantProcedure: fixed(installationAdmin),

@@ -43,6 +43,14 @@ var secretFields = []string{
 	"nopacs.v1.CreateWebhookRequest.credential",
 	// A download link fetches an instance with no key until it ends.
 	"nopacs.v1.DownloadLink.url",
+	// A key request's code ties the request to the person who reads it out
+	// to the admin; it is told only to the asker and typed only by the
+	// admin. The hash of the asker's secret is kept by the server, but no
+	// log, event or audit entry may hold it either.
+	"nopacs.v1.RequestKeyRequest.hash",
+	"nopacs.v1.RequestKeyResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.code",
+	"nopacs.v1.ApproveKeyRequestRequest.code",
 }
 
 // patientDataFields are the fields through which a file's values cross the
@@ -159,6 +167,37 @@ var textFields = []string{
 	"nopacs.v1.SetKeyRulesRequest.id",
 	"nopacs.v1.SetKeyRulesRequest.networks",
 	"nopacs.v1.SetKeyRulesRequest.client_cert_sha256",
+	// A key request as an admin lists it and as its asker writes it: ids,
+	// a tenant's name, an address, a page token, a refusal's reason, and
+	// what the asker claims of itself (holder, justification), never its
+	// secret, which never leaves the asker, nor the code.
+	"nopacs.v1.KeyRequest.id",
+	"nopacs.v1.KeyRequest.tenant",
+	"nopacs.v1.KeyRequest.holder",
+	"nopacs.v1.KeyRequest.justification",
+	"nopacs.v1.KeyRequest.address",
+	"nopacs.v1.KeyRequest.decided_by",
+	"nopacs.v1.KeyRequest.reason",
+	"nopacs.v1.RequestKeyRequest.tenant",
+	"nopacs.v1.RequestKeyRequest.holder",
+	"nopacs.v1.RequestKeyRequest.justification",
+	"nopacs.v1.RequestKeyRequest.hash",
+	"nopacs.v1.RequestKeyResponse.id",
+	"nopacs.v1.RequestKeyResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.tenant",
+	"nopacs.v1.KeyRequestStatusResponse.reason",
+	"nopacs.v1.ListKeyRequestsRequest.tenant",
+	"nopacs.v1.ListKeyRequestsRequest.page_token",
+	"nopacs.v1.ListKeyRequestsResponse.next_page_token",
+	"nopacs.v1.ApproveKeyRequestRequest.id",
+	"nopacs.v1.ApproveKeyRequestRequest.code",
+	"nopacs.v1.ApproveKeyRequestRequest.holder",
+	"nopacs.v1.ApproveKeyRequestRequest.networks",
+	"nopacs.v1.ApproveKeyRequestRequest.client_cert_sha256",
+	"nopacs.v1.RefuseKeyRequestRequest.id",
+	"nopacs.v1.RefuseKeyRequestRequest.tenant",
+	"nopacs.v1.RefuseKeyRequestRequest.reason",
 
 	// audit.proto
 	"nopacs.v1.AuditEntry.id",

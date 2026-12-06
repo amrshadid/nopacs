@@ -256,7 +256,7 @@ func (s *Server) front(next http.Handler) http.Handler {
 const KeylessBodyBytes = 4 << 10
 
 // keylessFrontKey is the context key that marks a request the front step
-// let through as a keyless call.
+// let through as a keyless call; its value is a *keylessFront.
 type keylessFrontKey struct{}
 
 // keylessOpen reports whether r is a keyless call to serve now: its path is
@@ -288,7 +288,8 @@ func (s *Server) keylessOpen(ctx context.Context, r *http.Request) (KeylessCheck
 // refused) has its entry written here, failed with the HTTP status, and is
 // counted against the address as a failed call.
 func (s *Server) serveKeyless(w http.ResponseWriter, r *http.Request, next http.Handler, k KeylessChecker, facts access.Request, o origin, rules AccessRules) {
-	ctx := context.WithValue(r.Context(), keylessFrontKey{}, true)
+	front := &keylessFront{w: newKeylessWriter(w), wire: wireOf(r), http1: r.ProtoMajor == 1}
+	ctx := context.WithValue(r.Context(), keylessFrontKey{}, front)
 	r.Body = http.MaxBytesReader(w, r.Body, KeylessBodyBytes)
 	defer func() {
 		if m, ok := ctx.Value(pathMarkKey{}).(*pathMark); ok && m.audited.Load() {
@@ -312,7 +313,7 @@ func (s *Server) serveKeyless(w http.ResponseWriter, r *http.Request, next http.
 			s.failAddress(o, rules, facts)
 		}
 	}()
-	next.ServeHTTP(w, r.WithContext(ctx))
+	next.ServeHTTP(front.w, r.WithContext(ctx))
 }
 
 // errRulesUnread answers a request when the installation's access settings

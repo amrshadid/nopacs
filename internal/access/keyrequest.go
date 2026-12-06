@@ -84,6 +84,10 @@ const (
 	// MessageAskAgain answers a request whose drawn id a key or another
 	// request already holds, which 70 random bits make all but impossible.
 	MessageAskAgain = "the request could not be made; ask again"
+	// MessageCodeKeyGone answers an approval of a request whose code was
+	// made with a version of the installation key the key file no longer
+	// holds: no code can be compared, so the asker asks again.
+	MessageCodeKeyGone = "the request's code was made with an installation key version the key file no longer holds; the asker asks again"
 )
 
 // The reasons the entries of key requests record, for the admin who reads
@@ -230,19 +234,35 @@ func AddressKey(a netip.Addr) string {
 // keylessKey is the context key of a keyless call's note.
 type keylessKey struct{}
 
-// keylessNote is what the two keyless calls tell the server of how they
-// ended: whether the call's entry was written, and whether it counts as a
-// failed call against the caller's address.
+// keylessNote is what the server tells the two keyless calls of their
+// caller, and what they tell the server of how they ended: whether the
+// call's entry was written, and whether it counts as a failed call against
+// the caller's address.
 type keylessNote struct {
+	cred     Credential
+	facts    Request
 	recorded atomic.Bool
 	failed   atomic.Bool
 }
 
-// KeylessCall returns ctx marked as one of the two keyless calls, which
-// RequestKey and KeyRequestStatus note how they ended in (KeylessOutcome).
-// The server marks the context before it runs the call's handler.
-func KeylessCall(ctx context.Context) context.Context {
-	return context.WithValue(ctx, keylessKey{}, &keylessNote{})
+// KeylessCall returns ctx marked as one of the two keyless calls, carrying
+// what the request presented (cred) and its facts as the server knows them;
+// RequestKey and KeyRequestStatus note how they ended in it
+// (KeylessOutcome). The server marks the context before it runs the call's
+// handler, which reads the caller back with KeylessCaller.
+func KeylessCall(ctx context.Context, cred Credential, facts Request) context.Context {
+	return context.WithValue(ctx, keylessKey{}, &keylessNote{cred: cred, facts: facts})
+}
+
+// KeylessCaller returns the credential and the facts KeylessCall marked ctx
+// with, and false for a context it did not mark: a handler of a keyless
+// call reached without the server's mark refuses the call.
+func KeylessCaller(ctx context.Context) (Credential, Request, bool) {
+	n, ok := ctx.Value(keylessKey{}).(*keylessNote)
+	if !ok {
+		return Credential{}, Request{}, false
+	}
+	return n.cred, n.facts, true
 }
 
 // KeylessOutcome reports how the keyless call ctx was marked for ended:
@@ -430,7 +450,7 @@ func (a *Access) RequestKey(ctx context.Context, facts Request, ask KeyAsk) (Ask
 	expires := entry.Time.Add(s.lifetime)
 	r := master.KeyRequest{
 		ID: made.ID, Hash: ask.Hash, Holder: ask.Holder, TenantID: "shape", Role: ask.Role, Masked: ask.Masked,
-		Justification: ask.Justification, CodeHash: make([]byte, master.RequestCodeHashLength),
+		Justification: ask.Justification, CodeHash: make([]byte, master.RequestCodeHashLength), CodeVersion: 1,
 		Address: clipAddress(entry.RemoteAddress), Created: entry.Time, Expires: expires,
 	}
 	// The shape is judged before the tenant is looked up, with a tenant id
@@ -461,9 +481,13 @@ func (a *Access) RequestKey(ctx context.Context, facts Request, ask KeyAsk) (Ask
 		noteKeyless(ctx, true)
 		return AskedKey{}, a.refuseByRule(entry, RuleTenantNetworks, ask.Tenant)
 	}
-	code, err := a.requestCode(made.ID)
+	// The code is made with the key file's version of now, which the request
+	// keeps: the status call and the approval make it again with that one,
+	// whatever version the key file has been given since.
+	r.CodeVersion = a.keys.SealVersion()
+	code, err := a.requestCode(made.ID, r.CodeVersion)
 	if err == nil {
-		r.CodeHash, err = a.codeDigest(code)
+		r.CodeHash, err = a.codeDigest(code, r.CodeVersion)
 	}
 	if err != nil {
 		a.record(entry, master.OutcomeFailed, "the request's code could not be made: "+fault.KindOf(err).String())
@@ -544,16 +568,17 @@ func (a *Access) askedTooOften(remote string, now time.Time, perAddress int) boo
 }
 
 // requestCode returns the code of the request id: HMAC-SHA-256 under the
-// key derived for it from the installation key (secret.KeyRequestCode)
-// over the id, written as codeLength of codeLetters, XXXX-XXXX. It depends
+// key derived for it from the installation key's version (the one the
+// request keeps, secret.KeyRequestCode) over the id, written as codeLength
+// of codeLetters, XXXX-XXXX. It depends
 // on the server's secret and the id the server drew, never on the asker's
 // hash, so no asker can grind hashes until one's code matches another's;
 // and it can be made again for the status call, while a copy of the
 // database without the key file tells nothing of it. The first 64 bits of
 // the HMAC are read in base 20: 2^64 is some 7*10^8 times 20^8, so no code
 // is likelier than another by more than one part in 10^8.
-func (a *Access) requestCode(id string) (string, error) {
-	mac, err := a.keys.RequestCodeMAC(a.keys.SealVersion(), []byte(id))
+func (a *Access) requestCode(id string, version uint32) (string, error) {
+	mac, err := a.keys.RequestCodeMAC(version, []byte(id))
 	if err != nil {
 		return "", err
 	}
@@ -568,10 +593,11 @@ func (a *Access) requestCode(id string) (string, error) {
 
 // codeDigest returns the digest the master keeps of a code and compares in
 // constant time (master.CodeMatches): HMAC-SHA-256 under a key of its own
-// (secret.KeyRequestDigest) over the code as normalizeCode writes it, so
-// 34.5 bits cannot be tried one by one against a copy of the database.
-func (a *Access) codeDigest(code string) ([]byte, error) {
-	return a.keys.RequestDigestMAC(a.keys.SealVersion(), []byte(normalizeCode(code)))
+// (secret.KeyRequestDigest), derived from the installation key's version
+// the request keeps, over the code as normalizeCode writes it, so 34.5 bits
+// cannot be tried one by one against a copy of the database.
+func (a *Access) codeDigest(code string, version uint32) ([]byte, error) {
+	return a.keys.RequestDigestMAC(version, []byte(normalizeCode(code)))
 }
 
 // normalizeCode returns a code as typed, upper-cased with its dashes and

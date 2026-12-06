@@ -145,6 +145,14 @@ func Contract() Table {
 		nopacsv1connect.AccessServiceRotateKeyProcedure: fixed(access.Authenticated()),
 		// "Role: none; any caller the server authenticates."
 		nopacsv1connect.AccessServiceWhoAmIProcedure: fixed(access.Authenticated()),
+		// "Role: admin on the installation, not masked": package access
+		// refuses a masked key after the check. RequestKey and
+		// KeyRequestStatus ("Role: none; the caller holds no key") are not
+		// in the table: the server judges them without a key
+		// (KeylessProcedures).
+		nopacsv1connect.AccessServiceListKeyRequestsProcedure:   admin,
+		nopacsv1connect.AccessServiceApproveKeyRequestProcedure: admin,
+		nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  admin,
 
 		nopacsv1connect.TenantServiceCreateTenantProcedure: admin,
 		// "Role: reader on that tenant, or reader on the installation."

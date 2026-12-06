@@ -145,8 +145,8 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 	}
 
 	if x.rule.keyless {
-		if front, _ := ctx.Value(keylessFrontKey{}).(bool); front {
-			return s.keylessPass(ctx, o, judged, call, next)
+		if front, ok := ctx.Value(keylessFrontKey{}).(*keylessFront); ok {
+			return s.keylessPass(ctx, o, judged, call, front, next)
 		}
 		// Key requests were off when the front step judged the request, so
 		// it was judged as any request is: its caller holds a good key and
@@ -252,9 +252,10 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 // says so (a request not valid or refused, an unknown request, a wrong
 // secret), or when its message could not be read; a correct poll and a
 // request made are never counted, so a person waiting on a request is never
-// blocked for it.
-func (s *Server) keylessPass(ctx context.Context, o origin, judged bool, call *Call, next func(context.Context) error) error {
-	ctx = access.KeylessCall(ctx)
+// blocked for it. A call refused as a caller without a key is answered by
+// front.takeOver, the bytes any request without a key is answered.
+func (s *Server) keylessPass(ctx context.Context, o origin, judged bool, call *Call, front *keylessFront, next func(context.Context) error) error {
+	ctx = access.KeylessCall(ctx, call.Credential, call.Facts)
 	ctx = context.WithValue(ctx, callKey{}, call)
 	var err error
 	if cerr := ctx.Err(); cerr != nil {
@@ -263,6 +264,11 @@ func (s *Server) keylessPass(ctx context.Context, o origin, judged bool, call *C
 		err = s.run(ctx, call, next)
 	}
 	s.at(ctx, pointHandled)
+	if err != nil {
+		if ce := s.answer(err); ce.Code() == connect.CodeUnauthenticated {
+			front.takeOver(ce.Message())
+		}
+	}
 	recorded, failed := access.KeylessOutcome(ctx)
 	if !recorded {
 		reason := reasonKeylessUnrecorded

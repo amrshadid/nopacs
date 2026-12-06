@@ -113,7 +113,14 @@ func (a *Access) KeyRequestStatus(ctx context.Context, cred Credential, facts Re
 		st.State = master.RequestExpired
 	}
 	if st.State == master.RequestPending {
-		if st.Code, err = a.requestCode(r.ID); err != nil {
+		st.Code, err = a.requestCode(r.ID, r.CodeVersion)
+		if fault.KindOf(err) == fault.NotFound {
+			// The key file no longer holds the version the code was made
+			// with: the state is answered without a code, which no admin
+			// could match now (MessageCodeKeyGone).
+			st.Code, err = "", nil
+		}
+		if err != nil {
 			a.record(entry, master.OutcomeFailed, "the request's code could not be made: "+fault.KindOf(err).String())
 			noteKeyless(ctx, false)
 			return KeyAskStatus{}, fault.New(fault.Internal, "internal error")

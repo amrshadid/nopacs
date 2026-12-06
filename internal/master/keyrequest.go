@@ -136,6 +136,9 @@ const (
 	// MaxWrongCodes bounds the wrong codes a request may be allowed before
 	// it is refused.
 	MaxWrongCodes = 1000
+	// MaxCodeVersion bounds the installation key's version a code is made
+	// with, so it fits a signed 32-bit column in every database.
+	MaxCodeVersion = 1<<31 - 1
 )
 
 // The reasons the store writes on a request it refuses itself.
@@ -208,6 +211,12 @@ type KeyRequest struct {
 	// as the caller makes it. Only CreateKeyRequest reads it; no read
 	// returns it.
 	CodeHash []byte
+	// CodeVersion is the version of the installation key the code and its
+	// digest were made with, kept with the request so a key file given a
+	// new version while the request waits still makes the same code: the
+	// asker's status shows it, and the admin's typed code is digested with
+	// it.
+	CodeVersion uint32
 	// WrongCodes counts the wrong codes given for the request.
 	WrongCodes int
 	// Address is where the request came from, at most MaxAddressLength
@@ -254,6 +263,9 @@ func (r KeyRequest) Validate() error {
 	}
 	if len(r.CodeHash) != RequestCodeHashLength {
 		return invalid("a code's digest is " + strconv.Itoa(RequestCodeHashLength) + " bytes")
+	}
+	if r.CodeVersion < 1 || r.CodeVersion > MaxCodeVersion {
+		return invalid("a code's key version is 1 to " + strconv.Itoa(MaxCodeVersion))
 	}
 	if err := validateText("request address", r.Address, 0, MaxAddressLength); err != nil {
 		return err

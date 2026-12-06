@@ -117,6 +117,11 @@ AccessService manages keys and the grants that give them roles, and tells a call
 | `ExtendKey` | `/nopacs.v1.AccessService/ExtendKey` | no | admin on the installation | ExtendKey moves the end of a key that works and does expire to a later time, in place: its id, its secret, its grants and its rules stay, so whoever holds it changes nothing. |
 | `SetKeyRules` | `/nopacs.v1.AccessService/SetKeyRules` | no | admin on the installation | SetKeyRules replaces where a key may be used from: its networks and the client certificate it must come with. |
 | `ReinstateKeys` | `/nopacs.v1.AccessService/ReinstateKeys` | no | admin on the installation | ReinstateKeys lets suspended keys work again off the local socket (Key.suspended). |
+| `RequestKey` | `/nopacs.v1.AccessService/RequestKey` | no | none; the caller holds no key | RequestKey asks for a key by a person who holds none: the one method, with KeyRequestStatus, that a request without a key may call. |
+| `KeyRequestStatus` | `/nopacs.v1.AccessService/KeyRequestStatus` | no | none; the key of the request, pending or not | KeyRequestStatus answers the asker of a request where it stands. |
+| `ListKeyRequests` | `/nopacs.v1.AccessService/ListKeyRequests` | no | admin on the installation, not masked: a masked key is answered permission denied with the message "a masked key may not make this decision; a person does" | ListKeyRequests answers the key requests, oldest first, without their codes or hashes. |
+| `ApproveKeyRequest` | `/nopacs.v1.AccessService/ApproveKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | ApproveKeyRequest makes the key a pending request asks for, with one grant on its tenant, when the code the asker read out matches. |
+| `RefuseKeyRequest` | `/nopacs.v1.AccessService/RefuseKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | RefuseKeyRequest refuses one pending request, or every pending one (all_pending), on one tenant or on all, with a reason the asker is shown by KeyRequestStatus. |
 
 ### AuditService
 
@@ -462,4 +467,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 27 services and 174 methods.
+The contract has 27 services and 179 methods.

@@ -43,13 +43,18 @@ All notable changes to NoPACs are written here. The form is
   `XXXX-XXXX`) derived from the installation key; `KeyRequestStatus`, called
   with the key the asker built, answers where the request stands (a poll
   faster than every 5 seconds answers `slow_down`, RFC 8628 3.5). An
-  installation admin, never a masked key, lists, approves (the code typed, a
-  role at most the one asked, an expiry within `key.max-lifetime`) or refuses
-  requests. Off unless `key.request.tenants` lists a tenant; bounded by
+  installation admin, never a masked key, lists (`ListKeyRequests`, without
+  codes or hashes), approves (`ApproveKeyRequest`: the code typed, a role at
+  most the one asked, an expiry within `key.max-lifetime`) or refuses
+  (`RefuseKeyRequest`, one or every pending one) requests. `slow_down` is
+  `RESOURCE_EXHAUSTED` with a `google.rpc.RetryInfo` of 5 seconds, and a
+  request's code keeps working after a new installation-key version is
+  added. Off unless `key.request.tenants` lists a tenant; bounded by
   `key.request.per-address` (5 an hour, IPv6 by /64),
   `key.request.open-per-tenant` (20), `key.request.open` (100) and
   `key.request.lifetime` (8h). A tenant not listed, unknown, full, or
-  refusing the address answers as a call without a key. No secret, hash or
+  refusing the address answers as a call without a key, byte for byte
+  the same answer as any other method without a key. No secret, hash or
   code is written to a log, event or audit entry.
 - `nopacs dataset download --search CONDITION [--level series|study|patient]`
   downloads what a search finds. The set is frozen in the selection file

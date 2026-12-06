@@ -56,6 +56,9 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.AccessServiceSetKeyRulesProcedure:              testSetKeyRules,
 	nopacsv1connect.AccessServiceExtendKeyProcedure:                testExtendKey,
 	nopacsv1connect.AccessServiceReinstateKeysProcedure:            testReinstateKeys,
+	nopacsv1connect.AccessServiceListKeyRequestsProcedure:          testListKeyRequests,
+	nopacsv1connect.AccessServiceApproveKeyRequestProcedure:        testApproveKeyRequest,
+	nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:         testRefuseKeyRequest,
 	nopacsv1connect.TenantServiceCreateTenantProcedure:             testCreateTenant,
 	nopacsv1connect.TenantServiceGetTenantProcedure:                testGetTenant,
 	nopacsv1connect.TenantServiceListTenantsProcedure:              testListTenants,
@@ -207,7 +210,9 @@ var methodTests = map[string]func(t *testing.T){
 // contractMethods returns the full procedure name and descriptor of every
 // method of the services this package serves, read from the generated
 // descriptors, but those api/not-served.txt names (a method added to a
-// served service, not served yet), which TestNotServedServices holds.
+// served service, not served yet), which TestNotServedServices holds, and
+// the two a caller without a key makes (keylessProcedures), which the
+// server judges without the method table and TestKeylessMethods holds.
 func contractMethods() map[string]protoreflect.MethodDescriptor {
 	b, err := os.ReadFile(notServedFile)
 	if err != nil {
@@ -245,7 +250,7 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 			for j := 0; j < s.Methods().Len(); j++ {
 				m := s.Methods().Get(j)
 				proc := "/" + string(s.FullName()) + "/" + string(m.Name())
-				if !inServices(notServed, proc) {
+				if !inServices(notServed, proc) && !keylessProcedures[proc] {
 					out[proc] = m
 				}
 			}
@@ -261,8 +266,8 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 // here names a method the contract does not have.
 func TestEveryMethod(t *testing.T) {
 	methods := contractMethods()
-	if len(methods) != 174 {
-		t.Errorf("the contract has %d methods; this test was written for 174, so look at what changed", len(methods))
+	if len(methods) != 177 {
+		t.Errorf("the contract has %d methods; this test was written for 177, so look at what changed", len(methods))
 	}
 	var table api.Methods
 	for proc, md := range methods {
@@ -288,6 +293,14 @@ func TestEveryMethod(t *testing.T) {
 	}
 	if _, known := table.RequestFor("/nopacs.v1.TenantService/Nothing"); known {
 		t.Error("an unknown procedure is known")
+	}
+	// The two calls without a key are judged by the server and package
+	// access, never by the table: were the table to know one, a key holding
+	// its requirement could reach it by the checked path.
+	for proc := range keylessProcedures {
+		if _, known := table.RequestFor(proc); known {
+			t.Errorf("%s: api.Methods knows a call made without a key", proc)
+		}
 	}
 	if need, _ := table.Requirement("/nopacs.v1.TenantService/Nothing", nil); need != (access.Requirement{}) {
 		t.Error("an unknown procedure has a requirement other than the zero one, which nobody meets")

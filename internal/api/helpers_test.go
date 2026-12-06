@@ -330,6 +330,9 @@ type env struct {
 	// decide, when false, makes the stand-in skip putting the Decision in
 	// the context, as a server that forgot would.
 	decide atomic.Bool
+	// keylessUnmarked, when true, makes the stand-in pass a keyless call to
+	// its handler without the mark the server gives it.
+	keylessUnmarked atomic.Bool
 	// known is the list of settings the handlers are given: the server's,
 	// with the test's own added.
 	known *settings.Table
@@ -605,6 +608,14 @@ func (r *replay) Receive(dst any) error {
 	return nil
 }
 
+// keylessProcedures are the two calls a caller without a key makes: the
+// server judges them without the method table, so api.Methods does not know
+// them and the stand-in passes them on marked, as the server does.
+var keylessProcedures = map[string]bool{
+	nopacsv1connect.AccessServiceRequestKeyProcedure:       true,
+	nopacsv1connect.AccessServiceKeyRequestStatusProcedure: true,
+}
+
 // standIn is the test's stand-in for the server's path, and the only
 // middleware: it sets the request id, reads the credential, asks
 // api.Methods for the requirement and the audit facts, calls the real
@@ -617,6 +628,18 @@ func (e *env) standIn(next connect.ServerFunc) connect.ServerFunc {
 		id := fmt.Sprintf("req-%06d", e.requests.Add(1))
 		info.ResponseHeader().Set(api.RequestIDHeader, id)
 
+		if keylessProcedures[spec.Procedure] {
+			// The two calls without a key: no check runs and no Decision is
+			// made; the call is marked with its credential and facts, as the
+			// server marks it, and its handler judges it through package
+			// access. A test that sets e.keylessUnmarked sends one unmarked.
+			cred := access.APIKey(strings.TrimPrefix(info.RequestHeader().Get("Authorization"), "Bearer "))
+			facts := access.Request{Method: spec.Procedure, RequestID: id, RemoteAddress: "127.0.0.1:1"}
+			if !e.keylessUnmarked.Load() {
+				ctx = access.KeylessCall(ctx, cred, facts)
+			}
+			return next(ctx, spec, stream)
+		}
 		var methods api.Methods
 		msg, known := methods.RequestFor(spec.Procedure)
 		if !known {

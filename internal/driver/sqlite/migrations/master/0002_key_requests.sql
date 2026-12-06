@@ -5,7 +5,10 @@
 --
 -- hash is the SHA-256 of the key's secret, which the asker made and never
 -- sent; code_hash is the digest of the code the asker reads out to the
--- admin. Neither the secret nor the code is kept. tenant_id is the tenant's
+-- admin. Neither the secret nor the code is kept. code_version is the
+-- version of the installation key the code and its digest were made with,
+-- so a key file given a new version while the request waits still makes the
+-- same code. tenant_id is the tenant's
 -- id, not its name, so a tenant removed and made again under its name never
 -- inherits its requests; it is not a foreign key, so removing a tenant
 -- leaves its requests to expire, and an approval finds the tenant gone.
@@ -22,6 +25,7 @@ CREATE TABLE key_requests (
     masked        INTEGER NOT NULL CHECK (masked IN (0, 1)),
     justification TEXT    NOT NULL,
     code_hash     BLOB    NOT NULL CHECK (length(code_hash) = 32),
+    code_version  INTEGER NOT NULL CHECK (code_version BETWEEN 1 AND 2147483647),
     wrong_codes   INTEGER NOT NULL DEFAULT 0 CHECK (wrong_codes >= 0),
     address       TEXT    NOT NULL,
     created       INTEGER NOT NULL,

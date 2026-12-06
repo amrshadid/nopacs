@@ -43,8 +43,11 @@ func SweepKeyRequests(a *Access) { a.sweepKeyRequests() }
 
 // CodeDigest returns the digest a keeps of a key request's code, so a test
 // can show the master holds that and nothing a copy of it could confirm a
-// guess with.
-func CodeDigest(a *Access, code string) ([]byte, error) { return a.codeDigest(code) }
+// guess with. It digests with the key file's highest version, the one a
+// request made now keeps.
+func CodeDigest(a *Access, code string) ([]byte, error) {
+	return a.codeDigest(code, a.keys.SealVersion())
+}
 
 // ReadsRounds returns how many times a has read audit.reads, so a test can
 // wait for a read instead of for time.

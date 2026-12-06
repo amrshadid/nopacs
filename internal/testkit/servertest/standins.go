@@ -38,6 +38,21 @@ type Standins struct {
 	// Release ends the requests of the token "stuck", which ignore their
 	// context and wait for it alone; a test closes it when it is done.
 	Release chan struct{}
+	// Keyless, when set, serves the two calls made without a key; unset,
+	// they are answered unimplemented. A test stores it before its first
+	// request.
+	Keyless atomic.Pointer[KeylessHandlers]
+}
+
+// KeylessHandlers serve the two calls made without a key: each is given the
+// Call the request path made, judges it through the access package as the
+// API's handlers do, and returns its error; the stand-in then answers an
+// empty message.
+type KeylessHandlers struct {
+	// RequestKey serves AccessService.RequestKey.
+	RequestKey func(ctx context.Context, call *server.Call) error
+	// KeyRequestStatus serves AccessService.KeyRequestStatus.
+	KeyRequestStatus func(ctx context.Context, call *server.Call) error
 }
 
 // PanicSecret is the database address the "panic-secret", "panic-proto" and
@@ -76,6 +91,38 @@ func (h *Standins) call(ctx context.Context) (*server.Call, error) {
 type accessService struct {
 	nopacsv1connect.UnimplementedAccessServiceHandler
 	h *Standins
+}
+
+// RequestKey runs the test's KeylessHandlers.RequestKey.
+func (s *accessService) RequestKey(ctx context.Context, _ *nopacsv1.RequestKeyRequest) (*nopacsv1.RequestKeyResponse, error) {
+	k := s.h.Keyless.Load()
+	if k == nil || k.RequestKey == nil {
+		return s.UnimplementedAccessServiceHandler.RequestKey(ctx, nil)
+	}
+	c, err := s.h.call(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.RequestKey(ctx, c); err != nil {
+		return nil, err
+	}
+	return &nopacsv1.RequestKeyResponse{}, nil
+}
+
+// KeyRequestStatus runs the test's KeylessHandlers.KeyRequestStatus.
+func (s *accessService) KeyRequestStatus(ctx context.Context, _ *nopacsv1.KeyRequestStatusRequest) (*nopacsv1.KeyRequestStatusResponse, error) {
+	k := s.h.Keyless.Load()
+	if k == nil || k.KeyRequestStatus == nil {
+		return s.UnimplementedAccessServiceHandler.KeyRequestStatus(ctx, nil)
+	}
+	c, err := s.h.call(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.KeyRequestStatus(ctx, c); err != nil {
+		return nil, err
+	}
+	return &nopacsv1.KeyRequestStatusResponse{}, nil
 }
 
 // CreateKey makes a key through the access package.

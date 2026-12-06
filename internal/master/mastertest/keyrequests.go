@@ -32,7 +32,7 @@ func (e *env) keyRequest(tenantID string) master.KeyRequest {
 	id := e.id("q")
 	return master.KeyRequest{
 		ID: id, Hash: digest(id + " secret"), Holder: "asker " + id, TenantID: tenantID, Role: master.RoleOperator,
-		Justification: "to read the lab's studies", CodeHash: digest(id), Address: "198.51.100.7",
+		Justification: "to read the lab's studies", CodeHash: digest(id), CodeVersion: 1, Address: "198.51.100.7",
 		Created: T0, Expires: T0.Add(requestLife),
 	}
 }
@@ -83,6 +83,9 @@ func testKeyRequests(e *env) {
 	lab, clinic := e.mustTenant("lab"), e.mustTenant("clinic")
 	r := e.keyRequest(lab.ID)
 	r.Masked, r.Holder, r.Justification = true, "Zoë 山田", strings.Repeat("ß", master.MaxJustificationLength/2)
+	// The highest version a code may be made with, so a driver that stored
+	// it in fewer bits, or signed where it must not, reads it back wrong.
+	r.CodeVersion = master.MaxCodeVersion
 	audit := e.audit()
 	e.ok("CreateKeyRequest", e.s.CreateKeyRequest(e.ctx, r, requestBounds, audit))
 	if !e.auditIDs()[audit.ID] {
@@ -91,7 +94,7 @@ func testKeyRequests(e *env) {
 	got := e.request(r.ID)
 	if got.ID != r.ID || string(got.Hash) != string(r.Hash) || got.Holder != r.Holder || got.TenantID != lab.ID || got.TenantName != "lab" ||
 		got.Role != r.Role || !got.Masked || got.Justification != r.Justification || got.Address != r.Address || got.State != master.RequestPending ||
-		got.WrongCodes != 0 || got.DecidedBy != "" || !got.DecidedAt.IsZero() || got.Reason != "" {
+		got.WrongCodes != 0 || got.DecidedBy != "" || !got.DecidedAt.IsZero() || got.Reason != "" || got.CodeVersion != r.CodeVersion {
 		e.Errorf("KeyRequest = %+v, want %+v pending", got, r)
 	}
 	if !SameTime(got.Created, r.Created) || !SameTime(got.Expires, r.Expires) {

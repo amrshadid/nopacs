@@ -278,7 +278,10 @@
 // protection: the protobuf library prints such a field like any other
 // (checked with protobuf-go v1.36.12, in every text form). The server's own
 // redactor reads the mark and removes the six fields before anything is
-// logged.
+// logged. A key request's code (RequestKeyResponse.code,
+// KeyRequestStatusResponse.code, ApproveKeyRequestRequest.code) and the
+// hash of its asker's secret (RequestKeyRequest.hash) are marked too, so
+// the redactor keeps them out of every log as well.
 //
 // Where a request may come from. A request off the local socket must pass,
 // in this order: the installation's denied networks and allowed networks
@@ -319,7 +322,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/access.proto.
  */
 export const file_nopacs_v1_access: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEi0AMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQSEgoKZ3JhbnRzX2N1dBgPIAEoCCJXCgVHcmFudBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSHQoEcm9sZRgDIAEoDjIPLm5vcGFjcy52MS5Sb2xlIooBCglQcmluY2lwYWwSHQoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleUgAEjIKDmxvY2FsX29wZXJhdG9yGAIgASgLMhgubm9wYWNzLnYxLkxvY2FsT3BlcmF0b3JIABIgCgZncmFudHMYAyADKAsyEC5ub3BhY3MudjEuR3JhbnRCCAoGY2FsbGVyIiAKDUxvY2FsT3BlcmF0b3ISDwoHdXNlcl9pZBgBIAEoCSLwAQoQQ3JlYXRlS2V5UmVxdWVzdBIOCgZob2xkZXIYASABKAkSMQoMZXhwaXJlX2FmdGVyGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uSAASFgoMbmV2ZXJfZXhwaXJlGAMgASgISAASEAoIbmV0d29ya3MYBCADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAUgASgJEg4KBm1hc2tlZBgGIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkSIAoGZ3JhbnRzGAggAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmV4cGlyeSJFChFDcmVhdGVLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIhsKDUdldEtleVJlcXVlc3QSCgoCaWQYASABKAkiLQoOR2V0S2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJbCg9MaXN0S2V5c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSDgoGdGVuYW50GAMgASgJEhEKCWlkX3ByZWZpeBgEIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRAoRVW5zZXRHcmFudFJlcXVlc3QSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjwKElVuc2V0R3JhbnRSZXNwb25zZRImCg1wcmV2aW91c19yb2xlGAEgASgOMg8ubm9wYWNzLnYxLlJvbGUiDwoNV2hvQW1JUmVxdWVzdCJoCg5XaG9BbUlSZXNwb25zZRInCglwcmluY2lwYWwYASABKAsyFC5ub3BhY3MudjEuUHJpbmNpcGFsEhYKDnNlcnZlcl92ZXJzaW9uGAIgASgJEhUKDXNlcnZlcl9jb21taXQYAyABKAkiSgoQUm90YXRlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIqCgdvdmVybGFwGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImYKEVJvdGF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQESHwoHcm90YXRlZBgDIAEoCzIOLm5vcGFjcy52MS5LZXkiTwoQRXh0ZW5kS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAoRRXh0ZW5kS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyphCgRSb2xlEhQKEFJPTEVfVU5TUEVDSUZJRUQQABIPCgtST0xFX1JFQURFUhABEg8KC1JPTEVfV1JJVEVSEAISEQoNUk9MRV9PUEVSQVRPUhADEg4KClJPTEVfQURNSU4QBDKcBwoNQWNjZXNzU2VydmljZRJGCglDcmVhdGVLZXkSGy5ub3BhY3MudjEuQ3JlYXRlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5DcmVhdGVLZXlSZXNwb25zZRJCCgZHZXRLZXkSGC5ub3BhY3MudjEuR2V0S2V5UmVxdWVzdBoZLm5vcGFjcy52MS5HZXRLZXlSZXNwb25zZSIDkAIBEkgKCExpc3RLZXlzEhoubm9wYWNzLnYxLkxpc3RLZXlzUmVxdWVzdBobLm5vcGFjcy52MS5MaXN0S2V5c1Jlc3BvbnNlIgOQAgESSwoJUmV2b2tlS2V5Ehsubm9wYWNzLnYxLlJldm9rZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUmV2b2tlS2V5UmVzcG9uc2UiA5ACAhJICghTZXRHcmFudBIaLm5vcGFjcy52MS5TZXRHcmFudFJlcXVlc3QaGy5ub3BhY3MudjEuU2V0R3JhbnRSZXNwb25zZSIDkAICEk4KCkxpc3RHcmFudHMSHC5ub3BhY3MudjEuTGlzdEdyYW50c1JlcXVlc3QaHS5ub3BhY3MudjEuTGlzdEdyYW50c1Jlc3BvbnNlIgOQAgESTgoKVW5zZXRHcmFudBIcLm5vcGFjcy52MS5VbnNldEdyYW50UmVxdWVzdBodLm5vcGFjcy52MS5VbnNldEdyYW50UmVzcG9uc2UiA5ACAhJCCgZXaG9BbUkSGC5ub3BhY3MudjEuV2hvQW1JUmVxdWVzdBoZLm5vcGFjcy52MS5XaG9BbUlSZXNwb25zZSIDkAIBEkYKCVJvdGF0ZUtleRIbLm5vcGFjcy52MS5Sb3RhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLlJvdGF0ZUtleVJlc3BvbnNlEkYKCUV4dGVuZEtleRIbLm5vcGFjcy52MS5FeHRlbmRLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLkV4dGVuZEtleVJlc3BvbnNlElEKC1NldEtleVJ1bGVzEh0ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVxdWVzdBoeLm5vcGFjcy52MS5TZXRLZXlSdWxlc1Jlc3BvbnNlIgOQAgISVwoNUmVpbnN0YXRlS2V5cxIfLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVxdWVzdBogLm5vcGFjcy52MS5SZWluc3RhdGVLZXlzUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
+  fileDesc("ChZub3BhY3MvdjEvYWNjZXNzLnByb3RvEglub3BhY3MudjEi0AMKA0tleRIKCgJpZBgBIAEoCRIOCgZob2xkZXIYAiABKAkSLwoLY3JlYXRlX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2V4cGlyZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1sYXN0X3VzZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtyZXZva2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJEhgKEGxhc3RfdXNlX2FkZHJlc3MYCSABKAkSFAoMc3VjY2Vzc29yX2lkGAogASgJEhEKCXN1c3BlbmRlZBgLIAEoCBIwCgxzdXNwZW5kX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBm1hc2tlZBgNIAEoCBIgCgZncmFudHMYDiADKAsyEC5ub3BhY3MudjEuR3JhbnQSEgoKZ3JhbnRzX2N1dBgPIAEoCCJXCgVHcmFudBIOCgZrZXlfaWQYASABKAkSHwoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGUSHQoEcm9sZRgDIAEoDjIPLm5vcGFjcy52MS5Sb2xlIooBCglQcmluY2lwYWwSHQoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleUgAEjIKDmxvY2FsX29wZXJhdG9yGAIgASgLMhgubm9wYWNzLnYxLkxvY2FsT3BlcmF0b3JIABIgCgZncmFudHMYAyADKAsyEC5ub3BhY3MudjEuR3JhbnRCCAoGY2FsbGVyIiAKDUxvY2FsT3BlcmF0b3ISDwoHdXNlcl9pZBgBIAEoCSLwAQoQQ3JlYXRlS2V5UmVxdWVzdBIOCgZob2xkZXIYASABKAkSMQoMZXhwaXJlX2FmdGVyGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uSAASFgoMbmV2ZXJfZXhwaXJlGAMgASgISAASEAoIbmV0d29ya3MYBCADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAUgASgJEg4KBm1hc2tlZBgGIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkSIAoGZ3JhbnRzGAggAygLMhAubm9wYWNzLnYxLkdyYW50QggKBmV4cGlyeSJFChFDcmVhdGVLZXlSZXNwb25zZRIbCgNrZXkYASABKAsyDi5ub3BhY3MudjEuS2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIhsKDUdldEtleVJlcXVlc3QSCgoCaWQYASABKAkiLQoOR2V0S2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJbCg9MaXN0S2V5c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgFEhIKCnBhZ2VfdG9rZW4YAiABKAkSDgoGdGVuYW50GAMgASgJEhEKCWlkX3ByZWZpeBgEIAEoCSJJChBMaXN0S2V5c1Jlc3BvbnNlEhwKBGtleXMYASADKAsyDi5ub3BhY3MudjEuS2V5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIeChBSZXZva2VLZXlSZXF1ZXN0EgoKAmlkGAEgASgJIjAKEVJldm9rZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkiYQoPU2V0R3JhbnRSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCRIfCgVzY29wZRgCIAEoCzIQLm5vcGFjcy52MS5TY29wZRIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUiWwoQU2V0R3JhbnRSZXNwb25zZRIfCgVncmFudBgBIAEoCzIQLm5vcGFjcy52MS5HcmFudBImCg1wcmV2aW91c19yb2xlGAIgASgOMg8ubm9wYWNzLnYxLlJvbGUieQoRTGlzdEdyYW50c1JlcXVlc3QSEAoGa2V5X2lkGAEgASgJSAASIQoFc2NvcGUYAiABKAsyEC5ub3BhY3MudjEuU2NvcGVIABIRCglwYWdlX3NpemUYAyABKAUSEgoKcGFnZV90b2tlbhgEIAEoCUIICgZmaWx0ZXIiTwoSTGlzdEdyYW50c1Jlc3BvbnNlEiAKBmdyYW50cxgBIAMoCzIQLm5vcGFjcy52MS5HcmFudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiRAoRVW5zZXRHcmFudFJlcXVlc3QSDgoGa2V5X2lkGAEgASgJEh8KBXNjb3BlGAIgASgLMhAubm9wYWNzLnYxLlNjb3BlIjwKElVuc2V0R3JhbnRSZXNwb25zZRImCg1wcmV2aW91c19yb2xlGAEgASgOMg8ubm9wYWNzLnYxLlJvbGUiDwoNV2hvQW1JUmVxdWVzdCJoCg5XaG9BbUlSZXNwb25zZRInCglwcmluY2lwYWwYASABKAsyFC5ub3BhY3MudjEuUHJpbmNpcGFsEhYKDnNlcnZlcl92ZXJzaW9uGAIgASgJEhUKDXNlcnZlcl9jb21taXQYAyABKAkiSgoQUm90YXRlS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIqCgdvdmVybGFwGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uImYKEVJvdGF0ZUtleVJlc3BvbnNlEhsKA2tleRgBIAEoCzIOLm5vcGFjcy52MS5LZXkSEwoGc2VjcmV0GAIgASgJQgOAAQESHwoHcm90YXRlZBgDIAEoCzIOLm5vcGFjcy52MS5LZXkiTwoQRXh0ZW5kS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAoRRXh0ZW5kS2V5UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJOChJTZXRLZXlSdWxlc1JlcXVlc3QSCgoCaWQYASABKAkSEAoIbmV0d29ya3MYAiADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAMgASgJIjIKE1NldEtleVJ1bGVzUmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSI0ChRSZWluc3RhdGVLZXlzUmVxdWVzdBIPCgdrZXlfaWRzGAEgAygJEgsKA2FsbBgCIAEoCCJJChVSZWluc3RhdGVLZXlzUmVzcG9uc2USHAoEa2V5cxgBIAMoCzIOLm5vcGFjcy52MS5LZXkSEgoKcmVpbnN0YXRlZBgCIAEoAyKGAwoKS2V5UmVxdWVzdBIKCgJpZBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkSDgoGaG9sZGVyGAMgASgJEh0KBHJvbGUYBCABKA4yDy5ub3BhY3MudjEuUm9sZRIOCgZtYXNrZWQYBSABKAgSFQoNanVzdGlmaWNhdGlvbhgGIAEoCRIPCgdhZGRyZXNzGAcgASgJEi8KC2NyZWF0ZV90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtleHBpcmVfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoFc3RhdGUYCiABKA4yGi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXRlEhMKC3dyb25nX2NvZGVzGAsgASgFEhIKCmRlY2lkZWRfYnkYDCABKAkSLwoLZGVjaWRlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnJlYXNvbhgOIAEoCSKMAQoRUmVxdWVzdEtleVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEh0KBHJvbGUYAiABKA4yDy5ub3BhY3MudjEuUm9sZRIOCgZob2xkZXIYAyABKAkSDgoGbWFza2VkGAQgASgIEhUKDWp1c3RpZmljYXRpb24YBSABKAkSEQoEaGFzaBgGIAEoDEIDgAEBIpYBChJSZXF1ZXN0S2V5UmVzcG9uc2USCgoCaWQYASABKAkSEQoEY29kZRgCIAEoCUIDgAEBEi8KC2V4cGlyZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCg1wb2xsX2ludGVydmFsGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIhkKF0tleVJlcXVlc3RTdGF0dXNSZXF1ZXN0IooCChhLZXlSZXF1ZXN0U3RhdHVzUmVzcG9uc2USKQoFc3RhdGUYASABKA4yGi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXRlEhEKBGNvZGUYAiABKAlCA4ABARIOCgZ0ZW5hbnQYAyABKAkSHQoEcm9sZRgEIAEoDjIPLm5vcGFjcy52MS5Sb2xlEg4KBm1hc2tlZBgFIAEoCBIvCgtleHBpcmVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcmVhc29uGAcgASgJEjAKDXBvbGxfaW50ZXJ2YWwYCCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24iegoWTGlzdEtleVJlcXVlc3RzUmVxdWVzdBIpCgVzdGF0ZRgBIAEoDjIaLm5vcGFjcy52MS5LZXlSZXF1ZXN0U3RhdGUSDgoGdGVuYW50GAIgASgJEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIl8KF0xpc3RLZXlSZXF1ZXN0c1Jlc3BvbnNlEisKDGtleV9yZXF1ZXN0cxgBIAMoCzIVLm5vcGFjcy52MS5LZXlSZXF1ZXN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLXAQoYQXBwcm92ZUtleVJlcXVlc3RSZXF1ZXN0EgoKAmlkGAEgASgJEhEKBGNvZGUYAiABKAlCA4ABARIdCgRyb2xlGAMgASgOMg8ubm9wYWNzLnYxLlJvbGUSLwoMZXhwaXJlX2FmdGVyGAQgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg4KBm1hc2tlZBgFIAEoCBIOCgZob2xkZXIYBiABKAkSEAoIbmV0d29ya3MYByADKAkSGgoSY2xpZW50X2NlcnRfc2hhMjU2GAggASgJIjgKGUFwcHJvdmVLZXlSZXF1ZXN0UmVzcG9uc2USGwoDa2V5GAEgASgLMg4ubm9wYWNzLnYxLktleSJaChdSZWZ1c2VLZXlSZXF1ZXN0UmVxdWVzdBIKCgJpZBgBIAEoCRITCgthbGxfcGVuZGluZxgCIAEoCBIOCgZ0ZW5hbnQYAyABKAkSDgoGcmVhc29uGAQgASgJIisKGFJlZnVzZUtleVJlcXVlc3RSZXNwb25zZRIPCgdyZWZ1c2VkGAEgASgDKmEKBFJvbGUSFAoQUk9MRV9VTlNQRUNJRklFRBAAEg8KC1JPTEVfUkVBREVSEAESDwoLUk9MRV9XUklURVIQAhIRCg1ST0xFX09QRVJBVE9SEAMSDgoKUk9MRV9BRE1JThAEKrEBCg9LZXlSZXF1ZXN0U3RhdGUSIQodS0VZX1JFUVVFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlLRVlfUkVRVUVTVF9TVEFURV9QRU5ESU5HEAESHgoaS0VZX1JFUVVFU1RfU1RBVEVfQVBQUk9WRUQQAhIdChlLRVlfUkVRVUVTVF9TVEFURV9SRUZVU0VEEAMSHQoZS0VZX1JFUVVFU1RfU1RBVEVfRVhQSVJFRBAEMuAKCg1BY2Nlc3NTZXJ2aWNlEkYKCUNyZWF0ZUtleRIbLm5vcGFjcy52MS5DcmVhdGVLZXlSZXF1ZXN0Ghwubm9wYWNzLnYxLkNyZWF0ZUtleVJlc3BvbnNlEkIKBkdldEtleRIYLm5vcGFjcy52MS5HZXRLZXlSZXF1ZXN0Ghkubm9wYWNzLnYxLkdldEtleVJlc3BvbnNlIgOQAgESSAoITGlzdEtleXMSGi5ub3BhY3MudjEuTGlzdEtleXNSZXF1ZXN0Ghsubm9wYWNzLnYxLkxpc3RLZXlzUmVzcG9uc2UiA5ACARJLCglSZXZva2VLZXkSGy5ub3BhY3MudjEuUmV2b2tlS2V5UmVxdWVzdBocLm5vcGFjcy52MS5SZXZva2VLZXlSZXNwb25zZSIDkAICEkgKCFNldEdyYW50Ehoubm9wYWNzLnYxLlNldEdyYW50UmVxdWVzdBobLm5vcGFjcy52MS5TZXRHcmFudFJlc3BvbnNlIgOQAgISTgoKTGlzdEdyYW50cxIcLm5vcGFjcy52MS5MaXN0R3JhbnRzUmVxdWVzdBodLm5vcGFjcy52MS5MaXN0R3JhbnRzUmVzcG9uc2UiA5ACARJOCgpVbnNldEdyYW50Ehwubm9wYWNzLnYxLlVuc2V0R3JhbnRSZXF1ZXN0Gh0ubm9wYWNzLnYxLlVuc2V0R3JhbnRSZXNwb25zZSIDkAICEkIKBldob0FtSRIYLm5vcGFjcy52MS5XaG9BbUlSZXF1ZXN0Ghkubm9wYWNzLnYxLldob0FtSVJlc3BvbnNlIgOQAgESRgoJUm90YXRlS2V5Ehsubm9wYWNzLnYxLlJvdGF0ZUtleVJlcXVlc3QaHC5ub3BhY3MudjEuUm90YXRlS2V5UmVzcG9uc2USRgoJRXh0ZW5kS2V5Ehsubm9wYWNzLnYxLkV4dGVuZEtleVJlcXVlc3QaHC5ub3BhY3MudjEuRXh0ZW5kS2V5UmVzcG9uc2USUQoLU2V0S2V5UnVsZXMSHS5ub3BhY3MudjEuU2V0S2V5UnVsZXNSZXF1ZXN0Gh4ubm9wYWNzLnYxLlNldEtleVJ1bGVzUmVzcG9uc2UiA5ACAhJXCg1SZWluc3RhdGVLZXlzEh8ubm9wYWNzLnYxLlJlaW5zdGF0ZUtleXNSZXF1ZXN0GiAubm9wYWNzLnYxLlJlaW5zdGF0ZUtleXNSZXNwb25zZSIDkAICEkkKClJlcXVlc3RLZXkSHC5ub3BhY3MudjEuUmVxdWVzdEtleVJlcXVlc3QaHS5ub3BhY3MudjEuUmVxdWVzdEtleVJlc3BvbnNlElsKEEtleVJlcXVlc3RTdGF0dXMSIi5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXR1c1JlcXVlc3QaIy5ub3BhY3MudjEuS2V5UmVxdWVzdFN0YXR1c1Jlc3BvbnNlEl0KD0xpc3RLZXlSZXF1ZXN0cxIhLm5vcGFjcy52MS5MaXN0S2V5UmVxdWVzdHNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3RLZXlSZXF1ZXN0c1Jlc3BvbnNlIgOQAgESXgoRQXBwcm92ZUtleVJlcXVlc3QSIy5ub3BhY3MudjEuQXBwcm92ZUtleVJlcXVlc3RSZXF1ZXN0GiQubm9wYWNzLnYxLkFwcHJvdmVLZXlSZXF1ZXN0UmVzcG9uc2USWwoQUmVmdXNlS2V5UmVxdWVzdBIiLm5vcGFjcy52MS5SZWZ1c2VLZXlSZXF1ZXN0UmVxdWVzdBojLm5vcGFjcy52MS5SZWZ1c2VLZXlSZXF1ZXN0UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_scope]);
 
 /**
  * Key is a credential held by a person or a system. It never carries its
@@ -1359,6 +1362,564 @@ export const ReinstateKeysResponseSchema: GenMessage<ReinstateKeysResponse> = /*
   messageDesc(file_nopacs_v1_access, 27);
 
 /**
+ * KeyRequest is a key asked for by a person who held none, as an admin
+ * lists it. It never carries the request's code or the key's hash. What
+ * its asker wrote (holder, justification) is the asker's claim.
+ *
+ * @generated from message nopacs.v1.KeyRequest
+ */
+export type KeyRequest = Message<"nopacs.v1.KeyRequest"> & {
+  /**
+   * The request's id: the id the key will have, the <id> part of the key
+   * the asker built. Not a secret.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The name of the tenant the key is asked on; empty when that tenant has
+   * been removed since.
+   *
+   * @generated from field: string tenant = 2;
+   */
+  tenant: string;
+
+  /**
+   * Who the asker says will hold the key, at most 256 bytes.
+   *
+   * @generated from field: string holder = 3;
+   */
+  holder: string;
+
+  /**
+   * The role asked on the tenant: reader, writer or operator.
+   *
+   * @generated from field: nopacs.v1.Role role = 4;
+   */
+  role: Role;
+
+  /**
+   * Whether the asker asked for a masked key (Key.masked).
+   *
+   * @generated from field: bool masked = 5;
+   */
+  masked: boolean;
+
+  /**
+   * Why the asker wants the key, at most 500 bytes; empty for none given.
+   *
+   * @generated from field: string justification = 6;
+   */
+  justification: string;
+
+  /**
+   * The address the request came from, as the server judged it.
+   *
+   * @generated from field: string address = 7;
+   */
+  address: string;
+
+  /**
+   * When the request was made.
+   *
+   * @generated from field: google.protobuf.Timestamp create_time = 8;
+   */
+  createTime?: Timestamp | undefined;
+
+  /**
+   * When the request expires if no one decides it.
+   *
+   * @generated from field: google.protobuf.Timestamp expire_time = 9;
+   */
+  expireTime?: Timestamp | undefined;
+
+  /**
+   * Where the request stands.
+   *
+   * @generated from field: nopacs.v1.KeyRequestState state = 10;
+   */
+  state: KeyRequestState;
+
+  /**
+   * How many wrong codes were given for it; five refuse it.
+   *
+   * @generated from field: int32 wrong_codes = 11;
+   */
+  wrongCodes: number;
+
+  /**
+   * The id of the key that decided the request; empty while it is pending,
+   * when it expired, and when the local operator decided it.
+   *
+   * @generated from field: string decided_by = 12;
+   */
+  decidedBy: string;
+
+  /**
+   * When the request was decided or expired. Absent while it is pending.
+   *
+   * @generated from field: google.protobuf.Timestamp decide_time = 13;
+   */
+  decideTime?: Timestamp | undefined;
+
+  /**
+   * Why it was refused, as its asker is shown it; empty otherwise.
+   *
+   * @generated from field: string reason = 14;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message nopacs.v1.KeyRequest.
+ * Use `create(KeyRequestSchema)` to create a new message.
+ */
+export const KeyRequestSchema: GenMessage<KeyRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 28);
+
+/**
+ * RequestKeyRequest is what a person who holds no key asks for.
+ *
+ * @generated from message nopacs.v1.RequestKeyRequest
+ */
+export type RequestKeyRequest = Message<"nopacs.v1.RequestKeyRequest"> & {
+  /**
+   * The name of the tenant the key is asked on. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The role asked there: ROLE_READER, ROLE_WRITER or ROLE_OPERATOR.
+   * Required; ROLE_ADMIN is refused as invalid, since an admin is made by
+   * an admin, on purpose.
+   *
+   * @generated from field: nopacs.v1.Role role = 2;
+   */
+  role: Role;
+
+  /**
+   * Who will hold the key, as CreateKeyRequest.holder: required, at most
+   * 256 bytes of UTF-8.
+   *
+   * @generated from field: string holder = 3;
+   */
+  holder: string;
+
+  /**
+   * Asks for a masked key (Key.masked), for a key an AI agent or any other
+   * outside service will hold. An approval never drops it.
+   *
+   * @generated from field: bool masked = 4;
+   */
+  masked: boolean;
+
+  /**
+   * Why the key is wanted, for the admin who decides: at most 500 bytes of
+   * UTF-8; empty for none.
+   *
+   * @generated from field: string justification = 5;
+   */
+  justification: string;
+
+  /**
+   * The SHA-256 of the key's secret, which the asker made (the method's
+   * comment says how): exactly 32 bytes, and not the SHA-256 of nothing. A
+   * hash another pending request holds is refused. The debug_redact mark
+   * keeps it out of the server's log.
+   *
+   * @generated from field: bytes hash = 6;
+   */
+  hash: Uint8Array;
+};
+
+/**
+ * Describes the message nopacs.v1.RequestKeyRequest.
+ * Use `create(RequestKeyRequestSchema)` to create a new message.
+ */
+export const RequestKeyRequestSchema: GenMessage<RequestKeyRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 29);
+
+/**
+ * RequestKeyResponse is the request made.
+ *
+ * @generated from message nopacs.v1.RequestKeyResponse
+ */
+export type RequestKeyResponse = Message<"nopacs.v1.RequestKeyResponse"> & {
+  /**
+   * The request's id, which the key will have: the asker's key is
+   * nopacs_<id>_<secret>.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The code the asker reads out to the admin who decides, such as
+   * BCDF-GHJK: eight letters of twenty consonants (RFC 8628 6.1) with a dash
+   * between two groups of four. Told only to the asker, here and by
+   * KeyRequestStatus; never listed, logged or audited. The debug_redact mark
+   * keeps it out of the server's log.
+   *
+   * @generated from field: string code = 2;
+   */
+  code: string;
+
+  /**
+   * When the request expires if no one decides it: the installation's
+   * key.request.lifetime after it was made.
+   *
+   * @generated from field: google.protobuf.Timestamp expire_time = 3;
+   */
+  expireTime?: Timestamp | undefined;
+
+  /**
+   * The shortest time between two calls of KeyRequestStatus: 5 seconds.
+   *
+   * @generated from field: google.protobuf.Duration poll_interval = 4;
+   */
+  pollInterval?: Duration | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RequestKeyResponse.
+ * Use `create(RequestKeyResponseSchema)` to create a new message.
+ */
+export const RequestKeyResponseSchema: GenMessage<RequestKeyResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 30);
+
+/**
+ * KeyRequestStatusRequest has no fields: the request is named by the key in
+ * the Authorization header.
+ *
+ * @generated from message nopacs.v1.KeyRequestStatusRequest
+ */
+export type KeyRequestStatusRequest = Message<"nopacs.v1.KeyRequestStatusRequest"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.KeyRequestStatusRequest.
+ * Use `create(KeyRequestStatusRequestSchema)` to create a new message.
+ */
+export const KeyRequestStatusRequestSchema: GenMessage<KeyRequestStatusRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 31);
+
+/**
+ * KeyRequestStatusResponse is where the request stands, as its asker is
+ * answered.
+ *
+ * @generated from message nopacs.v1.KeyRequestStatusResponse
+ */
+export type KeyRequestStatusResponse = Message<"nopacs.v1.KeyRequestStatusResponse"> & {
+  /**
+   * Where the request stands; KEY_REQUEST_STATE_EXPIRED also for a request
+   * unknown, removed or asked for with a wrong secret.
+   *
+   * @generated from field: nopacs.v1.KeyRequestState state = 1;
+   */
+  state: KeyRequestState;
+
+  /**
+   * The request's code while it is pending, as RequestKeyResponse.code;
+   * empty otherwise. The debug_redact mark keeps it out of the server's
+   * log.
+   *
+   * @generated from field: string code = 2;
+   */
+  code: string;
+
+  /**
+   * The tenant asked on; empty for an unknown request, or a tenant removed.
+   *
+   * @generated from field: string tenant = 3;
+   */
+  tenant: string;
+
+  /**
+   * The role asked; ROLE_UNSPECIFIED for an unknown request.
+   *
+   * @generated from field: nopacs.v1.Role role = 4;
+   */
+  role: Role;
+
+  /**
+   * Whether a masked key was asked.
+   *
+   * @generated from field: bool masked = 5;
+   */
+  masked: boolean;
+
+  /**
+   * When the request expires if no one decides it. Absent for an unknown
+   * request.
+   *
+   * @generated from field: google.protobuf.Timestamp expire_time = 6;
+   */
+  expireTime?: Timestamp | undefined;
+
+  /**
+   * Why the request was refused, as the admin wrote it; empty otherwise.
+   *
+   * @generated from field: string reason = 7;
+   */
+  reason: string;
+
+  /**
+   * The shortest time before the next call: 5 seconds.
+   *
+   * @generated from field: google.protobuf.Duration poll_interval = 8;
+   */
+  pollInterval?: Duration | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.KeyRequestStatusResponse.
+ * Use `create(KeyRequestStatusResponseSchema)` to create a new message.
+ */
+export const KeyRequestStatusResponseSchema: GenMessage<KeyRequestStatusResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 32);
+
+/**
+ * ListKeyRequestsRequest asks for a page of key requests.
+ *
+ * @generated from message nopacs.v1.ListKeyRequestsRequest
+ */
+export type ListKeyRequestsRequest = Message<"nopacs.v1.ListKeyRequestsRequest"> & {
+  /**
+   * Only the requests in this state; KEY_REQUEST_STATE_UNSPECIFIED for
+   * every state.
+   *
+   * @generated from field: nopacs.v1.KeyRequestState state = 1;
+   */
+  state: KeyRequestState;
+
+  /**
+   * Only the requests on the tenant of this name; empty for every tenant.
+   *
+   * @generated from field: string tenant = 2;
+   */
+  tenant: string;
+
+  /**
+   * The most requests to answer: zero means 100; at most 1000. A larger or
+   * negative value is invalid.
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of the previous page, or empty for the first page.
+   * Opaque; at most 1 KiB; refused as invalid with a filter other than the
+   * one it was made with.
+   *
+   * @generated from field: string page_token = 4;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListKeyRequestsRequest.
+ * Use `create(ListKeyRequestsRequestSchema)` to create a new message.
+ */
+export const ListKeyRequestsRequestSchema: GenMessage<ListKeyRequestsRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 33);
+
+/**
+ * ListKeyRequestsResponse is a page of key requests.
+ *
+ * @generated from message nopacs.v1.ListKeyRequestsResponse
+ */
+export type ListKeyRequestsResponse = Message<"nopacs.v1.ListKeyRequestsResponse"> & {
+  /**
+   * The requests of this page, oldest first.
+   *
+   * @generated from field: repeated nopacs.v1.KeyRequest key_requests = 1;
+   */
+  keyRequests: KeyRequest[];
+
+  /**
+   * The page_token that asks for the next page. Empty on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListKeyRequestsResponse.
+ * Use `create(ListKeyRequestsResponseSchema)` to create a new message.
+ */
+export const ListKeyRequestsResponseSchema: GenMessage<ListKeyRequestsResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 34);
+
+/**
+ * ApproveKeyRequestRequest is an admin's decision to make the key a request
+ * asks for.
+ *
+ * @generated from message nopacs.v1.ApproveKeyRequestRequest
+ */
+export type ApproveKeyRequestRequest = Message<"nopacs.v1.ApproveKeyRequestRequest"> & {
+  /**
+   * The request's id. Required.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The code its asker read out, as typed: case, dashes and spaces do not
+   * matter; at most 64 characters. Required. The debug_redact mark keeps it
+   * out of the server's log.
+   *
+   * @generated from field: string code = 2;
+   */
+  code: string;
+
+  /**
+   * The role given on the request's tenant, at most the one asked;
+   * ROLE_UNSPECIFIED gives the one asked.
+   *
+   * @generated from field: nopacs.v1.Role role = 3;
+   */
+  role: Role;
+
+  /**
+   * How long the key lives: positive, at most the installation's
+   * key.max-lifetime. Unset is the installation's key.default-lifetime.
+   *
+   * @generated from field: google.protobuf.Duration expire_after = 4;
+   */
+  expireAfter?: Duration | undefined;
+
+  /**
+   * Makes the key masked though its asker did not ask it; a masked request
+   * gives a masked key whatever this says.
+   *
+   * @generated from field: bool masked = 5;
+   */
+  masked: boolean;
+
+  /**
+   * Replaces the holder the asker gave, as CreateKeyRequest.holder; empty
+   * keeps it.
+   *
+   * @generated from field: string holder = 6;
+   */
+  holder: string;
+
+  /**
+   * The networks the key may be used from, as Key.networks states them.
+   * Empty for every network.
+   *
+   * @generated from field: repeated string networks = 7;
+   */
+  networks: string[];
+
+  /**
+   * The SHA-256 of the TLS client certificate the key must come with, as
+   * Key.client_cert_sha256 states it. Empty for none.
+   *
+   * @generated from field: string client_cert_sha256 = 8;
+   */
+  clientCertSha256: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ApproveKeyRequestRequest.
+ * Use `create(ApproveKeyRequestRequestSchema)` to create a new message.
+ */
+export const ApproveKeyRequestRequestSchema: GenMessage<ApproveKeyRequestRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 35);
+
+/**
+ * ApproveKeyRequestResponse is the key made.
+ *
+ * @generated from message nopacs.v1.ApproveKeyRequestResponse
+ */
+export type ApproveKeyRequestResponse = Message<"nopacs.v1.ApproveKeyRequestResponse"> & {
+  /**
+   * The key, with its one grant; its secret is the asker's alone.
+   *
+   * @generated from field: nopacs.v1.Key key = 1;
+   */
+  key?: Key | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.ApproveKeyRequestResponse.
+ * Use `create(ApproveKeyRequestResponseSchema)` to create a new message.
+ */
+export const ApproveKeyRequestResponseSchema: GenMessage<ApproveKeyRequestResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 36);
+
+/**
+ * RefuseKeyRequestRequest names what to refuse and why.
+ *
+ * @generated from message nopacs.v1.RefuseKeyRequestRequest
+ */
+export type RefuseKeyRequestRequest = Message<"nopacs.v1.RefuseKeyRequestRequest"> & {
+  /**
+   * The id of the pending request to refuse. Empty with all_pending.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Refuse every pending request, or every one on tenant. False with id.
+   *
+   * @generated from field: bool all_pending = 2;
+   */
+  allPending: boolean;
+
+  /**
+   * With all_pending, only the requests on the tenant of this name; empty
+   * for every tenant. Refused as invalid without all_pending.
+   *
+   * @generated from field: string tenant = 3;
+   */
+  tenant: string;
+
+  /**
+   * Why, as each asker is shown it: 1 to 500 bytes of UTF-8. Required.
+   *
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message nopacs.v1.RefuseKeyRequestRequest.
+ * Use `create(RefuseKeyRequestRequestSchema)` to create a new message.
+ */
+export const RefuseKeyRequestRequestSchema: GenMessage<RefuseKeyRequestRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 37);
+
+/**
+ * RefuseKeyRequestResponse is what was refused.
+ *
+ * @generated from message nopacs.v1.RefuseKeyRequestResponse
+ */
+export type RefuseKeyRequestResponse = Message<"nopacs.v1.RefuseKeyRequestResponse"> & {
+  /**
+   * How many requests this call refused.
+   *
+   * @generated from field: int64 refused = 1;
+   */
+  refused: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.RefuseKeyRequestResponse.
+ * Use `create(RefuseKeyRequestResponseSchema)` to create a new message.
+ */
+export const RefuseKeyRequestResponseSchema: GenMessage<RefuseKeyRequestResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_access, 38);
+
+/**
  * Role is what a grant allows. Each role includes every role listed before it.
  * On a tenant, a role acts on that tenant only; on the installation, it acts
  * on the installation's own objects, not on what is inside a tenant. The local
@@ -1418,6 +1979,57 @@ export enum Role {
  */
 export const RoleSchema: GenEnum<Role> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_access, 0);
+
+/**
+ * KeyRequestState is where a key request stands. Only a pending request
+ * changes; the other three are its end.
+ *
+ * @generated from enum nopacs.v1.KeyRequestState
+ */
+export enum KeyRequestState {
+  /**
+   * No state. In a filter, every state; never in an answer.
+   *
+   * @generated from enum value: KEY_REQUEST_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No one has decided the request yet, and it has not expired.
+   *
+   * @generated from enum value: KEY_REQUEST_STATE_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * An admin approved the request: its key exists and works.
+   *
+   * @generated from enum value: KEY_REQUEST_STATE_APPROVED = 2;
+   */
+  APPROVED = 2,
+
+  /**
+   * An admin refused the request, or five wrong codes did; reason says why.
+   *
+   * @generated from enum value: KEY_REQUEST_STATE_REFUSED = 3;
+   */
+  REFUSED = 3,
+
+  /**
+   * No one decided the request before its expiry, or a restore of the
+   * installation ended it; to its asker, also a request unknown or asked
+   * for with a wrong secret.
+   *
+   * @generated from enum value: KEY_REQUEST_STATE_EXPIRED = 4;
+   */
+  EXPIRED = 4,
+}
+
+/**
+ * Describes the enum nopacs.v1.KeyRequestState.
+ */
+export const KeyRequestStateSchema: GenEnum<KeyRequestState> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_access, 1);
 
 /**
  * AccessService manages keys and the grants that give them roles, and tells a
@@ -1735,6 +2347,176 @@ export const AccessService: GenService<{
     methodKind: "unary";
     input: typeof ReinstateKeysRequestSchema;
     output: typeof ReinstateKeysResponseSchema;
+  },
+  /**
+   * RequestKey asks for a key by a person who holds none: the one method,
+   * with KeyRequestStatus, that a request without a key may call. The
+   * asker makes the key's secret and sends only its SHA-256 (hash), so the
+   * secret never reaches the server; the answer is the id the key will have
+   * and a code the asker reads out to an installation's admin, out of band,
+   * who types it to approve (ApproveKeyRequest). The asker builds the key
+   * as nopacs_<id>_<secret> and follows the request with KeyRequestStatus,
+   * presenting that key; it works nowhere else until it is approved.
+   *
+   * The secret is made as the server makes a key's: 44 characters of the
+   * base58 alphabet (123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz)
+   * from a cryptographically secure source, and hash is the SHA-256 of
+   * those 44 characters as ASCII. The server cannot see how random a
+   * client's secret is; one made otherwise is the client's weakness.
+   *
+   * Requests are off until the installation lists tenants in its setting
+   * key.request.tenants. While they are off, and for a tenant that is not
+   * listed, does not exist, already holds key.request.open-per-tenant
+   * pending requests (or the installation key.request.open), or whose
+   * access.tenant-networks the caller's address is outside, the answer is
+   * UNAUTHENTICATED with the message of any request without a key, byte for
+   * byte the same, so an installation tells nothing of its tenants to a
+   * caller without a key. The installation's networks and an address
+   * blocked for its failed calls are judged first, as for every request.
+   * The message is at most 4 KiB.
+   *
+   * Role: none; the caller holds no key.
+   * Audit: one entry in the installation's log, with the request's id as
+   * its object, the tenant, and the role, whether the key is masked, the
+   * holder and the justification's length and SHA-256 in details (never
+   * its text, the hash or the code). A refused request's entry is written
+   * as every refusal of a caller without a key is, and may be dropped and
+   * counted under a flood. A request made is also told on the
+   * installation's feed, without the holder or the justification.
+   * Errors: unauthenticated (as above), invalid (the request breaks a rule
+   * stated on its fields), conflict (another pending request holds the
+   * hash: the asker makes a new secret; or the drawn id was taken, which
+   * asking again mends), resource exhausted (the caller's address made
+   * key.request.per-address requests within the hour), unavailable (the
+   * master database does not answer). An invalid, refused or unknown
+   * request counts as a failed call of its address (the package's comment,
+   * "Failed calls"); a request made does not.
+   *
+   * @generated from rpc nopacs.v1.AccessService.RequestKey
+   */
+  requestKey: {
+    methodKind: "unary";
+    input: typeof RequestKeyRequestSchema;
+    output: typeof RequestKeyResponseSchema;
+  },
+  /**
+   * KeyRequestStatus answers the asker of a request where it stands. The
+   * request carries the key the asker built (nopacs_<id>_<secret>) in the
+   * Authorization header as any key, and nothing in its message. While the
+   * request is pending the answer carries its code again, so an asker that
+   * lost it recovers it. A request unknown, removed (an hour after it was
+   * decided or expired) or asked for with a wrong secret is answered as
+   * expired, alike in what is answered and in the time it takes. A status
+   * asked sooner than poll_interval (5 seconds) after the last one
+   * answered is answered RESOURCE_EXHAUSTED, its message beginning
+   * "slow_down" (RFC 8628 3.5), with a google.rpc.RetryInfo detail of 5
+   * seconds. Once approved, the key works as any key does; this method then
+   * answers approved until the request is removed.
+   *
+   * Off, as RequestKey is off: UNAUTHENTICATED with the message of any
+   * request without a key.
+   *
+   * Role: none; the key of the request, pending or not.
+   * Audit: one entry in the installation's log, with the request's id as
+   * its object and the state answered in details; polls that answer the
+   * same within a minute are folded as repeated reads are (the package's
+   * comment, "Repeated reads"). Never the code or the secret.
+   * Errors: unauthenticated (no key, or a value not of a key's form, or
+   * requests are off), resource exhausted (slow_down), unavailable (the
+   * master database does not answer). A wrong secret and an unknown request
+   * count as failed calls of the address; a correct poll, slowed down or
+   * not, never does, so a person waiting on a request is never blocked for
+   * it.
+   *
+   * @generated from rpc nopacs.v1.AccessService.KeyRequestStatus
+   */
+  keyRequestStatus: {
+    methodKind: "unary";
+    input: typeof KeyRequestStatusRequestSchema;
+    output: typeof KeyRequestStatusResponseSchema;
+  },
+  /**
+   * ListKeyRequests answers the key requests, oldest first, without their
+   * codes or hashes: the code is told only to its asker, so an admin cannot
+   * be talked into approving a look-alike request by a code read off a
+   * list. Everything a request carries that its asker wrote (holder,
+   * justification) is the asker's claim, which no one has checked.
+   *
+   * Role: admin on the installation, not masked: a masked key is answered
+   * permission denied with the message "a masked key may not make this
+   * decision; a person does".
+   * Audit: one entry in the installation's log, with the filter in details.
+   * Errors: unauthenticated, permission denied (also a tenant's admin and a
+   * masked key), invalid, not found (no tenant has that name: a caller who
+   * may list requests may list every tenant), unavailable (the master
+   * database does not answer).
+   *
+   * @generated from rpc nopacs.v1.AccessService.ListKeyRequests
+   */
+  listKeyRequests: {
+    methodKind: "unary";
+    input: typeof ListKeyRequestsRequestSchema;
+    output: typeof ListKeyRequestsResponseSchema;
+  },
+  /**
+   * ApproveKeyRequest makes the key a pending request asks for, with one
+   * grant on its tenant, when the code the asker read out matches. The key
+   * has the request's id and the asker's hash, so the key the asker built
+   * works from this call on; its secret is never answered. The approver may
+   * lower the role, give the key another holder, shorten its life, narrow
+   * its networks or make it masked; never raise the role past what was
+   * asked or drop masking that was asked. An approved key always expires,
+   * after expire_after or the installation's key.default-lifetime, never
+   * past key.max-lifetime. The key is then a key like any other: it
+   * rotates, is revoked and is suspended by a restore. Five wrong codes
+   * refuse the request.
+   *
+   * Role: admin on the installation, not masked (as ListKeyRequests).
+   * Audit: one entry in the installation's log, with the request's id as
+   * its object and "code" matched, the role, the scope, the expiry and
+   * whether the key is masked in details; never the code. A wrong code
+   * writes the entry instead, refused, with "code" wrong and the count. The
+   * new key is also an event (EVENT_TYPE_KEY_CHANGED), as a key made is.
+   * Errors: unauthenticated, permission denied (also a tenant's admin and a
+   * masked key), invalid (also a role above the one asked, an expire_after
+   * past key.max-lifetime, networks not in their one written form), not
+   * found (no request has that id), precondition (the code does not match;
+   * the request is no longer pending or has expired; its tenant was removed
+   * or is no longer listed in key.request.tenants; a key already holds its
+   * id, which refuses the request), unavailable (the master database does
+   * not answer).
+   *
+   * @generated from rpc nopacs.v1.AccessService.ApproveKeyRequest
+   */
+  approveKeyRequest: {
+    methodKind: "unary";
+    input: typeof ApproveKeyRequestRequestSchema;
+    output: typeof ApproveKeyRequestResponseSchema;
+  },
+  /**
+   * RefuseKeyRequest refuses one pending request, or every pending one
+   * (all_pending), on one tenant or on all, with a reason the asker is
+   * shown by KeyRequestStatus: the way to answer a person, and to clear a
+   * flood of requests.
+   *
+   * Role: admin on the installation, not masked (as ListKeyRequests).
+   * Audit: one entry per request refused in the installation's log, with
+   * the request's id as its object and the reason in details; a call with
+   * all_pending that refuses none writes one entry with no object and the
+   * detail "refused" 0.
+   * Errors: unauthenticated, permission denied (also a tenant's admin and a
+   * masked key), invalid (also both id and all_pending, or neither; a
+   * tenant without all_pending; a reason empty or past 500 bytes), not
+   * found (no request has that id, or no tenant has that name),
+   * precondition (the request is no longer pending, or has expired),
+   * unavailable (the master database does not answer).
+   *
+   * @generated from rpc nopacs.v1.AccessService.RefuseKeyRequest
+   */
+  refuseKeyRequest: {
+    methodKind: "unary";
+    input: typeof RefuseKeyRequestRequestSchema;
+    output: typeof RefuseKeyRequestResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_access, 0);
