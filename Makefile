@@ -560,6 +560,16 @@ SQLITE3 ?= sqlite3
 check-master-sqlite:
 	SQLITE3="$(SQLITE3)" GO="$(GO)" bash scripts/check/master-sqlite.sh
 
+# Key requests against the built server, with curl and the command line:
+# the uniform 401 with the feature off, a request, its code, an approval,
+# slow_down, five wrong codes, the per-address bound, and a search of the
+# log, the audit and the event feed for the secret, its hash and the code.
+# The script builds both programs; CHECK_CLI and CHECK_SERVER_BIN name ready
+# ones. About 25 seconds (it waits out the settings cache and one poll interval).
+.PHONY: check-key-request
+check-key-request:
+	GO="$(GO)" $(PYTHON) -I scripts/check/key-request.py
+
 # The outside check of the server: curl, grpcurl (GRPCURL=... names one) and
 # Python's grpcio (PYTHON=... names an interpreter with
 # scripts/requirements/check-server.txt) against a real server process with

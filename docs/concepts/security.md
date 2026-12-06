@@ -366,3 +366,12 @@ it came ([de-identification](deidentification.md)).
   one read of the master database each, counts against the address and, past
   the limit, is held for a second before it is answered. Anything else from a
   blocked address is refused without a read.
+- Key requests, when an installation turns them on (`key.request.tenants`), can
+  be denied by a flood from many addresses: each address is held to
+  `key.request.per-address` an hour, but the waiting list is shared, and when it
+  is full a real asker is answered as if requests were off. Nothing else is
+  affected, and an administrator clears the list with `nopacs key refuse
+  --all-pending`. What tells a stranger that a tenant takes requests is a request
+  that succeeds, which makes a waiting request the administrator sees; the answers
+  and their time (at least 250 ms) are otherwise the same for a tenant that is not
+  listed, one that does not exist and one that is full.
