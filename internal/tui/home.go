@@ -184,7 +184,7 @@ func roleText(p *v1.Principal) string {
 // homeHead is the top of the home screen: the name, the server and its
 // version, who is connected and what that caller may do, and the warning when
 // the server's build differs from the program's.
-func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanner bool) []string {
+func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanner, compact bool) []string {
 	w := c.w
 	label := func(s string) string { return c.st.bold(padRight(s, 11)) }
 	// The card is as wide as the terminal allows up to 78 cells. It stands under
@@ -206,6 +206,11 @@ func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanne
 	}
 	title := "NoPACs · medical imaging archive"
 	box := card(c, outer, title, texts)
+	if compact {
+		// The frame's own title line already names the program: on a low terminal
+		// the facts stand without the box, two lines shorter.
+		box = texts
+	}
 	switch {
 	case banner != nil:
 		lines = append(banner, indented(box)...)
@@ -249,17 +254,29 @@ func (m menuScreen) summaryLines(c *ctx, room int) []string {
 	for _, st := range m.tenants {
 		held += st.GetCounts().GetQuarantinedFiles()
 	}
-	// The table's heading and the line about held files are kept; the tenants
-	// take what is left.
-	reserve := 1
-	if held > 0 {
-		reserve++
+	// The summary never takes more than room lines: a line that does not fit is
+	// left out, never drawn over the menu below it. What goes first is the line
+	// that counts the tenants not shown, then the line about held files, then
+	// tenant rows down to one.
+	budget := room - 2
+	shown, heldOn, allowMore := len(rows), held > 0, true
+	fits := func() bool {
+		more := allowMore && (shown < len(rows) || m.more)
+		return shown+boolLines(heldOn)+boolLines(more) <= budget
 	}
-	// A line says how many tenants are not shown when the rows do not all fit.
-	if len(rows) > max(room-1-1-reserve, 1) {
-		reserve++
+fit:
+	for !fits() {
+		switch {
+		case shown > 1:
+			shown--
+		case allowMore:
+			allowMore = false
+		case heldOn:
+			heldOn = false
+		default:
+			break fit
+		}
 	}
-	shown := min(len(rows), max(room-1-1-reserve, 1))
 	extra := len(rows) - shown
 	cells := make([]row, len(rows))
 	for i, r := range rows {
@@ -284,18 +301,27 @@ func (m menuScreen) summaryLines(c *ctx, room int) []string {
 		}
 		lines = append(lines, "  "+strings.Join(cs, "  "))
 	}
-	if extra > 0 || m.more {
+	if allowMore && (extra > 0 || m.more) {
 		more := "and " + itoa(int64(max(extra, 0))) + " more tenants: open Tenants"
 		if extra <= 0 {
 			more = "more tenants than are shown: open Tenants"
 		}
 		lines = append(lines, "  "+c.st.faint(trunc(more, max(c.w-2, 1))))
 	}
-	if held > 0 {
+	if heldOn {
 		text := num(held) + " quarantined file(s) wait for a decision: open a tenant, then choose quarantine"
 		lines = append(lines, "  "+c.st.warn(trunc(text, max(c.w-2, 1))))
 	}
 	return lines
+}
+
+// boolLines is the number of lines a part of the summary takes: one when it is
+// drawn, none when it is left out.
+func boolLines(on bool) int {
+	if on {
+		return 1
+	}
+	return 0
 }
 
 // view draws the home screen: the head, the summary of the archive and the
@@ -306,7 +332,7 @@ func (m menuScreen) view(c *ctx) []string {
 	if c.acc != nil || c.server.Version != "" {
 		who, caller = m.who, m.caller
 	}
-	lines := m.homeHead(c, who, caller, false)
+	lines := m.homeHead(c, who, caller, false, false)
 	menu := m.menuLines(c)
 	// Two blank lines separate the head, the summary and the menu.
 	room := c.bodyHeight() - len(lines) - len(menu) - 2
@@ -316,8 +342,29 @@ func (m menuScreen) view(c *ctx) []string {
 	// the blank line under the card goes: the card's edge already sets the
 	// summary off.
 	gap := true
+	// The summary needs its heading, its column heads, a tenant, the line about
+	// held files and, with several tenants, the line that counts those not shown.
+	// When the menu leaves less than that even with the blank line under the
+	// card given up, the card gives up its frame: the facts stand without the
+	// box, two lines shorter.
+	need := 3
+	if len(m.tenants) > 1 {
+		need++
+	}
+	for _, st := range m.tenants {
+		if st.GetCounts().GetQuarantinedFiles() > 0 {
+			need++
+			break
+		}
+	}
+	if room+1 < need && c.acc.anyGrant() {
+		if compact := m.homeHead(c, who, caller, false, true); len(compact) < len(lines) {
+			room += len(lines) - len(compact)
+			lines = compact
+		}
+	}
 	if banner := len(bannerLines(c)); banner > 0 {
-		with := m.homeHead(c, who, caller, true)
+		with := m.homeHead(c, who, caller, true, false)
 		extra := len(with) - len(lines)
 		credit := 1
 		// The summary needs its heading, its column heads, a tenant and the line

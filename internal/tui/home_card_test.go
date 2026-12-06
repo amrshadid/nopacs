@@ -12,7 +12,7 @@ import (
 
 // TestHomeBannerAndCard guards the title block of the home screen: the big
 // letters of the name above the card when the height allows, the card always
-// under them and never beside them, none below 60 columns, the card titled with the name as it is
+// under them and never beside them (framed when the height allows, plain when the menu needs the room), none below 60 columns, the card titled with the name as it is
 // written and carrying the server, version, who is signed in and their access.
 func TestHomeBannerAndCard(t *testing.T) {
 	for _, s := range []struct {
@@ -20,7 +20,14 @@ func TestHomeBannerAndCard(t *testing.T) {
 		banner bool
 	}{{80, 40, true}, {120, 46, true}, {80, 30, false}, {59, 25, false}} {
 		r := newRig(t, s.w, s.h, addLab)
-		r.expect("┌─ NoPACs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
+		if s.h >= 30 {
+			r.expect("┌─ NoPACs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
+		} else {
+			// On a low terminal the menu leaves no room for the frame as well as the
+			// summary: the facts stand without the box.
+			r.expect("Server", "Version", "Signed in", "Access")
+			r.refuse("┌─", "└─")
+		}
 		has := strings.Contains(r.screen(), "███╗   ██╗")
 		for _, l := range r.lines() {
 			if strings.Contains(l, "██") && strings.Contains(l, "│") {
