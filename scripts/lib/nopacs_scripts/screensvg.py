@@ -161,7 +161,10 @@ def render(screen, title="", rows=None):
         '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" role="img" aria-label="%s">'
         % (_n(width), _n(height), _n(width), _n(height), escape(title or "The program's screen", {'"': "&quot;"})),
         "<title>%s</title>" % escape(title or "The program's screen"),
-        '<rect x=".5" y=".5" width="%s" height="%s" rx="6" fill="%s" stroke="%s"/>' % (_n(width - 1), _n(height - 1), BG, BAR_RULE),
+        # Square corners: the documentation site draws every frame square,
+        # images included, and a rounded frame inside its square border
+        # leaves the page's background in the corners.
+        '<rect x=".5" y=".5" width="%s" height="%s" fill="%s" stroke="%s"/>' % (_n(width - 1), _n(height - 1), BG, BAR_RULE),
         '<path d="M.5 %sH%s" stroke="%s"/>' % (_n(BAR_H), _n(width - .5), BAR_RULE),
         '<circle cx="18" cy="%s" r="5" fill="%s"/>' % (_n(BAR_H / 2), BAR_DOT),
         '<text x="34" y="%s" fill="%s" font-family="%s" font-size="13" font-weight="700">%s</text>'

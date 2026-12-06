@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="584" viewBox="0 0 960 584" role="img" aria-label="nopacs: the bar">
 <title>nopacs: the bar</title>
-<rect x=".5" y=".5" width="959" height="583" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<rect x=".5" y=".5" width="959" height="583" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
 <circle cx="18" cy="17" r="5" fill="#f14c4c"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: the bar</text>
