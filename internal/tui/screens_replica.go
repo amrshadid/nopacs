@@ -260,6 +260,20 @@ func newRepairForm(c *ctx, tenant, storage string, findings []string, all bool, 
 		confirms: true,
 		verb:     "repair",
 		pop:      2,
+		result:   landOnJob(tenant),
+		cmdOf: func(f formScreen) string {
+			cmd := "nopacs replica repair " + clean(tenant) + " " + clean(storage)
+			if all {
+				cmd += " --all"
+			}
+			for _, id := range findings {
+				cmd += " --finding " + clean(id)
+			}
+			if r := replicaOf(f.value(0)); r != "" {
+				cmd += " --from " + clean(r)
+			}
+			return cmd
+		},
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		return repairStorage(c, f.id, tenant, storage, replicaOf(f.value(0)), findings, all), nil

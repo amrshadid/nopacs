@@ -266,8 +266,10 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 	r.key("s")
 	r.expect("Scrub t000", "A scrub only reads")
 	r.expect("every storage", "scrub all of the tenant")
+	r.expect("nopacs job scrub t000")
 	r.key("enter", "enter", "enter")
-	r.expect("scrub job job_1 queued")
+	r.expect("Job job_1", "scrub job job_1 queued", "findings it records go to the findings list", "Scrubs", "mismatch")
+	r.key("esc")
 	if sj := r.fake.Job("t000", "job_1").GetScrub(); sj == nil || sj.GetStorage() != "" {
 		t.Errorf("the scrub job: %v", r.fake.Job("t000", "job_1"))
 	}
@@ -297,7 +299,7 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 	if r.calls("CreateJob") != rebuilds+1 {
 		t.Fatalf("the replace was not sent")
 	}
-	r.expect("rebuild job job_2 queued")
+	r.expect("Job job_2", "rebuild job job_2 queued", "replace swaps the catalog", "tallies count what changed")
 }
 
 // TestProfilesRoutesAndTheSealVerify guards the read screens: a tenant's

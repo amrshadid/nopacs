@@ -34,6 +34,11 @@ All notable changes to NoPACs are written here. The form is
   confirm it), each worked out from what the server holds so it can be left
   and resumed at any step, and each says what it is for, what the choice
   does and how to undo it.
+- The program's scrub, rebuild and repair forms end on the job they
+  queued, with its counts and what to do next, instead of a line saying it
+  was queued. Sampling a storage opens from the `/` bar with a picker for
+  the storage, and the recall, sample, scrub, rebuild and repair forms show
+  the command line they equal as the fields change.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

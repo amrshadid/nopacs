@@ -642,10 +642,11 @@ func jobWhatPairs(j *v1.Job) []pair {
 			pair{"Report", "choose report to show each study: what the node sent, what arrived, what differs"})
 	}
 	if sj := j.GetScrub(); sj != nil {
-		ps = append(ps, pair{"Scrubs", orWords(sj.GetStorage(), "every storage")})
+		ps = append(ps, pair{"Scrubs", orWords(sj.GetStorage(), "every storage")},
+			pair{"Next", "when it ends, esc, then findings lists each mismatch"})
 	}
 	if rj := j.GetRebuild(); rj != nil {
-		ps = append(ps, pair{"Mode", strings.ToLower(strings.TrimPrefix(rj.GetMode().String(), "REBUILD_JOB_MODE_"))}, pair{"From storage", rj.GetFromStorage()})
+		ps = append(ps, pair{"Mode", strings.ToLower(strings.TrimPrefix(rj.GetMode().String(), "REBUILD_JOB_MODE_"))}, pair{"From storage", rj.GetFromStorage()}, pair{"Next", rebuildNext(rj)})
 	}
 	return ps
 }
@@ -687,4 +688,13 @@ func failurePanels(c *ctx, f *v1.JobFailure) []panelSpec {
 		rowsPanel(c, "What", []pair{{"Instance", f.GetInstanceId()}, {"Series", f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel()},
 			{"SOP class", f.GetSopClassUid()}, {"Syntax", f.GetTransferSyntaxUid()}}),
 	}
+}
+
+// rebuildNext says what follows a rebuild: a compare ends with its tallies on
+// this screen and changes nothing, a replace has swapped the catalog in use.
+func rebuildNext(rj *v1.RebuildJob) string {
+	if rj.GetMode() == v1.RebuildJobMode_REBUILD_JOB_MODE_REPLACE {
+		return "when it ends, the tallies count what changed"
+	}
+	return "when it ends, the tallies count what a replace would change"
 }

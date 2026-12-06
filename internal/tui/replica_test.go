@@ -148,14 +148,16 @@ func TestRepairNeedsTheStorageNameTyped(t *testing.T) {
 		if r.calls("Repair") != repairs+1 {
 			t.Fatalf("the repair was not sent")
 		}
-		r.expect("Replicas of t000", "repair job job_1 queued")
+		r.expect("Job job_1", "repair job job_1 queued", "each finding mended is cleared")
 		if rj := r.fake.Job("t000", "job_1").GetRepair(); rj.GetStorage() != "main" || rj.GetFrom() != "copy" || len(rj.GetFindings()) != 1 || rj.GetFindings()[0] != "fnd_1" {
 			t.Errorf("the repair job: %v", rj)
 		}
 
 		// All of them, from the findings list.
-		r.key("r", "a")
-		r.expect("Repair main", "every finding that holds")
+		r.key("esc")
+		r.expect("Findings on main")
+		r.key("a")
+		r.expect("Repair main", "every finding that holds", "nopacs replica repair t000 main --all")
 		r.focus("Type the name")
 		r.typeText("main")
 		r.submit()

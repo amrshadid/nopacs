@@ -155,7 +155,7 @@ func repairStorage(c *ctx, owner int, tenant, storage, from string, findings []s
 			return cl.Replicas.Repair(ctx, &v1.RepairRequest{Tenant: tenant, Storage: storage, From: from, Findings: findings, All: all})
 		})
 		return answer(res, err, func(r *v1.RepairResponse) tea.Msg {
-			return actionDoneMsg{note: "repair job " + r.GetJob().GetId() + " queued"}
+			return jobQueuedMsg{job: r.GetJob().GetId(), note: "repair job " + r.GetJob().GetId() + " queued: each finding mended is cleared"}
 		})
 	})
 }

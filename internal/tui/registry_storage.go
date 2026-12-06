@@ -73,8 +73,13 @@ func storagePlaces() []Place {
 			Methods: []string{"ReplicaService.Recall"},
 			open:    flowOf(newRecallFlow)},
 		{ID: "tenant/replica/verify", Parent: "tenant/replicas", Words: "verify replica sample", Title: "Sample {name}", Command: "nopacs replica verify {tenant} {name}",
-			Topic: string(topicReplicas), need: adminNeed, Methods: []string{"MonitorService.Watch", "ReplicaService.VerifySample"},
-			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newVerifyForm(c, a.tenant, a.name), nil }},
+			Topic: string(topicReplicas), need: adminNeed, jump: true, Methods: []string{"MonitorService.Watch", "ReplicaService.VerifySample", "StorageService.ListStorages"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				if a.name == "" {
+					return nil, newVerifyFlow(c, a.tenant)
+				}
+				return newVerifyForm(c, a.tenant, a.name), nil
+			}},
 		{ID: "tenant/replica/repair", Parent: "tenant/replicas", Words: "repair storage", Title: "Findings on {name}", Command: "nopacs replica repair {tenant} {name}",
 			Topic: string(topicReplicas), need: adminNeed, Undo: "cannot be undone: a repaired file is the copy that matched its checksum",
 			Methods: []string{"CorrectionService.ListScrubFindings", "ReplicaService.Repair"},
