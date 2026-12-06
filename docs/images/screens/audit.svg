@@ -2,7 +2,7 @@
 <title>nopacs: the audit log</title>
 <rect x=".5" y=".5" width="959" height="529" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: the audit log</text>
 <path d="M18 138h924v18h-924z" fill="#d4d4d4"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">

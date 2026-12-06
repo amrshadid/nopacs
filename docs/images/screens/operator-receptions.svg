@@ -2,7 +2,7 @@
 <title>nopacs: receptions</title>
 <rect x=".5" y=".5" width="959" height="421" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: receptions</text>
 <path d="M18 138h924v18h-924z" fill="#d4d4d4"/>
 <path d="M118.8 264h8.4v18h-8.4zM127.2 264h8.4v18h-8.4zM135.6 264h8.4v18h-8.4zM144 264h8.4v18h-8.4zM152.4 264h8.4v18h-8.4zM160.8 264h8.4v18h-8.4zM169.2 264h8.4v18h-8.4zM177.6 264h8.4v18h-8.4zM186 264h8.4v18h-8.4zM194.4 264h8.4v18h-8.4zM488.4 282h8.4v18h-8.4zM496.8 282h8.4v18h-8.4zM505.2 282h8.4v18h-8.4zM513.6 282h8.4v18h-8.4zM522 282h8.4v18h-8.4z" fill="#d4d4d4" fill-opacity="0.25"/>
