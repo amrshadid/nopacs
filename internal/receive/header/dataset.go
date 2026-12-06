@@ -37,6 +37,17 @@ func (h *Header) FrameReader(file io.ReaderAt) (dataset.FrameReader, error) {
 	return fr, nil
 }
 
+// Values returns the data set read, as DICOMJSON writes it, for a reader of
+// its values that changes nothing: the header's own, not a copy, so it is
+// never written to. A header read as its outline has none
+// (*TooLargeError).
+func (h *Header) Values() (*dataset.Dataset, error) {
+	if err := h.whole(); err != nil {
+		return nil, err
+	}
+	return h.file.GetDataset(), nil
+}
+
 // Dataset returns the file's data set for a writer to change and write
 // back, with its bulk values (the pixel data among them) left in the file
 // as references, and the source to give filewriter's SetValueSource, with

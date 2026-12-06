@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/tenant/tenanttest"
 )
@@ -72,6 +73,25 @@ func TestSearchBackfillContract(t *testing.T) {
 					n += c
 				}
 				return n
+			},
+			Select: func(tb testing.TB, p tenant.Pipeline, query string, args ...any) [][]any {
+				rows, err := p.(*Tenant).pool.Query(ctx, sqlkit.Rebind(query), args...)
+				if err != nil {
+					tb.Fatal(err)
+				}
+				defer rows.Close()
+				var out [][]any
+				for rows.Next() {
+					vals, err := rows.Values()
+					if err != nil {
+						tb.Fatal(err)
+					}
+					out = append(out, vals)
+				}
+				if err := rows.Err(); err != nil {
+					tb.Fatal(err)
+				}
+				return out
 			},
 		})
 }

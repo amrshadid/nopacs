@@ -31,6 +31,10 @@ type SearchHooks struct {
 	// CountText counts the rows of every table of the database, the
 	// derived indexes included, that hold needle in any column.
 	CountText func(tb testing.TB, p tenant.Pipeline, needle string) int
+	// Select runs a query written with "?" placeholders and returns its
+	// rows, each column as the database's driver gives it (an integer, a
+	// float, text or bytes; nil for NULL).
+	Select func(tb testing.TB, p tenant.Pipeline, query string, args ...any) [][]any
 }
 
 // RunSearchBackfill runs the contract of the tenant port's search backfill
@@ -56,6 +60,10 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"SearchPurgeLeavesNoOldValue", testSearchPurgeLeavesNoOldValue},
 		{"SearchUndoAfterLowerArrival", testSearchUndoAfterLowerArrival},
 		{"SearchEditUndoAfterLowerArrival", testSearchEditUndoAfterLowerArrival},
+		{"InstanceRowsOfAnArchive", testInstanceRowsOfAnArchive},
+		{"InstanceRowsFollowDeletes", testInstanceRowsFollowDeletes},
+		{"InstanceRowsFollowEdits", testInstanceRowsFollowEdits},
+		{"InstanceRowsFollowAReplace", testInstanceRowsFollowAReplace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

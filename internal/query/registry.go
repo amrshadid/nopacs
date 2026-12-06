@@ -351,6 +351,29 @@ func (r *Registry) ColumnAt(f Field, level Level) (Column, bool) {
 	return c, ok
 }
 
+// ColumnNear returns the column a row of level reads of a field: its own
+// level's column; else that of the nearest level above it that holds the
+// field (the value of the row's parent, which describes the row); else that
+// of the topmost level that holds it, below level, which a row reaches
+// through "has". It reports false for a field the registry does not have.
+// A field held at several levels means another column at each, so the
+// topmost alone (Column) is never the one a row of a lower level reads.
+func (r *Registry) ColumnNear(f Field, level Level) (Column, bool) {
+	name := FieldString(f)
+	lv := r.levels[name]
+	if len(lv) == 0 {
+		return Column{}, false
+	}
+	near := lv[0]
+	for _, l := range lv {
+		if l.depth() > level.depth() {
+			break
+		}
+		near = l
+	}
+	return r.cols[colKey{name, near}], true
+}
+
 // Levels returns the levels that hold a column of a field, from the top;
 // none for a field the registry does not have.
 func (r *Registry) Levels(f Field) []Level {

@@ -187,7 +187,7 @@ func (p *Pipeline) archivedPath(ctx context.Context, q tenant.QuarantinedFile) (
 // archive step makes one (sidecarLine), for a file a replace archives.
 func (p *Pipeline) replaceLine(ctx context.Context, q tenant.QuarantinedFile, wr written) (sidecar.Instance, error) {
 	meta := sidecarMeta{reception: q.ReceptionID, at: p.now(), version: sidecar.SafeVersion(version.Get().Version)}
-	in, _, err := p.sidecarLine(ctx, meta, wr)
+	in, _, _, err := p.sidecarLine(ctx, meta, wr)
 	return in, err
 }
 

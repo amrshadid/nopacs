@@ -147,3 +147,50 @@ func TestCorpusUIDsCompileAsTheCatalogFields(t *testing.T) {
 		}
 	}
 }
+
+// TestKeyConditionReadsTheNearestLevel guards the column a key of a C-FIND
+// or a QIDO-RS search is matched on once a field is held at two levels
+// (a registry made here): a row of a level that holds the field compares
+// its own column, with no "has"; one of a level below compares the nearest
+// level above through "has" (an instance reads its series' created, never
+// its study's); one of a level above reaches the topmost level below that
+// holds it.
+func TestKeyConditionReadsTheNearestLevel(t *testing.T) {
+	r, err := query.NewRegistry([]query.Table{
+		{Level: query.LevelStudy, Name: "k_study", Key: "study_id"},
+		{Level: query.LevelSeries, Name: "k_series", Key: "series_id", Parents: map[query.Level]string{query.LevelStudy: "study_id"}},
+		{Level: query.LevelInstance, Name: "k_instance", Key: "instance_id",
+			Parents: map[query.Level]string{query.LevelStudy: "study_id", query.LevelSeries: "series_id"}},
+	}, []query.Column{
+		{Field: "created", Level: query.LevelStudy, Type: query.TypeNumber, Exact: "created", Index: query.IndexExact},
+		{Field: "created", Level: query.LevelSeries, Type: query.TypeNumber, Exact: "created", Index: query.IndexExact},
+		{Field: "InstanceNumber", Level: query.LevelInstance, Type: query.TypeNumber, Exact: "instance_number", Index: query.IndexExact},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf := &query.Leaf{Op: query.OpEqual, Values: []query.Value{{Kind: query.KindNumber, Text: "1"}}}
+	for _, w := range []struct {
+		field string
+		level query.Level
+		has   query.Level // "" for none
+	}{
+		{"created", query.LevelStudy, ""},
+		{"created", query.LevelSeries, ""},
+		{"created", query.LevelInstance, query.LevelSeries},
+		{"InstanceNumber", query.LevelSeries, query.LevelInstance},
+	} {
+		f, err := query.ParseField(w.field)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := keyCondition(r, w.level, f, leaf)
+		h, isHas := got.(*query.Has)
+		switch {
+		case w.has == "" && isHas:
+			t.Errorf("%s at %s reaches %s through has, want its own column", w.field, w.level, h.Level)
+		case w.has != "" && (!isHas || h.Level != w.has):
+			t.Errorf("%s at %s gives %#v, want has %s", w.field, w.level, got, w.has)
+		}
+	}
+}

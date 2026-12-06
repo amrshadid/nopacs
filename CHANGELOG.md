@@ -35,6 +35,15 @@ All notable changes to NoPACs are written here. The form is
   at any size; the value is shown as RFC 3339 time in UTC, and no condition
   or facet compares it. A field held at more than one level is resolved by
   the level a condition or an order is read at.
+- Each archived instance's own values are recorded for search: SOP Class
+  UID, Instance Number, Acquisition Number, Content Date and Time, Number
+  of Frames, Echo Numbers, Temporal Position Identifier and every Image
+  Type value in its place, read from the instance's line of its series'
+  metadata file and written with its catalog row. Edits, replaces, deletes
+  and their undo keep them true; an instance whose data set is too large
+  for its line has a row with no values. A rebuild of the catalog or a
+  restore empties them, and instances archived before this release have
+  none, until the backfill of instance rows runs.
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.

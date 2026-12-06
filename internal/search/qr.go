@@ -67,7 +67,7 @@ func CFindField(t uint32) (query.Field, bool) {
 	if err != nil {
 		return query.Field{}, false
 	}
-	if _, ok := Registry().Column(f); !ok {
+	if len(Registry().Levels(f)) == 0 {
 		return query.Field{}, false
 	}
 	return f, true
@@ -81,21 +81,25 @@ func CFindField(t uint32) (query.Field, bool) {
 // QIDO-RS search both map their keys here, so one key reads the same
 // column, by the same comparison, in both services. A field held at the
 // level searched is matched on that level's own column, as a condition
-// written there is; else on the topmost level that holds it.
+// written there is; else on the nearest level above that holds it, the
+// row's parent; else on the topmost that holds it (query.ColumnNear).
 func KeyCondition(level query.Level, t uint32, n query.Node) (cond query.Node, field string, ok bool) {
 	f, ok := CFindField(t)
 	if !ok {
 		return nil, "", false
 	}
-	col, here := Registry().ColumnAt(f, level)
-	if !here {
-		col, _ = Registry().Column(f)
-	}
-	cond = onField(n, f, col.Index&query.IndexExact == 0)
-	if !here {
+	return keyCondition(Registry(), level, f, n), query.FieldString(f), true
+}
+
+// keyCondition is KeyCondition's move of n onto the field f, a field r
+// holds, for a row of level.
+func keyCondition(r *query.Registry, level query.Level, f query.Field, n query.Node) query.Node {
+	col, _ := r.ColumnNear(f, level)
+	cond := onField(n, f, col.Index&query.IndexExact == 0)
+	if col.Level != level {
 		cond = &query.Has{Level: col.Level, Child: cond}
 	}
-	return cond, query.FieldString(f), true
+	return cond
 }
 
 // onField returns n with each leaf comparing f. With folded, the column has

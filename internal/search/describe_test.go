@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/query"
 )
@@ -49,6 +50,14 @@ func TestDescriptionsCoverTheRegistry(t *testing.T) {
 		}
 		if d.Example == "" || d.Level == "" {
 			t.Errorf("%s lacks an example or a level", d.Field)
+			continue
+		}
+		if col.Type == query.TypeTimestamp {
+			// No condition compares a moment of the catalog: its example is
+			// the form an answer shows it in, RFC 3339 in UTC.
+			if ts, err := time.Parse(time.RFC3339, d.Example); err != nil || ts.Location() != time.UTC {
+				t.Errorf("the example %q of %s is not a moment in RFC 3339 in UTC (%v)", d.Example, d.Field, err)
+			}
 			continue
 		}
 		value := d.Example

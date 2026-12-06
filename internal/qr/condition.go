@@ -178,7 +178,7 @@ func exactKeys(level matching.Level, keys []matching.Key, skipped map[uint32]boo
 			if !ok {
 				continue
 			}
-			if col, ok := search.Registry().Column(f); ok && col.Type != query.TypeText {
+			if col, ok := search.Registry().ColumnNear(f, catalogLevel(level)); ok && col.Type != query.TypeText {
 				exact[t] = true
 			}
 		}

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/filebase"
 	"github.com/amrshadid/go-dicom/filereader"
 	"github.com/amrshadid/go-dicom/tag"
@@ -424,10 +425,18 @@ func (h *Header) CatalogText() (studyDate, modality, seriesDescription, seriesNu
 // as bulk data, which have no Value member. The members are in the order of
 // their tags, so the same header always gives the same bytes.
 func (h *Header) DICOMJSON() ([]byte, error) {
-	if err := h.whole(); err != nil {
+	ds, err := h.Values()
+	if err != nil {
 		return nil, err
 	}
-	m, err := h.file.GetDataset().ToDICOMJSON()
+	return DatasetJSON(ds)
+}
+
+// DatasetJSON is DICOMJSON of a data set Values returned: a caller that
+// reads values of the data set as well writes its text from the same data
+// set, which the library builds anew each time it is asked for.
+func DatasetJSON(ds *dataset.Dataset) ([]byte, error) {
+	m, err := ds.ToDICOMJSON()
 	if err != nil {
 		// go-dicom's text names the tag and the representation, never a
 		// value; it is still not passed on, so no future text can leak one.

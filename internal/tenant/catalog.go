@@ -52,6 +52,12 @@ type ConfirmedInstance struct {
 	// PixelRiskAccepted says the file's image was at risk of burned-in text
 	// and a pixel rule of Profile accepted it as it is; only with Profile.
 	PixelRiskAccepted bool
+	// Search is what the instance search table holds of the instance, read
+	// from its line of the series' metadata file written with this commit
+	// (search.ExtractInstanceJSON). The commit writes it with the instance's
+	// catalog row; the zero row gives the row the catalog's columns only, as
+	// a line that keeps no data set does.
+	Search search.InstanceRow
 }
 
 // SeriesCommit is the catalog rows of one series, or of a part of one, that a

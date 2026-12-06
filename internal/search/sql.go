@@ -162,9 +162,14 @@ type Value struct {
 // empty, so a comparison matches a name by any of them, as routing does
 // (query.Values).
 func Values(r Row) []Value {
-	r = r.Normal()
+	return valuesOf(attributes, r.Normal().Cells)
+}
+
+// valuesOf returns the rows the values tables of attrs hold for the cells of
+// one row (one for each of attrs), as Values describes.
+func valuesOf(attrs []Attribute, cells []Cell) []Value {
 	var out []Value
-	for i, a := range attributes {
+	for i, a := range attrs {
 		if !a.Multi {
 			continue
 		}
@@ -174,7 +179,7 @@ func Values(r Row) []Value {
 					Text: t, FoldedText: query.Fold(t)})
 			}
 		}
-		for place, t := range r.Cells[i].Texts {
+		for place, t := range cells[i].Texts {
 			if !a.isName() {
 				add(place, 0, t)
 				continue

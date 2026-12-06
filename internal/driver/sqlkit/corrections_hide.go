@@ -111,6 +111,9 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 			return err
 		}
 	}
+	if err := k.hideInstanceSearch(ctx, tx, id, in, arg); err != nil {
+		return err
+	}
 	if _, err := k.hideRows(ctx, tx, id, "series", `id IN `+scope, arg); err != nil {
 		return err
 	}
@@ -191,6 +194,9 @@ func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r ta
 	if n != 1 {
 		return fault.New(fault.Internal, "the instance a delete names is not held")
 	}
+	if err := k.hideInstanceSearch(ctx, tx, id, `series_id = ? AND sop_instance_uid = ?`, in.seriesID, in.uid); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE reception_series SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
 		AND series_id = ?`, in.size, in.receptionID, in.seriesID); err != nil {
 		return err
@@ -206,6 +212,20 @@ func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r ta
 		return err
 	}
 	return moveStorageBytes(ctx, tx, r.seriesList[0].storage, -in.size)
+}
+
+// hideInstanceSearch moves the instance search rows of the instances where
+// selects (a condition on the instance search table's columns, a constant of
+// this file) into the hidden tables under the correction id: a search never
+// finds an instance a delete hid, and an undo puts its row back. The values
+// tables go first, since they are reached through the rows' ids.
+func (k Sending) hideInstanceSearch(ctx context.Context, tx SendingTx, id, where string, args ...any) error {
+	for _, t := range search.InstanceTables() {
+		if _, err := k.hideRows(ctx, tx, id, t, search.InstanceScope(t, where), args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // recountAfter gives the series of an instance delete, and the studies and
@@ -387,7 +407,7 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 		return err
 	}
 	for _, s := range seriesList {
-		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}}
+		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}, {search.InstanceTable, "series_id"}}
 		for _, t := range search.Tables() {
 			children = append(children, [2]string{t, "series_id"})
 		}
@@ -395,7 +415,8 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 			return err
 		}
 	}
-	for _, table := range append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...) {
+	shown := append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...)
+	for _, table := range append(shown, search.InstanceTables()...) {
 		list, _, err := k.columnList(ctx, tx, table)
 		if err != nil {
 			return err
@@ -503,7 +524,8 @@ func dropHidden(ctx context.Context, tx SendingTx, id string) error {
 	if err := dropHiddenSeriesRowsInTx(ctx, tx, id); err != nil {
 		return err
 	}
-	for _, table := range append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, search.Tables()...) {
+	tables := append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, search.Tables()...)
+	for _, table := range append(tables, search.InstanceTables()...) {
 		// #nosec G202 -- table is a constant.
 		if _, err := tx.Exec(ctx, `DELETE FROM hidden_`+table+` WHERE correction_id = ?`, id); err != nil {
 			return err

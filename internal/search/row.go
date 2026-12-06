@@ -107,17 +107,23 @@ func Cap(s string) string {
 // kept whole, since no order reads it and a person's name in three component
 // groups is longer than MaxText while still valid.
 func Extract(ds *dataset.Dataset, source string) Row {
-	r := Row{Source: source, Cells: make([]Cell, len(attributes))}
-	for i, a := range attributes {
+	return Row{Source: source, Cells: cellsOf(ds, attributes)}
+}
+
+// cellsOf reads the cells of attrs from a data set, one for each in their
+// order, as Extract describes.
+func cellsOf(ds *dataset.Dataset, attrs []Attribute) []Cell {
+	cells := make([]Cell, len(attrs))
+	for i, a := range attrs {
 		if a.Multi {
-			r.Cells[i].Texts = written(ds, a)
+			cells[i].Texts = written(ds, a)
 			continue
 		}
 		vals, err := query.Values(ds, a.Field(), false)
 		if err != nil {
 			continue
 		}
-		c := &r.Cells[i]
+		c := &cells[i]
 		for _, v := range vals {
 			text, num, ok := query.ColumnValue(a.Type, v)
 			if !ok {
@@ -131,7 +137,7 @@ func Extract(ds *dataset.Dataset, source string) Row {
 			break
 		}
 	}
-	return r
+	return cells
 }
 
 // written returns the values of a multi-valued attribute of a data set as a
@@ -171,24 +177,40 @@ func written(ds *dataset.Dataset, a Attribute) []string {
 // every series' metadata, so a restore of an archive of older files wrote
 // one such line for each of their retired attributes.
 func ExtractJSON(js []byte, source string) Row {
-	empty := Row{Source: source, Cells: make([]Cell, len(attributes))}
+	ds := datasetOf(js, attributeKeys())
+	if ds == nil {
+		return Row{Source: source, Cells: make([]Cell, len(attributes))}
+	}
+	return Extract(ds, source)
+}
+
+// datasetOf returns the data set of the elements of a DICOM JSON object
+// whose keys are among keys, nil when the text is empty or cannot be read.
+// Each member is first kept as its text, and only those kept are decoded:
+// a header's other elements, most of its text, are never built.
+func datasetOf(js []byte, keys map[string]bool) *dataset.Dataset {
 	if len(js) == 0 {
-		return empty
+		return nil
 	}
-	// As the library decodes it (dataset.FromDICOMJSONString): an integer
-	// above 2^53 read through float64 is no longer the integer written.
-	dec := json.NewDecoder(bytes.NewReader(js))
-	dec.UseNumber()
-	var all map[string]dataset.DICOMJSONElement
-	if dec.Decode(&all) != nil {
-		return empty
+	var all map[string]json.RawMessage
+	if json.Unmarshal(js, &all) != nil {
+		return nil
 	}
-	keys := attributeKeys()
-	kept := make(map[string]dataset.DICOMJSONElement, len(attributes))
-	for k, e := range all {
-		if keys[strings.ToUpper(k)] {
-			kept[k] = e
+	kept := make(map[string]dataset.DICOMJSONElement, len(keys))
+	for k, raw := range all {
+		if !keys[strings.ToUpper(k)] {
+			continue
 		}
+		// As the library decodes it (dataset.FromDICOMJSONString): an
+		// integer above 2^53 read through float64 is no longer the integer
+		// written.
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var e dataset.DICOMJSONElement
+		if dec.Decode(&e) != nil {
+			return nil
+		}
+		kept[k] = e
 	}
 	// A retired one among the table's own attributes is still warned of:
 	// the context's logger discards it, so a rebuild writes no line per
@@ -196,20 +218,23 @@ func ExtractJSON(js []byte, source string) Row {
 	quiet := config.WithLogger(context.Background(), slog.New(slog.DiscardHandler))
 	ds := dataset.NewDataset()
 	if ds.FromDICOMJSONWithContext(quiet, kept) != nil {
-		return empty
+		return nil
 	}
-	return Extract(ds, source)
+	return ds
 }
 
-// attributeKeys returns the DICOM JSON keys of the table's attributes: each
-// tag as eight upper-case hexadecimal digits (PS3.18 F.2.1.1).
-var attributeKeys = sync.OnceValue(func() map[string]bool {
-	out := make(map[string]bool, len(attributes))
-	for _, a := range attributes {
+// keysOf returns the DICOM JSON keys of attrs: each tag as eight upper-case
+// hexadecimal digits (PS3.18 F.2.1.1).
+func keysOf(attrs []Attribute) map[string]bool {
+	out := make(map[string]bool, len(attrs))
+	for _, a := range attrs {
 		out[fmt.Sprintf("%08X", a.Tag())] = true
 	}
 	return out
-})
+}
+
+// attributeKeys returns the DICOM JSON keys of the series row's attributes.
+var attributeKeys = sync.OnceValue(func() map[string]bool { return keysOf(attributes) })
 
 // Empty returns the row of a series whose header gave no value: every cell
 // empty, from the source NoSource.

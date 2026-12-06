@@ -249,14 +249,11 @@ func (r SearchReader[T]) countUpTo(ctx context.Context, sq query.SQL, bound int6
 
 // facet counts the rows of a compiled search by the values of one field.
 func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq query.SQL) ([]tenant.FacetCount, error) {
-	col, ok := search.Registry().Column(*q.Facet)
+	// A field held at several levels counts the values of the level
+	// searched, or of the nearest above it.
+	col, ok := search.Registry().ColumnNear(*q.Facet, q.Level)
 	if !ok {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is not a search attribute")
-	}
-	if at, ok := search.Registry().ColumnAt(*q.Facet, q.Level); ok {
-		// A field held at several levels counts the values of the level
-		// searched.
-		col = at
 	}
 	if col.Level != q.Level {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is held at level "+string(col.Level)+", not "+string(q.Level))

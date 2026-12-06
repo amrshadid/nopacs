@@ -224,7 +224,7 @@ func parseExport(r *http.Request) (exportRequest, error) {
 		if err != nil {
 			return x, err
 		}
-		col, ok := search.Registry().Column(f)
+		col, ok := search.Registry().ColumnNear(f, x.level)
 		if !ok {
 			return x, invalid("fields", query.FieldString(f)+" is not a search field")
 		}

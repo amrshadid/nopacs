@@ -21,8 +21,15 @@ const searchShadowPage = 500
 // names is given the row the build read from its metadata, so no series
 // the rebuild removed keeps a row and every series has the one an archive
 // of its files makes.
+//
+// The instances' search rows are removed with the series' and none is
+// written: the catalog the rebuild made holds instances by the storage's
+// account, and a row kept from before could name an instance it no longer
+// holds, or one whose file it found changed. Until their lines are read
+// again the instances have no row: values missing, never values that may
+// be false.
 func (k Rebuild) copyShadowSearch(ctx context.Context, tx SendingTx, sp string) error {
-	for _, t := range search.Tables() {
+	for _, t := range append(search.Tables(), search.InstanceTables()...) {
 		// #nosec G202 -- the table names are the registry's.
 		if _, err := tx.Exec(ctx, `DELETE FROM `+t); err != nil {
 			return err

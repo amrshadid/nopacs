@@ -75,8 +75,8 @@ type OrderIndex struct {
 // OrderIndexes returns the indexes that give a level's rows in the order of
 // one field: every single-valued attribute of the series' row (by its folded
 // column when it has one), the catalog's study date, calling and called AE
-// titles, study label, Study Instance UID and patient label, and the moment
-// each patient, study and series was first archived. A field not listed
+// titles, study label, Study Instance UID and patient label, and the
+// catalog's created moment of each patient, study and series. A field not listed
 // sorts only a search that matches a bounded number of rows (the database
 // sorts them): an attribute with several values has no single value to sort
 // by, and the series' label and UID are read through the view's join, which

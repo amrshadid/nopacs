@@ -72,6 +72,42 @@ func levelsDB(t *testing.T) *sql.DB {
 	return db
 }
 
+// TestColumnNearReadsTheNearestLevel guards the column a row of a level reads
+// of a field held at two levels: its own level's where it holds one; else
+// the nearest level above (an instance reads the series' created, not the
+// study's, the topmost); else the topmost of the levels below (a study reads
+// the series' Image Type, which "has" reaches); none for a field the
+// registry lacks.
+func TestColumnNearReadsTheNearestLevel(t *testing.T) {
+	r := levelsRegistry(t)
+	for _, w := range []struct {
+		field string
+		level Level
+		want  Level
+	}{
+		{"ImageType", LevelInstance, LevelInstance},
+		{"ImageType", LevelSeries, LevelSeries},
+		{"ImageType", LevelStudy, LevelSeries},
+		{"created", LevelStudy, LevelStudy},
+		{"created", LevelSeries, LevelSeries},
+		{"created", LevelInstance, LevelSeries},
+		{"InstanceNumber", LevelSeries, LevelInstance},
+		{"Modality", LevelInstance, LevelSeries},
+	} {
+		f, err := ParseField(w.field)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, ok := r.ColumnNear(f, w.level)
+		if !ok || c.Level != w.want {
+			t.Errorf("%s read by a row of %s is the column of %s (%v), want %s", w.field, w.level, c.Level, ok, w.want)
+		}
+	}
+	if _, ok := r.ColumnNear(Field{Path: []Step{{Tag: 0x00100010}}}, LevelSeries); ok {
+		t.Error("a field the registry lacks has a column")
+	}
+}
+
 // TestFieldAtTwoLevelsResolvesByLevel guards the registry keyed by field and
 // level: a field held at two levels is compared, inside and outside "has",
 // on the column of the level the comparison is evaluated at, and the rows

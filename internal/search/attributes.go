@@ -38,6 +38,19 @@ type Attribute struct {
 	Description string
 	// Example is a value of the attribute as a condition writes it.
 	Example string
+	// UID says the attribute holds a unique identifier (PS3.5 9.1): text of
+	// digits and dots, with no case or accent, so it has no folded column
+	// and is compared exactly (query.Column.UID).
+	UID bool
+	// level is the level whose search table holds the attribute: the zero
+	// level for the series' row, query.LevelInstance for an instance's.
+	level query.Level
+	// unindexed says the instance table keeps no index of the attribute's
+	// column: a value most instances lack (Number of Frames, Echo Numbers,
+	// Temporal Position Identifier), searched with other conditions that
+	// narrow the rows first, for which an index costs more space than it
+	// saves time.
+	unindexed bool
 }
 
 // attributes are the attributes the search table holds, in column order.
@@ -92,9 +105,19 @@ func (a Attribute) Tag() uint32 { return a.Field().Path[0].Tag }
 
 // Column is the name of the attribute's exact column: its keyword in
 // lower case with an underscore before each capital that follows a lower
-// case letter or a digit ("SliceThickness" is "slice_thickness"). The names
-// come from the keywords here, never from a condition's text.
+// case letter or a digit, and before the last capital of a run of capitals
+// followed by a lower case letter ("SliceThickness" is "slice_thickness",
+// "SOPClassUID" is "sop_class_uid"). The names come from the keywords here,
+// never from a condition's text.
 func (a Attribute) Column() string { return snake(a.Keyword) }
+
+// table returns the name of the search table that holds the attribute.
+func (a Attribute) table() string {
+	if a.level == query.LevelInstance {
+		return InstanceTable
+	}
+	return SeriesTable
+}
 
 // FoldedColumn is the name of the folded column, "" for an attribute that
 // has none.
@@ -106,12 +129,12 @@ func (a Attribute) FoldedColumn() string {
 }
 
 // Values is the name of the attribute's values table, "" for an attribute
-// held in the series' row.
+// held in its level's row.
 func (a Attribute) Values() string {
 	if !a.Multi {
 		return ""
 	}
-	return SeriesTable + "_" + a.Column()
+	return a.table() + "_" + a.Column()
 }
 
 // TrigramName is the name of the attribute's trigram structure on SQLite
@@ -120,7 +143,7 @@ func (a Attribute) TrigramName() string {
 	if !a.Trigram {
 		return ""
 	}
-	return SeriesTable + "_" + a.Column() + "_fts"
+	return a.table() + "_" + a.Column() + "_fts"
 }
 
 // index returns the indexes the attribute's columns have: its exact column
@@ -139,10 +162,12 @@ func (a Attribute) index() query.Index {
 // snake returns a keyword in lower snake case.
 func snake(k string) string {
 	var b strings.Builder
+	upper := func(c byte) bool { return 'A' <= c && c <= 'Z' }
+	lower := func(c byte) bool { return 'a' <= c && c <= 'z' }
 	for i := 0; i < len(k); i++ {
 		c := k[i]
-		if 'A' <= c && c <= 'Z' {
-			if i > 0 && (k[i-1] < 'A' || k[i-1] > 'Z') {
+		if upper(c) {
+			if i > 0 && (!upper(k[i-1]) || i+1 < len(k) && lower(k[i+1])) {
 				b.WriteByte('_')
 			}
 			c += 'a' - 'A'
@@ -198,8 +223,10 @@ func Registry() *query.Registry {
 			// (PS3.5 9.1) and compared exactly, its folded form itself.
 			{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact, UID: true},
 			{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact, UID: true},
-			// The moment each row was first archived, the catalog's own
-			// column at each level: a search is sorted by it, newest or
+			// The catalog's own moment at each level: when a series was
+			// first archived, and for a study or a patient the earliest of
+			// those of what it holds now (a delete moves it to the oldest
+			// that stays): a search is sorted by it, newest or
 			// oldest first, walking the catalog's index on (created, id).
 			// The series' is read through the view's join of the catalog's
 			// row, whose id the view holds as catalog_id.

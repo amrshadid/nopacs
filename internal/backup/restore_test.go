@@ -4,6 +4,7 @@ package backup
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -264,6 +265,28 @@ func TestRestoreRoundTrip(t *testing.T) {
 		back, _, err := r.p.ListHeldInstances(ctx, twoPath, master.Page{Limit: 1000})
 		if err != nil || len(back) != len(held) {
 			t.Fatalf("after the undo the series holds %d instances (%v), want %d", len(back), err, len(held))
+		}
+		// Its search row comes back with it, under the series the catalog
+		// holds it in now, not the id the series had before the restore.
+		var searchSeries, catalogSeries int64
+		// The UID is the corpus file's, a constant of the test.
+		q := `SELECT i.series_id, c.series_id FROM instance_search AS i, instances AS c
+			WHERE i.sop_instance_uid = '` + held[0].SOPInstanceUID + `' AND c.sop_instance_uid = i.sop_instance_uid`
+		if pg {
+			testkit.PostgresQueryRow(t, r.tenantAddr, q, &searchSeries, &catalogSeries)
+		} else {
+			db, err := sql.Open("sqlite", r.tenantDB(target)+"?_pragma=busy_timeout(10000)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = db.QueryRowContext(ctx, q).Scan(&searchSeries, &catalogSeries)
+			_ = db.Close()
+			if err != nil {
+				t.Fatalf("the undone instance's search row: %v", err)
+			}
+		}
+		if searchSeries != catalogSeries {
+			t.Fatalf("the undone instance's search row names series %d, the catalog holds it in %d", searchSeries, catalogSeries)
 		}
 	})
 }

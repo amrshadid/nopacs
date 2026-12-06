@@ -48,7 +48,7 @@ func wantedFields(level query.Level, fields []string) ([]wantedField, error) {
 			return nil, fault.Wrap(fault.Invalid, err, "fields: "+err.Error())
 		}
 		name := query.FieldString(f)
-		col, ok := search.Registry().Column(f)
+		col, ok := search.Registry().ColumnNear(f, level)
 		if !ok {
 			return nil, fault.New(fault.Invalid, "fields: "+name+" is not a search field")
 		}
