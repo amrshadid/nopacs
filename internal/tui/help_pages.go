@@ -234,6 +234,7 @@ func pagesGeneral() map[topic]helpPage {
 			what: []string{
 				"A context is a saved way to reach one server: its address and the file that holds its key. This command line can know several, for example a test server and the real one.",
 				"Switching changes which server every screen talks to; the screens opened over the old one are closed.",
+				"A context whose key was asked for with nopacs key request and not yet approved shows the state waiting for approval. The program sends its key nowhere, since the server does not know it and each call with it counts as a failed call of this computer; enter and make default explain instead. Ask where the request stands with nopacs key request status --context NAME.",
 				"With no server known at all the program opens on a screen that asks for one: an address and a key file (or this computer's local socket when the server is on this machine), checks the key with the server, saves the context and opens home.",
 			},
 			keys: []keyHelp{

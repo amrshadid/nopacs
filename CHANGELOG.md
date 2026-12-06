@@ -84,7 +84,11 @@ All notable changes to NoPACs are written here. The form is
   approve ID` shows the request, warns on an unmasked key and takes the
   code from `--code` or a prompt, and `key refuse` refuses one request or,
   with `--all-pending [--tenant]`, every pending one, with a reason the
-  asker is shown.
+  asker is shown. The interactive program never sends the key of a context
+  that waits for approval either: the Contexts screen shows it as "waiting
+  for approval" with what to do, connecting to it or making it the default
+  is refused with the same explanation, and a program started on it opens
+  on the Contexts screen without any call.
 - `nopacs dataset download --search CONDITION [--level series|study|patient]`
   downloads what a search finds. The set is frozen in the selection file
   (the files with their announced SHA-256, beside the search) before the

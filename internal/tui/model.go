@@ -118,6 +118,9 @@ type model struct {
 	note      string
 	// bar is the line "/" opens at the bottom, while it is open.
 	bar barState
+	// start is what the first screen asks for when no server is known: the
+	// contexts screen reads the file; nothing reaches a server.
+	start tea.Cmd
 }
 
 // top is the screen being shown.
@@ -127,7 +130,7 @@ func (m model) top() screen { return m.stack[len(m.stack)-1] }
 func (m model) Init() tea.Cmd {
 	if m.c.client == nil {
 		// No server is known yet: the first screen connects to one.
-		return nil
+		return m.start
 	}
 	return m.c.call(rootID, func(ctx context.Context) tea.Msg {
 		return whoami(ctx, m.c.client)
