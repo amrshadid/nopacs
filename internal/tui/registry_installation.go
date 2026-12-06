@@ -33,6 +33,12 @@ func installationPlaces() []Place {
 		{ID: "keys/new", Parent: "keys", Words: "make key", Title: "New key", Command: "nopacs key create", Topic: string(topicKeys),
 			need: instNeed, jump: true, Undo: "nopacs key revoke ID", Methods: []string{"AccessService.CreateKey"},
 			open: func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return nil, newKeyFlow(c, "") }},
+		// Deciding a request is a person's choice, so a masked key is not offered it.
+		{ID: "keys/requests", Parent: "keys", Words: "key requests", Title: "Key requests", Command: "nopacs key requests", Topic: string(topicKeys),
+			need: need{installation: true, plain: true}, jump: true, rows: "request",
+			Undo:    "cannot be undone: a decided request stays decided; an approval's key is ended with nopacs key revoke ID, a refused asker asks anew",
+			Methods: []string{"AccessService.ListKeyRequests", "AccessService.ApproveKeyRequest", "AccessService.RefuseKeyRequest"},
+			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newKeyRequestList(c) }},
 		{ID: "keys/key/rules", Parent: "keys/key", Words: "key rules", Title: "Rules of key {name}", Command: "nopacs key set {name}", Topic: string(topicKeys),
 			need: instNeed, Undo: "nopacs key set ID with the rules it had", Methods: []string{"AccessService.SetKeyRules"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newKeyRules(c, &v1.Key{Id: a.name}), nil }},

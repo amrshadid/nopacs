@@ -64,6 +64,14 @@ All notable changes to NoPACs are written here. The form is
   each action does with it; backfill, disposal, re-run and the
   de-identification checks end on their job; activating a rule set version
   starts with its dry run.
+- The interactive program has a panel of pending key requests (Keys, then
+  "pending key requests"), shown only to an installation administrator whose
+  key is not masked: each request with its tenant, the role asked, masked or
+  not, and what the asker wrote marked as their claim. Approve with the code
+  the asker read out (role, life and masked flag picked, with the warning
+  that an unmasked key sees original patient values), refuse with a reason,
+  or refuse every pending request or one tenant's with the count shown
+  first; each ends on a summary before anything is sent and on its result.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

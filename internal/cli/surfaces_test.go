@@ -71,10 +71,10 @@ var surfaces = map[string]surface{
 	// line, which writes the key file the program then uses.
 	"AccessService.RequestKey":       {Command: "key request", Reason: "the program needs a key to open, so a person who holds none asks from the command line, which writes the key file the program then uses"},
 	"AccessService.KeyRequestStatus": {Command: "key request status", Reason: "follows the pending key file of this computer, which no program can open until the request is approved"},
-	"AccessService.ListKeyRequests":  {Command: "key requests", Reason: "the program's panel of pending requests is not made yet"},
+	"AccessService.ListKeyRequests":  {Command: "key requests", Screen: "keys/requests"},
 	// Approving and refusing are a person's decisions: no tool of "nopacs mcp".
-	"AccessService.ApproveKeyRequest": {Command: "key approve", Reason: "the program's panel of pending requests is not made yet"},
-	"AccessService.RefuseKeyRequest":  {Command: "key refuse", Reason: "the program's panel of pending requests is not made yet"},
+	"AccessService.ApproveKeyRequest": {Command: "key approve", Screen: "keys/requests"},
+	"AccessService.RefuseKeyRequest":  {Command: "key refuse", Screen: "keys/requests"},
 	// AuditService.
 	"AuditService.ListAuditEntries": {Command: "audit list", Screen: "audit"},
 	// AuditSealService.

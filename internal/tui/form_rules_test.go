@@ -26,7 +26,7 @@ var thingWords = []string{
 // fixedWordLists are the expressions a choice field may take its words from
 // and still be an inline choice: a few words fixed in the program, not a list
 // of things read from the server.
-var fixedWordLists = map[string]bool{"roleChoices": true, "grantRoles": true, "keyRoles": true}
+var fixedWordLists = map[string]bool{"roleChoices": true, "grantRoles": true, "keyRoles": true, "approveRoles": true}
 
 // pickerMakers are the functions that make a picker field.
 var pickerMakers = map[string]bool{"pickerField": true, "catalogField": true, "nodePickField": true}

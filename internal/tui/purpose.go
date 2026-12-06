@@ -69,6 +69,7 @@ var placePurposes = map[string]string{
 	// The installation.
 	"tenants":           "Each tenant is one independent archive. Open one to see what it holds and what may be done to it, or make a new one.",
 	"keys":              "A key is what a person or a system shows the API. Open one to see its grants, renew or revoke it, or make a new one.",
+	"keys/requests":     "Requests from people who hold no key, waiting for you. What the asker wrote is their claim. Approve with the code they read out, or refuse with a reason.",
 	"keys/key":          "One key: who holds it, when it ends and what it may do. Renew, extend, revoke or reinstate it from here.",
 	"keys/key/grants":   "What this key may do: a role on a tenant or on the installation. A key with no grant is refused everything.",
 	"settings":          "The installation's defaults, in areas you recognize. A tenant may override those marked so. Open an area, pick a setting, change it.",
