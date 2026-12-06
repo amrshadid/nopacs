@@ -3,11 +3,13 @@
 package tui
 
 import (
+	"context"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -142,12 +144,17 @@ func searchSummary(st searchState) string {
 func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 	l := newList(c, topicSearch, searchHeading(tenant, p), searchColumns(p.level), "no row matches")
 	l.crumbText = "results"
+	l.purpose = placePurposes["tenant/search/results"]
 	l.params = searchState{params: p}
+	l.cmdOf = func(l listScreen) string { return paramsCommand(tenant, l.params.(searchState).params) }
 	l.note = func(row) string { return searchSummary(searchState{params: p}) }
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return searchPage(c, l.id, l.gen, token, tenant, l.params.(searchState).params)
 	}
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
+		if fm, ok := msg.(facetFieldsMsg); ok {
+			return l, push(newFacetForm(c, tenant, l.params.(searchState).params, fm.items), nil), true
+		}
 		m, ok := msg.(searchPageMsg)
 		if !ok {
 			return l, nil, false
@@ -185,18 +192,20 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 	l.mark = markOf(tenant, searchRef)
 	l.actions = []action{
 		markAction(tenant, searchRef),
-		downloadAction(tenant, searchRef),
+		downloadAction(tenant, searchRef, seriesWithheld),
 		selectionAction(tenant),
 		{key: "f", help: "change the search", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
 			st := cur.params.(searchState)
 			return backThen(1, "", push(newSearchForm(c, tenant, st.params, st.params.facet), nil))
 		}},
-		{key: "v", help: "facet values", do: func(c *ctx, self screen, _ any) tea.Cmd {
+		{key: "v", help: "values of a field", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
 			st := cur.params.(searchState)
 			if st.params.facet == "" {
-				return say("no facet was asked for: tab, then change the search, sets one")
+				// No facet was asked for: pick a field of the archive and see
+				// the values the rows found hold of it.
+				return facetFieldsCall(c, self.sid(), tenant)
 			}
 			return push(newFacetValues(c, st), nil)
 		}},
@@ -236,4 +245,75 @@ func facetPanels(c *ctx, st searchState) []panelSpec {
 		}
 		return barRows(items, barCells)
 	}}}
+}
+
+// facetFieldsMsg is the answer of a read of the fields whose values may be
+// listed, each with what it holds.
+type facetFieldsMsg struct{ items []pickItem }
+
+// facetFieldsCall reads the attributes of the tenant's search tables that are
+// filled, and the catalog fields, as the choices of a facet's field.
+func facetFieldsCall(c *ctx, owner int, tenant string) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "search", func(ctx context.Context) (*v1.ListSearchAttributesResponse, error) {
+			return cl.Search.ListSearchAttributes(ctx, &v1.ListSearchAttributesRequest{Tenant: tenant})
+		})
+		return answer(res, err, func(r *v1.ListSearchAttributesResponse) tea.Msg {
+			var items []pickItem
+			for _, a := range r.GetAttributes() {
+				if a.GetReady() {
+					items = append(items, pickItem{word: a.GetField(), desc: guideForAttr(a).meaning})
+				}
+			}
+			for _, f := range catalogFields {
+				items = append(items, pickItem{word: f, desc: guideOf(f).meaning})
+			}
+			return facetFieldsMsg{items: items}
+		})
+	})
+}
+
+// newFacetForm asks which field to list the values of among the rows a search
+// found: the field is a pick from the archive's own, and the search is sent
+// again with it as the facet, its condition unchanged. A refusal stays on the
+// form.
+func newFacetForm(c *ctx, tenant string, p searchParams, items []pickItem) screen {
+	f := formScreen{
+		base:    base{c.newID()},
+		heading: "Values of a field in the rows found",
+		intro: []string{
+			"Pick a field to see the values the rows of this search hold of it, and how many rows have each, the most frequent first.",
+			"The condition of the search is kept; nothing is changed and nothing is marked.",
+		},
+		fields:  []formField{pickerField("Field", "enter opens the list of fields; type to narrow it", "field", items, "")},
+		verb:    "show values",
+		refusal: true,
+		topic:   topicSearch,
+	}
+	paramsOf := func(f formScreen) searchParams {
+		p.facet = f.value(0)
+		return p
+	}
+	f.cmdOf = func(f formScreen) string {
+		q := paramsOf(f)
+		if q.facet == "" {
+			q.facet = "FIELD"
+		}
+		return paramsCommand(tenant, q)
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		if f.value(0) == "" {
+			return nil, fault.New(fault.Invalid, "pick the field to list the values of")
+		}
+		return searchPage(c, f.id, 0, "", tenant, paramsOf(f)), nil
+	}
+	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+		m, ok := msg.(searchPageMsg)
+		if !ok || !m.first {
+			return nil, nil, false
+		}
+		return newFacetValues(c, searchState{params: paramsOf(f), facet: m.facet}), nil, true
+	}
+	return f
 }

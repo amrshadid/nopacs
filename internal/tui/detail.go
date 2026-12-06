@@ -42,6 +42,9 @@ type detailScreen struct {
 	// topic is the help page of the screen; empty takes the feature of the
 	// screen it was opened from.
 	topic topic
+	// purpose, when set, is what the screen says it is for, under its title:
+	// a screen opened from a row stands for no place of the registry.
+	purpose string
 	// autoRefresh says the screen takes fresh data by itself (an event stream
 	// or a timer), and updated is when it last did.
 	autoRefresh bool
@@ -60,6 +63,9 @@ type detailScreen struct {
 
 // helpTopic is the screen's help page.
 func (d detailScreen) helpTopic() topic { return d.topic }
+
+// ownPurpose is what the screen says it is for when no place does.
+func (d detailScreen) ownPurpose() string { return d.purpose }
 
 // isLive says whether the screen refreshes itself.
 func (d detailScreen) isLive() bool { return d.autoRefresh }

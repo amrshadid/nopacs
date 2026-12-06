@@ -197,7 +197,16 @@ func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanne
 	}
 	texts := []string{label("Server") + trunc(clean(c.where), room), label("Version") + trunc(version, room)}
 	if who != nil {
-		texts = append(texts, label("Signed in")+trunc(clean(caller), room), label("Access")+trunc(clean(roleText(who)), room))
+		texts = append(texts, label("Signed in")+trunc(clean(caller), room))
+		// What the key may do is read whole: a masked key's line says what is
+		// withheld from it, so it wraps under its label instead of being cut.
+		for i, l := range wrap(clean(roleText(who)), room) {
+			head := label("Access")
+			if i > 0 {
+				head = strings.Repeat(" ", 11)
+			}
+			texts = append(texts, head+l)
+		}
 	}
 	var lines []string
 	banner := []string(nil)

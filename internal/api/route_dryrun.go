@@ -55,7 +55,8 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 	if n < 1 || n > tenant.MaxDryRunStudies {
 		return nil, fail(invalid("studies", "is from 1 to "+strconv.Itoa(tenant.MaxDryRunStudies)+"; 0 asks for "+strconv.Itoa(DefaultDryRunStudies)))
 	}
-	if _, err := lookupReceiver(ctx, p, req.GetReceiver()); err != nil {
+	rc, err := lookupReceiver(ctx, p, req.GetReceiver())
+	if err != nil {
 		return nil, fail(err)
 	}
 	rs, err := p.RuleSet(ctx, req.GetReceiver(), req.GetVersion())
@@ -69,7 +70,7 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
 	run := dryRun{c: c, p: p, d: d, tenant: req.GetTenant(), rs: rs, rules: rs.Compile(), stores: stores, budget: MaxDryRunSeries,
-		removed: map[tenant.ProfileRef]func(query.Field) bool{}}
+		removed: map[tenant.ProfileRef]func(query.Field) bool{}, receiverStorage: rc.Storage}
 	out := &v1.DryRunRoutesResponse{Version: rs.Version}
 	for _, sess := range studies {
 		m, err := run.study(ctx, sess)
@@ -102,6 +103,30 @@ type dryRun struct {
 	stores  *checkedread.Stores
 	budget  int
 	removed map[tenant.ProfileRef]func(query.Field) bool
+	// receiverStorage is where the receiver archives a study no archive rule
+	// chooses.
+	receiverStorage string
+}
+
+// sameTarget says the archive choice the rules make for a study (the rule at
+// index chosen, or none when it is negative) sends it where it was archived
+// and de-identifies it as it was, though another rule, or none, chose it
+// then: a study whose target does not change is not changed by the version.
+// A rule with a naming rule of its own files the study under other labels,
+// so it is never the same.
+func (r *dryRun) sameTarget(chosen int, sess tenant.RoutedStudy) bool {
+	storage, profile := r.receiverStorage, tenant.ProfileRef{}
+	if chosen >= 0 {
+		rule := r.rs.Archive[chosen]
+		if rule.Naming != nil {
+			return false
+		}
+		if rule.Storage != "" {
+			storage = rule.Storage
+		}
+		profile = rule.Profile
+	}
+	return storage == sess.Storage && profile == sess.Route.Profile
 }
 
 // readable reports whether err is a failure of one study's files (its
@@ -223,6 +248,8 @@ func (r *dryRun) study(ctx context.Context, sess tenant.RoutedStudy) (*v1.DryRun
 	case m.ArchiveUnknown || len(m.ForwardUnknown) > 0:
 		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_UNKNOWN
 	case m.ArchiveRule == m.RecordedArchiveRule && slices.Equal(m.ForwardRules, m.RecordedForwardRules):
+		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME
+	case slices.Equal(m.ForwardRules, m.RecordedForwardRules) && r.sameTarget(ev.Archive, sess):
 		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME
 	default:
 		m.Outcome = v1.DryRunOutcome_DRY_RUN_OUTCOME_CHANGED

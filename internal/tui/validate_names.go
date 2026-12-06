@@ -40,6 +40,9 @@ const (
 	kindPeriod
 	// kindFilter is a catalog filter of key=value pairs.
 	kindFilter
+	// kindName is the name of a storage, receiver or other thing of a tenant,
+	// which appears in paths, URLs and keys.
+	kindName
 )
 
 // withKind marks a field made elsewhere as holding a value of a kind.
@@ -122,6 +125,15 @@ func checkFilter(text string) error {
 	return err
 }
 
+// checkName refuses a name the server would: the tenant's own rule for the
+// names of its storages and receivers, with the reason in words.
+func checkName(text string) error {
+	if err := tenantrules.ValidateName("name", text); err != nil {
+		return fault.New(fault.Invalid, "\""+clean(text)+"\" is not a name: it is 1 to 63 of a-z, 0-9 and -, starting with a letter, and not a device name Windows reserves")
+	}
+	return nil
+}
+
 // check says why text is not a value of the kind, or nil. An empty text is
 // left to the form: whether the field is optional is its own rule.
 func (k valueKind) check(text string) error {
@@ -147,6 +159,8 @@ func (k valueKind) check(text string) error {
 		return checkPeriod(text)
 	case kindFilter:
 		return checkFilter(text)
+	case kindName:
+		return checkName(text)
 	case kindText:
 	}
 	return nil

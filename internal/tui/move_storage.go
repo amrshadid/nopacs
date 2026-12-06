@@ -268,7 +268,9 @@ func newMoveBackfill(c *ctx, tenant, primary, replica string) screen {
 
 // moveScreen is the screen of a move: where it stands and its next step. It
 // reads again when a screen it opened returns, and by itself while the copy or
-// a switch is under way.
+// a switch is under way, and at the step that queues the copy too: the job
+// the step queued ends on the server while the screen is open, and the next
+// step must appear without a key.
 type moveScreen struct {
 	detailScreen
 	tenant, name string
@@ -310,7 +312,7 @@ func (s moveScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 		cmd := tick(c, s.id)
 		sr, _ := s.ref.(storageRef)
-		if m := deriveMove(sr); c.topID != s.id || s.loading || c.paused || (m.step != moveWait && m.step != moveSwitching) {
+		if m := deriveMove(sr); c.topID != s.id || s.loading || c.paused || (m.step != moveWait && m.step != moveSwitching && m.step != moveBackfill) {
 			return s, cmd
 		}
 		s.loading = true

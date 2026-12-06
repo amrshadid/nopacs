@@ -299,6 +299,20 @@ func explainLines(c *ctx, ref any) []pair {
 // counted in its totals.
 const maxDryRunStudies = 300
 
+// ruleWords say where an archive choice sent a study, for a dry run: the rule
+// and the version of the rule set it was in, or, with no rule, that the
+// receiver's own storage took it, and whether that was because the receiver
+// had no rule set yet (version 0) or no rule of it chose the study.
+func ruleWords(rule string, version int32) string {
+	switch {
+	case rule != "":
+		return "rule " + clean(rule) + " of version " + strconv.Itoa(int(version))
+	case version > 0:
+		return "no rule of version " + strconv.Itoa(int(version)) + ": the receiver's own storage"
+	}
+	return "the receiver's own storage (no rule set yet)"
+}
+
 // dryRunLines are the labeled lines of a dry run: its totals, then each
 // study with the rules that routed it beside those the version would choose.
 func dryRunLines(c *ctx, ref any) []pair {
@@ -311,7 +325,10 @@ func dryRunLines(c *ctx, ref any) []pair {
 			ps = append(ps, pair{"More", itoa(int64(len(r.GetStudies())-i)) + " studies not drawn here"})
 			break
 		}
-		would := output.Dash(s.GetArchiveRule())
+		would := "no rule: the receiver's own storage"
+		if s.GetArchiveRule() != "" {
+			would = "rule " + clean(s.GetArchiveRule())
+		}
 		if s.GetArchiveUnknown() {
 			would = "unknown"
 		}
@@ -323,8 +340,8 @@ func dryRunLines(c *ctx, ref any) []pair {
 		if s.GetUnreadable() != "" {
 			outcome += ": " + s.GetUnreadable()
 		}
-		ps = append(ps, pair{s.GetPatientLabel() + "/" + s.GetStudyLabel(), outcome + "; went by " + output.Dash(s.GetRecordedArchiveRule()) + " @" +
-			strconv.Itoa(int(s.GetRecordedVersion())) + ", would go by " + would + ", would forward by " + output.Dash(fwd)})
+		ps = append(ps, pair{s.GetPatientLabel() + "/" + s.GetStudyLabel(), outcome + "; went by " + ruleWords(s.GetRecordedArchiveRule(), s.GetRecordedVersion()) +
+			", would go by " + would + ", would forward by " + output.Dash(fwd)})
 	}
 	return ps
 }

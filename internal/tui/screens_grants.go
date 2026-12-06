@@ -3,6 +3,8 @@
 package tui
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -35,7 +37,12 @@ func newGrantList(c *ctx, f grantFilter) (screen, tea.Cmd) {
 	if f.scope != nil {
 		heading = "Grants on " + scopeName(f.scope)
 	}
-	l := newList(c, topicGrants, heading, []column{{"KEY", 12, 14}, {"SCOPE", 10, 40}, {"ROLE", 4, 8}}, "no grant")
+	cols := []column{{"KEY", 12, 14}, {"SCOPE", 10, 40}, {"ROLE", 4, 8}}
+	if f.scope != nil {
+		// A tenant's grants name each key's holder, which is who the key is.
+		cols = []column{{"KEY", 12, 14}, {"HOLDER", 8, 30}, {"SCOPE", 10, 40}, {"ROLE", 4, 8}}
+	}
+	l := newList(c, topicGrants, heading, cols, "no grant")
 	l.params = f
 	l.cmd = "nopacs grant list" + grantScopeFlag(f)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -50,6 +57,10 @@ func newGrantList(c *ctx, f grantFilter) (screen, tea.Cmd) {
 			s, cmd := newKeyDetail(c, &v1.Key{Id: g.GetKeyId()}, true)
 			return push(s, cmd)
 		}
+	}
+	if f.scope != nil && !grantChangesOffered(c, f) {
+		// What a masked key may not do is not offered in the sentence either.
+		l.purpose = strings.TrimSuffix(placePurposes["tenant/grants"], " Add a grant or remove one.")
 	}
 	if grantChangesOffered(c, f) {
 		l.actions = []action{

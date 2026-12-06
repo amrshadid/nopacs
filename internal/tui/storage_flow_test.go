@@ -78,6 +78,8 @@ func TestStorageAddEscBeforeAddSavesNothing(t *testing.T) {
 	r.key("esc")
 	r.expect("Add a storage to lab1")
 	r.key("esc")
+	r.expect("what you typed is lost if you leave")
+	r.key("esc")
 	r.expect("Storages of lab1")
 	res, err := r.m.c.client.Storages.ListStorages(t.Context(), &v1.ListStoragesRequest{Tenant: "lab1"})
 	if err != nil {

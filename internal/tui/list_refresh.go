@@ -27,6 +27,7 @@ func (l listScreen) fetchFirst(c *ctx) (listScreen, tea.Cmd) {
 	l.gen++
 	l.rows, l.next = nil, ""
 	l.loaded, l.loading, l.refreshing = false, true, false
+	l.loadErr = nil
 	l.cursor, l.top = 0, 0
 	return l, l.fetch(c, l, "")
 }
@@ -90,7 +91,12 @@ func (l listScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case pageMsg:
 		return l.page(c, msg)
-	case failMsg, canceledMsg:
+	case failMsg:
+		l.loading, l.refreshing = false, false
+		if !l.loaded {
+			l.loadErr = msg.err
+		}
+	case canceledMsg:
 		l.loading, l.refreshing = false, false
 	case reloadMsg:
 		l.seek = msg.seek
@@ -216,6 +222,7 @@ func (l listScreen) page(c *ctx, p pageMsg) (screen, tea.Cmd) {
 	}
 	l.capped = p.capped
 	l.loaded, l.loading, l.refreshing = true, false, false
+	l.loadErr = nil
 	l.updated = c.now()
 	if hadSel {
 		for i, idx := range l.visible() {

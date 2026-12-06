@@ -185,6 +185,44 @@ type formScreen struct {
 	// and answers the line to show under the form, empty for none: a value
 	// checked as it is written, such as a period.
 	typed func(f formScreen) string
+	// initial are the values the fields held when the form was first used,
+	// and leaving says esc was pressed once with typed text to lose: a second
+	// esc leaves, any other key keeps the form.
+	initial []string
+	leaving bool
+	// askLeave makes esc ask before it drops text typed into the form: set
+	// on the forms that gather the many values of a thing to add or change,
+	// where losing them is a loss of work; a short form is typed again in a
+	// moment and leaves at once.
+	askLeave bool
+}
+
+// snapshot is every field's value now.
+func (f formScreen) snapshot() []string {
+	out := make([]string, len(f.fields))
+	for i := range f.fields {
+		out[i] = f.value(i)
+	}
+	return out
+}
+
+// typedLoss says leaving now would drop text a person typed into a form that
+// asks first (askLeave): a text field that holds something other than what it
+// held when the form opened. A confirmation is a form too, but what is typed
+// into it is not work to keep.
+func (f formScreen) typedLoss() bool {
+	if !f.askLeave || f.confirms || f.want != "" || f.busy || len(f.initial) != len(f.fields) {
+		return false
+	}
+	for i, fld := range f.fields {
+		if fld.pick != nil || fld.multi || fld.empty || len(fld.choices) > 0 || fld.open != nil {
+			continue
+		}
+		if f.value(i) != f.initial[i] {
+			return true
+		}
+	}
+	return false
 }
 
 // helpTopic is the form's help page.
@@ -235,6 +273,9 @@ func (f formScreen) index(label string) int {
 
 // update applies a message.
 func (f formScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
+	if f.initial == nil {
+		f.initial = f.snapshot()
+	}
 	if f.result != nil {
 		if s, cmd, ok := f.result(c, f, msg); ok {
 			return s, cmd
@@ -249,7 +290,13 @@ func (f formScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case failMsg:
 		f.busy = false
 		if f.refusal {
-			f.msg = refusalLine(msg.err)
+			line := refusalLine(msg.err)
+			// The cursor goes to the field the server names, the way a check
+			// made here does, and the refusal is told once, beside the form.
+			if i := fieldOfRefusal(f.fields, line); i >= 0 {
+				f.focus = i
+			}
+			f.msg = withRequestID(line, msg.err)
 		}
 	case canceledMsg:
 		f.busy = false
@@ -282,6 +329,9 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	// copy its own before changing one.
 	f.fields = append([]formField{}, f.fields...)
 	cur := &f.fields[f.focus]
+	if f.leaving && k.String() != "esc" {
+		f.leaving, f.msg = false, ""
+	}
 	if cur.pick != nil {
 		if s, cmd, ok := f.pickerKey(c, k); ok {
 			return s, cmd
@@ -308,6 +358,11 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	}
 	switch k.String() {
 	case "esc":
+		if !f.leaving && f.typedLoss() {
+			f.leaving = true
+			f.msg = "what you typed is lost if you leave: esc again leaves, any other key keeps the form"
+			return f, nil
+		}
 		return f, back(false, "")
 	case "tab", "down":
 		f.focus = (f.focus + 1) % len(f.fields)
@@ -339,9 +394,12 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		switch k.String() {
 		case "left":
 			cur.sel = (cur.sel + len(cur.choices) - 1) % len(cur.choices)
-		case "right", "space":
+		case "right":
 			cur.sel = (cur.sel + 1) % len(cur.choices)
 		default:
+			// Only the arrows choose: a letter or a space typed into a
+			// choice, such as a name typed where a length of time is
+			// chosen, changes nothing.
 			return f, nil
 		}
 		return f.afterChange(c, f.focus)
@@ -389,6 +447,9 @@ func (f formScreen) send(c *ctx) (screen, tea.Cmd) {
 	cmd, err := f.submit(c, f)
 	if err != nil {
 		f.msg = fault.Message(err)
+		if i := fieldOfRefusal(f.fields, f.msg); i >= 0 {
+			f.focus = i
+		}
 		return f, nil
 	}
 	f.msg, f.busy = "", true
@@ -408,6 +469,10 @@ func (f formScreen) keys() []keyHelp {
 		verb = "ok"
 	}
 	ks := []keyHelp{{"tab", "next field"}, {"enter", verb}, {"esc", "cancel"}}
+	if f.focus < len(f.fields)-1 {
+		// Enter only moves on until the last field, where it does the verb.
+		ks[1].what = "next field"
+	}
 	if f.focus < len(f.fields) && f.fields[f.focus].pick != nil {
 		if !f.armed {
 			ks[1].what = "open the list"

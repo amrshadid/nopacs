@@ -81,7 +81,7 @@ func TestFooterFitsTheWidth(t *testing.T) {
 	// quit, which "? more" then lists.
 	r := newRig(t, 80, 24, nil)
 	r.key("enter")
-	r.expect("up/down move  enter open tenant  / filter  d remove  esc back  q quit  ? more")
+	r.expect("up/down move  enter open tenant  / filter  a new  d remove  esc back  ? more")
 	r.refuse("pgup")
 }
 

@@ -112,13 +112,12 @@ def run(scene):
     s.press(TAB)
     s.press(RIGHT)  # the storage: main, the first by name
     s.press(TAB)
-    s.press(RIGHT * 2)  # the de-identification: basic@1, then as received
-    scene.expect(s, "as received", "the tenant allows archiving as received, which is picked")
+    s.press(RIGHT)  # the de-identification: the tenant's one profile is picked first, then as received
+    scene.expect(s, "as received (no de-identification)", "the tenant allows archiving as received, which is picked")
     s.press(TAB)  # the naming rule: the default preset is kept
     s.press(TAB)
     s.press("ARCHIVE")
-    s.press(TAB)
-    s.press(str(port))
+    s.press(TAB)  # the port: the only allotted port still free is already picked
     s.press(TAB)
     s.press(TAB)
     s.press("STORESCU")

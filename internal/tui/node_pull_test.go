@@ -191,6 +191,8 @@ func TestAddANodeEscBeforeAddSavesNothing(t *testing.T) {
 	r.key("esc")
 	r.expect("Add a node to lab1")
 	r.key("esc")
+	r.expect("what you typed is lost if you leave")
+	r.key("esc")
 	r.expect("DICOM nodes of lab1  [5 rows]")
 	if n := r.calls("CreateNode"); n != 1 {
 		t.Errorf("%d CreateNode, want only the test", n)
@@ -470,18 +472,18 @@ func TestRemovingANodeAsksForItsName(t *testing.T) {
 func TestNodeKeysFollowTheRoleAndTheMask(t *testing.T) {
 	r := openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_READER}}, addPullNodes)
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse("change:", "remove:")
+	r.refuse("change", "remove")
 	requirePlaces(t, r, false, "query", "retrieve")
 
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPullNodes)
 	helpOf(r, "DICOM nodes of lab1")
 	requirePlaces(t, r, true, "query", "retrieve")
-	r.refuse("remove:", "add a node")
+	r.refuse("remove", "add a node")
 
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPullNodes)
 	helpOf(r, "DICOM nodes of lab1")
 	requirePlaces(t, r, true, "query", "retrieve")
-	r.expect("change:", "remove:")
+	r.expect("change", "remove")
 
 	r = openNodes(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPullNodes))
 	helpOf(r, "DICOM nodes of lab1")

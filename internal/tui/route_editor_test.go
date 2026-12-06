@@ -139,7 +139,7 @@ func TestRuleSetEditorMakesTriesAndActivatesWithTheNameTyped(t *testing.T) {
 
 		// A wrong name sends nothing; the question shows what the dry run found.
 		r.key("r")
-		r.expect("Run rule set 3 on scanner1", "Tried on the latest 2 studies: 1 the same, 1 changed, 0 unknown", "pat-b/stu-1 went by lab-a, would go by ct-archive", "Type the name")
+		r.expect("Run rule set 3 on scanner1", "Tried on the latest 2 studies: 1 the same, 1 changed, 0 unknown", "pat-b/stu-1 went by rule lab-a of version 1, would go by ct-archive", "Type the name")
 		r.typeText("scanner")
 		r.key("enter")
 		r.expect("not done: type scanner1 exactly")
@@ -259,7 +259,8 @@ func TestRuleSetEditorAddsRemovesMovesAndUndoesRules(t *testing.T) {
 func TestRuleSetEditorBuildsTheFirstVersionFromNoRules(t *testing.T) {
 	r := newRig(t, 120, 30, editorSetup)
 	openRuleSets(r)
-	r.expect("no rule set yet", "new version from this one")
+	r.expect("no rule set yet", "make a version")
+	r.refuse("hits", "explain", "dry run", "new version from this one")
 	r.key("v")
 	r.expect("started from no rules", "Archive rules, in order (0)", "no rule yet")
 	r.key("a")

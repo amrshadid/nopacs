@@ -20,9 +20,9 @@ import (
 // on the latest studies and count the receptions each rule routed.
 func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 	l := newList(c, topicRuleSets, "Rule sets of "+clean(receiver), []column{{"VERSION", 7, 8}, {"RUNNING", 7, 7}, {"MADE", 8, 19}, {"BY", 6, 26}, {"ARCHIVE", 7, 8}, {"FORWARD", 7, 8}, {"COMMENT", 7, 60}},
-		"no rule set yet; tab, then new version from this one, builds the first from its rules, or new from file takes a JSON file")
+		"no rule set yet: tab, then make a version, builds the first from rules you add, or new from file takes a JSON file")
 	l.crumbText = "rule sets"
-	l.cmd = "nopacs route list " + clean(tenant) + " " + clean(receiver) + "     (versions of its rule set)"
+	l.cmd = "nopacs route list " + shellArg(tenant) + " " + shellArg(receiver) + "     (versions of its rule set)"
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return ruleSetsPage(c, l.id, l.gen, token, tenant, receiver)
 	}
@@ -31,29 +31,29 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 		return push(newRuleSetDetail(c, tenant, rs), nil)
 	}
 	l.note = func(row) string {
-		return "tab, then new from file, makes a version from a JSON file; new version from this one edits its rules; activate, force activate and run none are chosen the same way"
+		return "tab, then new from file, makes a version from a JSON file; make a version starts from this one and edits its rules; activate, force activate and run none are chosen the same way"
 	}
 	version := func(ref any) int32 {
 		rs, _ := ref.(*v1.RuleSet)
 		return rs.GetVersion()
 	}
-	l.actions = append(l.actions, action{key: "h", help: "hits", need: v1.Role_ROLE_READER, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	l.actions = append(l.actions, action{key: "h", help: "hits", needsRow: true, need: v1.Role_ROLE_READER, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		s, cmd := newRouteHits(c, tenant, receiver, version(ref))
 		return push(s, cmd)
 	}})
 	if c.acc.onTenant(tenant, v1.Role_ROLE_OPERATOR) {
 		l.actions = append(l.actions,
-			action{key: "x", help: "explain", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "x", help: "explain", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newExplainForm(c, tenant, receiver, version(ref)), nil)
 			}},
-			action{key: "r", help: "dry run", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "r", help: "dry run", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newDryRunForm(c, tenant, receiver, version(ref), 0), nil)
 			}})
 	}
 	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		// A masked key is refused every change of a receiver's rules.
 		l.actions = append(l.actions,
-			action{key: "v", help: "new version from this one", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "v", help: "make a version (from this one; the first, with none yet)", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				// With no row the first version is built from no rules.
 				rs, _ := ref.(*v1.RuleSet)
 				s, cmd := newRuleSetEditor(c, tenant, receiver, rs)
@@ -82,6 +82,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 // rules.
 func newRuleSetDetail(c *ctx, tenant string, rs *v1.RuleSet) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Rule set " + clean(rs.GetReceiver()) + "@" + strconv.Itoa(int(rs.GetVersion())), ref: rs, panels: ruleSetPanels}
+	d.purpose = placePurposes["tenant/receiver/rule-set"]
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
 		rs, _ := ref.(*v1.RuleSet)
 		return getRuleSet(c, id, tenant, rs.GetReceiver(), rs.GetVersion())
@@ -149,7 +150,7 @@ func triedLines(r *v1.DryRunRoutesResponse) []string {
 			continue
 		}
 		shown++
-		out = append(out, "  "+s.GetPatientLabel()+"/"+s.GetStudyLabel()+" went by "+whenOr(s.GetRecordedArchiveRule(), "the receiver")+", would go by "+whenOr(s.GetArchiveRule(), "the receiver"))
+		out = append(out, "  "+s.GetPatientLabel()+"/"+s.GetStudyLabel()+" went by "+ruleWords(s.GetRecordedArchiveRule(), s.GetRecordedVersion())+", would go by "+whenOr(s.GetArchiveRule(), "no rule: the receiver's own storage"))
 	}
 	return out
 }

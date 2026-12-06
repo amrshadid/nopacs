@@ -101,7 +101,7 @@ func (e ruleSetEditor) title(*ctx) string { return "Make a rule set version for 
 
 // command is the command that makes a version from a file of the same rules.
 func (e ruleSetEditor) command(*ctx) string {
-	return "nopacs route create " + clean(e.tenant) + " " + clean(e.receiver) + " FILE"
+	return "nopacs route create " + shellArg(e.tenant) + " " + shellArg(e.receiver) + " FILE"
 }
 
 // helpTopic is the rule sets' page.
@@ -114,7 +114,8 @@ func (ruleSetEditor) editing() bool { return false }
 func (ruleSetEditor) keys() []keyHelp {
 	return []keyHelp{{"up/down", "choose a rule"}, {"a", "add a rule after the one chosen"}, {"e/enter", "change the rule chosen"},
 		{"d", "remove the rule chosen (u brings it back)"}, {"u", "undo the last change"},
-		{"tab", "more: move the rule up or down, what happens to a study no rule chooses, make the version"},
+		{"m", "make the version from these rules: not running until you run it"},
+		{"tab", "more: move the rule up or down, what happens to a study no rule chooses"},
 		{"esc", "back; asks again when changes are not made"}}
 }
 
@@ -215,6 +216,8 @@ func (e ruleSetEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		e.doc, e.undo = e.undo[len(e.undo)-1], e.undo[:len(e.undo)-1]
 		e.cursor = min(e.cursor, max(len(e.doc.GetArchiveRules())-1, 0))
 		e.msg = "undone"
+	case "m":
+		return e.operate(c, "make")
 	case "tab":
 		return e, push(newActionMenu(c, "the rules", e, e.menu()), nil)
 	}
@@ -353,7 +356,7 @@ func newMakeVersionForm(c *ctx, e ruleSetEditor) screen {
 			"The next screen offers to try the version on the receiver's latest studies; running it is chosen from that result.",
 		},
 		fields: []formField{filled("Comment", "why the version is made, one line of at most 1024 bytes, kept with it; never a value of a file", from)},
-		cmd:    "nopacs route create " + clean(e.tenant) + " " + clean(e.receiver) + " FILE --comment TEXT",
+		cmd:    "nopacs route create " + shellArg(e.tenant) + " " + shellArg(e.receiver) + " FILE --comment TEXT",
 	}
 	rules, tenant, receiver := e.clone(), e.tenant, e.receiver
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {

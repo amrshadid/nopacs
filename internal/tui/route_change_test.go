@@ -187,12 +187,12 @@ func TestRuleSetChangeKeysFollowTheRoleAndTheMask(t *testing.T) {
 		return r
 	}
 	r := open(v1.Role_ROLE_OPERATOR, false)
-	r.refuse("new from file", "new version from this one", "force activate", "activate", "run none")
+	r.refuse("new from file", "make a version", "force activate", "activate", "run none")
 	r = open(v1.Role_ROLE_ADMIN, false)
-	r.expect("new from file", "new version from this one", "force activate", "activate", "run none")
+	r.expect("new from file", "make a version", "force activate", "activate", "run none")
 	r = open(v1.Role_ROLE_ADMIN, true)
 	r.expect("hits")
-	r.refuse("new from file", "new version from this one", "force activate", "run none")
+	r.refuse("new from file", "make a version", "force activate", "run none")
 }
 
 // TestRuleSetFormClearsTheFilesCommentWithTwoQuotes guards the comment field of

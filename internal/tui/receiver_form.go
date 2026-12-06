@@ -104,6 +104,12 @@ func deidField(tenant string, set choiceSet, current string) formField {
 	for _, p := range set.profiles {
 		items = append(items, pickItem{word: p, desc: "de-identify with the profile's latest version"})
 	}
+	if current == "" && len(set.profiles) == 1 {
+		// The tenant's one profile is what a receiver is given; archiving as
+		// received, which the tenant may allow as well, is never chosen for a
+		// person.
+		current = set.profiles[0]
+	}
 	if current != "" && current != asReceivedChoice && !slices.ContainsFunc(items, func(it pickItem) bool { return it.word == current }) {
 		items = append([]pickItem{{word: current, desc: "the version it runs now"}}, items...)
 	}
@@ -287,17 +293,17 @@ func stowKeysField(set choiceSet, held []string, textHint string) formField {
 // receiverFromAddForm builds the receiver an add form describes.
 func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Receiver, error) {
 	if len(f.fields[f.index(lblStorage)].choices) == 0 {
-		return nil, fault.New(fault.Precondition, "the tenant has no storage a receiver may write to: add one first")
+		return nil, fault.New(fault.Precondition, lblStorage+": the tenant has no storage a receiver may write to: add one first")
 	}
 	if len(f.fields[f.index(lblDeid)].choices) == 0 {
-		return nil, fault.New(fault.Precondition, "the tenant has no profile and does not allow archiving as received: make a profile first")
+		return nil, fault.New(fault.Precondition, lblDeid+": the tenant has no profile and does not allow archiving as received: make a profile first")
 	}
 	if f.valueOf(lblStorage) == "" {
-		return nil, fault.New(fault.Invalid, "pick the storage it archives to")
+		return nil, fault.New(fault.Invalid, lblStorage+": pick the storage it archives to")
 	}
 	rc := &v1.Receiver{Name: name, Storage: f.valueOf(lblStorage), Enabled: f.valueOf(lblEnabled) == "yes"}
 	if err := setDeid(rc, f.valueOf(lblDeid)); err != nil {
-		return nil, err
+		return nil, inField(lblDeid, err)
 	}
 	if p := f.valueOf(lblNaming); p != "" && p != defaultNamingPreset {
 		rc.Naming = &v1.NamingRule{Preset: p}
@@ -305,14 +311,17 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 	switch kind {
 	case kindDimse:
 		var port int32
+		if pf := f.fields[f.index(lblPort)]; pf.empty {
+			return nil, fault.New(fault.Precondition, lblPort+": "+strings.TrimPrefix(pf.hint, "none to choose: "))
+		}
 		if p := f.valueOf(lblPort); p != "" {
 			var err error
 			if port, err = parsePort(p); err != nil {
-				return nil, err
+				return nil, inField(lblPort, err)
 			}
 		}
 		if f.valueOf(lblAET) == "" {
-			return nil, fault.New(fault.Invalid, "the AE title is required")
+			return nil, fault.New(fault.Invalid, lblAET+": the AE title is required")
 		}
 		dm := &v1.DimseReceiver{Port: port, AeTitle: f.valueOf(lblAET)}
 		if f.valueOf(lblWho) == whoChoices[1] {
@@ -326,13 +335,13 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 	case kindImport:
 		im := &v1.ImportReceiver{Root: f.valueOf(lblRoot), Layout: v1.ImportLayout_IMPORT_LAYOUT_PLAIN}
 		if im.Root == "" {
-			return nil, fault.New(fault.Invalid, "name the root its jobs read")
+			return nil, fault.New(fault.Invalid, lblRoot+": name the root its jobs read")
 		}
 		if f.valueOf(lblLayout) == "pattern" {
 			im.Layout, im.PathPattern = v1.ImportLayout_IMPORT_LAYOUT_PATTERN, f.valueOf(lblPattern)
 			depth, err := wholeIn(f.valueOf(lblDepth), "the unit depth", 1, 16)
 			if err != nil {
-				return nil, err
+				return nil, inField(lblDepth, err)
 			}
 			im.UnitDepth = depth
 		}
@@ -434,7 +443,7 @@ func getReceiver(c *ctx, owner int, tenant, name string) tea.Cmd {
 // name it cannot say what uses the receiver: newDeleteReceiverFlow reads that
 // first.
 func newDeleteReceiver(c *ctx, tenant, name string, pop int) screen {
-	return deleteReceiverForm(c, tenant, name, pop, nil)
+	return deleteReceiverForm(c, tenant, name, pop, nil, nil)
 }
 
 // newDeleteReceiverFlow reads the tenant's nodes, then opens the form that
@@ -456,28 +465,71 @@ func newDeleteReceiverFlow(c *ctx, tenant string, rc *v1.Receiver, pop int) tea.
 			if now.GetStow() != nil {
 				stops = append(stops, "its DICOMweb service")
 			}
-			if now.GetEnabled() {
-				stops = append(stops, "what it receives now: it is switched on")
-			}
-			return deleteReceiverForm(c, tenant, name, pop, stops)
+			return deleteReceiverForm(c, tenant, name, pop, stops, now)
 		})
+}
+
+// receiverUndoWords say how a removed receiver is made again: the command that
+// adds it with the values it has now, and what that command does not carry
+// back (a naming rule of its own, forwarding, a block's service, TLS files),
+// which is set again on its screen. A receiver of a type the command cannot
+// add again is said to be gone for good, with what is lost. nil, a receiver
+// not read, says how to read it first.
+func receiverUndoWords(tenant string, rc *v1.Receiver) string {
+	if rc == nil {
+		return "add it again with the same values: read them on its screen first, then nopacs receiver create " + shellArg(tenant) + " NAME with them."
+	}
+	var lost []string
+	if rc.GetNaming() != nil && rc.GetNaming().GetPreset() == "" {
+		lost = append(lost, "its naming rule")
+	}
+	if len(rc.GetForwardTo()) > 0 {
+		lost = append(lost, "where it forwards")
+	}
+	if dm := rc.GetDimse(); dm != nil {
+		if dm.GetQueryRetrieve() != nil || dm.GetWorklist() != nil || dm.GetCommitment() != nil {
+			lost = append(lost, "its Query/Retrieve, worklist and commitment services")
+		}
+		if dm.GetTls() != nil {
+			lost = append(lost, "its TLS files")
+		}
+	}
+	if rc.GetJob() != nil {
+		return "cannot be undone here: a receiver of the type jobs is made by the server's own setup, not by nopacs receiver create."
+	}
+	kind := kindDimse
+	switch {
+	case rc.GetStow() != nil:
+		kind = kindStow
+	case rc.GetImporter() != nil:
+		kind = kindImport
+	}
+	words := "add it again with the same values: " + receiverCommand(tenant, rc.GetName(), kind, rc, false) + "."
+	if len(lost) > 0 {
+		words += " That command does not carry back " + strings.Join(lost, ", ") + "; set them again on its screen."
+	}
+	return words
 }
 
 // receiverDeleteCommand is the command that removes a receiver.
 func receiverDeleteCommand(tenant, name string) string {
-	return "nopacs receiver delete " + clean(tenant) + " " + clean(name) + " --yes"
+	return "nopacs receiver delete " + shellArg(tenant) + " " + shellArg(name) + " --yes"
 }
 
 // deleteReceiverForm is the confirmation: what removing does and, when read,
 // what stops with the receiver (nil: not read).
-func deleteReceiverForm(c *ctx, tenant, name string, pop int, stops []string) screen {
+func deleteReceiverForm(c *ctx, tenant, name string, pop int, stops []string, now *v1.Receiver) screen {
 	intro := []string{
 		"This stops the receiver, after the stores in flight finish, and removes its configuration. Its receptions stay, and those in progress go on to their end.",
 		"Its name stays held while a reception or a quarantined file names it, so a name in a record always means one receiver.",
 	}
 	if len(stops) > 0 {
-		intro = append(intro, "Stops with it: "+strings.Join(stops, "; ")+". (Read from the receiver now, not by the server.)")
+		intro = append(intro, "Stops with it: "+strings.Join(stops, "; ")+".")
 	}
+	if now != nil && now.GetEnabled() {
+		intro = append(intro, "It is switched on now, so nothing more is received through it once it is removed.")
+	}
+	intro = append(intro, "Undo: "+receiverUndoWords(tenant, now))
 	f := formScreen{
 		base:     base{c.newID()},
 		heading:  "Delete receiver " + clean(name),
@@ -498,7 +550,7 @@ func deleteReceiverForm(c *ctx, tenant, name string, pop int, stops []string) sc
 				return cl.Receivers.DeleteReceiver(ctx, &v1.DeleteReceiverRequest{Tenant: tenant, Name: name})
 			})
 			return answer(res, err, func(*v1.DeleteReceiverResponse) tea.Msg {
-				return actionDoneMsg{note: "receiver " + clean(name) + " stopped and removed; its receptions stay; undo: nopacs receiver create " + clean(tenant) + " " + clean(name) + " with the values it had"}
+				return actionDoneMsg{note: "receiver " + clean(name) + " stopped and removed; its receptions stay; undo: " + receiverUndoWords(tenant, now)}
 			})
 		}), nil
 	}

@@ -20,6 +20,12 @@ func addCondition(r *rig, rights int, value string) {
 	}
 	r.key("tab")
 	r.typeText(value)
+	if strings.Contains(r.screen(), "Pick a value for value") {
+		// The value is picked from the archive's own: enter takes the one
+		// the typed text narrowed the list to, and the next enter sends.
+		r.key("enter", "enter")
+		return
+	}
 	r.key("enter", "enter")
 }
 
@@ -36,13 +42,22 @@ func TestSearchIsBuiltInSteps(t *testing.T) {
 		"Looking for series: every one, no condition yet", "Matches: not counted yet", "$ nopacs search t000 --count")
 	// Step 1: the attribute under the cursor; step 2 and 3: how, and the value.
 	r.key("enter")
-	r.expect("Add a condition on Modality", "kind of series", "Example: Modality is MR", "Match", "is exactly", "starts with", "Value", "e.g. MR")
-	r.key("tab", "esc")
+	r.expect("Add a condition on Modality", "kind of series", "Example: Modality is MR", "Match", "is exactly", "starts with", "Value", "ignores case and accents")
+	// The values the archive holds are read first and offered for the value;
+	// nothing but that read, with no condition, was asked of the server.
+	if reqs := r.fake.SearchRequests(); len(reqs) != 1 || reqs[0].GetFacet() != "Modality" || reqs[0].GetQuery() != "" {
+		t.Fatalf("the form read the values with %v", reqs)
+	}
+	r.key("tab")
+	r.expect("enter picks one of the values the archive holds")
+	r.key("enter")
+	r.expect("Pick a value", "MR", "CT")
+	r.key("esc", "esc")
 	addCondition(r, 0, "MR")
 	r.expect(`Looking for series where Modality is "MR"`, `$ nopacs search t000 'Modality = "MR"' --count`, "condition added")
 	r.refuse("Search of t000")
-	if len(r.fake.SearchRequests()) != 0 {
-		t.Fatalf("a search was sent before the person ran it")
+	if len(r.fake.SearchRequests()) != 2 {
+		t.Fatalf("a search was sent before the person ran it: %v", r.fake.SearchRequests())
 	}
 	// A refused value is said on the form and nothing is added.
 	r.key("enter", "right", "right", "right", "right")

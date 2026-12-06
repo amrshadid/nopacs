@@ -159,7 +159,7 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 				if a.GetSeriesSkipped() > 0 {
 					skipped = itoa(a.GetSeriesSkipped())
 				}
-				g := guideOf(a.GetField())
+				g := guideForAttr(a)
 				rows = append(rows, row{cells: []string{a.GetField(), g.meaning, g.example, ready, skipped}, ref: a})
 			}
 			for _, f := range catalogFields {
@@ -168,5 +168,40 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 			}
 			return pageMsg{gen: gen, rows: rows}
 		})
+	})
+}
+
+// facetValuesMsg is the answer of a read of the values an attribute holds in
+// the archive, with what is known of the attribute it was read for. A read that
+// failed carries no values: the form then takes the value typed, as it did
+// before the values were offered.
+type facetValuesMsg struct {
+	field  string
+	guide  attrGuide
+	values []pickItem
+}
+
+// facetValuesCall reads the values an attribute holds in the tenant's
+// archive, each with how many series hold it, from the same search call the
+// facet of a search uses. The attribute's own level is searched, and the
+// request names no condition.
+func facetValuesCall(c *ctx, owner int, tenant, field string, g attrGuide) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		p := searchParams{level: g.level, facet: field}
+		res, err := client.Call(ctx, cl, "search", func(ctx context.Context) (*v1.SearchResponse, error) {
+			return cl.Search.Search(ctx, searchRequest(tenant, "", p))
+		})
+		msg := facetValuesMsg{field: field, guide: g}
+		if err != nil {
+			return msg
+		}
+		for _, v := range res.GetFacet() {
+			if v.GetValue() == "" {
+				continue
+			}
+			msg.values = append(msg.values, pickItem{word: v.GetValue(), desc: plural(int(v.GetCount()), "row")})
+		}
+		return msg
 	})
 }

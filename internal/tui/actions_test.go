@@ -120,7 +120,7 @@ func TestRowActionsByTab(t *testing.T) {
 	r.key("1")
 	r.expect("Tenants  [2 rows]")
 	r.key("tab")
-	r.expect("Actions on t000", selMarker+"new", "d remove")
+	r.expect("Actions on t000", selMarker+"a new", "d remove")
 	r.key("esc")
 	r.refuse("Actions on t000")
 	r.expect("Tenants  [2 rows]")

@@ -12,6 +12,10 @@ const purposeMinHeight = 20
 // ellipsis, so the screens keep their room.
 const maxPurposeRows = 2
 
+// purposeOwner is a screen that says what it is for itself, because it is
+// opened from a row or a step and stands for no place of the registry.
+type purposeOwner interface{ ownPurpose() string }
+
 // purposeText is what the screen on top says it is for, from its place, or ""
 // for a screen that explains itself in its body (a form, with its
 // introduction; the home menu, with its summary) or that no place stands for.
@@ -19,6 +23,13 @@ func purposeText(c *ctx, s screen) string {
 	switch s.(type) {
 	case formScreen, helpScreen:
 		return ""
+	}
+	// A screen a list or a flow opens is no place of its own; it carries what
+	// it is for.
+	if o, ok := s.(purposeOwner); ok {
+		if text := o.ownPurpose(); text != "" {
+			return text
+		}
 	}
 	ref, ok := c.placeOf(s.sid())
 	if !ok {
@@ -85,11 +96,11 @@ var placePurposes = map[string]string{
 	"webhooks":          "A webhook delivers the installation's events to a URL a platform serves, signed, one at a time, in order. Add one or open one.",
 
 	// A tenant.
-	"tenant":             "One tenant: what it holds, the space it uses, its receivers and senders, and what waits for a decision. Choose a letter to go on.",
+	"tenant":             "What this tenant holds, and where to go next: pick a place with the arrows.",
 	"tenant/setup":       "The first steps for a new tenant, in order. Each says what it is for; a step done is marked, and the next one is offered.",
 	"tenant/status":      "How the tenant stands now: what it holds, files arriving, space used, the state of its receivers and senders, and what waits.",
 	"tenant/settings":    "This tenant's settings in areas: receiving, de-identification, space, retention and more. Each shows whether the value is its own or inherited.",
-	"tenant/grants":      "Who may do what on this tenant: each line is a key and its role (reader, operator or admin). Add a grant or remove one.",
+	"tenant/grants":      "Who may do what on this tenant: each line is a key, its holder and its role (reader, writer, operator or admin). Add a grant or remove one.",
 	"tenant/audit":       "Everything done on this tenant: by which key, what, when and from where, newest first. Open an entry to read it whole.",
 	"tenant/seal":        "Checks that this tenant's audit log has not been altered: each entry is chained to the one before it and signed.",
 	"tenant/checkpoints": "The signed marks the tenant's audit log makes on its own, each fixing everything before it, so a change after it shows.",
@@ -120,6 +131,7 @@ var placePurposes = map[string]string{
 	"tenant/receiver":            "One receiver: who may send to it, where it writes, how it routes and de-identifies. Change it or turn it on or off from here.",
 	"tenant/receiver/naming":     "How this receiver labels what it archives: the patient, study and series labels that replace the original names, and the rule that makes them.",
 	"tenant/receiver/routes":     "The rules that send each file this receiver gets to a storage, by what the file says. The running version of the rules is marked.",
+	"tenant/receiver/rule-set":   "One version of this receiver's routing rules, rule by rule, and whether it is the one running.",
 	"tenant/receiver/versions":   "Every version of this receiver's routing rules. One runs; a new version is made from one of these and kept until you activate it.",
 	"tenant/receiver/route/new":  "Make a new version of the routing rules: add, move or remove rules, then try it on the archive before it is activated.",
 	"tenant/receiver/route/hits": "Which rule routed the receptions of this version of the rules, and how many, so a rule that never matches shows.",

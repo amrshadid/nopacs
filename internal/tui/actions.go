@@ -65,12 +65,9 @@ var (
 	keyDoIt   = keyHelp{"enter", "do it"}
 )
 
-// actionListKey says a key is one that works an action list.
-func actionListKey(k keyHelp) bool { return k == keyChoose || k == keyDoIt }
-
 // placeEntry is an action that has no letter on its screen, as its help page
 // lists it: its words, the key that reaches it (tab on a list, enter on a
-// detail screen), what to do when the page has no note for it, and the letter
+// detail screen), what to say when the page has no note for it, and the letter
 // the page's notes know it by.
 type placeEntry struct{ letter, words, via, how string }
 
@@ -271,7 +268,13 @@ func (m rowMenu) do(c *ctx, a action) tea.Cmd {
 // letter and its words.
 func (m rowMenu) view(c *ctx) []string {
 	groups := withSharedLetters(keyGroupsSel(m.acts, m.sel))
-	lines := []string{c.st.faint(trunc("up/down choose, enter does it on "+m.about+"; a letter beside an action does it from the list too", c.w)), ""}
+	// What the menu is for wraps at spaces: it names the row the choice is
+	// done on, which a cut would lose.
+	var lines []string
+	for _, l := range fold("up/down choose, enter does it on "+clean(m.about)+"; a letter beside an action does it from the list too", c.w) {
+		lines = append(lines, c.st.faint(l))
+	}
+	lines = append(lines, "")
 	return append(lines, keyRowsList(c, groups, c.w)...)
 }
 

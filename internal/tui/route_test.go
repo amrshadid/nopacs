@@ -62,7 +62,10 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 		r := newRig(t, w, h, routeSetup)
 		makeRuleSets(t, r)
 		openRuleSets(r)
-		r.expect("VERSION", "version lab-c", "version lab-a", "yes", "new from file, makes a version from a JSON file")
+		r.expect("VERSION", "yes", "new from file, makes a version from a JSON file")
+		if w >= 100 {
+			r.expect("version lab-c", "version lab-a")
+		}
 		r.key("enter")
 		r.expect("Rule set scanner1@2", "─ Version ")
 		r.expectWhole("─ Archive rules ", "lab-c", "Modality", "to main")
@@ -225,12 +228,32 @@ func TestDryRunAndHitsShowWhatTheyCount(t *testing.T) {
 	r.key("ctrl+u")
 	r.typeText("100")
 	r.key("enter")
-	r.expect("Dry run of scanner1@2", "─ Result ", "─ Studies ", "would go by lab-c")
+	r.expect("Dry run of scanner1@2", "─ Result ", "─ Studies ", "would go by rule lab-c")
 	r.expectRow("Result", "1 the same, 1 changed, 0 unknown")
-	r.expectRow("pat-a/stu-1", "same; went by lab-a @1")
+	r.expectRow("pat-a/stu-1", "same; went by rule lab-a of version 1")
 	r.expectRow("pat-b/stu-1", "changed")
 	r.key("esc", "h")
 	r.expect("Route hits of scanner1@2", "lab-a", "12", "(default)", "4")
+}
+
+// TestRuleWordsSayWhereAStudyWent guards the words of a dry run for the rule
+// that routed a study: a rule with its version, and, with none, the
+// receiver's own storage and why (no rule set yet, or no rule of the version
+// chose it), never a dash and an at sign.
+func TestRuleWordsSayWhereAStudyWent(t *testing.T) {
+	for _, c := range []struct {
+		rule    string
+		version int32
+		want    string
+	}{
+		{"lab-a", 2, "rule lab-a of version 2"},
+		{"", 0, "the receiver's own storage (no rule set yet)"},
+		{"", 3, "no rule of version 3: the receiver's own storage"},
+	} {
+		if got := ruleWords(c.rule, c.version); got != c.want {
+			t.Errorf("ruleWords(%q, %d) = %q, want %q", c.rule, c.version, got, c.want)
+		}
+	}
 }
 
 // TestRoutingKeysFollowTheRole guards the keys of the rule sets: a reader reads the

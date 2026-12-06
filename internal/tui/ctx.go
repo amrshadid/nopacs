@@ -102,6 +102,12 @@ type ctx struct {
 	// id; nextPlace is the place of the screen a flow is about to open.
 	places    map[int]placeRef
 	nextPlace *placeRef
+	// opening is the id of a picker being opened over a form: it is on its
+	// way to the stack as a command's answer, and the letters typed meanwhile
+	// reach the form, which keeps them in ahead until the picker is there to
+	// take them.
+	opening int
+	ahead   string
 	// names holds the names the lists and choices have read, for the bar;
 	// recent are the last places opened, newest first.
 	names  nameCache

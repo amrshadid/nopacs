@@ -64,6 +64,11 @@ var attrGuides = map[string]attrGuide{
 	"calling_ae":            {"AE title of the sender that sent the study", "text", "SCANNER", v1.SearchLevel_SEARCH_LEVEL_STUDY},
 	"called_ae":             {"AE title the study was sent to", "text", "NOPACS", v1.SearchLevel_SEARCH_LEVEL_STUDY},
 	"patient.label":         {"the patient's label", "text", "pat-u7ltdkd4", v1.SearchLevel_SEARCH_LEVEL_PATIENT},
+	"AccessionNumber":       {"number the site gave the order for the study", "text", "A1234567", 0},
+	"StudyID":               {"identifier the site gave the study", "text", "S17", 0},
+	"PatientID":             {"the patient's identifier after de-identification", "text", "SUBJ-0042", 0},
+	"PatientName":           {"the patient's name after de-identification", "text", "Doe^Jane", 0},
+	"StudyTime":             {"time of day the study began", "time", "09:30:00", 0},
 }
 
 // catalogFields are the fields of the catalog a condition may name beside the
@@ -76,7 +81,36 @@ func guideOf(field string) attrGuide {
 	if g, ok := attrGuides[field]; ok {
 		return g
 	}
-	return attrGuide{"a value read from the file's header", "text", "...", 0}
+	return attrGuide{"a value read from the file's header", "text", "VALUE", 0}
+}
+
+// guideForAttr is what is known of an attribute the server listed: the
+// program's own guide when it has one, otherwise what the server says of the
+// attribute (its words, the form of its value and an example), so an
+// attribute added to the archive never shows a placeholder where an example
+// belongs.
+func guideForAttr(a *v1.SearchAttribute) attrGuide {
+	if g, ok := attrGuides[a.GetField()]; ok {
+		return g
+	}
+	g := guideOf(a.GetField())
+	if d := a.GetDescription(); d != "" {
+		g.meaning = d
+	}
+	if e := a.GetExample(); e != "" {
+		g.example = strings.Trim(e, `"`)
+	}
+	switch a.GetKind() {
+	case "number":
+		g.kind = "number"
+	case "date":
+		g.kind = "date"
+	case "time":
+		g.kind = "time"
+	case "date and time":
+		g.kind = "datetime"
+	}
+	return g
 }
 
 // searchOp is a way to match a value: its words, the operator the condition
@@ -93,7 +127,7 @@ func opsFor(kind string) []searchOp {
 	case "number":
 		return []searchOp{{"equals", "==", 1}, {"is at least", ">=", 1}, {"is at most", "<=", 1}, {"is more than", ">", 1},
 			{"is less than", "<", 1}, {"is between", "between", 2}, {"is one of", "in", 3}}
-	case "date":
+	case "date", "time", "datetime":
 		return []searchOp{{"is on", "==", 1}, {"is after", ">", 1}, {"is before", "<", 1}, {"is between", "between", 2}}
 	}
 	return []searchOp{{"is", "=", 1}, {"is exactly", "==", 1}, {"is not", "!=", 1}, {"starts with", "prefix", 1},
@@ -277,17 +311,35 @@ func (b searchBuild) wordsText() string {
 
 // command is the command of the command line that runs the same search.
 func (b searchBuild) command(tenant string) string {
+	return paramsCommand(tenant, b.params())
+}
+
+// shellWord quotes a word for a shell whatever it holds: single quotes, with
+// each quote inside written as '\”, so a condition pastes as it was typed.
+func shellWord(s string) string {
+	return "'" + strings.ReplaceAll(clean(s), "'", `'\''`) + "'"
+}
+
+// paramsCommand is the command line that runs the search p asks for: the
+// condition quoted, then the level, the order, the count and the facet.
+func paramsCommand(tenant string, p searchParams) string {
 	cmd := "nopacs search " + clean(tenant)
-	if q := b.queryText(); q != "" {
-		cmd += " '" + strings.ReplaceAll(clean(q), "'", `'\''`) + "'"
+	if p.query != "" {
+		cmd += " " + shellWord(p.query)
 	}
-	if b.levelOrSeries() != v1.SearchLevel_SEARCH_LEVEL_SERIES {
-		cmd += " --level " + levelName(b.levelOrSeries())
+	if p.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED && p.level != v1.SearchLevel_SEARCH_LEVEL_SERIES {
+		cmd += " --level " + levelName(p.level)
 	}
-	if len(b.order) > 0 {
-		cmd += " --order '" + strings.ReplaceAll(clean(orderWords(b.order)), "'", `'\''`) + "'"
+	if len(p.order) > 0 {
+		cmd += " --order " + shellWord(orderWords(p.order))
 	}
-	return cmd + " --count"
+	if p.count {
+		cmd += " --count"
+	}
+	if p.facet != "" {
+		cmd += " --facet " + clean(p.facet)
+	}
+	return cmd
 }
 
 // matches words the answer of the last run, or says how to get one.
@@ -353,6 +405,13 @@ func valueFor(kind, raw string) (string, error) {
 			return "", fault.New(fault.Invalid, raw+" is not a date: write it like 2024-01-31")
 		}
 		return d, nil
+	case "time", "datetime":
+		// A time of day, or a day and time, is written as the file holds it,
+		// digits with the separators of ISO 8601, and is not quoted.
+		if strings.Trim(raw, "0123456789:.T-") != "" {
+			return "", fault.New(fault.Invalid, raw+" is not a time: write it like 09:30:00 or 2024-03-15T09:30:00")
+		}
+		return raw, nil
 	}
 	if strings.ContainsAny(raw, "\"\\") {
 		return "", fault.New(fault.Invalid, "a value may not hold a double quote or a backslash")
@@ -362,30 +421,53 @@ func valueFor(kind, raw string) (string, error) {
 
 // newConditionForm asks, for one attribute, how to match and the value, with
 // what the attribute means, an example and the form its value takes written on
-// the form; on enter it tells the search screen the condition it built.
-func newConditionForm(c *ctx, owner int, attr string) screen {
-	g := guideOf(attr)
+// the form; on enter it tells the search screen the condition it built. values,
+// when the archive's values of the attribute are known, are offered as a picker
+// for the value (a value typed that is none of them is still taken).
+func newConditionForm(c *ctx, owner int, attr string, g attrGuide, values []pickItem) screen {
 	ops := opsFor(g.kind)
 	words := make([]string, len(ops))
 	for i, o := range ops {
 		words[i] = o.words
 	}
 	format := map[string]string{
-		"text":   "text, as it is in the file (letters are matched without regard to case)",
-		"number": "a number, such as 1.5",
-		"date":   "a date, written 2024-01-31 (or 20240131)",
+		"text":     "text, as it is in the file (letters are matched without regard to case)",
+		"number":   "a number, such as 1.5",
+		"date":     "a date, written 2024-01-31 (or 20240131)",
+		"time":     "a time of day, written 09:30:00",
+		"datetime": "a day and time, written 2024-03-15T09:30:00",
 	}[g.kind]
+	match := formField{label: "Match", choices: words}
+	if g.kind == "text" {
+		match.hint = "\"is\" ignores case and accents; \"is exactly\" matches the value as it is written"
+	}
+	value := formField{label: "Value", hint: "e.g. " + g.example + "; for \"is one of\" separate values with commas"}
+	if len(values) > 0 {
+		value = pickerField("Value", "enter picks one of the values the archive holds, or type another; for \"is one of\" type them separated by commas", "value", values, "")
+		value.pick.typed = func(text string) error {
+			for _, part := range strings.Split(text, ",") {
+				if _, err := valueFor(g.kind, part); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	intro := []string{
+		clean(attr) + ": " + g.meaning + ".",
+		"Example: " + clean(attr) + " " + ops[0].words + " " + g.example + ".",
+		"Left and right choose how to match; then give the value: " + format + ".",
+	}
+	if g.kind == "text" {
+		intro = append(intro, "\"is\" ignores case and accents (MR matches mr); \"is exactly\" needs the same letters, accents and case.")
+	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Add a condition on " + clean(attr),
-		intro: []string{
-			clean(attr) + ": " + g.meaning + ".",
-			"Example: " + clean(attr) + " " + ops[0].words + " " + g.example + ".",
-			"Left and right choose how to match; then type the value: " + format + ".",
-		},
+		intro:   intro,
 		fields: []formField{
-			{label: "Match", choices: words},
-			{label: "Value", hint: "e.g. " + g.example + "; for \"is one of\" separate values with commas"},
+			match,
+			value,
 			{label: "And", hint: "only for \"is between\": the other end, included"},
 		},
 		verb: "add",
@@ -478,7 +560,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		lines = append(lines, b.matches(), b.orderText())
 		if sel != nil {
 			a, _ := sel.ref.(*v1.SearchAttribute)
-			g := guideOf(a.GetField())
+			g := guideForAttr(a)
 			lines = append(lines, a.GetField()+" ("+g.kind+"): "+g.meaning+"; try: "+a.GetField()+" "+opsFor(g.kind)[0].words+" "+g.example)
 		}
 		return paneOf(c, lines...)
@@ -488,7 +570,13 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		if !a.GetReady() {
 			return say(a.GetField() + " is still being filled: a search that names it is refused until it is ready")
 		}
-		return push(newConditionForm(c, l.id, a.GetField()), nil)
+		g := guideForAttr(a)
+		if g.kind != "text" {
+			return push(newConditionForm(c, l.id, a.GetField(), g, nil), nil)
+		}
+		// The values the archive holds are read first, so the form offers
+		// them; a read that fails leaves the value to be typed.
+		return facetValuesCall(c, l.id, tenant, a.GetField(), g)
 	}
 	self := func(act string) func(c *ctx, self screen, _ any) tea.Cmd {
 		return func(_ *ctx, s screen, _ any) tea.Cmd { return toSelf(s.sid(), searchActMsg{act}) }
@@ -526,6 +614,8 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		b := l.params.(searchBuild)
 		switch m := msg.(type) {
+		case facetValuesMsg:
+			return l, push(newConditionForm(c, l.id, m.field, m.guide, m.values), nil), true
 		case condAddedMsg:
 			b.conds, b.ran = append(append([]searchCond{}, b.conds...), m.cond), false
 		case examplePickedMsg:

@@ -106,6 +106,18 @@ All notable changes to NoPACs are written here. The form is
   (`docs/reference/screens.md`): every screen with its purpose, who may
   open it, its keys, the API methods it calls, the equivalent command and
   what can be undone, kept in step by `make check-docs`.
+- The interactive program's Add a receiver form checks the name before any
+  call, moves the cursor to the first wrong field, offers the free allotted
+  ports as a list, quotes the command it shows, and asks before esc drops
+  typed values. The routing screens say how to make a first version and
+  show a plain dry run, including a target storage left unchanged; help
+  pages list only the keys of the screen they open from.
+- The interactive program tells a masked key holder why a series archived
+  as received has no instances or download, and a list that fails to load
+  gives the server's reason. Times and labels are no longer cut at 80
+  columns, the tenant screen fits five receivers at 80x24, search offers
+  the archive's own values for a field and shows the real quoted command,
+  the selection counts each file once, and `a` makes a tenant.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

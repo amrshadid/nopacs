@@ -261,8 +261,10 @@ func summarizeAttach(c *ctx, owner int, m attachSummaryMsg) tea.Cmd {
 // attachStartMsg tells the summary to make the attach.
 type attachStartMsg struct{}
 
-// attachSummaryScreen is the summary of an attach before it is made: s makes
-// it, e goes back to the values, x leaves.
+// attachSummaryScreen is the summary of an attach before it is made. Its three
+// choices are reached by the arrows and enter: change the values goes back to
+// the form, attach the replica makes it, cancel leaves; the cursor starts on
+// the first, which changes nothing.
 type attachSummaryScreen struct {
 	detailScreen
 	m    attachSummaryMsg

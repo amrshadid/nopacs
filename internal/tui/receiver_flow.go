@@ -46,7 +46,7 @@ type receiverFlow struct {
 
 // addReceiverChoices are what the add flow reads before it opens.
 func addReceiverChoices(c *ctx) choiceWant {
-	return choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), importRoots: true, tenantKeys: true, namingPresets: true}
+	return choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), importRoots: true, tenantKeys: true, namingPresets: true, ports: true}
 }
 
 // newAddReceiverFlow opens the flow that adds a receiver of any type, the
@@ -64,7 +64,7 @@ func newAddReceiverFlow(c *ctx, tenant string) tea.Cmd {
 // receiver as it is now.
 func changeChoices(c *ctx, rc *v1.Receiver) choiceWant {
 	return choiceWant{storages: true, profiles: true, asReceived: !c.acc.maskedKey(), senders: true, dimseSenders: rc.GetDimse() != nil || rc.GetType() == nil,
-		tenantKeys: rc.GetStow() != nil, receivers: true}
+		tenantKeys: rc.GetStow() != nil, receivers: true, ports: rc.GetDimse() != nil}
 }
 
 // freshReceiver is the receiver named rc as the server holds it now, from the
@@ -81,7 +81,7 @@ func freshReceiver(set choiceSet, rc *v1.Receiver) *v1.Receiver {
 // newEditReceiverFlow reads the receiver as it is now, with its etag, and the
 // tenant's choices, then opens the flow that changes it.
 func newEditReceiverFlow(c *ctx, tenant string, rc *v1.Receiver) tea.Cmd {
-	return withChoices(c, tenant, "Change receiver "+clean(rc.GetName()), "nopacs receiver update "+clean(tenant)+" "+clean(rc.GetName())+" --test-only", changeChoices(c, rc),
+	return withChoices(c, tenant, "Change receiver "+clean(rc.GetName()), "nopacs receiver update "+shellArg(tenant)+" "+shellArg(rc.GetName())+" --test-only", changeChoices(c, rc),
 		func(c *ctx, set choiceSet) screen {
 			now := freshReceiver(set, rc)
 			rf := &receiverFlow{tenant: tenant, set: set, rc: now}
@@ -120,7 +120,7 @@ func kindOf(word string) receiverKind {
 func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	set := rf.set
 	fields := []formField{
-		{label: lblName, hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1", in: field{}.set(name)},
+		{label: lblName, hint: "1 to 63 lowercase letters, digits and hyphens, starting with a letter, such as scanner-1", kind: kindName, in: field{}.set(name)},
 		storageField(set, ""),
 		deidField(rf.tenant, set, ""),
 	}
@@ -131,7 +131,7 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	case kindDimse:
 		fields = append(fields,
 			formField{label: lblAET, hint: "up to 16 characters, such as NOPACS", kind: kindAE},
-			formField{label: lblPort, hint: "empty: the server picks one of the tenant's allotted ports"},
+			portField(rf.tenant, set.ports, 0),
 			formField{label: lblWho, choices: whoChoices},
 			formField{label: lblCallers, hint: "AE titles, address ranges such as 10.20.0.0/24, or TITLE@RANGE, separated by commas"})
 	case kindStow:
@@ -187,7 +187,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 		}
 		fields = append(fields,
 			withKind(kindAE, filled(lblAET, "up to 16 characters", dm.GetAeTitle())),
-			filled(lblPort, "one of the tenant's allotted ports", strconv.Itoa(int(dm.GetPort()))),
+			portField(rf.tenant, set.ports, dm.GetPort()),
 			formField{label: lblWho, choices: whoChoices, sel: who},
 			filled(lblCallers, "AE titles, address ranges or TITLE@RANGE, separated by commas", callersText(dm.GetAllowedCallers())))
 	case rc.GetStow() != nil:
@@ -224,16 +224,19 @@ func (rf *receiverFlow) spec(askType bool) trialSpec {
 		s.heading, s.change, s.etag = "Change receiver "+clean(rf.rc.GetName()), true, rf.rc.GetEtag()
 	case askType:
 		s.types = receiverTypeWords
+		if pc := rf.set.ports; pc.read && len(pc.free) == 0 {
+			s.intro = []string{"DICOM receivers: " + noFreePortWords(rf.tenant, pc) + "."}
+		}
 	default:
 		s.heading, s.typ = "Add "+receiverKindWords[rf.kind]+" "+clean(rf.name), receiverTypeWords[rf.kind]
 	}
 	if s.change {
 		s.reread = func(c *ctx) tea.Cmd { return rf.reread(c) }
 		s.undo = func(ref string) string {
-			return "nopacs receiver update " + clean(rf.tenant) + " " + clean(ref) + " with the values it had"
+			return "nopacs receiver update " + shellArg(rf.tenant) + " " + shellArg(ref) + " with the values it had"
 		}
 	} else {
-		s.undo = func(ref string) string { return "nopacs receiver delete " + clean(rf.tenant) + " " + clean(ref) }
+		s.undo = func(ref string) string { return "nopacs receiver delete " + shellArg(rf.tenant) + " " + shellArg(ref) }
 	}
 	return s
 }
@@ -271,31 +274,31 @@ func (rf *receiverFlow) fieldsFor(c *ctx, typ string, prev map[string]string) []
 func receiverFlags(rc *v1.Receiver) []string {
 	var w []string
 	if rc.GetStorage() != "" {
-		w = append(w, "--storage", clean(rc.GetStorage()))
+		w = append(w, "--storage", shellArg(rc.GetStorage()))
 	}
 	if d := deidWord(rc); d == asReceivedChoice {
 		w = append(w, "--as-received")
 	} else if d != "" {
-		w = append(w, "--profile", clean(d))
+		w = append(w, "--profile", shellArg(d))
 	}
 	if dm := rc.GetDimse(); dm != nil {
-		w = append(w, "--aet", clean(dm.GetAeTitle()))
+		w = append(w, "--aet", shellArg(dm.GetAeTitle()))
 		if dm.GetPort() != 0 {
 			w = append(w, "--port", itoa(int64(dm.GetPort())))
 		}
 		w = append(w, callerFlags(dm)...)
 	}
 	for _, k := range rc.GetStow().GetKeyIds() {
-		w = append(w, "--allow-key", clean(k))
+		w = append(w, "--allow-key", shellArg(k))
 	}
 	if im := rc.GetImporter(); im != nil {
-		w = append(w, "--root", clean(im.GetRoot()), "--layout", strings.ToLower(strings.TrimPrefix(im.GetLayout().String(), "IMPORT_LAYOUT_")))
+		w = append(w, "--root", shellArg(im.GetRoot()), "--layout", strings.ToLower(strings.TrimPrefix(im.GetLayout().String(), "IMPORT_LAYOUT_")))
 		if im.GetPathPattern() != "" {
-			w = append(w, "--pattern", strconv.Quote(im.GetPathPattern()), "--unit-depth", itoa(int64(im.GetUnitDepth())))
+			w = append(w, "--pattern", shellWord(im.GetPathPattern()), "--unit-depth", itoa(int64(im.GetUnitDepth())))
 		}
 	}
 	if p := rc.GetNaming().GetPreset(); p != "" {
-		w = append(w, "--naming-preset", clean(p))
+		w = append(w, "--naming-preset", shellArg(p))
 	}
 	if rc.GetEnabled() {
 		w = append(w, "--enabled")
@@ -312,11 +315,11 @@ func callerFlags(dm *v1.DimseReceiver) []string {
 	for _, r := range dm.GetAllowedCallers().GetRules() {
 		switch {
 		case r.GetCallingAeTitle() != "" && r.GetAddressRange() != "":
-			w = append(w, "--allow-aet-from", clean(r.GetCallingAeTitle()+"@"+r.GetAddressRange()))
+			w = append(w, "--allow-aet-from", shellArg(r.GetCallingAeTitle()+"@"+r.GetAddressRange()))
 		case r.GetAddressRange() != "":
-			w = append(w, "--allow-from", clean(r.GetAddressRange()))
+			w = append(w, "--allow-from", shellArg(r.GetAddressRange()))
 		default:
-			w = append(w, "--allow-aet", clean(r.GetCallingAeTitle()))
+			w = append(w, "--allow-aet", shellArg(r.GetCallingAeTitle()))
 		}
 	}
 	return w
@@ -325,7 +328,7 @@ func callerFlags(dm *v1.DimseReceiver) []string {
 // receiverCommand is the command that adds the receiver the values describe:
 // as far as they are filled, with --test-only while testing.
 func receiverCommand(tenant, name string, kind receiverKind, rc *v1.Receiver, testOnly bool) string {
-	words := []string{"nopacs receiver create", clean(tenant), clean(name)}
+	words := []string{"nopacs receiver create", shellArg(tenant), shellArg(name)}
 	switch kind {
 	case kindStow:
 		words = append(words, "--type stow")
@@ -351,12 +354,12 @@ func (rf *receiverFlow) command(v trialValues, testOnly bool) string {
 		if next, paths, err := receiverChanges(v.form, rf.start, rf.rc); err == nil {
 			flags = changeFlags(paths, next)
 		}
-		cmd := "nopacs receiver update " + clean(rf.tenant) + " " + clean(rf.rc.GetName())
+		cmd := "nopacs receiver update " + shellArg(rf.tenant) + " " + shellArg(rf.rc.GetName())
 		if len(flags) > 0 {
 			cmd += " " + strings.Join(flags, " ")
 		}
 		if why := v.get(lblForceWhy); why != "" {
-			cmd += " --force --force-reason " + strconv.Quote(clean(why))
+			cmd += " --force --force-reason " + shellWord(why)
 		}
 		if testOnly {
 			return cmd + " --test-only"
@@ -395,26 +398,26 @@ func changeFlags(paths []string, next *v1.Receiver) []string {
 		case "enabled":
 			w = append(w, "--enabled="+strconv.FormatBool(next.GetEnabled()))
 		case "storage":
-			w = append(w, "--storage", clean(next.GetStorage()))
+			w = append(w, "--storage", shellArg(next.GetStorage()))
 		case "deidentification":
 			if next.GetAsReceived() != nil {
 				w = append(w, "--as-received")
 			} else {
-				w = append(w, "--profile", clean(deidWord(next)))
+				w = append(w, "--profile", shellArg(deidWord(next)))
 			}
 		case "forward_to":
 			for _, f := range next.GetForwardTo() {
-				w = append(w, "--forward-to", clean(f))
+				w = append(w, "--forward-to", shellArg(f))
 			}
 		case "dimse.ae_title":
-			w = append(w, "--aet", clean(dm.GetAeTitle()))
+			w = append(w, "--aet", shellArg(dm.GetAeTitle()))
 		case "dimse.port":
 			w = append(w, "--port", itoa(int64(dm.GetPort())))
 		case "dimse.allowed_callers", "dimse.any_caller":
 			w = append(w, callerFlags(dm)...)
 		case "stow.key_ids":
 			for _, k := range next.GetStow().GetKeyIds() {
-				w = append(w, "--allow-key", clean(k))
+				w = append(w, "--allow-key", shellArg(k))
 			}
 		}
 	}

@@ -183,9 +183,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.c.nextPlace = nil
 			}
 		}
-		m.stack = append(m.stack, msg.s)
-		m = m.closeBarForGuard(msg.s)
-		return m.setTop(), msg.cmd
+		s, cmd := msg.s, msg.cmd
+		if m.c.opening != 0 && s.sid() == m.c.opening {
+			// The letters typed while this picker was on its way are its
+			// filter's, after the one that opened it.
+			if t, ok := s.(interface {
+				takeAhead(c *ctx, text string) (screen, tea.Cmd)
+			}); ok && m.c.ahead != "" {
+				var more tea.Cmd
+				s, more = t.takeAhead(m.c, m.c.ahead)
+				cmd = tea.Batch(cmd, more)
+			}
+			m.c.opening, m.c.ahead = 0, ""
+		}
+		m.stack = append(m.stack, s)
+		m = m.closeBarForGuard(s)
+		return m.setTop(), cmd
 	case replaceMsg:
 		old := m.top()
 		m.c.cancelOwner(old.sid())
@@ -260,6 +273,13 @@ func (m model) done(d doneMsg) (tea.Model, tea.Cmd) {
 		// A flow that failed to read what it needs opens no screen: the
 		// place it was to open must not mark the next screen pushed.
 		m.c.nextPlace = nil
+		// A form that shows a refusal beside its fields says it once: the
+		// bottom line would repeat it.
+		for _, s := range m.stack {
+			if f, ok := s.(formScreen); ok && s.sid() == d.to && f.refusal {
+				m.err = nil
+			}
+		}
 	case canceledMsg:
 		if background {
 			// A stream stopped as its screen was left says nothing.

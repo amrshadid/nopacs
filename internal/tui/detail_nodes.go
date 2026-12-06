@@ -23,9 +23,11 @@ const serverDefault = "the server's default"
 func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, recent *recentEvents) []panelSpec {
 	// A block's key is named in its panel only to who may press it: an
 	// admin on the tenant whose key is not masked.
-	adds := func(key string) string {
+	adds := func(words string) string {
 		if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
-			return "; " + key + " adds the service"
+			// The block's action has no letter on the screen: it is reached
+			// by the arrows, from the list of actions below.
+			return "; choose " + words + " under Answers below to add the service"
 		}
 		return ""
 	}
@@ -42,11 +44,11 @@ func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, re
 		rowsPanel(c, "Limits", receiverLimits(rc)),
 	}
 	if dm := rc.GetDimse(); dm != nil {
-		ps = append(ps, qrPanel(c, dm, adds("Q")))
+		ps = append(ps, qrPanel(c, dm, adds("Query/Retrieve")))
 		if dm.GetQueryRetrieve() != nil || (seen != nil && seen.total > 0) {
 			ps = append(ps, qrRefusalPanel(c, seen))
 		}
-		ps = append(ps, wlPanel(c, dm, adds("W")), commitPanel(c, dm, adds("M")))
+		ps = append(ps, wlPanel(c, dm, adds("worklist")), commitPanel(c, dm, adds("commitment")))
 		if dm.GetCommitment() != nil || (recent != nil && len(recent.lines) > 0) {
 			ps = append(ps, recentPanel(c, recent))
 		}

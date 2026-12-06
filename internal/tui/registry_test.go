@@ -136,11 +136,28 @@ func openedPlace(t *testing.T, p Place, w, h int) []string {
 	r.key("?")
 	if hs, ok := r.m.top().(helpScreen); ok {
 		seen := map[string]bool{}
+		own := map[string]string{}
+		for _, k := range top.keys() {
+			own[k.key] = k.what
+		}
 		for _, k := range hs.entries {
 			if seen[k.key] {
 				bad = append(bad, "its help names the key "+k.key+" twice")
 			}
 			seen[k.key] = true
+			// A line is the screen's own words for the key: no other
+			// screen's words for the same letter are joined to them, and
+			// no clause is said twice.
+			if what, ok := own[k.key]; ok && what != k.what {
+				bad = append(bad, fmt.Sprintf("its help says %q for %s, the screen says %q", k.what, k.key, what))
+			}
+			clauses := map[string]bool{}
+			for _, cl := range strings.Split(k.what, ": ") {
+				if cl = strings.ToLower(strings.TrimSpace(cl)); clauses[cl] {
+					bad = append(bad, fmt.Sprintf("its help line for %s says %q twice", k.key, cl))
+				}
+				clauses[cl] = true
+			}
 		}
 	}
 	return bad

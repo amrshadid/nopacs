@@ -61,6 +61,10 @@ type choiceWant struct {
 	// namingPresets asks for the ready-made naming rules the server knows by
 	// name, which a receiver's naming starts from.
 	namingPresets bool
+	// ports asks for the ports the installation allotted to the tenant
+	// (receiver.ports) and which of them no receiver of the tenant holds;
+	// the receivers are read with it.
+	ports bool
 	// heldFiles, when set, asks for the tenant's held files that match it.
 	heldFiles *heldFilter
 	// resolveMarks asks that a selection that leaves parts out be written as
@@ -148,6 +152,8 @@ type choiceSet struct {
 	importReceivers []importChoice
 	// namingPresets are the ready-made naming rules, in the server's order.
 	namingPresets []*v1.NamingPreset
+	// ports are the tenant's allotted ports and the free ones among them.
+	ports portChoice
 	// expanded is the selection written as the references that remain, when
 	// the flow asked for it (choiceWant.resolveMarks); nil otherwise.
 	expanded []selEntry
@@ -293,7 +299,7 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 			}
 		}
 	}
-	if want.receivers || want.importReceivers || want.receiverKinds {
+	if want.receivers || want.importReceivers || want.receiverKinds || want.ports {
 		token := ""
 		for range choicePages {
 			res, err := client.Call(ctx, cl, "receiver list", func(ctx context.Context) (*v1.ListReceiversResponse, error) {
