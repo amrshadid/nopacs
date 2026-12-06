@@ -324,6 +324,15 @@ other lists' tokens are at most 1 KiB.
 The audit entry of a search or an export records the order's fields and directions
 (`order: study.date desc, SeriesNumber`), never a value.
 
+**In an assistant and in the program.** The `search` and `export_search` tools of
+[the assistant's server](mcp.md) take `order` as a string written as `--order` is, with the same
+refusals; the tools' description points to the `sortable` field of `search_attributes`.
+The program picks the order instead of typing it: on the search screen, `a` lists the
+fields the server marks sortable at the level being searched and, with left and right,
+the direction; up to three, `d` removes the last. The screen says the order and the
+command line that does the same, the rows come in it, and the results and the export
+carry it.
+
 ## Masked keys
 
 A key made with `--masked` may not learn the values a file held as it was

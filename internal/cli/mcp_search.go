@@ -19,6 +19,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/mcp"
 )
 
@@ -36,6 +37,21 @@ func mcpLevel(args mcp.Args) (v1.SearchLevel, string, error) {
 		return 0, "", mcpInvalid(`"level" is series, study or patient`)
 	}
 	return lv, s, nil
+}
+
+// mcpOrder reads the order argument of search and export_search as the
+// command's --order reads it, so one text means the same on both; the
+// server checks each field against the level and names the one it refuses.
+func mcpOrder(args mcp.Args) ([]*v1.SearchOrder, error) {
+	text, err := mcpText(args, "order")
+	if err != nil {
+		return nil, err
+	}
+	o, err := readOrder(text, `"order"`)
+	if err != nil {
+		return nil, mcpInvalid("%s", fault.Message(err))
+	}
+	return o, nil
 }
 
 // search answers search.
@@ -56,12 +72,16 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	order, err := mcpOrder(args)
+	if err != nil {
+		return "", err
+	}
 	size, token, err := mcpPage(args, mcpDefaultRows, mcpMaxRows)
 	if err != nil {
 		return "", err
 	}
 	res, err := mcpCall(ctx, t, "search", func(ctx context.Context) (*v1.SearchResponse, error) {
-		return t.c.Search.Search(ctx, &v1.SearchRequest{Tenant: tenant, Level: lv, Query: cond, PageSize: size, PageToken: token, Count: count, Facet: facet})
+		return t.c.Search.Search(ctx, &v1.SearchRequest{Tenant: tenant, Level: lv, Query: cond, PageSize: size, PageToken: token, Count: count, Facet: facet, Order: order})
 	})
 	if err != nil {
 		return "", err
@@ -322,6 +342,10 @@ func (t *mcpTools) exportSearch(ctx context.Context, args mcp.Args) (string, err
 	if err != nil {
 		return "", mcpInvalid("%s", err.Error())
 	}
+	order, err := mcpOrder(args)
+	if err != nil {
+		return "", err
+	}
 	// The server stops at the limit itself, so the export is read to its
 	// proven end and recorded as done, never cut by this side.
 	params := url.Values{"format": {"jsonl"}, "level": {level}, "limit": {strconv.Itoa(limit)}}
@@ -330,6 +354,9 @@ func (t *mcpTools) exportSearch(ctx context.Context, args mcp.Args) (string, err
 	}
 	if len(fields) > 0 {
 		params.Set("fields", strings.Join(fields, ","))
+	}
+	if len(order) > 0 {
+		params.Set("order", orderText(order))
 	}
 	res, err := t.c.OpenExport(ctx, tenant, params)
 	if err != nil {

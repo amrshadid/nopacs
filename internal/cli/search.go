@@ -205,6 +205,12 @@ const orderFlagHelp = "sort by up to three fields, each FIELD [asc|desc], comma 
 // entry with no field, or with more than a field and a direction, is
 // refused.
 func searchOrder(text string) ([]*v1.SearchOrder, error) {
+	return readOrder(text, "--order")
+}
+
+// readOrder reads an order as searchOrder does, naming the flag or argument
+// it came from, what, in each refusal so a caller sees which input was wrong.
+func readOrder(text, what string) ([]*v1.SearchOrder, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, nil
 	}
@@ -236,9 +242,9 @@ func searchOrder(text string) ([]*v1.SearchOrder, error) {
 		case len(words) == 2 && strings.EqualFold(words[1], "desc"):
 			o.Descending = true
 		case len(words) == 0:
-			return nil, fault.New(fault.Invalid, "--order: a field is missing; write FIELD [asc|desc], comma separated")
+			return nil, fault.New(fault.Invalid, what+": a field is missing; write FIELD [asc|desc], comma separated")
 		default:
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("--order: %q is not FIELD [asc|desc]", output.Clean(strings.Join(words, " "))))
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s: %q is not FIELD [asc|desc]", what, output.Clean(strings.Join(words, " "))))
 		}
 		o.Field = words[0]
 		out = append(out, o)

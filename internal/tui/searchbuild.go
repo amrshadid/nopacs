@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -139,9 +140,33 @@ func (s searchCond) words() string {
 type searchBuild struct {
 	level v1.SearchLevel
 	conds []searchCond
+	// order is the fields the rows are sorted by, as the server names them.
+	order []*v1.SearchOrder
 	total *int64
 	lower bool
 	ran   bool
+}
+
+// params is what the build asks of the server when it is run.
+func (b searchBuild) params() searchParams {
+	return searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true, order: b.order}
+}
+
+// orderText is the order in words for the pane: each field with its
+// direction, or the way rows come when none is set.
+func (b searchBuild) orderText() string {
+	if len(b.order) == 0 {
+		return "Order: as archived; a adds a field to sort by, d removes the last"
+	}
+	parts := make([]string, len(b.order))
+	for i, o := range b.order {
+		dir := "smallest first"
+		if o.GetDescending() {
+			dir = "largest first"
+		}
+		parts[i] = o.GetField() + " " + dir
+	}
+	return "Order: " + strings.Join(parts, ", ")
 }
 
 // levelOrSeries is the level a build lists, series when none is set.
@@ -258,6 +283,9 @@ func (b searchBuild) command(tenant string) string {
 	}
 	if b.levelOrSeries() != v1.SearchLevel_SEARCH_LEVEL_SERIES {
 		cmd += " --level " + levelName(b.levelOrSeries())
+	}
+	if len(b.order) > 0 {
+		cmd += " --order '" + strings.ReplaceAll(clean(orderWords(b.order)), "'", `'\''`) + "'"
 	}
 	return cmd + " --count"
 }
@@ -438,7 +466,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.params = searchBuild{}
 	l.cmdOf = func(l listScreen) string { return l.params.(searchBuild).command(tenant) }
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return searchAttributesPage(c, l.id, l.gen, tenant) }
-	l.paneRows, l.pane = 5, func(c *ctx, l listScreen, sel *row) []string {
+	l.paneRows, l.pane = 6, func(c *ctx, l listScreen, sel *row) []string {
 		b := l.params.(searchBuild)
 		lines := wrap("Looking for "+b.wordsText(), max(c.w, 10))
 		if len(lines) > 2 {
@@ -447,7 +475,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		for len(lines) < 2 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, b.matches())
+		lines = append(lines, b.matches(), b.orderText())
 		if sel != nil {
 			a, _ := sel.ref.(*v1.SearchAttribute)
 			g := guideOf(a.GetField())
@@ -469,6 +497,15 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "r", help: "run and count", do: self("run")},
 		{key: "x", help: "remove last condition", do: self("remove")},
 		{key: "l", help: "level", do: self("level")},
+		{key: "a", help: "add a field to sort by", do: func(c *ctx, s screen, _ any) tea.Cmd {
+			cur, _ := s.(listScreen)
+			b := cur.params.(searchBuild)
+			if len(b.order) >= maxSearchOrder {
+				return say("a search sorts by at most three fields: d removes the last one first")
+			}
+			return orderFieldsCall(c, s.sid(), tenant, b.levelOrSeries())
+		}},
+		{key: "d", help: "remove the last sort field", do: self("unorder")},
 		{key: "w", help: "worked examples", do: func(c *ctx, s screen, _ any) tea.Cmd {
 			ns, cmd := newExamples(c, s.sid())
 			return push(ns, cmd)
@@ -477,7 +514,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "s", help: "type a condition", do: func(c *ctx, s screen, _ any) tea.Cmd {
 			cur, _ := s.(listScreen)
 			p := cur.params.(searchBuild)
-			return push(newSearchForm(c, tenant, searchParams{level: p.level, query: p.queryText()}, ""), nil)
+			return push(newSearchForm(c, tenant, searchParams{level: p.level, query: p.queryText(), order: p.order}, ""), nil)
 		}},
 		{key: "v", help: "values of the attribute", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			a, _ := ref.(*v1.SearchAttribute)
@@ -493,19 +530,37 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			b.conds, b.ran = append(append([]searchCond{}, b.conds...), m.cond), false
 		case examplePickedMsg:
 			b = m.b
+		case orderFieldsMsg:
+			// A field already in the order is not offered twice.
+			var free []orderChoice
+			for _, ch := range m.fields {
+				if !slices.ContainsFunc(b.order, func(o *v1.SearchOrder) bool { return o.GetField() == ch.field }) {
+					free = append(free, ch)
+				}
+			}
+			if len(free) == 0 {
+				return l, say("no other field of the " + levelName(b.levelOrSeries()) + " level can sort the rows"), true
+			}
+			return l, push(newOrderForm(c, l.id, free), nil), true
+		case orderAddedMsg:
+			b.order, b.ran = append(append([]*v1.SearchOrder{}, b.order...), m.order), false
 		case searchActMsg:
 			switch m.act {
 			case "remove":
 				if len(b.conds) > 0 {
 					b.conds, b.ran = b.conds[:len(b.conds)-1], false
 				}
+			case "unorder":
+				if len(b.order) > 0 {
+					b.order, b.ran = b.order[:len(b.order)-1], false
+				}
 			case "clear":
-				b = searchBuild{level: b.level}
+				b = searchBuild{level: b.level, order: b.order}
 			case "level":
-				b.level, b.ran = nextLevel(b.levelOrSeries()), false
+				// The fields that sort belong to a level: another level's order would be refused.
+				b.level, b.order, b.ran = nextLevel(b.levelOrSeries()), nil, false
 			case "run":
-				p := searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true}
-				return l, searchPage(c, l.id, 0, "", tenant, p), true
+				return l, searchPage(c, l.id, 0, "", tenant, b.params()), true
 			}
 		case searchPageMsg:
 			if !m.first {
@@ -513,7 +568,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			}
 			b.total, b.lower, b.ran = m.total, m.lower, true
 			l.params = b
-			rl := newSearchResults(c, tenant, searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true})
+			rl := newSearchResults(c, tenant, b.params())
 			rl.gen++
 			rl.loading = true
 			m.page.gen = rl.gen

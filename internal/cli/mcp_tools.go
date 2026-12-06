@@ -42,6 +42,7 @@ const (
 	schemaTenant = `"tenant": {"type": "string", "description": "The tenant's name, as list_tenants answers it. Example: \"lab1\"."}`
 	schemaLimit  = `"limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "How many rows to answer, 25 when not given."}`
 	schemaPage   = `"page_token": {"type": "string", "description": "The nextPageToken of the previous answer, to read the next page. Leave it out for the first page."}`
+	schemaOrder  = `"order": {"type": "string", "description": "Sort the rows by up to three fields, each FIELD [asc|desc], comma separated, written as a condition names a field. Only fields marked sortable at the level asked sort; call search_attributes and read each field's sortable and level (a series attribute sorts series; study.date sorts studies; patient.label sorts patients). Rows without a value come last. A field that cannot sort, or more than three, is refused, naming the field. Leave it out for the order the rows were archived. Example: \"study.date desc, calling_ae\"."}`
 	schemaLevel  = `"level": {"type": "string", "enum": ["series", "study", "patient"], "description": "What each row is: series (the default), study or patient."}`
 	schemaCond   = `"condition": {"type": "string", "description": "A condition in the condition language (read the resource nopacs://guide/conditions). Leave it out for every row. Example: Modality == \"MR\" and SliceThickness < 1.5"}`
 )
@@ -117,7 +118,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 		{
 			Name: "search", Title: "Search the archive",
 			Description: "Find series, studies or patients by the values their files hold, with a condition in the condition language. Optionally count the matches or list the values of one field with how many rows have each (a facet). A condition no index serves is refused, naming the field.",
-			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaCond, schemaLevel,
+			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaCond, schemaLevel, schemaOrder,
 				`"count": {"type": "boolean", "description": "Also count every row that matches."}`,
 				`"facet": {"type": "string", "description": "List the values of this field among the matches, with how many rows have each. Example: \"Modality\"."}`,
 				schemaLimit, schemaPage),
@@ -125,7 +126,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 		},
 		{
 			Name: "search_attributes", Title: "Search fields",
-			Description: "List every field a search condition can name in a tenant: the DICOM attributes it indexes and the catalog fields, each with its kind, an example value, whether it is ready, and the other names (DICOM keywords and tags, such as StudyInstanceUID for study.study_uid) a condition may give it.",
+			Description: "List every field a search condition can name in a tenant: the DICOM attributes it indexes and the catalog fields, each with its kind, an example value, whether it is ready, whether it can sort a search (sortable, for the order argument of search and export_search), and the other names (DICOM keywords and tags, such as StudyInstanceUID for study.study_uid) a condition may give it.",
 			InputSchema: schema([]string{"tenant"}, schemaTenant),
 			Call:        t.searchAttributes,
 		},
@@ -177,7 +178,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 		{
 			Name: "export_search", Title: "Rows of a search",
 			Description: "Answer the rows of a search as a table: one object per series, study or patient, with the labels that place it, its counts and the fields asked. Answers at most limit rows (100 when not given, 1000 at most) and says whether more exist; it writes no file.",
-			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaCond, schemaLevel,
+			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaCond, schemaLevel, schemaOrder,
 				`"fields": {"type": "array", "items": {"type": "string"}, "maxItems": 100, "description": "The search fields each row holds. Example: [\"Modality\", \"study.date\"]. Leave it out for every indexed field of the level and above."}`,
 				`"limit": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "How many rows to answer, 100 when not given."}`),
 			Call: t.exportSearch,

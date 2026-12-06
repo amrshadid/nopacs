@@ -19,7 +19,7 @@ func TestSearchOrderFlag(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
 	r.fake.SetSearchRows(nil, nil, []*v1.Series{{PatientLabel: "pat-01", StudyLabel: "stu-01", Label: "ser-01", Modality: "MR"}})
-	mustOut(r, "search", "lab1", "--order", "study.date DESC, (0020,0011), Modality asc")
+	mustOut(r, "search", "lab1", "--order", "SeriesDescription DESC, (0020,0011), Modality asc")
 	reqs := r.fake.SearchRequests()
 	if len(reqs) == 0 {
 		t.Fatal("no search reached the server")
@@ -28,8 +28,8 @@ func TestSearchOrderFlag(t *testing.T) {
 	for _, o := range reqs[len(reqs)-1].GetOrder() {
 		got = append(got, o.GetField()+map[bool]string{true: " desc", false: ""}[o.GetDescending()])
 	}
-	if strings.Join(got, "|") != "study.date desc|(0020,0011)|Modality" {
-		t.Errorf("the order sent is %q, want study.date desc, (0020,0011), Modality", got)
+	if strings.Join(got, "|") != "SeriesDescription desc|(0020,0011)|Modality" {
+		t.Errorf("the order sent is %q, want SeriesDescription desc, (0020,0011), Modality", got)
 	}
 	for _, bad := range []string{"study.date,", "study.date sideways up", ", Modality"} {
 		before := len(r.fake.SearchRequests())

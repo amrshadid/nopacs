@@ -102,8 +102,10 @@ func (h searchHandler) BackfillAttribute(_ context.Context, req *v1.BackfillAttr
 	return &v1.BackfillAttributeResponse{Job: proto.Clone(j).(*v1.Job)}, nil
 }
 
-// Search answers the rows set for the level, a page at a time. A condition
-// that names a patient's attribute is refused, as the server refuses one.
+// Search answers the rows set for the level, in the request's order when it
+// has one (over the fields the rows carry), a page at a time. A condition
+// that names a patient's attribute is refused, as the server refuses one, and
+// so is an order the level cannot be sorted by.
 func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.SearchResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
@@ -115,15 +117,23 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	if strings.Contains(req.GetQuery(), "PatientName") {
 		return nil, fault.New(fault.Invalid, "query: a condition may not read who the patient is")
 	}
+	order, err := resolveOrder(req)
+	if err != nil {
+		return nil, err
+	}
 	out := &v1.SearchResponse{}
+	patients, studies, seriesList := s.srch.patients, s.srch.studies, s.srch.seriesList
 	var n int
 	switch req.GetLevel() {
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
-		n = len(s.srch.patients)
+		patients = sortedBy(patients, order, patientValue)
+		n = len(patients)
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
-		n = len(s.srch.studies)
+		studies = sortedBy(studies, order, studyValue)
+		n = len(studies)
 	default:
-		n = len(s.srch.seriesList)
+		seriesList = sortedBy(seriesList, order, seriesValue)
+		n = len(seriesList)
 	}
 	from, to, next, err := pageOf(n, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
@@ -131,11 +141,11 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	}
 	switch req.GetLevel() {
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
-		out.Patients = s.srch.patients[from:to]
+		out.Patients = patients[from:to]
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
-		out.Studies = s.srch.studies[from:to]
+		out.Studies = studies[from:to]
 	default:
-		out.Series = s.srch.seriesList[from:to]
+		out.Series = seriesList[from:to]
 	}
 	out.NextPageToken = next
 	if req.GetCount() {
@@ -157,11 +167,14 @@ func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearc
 	}
 	out := &v1.ListSearchAttributesResponse{}
 	for _, a := range s.srch.attributes {
-		out.Attributes = append(out.Attributes, proto.Clone(a).(*v1.SearchAttribute))
+		c := proto.Clone(a).(*v1.SearchAttribute)
+		c.Sortable = c.GetSortable() || catalogSortable(c.GetField(), "series")
+		out.Attributes = append(out.Attributes, c)
 	}
 	for _, d := range search.Descriptions() {
 		if !search.Known(d.Field) {
-			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example, Aliases: d.Aliases})
+			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example, Aliases: d.Aliases,
+				Sortable: catalogSortable(d.Field, d.Level)})
 		}
 	}
 	return out, nil

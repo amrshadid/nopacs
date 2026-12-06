@@ -308,7 +308,9 @@ func pagesData() map[topic]helpPage {
 			keys: []keyHelp{
 				{"s", "type a condition, for example Modality = MR; checked as you press enter"},
 				{"r", "run the search and count the matches; reads only"},
-				{"l", "choose the level: series, study or patient"},
+				{"l", "choose the level: series, study or patient; the order starts again, since each level sorts by its own fields"},
+				{"a", "add a field to sort by: pick one the server says can sort this level and the direction with left and right; up to three"},
+				{"d", "removes the last field to sort by"},
 				{"x", "removes the last condition"},
 				{"c", "clears all the conditions"},
 				{"w", "worked examples in plain words"},

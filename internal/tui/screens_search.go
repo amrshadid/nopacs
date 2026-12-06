@@ -45,6 +45,7 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 		intro: []string{
 			"A condition on the header values of archived files, as a receiver's rules are written, such as Modality in (\"MR\", \"CT\") and SeriesDescription contains \"t1\".",
 			"Empty lists every row of the level. A condition no index serves is refused, naming the attribute to index.",
+			orderIntro(cur.order),
 		},
 		fields: []formField{
 			{label: "Level", choices: searchLevelWords, sel: sel},
@@ -59,7 +60,7 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 		if len(f.value(1)) > maxSearchQuery {
 			return nil, fault.New(fault.Invalid, "a condition is at most 4096 bytes")
 		}
-		p := searchParams{level: searchLevelOf(f.value(0)), query: f.value(1), count: f.value(2) == "yes", facet: f.value(3)}
+		p := searchParams{level: searchLevelOf(f.value(0)), query: f.value(1), count: f.value(2) == "yes", facet: f.value(3), order: cur.order}
 		return searchPage(c, f.id, 0, "", tenant, p), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
@@ -67,7 +68,7 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 		if !ok || !m.first {
 			return nil, nil, false
 		}
-		p := searchParams{level: searchLevelOf(f.value(0)), query: f.value(1), count: f.value(2) == "yes", facet: f.value(3)}
+		p := searchParams{level: searchLevelOf(f.value(0)), query: f.value(1), count: f.value(2) == "yes", facet: f.value(3), order: cur.order}
 		l := newSearchResults(c, tenant, p)
 		// The first page is already in: it is shown as the list's own.
 		l.gen++
@@ -77,6 +78,15 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 		return next, nil, true
 	}
 	return f
+}
+
+// orderIntro says on the search form which order the search keeps: the form
+// takes the order set on the search screen and sends it unchanged.
+func orderIntro(order []*v1.SearchOrder) string {
+	if len(order) == 0 {
+		return "Rows come in the order they were archived; the search screen's a key picks fields to sort by."
+	}
+	return "Sorted by " + clean(orderWords(order)) + "; the search screen's a and d keys change it."
 }
 
 // searchHeading words the heading of a search's results, with the level and
@@ -115,6 +125,9 @@ func searchSummary(st searchState) string {
 			vals = append(vals, val+" "+itoa(v.GetCount()))
 		}
 		parts = append(parts, clean(st.params.facet)+": "+strings.Join(vals, ", "))
+	}
+	if len(st.params.order) > 0 {
+		parts = append(parts, "sorted by "+clean(orderWords(st.params.order)))
 	}
 	if len(parts) == 0 {
 		return "tab, then change the search"

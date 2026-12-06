@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -35,7 +36,11 @@ func exportCommand(tenant string, p searchParams, format, path string) string {
 	if p.query != "" {
 		cmd += " CONDITION"
 	}
-	cmd += " --level " + levelName(p.level) + " --format " + clean(orWords(format, "csv")) + " --out " + clean(orWords(path, "FILE"))
+	cmd += " --level " + levelName(p.level)
+	if len(p.order) > 0 {
+		cmd += " --order '" + strings.ReplaceAll(clean(orderWords(p.order)), "'", `'\''`) + "'"
+	}
+	cmd += " --format " + clean(orWords(format, "csv")) + " --out " + clean(orWords(path, "FILE"))
 	return cmd
 }
 
@@ -98,6 +103,9 @@ func exportToFile(ctx context.Context, cl *client.Client, tenant string, p searc
 	params := url.Values{"level": {levelName(p.level)}, "format": {orWords(format, "csv")}}
 	if p.query != "" {
 		params.Set("q", p.query)
+	}
+	if len(p.order) > 0 {
+		params.Set("order", orderWords(p.order))
 	}
 	res, err := cl.OpenExport(ctx, tenant, params)
 	if err != nil {

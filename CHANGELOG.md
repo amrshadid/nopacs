@@ -23,6 +23,12 @@ All notable changes to NoPACs are written here. The form is
   compare those bytes, values that differ only after them sort by id, and an
   export writes them; a search's page token is at most 2 KiB, other lists'
   at most 1 KiB.
+- Searches and exports sort in every surface: the assistant's `search` and
+  `export_search` tools take `order` as `--order` does, and the program's
+  search screen picks up to three sort fields from those the server marks
+  sortable at the level (`a` adds, `d` removes, left and right choose the
+  direction), shows the order in force on the pane, the command and the
+  results, and carries it into the typed search form and the export.
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.
