@@ -118,7 +118,29 @@ func freePort(t *testing.T) int {
 
 // post sends a Connect JSON request on the socket as the local operator and
 // returns the answer's body, failing the test unless it is 200.
+//
+// A tenant's creation answered 503 is sent again for up to a minute, as a
+// client does: making its database can outlast the server's open deadline
+// on a loaded machine, and the same creation sent again finds the tenant
+// and goes on.
 func post(t *testing.T, hc *http.Client, procedure, body string) []byte {
+	t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		status, out := postOnce(t, hc, procedure, body)
+		if status == http.StatusServiceUnavailable && procedure == "/nopacs.v1.TenantService/CreateTenant" && time.Now().Before(deadline) {
+			time.Sleep(time.Second)
+			continue
+		}
+		if status != http.StatusOK {
+			t.Fatalf("%s: %d %s", procedure, status, out)
+		}
+		return out
+	}
+}
+
+// postOnce sends one call and returns its status and body.
+func postOnce(t *testing.T, hc *http.Client, procedure, body string) (int, []byte) {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, "http://local"+procedure, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -128,10 +150,7 @@ func post(t *testing.T, hc *http.Client, procedure, body string) []byte {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	out, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("%s: %d %s", procedure, resp.StatusCode, out)
-	}
-	return out
+	return resp.StatusCode, out
 }
 
 // quoted returns s as a JSON string.

@@ -100,6 +100,11 @@ func TestAnswersAreBounded(t *testing.T) {
 			}
 		case "put":
 			if r.Method == http.MethodPut {
+				// The upload is read before the answer, as a server does:
+				// an answer begun while the client still sends can break
+				// the connection under it, which the SDK sends again as a
+				// failure of the network, not of the answer.
+				_, _ = io.Copy(io.Discard, r.Body)
 				writeHuge(w, 0, `<Error><Message>`, `</Message></Error>`, huge)
 				return true
 			}

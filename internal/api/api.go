@@ -540,6 +540,10 @@ type core struct {
 		// maxPassed, when positive, stands for webMaxPassed, so a test
 		// meets the bound on rows a search passes over with a few rows.
 		maxPassed int
+		// resultMade, when set, runs as each result of a DICOMweb search
+		// is made, before it is written, so a test counts how many a
+		// search has made while its client waits.
+		resultMade func()
 	}
 }
 

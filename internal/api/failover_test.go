@@ -126,7 +126,7 @@ func TestReadsTurnToTheReplicaInStep(t *testing.T) {
 		t.Errorf("HEAD: %d, want 200", head.status)
 	}
 	for _, id := range []string{got.header.Get(api.RequestIDHeader), head.header.Get(api.RequestIDHeader)} {
-		en := entriesOf(r.f.tenantLog("lab1"), id)
+		en := r.f.readEntries("lab1", id)
 		if len(en) != 1 || en[0].Outcome != master.OutcomeDone || en[0].Details["served_by"] != "copy" {
 			t.Errorf("the download's entry is %+v, want served by copy", en)
 		}
@@ -147,7 +147,7 @@ func TestReadsTurnToTheReplicaInStep(t *testing.T) {
 	}
 	// The series' metadata file is read from the primary, which holds it;
 	// the instance's bytes from the replica.
-	if en := entriesOf(r.f.tenantLog("lab1"), web.header.Get(api.RequestIDHeader)); len(en) != 1 || en[0].Details["served_by"] != "main,copy" {
+	if en := r.f.readEntries("lab1", web.header.Get(api.RequestIDHeader)); len(en) != 1 || en[0].Details["served_by"] != "main,copy" {
 		t.Errorf("the DICOMweb entry is %+v, want served by main and copy", en)
 	}
 

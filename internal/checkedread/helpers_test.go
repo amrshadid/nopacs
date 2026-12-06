@@ -313,6 +313,23 @@ func readAll(ctx context.Context, s *checkedread.Stores, obj checkedread.Object,
 	return out, o, err
 }
 
+// newCounts returns new counts of reads for a test that reads them apart
+// from the fixture's, stopped at the end of the test as the fixture's are:
+// a mismatch recorded starts a confirm of the damage that reads the
+// storage again, and one left running holds its file past the test (on
+// Windows, its directory cannot then be removed).
+func (f *fixture) newCounts() *checkedread.Counts {
+	c := &checkedread.Counts{}
+	f.t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := c.Stop(ctx); err != nil {
+			f.t.Errorf("the confirms of reads' damage did not stop: %v", err)
+		}
+	})
+	return c
+}
+
 // faulty is a storage a test makes misbehave, and counts what is asked of
 // it.
 type faulty struct {

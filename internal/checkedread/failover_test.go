@@ -69,7 +69,7 @@ func TestPrimaryThatCannotServeTurnsToTheReplicaInStep(t *testing.T) {
 			f.attach("copy1")
 			f.inStep("copy1")
 			s, all := f.stores()
-			counts := &checkedread.Counts{}
+			counts := f.newCounts()
 			s.WithCounts(counts)
 			in := f.held(uid(2))
 			in.Damaged = c.damaged
@@ -157,7 +157,7 @@ func TestReplicaWithWrongBytesAbortsAndIsRecorded(t *testing.T) {
 	f.attach("copy1")
 	f.inStep("copy1")
 	s, all := f.stores()
-	counts := &checkedread.Counts{}
+	counts := f.newCounts()
 	s.WithCounts(counts)
 	in := f.held(uid(1))
 	if err := f.dirOf("main").Delete(f.ctx, in.Key); err != nil {

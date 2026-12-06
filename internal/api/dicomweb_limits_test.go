@@ -8,9 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"runtime"
-	"runtime/debug"
-	"runtime/metrics"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,52 +41,15 @@ func longHeaders(t *testing.T, n int) [][]byte {
 	return out
 }
 
-// peakHeap runs f with the collector run often and returns how far the
-// live heap rose above where it was before f, at the highest of the samples
-// taken while f ran. The live heap is what the collector's last cycle found
-// still reachable (/gc/heap/live:bytes), not what is allocated
-// (MemStats.HeapAlloc): the latter also counts garbage the collector has
-// not reached yet, which on a slow runner was most of the answer, though
-// nothing held it. An answer held whole is reachable and counts either way.
-func peakHeap(f func()) uint64 {
-	defer debug.SetGCPercent(debug.SetGCPercent(5))
-	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
-	live := func() uint64 {
-		metrics.Read(sample)
-		return sample[0].Value.Uint64()
-	}
-	runtime.GC()
-	base := live()
-	var peak atomic.Uint64
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			if v := live(); v > peak.Load() {
-				peak.Store(v)
-			}
-			select {
-			case <-stop:
-				return
-			case <-time.After(time.Millisecond):
-			}
-		}
-	}()
-	f()
-	close(stop)
-	<-done
-	if p := peak.Load(); p > base {
-		return p - base
-	}
-	return 0
-}
-
-// TestDICOMwebSearchStreamsItsAnswer guards the memory of a search of
-// instances with includefield=all, whose results each hold a data set of
-// up to a megabyte: the answer is written one result at a time, as a JSON
-// array that is whole and valid, so the heap does not grow with the
-// answer; 48 results of about 840 KB each (about 38 MiB) never raise the
-// live heap by more than a few of them, well below the whole answer.
+// TestDICOMwebSearchStreamsItsAnswer guards that a search of instances with
+// includefield=all, whose results each hold a data set of up to a megabyte,
+// writes its answer one result at a time, as a JSON array that is whole and
+// valid, so what it holds does not grow with the answer: with 48 results of
+// about 840 KB (about 38 MiB) and a client that has read 2 MiB and waits,
+// the search has made the results the client read and the few the
+// connection's buffers hold, not the whole answer. A count, not the heap:
+// the heap of a test process is shared with what else runs in it, and
+// read the same search from 2 to 33 MiB on different runners.
 func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	const n = 48
 	f := newPlaceFixture(t)
@@ -103,31 +63,43 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	if got := results(t, a); len(got) != n || len(a.body) < n*800_000 {
 		t.Fatalf("%d results in %d bytes, want %d of about 840 KB", len(got), len(a.body), n)
 	}
-	// The same search again, its body counted and let go as it arrives, so
-	// what the heap holds is the server's.
-	var read int64
-	rise := peakHeap(func() {
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.url+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Authorization", "Bearer "+f.lab1Reader.key)
-		res, err := s.client.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		read, err = io.Copy(io.Discard, res.Body)
-		_ = res.Body.Close()
-		if err != nil || res.StatusCode != http.StatusOK {
-			t.Fatalf("status %d, read %v", res.StatusCode, err)
-		}
-	})
-	if read != int64(len(a.body)) {
-		t.Fatalf("the second answer held %d bytes, the first %d", read, len(a.body))
+
+	var made atomic.Int64
+	api.SetWebResultMade(s.h, func() { made.Add(1) })
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.url+path, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("the heap rose by %.1f MiB during a search of %d MiB of results", float64(rise)/(1<<20), read>>20)
-	if rise > 24<<20 {
-		t.Errorf("the heap rose by %d MiB during a search of %d MiB of results, want under 24 MiB", rise>>20, read>>20)
+	req.Header.Set("Authorization", "Bearer "+f.lab1Reader.key)
+	res, err := s.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if _, err := io.CopyN(io.Discard, res.Body, 2<<20); err != nil {
+		t.Fatal(err)
+	}
+	// The search fills the connection's buffers and waits in a write; it
+	// is given time enough to make every result if it held them.
+	var stalled int64
+	for range 50 {
+		time.Sleep(20 * time.Millisecond)
+		if m := made.Load(); m == stalled && m > 0 {
+			break
+		} else {
+			stalled = m
+		}
+	}
+	t.Logf("with 2 MiB read, the search had made %d of %d results", stalled, n)
+	if stalled >= n/2 {
+		t.Errorf("with 2 MiB of a %d-result answer read, the search had made %d results; want under %d: it holds results its client has not read", n, stalled, n/2)
+	}
+	rest, err := io.Copy(io.Discard, res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d, read %v", res.StatusCode, err)
+	}
+	if got := rest + 2<<20; got != int64(len(a.body)) || made.Load() != n {
+		t.Errorf("the second answer held %d bytes and %d results, the first %d bytes and %d", got, made.Load(), len(a.body), n)
 	}
 }
 
