@@ -41,13 +41,13 @@ type surface struct {
 // Which surfaces every method must name, or give a reason for. The
 // commands are required, and so is a screen of the interactive program: each
 // method names the place of the program's map that calls it, or says why the
-// program has none. The tool of a command an assistant runs is required only
-// where the entry names one; when the last constant turns true a tool becomes
-// required for every method too, so the table stays the one list of what
-// serves each method.
+// program has none. A tool of "nopacs mcp" is required too: each method
+// names the tool that serves it, or the reason in its entry, or its command
+// has a reason in the assistant's own table (mcpCommands), so no method is
+// left without an answer to "can an assistant do this, and if not, why".
 const (
 	surfacesNeedScreen  = true
-	surfacesNeedMCPTool = false
+	surfacesNeedMCPTool = true
 )
 
 // surfaces is every method of every service of the API, by "Service.Method",
@@ -263,7 +263,8 @@ var surfaces = map[string]surface{
 // lacks; each entry names a command or says why it has none; a command named
 // is one of the tree, with the flag named, and the command line's code calls
 // the method; a tool named is one "nopacs mcp" lists, and the tool its
-// command runs under; a screen named is not blank.
+// command runs under; a screen named is not blank; and a method with no tool
+// has a reason, its own or the one its command has in the assistant's table.
 func TestSurfacesServeEveryMethod(t *testing.T) {
 	methods := contractMethods(t)
 	if len(methods) < 150 {
@@ -330,8 +331,12 @@ func TestSurfacesServeEveryMethod(t *testing.T) {
 		if surfacesNeedScreen && s.Screen == "" && s.Reason == "" {
 			t.Errorf("%s: no screen serves it and no reason says why", m)
 		}
+		// With no tool, the assistant's own table says why none runs the
+		// command, so the reason is stated once, there.
 		if surfacesNeedMCPTool && s.MCPTool == "" && s.Reason == "" {
-			t.Errorf("%s: no tool serves it and no reason says why", m)
+			if c, ok := mcpCommands[path]; !ok || c.tool != "" || c.why == "" {
+				t.Errorf("%s: no tool serves it and no reason says why (the table's, or the why of %q in mcpCommands)", m, path)
+			}
 		}
 	}
 }
