@@ -31,9 +31,9 @@ All notable changes to NoPACs are written here. The form is
   beside those already complete and those failed ("downloaded 26 files
   (50.0 MiB) to DIR: 1 resumed, 14 already complete, 0 failed"), in the
   words of the JSON fields.
-- The receiving guide shows how a study that arrives late is labeled and
-  how to list a patient's studies by date; the guide by role names who
-  verifies the audit log.
+- The receiving page shows how a study that arrives late is labeled and
+  how to list a patient's studies by date; the page of tasks by role names
+  who verifies the audit log.
 
 ### Fixed
 
