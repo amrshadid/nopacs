@@ -57,7 +57,7 @@ func pagesCare() map[topic]helpPage {
 				"The columns say how many series are in step and how many are waiting. Switch makes a replica the primary; its receivers refuse new data while it switches.",
 			},
 			keys: []keyHelp{
-				{"a", "attach a replica to a storage: asks for the primary and the tier"},
+				{"a", "attach a replica: the Storage list offers only a storage that is no replica, is named by no receiver and holds nothing, and the form says why it leaves the others out; a summary of what the copy reads comes before anything is attached (from a storage's own screen, a presets it as the primary)"},
 				{"d", "detach the selected replica, after asking"},
 				{"r", "repairs what differs from the primary; asks first"},
 				{"s", "makes the replica the primary; its receivers refuse new data while it switches; asks first"},

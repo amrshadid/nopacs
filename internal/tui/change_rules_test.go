@@ -57,6 +57,7 @@ var previewedBy = map[string]string{
 	"tenant/settings":           "TestSettingIsSetFromItsSummaryAndPutBack",
 	"tenant/webhook/add":        "TestWebhookIsTestedBeforeItIsSaved",
 	"tenant/webhook/change":     "TestWebhookChangeIsTestedThenSavedWithTheEtag",
+	"tenant/replica/attach":     "TestAttachShowsASummaryCountedHereAndRefusesAStorageThatFilledMeanwhile",
 }
 
 // changeWithoutPreview are the change places that keep no preview, each with
@@ -81,7 +82,6 @@ var changeWithoutPreview = map[string]string{
 	"tenant/worklist/add":        "kept: the fields of the order are the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"tenant/worklist/json":       "kept: the document typed is the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"backup":                     "kept: the file named is new and the form says so before it asks; nothing in the installation changes",
-	"tenant/replica/attach":      "kept: the form says what the attach does and only an empty storage is accepted, so nothing the archive holds is changed; detaching it undoes it and deletes no file",
 	"tenant/receiver/route/file": "kept: a version made from a file is stored and not running, and the screen it lands on offers its dry run on the latest studies, from which running it is chosen with the receiver's name typed",
 	"tenant/findings/scrub":      "kept: a scrub only reads and the form says so; the job is canceled while it runs",
 	"tenant/findings/rebuild":    "kept: a compare changes nothing and a replace needs the tenant's name typed, after the form says it swaps the catalog in use",

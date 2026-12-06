@@ -140,64 +140,6 @@ func replicaTierChange(name, tier, days, recallTier string) (*v1.Storage, []stri
 	return st, paths, nil
 }
 
-// newAttachReplicaFlow reads the tenant's storages, then opens the attach
-// form with primary, when it is not empty, already picked as the primary.
-func newAttachReplicaFlow(c *ctx, tenant, primary string) tea.Cmd {
-	return withChoices(c, tenant, "Attach a replica to "+clean(tenant), "nopacs replica attach "+clean(tenant)+" STORAGE PRIMARY", choiceWant{storages: true},
-		func(c *ctx, set choiceSet) screen { return newAttachReplica(c, tenant, primary, set) })
-}
-
-// newAttachReplica asks which empty storage becomes a replica of which
-// primary and, as "nopacs replica attach" does, its tier and, for an
-// archive-tier S3 storage, how long a recalled object stays readable and how
-// fast the store brings it back. The tier settings are applied by a second
-// call after the attach, since a tier other than online is only for a replica;
-// when that call is refused the attach stands, and the form says so.
-func newAttachReplica(c *ctx, tenant, primary string, set choiceSet) screen {
-	// A replica is made of a storage that is not a replica already, and copies
-	// a primary: a storage that is not one either.
-	var candidates []pickItem
-	for _, st := range set.storageList {
-		if st.GetReplicaOf() == "" {
-			candidates = append(candidates, storagePick(st))
-		}
-	}
-	storageFld := pickerField("Storage", "the empty storage that becomes the replica; pick one of the tenant's storages", "storage", candidates, "")
-	primaryFld := pickerField("Primary", "the storage it copies; pick one of the tenant's storages that is not a replica", "storage", candidates, primary)
-	f := formScreen{
-		base:    base{c.newID()},
-		heading: "Attach a replica to " + clean(tenant),
-		intro: []string{
-			"The storage must hold no archived file and no object of the tenant, and no receiver or route may name it.",
-			"The server then copies what the primary holds, and every series archived from now on, behind the reception.",
-		},
-		fields: []formField{
-			storageFld,
-			primaryFld,
-			{label: "Tier", choices: []string{"unchanged", "online", "archive"}, hint: "archive: a store that recalls objects before they are read; only for a replica"},
-			{label: "Recall days", hint: "s3, archive tier: how many days a recalled object stays readable, 1 to 365; empty leaves it"},
-			{label: "Recall tier", choices: []string{"unchanged", "standard", "bulk", "expedited"}, hint: "s3, archive tier: how fast the store brings an object back"},
-		},
-		verb:    "attach",
-		pop:     1,
-		refusal: true,
-	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		if f.value(0) == "" || f.value(1) == "" {
-			return nil, fault.New(fault.Invalid, "name the storage and its primary")
-		}
-		if f.value(0) == f.value(1) {
-			return nil, fault.New(fault.Invalid, "a storage cannot be a replica of itself: pick another primary")
-		}
-		st, paths, err := replicaTierChange(f.value(0), f.value(2), f.value(3), f.value(4))
-		if err != nil {
-			return nil, err
-		}
-		return attachReplica(c, f.id, tenant, f.value(0), f.value(1), st, paths), nil
-	}
-	return f
-}
-
 // newDetachReplica asks for the replica's name to be typed. Detaching deletes
 // nothing, but one that abandons the purges that count the replica cannot be
 // undone, so it asks for a reason as well.

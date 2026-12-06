@@ -23,6 +23,11 @@ All notable changes to NoPACs are written here. The form is
   rules (match, storage, profile version, all picked), made not running,
   tried on the latest studies, and run with the receiver's name typed;
   forcing past an untried profile version is its own choice with a reason.
+- In the program, attaching a replica offers only storages that hold
+  nothing, are no replica and are named by no receiver, says why each of the
+  others is left out, and shows a summary of what the copy reads (counted
+  from the tenant's status, read again just before) before anything is
+  attached; from a storage's screen that storage is preset as the primary.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

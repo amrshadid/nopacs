@@ -28,6 +28,9 @@ type choiceWant struct {
 	// importReceivers asks for the tenant's import receivers with their roots,
 	// the ones an import job reads through.
 	importReceivers bool
+	// tenantStatus asks for the tenant's status, from which a form reads how
+	// much each storage holds; a status that cannot be read leaves none.
+	tenantStatus bool
 	// tenantKeys asks for the keys that hold a grant on the tenant, the ones a
 	// DICOMweb receiver may list.
 	tenantKeys bool
@@ -105,6 +108,9 @@ type choiceSet struct {
 	cut   map[pickKind]bool
 	// defs are the settings' definitions, by name.
 	defs []*v1.SettingDefinition
+	// status is the tenant's status when the flow asked for it and it could
+	// be read; nil otherwise.
+	status *v1.TenantStatus
 	// storageList and receiverList are the tenant's storages and receivers
 	// as read, for a picker that offers only some of them.
 	storageList  []*v1.Storage
@@ -206,6 +212,13 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 			if token = res.GetNextPageToken(); token == "" {
 				break
 			}
+		}
+	}
+	if want.tenantStatus {
+		if st, err := client.Call(ctx, cl, "status", func(ctx context.Context) (*v1.GetStatusResponse, error) {
+			return cl.Monitor.GetStatus(ctx, &v1.GetStatusRequest{Scope: tenantScope(tenant)})
+		}); err == nil && len(st.GetTenants()) > 0 {
+			set.status = st.GetTenants()[0]
 		}
 	}
 	if want.senders || want.dimseSenders {
