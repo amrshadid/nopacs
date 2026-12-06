@@ -19,6 +19,21 @@ outputs:
   code:
     description: "'true' when the change touches anything but documentation."
     value: ${{ steps.kind.outputs.code }}
+  full:
+    description: "'true' when every check runs: a push to develop, a pull request into main, a run by hand, or a change to the module, the workflows, the Makefile or the shared test kit."
+    value: ${{ steps.areas.outputs.full }}
+  postgres:
+    description: "'true' when the change touches the database port or its drivers."
+    value: ${{ steps.areas.outputs.postgres }}
+  s3:
+    description: "'true' when the change touches the storage port or its drivers."
+    value: ${{ steps.areas.outputs.s3 }}
+  contract:
+    description: "'true' when the change touches the contract, the clients or the API handlers they drive."
+    value: ${{ steps.areas.outputs.contract }}
+  reception:
+    description: "'true' when the change touches reception: the receivers, the pipeline, the server that runs them."
+    value: ${{ steps.areas.outputs.reception }}
 runs:
   using: composite
   steps:
@@ -45,3 +60,32 @@ runs:
         else
           echo "code=true" >> "$GITHUB_OUTPUT"
         fi
+
+    # Which areas a pull request into develop touches, so its checks run the
+    # jobs that prove those areas and leave the rest to the full run after
+    # the merge. Every other run is full.
+    - name: The areas the change touches
+      id: areas
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE: ${{ github.base_ref }}
+      run: |
+        full=false
+        if [ "$EVENT" != pull_request ] || [ "$BASE" != develop ] || ! git rev-parse -q --verify HEAD^2 > /dev/null; then
+          full=true
+          files=""
+        else
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          if grep -Eq '^(go\.mod|go\.sum|Makefile|\.github/|internal/testkit/)' <<< "$files"; then
+            full=true
+          fi
+        fi
+        area() { [ "$full" = true ] || grep -Eq "$1" <<< "$files" && echo true || echo false; }
+        {
+          echo "full=$full"
+          echo "postgres=$(area '^internal/(driver|tenant|master|registry)/')"
+          echo "s3=$(area '^internal/blob/')"
+          echo "contract=$(area '^(api/|gen/|clients/|internal/api/)')"
+          echo "reception=$(area '^(internal/(receive|servecmd|server|core/reception)/|cmd/|scripts/prove/)')"
+        } | tee -a "$GITHUB_OUTPUT"
