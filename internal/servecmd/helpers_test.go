@@ -226,10 +226,12 @@ func (r *workRig) accept(p *receive.Pipeline, names ...string) {
 }
 
 // waitFor polls cond until it holds, failing the test with what it waited
-// for after d.
+// for after d, or after minWait when d is shorter: the bound only decides
+// how long a test that is failing takes to say so, and a loaded runner
+// once took past a minute to archive two receptions.
 func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(d)
+	deadline := time.Now().Add(max(d, minWait))
 	for !cond() {
 		if time.Now().After(deadline) {
 			r.t.Fatalf("timed out waiting for %s", what)
@@ -237,6 +239,9 @@ func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+// minWait is the least a workRig waits for what it waits for.
+const minWait = 3 * time.Minute
 
 // archived reports whether want receptions have all reached done.
 func (r *workRig) archived(want int) bool {
