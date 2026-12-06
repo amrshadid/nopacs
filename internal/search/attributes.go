@@ -194,9 +194,10 @@ func Registry() *query.Registry {
 			// The unique keys of a study and a series (PS3.4 C.6.2.1.2,
 			// C.6.1.1.4), each a column the catalog holds unique, so a
 			// Query/Retrieve identifier's UIDs are matched by the index of
-			// the catalog's own uniqueness.
-			{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact},
-			{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact},
+			// the catalog's own uniqueness. A UID's value is checked as one
+			// (PS3.5 9.1) and compared exactly, its folded form itself.
+			{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact, UID: true},
+			{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact, UID: true},
 		}
 		for _, a := range attributes {
 			cols = append(cols, query.Column{
@@ -208,7 +209,7 @@ func Registry() *query.Registry {
 			{Level: query.LevelPatient, Name: "patients", Key: "id"},
 			{Level: query.LevelStudy, Name: "studies", Key: "id", Parents: map[query.Level]string{query.LevelPatient: "patient_id"}},
 			{Level: query.LevelSeries, Name: SeriesView, Key: "series_id", Parents: map[query.Level]string{query.LevelPatient: "parent_patient_id", query.LevelStudy: "parent_study_id"}},
-		}, cols)
+		}, cols, aliases...)
 		if err != nil {
 			// The attributes are constants of this package; a registry
 			// that does not build is a mistake caught by its test.

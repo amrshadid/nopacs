@@ -86,6 +86,29 @@ type Column struct {
 	// range then compare it with '' too, since an attribute with no value
 	// is absent and matches no range (PS3.4 C.2.2.2.5).
 	EmptyAbsent bool
+	// UID says the column holds a unique identifier (PS3.5 9.1): text of
+	// digits and dots, with no case or accent, so its folded form is itself.
+	// A folded comparison of it is compared exactly, on its exact index, and
+	// a value that is not a UID is refused (Resolve) rather than matching no
+	// row. Text only, with an exact index and no folded column.
+	UID bool
+}
+
+// Alias is another name of a registered field: a DICOM attribute that names
+// the value a catalog field or another attribute holds ("StudyInstanceUID"
+// for "study.study_uid"). A condition may name either; Resolve writes the
+// field, so what is printed, logged and bound is the same for both.
+type Alias struct {
+	// Field is the alias as Parse reads it; its keyword and its tag are one
+	// spelling (FieldString), so "(0020,000D)" is "StudyInstanceUID".
+	Field string
+	// Target is the registered field it names.
+	Target string
+	// At, when set, is the one level a comparison of the alias is made at:
+	// there it means "has" a row of Target's level whose Target matches, and
+	// at any other level it is refused. Empty: the alias is Target wherever
+	// Target is.
+	At Level
 }
 
 // Table is the search table of one level.
@@ -107,8 +130,9 @@ type Table struct {
 // Registry is the search tables and their columns: the only source of the
 // identifiers a compiled query holds.
 type Registry struct {
-	tables map[Level]Table
-	cols   map[string]Column
+	tables  map[Level]Table
+	cols    map[string]Column
+	aliases map[string]alias
 }
 
 // identifier is the form of every table and column name the registry
@@ -119,9 +143,13 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 // Every name must be a plain identifier (lower-case letters, digits and
 // "_", at most 63 bytes, which Postgres keeps whole); every column's field
 // must parse and appear once; its level must have a table; a folded column
-// or a folded index is text only; a trigram index needs a folded column.
-func NewRegistry(tables []Table, cols []Column) (*Registry, error) {
-	r := &Registry{tables: map[Level]Table{}, cols: map[string]Column{}}
+// or a folded index is text only; a trigram index needs a folded column; a
+// UID column is text with an exact index and no folded column or values
+// table. Each alias must parse, name no registered field and appear once,
+// name a registered target, and, when it is kept to a level, a level with a
+// table other than its target's.
+func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, error) {
+	r := &Registry{tables: map[Level]Table{}, cols: map[string]Column{}, aliases: map[string]alias{}}
 	for _, t := range tables {
 		if t.Level.depth() < 0 {
 			return nil, errors.New("query: a table's level is unknown")
@@ -190,7 +218,38 @@ func NewRegistry(tables []Table, cols []Column) (*Registry, error) {
 		if c.Values == "" && isPersonName(f) {
 			return nil, errors.New("query: field " + key + " is a person's name, matched by each component group; it needs a values table")
 		}
+		if c.UID && (c.Type != TypeText || c.Folded != "" || c.Values != "" || c.Index != IndexExact) {
+			return nil, errors.New("query: field " + key + " is a UID: text with an exact index, no folded column and no values table")
+		}
 		r.cols[key] = c
+	}
+	for _, a := range aliases {
+		f, err := ParseField(a.Field)
+		if err != nil {
+			return nil, err
+		}
+		key := FieldString(f)
+		if _, dup := r.cols[key]; dup {
+			return nil, errors.New("query: alias " + key + " is a registered field")
+		}
+		if _, dup := r.aliases[key]; dup {
+			return nil, errors.New("query: alias " + key + " is given twice")
+		}
+		tf, err := ParseField(a.Target)
+		if err != nil {
+			return nil, err
+		}
+		target, ok := r.cols[FieldString(tf)]
+		if !ok {
+			return nil, errors.New("query: alias " + key + " names " + a.Target + ", which is not registered")
+		}
+		if a.At != "" {
+			if _, ok := r.tables[a.At]; !ok || a.At == target.Level {
+				return nil, errors.New("query: alias " + key + " is kept to a level with no table or to its target's own")
+			}
+		}
+		a.Target = FieldString(tf)
+		r.aliases[key] = alias{Alias: a, target: tf}
 	}
 	return r, nil
 }
@@ -209,6 +268,13 @@ func isPersonName(f Field) bool {
 func (r *Registry) Column(f Field) (Column, bool) {
 	c, ok := r.cols[FieldString(f)]
 	return c, ok
+}
+
+// Alias returns the alias a field is, with its target as FieldString writes
+// it, and whether the field is one.
+func (r *Registry) Alias(f Field) (Alias, bool) {
+	a, ok := r.aliases[FieldString(f)]
+	return a.Alias, ok
 }
 
 // Table returns the table of a level, and whether the registry has one.

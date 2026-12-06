@@ -129,7 +129,9 @@ func (c Compiler) restricted(where string, level Level, alias string) string {
 }
 
 // Compile compiles a condition into the WHERE clause of a search over the
-// rows of one level. The condition is checked (Check); every field must be
+// rows of one level. The condition's aliases are resolved (Registry.Resolve,
+// without its check of UID values) and it is checked (Check); every field
+// must be
 // in the registry at the level it is compared at (a field of another
 // level is reached through "has"); its values must be of the column's
 // type. A condition no index serves is refused with a *NotServedError:
@@ -158,6 +160,14 @@ func (c Compiler) Compile(n Node, level Level) (SQL, error) {
 	if n == nil {
 		out.Where = c.restricted("1 = 1", level, "t0")
 		return out, nil
+	}
+	// Aliases are resolved here too, so a condition naming one compiles
+	// whether or not its caller resolved it first (the values of a UID are
+	// checked by Resolve alone); the answer is checked again, a rewrite
+	// adding a level of "has".
+	n, err := c.Registry.resolveTree(n, level, false)
+	if err != nil {
+		return SQL{}, err
 	}
 	if err := Check(n); err != nil {
 		return SQL{}, err

@@ -3,6 +3,8 @@
 package search
 
 import (
+	"fmt"
+
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/query"
@@ -27,6 +29,9 @@ const (
 	KindTime = "time"
 	// KindDateTime is a day and a time.
 	KindDateTime = "date and time"
+	// KindUID is a unique identifier (a DICOM UI value, PS3.5 9.1): digits
+	// and dots, compared exactly.
+	KindUID = "UID"
 )
 
 // Description says what a field a search can name holds, for a person
@@ -46,6 +51,14 @@ type Description struct {
 	Level string
 	// Multi says a series or row may hold several values of the field.
 	Multi bool
+	// Aliases are the other names a condition may give the field: each
+	// DICOM attribute that names its value, by keyword and by tag
+	// ("StudyInstanceUID", "(0020,000D)"). An alias kept to one level is
+	// named there only; AliasLevel says which.
+	Aliases []string
+	// AliasLevel is the one level the aliases are named at, "" when they are
+	// named wherever the field is.
+	AliasLevel string
 }
 
 // Kind returns the attribute's kind: a person's name or a code by the
@@ -86,18 +99,27 @@ var catalogFields = []Description{
 	{Field: "patient.label", Kind: KindText, Level: "patient", Text: "The patient's label in the archive.", Example: "pat-0042"},
 	{Field: "study.label", Kind: KindText, Level: "study", Text: "The study's label in the archive.", Example: "stu-0007"},
 	{Field: "series.label", Kind: KindText, Level: "series", Text: "The series' label in the archive.", Example: "ser-0003"},
-	{Field: "study.study_uid", Kind: KindText, Level: "study", Text: "The study's Study Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
-	{Field: "series.series_uid", Kind: KindText, Level: "series", Text: "The series' Series Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
+	{Field: "study.study_uid", Kind: KindUID, Level: "study", Text: "The study's Study Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
+	{Field: "series.series_uid", Kind: KindUID, Level: "series", Text: "The series' Series Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
 }
 
 // Descriptions returns what every field a search can name holds: the
-// catalog fields first, then each attribute in column order. It is the one
-// place the descriptions are kept; the registry's columns and these entries
-// are checked against each other by a test.
+// catalog fields first, then each attribute in column order, each with its
+// aliases. It is the one place the descriptions are kept; the registry's
+// columns and these entries are checked against each other by a test.
 func Descriptions() []Description {
 	out := append([]Description(nil), catalogFields...)
 	for _, a := range attributes {
 		out = append(out, Description{Field: a.Keyword, Kind: a.Kind(), Level: "series", Text: a.Description, Example: a.Example, Multi: a.Multi})
+	}
+	for i := range out {
+		for _, al := range aliases {
+			if al.Target == out[i].Field {
+				t := aliasTag(al)
+				out[i].Aliases = append(out[i].Aliases, al.Field, fmt.Sprintf("(%04X,%04X)", t>>16, t&0xFFFF))
+				out[i].AliasLevel = string(al.At)
+			}
+		}
 	}
 	return out
 }

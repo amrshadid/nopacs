@@ -8,19 +8,47 @@ import (
 	"github.com/amrshadid/nopacs/internal/query"
 )
 
+// aliases are the DICOM attributes that name the value a catalog field or
+// another attribute holds: a condition may name either (query.Alias), and a
+// Query/Retrieve identifier's key of the attribute is matched on the same
+// field (cfindFields), so one name reads one column in the condition
+// language, a C-FIND and a QIDO-RS search alike. Modalities in Study is the
+// modalities of a study's series (PS3.4 C.6.2.1.2; PS3.18 10.6.1): a study
+// matches when it holds a series of the modality, so a condition names it
+// only at the study level.
+var aliases = []query.Alias{
+	{Field: "StudyInstanceUID", Target: "study.study_uid"},
+	{Field: "StudyDate", Target: "study.date"},
+	{Field: "SeriesInstanceUID", Target: "series.series_uid"},
+	{Field: "ModalitiesInStudy", Target: "Modality", At: query.LevelStudy},
+}
+
 // The search fields a Query/Retrieve identifier's keys are matched on
 // (PS3.4 C.6.1.1, C.6.2.1): the unique keys and the catalog's own fields
-// by the catalog, every other key by the search attribute of its keyword.
-// Patient ID is the patient's label, as a QIDO-RS search answers it, so the
-// two services agree on what a patient is; on an archive that
-// de-identifies, it is the identifier the archive gave, and a query by an
-// original Patient ID matches nothing.
-var cfindFields = map[uint32]string{
-	0x00100020: "patient.label",     // Patient ID
-	0x0020000D: "study.study_uid",   // Study Instance UID
-	0x00080020: "study.date",        // Study Date
-	0x0020000E: "series.series_uid", // Series Instance UID
-	0x00080061: "Modality",          // Modalities in Study: a series of the modality
+// by the catalog (each alias's target), every other key by the search
+// attribute of its keyword. Patient ID is the patient's label, as a QIDO-RS
+// search answers it, so the two services agree on what a patient is; on an
+// archive that de-identifies, it is the identifier the archive gave, and a
+// query by an original Patient ID matches nothing. The condition language
+// does not take that line: there PatientID is the attribute the series' row
+// holds.
+var cfindFields = func() map[uint32]string {
+	m := map[uint32]string{0x00100020: "patient.label"} // Patient ID
+	for _, a := range aliases {
+		m[aliasTag(a)] = a.Target
+	}
+	return m
+}()
+
+// aliasTag returns the tag of an alias's attribute.
+func aliasTag(a query.Alias) uint32 {
+	f, err := query.ParseField(a.Field)
+	if err != nil || len(f.Path) != 1 {
+		// The aliases are constants of this package; one the grammar does
+		// not read as one attribute is a mistake caught by its test.
+		panic("search: the alias " + a.Field + " is not one attribute")
+	}
+	return f.Path[0].Tag
 }
 
 // CFindField returns the search field that matches the key t of a
