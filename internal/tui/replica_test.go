@@ -156,7 +156,7 @@ func TestRepairNeedsTheStorageNameTyped(t *testing.T) {
 		// All of them, from the findings list.
 		r.key("esc")
 		r.expect("Findings on main")
-		r.key("a")
+		r.key("w")
 		r.expect("Repair main", "every finding that holds", "nopacs replica repair t000 main --all")
 		r.focus("Type the name")
 		r.typeText("main")

@@ -72,7 +72,7 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 
 		// Version 2 is under the cursor: activating asks for the receiver's name typed.
 		activations := r.calls("ActivateRuleSet")
-		r.key("a")
+		r.key("g")
 		r.expect("Run rule set 2 on scanner1", "Type the name")
 		r.typeText("2")
 		r.key("enter")
@@ -206,7 +206,7 @@ func TestDryRunAndHitsShowWhatTheyCount(t *testing.T) {
 	r := newRig(t, 140, 40, routeSetup)
 	makeRuleSets(t, r)
 	openRuleSets(r)
-	r.key("d")
+	r.key("r")
 	r.expect("Try rule set 2 of scanner1", "Studies")
 	dry := r.calls("DryRunRoutes")
 	r.key("ctrl+u")

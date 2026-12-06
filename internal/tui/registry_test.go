@@ -217,31 +217,29 @@ func TestPlacesCallWhatTheyName(t *testing.T) {
 	}
 }
 
-// reservedGaps are the keys that use a reserved letter for another verb
-// today, by the letter and its words, each with the work that gives it
-// another letter.
-var reservedGaps = map[string]string{
-	"a activate":   "rule sets, replicas, scrub",
-	"d dry run":    "rule sets, replicas, scrub",
-	"a repair all": "rule sets, replicas, scrub",
+// reservedGaps are the keys that use a reserved letter for another verb,
+// by the letter and its words. It is empty and stays empty: a reserved letter
+// means its verb on every screen, so a new verb takes another key.
+var reservedGaps = map[string]string{}
+
+// TestReservedGapsStayEmpty guards the rule that no key may use a reserved
+// letter for another verb: an entry added to the exception list fails here.
+func TestReservedGapsStayEmpty(t *testing.T) {
+	if len(reservedGaps) != 0 {
+		t.Fatalf("reservedGaps must stay empty, it lists %d keys", len(reservedGaps))
+	}
 }
 
 // TestReservedLettersMeanOneThing guards the letter table over every place:
 // a reserved letter's words begin with its verb, on a screen's keys and on
 // its rows' actions, and no place drawn as an action of its parent uses a
-// reserved letter for anything but its verb. A gap is listed with the work
-// that removes it.
+// reserved letter for anything but its verb.
 func TestReservedLettersMeanOneThing(t *testing.T) {
-	found := map[string]bool{}
 	check := func(where string, k keyHelp) {
 		if keepsReserved(k) {
 			return
 		}
 		id := k.key + " " + k.what
-		if _, listed := reservedGaps[id]; listed {
-			found[id] = true
-			return
-		}
 		t.Errorf("%s: %q uses the reserved letter %s, which means %q", where, id, k.key, reservedLetters[k.key])
 	}
 	for _, p := range registry() {
@@ -261,11 +259,6 @@ func TestReservedLettersMeanOneThing(t *testing.T) {
 			for _, a := range l.actions {
 				check(p.ID+" (row)", keyHelp{a.key, a.help})
 			}
-		}
-	}
-	for id, gap := range reservedGaps {
-		if !found[id] {
-			t.Errorf("%q keeps its letter's verb now: remove it from the gaps (%s)", id, gap)
 		}
 	}
 }

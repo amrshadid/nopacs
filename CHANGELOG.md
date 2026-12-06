@@ -39,6 +39,9 @@ All notable changes to NoPACs are written here. The form is
   was queued. Sampling a storage opens from the `/` bar with a picker for
   the storage, and the recall, sample, scrub, rebuild and repair forms show
   the command line they equal as the fields change.
+- In the program, on a receiver's rule sets `r` runs the dry run and `g`
+  activates a version, and on the findings list `w` repairs all, so `a`
+  (add) and `d` (remove) mean only that on every screen.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

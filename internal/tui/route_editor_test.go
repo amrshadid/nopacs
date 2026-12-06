@@ -284,7 +284,7 @@ func TestRuleSetDryRunFromTheListOffersToRunItWithTheNameTyped(t *testing.T) {
 	makeRuleSets(t, r)
 	r.fake.SetRouteAnswers(nil, &v1.DryRunRoutesResponse{Version: 2, Same: 2}, nil)
 	openRuleSets(r)
-	r.key("d")
+	r.key("r")
 	r.key("enter")
 	r.expect("Dry run of scanner1@2", "run it on the receiver")
 	acts := r.calls("ActivateRuleSet")

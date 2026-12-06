@@ -122,7 +122,7 @@ func TestForceActivateAsksForTheReceiversNameAndTheReason(t *testing.T) {
 	}
 	openRuleSets(r)
 	// Version 3 is the newest, under the cursor. The plain activation is refused.
-	r.key("a")
+	r.key("g")
 	r.expect("Run rule set 3 on scanner1")
 	r.typeText("scanner1")
 	r.key("enter")

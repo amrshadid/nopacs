@@ -200,7 +200,7 @@ func newBackfillReplica(c *ctx, tenant, replica string) screen {
 }
 
 // newRepairList lists the findings that hold on a primary and a repair mends;
-// r repairs the one under the cursor and a all of them, each after the
+// r repairs the one under the cursor and w all of them, each after the
 // storage's name is typed.
 func newRepairList(c *ctx, tenant, storage string) (screen, tea.Cmd) {
 	l := newList(c, topicFindings, "Findings on "+clean(storage), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SERIES", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
@@ -213,7 +213,7 @@ func newRepairList(c *ctx, tenant, storage string) (screen, tea.Cmd) {
 			f, _ := ref.(*v1.ScrubFinding)
 			return newRepairFlow(c, tenant, storage, []string{f.GetId()}, false)
 		}},
-		{key: "a", help: "repair all", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+		{key: "w", help: "repair all", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return newRepairFlow(c, tenant, storage, nil, true)
 		}},
 	}

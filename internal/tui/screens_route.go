@@ -46,7 +46,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 			action{key: "x", help: "explain", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newExplainForm(c, tenant, receiver, version(ref)), nil)
 			}},
-			action{key: "d", help: "dry run", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "r", help: "dry run", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newDryRunForm(c, tenant, receiver, version(ref), 0), nil)
 			}})
 	}
@@ -60,7 +60,7 @@ func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
 				return push(s, cmd)
 			}},
 			action{key: "n", help: "new from file", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newCreateRuleSetForm(c, tenant, receiver), nil) }},
-			action{key: "a", help: "activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			action{key: "g", help: "activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				return push(newActivateForm(c, tenant, receiver, version(ref), nil, 1), nil)
 			}},
 			action{key: "f", help: "force activate", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
