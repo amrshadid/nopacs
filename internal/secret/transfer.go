@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // A tenant moves to another installation under a transfer key: 32 random
@@ -115,7 +116,7 @@ func ReadTransferKeyFile(path string) ([]byte, error) {
 	defer clear(buf)
 	n, err := readFull(f, buf)
 	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "secret: the transfer key file cannot be read")
+		return nil, fault.Wrap(fault.Invalid, err, "secret: the transfer key file "+path+" cannot be read"+fileerr.Why(err))
 	}
 	text := bytes.TrimSuffix(bytes.TrimSuffix(buf[:n], []byte("\n")), []byte("\r"))
 	bad := fault.New(fault.Invalid, "secret: the transfer key file does not hold one key of 32 bytes in standard base64 with padding")

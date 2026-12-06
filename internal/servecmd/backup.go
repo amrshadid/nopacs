@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
@@ -90,7 +91,7 @@ func runBackupVerify(opts Options, file, keyFile string) error {
 	}
 	f, err := os.Open(file) // #nosec G304 -- the file a person named on the command line.
 	if err != nil {
-		return fault.Wrap(fault.Invalid, err, "the backup "+file+" cannot be opened")
+		return fault.Wrap(fault.Invalid, err, "the backup "+file+" cannot be opened"+fileerr.Why(err))
 	}
 	defer func() { _ = f.Close() }()
 	v, err := backup.Verify(f, keys)

@@ -319,9 +319,10 @@ func TestErrorsLeakNothing(t *testing.T) {
 }
 
 // TestTLS guards the trust in a server's certificate: the system's roots do
-// not trust a server's own certificate, so Open fails as Unavailable without
-// the address or the certificate's details, and the extra CA bundle makes it
-// work.
+// not trust a server's own certificate, so Open fails as Unavailable, saying
+// the certificate is not trusted, without the address or the certificate's
+// details (the library's x509 text, the test certificate's name
+// example.com), and the extra CA bundle makes it work.
 func TestTLS(t *testing.T) {
 	f := newFakeS3TLS(t)
 	cfg := f.config()
@@ -330,7 +331,10 @@ func TestTLS(t *testing.T) {
 	if fault.KindOf(err) != fault.Unavailable {
 		t.Fatalf("Open to a server with an untrusted certificate = %v, want Unavailable", err)
 	}
-	noLeak(t, "untrusted certificate", err, "x509", "certificate")
+	noLeak(t, "untrusted certificate", err, "x509", "example.com")
+	if !strings.Contains(fault.Message(err), "TLS certificate is not trusted") {
+		t.Errorf("Open to a server with an untrusted certificate = %q, want it to say the certificate is not trusted", fault.Message(err))
+	}
 	s := openFake(t, f, nil)
 	if _, err := s.Put(context.Background(), "k", strings.NewReader("x")); err != nil {
 		t.Fatal(err)
