@@ -57,11 +57,20 @@ def fill_node(s, scene, name, port):
     s.press(ENTER)
     scene.expect(s, "Add a node to lab", "the node's own flow opens")
     scene.expect(s, "[DICOM peer]", "the first field is the type, a DICOM peer")
-    for text in (name, "127.0.0.1", str(port), "PEERQ", "NOPACS"):
+    for text in (name, "127.0.0.1", str(port), "PEERQ"):
         s.press(TAB)
         s.press(text)
+    # Our AE title is a picker of the receivers' titles; this one is none of
+    # them, so it is typed into the picker and accepted as typed, which moves
+    # on to the next field.
+    s.press(TAB)
+    s.press(ENTER)
+    scene.expect(s, "Pick an AE title", "enter opens the list of AE titles")
+    s.press("NOPACS")
+    scene.expect(s, "use this as typed", "a title that is none of the receivers' is offered as typed")
+    s.press(ENTER)
     scene.expect(s, "[move]", "the node is pulled by move, the first method")
-    for _ in range(NODE_FIELDS_AFTER_TITLES):
+    for _ in range(NODE_FIELDS_AFTER_TITLES - 1):
         s.press(TAB)
     s.press(ENTER)
 

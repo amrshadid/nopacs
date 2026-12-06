@@ -23,6 +23,10 @@ type formField struct {
 	// hidden marks a field that takes a secret, such as a storage's secret
 	// access key: it is drawn as stars, never as itself.
 	hidden bool
+	// kind, when set, is the form of the text the field takes (an AE title, a
+	// UID, a date, a length of time, a size): the form checks it with the
+	// server's own parser before any call and says what is allowed.
+	kind valueKind
 	// choices, when set, make this a choice: left and right pick one, and sel
 	// is the index of the one picked.
 	choices []string
@@ -368,6 +372,11 @@ func (f formScreen) send(c *ctx) (screen, tea.Cmd) {
 			f.msg = fault.Message(output.CheckKeyID("nopacs_"))
 			return f, nil
 		}
+	}
+	if i, err := f.checkKinds(); err != nil {
+		f.focus = i
+		f.msg = "not done: " + fault.Message(err)
+		return f, nil
 	}
 	if f.confirms && f.want == "" {
 		f.msg = "not done: there is nothing to type to confirm, so nothing is sent; go back and reload the screen"

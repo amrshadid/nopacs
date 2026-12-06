@@ -387,7 +387,15 @@ func setFieldValue(fld *formField, v string) {
 			fld.picked[i] = slices.Contains(want, w)
 		}
 	case fld.pick != nil || len(fld.choices) > 0:
-		if i := slices.Index(fld.choices, v); i >= 0 {
+		i := slices.Index(fld.choices, v)
+		if i < 0 && v != "" && fld.pick != nil && fld.pick.typed != nil {
+			// A picker that takes a typed word keeps the one typed before,
+			// as picking it would have.
+			fld.choices = append(slices.Clone(fld.choices), v)
+			fld.descs = append(slices.Clone(fld.descs), "typed")
+			i = len(fld.choices) - 1
+		}
+		if i >= 0 {
 			fld.sel = i
 		}
 	default:

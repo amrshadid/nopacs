@@ -71,7 +71,7 @@ func newBatchForm(c *ctx, tenant string) screen {
 			"A target a hold covers, a rule keeps, or that changed since the preview is skipped with its reason, never forced.",
 		},
 		fields: []formField{
-			{label: "Filter", hint: "instead of targets: modality=MR description-prefix=T1 receiver=R archived-since=2024-01-01 archived-until=2025-01-01"},
+			{label: "Filter", hint: "instead of targets: modality=MR description-prefix=T1 receiver=R archived-since=2024-01-01 archived-until=2025-01-01", kind: kindFilter},
 			{label: "Reason", hint: "why, kept with each delete"},
 		},
 		verb:    "preview",

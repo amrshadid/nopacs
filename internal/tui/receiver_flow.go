@@ -130,7 +130,7 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	switch kind {
 	case kindDimse:
 		fields = append(fields,
-			formField{label: lblAET, hint: "up to 16 characters, such as NOPACS"},
+			formField{label: lblAET, hint: "up to 16 characters, such as NOPACS", kind: kindAE},
 			formField{label: lblPort, hint: "empty: the server picks one of the tenant's allotted ports"},
 			formField{label: lblWho, choices: whoChoices},
 			formField{label: lblCallers, hint: "AE titles, address ranges such as 10.20.0.0/24, or TITLE@RANGE, separated by commas"})
@@ -186,7 +186,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 			who = 1
 		}
 		fields = append(fields,
-			filled(lblAET, "up to 16 characters", dm.GetAeTitle()),
+			withKind(kindAE, filled(lblAET, "up to 16 characters", dm.GetAeTitle())),
 			filled(lblPort, "one of the tenant's allotted ports", strconv.Itoa(int(dm.GetPort()))),
 			formField{label: lblWho, choices: whoChoices, sel: who},
 			filled(lblCallers, "AE titles, address ranges or TITLE@RANGE, separated by commas", callersText(dm.GetAllowedCallers())))

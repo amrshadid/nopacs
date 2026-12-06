@@ -148,7 +148,7 @@ func stowFields(auth int, url, user, header, perReq, maxReq string) []formField 
 		{label: lblSFile, hint: "the path of a file only you can read, holding the password, token or value"},
 		{label: lblSCred, hint: "or type it here: drawn as stars, sent once, kept sealed on the server and never shown", hidden: true},
 		filled(lblSPerReq, "optional: the most instances in one request, 1 to 1000 (default 64)", perReq),
-		filled(lblSMaxReq, "optional: the most bytes in one request, such as 256MiB (default 256MiB)", maxReq),
+		withKind(kindSize, filled(lblSMaxReq, "optional: the most bytes in one request, such as 256MiB (default 256MiB)", maxReq)),
 	}
 }
 
@@ -236,15 +236,15 @@ func senderEditFields(s *v1.Sender) []formField {
 		fields = append(fields,
 			filled(lblSHost, "the peer's name or address", d.GetHost()),
 			filled(lblPort, "the peer's port", strconv.Itoa(int(d.GetPort()))),
-			filled(lblSCalled, "the peer's AE title", d.GetCalledAeTitle()),
-			filled(lblSCalling, "the title this server calls with", d.GetCallingAeTitle()))
+			withKind(kindAE, filled(lblSCalled, "the peer's AE title", d.GetCalledAeTitle())),
+			withKind(kindAE, filled(lblSCalling, "the title this server calls with", d.GetCallingAeTitle())))
 		tls = d.GetTls()
 	}
 	fields = append(fields,
 		filled(lblSAssoc, "the most associations (requests, for DICOMweb) at once, 1 to 16", assoc),
-		filled(lblSRate, "the most bytes a second, such as 10MiB; 0 for no bound of its own", rate),
-		filled(lblSConnect, "how long to wait for a connection, such as 30s", spanText(s.GetConnectTimeout())),
-		filled(lblSAnswer, "how long to wait for the peer's answer, such as 5m", spanText(s.GetResponseTimeout())))
+		withKind(kindSize, filled(lblSRate, "the most bytes a second, such as 10MiB; 0 for no bound of its own", rate)),
+		withKind(kindDuration, filled(lblSConnect, "how long to wait for a connection, such as 30s", spanText(s.GetConnectTimeout()))),
+		withKind(kindDuration, filled(lblSAnswer, "how long to wait for the peer's answer, such as 5m", spanText(s.GetResponseTimeout()))))
 	return append(fields, tlsFields(tls, "peer")...)
 }
 

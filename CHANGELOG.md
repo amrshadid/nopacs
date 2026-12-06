@@ -84,6 +84,15 @@ All notable changes to NoPACs are written here. The form is
   that an unmasked key sees original patient values), refuse with a reason,
   or refuse every pending request or one tenant's with the count shown
   first; each ends on a summary before anything is sent and on its result.
+- The program's home screen always shows its whole menu: on a low terminal
+  it gives up the frame around the server card and, if needed, the lines
+  about more tenants and held files, never a menu row.
+- The program checks typed AE titles, UIDs, retention starts, lengths of
+  time, sizes, retention periods and catalog filters in the form, with the
+  server's own parsers, before any request, and puts the cursor on the
+  field that is wrong; the AE titles of this server on a node and on a new
+  sender are picked from the receivers' titles, with a typed one still
+  allowed.
 - Arrows alone move through the program: up and down between rows, left
   and right between choices side by side; a letter no longer moves the
   cursor.

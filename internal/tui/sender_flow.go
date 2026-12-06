@@ -98,8 +98,8 @@ func (sf *senderFlow) addFields(typ string) []formField {
 		fs = append(fs,
 			formField{label: lblSHost, hint: "the peer's name or address"},
 			formField{label: lblPort, hint: "the peer's port, such as 104"},
-			formField{label: lblSCalled, hint: "the peer's AE title"},
-			formField{label: lblSCalling, hint: "the title this server calls with, which the peer commonly admits by; offered: a receiver's", in: field{}.set(sf.ourAET())})
+			formField{label: lblSCalled, hint: "the peer's AE title", kind: kindAE},
+			aePicker(lblSCalling, "the title this server calls with, which the peer commonly admits by; offered: a receiver's", receiverAETItems(sf.set), sf.ourAET()))
 	}
 	fs = append(fs, tlsFields(nil, "peer")...)
 	return append(fs, formField{label: lblEnabled, choices: []string{"no", "yes"}, hint: "yes: its queued jobs start sending as soon as it is added"})

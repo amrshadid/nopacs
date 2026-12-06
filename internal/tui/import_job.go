@@ -63,7 +63,7 @@ func newImportForm(c *ctx, tenant, first string, set choiceSet) screen {
 	}
 	// The time retention counts from decides when studies fall due: an admin's.
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
-		fields = append(fields, formField{label: lblImportRetain, hint: "optional, admin only: the date the old archive archived it, such as 2019-03-01"})
+		fields = append(fields, formField{label: lblImportRetain, hint: "optional, admin only: the date the old archive archived it, such as 2019-03-01", kind: kindDayOrTime})
 	}
 	f := formScreen{
 		base:    base{c.newID()},

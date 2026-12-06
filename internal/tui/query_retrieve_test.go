@@ -147,7 +147,7 @@ func TestRetrieveFromANodeTakesTypedUIDs(t *testing.T) {
 	r.expect("name at least one study")
 	r.put(lblRTyped, "1.2.3, not-a-uid")
 	r.submit()
-	r.expect("is not a Study Instance UID")
+	r.expect("is not a UID")
 	r.focus(lblRTyped)
 	for range 30 {
 		r.key("backspace")

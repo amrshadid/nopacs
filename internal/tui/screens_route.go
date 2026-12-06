@@ -168,8 +168,8 @@ func newExplainForm(c *ctx, tenant, receiver string, version int32) screen {
 		fields: []formField{
 			catalogField("Instance", "an archived series or instance, picked from the catalog", catalogSpec{tenant: tenant, shallowest: levelSeries, deepest: levelInstance}, ""),
 			{label: "File", hint: "or the path of a DICOM file, up to 64 MiB"},
-			{label: "Calling AE", hint: "a file only: the AE title it is received from"},
-			{label: "Called AE", hint: "a file only: the AE title it is received with"},
+			{label: "Calling AE", hint: "a file only: the AE title it is received from", kind: kindAE},
+			{label: "Called AE", hint: "a file only: the AE title it is received with", kind: kindAE},
 			{label: "Show values", choices: valuesChoices(c), hint: "yes: the values each comparison saw; recorded in the audit log, refused to a masked key"},
 		},
 		verb:    "explain",

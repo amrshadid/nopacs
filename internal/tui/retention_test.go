@@ -146,7 +146,7 @@ func TestRuleReviewSavesWithoutATypedName(t *testing.T) {
 	checks := r.calls("CreateRetentionRule")
 	r.put(lblRuleKeep, "seven")
 	r.submit()
-	r.expect("Keep at least is not a period")
+	r.expect("Keep at least: ", "is not a period")
 	if r.calls("CreateRetentionRule") != checks {
 		t.Fatalf("a check was asked for with a period that is not one")
 	}
