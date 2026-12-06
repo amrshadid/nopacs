@@ -221,6 +221,16 @@ func (k Rebuild) writeSeries(ctx context.Context, tx SendingTx, p string, w tena
 			k.D.Time(in.HeldAt), profile, k.D.Bool(in.PixelRiskAccepted)); err != nil {
 			return err
 		}
+		// What the instance's search row will hold, kept until the
+		// activation, as the series' row is (shadowSeries).
+		text, err := json.Marshal(in.Search)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO `+p+`search_shadow_instances (sop_instance_uid, content) VALUES (?, ?)
+			ON CONFLICT (sop_instance_uid) DO UPDATE SET content = excluded.content`, in.SOPInstanceUID, string(text)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

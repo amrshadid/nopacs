@@ -34,8 +34,20 @@ type SearchReader[T any] struct {
 	Dialect query.Dialect
 }
 
-// SearchAttributes implements tenant.Searching.
+// SearchAttributes implements tenant.Searching. The instance rows' state
+// (search.InstanceRows) is kept beside the attributes' but names none, and
+// is not listed.
 func (r SearchReader[T]) SearchAttributes(ctx context.Context) ([]tenant.SearchAttributeState, error) {
+	states, err := r.states(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(states, func(s tenant.SearchAttributeState) bool { return s.Field == search.InstanceRows }), nil
+}
+
+// states returns the state of each attribute and of the instance rows, as
+// the search attributes' table keeps them.
+func (r SearchReader[T]) states(ctx context.Context) ([]tenant.SearchAttributeState, error) {
 	states, err := rows(ctx, r.Run, "the search attributes cannot be read", CatalogRead{SQL: `SELECT field, state FROM search_attributes ORDER BY field`},
 		func(row Row, s *tenant.SearchAttributeState) error {
 			var state string
@@ -70,9 +82,10 @@ func (r SearchReader[T]) SearchAttributes(ctx context.Context) ([]tenant.SearchA
 	return states, nil
 }
 
-// notReady returns the attributes whose column is still being filled.
+// notReady returns the attributes whose column is still being filled, and
+// search.InstanceRows while the instance rows are.
 func (r SearchReader[T]) notReady(ctx context.Context) (map[string]bool, error) {
-	states, err := r.SearchAttributes(ctx)
+	states, err := r.states(ctx)
 	if err != nil {
 		return nil, err
 	}

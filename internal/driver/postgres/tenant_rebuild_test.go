@@ -142,7 +142,7 @@ func TestRebuildScratchSharedWithNoOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, a, `ALTER DEFAULT PRIVILEGES REVOKE ALL ON TABLES FROM `+role)
-	if n := scratchCount(t, base, private, `SELECT count(*) FROM pg_tables WHERE schemaname = $1`); n != len(tenant.CatalogTables())+3 {
+	if n := scratchCount(t, base, private, `SELECT count(*) FROM pg_tables WHERE schemaname = $1`); n != len(tenant.CatalogTables())+4 {
 		t.Fatalf("the shadow made %d tables", n)
 	}
 	readable := scratchCount(t, base, private, `SELECT count(*) FROM pg_tables WHERE schemaname = $1
@@ -237,8 +237,8 @@ func TestRebuildShadowLeavesTheSchema(t *testing.T) {
 		}
 		return n
 	}
-	if n := count(); n != len(tenant.CatalogTables())+3 {
-		t.Fatalf("the shadow made %d tables, want %d", n, len(tenant.CatalogTables())+3)
+	if n := count(); n != len(tenant.CatalogTables())+4 {
+		t.Fatalf("the shadow made %d tables, want %d", n, len(tenant.CatalogTables())+4)
 	}
 	// Another job's shadow in the schema: the rebuild_state row names it.
 	mustExec(t, admin(t, base), `UPDATE `+scratch+`.rebuild_state SET job_id = 'someone-else'`)
@@ -258,5 +258,35 @@ func TestRebuildShadowLeavesTheSchema(t *testing.T) {
 	var there bool
 	if err := admin(t, base).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`, scratch).Scan(&there); err != nil || !there {
 		t.Errorf("the scratch schema itself is gone: %v", err)
+	}
+}
+
+// TestRebuildOldShadowGainsInstanceRows guards a shadow made before it held
+// the instance rows' table (made by an earlier release, the build left
+// part done): the next open of it makes the table, private as the
+// others, so the build's writes and the activation that read it go on
+// rather than fail on a table that is not there.
+func TestRebuildOldShadowGainsInstanceRows(t *testing.T) {
+	ctx := context.Background()
+	base := testAddress(t)
+	ts := openTenantAt(t, newSchema(t), "T0000000000001")
+	scratch := searchPath(t, newSchema(t))
+	w := startRebuild(t, ts, "rb-1", scratch)
+	if _, err := ts.PrepareShadow(ctx, w.Fence()); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, admin(t, base), `DROP TABLE `+scratch+`.search_shadow_instances`)
+	if _, err := ts.PrepareShadow(ctx, w.Fence()); err != nil {
+		t.Fatalf("the shadow of an earlier release does not open: %v", err)
+	}
+	if n := scratchCount(t, base, scratch, `SELECT count(*) FROM pg_tables WHERE schemaname = $1 AND tablename = 'search_shadow_instances'`); n != 1 {
+		t.Fatalf("the shadow of an earlier release holds %d instance rows' tables once opened, want 1", n)
+	}
+	if _, err := ts.pool.Exec(ctx, `INSERT INTO `+scratch+`.search_shadow_instances (sop_instance_uid, content) VALUES ('2.25.1', '{}')`); err != nil {
+		t.Errorf("the tenant cannot write the instance rows' table made in an old shadow: %v", err)
+	}
+	if n := scratchCount(t, base, scratch, `SELECT count(*) FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+		CROSS JOIN LATERAL aclexplode(c.relacl) AS a WHERE n.nspname = $1 AND c.relname = 'search_shadow_instances' AND a.grantee <> c.relowner`); n != 0 {
+		t.Errorf("the instance rows' table made in an old shadow grants %d privileges to other roles", n)
 	}
 }

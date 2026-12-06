@@ -33,6 +33,13 @@ const (
 	// InstanceKey is the instance row's own id: the key a search pages by,
 	// and the key of the rows of its values tables. It is never shown.
 	InstanceKey = "instance_id"
+	// InstanceRows is the name the search attributes' states keep the
+	// instance rows' state under: building while an instance the catalog
+	// holds or a delete hid may have no row (it was archived before the
+	// rows were kept), ready once a backfill has read every series' lines.
+	// It names no attribute: a search of series never reads it, and the
+	// list of attributes leaves it out.
+	InstanceRows = "instance"
 )
 
 // instanceAttributes are the attributes an instance's row holds, in column

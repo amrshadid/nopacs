@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -35,6 +36,23 @@ type SearchHooks struct {
 	// rows, each column as the database's driver gives it (an integer, a
 	// float, text or bytes; nil for NULL).
 	Select func(tb testing.TB, p tenant.Pipeline, query string, args ...any) [][]any
+	// Scratch makes the scratch schema a rebuild's shadow is built in, on a
+	// driver that needs one; nil for one that needs none.
+	Scratch Scratch
+	// Hold runs the statements, written with "?" placeholders, in a
+	// transaction of its own and returns once they ran, leaving it open: it
+	// commits after d, and the function returned waits for the commit. It
+	// stands for another writer in the middle of its change; nil on a driver
+	// with one writer, where no change runs beside another.
+	Hold func(tb testing.TB, p tenant.Pipeline, d time.Duration, stmts ...HeldStatement) (wait func())
+}
+
+// HeldStatement is one statement a Hold transaction runs.
+type HeldStatement struct {
+	// Query is the statement, written with "?" placeholders.
+	Query string
+	// Args are its values.
+	Args []any
 }
 
 // RunSearchBackfill runs the contract of the tenant port's search backfill
@@ -64,6 +82,15 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"InstanceRowsFollowDeletes", testInstanceRowsFollowDeletes},
 		{"InstanceRowsFollowEdits", testInstanceRowsFollowEdits},
 		{"InstanceRowsFollowAReplace", testInstanceRowsFollowAReplace},
+		{"InstanceRowsFollowAMove", testInstanceRowsFollowAMove},
+		{"InstanceRowsFollowAnInstancePurge", testInstanceRowsFollowAnInstancePurge},
+		{"InstanceRowsThroughARebuild", testInstanceRowsThroughARebuild},
+		{"InstanceRowsFilledByABackfill", testInstanceRowsFilledByABackfill},
+		{"InstanceRowsOfASkippedSeries", testInstanceRowsOfASkippedSeries},
+		{"InstanceRowsOfAUIDArchivedAgain", testInstanceRowsOfAUIDArchivedAgain},
+		{"InstanceRowsBackfillKeepsAWritersRow", testInstanceRowsBackfillKeepsAWritersRow},
+		{"InstanceRowsBackfillWaitsForTheSeries", testInstanceRowsBackfillWaitsForTheSeries},
+		{"InstanceRowsBackfillHidesOnlyItsOwnRows", testInstanceRowsBackfillHidesOnlyItsOwnRows},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

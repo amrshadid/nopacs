@@ -490,7 +490,10 @@ func instanceOf(line sidecar.Instance, files map[string]manifest.File) (tenant.R
 		}
 	}
 	in := tenant.RebuiltInstance{SOPInstanceUID: line.SOPInstanceUID, Key: line.Key, Offset: f.Offset, Length: f.Length, Size: line.Size,
-		ReceivedSHA256: received, ArchivedSHA256: archived, Reception: line.Reception, HeldAt: line.HeldAt}
+		ReceivedSHA256: received, ArchivedSHA256: archived, Reception: line.Reception, HeldAt: line.HeldAt,
+		// The instance's search row, from the data set its line keeps, as the
+		// archive step read it.
+		Search: search.ExtractInstanceJSON(line.Dataset)}
 	if line.Profile != "" {
 		name, version, _ := strings.Cut(line.Profile, "@")
 		n, err := strconv.ParseInt(version, 10, 32)

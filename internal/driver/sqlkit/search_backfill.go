@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/search"
@@ -158,13 +159,13 @@ func (k Sending) SearchBackfillSeries(ctx context.Context, after int64, limit in
 	var out []tenant.SearchBackfillSeries
 	err := k.Host.Read(ctx, "the series cannot be listed", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT id, patient_label, study_label, label, storage, manifest_sha256, '' AS correction_id FROM series WHERE id > ?
-			UNION ALL SELECT id, patient_label, study_label, label, storage, manifest_sha256, correction_id FROM hidden_series WHERE id > ?
+		return tx.Query(ctx, `SELECT id, patient_label, study_label, label, storage, manifest_sha256, instances, '' AS correction_id FROM series WHERE id > ?
+			UNION ALL SELECT id, patient_label, study_label, label, storage, manifest_sha256, instances, correction_id FROM hidden_series WHERE id > ?
 			ORDER BY id, correction_id LIMIT ?`,
 			[]any{after, after, limit}, func(r Row) error {
 				var s tenant.SearchBackfillSeries
 				var manifest []byte
-				err := r.Scan(&s.ID, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage, &manifest, &s.Correction)
+				err := r.Scan(&s.ID, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage, &manifest, &s.Instances, &s.Correction)
 				s.Manifest = ToSHA256(manifest)
 				out = append(out, s)
 				return err
@@ -194,12 +195,20 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 		var filled, skipped int64
 		for _, r := range a.Rows {
 			var manifest []byte
+			var path label.Path
 			var held bool
 			var err error
+			// The series' row is locked after the job's, as the lock order
+			// has it (a job's row, then its series'): a correction or an
+			// arrival that changes the series afterwards waits for the page,
+			// and one that changed it first is seen in its manifest.
+			dest := []any{&manifest, &path.Patient, &path.Study, &path.Series}
 			if r.Correction != "" {
-				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256 FROM hidden_series WHERE correction_id = ? AND id = ?`, []any{r.Correction, r.ID}, &manifest)
+				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256, patient_label, study_label, label FROM hidden_series
+					WHERE correction_id = ? AND id = ?`+k.D.Lock, []any{r.Correction, r.ID}, dest...)
 			} else {
-				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256 FROM series WHERE id = ?`, []any{r.ID}, &manifest)
+				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256, patient_label, study_label, label FROM series WHERE id = ?`+k.D.Lock,
+					[]any{r.ID}, dest...)
 			}
 			if err != nil {
 				return err
@@ -217,6 +226,19 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 			// row, and the one read would undo it.
 			if ToSHA256(manifest) != r.Manifest {
 				return tenant.SearchBackfillStaleError(r.ID)
+			}
+			if bj.FillsInstances() {
+				// A series whose metadata could not be read gives its
+				// instances the catalog's columns only (no line names
+				// them): every instance has a row, its values missing,
+				// never false.
+				var read []tenant.SearchBackfillInstance
+				if !r.Skipped {
+					read = r.Instances
+				}
+				if err := k.fillInstanceRows(ctx, tx, r.ID, path, read); err != nil {
+					return err
+				}
 			}
 			if r.Skipped {
 				skipped++
@@ -287,6 +309,14 @@ func (k Sending) EndSearchBackfill(ctx context.Context, id string, now time.Time
 		// without them an index on it is chosen blind.
 		if _, err := tx.Exec(ctx, `ANALYZE `+search.SeriesTable); err != nil {
 			return err
+		}
+		if bj.FillsInstances() {
+			for _, t := range search.InstanceTables() {
+				// #nosec G202 -- the table names are the registry's.
+				if _, err := tx.Exec(ctx, `ANALYZE `+t); err != nil {
+					return err
+				}
+			}
 		}
 		// The series a page found gone are not the job's; its counts are of
 		// the series it wrote or could not read.

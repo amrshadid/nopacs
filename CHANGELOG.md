@@ -41,9 +41,18 @@ All notable changes to NoPACs are written here. The form is
   Type value in its place, read from the instance's line of its series'
   metadata file and written with its catalog row. Edits, replaces, deletes
   and their undo keep them true; an instance whose data set is too large
-  for its line has a row with no values. A rebuild of the catalog or a
-  restore empties them, and instances archived before this release have
-  none, until the backfill of instance rows runs.
+  for its line has a row with no values. A catalog rebuild or a restore
+  gives each instance the row read from its own line of its series'
+  metadata file, the row the archive wrote. Instances archived before
+  this change have no row until a search backfill reads them: the tenant
+  records the instance rows as being filled, a backfill job (`nopacs
+  search backfill <tenant> instance`, or any backfill queued while they
+  are being filled) reads every line of each series' metadata file, held
+  or deleted and not yet purged, and writes each missing row, and the
+  rows are ready when it ends.
+- On SQLite, a search of series by a condition on their study or patient
+  (`has study (...)`, `has patient (...)`) is answered from the catalog's
+  indexes instead of reading every series.
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.

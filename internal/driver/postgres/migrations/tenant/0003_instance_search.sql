@@ -3,7 +3,8 @@
 -- instance's own line of its series' metadata file, so the archive step, an edit, a replace
 -- and an undo read the same values from the same text. Each row is written in the
 -- transaction that writes the instance's catalog row. An instance archived before this
--- migration has no row: a migration reads no storage, so no line is read here.
+-- migration has no row: a migration reads no storage, so no line is read here, and a
+-- search backfill reads them (the state recorded at the end).
 --
 -- The row's own id is the key a search pages by and the key of its values tables; it only
 -- grows, so a row a delete hid comes back under its id when the delete is undone.
@@ -79,3 +80,8 @@ CREATE TABLE hidden_instance_search_image_type (
     image_type_folded text COLLATE "C"
 );
 CREATE INDEX hidden_instance_search_image_type_by_correction ON hidden_instance_search_image_type (correction_id, instance_id);
+
+-- The instance rows' state beside the attributes': building when the catalog holds an
+-- instance, or a delete hid one, that the tables above have no row of, until a search
+-- backfill reads every series' lines and makes it ready; ready for a tenant holding none.
+INSERT INTO search_attributes (field, state) SELECT 'instance', CASE WHEN EXISTS (SELECT 1 FROM instances) OR EXISTS (SELECT 1 FROM hidden_instances) THEN 'building' ELSE 'ready' END;

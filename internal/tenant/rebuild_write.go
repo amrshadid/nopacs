@@ -76,6 +76,11 @@ type RebuiltInstance struct {
 	// Reception names the reception that confirmed it; HeldAt is when.
 	Reception string
 	HeldAt    time.Time
+	// Search is its instance search row, read from its own line of the
+	// series' metadata (search.ExtractInstanceJSON of the data set the line
+	// keeps), as the archive step wrote it; the zero row, the catalog's
+	// columns only, for a line that keeps none. The activation writes it.
+	Search search.InstanceRow
 }
 
 // RebuildSeriesWrite is one write of a build (RebuildSeries).

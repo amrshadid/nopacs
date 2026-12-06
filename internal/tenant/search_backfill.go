@@ -5,10 +5,12 @@ package tenant
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/uid"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/search"
@@ -30,6 +32,12 @@ const JobSearchBackfill JobKind = "search_backfill"
 // read: a row is written only where its source is the file the metadata
 // holds first or a lower one (search.LowestOrSame), as an archive step
 // writes it. The job's end sets every attribute the job covers to ready.
+//
+// The instance rows (search.InstanceRows) are filled the same way when they
+// are building: a job covers them beside the attributes, reads every line
+// of each series' metadata, and writes the row of each instance, held or
+// hidden, that has none (SearchBackfillRow.Instances); its end makes them
+// ready.
 type SearchBackfills interface {
 	// QueueSearchBackfill makes a search backfill job of q.ID (kind
 	// JobSearchBackfill) covering every attribute in state building, in one
@@ -85,11 +93,22 @@ func SearchBackfillStaleError(seriesID int64) error {
 // answers and one ApplySearchBackfill call writes.
 const MaxSearchBackfillPage = 500
 
+// MaxSearchBackfillInstances is the most instance rows one page of a search
+// backfill carries (SearchBackfillRow.Instances) or writes (the series'
+// SearchBackfillSeries.Instances, which a skipped series writes too) when
+// it holds more than one series: a runner ends a page at the series that
+// reaches it, so a page is a bounded write and a bounded read held in
+// memory. A page of one series
+// carries every instance of it, since its rows are written in the
+// transaction that checks its manifest.
+const MaxSearchBackfillInstances = 20000
+
 // SearchBackfillQueue is a search backfill job to make.
 type SearchBackfillQueue struct {
 	// ID is the job's id, given by the caller.
 	ID string
-	// Field is the attribute (its keyword) the caller asked to fill.
+	// Field is the attribute (its keyword) the caller asked to fill, or
+	// search.InstanceRows for the instance rows.
 	Field string
 	// KeyID is the key that asked, empty for the local operator.
 	KeyID string
@@ -102,7 +121,7 @@ func (q SearchBackfillQueue) Validate() error {
 	if err := master.ValidateID("job id", q.ID); err != nil {
 		return err
 	}
-	if !search.Known(q.Field) {
+	if !search.Known(q.Field) && q.Field != search.InstanceRows {
 		return fault.New(fault.Invalid, "the search tables hold no attribute named "+strconv.Quote(q.Field))
 	}
 	if q.KeyID != "" {
@@ -127,6 +146,13 @@ type SearchBackfillJob struct {
 	Skipped int64
 }
 
+// FillsInstances reports whether the job covers the instance rows
+// (search.InstanceRows): a runner then reads every line of each series'
+// metadata, and gives each page the instance rows it read.
+func (j SearchBackfillJob) FillsInstances() bool {
+	return slices.Contains(j.Fields, search.InstanceRows)
+}
+
 // SearchBackfillSeries is a series the job reads.
 type SearchBackfillSeries struct {
 	// ID is the series' id in the catalog.
@@ -143,6 +169,10 @@ type SearchBackfillSeries struct {
 	// loses or has edited, so a row read from the metadata then and written
 	// after the manifest changed is a stale one (ApplySearchBackfill).
 	Manifest SHA256
+	// Instances is how many instances the catalog counts in the series when
+	// it was listed: the rows a job that fills the instance rows writes for
+	// it, whether or not its metadata can be read.
+	Instances int64
 }
 
 // SearchBackfillRow is the row read for one series of a page, or the reason it
@@ -160,6 +190,27 @@ type SearchBackfillRow struct {
 	// not in its form): the series keeps what its row holds and counts as
 	// skipped.
 	Skipped bool
+	// Instances are the instance rows read from every line of the series'
+	// metadata, in the order of the lines, for a job that fills the instance
+	// rows (SearchBackfillJob.FillsInstances); none otherwise. Each instance
+	// the catalog holds in the series, or a delete hid in it, that has no
+	// row is given the row of its line, the catalog's columns only when no
+	// line names it; a row already there, which the archive step or a
+	// correction wrote from the same line, is kept.
+	Instances []SearchBackfillInstance
+}
+
+// SearchBackfillInstance is one instance's row read by a search backfill.
+type SearchBackfillInstance struct {
+	// UID is its SOP Instance UID, as its line names it.
+	UID string
+	// Key is its whole key on the storage, as its line names it: an
+	// instance a delete hid takes the line's row only when its own key is
+	// this one, so a UID archived again after the delete does not lend its
+	// values to the file the delete hid.
+	Key string
+	// Row is what its line's data set gives (search.ExtractInstanceJSON).
+	Row search.InstanceRow
 }
 
 // SearchBackfillApply is one page of a backfill to write.
@@ -184,11 +235,21 @@ func (a SearchBackfillApply) Validate() error {
 		return invalid("a page of a search backfill holds 1 to " + strconv.Itoa(MaxSearchBackfillPage) + " series")
 	}
 	last := a.After
+	instances := 0
 	for _, r := range a.Rows {
 		if r.ID <= last {
 			return invalid("the series of a page of a search backfill are in order of id, past its start")
 		}
 		last = r.ID
+		instances += len(r.Instances)
+		for _, in := range r.Instances {
+			if !uid.Valid(in.UID) {
+				return invalid("an instance of a page of a search backfill is named by no SOP Instance UID")
+			}
+		}
+	}
+	if len(a.Rows) > 1 && instances > MaxSearchBackfillInstances {
+		return invalid("a page of a search backfill of several series carries at most " + strconv.Itoa(MaxSearchBackfillInstances) + " instances")
 	}
 	return master.ValidateTime("time", a.Now)
 }

@@ -17,7 +17,9 @@ import (
 //
 // The migration makes the tables empty: an instance archived before it has
 // no row, since its row is read from its line of its series' metadata file,
-// which a migration, run in the database alone, cannot read.
+// which a migration, run in the database alone, cannot read. It records the
+// rows' state (InstanceRows) building when there is such an instance, which
+// a search backfill then fills.
 func InstanceDDL(d Dialect) string {
 	var b strings.Builder
 	w := func(lines ...string) {
@@ -37,7 +39,8 @@ func InstanceDDL(d Dialect) string {
 		"-- instance's own line of its series' metadata file, so the archive step, an edit, a replace",
 		"-- and an undo read the same values from the same text. Each row is written in the",
 		"-- transaction that writes the instance's catalog row. An instance archived before this",
-		"-- migration has no row: a migration reads no storage, so no line is read here.",
+		"-- migration has no row: a migration reads no storage, so no line is read here, and a",
+		"-- search backfill reads them (the state recorded at the end).",
 		"--",
 		"-- The row's own id is the key a search pages by and the key of its values tables; it only",
 		"-- grows, so a row a delete hid comes back under its id when the delete is undone.")
@@ -140,6 +143,12 @@ func InstanceDDL(d Dialect) string {
 				a.Column() + " " + text, a.FoldedColumn() + " " + text}, InstanceKey)
 		}
 	}
+	w("",
+		"-- The instance rows' state beside the attributes': building when the catalog holds an",
+		"-- instance, or a delete hid one, that the tables above have no row of, until a search",
+		"-- backfill reads every series' lines and makes it ready; ready for a tenant holding none.")
+	w("INSERT INTO search_attributes (field, state) SELECT '" + InstanceRows + "', CASE WHEN EXISTS (SELECT 1 FROM instances)" +
+		" OR EXISTS (SELECT 1 FROM hidden_instances) THEN 'building' ELSE 'ready' END;")
 	return b.String()
 }
 

@@ -33,7 +33,9 @@ type Searching interface {
 	// they are more than SearchQuery.SortRows.
 	Search(ctx context.Context, q SearchQuery) (SearchResult, error)
 	// SearchAttributes lists each attribute the search tables hold and
-	// whether its column is filled for every series.
+	// whether its column is filled for every series. The instance rows'
+	// state (search.InstanceRows), kept beside them, is not an attribute's
+	// and is not listed.
 	SearchAttributes(ctx context.Context) ([]SearchAttributeState, error)
 }
 
