@@ -745,7 +745,7 @@ holds:
 | Counts and identifiers | `nopacs catalog patients\|studies\|series lab1 --json $R`, compared with the files kept | the patients, studies, series, instances, labels, UIDs, sizes and series manifest digests are the same |
 | Every object, same bytes | `nopacs dataset download lab1 --modality MR --out /safe/after-bag --layout bagit $R`, then `diff <(sort /safe/before-bag/manifest-sha256.txt) <(sort /safe/after-bag/manifest-sha256.txt)` | the download exits 0 and the two manifests are equal |
 | Bytes against the catalog | `nopacs job scrub lab1 --wait --data-dir /var/lib/nopacs` | it ends `done` with no finding (`nopacs job findings lab1`) |
-| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | `Intact: yes`, exit 0 |
+| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | exit 0 and a `Status:` of `verified:` with a positive number of entries (`nothing verified yet` is not a pass: no entry was sealed, so nothing was checked) |
 | Audit, outside the server | `nopacs audit export --tenant lab1 --out /safe/after-audit-lab1.jsonl $A`, then `python3 scripts/prove/audit_verify.py /safe/after-audit-lab1.jsonl --public-key 1=/safe/audit-key-1.pem --expect-seq 77 --expect-digest e81a37ad...` | `audit_verify: ok`, every signature checked by openssl with the key kept, not the one in the file |
 
 `nopacs dataset check lab1 /safe/before-bag $R` answers whether the restored

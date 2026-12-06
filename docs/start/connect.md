@@ -537,7 +537,7 @@ nopacs dataset download lab1 pat-rpxueeux6ekafrc4 --out ./downloaded
 ```
 
 ```
-downloaded 1 file (33.7 KiB) to ./downloaded; 0 already complete; 0 failed
+downloaded 1 file (33.7 KiB) to ./downloaded: 0 resumed, 0 already complete, 0 failed
 ```
 
 The files are under `downloaded/<patient>/<study>/<series>/`, each checked

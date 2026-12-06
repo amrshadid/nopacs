@@ -304,6 +304,37 @@ too long, with a character a label may not hold, or without a part it needs is
 held (quarantined as `bad_label`) with the fault named, never archived under a
 guessed label.
 
+**A late arrival keeps the number it is given.** A receiver names studies
+`ses-{@visit:2}`. A patient's studies dated 1 January and 2 January arrive
+first and become `ses-01` and `ses-02`. A study dated 31 December arrives third
+and becomes `ses-03`, although it is the oldest:
+
+```sh
+nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
+    --allow-aet-from SCANNER@127.0.0.1/32 --profile research@1 --enabled \
+    --naming-patient 'pat-{#PatientIdentity}' --naming-study 'ses-{@visit:2}' \
+    --naming-series 'ser-{#SeriesInstanceUID}'
+nopacs catalog studies lab1 --order study-date
+```
+
+```text
+PATIENT               STUDY   VISIT  VISIT NO  STUDY DATE  MODALITIES  SERIES  INSTANCES  SIZE     RECEIVER  ARCHIVED
+pat-pvk4ekjuskzhzyej  ses-02  3      2         20260102    CT          1       1          8.8 KiB  scanner1  2026-12-06 14:41:26 +02:00
+pat-pvk4ekjuskzhzyej  ses-01  2      1         20260101    CT          1       1          8.8 KiB  scanner1  2026-12-06 14:41:17 +02:00
+pat-pvk4ekjuskzhzyej  ses-03  1      3         20251231    CT          1       1          8.8 KiB  scanner1  2026-12-06 14:41:36 +02:00
+```
+
+A label never changes once it is given: the paths of the study's files, the
+links to it, exports and anything another system recorded about it stay valid,
+and a label that renumbered the earlier visits when an older study turned up
+would break them. So the label says the order of arrival, not of the date. The
+date order is read from the date: `VISIT` in the catalog is the study's place
+by date (the 31 December study is visit 1), `VISIT NO` is the number its label
+carries; `--order study-date` lists by date, and `nopacs search lab1
+'study.date >= 2025-12-01' --level study` finds studies by date
+([searching](searching.md)). The date is there only when the profile keeps
+`StudyDate`; the basic profile removes it, and the column then shows `-`.
+
 A BIDS-style layout, as an example:
 
 ```

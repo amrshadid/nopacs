@@ -26,7 +26,7 @@ func TestAuditVerify(t *testing.T) {
 
 	expect(t, r.run("audit", "verify"), 0,
 		"Log:             the installation's audit log\n"+
-			"Intact:          yes\n"+
+			"Status:          verified: 12 entries, 3 checkpoints\n"+
 			"Checked:         12 entries, 3 checkpoints\n"+
 			"Unsealed:        2 (sealed at the next pass; no verification covers them)\n"+
 			"Last checkpoint: seq 9 to 12, 2026-11-22 12:00:00 +03:00\n"+
@@ -59,10 +59,67 @@ func TestAuditVerify(t *testing.T) {
 		{Kind: v1.AuditVerifyProblemKind_AUDIT_VERIFY_PROBLEM_KIND_CHAIN_BROKEN, Seq: 7, Detail: "the chain does not reach the checkpoint's head"},
 	}}, 0)
 	res = r.run("audit", "verify")
-	if res.code != 1 || !strings.Contains(res.stdout, "Intact:          NO\n") ||
+	if res.code != 1 || !strings.Contains(res.stdout, "Status:          NOT intact: 1 problem\n") ||
 		!strings.Contains(res.stdout, "PROBLEM       SEQ  TIME  DETAIL\nchain-broken  7    -     the chain does not reach the checkpoint's head\n") ||
 		res.stderr != "nopacs: the installation's audit log did not verify: 1 problems\n" {
 		t.Errorf("a log with a problem: %+v", res)
+	}
+	// The three outcomes of a verdict: nothing sealed yet (with and without
+	// entries waiting) is no success, a sealed log with nothing waiting says
+	// no caveat, and one with entries waiting names their count.
+	stamp := &v1.AuditCheckpoint{FromSeq: 1, ToSeq: 5, Digest: []byte(strings.Repeat("a", 32))}
+	for name, c := range map[string]struct {
+		answer *v1.VerifyAuditResponse
+		want   []string
+		absent []string
+	}{
+		"nothing sealed, entries waiting": {
+			answer: &v1.VerifyAuditResponse{Intact: true, UnsealedEntries: 126},
+			want:   []string{"Status:          nothing verified yet: no entry is sealed (126 waiting for the next seal)\n", "Unsealed:        126 (sealed at the next pass; no verification covers them)\n", "Last checkpoint: none: the log was never sealed\n"},
+			absent: []string{"verified: ", "Intact"},
+		},
+		"nothing sealed, nothing waiting": {
+			answer: &v1.VerifyAuditResponse{Intact: true},
+			want:   []string{"Status:          nothing verified yet: no entry is sealed\n"},
+			absent: []string{"Unsealed", "waiting"},
+		},
+		"sealed, nothing waiting": {
+			answer: &v1.VerifyAuditResponse{Intact: true, EntriesChecked: 1, CheckpointsChecked: 1, LastCheckpoint: stamp},
+			want:   []string{"Status:          verified: 1 entry, 1 checkpoint\n"},
+			absent: []string{"Unsealed", "nothing verified"},
+		},
+		"sealed, entries waiting": {
+			answer: &v1.VerifyAuditResponse{Intact: true, EntriesChecked: 40, CheckpointsChecked: 2, UnsealedEntries: 3, LastCheckpoint: stamp},
+			want:   []string{"Status:          verified: 40 entries, 2 checkpoints\n", "Unsealed:        3 (sealed at the next pass; no verification covers them)\n"},
+			absent: []string{"nothing verified"},
+		},
+	} {
+		r.fake.SetVerifyAnswer(c.answer, 0)
+		res := r.run("audit", "verify")
+		if res.code != 0 {
+			t.Errorf("%s: exit %d, stderr %q", name, res.code, res.stderr)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(res.stdout, w) {
+				t.Errorf("%s: output lacks %q:\n%s", name, w, res.stdout)
+			}
+		}
+		for _, w := range c.absent {
+			if strings.Contains(res.stdout, w) {
+				t.Errorf("%s: output holds %q:\n%s", name, w, res.stdout)
+			}
+		}
+		// The document keeps the contract's fields as they were.
+		d := document(t, r.run("audit", "verify", "--json"))
+		if d["intact"] != true {
+			t.Errorf("%s: --json intact: %v", name, d)
+		}
+	}
+	r.fake.SetVerifyAnswer(&v1.VerifyAuditResponse{Intact: false, EntriesChecked: 12, CheckpointsChecked: 3, Problems: []*v1.AuditVerifyProblem{
+		{Kind: v1.AuditVerifyProblemKind_AUDIT_VERIFY_PROBLEM_KIND_CHAIN_BROKEN, Seq: 7}, {Kind: v1.AuditVerifyProblemKind_AUDIT_VERIFY_PROBLEM_KIND_CHAIN_BROKEN, Seq: 8},
+	}}, 0)
+	if res := r.run("audit", "verify"); res.code != 1 || !strings.Contains(res.stdout, "Status:          NOT intact: 2 problems\n") {
+		t.Errorf("two problems: %+v", res)
 	}
 	// Calls the server bounded by checkpoints, not entries: pruned or small
 	// checkpoints check no entry, and the command still goes on from each

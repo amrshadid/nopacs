@@ -19,6 +19,22 @@ All notable changes to NoPACs are written here. The form is
   Header Info"), or "private (CREATOR)" when the dictionary does not know
   it, where it showed "-" before.
 
+### Changed
+
+- `nopacs audit verify` and the program's audit panel state the verdict on
+  a Status line with three outcomes: "verified: N entries, M checkpoints",
+  "nothing verified yet: no entry is sealed" (with the entries waiting for
+  the next seal), and "NOT intact: P problems". A log never sealed no
+  longer reads "Intact: yes". The Unsealed line shows only when entries are
+  waiting; the JSON document and the exit codes are unchanged.
+- The text summary of `nopacs dataset download` counts the resumed files
+  beside those already complete and those failed ("downloaded 26 files
+  (50.0 MiB) to DIR: 1 resumed, 14 already complete, 0 failed"), in the
+  words of the JSON fields.
+- The receiving guide shows how a study that arrives late is labeled and
+  how to list a patient's studies by date; the guide by role names who
+  verifies the audit log.
+
 ### Fixed
 
 - A client no longer warns that it may not understand a server of the same

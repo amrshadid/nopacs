@@ -65,6 +65,31 @@ func AuditProblem(k v1.AuditVerifyProblemKind) string {
 	return strings.ReplaceAll(enumWord(k.String(), "AUDIT_VERIFY_PROBLEM_KIND_"), "_", "-")
 }
 
+// AuditStatus is the verdict of an audit verification in one line, in three
+// outcomes so a log that checked nothing never reads like a success: "NOT
+// intact" with the number of problems, "nothing verified yet" when no entry
+// or checkpoint was checked (the entries still waiting for a seal are
+// counted), and "verified" with what was checked.
+func AuditStatus(r *v1.VerifyAuditResponse) string {
+	plural := func(n int64, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return strconv.FormatInt(n, 10) + " " + many
+	}
+	switch {
+	case !r.GetIntact():
+		return "NOT intact: " + plural(int64(len(r.GetProblems())), "problem", "problems")
+	case r.GetEntriesChecked() == 0 && r.GetCheckpointsChecked() == 0:
+		s := "nothing verified yet: no entry is sealed"
+		if n := r.GetUnsealedEntries(); n > 0 {
+			s += " (" + strconv.FormatInt(n, 10) + " waiting for the next seal)"
+		}
+		return s
+	}
+	return "verified: " + plural(r.GetEntriesChecked(), "entry", "entries") + ", " + plural(r.GetCheckpointsChecked(), "checkpoint", "checkpoints")
+}
+
 // Scope is a scope as words: "installation" or "tenant <name>".
 func Scope(sc *v1.Scope) string {
 	if t, ok := sc.GetKind().(*v1.Scope_Tenant); ok {
