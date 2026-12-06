@@ -370,9 +370,9 @@ func (s eventTypesScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, nil
 	}
 	switch k.String() {
-	case "up", "k":
+	case "up":
 		s.cursor = max(s.cursor-1, 0)
-	case "down", "j":
+	case "down":
 		s.cursor = min(s.cursor+1, len(s.rows)-1)
 	case "pgup":
 		s.cursor = max(s.cursor-c.bodyHeight()/2, 0)

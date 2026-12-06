@@ -143,13 +143,13 @@ def scenario_paging(binary, helper_path):
         stats = helper_stats(helper)
         check(stats.get("ListTenants", 0) >= 1 and not stats.get("ListTenantsNext"), "the first page was fetched when the list opened, and no other")
         for _ in range(60):
-            s.press("j")
+            s.press("\x1b[B")
         # An absent call cannot be waited for: this dwell can only let a wrong
         # fetch show, never fail a right program.
         s.read(0.5)
         check(not helper_stats(helper).get("ListTenantsNext"), "60 rows down, still one page")
         for _ in range(40):
-            s.press("j")
+            s.press("\x1b[B")
         # The screen is drawn as differences, so one changed digit is not a
         # word to look for; the server's own count of the page calls it
         # answered is the proof.

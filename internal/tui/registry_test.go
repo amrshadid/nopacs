@@ -311,7 +311,7 @@ func TestPlacesAreWhole(t *testing.T) {
 // describedKeys are the keys a screen's own list names, with "up/down" and
 // "1-9" taken apart, and the keys every screen has.
 func describedKeys(s screen) map[string]bool {
-	out := map[string]bool{"/": true, "?": true, "q": true, "j": true, "k": true}
+	out := map[string]bool{"/": true, "?": true, "q": true}
 	for _, k := range s.keys() {
 		for part := range strings.SplitSeq(k.key, "/") {
 			out[part] = true

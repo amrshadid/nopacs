@@ -290,7 +290,7 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 				f.armed = false
 				return f, cur.open(c, f, f.focus)
 			}
-		case "left", "right", "space", "h", "l":
+		case "left", "right", "space":
 			return f, nil
 		}
 	}
@@ -320,9 +320,9 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	}
 	if cur.multi {
 		switch k.String() {
-		case "left", "h":
+		case "left":
 			cur.sel = (cur.sel + len(cur.choices) - 1) % len(cur.choices)
-		case "right", "l":
+		case "right":
 			cur.sel = (cur.sel + 1) % len(cur.choices)
 		case "space":
 			// The marks are a slice shared with older copies of the form.
@@ -333,9 +333,9 @@ func (f formScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	}
 	if len(cur.choices) > 0 {
 		switch k.String() {
-		case "left", "h":
+		case "left":
 			cur.sel = (cur.sel + len(cur.choices) - 1) % len(cur.choices)
-		case "right", "l", "space":
+		case "right", "space":
 			cur.sel = (cur.sel + 1) % len(cur.choices)
 		default:
 			return f, nil

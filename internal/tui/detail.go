@@ -108,9 +108,9 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	acts := orderActions(d.actions)
 	if len(acts) > 0 {
 		switch name {
-		case "up", "k", "down", "j":
+		case "up", "down":
 			delta := 1
-			if name == "up" || name == "k" {
+			if name == "up" {
 				delta = -1
 			}
 			d.scroll, d.sel, d.follow = d.shownFrom(c), moveSel(d.sel, delta, len(acts)), true
@@ -123,9 +123,9 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		}
 	}
 	switch name {
-	case "up", "k":
+	case "up":
 		d.scroll = max(d.scroll-1, 0)
-	case "down", "j":
+	case "down":
 		d.scroll = min(d.scroll+1, d.maxScroll(c))
 	case "pgup":
 		d.scroll, d.follow = max(d.shownFrom(c)-(c.bodyHeight()-1), 0), false

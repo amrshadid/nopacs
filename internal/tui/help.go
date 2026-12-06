@@ -216,9 +216,9 @@ func (h helpScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return h, nil
 	}
 	switch k.String() {
-	case "up", "k":
+	case "up":
 		h.scroll = max(h.scroll-1, 0)
-	case "down", "j":
+	case "down":
 		h.scroll = min(h.scroll+1, h.maxScroll(c))
 	case "pgup":
 		h.scroll = max(h.scroll-(c.bodyHeight()-1), 0)

@@ -225,9 +225,9 @@ func (s tenantSetup) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, s.read(c)
 	case tea.KeyPressMsg:
 		switch msg.String() {
-		case "up", "k":
+		case "up":
 			s.cursor = max(s.cursor-1, 0)
-		case "down", "j":
+		case "down":
 			s.cursor = min(s.cursor+1, setupOpen)
 		case "esc":
 			return s, func() tea.Msg {

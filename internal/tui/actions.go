@@ -234,9 +234,9 @@ func (m rowMenu) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return m, nil
 	}
 	switch name := k.String(); name {
-	case "up", "k":
+	case "up":
 		m.sel = moveSel(m.sel, -1, len(m.acts))
-	case "down", "j":
+	case "down":
 		m.sel = moveSel(m.sel, 1, len(m.acts))
 	case "home":
 		m.sel = 0

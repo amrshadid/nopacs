@@ -366,9 +366,9 @@ func (l listScreen) more(c *ctx) (listScreen, tea.Cmd) {
 func (l listScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	name := k.String()
 	switch name {
-	case "up", "k":
+	case "up":
 		return l.move(c, -1)
-	case "down", "j":
+	case "down":
 		return l.move(c, 1)
 	case "pgup":
 		return l.move(c, -(l.rowsShown(c) - 1))
