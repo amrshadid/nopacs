@@ -294,7 +294,7 @@ func (h accessHandler) UnsetGrant(_ context.Context, req *v1.UnsetGrantRequest) 
 
 // WhoAmI answers the key the request carried with its grants, or the local
 // operator when the server needs no key.
-func (h accessHandler) WhoAmI(context.Context, *v1.WhoAmIRequest) (*v1.WhoAmIResponse, error) {
+func (h accessHandler) WhoAmI(ctx context.Context, _ *v1.WhoAmIRequest) (*v1.WhoAmIResponse, error) {
 	s := h.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -309,6 +309,16 @@ func (h accessHandler) WhoAmI(context.Context, *v1.WhoAmIRequest) (*v1.WhoAmIRes
 		}, ServerVersion: ver, ServerCommit: commit}, nil
 	}
 	p := &v1.Principal{}
+	if id, secret := presentedKey(ctx); s.approvedKey(id, secret) != nil {
+		// A key an approval made is who it is, with the grants the approval gave.
+		p.Caller = &v1.Principal_Key{Key: s.approvedKey(id, secret).key}
+		for _, g := range s.allGrants() {
+			if g.GetKeyId() == id {
+				p.Grants = append(p.Grants, g)
+			}
+		}
+		return &v1.WhoAmIResponse{Principal: p, ServerVersion: ver, ServerCommit: commit}, nil
+	}
 	if k, err := s.findKey(s.CallerKeyID); err == nil {
 		p.Caller = &v1.Principal_Key{Key: k.key}
 	} else {

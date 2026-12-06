@@ -118,12 +118,15 @@ type Server struct {
 	wl       worklist
 	instFeed []*v1.Event
 	mpps     map[string]*v1.MppsSummary
+	kreq     keyRequests
 }
 
-// keyRecord is a key and the secret it was made with.
+// keyRecord is a key and the secret it was made with; a key made by approving
+// a request has no secret and holds the hash of its asker's.
 type keyRecord struct {
 	key    *v1.Key
 	secret string
+	hash   []byte
 }
 
 // New returns an empty fake: no tenant, no key, and no setting given a value
@@ -345,7 +348,9 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 			}
 		}
 
-		if s.RequireKey != "" && header != "Bearer "+s.RequireKey {
+		// The two methods of asking for a key take no key that works, and a key
+		// an approval made is accepted as any key is.
+		if s.RequireKey != "" && header != "Bearer "+s.RequireKey && !keylessProcedure(spec.Procedure) && !s.acceptsApproved(header) {
 			// One message for every cause, as the contract requires.
 			return codes.ToConnect(fault.New(fault.Unauthenticated, "the key is missing, unknown, expired or revoked"))
 		}

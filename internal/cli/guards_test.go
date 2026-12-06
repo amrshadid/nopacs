@@ -442,6 +442,7 @@ func TestGrammar(t *testing.T) {
 		"tenant create": true, "tenant list": true, "tenant show": true, "tenant status": true, "tenant delete": true,
 		"tenant export": true, "tenant reclaim": true, "tenant restore": true,
 		"key create": true, "key list": true, "key show": true, "key revoke": true, "key rotate": true, "key extend": true, "key set": true, "key reinstate": true,
+		"key request status": true, "key requests": true, "key approve": true, "key refuse": true,
 		"grant set": true, "grant list": true, "grant unset": true,
 		"setting get": true, "setting set": true, "setting add": true, "setting remove": true, "setting unset": true, "setting list": true,
 		"audit list": true, "audit verify": true, "audit checkpoints": true, "audit export": true, "audit public-key": true,

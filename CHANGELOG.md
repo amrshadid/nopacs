@@ -61,6 +61,24 @@ All notable changes to NoPACs are written here. The form is
   refusing the address answers as a call without a key, byte for byte
   the same answer as any other method without a key. No secret, hash or
   code is written to a log, event or audit entry.
+- `nopacs key request` asks for a key from the command line when you hold
+  none: it makes the secret on your computer, sends the server only its
+  SHA-256, keeps the key in `NAME.key` (mode 0600, written by the same
+  writer as `context add --key-stdin`, never replacing a file without
+  `--replace`), saves a context marked as waiting, shows the request's code
+  to tell your administrator out of band, and waits (every 5 seconds,
+  widening on `slow_down`) unless `--no-wait`. On approval it says the key
+  works and who it is; on a refusal it shows the reason and removes the key
+  file and the context; on expiry it says so and removes them; Ctrl-C
+  leaves the request waiting. `key request status [--wait]` follows a
+  waiting context later. A waiting context is refused by every other
+  command, and `context list --check` shows it as "waiting for approval"
+  without sending its key. `key requests` lists the requests (pending by
+  default; the asker's words labeled as claims, never the code), `key
+  approve ID` shows the request, warns on an unmasked key and takes the
+  code from `--code` or a prompt, and `key refuse` refuses one request or,
+  with `--all-pending [--tenant]`, every pending one, with a reason the
+  asker is shown.
 - `nopacs dataset download --search CONDITION [--level series|study|patient]`
   downloads what a search finds. The set is frozen in the selection file
   (the files with their announced SHA-256, beside the search) before the

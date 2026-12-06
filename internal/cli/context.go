@@ -29,12 +29,13 @@ type contextDoc struct {
 	TLSClientKey  string `json:"tlsClientKey"`
 	KeyFile       string `json:"keyFile"`
 	Tenant        string `json:"tenant"`
+	Pending       bool   `json:"pending,omitempty"`
 }
 
 // docOf makes the document of a context.
 func docOf(name string, c contexts.Context, current bool) contextDoc {
 	return contextDoc{Name: name, Current: current, Server: c.Server, CAFile: c.CAFile,
-		TLSClientCert: c.TLSClientCert, TLSClientKey: c.TLSClientKey, KeyFile: c.KeyFile, Tenant: c.Tenant}
+		TLSClientCert: c.TLSClientCert, TLSClientKey: c.TLSClientKey, KeyFile: c.KeyFile, Tenant: c.Tenant, Pending: c.Pending}
 }
 
 // newContext builds the context noun.
@@ -250,7 +251,7 @@ func (a *app) contextTable(w io.Writer, name string, c contexts.Context, current
 	if current {
 		cur = "yes"
 	}
-	return output.Details(w, a.style(), []output.Pair{
+	pairs := []output.Pair{
 		{Label: "Context", Value: name},
 		{Label: "Current", Value: cur},
 		{Label: "Server", Value: c.Server},
@@ -260,7 +261,11 @@ func (a *app) contextTable(w io.Writer, name string, c contexts.Context, current
 		{Label: "Client key", Value: none(c.TLSClientKey)},
 		{Label: "Tenant", Value: none(c.Tenant)},
 		{Label: "File", Value: path},
-	})
+	}
+	if c.Pending {
+		pairs = append(pairs, output.Pair{Label: "Pending", Value: "yes: the key was asked for and no administrator has decided; nopacs key request status --context " + name})
+	}
+	return output.Details(w, a.style(), pairs)
 }
 
 // newContextList builds "context list".
@@ -288,10 +293,13 @@ shows one state in the STATUS column:
   key refused  the server serves but did not take the key (unknown, expired,
                revoked or outside its network rules), or the key file or the
                TLS client certificate cannot be used; the reason follows
+  waiting for approval
+               the context was made by "key request" and no administrator has
+               decided yet: the server is not asked and the key is not sent
 A context that is not up never stops the others from being shown. The exit code
 is 0 when every context is up and 1 when any is not; with --json the same facts
-are one document, each context with a "state" of up, not_serving, down or
-key_refused. A key is read from its context's own file only, never from
+are one document, each context with a "state" of up, not_serving, down,
+key_refused or pending. A key is read from its context's own file only, never from
 NOPACS_KEY, and a reason never shows a key.`,
 		Example: `  nopacs context list
   nopacs context list --json

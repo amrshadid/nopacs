@@ -39,7 +39,8 @@ func (a *app) newKey() *cobra.Command {
 own: grants give it roles (see "nopacs grant"). Only the local operator may
 reinstate the keys a restore suspended. A key's secret is shown once, when it
 is made or rotated, and cannot be shown again.`,
-		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeyExtend(), a.newKeySet(), a.newKeyReinstate())
+		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeyExtend(), a.newKeySet(), a.newKeyReinstate(),
+		a.newKeyRequest(), a.newKeyRequests(), a.newKeyApprove(), a.newKeyRefuse())
 }
 
 // keyDetails writes one key as labeled lines: its rules and its successor

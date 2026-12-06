@@ -73,6 +73,11 @@ func withoutKeyVariable(getenv func(string) string) func(string) string {
 // who the key is. Whatever goes wrong is the answer for this context alone.
 func (a *app) checkContext(ctx context.Context, timeout time.Duration, name string, c contexts.Context, current bool) checkDoc {
 	doc := checkDoc{contextDoc: docOf(name, c, current), Grants: []checkGrantDoc{}}
+	if c.Pending {
+		doc.State = contexts.StatePending
+		doc.Error = "an administrator has not decided the key request yet; nopacs key request status --context " + name + " asks"
+		return doc
+	}
 	res := contexts.Check(ctx, client.New, client.Config{
 		Server: c.Server, KeyFile: c.KeyFile, CAFile: c.CAFile, ClientCert: c.TLSClientCert, ClientKey: c.TLSClientKey,
 		Getenv: withoutKeyVariable(a.env.Getenv), Timeout: timeout,

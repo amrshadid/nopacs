@@ -904,6 +904,23 @@ Create, list, show, rotate, restrict, revoke and reinstate keys
 
 Usage: `nopacs key`
 
+#### `nopacs key approve`
+
+Approve a key request with the code its asker told you
+
+Usage: `nopacs key approve <id> [--code CODE] [--role ROLE] [--expires 90d] [--holder TEXT] [--masked] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--client-cert` | string |  | a PEM file of the TLS client certificate the key must come with |
+| `--client-cert-sha256` | string |  | the SHA-256 of the TLS client certificate the key must come with, in hexadecimal |
+| `--code` | string |  | the code the asker told you, such as BCDF-GHJK (default: asked on a terminal) |
+| `--expires` | string |  | how long the key works: a number and s, m, h, d or w, such as 30d (default: the installation's setting key.default-lifetime) |
+| `--holder` | string |  | replace the holder the asker gave, at most 256 bytes |
+| `--masked` | bool |  | make the key masked though it was not asked so: never answered an original value |
+| `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
+| `--role` | string |  | give this role instead of the one asked, never a higher one: reader, writer or operator |
+
 #### `nopacs key create`
 
 Make a key and show it once
@@ -948,6 +965,20 @@ Usage: `nopacs key list [--tenant NAME] [flags]`
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | list only the keys that hold a grant on this tenant |
 
+#### `nopacs key refuse`
+
+Refuse a key request, or every pending one, with a reason its asker is shown
+
+Usage: `nopacs key refuse (<id> | --all-pending [--tenant NAME]) --reason TEXT [--yes | --dry-run] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all-pending` | bool |  | refuse every pending request instead of one |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, as the asker is shown it: 1 to 500 bytes (required) |
+| `--tenant` | string |  | with --all-pending, only the requests for this tenant |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
 #### `nopacs key reinstate`
 
 Let keys a restore suspended work again
@@ -957,6 +988,45 @@ Usage: `nopacs key reinstate (--all | <id>...) [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | reinstate every suspended key, once they have been reviewed |
+
+#### `nopacs key request`
+
+Ask for a key for yourself; an administrator approves it
+
+Usage: `nopacs key request --server URL --tenant NAME --role ROLE --holder TEXT [--why TEXT] [--masked] [--context NAME] [--no-wait] [--replace] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--holder` | string |  | who will hold the key, such as your name or the system's: at most 256 bytes (required) |
+| `--masked` | bool |  | ask for a masked key, for an AI agent or another outside service: never answered an original value |
+| `--no-wait` | bool |  | show the code and return; follow the request later with: nopacs key request status |
+| `--replace` | bool |  | replace a context of the same name and the key file it keeps |
+| `--role` | string |  | the role asked: reader, writer or operator (required; what each allows: nopacs help roles) |
+| `--tenant` | string |  | the tenant the key is for (required) |
+| `--why` | string |  | why you want the key, for the administrator who decides: at most 500 bytes |
+
+##### `nopacs key request status`
+
+Ask where your key request stands, and finish it when it is decided
+
+Usage: `nopacs key request status [--wait] [--context NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | keep asking until the request is decided |
+
+#### `nopacs key requests`
+
+List the key requests people made, the pending ones by default
+
+Usage: `nopacs key requests [--state pending|approved|refused|expired|all] [--tenant NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--state` | string | `pending` | only the requests in this state: pending, approved, refused, expired, or all |
+| `--tenant` | string |  | only the requests for this tenant |
 
 #### `nopacs key revoke`
 

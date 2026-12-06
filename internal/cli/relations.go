@@ -137,7 +137,7 @@ var relations = map[string]relation{
 		example: `  nopacs deid check lab1 --wait`,
 	},
 	"key": {
-		needs:   "the admin role on the installation; a key may rotate itself",
+		needs:   "the admin role on the installation (to make a key or decide a key request); a key may rotate itself; asking for a key with key request needs none",
 		usedBy:  "grants give it roles; a stow receiver lists the keys it takes",
 		example: `  nopacs key create --holder "nightly export" --role reader --tenant lab1`,
 	},
