@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,6 +166,38 @@ func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 		}
 	}
 	return out
+}
+
+// LongSearchFiles returns the files of one study whose series hold free
+// text longer than a search column keeps, one file a series: in
+// SeriesDescription, ProtocolName and StudyDescription alike, values of
+// 1000 bytes, of 5000 (past what a reader reads at all), of Han text whose
+// cut falls inside a character, of two-byte text, two values that differ
+// only past the cut, and a short one; every series is an MR. Each value is
+// returned by series, in the order of the files.
+func LongSearchFiles(tb testing.TB, corpusDir string) (files []SearchFile, descriptions []string) {
+	tb.Helper()
+	long := func(c string, n int) string { return strings.Repeat(c, n) }
+	texts := [][3]string{
+		{long("a", 1000), long("p", 1000), long("s", 1000)},
+		{long("a", 255) + "b" + long("c", 4744), long("q", 5000), long("t", 5000)},
+		{"ab" + long("山", 300), "ab" + long("田", 300), "ab" + long("花", 300)},
+		{long("a", 256) + long("z", 100), long("p", 256) + "z", long("s", 998)},
+		{"a", "p", "s"},
+		{"m" + long("é", 400), long("é", 700), long("ü", 700)},
+	}
+	studyUID := "1.2.826.0.1.3680043.8.498.77.1"
+	for i, t := range texts {
+		seriesUID := studyUID + "." + strconv.Itoa(i+1)
+		v := map[string]string{
+			"PatientID": "LONG-01", "PatientName": "Long^Text", "StudyInstanceUID": studyUID, "SeriesInstanceUID": seriesUID,
+			"SOPInstanceUID": seriesUID + ".1", "StudyDate": "20240301", "SeriesNumber": strconv.Itoa(i + 1), "Modality": "MR",
+			"SeriesDescription": t[0], "ProtocolName": t[1], "StudyDescription": t[2],
+		}
+		files = append(files, SearchFile{Bytes: writeSearchFile(tb, filepath.Join(corpusDir, searchBases[0]), v), Study: studyUID, Series: seriesUID, SOP: v["SOPInstanceUID"]})
+		descriptions = append(descriptions, t[0])
+	}
+	return files, descriptions
 }
 
 // writeSearchFile reads the public file at path with go-dicom, replaces

@@ -148,6 +148,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"SearchFractionsAndPatterns", testSearchFractionsAndPatterns},
 		{"SearchFacetNoValue", testSearchFacetNoValue},
 		{"SearchSortedWalks", testSearchSortedWalks},
+		{"SearchSortedLongValues", testSearchSortedLongValues},
 		{"SearchSortedWhileArchiving", testSearchSortedWhileArchiving},
 		{"SearchSortBound", testSearchSortBound},
 		{"SearchSortRefusals", testSearchSortRefusals},

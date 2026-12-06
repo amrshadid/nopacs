@@ -24,7 +24,7 @@ type OrderField struct {
 }
 
 // ParseOrder reads an order as a person writes it: a comma list of
-// "FIELD [asc|desc]", each field written as a condition writes it (keyword,
+// "FIELD [asc|desc]" (the direction in any case), each field written as a condition writes it (keyword,
 // tag, catalog field or alias), ascending when no direction is given. Empty
 // text, or text of spaces only, is no order: rows come by id. A list that
 // cannot be read is a *SyntaxError naming the byte where it went wrong; one
@@ -55,7 +55,9 @@ func ParseOrder(text string) ([]OrderField, error) {
 		}
 		o := OrderField{Field: f}
 		if p.tok.kind == tokIdent {
-			switch p.tok.text {
+			// A direction is read in any case ("DESC" as SQL writes it);
+			// PrintOrder writes it in lower case.
+			switch strings.ToLower(p.tok.text) {
 			case "asc":
 			case "desc":
 				o.Descending = true

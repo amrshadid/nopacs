@@ -45,7 +45,7 @@ func orderRegistry(t *testing.T) *Registry {
 }
 
 // TestParseOrderReadsAndPrints guards the order's text: each field in any
-// of its spellings, an optional direction, commas, spaces, and a private
+// of its spellings, an optional direction in any case, commas, spaces, and a private
 // tag whose creator holds a comma; Print writes the canonical form and Parse
 // of it gives the same order.
 func TestParseOrderReadsAndPrints(t *testing.T) {
@@ -53,6 +53,9 @@ func TestParseOrderReadsAndPrints(t *testing.T) {
 		{"study.date desc", "study.date desc"},
 		{"Modality", "Modality"},
 		{"Modality asc", "Modality"},
+		{"Modality ASC", "Modality"},
+		{"study.date DESC", "study.date desc"},
+		{"Modality Desc, SeriesNumber aSc", "Modality desc, SeriesNumber"},
 		{"  SeriesNumber ,AcquisitionDateTime   desc ", "SeriesNumber, AcquisitionDateTime desc"},
 		{"(0018,0050) desc, Modality asc, calling_ae desc", "SliceThickness desc, Modality, calling_ae desc"},
 		{`(0029,"A, B",10) desc, StudyDate`, `(0029,"A, B",10) desc, StudyDate`},
@@ -81,7 +84,7 @@ func TestParseOrderReadsAndPrints(t *testing.T) {
 
 // TestParseOrderRefusals guards that an order that cannot be read is
 // refused, naming the field it stopped at and why: a word that is not a
-// direction (directions are lower case, as every word of the language), a
+// direction (a direction is read in any case), a
 // missing field, a second direction, an operator, and a fourth field.
 func TestParseOrderRefusals(t *testing.T) {
 	for _, c := range []struct {
@@ -89,7 +92,8 @@ func TestParseOrderRefusals(t *testing.T) {
 		wants []string
 	}{
 		{"Modality up", []string{"Modality", `"up" is not a direction`}},
-		{"Modality DESC", []string{"Modality", `"DESC" is not a direction`}},
+		{"Modality DOWN", []string{"Modality", `"DOWN" is not a direction`}},
+		{"Modality DESC ASC", []string{"Modality", "expected asc, desc"}},
 		{"Modality,", []string{"a field is missing"}},
 		{",Modality", []string{"a field is missing"}},
 		{"Modality,,SliceThickness", []string{"a field is missing"}},

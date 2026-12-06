@@ -8,6 +8,21 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- Ordered search: `nopacs search --order` and `nopacs search export --order`
+  (and `order` in `Search`, the export and both clients) sort rows by up to
+  three fields, each `asc` or `desc` in any case, a row without a value
+  last, ties broken by id, and walk them by pages that never repeat or lose
+  a row. `nopacs search attributes` marks the fields that sort (`SORTABLE`,
+  `sortable` in `ListSearchAttributes`). An order of one field, with no
+  condition or one on that field only, is read from its index; any other is
+  sorted by the database and refused when more rows match than the setting
+  `search.sort-rows` (default 100,000; a tenant may set its own). An ordered
+  page token is sealed, so it shows no value. A search keeps the first 256
+  bytes of a single-valued text (cut at the start of a character; a tenant's
+  existing rows are cut when it is migrated), so conditions and orders
+  compare those bytes, values that differ only after them sort by id, and an
+  export writes them; a search's page token is at most 2 KiB, other lists'
+  at most 1 KiB.
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.

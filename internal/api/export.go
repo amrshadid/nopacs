@@ -61,7 +61,7 @@ const (
 
 // exportParams are the query parameters of an export, as the route reads
 // them; a parameter named twice or not named here is refused.
-var exportParams = map[string]bool{"q": true, "level": true, "format": true, "fields": true, "spreadsheet_safe": true, "limit": true}
+var exportParams = map[string]bool{"q": true, "level": true, "format": true, "fields": true, "spreadsheet_safe": true, "limit": true, "order": true}
 
 // maxExportLimit bounds the limit parameter; an export without one has no
 // bound but the rows that match.
@@ -71,6 +71,9 @@ const maxExportLimit = 1_000_000_000
 type exportRequest struct {
 	node  query.Node
 	level query.Level
+	// order sorts the rows (query.ParseOrder of the order parameter,
+	// resolved at level); empty for the order of their ids.
+	order []query.OrderField
 	csv   bool
 	// safe says a CSV cell that starts like a formula is written with a
 	// leading apostrophe.
@@ -159,7 +162,7 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	}
 	for k, v := range vals {
 		if !exportParams[k] {
-			return x, invalid(k, "is not a parameter of an export: q, level, format, fields, spreadsheet_safe, limit")
+			return x, invalid(k, "is not a parameter of an export: q, level, order, format, fields, spreadsheet_safe, limit")
 		}
 		if len(v) > 1 {
 			return x, invalid(k, "is given once")
@@ -172,6 +175,13 @@ func parseExport(r *http.Request) (exportRequest, error) {
 		return x, err
 	}
 	if x.node, err = resolveCondition(x.node, x.level); err != nil {
+		return x, err
+	}
+	order, err := exportOrder(vals.Get("order"))
+	if err != nil {
+		return x, err
+	}
+	if x.order, err = resolveOrder(order, x.level); err != nil {
 		return x, err
 	}
 	switch vals.Get("format") {
@@ -228,6 +238,18 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	return x, nil
 }
 
+// exportOrder reads an export's order parameter, written as the command
+// line's --order is ("study.date desc, Modality"): Invalid, naming the
+// parameter, for one that does not parse, recorded without the caller's
+// text (exportOrderError).
+func exportOrder(text string) ([]query.OrderField, error) {
+	o, err := query.ParseOrder(text)
+	if err != nil {
+		return nil, exportOrderError(err)
+	}
+	return o, nil
+}
+
 // exportFieldOf reads one name of an export's fields parameter: a field, or
 // an alias of one, which becomes the field it names, so the column is
 // headed and filled as the field (StudyDate is the column study.date). An
@@ -260,8 +282,9 @@ func (x exportRequest) exportNames() []string {
 // ExportNeed is the requirement and the audit facts of a request to
 // ExportPattern, read from the path values the server sets before the check:
 // reader on the tenant the path names (on the installation for a malformed
-// name), with the level, the format, the fields the condition compares and
-// the fields written in the details, never a value. It reads the query only
+// name), with the level, the format, the fields the condition compares, the
+// order's fields and directions and the fields written in the details, never
+// a value. It reads the query only
 // for those names, so a refusal says nothing of what the tenant holds.
 func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 	details := map[string]string{}
@@ -293,6 +316,8 @@ func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 		}
 	}
 	conditionDetails(details, vals.Get("q"), lv)
+	order, oerr := exportOrder(vals.Get("order"))
+	orderDetails(details, order, oerr, lv)
 	if text := vals.Get("fields"); text != "" {
 		details[detailColumns] = clip(text, 512)
 	}
@@ -339,8 +364,11 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	defer stop()
 
 	q := tenant.SearchQuery{
-		Level: req.level, Condition: req.node, Fields: req.exportNames(), Hide: originalsFor(d) == tenant.OriginalsHidden,
+		Level: req.level, Condition: req.node, Order: req.order, Fields: req.exportNames(), Hide: originalsFor(d) == tenant.OriginalsHidden,
 		Page: master.Page{Limit: exportPage}, Now: c.now(),
+	}
+	if err := c.sortRows(ctx, st, &q); err != nil {
+		return c.failIn(d, st, err)
 	}
 	if c.seams.exportPage > 0 {
 		q.Page.Limit = c.seams.exportPage

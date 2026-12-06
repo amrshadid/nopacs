@@ -16,9 +16,16 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// MaxCursorLength bounds a cursor a caller hands back. A cursor holds the
-// sort key of one row and a short binding; anything longer was not made here.
-const MaxCursorLength = 1024
+// MaxCursorLength bounds a cursor a caller hands back, in its base64 form. A
+// cursor holds the sort key of one row and a short binding; anything longer
+// was not made here. The longest is an ordered search's: three text values
+// of at most search.MaxText (256) bytes, each framed with its length and
+// kind (3 x 261), the version, the list's name, the 32-byte binding, the
+// case and the row's id (under 90 bytes with their framing) and the 8-byte
+// check: under 880 bytes, under 1,174 in base64. 1,536 leaves room, and its
+// bytes (1,152) are what a sealed page token may hold
+// (secret.MaxCursorPlaintext).
+const MaxCursorLength = 1536
 
 // cursorVersion is the first field of every cursor. A cursor of another
 // version, from an older or newer binary, is refused rather than misread.

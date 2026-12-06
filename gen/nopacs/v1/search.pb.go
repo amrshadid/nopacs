@@ -203,6 +203,8 @@ type SearchRequest struct {
 	// How many rows at most, from 1 to 1000. Absent or zero is 100.
 	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The page_token of the previous page of this search. Empty for the first.
+	// Opaque; at most 2 KiB, not the 1 KiB of other lists: an ordered search's
+	// token holds, sealed, the values of the row it resumes after.
 	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// Asks for how many rows match, counted up to the tenant's
 	// search.facet-rows.
@@ -210,7 +212,19 @@ type SearchRequest struct {
 	// A field whose distinct values are answered with how many rows of the
 	// level have each (a keyword, a tag or a catalog field held at the level
 	// asked). Empty for none.
-	Facet         string `protobuf:"bytes,7,opt,name=facet,proto3" json:"facet,omitempty"`
+	Facet string `protobuf:"bytes,7,opt,name=facet,proto3" json:"facet,omitempty"`
+	// The fields the rows are sorted by, at most three, then by the row's id
+	// the first field's way, so the order is total; empty for the order of the
+	// ids. Each field is one that sorts at the level asked (sortable in
+	// ListSearchAttributes), named once. An order of one field with no
+	// condition, or a condition comparing only that field, is read from an
+	// index at any size; any other is sorted by the database, refused when
+	// more rows match than the tenant's search.sort-rows. The page token is
+	// bound to the order, and a token of an ordered search is sealed: it holds
+	// the sort values of a row, unreadable to the caller, and it no longer
+	// opens once the key version it was sealed with is gone from the server's
+	// key file (the search is then started again).
+	Order         []*SearchOrder `protobuf:"bytes,8,rep,name=order,proto3" json:"order,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -294,6 +308,72 @@ func (x *SearchRequest) GetFacet() string {
 	return ""
 }
 
+func (x *SearchRequest) GetOrder() []*SearchOrder {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+// SearchOrder is one field a search's rows are sorted by. An absent value
+// sorts last in both directions; text sorts in byte order, by its folded
+// form (case and accents ignored) where the field has one; numbers sort
+// numerically, and dates and times in time order.
+type SearchOrder struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The field as a condition writes it: a keyword, a tag, a catalog field or
+	// an alias of one. Required.
+	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	// Sorts from the largest value down.
+	Descending    bool `protobuf:"varint,2,opt,name=descending,proto3" json:"descending,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchOrder) Reset() {
+	*x = SearchOrder{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchOrder) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchOrder) ProtoMessage() {}
+
+func (x *SearchOrder) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchOrder.ProtoReflect.Descriptor instead.
+func (*SearchOrder) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SearchOrder) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *SearchOrder) GetDescending() bool {
+	if x != nil {
+		return x.Descending
+	}
+	return false
+}
+
 // SearchResponse is a page of a search.
 type SearchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -319,7 +399,7 @@ type SearchResponse struct {
 
 func (x *SearchResponse) Reset() {
 	*x = SearchResponse{}
-	mi := &file_nopacs_v1_search_proto_msgTypes[3]
+	mi := &file_nopacs_v1_search_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -331,7 +411,7 @@ func (x *SearchResponse) String() string {
 func (*SearchResponse) ProtoMessage() {}
 
 func (x *SearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_search_proto_msgTypes[3]
+	mi := &file_nopacs_v1_search_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -344,7 +424,7 @@ func (x *SearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
 func (*SearchResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SearchResponse) GetPatients() []*Patient {
@@ -413,7 +493,7 @@ type FacetValue struct {
 
 func (x *FacetValue) Reset() {
 	*x = FacetValue{}
-	mi := &file_nopacs_v1_search_proto_msgTypes[4]
+	mi := &file_nopacs_v1_search_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -425,7 +505,7 @@ func (x *FacetValue) String() string {
 func (*FacetValue) ProtoMessage() {}
 
 func (x *FacetValue) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_search_proto_msgTypes[4]
+	mi := &file_nopacs_v1_search_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -438,7 +518,7 @@ func (x *FacetValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FacetValue.ProtoReflect.Descriptor instead.
 func (*FacetValue) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *FacetValue) GetValue() string {
@@ -466,7 +546,7 @@ type ListSearchAttributesRequest struct {
 
 func (x *ListSearchAttributesRequest) Reset() {
 	*x = ListSearchAttributesRequest{}
-	mi := &file_nopacs_v1_search_proto_msgTypes[5]
+	mi := &file_nopacs_v1_search_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -478,7 +558,7 @@ func (x *ListSearchAttributesRequest) String() string {
 func (*ListSearchAttributesRequest) ProtoMessage() {}
 
 func (x *ListSearchAttributesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_search_proto_msgTypes[5]
+	mi := &file_nopacs_v1_search_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -491,7 +571,7 @@ func (x *ListSearchAttributesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSearchAttributesRequest.ProtoReflect.Descriptor instead.
 func (*ListSearchAttributesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListSearchAttributesRequest) GetTenant() string {
@@ -516,7 +596,7 @@ type ListSearchAttributesResponse struct {
 
 func (x *ListSearchAttributesResponse) Reset() {
 	*x = ListSearchAttributesResponse{}
-	mi := &file_nopacs_v1_search_proto_msgTypes[6]
+	mi := &file_nopacs_v1_search_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -528,7 +608,7 @@ func (x *ListSearchAttributesResponse) String() string {
 func (*ListSearchAttributesResponse) ProtoMessage() {}
 
 func (x *ListSearchAttributesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_search_proto_msgTypes[6]
+	mi := &file_nopacs_v1_search_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -541,7 +621,7 @@ func (x *ListSearchAttributesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSearchAttributesResponse.ProtoReflect.Descriptor instead.
 func (*ListSearchAttributesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListSearchAttributesResponse) GetAttributes() []*SearchAttribute {
@@ -584,6 +664,10 @@ type SearchAttribute struct {
 	// Whether a series may hold several values of it, a comparison holding when
 	// one of them does (an image type, a person's name given in groups).
 	Multi bool `protobuf:"varint,7,opt,name=multi,proto3" json:"multi,omitempty"`
+	// Whether a search of series may be sorted by it (SearchRequest.order): a
+	// single-valued attribute; a multi-valued one has no single value to
+	// sort by.
+	Sortable bool `protobuf:"varint,8,opt,name=sortable,proto3" json:"sortable,omitempty"`
 	// The other names a condition may give the attribute, each DICOM attribute
 	// that names its value, by keyword and by tag ("ModalitiesInStudy",
 	// "(0008,0061)" for Modality), named only at alias_level when it is set.
@@ -599,7 +683,7 @@ type SearchAttribute struct {
 
 func (x *SearchAttribute) Reset() {
 	*x = SearchAttribute{}
-	mi := &file_nopacs_v1_search_proto_msgTypes[7]
+	mi := &file_nopacs_v1_search_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +695,7 @@ func (x *SearchAttribute) String() string {
 func (*SearchAttribute) ProtoMessage() {}
 
 func (x *SearchAttribute) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_search_proto_msgTypes[7]
+	mi := &file_nopacs_v1_search_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +708,7 @@ func (x *SearchAttribute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchAttribute.ProtoReflect.Descriptor instead.
 func (*SearchAttribute) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SearchAttribute) GetField() string {
@@ -676,6 +760,13 @@ func (x *SearchAttribute) GetMulti() bool {
 	return false
 }
 
+func (x *SearchAttribute) GetSortable() bool {
+	if x != nil {
+		return x.Sortable
+	}
+	return false
+}
+
 func (x *SearchAttribute) GetAliases() []string {
 	if x != nil {
 		return x.Aliases
@@ -704,6 +795,9 @@ type SearchCatalogField struct {
 	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	// An example value as a condition writes it.
 	Example string `protobuf:"bytes,5,opt,name=example,proto3" json:"example,omitempty"`
+	// Whether a search of the field's level may be sorted by it
+	// (SearchRequest.order).
+	Sortable bool `protobuf:"varint,6,opt,name=sortable,proto3" json:"sortable,omitempty"`
 	// The other names a condition may give the field, each DICOM attribute
 	// that names its value, by keyword and by tag ("StudyInstanceUID",
 	// "(0020,000D)" for study.study_uid). A condition, a facet, an export's
@@ -716,7 +810,7 @@ type SearchCatalogField struct {
 
 func (x *SearchCatalogField) Reset() {
 	*x = SearchCatalogField{}
-	mi := &file_nopacs_v1_search_proto_msgTypes[8]
+	mi := &file_nopacs_v1_search_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +822,7 @@ func (x *SearchCatalogField) String() string {
 func (*SearchCatalogField) ProtoMessage() {}
 
 func (x *SearchCatalogField) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_search_proto_msgTypes[8]
+	mi := &file_nopacs_v1_search_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +835,7 @@ func (x *SearchCatalogField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchCatalogField.ProtoReflect.Descriptor instead.
 func (*SearchCatalogField) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SearchCatalogField) GetField() string {
@@ -779,6 +873,13 @@ func (x *SearchCatalogField) GetExample() string {
 	return ""
 }
 
+func (x *SearchCatalogField) GetSortable() bool {
+	if x != nil {
+		return x.Sortable
+	}
+	return false
+}
+
 func (x *SearchCatalogField) GetAliases() []string {
 	if x != nil {
 		return x.Aliases
@@ -795,7 +896,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1c\n" +
 	"\tattribute\x18\x02 \x01(\tR\tattribute\"=\n" +
 	"\x19BackfillAttributeResponse\x12 \n" +
-	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\xd8\x01\n" +
+	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\x86\x02\n" +
 	"\rSearchRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x16.nopacs.v1.SearchLevelR\x05level\x12\x19\n" +
@@ -804,7 +905,13 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x14\n" +
 	"\x05count\x18\x06 \x01(\bR\x05count\x12\x14\n" +
-	"\x05facet\x18\a \x01(\tR\x05facet\"\xd3\x02\n" +
+	"\x05facet\x18\a \x01(\tR\x05facet\x12,\n" +
+	"\x05order\x18\b \x03(\v2\x16.nopacs.v1.SearchOrderR\x05order\"C\n" +
+	"\vSearchOrder\x12\x14\n" +
+	"\x05field\x18\x01 \x01(\tR\x05field\x12\x1e\n" +
+	"\n" +
+	"descending\x18\x02 \x01(\bR\n" +
+	"descending\"\xd3\x02\n" +
 	"\x0eSearchResponse\x12.\n" +
 	"\bpatients\x18\x01 \x03(\v2\x12.nopacs.v1.PatientR\bpatients\x12*\n" +
 	"\astudies\x18\x02 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12)\n" +
@@ -825,7 +932,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
 	"attributes\x12D\n" +
-	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\x85\x02\n" +
+	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\xa1\x02\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05ready\x18\x02 \x01(\bR\x05ready\x12%\n" +
@@ -833,17 +940,19 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x18\n" +
 	"\aexample\x18\x06 \x01(\tR\aexample\x12\x14\n" +
-	"\x05multi\x18\a \x01(\bR\x05multi\x12\x18\n" +
+	"\x05multi\x18\a \x01(\bR\x05multi\x12\x1a\n" +
+	"\bsortable\x18\b \x01(\bR\bsortable\x12\x18\n" +
 	"\aaliases\x18\t \x03(\tR\aaliases\x12\x1f\n" +
 	"\valias_level\x18\n" +
 	" \x01(\tR\n" +
-	"aliasLevel\"\xaa\x01\n" +
+	"aliasLevel\"\xc6\x01\n" +
 	"\x12SearchCatalogField\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\tR\x05level\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x18\n" +
-	"\aexample\x18\x05 \x01(\tR\aexample\x12\x18\n" +
+	"\aexample\x18\x05 \x01(\tR\aexample\x12\x1a\n" +
+	"\bsortable\x18\x06 \x01(\bR\bsortable\x12\x18\n" +
 	"\aaliases\x18\a \x03(\tR\aaliases*v\n" +
 	"\vSearchLevel\x12\x1c\n" +
 	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n" +
@@ -870,43 +979,45 @@ func file_nopacs_v1_search_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_search_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_nopacs_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_nopacs_v1_search_proto_goTypes = []any{
 	(SearchLevel)(0),                     // 0: nopacs.v1.SearchLevel
 	(*BackfillAttributeRequest)(nil),     // 1: nopacs.v1.BackfillAttributeRequest
 	(*BackfillAttributeResponse)(nil),    // 2: nopacs.v1.BackfillAttributeResponse
 	(*SearchRequest)(nil),                // 3: nopacs.v1.SearchRequest
-	(*SearchResponse)(nil),               // 4: nopacs.v1.SearchResponse
-	(*FacetValue)(nil),                   // 5: nopacs.v1.FacetValue
-	(*ListSearchAttributesRequest)(nil),  // 6: nopacs.v1.ListSearchAttributesRequest
-	(*ListSearchAttributesResponse)(nil), // 7: nopacs.v1.ListSearchAttributesResponse
-	(*SearchAttribute)(nil),              // 8: nopacs.v1.SearchAttribute
-	(*SearchCatalogField)(nil),           // 9: nopacs.v1.SearchCatalogField
-	(*Job)(nil),                          // 10: nopacs.v1.Job
-	(*Patient)(nil),                      // 11: nopacs.v1.Patient
-	(*Study)(nil),                        // 12: nopacs.v1.Study
-	(*Series)(nil),                       // 13: nopacs.v1.Series
+	(*SearchOrder)(nil),                  // 4: nopacs.v1.SearchOrder
+	(*SearchResponse)(nil),               // 5: nopacs.v1.SearchResponse
+	(*FacetValue)(nil),                   // 6: nopacs.v1.FacetValue
+	(*ListSearchAttributesRequest)(nil),  // 7: nopacs.v1.ListSearchAttributesRequest
+	(*ListSearchAttributesResponse)(nil), // 8: nopacs.v1.ListSearchAttributesResponse
+	(*SearchAttribute)(nil),              // 9: nopacs.v1.SearchAttribute
+	(*SearchCatalogField)(nil),           // 10: nopacs.v1.SearchCatalogField
+	(*Job)(nil),                          // 11: nopacs.v1.Job
+	(*Patient)(nil),                      // 12: nopacs.v1.Patient
+	(*Study)(nil),                        // 13: nopacs.v1.Study
+	(*Series)(nil),                       // 14: nopacs.v1.Series
 }
 var file_nopacs_v1_search_proto_depIdxs = []int32{
-	10, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
+	11, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
 	0,  // 1: nopacs.v1.SearchRequest.level:type_name -> nopacs.v1.SearchLevel
-	11, // 2: nopacs.v1.SearchResponse.patients:type_name -> nopacs.v1.Patient
-	12, // 3: nopacs.v1.SearchResponse.studies:type_name -> nopacs.v1.Study
-	13, // 4: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
-	5,  // 5: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
-	8,  // 6: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
-	9,  // 7: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
-	3,  // 8: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
-	6,  // 9: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
-	1,  // 10: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
-	4,  // 11: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
-	7,  // 12: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
-	2,  // 13: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	4,  // 2: nopacs.v1.SearchRequest.order:type_name -> nopacs.v1.SearchOrder
+	12, // 3: nopacs.v1.SearchResponse.patients:type_name -> nopacs.v1.Patient
+	13, // 4: nopacs.v1.SearchResponse.studies:type_name -> nopacs.v1.Study
+	14, // 5: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
+	6,  // 6: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
+	9,  // 7: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
+	10, // 8: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
+	3,  // 9: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
+	7,  // 10: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
+	1,  // 11: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
+	5,  // 12: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
+	8,  // 13: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
+	2,  // 14: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
+	12, // [12:15] is the sub-list for method output_type
+	9,  // [9:12] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_search_proto_init() }
@@ -916,14 +1027,14 @@ func file_nopacs_v1_search_proto_init() {
 	}
 	file_nopacs_v1_catalog_proto_init()
 	file_nopacs_v1_job_proto_init()
-	file_nopacs_v1_search_proto_msgTypes[3].OneofWrappers = []any{}
+	file_nopacs_v1_search_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_search_proto_rawDesc), len(file_nopacs_v1_search_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

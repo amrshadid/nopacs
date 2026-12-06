@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQisAEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCSJ3ChJTZWFyY2hDYXRhbG9nRmllbGQSDQoFZmllbGQYASABKAkSDQoFbGV2ZWwYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEa2luZBgEIAEoCRIPCgdleGFtcGxlGAUgASgJEg8KB2FsaWFzZXMYByADKAkqdgoLU2VhcmNoTGV2ZWwSHAoYU0VBUkNIX0xFVkVMX1VOU1BFQ0lGSUVEEAASFwoTU0VBUkNIX0xFVkVMX1NFUklFUxABEhYKElNFQVJDSF9MRVZFTF9TVFVEWRACEhgKFFNFQVJDSF9MRVZFTF9QQVRJRU5UEAMyoQIKDVNlYXJjaFNlcnZpY2USQgoGU2VhcmNoEhgubm9wYWNzLnYxLlNlYXJjaFJlcXVlc3QaGS5ub3BhY3MudjEuU2VhcmNoUmVzcG9uc2UiA5ACARJsChRMaXN0U2VhcmNoQXR0cmlidXRlcxImLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1JlcXVlc3QaJy5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZSIDkAIBEl4KEUJhY2tmaWxsQXR0cmlidXRlEiMubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVxdWVzdBokLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlc3BvbnNlYgZwcm90bzM", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIsYBCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJEiUKBW9yZGVyGAggAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyIjAKC1NlYXJjaE9yZGVyEg0KBWZpZWxkGAEgASgJEhIKCmRlc2NlbmRpbmcYAiABKAgigwIKDlNlYXJjaFJlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSIQoHc3R1ZGllcxgCIAMoCzIQLm5vcGFjcy52MS5TdHVkeRIhCgZzZXJpZXMYAyADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgEIAEoCRIYCgt0b3RhbF9jb3VudBgFIAEoA0gAiAEBEhwKFHRvdGFsX2lzX2xvd2VyX2JvdW5kGAYgASgIEiQKBWZhY2V0GAcgAygLMhUubm9wYWNzLnYxLkZhY2V0VmFsdWVCDgoMX3RvdGFsX2NvdW50Ii8KCkZhY2V0VmFsdWUSEgoFdmFsdWUYASABKAlCA4ABARINCgVjb3VudBgCIAEoAyItChtMaXN0U2VhcmNoQXR0cmlidXRlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJIoUBChxMaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlEi4KCmF0dHJpYnV0ZXMYASADKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlEjUKDmNhdGFsb2dfZmllbGRzGAIgAygLMh0ubm9wYWNzLnYxLlNlYXJjaENhdGFsb2dGaWVsZCLCAQoPU2VhcmNoQXR0cmlidXRlEg0KBWZpZWxkGAEgASgJEg0KBXJlYWR5GAIgASgIEhYKDnNlcmllc19za2lwcGVkGAMgASgDEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGtpbmQYBSABKAkSDwoHZXhhbXBsZRgGIAEoCRINCgVtdWx0aRgHIAEoCBIQCghzb3J0YWJsZRgIIAEoCBIPCgdhbGlhc2VzGAkgAygJEhMKC2FsaWFzX2xldmVsGAogASgJIokBChJTZWFyY2hDYXRhbG9nRmllbGQSDQoFZmllbGQYASABKAkSDQoFbGV2ZWwYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEa2luZBgEIAEoCRIPCgdleGFtcGxlGAUgASgJEhAKCHNvcnRhYmxlGAYgASgIEg8KB2FsaWFzZXMYByADKAkqdgoLU2VhcmNoTGV2ZWwSHAoYU0VBUkNIX0xFVkVMX1VOU1BFQ0lGSUVEEAASFwoTU0VBUkNIX0xFVkVMX1NFUklFUxABEhYKElNFQVJDSF9MRVZFTF9TVFVEWRACEhgKFFNFQVJDSF9MRVZFTF9QQVRJRU5UEAMyoQIKDVNlYXJjaFNlcnZpY2USQgoGU2VhcmNoEhgubm9wYWNzLnYxLlNlYXJjaFJlcXVlc3QaGS5ub3BhY3MudjEuU2VhcmNoUmVzcG9uc2UiA5ACARJsChRMaXN0U2VhcmNoQXR0cmlidXRlcxImLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1JlcXVlc3QaJy5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZSIDkAIBEl4KEUJhY2tmaWxsQXR0cmlidXRlEiMubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVxdWVzdBokLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlc3BvbnNlYgZwcm90bzM", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -113,6 +113,8 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
 
   /**
    * The page_token of the previous page of this search. Empty for the first.
+   * Opaque; at most 2 KiB, not the 1 KiB of other lists: an ordered search's
+   * token holds, sealed, the values of the row it resumes after.
    *
    * @generated from field: string page_token = 5;
    */
@@ -134,6 +136,23 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
    * @generated from field: string facet = 7;
    */
   facet: string;
+
+  /**
+   * The fields the rows are sorted by, at most three, then by the row's id
+   * the first field's way, so the order is total; empty for the order of the
+   * ids. Each field is one that sorts at the level asked (sortable in
+   * ListSearchAttributes), named once. An order of one field with no
+   * condition, or a condition comparing only that field, is read from an
+   * index at any size; any other is sorted by the database, refused when
+   * more rows match than the tenant's search.sort-rows. The page token is
+   * bound to the order, and a token of an ordered search is sealed: it holds
+   * the sort values of a row, unreadable to the caller, and it no longer
+   * opens once the key version it was sealed with is gone from the server's
+   * key file (the search is then started again).
+   *
+   * @generated from field: repeated nopacs.v1.SearchOrder order = 8;
+   */
+  order: SearchOrder[];
 };
 
 /**
@@ -142,6 +161,38 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
  */
 export const SearchRequestSchema: GenMessage<SearchRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_search, 2);
+
+/**
+ * SearchOrder is one field a search's rows are sorted by. An absent value
+ * sorts last in both directions; text sorts in byte order, by its folded
+ * form (case and accents ignored) where the field has one; numbers sort
+ * numerically, and dates and times in time order.
+ *
+ * @generated from message nopacs.v1.SearchOrder
+ */
+export type SearchOrder = Message<"nopacs.v1.SearchOrder"> & {
+  /**
+   * The field as a condition writes it: a keyword, a tag, a catalog field or
+   * an alias of one. Required.
+   *
+   * @generated from field: string field = 1;
+   */
+  field: string;
+
+  /**
+   * Sorts from the largest value down.
+   *
+   * @generated from field: bool descending = 2;
+   */
+  descending: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.SearchOrder.
+ * Use `create(SearchOrderSchema)` to create a new message.
+ */
+export const SearchOrderSchema: GenMessage<SearchOrder> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 3);
 
 /**
  * SearchResponse is a page of a search.
@@ -206,7 +257,7 @@ export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
  * Use `create(SearchResponseSchema)` to create a new message.
  */
 export const SearchResponseSchema: GenMessage<SearchResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 3);
+  messageDesc(file_nopacs_v1_search, 4);
 
 /**
  * FacetValue is a value of a facet and how many rows have it.
@@ -238,7 +289,7 @@ export type FacetValue = Message<"nopacs.v1.FacetValue"> & {
  * Use `create(FacetValueSchema)` to create a new message.
  */
 export const FacetValueSchema: GenMessage<FacetValue> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 4);
+  messageDesc(file_nopacs_v1_search, 5);
 
 /**
  * ListSearchAttributesRequest asks for the attributes of a tenant's search.
@@ -259,7 +310,7 @@ export type ListSearchAttributesRequest = Message<"nopacs.v1.ListSearchAttribute
  * Use `create(ListSearchAttributesRequestSchema)` to create a new message.
  */
 export const ListSearchAttributesRequestSchema: GenMessage<ListSearchAttributesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 5);
+  messageDesc(file_nopacs_v1_search, 6);
 
 /**
  * ListSearchAttributesResponse is the attributes of a tenant's search.
@@ -289,7 +340,7 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
  * Use `create(ListSearchAttributesResponseSchema)` to create a new message.
  */
 export const ListSearchAttributesResponseSchema: GenMessage<ListSearchAttributesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 6);
+  messageDesc(file_nopacs_v1_search, 7);
 
 /**
  * SearchAttribute is an attribute the search tables hold.
@@ -356,6 +407,15 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
   multi: boolean;
 
   /**
+   * Whether a search of series may be sorted by it (SearchRequest.order): a
+   * single-valued attribute; a multi-valued one has no single value to
+   * sort by.
+   *
+   * @generated from field: bool sortable = 8;
+   */
+  sortable: boolean;
+
+  /**
    * The other names a condition may give the attribute, each DICOM attribute
    * that names its value, by keyword and by tag ("ModalitiesInStudy",
    * "(0008,0061)" for Modality), named only at alias_level when it is set.
@@ -380,7 +440,7 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
  * Use `create(SearchAttributeSchema)` to create a new message.
  */
 export const SearchAttributeSchema: GenMessage<SearchAttribute> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 7);
+  messageDesc(file_nopacs_v1_search, 8);
 
 /**
  * SearchCatalogField is a field of the catalog a condition can name, beside
@@ -425,6 +485,14 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
   example: string;
 
   /**
+   * Whether a search of the field's level may be sorted by it
+   * (SearchRequest.order).
+   *
+   * @generated from field: bool sortable = 6;
+   */
+  sortable: boolean;
+
+  /**
    * The other names a condition may give the field, each DICOM attribute
    * that names its value, by keyword and by tag ("StudyInstanceUID",
    * "(0020,000D)" for study.study_uid). A condition, a facet, an export's
@@ -441,7 +509,7 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
  * Use `create(SearchCatalogFieldSchema)` to create a new message.
  */
 export const SearchCatalogFieldSchema: GenMessage<SearchCatalogField> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 8);
+  messageDesc(file_nopacs_v1_search, 9);
 
 /**
  * SearchLevel is the level whose rows a search lists.
@@ -522,8 +590,9 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * client learns at once what cannot be asked.
  *
  * Pages, counts and facets. A page is of the rows of one level in the order
- * of their ids and resumes by a keyset cursor, so rows archived or removed
- * meanwhile neither shift a page nor repeat a row. A count and a facet cost
+ * of their ids, or in the order the request names (SearchRequest.order), and
+ * resumes by a keyset cursor, so rows archived or removed meanwhile neither
+ * shift a page nor repeat a row. A count and a facet cost
  * in proportion to the rows that match; both read at most the tenant's
  * search.facet-rows setting: a count that reaches it answers that many with
  * total_is_lower_bound set, and a facet of more rows is refused as a
@@ -548,15 +617,18 @@ export const SearchService: GenService<{
    * meet a condition, with a count and the values of one field when asked.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the level and the condition's
-   * fields (never its values) in details.
+   * Audit: one entry in the tenant's log, with the level, the condition's
+   * fields and the order's fields and directions (never a value) in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid (a
    * condition that does not parse, names a field the search tables do not
    * hold, compares a value of another type, or that no index serves; a
-   * facet of a field of another level; a page token not this search's),
-   * precondition failed (an attribute still being filled; a facet of more
-   * rows than search.facet-rows), not found (a tenant that does not exist,
+   * facet of a field of another level; an order of a field that does not
+   * sort at the level, of more than three fields, or naming one twice; a
+   * page token not this search's), precondition failed (an attribute still
+   * being filled; a facet of more rows than search.facet-rows; an order the
+   * database must sort of more rows than search.sort-rows), not found (a
+   * tenant that does not exist,
    * for a caller who may list every tenant), unavailable (the tenant's
    * database does not answer, or the tenant is not ready).
    *

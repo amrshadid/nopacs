@@ -63,8 +63,9 @@ class SearchServiceStub:
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
-    of their ids and resumes by a keyset cursor, so rows archived or removed
-    meanwhile neither shift a page nor repeat a row. A count and a facet cost
+    of their ids, or in the order the request names (SearchRequest.order), and
+    resumes by a keyset cursor, so rows archived or removed meanwhile neither
+    shift a page nor repeat a row. A count and a facet cost
     in proportion to the rows that match; both read at most the tenant's
     search.facet-rows setting: a count that reaches it answers that many with
     total_is_lower_bound set, and a facet of more rows is refused as a
@@ -143,8 +144,9 @@ class SearchServiceServicer:
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
-    of their ids and resumes by a keyset cursor, so rows archived or removed
-    meanwhile neither shift a page nor repeat a row. A count and a facet cost
+    of their ids, or in the order the request names (SearchRequest.order), and
+    resumes by a keyset cursor, so rows archived or removed meanwhile neither
+    shift a page nor repeat a row. A count and a facet cost
     in proportion to the rows that match; both read at most the tenant's
     search.facet-rows setting: a count that reaches it answers that many with
     total_is_lower_bound set, and a facet of more rows is refused as a
@@ -167,15 +169,18 @@ class SearchServiceServicer:
         meet a condition, with a count and the values of one field when asked.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the level and the condition's
-        fields (never its values) in details.
+        Audit: one entry in the tenant's log, with the level, the condition's
+        fields and the order's fields and directions (never a value) in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid (a
         condition that does not parse, names a field the search tables do not
         hold, compares a value of another type, or that no index serves; a
-        facet of a field of another level; a page token not this search's),
-        precondition failed (an attribute still being filled; a facet of more
-        rows than search.facet-rows), not found (a tenant that does not exist,
+        facet of a field of another level; an order of a field that does not
+        sort at the level, of more than three fields, or naming one twice; a
+        page token not this search's), precondition failed (an attribute still
+        being filled; a facet of more rows than search.facet-rows; an order the
+        database must sort of more rows than search.sort-rows), not found (a
+        tenant that does not exist,
         for a caller who may list every tenant), unavailable (the tenant's
         database does not answer, or the tenant is not ready).
         """
@@ -290,8 +295,9 @@ class SearchService:
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
-    of their ids and resumes by a keyset cursor, so rows archived or removed
-    meanwhile neither shift a page nor repeat a row. A count and a facet cost
+    of their ids, or in the order the request names (SearchRequest.order), and
+    resumes by a keyset cursor, so rows archived or removed meanwhile neither
+    shift a page nor repeat a row. A count and a facet cost
     in proportion to the rows that match; both read at most the tenant's
     search.facet-rows setting: a count that reaches it answers that many with
     total_is_lower_bound set, and a facet of more rows is refused as a

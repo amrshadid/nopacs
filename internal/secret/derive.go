@@ -87,6 +87,12 @@ const (
 	// so the 34.5 bits of a code cannot be tried one by one against a copy
 	// of the database, and a key of its own, so the digest is never the code.
 	KeyRequestDigest
+	// SearchCursor derives the key from which each sealed page token's own
+	// AES-256-GCM key (NIST SP 800-38D) is derived, with the token's random
+	// salt (see SealCursor): a page token of an ordered search holds the
+	// sort values of a row, read from its files, and tokens end up in logs
+	// and URLs, so it is sealed, both unreadable and tamper-proof.
+	SearchCursor
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
@@ -103,6 +109,7 @@ var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info string
 	RetrieveStudy:      "nopacs/retrieve-study/v1",
 	KeyRequestCode:     "nopacs/key-request-code/v1",
 	KeyRequestDigest:   "nopacs/key-request-digest/v1",
+	SearchCursor:       "nopacs/search-cursor/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the

@@ -501,6 +501,12 @@ type core struct {
 		// exportPage, when positive, stands for the rows of a page of a
 		// bulk export, so a small tenant is read in several pages.
 		exportPage int
+		// sortRows, when positive, stands for the tenant's search.sort-rows,
+		// whose least value is far more rows than a test archives.
+		sortRows int64
+		// sortRowsRead, when set, is told the search.sort-rows read for a
+		// sorted search, so a test sees a tenant's own value reach it.
+		sortRowsRead func(n int64)
 		// probe, when set, stands for place.SystemProbe in the choice of a
 		// free port.
 		probe place.Probe
@@ -646,8 +652,14 @@ const (
 // request that did not complete with err. A refusal is refused; anything else
 // the caller was allowed to try is failed. The reason is the message the
 // caller may see, except for an internal fault, whose cause is only in the
-// log, under the same request id.
+// log, under the same request id, and an error that names the reason to
+// record in place of its message (recordedAs).
 func outcomeOf(err error) (master.Outcome, string) {
+	var r *recordedError
+	if errors.As(err, &r) {
+		outcome, _ := outcomeOf(r.error)
+		return outcome, r.reason
+	}
 	switch fault.KindOf(err) {
 	case fault.Denied:
 		return master.OutcomeRefused, fault.Message(err)

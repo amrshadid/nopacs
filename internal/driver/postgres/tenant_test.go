@@ -88,7 +88,7 @@ func TestTenantContract(t *testing.T) {
 func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 	want := []string{
 		"0001_baseline.sql " + shippedTenantBaseline,
-		"0002_search_order.sql 449fa7af80dae06fa40b41606d9f48c080e85d21a8002e21e4da83c231e62c8b",
+		"0002_search_order.sql 30e2c6de53250b5fb1bdeb0fb1d70cba0bdd81220df7a2b8a3997cda2a651249",
 	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)

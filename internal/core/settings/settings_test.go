@@ -81,6 +81,7 @@ func TestBuiltin(t *testing.T) {
 		ScrubRate:       {Ordinary, "64MiB", false},
 		ScrubInterval:   {Ordinary, "30d", false},
 		SearchFacetRows: {Ordinary, "1000000", false},
+		SearchSortRows:  {Ordinary, "100000", false},
 
 		ScrubArchiveSample: {Ordinary, "0%", false},
 		ReplicaLagAlert:    {Ordinary, "1h", false},

@@ -114,9 +114,15 @@ func Args(seriesID int64, r Row) []any {
 				args = append(args, nil)
 			}
 		default:
-			args = append(args, c.Texts[0])
+			// Cut here as well as at extraction, so a row made some other
+			// way (a test, a row decoded from an older form) is stored
+			// within MaxText too.
+			args = append(args, Cap(c.Texts[0]))
 			if a.Folded {
-				args = append(args, query.Fold(c.Texts[0]))
+				// Folding may lengthen a text (one character to several),
+				// so the folded form is cut again: it is what an order by
+				// the field reads and its page token holds (MaxText).
+				args = append(args, Cap(query.Fold(c.Texts[0])))
 			}
 		}
 	}

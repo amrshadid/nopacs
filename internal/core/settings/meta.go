@@ -153,6 +153,7 @@ var metas = map[string]meta{
 	"scrub.interval":                 {form: FormDuration, min: "1d", max: "3650d", off: "0", offMeans: "never", meaning: "how often each storage is checked against the catalog"},
 	"scrub.rate":                     {form: FormSize, min: "1MiB", max: "64GiB", meaning: "the most bytes a second a scrub reads from one storage"},
 	"search.facet-rows":              {form: FormCount, min: "1000", max: "100000000", meaning: "the most rows a search counts to answer how many match"},
+	"search.sort-rows":               {form: FormCount, min: "1000", max: "10000000", meaning: "the most rows a search the database must sort may match"},
 	"sender.allow-plain-http":        {form: FormBool, meaning: "whether a STOW-RS sender's URL may be plain http"},
 	"sender.destinations":            {form: FormLines, meaning: "where senders may send, one destination per line"},
 	"sender.max-associations":        {form: FormCount, min: "1", max: "1024", meaning: "the most associations every sender of every tenant holds open"},

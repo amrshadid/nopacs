@@ -2199,7 +2199,7 @@ Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 
 Find series, studies or patients by the values their files hold
 
-Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2208,6 +2208,7 @@ Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--c
 | `--facet` | string |  | list the values of this field with how many rows have each |
 | `--level` | string |  | what to list: series (default), study or patient |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--refs` | bool |  | write each row's reference alone, one per line, the form dataset download --refs-file reads |
 
 #### `nopacs search attributes`
@@ -2230,7 +2231,7 @@ Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
+Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2239,6 +2240,7 @@ Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patien
 | `--format` | string |  | csv (default) or jsonl |
 | `--level` | string |  | what each row is: series (default), study or patient |
 | `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--out` | string |  | write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
 

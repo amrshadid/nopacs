@@ -95,7 +95,8 @@ type sortItem struct {
 	value func(field string) any
 }
 
-// seriesSortValue is a series' value of a field, as its column holds it.
+// seriesSortValue is a series' value of a field, as its column holds it:
+// text folded, as kept (search.Cap), and absent past what is read.
 func seriesSortValue(f fixtureSeries, field string) any {
 	switch field {
 	case "series.label":
@@ -110,8 +111,10 @@ func seriesSortValue(f fixtureSeries, field string) any {
 			return v
 		}
 	default:
-		if v := f.vals[field]; v != "" {
-			return query.Fold(v)
+		// A value longer than a reader reads is not read at all, as routing
+		// does not read it (query.MaxReadLength).
+		if v := f.vals[field]; v != "" && len(v) <= query.MaxReadLength {
+			return search.Cap(query.Fold(search.Cap(v)))
 		}
 	}
 	return nil

@@ -255,8 +255,74 @@ nopacs setting set search.facet-rows 5000000 --tenant lab1
 Counts, facets and searches across levels cost in proportion to the rows they
 match; a page of an equality or a range does not (its first page is the same
 whether the tenant holds a thousand series or a million). Pages are in the order of
-the rows' ids and resume from a cursor, so a row archived or removed between two
-pages neither shifts one nor repeats a row.
+the rows' ids, or in the order `--order` names, and resume from a cursor, so a row
+archived or removed between two pages neither shifts one nor repeats a row.
+
+## Ordering
+
+`--order` sorts the rows by up to three fields, each written as a condition writes
+it (a keyword, a tag, a catalog field or its DICOM keyword) and followed by `asc`
+(the default) or `desc` (in any case), separated by commas:
+
+```sh
+nopacs search lab1 --level study --order 'study.date desc'
+nopacs search lab1 'Modality == "MR"' --order 'SeriesNumber, AcquisitionDateTime desc'
+nopacs search export lab1 'Modality == "CT"' --order 'StudyDate desc' --out ct.csv
+```
+
+**Which fields sort.** A field sorts when a row holds one value of it at the level
+listed: at the series level every single-valued attribute; at the study level
+`study.date`, `study.receiver`, `calling_ae`, `called_ae` and `study.study_uid`; at
+the patient level `patient.label`. `nopacs search attributes` marks each field
+`SORTABLE` with its level, and `ListSearchAttributes` answers `sortable` for each.
+A field with several values a row (`ImageType`, `PatientName`), a field of another
+level, more than three fields, or one field named twice (by any of its names) is
+refused, naming the field and why:
+
+```text
+$ nopacs search lab1 --level study --order Modality
+nopacs: search: order: Modality: it is held at level series; a study cannot be sorted by it (request id ...)
+```
+
+**How values sort.** Text sorts by its folded form where the attribute has one
+(case and accents ignored, so `mr` and `MR` sit together), else in byte order;
+numbers numerically; dates, times and date-times in time order. A row without a
+value sorts last in both directions. Rows that tie sort by their id, the first
+field's way, so the order is total and a walk by pages never repeats or loses a row.
+A search keeps the first 256 bytes of a text value (cut at the start of a
+character), so conditions and orders compare those bytes: values that differ only
+after them tie and sort by id.
+
+**What it costs.** An order of one field with no condition, or with a condition on
+that field only (`study.date last 30 days` sorted by `study.date`), is read from the
+field's index: a page costs the same at any size. Any other order is sorted by the
+database from the rows that match, which the first page counts up to the setting
+`search.sort-rows` (default 100,000; from 1,000 to 10,000,000; the installation's
+value is every tenant's default, and a tenant's admin may set its own). A search that
+matches more is refused:
+
+```text
+nopacs: the search matches more than 100000 rows, which an order is not made of;
+narrow the search, sort by the field the condition names, or ask the tenant's admin
+to raise search.sort-rows
+```
+
+Each later page of such a search sorts the rows after its cursor again, so walking
+all of them costs more than walking the same rows by id; the bound keeps that in
+reach.
+
+**Page tokens.** The page token of an ordered search holds the sort values of the
+page's last row, which come from the files (a sort by `PatientID` would put a
+patient's identifier in it), so the server seals it with a key derived from the
+installation key file: it cannot be read, and a token altered, forged, made for
+another order or another tenant, or made under another key file is refused as
+`page_token: is not one this list returned for these arguments`. A token still opens
+after a new key version is added to the key file; once the version it was sealed
+with is removed, start the search again. A search's token is at most 2 KiB, where
+other lists' tokens are at most 1 KiB.
+
+The audit entry of a search or an export records the order's fields and directions
+(`order: study.date desc, SeriesNumber`), never a value.
 
 ## Masked keys
 
@@ -298,7 +364,7 @@ The rows that match: tab, then run and count, on the search screen. Enter opens 
 
 ## The command
 
-`nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]`;
+`nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]`;
 `nopacs search attributes <tenant>` lists the fields.
 Quote the condition for the shell. Without a condition every row of the level is
 listed. `--limit` fetches at most 100 rows by default and the command says when

@@ -3,6 +3,7 @@
 package search
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/amrshadid/nopacs/internal/query"
@@ -107,14 +108,24 @@ func IndexOrder(field string) (OrderIndex, bool) {
 }
 
 // OrderDDL returns the text of the tenant schema's order migration for one
-// database: on Postgres each index OrderIndexes marks Rebuilt is made again
-// as (column, id), under its own name, so a search sorted by its field walks
-// it in either direction without a sort; on SQLite nothing changes, since
-// every index there already ends with the rowid, and the file says so. It is
+// database: in both, every text a series' row (and its hidden copy) keeps
+// longer than MaxText bytes is cut as Cap cuts it (capTexts), so a row
+// written before the cut sorts and resumes as a new one does; on Postgres
+// each index OrderIndexes marks Rebuilt is made again as (column, id), under
+// its own name, so a search sorted by its field walks it in either direction
+// without a sort; on SQLite no index changes, since every index there
+// already ends with the rowid, and the file says so. It is
 // what migrations/tenant/0002_search_order.sql holds, and a test of each
 // driver compares the two.
 func OrderDDL(d Dialect) string {
 	var b strings.Builder
+	b.WriteString("-- A text a search row keeps whole is cut to " + strconv.Itoa(MaxText) + " bytes at the start of a UTF-8 character, as\n")
+	b.WriteString("-- the archive now writes it: a longer value is not one the standard allows, and kept whole\n")
+	b.WriteString("-- it would pass the bound of the page token of every search sorted by its field.\n")
+	for _, table := range []string{SeriesTable, HiddenPrefix + SeriesTable} {
+		b.WriteString(capTexts(d, table))
+	}
+	b.WriteString("--\n")
 	b.WriteString("-- The indexes a search sorted by one field walks: each gives the rows in the order of the\n")
 	b.WriteString("-- field's column and then the row's id, read forward for an ascending order and backward\n")
 	b.WriteString("-- for a descending one, so a page costs the same whatever the tenant's size.\n")
@@ -122,7 +133,6 @@ func OrderDDL(d Dialect) string {
 		b.WriteString("--\n")
 		b.WriteString("-- SQLite needs none made: an index on a column ends with the rowid, which is the row's id\n")
 		b.WriteString("-- (series_search.series_id, studies.id, patients.id), so the indexes of the baseline serve.\n")
-		b.WriteString("SELECT 1;\n")
 		return b.String()
 	}
 	b.WriteString("--\n")
@@ -137,6 +147,58 @@ func OrderDDL(d Dialect) string {
 		b.WriteString("CREATE INDEX " + o.Name + " ON " + o.Table + " (" + o.Column + ", " + o.Key + ");\n")
 	}
 	return b.String()
+}
+
+// capTexts returns the statement that cuts every text column of a series'
+// row in table (each single-valued text attribute's exact and folded
+// columns) longer than MaxText bytes as Cap does: to MaxText bytes, moved
+// back over at most three continuation bytes (10xxxxxx) so the cut falls at
+// the start of a character. One statement, so the table is read once.
+func capTexts(d Dialect, table string) string {
+	var cols []string
+	for _, a := range singles() {
+		if a.Type == query.TypeNumber || a.Type == query.TypeDate || a.Type == query.TypeTime || a.Type == query.TypeDateTime {
+			continue
+		}
+		cols = append(cols, a.Column())
+		if a.Folded {
+			cols = append(cols, a.FoldedColumn())
+		}
+	}
+	n := strconv.Itoa(MaxText)
+	var set, where []string
+	for _, c := range cols {
+		var bytes, length, cut string
+		if d == Postgres {
+			bytes = "convert_to(" + c + ", 'UTF8')"
+			length = "octet_length(" + c + ")"
+			// get_byte counts from 0: byte i+1 of the value.
+			starts := func(i int) string { return "get_byte(" + bytes + ", " + strconv.Itoa(i) + ") NOT BETWEEN 128 AND 191" }
+			cut = "convert_from(substring(" + bytes + " FROM 1 FOR " + cutAt(starts) + "), 'UTF8')"
+		} else {
+			bytes = "CAST(" + c + " AS BLOB)"
+			length = "length(" + bytes + ")"
+			// substr counts from 1: byte i+1 of the value is at i+1.
+			starts := func(i int) string {
+				return "hex(substr(" + bytes + ", " + strconv.Itoa(i+1) + ", 1)) NOT BETWEEN '80' AND 'BF'"
+			}
+			cut = "CAST(substr(" + bytes + ", 1, " + cutAt(starts) + ") AS TEXT)"
+		}
+		set = append(set, c+" = CASE WHEN "+length+" > "+n+" THEN "+cut+" ELSE "+c+" END")
+		where = append(where, length+" > "+n)
+	}
+	return "UPDATE " + table + " SET\n    " + strings.Join(set, ",\n    ") + "\n  WHERE " + strings.Join(where, "\n     OR ") + ";\n"
+}
+
+// cutAt returns the SQL of the length Cap keeps of a value longer than
+// MaxText: MaxText when the byte after it starts a character, else one less
+// for each continuation byte before it, at most three. starts(i) is the SQL
+// that holds when the value's byte at offset i (from 0) starts a character.
+func cutAt(starts func(i int) string) string {
+	return "CASE WHEN " + starts(MaxText) + " THEN " + strconv.Itoa(MaxText) +
+		" WHEN " + starts(MaxText-1) + " THEN " + strconv.Itoa(MaxText-1) +
+		" WHEN " + starts(MaxText-2) + " THEN " + strconv.Itoa(MaxText-2) +
+		" ELSE " + strconv.Itoa(MaxText-3) + " END"
 }
 
 // sqlType returns the column type of an attribute's exact column.

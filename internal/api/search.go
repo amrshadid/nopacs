@@ -62,7 +62,25 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	if q.Condition, err = resolveCondition(q.Condition, q.Level); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if q.Page, err = pageOf(req.GetPageSize(), req.GetPageToken()); err != nil {
+	order, err := requestOrder(req)
+	if err == nil {
+		q.Order, err = resolveOrder(order, q.Level)
+	}
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if q.Page, err = pageWithin(req.GetPageSize(), req.GetPageToken(), MaxSearchPageTokenLength, "is at most 2 KiB"); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	// The cursor of an ordered search holds a row's sort values, so the
+	// caller is given it sealed and hands it back sealed.
+	bound := pageTokenContext(req.GetTenant(), q.Order)
+	if len(q.Order) > 0 {
+		if q.Page.Cursor, err = c.openPageToken(q.Page.Cursor, bound); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
+	if err := c.sortRows(ctx, st, &q); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if req.GetFacet() != "" {
@@ -80,6 +98,11 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	got, err := p.Search(ctx, q)
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, q.Page.Cursor))
+	}
+	if len(q.Order) > 0 {
+		if got.Next, err = c.sealPageToken(got.Next, bound); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 	}
 	c.done(d, st)
 	out := &v1.SearchResponse{NextPageToken: got.Next, TotalIsLowerBound: got.AtLeast}
@@ -126,15 +149,28 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	for _, a := range got {
 		d := described[a.Field]
 		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, SeriesSkipped: a.SeriesSkipped,
-			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi, Aliases: d.Aliases, AliasLevel: d.AliasLevel})
+			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi, Aliases: d.Aliases, AliasLevel: d.AliasLevel,
+			Sortable: sortable(a.Field, query.LevelSeries)})
 	}
 	for _, d := range search.Descriptions() {
 		if !search.Known(d.Field) {
 			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind,
-				Example: d.Example, Aliases: d.Aliases})
+				Example: d.Example, Aliases: d.Aliases, Sortable: sortable(d.Field, query.Level(d.Level))})
 		}
 	}
 	return out, nil
+}
+
+// sortable reports whether a search of level may be sorted by the field
+// written as name: what ResolveOrder of an order of that field alone
+// accepts.
+func sortable(name string, level query.Level) bool {
+	f, err := query.ParseField(name)
+	if err != nil {
+		return false
+	}
+	_, err = search.Registry().ResolveOrder([]query.OrderField{{Field: f}}, level)
+	return err == nil
 }
 
 // resolveCondition returns n, a condition read at level, as the catalog's
@@ -189,7 +225,8 @@ func searchCondition(req *v1.SearchRequest) (query.Node, error) {
 
 // searchDetails are what the log keeps of a search: its level and the
 // catalog fields its condition compares (an alias recorded as the field it
-// names), never a value, and the facet's field.
+// names), never a value, the facet's field, and the order's fields and
+// directions.
 func searchDetails(req *v1.SearchRequest) map[string]string {
 	details := map[string]string{"level": strings.ToLower(strings.TrimPrefix(req.GetLevel().String(), "SEARCH_LEVEL_"))}
 	level, lerr := searchLevel(req.GetLevel())
@@ -204,6 +241,8 @@ func searchDetails(req *v1.SearchRequest) map[string]string {
 		}
 		details["facet"] = clip(name, 128)
 	}
+	order, err := requestOrder(req)
+	orderDetails(details, order, err, level)
 	return details
 }
 

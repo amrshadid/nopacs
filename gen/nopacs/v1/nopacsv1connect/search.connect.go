@@ -71,15 +71,18 @@ type SearchServiceClient interface {
 	// meet a condition, with a count and the values of one field when asked.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the level and the condition's
-	// fields (never its values) in details.
+	// Audit: one entry in the tenant's log, with the level, the condition's
+	// fields and the order's fields and directions (never a value) in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid (a
 	// condition that does not parse, names a field the search tables do not
 	// hold, compares a value of another type, or that no index serves; a
-	// facet of a field of another level; a page token not this search's),
-	// precondition failed (an attribute still being filled; a facet of more
-	// rows than search.facet-rows), not found (a tenant that does not exist,
+	// facet of a field of another level; an order of a field that does not
+	// sort at the level, of more than three fields, or naming one twice; a
+	// page token not this search's), precondition failed (an attribute still
+	// being filled; a facet of more rows than search.facet-rows; an order the
+	// database must sort of more rows than search.sort-rows), not found (a
+	// tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
@@ -130,15 +133,18 @@ type SearchServiceHandler interface {
 	// meet a condition, with a count and the values of one field when asked.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the level and the condition's
-	// fields (never its values) in details.
+	// Audit: one entry in the tenant's log, with the level, the condition's
+	// fields and the order's fields and directions (never a value) in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid (a
 	// condition that does not parse, names a field the search tables do not
 	// hold, compares a value of another type, or that no index serves; a
-	// facet of a field of another level; a page token not this search's),
-	// precondition failed (an attribute still being filled; a facet of more
-	// rows than search.facet-rows), not found (a tenant that does not exist,
+	// facet of a field of another level; an order of a field that does not
+	// sort at the level, of more than three fields, or naming one twice; a
+	// page token not this search's), precondition failed (an attribute still
+	// being filled; a facet of more rows than search.facet-rows; an order the
+	// database must sort of more rows than search.sort-rows), not found (a
+	// tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)

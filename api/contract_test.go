@@ -1498,6 +1498,7 @@ var textFields = []string{
 	"nopacs.v1.SearchRequest.query",
 	"nopacs.v1.SearchRequest.page_token",
 	"nopacs.v1.SearchRequest.facet",
+	"nopacs.v1.SearchOrder.field",
 	"nopacs.v1.SearchResponse.next_page_token",
 	"nopacs.v1.FacetValue.value",
 	"nopacs.v1.ListSearchAttributesRequest.tenant",

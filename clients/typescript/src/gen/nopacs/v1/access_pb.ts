@@ -253,7 +253,7 @@
 //
 // Rules of the whole package. A list method takes page_size and page_token and
 // answers next_page_token, never an offset; a page token is opaque, at most
-// 1 KiB, and valid only with the request it came from. Times are UTC. Ids are
+// 1 KiB (2 KiB for a search), and valid only with the request it came from. Times are UTC. Ids are
 // opaque strings, compared whole and never parsed. A thing a person names (a
 // tenant, a storage, a receiver) has its name as its id, under the tenant
 // name rule; a thing the server makes (a reception, a quarantined file, an

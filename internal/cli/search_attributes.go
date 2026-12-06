@@ -27,7 +27,9 @@ line saying what it holds. "ALSO NAMED" lists the DICOM keywords and tags a
 condition may write instead (StudyInstanceUID or (0020,000D) for
 study.study_uid); ModalitiesInStudy, on Modality, is named at the study level
 only, where it means a study holding a series of that modality. A search
-records the field itself, whichever name was written. An attribute is "ready"
+records the field itself, whichever name was written. "SORTABLE" says whether
+--order may name the field and for a search of which level: a field with
+several values per row (ImageType, PatientName) has none to sort by. An attribute is "ready"
 when it is filled for every series;
 one still being filled is refused by a search until a backfill job has ended
 (see "search backfill"), and says how many series the last backfill could not
@@ -58,8 +60,8 @@ read. It needs the reader role on the tenant.`,
 func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResponse) error {
 	var rows [][]string
 	for _, f := range res.GetCatalogFields() {
-		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), ""), output.Clean(f.GetKind()), output.Clean(f.GetExample()), "ready",
-			output.Clean(f.GetDescription())})
+		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), ""), output.Clean(f.GetKind()), output.Clean(f.GetExample()),
+			sortableCell(f.GetSortable(), f.GetLevel()), "ready", output.Clean(f.GetDescription())})
 	}
 	for _, f := range res.GetAttributes() {
 		state := "ready"
@@ -73,10 +75,20 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		if f.GetMulti() {
 			kind += ", several"
 		}
-		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()), state,
-			output.Clean(f.GetDescription())})
+		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()),
+			sortableCell(f.GetSortable(), "series"), state, output.Clean(f.GetDescription())})
 	}
-	return output.Table(w, a.style(), []string{"FIELD", "ALSO NAMED", "KIND", "EXAMPLE", "STATE", "WHAT IT HOLDS"}, rows)
+	return output.Table(w, a.style(), []string{"FIELD", "ALSO NAMED", "KIND", "EXAMPLE", "SORTABLE", "STATE", "WHAT IT HOLDS"}, rows)
+}
+
+// sortableCell says whether a search may be sorted by a field (--order), and
+// of which level: "yes (study)" for study.date, "no" for a field with
+// several values per row or none to sort by.
+func sortableCell(sortable bool, level string) string {
+	if !sortable {
+		return "no"
+	}
+	return "yes (" + output.Clean(level) + ")"
 }
 
 // aliasesCell writes the other names of a field, joined by commas, with the

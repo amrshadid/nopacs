@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/proto"
@@ -23,11 +24,11 @@ var searchLevels = map[string]v1.SearchLevel{
 
 // newSearch builds "search".
 func (a *app) newSearch() *cobra.Command {
-	var level, facet string
+	var level, facet, order string
 	var count, refs bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]",
+		Use:   "search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]",
 		Short: "Find series, studies or patients by the values their files hold",
 		Long: `Search a tenant by a condition on the header values of its archived files, in
 the condition language the routing rules of a receiver are written in:
@@ -44,7 +45,15 @@ absent; and, or and not join them; has and every reach across levels. A
 condition no index serves is refused, naming the attribute to index. Quote the
 condition for the shell.
 
---level chooses what is listed (series by default). --count adds how many rows
+--level chooses what is listed (series by default). --order sorts the rows by
+up to three fields, each written as a condition writes it and followed by asc
+(the default) or desc: 'study.date desc, SeriesNumber'. A row without a value
+sorts last either way; rows that tie come by their id. A field sorts when it
+holds one value per row at the level listed ("nopacs search attributes" marks
+each SORTABLE). An order of one field with no condition, or a condition on
+that field only, is read from an index at any size; any other is sorted by the
+server and refused when more rows match than the tenant's search.sort-rows.
+Without --order rows come in the order they were archived. --count adds how many rows
 match, counted up to the tenant's search.facet-rows; --facet FIELD lists the
 values of a field of the rows listed with how many rows have each, the rows
 without a value as "(no value)", and is refused when more rows match than
@@ -57,6 +66,8 @@ every row of the level is listed.`,
 		Example: `  nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
   nopacs search lab1 'has series (Modality == "CT")' --level study --json
   nopacs search lab1 'study.date last 30 days' --level study --count
+  nopacs search lab1 --level study --order 'study.date desc'
+  nopacs search lab1 'Modality == "MR"' --order 'SeriesNumber, AcquisitionDateTime desc'
   nopacs search lab1 'Modality == "CT"' --all --refs`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -78,6 +89,10 @@ every row of the level is listed.`,
 			if len(args) > 1 {
 				cond = args[1]
 			}
+			sortBy, err := searchOrder(order)
+			if err != nil {
+				return err
+			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
@@ -89,7 +104,7 @@ every row of the level is listed.`,
 			items, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SearchResponse, error) {
 					return c.Search.Search(ctx, &v1.SearchRequest{Tenant: args[0], Level: lv, Query: cond, PageSize: size, PageToken: token,
-						Count: count, Facet: facet})
+						Count: count, Facet: facet, Order: sortBy})
 				})
 				if err != nil {
 					return nil, "", err
@@ -172,12 +187,76 @@ every row of the level is listed.`,
 	cmd.Flags().BoolVar(&count, "count", false, "also count the rows that match, up to the tenant's search.facet-rows")
 	cmd.Flags().BoolVar(&refs, "refs", false, "write each row's reference alone, one per line, the form dataset download --refs-file reads")
 	cmd.Flags().StringVar(&facet, "facet", "", "list the values of this field with how many rows have each")
+	cmd.Flags().StringVar(&order, "order", "", orderFlagHelp)
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
 	cmd.AddCommand(a.newSearchBackfill())
 	cmd.AddCommand(a.newSearchAttributes())
 	cmd.AddCommand(a.newExport())
 	return cmd
+}
+
+// orderFlagHelp is the help of --order on search and search export.
+const orderFlagHelp = "sort by up to three fields, each FIELD [asc|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived)"
+
+// searchOrder reads --order: a comma list of FIELD [asc|desc], split at the
+// commas outside parentheses so a tag such as (0020,0011) stays whole. The
+// fields are checked by the server, which names the one it refuses; here an
+// entry with no field, or with more than a field and a direction, is
+// refused.
+func searchOrder(text string) ([]*v1.SearchOrder, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, nil
+	}
+	var out []*v1.SearchOrder
+	depth, start := 0, 0
+	for i := 0; i <= len(text); i++ {
+		if i < len(text) {
+			switch text[i] {
+			case '(':
+				depth++
+				continue
+			case ')':
+				depth = max(depth-1, 0)
+				continue
+			case ',':
+				if depth > 0 {
+					continue
+				}
+			default:
+				continue
+			}
+		}
+		words := strings.Fields(text[start:i])
+		start = i + 1
+		o := &v1.SearchOrder{}
+		switch {
+		case len(words) == 1:
+		case len(words) == 2 && strings.EqualFold(words[1], "asc"):
+		case len(words) == 2 && strings.EqualFold(words[1], "desc"):
+			o.Descending = true
+		case len(words) == 0:
+			return nil, fault.New(fault.Invalid, "--order: a field is missing; write FIELD [asc|desc], comma separated")
+		default:
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("--order: %q is not FIELD [asc|desc]", output.Clean(strings.Join(words, " "))))
+		}
+		o.Field = words[0]
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// orderText writes an order as the export's order parameter reads it: each
+// field, " desc" after a descending one, joined by ", ".
+func orderText(o []*v1.SearchOrder) string {
+	parts := make([]string, len(o))
+	for i, f := range o {
+		parts[i] = f.GetField()
+		if f.GetDescending() {
+			parts[i] += " desc"
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // noFacetValue is how the table of a facet names the rows without a value of

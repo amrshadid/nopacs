@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/amrshadid/go-dicom/config"
 	"github.com/amrshadid/go-dicom/dataset"
@@ -59,6 +60,38 @@ func (r Row) Cell(keyword string) (Cell, bool) {
 	return Cell{}, false
 }
 
+// MaxText is the most bytes a single-valued text column of the search row
+// holds, its folded form too: 256 bytes holds every valid value of the
+// attributes the row keeps whole, whose longest representation is LO, 64
+// characters (PS3.5 6.2), at up to 4 bytes each in UTF-8. A longer value is
+// not one the standard allows, from a hostile or careless writer; kept
+// whole it would go into the page token of every search sorted by its
+// field, which carries the sort values of a page's last row, and pass the
+// token's bound, so one such file would stop every ordered search and
+// export by that field. It is cut at extraction (Cap); the whole header
+// stays in the archived file and its metadata file. Conditions and orders
+// compare the stored value, so two values that differ only past the cut tie
+// and come by the row's id. Three such values, framed and sealed, fit a
+// page token's bound (sqlkit.MaxCursorLength).
+const MaxText = 256
+
+// Cap returns s cut to at most MaxText bytes, at the start of a UTF-8
+// character so the value stays valid text: the cut moves back over at most
+// three continuation bytes (10xxxxxx), the longest a valid character has
+// after its first byte. The tenant schema's order migration cuts a stored
+// value the same way (OrderDDL), so a row written before the cut and one
+// written after it hold the same text.
+func Cap(s string) string {
+	if len(s) <= MaxText {
+		return s
+	}
+	i := MaxText
+	for n := 0; n < 3 && i > 0 && !utf8.RuneStart(s[i]); n++ {
+		i--
+	}
+	return s[:i]
+}
+
 // Extract reads the row of a series from the data set of its file source (the
 // file's SOP Instance UID): each attribute's values as routing reads them
 // (query.Values) in the form its column holds (query.ColumnValue). An
@@ -69,7 +102,10 @@ func (r Row) Cell(keyword string) (Cell, bool) {
 // with several values keeps the first. A multi-valued attribute keeps its
 // values as the file writes them (query.Written), in their order, so a
 // reader is given back Image Type's ORIGINAL\PRIMARY\M\ND, and not its
-// values sorted; the values tables hold each with its place (Values).
+// values sorted; the values tables hold each with its place (Values). A
+// single-valued text is cut to MaxText bytes (Cap); a multi-valued one is
+// kept whole, since no order reads it and a person's name in three component
+// groups is longer than MaxText while still valid.
 func Extract(ds *dataset.Dataset, source string) Row {
 	r := Row{Source: source, Cells: make([]Cell, len(attributes))}
 	for i, a := range attributes {
@@ -90,7 +126,7 @@ func Extract(ds *dataset.Dataset, source string) Row {
 			if a.Type == query.TypeNumber {
 				c.Number = &num
 			} else {
-				c.Texts = []string{text}
+				c.Texts = []string{Cap(text)}
 			}
 			break
 		}

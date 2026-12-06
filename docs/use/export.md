@@ -8,7 +8,8 @@ This page is for analysts and platform developers who want a table of what a
 tenant holds (a notebook, a statistics package, a spreadsheet, a database)
 without paging through the API a thousand rows at a time. The export writes the rows of a [search](searching.md) as CSV or
 JSON Lines in one request, with the labels that place each row, its counts and
-the header values the search tables hold. It reads only the tenant's database, never a
+the header values the search tables hold (a text of one value as its first 256
+bytes, as a search keeps it). It reads only the tenant's database, never a
 file from a storage, and it needs the reader role on the tenant.
 
 ```sh
@@ -80,6 +81,11 @@ with its trailers, and in JSON Lines with its end line, which then says
 `nopacs search export` prints a line on standard error. The audit entry records the
 limit and the rows written.
 
+`--order` sorts the rows as `nopacs search --order` does (`--order 'study.date
+desc, calling_ae'`): up to three fields, each ascending or descending, a row
+without a value last. An order the database must sort is refused before any byte
+when more rows match than `search.sort-rows` ([Searching](searching.md#ordering)).
+
 ## Knowing the export is whole
 
 An export is a long answer, and a server that stops in the middle of one leaves a
@@ -111,7 +117,7 @@ a series archived as received is listed, but its study's values (`study.date`,
 withholds them; its `patient.label` stays.
 
 An export is audited as a read: the level, the format, the fields the condition
-compares and the number of rows, never a value.
+compares, the order's fields and directions and the number of rows, never a value.
 
 There is no Parquet: write it from CSV or JSON Lines with the tool the platform
 already has, for instance `duckdb -c "COPY (SELECT * FROM read_csv('thin-mr.csv')) TO 'thin-mr.parquet'"`.
@@ -119,7 +125,8 @@ already has, for instance `duckdb -c "COPY (SELECT * FROM read_csv('thin-mr.csv'
 ## From a platform
 
 The route is `GET /tenants/<tenant>/export` with the parameters `q` (the
-condition), `level`, `format` (`csv` or `jsonl`), `fields` (comma separated; a
+condition), `level`, `order` (written as `--order` is, `study.date desc,
+SeriesNumber`), `format` (`csv` or `jsonl`), `fields` (comma separated; a
 tag in parentheses may hold a comma), `spreadsheet_safe=true` and `limit` (1 to
 1,000,000,000), each given once. The key is sent as for every call. The Python
 and TypeScript clients' export takes `limit` too.

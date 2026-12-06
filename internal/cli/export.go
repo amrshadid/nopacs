@@ -21,18 +21,19 @@ import (
 
 // newExport builds "search export".
 func (a *app) newExport() *cobra.Command {
-	var level, format, fields, to string
+	var level, format, fields, to, order string
 	var safe, force bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]]",
+		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]]",
 		Short: "Write the rows of a search, with their values, as CSV or JSON Lines",
 		Long: `Write one row for each patient, study or series a condition finds (every row
 of the level when there is none), with the labels that place it, its counts
 and the search fields asked, as CSV (RFC 4180, a header line, several values of
 one field joined by a backslash) or JSON Lines. The condition is the one
 "nopacs search" takes. Without --fields a row holds every indexed attribute of
-its level and above ("nopacs search attributes" lists them).
+its level and above ("nopacs search attributes" lists them). --order sorts the
+rows as "nopacs search --order" does.
 
 The export is read a page at a time and written as it comes, so a tenant of
 any size is exported with no more memory than a page. It is a stream of
@@ -53,6 +54,7 @@ A key that may not see original values is exported what its search finds: no
 row archived as received. Needs the reader role on the tenant.`,
 		Example: `  nopacs search export lab1 'Modality == "MR"' --out mr.csv
   nopacs search export lab1 --level study --format jsonl --fields study.date,calling_ae
+  nopacs search export lab1 'Modality == "CT"' --order 'study.date desc' --out ct.csv
   nopacs search export lab1 'SliceThickness < 1.5' --spreadsheet-safe --out thin.csv`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -80,6 +82,11 @@ row archived as received. Needs the reader role on the tenant.`,
 				set("q", args[1])
 			}
 			set("level", level)
+			sortBy, err := searchOrder(order)
+			if err != nil {
+				return err
+			}
+			set("order", orderText(sortBy))
 			set("format", format)
 			set("fields", fields)
 			if safe {
@@ -124,6 +131,7 @@ row archived as received. Needs the reader role on the tenant.`,
 		}),
 	}
 	cmd.Flags().StringVar(&level, "level", "", "what each row is: series (default), study or patient")
+	cmd.Flags().StringVar(&order, "order", "", orderFlagHelp)
 	cmd.Flags().StringVar(&format, "format", "", "csv (default) or jsonl")
 	cmd.Flags().StringVar(&fields, "fields", "", "the search fields to write, comma separated (default: every indexed attribute of the level and above)")
 	cmd.Flags().BoolVar(&safe, "spreadsheet-safe", false, "write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe")

@@ -48,6 +48,8 @@ var knownDerived = []struct {
 	{2, RequestFingerprint, "38dd81435898e56faff8ba2468190c8e40a1ae3c10e8e7c164f53c235e146e1e", ""},
 	{1, RetrieveStudy, "8ec1d10d6369e65c2fad3fa69312640cd0d02a0b4d9764186c77d7fae1efd5d7", ""},
 	{2, RetrieveStudy, "cc206aa1efa90bb7825980901b64155e1c54bfcd1e84332534c95b421710faee", ""},
+	{1, SearchCursor, "caa10a14ca64c84ecc137d022447eb8a715073e23a5f0552633682cba421a466", ""},
+	{2, SearchCursor, "c15d5f2348c91ee6bbf8ab1fc7c48c1b85e5a4cd976c1b431e12c1891ccb540f", ""},
 }
 
 // TestFingerprintMACKnownAnswer guards that FingerprintMAC is HMAC-SHA-256
@@ -344,7 +346,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, KeyRequestDigest + 1, 255} {
+	for _, p := range []Purpose{0, SearchCursor + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}
