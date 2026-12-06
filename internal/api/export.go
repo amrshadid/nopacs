@@ -171,6 +171,9 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	if x.level, err = exportLevel(vals.Get("level")); err != nil {
 		return x, err
 	}
+	if x.node, err = resolveCondition(x.node, x.level); err != nil {
+		return x, err
+	}
 	switch vals.Get("format") {
 	case "", "csv":
 		x.csv = true
@@ -207,9 +210,9 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	}
 	seen := map[string]bool{}
 	for _, n := range names {
-		f, err := query.ParseField(strings.TrimSpace(n))
+		f, err := exportFieldOf(strings.TrimSpace(n))
 		if err != nil {
-			return x, fault.Wrap(fault.Invalid, err, "fields: "+err.Error())
+			return x, err
 		}
 		col, ok := search.Registry().Column(f)
 		if !ok {
@@ -223,6 +226,26 @@ func parseExport(r *http.Request) (exportRequest, error) {
 		x.columns = append(x.columns, exportField{name: name, number: col.Type == query.TypeNumber, multi: col.Values != ""})
 	}
 	return x, nil
+}
+
+// exportFieldOf reads one name of an export's fields parameter: a field, or
+// an alias of one, which becomes the field it names, so the column is
+// headed and filled as the field (StudyDate is the column study.date). An
+// alias kept to one level (ModalitiesInStudy) is a condition on a study's
+// series, not a value of its row: it is refused, naming the field to write.
+func exportFieldOf(name string) (query.Field, error) {
+	f, err := query.ParseField(name)
+	if err != nil {
+		return query.Field{}, fault.Wrap(fault.Invalid, err, "fields: "+err.Error())
+	}
+	a, ok := search.Registry().Alias(f)
+	if !ok {
+		return f, nil
+	}
+	if a.At != "" {
+		return query.Field{}, invalid("fields", query.FieldString(f)+" names a study by the values of its series; write "+a.Target+" in an export of series")
+	}
+	return query.ParseField(a.Target)
 }
 
 // exportNames returns the names of the fields an export reads.
@@ -247,10 +270,11 @@ func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 		details["query"] = "invalid"
 		return onTenantNamed(r.PathValue("tenant"), master.RoleReader), access.Request{Details: details}
 	}
-	if lv, lerr := exportLevel(vals.Get("level")); lerr == nil {
+	lv, lerr := exportLevel(vals.Get("level"))
+	if lerr == nil {
 		details["level"] = string(lv)
 	} else {
-		details["level"] = invalidValue
+		details["level"], lv = invalidValue, query.LevelSeries
 	}
 	switch f := vals.Get("format"); f {
 	case "", "csv":
@@ -268,11 +292,7 @@ func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 			details["limit"] = invalidValue
 		}
 	}
-	if node, cerr := searchCondition(&v1.SearchRequest{Query: vals.Get("q")}); cerr != nil {
-		details["query"] = "invalid"
-	} else if fields := query.Fields(node); len(fields) > 0 {
-		details["fields"] = clip(strings.Join(fields, ","), 512)
-	}
+	conditionDetails(details, vals.Get("q"), lv)
 	if text := vals.Get("fields"); text != "" {
 		details[detailColumns] = clip(text, 512)
 	}

@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQiigEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgiZgoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCSp2CgtTZWFyY2hMZXZlbBIcChhTRUFSQ0hfTEVWRUxfVU5TUEVDSUZJRUQQABIXChNTRUFSQ0hfTEVWRUxfU0VSSUVTEAESFgoSU0VBUkNIX0xFVkVMX1NUVURZEAISGAoUU0VBUkNIX0xFVkVMX1BBVElFTlQQAzKhAgoNU2VhcmNoU2VydmljZRJCCgZTZWFyY2gSGC5ub3BhY3MudjEuU2VhcmNoUmVxdWVzdBoZLm5vcGFjcy52MS5TZWFyY2hSZXNwb25zZSIDkAIBEmwKFExpc3RTZWFyY2hBdHRyaWJ1dGVzEiYubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBonLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlIgOQAgESXgoRQmFja2ZpbGxBdHRyaWJ1dGUSIy5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0GiQubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVzcG9uc2ViBnByb3RvMw", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQisAEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCSJ3ChJTZWFyY2hDYXRhbG9nRmllbGQSDQoFZmllbGQYASABKAkSDQoFbGV2ZWwYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEa2luZBgEIAEoCRIPCgdleGFtcGxlGAUgASgJEg8KB2FsaWFzZXMYByADKAkqdgoLU2VhcmNoTGV2ZWwSHAoYU0VBUkNIX0xFVkVMX1VOU1BFQ0lGSUVEEAASFwoTU0VBUkNIX0xFVkVMX1NFUklFUxABEhYKElNFQVJDSF9MRVZFTF9TVFVEWRACEhgKFFNFQVJDSF9MRVZFTF9QQVRJRU5UEAMyoQIKDVNlYXJjaFNlcnZpY2USQgoGU2VhcmNoEhgubm9wYWNzLnYxLlNlYXJjaFJlcXVlc3QaGS5ub3BhY3MudjEuU2VhcmNoUmVzcG9uc2UiA5ACARJsChRMaXN0U2VhcmNoQXR0cmlidXRlcxImLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1JlcXVlc3QaJy5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZSIDkAIBEl4KEUJhY2tmaWxsQXR0cmlidXRlEiMubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVxdWVzdBokLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlc3BvbnNlYgZwcm90bzM", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -276,8 +276,8 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
 
   /**
    * The catalog fields a condition can also name, each described as an
-   * attribute is: the study's date, receiver and application entity titles
-   * and the patient's label.
+   * attribute is: the labels, the study's date, receiver and application
+   * entity titles, and the study's and series' UIDs.
    *
    * @generated from field: repeated nopacs.v1.SearchCatalogField catalog_fields = 2;
    */
@@ -331,8 +331,9 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
 
   /**
    * What kind of value it holds: "text", "code", "person name", "number",
-   * "date", "time" or "date and time". It tells which comparisons a
-   * condition can make and how to write the value.
+   * "date", "time", "date and time" or "UID" (a unique identifier, digits
+   * and dots, compared exactly; a value that is not one is refused). It
+   * tells which comparisons a condition can make and how to write the value.
    *
    * @generated from field: string kind = 5;
    */
@@ -353,6 +354,25 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
    * @generated from field: bool multi = 7;
    */
   multi: boolean;
+
+  /**
+   * The other names a condition may give the attribute, each DICOM attribute
+   * that names its value, by keyword and by tag ("ModalitiesInStudy",
+   * "(0008,0061)" for Modality), named only at alias_level when it is set.
+   *
+   * @generated from field: repeated string aliases = 9;
+   */
+  aliases: string[];
+
+  /**
+   * The one level its aliases are named at, where a comparison of an alias
+   * means the row holds a series whose attribute matches: "study" for
+   * ModalitiesInStudy, a study holding a series of that modality. Empty when
+   * the aliases are named wherever the attribute is, or it has none.
+   *
+   * @generated from field: string alias_level = 10;
+   */
+  aliasLevel: string;
 };
 
 /**
@@ -377,7 +397,7 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
   field: string;
 
   /**
-   * The level that holds it: "study" or "patient".
+   * The level that holds it: "patient", "study" or "series".
    *
    * @generated from field: string level = 2;
    */
@@ -403,6 +423,17 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
    * @generated from field: string example = 5;
    */
   example: string;
+
+  /**
+   * The other names a condition may give the field, each DICOM attribute
+   * that names its value, by keyword and by tag ("StudyInstanceUID",
+   * "(0020,000D)" for study.study_uid). A condition, a facet, an export's
+   * fields and a batch send's search take either; what is answered, logged
+   * and bound to a page token is the field itself.
+   *
+   * @generated from field: repeated string aliases = 7;
+   */
+  aliases: string[];
 };
 
 /**

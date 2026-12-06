@@ -93,7 +93,7 @@ class ListSearchAttributesResponse(_message.Message):
     def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
-    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi")
+    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "aliases", "alias_level")
     FIELD_FIELD_NUMBER: _ClassVar[int]
     READY_FIELD_NUMBER: _ClassVar[int]
     SERIES_SKIPPED_FIELD_NUMBER: _ClassVar[int]
@@ -101,6 +101,8 @@ class SearchAttribute(_message.Message):
     KIND_FIELD_NUMBER: _ClassVar[int]
     EXAMPLE_FIELD_NUMBER: _ClassVar[int]
     MULTI_FIELD_NUMBER: _ClassVar[int]
+    ALIASES_FIELD_NUMBER: _ClassVar[int]
+    ALIAS_LEVEL_FIELD_NUMBER: _ClassVar[int]
     field: str
     ready: bool
     series_skipped: int
@@ -108,18 +110,22 @@ class SearchAttribute(_message.Message):
     kind: str
     example: str
     multi: bool
-    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ...) -> None: ...
+    aliases: _containers.RepeatedScalarFieldContainer[str]
+    alias_level: str
+    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ...) -> None: ...
 
 class SearchCatalogField(_message.Message):
-    __slots__ = ("field", "level", "description", "kind", "example")
+    __slots__ = ("field", "level", "description", "kind", "example", "aliases")
     FIELD_FIELD_NUMBER: _ClassVar[int]
     LEVEL_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     EXAMPLE_FIELD_NUMBER: _ClassVar[int]
+    ALIASES_FIELD_NUMBER: _ClassVar[int]
     field: str
     level: str
     description: str
     kind: str
     example: str
-    def __init__(self, field: _Optional[str] = ..., level: _Optional[str] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ...) -> None: ...
+    aliases: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, field: _Optional[str] = ..., level: _Optional[str] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., aliases: _Optional[_Iterable[str]] = ...) -> None: ...

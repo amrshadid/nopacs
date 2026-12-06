@@ -40,6 +40,10 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 	"A field is a DICOM keyword (`SeriesDescription`) or tag (`(0008,103E)`) the tenant indexes, or a catalog field: " +
 	"`study.date`, `study.receiver`, `calling_ae`, `called_ae` (of the study) and `patient.label`. " +
 	"Call search_attributes for the fields a tenant indexes, each with its kind and an example value; a field it does not list is refused.\n\n" +
+	"A catalog field may also be named by the DICOM keyword or tag of its value: `StudyInstanceUID` is `study.study_uid`, " +
+	"`SeriesInstanceUID` is `series.series_uid`, `StudyDate` is `study.date`; `ModalitiesInStudy == \"MR\"` at level study means " +
+	"`has series (Modality == \"MR\")`. search_attributes lists each field's aliases. A UID is compared exactly, `=` as `==`, " +
+	"and a value that is not a UID (digits and dots, at most 64 bytes) is refused.\n\n" +
 	"An attribute a file does not hold makes a comparison false, never an error. A field with several values " +
 	"(ImageType, PatientName, ...) matches when one of them does. PatientID and PatientName are the archived, de-identified values.\n\n" +
 	"## Levels\n\n" +

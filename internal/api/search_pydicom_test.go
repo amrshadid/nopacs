@@ -96,6 +96,10 @@ var searchCases = []struct {
 	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (SeriesDescription contains "fmri") and has series (Modality == "CT")`, ""},
 	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Manufacturer = "siemens") or has series (Manufacturer = "philips")`, ""},
 	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality == "MR") and not every series (Modality == "MR")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `StudyDate between 2023-06-01 and 2024-12-31`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `ModalitiesInStudy == "CT"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `ModalitiesInStudy in ("MR", "PT") and StudyDate >= 2024-01-01`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR" and has study (StudyDate > 2024-01-01)`, ""},
 	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, "", ""},
 	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has study (has series (Modality == "PT"))`, ""},
 	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has series (SliceThickness > 4)`, ""},
@@ -159,10 +163,32 @@ func TestSearchEqualsPydicom(t *testing.T) {
 	for _, s := range studiesOf {
 		slices.Sort(s)
 	}
+	// The UIDs the files hold, searched by their DICOM keywords: pydicom
+	// reads each from the files, so each must find exactly its rows.
+	seriesUIDs := mustCall[*v1.ListSeriesResponse](t, "ListSeries", call(reader.catalog.ListSeries,
+		&v1.ListSeriesRequest{Tenant: "lab1", PageSize: 1000})).GetSeries()
+	if len(studies) < 2 || len(seriesUIDs) < 2 {
+		t.Fatalf("the files make %d studies and %d series, want at least 2 of each", len(studies), len(seriesUIDs))
+	}
+	st0, st1 := studies[0].GetStudyInstanceUid(), studies[1].GetStudyInstanceUid()
+	se0, se1 := seriesUIDs[0].GetSeriesInstanceUid(), seriesUIDs[1].GetSeriesInstanceUid()
+	cases := append(slices.Clip(searchCases), []struct {
+		level v1.SearchLevel
+		query string
+		facet string
+	}{
+		{v1.SearchLevel_SEARCH_LEVEL_STUDY, `StudyInstanceUID == "` + st0 + `"`, ""},
+		{v1.SearchLevel_SEARCH_LEVEL_STUDY, `StudyInstanceUID = "` + st1 + `"`, ""},
+		{v1.SearchLevel_SEARCH_LEVEL_STUDY, `StudyInstanceUID in ("` + st0 + `", "` + st1 + `", "2.25.1")`, ""},
+		{v1.SearchLevel_SEARCH_LEVEL_STUDY, `StudyInstanceUID prefix "` + st0[:strings.LastIndex(st0, ".")+1] + `"`, ""},
+		{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesInstanceUID == "` + se0 + `"`, ""},
+		{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesInstanceUID in ("` + se0 + `", "` + se1 + `")`, ""},
+		{v1.SearchLevel_SEARCH_LEVEL_SERIES, `has study (StudyInstanceUID == "` + st1 + `")`, ""},
+	}...)
 
 	type facetCount = map[string]int64
 	var queries []map[string]any
-	for _, c := range searchCases {
+	for _, c := range cases {
 		var keys []string
 		var total *int64
 		counts := facetCount{}

@@ -160,8 +160,8 @@ func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearc
 		out.Attributes = append(out.Attributes, proto.Clone(a).(*v1.SearchAttribute))
 	}
 	for _, d := range search.Descriptions() {
-		if d.Level != "series" {
-			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example})
+		if !search.Known(d.Field) {
+			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example, Aliases: d.Aliases})
 		}
 	}
 	return out, nil

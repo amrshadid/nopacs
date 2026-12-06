@@ -59,13 +59,16 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	if q.Level, err = searchLevel(req.GetLevel()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if q.Condition, err = resolveCondition(q.Condition, q.Level); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if q.Page, err = pageOf(req.GetPageSize(), req.GetPageToken()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if req.GetFacet() != "" {
-		f, ferr := query.ParseField(req.GetFacet())
+		f, ferr := facetField(req.GetFacet())
 		if ferr != nil {
-			return nil, c.failIn(d, st, fault.Wrap(fault.Invalid, ferr, "facet: "+ferr.Error()))
+			return nil, c.failIn(d, st, ferr)
 		}
 		q.Facet = &f
 	}
@@ -123,14 +126,48 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	for _, a := range got {
 		d := described[a.Field]
 		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, SeriesSkipped: a.SeriesSkipped,
-			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi})
+			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi, Aliases: d.Aliases, AliasLevel: d.AliasLevel})
 	}
 	for _, d := range search.Descriptions() {
-		if d.Level != "series" {
-			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example})
+		if !search.Known(d.Field) {
+			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind,
+				Example: d.Example, Aliases: d.Aliases})
 		}
 	}
 	return out, nil
+}
+
+// resolveCondition returns n, a condition read at level, as the catalog's
+// own fields name it (query.Registry.Resolve): each DICOM keyword or tag
+// that names a catalog field replaced by the field, so the audit, the page
+// token and the compiled query name one field whichever was written, and a
+// value compared with a UID that is not one (PS3.5 9.1) refused, naming the
+// field and the value's place, never the value.
+func resolveCondition(n query.Node, level query.Level) (query.Node, error) {
+	r, err := search.Registry().Resolve(n, level)
+	if err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, err.Error())
+	}
+	return r, nil
+}
+
+// facetField reads a search's facet: a field, or an alias of one, which
+// becomes the field it names. An alias kept to one level (ModalitiesInStudy)
+// means a study holding a series of a value, which counts no value of the
+// study's own: it is refused, naming the field that facets the series.
+func facetField(text string) (query.Field, error) {
+	f, err := query.ParseField(text)
+	if err != nil {
+		return query.Field{}, fault.Wrap(fault.Invalid, err, "facet: "+err.Error())
+	}
+	a, ok := search.Registry().Alias(f)
+	if !ok {
+		return f, nil
+	}
+	if a.At != "" {
+		return query.Field{}, invalid("facet", query.FieldString(f)+" names a study by the values of its series; facet "+a.Target+" in a search of series")
+	}
+	return query.ParseField(a.Target)
 }
 
 // searchCondition reads a search's condition: nil for none, and the error
@@ -151,16 +188,37 @@ func searchCondition(req *v1.SearchRequest) (query.Node, error) {
 }
 
 // searchDetails are what the log keeps of a search: its level and the
-// fields its condition compares, never a value, and the facet's field.
+// catalog fields its condition compares (an alias recorded as the field it
+// names), never a value, and the facet's field.
 func searchDetails(req *v1.SearchRequest) map[string]string {
 	details := map[string]string{"level": strings.ToLower(strings.TrimPrefix(req.GetLevel().String(), "SEARCH_LEVEL_"))}
-	if node, err := searchCondition(req); err != nil {
+	level, lerr := searchLevel(req.GetLevel())
+	if lerr != nil {
+		level = query.LevelSeries
+	}
+	conditionDetails(details, req.GetQuery(), level)
+	if req.GetFacet() != "" {
+		name := req.GetFacet()
+		if f, err := facetField(name); err == nil {
+			name = query.FieldString(f)
+		}
+		details["facet"] = clip(name, 128)
+	}
+	return details
+}
+
+// conditionDetails records in details the catalog fields a condition read
+// at level compares, or "invalid" under "query" for one that does not parse
+// or resolve: the fields of the search's audit entry, the export's and a
+// batch send's alike.
+func conditionDetails(details map[string]string, text string, level query.Level) {
+	node, err := searchCondition(&v1.SearchRequest{Query: text})
+	if err == nil {
+		node, err = resolveCondition(node, level)
+	}
+	if err != nil {
 		details["query"] = "invalid"
 	} else if fields := query.Fields(node); len(fields) > 0 {
 		details["fields"] = clip(strings.Join(fields, ","), 512)
 	}
-	if req.GetFacet() != "" {
-		details["facet"] = clip(req.GetFacet(), 128)
-	}
-	return details
 }

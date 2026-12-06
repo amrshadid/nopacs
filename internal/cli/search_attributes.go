@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -21,8 +22,13 @@ func (a *app) newSearchAttributes() *cobra.Command {
 		Long: `List the fields a condition of "search" can name: the DICOM attributes the
 tenant's search tables hold and the catalog fields (study.date,
 patient.label, ...). Each has its kind (text, code, person name, number, date,
-time, date and time), an example value as a condition writes it, and one line
-saying what it holds. An attribute is "ready" when it is filled for every series;
+time, date and time, UID), an example value as a condition writes it, and one
+line saying what it holds. "ALSO NAMED" lists the DICOM keywords and tags a
+condition may write instead (StudyInstanceUID or (0020,000D) for
+study.study_uid); ModalitiesInStudy, on Modality, is named at the study level
+only, where it means a study holding a series of that modality. A search
+records the field itself, whichever name was written. An attribute is "ready"
+when it is filled for every series;
 one still being filled is refused by a search until a backfill job has ended
 (see "search backfill"), and says how many series the last backfill could not
 read. It needs the reader role on the tenant.`,
@@ -47,11 +53,13 @@ read. It needs the reader role on the tenant.`,
 }
 
 // searchAttributesTable writes the fields of a search: the catalog fields
-// first, then each attribute, with its state.
+// first, then each attribute, with the other names a condition may give it
+// and its state.
 func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResponse) error {
 	var rows [][]string
 	for _, f := range res.GetCatalogFields() {
-		rows = append(rows, []string{output.Clean(f.GetField()), output.Clean(f.GetKind()), output.Clean(f.GetExample()), "ready", output.Clean(f.GetDescription())})
+		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), ""), output.Clean(f.GetKind()), output.Clean(f.GetExample()), "ready",
+			output.Clean(f.GetDescription())})
 	}
 	for _, f := range res.GetAttributes() {
 		state := "ready"
@@ -65,7 +73,21 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		if f.GetMulti() {
 			kind += ", several"
 		}
-		rows = append(rows, []string{output.Clean(f.GetField()), kind, output.Clean(f.GetExample()), state, output.Clean(f.GetDescription())})
+		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()), state,
+			output.Clean(f.GetDescription())})
 	}
-	return output.Table(w, a.style(), []string{"FIELD", "KIND", "EXAMPLE", "STATE", "WHAT IT HOLDS"}, rows)
+	return output.Table(w, a.style(), []string{"FIELD", "ALSO NAMED", "KIND", "EXAMPLE", "STATE", "WHAT IT HOLDS"}, rows)
+}
+
+// aliasesCell writes the other names of a field, joined by commas, with the
+// one level they are named at when they are kept to it; "-" for none.
+func aliasesCell(aliases []string, level string) string {
+	if len(aliases) == 0 {
+		return "-"
+	}
+	text := output.Clean(strings.Join(aliases, ", "))
+	if level != "" {
+		text += " (at level " + output.Clean(level) + ")"
+	}
+	return text
 }

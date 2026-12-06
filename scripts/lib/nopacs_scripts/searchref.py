@@ -160,16 +160,16 @@ def build_rows(paths):
         if i["series"] not in lowest or i["sop"] < lowest[i["series"]]["sop"]:
             lowest[i["series"]] = i
     patients, studies, series = {}, {}, {}
-    for series, i in lowest.items():
+    for uid, i in lowest.items():
         patient = patients.setdefault(i["patient"], {"id": i["patient"], "studies": [], "series": []})
         study = studies.get(i["study"])
         if study is None:
             study = studies[i["study"]] = {"id": i["study"], "date": i["date"], "series": [], "patient": patient}
             patient["studies"].append(study)
-        series = {"id": series, "values": i["values"], "study": study, "patient": patient}
-        study["series"].append(series)
-        patient["series"].append(series)
-        series[series] = series
+        row = {"id": uid, "values": i["values"], "study": study, "patient": patient}
+        study["series"].append(row)
+        patient["series"].append(row)
+        series[uid] = row
     return {"patient": patients, "study": studies, "series": series}
 
 
@@ -334,8 +334,16 @@ def parse(text):
     return Parser(text).parse() if text.strip() else None
 
 
-# The level each catalog field is held at.
-CATALOG = {"study.date": "study"}
+# The level each catalog field is held at, and each DICOM keyword that is
+# read here from the files rather than from the attribute values: Study Date,
+# the study's and the series' UIDs, and Modalities in Study, the modalities
+# of a study's series (PS3.4 C.6.2.1.2).
+CATALOG = {
+    "study.date": "study", "StudyDate": "study",
+    "study.study_uid": "study", "StudyInstanceUID": "study",
+    "series.series_uid": "series", "SeriesInstanceUID": "series",
+    "ModalitiesInStudy": "study",
+}
 
 
 def field_level(field):
@@ -344,8 +352,12 @@ def field_level(field):
 
 def field_values(field, row):
     """The values a row has for a field."""
-    if field == "study.date":
+    if field in ("study.date", "StudyDate"):
         return [row["date"]] if row["date"] else []
+    if field in ("study.study_uid", "StudyInstanceUID", "series.series_uid", "SeriesInstanceUID"):
+        return [row["id"]]
+    if field == "ModalitiesInStudy":
+        return sorted({m for s in row["series"] for m in s["values"]["Modality"]})
     return row["values"][field]
 
 

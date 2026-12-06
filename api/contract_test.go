@@ -1466,11 +1466,14 @@ var textFields = []string{
 	"nopacs.v1.SearchAttribute.description",
 	"nopacs.v1.SearchAttribute.kind",
 	"nopacs.v1.SearchAttribute.example",
+	"nopacs.v1.SearchAttribute.aliases",
+	"nopacs.v1.SearchAttribute.alias_level",
 	"nopacs.v1.SearchCatalogField.field",
 	"nopacs.v1.SearchCatalogField.level",
 	"nopacs.v1.SearchCatalogField.description",
 	"nopacs.v1.SearchCatalogField.kind",
 	"nopacs.v1.SearchCatalogField.example",
+	"nopacs.v1.SearchCatalogField.aliases",
 
 	// transfer.proto, transfers between tenants: tenant, receiver and label
 	// names, ids and a person's reason, which the contract says never holds

@@ -18,6 +18,15 @@ All notable changes to NoPACs are written here. The form is
   private dictionary under the creator that reserved its block ("CSA Image
   Header Info"), or "private (CREATOR)" when the dictionary does not know
   it, where it showed "-" before.
+- A search may name a catalog field by the DICOM keyword or tag of the
+  value it holds (StudyInstanceUID, SeriesInstanceUID, StudyDate;
+  ModalitiesInStudy at the study level, meaning a study holding a series of
+  that modality), in a condition, a facet, an export's fields and a batch
+  send's search; what is answered, audited and bound to a page token is the
+  field itself. A UID is compared exactly, and a value that is not a UID is
+  refused, naming the field but not the value. The search attribute list
+  names each field's aliases on the command line and the MCP tool, and lists
+  the series' label and UID among the catalog fields.
 
 ### Fixed
 

@@ -233,8 +233,8 @@ message ListSearchAttributesResponse {
   repeated SearchAttribute attributes = 1;
 
   // The catalog fields a condition can also name, each described as an
-  // attribute is: the study's date, receiver and application entity titles
-  // and the patient's label.
+  // attribute is: the labels, the study's date, receiver and application
+  // entity titles, and the study's and series' UIDs.
   repeated SearchCatalogField catalog_fields = 2;
 }
 
@@ -257,8 +257,9 @@ message SearchAttribute {
   string description = 4;
 
   // What kind of value it holds: "text", "code", "person name", "number",
-  // "date", "time" or "date and time". It tells which comparisons a
-  // condition can make and how to write the value.
+  // "date", "time", "date and time" or "UID" (a unique identifier, digits
+  // and dots, compared exactly; a value that is not one is refused). It
+  // tells which comparisons a condition can make and how to write the value.
   string kind = 5;
 
   // An example value as a condition writes it: "MR" for a text, 1.5 for a
@@ -268,6 +269,17 @@ message SearchAttribute {
   // Whether a series may hold several values of it, a comparison holding when
   // one of them does (an image type, a person's name given in groups).
   bool multi = 7;
+
+  // The other names a condition may give the attribute, each DICOM attribute
+  // that names its value, by keyword and by tag ("ModalitiesInStudy",
+  // "(0008,0061)" for Modality), named only at alias_level when it is set.
+  repeated string aliases = 9;
+
+  // The one level its aliases are named at, where a comparison of an alias
+  // means the row holds a series whose attribute matches: "study" for
+  // ModalitiesInStudy, a study holding a series of that modality. Empty when
+  // the aliases are named wherever the attribute is, or it has none.
+  string alias_level = 10;
 }
 
 // SearchCatalogField is a field of the catalog a condition can name, beside
@@ -276,7 +288,7 @@ message SearchCatalogField {
   // The field as a condition writes it, such as "study.date".
   string field = 1;
 
-  // The level that holds it: "study" or "patient".
+  // The level that holds it: "patient", "study" or "series".
   string level = 2;
 
   // What the field holds, in one line of plain words.
@@ -287,4 +299,11 @@ message SearchCatalogField {
 
   // An example value as a condition writes it.
   string example = 5;
+
+  // The other names a condition may give the field, each DICOM attribute
+  // that names its value, by keyword and by tag ("StudyInstanceUID",
+  // "(0020,000D)" for study.study_uid). A condition, a facet, an export's
+  // fields and a batch send's search take either; what is answered, logged
+  // and bound to a page token is the field itself.
+  repeated string aliases = 7;
 }

@@ -92,8 +92,9 @@ DICOM query by patient or study matches.
 
 `nopacs search attributes <tenant>` lists every field a search can name with
 what it holds, its kind (text, code, person name, number, date, time, date and
-time), an example value and whether it is ready; the API's
-`SearchService.ListSearchAttributes` answers the same, with the catalog fields.
+time, UID), the other names a condition may give it, an example value and
+whether it is ready; the API's `SearchService.ListSearchAttributes` answers
+the same, with the catalog fields.
 
 The catalog fields are the archive's own values of a row, not read from a
 file's header:
@@ -105,8 +106,19 @@ file's header:
 | `series.label` | series | the series' label | the same |
 | `study.date` | study | date | `==`, `in`, ranges, `last 30 days` |
 | `study.receiver`, `calling_ae`, `called_ae` | study | text: the receiver's name, the sender's and the receiver's AE titles | `==`, `in`, `prefix`, `like` (exact only) |
-| `study.study_uid` | study | the Study Instance UID | `==`, `in`, `prefix`, `like` (exact only) |
-| `series.series_uid` | series | the Series Instance UID | the same |
+| `study.study_uid` | study | UID: the Study Instance UID | `==` and `=` (the same for a UID), `in`, `prefix`, `like`, `present` |
+| `series.series_uid` | series | UID: the Series Instance UID | the same |
+
+A UID has no case or accent, so `=` compares it exactly, as `==` does, on its
+index. A value compared with a UID must be one (PS3.5 9.1): at most 64 bytes of
+digits in components joined by `.`, no component but `0` starting with `0`; a
+`prefix` may end in `.` (`study.study_uid prefix "2.25."`). Any other value, such
+as one pasted with a space, is refused, naming the field and the value's place
+(`value 2 is not a UID`) but never the value, rather than finding no row.
+
+`study.date` is the study date the archive read from the files when it received
+them, changed only by a [correction](correcting.md), so it is what Study Date
+(0008,0020) in the files says unless a correction changed both.
 
 A label is the one a listing shows (`pat-u7ltdkd4c3hufknf`, `stu-…`, `ser-…`),
 so `has patient (patient.label == "pat-u7ltdkd4c3hufknf")` lists that patient's
@@ -116,6 +128,39 @@ series without a modality, as it does in routing. A new attribute is filled by a
 backfill job for the series already archived (`nopacs search backfill <tenant>
 <attribute> --wait`); until it is, a condition that names it is refused as not
 ready.
+
+## DICOM keywords for catalog fields
+
+A condition may name a catalog field by the DICOM keyword or the tag of the value
+it holds, as a DICOMweb search does (PS3.18 10.6.1):
+
+| Written | Means | Where |
+|---|---|---|
+| `StudyInstanceUID`, `(0020,000D)` | `study.study_uid` | wherever the field is |
+| `SeriesInstanceUID`, `(0020,000E)` | `series.series_uid` | wherever the field is |
+| `StudyDate`, `(0008,0020)` | `study.date` | wherever the field is |
+| `ModalitiesInStudy`, `(0008,0061)` | `has series (Modality ...)`, with the same operator and values | a search of studies only |
+
+```sh
+nopacs search lab1 'StudyInstanceUID == "1.2.826.0.1.3680043.8.498.1"' --level study
+nopacs search lab1 'SeriesInstanceUID in ("1.2.826.0.1.3680043.8.498.2", "1.2.826.0.1.3680043.8.498.3")'
+nopacs search lab1 'StudyDate between 2024-01-01 and 2024-03-31' --level study
+nopacs search lab1 'ModalitiesInStudy == "MR"' --level study
+```
+
+`ModalitiesInStudy` finds the studies holding a series of that modality, its
+meaning in a DICOM query (PS3.4 C.6.2.1.2); in a search of series or patients it
+is refused, saying to compare `Modality` instead. A study holds a value of no
+modality of its own, so neither a facet nor an export column takes it; facet
+`Modality` in a search of series.
+
+The keyword is another spelling of the field, nothing more: the search, its
+audit entry and its page token name the field itself, so a page token of a
+search written with `StudyDate` serves the same search written with
+`study.date`. A facet, an export's `fields` and a batch send's search take the
+keywords the same way (an export column asked as `StudyDate` is headed
+`study.date`). `nopacs search attributes` lists each field's other names under
+ALSO NAMED, and `ModalitiesInStudy` on the `Modality` attribute, at level study.
 
 ## Levels, has and every
 
@@ -225,6 +270,13 @@ the rows it may see. A masked key's DICOMweb search of studies, series and insta
 leaves such rows out the same way (an instance archived as received, and every
 instance of a series or study that holds one); a retrieve of them, their
 metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).
+
+A masked key searching by a UID searches the UIDs the archive holds. For
+de-identified data they were replaced at reception, so they carry no original
+value, and they are the UIDs the key reads in every file it is served. Searching
+by the UID of a study or series archived as received finds nothing: the answer,
+count and facet included, is byte for byte the one for a UID the tenant never
+held, so it tells the key nothing.
 
 ## In the interactive program
 

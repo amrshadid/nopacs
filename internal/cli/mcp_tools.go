@@ -125,7 +125,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 		},
 		{
 			Name: "search_attributes", Title: "Search fields",
-			Description: "List every field a search condition can name in a tenant: the DICOM attributes it indexes and the catalog fields, each with its kind, an example value and whether it is ready.",
+			Description: "List every field a search condition can name in a tenant: the DICOM attributes it indexes and the catalog fields, each with its kind, an example value, whether it is ready, and the other names (DICOM keywords and tags, such as StudyInstanceUID for study.study_uid) a condition may give it.",
 			InputSchema: schema([]string{"tenant"}, schemaTenant),
 			Call:        t.searchAttributes,
 		},

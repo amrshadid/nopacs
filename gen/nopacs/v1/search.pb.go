@@ -507,8 +507,8 @@ type ListSearchAttributesResponse struct {
 	// Each attribute, by keyword.
 	Attributes []*SearchAttribute `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty"`
 	// The catalog fields a condition can also name, each described as an
-	// attribute is: the study's date, receiver and application entity titles
-	// and the patient's label.
+	// attribute is: the labels, the study's date, receiver and application
+	// entity titles, and the study's and series' UIDs.
 	CatalogFields []*SearchCatalogField `protobuf:"bytes,2,rep,name=catalog_fields,json=catalogFields,proto3" json:"catalog_fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -574,15 +574,25 @@ type SearchAttribute struct {
 	// What the attribute holds, in one line of plain words.
 	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
 	// What kind of value it holds: "text", "code", "person name", "number",
-	// "date", "time" or "date and time". It tells which comparisons a
-	// condition can make and how to write the value.
+	// "date", "time", "date and time" or "UID" (a unique identifier, digits
+	// and dots, compared exactly; a value that is not one is refused). It
+	// tells which comparisons a condition can make and how to write the value.
 	Kind string `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
 	// An example value as a condition writes it: "MR" for a text, 1.5 for a
 	// number, 2024-03-15 for a date, 09:30:00 for a time.
 	Example string `protobuf:"bytes,6,opt,name=example,proto3" json:"example,omitempty"`
 	// Whether a series may hold several values of it, a comparison holding when
 	// one of them does (an image type, a person's name given in groups).
-	Multi         bool `protobuf:"varint,7,opt,name=multi,proto3" json:"multi,omitempty"`
+	Multi bool `protobuf:"varint,7,opt,name=multi,proto3" json:"multi,omitempty"`
+	// The other names a condition may give the attribute, each DICOM attribute
+	// that names its value, by keyword and by tag ("ModalitiesInStudy",
+	// "(0008,0061)" for Modality), named only at alias_level when it is set.
+	Aliases []string `protobuf:"bytes,9,rep,name=aliases,proto3" json:"aliases,omitempty"`
+	// The one level its aliases are named at, where a comparison of an alias
+	// means the row holds a series whose attribute matches: "study" for
+	// ModalitiesInStudy, a study holding a series of that modality. Empty when
+	// the aliases are named wherever the attribute is, or it has none.
+	AliasLevel    string `protobuf:"bytes,10,opt,name=alias_level,json=aliasLevel,proto3" json:"alias_level,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -666,20 +676,40 @@ func (x *SearchAttribute) GetMulti() bool {
 	return false
 }
 
+func (x *SearchAttribute) GetAliases() []string {
+	if x != nil {
+		return x.Aliases
+	}
+	return nil
+}
+
+func (x *SearchAttribute) GetAliasLevel() string {
+	if x != nil {
+		return x.AliasLevel
+	}
+	return ""
+}
+
 // SearchCatalogField is a field of the catalog a condition can name, beside
 // the attributes read from the files' headers.
 type SearchCatalogField struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The field as a condition writes it, such as "study.date".
 	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
-	// The level that holds it: "study" or "patient".
+	// The level that holds it: "patient", "study" or "series".
 	Level string `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
 	// What the field holds, in one line of plain words.
 	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
 	// What kind of value it holds, as SearchAttribute.kind lists.
 	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	// An example value as a condition writes it.
-	Example       string `protobuf:"bytes,5,opt,name=example,proto3" json:"example,omitempty"`
+	Example string `protobuf:"bytes,5,opt,name=example,proto3" json:"example,omitempty"`
+	// The other names a condition may give the field, each DICOM attribute
+	// that names its value, by keyword and by tag ("StudyInstanceUID",
+	// "(0020,000D)" for study.study_uid). A condition, a facet, an export's
+	// fields and a batch send's search take either; what is answered, logged
+	// and bound to a page token is the field itself.
+	Aliases       []string `protobuf:"bytes,7,rep,name=aliases,proto3" json:"aliases,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -749,6 +779,13 @@ func (x *SearchCatalogField) GetExample() string {
 	return ""
 }
 
+func (x *SearchCatalogField) GetAliases() []string {
+	if x != nil {
+		return x.Aliases
+	}
+	return nil
+}
+
 var File_nopacs_v1_search_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_search_proto_rawDesc = "" +
@@ -788,7 +825,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
 	"attributes\x12D\n" +
-	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\xca\x01\n" +
+	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\x85\x02\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05ready\x18\x02 \x01(\bR\x05ready\x12%\n" +
@@ -796,13 +833,18 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x18\n" +
 	"\aexample\x18\x06 \x01(\tR\aexample\x12\x14\n" +
-	"\x05multi\x18\a \x01(\bR\x05multi\"\x90\x01\n" +
+	"\x05multi\x18\a \x01(\bR\x05multi\x12\x18\n" +
+	"\aaliases\x18\t \x03(\tR\aaliases\x12\x1f\n" +
+	"\valias_level\x18\n" +
+	" \x01(\tR\n" +
+	"aliasLevel\"\xaa\x01\n" +
 	"\x12SearchCatalogField\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\tR\x05level\x12 \n" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x18\n" +
-	"\aexample\x18\x05 \x01(\tR\aexample*v\n" +
+	"\aexample\x18\x05 \x01(\tR\aexample\x12\x18\n" +
+	"\aaliases\x18\a \x03(\tR\aaliases*v\n" +
 	"\vSearchLevel\x12\x1c\n" +
 	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13SEARCH_LEVEL_SERIES\x10\x01\x12\x16\n" +
