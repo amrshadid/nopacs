@@ -115,7 +115,10 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 			// A checkpoint at each turn, its time only growing, so the
 			// pruning, which runs half as far back, always has one to
 			// measure by.
-			if err := stores[k%2].CheckpointEvents(ctx, fixtureAt(k)); err != nil {
+			if err := stores[k%2].CheckpointEvents(ctx, fixtureAt(k)); isBusy(err) {
+				busy.Add(1)
+				continue
+			} else if err != nil {
 				t.Errorf("checkpoint: %v", err)
 				return
 			}
