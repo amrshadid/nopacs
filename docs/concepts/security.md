@@ -132,9 +132,10 @@ original value"), instead of meeting an empty list or a failed download.
 Its DICOMweb search of studies and series, with or without a condition, leaves
 out every study that holds an instance archived as received and every series in
 or of one, so pages and counts never show what was left out; its DICOMweb search
-of instances and its retrieve and metadata requests are refused
-(`403`) when they reach such data, and `ReadFiles` of such data is refused before
-its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
+of instances leaves such data out too, and a retrieve, metadata, rendered,
+thumbnail, frame or bulk data request naming a UID of such data is answered
+`404`, exactly as one naming a UID the tenant never held; `ReadFiles` of such
+data is refused before its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 

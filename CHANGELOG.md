@@ -747,7 +747,12 @@ series, keeps it whole, and serves it through an API with keys.
   masked key is answered only the rows the condition surely holds for (so
   `not has study (...)`, `not has series (...)` and `every study (...)` at
   the patient level answer a masked key no patient, rather than tell it
-  which patients hold studies it may not see). `patient.label`,
+  which patients hold studies it may not see). A masked key is answered a
+  DICOMweb request naming a Study, Series or SOP Instance UID of data
+  archived as received exactly as one naming a UID the tenant never held
+  (the same status and body on search, retrieve, metadata, rendered,
+  thumbnail, frame and bulk data routes), so no original UID can be
+  confirmed by guessing. `patient.label`,
   `study.label` and `series.label` compare exactly, without case, by prefix
   and by pattern, at their own level and inside `has`, each served by an
   index; a `like` pattern that starts with a literal (`"MRC0?"`) is served by
