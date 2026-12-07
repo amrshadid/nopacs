@@ -130,6 +130,76 @@ backfill job for the series already archived (`nopacs search backfill <tenant>
 <attribute> --wait`); until it is, a condition that names it is refused as not
 ready.
 
+## Extra attributes
+
+A tenant's search names the attributes in the list above. An admin of the tenant
+can make one more DICOM attribute searchable, an extra attribute, without
+changing the server:
+
+```sh
+nopacs search attribute add lab1 ContrastBolusAgent
+nopacs search attributes lab1                  # ContrastBolusAgent (extra): building
+nopacs search attribute remove lab1 ContrastBolusAgent --yes
+```
+
+What can be added is a public attribute of the data dictionary (a keyword such
+as `ContrastBolusAgent`, or a tag such as `(0018,0010)`) that is not a sequence,
+not binary or bulk data (pixel data, overlay data, an unknown VR), not a
+private attribute, not a retired one without a keyword, and not one the search
+holds already (a built-in attribute, a catalog field, an alias, or an attribute
+of an instance's own row). The answer names the kind the attribute is searched
+as, from its VR: date, time, date and time, number, UID, person name, code or
+text. A value is read from the series' file with the lowest SOP Instance UID,
+the way the built-in header attributes are, so an extra attribute holds what
+that file says for the whole series. Several values are kept in the order the
+file writes them, a condition holds when one of them matches, and `absent` is
+not served on it.
+
+An extra attribute is matched by an exact and a folded index, as the other
+header attributes are, but it has no trigram index: `contains`, `words` and a
+`like` that starts with a wildcard are refused on it, naming the reason. A
+tenant holds at most 32. A value longer than 1 KiB is kept as absent, and only
+the first 64 values of a series are kept.
+
+**The job.** Adding writes the attribute as `building` and, when the tenant
+holds series, makes a search backfill job that reads each series' metadata file
+and writes only that attribute's values; the answer shows the job and how to
+follow it (`nopacs job show <tenant> <id>`, `nopacs job follow`, or `--wait` on
+the command). A series archived while the job runs is written by the archive
+itself, so none is missed. Until the job ends a search that names the attribute
+is refused as not ready, and `nopacs search attributes` marks the attribute
+`(extra)` with its state: `building`, then `ready`. A tenant holding no series
+has the attribute ready at once and makes no job. One search backfill runs at a
+time for a tenant: an add or a removal while another has not ended is refused
+(exit 5).
+
+**Who may.** Adding and removing need the admin role on the tenant, and both are
+refused to every masked key: an added attribute makes a header value searchable
+for every key of the tenant that is not masked, which widens what original
+values a search reaches, so it is a person's decision. For the same reason the
+assistant's server (`nopacs mcp`), which runs with masked keys only, has no tool
+for either. Each add and each removal is one entry of the audit log, naming the
+attribute, its tag and kind, and the job.
+
+**Removing.** A removal makes the attribute `removing` at once (a search that
+names it is refused), then a job of the same kind deletes its values in pages
+and the attribute itself, and its place is free for another. An attribute can be
+added again afterwards; a new job fills it again. An attribute that was not
+added (a built-in one) is not found. The command asks for the keyword to be
+typed again unless `--yes` is given.
+
+**In the program.** On the search attributes screen of a tenant, an admin's
+screen offers `p`, add an attribute: a picker over the data dictionary, narrowed
+as you type by keyword, name or tag, that lists only what can be added, each with
+the kind it is searched as. Enter shows a summary before anything is sent: the
+kind, how many series the job will read, what is refused meanwhile and how it is
+undone; choose add it, and the job opens. `k` removes the added attribute under
+the cursor after its name is typed, and opens its job. The attributes list marks
+an added attribute `(added)`, and its ready column says `no: building` or `no:
+removing` until its job ends. The same list offers each attribute of an
+instance's own row as a row marked `(instance)`, so a condition on it is picked,
+not typed.
+
 ## DICOM keywords for catalog fields
 
 A condition may name a catalog field by the DICOM keyword or the tag of the value

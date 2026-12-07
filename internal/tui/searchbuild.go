@@ -140,6 +140,9 @@ type searchCond struct {
 	attr string
 	op   searchOp
 	vals []string
+	// level is the level the attribute belongs to when it is not the series'
+	// own and the attribute's name does not say: an attribute of an instance's row.
+	level v1.SearchLevel
 }
 
 // query is the condition as the condition language writes it.
@@ -255,6 +258,9 @@ func levelRank(l v1.SearchLevel) int {
 
 // condLevel is the level a condition's attribute belongs to.
 func condLevel(s searchCond) v1.SearchLevel {
+	if s.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
+		return s.level
+	}
 	if l := guideOf(s.attr).level; l != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
 		return l
 	}
@@ -386,12 +392,12 @@ var searchExamples = []struct {
 	title string
 	b     searchBuild
 }{
-	{"MR series", searchBuild{conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"MR"`}}}}},
-	{"T1 weighted series, by what the series is called", searchBuild{conds: []searchCond{{"SeriesDescription", opsFor("text")[4], []string{`"t1"`}}}}},
-	{"Thin slices: under 1.5 mm", searchBuild{conds: []searchCond{{"SliceThickness", opsFor("number")[4], []string{"1.5"}}}}},
-	{"Studies that hold a CT series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"CT"`}}}}},
-	{"Studies of 2024", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}}}}},
-	{"Patients that have a PET series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"PT"`}}}}},
+	{"MR series", searchBuild{conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"MR"`}, 0}}}},
+	{"T1 weighted series, by what the series is called", searchBuild{conds: []searchCond{{"SeriesDescription", opsFor("text")[4], []string{`"t1"`}, 0}}}},
+	{"Thin slices: under 1.5 mm", searchBuild{conds: []searchCond{{"SliceThickness", opsFor("number")[4], []string{"1.5"}, 0}}}},
+	{"Studies that hold a CT series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"CT"`}, 0}}}},
+	{"Studies of 2024", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}, 0}}}},
+	{"Patients that have a PET series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"PT"`}, 0}}}},
 }
 
 // valueFor turns what a person typed into the form the condition language
@@ -486,7 +492,7 @@ func newConditionForm(c *ctx, owner int, attr string, g attrGuide, values []pick
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		op := ops[f.fields[0].sel]
-		cond := searchCond{attr: attr, op: op}
+		cond := searchCond{attr: attr, op: op, level: g.level}
 		switch op.arity {
 		case 0:
 		case 2:
@@ -571,17 +577,17 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		}
 		lines = append(lines, b.matches(), b.orderText())
 		if sel != nil {
-			a, _ := sel.ref.(*v1.SearchAttribute)
+			a, lvl := attrOf(sel.ref)
 			if a.GetField() == instanceRowsField {
 				return paneOf(c, append(lines, "instance rows: one for each file, with its own number, SOP class and image type; choose the level on the search screen to list them")...)
 			}
-			g := guideForAttr(a)
+			g := guideAt(a, lvl)
 			lines = append(lines, a.GetField()+" ("+g.kind+"): "+g.meaning+"; try: "+a.GetField()+" "+opsFor(g.kind)[0].words+" "+g.example)
 		}
 		return paneOf(c, lines...)
 	}
 	l.open = func(c *ctx, l listScreen, r row) tea.Cmd {
-		a, _ := r.ref.(*v1.SearchAttribute)
+		a, lvl := attrOf(r.ref)
 		if a.GetField() == instanceRowsField {
 			if !a.GetReady() {
 				return say("the instance rows are not built yet: tab, then backfill, builds them, and until then a search at the instance level is refused")
@@ -589,9 +595,12 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			return say("the instance rows are ready: tab, then level, chooses the instance level, and the conditions you add then reach each file's own series, study and patient")
 		}
 		if !a.GetReady() {
+			if a.GetState() == "removing" {
+				return say(a.GetField() + " is being removed: a search that names it is refused")
+			}
 			return say(a.GetField() + " is still being filled: a search that names it is refused until it is ready")
 		}
-		g := guideForAttr(a)
+		g := guideAt(a, lvl)
 		if g.kind != "text" {
 			return push(newConditionForm(c, l.id, a.GetField(), g, nil), nil)
 		}
@@ -626,7 +635,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			return push(newSearchForm(c, tenant, searchParams{level: p.level, query: p.queryText(), order: p.order}, ""), nil)
 		}},
 		{key: "v", help: "values of the attribute", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			a, _ := ref.(*v1.SearchAttribute)
+			a, _ := attrOf(ref)
 			return push(newSearchForm(c, tenant, searchParams{}, a.GetField()), nil)
 		}},
 		{key: "n", help: "keep this search by name", do: func(c *ctx, s screen, _ any) tea.Cmd {
@@ -639,6 +648,8 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			return push(ns, cmd)
 		}},
 		backfillAction(tenant),
+		addAttributeAction(tenant),
+		removeAttributeAction(tenant),
 	}
 	l.actions = allowed(c, tenant, l.actions)
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {

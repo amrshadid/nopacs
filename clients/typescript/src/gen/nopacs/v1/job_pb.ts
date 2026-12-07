@@ -1255,7 +1255,9 @@ export const RetrieveReportSchema: GenMessage<RetrieveReport> = /*@__PURE__*/
 export type SearchBackfillJob = Message<"nopacs.v1.SearchBackfillJob"> & {
   /**
    * The attributes, by keyword, the job makes ready: every attribute still
-   * being filled when it was made.
+   * being filled when it was made. A job that removes an extra attribute
+   * (SearchService.RemoveSearchAttribute) names it "remove:" and its
+   * keyword, and deletes its values instead of reading any metadata.
    *
    * @generated from field: repeated string fields = 1;
    */

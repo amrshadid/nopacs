@@ -2212,6 +2212,33 @@ Usage: `nopacs search <tenant> [<condition>] [--level instance|series|study|pati
 | `--refs` | bool |  | write each row's reference alone, one per line, the form dataset download --refs-file reads |
 | `--saved` | string |  | run the saved search of this name, in place of a condition, --level and --order |
 
+#### `nopacs search attribute`
+
+Add or remove an extra search attribute of a tenant
+
+Usage: `nopacs search attribute`
+
+##### `nopacs search attribute add`
+
+Make a DICOM attribute searchable for a tenant
+
+Usage: `nopacs search attribute add <tenant> <keyword-or-tag> [--wait] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+
+##### `nopacs search attribute remove`
+
+Remove an extra search attribute of a tenant
+
+Usage: `nopacs search attribute remove <tenant> <keyword> [--yes] [--wait] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+| `--yes` | bool |  | remove without asking for the keyword to be typed again |
+
 #### `nopacs search attributes`
 
 List the fields a search can name, with what each holds

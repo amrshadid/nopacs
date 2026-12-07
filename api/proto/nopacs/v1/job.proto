@@ -1574,7 +1574,9 @@ message RetrieveReport {
 // ready to search once it ended done or partial.
 message SearchBackfillJob {
   // The attributes, by keyword, the job makes ready: every attribute still
-  // being filled when it was made.
+  // being filled when it was made. A job that removes an extra attribute
+  // (SearchService.RemoveSearchAttribute) names it "remove:" and its
+  // keyword, and deletes its values instead of reading any metadata.
   repeated string fields = 1;
 
   // The series whose metadata could not be read.

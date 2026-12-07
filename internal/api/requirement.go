@@ -538,6 +538,16 @@ var rules = map[string]rule{
 	nopacsv1connect.SearchServiceBackfillAttributeProcedure: byMessage(func(r *v1.BackfillAttributeRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Details: map[string]string{detailAttribute: clip(r.GetAttribute(), 128)}}
 	}),
+	// An extra attribute changes what the tenant's search tables keep and
+	// starts a job over every series: admin, and a person's decision, never a
+	// masked key's. The object is the keyword, the details its tag and kind,
+	// never the text as typed.
+	nopacsv1connect.SearchServiceAddSearchAttributeProcedure: byMessage(func(r *v1.AddSearchAttributeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), extraAttributeRequest(r.GetAttribute())
+	}),
+	nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: byMessage(func(r *v1.RemoveSearchAttributeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), extraAttributeRequest(r.GetAttribute())
+	}),
 	// Saved searches: reader on the tenant; the handler asks for writer or
 	// admin by the search a change meets (tenant.SavedSearchViewer). The
 	// object is the name, the details a save's level, fields and order,

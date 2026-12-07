@@ -266,6 +266,8 @@ func apiCalls(w *world) []apiCall {
 		{method: "Search", variant: "studies", body: `{` + tn + `,"level":"SEARCH_LEVEL_STUDY","query":"has series (Modality present)","facet":"Modality"}`},
 		{method: "ListSearchAttributes", body: `{` + tn + `}`},
 		{method: "BackfillAttribute", body: `{` + tn + `,"attribute":"Modality"}`},
+		{method: "AddSearchAttribute", body: `{` + tn + `,"attribute":"ContrastBolusAgent"}`, last: true},
+		{method: "RemoveSearchAttribute", body: `{` + tn + `,"attribute":"ContrastBolusAgent"}`, last: true},
 		{method: "SaveSearch", body: `{` + tn + `,"name":"agent-search","query":"Modality present","order":[{"field":"SeriesNumber"}]}`},
 		{method: "GetSavedSearch", body: `{` + tn + `,"name":"agent-search"}`},
 		{method: "ListSavedSearches", body: `{` + tn + `}`},

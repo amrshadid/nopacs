@@ -37,6 +37,12 @@ const (
 	// SearchServiceBackfillAttributeProcedure is the procedure name of the SearchService's
 	// BackfillAttribute RPC.
 	SearchServiceBackfillAttributeProcedure = "/nopacs.v1.SearchService/BackfillAttribute"
+	// SearchServiceAddSearchAttributeProcedure is the procedure name of the SearchService's
+	// AddSearchAttribute RPC.
+	SearchServiceAddSearchAttributeProcedure = "/nopacs.v1.SearchService/AddSearchAttribute"
+	// SearchServiceRemoveSearchAttributeProcedure is the procedure name of the SearchService's
+	// RemoveSearchAttribute RPC.
+	SearchServiceRemoveSearchAttributeProcedure = "/nopacs.v1.SearchService/RemoveSearchAttribute"
 	// SearchServiceSaveSearchProcedure is the procedure name of the SearchService's SaveSearch RPC.
 	SearchServiceSaveSearchProcedure = "/nopacs.v1.SearchService/SaveSearch"
 	// SearchServiceGetSavedSearchProcedure is the procedure name of the SearchService's GetSavedSearch
@@ -72,6 +78,20 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("BackfillAttribute"),
 			Procedure:  SearchServiceBackfillAttributeProcedure,
+		}
+	})
+	searchServiceAddSearchAttributeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("AddSearchAttribute"),
+			Procedure:  SearchServiceAddSearchAttributeProcedure,
+		}
+	})
+	searchServiceRemoveSearchAttributeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("RemoveSearchAttribute"),
+			Procedure:  SearchServiceRemoveSearchAttributeProcedure,
 		}
 	})
 	searchServiceSaveSearchSpec = sync.OnceValue(func() connect.Spec {
@@ -166,6 +186,71 @@ type SearchServiceClient interface {
 	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	BackfillAttribute(context.Context, *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error)
+	// AddSearchAttribute adds a DICOM attribute outside the built-in list to
+	// what the tenant's searches can name: an extra attribute, read like the
+	// others from the series' file with the lowest SOP Instance UID and held as
+	// a multi-valued attribute is (a leaf holds when one of its values
+	// matches; absent is not served). It may be a public attribute of the data
+	// dictionary (PS3.6) with a keyword, named alone, at series level; not a
+	// sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+	// AT, not a file meta or group length element, and not one the search
+	// tables or an instance's row hold already. Its kind follows its VR (PS3.5
+	// 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+	// text, a folded index: contains, words and a like pattern that begins
+	// with a wildcard are refused on it. A value longer than 1 KiB is kept as
+	// absent, and a series keeps at most 64 values of it. A tenant holds at
+	// most 32.
+	//
+	// In a tenant that holds series it starts "building", with a search
+	// backfill job (SearchBackfillJob) that reads each series' metadata file
+	// and writes only this attribute's values; a search that names it is
+	// refused until the job ends and makes it "ready". Series archived from
+	// the add on get their values as they are archived. In a tenant with no
+	// series it is ready at once and no job is made. An add of one still
+	// building whose job was canceled makes a new job that goes on filling
+	// it.
+	//
+	// Not open to a masked key (access.proto, masked keys): which attributes
+	// the search tables keep is a person's decision for the tenant.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id when one was made; never a value.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (an attribute the rules above refuse, the message
+	// naming the rule), already exists (an extra attribute of the tenant
+	// already, or one the search tables hold built in), not found (a tenant
+	// that does not exist, for a caller who may list every tenant),
+	// precondition failed (the tenant holds 32 extra attributes; the
+	// attribute is being removed; a search backfill of the tenant has not
+	// ended; a rebuild of the tenant is running; the tenant is moved or
+	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready).
+	AddSearchAttribute(context.Context, *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error)
+	// RemoveSearchAttribute removes an extra attribute the tenant added: it is
+	// "removing" at once (no search names it, no archive writes it), and a
+	// search backfill job deletes its values in pages, then the attribute,
+	// whose place is then free for another. One being removed whose job was
+	// canceled is given a new job that goes on deleting its values.
+	//
+	// Not open to a masked key, as AddSearchAttribute.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (not a keyword or a tag), not found (not an extra
+	// attribute of the tenant; also a tenant that does not exist, for a
+	// caller who may list every tenant), precondition failed (a search
+	// backfill of the tenant has not ended; a rebuild of the tenant is
+	// running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+	// TENANT_FENCED), unavailable (the tenant's database does not answer, or
+	// the tenant is not ready).
+	RemoveSearchAttribute(context.Context, *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error)
 	// SaveSearch keeps a search by name in the tenant: its level, condition,
 	// order and a description, which SearchRequest.saved_search runs in their
 	// place. With replace, it changes the saved search of that name, only when
@@ -314,6 +399,71 @@ type SearchServiceHandler interface {
 	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	BackfillAttribute(context.Context, *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error)
+	// AddSearchAttribute adds a DICOM attribute outside the built-in list to
+	// what the tenant's searches can name: an extra attribute, read like the
+	// others from the series' file with the lowest SOP Instance UID and held as
+	// a multi-valued attribute is (a leaf holds when one of its values
+	// matches; absent is not served). It may be a public attribute of the data
+	// dictionary (PS3.6) with a keyword, named alone, at series level; not a
+	// sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+	// AT, not a file meta or group length element, and not one the search
+	// tables or an instance's row hold already. Its kind follows its VR (PS3.5
+	// 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+	// text, a folded index: contains, words and a like pattern that begins
+	// with a wildcard are refused on it. A value longer than 1 KiB is kept as
+	// absent, and a series keeps at most 64 values of it. A tenant holds at
+	// most 32.
+	//
+	// In a tenant that holds series it starts "building", with a search
+	// backfill job (SearchBackfillJob) that reads each series' metadata file
+	// and writes only this attribute's values; a search that names it is
+	// refused until the job ends and makes it "ready". Series archived from
+	// the add on get their values as they are archived. In a tenant with no
+	// series it is ready at once and no job is made. An add of one still
+	// building whose job was canceled makes a new job that goes on filling
+	// it.
+	//
+	// Not open to a masked key (access.proto, masked keys): which attributes
+	// the search tables keep is a person's decision for the tenant.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id when one was made; never a value.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (an attribute the rules above refuse, the message
+	// naming the rule), already exists (an extra attribute of the tenant
+	// already, or one the search tables hold built in), not found (a tenant
+	// that does not exist, for a caller who may list every tenant),
+	// precondition failed (the tenant holds 32 extra attributes; the
+	// attribute is being removed; a search backfill of the tenant has not
+	// ended; a rebuild of the tenant is running; the tenant is moved or
+	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready).
+	AddSearchAttribute(context.Context, *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error)
+	// RemoveSearchAttribute removes an extra attribute the tenant added: it is
+	// "removing" at once (no search names it, no archive writes it), and a
+	// search backfill job deletes its values in pages, then the attribute,
+	// whose place is then free for another. One being removed whose job was
+	// canceled is given a new job that goes on deleting its values.
+	//
+	// Not open to a masked key, as AddSearchAttribute.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (not a keyword or a tag), not found (not an extra
+	// attribute of the tenant; also a tenant that does not exist, for a
+	// caller who may list every tenant), precondition failed (a search
+	// backfill of the tenant has not ended; a rebuild of the tenant is
+	// running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+	// TENANT_FENCED), unavailable (the tenant's database does not answer, or
+	// the tenant is not ready).
+	RemoveSearchAttribute(context.Context, *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error)
 	// SaveSearch keeps a search by name in the tenant: its level, condition,
 	// order and a description, which SearchRequest.saved_search runs in their
 	// place. With replace, it changes the saved search of that name, only when
@@ -405,6 +555,8 @@ func RegisterSearchServiceHandler(server *connect.Server, svc SearchServiceHandl
 		connect.Method{Spec: searchServiceSearchSpec(), Handler: adapter.search},
 		connect.Method{Spec: searchServiceListSearchAttributesSpec(), Handler: adapter.listSearchAttributes},
 		connect.Method{Spec: searchServiceBackfillAttributeSpec(), Handler: adapter.backfillAttribute},
+		connect.Method{Spec: searchServiceAddSearchAttributeSpec(), Handler: adapter.addSearchAttribute},
+		connect.Method{Spec: searchServiceRemoveSearchAttributeSpec(), Handler: adapter.removeSearchAttribute},
 		connect.Method{Spec: searchServiceSaveSearchSpec(), Handler: adapter.saveSearch},
 		connect.Method{Spec: searchServiceGetSavedSearchSpec(), Handler: adapter.getSavedSearch},
 		connect.Method{Spec: searchServiceListSavedSearchesSpec(), Handler: adapter.listSavedSearches},
@@ -425,6 +577,14 @@ func (UnimplementedSearchServiceHandler) ListSearchAttributes(context.Context, *
 
 func (UnimplementedSearchServiceHandler) BackfillAttribute(context.Context, *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.BackfillAttribute is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) AddSearchAttribute(context.Context, *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.AddSearchAttribute is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) RemoveSearchAttribute(context.Context, *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.RemoveSearchAttribute is not implemented")
 }
 
 func (UnimplementedSearchServiceHandler) SaveSearch(context.Context, *v1.SaveSearchRequest) (*v1.SaveSearchResponse, error) {
@@ -466,6 +626,22 @@ func (c *searchServiceClient) ListSearchAttributes(ctx context.Context, req *v1.
 func (c *searchServiceClient) BackfillAttribute(ctx context.Context, req *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error) {
 	var res v1.BackfillAttributeResponse
 	if err := c.client.CallUnary(ctx, searchServiceBackfillAttributeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) AddSearchAttribute(ctx context.Context, req *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error) {
+	var res v1.AddSearchAttributeResponse
+	if err := c.client.CallUnary(ctx, searchServiceAddSearchAttributeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) RemoveSearchAttribute(ctx context.Context, req *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error) {
+	var res v1.RemoveSearchAttributeResponse
+	if err := c.client.CallUnary(ctx, searchServiceRemoveSearchAttributeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -535,6 +711,30 @@ func (h searchServiceHandler) backfillAttribute(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.BackfillAttribute(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) addSearchAttribute(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AddSearchAttributeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AddSearchAttribute(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) removeSearchAttribute(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveSearchAttributeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveSearchAttribute(ctx, &req)
 	if err != nil {
 		return err
 	}

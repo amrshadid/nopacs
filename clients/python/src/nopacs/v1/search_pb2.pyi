@@ -39,6 +39,36 @@ class BackfillAttributeResponse(_message.Message):
     job: _job_pb2.Job
     def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
 
+class AddSearchAttributeRequest(_message.Message):
+    __slots__ = ("tenant", "attribute")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    ATTRIBUTE_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    attribute: str
+    def __init__(self, tenant: _Optional[str] = ..., attribute: _Optional[str] = ...) -> None: ...
+
+class AddSearchAttributeResponse(_message.Message):
+    __slots__ = ("attribute", "job")
+    ATTRIBUTE_FIELD_NUMBER: _ClassVar[int]
+    JOB_FIELD_NUMBER: _ClassVar[int]
+    attribute: SearchAttribute
+    job: _job_pb2.Job
+    def __init__(self, attribute: _Optional[_Union[SearchAttribute, _Mapping]] = ..., job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
+
+class RemoveSearchAttributeRequest(_message.Message):
+    __slots__ = ("tenant", "attribute")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    ATTRIBUTE_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    attribute: str
+    def __init__(self, tenant: _Optional[str] = ..., attribute: _Optional[str] = ...) -> None: ...
+
+class RemoveSearchAttributeResponse(_message.Message):
+    __slots__ = ("job",)
+    JOB_FIELD_NUMBER: _ClassVar[int]
+    job: _job_pb2.Job
+    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
+
 class SearchRequest(_message.Message):
     __slots__ = ("tenant", "level", "query", "page_size", "page_token", "count", "facet", "order", "saved_search")
     TENANT_FIELD_NUMBER: _ClassVar[int]
@@ -114,7 +144,7 @@ class ListSearchAttributesResponse(_message.Message):
     def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ..., instance_attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
-    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level")
+    __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level", "extra", "state")
     FIELD_FIELD_NUMBER: _ClassVar[int]
     READY_FIELD_NUMBER: _ClassVar[int]
     SERIES_SKIPPED_FIELD_NUMBER: _ClassVar[int]
@@ -125,6 +155,8 @@ class SearchAttribute(_message.Message):
     SORTABLE_FIELD_NUMBER: _ClassVar[int]
     ALIASES_FIELD_NUMBER: _ClassVar[int]
     ALIAS_LEVEL_FIELD_NUMBER: _ClassVar[int]
+    EXTRA_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
     field: str
     ready: bool
     series_skipped: int
@@ -135,7 +167,9 @@ class SearchAttribute(_message.Message):
     sortable: bool
     aliases: _containers.RepeatedScalarFieldContainer[str]
     alias_level: str
-    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., sortable: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ...) -> None: ...
+    extra: bool
+    state: str
+    def __init__(self, field: _Optional[str] = ..., ready: _Optional[bool] = ..., series_skipped: _Optional[int] = ..., description: _Optional[str] = ..., kind: _Optional[str] = ..., example: _Optional[str] = ..., multi: _Optional[bool] = ..., sortable: _Optional[bool] = ..., aliases: _Optional[_Iterable[str]] = ..., alias_level: _Optional[str] = ..., extra: _Optional[bool] = ..., state: _Optional[str] = ...) -> None: ...
 
 class SearchCatalogField(_message.Message):
     __slots__ = ("field", "level", "description", "kind", "example", "sortable", "aliases")

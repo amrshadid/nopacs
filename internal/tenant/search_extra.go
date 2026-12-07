@@ -85,6 +85,11 @@ type SearchExtraAdd struct {
 	KeyID string
 	// Now is when.
 	Now time.Time
+	// JobDetail, when set, is the key of the audit entry's details that
+	// holds JobID. The entry is written in the transaction that decides
+	// whether a job is made, so the store takes that key out of the entry
+	// when it makes none: an entry never names a job that does not exist.
+	JobDetail string
 }
 
 // Validate returns an Invalid error unless a is well formed. Whether the
@@ -119,7 +124,7 @@ type SearchExtraRemove struct {
 
 // Validate returns an Invalid error unless r is well formed.
 func (r SearchExtraRemove) Validate() error {
-	return SearchExtraAdd(r).Validate()
+	return SearchExtraAdd{JobID: r.JobID, Attribute: r.Attribute, KeyID: r.KeyID, Now: r.Now}.Validate()
 }
 
 // CheckSearchExtra returns what search.CheckExtra makes of the attribute a

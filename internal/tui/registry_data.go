@@ -161,6 +161,13 @@ func dataPlaces() []Place {
 				return newBackfillForm(c, a.tenant, &v1.SearchAttribute{Field: a.name}), nil
 			}},
 
+		{ID: "tenant/search/attribute/add", Parent: "tenant/search", Words: "add search attribute", Title: "Add a search attribute to {tenant}", Command: "nopacs search attribute add {tenant} {name}",
+			Topic: string(topicSearchAttrs), need: adminPlain, Undo: "nopacs search attribute remove TENANT ATTRIBUTE", Methods: []string{"SearchService.AddSearchAttribute", "SearchService.Search"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newAddAttributeForm(c, a.tenant, nil), nil }},
+		{ID: "tenant/search/attribute/remove", Parent: "tenant/search", Words: "remove search attribute", Title: "Remove {name} from the search of {tenant}", Command: "nopacs search attribute remove {tenant} {name}",
+			Topic: string(topicSearchAttrs), need: adminPlain, Undo: "nopacs search attribute add TENANT ATTRIBUTE: a new job fills it again", Methods: []string{"SearchService.RemoveSearchAttribute"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newRemoveAttributeForm(c, a.tenant, a.name), nil }},
+
 		{ID: "tenant/jobs", Parent: "tenant", Words: "jobs", Title: "Jobs of {tenant}", Group: "Data out", Key: "w", Command: "nopacs job list {tenant}",
 			Topic: string(topicJobs), need: readerNeed, jump: true, rows: "job", Methods: []string{"JobService.ListJobs"},
 			open: byTenant(newJobList)},

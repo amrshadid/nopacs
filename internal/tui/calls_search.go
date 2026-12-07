@@ -190,11 +190,19 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 				if !a.GetReady() {
 					ready = "no: filling"
 				}
+				g := guideForAttr(a)
+				if a.GetExtra() {
+					// An attribute the tenant added: its state is the job's
+					// (building, removing), and it is marked as added.
+					if a.GetState() != "" && a.GetState() != "ready" {
+						ready = "no: " + a.GetState()
+					}
+					g.meaning = "(added) " + g.meaning
+				}
 				skipped := "-"
 				if a.GetSeriesSkipped() > 0 {
 					skipped = itoa(a.GetSeriesSkipped())
 				}
-				g := guideForAttr(a)
 				rows = append(rows, row{cells: []string{a.GetField(), g.meaning, g.example, ready, skipped}, ref: a})
 			}
 			for _, f := range catalogFields {
@@ -213,6 +221,20 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 				}
 				rows = append(rows, row{cells: []string{instanceRowsField, "one row for each file, searched at the instance level (choose it on the search screen); " + itoa(int64(len(ia))) + " attributes", "InstanceNumber > 100", ready, skipped},
 					ref: &v1.SearchAttribute{Field: instanceRowsField, Ready: ia[0].GetReady()}})
+				// Each attribute of an instance's own row is a row of its own, so
+				// a condition on it is picked and never typed.
+				for _, a := range ia {
+					ready, skipped := "yes", "-"
+					if !a.GetReady() {
+						ready = "no: filling"
+					}
+					if n := a.GetSeriesSkipped(); n > 0 {
+						skipped = itoa(n)
+					}
+					g := guideAt(a, v1.SearchLevel_SEARCH_LEVEL_INSTANCE)
+					rows = append(rows, row{cells: []string{a.GetField(), "(instance) " + g.meaning, g.example, ready, skipped},
+						ref: attrRef{a: a, level: v1.SearchLevel_SEARCH_LEVEL_INSTANCE}})
+				}
 			}
 			return pageMsg{gen: gen, rows: rows}
 		})

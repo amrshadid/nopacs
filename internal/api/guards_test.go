@@ -310,6 +310,12 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"BackfillAttribute": func(c clients) outcome {
 			return call(c.search.BackfillAttribute, &v1.BackfillAttributeRequest{Tenant: name, Attribute: "Modality"})
 		},
+		"AddSearchAttribute": func(c clients) outcome {
+			return call(c.search.AddSearchAttribute, &v1.AddSearchAttributeRequest{Tenant: name, Attribute: "ContrastBolusAgent"})
+		},
+		"RemoveSearchAttribute": func(c clients) outcome {
+			return call(c.search.RemoveSearchAttribute, &v1.RemoveSearchAttributeRequest{Tenant: name, Attribute: "ContrastBolusAgent"})
+		},
 		"SaveSearch": func(c clients) outcome {
 			return call(c.search.SaveSearch, &v1.SaveSearchRequest{Tenant: name, Name: "guard"})
 		},

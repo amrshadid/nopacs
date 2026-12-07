@@ -2812,7 +2812,9 @@ func (x *RetrieveReport) GetStudies() []*RetrieveStudyReport {
 type SearchBackfillJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The attributes, by keyword, the job makes ready: every attribute still
-	// being filled when it was made.
+	// being filled when it was made. A job that removes an extra attribute
+	// (SearchService.RemoveSearchAttribute) names it "remove:" and its
+	// keyword, and deletes its values instead of reading any metadata.
 	Fields []string `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
 	// The series whose metadata could not be read.
 	SeriesSkipped int64 `protobuf:"varint,2,opt,name=series_skipped,json=seriesSkipped,proto3" json:"series_skipped,omitempty"`

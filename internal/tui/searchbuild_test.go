@@ -119,9 +119,9 @@ func TestSearchConditionValuesAreChecked(t *testing.T) {
 		}
 	}
 	b := searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{
-		{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}},
-		{"Modality", opsFor("text")[5], []string{`"MR"`, `"CT"`}},
-		{"SliceThickness", opsFor("number")[4], []string{"1.5"}},
+		{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}, 0},
+		{"Modality", opsFor("text")[5], []string{`"MR"`, `"CT"`}, 0},
+		{"SliceThickness", opsFor("number")[4], []string{"1.5"}, 0},
 	}}
 	want := `study.date between 2024-01-01 and 2024-12-31 and has series (Modality in ("MR", "CT") and SliceThickness < 1.5)`
 	if got := b.queryText(); got != want {

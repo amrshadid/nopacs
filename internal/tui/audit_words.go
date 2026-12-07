@@ -74,6 +74,8 @@ var auditMethods = map[string]methodWords{
 	"SearchService/Search":                {"searched", true},
 	"SearchService/ListSearchAttributes":  {"listed the search attributes", true},
 	"SearchService/BackfillAttribute":     {"filled a search attribute", false},
+	"SearchService/AddSearchAttribute":    {"added a search attribute", false},
+	"SearchService/RemoveSearchAttribute": {"removed a search attribute", false},
 	"SearchService/SaveSearch":            {"saved a search", false},
 	"SearchService/GetSavedSearch":        {"read a saved search", true},
 	"SearchService/ListSavedSearches":     {"listed the saved searches", true},

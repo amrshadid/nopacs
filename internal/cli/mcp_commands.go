@@ -215,6 +215,8 @@ var mcpCommands = map[string]mcpCover{
 	"search":                   {why: whyReads},
 	"search attributes":        {why: whyReads},
 	"search save":              {tool: toolSavedSearches, note: "a saved search is private to this key unless flags.shared is set, which needs the writer role; a run is always under the key that runs it; the condition and description of a search a masked key did not write are withheld from it"},
+	"search attribute add":     {why: whyMasked, note: "an added attribute makes a header value searchable for every unmasked key of the tenant, which widens what original values a search reaches: a person's decision"},
+	"search attribute remove":  {why: whyMasked, note: "removing an added attribute changes what the tenant exposes to search: a person's decision, as its adding was"},
 	"search saved":             {tool: toolSavedSearches, reads: true, note: "a masked key is not answered the condition of a search no masked key wrote: queryWithheld and descriptionWithheld are true and query and description are empty; it may still run it with the search tool's saved_search"},
 	"search unsave":            {tool: toolSavedSearches, show: "search saved", showArgs: 2, note: "your own private search, or a shared one with the writer role"},
 	"topic add":                {tool: toolAddTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},

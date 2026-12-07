@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -301,6 +302,10 @@ func (k Sending) AddSearchExtra(ctx context.Context, a tenant.SearchExtraAdd, au
 			if job, err = k.insertBackfillJob(ctx, tx, a.JobID, a.KeyID, a.Now, seriesList, x.Keyword); err != nil {
 				return err
 			}
+		}
+		if job.ID == "" && a.JobDetail != "" {
+			audit.Details = maps.Clone(audit.Details) // cloned: a retry of this function shares the caller's map
+			delete(audit.Details, a.JobDetail)
 		}
 		return tx.Audited(ctx, audit, guard)
 	})

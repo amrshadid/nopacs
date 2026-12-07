@@ -232,6 +232,7 @@ cannot go on to a next page: start it again.`,
 	l.add(cmd)
 	cmd.AddCommand(a.newSearchBackfill())
 	cmd.AddCommand(a.newSearchAttributes())
+	cmd.AddCommand(a.newSearchAttribute())
 	cmd.AddCommand(a.newSearchSave())
 	cmd.AddCommand(a.newSearchSaved())
 	cmd.AddCommand(a.newSearchUnsave())

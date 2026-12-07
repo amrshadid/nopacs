@@ -96,7 +96,21 @@ All notable changes to NoPACs are written here. The form is
   and a job deletes its values, after which its place is free for another.
   Its values follow edits, deletes, undos, purges and a rebuild of the
   catalog, and a masked key's search never answers from a series archived
-  as received.
+  as received. `SearchService.AddSearchAttribute` and
+  `RemoveSearchAttribute` add and remove one by keyword or tag (admin on
+  the tenant, never a masked key; each audited with the keyword, tag, kind
+  and job, never a value), answering the job that fills or empties it, and
+  `ListSearchAttributes` lists each with `extra` set and its state (ready,
+  building or removing). `nopacs search attribute add <tenant>
+  <keyword-or-tag>` and `remove <tenant> <keyword>` do the same (`--wait`
+  follows the job), `nopacs search attributes` marks an added attribute,
+  and the program's search attributes screen adds one from a picker over
+  the data dictionary (only attributes that can be added, each with the
+  kind it is searched as), with the kind and the number of series to fill
+  shown before anything is sent, and removes one after its name is typed;
+  its condition builder also offers the attributes of an instance's own
+  row and the tenant's added ones. The assistant has no tool for them, as
+  every masked key is refused.
 - Topics: short names (1 to 64 of a-z, 0-9, `.`, `_`, `-`; at most 32 per
   row) attached to a patient, a study or a series with `TopicService`
   (`AddTopics` and `RemoveTopics` as writer; `GetTopics` and

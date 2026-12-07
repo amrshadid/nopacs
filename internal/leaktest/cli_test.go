@@ -224,6 +224,10 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"search backfill": {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality"),
 			c("search", T, "--saved", "leak-probe-"+key)},
 		"search attributes": {c("search", "attributes", T)},
+		// An extra attribute: every key meets the add, its refusal (a masked
+		// key, a role below admin) or "already exists", and the removal.
+		"search attribute add":    {c("search", "attribute", "add", T, "ContrastBolusAgent")},
+		"search attribute remove": {c("search", "attribute", "remove", T, "ContrastBolusAgent", "--yes")},
 		// A saved search is named for the key that makes it, so every key meets
 		// its own and the others' answers (already exists, not found, withheld).
 		"search save":   {c("search", "save", T, "leak-probe-"+key, `Modality == "MR"`, "--description", "probe")},

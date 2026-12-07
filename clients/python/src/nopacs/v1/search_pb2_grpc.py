@@ -116,6 +116,16 @@ class SearchServiceStub:
                 request_serializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.FromString,
                 _registered_method=True)
+        self.AddSearchAttribute = channel.unary_unary(
+                '/nopacs.v1.SearchService/AddSearchAttribute',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeResponse.FromString,
+                _registered_method=True)
+        self.RemoveSearchAttribute = channel.unary_unary(
+                '/nopacs.v1.SearchService/RemoveSearchAttribute',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeResponse.FromString,
+                _registered_method=True)
         self.SaveSearch = channel.unary_unary(
                 '/nopacs.v1.SearchService/SaveSearch',
                 request_serializer=nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.SerializeToString,
@@ -280,6 +290,81 @@ class SearchServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def AddSearchAttribute(self, request, context):
+        """AddSearchAttribute adds a DICOM attribute outside the built-in list to
+        what the tenant's searches can name: an extra attribute, read like the
+        others from the series' file with the lowest SOP Instance UID and held as
+        a multi-valued attribute is (a leaf holds when one of its values
+        matches; absent is not served). It may be a public attribute of the data
+        dictionary (PS3.6) with a keyword, named alone, at series level; not a
+        sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+        AT, not a file meta or group length element, and not one the search
+        tables or an instance's row hold already. Its kind follows its VR (PS3.5
+        6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+        text, a folded index: contains, words and a like pattern that begins
+        with a wildcard are refused on it. A value longer than 1 KiB is kept as
+        absent, and a series keeps at most 64 values of it. A tenant holds at
+        most 32.
+
+        In a tenant that holds series it starts "building", with a search
+        backfill job (SearchBackfillJob) that reads each series' metadata file
+        and writes only this attribute's values; a search that names it is
+        refused until the job ends and makes it "ready". Series archived from
+        the add on get their values as they are archived. In a tenant with no
+        series it is ready at once and no job is made. An add of one still
+        building whose job was canceled makes a new job that goes on filling
+        it.
+
+        Not open to a masked key (access.proto, masked keys): which attributes
+        the search tables keep is a person's decision for the tenant.
+
+        Role: admin on the tenant.
+        Audit: one entry in the tenant's log, written with the change, the
+        keyword as its object and, in details, the keyword, the tag, the kind
+        and the job's id when one was made; never a value.
+        Errors: unauthenticated, permission denied (no grant, or a masked key;
+        also a tenant that does not exist, for a caller who may not list every
+        tenant), invalid (an attribute the rules above refuse, the message
+        naming the rule), already exists (an extra attribute of the tenant
+        already, or one the search tables hold built in), not found (a tenant
+        that does not exist, for a caller who may list every tenant),
+        precondition failed (the tenant holds 32 extra attributes; the
+        attribute is being removed; a search backfill of the tenant has not
+        ended; a rebuild of the tenant is running; the tenant is moved or
+        fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+        tenant's database does not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RemoveSearchAttribute(self, request, context):
+        """RemoveSearchAttribute removes an extra attribute the tenant added: it is
+        "removing" at once (no search names it, no archive writes it), and a
+        search backfill job deletes its values in pages, then the attribute,
+        whose place is then free for another. One being removed whose job was
+        canceled is given a new job that goes on deleting its values.
+
+        Not open to a masked key, as AddSearchAttribute.
+
+        Role: admin on the tenant.
+        Audit: one entry in the tenant's log, written with the change, the
+        keyword as its object and, in details, the keyword, the tag, the kind
+        and the job's id.
+        Errors: unauthenticated, permission denied (no grant, or a masked key;
+        also a tenant that does not exist, for a caller who may not list every
+        tenant), invalid (not a keyword or a tag), not found (not an extra
+        attribute of the tenant; also a tenant that does not exist, for a
+        caller who may list every tenant), precondition failed (a search
+        backfill of the tenant has not ended; a rebuild of the tenant is
+        running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+        TENANT_FENCED), unavailable (the tenant's database does not answer, or
+        the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def SaveSearch(self, request, context):
         """SaveSearch keeps a search by name in the tenant: its level, condition,
         order and a description, which SearchRequest.saved_search runs in their
@@ -398,6 +483,16 @@ def add_SearchServiceServicer_to_server(servicer, server):
                     servicer.BackfillAttribute,
                     request_deserializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.SerializeToString,
+            ),
+            'AddSearchAttribute': grpc.unary_unary_rpc_method_handler(
+                    servicer.AddSearchAttribute,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeResponse.SerializeToString,
+            ),
+            'RemoveSearchAttribute': grpc.unary_unary_rpc_method_handler(
+                    servicer.RemoveSearchAttribute,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeResponse.SerializeToString,
             ),
             'SaveSearch': grpc.unary_unary_rpc_method_handler(
                     servicer.SaveSearch,
@@ -568,6 +663,60 @@ class SearchService:
             '/nopacs.v1.SearchService/BackfillAttribute',
             nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.SerializeToString,
             nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def AddSearchAttribute(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/AddSearchAttribute',
+            nopacs_dot_v1_dot_search__pb2.AddSearchAttributeRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.AddSearchAttributeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RemoveSearchAttribute(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/RemoveSearchAttribute',
+            nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeResponse.FromString,
             options,
             channel_credentials,
             insecure,

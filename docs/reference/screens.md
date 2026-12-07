@@ -244,6 +244,8 @@ Each table has these columns:
 | Add topics to NAME (`tenant/topic/add`) | a form: it explains itself in its introduction | at least writer on the tenant | none of its own | `TopicService.AddTopics`, `TopicService.GetTopics`, `TopicService.ListTopicNames` | `nopacs topic add TENANT NAME` | nopacs topic remove TENANT ROW NAME... |
 | Remove topics from NAME (`tenant/topic/remove`) | a form: it explains itself in its introduction | at least writer on the tenant | none of its own | `TopicService.RemoveTopics`, `TopicService.GetTopics` | `nopacs topic remove TENANT NAME` | nopacs topic add TENANT ROW NAME... |
 | Backfill NAME (`tenant/search/backfill`) | a form: it explains itself in its introduction | at least admin on the tenant | none of its own | `SearchService.BackfillAttribute` | `nopacs search backfill TENANT NAME` | cannot be undone: the values found stay indexed |
+| Add a search attribute to TENANT (`tenant/search/attribute/add`) | a form: it explains itself in its introduction | at least admin on the tenant, not a masked key | none of its own | `SearchService.AddSearchAttribute`, `SearchService.Search` | `nopacs search attribute add TENANT NAME` | nopacs search attribute remove TENANT ATTRIBUTE |
+| Remove NAME from the search of TENANT (`tenant/search/attribute/remove`) | a form: it explains itself in its introduction | at least admin on the tenant, not a masked key | none of its own | `SearchService.RemoveSearchAttribute` | `nopacs search attribute remove TENANT NAME` | nopacs search attribute add TENANT ATTRIBUTE: a new job fills it again |
 
 ## De-identify
 

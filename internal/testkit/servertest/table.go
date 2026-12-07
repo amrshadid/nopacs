@@ -329,6 +329,10 @@ func Contract() Table {
 		nopacsv1connect.SearchServiceListSearchAttributesProcedure: onTenant(func() *nopacsv1.ListSearchAttributesRequest { return &nopacsv1.ListSearchAttributesRequest{} }, master.RoleReader),
 		// A backfill of a search attribute changes the tenant's search rows: admin.
 		nopacsv1connect.SearchServiceBackfillAttributeProcedure: onTenant(func() *nopacsv1.BackfillAttributeRequest { return &nopacsv1.BackfillAttributeRequest{} }, master.RoleAdmin),
+		// An extra search attribute, added or removed, changes what the
+		// tenant's search tables keep: admin.
+		nopacsv1connect.SearchServiceAddSearchAttributeProcedure:    onTenant(func() *nopacsv1.AddSearchAttributeRequest { return &nopacsv1.AddSearchAttributeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: onTenant(func() *nopacsv1.RemoveSearchAttributeRequest { return &nopacsv1.RemoveSearchAttributeRequest{} }, master.RoleAdmin),
 		// Saved searches: reader on the tenant; the role a change of a shared
 		// or another key's search needs is asked by the handler.
 		nopacsv1connect.SearchServiceSaveSearchProcedure:        onTenant(func() *nopacsv1.SaveSearchRequest { return &nopacsv1.SaveSearchRequest{} }, master.RoleReader),

@@ -346,6 +346,10 @@ var personsDecision = map[string]bool{
 	nopacsv1connect.TenantServiceDeleteTenantProcedure:      true,
 	nopacsv1connect.CorrectionServiceAllowArrivalsProcedure: true,
 	nopacsv1connect.TenantServiceRestoreTenantProcedure:     true,
+	// What the tenant's search tables keep, and the job over every series
+	// that fills or empties them.
+	nopacsv1connect.SearchServiceAddSearchAttributeProcedure:    true,
+	nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: true,
 }
 
 // keepsIdentified says whether a request decides whether or how identified

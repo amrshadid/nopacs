@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iItwBCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJEiUKBW9yZGVyGAggAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhQKDHNhdmVkX3NlYXJjaBgJIAEoCSIwCgtTZWFyY2hPcmRlchINCgVmaWVsZBgBIAEoCRISCgpkZXNjZW5kaW5nGAIgASgIIrECCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlEiwKCWluc3RhbmNlcxgIIAMoCzIZLm5vcGFjcy52MS5TZWFyY2hJbnN0YW5jZUIOCgxfdG90YWxfY291bnQiLwoKRmFjZXRWYWx1ZRISCgV2YWx1ZRgBIAEoCUIDgAEBEg0KBWNvdW50GAIgASgDIi0KG0xpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkivgEKHExpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2USLgoKYXR0cmlidXRlcxgBIAMoCzIaLm5vcGFjcy52MS5TZWFyY2hBdHRyaWJ1dGUSNQoOY2F0YWxvZ19maWVsZHMYAiADKAsyHS5ub3BhY3MudjEuU2VhcmNoQ2F0YWxvZ0ZpZWxkEjcKE2luc3RhbmNlX2F0dHJpYnV0ZXMYAyADKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlIsIBCg9TZWFyY2hBdHRyaWJ1dGUSDQoFZmllbGQYASABKAkSDQoFcmVhZHkYAiABKAgSFgoOc2VyaWVzX3NraXBwZWQYAyABKAMSEwoLZGVzY3JpcHRpb24YBCABKAkSDAoEa2luZBgFIAEoCRIPCgdleGFtcGxlGAYgASgJEg0KBW11bHRpGAcgASgIEhAKCHNvcnRhYmxlGAggASgIEg8KB2FsaWFzZXMYCSADKAkSEwoLYWxpYXNfbGV2ZWwYCiABKAkiiQEKElNlYXJjaENhdGFsb2dGaWVsZBINCgVmaWVsZBgBIAEoCRINCgVsZXZlbBgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIMCgRraW5kGAQgASgJEg8KB2V4YW1wbGUYBSABKAkSEAoIc29ydGFibGUYBiABKAgSDwoHYWxpYXNlcxgHIAMoCSLxAgoLU2F2ZWRTZWFyY2gSDAoEbmFtZRgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhYKDnF1ZXJ5X3dpdGhoZWxkGAQgASgIEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEhQKDG93bmVyX2tleV9pZBgIIAEoCRIUCgxvd25lcl9ob2xkZXIYCSABKAkSKwoHY3JlYXRlZBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHdXBkYXRlZBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgMIAEoCRIcChRkZXNjcmlwdGlvbl93aXRoaGVsZBgNIAEoCCLcAQoRU2F2ZVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSJQoFbGV2ZWwYAyABKA4yFi5ub3BhY3MudjEuU2VhcmNoTGV2ZWwSEgoFcXVlcnkYBCABKAlCA4ABARIlCgVvcmRlchgFIAMoCzIWLm5vcGFjcy52MS5TZWFyY2hPcmRlchIYCgtkZXNjcmlwdGlvbhgGIAEoCUIDgAEBEg4KBnNoYXJlZBgHIAEoCBIPCgdyZXBsYWNlGAggASgIEgwKBGV0YWcYCSABKAkiQgoSU2F2ZVNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCI1ChVHZXRTYXZlZFNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiRgoWR2V0U2F2ZWRTZWFyY2hSZXNwb25zZRIsCgxzYXZlZF9zZWFyY2gYASABKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2giUQoYTGlzdFNhdmVkU2VhcmNoZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJkChlMaXN0U2F2ZWRTZWFyY2hlc1Jlc3BvbnNlEi4KDnNhdmVkX3NlYXJjaGVzGAEgAygLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJGChhEZWxldGVTYXZlZFNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSDAoEZXRhZxgDIAEoCSIbChlEZWxldGVTYXZlZFNlYXJjaFJlc3BvbnNlKpEBCgtTZWFyY2hMZXZlbBIcChhTRUFSQ0hfTEVWRUxfVU5TUEVDSUZJRUQQABIXChNTRUFSQ0hfTEVWRUxfU0VSSUVTEAESFgoSU0VBUkNIX0xFVkVMX1NUVURZEAISGAoUU0VBUkNIX0xFVkVMX1BBVElFTlQQAxIZChVTRUFSQ0hfTEVWRUxfSU5TVEFOQ0UQBDKSBQoNU2VhcmNoU2VydmljZRJCCgZTZWFyY2gSGC5ub3BhY3MudjEuU2VhcmNoUmVxdWVzdBoZLm5vcGFjcy52MS5TZWFyY2hSZXNwb25zZSIDkAIBEmwKFExpc3RTZWFyY2hBdHRyaWJ1dGVzEiYubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBonLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlIgOQAgESXgoRQmFja2ZpbGxBdHRyaWJ1dGUSIy5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0GiQubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVzcG9uc2USSQoKU2F2ZVNlYXJjaBIcLm5vcGFjcy52MS5TYXZlU2VhcmNoUmVxdWVzdBodLm5vcGFjcy52MS5TYXZlU2VhcmNoUmVzcG9uc2USWgoOR2V0U2F2ZWRTZWFyY2gSIC5ub3BhY3MudjEuR2V0U2F2ZWRTZWFyY2hSZXF1ZXN0GiEubm9wYWNzLnYxLkdldFNhdmVkU2VhcmNoUmVzcG9uc2UiA5ACARJjChFMaXN0U2F2ZWRTZWFyY2hlcxIjLm5vcGFjcy52MS5MaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QaJC5ub3BhY3MudjEuTGlzdFNhdmVkU2VhcmNoZXNSZXNwb25zZSIDkAIBEmMKEURlbGV0ZVNhdmVkU2VhcmNoEiMubm9wYWNzLnYxLkRlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBokLm5vcGFjcy52MS5EZWxldGVTYXZlZFNlYXJjaFJlc3BvbnNlIgOQAgJiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIj4KGUFkZFNlYXJjaEF0dHJpYnV0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCWF0dHJpYnV0ZRgCIAEoCSJoChpBZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRItCglhdHRyaWJ1dGUYASABKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlEhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IiQQocUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJYXR0cmlidXRlGAIgASgJIjwKHVJlbW92ZVNlYXJjaEF0dHJpYnV0ZVJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2Ii3AEKDVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkSDQoFY291bnQYBiABKAgSDQoFZmFjZXQYByABKAkSJQoFb3JkZXIYCCADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISFAoMc2F2ZWRfc2VhcmNoGAkgASgJIjAKC1NlYXJjaE9yZGVyEg0KBWZpZWxkGAEgASgJEhIKCmRlc2NlbmRpbmcYAiABKAgisQIKDlNlYXJjaFJlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSIQoHc3R1ZGllcxgCIAMoCzIQLm5vcGFjcy52MS5TdHVkeRIhCgZzZXJpZXMYAyADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgEIAEoCRIYCgt0b3RhbF9jb3VudBgFIAEoA0gAiAEBEhwKFHRvdGFsX2lzX2xvd2VyX2JvdW5kGAYgASgIEiQKBWZhY2V0GAcgAygLMhUubm9wYWNzLnYxLkZhY2V0VmFsdWUSLAoJaW5zdGFuY2VzGAggAygLMhkubm9wYWNzLnYxLlNlYXJjaEluc3RhbmNlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSK+AQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQSNwoTaW5zdGFuY2VfYXR0cmlidXRlcxgDIAMoCzIaLm5vcGFjcy52MS5TZWFyY2hBdHRyaWJ1dGUi4AEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSEAoIc29ydGFibGUYCCABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCRINCgVleHRyYRgLIAEoCBINCgVzdGF0ZRgMIAEoCSKJAQoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCRIQCghzb3J0YWJsZRgGIAEoCBIPCgdhbGlhc2VzGAcgAygJIvECCgtTYXZlZFNlYXJjaBIMCgRuYW1lGAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESFgoOcXVlcnlfd2l0aGhlbGQYBCABKAgSJQoFb3JkZXIYBSADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISGAoLZGVzY3JpcHRpb24YBiABKAlCA4ABARIOCgZzaGFyZWQYByABKAgSFAoMb3duZXJfa2V5X2lkGAggASgJEhQKDG93bmVyX2hvbGRlchgJIAEoCRIrCgdjcmVhdGVkGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgd1cGRhdGVkGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAwgASgJEhwKFGRlc2NyaXB0aW9uX3dpdGhoZWxkGA0gASgIItwBChFTYXZlU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgVsZXZlbBgDIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgEIAEoCUIDgAEBEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEg8KB3JlcGxhY2UYCCABKAgSDAoEZXRhZxgJIAEoCSJCChJTYXZlU2VhcmNoUmVzcG9uc2USLAoMc2F2ZWRfc2VhcmNoGAEgASgLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoIjUKFUdldFNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJGChZHZXRTYXZlZFNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCJRChhMaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJImQKGUxpc3RTYXZlZFNlYXJjaGVzUmVzcG9uc2USLgoOc2F2ZWRfc2VhcmNoZXMYASADKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2gSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkYKGERlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRldGFnGAMgASgJIhsKGURlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UqkQEKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhcKE1NFQVJDSF9MRVZFTF9TRVJJRVMQARIWChJTRUFSQ0hfTEVWRUxfU1RVRFkQAhIYChRTRUFSQ0hfTEVWRUxfUEFUSUVOVBADEhkKFVNFQVJDSF9MRVZFTF9JTlNUQU5DRRAEMuEGCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRJhChJBZGRTZWFyY2hBdHRyaWJ1dGUSJC5ub3BhY3MudjEuQWRkU2VhcmNoQXR0cmlidXRlUmVxdWVzdBolLm5vcGFjcy52MS5BZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJqChVSZW1vdmVTZWFyY2hBdHRyaWJ1dGUSJy5ub3BhY3MudjEuUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBooLm5vcGFjcy52MS5SZW1vdmVTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJJCgpTYXZlU2VhcmNoEhwubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXF1ZXN0Gh0ubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXNwb25zZRJaCg5HZXRTYXZlZFNlYXJjaBIgLm5vcGFjcy52MS5HZXRTYXZlZFNlYXJjaFJlcXVlc3QaIS5ub3BhY3MudjEuR2V0U2F2ZWRTZWFyY2hSZXNwb25zZSIDkAIBEmMKEUxpc3RTYXZlZFNlYXJjaGVzEiMubm9wYWNzLnYxLkxpc3RTYXZlZFNlYXJjaGVzUmVxdWVzdBokLm5vcGFjcy52MS5MaXN0U2F2ZWRTZWFyY2hlc1Jlc3BvbnNlIgOQAgESYwoRRGVsZXRlU2F2ZWRTZWFyY2gSIy5ub3BhY3MudjEuRGVsZXRlU2F2ZWRTZWFyY2hSZXF1ZXN0GiQubm9wYWNzLnYxLkRlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -74,6 +74,117 @@ export type BackfillAttributeResponse = Message<"nopacs.v1.BackfillAttributeResp
  */
 export const BackfillAttributeResponseSchema: GenMessage<BackfillAttributeResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_search, 1);
+
+/**
+ * AddSearchAttributeRequest asks for an extra attribute of the tenant's
+ * search.
+ *
+ * @generated from message nopacs.v1.AddSearchAttributeRequest
+ */
+export type AddSearchAttributeRequest = Message<"nopacs.v1.AddSearchAttributeRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The attribute: its DICOM keyword ("ContrastBolusAgent") or its tag
+   * ("(0018,0010)"), at most 128 bytes. Required.
+   *
+   * @generated from field: string attribute = 2;
+   */
+  attribute: string;
+};
+
+/**
+ * Describes the message nopacs.v1.AddSearchAttributeRequest.
+ * Use `create(AddSearchAttributeRequestSchema)` to create a new message.
+ */
+export const AddSearchAttributeRequestSchema: GenMessage<AddSearchAttributeRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 2);
+
+/**
+ * AddSearchAttributeResponse is the attribute added and the job that fills
+ * it.
+ *
+ * @generated from message nopacs.v1.AddSearchAttributeResponse
+ */
+export type AddSearchAttributeResponse = Message<"nopacs.v1.AddSearchAttributeResponse"> & {
+  /**
+   * The attribute, as ListSearchAttributes lists it.
+   *
+   * @generated from field: nopacs.v1.SearchAttribute attribute = 1;
+   */
+  attribute?: SearchAttribute | undefined;
+
+  /**
+   * The job that fills it, queued, of kind search_backfill; absent when the
+   * tenant holds no series and the attribute is ready at once.
+   *
+   * @generated from field: nopacs.v1.Job job = 2;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.AddSearchAttributeResponse.
+ * Use `create(AddSearchAttributeResponseSchema)` to create a new message.
+ */
+export const AddSearchAttributeResponseSchema: GenMessage<AddSearchAttributeResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 3);
+
+/**
+ * RemoveSearchAttributeRequest asks for the removal of an extra attribute.
+ *
+ * @generated from message nopacs.v1.RemoveSearchAttributeRequest
+ */
+export type RemoveSearchAttributeRequest = Message<"nopacs.v1.RemoveSearchAttributeRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The attribute: its DICOM keyword or its tag, at most 128 bytes.
+   * Required.
+   *
+   * @generated from field: string attribute = 2;
+   */
+  attribute: string;
+};
+
+/**
+ * Describes the message nopacs.v1.RemoveSearchAttributeRequest.
+ * Use `create(RemoveSearchAttributeRequestSchema)` to create a new message.
+ */
+export const RemoveSearchAttributeRequestSchema: GenMessage<RemoveSearchAttributeRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 4);
+
+/**
+ * RemoveSearchAttributeResponse is the job that removes the attribute.
+ *
+ * @generated from message nopacs.v1.RemoveSearchAttributeResponse
+ */
+export type RemoveSearchAttributeResponse = Message<"nopacs.v1.RemoveSearchAttributeResponse"> & {
+  /**
+   * The job, queued, of kind search_backfill, that deletes the attribute's
+   * values and then the attribute.
+   *
+   * @generated from field: nopacs.v1.Job job = 1;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RemoveSearchAttributeResponse.
+ * Use `create(RemoveSearchAttributeResponseSchema)` to create a new message.
+ */
+export const RemoveSearchAttributeResponseSchema: GenMessage<RemoveSearchAttributeResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 5);
 
 /**
  * SearchRequest is a search.
@@ -174,7 +285,7 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
  * Use `create(SearchRequestSchema)` to create a new message.
  */
 export const SearchRequestSchema: GenMessage<SearchRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 2);
+  messageDesc(file_nopacs_v1_search, 6);
 
 /**
  * SearchOrder is one field a search's rows are sorted by. An absent value
@@ -206,7 +317,7 @@ export type SearchOrder = Message<"nopacs.v1.SearchOrder"> & {
  * Use `create(SearchOrderSchema)` to create a new message.
  */
 export const SearchOrderSchema: GenMessage<SearchOrder> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 3);
+  messageDesc(file_nopacs_v1_search, 7);
 
 /**
  * SearchResponse is a page of a search.
@@ -278,7 +389,7 @@ export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
  * Use `create(SearchResponseSchema)` to create a new message.
  */
 export const SearchResponseSchema: GenMessage<SearchResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 4);
+  messageDesc(file_nopacs_v1_search, 8);
 
 /**
  * FacetValue is a value of a facet and how many rows have it.
@@ -310,7 +421,7 @@ export type FacetValue = Message<"nopacs.v1.FacetValue"> & {
  * Use `create(FacetValueSchema)` to create a new message.
  */
 export const FacetValueSchema: GenMessage<FacetValue> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 5);
+  messageDesc(file_nopacs_v1_search, 9);
 
 /**
  * ListSearchAttributesRequest asks for the attributes of a tenant's search.
@@ -331,7 +442,7 @@ export type ListSearchAttributesRequest = Message<"nopacs.v1.ListSearchAttribute
  * Use `create(ListSearchAttributesRequestSchema)` to create a new message.
  */
 export const ListSearchAttributesRequestSchema: GenMessage<ListSearchAttributesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 6);
+  messageDesc(file_nopacs_v1_search, 10);
 
 /**
  * ListSearchAttributesResponse is the attributes of a tenant's search.
@@ -340,7 +451,8 @@ export const ListSearchAttributesRequestSchema: GenMessage<ListSearchAttributesR
  */
 export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttributesResponse"> & {
   /**
-   * Each attribute, by keyword.
+   * Each attribute, by keyword: the built-in ones, then the tenant's extra
+   * ones (extra set; AddSearchAttribute), those being removed included.
    *
    * @generated from field: repeated nopacs.v1.SearchAttribute attributes = 1;
    */
@@ -376,7 +488,7 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
  * Use `create(ListSearchAttributesResponseSchema)` to create a new message.
  */
 export const ListSearchAttributesResponseSchema: GenMessage<ListSearchAttributesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 7);
+  messageDesc(file_nopacs_v1_search, 11);
 
 /**
  * SearchAttribute is an attribute the search tables hold.
@@ -470,6 +582,25 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
    * @generated from field: string alias_level = 10;
    */
   aliasLevel: string;
+
+  /**
+   * Whether the tenant added it (AddSearchAttribute), not built in. An
+   * extra attribute is multi-valued, never sortable, and has no aliases.
+   *
+   * @generated from field: bool extra = 11;
+   */
+  extra: boolean;
+
+  /**
+   * Where it stands: "ready" (a search may name it), "building" (its values
+   * are being filled; a search naming it is refused) or "removing" (being
+   * removed; a search naming it is refused as naming no attribute). Set for
+   * an extra attribute; for a built-in one "ready" or "building", as ready
+   * says.
+   *
+   * @generated from field: string state = 12;
+   */
+  state: string;
 };
 
 /**
@@ -477,7 +608,7 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
  * Use `create(SearchAttributeSchema)` to create a new message.
  */
 export const SearchAttributeSchema: GenMessage<SearchAttribute> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 8);
+  messageDesc(file_nopacs_v1_search, 12);
 
 /**
  * SearchCatalogField is a field of the catalog a condition can name, beside
@@ -546,7 +677,7 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
  * Use `create(SearchCatalogFieldSchema)` to create a new message.
  */
 export const SearchCatalogFieldSchema: GenMessage<SearchCatalogField> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 9);
+  messageDesc(file_nopacs_v1_search, 13);
 
 /**
  * SavedSearch is a search kept by name in a tenant (SaveSearch).
@@ -661,7 +792,7 @@ export type SavedSearch = Message<"nopacs.v1.SavedSearch"> & {
  * Use `create(SavedSearchSchema)` to create a new message.
  */
 export const SavedSearchSchema: GenMessage<SavedSearch> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 10);
+  messageDesc(file_nopacs_v1_search, 14);
 
 /**
  * SaveSearchRequest makes or replaces a saved search.
@@ -742,7 +873,7 @@ export type SaveSearchRequest = Message<"nopacs.v1.SaveSearchRequest"> & {
  * Use `create(SaveSearchRequestSchema)` to create a new message.
  */
 export const SaveSearchRequestSchema: GenMessage<SaveSearchRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 11);
+  messageDesc(file_nopacs_v1_search, 15);
 
 /**
  * SaveSearchResponse is the saved search as it is kept.
@@ -763,7 +894,7 @@ export type SaveSearchResponse = Message<"nopacs.v1.SaveSearchResponse"> & {
  * Use `create(SaveSearchResponseSchema)` to create a new message.
  */
 export const SaveSearchResponseSchema: GenMessage<SaveSearchResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 12);
+  messageDesc(file_nopacs_v1_search, 16);
 
 /**
  * GetSavedSearchRequest asks for a saved search.
@@ -791,7 +922,7 @@ export type GetSavedSearchRequest = Message<"nopacs.v1.GetSavedSearchRequest"> &
  * Use `create(GetSavedSearchRequestSchema)` to create a new message.
  */
 export const GetSavedSearchRequestSchema: GenMessage<GetSavedSearchRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 13);
+  messageDesc(file_nopacs_v1_search, 17);
 
 /**
  * GetSavedSearchResponse is a saved search.
@@ -812,7 +943,7 @@ export type GetSavedSearchResponse = Message<"nopacs.v1.GetSavedSearchResponse">
  * Use `create(GetSavedSearchResponseSchema)` to create a new message.
  */
 export const GetSavedSearchResponseSchema: GenMessage<GetSavedSearchResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 14);
+  messageDesc(file_nopacs_v1_search, 18);
 
 /**
  * ListSavedSearchesRequest asks for a page of the saved searches.
@@ -847,7 +978,7 @@ export type ListSavedSearchesRequest = Message<"nopacs.v1.ListSavedSearchesReque
  * Use `create(ListSavedSearchesRequestSchema)` to create a new message.
  */
 export const ListSavedSearchesRequestSchema: GenMessage<ListSavedSearchesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 15);
+  messageDesc(file_nopacs_v1_search, 19);
 
 /**
  * ListSavedSearchesResponse is a page of saved searches.
@@ -875,7 +1006,7 @@ export type ListSavedSearchesResponse = Message<"nopacs.v1.ListSavedSearchesResp
  * Use `create(ListSavedSearchesResponseSchema)` to create a new message.
  */
 export const ListSavedSearchesResponseSchema: GenMessage<ListSavedSearchesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 16);
+  messageDesc(file_nopacs_v1_search, 20);
 
 /**
  * DeleteSavedSearchRequest removes a saved search.
@@ -911,7 +1042,7 @@ export type DeleteSavedSearchRequest = Message<"nopacs.v1.DeleteSavedSearchReque
  * Use `create(DeleteSavedSearchRequestSchema)` to create a new message.
  */
 export const DeleteSavedSearchRequestSchema: GenMessage<DeleteSavedSearchRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 17);
+  messageDesc(file_nopacs_v1_search, 21);
 
 /**
  * DeleteSavedSearchResponse is empty: the saved search is removed.
@@ -926,7 +1057,7 @@ export type DeleteSavedSearchResponse = Message<"nopacs.v1.DeleteSavedSearchResp
  * Use `create(DeleteSavedSearchResponseSchema)` to create a new message.
  */
 export const DeleteSavedSearchResponseSchema: GenMessage<DeleteSavedSearchResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 18);
+  messageDesc(file_nopacs_v1_search, 22);
 
 /**
  * SearchLevel is the level whose rows a search lists.
@@ -1129,6 +1260,87 @@ export const SearchService: GenService<{
     methodKind: "unary";
     input: typeof BackfillAttributeRequestSchema;
     output: typeof BackfillAttributeResponseSchema;
+  },
+  /**
+   * AddSearchAttribute adds a DICOM attribute outside the built-in list to
+   * what the tenant's searches can name: an extra attribute, read like the
+   * others from the series' file with the lowest SOP Instance UID and held as
+   * a multi-valued attribute is (a leaf holds when one of its values
+   * matches; absent is not served). It may be a public attribute of the data
+   * dictionary (PS3.6) with a keyword, named alone, at series level; not a
+   * sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+   * AT, not a file meta or group length element, and not one the search
+   * tables or an instance's row hold already. Its kind follows its VR (PS3.5
+   * 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+   * text, a folded index: contains, words and a like pattern that begins
+   * with a wildcard are refused on it. A value longer than 1 KiB is kept as
+   * absent, and a series keeps at most 64 values of it. A tenant holds at
+   * most 32.
+   *
+   * In a tenant that holds series it starts "building", with a search
+   * backfill job (SearchBackfillJob) that reads each series' metadata file
+   * and writes only this attribute's values; a search that names it is
+   * refused until the job ends and makes it "ready". Series archived from
+   * the add on get their values as they are archived. In a tenant with no
+   * series it is ready at once and no job is made. An add of one still
+   * building whose job was canceled makes a new job that goes on filling
+   * it.
+   *
+   * Not open to a masked key (access.proto, masked keys): which attributes
+   * the search tables keep is a person's decision for the tenant.
+   *
+   * Role: admin on the tenant.
+   * Audit: one entry in the tenant's log, written with the change, the
+   * keyword as its object and, in details, the keyword, the tag, the kind
+   * and the job's id when one was made; never a value.
+   * Errors: unauthenticated, permission denied (no grant, or a masked key;
+   * also a tenant that does not exist, for a caller who may not list every
+   * tenant), invalid (an attribute the rules above refuse, the message
+   * naming the rule), already exists (an extra attribute of the tenant
+   * already, or one the search tables hold built in), not found (a tenant
+   * that does not exist, for a caller who may list every tenant),
+   * precondition failed (the tenant holds 32 extra attributes; the
+   * attribute is being removed; a search backfill of the tenant has not
+   * ended; a rebuild of the tenant is running; the tenant is moved or
+   * fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+   * tenant's database does not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.SearchService.AddSearchAttribute
+   */
+  addSearchAttribute: {
+    methodKind: "unary";
+    input: typeof AddSearchAttributeRequestSchema;
+    output: typeof AddSearchAttributeResponseSchema;
+  },
+  /**
+   * RemoveSearchAttribute removes an extra attribute the tenant added: it is
+   * "removing" at once (no search names it, no archive writes it), and a
+   * search backfill job deletes its values in pages, then the attribute,
+   * whose place is then free for another. One being removed whose job was
+   * canceled is given a new job that goes on deleting its values.
+   *
+   * Not open to a masked key, as AddSearchAttribute.
+   *
+   * Role: admin on the tenant.
+   * Audit: one entry in the tenant's log, written with the change, the
+   * keyword as its object and, in details, the keyword, the tag, the kind
+   * and the job's id.
+   * Errors: unauthenticated, permission denied (no grant, or a masked key;
+   * also a tenant that does not exist, for a caller who may not list every
+   * tenant), invalid (not a keyword or a tag), not found (not an extra
+   * attribute of the tenant; also a tenant that does not exist, for a
+   * caller who may list every tenant), precondition failed (a search
+   * backfill of the tenant has not ended; a rebuild of the tenant is
+   * running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+   * TENANT_FENCED), unavailable (the tenant's database does not answer, or
+   * the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.SearchService.RemoveSearchAttribute
+   */
+  removeSearchAttribute: {
+    methodKind: "unary";
+    input: typeof RemoveSearchAttributeRequestSchema;
+    output: typeof RemoveSearchAttributeResponseSchema;
   },
   /**
    * SaveSearch keeps a search by name in the tenant: its level, condition,

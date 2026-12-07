@@ -375,6 +375,8 @@ SearchService finds the patients, studies, series and instances of a tenant by a
 | `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies, series or instances of a tenant that meet a condition, with a count and the values of one field when asked. |
 | `ListSearchAttributes` | `/nopacs.v1.SearchService/ListSearchAttributes` | no | reader on the tenant | ListSearchAttributes answers the attributes the search tables hold and whether each is ready to search. |
 | `BackfillAttribute` | `/nopacs.v1.SearchService/BackfillAttribute` | no | admin on the tenant | BackfillAttribute makes the job (SearchBackfillJob) that fills the search tables for the series archived before an attribute was added. |
+| `AddSearchAttribute` | `/nopacs.v1.SearchService/AddSearchAttribute` | no | admin on the tenant | AddSearchAttribute adds a DICOM attribute outside the built-in list to what the tenant's searches can name. |
+| `RemoveSearchAttribute` | `/nopacs.v1.SearchService/RemoveSearchAttribute` | no | admin on the tenant | RemoveSearchAttribute removes an extra attribute the tenant added. |
 | `SaveSearch` | `/nopacs.v1.SearchService/SaveSearch` | no | reader on the tenant | SaveSearch keeps a search by name in the tenant: its level, condition, order and a description, which SearchRequest.saved_search runs in their place. |
 | `GetSavedSearch` | `/nopacs.v1.SearchService/GetSavedSearch` | no | reader on the tenant | GetSavedSearch answers a saved search the caller may see: its own, one a key it was rotated from made, a shared one, or any for an admin of the tenant. |
 | `ListSavedSearches` | `/nopacs.v1.SearchService/ListSavedSearches` | no | reader on the tenant | ListSavedSearches answers a page of the saved searches the caller may see, as GetSavedSearch answers each, in order of name. |
@@ -482,4 +484,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 28 services and 187 methods.
+The contract has 28 services and 189 methods.

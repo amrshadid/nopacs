@@ -34,7 +34,9 @@ several values per row (ImageType, PatientName) has none to sort by. An attribut
 when it is filled for every series;
 one still being filled is refused by a search until a backfill job has ended
 (see "search backfill"), and says how many series the last backfill could not
-read. INSTANCE ATTRIBUTES lists the fields of an instance's own row, searched
+read. An attribute the tenant added ("search attribute add") is marked (extra)
+and shows its state: ready, building while its job fills it, or removing.
+INSTANCE ATTRIBUTES lists the fields of an instance's own row, searched
 with --level instance and inside has instance (...); they share one state: until
 the instance rows of files archived earlier are built ("search backfill <tenant> instance"),
 a search at that level, or reaching it, is refused, and every one is shown as
@@ -73,6 +75,15 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		if !f.GetReady() {
 			state = "filling"
 		}
+		name := output.Clean(f.GetField())
+		if f.GetExtra() {
+			// An attribute the tenant added: marked, and in the state its
+			// job has reached (building, or removing until the job ends).
+			name += " (extra)"
+			if s := f.GetState(); s != "" {
+				state = output.Clean(s)
+			}
+		}
 		if n := f.GetSeriesSkipped(); n > 0 {
 			state += ", " + strconv.FormatInt(n, 10) + " series skipped"
 		}
@@ -80,7 +91,7 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		if f.GetMulti() {
 			kind += ", several"
 		}
-		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()),
+		rows = append(rows, []string{name, aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()),
 			sortableCell(f.GetSortable(), "series"), state, output.Clean(f.GetDescription())})
 	}
 	header := []string{"FIELD", "ALSO NAMED", "KIND", "EXAMPLE", "SORTABLE", "STATE", "WHAT IT HOLDS"}

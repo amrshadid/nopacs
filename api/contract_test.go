@@ -1509,6 +1509,13 @@ var textFields = []string{
 	// patientDataFields too.
 	"nopacs.v1.BackfillAttributeRequest.tenant",
 	"nopacs.v1.BackfillAttributeRequest.attribute",
+	// An extra attribute is named by a DICOM keyword or tag, which the server
+	// checks against the data dictionary; its state is one of three words.
+	"nopacs.v1.AddSearchAttributeRequest.tenant",
+	"nopacs.v1.AddSearchAttributeRequest.attribute",
+	"nopacs.v1.RemoveSearchAttributeRequest.tenant",
+	"nopacs.v1.RemoveSearchAttributeRequest.attribute",
+	"nopacs.v1.SearchAttribute.state",
 	"nopacs.v1.SearchRequest.tenant",
 	"nopacs.v1.SearchRequest.query",
 	"nopacs.v1.SearchRequest.page_token",

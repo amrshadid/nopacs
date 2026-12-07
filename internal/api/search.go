@@ -166,6 +166,10 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	extras, err := p.SearchExtras(ctx)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
 	out := &v1.ListSearchAttributesResponse{}
 	described := map[string]search.Description{}
@@ -174,9 +178,16 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	}
 	for _, a := range got {
 		d := described[a.Field]
+		state := search.ExtraBuilding
+		if a.Ready {
+			state = search.ExtraReady
+		}
 		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, SeriesSkipped: a.SeriesSkipped,
 			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi, Aliases: d.Aliases, AliasLevel: d.AliasLevel,
-			Sortable: sortable(a.Field, query.LevelSeries)})
+			Sortable: sortable(a.Field, query.LevelSeries), State: state})
+	}
+	for _, x := range extras {
+		out.Attributes = append(out.Attributes, extraAttributeMessage(x.Extra))
 	}
 	for _, d := range search.Descriptions() {
 		if !search.Known(d.Field) {
