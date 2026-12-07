@@ -247,6 +247,18 @@ All notable changes to NoPACs are written here. The form is
   characters, as the container image and the binaries of v0.1.0-rc.1 did. A
   warning between two builds of one version names their commits.
 
+- A masked key's search no longer takes a row archived as received as
+  absent: `not has study (...)` at the series level answered a masked key
+  series an unmasked key was not answered, which told it which series sit
+  in studies it may not see. A condition about a hidden row is now
+  unknown, and a masked key is answered only the rows the condition surely
+  holds for; `not has study (...)`, `not has series (...)` and `every
+  study (...)` at the patient level answer a masked key no patient.
+- A masked key's DICOMweb retrieve, metadata, rendered, thumbnail and frame
+  requests answered `403` for a UID of data archived as received and `404`
+  for a UID the tenant never held, so a guessed original UID could be
+  confirmed. Both now answer `404` with the same body.
+
 ## [0.1.0-rc.1] - 2026-12-05
 
 A pre-release for trying NoPACs with synthetic or public test data. It is not
@@ -757,17 +769,7 @@ series, keeps it whole, and serves it through an API with keys.
   characters, and a query compiling past 64 KiB of SQL or 999 values is
   refused; counts stop at `search.facet-rows` and say "at least", and facets
   are refused above it; a masked key never sees a row archived as received,
-  and a patient's totals count only the studies it may see. Such a row is
-  never taken as absent either: a condition about it is unknown, and a
-  masked key is answered only the rows the condition surely holds for (so
-  `not has study (...)`, `not has series (...)` and `every study (...)` at
-  the patient level answer a masked key no patient, rather than tell it
-  which patients hold studies it may not see). A masked key is answered a
-  DICOMweb request naming a Study, Series or SOP Instance UID of data
-  archived as received exactly as one naming a UID the tenant never held
-  (the same status and body on search, retrieve, metadata, rendered,
-  thumbnail, frame and bulk data routes), so no original UID can be
-  confirmed by guessing. `patient.label`,
+  and a patient's totals count only the studies it may see. `patient.label`,
   `study.label` and `series.label` compare exactly, without case, by prefix
   and by pattern, at their own level and inside `has`, each served by an
   index; a `like` pattern that starts with a literal (`"MRC0?"`) is served by
