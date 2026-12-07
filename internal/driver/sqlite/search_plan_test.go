@@ -20,8 +20,9 @@ import (
 )
 
 // searchTenant opens a migrated tenant of the catalog fillCatalog writes
-// for patients patients, each series with a row in the search table, and
-// analyzed; it returns the store and a second connection to its file.
+// for patients patients, each series and each instance with a row in the
+// search tables (testkit.SearchInstanceFill), and analyzed; it returns the
+// store and a second connection to its file.
 func searchTenant(tb testing.TB, patients int) (*Tenant, *sql.DB) {
 	tb.Helper()
 	ctx := context.Background()
@@ -40,10 +41,10 @@ func searchTenant(tb testing.TB, patients int) (*Tenant, *sql.DB) {
 	}
 	tb.Cleanup(func() { _ = db.Close() })
 	fillCatalog(tb, db, patients)
-	for _, stmt := range []string{
+	stmts := []string{
 		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`,
-		`ANALYZE`,
-	} {
+	}
+	for _, stmt := range append(append(stmts, testkit.SearchInstanceFill...), `ANALYZE`) {
 		if _, err := db.Exec(stmt); err != nil {
 			tb.Fatalf("%s: %v", stmt, err)
 		}
@@ -72,8 +73,10 @@ func searchScanFault(plan string) string {
 // rows that belong with each row found (testkit.SearchMaskedPlans). The
 // series' search rows are read through a view whose catalog joins
 // are outer joins, which SQLite does not reorder, so a condition on the
-// view's parent columns would read every series. It also guards the answer:
-// each search, paged, returns the rows the catalog's own join returns.
+// view's parent columns would read every series; so are the instances'
+// (60,000 here), whose "has" of a study or a patient goes through the
+// series the catalog's index finds. It also guards the answer: each search,
+// paged, returns the rows the catalog's own join returns.
 // Skipped under the race detector: a plan does not change with it.
 func TestSearchHasPlans(t *testing.T) {
 	if raceDetector {
@@ -83,14 +86,16 @@ func TestSearchHasPlans(t *testing.T) {
 	for _, c := range testkit.SearchMaskedPlans {
 		checkSearchPlans(t, db, c.Cond, c.Level, true)
 	}
-	for _, c := range testkit.SearchHasCases {
+	for _, c := range slices.Concat(testkit.SearchHasCases, testkit.SearchInstanceCases) {
 		n := checkSearchPlans(t, db, c.Cond, c.Level, false)
 		checkSearchPlans(t, db, c.Cond, c.Level, true)
 		want := catalogRefs(t, db, c.Want)
 		if len(want) == 0 {
 			t.Fatalf("%q: the catalog holds no row it keeps; it proves nothing", c.Cond)
 		}
-		if got := searchRefs(t, s, n, c.Level, 7); !slices.Equal(got, want) {
+		// An instance is named by its SOP Instance UID, whose order as
+		// text is not its row's.
+		if got := searchRefs(t, s, n, c.Level, 7); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 			t.Errorf("%q at %s: the search answers %v, the catalog %v", c.Cond, c.Level, got, want)
 		}
 	}
@@ -152,6 +157,8 @@ func TestSearchMaskedAnswers(t *testing.T) {
 				}
 			}
 		},
+		// A time is kept as microseconds since the Unix epoch.
+		Added: `0`,
 	})
 }
 
@@ -194,6 +201,9 @@ func searchRefs(tb testing.TB, s *Tenant, n query.Node, level query.Level, limit
 		}
 		for _, c := range r.Studies {
 			out = append(out, c.ID)
+		}
+		for _, c := range r.Instances {
+			out = append(out, c.SOPInstanceUID)
 		}
 		if r.Next == "" {
 			return out

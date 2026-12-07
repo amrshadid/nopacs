@@ -23,7 +23,8 @@ const pythonSearchEnv = "NOPACS_CHECK_SEARCH_PYTHON"
 // leads each: equality (folded, exact and in a list, on a value with
 // several values too), ranges of numbers, dates and date-times, contains,
 // prefix and like, present and absent, and, or and not, and has and every
-// across the levels, down and up. Each is served by an index.
+// across the levels, down and up, to and from instances too, with facets of
+// an instance's SOP Class UID and Image Type. Each is served by an index.
 var searchCases = []struct {
 	level v1.SearchLevel
 	query string
@@ -107,18 +108,40 @@ var searchCases = []struct {
 	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `every study (every series (Manufacturer = "siemens"))`, ""},
 	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has study (study.date < 2024-01-01)`, ""},
 	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `every study (study.date >= 2023-01-01) and has series (PatientSex == "F")`, ""},
+	{instanceLevel, "", "SOPClassUID"},
+	{instanceLevel, "", "ImageType"},
+	{instanceLevel, `SOPClassUID == "1.2.840.10008.5.1.4.1.1.2"`, "ImageType"},
+	{instanceLevel, `SOPClassUID in ("1.2.840.10008.5.1.4.1.1.4", "1.2.840.10008.5.1.4.1.1.7")`, "SOPClassUID"},
+	{instanceLevel, `InstanceNumber == 2`, ""},
+	{instanceLevel, `InstanceNumber absent`, "SOPClassUID"},
+	{instanceLevel, `ContentDate >= 2025-01-01`, ""},
+	{instanceLevel, `ContentDate between 2024-01-01 and 2024-12-31 and ImageType = "original"`, ""},
+	{instanceLevel, `ImageType == "LOCALIZER" or ImageType == "DERIVED"`, "ImageType"},
+	{instanceLevel, `has series (Modality == "CT")`, "SOPClassUID"},
+	{instanceLevel, `has series (PatientSex == "F") and InstanceNumber == 1`, ""},
+	{instanceLevel, `has study (study.date >= 2024-01-01) and not ImageType == "AXIAL"`, ""},
+	{instanceLevel, `has series (every instance (InstanceNumber present))`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `has instance (InstanceNumber == 2)`, "Modality"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `every instance (ContentDate >= 2024-01-01)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR" and has instance (SOPClassUID == "1.2.840.10008.5.1.4.1.1.2")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has instance (ImageType == "DERIVED")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `every instance (SOPClassUID == "1.2.840.10008.5.1.4.1.1.2")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has instance (ContentDate < 2025-01-01)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `every instance (ContentDate >= 2024-06-01)`, ""},
 }
 
 // levelName is how the reference names a level.
 var levelName = map[v1.SearchLevel]string{
 	v1.SearchLevel_SEARCH_LEVEL_SERIES: "series", v1.SearchLevel_SEARCH_LEVEL_STUDY: "study", v1.SearchLevel_SEARCH_LEVEL_PATIENT: "patient",
+	instanceLevel: "instance",
 }
 
 // TestSearchEqualsPydicom guards that what Search answers over a tenant
 // archived by reception equals a reference filter that shares nothing with
 // the archive: the files are made with go-dicom (values drawn from pools of
 // case, accents, ranges, dates, lists and absences, the second file of a
-// series with the lower SOP Instance UID and other values), archived through
+// series with the lower SOP Instance UID and other values, each file its own
+// Instance Number and Content Date), archived through
 // the reception pipeline, and searched through the service by pages of
 // seven rows with a count and, for some queries, a facet; then pydicom reads
 // the same files and scripts/check/search-pydicom.py evaluates the same
@@ -184,6 +207,8 @@ func TestSearchEqualsPydicom(t *testing.T) {
 		{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesInstanceUID == "` + se0 + `"`, ""},
 		{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesInstanceUID in ("` + se0 + `", "` + se1 + `")`, ""},
 		{v1.SearchLevel_SEARCH_LEVEL_SERIES, `has study (StudyInstanceUID == "` + st1 + `")`, ""},
+		{instanceLevel, `SOPInstanceUID == "` + made[0].SOP + `"`, ""},
+		{instanceLevel, `SOPInstanceUID in ("` + made[0].SOP + `", "` + made[1].SOP + `") or has series (SeriesInstanceUID == "` + se1 + `")`, ""},
 	}...)
 
 	type facetCount = map[string]int64
@@ -213,6 +238,9 @@ func TestSearchEqualsPydicom(t *testing.T) {
 			}
 			for _, s := range r.GetPatients() {
 				keys = append(keys, strings.Join(studiesOf[s.GetLabel()], ","))
+			}
+			for _, s := range r.GetInstances() {
+				keys = append(keys, s.GetSopInstanceUid())
 			}
 			if token = r.GetNextPageToken(); token == "" {
 				break

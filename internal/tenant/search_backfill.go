@@ -144,6 +144,15 @@ type SearchBackfillJob struct {
 	// Skipped counts the series whose metadata could not be read, which keep
 	// no value for the attributes.
 	Skipped int64
+	// Extras are the tenant's extra attributes the job fills (SearchExtras),
+	// those of its fields still being filled: a page writes only their rows,
+	// read from each row's header or its Extra (search.Row), and leaves the
+	// series' own row as it is.
+	Extras []search.Extra
+	// Removes is the extra attribute the job removes, its number zero for a
+	// job that removes none: the job reads no metadata, and its pages delete
+	// the attribute's rows (SearchExtras.RemoveSearchExtraRows).
+	Removes search.Extra
 }
 
 // FillsInstances reports whether the job covers the instance rows
@@ -184,7 +193,8 @@ type SearchBackfillRow struct {
 	Correction string
 	Manifest   SHA256
 	// Row is the row read from the series' metadata file. Ignored when
-	// Skipped.
+	// Skipped. For a job that fills extra attributes (SearchBackfillJob.Extras)
+	// only their values are written, from its header or its Extra.
 	Row search.Row
 	// Skipped says the series' metadata could not be read (it is missing or
 	// not in its form): the series keeps what its row holds and counts as

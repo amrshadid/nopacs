@@ -26,8 +26,9 @@ const HiddenPrefix = "hidden_"
 
 // Tables returns the names of the tables that hold a series' search values:
 // the series' row table, then the values table of each multi-valued
-// attribute. A delete hides, and a purge removes, the rows of each of them
-// by series_id.
+// attribute, then the table of the tenant's extra attributes (ExtraTable).
+// A delete hides, an undo restores, and a purge removes, the rows of each of
+// them by series_id.
 func Tables() []string {
 	out := []string{SeriesTable}
 	for _, a := range attributes {
@@ -35,7 +36,7 @@ func Tables() []string {
 			out = append(out, a.Values())
 		}
 	}
-	return out
+	return append(out, ExtraTable)
 }
 
 // OrderIndex is an index that gives the rows of a level in the order of one

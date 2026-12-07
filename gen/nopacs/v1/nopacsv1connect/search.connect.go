@@ -109,8 +109,9 @@ var (
 
 // SearchServiceClient is a client for the nopacs.v1.SearchService service.
 type SearchServiceClient interface {
-	// Search answers a page of the patients, studies or series of a tenant that
-	// meet a condition, with a count and the values of one field when asked.
+	// Search answers a page of the patients, studies, series or instances of a
+	// tenant that meet a condition, with a count and the values of one field
+	// when asked.
 	//
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the level, the condition's
@@ -124,7 +125,9 @@ type SearchServiceClient interface {
 	// sort at the level, of more than three fields, or naming one twice; a
 	// page token not this search's; a saved search with a level, query or
 	// order beside it), precondition failed (an attribute still
-	// being filled; a facet of more rows than search.facet-rows; an order the
+	// being filled; the instance rows still being built, for a search at the
+	// instance level or reaching it; a facet of more rows than
+	// search.facet-rows; an order the
 	// database must sort of more rows than search.sort-rows), not found (a
 	// saved search the caller may not see; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
@@ -254,8 +257,9 @@ func NewSearchServiceClient(client *connect.Client) SearchServiceClient {
 
 // SearchServiceHandler is an implementation of the nopacs.v1.SearchService service.
 type SearchServiceHandler interface {
-	// Search answers a page of the patients, studies or series of a tenant that
-	// meet a condition, with a count and the values of one field when asked.
+	// Search answers a page of the patients, studies, series or instances of a
+	// tenant that meet a condition, with a count and the values of one field
+	// when asked.
 	//
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the level, the condition's
@@ -269,7 +273,9 @@ type SearchServiceHandler interface {
 	// sort at the level, of more than three fields, or naming one twice; a
 	// page token not this search's; a saved search with a level, query or
 	// order beside it), precondition failed (an attribute still
-	// being filled; a facet of more rows than search.facet-rows; an order the
+	// being filled; the instance rows still being built, for a search at the
+	// instance level or reaching it; a facet of more rows than
+	// search.facet-rows; an order the
 	// database must sort of more rows than search.sort-rows), not found (a
 	// saved search the caller may not see; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's

@@ -245,7 +245,12 @@ func onlyOn(n query.Node, k query.SortKey) bool {
 // parts are what the cursor of an unsorted search is bound to, to which the
 // printed order is added.
 func (r SearchReader[T]) sortedPage(ctx context.Context, q tenant.SearchQuery, sq query.SQL, parts []string) ([]int64, string, error) {
-	reg := search.Registry()
+	// The tenant's own registry: an order naming an extra attribute is
+	// refused for what it is (several values to a row), not as no field.
+	reg, _, err := r.searchRegistry(ctx)
+	if err != nil {
+		return nil, "", err
+	}
 	order, err := reg.ResolveOrder(q.Order, q.Level)
 	if err != nil {
 		return nil, "", searchError(err)

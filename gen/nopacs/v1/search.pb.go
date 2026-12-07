@@ -40,6 +40,9 @@ const (
 	SearchLevel_SEARCH_LEVEL_STUDY SearchLevel = 2
 	// The patients that meet it.
 	SearchLevel_SEARCH_LEVEL_PATIENT SearchLevel = 3
+	// The instances that meet it, each by its own row of the attributes that
+	// vary inside a series (instance_attributes in ListSearchAttributes).
+	SearchLevel_SEARCH_LEVEL_INSTANCE SearchLevel = 4
 )
 
 // Enum value maps for SearchLevel.
@@ -49,12 +52,14 @@ var (
 		1: "SEARCH_LEVEL_SERIES",
 		2: "SEARCH_LEVEL_STUDY",
 		3: "SEARCH_LEVEL_PATIENT",
+		4: "SEARCH_LEVEL_INSTANCE",
 	}
 	SearchLevel_value = map[string]int32{
 		"SEARCH_LEVEL_UNSPECIFIED": 0,
 		"SEARCH_LEVEL_SERIES":      1,
 		"SEARCH_LEVEL_STUDY":       2,
 		"SEARCH_LEVEL_PATIENT":     3,
+		"SEARCH_LEVEL_INSTANCE":    4,
 	}
 )
 
@@ -407,7 +412,9 @@ type SearchResponse struct {
 	TotalIsLowerBound bool `protobuf:"varint,6,opt,name=total_is_lower_bound,json=totalIsLowerBound,proto3" json:"total_is_lower_bound,omitempty"`
 	// The facet's values, the most frequent first (at most 1000), when one was
 	// asked; a row with several values counts under each.
-	Facet         []*FacetValue `protobuf:"bytes,7,rep,name=facet,proto3" json:"facet,omitempty"`
+	Facet []*FacetValue `protobuf:"bytes,7,rep,name=facet,proto3" json:"facet,omitempty"`
+	// The page's instances, when the level is instance.
+	Instances     []*SearchInstance `protobuf:"bytes,8,rep,name=instances,proto3" json:"instances,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -487,6 +494,13 @@ func (x *SearchResponse) GetTotalIsLowerBound() bool {
 func (x *SearchResponse) GetFacet() []*FacetValue {
 	if x != nil {
 		return x.Facet
+	}
+	return nil
+}
+
+func (x *SearchResponse) GetInstances() []*SearchInstance {
+	if x != nil {
+		return x.Instances
 	}
 	return nil
 }
@@ -603,10 +617,20 @@ type ListSearchAttributesResponse struct {
 	Attributes []*SearchAttribute `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty"`
 	// The catalog fields a condition can also name, each described as an
 	// attribute is: the labels, the study's date, receiver and application
-	// entity titles, and the study's and series' UIDs.
+	// entity titles, and the study's, series' and instance's UIDs.
 	CatalogFields []*SearchCatalogField `protobuf:"bytes,2,rep,name=catalog_fields,json=catalogFields,proto3" json:"catalog_fields,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The attributes each instance's own row holds, searched at the instance
+	// level and, from a series, study or patient, inside has instance (...):
+	// the attributes that vary inside a series. A keyword the series' row holds
+	// too (ImageType) means the instance's value at the instance level and the
+	// series' at the others. ready and series_skipped are those of the
+	// instance rows as a whole: while the instances archived before the rows
+	// were kept are still being read (a search backfill), every one of these
+	// is not ready, and a search at the instance level or reaching it is
+	// refused as a precondition failure.
+	InstanceAttributes []*SearchAttribute `protobuf:"bytes,3,rep,name=instance_attributes,json=instanceAttributes,proto3" json:"instance_attributes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListSearchAttributesResponse) Reset() {
@@ -653,6 +677,13 @@ func (x *ListSearchAttributesResponse) GetCatalogFields() []*SearchCatalogField 
 	return nil
 }
 
+func (x *ListSearchAttributesResponse) GetInstanceAttributes() []*SearchAttribute {
+	if x != nil {
+		return x.InstanceAttributes
+	}
+	return nil
+}
+
 // SearchAttribute is an attribute the search tables hold.
 type SearchAttribute struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -679,7 +710,8 @@ type SearchAttribute struct {
 	// Whether a series may hold several values of it, a comparison holding when
 	// one of them does (an image type, a person's name given in groups).
 	Multi bool `protobuf:"varint,7,opt,name=multi,proto3" json:"multi,omitempty"`
-	// Whether a search of series may be sorted by it (SearchRequest.order): a
+	// Whether a search of series (of instances, for one of
+	// instance_attributes) may be sorted by it (SearchRequest.order): a
 	// single-valued attribute; a multi-valued one has no single value to
 	// sort by.
 	Sortable bool `protobuf:"varint,8,opt,name=sortable,proto3" json:"sortable,omitempty"`
@@ -802,7 +834,7 @@ type SearchCatalogField struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The field as a condition writes it, such as "study.date".
 	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
-	// The level that holds it: "patient", "study" or "series".
+	// The level that holds it: "patient", "study", "series" or "instance".
 	Level string `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
 	// What the field holds, in one line of plain words.
 	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
@@ -1581,7 +1613,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x1e\n" +
 	"\n" +
 	"descending\x18\x02 \x01(\bR\n" +
-	"descending\"\xd3\x02\n" +
+	"descending\"\x8c\x03\n" +
 	"\x0eSearchResponse\x12.\n" +
 	"\bpatients\x18\x01 \x03(\v2\x12.nopacs.v1.PatientR\bpatients\x12*\n" +
 	"\astudies\x18\x02 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12)\n" +
@@ -1590,19 +1622,21 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\vtotal_count\x18\x05 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01\x12/\n" +
 	"\x14total_is_lower_bound\x18\x06 \x01(\bR\x11totalIsLowerBound\x12+\n" +
-	"\x05facet\x18\a \x03(\v2\x15.nopacs.v1.FacetValueR\x05facetB\x0e\n" +
+	"\x05facet\x18\a \x03(\v2\x15.nopacs.v1.FacetValueR\x05facet\x127\n" +
+	"\tinstances\x18\b \x03(\v2\x19.nopacs.v1.SearchInstanceR\tinstancesB\x0e\n" +
 	"\f_total_count\"=\n" +
 	"\n" +
 	"FacetValue\x12\x19\n" +
 	"\x05value\x18\x01 \x01(\tB\x03\x80\x01\x01R\x05value\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x03R\x05count\"5\n" +
 	"\x1bListSearchAttributesRequest\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"\xa0\x01\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"\xed\x01\n" +
 	"\x1cListSearchAttributesResponse\x12:\n" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
 	"attributes\x12D\n" +
-	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\xa1\x02\n" +
+	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\x12K\n" +
+	"\x13instance_attributes\x18\x03 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\x12instanceAttributes\"\xa1\x02\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
 	"\x05ready\x18\x02 \x01(\bR\x05ready\x12%\n" +
@@ -1669,12 +1703,13 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04etag\x18\x03 \x01(\tR\x04etag\"\x1b\n" +
-	"\x19DeleteSavedSearchResponse*v\n" +
+	"\x19DeleteSavedSearchResponse*\x91\x01\n" +
 	"\vSearchLevel\x12\x1c\n" +
 	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13SEARCH_LEVEL_SERIES\x10\x01\x12\x16\n" +
 	"\x12SEARCH_LEVEL_STUDY\x10\x02\x12\x18\n" +
-	"\x14SEARCH_LEVEL_PATIENT\x10\x032\x92\x05\n" +
+	"\x14SEARCH_LEVEL_PATIENT\x10\x03\x12\x19\n" +
+	"\x15SEARCH_LEVEL_INSTANCE\x10\x042\x92\x05\n" +
 	"\rSearchService\x12B\n" +
 	"\x06Search\x12\x18.nopacs.v1.SearchRequest\x1a\x19.nopacs.v1.SearchResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x14ListSearchAttributes\x12&.nopacs.v1.ListSearchAttributesRequest\x1a'.nopacs.v1.ListSearchAttributesResponse\"\x03\x90\x02\x01\x12^\n" +
@@ -1726,7 +1761,8 @@ var file_nopacs_v1_search_proto_goTypes = []any{
 	(*Patient)(nil),                      // 21: nopacs.v1.Patient
 	(*Study)(nil),                        // 22: nopacs.v1.Study
 	(*Series)(nil),                       // 23: nopacs.v1.Series
-	(*timestamppb.Timestamp)(nil),        // 24: google.protobuf.Timestamp
+	(*SearchInstance)(nil),               // 24: nopacs.v1.SearchInstance
+	(*timestamppb.Timestamp)(nil),        // 25: google.protobuf.Timestamp
 }
 var file_nopacs_v1_search_proto_depIdxs = []int32{
 	20, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
@@ -1736,36 +1772,38 @@ var file_nopacs_v1_search_proto_depIdxs = []int32{
 	22, // 4: nopacs.v1.SearchResponse.studies:type_name -> nopacs.v1.Study
 	23, // 5: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
 	6,  // 6: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
-	9,  // 7: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
-	10, // 8: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
-	0,  // 9: nopacs.v1.SavedSearch.level:type_name -> nopacs.v1.SearchLevel
-	4,  // 10: nopacs.v1.SavedSearch.order:type_name -> nopacs.v1.SearchOrder
-	24, // 11: nopacs.v1.SavedSearch.created:type_name -> google.protobuf.Timestamp
-	24, // 12: nopacs.v1.SavedSearch.updated:type_name -> google.protobuf.Timestamp
-	0,  // 13: nopacs.v1.SaveSearchRequest.level:type_name -> nopacs.v1.SearchLevel
-	4,  // 14: nopacs.v1.SaveSearchRequest.order:type_name -> nopacs.v1.SearchOrder
-	11, // 15: nopacs.v1.SaveSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
-	11, // 16: nopacs.v1.GetSavedSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
-	11, // 17: nopacs.v1.ListSavedSearchesResponse.saved_searches:type_name -> nopacs.v1.SavedSearch
-	3,  // 18: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
-	7,  // 19: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
-	1,  // 20: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
-	12, // 21: nopacs.v1.SearchService.SaveSearch:input_type -> nopacs.v1.SaveSearchRequest
-	14, // 22: nopacs.v1.SearchService.GetSavedSearch:input_type -> nopacs.v1.GetSavedSearchRequest
-	16, // 23: nopacs.v1.SearchService.ListSavedSearches:input_type -> nopacs.v1.ListSavedSearchesRequest
-	18, // 24: nopacs.v1.SearchService.DeleteSavedSearch:input_type -> nopacs.v1.DeleteSavedSearchRequest
-	5,  // 25: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
-	8,  // 26: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
-	2,  // 27: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
-	13, // 28: nopacs.v1.SearchService.SaveSearch:output_type -> nopacs.v1.SaveSearchResponse
-	15, // 29: nopacs.v1.SearchService.GetSavedSearch:output_type -> nopacs.v1.GetSavedSearchResponse
-	17, // 30: nopacs.v1.SearchService.ListSavedSearches:output_type -> nopacs.v1.ListSavedSearchesResponse
-	19, // 31: nopacs.v1.SearchService.DeleteSavedSearch:output_type -> nopacs.v1.DeleteSavedSearchResponse
-	25, // [25:32] is the sub-list for method output_type
-	18, // [18:25] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	24, // 7: nopacs.v1.SearchResponse.instances:type_name -> nopacs.v1.SearchInstance
+	9,  // 8: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
+	10, // 9: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
+	9,  // 10: nopacs.v1.ListSearchAttributesResponse.instance_attributes:type_name -> nopacs.v1.SearchAttribute
+	0,  // 11: nopacs.v1.SavedSearch.level:type_name -> nopacs.v1.SearchLevel
+	4,  // 12: nopacs.v1.SavedSearch.order:type_name -> nopacs.v1.SearchOrder
+	25, // 13: nopacs.v1.SavedSearch.created:type_name -> google.protobuf.Timestamp
+	25, // 14: nopacs.v1.SavedSearch.updated:type_name -> google.protobuf.Timestamp
+	0,  // 15: nopacs.v1.SaveSearchRequest.level:type_name -> nopacs.v1.SearchLevel
+	4,  // 16: nopacs.v1.SaveSearchRequest.order:type_name -> nopacs.v1.SearchOrder
+	11, // 17: nopacs.v1.SaveSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
+	11, // 18: nopacs.v1.GetSavedSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
+	11, // 19: nopacs.v1.ListSavedSearchesResponse.saved_searches:type_name -> nopacs.v1.SavedSearch
+	3,  // 20: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
+	7,  // 21: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
+	1,  // 22: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
+	12, // 23: nopacs.v1.SearchService.SaveSearch:input_type -> nopacs.v1.SaveSearchRequest
+	14, // 24: nopacs.v1.SearchService.GetSavedSearch:input_type -> nopacs.v1.GetSavedSearchRequest
+	16, // 25: nopacs.v1.SearchService.ListSavedSearches:input_type -> nopacs.v1.ListSavedSearchesRequest
+	18, // 26: nopacs.v1.SearchService.DeleteSavedSearch:input_type -> nopacs.v1.DeleteSavedSearchRequest
+	5,  // 27: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
+	8,  // 28: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
+	2,  // 29: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
+	13, // 30: nopacs.v1.SearchService.SaveSearch:output_type -> nopacs.v1.SaveSearchResponse
+	15, // 31: nopacs.v1.SearchService.GetSavedSearch:output_type -> nopacs.v1.GetSavedSearchResponse
+	17, // 32: nopacs.v1.SearchService.ListSavedSearches:output_type -> nopacs.v1.ListSavedSearchesResponse
+	19, // 33: nopacs.v1.SearchService.DeleteSavedSearch:output_type -> nopacs.v1.DeleteSavedSearchResponse
+	27, // [27:34] is the sub-list for method output_type
+	20, // [20:27] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_search_proto_init() }

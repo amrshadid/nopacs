@@ -138,17 +138,37 @@ func (w *writer) through(level, to Level, alias, inner, ids string) (string, boo
 		return "", false
 	}
 	t, _ := w.c.Registry.Table(level)
+	linked, ok := w.linked(level, to, inner, ids)
+	if !ok {
+		return "", false
+	}
+	return alias + "." + t.Key + " IN (" + linked + ")", true
+}
+
+// linked writes the subquery of the keys of the rows at level whose
+// ancestor at level to is among ids, read through the level's link to it
+// (Table.Through), and reports whether the level has one. The ids at the
+// link's Via level, when it is not the level reached, are read through
+// the Via level's own link to it where that level has one (an instance's
+// series by the catalog's index of a study's series), else through its
+// table's Parents column.
+func (w *writer) linked(level, to Level, inner, ids string) (string, bool) {
+	t, _ := w.c.Registry.Table(level)
 	l, ok := t.Through[to]
 	if !ok {
 		return "", false
 	}
 	if l.Via != to {
-		v, _ := w.c.Registry.Table(l.Via)
 		m := inner + "m"
-		ids = "SELECT " + m + "." + v.Key + " FROM " + v.Name + " " + m + " WHERE " + m + "." + v.Parents[to] + " IN (" + ids + ")"
+		if via, ok := w.linked(l.Via, to, m, ids); ok {
+			ids = via
+		} else {
+			v, _ := w.c.Registry.Table(l.Via)
+			ids = "SELECT " + m + "." + v.Key + " FROM " + v.Name + " " + m + " WHERE " + m + "." + v.Parents[to] + " IN (" + ids + ")"
+		}
 	}
 	k := inner + "l"
-	return alias + "." + t.Key + " IN (SELECT " + k + "." + l.Key + " FROM " + l.Table + " " + k + " WHERE " + k + "." + l.Parent + " IN (" + ids + "))", true
+	return "SELECT " + k + "." + l.Key + " FROM " + l.Table + " " + k + " WHERE " + k + "." + l.Parent + " IN (" + ids + ")", true
 }
 
 // checkSize refuses a query that has grown past the bounds of the SQL or of
@@ -179,11 +199,16 @@ func (w *writer) leaf(l *Leaf, level Level, alias string) (string, error) {
 	if l.Op == OpAbsent {
 		// The values table holds a row for each value that is not empty,
 		// so a row has none where its key is not among the table's keys.
-		return alias + "." + t.Key + " NOT IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + v + "." + t.Key + " IS NOT NULL)", nil
+		return alias + "." + t.Key + " NOT IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + col.PickWhere(v) + v + "." + t.Key + " IS NOT NULL)", nil
 	}
 	s, err := w.compare(l, col, v, "")
 	if err != nil {
 		return "", err
+	}
+	// A values table shared by several attributes holds this one's rows
+	// under its number, which leads its indexes (Column.PickColumn).
+	if pick := col.PickWhere(v); pick != "" {
+		s = pick + "(" + s + ")"
 	}
 	return alias + "." + t.Key + " IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + s + ")", nil
 }

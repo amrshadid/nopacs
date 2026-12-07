@@ -20,6 +20,7 @@ import (
 // Store is what a backfill does with the tenant's database.
 type Store interface {
 	tenant.SearchBackfills
+	tenant.SearchExtras
 }
 
 // Storages opens the storages a pass reads, each once, and closes them at
@@ -99,6 +100,9 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 		res.Ended = true
 		return res, nil
 	}
+	if job.Removes.No != 0 {
+		return r.remove(ctx, jobID)
+	}
 	sts, err := r.cfg.Storages(ctx)
 	if err != nil {
 		return res, err
@@ -129,6 +133,11 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			row, lines, skipped, err := r.read(ctx, sts, s, instances)
 			if err != nil {
 				return res, err
+			}
+			if len(job.Extras) > 0 {
+				// Only the extra attributes' values are written: the header
+				// they are read from is not carried in the page.
+				row = row.WithExtras(job.Extras)
 			}
 			// A page of several series carries and writes a bounded number
 			// of instance rows: it ends before the series that would pass
@@ -168,6 +177,28 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 		res.Written += len(rows)
 		stale = 0
 		after = got.After
+	}
+}
+
+// remove takes a job that removes an extra attribute as far as it goes: page
+// after page of its rows deleted (tenant.SearchExtras.RemoveSearchExtraRows),
+// until the last, which deletes the attribute and ends the job. It reads no
+// storage.
+func (r *Runner) remove(ctx context.Context, jobID string) (Result, error) {
+	var res Result
+	for {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		j, err := r.cfg.Store.RemoveSearchExtraRows(ctx, jobID, r.cfg.Now())
+		if err != nil {
+			return res, err
+		}
+		if j.State.Ended() {
+			res.Ended = true
+			return res, nil
+		}
+		res.Written++
 	}
 }
 

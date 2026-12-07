@@ -56,8 +56,9 @@ type HeldStatement struct {
 }
 
 // RunSearchBackfill runs the contract of the tenant port's search backfill
-// (tenant.SearchBackfills), and of the search rows through the corrections
-// that touch them, against the stores open makes, with the hooks the driver
+// (tenant.SearchBackfills), of the search rows through the corrections that
+// touch them, and of the extra search attributes (tenant.SearchExtras),
+// against the stores open makes, with the hooks the driver
 // gives.
 func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 	old := func(f func(*penv, func(testing.TB, tenant.Pipeline, string))) func(*penv, SearchHooks) {
@@ -91,6 +92,19 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"InstanceRowsBackfillKeepsAWritersRow", testInstanceRowsBackfillKeepsAWritersRow},
 		{"InstanceRowsBackfillWaitsForTheSeries", testInstanceRowsBackfillWaitsForTheSeries},
 		{"InstanceRowsBackfillHidesOnlyItsOwnRows", testInstanceRowsBackfillHidesOnlyItsOwnRows},
+		{"SearchExtraRefusals", testSearchExtraRefusals},
+		{"SearchExtraFills", testSearchExtraFills},
+		{"SearchExtraRemove", testSearchExtraRemove},
+		{"SearchExtraMasked", testSearchExtraMasked},
+		{"SearchExtraFollowsCorrections", testSearchExtraFollowsCorrections},
+		{"SearchExtraThroughARebuild", testSearchExtraThroughARebuild},
+		{"SearchExtraMadeBuiltIn", testSearchExtraMadeBuiltIn},
+		{"SearchExtraEditUndoAfterFill", testSearchUndoAfterFill(false, true)},
+		{"SearchExtraEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(false, false)},
+		{"SearchExtraDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(false)},
+		{"SearchBackfillEditUndoAfterFill", testSearchUndoAfterFill(true, true)},
+		{"SearchBackfillEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(true, false)},
+		{"SearchBackfillDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(true)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -273,6 +287,7 @@ func testSearchBackfillFills(e *penv, building func(testing.TB, tenant.Pipeline,
 	fresh.backfillTenant(true)
 	_, _, err := e.seriesQuery(`EchoTime == 30`, query.LevelSeries)
 	e.wantKind("a search on an attribute being filled", err, fault.Precondition)
+	e.wantFacetRefused(backfillField)
 	if _, _, err := e.seriesQuery(`Modality == "MR"`, query.LevelSeries); err != nil {
 		e.Errorf("a search that does not name the attribute: %v", err)
 	}

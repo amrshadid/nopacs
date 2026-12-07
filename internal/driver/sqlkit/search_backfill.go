@@ -73,44 +73,46 @@ func (k Sending) QueueSearchBackfill(ctx context.Context, q tenant.SearchBackfil
 		if err != nil {
 			return err
 		}
-		var seriesList, hidden int64
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM series`, nil, &seriesList); err != nil {
-			return err
-		}
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM hidden_series`, nil, &hidden); err != nil {
-			return err
-		}
-		seriesList += hidden
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
-			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
-			series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
-			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
-			VALUES (?, 'search_backfill', '', '', '', '', '', '', NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
-			?, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
-			q.ID, k.D.Bool(false), q.KeyID, k.D.Time(q.Now), k.D.Time(q.Now), k.D.Time(q.Now), k.D.Bool(true), k.D.Bool(true), k.D.Bool(true),
-			seriesList, seriesList); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO search_backfill_jobs (job_id, fields, after_series_id, skipped) VALUES (?, ?, 0, 0)`,
-			q.ID, strings.Join(fields, ",")); err != nil {
-			return err
-		}
-		r, err := jobInTx(ctx, tx, q.ID, "")
+		seriesList, err := countBackfillSeries(ctx, tx)
 		if err != nil {
 			return err
 		}
-		e, err := tenant.JobStepEvent("", r.job, q.Now)
-		if err != nil {
-			return err
-		}
-		out = r.job
-		if err := tx.WriteEvents(ctx, e); err != nil {
+		if out, err = k.insertBackfillJob(ctx, tx, q.ID, q.KeyID, q.Now, seriesList, fields...); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit, guard)
 	})
 	return out, err
+}
+
+// insertBackfillJob makes a queued search backfill job of the id covering
+// fields, over seriesList series, with its event, in the caller's
+// transaction, and returns it.
+func (k Sending) insertBackfillJob(ctx context.Context, tx SendingTx, id, keyID string, now time.Time, seriesList int64, fields ...string) (tenant.Job, error) {
+	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
+		receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
+		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+		series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
+		VALUES (?, 'search_backfill', '', '', '', '', '', '', NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
+		?, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
+		id, k.D.Bool(false), keyID, k.D.Time(now), k.D.Time(now), k.D.Time(now), k.D.Bool(true), k.D.Bool(true), k.D.Bool(true),
+		seriesList, seriesList); err != nil {
+		return tenant.Job{}, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO search_backfill_jobs (job_id, fields, after_series_id, skipped) VALUES (?, ?, 0, 0)`,
+		id, strings.Join(fields, ",")); err != nil {
+		return tenant.Job{}, err
+	}
+	r, err := jobInTx(ctx, tx, id, "")
+	if err != nil {
+		return tenant.Job{}, err
+	}
+	e, err := tenant.JobStepEvent("", r.job, now)
+	if err != nil {
+		return tenant.Job{}, err
+	}
+	return r.job, tx.WriteEvents(ctx, e)
 }
 
 // backfillIn reads a search backfill job's own part with the lock given, or
@@ -128,6 +130,9 @@ func (k Sending) backfillIn(ctx context.Context, tx SendingTx, id, lock string) 
 	}
 	if fields != "" {
 		out.Fields = strings.Split(fields, ",")
+	}
+	if err := backfillExtras(ctx, tx, &out); err != nil {
+		return out, err
 	}
 	r, err := jobInTx(ctx, tx, id, lock)
 	if err != nil {
@@ -188,6 +193,9 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 		if bj.Job.State.Ended() {
 			return tenant.Precondition("the search backfill job has ended " + string(bj.Job.State) + "; it writes nothing more")
 		}
+		if bj.Removes.No != 0 {
+			return tenant.Precondition("the search backfill job removes an extra attribute; it reads no series")
+		}
 		if bj.After != a.After {
 			return tenant.Precondition("the page begins at series " + strconv.FormatInt(a.After, 10) + " and the job stands at series " +
 				strconv.FormatInt(bj.After, 10) + "; another runner wrote it")
@@ -242,6 +250,14 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 			}
 			if r.Skipped {
 				skipped++
+				continue
+			}
+			if len(bj.Extras) > 0 {
+				// A job that fills extra attributes writes only their rows.
+				if err := fillExtras(ctx, tx, bj.Extras, r); err != nil {
+					return err
+				}
+				filled++
 				continue
 			}
 			if r.Correction != "" {
@@ -300,8 +316,23 @@ func (k Sending) EndSearchBackfill(ctx context.Context, id string, now time.Time
 			}
 			return tenant.Precondition("the search backfill job has series past its place left to read")
 		}
+		if bj.Removes.No != 0 {
+			return tenant.Precondition("the search backfill job removes an extra attribute; its rows are removed in pages, which end it")
+		}
 		for _, f := range bj.Fields {
 			if _, err := tx.Exec(ctx, `UPDATE search_attributes SET state = 'ready' WHERE field = ?`, f); err != nil {
+				return err
+			}
+		}
+		for _, x := range bj.Extras {
+			if _, err := tx.Exec(ctx, `UPDATE `+search.ExtraDefinitions+` SET state = ? WHERE attr_no = ? AND state = ?`,
+				search.ExtraReady, x.No, search.ExtraBuilding); err != nil {
+				return err
+			}
+		}
+		if len(bj.Extras) > 0 {
+			// #nosec G202 -- the table name is the package's constant.
+			if _, err := tx.Exec(ctx, `ANALYZE `+search.ExtraTable); err != nil {
 				return err
 			}
 		}

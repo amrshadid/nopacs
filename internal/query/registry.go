@@ -111,8 +111,32 @@ type Column struct {
 	// digits and dots, with no case or accent, so its folded form is itself.
 	// A folded comparison of it is compared exactly, on its exact index, and
 	// a value that is not a UID is refused (Resolve) rather than matching no
-	// row. Text only, with an exact index and no folded column.
+	// row. Text only, with an exact index and no folded column; its values
+	// may be held in a values table.
 	UID bool
+	// PickColumn and Pick, when PickColumn is not empty, say the values
+	// table is shared by several columns, each holding its rows under its
+	// own number: the column's rows are those whose PickColumn holds Pick.
+	// A tenant's extra attributes are held so, one table for all of them,
+	// so adding one changes no schema. Pick is the registry's, written into
+	// the SQL as a literal (PickWhere), never read from a condition; it
+	// leads the values table's indexes, so the database finds one column's
+	// values by an index probe. Only with Values.
+	PickColumn string
+	// Pick is the number of the column's rows in its shared values table.
+	Pick int
+}
+
+// PickWhere returns the condition, followed by " AND ", that keeps the rows
+// of a shared values table (Column.PickColumn) that hold the column's values,
+// written for the table under alias; "" for a column whose values table is
+// its own. Its text is the registry's name and a number, never a value of a
+// condition.
+func (c Column) PickWhere(alias string) string {
+	if c.PickColumn == "" {
+		return ""
+	}
+	return alias + "." + c.PickColumn + " = " + strconv.Itoa(c.Pick) + " AND "
 }
 
 // Alias is another name of a registered field: a DICOM attribute that names
@@ -210,8 +234,9 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 // must parse and appear once at its level (it may appear at other levels,
 // a column at each, of one type); its level must have a table; a folded
 // column or a folded index is text only; a trigram index needs a folded
-// column; a UID column is text with an exact index and no folded column or
-// values table. A table's link to a level above (Table.Through) needs its
+// column; a UID column is text with an exact index and no folded column; a
+// column that picks its rows of a shared values table names the table, a
+// plain identifier for the column it picks by and a number from 1. A table's link to a level above (Table.Through) needs its
 // parent column for that level, a Via between the two levels and, when
 // Via is not the level reached, a Via table with a parent column for it.
 // Each alias must parse, name no registered field and appear
@@ -321,8 +346,16 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 		if c.Values == "" && isPersonName(f) {
 			return nil, errors.New("query: field " + key + " is a person's name, matched by each component group; it needs a values table")
 		}
-		if c.UID && (c.Type != TypeText || c.Folded != "" || c.Values != "" || c.Index != IndexExact) {
-			return nil, errors.New("query: field " + key + " is a UID: text with an exact index, no folded column and no values table")
+		if c.UID && (c.Type != TypeText || c.Folded != "" || c.Index != IndexExact) {
+			return nil, errors.New("query: field " + key + " is a UID: text with an exact index and no folded column")
+		}
+		if c.PickColumn != "" {
+			if c.Values == "" || c.Pick < 1 {
+				return nil, errors.New("query: field " + key + " picks its rows of a values table it does not name, or by a number below 1")
+			}
+			if !identifier.MatchString(c.PickColumn) {
+				return nil, errors.New("query: " + strconv.Quote(c.PickColumn) + " is not a plain identifier")
+			}
 		}
 		r.cols[colKey{key, c.Level}] = c
 		r.levels[key] = insertLevel(r.levels[key], c.Level)

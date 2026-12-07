@@ -120,16 +120,38 @@ func ExtractInstanceJSON(js []byte) InstanceRow {
 // row for a line that keeps none (null, with "dataset_omitted") or that
 // cannot be read.
 func ExtractInstanceLine(line []byte) InstanceRow {
-	if len(line) == 0 {
+	js := lineDataset(line)
+	if js == nil {
 		return InstanceRow{}
+	}
+	return ExtractInstanceJSON(js)
+}
+
+// ExtractLine is ExtractJSON for a whole line of a series' metadata file, as
+// JSON, the line of the file source: the row read from the data set its
+// "dataset" member keeps, and whether it keeps one. A line that keeps none
+// (null, with "dataset_omitted") or that cannot be read gives no row.
+func ExtractLine(line []byte, source string) (Row, bool) {
+	js := lineDataset(line)
+	if js == nil {
+		return Row{}, false
+	}
+	return ExtractJSON(js, source), true
+}
+
+// lineDataset returns the data set a line of a series' metadata file keeps,
+// as DICOM JSON, or nil when it keeps none or cannot be read.
+func lineDataset(line []byte) []byte {
+	if len(line) == 0 {
+		return nil
 	}
 	var in struct {
 		Dataset json.RawMessage `json:"dataset"`
 	}
 	if json.Unmarshal(line, &in) != nil || len(in.Dataset) == 0 || string(in.Dataset) == "null" {
-		return InstanceRow{}
+		return nil
 	}
-	return ExtractInstanceJSON(in.Dataset)
+	return in.Dataset
 }
 
 // instanceKeys returns the DICOM JSON keys of the instance row's attributes.

@@ -429,6 +429,7 @@ type PipelineParts interface {
 	Disposal
 	DeleteBatches
 	SearchBackfills
+	SearchExtras
 	DeidCoverages
 	QueryRetrieveJobs
 	Transfers

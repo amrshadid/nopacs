@@ -92,6 +92,14 @@ type SendingDialect struct {
 	// SkipLocked is the clause that locks the rows read and skips those
 	// another transaction holds (" FOR UPDATE SKIP LOCKED"), or "".
 	SkipLocked string
+	// HoldSearchWrites is a statement that waits for every transaction
+	// that has written a series' search row (search.SeriesTable) to end, and
+	// holds off any other from writing one until this transaction ends
+	// ("LOCK TABLE series_search IN SHARE MODE"), or "" where one writer
+	// runs at a time. A change of the tenant's extra search attributes runs
+	// it first: a writer reads the extra attributes after writing the row
+	// (WriteSearch), so each sees the change or ended before it.
+	HoldSearchWrites string
 	// NotEnded is the condition of the jobs that have not ended, written
 	// as the partial indexes of those jobs are ("ended = 0", "NOT ended"),
 	// so a planner that matches a condition by its text uses them.

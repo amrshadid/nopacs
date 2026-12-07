@@ -12,7 +12,7 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Patient, Series, Study } from "./catalog_pb.js";
+import type { Patient, SearchInstance, Series, Study } from "./catalog_pb.js";
 import { file_nopacs_v1_catalog } from "./catalog_pb.js";
 import type { Job } from "./job_pb.js";
 import { file_nopacs_v1_job } from "./job_pb.js";
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iItwBCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJEiUKBW9yZGVyGAggAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhQKDHNhdmVkX3NlYXJjaBgJIAEoCSIwCgtTZWFyY2hPcmRlchINCgVmaWVsZBgBIAEoCRISCgpkZXNjZW5kaW5nGAIgASgIIoMCCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQiwgEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSEAoIc29ydGFibGUYCCABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCSKJAQoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCRIQCghzb3J0YWJsZRgGIAEoCBIPCgdhbGlhc2VzGAcgAygJIvECCgtTYXZlZFNlYXJjaBIMCgRuYW1lGAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESFgoOcXVlcnlfd2l0aGhlbGQYBCABKAgSJQoFb3JkZXIYBSADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISGAoLZGVzY3JpcHRpb24YBiABKAlCA4ABARIOCgZzaGFyZWQYByABKAgSFAoMb3duZXJfa2V5X2lkGAggASgJEhQKDG93bmVyX2hvbGRlchgJIAEoCRIrCgdjcmVhdGVkGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgd1cGRhdGVkGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAwgASgJEhwKFGRlc2NyaXB0aW9uX3dpdGhoZWxkGA0gASgIItwBChFTYXZlU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgVsZXZlbBgDIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgEIAEoCUIDgAEBEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEg8KB3JlcGxhY2UYCCABKAgSDAoEZXRhZxgJIAEoCSJCChJTYXZlU2VhcmNoUmVzcG9uc2USLAoMc2F2ZWRfc2VhcmNoGAEgASgLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoIjUKFUdldFNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJGChZHZXRTYXZlZFNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCJRChhMaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJImQKGUxpc3RTYXZlZFNlYXJjaGVzUmVzcG9uc2USLgoOc2F2ZWRfc2VhcmNoZXMYASADKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2gSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkYKGERlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRldGFnGAMgASgJIhsKGURlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UqdgoLU2VhcmNoTGV2ZWwSHAoYU0VBUkNIX0xFVkVMX1VOU1BFQ0lGSUVEEAASFwoTU0VBUkNIX0xFVkVMX1NFUklFUxABEhYKElNFQVJDSF9MRVZFTF9TVFVEWRACEhgKFFNFQVJDSF9MRVZFTF9QQVRJRU5UEAMykgUKDVNlYXJjaFNlcnZpY2USQgoGU2VhcmNoEhgubm9wYWNzLnYxLlNlYXJjaFJlcXVlc3QaGS5ub3BhY3MudjEuU2VhcmNoUmVzcG9uc2UiA5ACARJsChRMaXN0U2VhcmNoQXR0cmlidXRlcxImLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1JlcXVlc3QaJy5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZSIDkAIBEl4KEUJhY2tmaWxsQXR0cmlidXRlEiMubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVxdWVzdBokLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlc3BvbnNlEkkKClNhdmVTZWFyY2gSHC5ub3BhY3MudjEuU2F2ZVNlYXJjaFJlcXVlc3QaHS5ub3BhY3MudjEuU2F2ZVNlYXJjaFJlc3BvbnNlEloKDkdldFNhdmVkU2VhcmNoEiAubm9wYWNzLnYxLkdldFNhdmVkU2VhcmNoUmVxdWVzdBohLm5vcGFjcy52MS5HZXRTYXZlZFNlYXJjaFJlc3BvbnNlIgOQAgESYwoRTGlzdFNhdmVkU2VhcmNoZXMSIy5ub3BhY3MudjEuTGlzdFNhdmVkU2VhcmNoZXNSZXF1ZXN0GiQubm9wYWNzLnYxLkxpc3RTYXZlZFNlYXJjaGVzUmVzcG9uc2UiA5ACARJjChFEZWxldGVTYXZlZFNlYXJjaBIjLm5vcGFjcy52MS5EZWxldGVTYXZlZFNlYXJjaFJlcXVlc3QaJC5ub3BhY3MudjEuRGVsZXRlU2F2ZWRTZWFyY2hSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iItwBCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJEiUKBW9yZGVyGAggAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhQKDHNhdmVkX3NlYXJjaBgJIAEoCSIwCgtTZWFyY2hPcmRlchINCgVmaWVsZBgBIAEoCRISCgpkZXNjZW5kaW5nGAIgASgIIrECCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlEiwKCWluc3RhbmNlcxgIIAMoCzIZLm5vcGFjcy52MS5TZWFyY2hJbnN0YW5jZUIOCgxfdG90YWxfY291bnQiLwoKRmFjZXRWYWx1ZRISCgV2YWx1ZRgBIAEoCUIDgAEBEg0KBWNvdW50GAIgASgDIi0KG0xpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkivgEKHExpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2USLgoKYXR0cmlidXRlcxgBIAMoCzIaLm5vcGFjcy52MS5TZWFyY2hBdHRyaWJ1dGUSNQoOY2F0YWxvZ19maWVsZHMYAiADKAsyHS5ub3BhY3MudjEuU2VhcmNoQ2F0YWxvZ0ZpZWxkEjcKE2luc3RhbmNlX2F0dHJpYnV0ZXMYAyADKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlIsIBCg9TZWFyY2hBdHRyaWJ1dGUSDQoFZmllbGQYASABKAkSDQoFcmVhZHkYAiABKAgSFgoOc2VyaWVzX3NraXBwZWQYAyABKAMSEwoLZGVzY3JpcHRpb24YBCABKAkSDAoEa2luZBgFIAEoCRIPCgdleGFtcGxlGAYgASgJEg0KBW11bHRpGAcgASgIEhAKCHNvcnRhYmxlGAggASgIEg8KB2FsaWFzZXMYCSADKAkSEwoLYWxpYXNfbGV2ZWwYCiABKAkiiQEKElNlYXJjaENhdGFsb2dGaWVsZBINCgVmaWVsZBgBIAEoCRINCgVsZXZlbBgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIMCgRraW5kGAQgASgJEg8KB2V4YW1wbGUYBSABKAkSEAoIc29ydGFibGUYBiABKAgSDwoHYWxpYXNlcxgHIAMoCSLxAgoLU2F2ZWRTZWFyY2gSDAoEbmFtZRgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhYKDnF1ZXJ5X3dpdGhoZWxkGAQgASgIEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEhQKDG93bmVyX2tleV9pZBgIIAEoCRIUCgxvd25lcl9ob2xkZXIYCSABKAkSKwoHY3JlYXRlZBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHdXBkYXRlZBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgMIAEoCRIcChRkZXNjcmlwdGlvbl93aXRoaGVsZBgNIAEoCCLcAQoRU2F2ZVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSJQoFbGV2ZWwYAyABKA4yFi5ub3BhY3MudjEuU2VhcmNoTGV2ZWwSEgoFcXVlcnkYBCABKAlCA4ABARIlCgVvcmRlchgFIAMoCzIWLm5vcGFjcy52MS5TZWFyY2hPcmRlchIYCgtkZXNjcmlwdGlvbhgGIAEoCUIDgAEBEg4KBnNoYXJlZBgHIAEoCBIPCgdyZXBsYWNlGAggASgIEgwKBGV0YWcYCSABKAkiQgoSU2F2ZVNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCI1ChVHZXRTYXZlZFNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiRgoWR2V0U2F2ZWRTZWFyY2hSZXNwb25zZRIsCgxzYXZlZF9zZWFyY2gYASABKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2giUQoYTGlzdFNhdmVkU2VhcmNoZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJkChlMaXN0U2F2ZWRTZWFyY2hlc1Jlc3BvbnNlEi4KDnNhdmVkX3NlYXJjaGVzGAEgAygLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJGChhEZWxldGVTYXZlZFNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkSDAoEZXRhZxgDIAEoCSIbChlEZWxldGVTYXZlZFNlYXJjaFJlc3BvbnNlKpEBCgtTZWFyY2hMZXZlbBIcChhTRUFSQ0hfTEVWRUxfVU5TUEVDSUZJRUQQABIXChNTRUFSQ0hfTEVWRUxfU0VSSUVTEAESFgoSU0VBUkNIX0xFVkVMX1NUVURZEAISGAoUU0VBUkNIX0xFVkVMX1BBVElFTlQQAxIZChVTRUFSQ0hfTEVWRUxfSU5TVEFOQ0UQBDKSBQoNU2VhcmNoU2VydmljZRJCCgZTZWFyY2gSGC5ub3BhY3MudjEuU2VhcmNoUmVxdWVzdBoZLm5vcGFjcy52MS5TZWFyY2hSZXNwb25zZSIDkAIBEmwKFExpc3RTZWFyY2hBdHRyaWJ1dGVzEiYubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBonLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlIgOQAgESXgoRQmFja2ZpbGxBdHRyaWJ1dGUSIy5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0GiQubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVzcG9uc2USSQoKU2F2ZVNlYXJjaBIcLm5vcGFjcy52MS5TYXZlU2VhcmNoUmVxdWVzdBodLm5vcGFjcy52MS5TYXZlU2VhcmNoUmVzcG9uc2USWgoOR2V0U2F2ZWRTZWFyY2gSIC5ub3BhY3MudjEuR2V0U2F2ZWRTZWFyY2hSZXF1ZXN0GiEubm9wYWNzLnYxLkdldFNhdmVkU2VhcmNoUmVzcG9uc2UiA5ACARJjChFMaXN0U2F2ZWRTZWFyY2hlcxIjLm5vcGFjcy52MS5MaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QaJC5ub3BhY3MudjEuTGlzdFNhdmVkU2VhcmNoZXNSZXNwb25zZSIDkAIBEmMKEURlbGV0ZVNhdmVkU2VhcmNoEiMubm9wYWNzLnYxLkRlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBokLm5vcGFjcy52MS5EZWxldGVTYXZlZFNlYXJjaFJlc3BvbnNlIgOQAgJiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -264,6 +264,13 @@ export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
    * @generated from field: repeated nopacs.v1.FacetValue facet = 7;
    */
   facet: FacetValue[];
+
+  /**
+   * The page's instances, when the level is instance.
+   *
+   * @generated from field: repeated nopacs.v1.SearchInstance instances = 8;
+   */
+  instances: SearchInstance[];
 };
 
 /**
@@ -342,11 +349,26 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
   /**
    * The catalog fields a condition can also name, each described as an
    * attribute is: the labels, the study's date, receiver and application
-   * entity titles, and the study's and series' UIDs.
+   * entity titles, and the study's, series' and instance's UIDs.
    *
    * @generated from field: repeated nopacs.v1.SearchCatalogField catalog_fields = 2;
    */
   catalogFields: SearchCatalogField[];
+
+  /**
+   * The attributes each instance's own row holds, searched at the instance
+   * level and, from a series, study or patient, inside has instance (...):
+   * the attributes that vary inside a series. A keyword the series' row holds
+   * too (ImageType) means the instance's value at the instance level and the
+   * series' at the others. ready and series_skipped are those of the
+   * instance rows as a whole: while the instances archived before the rows
+   * were kept are still being read (a search backfill), every one of these
+   * is not ready, and a search at the instance level or reaching it is
+   * refused as a precondition failure.
+   *
+   * @generated from field: repeated nopacs.v1.SearchAttribute instance_attributes = 3;
+   */
+  instanceAttributes: SearchAttribute[];
 };
 
 /**
@@ -421,7 +443,8 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
   multi: boolean;
 
   /**
-   * Whether a search of series may be sorted by it (SearchRequest.order): a
+   * Whether a search of series (of instances, for one of
+   * instance_attributes) may be sorted by it (SearchRequest.order): a
    * single-valued attribute; a multi-valued one has no single value to
    * sort by.
    *
@@ -471,7 +494,7 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
   field: string;
 
   /**
-   * The level that holds it: "patient", "study" or "series".
+   * The level that holds it: "patient", "study", "series" or "instance".
    *
    * @generated from field: string level = 2;
    */
@@ -938,6 +961,14 @@ export enum SearchLevel {
    * @generated from enum value: SEARCH_LEVEL_PATIENT = 3;
    */
   PATIENT = 3,
+
+  /**
+   * The instances that meet it, each by its own row of the attributes that
+   * vary inside a series (instance_attributes in ListSearchAttributes).
+   *
+   * @generated from enum value: SEARCH_LEVEL_INSTANCE = 4;
+   */
+  INSTANCE = 4,
 }
 
 /**
@@ -947,10 +978,10 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_search, 0);
 
 /**
- * SearchService finds the patients, studies and series of a tenant by a
- * condition on the values their files hold, in the condition language a
- * receiver's routing rules are written in. It reads the tenant's database
- * alone, never a storage.
+ * SearchService finds the patients, studies, series and instances of a
+ * tenant by a condition on the values their files hold, in the condition
+ * language a receiver's routing rules are written in. It reads the tenant's
+ * database alone, never a storage.
  *
  * A condition is text such as
  *
@@ -964,8 +995,9 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * absent; "and", "or" and "not" join them. "has" and "every" reach across
  * levels: `has series (Modality == "CT")` asks of a study that it holds a
  * series of that modality, `every series (...)` that all its series meet a
- * condition, and the same of a patient's studies. A text comparison with
- * "=" ignores case and accents; "==" does not.
+ * condition, and the same of a patient's studies and of the instances of a
+ * series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+ * text comparison with "=" ignores case and accents; "==" does not.
  *
  * What is searchable. The search tables hold, for each series, a column for
  * each attribute listed by ListSearchAttributes, read from the header of the
@@ -973,7 +1005,10 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * identified, never the original a profile changed), so a series is
  * described by one of its files: an attribute that varies inside a series
  * describes that file. A study's date, its receiver and AE titles, and a
- * patient's label are the catalog's.
+ * patient's label are the catalog's. Each instance has a row of its own,
+ * read from its own line of its series' metadata file, holding the
+ * attributes that vary inside a series (instance_attributes in
+ * ListSearchAttributes), searched at the instance level.
  *
  * Indexes. A search is refused as invalid, with a message that names the
  * attribute to index, unless an index serves it: an "and" is served when one
@@ -997,18 +1032,27 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * such rows match no condition, are in no count or facet, and are never
  * answered, since which rows a condition keeps would tell the values of the
  * files. Everything else is searched as for any key. The exclusion is of
- * whole rows, also for a condition on a label only.
+ * whole rows, also for a condition on a label only. An instance is left out
+ * when its series is: every instance of a series holding one archived as
+ * received, de-identified ones included, as the DICOMweb search of
+ * instances leaves them out. A row left out is never taken for absent
+ * either: a condition about it (not has, every) is answered only where it
+ * holds whatever that row holds, so the answer never tells that such a row
+ * exists; below a patient one is always assumed to.
  *
  * An attribute added to the search tables after series were archived is
  * searchable once those series have been read for it (a search job); a search
- * that names it before then is refused as a precondition failure.
+ * that names it before then is refused as a precondition failure. So is a
+ * search at the instance level, or reaching it, while the rows of the
+ * instances archived before those rows were kept are being read.
  *
  * @generated from service nopacs.v1.SearchService
  */
 export const SearchService: GenService<{
   /**
-   * Search answers a page of the patients, studies or series of a tenant that
-   * meet a condition, with a count and the values of one field when asked.
+   * Search answers a page of the patients, studies, series or instances of a
+   * tenant that meet a condition, with a count and the values of one field
+   * when asked.
    *
    * Role: reader on the tenant.
    * Audit: one entry in the tenant's log, with the level, the condition's
@@ -1022,7 +1066,9 @@ export const SearchService: GenService<{
    * sort at the level, of more than three fields, or naming one twice; a
    * page token not this search's; a saved search with a level, query or
    * order beside it), precondition failed (an attribute still
-   * being filled; a facet of more rows than search.facet-rows; an order the
+   * being filled; the instance rows still being built, for a search at the
+   * instance level or reaching it; a facet of more rows than
+   * search.facet-rows; an order the
    * database must sort of more rows than search.sort-rows), not found (a
    * saved search the caller may not see; a tenant that does not exist,
    * for a caller who may list every tenant), unavailable (the tenant's

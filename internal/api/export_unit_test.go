@@ -172,6 +172,22 @@ func TestParseExportChecksTheRequest(t *testing.T) {
 	if s, _ := get("level=study"); len(s.columns) != len(studyExportFields) {
 		t.Errorf("a study export writes %d fields by default, want %d", len(s.columns), len(studyExportFields))
 	}
+	// An instance's export adds its own attributes, but those it writes as
+	// columns of its level and those its series' row holds too, once each.
+	s, err := get("level=instance")
+	if err != nil || s.level != query.LevelInstance {
+		t.Fatalf("an instance export is %+v, %v", s, err)
+	}
+	names := map[string]int{}
+	for _, c := range s.columns {
+		names[c.name]++
+	}
+	for _, a := range search.InstanceAttributes() {
+		own := a.Keyword == "SOPClassUID" || a.Keyword == "InstanceNumber"
+		if (own && names[a.Keyword] != 0) || (!own && names[a.Keyword] != 1) {
+			t.Errorf("an instance export writes %s %d times by default", a.Keyword, names[a.Keyword])
+		}
+	}
 	if s, _ := get("level=patient"); len(s.columns) != 0 {
 		t.Errorf("a patient export writes %d fields by default, want none", len(s.columns))
 	}
@@ -187,7 +203,7 @@ func TestParseExportChecksTheRequest(t *testing.T) {
 	if err != nil || len(x.columns) != 3 || x.csv || x.columns[1].name != "SliceThickness" || !x.columns[2].number {
 		t.Errorf("fields with a tag in parentheses are %+v, %v", x.columns, err)
 	}
-	for _, q := range []string{"level=instance", "format=xml", "fields=PatientBirthDate", "fields=Modality%20%3D%3D", "nope=1", "q=a&q=b",
+	for _, q := range []string{"level=frame", "format=xml", "fields=PatientBirthDate", "fields=Modality%20%3D%3D", "nope=1", "q=a&q=b",
 		"format=jsonl&spreadsheet_safe=true", "spreadsheet_safe=maybe", "q=Modality%20%3D%3D"} {
 		if _, err := get(q); err == nil {
 			t.Errorf("the query %q is accepted", q)

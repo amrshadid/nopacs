@@ -484,7 +484,9 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	}); err != nil {
 		return err
 	}
-	if err := RestoreEditSearch(ctx, tx, id); err != nil {
+	// A delete keeps no line of the instance it hid: the kept row is given
+	// back.
+	if err := RestoreEditSearch(ctx, tx, id, nil); err != nil {
 		return err
 	}
 	return dropHidden(ctx, tx, id)

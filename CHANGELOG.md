@@ -56,6 +56,38 @@ All notable changes to NoPACs are written here. The form is
   search screen with `o`; the assistant's `saved_searches` tool keeps,
   lists and removes them, each change previewed and confirmed, and its
   `search` tool runs one with `saved_search`.
+- Search lists instances: `Search` at `SEARCH_LEVEL_INSTANCE` answers each
+  instance with its patient, study and series (labels and ids), its Series
+  and SOP Instance UIDs, SOP Class UID, Instance Number, size and archive
+  time, with counts, facets, orders and pages as at the other levels; its
+  conditions name an instance's own attributes (SOP Class UID, Instance
+  Number, Acquisition Number, Content Date and Time, Image Type and the
+  others its row holds) and its SOP Instance UID (`instance.sop_uid`,
+  `SOPInstanceUID`). `has instance (...)` and `every instance (...)` reach
+  instances from series, studies and patients, and `has series`, `has
+  study` and `has patient` reach up from instances. The export writes
+  instances in CSV and JSON Lines (`level=instance`). `ListSearchAttributes`
+  lists an instance's attributes in `instance_attributes`, ready once the
+  instance rows are; until then a search of instances, or one reaching
+  them, is refused and says the rows are being built. A masked key finds no
+  instance of a series that holds one archived as received, counts none and
+  facets none, and a condition on such an instance is never taken as false
+  for it, as its DICOMweb search of instances answers.
+- A tenant's admin can add up to 32 DICOM attributes outside the built-in
+  list to what its searches can name: a public attribute of the data
+  dictionary with a keyword, not a sequence, not binary data and not a tag
+  value, its kind (text, code, name, number, date, time, date and time,
+  UID) taken from its VR. Its values are read from each series' file with
+  the lowest SOP Instance UID, as the built-in ones are (at most 64 values,
+  each up to 1 KiB), and every condition but contains, words and a leading
+  wildcard is served by an index. Added to a tenant that holds series, the
+  attribute is filled by a search backfill job, and a search naming it is
+  refused until the job ends; series archived meanwhile get their values
+  as they are archived. Removing it takes it out of every search at once,
+  and a job deletes its values, after which its place is free for another.
+  Its values follow edits, deletes, undos, purges and a rebuild of the
+  catalog, and a masked key's search never answers from a series archived
+  as received.
 - Topics: short names (1 to 64 of a-z, 0-9, `.`, `_`, `-`; at most 32 per
   row) attached to a patient, a study or a series with `TopicService`
   (`AddTopics` and `RemoveTopics` as writer; `GetTopics` and

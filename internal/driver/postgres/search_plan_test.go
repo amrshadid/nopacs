@@ -35,8 +35,8 @@ func searchSeqFault(plan string) string {
 // patient or a study above the rows listed reads no table whole: the
 // statements of a first page, a later page and a count, as the search
 // sends them, run (EXPLAIN ANALYZE) on an analyzed tenant of 30,000 series,
-// hold no Seq Scan that ran (with a masked key's restriction the plans are
-// logged only). Postgres reaches the parents through the series' view
+// hold no Seq Scan that ran (with a masked key's restriction, and for a
+// search reaching the instances, the plans are logged only). Postgres reaches the parents through the series' view
 // itself, whose outer joins it reorders. It also guards the answer: each
 // search, paged, returns the rows the catalog's own join returns.
 func TestSearchHasPlans(t *testing.T) {
@@ -48,19 +48,25 @@ func TestSearchHasPlans(t *testing.T) {
 	conn := admin(t, address)
 	fillCatalog(t, conn, 1000)
 	mustExec(t, conn,
-		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`,
-		`ANALYZE`)
+		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`)
+	mustExec(t, conn, testkit.SearchInstanceFill...)
+	mustExec(t, conn, `ANALYZE`)
 	for _, c := range testkit.SearchMaskedPlans {
-		checkSearchPlans(t, conn, c.Cond, c.Level, true)
+		checkSearchPlans(t, conn, c.Cond, c.Level, true, false)
 	}
-	for _, c := range testkit.SearchHasCases {
-		n := checkSearchPlans(t, conn, c.Cond, c.Level, false)
-		checkSearchPlans(t, conn, c.Cond, c.Level, true)
+	cases := slices.Concat(testkit.SearchHasCases, testkit.SearchInstanceCases)
+	for i, c := range cases {
+		// A search reaching the instances may hash a read of a table
+		// whole when its estimate says so (testkit.SearchInstanceCases).
+		n := checkSearchPlans(t, conn, c.Cond, c.Level, false, i < len(testkit.SearchHasCases))
+		checkSearchPlans(t, conn, c.Cond, c.Level, true, false)
 		want := catalogRefs(t, conn, c.Want)
 		if len(want) == 0 {
 			t.Fatalf("%q: the catalog holds no row it keeps; it proves nothing", c.Cond)
 		}
-		if got := searchRefs(t, p, n, c.Level, 7); !slices.Equal(got, want) {
+		// An instance is named by its SOP Instance UID, whose order as
+		// text is not its row's.
+		if got := searchRefs(t, p, n, c.Level, 7); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 			t.Errorf("%q at %s: the search answers %v, the catalog %v", c.Cond, c.Level, got, want)
 		}
 	}
@@ -68,9 +74,9 @@ func TestSearchHasPlans(t *testing.T) {
 
 // checkSearchPlans runs (EXPLAIN ANALYZE) the statements a search of cond
 // at level sends (a first page, a later page and a count), with a masked
-// key's restriction when hide, fails t on one without it that reads a
-// table whole, and returns the parsed condition.
-func checkSearchPlans(t *testing.T, conn *pgx.Conn, cond string, level query.Level, hide bool) query.Node {
+// key's restriction when hide, fails t on one that reads a table whole
+// when strict (logs it otherwise), and returns the parsed condition.
+func checkSearchPlans(t *testing.T, conn *pgx.Conn, cond string, level query.Level, hide, strict bool) query.Node {
 	t.Helper()
 	n, err := query.Parse(cond)
 	if err != nil {
@@ -95,13 +101,14 @@ func checkSearchPlans(t *testing.T, conn *pgx.Conn, cond string, level query.Lev
 		if testing.Verbose() {
 			t.Logf("%s at %s (masked %v):\n%s\n%s", cond, level, hide, text, plan)
 		}
-		fail := t.Errorf
-		if hide {
-			// The restriction's anti-join on the catalog's as_received is
-			// hashed from a read of the table whole at this size, whatever
-			// the condition, and so may a negation's probe of the rows
-			// that belong with each row found: logged, not failed.
-			fail = t.Logf
+		// With a masked key's restriction, its anti-join on the catalog's
+		// as_received is hashed from a read of the table whole at this
+		// size, whatever the condition, and so may a negation's probe of
+		// the rows that belong with each row found: callers pass strict
+		// false, and the plan is logged, not failed.
+		fail := t.Logf
+		if strict {
+			fail = t.Errorf
 		}
 		if l := searchSeqFault(plan); l != "" {
 			fail("%s at %s (masked %v) reads a table whole: %s\n%s\n%s", cond, level, hide, l, text, plan)
@@ -123,12 +130,14 @@ func TestSearchMaskedAnswers(t *testing.T) {
 	conn := admin(t, address)
 	fillCatalog(t, conn, testkit.SearchMaskedPatients)
 	mustExec(t, conn,
-		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`,
-		`ANALYZE`)
+		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`)
+	mustExec(t, conn, testkit.SearchInstanceFill...)
+	mustExec(t, conn, `ANALYZE`)
 	testkit.CheckSearchMasked(t, testkit.SearchMasked{
 		Search: p.Search,
 		Refs:   func(tb testing.TB, statement string) []string { return catalogRefs(tb, conn, statement) },
 		Exec:   func(tb testing.TB, statements ...string) { mustExec(tb, conn, statements...) },
+		Added:  `now()`,
 	})
 }
 
@@ -163,6 +172,9 @@ func searchRefs(tb testing.TB, p *Tenant, n query.Node, level query.Level, limit
 		}
 		for _, c := range r.Studies {
 			out = append(out, c.ID)
+		}
+		for _, c := range r.Instances {
+			out = append(out, c.SOPInstanceUID)
 		}
 		if r.Next == "" {
 			return out

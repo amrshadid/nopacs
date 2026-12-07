@@ -25,19 +25,29 @@ const benchSearchPreload = 5000
 // attributes. The difference of the two is the write cost of keeping the
 // search table; each reports commits a second as well.
 func BenchmarkCommitSeriesSearch(b *testing.B) {
-	benchCommitSearch(b, benchSearchPreload)
+	benchCommitSearch(b, benchSearchPreload, false)
+}
+
+// BenchmarkCommitSeriesSearchExtras is BenchmarkCommitSeriesSearch's commit
+// with the search row into a tenant of 5,000 series that holds two extra
+// search attributes (testkit.SearchExtraAttributes), the row read from a
+// header holding a value of each: what keeping them adds to a commit.
+func BenchmarkCommitSeriesSearchExtras(b *testing.B) {
+	benchCommitSearch(b, benchSearchPreload, true)
 }
 
 // BenchmarkScaleCommitSeriesSearch is BenchmarkCommitSeriesSearch into a tenant
 // of NOPACS_SCALE_INSTANCES series, the size the search is measured at. It
 // is skipped unless that variable is set.
 func BenchmarkScaleCommitSeriesSearch(b *testing.B) {
-	benchCommitSearch(b, int(testkit.ScaleInstances(b)))
+	benchCommitSearch(b, int(testkit.ScaleInstances(b)), false)
 }
 
 // benchCommitSearch preloads a tenant with series and runs the commit
-// benchmark without and with the search row.
-func benchCommitSearch(b *testing.B, preload int) {
+// benchmark without and with the search row; with extras, the tenant holds
+// the extra search attributes first and only the commit with the row, read
+// from a header, runs.
+func benchCommitSearch(b *testing.B, preload int, extras bool) {
 	b.Helper()
 	ctx := context.Background()
 	s, err := OpenTenant(ctx, filepath.Join(b.TempDir(), "tenant.db"), "bench")
@@ -47,6 +57,9 @@ func benchCommitSearch(b *testing.B, preload int) {
 	b.Cleanup(func() { _ = s.Close() })
 	if err := s.Migrate(ctx); err != nil {
 		b.Fatal(err)
+	}
+	if extras {
+		testkit.AddSearchExtras(b, s)
 	}
 	profile := testkit.FileProfile{SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: 524288, Modality: "MR"}
 	if preload > 0 {
@@ -63,6 +76,10 @@ func benchCommitSearch(b *testing.B, preload int) {
 		if err := s.setBulkWrites(ctx, false, 0); err != nil {
 			b.Fatal(err)
 		}
+	}
+	if extras {
+		b.Run("with search row and extra attributes", func(b *testing.B) { testkit.BenchCommitSeriesHeader(b, s, testkit.SearchExtraHeader, 102) })
+		return
 	}
 	for _, c := range []struct {
 		name string

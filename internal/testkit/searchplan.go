@@ -39,3 +39,41 @@ var SearchHasCases = []SearchHasCase{
 	{`has patient (patient.label == "pat-000500")`, query.LevelStudy,
 		`SELECT s.ref FROM studies s JOIN patients p ON p.id = s.patient_id WHERE p.label = 'pat-000500'`},
 }
+
+// SearchInstanceCases are searches of the same catalog that reach the
+// instance level (the instances' search rows SearchInstanceFill writes):
+// "has" of a series, a study and a patient from instances, and "has" and
+// "every" of instances from series and studies. SQLite, which does not
+// hash, must find each row through an index. Postgres may rightly read the
+// instance table, or the series, whole and hash it rather than probe it
+// once for each of thousands of rows found; at this size its sampled
+// statistics make that choice differently from one run to the next, so
+// its plans of these are logged.
+var SearchInstanceCases = []SearchHasCase{
+	{`has patient (patient.label == "pat-000500")`, query.LevelInstance, instancesOfPatients + `p.label = 'pat-000500'`},
+	{`has study (study.label == "stu-1" and has patient (patient.label == "pat-000123"))`, query.LevelInstance,
+		instancesOfPatients + `s.label = 'stu-1' AND p.label = 'pat-000123'`},
+	{`has series (series.series_uid == "2.25.2.500")`, query.LevelInstance, instancesOfPatients + `c.series_uid = '2.25.2.500'`},
+	{`SOPClassUID == "` + SearchSR + `" and has patient (patient.label prefix "pat-00050")`, query.LevelInstance,
+		instancesOfPatients + `i.sop_class_uid = '` + SearchSR + `' AND p.label LIKE 'pat-00050%'`},
+	{`ImageType == "LOCALIZER" and has study (study.label == "stu-1" and study.date >= 2020-01-01)`, query.LevelInstance,
+		instancesOfPatients + `s.label = 'stu-1' AND s.study_date >= '20200101' AND ` + localizer},
+	{`Modality == "PT" and has instance (ImageType == "LOCALIZER")`, query.LevelSeries,
+		seriesOfPatients + `c.modality = 'PT' AND c.id IN (SELECT i.series_id FROM instance_search i WHERE ` + localizer + `)`},
+	{`study.label == "stu-1" and has instance (ImageType == "LOCALIZER" and InstanceNumber == 2)`, query.LevelStudy,
+		`SELECT s.ref FROM studies s WHERE s.label = 'stu-1' AND s.id IN (SELECT c.study_id FROM series c JOIN instance_search i ON i.series_id = c.id
+		 WHERE i.instance_number = 2 AND ` + localizer + `)`},
+	{`Modality == "PT" and every instance (ImageType == "LOCALIZER")`, query.LevelSeries,
+		seriesOfPatients + `c.modality = 'PT' AND c.id IN (SELECT series_id FROM instance_search) AND NOT EXISTS (SELECT 1 FROM instance_search i
+		 WHERE i.series_id = c.id AND NOT ` + localizer + `)`},
+}
+
+// instancesOfPatients is the join of each instance's search row with its
+// series, study and patient the instance cases read their answer through,
+// by the SOP Instance UID an instance's answer is named by.
+const instancesOfPatients = `SELECT i.sop_instance_uid FROM instance_search i JOIN series c ON c.id = i.series_id JOIN studies s ON s.id = c.study_id
+	JOIN patients p ON p.id = s.patient_id WHERE `
+
+// localizer is the condition that the instance under alias i holds the
+// Image Type value LOCALIZER.
+const localizer = `EXISTS (SELECT 1 FROM instance_search_image_type v WHERE v.instance_id = i.instance_id AND v.image_type = 'LOCALIZER')`

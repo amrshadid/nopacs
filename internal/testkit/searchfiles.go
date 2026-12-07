@@ -44,6 +44,7 @@ var searchAttributes = []string{
 	"ManufacturerModelName", "StationName", "SequenceName", "PatientSex", "PatientAge", "MagneticFieldStrength", "SliceThickness",
 	"RepetitionTime", "EchoTime", "FlipAngle", "AcquisitionDate", "AcquisitionDateTime", "ImageType", "ScanningSequence", "OperatorsName",
 	"PatientID", "PatientName", "AccessionNumber", "StudyID", "StudyTime", "StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "StudyDate", "SpecificCharacterSet",
+	"InstanceNumber", "ContentDate",
 }
 
 // The pools a series' values are drawn from. Each holds the shapes a
@@ -82,7 +83,8 @@ var (
 // five of a series' attributes is left out; the second file of a series has a
 // different Slice Thickness and Manufacturer and the lower SOP Instance UID,
 // so the value a series' row takes from its lowest file is not the first
-// file's. corpusDir holds the public files (internal/receive/testdata).
+// file's; each file has its own Instance Number (in two series of three)
+// and Content Date, and the SOP Class of the public file it was made from. corpusDir holds the public files (internal/receive/testdata).
 func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 	tb.Helper()
 	r := rand.New(rand.NewPCG(seed, 11)) // #nosec G404 -- a seeded generator is the point: one seed, one tenant.
@@ -159,6 +161,13 @@ func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 					if i > 0 {
 						v["SliceThickness"], v["Manufacturer"] = "3.3", "OTHER MAKER"
 					}
+					// An instance's own values, which only its own row holds:
+					// its number, left out of every third series, and the day
+					// of its content, the second instance's a day later.
+					if seriesNo%3 != 0 {
+						v["InstanceNumber"] = strconv.Itoa(i + 1)
+					}
+					v["ContentDate"] = acquired.AddDate(0, 0, i).Format("20060102")
 					base := searchBases[seriesNo%len(searchBases)]
 					out = append(out, SearchFile{Bytes: writeSearchFile(tb, filepath.Join(corpusDir, base), v), Study: studyUID, Series: seriesUID, SOP: v["SOPInstanceUID"]})
 				}

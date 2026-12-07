@@ -378,7 +378,7 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 	}{
 		{"no key", nobody, "", http.StatusUnauthorized},
 		{"no grant on the tenant", d.f.lab2Admin, "", http.StatusForbidden},
-		{"a level that does not exist", reader, "level=instance", http.StatusBadRequest},
+		{"a level that does not exist", reader, "level=frame", http.StatusBadRequest},
 		{"a format that does not exist", reader, "format=parquet", http.StatusBadRequest},
 		{"a condition that does not parse", reader, "q=Modality%20%3D%3D", http.StatusBadRequest},
 		{"a condition no index serves", reader, "q=not%20Modality%20%3D%3D%20%22MR%22", http.StatusBadRequest},

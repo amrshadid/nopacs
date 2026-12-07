@@ -32,7 +32,10 @@ var sendingDialect = sqlkit.SendingDialect{
 	ShareAll:   " FOR SHARE",
 	LockDelete: " FOR UPDATE",
 	SkipLocked: " FOR UPDATE SKIP LOCKED",
-	NotEnded:   "NOT ended",
+	// SHARE conflicts with the ROW EXCLUSIVE lock every write of a table
+	// takes, and not with itself.
+	HoldSearchWrites: "LOCK TABLE series_search IN SHARE MODE",
+	NotEnded:         "NOT ended",
 	// A rebuild's shadow is tables in a scratch schema of the tenant's
 	// database, which the job names.
 	ScratchRequired: true,

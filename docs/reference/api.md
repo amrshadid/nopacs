@@ -368,11 +368,11 @@ RouteService keeps each receiver's routing rule sets: which storage and profile 
 
 ### SearchService
 
-SearchService finds the patients, studies and series of a tenant by a condition on the values their files hold, in the condition language a receiver's routing rules are written in.
+SearchService finds the patients, studies, series and instances of a tenant by a condition on the values their files hold.
 
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|
-| `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies or series of a tenant that meet a condition, with a count and the values of one field when asked. |
+| `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies, series or instances of a tenant that meet a condition, with a count and the values of one field when asked. |
 | `ListSearchAttributes` | `/nopacs.v1.SearchService/ListSearchAttributes` | no | reader on the tenant | ListSearchAttributes answers the attributes the search tables hold and whether each is ready to search. |
 | `BackfillAttribute` | `/nopacs.v1.SearchService/BackfillAttribute` | no | admin on the tenant | BackfillAttribute makes the job (SearchBackfillJob) that fills the search tables for the series archived before an attribute was added. |
 | `SaveSearch` | `/nopacs.v1.SearchService/SaveSearch` | no | reader on the tenant | SaveSearch keeps a search by name in the tenant: its level, condition, order and a description, which SearchRequest.saved_search runs in their place. |

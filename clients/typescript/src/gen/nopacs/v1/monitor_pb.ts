@@ -2147,7 +2147,10 @@ export const RetentionDueSchema: GenMessage<RetentionDue> = /*@__PURE__*/
  * and stable ids, and the names added and removed. It carries nothing read
  * from a file, so a platform mirrors topics from the feed. A correction that
  * moves topics with their rows (a delete, its undo, a merge) writes none:
- * its own event tells it.
+ * its own event tells it. A merge leaves the kept patient holding both
+ * patients' topics, and an undo of the merge gives the patient made again
+ * its own topics while the kept patient keeps both sets; a mirror reads
+ * those from GetTopics after the correction's event.
  *
  * @generated from message nopacs.v1.TopicsChanged
  */

@@ -23,7 +23,9 @@ type Searching interface {
 	// value of another type, or is served by no index (an "and" is served
 	// when one child is, an "or" when every child is, and a negation alone
 	// never); as a precondition failure when it names an attribute still
-	// being filled for the series already archived (SearchAttributeState).
+	// being filled for the series already archived (SearchAttributeState),
+	// or lists instances or reaches them (has instance) while the instance
+	// rows are still being built (SearchInstanceRows).
 	// The page is of the rows of the condition's level in order of their
 	// ids, or in SearchQuery.Order, a keyset cursor resuming after the
 	// last, so a row archived or removed meanwhile neither shifts a page
@@ -37,11 +39,17 @@ type Searching interface {
 	// state (search.InstanceRows), kept beside them, is not an attribute's
 	// and is not listed.
 	SearchAttributes(ctx context.Context) ([]SearchAttributeState, error)
+	// SearchInstanceRows says whether every instance has its row of the
+	// instance search table: Field is search.InstanceRows, Ready false
+	// while a search backfill still reads the instances archived before the
+	// rows were kept, SeriesSkipped the series its last fill could not read.
+	SearchInstanceRows(ctx context.Context) (SearchAttributeState, error)
 }
 
 // SearchQuery is a search.
 type SearchQuery struct {
-	// Level is the level whose rows are listed: patient, study or series.
+	// Level is the level whose rows are listed: patient, study, series or
+	// instance.
 	Level query.Level
 	// Condition is the checked condition (query.Parse), nil for every row.
 	Condition query.Node
@@ -91,7 +99,8 @@ type SearchQuery struct {
 	// that may not learn the original values. A patient with no study
 	// left is hidden too, and one with some is answered the totals of
 	// those studies alone; a series' fields of a study archived as
-	// received are left out of its Values.
+	// received are left out of its Values. An instance is hidden with its
+	// series: every instance of a series holding one archived as received.
 	Hide bool
 	// Now is when the search runs: relative dates count back from its day.
 	Now time.Time
@@ -100,10 +109,12 @@ type SearchQuery struct {
 // SearchResult is the answer to a search: the rows of the page, of the
 // level asked.
 type SearchResult struct {
-	// Patients, Studies or Series hold the page, whichever Level names.
-	Patients []CatalogPatient
-	Studies  []CatalogStudy
-	Series   []CatalogSeries
+	// Patients, Studies, Series or Instances hold the page, whichever Level
+	// names.
+	Patients  []CatalogPatient
+	Studies   []CatalogStudy
+	Series    []CatalogSeries
+	Instances []SearchInstance
 	// Values holds, when SearchQuery.Fields asked, one entry for each row of
 	// the page, in its order.
 	Values []SearchValues
@@ -118,6 +129,31 @@ type SearchResult struct {
 	// most frequent first, with the rows that have no value of the field
 	// counted under NoValue (WithNoValue).
 	Facet []FacetCount
+}
+
+// SearchInstance is an instance as a search of instances answers it: where
+// it is, its identifiers as archived, and what the catalog keeps of its
+// file.
+type SearchInstance struct {
+	// SeriesID, StudyID and PatientID are the stable ids of its series and
+	// the rows above it (catalog_ids.go).
+	SeriesID, StudyID, PatientID string
+	// PatientLabel, StudyLabel and SeriesLabel place it.
+	PatientLabel, StudyLabel, SeriesLabel string
+	// SeriesUID is its series' Series Instance UID, as received.
+	SeriesUID string
+	// SOPInstanceUID is its SOP Instance UID, as archived.
+	SOPInstanceUID string
+	// SOPClassUID is its SOP Class UID, empty when its row holds none.
+	SOPClassUID string
+	// InstanceNumber is its Instance Number, when HasInstanceNumber: a
+	// value its row holds that is an integer.
+	InstanceNumber    int64
+	HasInstanceNumber bool
+	// Size is the bytes of its file, as archived.
+	Size int64
+	// Archived is when its file was archived.
+	Archived time.Time
 }
 
 // SearchValues are the values the search tables hold of one row, by field:

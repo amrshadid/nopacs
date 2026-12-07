@@ -44,6 +44,33 @@ type Row struct {
 	Source string `json:"s,omitempty"`
 	// Cells holds the attributes' values, as many as Attributes.
 	Cells []Cell `json:"c,omitempty"`
+	// Extra holds the values of the tenant's extra attributes the row was
+	// read with, by keyword, each as ExtractExtras gives it: an attribute
+	// read and found without a value has an empty cell, so a row given
+	// back later (an undo, an activation of a rebuilt catalog) tells an
+	// attribute with no value from one added after the row was read, whose
+	// values it keeps as they are.
+	Extra map[string]Cell `json:"x,omitempty"`
+	// Header is the header the row was read from, in the DICOM JSON form
+	// the series' metadata file keeps (ExtractJSON), kept for the write in
+	// the same process: the extra attributes the tenant holds when the row
+	// is written are read from it then, so an attribute added between the
+	// reading and the write is not missed. Never stored; nil for a row not
+	// read from a header, whose Extra is written instead.
+	Header []byte `json:"-"`
+}
+
+// WithExtras returns the row with Extra read from its header for extras
+// (ExtractExtras) and the header dropped, for a row kept before it is
+// written (a rebuild's shadow) or carried in pages (a search backfill); a
+// row with no header is returned as it is.
+func (r Row) WithExtras(extras []Extra) Row {
+	if r.Header == nil {
+		return r
+	}
+	r.Extra = ExtractExtras(r.Header, extras)
+	r.Header = nil
+	return r
 }
 
 // IsZero reports whether the row was made from no file.
@@ -176,12 +203,17 @@ func written(ds *dataset.Dataset, a Attribute) []string {
 // logger, one warning for each retired or unknown one. A rebuild reads
 // every series' metadata, so a restore of an archive of older files wrote
 // one such line for each of their retired attributes.
+//
+// The row keeps the header (Row.Header), from which the tenant's extra
+// attributes are read when it is written.
 func ExtractJSON(js []byte, source string) Row {
 	ds := datasetOf(js, attributeKeys())
 	if ds == nil {
-		return Row{Source: source, Cells: make([]Cell, len(attributes))}
+		return Row{Source: source, Cells: make([]Cell, len(attributes)), Header: js}
 	}
-	return Extract(ds, source)
+	r := Extract(ds, source)
+	r.Header = js
+	return r
 }
 
 // datasetOf returns the data set of the elements of a DICOM JSON object

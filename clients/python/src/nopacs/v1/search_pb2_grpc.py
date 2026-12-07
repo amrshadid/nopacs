@@ -26,10 +26,10 @@ if _version_not_supported:
 
 
 class SearchServiceStub:
-    """SearchService finds the patients, studies and series of a tenant by a
-    condition on the values their files hold, in the condition language a
-    receiver's routing rules are written in. It reads the tenant's database
-    alone, never a storage.
+    """SearchService finds the patients, studies, series and instances of a
+    tenant by a condition on the values their files hold, in the condition
+    language a receiver's routing rules are written in. It reads the tenant's
+    database alone, never a storage.
 
     A condition is text such as
 
@@ -43,8 +43,9 @@ class SearchServiceStub:
     absent; "and", "or" and "not" join them. "has" and "every" reach across
     levels: `has series (Modality == "CT")` asks of a study that it holds a
     series of that modality, `every series (...)` that all its series meet a
-    condition, and the same of a patient's studies. A text comparison with
-    "=" ignores case and accents; "==" does not.
+    condition, and the same of a patient's studies and of the instances of a
+    series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+    text comparison with "=" ignores case and accents; "==" does not.
 
     What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
@@ -52,7 +53,10 @@ class SearchServiceStub:
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
     describes that file. A study's date, its receiver and AE titles, and a
-    patient's label are the catalog's.
+    patient's label are the catalog's. Each instance has a row of its own,
+    read from its own line of its series' metadata file, holding the
+    attributes that vary inside a series (instance_attributes in
+    ListSearchAttributes), searched at the instance level.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
@@ -76,11 +80,19 @@ class SearchServiceStub:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
-    whole rows, also for a condition on a label only.
+    whole rows, also for a condition on a label only. An instance is left out
+    when its series is: every instance of a series holding one archived as
+    received, de-identified ones included, as the DICOMweb search of
+    instances leaves them out. A row left out is never taken for absent
+    either: a condition about it (not has, every) is answered only where it
+    holds whatever that row holds, so the answer never tells that such a row
+    exists; below a patient one is always assumed to.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
-    that names it before then is refused as a precondition failure.
+    that names it before then is refused as a precondition failure. So is a
+    search at the instance level, or reaching it, while the rows of the
+    instances archived before those rows were kept are being read.
     """
 
     def __init__(self, channel):
@@ -127,10 +139,10 @@ class SearchServiceStub:
 
 
 class SearchServiceServicer:
-    """SearchService finds the patients, studies and series of a tenant by a
-    condition on the values their files hold, in the condition language a
-    receiver's routing rules are written in. It reads the tenant's database
-    alone, never a storage.
+    """SearchService finds the patients, studies, series and instances of a
+    tenant by a condition on the values their files hold, in the condition
+    language a receiver's routing rules are written in. It reads the tenant's
+    database alone, never a storage.
 
     A condition is text such as
 
@@ -144,8 +156,9 @@ class SearchServiceServicer:
     absent; "and", "or" and "not" join them. "has" and "every" reach across
     levels: `has series (Modality == "CT")` asks of a study that it holds a
     series of that modality, `every series (...)` that all its series meet a
-    condition, and the same of a patient's studies. A text comparison with
-    "=" ignores case and accents; "==" does not.
+    condition, and the same of a patient's studies and of the instances of a
+    series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+    text comparison with "=" ignores case and accents; "==" does not.
 
     What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
@@ -153,7 +166,10 @@ class SearchServiceServicer:
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
     describes that file. A study's date, its receiver and AE titles, and a
-    patient's label are the catalog's.
+    patient's label are the catalog's. Each instance has a row of its own,
+    read from its own line of its series' metadata file, holding the
+    attributes that vary inside a series (instance_attributes in
+    ListSearchAttributes), searched at the instance level.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
@@ -177,16 +193,25 @@ class SearchServiceServicer:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
-    whole rows, also for a condition on a label only.
+    whole rows, also for a condition on a label only. An instance is left out
+    when its series is: every instance of a series holding one archived as
+    received, de-identified ones included, as the DICOMweb search of
+    instances leaves them out. A row left out is never taken for absent
+    either: a condition about it (not has, every) is answered only where it
+    holds whatever that row holds, so the answer never tells that such a row
+    exists; below a patient one is always assumed to.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
-    that names it before then is refused as a precondition failure.
+    that names it before then is refused as a precondition failure. So is a
+    search at the instance level, or reaching it, while the rows of the
+    instances archived before those rows were kept are being read.
     """
 
     def Search(self, request, context):
-        """Search answers a page of the patients, studies or series of a tenant that
-        meet a condition, with a count and the values of one field when asked.
+        """Search answers a page of the patients, studies, series or instances of a
+        tenant that meet a condition, with a count and the values of one field
+        when asked.
 
         Role: reader on the tenant.
         Audit: one entry in the tenant's log, with the level, the condition's
@@ -200,7 +225,9 @@ class SearchServiceServicer:
         sort at the level, of more than three fields, or naming one twice; a
         page token not this search's; a saved search with a level, query or
         order beside it), precondition failed (an attribute still
-        being filled; a facet of more rows than search.facet-rows; an order the
+        being filled; the instance rows still being built, for a search at the
+        instance level or reaching it; a facet of more rows than
+        search.facet-rows; an order the
         database must sort of more rows than search.sort-rows), not found (a
         saved search the caller may not see; a tenant that does not exist,
         for a caller who may list every tenant), unavailable (the tenant's
@@ -401,10 +428,10 @@ def add_SearchServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class SearchService:
-    """SearchService finds the patients, studies and series of a tenant by a
-    condition on the values their files hold, in the condition language a
-    receiver's routing rules are written in. It reads the tenant's database
-    alone, never a storage.
+    """SearchService finds the patients, studies, series and instances of a
+    tenant by a condition on the values their files hold, in the condition
+    language a receiver's routing rules are written in. It reads the tenant's
+    database alone, never a storage.
 
     A condition is text such as
 
@@ -418,8 +445,9 @@ class SearchService:
     absent; "and", "or" and "not" join them. "has" and "every" reach across
     levels: `has series (Modality == "CT")` asks of a study that it holds a
     series of that modality, `every series (...)` that all its series meet a
-    condition, and the same of a patient's studies. A text comparison with
-    "=" ignores case and accents; "==" does not.
+    condition, and the same of a patient's studies and of the instances of a
+    series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+    text comparison with "=" ignores case and accents; "==" does not.
 
     What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
@@ -427,7 +455,10 @@ class SearchService:
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
     describes that file. A study's date, its receiver and AE titles, and a
-    patient's label are the catalog's.
+    patient's label are the catalog's. Each instance has a row of its own,
+    read from its own line of its series' metadata file, holding the
+    attributes that vary inside a series (instance_attributes in
+    ListSearchAttributes), searched at the instance level.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
@@ -451,11 +482,19 @@ class SearchService:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
-    whole rows, also for a condition on a label only.
+    whole rows, also for a condition on a label only. An instance is left out
+    when its series is: every instance of a series holding one archived as
+    received, de-identified ones included, as the DICOMweb search of
+    instances leaves them out. A row left out is never taken for absent
+    either: a condition about it (not has, every) is answered only where it
+    holds whatever that row holds, so the answer never tells that such a row
+    exists; below a patient one is always assumed to.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
-    that names it before then is refused as a precondition failure.
+    that names it before then is refused as a precondition failure. So is a
+    search at the instance level, or reaching it, while the rows of the
+    instances archived before those rows were kept are being read.
     """
 
     @staticmethod

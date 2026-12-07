@@ -202,59 +202,7 @@ var (
 // holds. It is built once and shared.
 func Registry() *query.Registry {
 	registryOnce.Do(func() {
-		cols := []query.Column{
-			// The study's catalog columns keep an absent value as empty
-			// text (NOT NULL DEFAULT ''), never NULL.
-			{Field: "study.date", Level: query.LevelStudy, Type: query.TypeDate, Exact: "study_date", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "study.receiver", Level: query.LevelStudy, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "calling_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "called_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact, EmptyAbsent: true},
-			// A label is ASCII and its folded form its letters in lower
-			// case (label.Fold), which is what query.Fold makes of it, so
-			// the catalog's folded column serves a folded comparison. Each
-			// column has an index of its own (DDL).
-			{Field: "patient.label", Level: query.LevelPatient, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexExact | query.IndexFolded},
-			{Field: "study.label", Level: query.LevelStudy, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexExact | query.IndexFolded},
-			{Field: "series.label", Level: query.LevelSeries, Type: query.TypeText, Exact: "label", Folded: "label_folded", Index: query.IndexExact | query.IndexFolded},
-			// The unique keys of a study and a series (PS3.4 C.6.2.1.2,
-			// C.6.1.1.4), each a column the catalog holds unique, so a
-			// Query/Retrieve identifier's UIDs are matched by the index of
-			// the catalog's own uniqueness. A UID's value is checked as one
-			// (PS3.5 9.1) and compared exactly, its folded form itself.
-			{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact, UID: true},
-			{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact, UID: true},
-			// The catalog's own moment at each level: when a series was
-			// first archived, and for a study or a patient the earliest of
-			// those of what it holds now (a delete moves it to the oldest
-			// that stays): a search is sorted by it, newest or
-			// oldest first, walking the catalog's index on (created, id).
-			// The series' is read through the view's join of the catalog's
-			// row, whose id the view holds as catalog_id.
-			{Field: "patient.created", Level: query.LevelPatient, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact},
-			{Field: "study.created", Level: query.LevelStudy, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact},
-			{Field: "series.created", Level: query.LevelSeries, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact, JoinKey: "catalog_id"},
-		}
-		for _, a := range attributes {
-			cols = append(cols, query.Column{
-				Field: a.Keyword, Level: query.LevelSeries, Type: a.Type, Exact: a.Column(), Folded: a.FoldedColumn(),
-				Index: a.index(), Trigram: a.TrigramName(), Values: a.Values(),
-			})
-		}
-		r, err := query.NewRegistry([]query.Table{
-			{Level: query.LevelPatient, Name: "patients", Key: "id"},
-			{Level: query.LevelStudy, Name: "studies", Key: "id", Parents: map[query.Level]string{query.LevelPatient: "patient_id"}},
-			// The view's parent columns come through outer joins, which
-			// SQLite does not reorder, so there a "has" of a study or a
-			// patient finds the series through the catalog's index of a
-			// study's series (series_by_study_created) instead, and a
-			// patient's studies through studies_by_patient_created.
-			{Level: query.LevelSeries, Name: SeriesView, Key: "series_id",
-				Parents: map[query.Level]string{query.LevelPatient: "parent_patient_id", query.LevelStudy: "parent_study_id"},
-				Through: map[query.Level]query.Link{
-					query.LevelPatient: {Table: "series", Key: "id", Parent: "study_id", Via: query.LevelStudy},
-					query.LevelStudy:   {Table: "series", Key: "id", Parent: "study_id", Via: query.LevelStudy},
-				}},
-		}, cols, aliases...)
+		r, err := query.NewRegistry(searchTables(), builtinColumns(), registryAliases()...)
 		if err != nil {
 			// The attributes are constants of this package; a registry
 			// that does not build is a mistake caught by its test.
@@ -263,4 +211,70 @@ func Registry() *query.Registry {
 		registry = r
 	})
 	return registry
+}
+
+// builtinColumns returns the columns of every catalog field and built-in
+// attribute: the registry's, which a tenant's extra attributes are added to
+// (RegistryWith).
+func builtinColumns() []query.Column {
+	cols := []query.Column{
+		// The study's catalog columns keep an absent value as empty
+		// text (NOT NULL DEFAULT ''), never NULL.
+		{Field: "study.date", Level: query.LevelStudy, Type: query.TypeDate, Exact: "study_date", Index: query.IndexExact, EmptyAbsent: true},
+		{Field: "study.receiver", Level: query.LevelStudy, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact, EmptyAbsent: true},
+		{Field: "calling_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact, EmptyAbsent: true},
+		{Field: "called_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact, EmptyAbsent: true},
+		// A label is ASCII and its folded form its letters in lower
+		// case (label.Fold), which is what query.Fold makes of it, so
+		// the catalog's folded column serves a folded comparison. Each
+		// column has an index of its own (DDL).
+		{Field: "patient.label", Level: query.LevelPatient, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexExact | query.IndexFolded},
+		{Field: "study.label", Level: query.LevelStudy, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexExact | query.IndexFolded},
+		{Field: "series.label", Level: query.LevelSeries, Type: query.TypeText, Exact: "label", Folded: "label_folded", Index: query.IndexExact | query.IndexFolded},
+		// The unique keys of a study and a series (PS3.4 C.6.2.1.2,
+		// C.6.1.1.4), each a column the catalog holds unique, so a
+		// Query/Retrieve identifier's UIDs are matched by the index of
+		// the catalog's own uniqueness. A UID's value is checked as one
+		// (PS3.5 9.1) and compared exactly, its folded form itself.
+		{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact, UID: true},
+		{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact, UID: true},
+		// The catalog's own moment at each level: when a series was
+		// first archived, and for a study or a patient the earliest of
+		// those of what it holds now (a delete moves it to the oldest
+		// that stays): a search is sorted by it, newest or
+		// oldest first, walking the catalog's index on (created, id).
+		// The series' is read through the view's join of the catalog's
+		// row, whose id the view holds as catalog_id.
+		{Field: "patient.created", Level: query.LevelPatient, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact},
+		{Field: "study.created", Level: query.LevelStudy, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact},
+		{Field: "series.created", Level: query.LevelSeries, Type: query.TypeTimestamp, Exact: "created", Index: query.IndexExact, JoinKey: "catalog_id"},
+	}
+	for _, a := range attributes {
+		cols = append(cols, query.Column{
+			Field: a.Keyword, Level: query.LevelSeries, Type: a.Type, Exact: a.Column(), Folded: a.FoldedColumn(),
+			Index: a.index(), Trigram: a.TrigramName(), Values: a.Values(),
+		})
+	}
+	cols = append(cols, instanceRegistryColumns()...)
+	return cols
+}
+
+// searchTables returns the search table of each level the registry reads.
+func searchTables() []query.Table {
+	return []query.Table{
+		{Level: query.LevelPatient, Name: "patients", Key: "id"},
+		{Level: query.LevelStudy, Name: "studies", Key: "id", Parents: map[query.Level]string{query.LevelPatient: "patient_id"}},
+		// The view's parent columns come through outer joins, which
+		// SQLite does not reorder, so there a "has" of a study or a
+		// patient finds the series through the catalog's index of a
+		// study's series (series_by_study_created) instead, and a
+		// patient's studies through studies_by_patient_created.
+		{Level: query.LevelSeries, Name: SeriesView, Key: "series_id",
+			Parents: map[query.Level]string{query.LevelPatient: "parent_patient_id", query.LevelStudy: "parent_study_id"},
+			Through: map[query.Level]query.Link{
+				query.LevelPatient: {Table: "series", Key: "id", Parent: "study_id", Via: query.LevelStudy},
+				query.LevelStudy:   {Table: "series", Key: "id", Parent: "study_id", Via: query.LevelStudy},
+			}},
+		instanceTable(),
+	}
 }

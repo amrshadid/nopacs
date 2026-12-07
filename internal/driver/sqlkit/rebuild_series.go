@@ -421,8 +421,14 @@ func (k Rebuild) shadowSeries(ctx context.Context, tx SendingTx, p string, s *te
 	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`series WHERE series_uid = ?`, []any{s.SeriesUID}, &id); err != nil {
 		return 0, err
 	}
-	// What the series' search row will hold, kept until the activation.
-	text, err := json.Marshal(s.Search)
+	// What the series' search row will hold, kept until the activation, with
+	// the values of the tenant's extra attributes read from its header now:
+	// the header is not kept, and no attribute is added while a rebuild runs.
+	extras, err := writtenExtras(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	text, err := json.Marshal(s.Search.WithExtras(extras))
 	if err != nil {
 		return 0, err
 	}

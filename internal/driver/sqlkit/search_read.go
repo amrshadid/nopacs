@@ -102,13 +102,19 @@ func (r SearchReader[T]) notReady(ctx context.Context) (map[string]bool, error) 
 // archived as received, written for the table under alias: a series with no
 // instance that records no profile version, a study with no such series
 // (the catalog's own rule of the rows archived as received, read from the
-// rows' as_received columns, never from the instances). A patient is
-// archived under a label the archive gave, never a value read from a file,
-// but its totals count every study it holds: a patient none of whose
-// studies is seen is hidden, and one with some is seen with the totals of
-// those studies alone (seenTotals).
+// rows' as_received columns, never from the instances), an instance of a
+// series that is seen. A series mixing instances archived as received with
+// de-identified ones hides them all, as the DICOMweb search of instances
+// does: the de-identified ones of such a series may carry the same
+// original values (a UID the profile kept, a date a later file shares).
+// A patient is archived under a label the archive gave, never a value read
+// from a file, but its totals count every study it holds: a patient none
+// of whose studies is seen is hidden, and one with some is seen with the
+// totals of those studies alone (seenTotals).
 func Hidden(level query.Level, alias string) string {
 	switch level {
+	case query.LevelInstance:
+		return "NOT " + receivedOf(seriesReceivedSQL, alias+".parent_series_id")
 	case query.LevelSeries:
 		return "NOT " + receivedOf(seriesReceivedSQL, alias+".series_id")
 	case query.LevelStudy:
@@ -123,10 +129,11 @@ func Hidden(level query.Level, alias string) string {
 // row it sees at level from holds hidden rows at level to (the compiler's
 // Concealed): below a patient. A patient it sees may hold studies archived
 // as received, and series, whose existence its totals keep from it
-// (seenTotals). A study it sees holds none (Hidden), and the study or the
-// patient above a series it sees shows whether it is hidden: the series'
-// fields of a study archived as received are left out of its values, and
-// a patient with no study the caller sees is hidden.
+// (seenTotals). A study or a series it sees holds none (Hidden), nor
+// instances it may not see, and the study or the patient above a series or
+// an instance it sees shows whether it is hidden: the fields of a study
+// archived as received are left out of the values of the rows below it,
+// and a patient with no study the caller sees is hidden.
 func Concealed(from, to query.Level) bool {
 	return from == query.LevelPatient && to != query.LevelPatient
 }
@@ -138,11 +145,22 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		return out, err
 	}
 	switch q.Level {
-	case query.LevelPatient, query.LevelStudy, query.LevelSeries:
+	case query.LevelPatient, query.LevelStudy, query.LevelSeries, query.LevelInstance:
 	default:
-		return out, fault.New(fault.Invalid, "a search lists patients, studies or series")
+		return out, fault.New(fault.Invalid, "a search lists patients, studies, series or instances")
 	}
-	if q.Condition != nil || len(q.Order) > 0 {
+	if err := r.instanceRowsReady(ctx, q); err != nil {
+		return out, err
+	}
+	// The tenant's registry: the built-in fields and its extra attributes,
+	// those still being filled refused like a built-in one being filled.
+	reg, filling, err := r.searchRegistry(ctx)
+	if err != nil {
+		return out, err
+	}
+	// A facet alone counts the values of its field: one being filled would
+	// count only the series filled so far.
+	if q.Condition != nil || len(q.Order) > 0 || q.Facet != nil {
 		used := map[string]bool{}
 		for _, f := range query.Fields(q.Condition) {
 			used[f] = true
@@ -152,7 +170,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		}
 		// A field being filled holds no value yet for the series archived
 		// before it, which would sort them last as if absent.
-		if order, err := search.Registry().ResolveOrder(q.Order, q.Level); err == nil {
+		if order, err := reg.ResolveOrder(q.Order, q.Level); err == nil {
 			for _, o := range order {
 				used[query.FieldString(o.Field)] = true
 			}
@@ -162,7 +180,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 			return out, err
 		}
 		for _, f := range slices.Sorted(maps.Keys(used)) {
-			if building[f] {
+			if building[f] || filling[f] {
 				return out, fault.New(fault.Precondition, f+" is still being filled for the series already archived; search it when the fill ends")
 			}
 		}
@@ -170,7 +188,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 	if _, err := wantedFields(q.Level, q.Fields); err != nil {
 		return out, err
 	}
-	c := query.Compiler{Registry: search.Registry(), Dialect: r.Dialect, Now: q.Now}
+	c := query.Compiler{Registry: reg, Dialect: r.Dialect, Now: q.Now}
 	if q.Hide {
 		c.Restrict, c.Concealed = Hidden, Concealed
 	}
@@ -214,7 +232,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 				return out, fault.New(fault.Precondition, "the search matches more than "+strconv.FormatInt(bound, 10)+
 					" rows, which a facet is not made of; narrow the search, or ask the tenant's admin to raise search.facet-rows")
 			}
-			if out.Facet, err = r.facet(ctx, q, sq); err != nil {
+			if out.Facet, err = r.facet(ctx, reg, q, sq); err != nil {
 				return out, err
 			}
 		}
@@ -273,10 +291,10 @@ func (r SearchReader[T]) countUpTo(ctx context.Context, sq query.SQL, bound int6
 }
 
 // facet counts the rows of a compiled search by the values of one field.
-func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq query.SQL) ([]tenant.FacetCount, error) {
+func (r SearchReader[T]) facet(ctx context.Context, fields *query.Registry, q tenant.SearchQuery, sq query.SQL) ([]tenant.FacetCount, error) {
 	// A field held at several levels counts the values of the level
 	// searched, or of the nearest above it.
-	col, ok := search.Registry().ColumnNear(*q.Facet, q.Level)
+	col, ok := fields.ColumnNear(*q.Facet, q.Level)
 	if !ok {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is not a search attribute")
 	}
@@ -298,10 +316,12 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 	// absent, or whose key the values table does not hold.
 	none := "NOT (" + held + ")"
 	if col.Values != "" {
-		from += " JOIN " + col.Values + " fv ON fv." + reg.Key + " = " + sq.Alias + "." + reg.Key
+		// A values table shared by several attributes holds this one's rows
+		// under its number (query.Column.PickColumn).
+		from += " JOIN " + col.Values + " fv ON " + col.PickWhere("fv") + "fv." + reg.Key + " = " + sq.Alias + "." + reg.Key
 		value, count = "fv."+col.Exact, "count(DISTINCT "+sq.Alias+"."+reg.Key+")"
 		held = value + " IS NOT NULL"
-		none = "NOT EXISTS (SELECT 1 FROM " + col.Values + " nv WHERE nv." + reg.Key + " = " + sq.Alias + "." + reg.Key + ")"
+		none = "NOT EXISTS (SELECT 1 FROM " + col.Values + " nv WHERE " + col.PickWhere("nv") + "nv." + reg.Key + " = " + sq.Alias + "." + reg.Key + ")"
 	}
 	text := "SELECT " + value + ", " + count + " FROM " + from + " WHERE (" + sq.Where + ") AND " + held + " GROUP BY " + value + // #nosec G202 -- as in Search.
 		" ORDER BY " + count + " DESC, " + value + " LIMIT " + strconv.Itoa(tenant.MaxFacetValues)
@@ -355,6 +375,8 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 		order[id] = i
 	}
 	switch level {
+	case query.LevelInstance:
+		return r.loadInstances(ctx, ids, fields, hide, out)
 	case query.LevelSeries:
 		got, err := rows(ctx, r.Run, "the series cannot be read", b.one(SeriesColumns, "series"), r.scanSeries)
 		if err != nil {

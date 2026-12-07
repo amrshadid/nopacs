@@ -22,4 +22,11 @@
 // attribute, as a series whose file holds none. A storage that does not answer
 // is not a skip: the pass stops with the error, and the next pass goes on
 // from the same place.
+//
+// A tenant's extra attribute (tenant.SearchExtras) is filled by the same job:
+// the job covers its keyword, each series is read the same way, and a page
+// writes only that attribute's rows (search.Row.WithExtras), so the built-in
+// row is left as the archive wrote it. Its removal is a job of the same kind
+// that reads no storage: each pass deletes the attribute's rows in pages
+// until none is left, then the attribute, whose number is then free.
 package searchfill

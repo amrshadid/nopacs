@@ -35,6 +35,8 @@ func searchLevel(l v1.SearchLevel) (query.Level, error) {
 		return query.LevelStudy, nil
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return query.LevelPatient, nil
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return query.LevelInstance, nil
 	}
 	return "", invalid("level", "is a level the contract defines")
 }
@@ -136,6 +138,9 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	for _, it := range got.Series {
 		out.Series = append(out.Series, seriesMessage(it))
 	}
+	for _, it := range got.Instances {
+		out.Instances = append(out.Instances, searchInstanceMessage(it))
+	}
 	for _, f := range got.Facet {
 		out.Facet = append(out.Facet, &v1.FacetValue{Value: f.Value, Count: f.Count})
 	}
@@ -157,6 +162,10 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	rows, err := p.SearchInstanceRows(ctx)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
 	out := &v1.ListSearchAttributesResponse{}
 	described := map[string]search.Description{}
@@ -175,7 +184,29 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 				Example: d.Example, Aliases: d.Aliases, Sortable: sortable(d.Field, query.Level(d.Level))})
 		}
 	}
+	out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: search.InstanceSOPField, Level: string(query.LevelInstance),
+		Description: "The instance's SOP Instance UID, as archived.", Kind: search.KindUID, Example: "1.2.826.0.1.3680043.8.498.3",
+		Aliases: []string{"SOPInstanceUID", "(0008,0018)"}, Sortable: sortable(search.InstanceSOPField, query.LevelInstance)})
+	for _, a := range search.InstanceAttributes() {
+		out.InstanceAttributes = append(out.InstanceAttributes, &v1.SearchAttribute{Field: a.Keyword, Ready: rows.Ready, SeriesSkipped: rows.SeriesSkipped,
+			Description: a.Description, Kind: a.Kind(), Example: a.Example, Multi: a.Multi, Sortable: sortable(a.Keyword, query.LevelInstance)})
+	}
 	return out, nil
+}
+
+// searchInstanceMessage returns an instance a search answers as the
+// contract's.
+func searchInstanceMessage(s tenant.SearchInstance) *v1.SearchInstance {
+	m := &v1.SearchInstance{
+		PatientLabel: s.PatientLabel, StudyLabel: s.StudyLabel, SeriesLabel: s.SeriesLabel, SeriesInstanceUid: s.SeriesUID,
+		SopInstanceUid: s.SOPInstanceUID, SopClassUid: s.SOPClassUID, SizeBytes: s.Size, ArchiveTime: timestamp(s.Archived),
+		SeriesId: s.SeriesID, StudyId: s.StudyID, PatientId: s.PatientID,
+	}
+	if s.HasInstanceNumber {
+		n := s.InstanceNumber
+		m.InstanceNumber = &n
+	}
+	return m
 }
 
 // sortable reports whether a search of level may be sorted by the field

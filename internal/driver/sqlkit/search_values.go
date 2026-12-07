@@ -17,7 +17,7 @@ import (
 )
 
 // levelRank is a level's place from the top: patient 0, study 1, series 2,
-// and -1 for any other.
+// instance 3, and -1 for any other.
 func levelRank(l query.Level) int {
 	switch l {
 	case query.LevelPatient:
@@ -26,6 +26,8 @@ func levelRank(l query.Level) int {
 		return 1
 	case query.LevelSeries:
 		return 2
+	case query.LevelInstance:
+		return 3
 	}
 	return -1
 }
@@ -87,7 +89,7 @@ func (r SearchReader[T]) values(ctx context.Context, level query.Level, keys []i
 	if err != nil {
 		return nil, err
 	}
-	for _, lv := range []query.Level{query.LevelPatient, query.LevelStudy, query.LevelSeries} {
+	for _, lv := range []query.Level{query.LevelPatient, query.LevelStudy, query.LevelSeries, query.LevelInstance} {
 		var here []wantedField
 		for _, w := range want {
 			if w.col.Level == lv {
@@ -157,35 +159,35 @@ func (r SearchReader[T]) ancestors(ctx context.Context, level query.Level, keys 
 	}
 	b := &builder{c: r.SQL}
 	var read CatalogRead
-	if level == query.LevelSeries {
+	switch level {
+	case query.LevelInstance:
+		b.where(r.SQL.InIDs(search.InstanceKey, "%s"), list)
+		read = b.one(search.InstanceKey+", parent_series_id, parent_study_id, parent_patient_id", search.InstanceView)
+	case query.LevelSeries:
 		b.where(r.SQL.InIDs("series_id", "%s"), list)
-		read = b.one("series_id, parent_study_id, parent_patient_id", search.SeriesView)
-	} else {
+		read = b.one("series_id, 0, parent_study_id, parent_patient_id", search.SeriesView)
+	default:
 		b.where(r.SQL.InIDs("id", "%s"), list)
-		read = b.one("id, patient_id", "studies")
+		read = b.one("id, 0, 0, patient_id", "studies")
 	}
-	study, patient := map[int64]int64{}, map[int64]int64{}
+	series, study, patient := map[int64]int64{}, map[int64]int64{}, map[int64]int64{}
 	err = r.Run.Rows(ctx, "the search rows' parents cannot be read", read, func(row Row) error {
 		var id int64
-		var ses, sub sql.NullInt64
-		if level == query.LevelSeries {
-			if err := row.Scan(&id, &ses, &sub); err != nil {
-				return err
-			}
-			study[id], patient[id] = ses.Int64, sub.Int64
-			return nil
-		}
-		if err := row.Scan(&id, &sub); err != nil {
+		var ser, ses, sub sql.NullInt64
+		if err := row.Scan(&id, &ser, &ses, &sub); err != nil {
 			return err
 		}
-		patient[id] = sub.Int64
+		series[id], study[id], patient[id] = ser.Int64, ses.Int64, sub.Int64
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, k := range keys {
-		if level == query.LevelSeries {
+		if level == query.LevelInstance {
+			owners[query.LevelSeries] = append(owners[query.LevelSeries], series[k])
+		}
+		if level != query.LevelStudy {
 			owners[query.LevelStudy] = append(owners[query.LevelStudy], study[k])
 		}
 		owners[query.LevelPatient] = append(owners[query.LevelPatient], patient[k])

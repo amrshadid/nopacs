@@ -18,10 +18,12 @@ class SearchLevel(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     SEARCH_LEVEL_SERIES: _ClassVar[SearchLevel]
     SEARCH_LEVEL_STUDY: _ClassVar[SearchLevel]
     SEARCH_LEVEL_PATIENT: _ClassVar[SearchLevel]
+    SEARCH_LEVEL_INSTANCE: _ClassVar[SearchLevel]
 SEARCH_LEVEL_UNSPECIFIED: SearchLevel
 SEARCH_LEVEL_SERIES: SearchLevel
 SEARCH_LEVEL_STUDY: SearchLevel
 SEARCH_LEVEL_PATIENT: SearchLevel
+SEARCH_LEVEL_INSTANCE: SearchLevel
 
 class BackfillAttributeRequest(_message.Message):
     __slots__ = ("tenant", "attribute")
@@ -68,7 +70,7 @@ class SearchOrder(_message.Message):
     def __init__(self, field: _Optional[str] = ..., descending: _Optional[bool] = ...) -> None: ...
 
 class SearchResponse(_message.Message):
-    __slots__ = ("patients", "studies", "series", "next_page_token", "total_count", "total_is_lower_bound", "facet")
+    __slots__ = ("patients", "studies", "series", "next_page_token", "total_count", "total_is_lower_bound", "facet", "instances")
     PATIENTS_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
@@ -76,6 +78,7 @@ class SearchResponse(_message.Message):
     TOTAL_COUNT_FIELD_NUMBER: _ClassVar[int]
     TOTAL_IS_LOWER_BOUND_FIELD_NUMBER: _ClassVar[int]
     FACET_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
     patients: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Patient]
     studies: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Study]
     series: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Series]
@@ -83,7 +86,8 @@ class SearchResponse(_message.Message):
     total_count: int
     total_is_lower_bound: bool
     facet: _containers.RepeatedCompositeFieldContainer[FacetValue]
-    def __init__(self, patients: _Optional[_Iterable[_Union[_catalog_pb2.Patient, _Mapping]]] = ..., studies: _Optional[_Iterable[_Union[_catalog_pb2.Study, _Mapping]]] = ..., series: _Optional[_Iterable[_Union[_catalog_pb2.Series, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ..., total_is_lower_bound: _Optional[bool] = ..., facet: _Optional[_Iterable[_Union[FacetValue, _Mapping]]] = ...) -> None: ...
+    instances: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.SearchInstance]
+    def __init__(self, patients: _Optional[_Iterable[_Union[_catalog_pb2.Patient, _Mapping]]] = ..., studies: _Optional[_Iterable[_Union[_catalog_pb2.Study, _Mapping]]] = ..., series: _Optional[_Iterable[_Union[_catalog_pb2.Series, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ..., total_is_lower_bound: _Optional[bool] = ..., facet: _Optional[_Iterable[_Union[FacetValue, _Mapping]]] = ..., instances: _Optional[_Iterable[_Union[_catalog_pb2.SearchInstance, _Mapping]]] = ...) -> None: ...
 
 class FacetValue(_message.Message):
     __slots__ = ("value", "count")
@@ -100,12 +104,14 @@ class ListSearchAttributesRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ...) -> None: ...
 
 class ListSearchAttributesResponse(_message.Message):
-    __slots__ = ("attributes", "catalog_fields")
+    __slots__ = ("attributes", "catalog_fields", "instance_attributes")
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
     CATALOG_FIELDS_FIELD_NUMBER: _ClassVar[int]
+    INSTANCE_ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
     attributes: _containers.RepeatedCompositeFieldContainer[SearchAttribute]
     catalog_fields: _containers.RepeatedCompositeFieldContainer[SearchCatalogField]
-    def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ...) -> None: ...
+    instance_attributes: _containers.RepeatedCompositeFieldContainer[SearchAttribute]
+    def __init__(self, attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ..., catalog_fields: _Optional[_Iterable[_Union[SearchCatalogField, _Mapping]]] = ..., instance_attributes: _Optional[_Iterable[_Union[SearchAttribute, _Mapping]]] = ...) -> None: ...
 
 class SearchAttribute(_message.Message):
     __slots__ = ("field", "ready", "series_skipped", "description", "kind", "example", "multi", "sortable", "aliases", "alias_level")

@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,8 +22,8 @@ import (
 )
 
 // ExportPattern is the route of a tenant's bulk export of catalog and search
-// values, as an http.ServeMux pattern: one row for each patient, study or
-// series a condition finds, written as CSV (RFC 4180) or JSON Lines as it is
+// values, as an http.ServeMux pattern: one row for each patient, study,
+// series or instance a condition finds, written as CSV (RFC 4180) or JSON Lines as it is
 // read, a page at a time. It is also what the audit entry and the log line
 // name as the method.
 const ExportPattern = "GET /tenants/{tenant}/export"
@@ -113,6 +114,16 @@ func defaultExportFields(level query.Level) []string {
 	for _, a := range search.Attributes() {
 		out = append(out, a.Keyword)
 	}
+	if level == query.LevelInstance {
+		// An attribute the series' row holds too (Image Type) is then the
+		// instance's own, written once; the SOP Class UID and the Instance
+		// Number are columns of the level's own.
+		for _, a := range search.InstanceAttributes() {
+			if a.Keyword != "SOPClassUID" && a.Keyword != "InstanceNumber" && !slices.Contains(out, a.Keyword) {
+				out = append(out, a.Keyword)
+			}
+		}
+	}
 	return out
 }
 
@@ -125,8 +136,10 @@ func exportLevel(text string) (query.Level, error) {
 		return query.LevelStudy, nil
 	case "patient":
 		return query.LevelPatient, nil
+	case "instance":
+		return query.LevelInstance, nil
 	}
-	return "", invalid("level", "is patient, study or series")
+	return "", invalid("level", "is patient, study, series or instance")
 }
 
 // splitFields splits the fields parameter at the commas outside of

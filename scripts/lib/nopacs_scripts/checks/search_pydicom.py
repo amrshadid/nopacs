@@ -3,16 +3,16 @@
 
 Input: the path of a JSON file
   {"files": [<paths of the DICOM files as they were received>],
-   "queries": [{"level": "series" | "study" | "patient",
+   "queries": [{"level": "instance" | "series" | "study" | "patient",
                 "query": <the condition text>,
                 "keys": [<the rows the search answered, by key>],
                 "count": <the total the search counted> (absent for none),
                 "facet": <a field> (absent for none),
                 "facet_counts": {value: rows} (with a facet)}]}
 
-A key names a series by its Series Instance UID, a study by its Study
-Instance UID and a patient by its studies' Study Instance UIDs, sorted and
-joined with ",". Every file is read with pydicom and every query is parsed and
+A key names an instance by its SOP Instance UID, a series by its Series
+Instance UID, a study by its Study Instance UID and a patient by its studies'
+Study Instance UIDs, sorted and joined with ",". Every file is read with pydicom and every query is parsed and
 evaluated by nopacs_scripts.searchref, which is written from the condition
 language's grammar and the standard and shares nothing with the archive; what
 the search answered must equal what it computes: the same rows, the same
@@ -51,6 +51,7 @@ def main(argv):
             answered += 1
     for p in problems:
         print("DIFFER", p)
-    print("%d files, %d series, %d studies, %d patients; %d queries (%d with rows) checked; %d differ" % (
-        len(got["files"]), len(rows["series"]), len(rows["study"]), len(rows["patient"]), len(got["queries"]), answered, len(problems)))
+    print("%d files, %d instances, %d series, %d studies, %d patients; %d queries (%d with rows) checked; %d differ" % (
+        len(got["files"]), len(rows["instance"]), len(rows["series"]), len(rows["study"]), len(rows["patient"]), len(got["queries"]), answered,
+        len(problems)))
     return 1 if problems else 0

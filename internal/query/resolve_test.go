@@ -233,13 +233,49 @@ func TestNewRegistryAliasRefusals(t *testing.T) {
 		}
 	}
 	for name, c := range map[string]Column{
-		"folded":     {Field: "study.study_uid", Level: LevelStudy, Type: TypeText, Exact: "u", Folded: "uf", Index: IndexExact | IndexFolded, UID: true},
-		"number":     {Field: "study.study_uid", Level: LevelStudy, Type: TypeNumber, Exact: "u", Index: IndexExact, UID: true},
-		"no index":   {Field: "study.study_uid", Level: LevelStudy, Type: TypeText, Exact: "u", UID: true},
-		"multivalue": {Field: "study.study_uid", Level: LevelStudy, Type: TypeText, Exact: "u", Index: IndexExact, Values: "v", UID: true},
+		"folded":   {Field: "study.study_uid", Level: LevelStudy, Type: TypeText, Exact: "u", Folded: "uf", Index: IndexExact | IndexFolded, UID: true},
+		"number":   {Field: "study.study_uid", Level: LevelStudy, Type: TypeNumber, Exact: "u", Index: IndexExact, UID: true},
+		"no index": {Field: "study.study_uid", Level: LevelStudy, Type: TypeText, Exact: "u", UID: true},
 	} {
 		if _, err := NewRegistry(tables, []Column{c}); err == nil {
 			t.Errorf("a UID column %s: taken", name)
+		}
+	}
+	// A UID with several values (an extra attribute of VR UI) is held in a
+	// values table, each value compared exactly.
+	if _, err := NewRegistry(tables, []Column{{Field: "study.study_uid", Level: LevelStudy, Type: TypeText, Exact: "u", Index: IndexExact, Values: "v", UID: true}}); err != nil {
+		t.Errorf("a UID column with a values table was refused: %v", err)
+	}
+}
+
+// TestNewRegistryPickRefusals guards the registry's check of a column that
+// picks its rows of a shared values table: it names the table, picks by a
+// plain identifier and a number from 1, and writes that pick, and nothing
+// of a condition, as the condition PickWhere returns.
+func TestNewRegistryPickRefusals(t *testing.T) {
+	tables := []Table{{Level: LevelSeries, Name: "series_search", Key: "series_id"}}
+	good := Column{Field: "(0018,0010)", Level: LevelSeries, Type: TypeText, Exact: "value", Folded: "folded", Index: IndexExact | IndexFolded,
+		Values: "extra", PickColumn: "attr_no", Pick: 3}
+	r, err := NewRegistry(tables, []Column{good})
+	if err != nil {
+		t.Fatalf("a good pick was refused: %v", err)
+	}
+	c, _ := r.ColumnAt(Field{Path: []Step{{Tag: 0x00180010}}}, LevelSeries)
+	if got := c.PickWhere("t0v"); got != "t0v.attr_no = 3 AND " {
+		t.Errorf("PickWhere = %q, want the pick of number 3", got)
+	}
+	if got := (Column{}).PickWhere("t0v"); got != "" {
+		t.Errorf("PickWhere of a column with its own values table = %q, want none", got)
+	}
+	for name, edit := range map[string]func(*Column){
+		"no values table": func(c *Column) { c.Values = "" },
+		"number zero":     func(c *Column) { c.Pick = 0 },
+		"bad identifier":  func(c *Column) { c.PickColumn = "attr no" },
+	} {
+		c := good
+		edit(&c)
+		if _, err := NewRegistry(tables, []Column{c}); err == nil {
+			t.Errorf("a pick with %s: taken", name)
 		}
 	}
 }
