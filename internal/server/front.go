@@ -150,13 +150,12 @@ func (s *Server) front(next http.Handler) http.Handler {
 			ce := s.answer(err)
 			writeWireError(w, wireOf(r), ce.Code(), ce.Message())
 			if r.ProtoMajor == 1 {
-				// The answer says Connection: close, but net/http reads what
-				// is left of a body (up to 256 KiB) looking for its end
-				// before it closes, which a body that never ends stretches
-				// to the read bound. Nothing of this request is read: the
-				// read deadline is moved to now, so the connection closes as
-				// soon as the refusal is written.
-				_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+				// The answer says Connection: close, and net/http reads what
+				// is left of the body looking for its end before it closes:
+				// long enough for the client to finish sending and read the
+				// refusal, never as long as the read bound a body that never
+				// ends would stretch it to.
+				lingerAfterRefusal(ctx, w)
 			}
 			s.finish(ctx, x, &Call{RequestID: id, Method: method}, start, err)
 		}

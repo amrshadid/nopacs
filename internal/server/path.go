@@ -266,7 +266,7 @@ func (s *Server) keylessPass(ctx context.Context, o origin, judged bool, call *C
 	s.at(ctx, pointHandled)
 	if err != nil {
 		if ce := s.answer(err); ce.Code() == connect.CodeUnauthenticated {
-			front.takeOver(ce.Message())
+			front.takeOver(ctx, ce.Message())
 		}
 	}
 	recorded, failed := access.KeylessOutcome(ctx)

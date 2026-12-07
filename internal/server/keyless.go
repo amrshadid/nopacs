@@ -3,10 +3,10 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"sync"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -124,7 +124,7 @@ func (k *keylessWriter) Unwrap() http.ResponseWriter { return k.w }
 // of the answer was already written. The header block is the one the call
 // had when it was let through, so nothing the RPC library set reaches the
 // caller.
-func (f *keylessFront) takeOver(msg string) bool {
+func (f *keylessFront) takeOver(ctx context.Context, msg string) bool {
 	k := f.w
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -143,9 +143,10 @@ func (f *keylessFront) takeOver(msg string) bool {
 	}
 	writeWireError(k.w, f.wire, connect.CodeUnauthenticated, msg)
 	if f.http1 {
-		// As the front step's refusal: nothing more of the body is read,
-		// so the connection closes once the refusal is written.
-		_ = http.NewResponseController(k.w).SetReadDeadline(time.Now())
+		// As the front step's refusal: what is left of the body is read
+		// only briefly, so the connection closes soon after the refusal
+		// is written but not before the client has read it.
+		lingerAfterRefusal(ctx, k.w)
 	}
 	return true
 }

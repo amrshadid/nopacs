@@ -259,6 +259,13 @@ All notable changes to NoPACs are written here. The form is
   for a UID the tenant never held, so a guessed original UID could be
   confirmed. Both now answer `404` with the same body.
 
+- A request refused for want of a key over HTTP/1.1 closed its connection
+  before the client had sent the rest of its body, so a Connect client
+  streaming over HTTP/1.1 could report a broken connection (`write EPIPE`)
+  instead of the refusal. The server now reads the remaining body for up
+  to half a second before it closes (RFC 9112 9.6), and the client reads
+  the refusal.
+
 ## [0.1.0-rc.1] - 2026-12-05
 
 A pre-release for trying NoPACs with synthetic or public test data. It is not
