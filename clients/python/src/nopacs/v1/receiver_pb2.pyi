@@ -15,6 +15,13 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class DefaceMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    DEFACE_MODE_UNSPECIFIED: _ClassVar[DefaceMode]
+    DEFACE_MODE_OFF: _ClassVar[DefaceMode]
+    DEFACE_MODE_ON: _ClassVar[DefaceMode]
+    DEFACE_MODE_REQUIRED: _ClassVar[DefaceMode]
+
 class ImportLayout(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     IMPORT_LAYOUT_UNSPECIFIED: _ClassVar[ImportLayout]
@@ -57,6 +64,10 @@ class ReceiverCheckOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     RECEIVER_CHECK_OUTCOME_PASSED: _ClassVar[ReceiverCheckOutcome]
     RECEIVER_CHECK_OUTCOME_FAILED: _ClassVar[ReceiverCheckOutcome]
     RECEIVER_CHECK_OUTCOME_SKIPPED: _ClassVar[ReceiverCheckOutcome]
+DEFACE_MODE_UNSPECIFIED: DefaceMode
+DEFACE_MODE_OFF: DefaceMode
+DEFACE_MODE_ON: DefaceMode
+DEFACE_MODE_REQUIRED: DefaceMode
 IMPORT_LAYOUT_UNSPECIFIED: ImportLayout
 IMPORT_LAYOUT_PLAIN: ImportLayout
 IMPORT_LAYOUT_PATTERN: ImportLayout
@@ -87,7 +98,7 @@ RECEIVER_CHECK_OUTCOME_FAILED: ReceiverCheckOutcome
 RECEIVER_CHECK_OUTCOME_SKIPPED: ReceiverCheckOutcome
 
 class Receiver(_message.Message):
-    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "refused_lately", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version")
+    __slots__ = ("name", "dimse", "stow", "importer", "job", "enabled", "storage", "naming", "namespace", "quiet_period", "max_open_time", "max_file_bytes", "health", "refused_lately", "create_time", "update_time", "etag", "forward_to", "as_received", "profile", "routing", "rule_set_version", "deface")
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIMSE_FIELD_NUMBER: _ClassVar[int]
     STOW_FIELD_NUMBER: _ClassVar[int]
@@ -110,6 +121,7 @@ class Receiver(_message.Message):
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     ROUTING_FIELD_NUMBER: _ClassVar[int]
     RULE_SET_VERSION_FIELD_NUMBER: _ClassVar[int]
+    DEFACE_FIELD_NUMBER: _ClassVar[int]
     name: str
     dimse: DimseReceiver
     stow: StowReceiver
@@ -132,7 +144,8 @@ class Receiver(_message.Message):
     profile: ProfileVersionRef
     routing: ReceiverRouting
     rule_set_version: int
-    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., refused_lately: _Optional[_Union[RefusedCaller, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ...) -> None: ...
+    deface: DefaceMode
+    def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseReceiver, _Mapping]] = ..., stow: _Optional[_Union[StowReceiver, _Mapping]] = ..., importer: _Optional[_Union[ImportReceiver, _Mapping]] = ..., job: _Optional[_Union[JobReceiver, _Mapping]] = ..., enabled: _Optional[bool] = ..., storage: _Optional[str] = ..., naming: _Optional[_Union[NamingRule, _Mapping]] = ..., namespace: _Optional[str] = ..., quiet_period: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_open_time: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., max_file_bytes: _Optional[int] = ..., health: _Optional[_Union[ReceiverHealth, _Mapping]] = ..., refused_lately: _Optional[_Union[RefusedCaller, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., forward_to: _Optional[_Iterable[str]] = ..., as_received: _Optional[_Union[AsReceived, _Mapping]] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., routing: _Optional[_Union[ReceiverRouting, _Mapping]] = ..., rule_set_version: _Optional[int] = ..., deface: _Optional[_Union[DefaceMode, str]] = ...) -> None: ...
 
 class ReceiverRouting(_message.Message):
     __slots__ = ("routes", "quarantine_unmatched")
@@ -143,18 +156,20 @@ class ReceiverRouting(_message.Message):
     def __init__(self, routes: _Optional[_Iterable[_Union[Route, _Mapping]]] = ..., quarantine_unmatched: _Optional[bool] = ...) -> None: ...
 
 class Route(_message.Message):
-    __slots__ = ("name", "conditions", "storage", "profile", "forward_to")
+    __slots__ = ("name", "conditions", "storage", "profile", "forward_to", "deface")
     NAME_FIELD_NUMBER: _ClassVar[int]
     CONDITIONS_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     FORWARD_TO_FIELD_NUMBER: _ClassVar[int]
+    DEFACE_FIELD_NUMBER: _ClassVar[int]
     name: str
     conditions: _containers.RepeatedCompositeFieldContainer[_profile_pb2.ProfileCondition]
     storage: str
     profile: ProfileVersionRef
     forward_to: RouteForwardTo
-    def __init__(self, name: _Optional[str] = ..., conditions: _Optional[_Iterable[_Union[_profile_pb2.ProfileCondition, _Mapping]]] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., forward_to: _Optional[_Union[RouteForwardTo, _Mapping]] = ...) -> None: ...
+    deface: DefaceMode
+    def __init__(self, name: _Optional[str] = ..., conditions: _Optional[_Iterable[_Union[_profile_pb2.ProfileCondition, _Mapping]]] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[ProfileVersionRef, _Mapping]] = ..., forward_to: _Optional[_Union[RouteForwardTo, _Mapping]] = ..., deface: _Optional[_Union[DefaceMode, str]] = ...) -> None: ...
 
 class RouteForwardTo(_message.Message):
     __slots__ = ("senders",)

@@ -70,16 +70,35 @@ var (
 // RejectionServiceClient is a client for the nopacs.v1.RejectionService service.
 type RejectionServiceClient interface {
 	// ListRejections answers the tenant's rejections, newest first.
+	//
 	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log.
+	// Errors: unauthenticated, permission denied (no grant), invalid (a page
+	// size or token not this list's), not found (a tenant that does not
+	// exist; every rejection for a masked key), unavailable.
 	ListRejections(context.Context, *v1.ListRejectionsRequest) (*v1.ListRejectionsResponse, error)
 	// GetRejection answers one rejection with its targets.
+	//
 	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the rejection's id as its
+	// object.
+	// Errors: unauthenticated, permission denied (no grant), invalid, not
+	// found (an id the tenant does not hold, or any id for a masked key),
+	// unavailable.
 	GetRejection(context.Context, *v1.GetRejectionRequest) (*v1.GetRejectionResponse, error)
 	// UndoRejection undoes every correction the rejection made that is still
 	// undoable, with the reason given; FailedPrecondition when none is (all
 	// purged). A rejection-withdrawn note (CID 7010 131360) from a listed
 	// caller does the same.
+	//
 	// Role: writer on the tenant.
+	// Audit: one entry in the tenant's log, with the rejection's id as its
+	// object and the reason in its details, written with the undo; each
+	// correction's undo writes its own.
+	// Errors: unauthenticated, permission denied (no grant), invalid (no
+	// reason, or one past 1024 bytes), not found (as GetRejection), failed
+	// precondition (nothing left to undo: every correction purged), aborted
+	// (another change of these rows was being written), unavailable.
 	UndoRejection(context.Context, *v1.UndoRejectionRequest) (*v1.UndoRejectionResponse, error)
 }
 
@@ -92,16 +111,35 @@ func NewRejectionServiceClient(client *connect.Client) RejectionServiceClient {
 // RejectionServiceHandler is an implementation of the nopacs.v1.RejectionService service.
 type RejectionServiceHandler interface {
 	// ListRejections answers the tenant's rejections, newest first.
+	//
 	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log.
+	// Errors: unauthenticated, permission denied (no grant), invalid (a page
+	// size or token not this list's), not found (a tenant that does not
+	// exist; every rejection for a masked key), unavailable.
 	ListRejections(context.Context, *v1.ListRejectionsRequest) (*v1.ListRejectionsResponse, error)
 	// GetRejection answers one rejection with its targets.
+	//
 	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the rejection's id as its
+	// object.
+	// Errors: unauthenticated, permission denied (no grant), invalid, not
+	// found (an id the tenant does not hold, or any id for a masked key),
+	// unavailable.
 	GetRejection(context.Context, *v1.GetRejectionRequest) (*v1.GetRejectionResponse, error)
 	// UndoRejection undoes every correction the rejection made that is still
 	// undoable, with the reason given; FailedPrecondition when none is (all
 	// purged). A rejection-withdrawn note (CID 7010 131360) from a listed
 	// caller does the same.
+	//
 	// Role: writer on the tenant.
+	// Audit: one entry in the tenant's log, with the rejection's id as its
+	// object and the reason in its details, written with the undo; each
+	// correction's undo writes its own.
+	// Errors: unauthenticated, permission denied (no grant), invalid (no
+	// reason, or one past 1024 bytes), not found (as GetRejection), failed
+	// precondition (nothing left to undo: every correction purged), aborted
+	// (another change of these rows was being written), unavailable.
 	UndoRejection(context.Context, *v1.UndoRejectionRequest) (*v1.UndoRejectionResponse, error)
 }
 

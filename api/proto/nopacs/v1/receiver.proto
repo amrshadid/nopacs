@@ -537,6 +537,38 @@ message Receiver {
   // of the version it runs names cannot be removed. Answered by the
   // server; ignored in a request: it changes only through RouteService.
   int32 rule_set_version = 19;
+
+  // Whether the receiver removes the face and ears of head MR and CT
+  // series it archives, overriding the tenant's `deface` setting.
+  // Unspecified follows the tenant. Setting DEFACE_MODE_OFF where the
+  // tenant's setting is `required` needs an admin of the installation.
+  DefaceMode deface = 23;
+}
+
+// DefaceMode is whether head MR and CT series have their face and ears
+// removed at reception: the face is matched by registering a head template
+// to the volume and the voxels of its face-and-ears region are set to the
+// background (MR 0, CT -1000 HU). Only 3D head volumes qualify; other
+// series are archived as they are. No defacing prevents recognition
+// everywhere; the series' Defacing says what was done.
+enum DefaceMode {
+  // Unspecified: follow the level above (route, receiver, tenant). Never
+  // answered for the tenant's own setting.
+  DEFACE_MODE_UNSPECIFIED = 0;
+
+  // Not defaced.
+  DEFACE_MODE_OFF = 1;
+
+  // Qualifying series are defaced; one that cannot be (the fit too poor,
+  // the volume refused) is archived as received in that respect, with the
+  // reason on its Defacing.
+  DEFACE_MODE_ON = 2;
+
+  // Qualifying series are defaced; one that cannot be is held in
+  // quarantine (QUARANTINE_REASON_DEFACE_FAILED), never archived with a
+  // face, and so is an RT Structure Set whose contours reference a
+  // defaced series, since its outline draws the face.
+  DEFACE_MODE_REQUIRED = 3;
 }
 
 // ReceiverRouting is a receiver's routes, in order, and what happens to a
@@ -638,6 +670,11 @@ message Route {
   // most 16, each once; a sender the tenant does not have is a
   // precondition failure, and a sender a route names cannot be removed.
   RouteForwardTo forward_to = 5;
+
+  // Whether series this route takes are defaced, overriding the
+  // receiver's and the tenant's choice; unspecified follows them. OFF
+  // where the tenant says `required` needs an admin of the installation.
+  DefaceMode deface = 6;
 }
 
 // RouteForwardTo names the senders a route forwards to.

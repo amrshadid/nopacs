@@ -1635,6 +1635,10 @@ var textFields = []string{
 	"nopacs.v1.RetentionDue.patient_label",
 	"nopacs.v1.RetentionDue.study_label",
 	"nopacs.v1.RetentionDue.rule",
+	// catalog.proto Defacing: a fixed reason word and the method's name and
+	// version: no secret, no file value.
+	"nopacs.v1.Defacing.reason",
+	"nopacs.v1.Defacing.method",
 	// rejection.proto: the tenant, ids the server makes, the archive's labels
 	// and UIDs (mapped at a de-identifying receiver), a caller's AE title,
 	// key id, address or certificate digest, a person's undo reason and fixed

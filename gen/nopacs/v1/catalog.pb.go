@@ -456,6 +456,99 @@ func (x *Study) GetTopics() []string {
 	return nil
 }
 
+// Defacing is what removing the face did to one series, recorded with
+// its archiving. The measures come from the fit of the head template.
+type Defacing struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the face was removed.
+	Defaced bool `protobuf:"varint,1,opt,name=defaced,proto3" json:"defaced,omitempty"`
+	// Why not, a fixed word; empty when defaced.
+	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The method and its version, as the method record names it.
+	Method string `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`
+	// The share of the volume's head outline the fitted template covers,
+	// 0 to 1.
+	HeadOverlap float64 `protobuf:"fixed64,4,opt,name=head_overlap,json=headOverlap,proto3" json:"head_overlap,omitempty"`
+	// The share of the template's face region that fell inside the volume.
+	MaskInView float64 `protobuf:"fixed64,5,opt,name=mask_in_view,json=maskInView,proto3" json:"mask_in_view,omitempty"`
+	// Voxels set to the background.
+	VoxelsChanged int64 `protobuf:"varint,6,opt,name=voxels_changed,json=voxelsChanged,proto3" json:"voxels_changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Defacing) Reset() {
+	*x = Defacing{}
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Defacing) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Defacing) ProtoMessage() {}
+
+func (x *Defacing) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Defacing.ProtoReflect.Descriptor instead.
+func (*Defacing) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Defacing) GetDefaced() bool {
+	if x != nil {
+		return x.Defaced
+	}
+	return false
+}
+
+func (x *Defacing) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *Defacing) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *Defacing) GetHeadOverlap() float64 {
+	if x != nil {
+		return x.HeadOverlap
+	}
+	return 0
+}
+
+func (x *Defacing) GetMaskInView() float64 {
+	if x != nil {
+		return x.MaskInView
+	}
+	return 0
+}
+
+func (x *Defacing) GetVoxelsChanged() int64 {
+	if x != nil {
+		return x.VoxelsChanged
+	}
+	return 0
+}
+
 // Series is one series of a study, as the catalog holds it.
 type Series struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -520,14 +613,17 @@ type Series struct {
 	// Its own topics, in order of name. Filled by SearchService.Search;
 	// empty in other answers (TopicService.GetTopics reads a row's topics
 	// with who added each and when).
-	Topics        []string `protobuf:"bytes,20,rep,name=topics,proto3" json:"topics,omitempty"`
+	Topics []string `protobuf:"bytes,20,rep,name=topics,proto3" json:"topics,omitempty"`
+	// What defacing did to the series; absent when defacing did not apply
+	// (off, or not a head volume).
+	Defacing      *Defacing `protobuf:"bytes,21,opt,name=defacing,proto3" json:"defacing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Series) Reset() {
 	*x = Series{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[2]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -539,7 +635,7 @@ func (x *Series) String() string {
 func (*Series) ProtoMessage() {}
 
 func (x *Series) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[2]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -552,7 +648,7 @@ func (x *Series) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Series.ProtoReflect.Descriptor instead.
 func (*Series) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Series) GetPatientLabel() string {
@@ -695,6 +791,13 @@ func (x *Series) GetTopics() []string {
 	return nil
 }
 
+func (x *Series) GetDefacing() *Defacing {
+	if x != nil {
+		return x.Defacing
+	}
+	return nil
+}
+
 // SearchInstance is one instance as a search of instances answers it
 // (SearchService, level instance): where it is, its identifiers as archived,
 // and what the catalog keeps of its file.
@@ -734,7 +837,7 @@ type SearchInstance struct {
 
 func (x *SearchInstance) Reset() {
 	*x = SearchInstance{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[3]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -746,7 +849,7 @@ func (x *SearchInstance) String() string {
 func (*SearchInstance) ProtoMessage() {}
 
 func (x *SearchInstance) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[3]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -759,7 +862,7 @@ func (x *SearchInstance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchInstance.ProtoReflect.Descriptor instead.
 func (*SearchInstance) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SearchInstance) GetPatientLabel() string {
@@ -883,7 +986,7 @@ type ListPatientsRequest struct {
 
 func (x *ListPatientsRequest) Reset() {
 	*x = ListPatientsRequest{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[4]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -895,7 +998,7 @@ func (x *ListPatientsRequest) String() string {
 func (*ListPatientsRequest) ProtoMessage() {}
 
 func (x *ListPatientsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[4]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -908,7 +1011,7 @@ func (x *ListPatientsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPatientsRequest.ProtoReflect.Descriptor instead.
 func (*ListPatientsRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListPatientsRequest) GetTenant() string {
@@ -978,7 +1081,7 @@ type ListPatientsResponse struct {
 
 func (x *ListPatientsResponse) Reset() {
 	*x = ListPatientsResponse{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[5]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -990,7 +1093,7 @@ func (x *ListPatientsResponse) String() string {
 func (*ListPatientsResponse) ProtoMessage() {}
 
 func (x *ListPatientsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[5]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1003,7 +1106,7 @@ func (x *ListPatientsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPatientsResponse.ProtoReflect.Descriptor instead.
 func (*ListPatientsResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListPatientsResponse) GetPatients() []*Patient {
@@ -1044,7 +1147,7 @@ type GetPatientRequest struct {
 
 func (x *GetPatientRequest) Reset() {
 	*x = GetPatientRequest{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[6]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1056,7 +1159,7 @@ func (x *GetPatientRequest) String() string {
 func (*GetPatientRequest) ProtoMessage() {}
 
 func (x *GetPatientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[6]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1069,7 +1172,7 @@ func (x *GetPatientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPatientRequest.ProtoReflect.Descriptor instead.
 func (*GetPatientRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{6}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetPatientRequest) GetTenant() string {
@@ -1104,7 +1207,7 @@ type GetPatientResponse struct {
 
 func (x *GetPatientResponse) Reset() {
 	*x = GetPatientResponse{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[7]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1116,7 +1219,7 @@ func (x *GetPatientResponse) String() string {
 func (*GetPatientResponse) ProtoMessage() {}
 
 func (x *GetPatientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[7]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1129,7 +1232,7 @@ func (x *GetPatientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPatientResponse.ProtoReflect.Descriptor instead.
 func (*GetPatientResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{7}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetPatientResponse) GetPatient() *Patient {
@@ -1221,7 +1324,7 @@ type ListStudiesRequest struct {
 
 func (x *ListStudiesRequest) Reset() {
 	*x = ListStudiesRequest{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[8]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1233,7 +1336,7 @@ func (x *ListStudiesRequest) String() string {
 func (*ListStudiesRequest) ProtoMessage() {}
 
 func (x *ListStudiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[8]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1246,7 +1349,7 @@ func (x *ListStudiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStudiesRequest.ProtoReflect.Descriptor instead.
 func (*ListStudiesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{8}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListStudiesRequest) GetTenant() string {
@@ -1366,7 +1469,7 @@ type ListStudiesResponse struct {
 
 func (x *ListStudiesResponse) Reset() {
 	*x = ListStudiesResponse{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[9]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1378,7 +1481,7 @@ func (x *ListStudiesResponse) String() string {
 func (*ListStudiesResponse) ProtoMessage() {}
 
 func (x *ListStudiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[9]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1391,7 +1494,7 @@ func (x *ListStudiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListStudiesResponse.ProtoReflect.Descriptor instead.
 func (*ListStudiesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{9}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListStudiesResponse) GetStudies() []*Study {
@@ -1433,7 +1536,7 @@ type GetStudyRequest struct {
 
 func (x *GetStudyRequest) Reset() {
 	*x = GetStudyRequest{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[10]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1445,7 +1548,7 @@ func (x *GetStudyRequest) String() string {
 func (*GetStudyRequest) ProtoMessage() {}
 
 func (x *GetStudyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[10]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1458,7 +1561,7 @@ func (x *GetStudyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStudyRequest.ProtoReflect.Descriptor instead.
 func (*GetStudyRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{10}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetStudyRequest) GetTenant() string {
@@ -1500,7 +1603,7 @@ type GetStudyResponse struct {
 
 func (x *GetStudyResponse) Reset() {
 	*x = GetStudyResponse{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[11]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1512,7 +1615,7 @@ func (x *GetStudyResponse) String() string {
 func (*GetStudyResponse) ProtoMessage() {}
 
 func (x *GetStudyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[11]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1525,7 +1628,7 @@ func (x *GetStudyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStudyResponse.ProtoReflect.Descriptor instead.
 func (*GetStudyResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{11}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetStudyResponse) GetStudy() *Study {
@@ -1604,7 +1707,7 @@ type ListSeriesRequest struct {
 
 func (x *ListSeriesRequest) Reset() {
 	*x = ListSeriesRequest{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[12]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1616,7 +1719,7 @@ func (x *ListSeriesRequest) String() string {
 func (*ListSeriesRequest) ProtoMessage() {}
 
 func (x *ListSeriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[12]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1629,7 +1732,7 @@ func (x *ListSeriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSeriesRequest.ProtoReflect.Descriptor instead.
 func (*ListSeriesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{12}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListSeriesRequest) GetTenant() string {
@@ -1749,7 +1852,7 @@ type ListSeriesResponse struct {
 
 func (x *ListSeriesResponse) Reset() {
 	*x = ListSeriesResponse{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[13]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1761,7 +1864,7 @@ func (x *ListSeriesResponse) String() string {
 func (*ListSeriesResponse) ProtoMessage() {}
 
 func (x *ListSeriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[13]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1774,7 +1877,7 @@ func (x *ListSeriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSeriesResponse.ProtoReflect.Descriptor instead.
 func (*ListSeriesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{13}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListSeriesResponse) GetSeries() []*Series {
@@ -1818,7 +1921,7 @@ type GetSeriesRequest struct {
 
 func (x *GetSeriesRequest) Reset() {
 	*x = GetSeriesRequest{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[14]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1830,7 +1933,7 @@ func (x *GetSeriesRequest) String() string {
 func (*GetSeriesRequest) ProtoMessage() {}
 
 func (x *GetSeriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[14]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1843,7 +1946,7 @@ func (x *GetSeriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSeriesRequest.ProtoReflect.Descriptor instead.
 func (*GetSeriesRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{14}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetSeriesRequest) GetTenant() string {
@@ -1892,7 +1995,7 @@ type GetSeriesResponse struct {
 
 func (x *GetSeriesResponse) Reset() {
 	*x = GetSeriesResponse{}
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[15]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1904,7 +2007,7 @@ func (x *GetSeriesResponse) String() string {
 func (*GetSeriesResponse) ProtoMessage() {}
 
 func (x *GetSeriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_catalog_proto_msgTypes[15]
+	mi := &file_nopacs_v1_catalog_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1917,7 +2020,7 @@ func (x *GetSeriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSeriesResponse.ProtoReflect.Descriptor instead.
 func (*GetSeriesResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{15}
+	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetSeriesResponse) GetSeries() *Series {
@@ -1970,7 +2073,15 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\fvisit_number\x18\x10 \x01(\x03R\vvisitNumber\x12\x1f\n" +
 	"\vvisit_index\x18\x11 \x01(\x03R\n" +
 	"visitIndex\x12\x16\n" +
-	"\x06topics\x18\x12 \x03(\tR\x06topics\"\xe6\x05\n" +
+	"\x06topics\x18\x12 \x03(\tR\x06topics\"\xc0\x01\n" +
+	"\bDefacing\x12\x18\n" +
+	"\adefaced\x18\x01 \x01(\bR\adefaced\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x16\n" +
+	"\x06method\x18\x03 \x01(\tR\x06method\x12!\n" +
+	"\fhead_overlap\x18\x04 \x01(\x01R\vheadOverlap\x12 \n" +
+	"\fmask_in_view\x18\x05 \x01(\x01R\n" +
+	"maskInView\x12%\n" +
+	"\x0evoxels_changed\x18\x06 \x01(\x03R\rvoxelsChanged\"\x97\x06\n" +
 	"\x06Series\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -1997,7 +2108,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"patient_id\x18\x12 \x01(\tR\tpatientId\x12\x1d\n" +
 	"\n" +
 	"run_number\x18\x13 \x01(\x03R\trunNumber\x12\x16\n" +
-	"\x06topics\x18\x14 \x03(\tR\x06topicsB\x10\n" +
+	"\x06topics\x18\x14 \x03(\tR\x06topics\x12/\n" +
+	"\bdefacing\x18\x15 \x01(\v2\x13.nopacs.v1.DefacingR\bdefacingB\x10\n" +
 	"\x0e_series_number\"\xee\x03\n" +
 	"\x0eSearchInstance\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
@@ -2139,68 +2251,70 @@ func file_nopacs_v1_catalog_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_catalog_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_nopacs_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_nopacs_v1_catalog_proto_goTypes = []any{
 	(CatalogOrder)(0),             // 0: nopacs.v1.CatalogOrder
 	(*Patient)(nil),               // 1: nopacs.v1.Patient
 	(*Study)(nil),                 // 2: nopacs.v1.Study
-	(*Series)(nil),                // 3: nopacs.v1.Series
-	(*SearchInstance)(nil),        // 4: nopacs.v1.SearchInstance
-	(*ListPatientsRequest)(nil),   // 5: nopacs.v1.ListPatientsRequest
-	(*ListPatientsResponse)(nil),  // 6: nopacs.v1.ListPatientsResponse
-	(*GetPatientRequest)(nil),     // 7: nopacs.v1.GetPatientRequest
-	(*GetPatientResponse)(nil),    // 8: nopacs.v1.GetPatientResponse
-	(*ListStudiesRequest)(nil),    // 9: nopacs.v1.ListStudiesRequest
-	(*ListStudiesResponse)(nil),   // 10: nopacs.v1.ListStudiesResponse
-	(*GetStudyRequest)(nil),       // 11: nopacs.v1.GetStudyRequest
-	(*GetStudyResponse)(nil),      // 12: nopacs.v1.GetStudyResponse
-	(*ListSeriesRequest)(nil),     // 13: nopacs.v1.ListSeriesRequest
-	(*ListSeriesResponse)(nil),    // 14: nopacs.v1.ListSeriesResponse
-	(*GetSeriesRequest)(nil),      // 15: nopacs.v1.GetSeriesRequest
-	(*GetSeriesResponse)(nil),     // 16: nopacs.v1.GetSeriesResponse
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
+	(*Defacing)(nil),              // 3: nopacs.v1.Defacing
+	(*Series)(nil),                // 4: nopacs.v1.Series
+	(*SearchInstance)(nil),        // 5: nopacs.v1.SearchInstance
+	(*ListPatientsRequest)(nil),   // 6: nopacs.v1.ListPatientsRequest
+	(*ListPatientsResponse)(nil),  // 7: nopacs.v1.ListPatientsResponse
+	(*GetPatientRequest)(nil),     // 8: nopacs.v1.GetPatientRequest
+	(*GetPatientResponse)(nil),    // 9: nopacs.v1.GetPatientResponse
+	(*ListStudiesRequest)(nil),    // 10: nopacs.v1.ListStudiesRequest
+	(*ListStudiesResponse)(nil),   // 11: nopacs.v1.ListStudiesResponse
+	(*GetStudyRequest)(nil),       // 12: nopacs.v1.GetStudyRequest
+	(*GetStudyResponse)(nil),      // 13: nopacs.v1.GetStudyResponse
+	(*ListSeriesRequest)(nil),     // 14: nopacs.v1.ListSeriesRequest
+	(*ListSeriesResponse)(nil),    // 15: nopacs.v1.ListSeriesResponse
+	(*GetSeriesRequest)(nil),      // 16: nopacs.v1.GetSeriesRequest
+	(*GetSeriesResponse)(nil),     // 17: nopacs.v1.GetSeriesResponse
+	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
 }
 var file_nopacs_v1_catalog_proto_depIdxs = []int32{
-	17, // 0: nopacs.v1.Patient.archive_time:type_name -> google.protobuf.Timestamp
-	17, // 1: nopacs.v1.Patient.update_time:type_name -> google.protobuf.Timestamp
-	17, // 2: nopacs.v1.Study.archive_time:type_name -> google.protobuf.Timestamp
-	17, // 3: nopacs.v1.Study.update_time:type_name -> google.protobuf.Timestamp
-	17, // 4: nopacs.v1.Series.archive_time:type_name -> google.protobuf.Timestamp
-	17, // 5: nopacs.v1.Series.update_time:type_name -> google.protobuf.Timestamp
-	17, // 6: nopacs.v1.SearchInstance.archive_time:type_name -> google.protobuf.Timestamp
-	17, // 7: nopacs.v1.ListPatientsRequest.start_time:type_name -> google.protobuf.Timestamp
-	17, // 8: nopacs.v1.ListPatientsRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 9: nopacs.v1.ListPatientsRequest.order:type_name -> nopacs.v1.CatalogOrder
-	1,  // 10: nopacs.v1.ListPatientsResponse.patients:type_name -> nopacs.v1.Patient
-	1,  // 11: nopacs.v1.GetPatientResponse.patient:type_name -> nopacs.v1.Patient
-	17, // 12: nopacs.v1.ListStudiesRequest.start_time:type_name -> google.protobuf.Timestamp
-	17, // 13: nopacs.v1.ListStudiesRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 14: nopacs.v1.ListStudiesRequest.order:type_name -> nopacs.v1.CatalogOrder
-	17, // 15: nopacs.v1.ListStudiesRequest.changed_since:type_name -> google.protobuf.Timestamp
-	2,  // 16: nopacs.v1.ListStudiesResponse.studies:type_name -> nopacs.v1.Study
-	2,  // 17: nopacs.v1.GetStudyResponse.study:type_name -> nopacs.v1.Study
-	17, // 18: nopacs.v1.ListSeriesRequest.start_time:type_name -> google.protobuf.Timestamp
-	17, // 19: nopacs.v1.ListSeriesRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 20: nopacs.v1.ListSeriesRequest.order:type_name -> nopacs.v1.CatalogOrder
-	3,  // 21: nopacs.v1.ListSeriesResponse.series:type_name -> nopacs.v1.Series
-	3,  // 22: nopacs.v1.GetSeriesResponse.series:type_name -> nopacs.v1.Series
-	5,  // 23: nopacs.v1.CatalogService.ListPatients:input_type -> nopacs.v1.ListPatientsRequest
-	7,  // 24: nopacs.v1.CatalogService.GetPatient:input_type -> nopacs.v1.GetPatientRequest
-	9,  // 25: nopacs.v1.CatalogService.ListStudies:input_type -> nopacs.v1.ListStudiesRequest
-	11, // 26: nopacs.v1.CatalogService.GetStudy:input_type -> nopacs.v1.GetStudyRequest
-	13, // 27: nopacs.v1.CatalogService.ListSeries:input_type -> nopacs.v1.ListSeriesRequest
-	15, // 28: nopacs.v1.CatalogService.GetSeries:input_type -> nopacs.v1.GetSeriesRequest
-	6,  // 29: nopacs.v1.CatalogService.ListPatients:output_type -> nopacs.v1.ListPatientsResponse
-	8,  // 30: nopacs.v1.CatalogService.GetPatient:output_type -> nopacs.v1.GetPatientResponse
-	10, // 31: nopacs.v1.CatalogService.ListStudies:output_type -> nopacs.v1.ListStudiesResponse
-	12, // 32: nopacs.v1.CatalogService.GetStudy:output_type -> nopacs.v1.GetStudyResponse
-	14, // 33: nopacs.v1.CatalogService.ListSeries:output_type -> nopacs.v1.ListSeriesResponse
-	16, // 34: nopacs.v1.CatalogService.GetSeries:output_type -> nopacs.v1.GetSeriesResponse
-	29, // [29:35] is the sub-list for method output_type
-	23, // [23:29] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	18, // 0: nopacs.v1.Patient.archive_time:type_name -> google.protobuf.Timestamp
+	18, // 1: nopacs.v1.Patient.update_time:type_name -> google.protobuf.Timestamp
+	18, // 2: nopacs.v1.Study.archive_time:type_name -> google.protobuf.Timestamp
+	18, // 3: nopacs.v1.Study.update_time:type_name -> google.protobuf.Timestamp
+	18, // 4: nopacs.v1.Series.archive_time:type_name -> google.protobuf.Timestamp
+	18, // 5: nopacs.v1.Series.update_time:type_name -> google.protobuf.Timestamp
+	3,  // 6: nopacs.v1.Series.defacing:type_name -> nopacs.v1.Defacing
+	18, // 7: nopacs.v1.SearchInstance.archive_time:type_name -> google.protobuf.Timestamp
+	18, // 8: nopacs.v1.ListPatientsRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 9: nopacs.v1.ListPatientsRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 10: nopacs.v1.ListPatientsRequest.order:type_name -> nopacs.v1.CatalogOrder
+	1,  // 11: nopacs.v1.ListPatientsResponse.patients:type_name -> nopacs.v1.Patient
+	1,  // 12: nopacs.v1.GetPatientResponse.patient:type_name -> nopacs.v1.Patient
+	18, // 13: nopacs.v1.ListStudiesRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 14: nopacs.v1.ListStudiesRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 15: nopacs.v1.ListStudiesRequest.order:type_name -> nopacs.v1.CatalogOrder
+	18, // 16: nopacs.v1.ListStudiesRequest.changed_since:type_name -> google.protobuf.Timestamp
+	2,  // 17: nopacs.v1.ListStudiesResponse.studies:type_name -> nopacs.v1.Study
+	2,  // 18: nopacs.v1.GetStudyResponse.study:type_name -> nopacs.v1.Study
+	18, // 19: nopacs.v1.ListSeriesRequest.start_time:type_name -> google.protobuf.Timestamp
+	18, // 20: nopacs.v1.ListSeriesRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 21: nopacs.v1.ListSeriesRequest.order:type_name -> nopacs.v1.CatalogOrder
+	4,  // 22: nopacs.v1.ListSeriesResponse.series:type_name -> nopacs.v1.Series
+	4,  // 23: nopacs.v1.GetSeriesResponse.series:type_name -> nopacs.v1.Series
+	6,  // 24: nopacs.v1.CatalogService.ListPatients:input_type -> nopacs.v1.ListPatientsRequest
+	8,  // 25: nopacs.v1.CatalogService.GetPatient:input_type -> nopacs.v1.GetPatientRequest
+	10, // 26: nopacs.v1.CatalogService.ListStudies:input_type -> nopacs.v1.ListStudiesRequest
+	12, // 27: nopacs.v1.CatalogService.GetStudy:input_type -> nopacs.v1.GetStudyRequest
+	14, // 28: nopacs.v1.CatalogService.ListSeries:input_type -> nopacs.v1.ListSeriesRequest
+	16, // 29: nopacs.v1.CatalogService.GetSeries:input_type -> nopacs.v1.GetSeriesRequest
+	7,  // 30: nopacs.v1.CatalogService.ListPatients:output_type -> nopacs.v1.ListPatientsResponse
+	9,  // 31: nopacs.v1.CatalogService.GetPatient:output_type -> nopacs.v1.GetPatientResponse
+	11, // 32: nopacs.v1.CatalogService.ListStudies:output_type -> nopacs.v1.ListStudiesResponse
+	13, // 33: nopacs.v1.CatalogService.GetStudy:output_type -> nopacs.v1.GetStudyResponse
+	15, // 34: nopacs.v1.CatalogService.ListSeries:output_type -> nopacs.v1.ListSeriesResponse
+	17, // 35: nopacs.v1.CatalogService.GetSeries:output_type -> nopacs.v1.GetSeriesResponse
+	30, // [30:36] is the sub-list for method output_type
+	24, // [24:30] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_catalog_proto_init() }
@@ -2208,18 +2322,18 @@ func file_nopacs_v1_catalog_proto_init() {
 	if File_nopacs_v1_catalog_proto != nil {
 		return
 	}
-	file_nopacs_v1_catalog_proto_msgTypes[2].OneofWrappers = []any{}
 	file_nopacs_v1_catalog_proto_msgTypes[3].OneofWrappers = []any{}
-	file_nopacs_v1_catalog_proto_msgTypes[5].OneofWrappers = []any{}
-	file_nopacs_v1_catalog_proto_msgTypes[9].OneofWrappers = []any{}
-	file_nopacs_v1_catalog_proto_msgTypes[13].OneofWrappers = []any{}
+	file_nopacs_v1_catalog_proto_msgTypes[4].OneofWrappers = []any{}
+	file_nopacs_v1_catalog_proto_msgTypes[6].OneofWrappers = []any{}
+	file_nopacs_v1_catalog_proto_msgTypes[10].OneofWrappers = []any{}
+	file_nopacs_v1_catalog_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_catalog_proto_rawDesc), len(file_nopacs_v1_catalog_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

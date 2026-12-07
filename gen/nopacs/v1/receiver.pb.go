@@ -30,6 +30,74 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// DefaceMode is whether head MR and CT series have their face and ears
+// removed at reception: the face is matched by registering a head template
+// to the volume and the voxels of its face-and-ears region are set to the
+// background (MR 0, CT -1000 HU). Only 3D head volumes qualify; other
+// series are archived as they are. No defacing prevents recognition
+// everywhere; the series' Defacing says what was done.
+type DefaceMode int32
+
+const (
+	// Unspecified: follow the level above (route, receiver, tenant). Never
+	// answered for the tenant's own setting.
+	DefaceMode_DEFACE_MODE_UNSPECIFIED DefaceMode = 0
+	// Not defaced.
+	DefaceMode_DEFACE_MODE_OFF DefaceMode = 1
+	// Qualifying series are defaced; one that cannot be (the fit too poor,
+	// the volume refused) is archived as received in that respect, with the
+	// reason on its Defacing.
+	DefaceMode_DEFACE_MODE_ON DefaceMode = 2
+	// Qualifying series are defaced; one that cannot be is held in
+	// quarantine (QUARANTINE_REASON_DEFACE_FAILED), never archived with a
+	// face, and so is an RT Structure Set whose contours reference a
+	// defaced series, since its outline draws the face.
+	DefaceMode_DEFACE_MODE_REQUIRED DefaceMode = 3
+)
+
+// Enum value maps for DefaceMode.
+var (
+	DefaceMode_name = map[int32]string{
+		0: "DEFACE_MODE_UNSPECIFIED",
+		1: "DEFACE_MODE_OFF",
+		2: "DEFACE_MODE_ON",
+		3: "DEFACE_MODE_REQUIRED",
+	}
+	DefaceMode_value = map[string]int32{
+		"DEFACE_MODE_UNSPECIFIED": 0,
+		"DEFACE_MODE_OFF":         1,
+		"DEFACE_MODE_ON":          2,
+		"DEFACE_MODE_REQUIRED":    3,
+	}
+)
+
+func (x DefaceMode) Enum() *DefaceMode {
+	p := new(DefaceMode)
+	*p = x
+	return p
+}
+
+func (x DefaceMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DefaceMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_receiver_proto_enumTypes[0].Descriptor()
+}
+
+func (DefaceMode) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_receiver_proto_enumTypes[0]
+}
+
+func (x DefaceMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DefaceMode.Descriptor instead.
+func (DefaceMode) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{0}
+}
+
 // ImportLayout is how an import receiver reads a file's path for labels.
 // A layout added in a later version is a new value; a client shows a value
 // it does not know as a layout it cannot name.
@@ -81,11 +149,11 @@ func (x ImportLayout) String() string {
 }
 
 func (ImportLayout) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_receiver_proto_enumTypes[0].Descriptor()
+	return file_nopacs_v1_receiver_proto_enumTypes[1].Descriptor()
 }
 
 func (ImportLayout) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_receiver_proto_enumTypes[0]
+	return &file_nopacs_v1_receiver_proto_enumTypes[1]
 }
 
 func (x ImportLayout) Number() protoreflect.EnumNumber {
@@ -94,7 +162,7 @@ func (x ImportLayout) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ImportLayout.Descriptor instead.
 func (ImportLayout) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{0}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{1}
 }
 
 // ReceiverState is whether a receiver accepts data now.
@@ -145,11 +213,11 @@ func (x ReceiverState) String() string {
 }
 
 func (ReceiverState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_receiver_proto_enumTypes[1].Descriptor()
+	return file_nopacs_v1_receiver_proto_enumTypes[2].Descriptor()
 }
 
 func (ReceiverState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_receiver_proto_enumTypes[1]
+	return &file_nopacs_v1_receiver_proto_enumTypes[2]
 }
 
 func (x ReceiverState) Number() protoreflect.EnumNumber {
@@ -158,7 +226,7 @@ func (x ReceiverState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReceiverState.Descriptor instead.
 func (ReceiverState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{2}
 }
 
 // ReceiverDownReason is why a receiver is down. A reason added in a later
@@ -243,11 +311,11 @@ func (x ReceiverDownReason) String() string {
 }
 
 func (ReceiverDownReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_receiver_proto_enumTypes[2].Descriptor()
+	return file_nopacs_v1_receiver_proto_enumTypes[3].Descriptor()
 }
 
 func (ReceiverDownReason) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_receiver_proto_enumTypes[2]
+	return &file_nopacs_v1_receiver_proto_enumTypes[3]
 }
 
 func (x ReceiverDownReason) Number() protoreflect.EnumNumber {
@@ -256,7 +324,7 @@ func (x ReceiverDownReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReceiverDownReason.Descriptor instead.
 func (ReceiverDownReason) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{3}
 }
 
 // ReceiverCheckStep is one check of a receiver before it is saved.
@@ -303,11 +371,11 @@ func (x ReceiverCheckStep) String() string {
 }
 
 func (ReceiverCheckStep) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_receiver_proto_enumTypes[3].Descriptor()
+	return file_nopacs_v1_receiver_proto_enumTypes[4].Descriptor()
 }
 
 func (ReceiverCheckStep) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_receiver_proto_enumTypes[3]
+	return &file_nopacs_v1_receiver_proto_enumTypes[4]
 }
 
 func (x ReceiverCheckStep) Number() protoreflect.EnumNumber {
@@ -316,7 +384,7 @@ func (x ReceiverCheckStep) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReceiverCheckStep.Descriptor instead.
 func (ReceiverCheckStep) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{4}
 }
 
 // ReceiverCheckOutcome is how one check of a receiver ended.
@@ -361,11 +429,11 @@ func (x ReceiverCheckOutcome) String() string {
 }
 
 func (ReceiverCheckOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_receiver_proto_enumTypes[4].Descriptor()
+	return file_nopacs_v1_receiver_proto_enumTypes[5].Descriptor()
 }
 
 func (ReceiverCheckOutcome) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_receiver_proto_enumTypes[4]
+	return &file_nopacs_v1_receiver_proto_enumTypes[5]
 }
 
 func (x ReceiverCheckOutcome) Number() protoreflect.EnumNumber {
@@ -374,7 +442,7 @@ func (x ReceiverCheckOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReceiverCheckOutcome.Descriptor instead.
 func (ReceiverCheckOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{5}
 }
 
 // Receiver is a way for data to arrive at a tenant, and how what arrives is
@@ -536,8 +604,13 @@ type Receiver struct {
 	// of the version it runs names cannot be removed. Answered by the
 	// server; ignored in a request: it changes only through RouteService.
 	RuleSetVersion int32 `protobuf:"varint,19,opt,name=rule_set_version,json=ruleSetVersion,proto3" json:"rule_set_version,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Whether the receiver removes the face and ears of head MR and CT
+	// series it archives, overriding the tenant's `deface` setting.
+	// Unspecified follows the tenant. Setting DEFACE_MODE_OFF where the
+	// tenant's setting is `required` needs an admin of the installation.
+	Deface        DefaceMode `protobuf:"varint,23,opt,name=deface,proto3,enum=nopacs.v1.DefaceMode" json:"deface,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Receiver) Reset() {
@@ -749,6 +822,13 @@ func (x *Receiver) GetRuleSetVersion() int32 {
 		return x.RuleSetVersion
 	}
 	return 0
+}
+
+func (x *Receiver) GetDeface() DefaceMode {
+	if x != nil {
+		return x.Deface
+	}
+	return DefaceMode_DEFACE_MODE_UNSPECIFIED
 }
 
 type isReceiver_Type interface {
@@ -966,7 +1046,11 @@ type Route struct {
 	// keeps the receiver's; present with no sender forwards to none. At
 	// most 16, each once; a sender the tenant does not have is a
 	// precondition failure, and a sender a route names cannot be removed.
-	ForwardTo     *RouteForwardTo `protobuf:"bytes,5,opt,name=forward_to,json=forwardTo,proto3" json:"forward_to,omitempty"`
+	ForwardTo *RouteForwardTo `protobuf:"bytes,5,opt,name=forward_to,json=forwardTo,proto3" json:"forward_to,omitempty"`
+	// Whether series this route takes are defaced, overriding the
+	// receiver's and the tenant's choice; unspecified follows them. OFF
+	// where the tenant says `required` needs an admin of the installation.
+	Deface        DefaceMode `protobuf:"varint,6,opt,name=deface,proto3,enum=nopacs.v1.DefaceMode" json:"deface,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1034,6 +1118,13 @@ func (x *Route) GetForwardTo() *RouteForwardTo {
 		return x.ForwardTo
 	}
 	return nil
+}
+
+func (x *Route) GetDeface() DefaceMode {
+	if x != nil {
+		return x.Deface
+	}
+	return DefaceMode_DEFACE_MODE_UNSPECIFIED
 }
 
 // RouteForwardTo names the senders a route forwards to.
@@ -4598,7 +4689,7 @@ var File_nopacs_v1_receiver_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\x9d\b\n" +
+	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\xcc\b\n" +
 	"\bReceiver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
 	"\x05dimse\x18\x02 \x01(\v2\x18.nopacs.v1.DimseReceiverH\x00R\x05dimse\x12-\n" +
@@ -4626,12 +4717,13 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"asReceived\x128\n" +
 	"\aprofile\x18\x0f \x01(\v2\x1c.nopacs.v1.ProfileVersionRefH\x01R\aprofile\x128\n" +
 	"\arouting\x18\x10 \x01(\v2\x1a.nopacs.v1.ReceiverRoutingB\x02\x18\x01R\arouting\x12(\n" +
-	"\x10rule_set_version\x18\x13 \x01(\x05R\x0eruleSetVersionB\x06\n" +
+	"\x10rule_set_version\x18\x13 \x01(\x05R\x0eruleSetVersion\x12-\n" +
+	"\x06deface\x18\x17 \x01(\x0e2\x15.nopacs.v1.DefaceModeR\x06defaceB\x06\n" +
 	"\x04typeB\x12\n" +
 	"\x10deidentification\"r\n" +
 	"\x0fReceiverRouting\x12(\n" +
 	"\x06routes\x18\x01 \x03(\v2\x10.nopacs.v1.RouteR\x06routes\x121\n" +
-	"\x14quarantine_unmatched\x18\x02 \x01(\bR\x13quarantineUnmatched:\x02\x18\x01\"\xe8\x01\n" +
+	"\x14quarantine_unmatched\x18\x02 \x01(\bR\x13quarantineUnmatched:\x02\x18\x01\"\x97\x02\n" +
 	"\x05Route\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12;\n" +
 	"\n" +
@@ -4640,7 +4732,8 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\astorage\x18\x03 \x01(\tR\astorage\x126\n" +
 	"\aprofile\x18\x04 \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\aprofile\x128\n" +
 	"\n" +
-	"forward_to\x18\x05 \x01(\v2\x19.nopacs.v1.RouteForwardToR\tforwardTo:\x02\x18\x01\".\n" +
+	"forward_to\x18\x05 \x01(\v2\x19.nopacs.v1.RouteForwardToR\tforwardTo\x12-\n" +
+	"\x06deface\x18\x06 \x01(\x0e2\x15.nopacs.v1.DefaceModeR\x06deface:\x02\x18\x01\".\n" +
 	"\x0eRouteForwardTo\x12\x18\n" +
 	"\asenders\x18\x01 \x03(\tR\asenders:\x02\x18\x01\"\f\n" +
 	"\n" +
@@ -4867,7 +4960,13 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\n" +
 	"ChangeHold\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files*\x83\x01\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files*l\n" +
+	"\n" +
+	"DefaceMode\x12\x1b\n" +
+	"\x17DEFACE_MODE_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fDEFACE_MODE_OFF\x10\x01\x12\x12\n" +
+	"\x0eDEFACE_MODE_ON\x10\x02\x12\x18\n" +
+	"\x14DEFACE_MODE_REQUIRED\x10\x03*\x83\x01\n" +
 	"\fImportLayout\x12\x1d\n" +
 	"\x19IMPORT_LAYOUT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13IMPORT_LAYOUT_PLAIN\x10\x01\x12\x19\n" +
@@ -4927,151 +5026,154 @@ func file_nopacs_v1_receiver_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_receiver_proto_rawDescData
 }
 
-var file_nopacs_v1_receiver_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_nopacs_v1_receiver_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_nopacs_v1_receiver_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_nopacs_v1_receiver_proto_goTypes = []any{
-	(ImportLayout)(0),                  // 0: nopacs.v1.ImportLayout
-	(ReceiverState)(0),                 // 1: nopacs.v1.ReceiverState
-	(ReceiverDownReason)(0),            // 2: nopacs.v1.ReceiverDownReason
-	(ReceiverCheckStep)(0),             // 3: nopacs.v1.ReceiverCheckStep
-	(ReceiverCheckOutcome)(0),          // 4: nopacs.v1.ReceiverCheckOutcome
-	(*Receiver)(nil),                   // 5: nopacs.v1.Receiver
-	(*ReceiverRouting)(nil),            // 6: nopacs.v1.ReceiverRouting
-	(*Route)(nil),                      // 7: nopacs.v1.Route
-	(*RouteForwardTo)(nil),             // 8: nopacs.v1.RouteForwardTo
-	(*AsReceived)(nil),                 // 9: nopacs.v1.AsReceived
-	(*ProfileVersionRef)(nil),          // 10: nopacs.v1.ProfileVersionRef
-	(*DimseReceiver)(nil),              // 11: nopacs.v1.DimseReceiver
-	(*ModalityWorklist)(nil),           // 12: nopacs.v1.ModalityWorklist
-	(*WorklistCaller)(nil),             // 13: nopacs.v1.WorklistCaller
-	(*StorageCommitment)(nil),          // 14: nopacs.v1.StorageCommitment
-	(*QueryRetrieve)(nil),              // 15: nopacs.v1.QueryRetrieve
-	(*StowReceiver)(nil),               // 16: nopacs.v1.StowReceiver
-	(*ImportReceiver)(nil),             // 17: nopacs.v1.ImportReceiver
-	(*AllowedCallers)(nil),             // 18: nopacs.v1.AllowedCallers
-	(*CallerRule)(nil),                 // 19: nopacs.v1.CallerRule
-	(*ReceiverTls)(nil),                // 20: nopacs.v1.ReceiverTls
-	(*NamingRule)(nil),                 // 21: nopacs.v1.NamingRule
-	(*NamingExtractor)(nil),            // 22: nopacs.v1.NamingExtractor
-	(*NamingPreset)(nil),               // 23: nopacs.v1.NamingPreset
-	(*ListNamingPresetsRequest)(nil),   // 24: nopacs.v1.ListNamingPresetsRequest
-	(*ListNamingPresetsResponse)(nil),  // 25: nopacs.v1.ListNamingPresetsResponse
-	(*TestNamingRequest)(nil),          // 26: nopacs.v1.TestNamingRequest
-	(*NamingSample)(nil),               // 27: nopacs.v1.NamingSample
-	(*TestNamingResponse)(nil),         // 28: nopacs.v1.TestNamingResponse
-	(*NamingResult)(nil),               // 29: nopacs.v1.NamingResult
-	(*NamingFault)(nil),                // 30: nopacs.v1.NamingFault
-	(*RefusedCaller)(nil),              // 31: nopacs.v1.RefusedCaller
-	(*ReceiverHealth)(nil),             // 32: nopacs.v1.ReceiverHealth
-	(*CreateReceiverRequest)(nil),      // 33: nopacs.v1.CreateReceiverRequest
-	(*CreateReceiverResponse)(nil),     // 34: nopacs.v1.CreateReceiverResponse
-	(*ReceiverCheck)(nil),              // 35: nopacs.v1.ReceiverCheck
-	(*ReceiverChecks)(nil),             // 36: nopacs.v1.ReceiverChecks
-	(*GetReceiverRequest)(nil),         // 37: nopacs.v1.GetReceiverRequest
-	(*GetReceiverResponse)(nil),        // 38: nopacs.v1.GetReceiverResponse
-	(*ListReceiversRequest)(nil),       // 39: nopacs.v1.ListReceiversRequest
-	(*ListReceiversResponse)(nil),      // 40: nopacs.v1.ListReceiversResponse
-	(*UpdateReceiverRequest)(nil),      // 41: nopacs.v1.UpdateReceiverRequest
-	(*UpdateReceiverResponse)(nil),     // 42: nopacs.v1.UpdateReceiverResponse
-	(*DeleteReceiverRequest)(nil),      // 43: nopacs.v1.DeleteReceiverRequest
-	(*DeleteReceiverResponse)(nil),     // 44: nopacs.v1.DeleteReceiverResponse
-	(*JobReceiver)(nil),                // 45: nopacs.v1.JobReceiver
-	(*TryReceiverProfileRequest)(nil),  // 46: nopacs.v1.TryReceiverProfileRequest
-	(*TryReceiverProfileResponse)(nil), // 47: nopacs.v1.TryReceiverProfileResponse
-	(*ChangeElement)(nil),              // 48: nopacs.v1.ChangeElement
-	(*ChangeHold)(nil),                 // 49: nopacs.v1.ChangeHold
-	nil,                                // 50: nopacs.v1.NamingSample.ValuesEntry
-	nil,                                // 51: nopacs.v1.NamingResult.PartsEntry
-	(*durationpb.Duration)(nil),        // 52: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),      // 53: google.protobuf.Timestamp
-	(*ProfileCondition)(nil),           // 54: nopacs.v1.ProfileCondition
-	(*RejectionPolicy)(nil),            // 55: nopacs.v1.RejectionPolicy
-	(Transcode)(0),                     // 56: nopacs.v1.Transcode
-	(*fieldmaskpb.FieldMask)(nil),      // 57: google.protobuf.FieldMask
+	(DefaceMode)(0),                    // 0: nopacs.v1.DefaceMode
+	(ImportLayout)(0),                  // 1: nopacs.v1.ImportLayout
+	(ReceiverState)(0),                 // 2: nopacs.v1.ReceiverState
+	(ReceiverDownReason)(0),            // 3: nopacs.v1.ReceiverDownReason
+	(ReceiverCheckStep)(0),             // 4: nopacs.v1.ReceiverCheckStep
+	(ReceiverCheckOutcome)(0),          // 5: nopacs.v1.ReceiverCheckOutcome
+	(*Receiver)(nil),                   // 6: nopacs.v1.Receiver
+	(*ReceiverRouting)(nil),            // 7: nopacs.v1.ReceiverRouting
+	(*Route)(nil),                      // 8: nopacs.v1.Route
+	(*RouteForwardTo)(nil),             // 9: nopacs.v1.RouteForwardTo
+	(*AsReceived)(nil),                 // 10: nopacs.v1.AsReceived
+	(*ProfileVersionRef)(nil),          // 11: nopacs.v1.ProfileVersionRef
+	(*DimseReceiver)(nil),              // 12: nopacs.v1.DimseReceiver
+	(*ModalityWorklist)(nil),           // 13: nopacs.v1.ModalityWorklist
+	(*WorklistCaller)(nil),             // 14: nopacs.v1.WorklistCaller
+	(*StorageCommitment)(nil),          // 15: nopacs.v1.StorageCommitment
+	(*QueryRetrieve)(nil),              // 16: nopacs.v1.QueryRetrieve
+	(*StowReceiver)(nil),               // 17: nopacs.v1.StowReceiver
+	(*ImportReceiver)(nil),             // 18: nopacs.v1.ImportReceiver
+	(*AllowedCallers)(nil),             // 19: nopacs.v1.AllowedCallers
+	(*CallerRule)(nil),                 // 20: nopacs.v1.CallerRule
+	(*ReceiverTls)(nil),                // 21: nopacs.v1.ReceiverTls
+	(*NamingRule)(nil),                 // 22: nopacs.v1.NamingRule
+	(*NamingExtractor)(nil),            // 23: nopacs.v1.NamingExtractor
+	(*NamingPreset)(nil),               // 24: nopacs.v1.NamingPreset
+	(*ListNamingPresetsRequest)(nil),   // 25: nopacs.v1.ListNamingPresetsRequest
+	(*ListNamingPresetsResponse)(nil),  // 26: nopacs.v1.ListNamingPresetsResponse
+	(*TestNamingRequest)(nil),          // 27: nopacs.v1.TestNamingRequest
+	(*NamingSample)(nil),               // 28: nopacs.v1.NamingSample
+	(*TestNamingResponse)(nil),         // 29: nopacs.v1.TestNamingResponse
+	(*NamingResult)(nil),               // 30: nopacs.v1.NamingResult
+	(*NamingFault)(nil),                // 31: nopacs.v1.NamingFault
+	(*RefusedCaller)(nil),              // 32: nopacs.v1.RefusedCaller
+	(*ReceiverHealth)(nil),             // 33: nopacs.v1.ReceiverHealth
+	(*CreateReceiverRequest)(nil),      // 34: nopacs.v1.CreateReceiverRequest
+	(*CreateReceiverResponse)(nil),     // 35: nopacs.v1.CreateReceiverResponse
+	(*ReceiverCheck)(nil),              // 36: nopacs.v1.ReceiverCheck
+	(*ReceiverChecks)(nil),             // 37: nopacs.v1.ReceiverChecks
+	(*GetReceiverRequest)(nil),         // 38: nopacs.v1.GetReceiverRequest
+	(*GetReceiverResponse)(nil),        // 39: nopacs.v1.GetReceiverResponse
+	(*ListReceiversRequest)(nil),       // 40: nopacs.v1.ListReceiversRequest
+	(*ListReceiversResponse)(nil),      // 41: nopacs.v1.ListReceiversResponse
+	(*UpdateReceiverRequest)(nil),      // 42: nopacs.v1.UpdateReceiverRequest
+	(*UpdateReceiverResponse)(nil),     // 43: nopacs.v1.UpdateReceiverResponse
+	(*DeleteReceiverRequest)(nil),      // 44: nopacs.v1.DeleteReceiverRequest
+	(*DeleteReceiverResponse)(nil),     // 45: nopacs.v1.DeleteReceiverResponse
+	(*JobReceiver)(nil),                // 46: nopacs.v1.JobReceiver
+	(*TryReceiverProfileRequest)(nil),  // 47: nopacs.v1.TryReceiverProfileRequest
+	(*TryReceiverProfileResponse)(nil), // 48: nopacs.v1.TryReceiverProfileResponse
+	(*ChangeElement)(nil),              // 49: nopacs.v1.ChangeElement
+	(*ChangeHold)(nil),                 // 50: nopacs.v1.ChangeHold
+	nil,                                // 51: nopacs.v1.NamingSample.ValuesEntry
+	nil,                                // 52: nopacs.v1.NamingResult.PartsEntry
+	(*durationpb.Duration)(nil),        // 53: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),      // 54: google.protobuf.Timestamp
+	(*ProfileCondition)(nil),           // 55: nopacs.v1.ProfileCondition
+	(*RejectionPolicy)(nil),            // 56: nopacs.v1.RejectionPolicy
+	(Transcode)(0),                     // 57: nopacs.v1.Transcode
+	(*fieldmaskpb.FieldMask)(nil),      // 58: google.protobuf.FieldMask
 }
 var file_nopacs_v1_receiver_proto_depIdxs = []int32{
-	11, // 0: nopacs.v1.Receiver.dimse:type_name -> nopacs.v1.DimseReceiver
-	16, // 1: nopacs.v1.Receiver.stow:type_name -> nopacs.v1.StowReceiver
-	17, // 2: nopacs.v1.Receiver.importer:type_name -> nopacs.v1.ImportReceiver
-	45, // 3: nopacs.v1.Receiver.job:type_name -> nopacs.v1.JobReceiver
-	21, // 4: nopacs.v1.Receiver.naming:type_name -> nopacs.v1.NamingRule
-	52, // 5: nopacs.v1.Receiver.quiet_period:type_name -> google.protobuf.Duration
-	52, // 6: nopacs.v1.Receiver.max_open_time:type_name -> google.protobuf.Duration
-	32, // 7: nopacs.v1.Receiver.health:type_name -> nopacs.v1.ReceiverHealth
-	31, // 8: nopacs.v1.Receiver.refused_lately:type_name -> nopacs.v1.RefusedCaller
-	53, // 9: nopacs.v1.Receiver.create_time:type_name -> google.protobuf.Timestamp
-	53, // 10: nopacs.v1.Receiver.update_time:type_name -> google.protobuf.Timestamp
-	9,  // 11: nopacs.v1.Receiver.as_received:type_name -> nopacs.v1.AsReceived
-	10, // 12: nopacs.v1.Receiver.profile:type_name -> nopacs.v1.ProfileVersionRef
-	6,  // 13: nopacs.v1.Receiver.routing:type_name -> nopacs.v1.ReceiverRouting
-	7,  // 14: nopacs.v1.ReceiverRouting.routes:type_name -> nopacs.v1.Route
-	54, // 15: nopacs.v1.Route.conditions:type_name -> nopacs.v1.ProfileCondition
-	10, // 16: nopacs.v1.Route.profile:type_name -> nopacs.v1.ProfileVersionRef
-	8,  // 17: nopacs.v1.Route.forward_to:type_name -> nopacs.v1.RouteForwardTo
-	18, // 18: nopacs.v1.DimseReceiver.allowed_callers:type_name -> nopacs.v1.AllowedCallers
-	20, // 19: nopacs.v1.DimseReceiver.tls:type_name -> nopacs.v1.ReceiverTls
-	15, // 20: nopacs.v1.DimseReceiver.query_retrieve:type_name -> nopacs.v1.QueryRetrieve
-	14, // 21: nopacs.v1.DimseReceiver.commitment:type_name -> nopacs.v1.StorageCommitment
-	12, // 22: nopacs.v1.DimseReceiver.worklist:type_name -> nopacs.v1.ModalityWorklist
-	55, // 23: nopacs.v1.DimseReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
-	13, // 24: nopacs.v1.ModalityWorklist.callers:type_name -> nopacs.v1.WorklistCaller
-	19, // 25: nopacs.v1.WorklistCaller.rule:type_name -> nopacs.v1.CallerRule
-	19, // 26: nopacs.v1.StorageCommitment.callers:type_name -> nopacs.v1.CallerRule
-	52, // 27: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
-	19, // 28: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
-	56, // 29: nopacs.v1.QueryRetrieve.transcode:type_name -> nopacs.v1.Transcode
-	55, // 30: nopacs.v1.StowReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
-	0,  // 31: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
-	19, // 32: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
-	22, // 33: nopacs.v1.NamingRule.extractors:type_name -> nopacs.v1.NamingExtractor
-	21, // 34: nopacs.v1.NamingPreset.rule:type_name -> nopacs.v1.NamingRule
-	23, // 35: nopacs.v1.ListNamingPresetsResponse.presets:type_name -> nopacs.v1.NamingPreset
-	21, // 36: nopacs.v1.TestNamingRequest.naming:type_name -> nopacs.v1.NamingRule
-	27, // 37: nopacs.v1.TestNamingRequest.samples:type_name -> nopacs.v1.NamingSample
-	50, // 38: nopacs.v1.NamingSample.values:type_name -> nopacs.v1.NamingSample.ValuesEntry
-	29, // 39: nopacs.v1.TestNamingResponse.results:type_name -> nopacs.v1.NamingResult
-	51, // 40: nopacs.v1.NamingResult.parts:type_name -> nopacs.v1.NamingResult.PartsEntry
-	53, // 41: nopacs.v1.RefusedCaller.last_time:type_name -> google.protobuf.Timestamp
-	1,  // 42: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
-	2,  // 43: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
-	53, // 44: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
-	5,  // 45: nopacs.v1.CreateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	5,  // 46: nopacs.v1.CreateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	36, // 47: nopacs.v1.CreateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
-	3,  // 48: nopacs.v1.ReceiverCheck.step:type_name -> nopacs.v1.ReceiverCheckStep
-	4,  // 49: nopacs.v1.ReceiverCheck.outcome:type_name -> nopacs.v1.ReceiverCheckOutcome
-	35, // 50: nopacs.v1.ReceiverChecks.results:type_name -> nopacs.v1.ReceiverCheck
-	5,  // 51: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	5,  // 52: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
-	5,  // 53: nopacs.v1.UpdateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	57, // 54: nopacs.v1.UpdateReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
-	5,  // 55: nopacs.v1.UpdateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	36, // 56: nopacs.v1.UpdateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
-	5,  // 57: nopacs.v1.DeleteReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	53, // 58: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
-	48, // 59: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
-	49, // 60: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
-	33, // 61: nopacs.v1.ReceiverService.CreateReceiver:input_type -> nopacs.v1.CreateReceiverRequest
-	37, // 62: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
-	39, // 63: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
-	41, // 64: nopacs.v1.ReceiverService.UpdateReceiver:input_type -> nopacs.v1.UpdateReceiverRequest
-	43, // 65: nopacs.v1.ReceiverService.DeleteReceiver:input_type -> nopacs.v1.DeleteReceiverRequest
-	46, // 66: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
-	26, // 67: nopacs.v1.ReceiverService.TestNaming:input_type -> nopacs.v1.TestNamingRequest
-	24, // 68: nopacs.v1.ReceiverService.ListNamingPresets:input_type -> nopacs.v1.ListNamingPresetsRequest
-	34, // 69: nopacs.v1.ReceiverService.CreateReceiver:output_type -> nopacs.v1.CreateReceiverResponse
-	38, // 70: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
-	40, // 71: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
-	42, // 72: nopacs.v1.ReceiverService.UpdateReceiver:output_type -> nopacs.v1.UpdateReceiverResponse
-	44, // 73: nopacs.v1.ReceiverService.DeleteReceiver:output_type -> nopacs.v1.DeleteReceiverResponse
-	47, // 74: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
-	28, // 75: nopacs.v1.ReceiverService.TestNaming:output_type -> nopacs.v1.TestNamingResponse
-	25, // 76: nopacs.v1.ReceiverService.ListNamingPresets:output_type -> nopacs.v1.ListNamingPresetsResponse
-	69, // [69:77] is the sub-list for method output_type
-	61, // [61:69] is the sub-list for method input_type
-	61, // [61:61] is the sub-list for extension type_name
-	61, // [61:61] is the sub-list for extension extendee
-	0,  // [0:61] is the sub-list for field type_name
+	12, // 0: nopacs.v1.Receiver.dimse:type_name -> nopacs.v1.DimseReceiver
+	17, // 1: nopacs.v1.Receiver.stow:type_name -> nopacs.v1.StowReceiver
+	18, // 2: nopacs.v1.Receiver.importer:type_name -> nopacs.v1.ImportReceiver
+	46, // 3: nopacs.v1.Receiver.job:type_name -> nopacs.v1.JobReceiver
+	22, // 4: nopacs.v1.Receiver.naming:type_name -> nopacs.v1.NamingRule
+	53, // 5: nopacs.v1.Receiver.quiet_period:type_name -> google.protobuf.Duration
+	53, // 6: nopacs.v1.Receiver.max_open_time:type_name -> google.protobuf.Duration
+	33, // 7: nopacs.v1.Receiver.health:type_name -> nopacs.v1.ReceiverHealth
+	32, // 8: nopacs.v1.Receiver.refused_lately:type_name -> nopacs.v1.RefusedCaller
+	54, // 9: nopacs.v1.Receiver.create_time:type_name -> google.protobuf.Timestamp
+	54, // 10: nopacs.v1.Receiver.update_time:type_name -> google.protobuf.Timestamp
+	10, // 11: nopacs.v1.Receiver.as_received:type_name -> nopacs.v1.AsReceived
+	11, // 12: nopacs.v1.Receiver.profile:type_name -> nopacs.v1.ProfileVersionRef
+	7,  // 13: nopacs.v1.Receiver.routing:type_name -> nopacs.v1.ReceiverRouting
+	0,  // 14: nopacs.v1.Receiver.deface:type_name -> nopacs.v1.DefaceMode
+	8,  // 15: nopacs.v1.ReceiverRouting.routes:type_name -> nopacs.v1.Route
+	55, // 16: nopacs.v1.Route.conditions:type_name -> nopacs.v1.ProfileCondition
+	11, // 17: nopacs.v1.Route.profile:type_name -> nopacs.v1.ProfileVersionRef
+	9,  // 18: nopacs.v1.Route.forward_to:type_name -> nopacs.v1.RouteForwardTo
+	0,  // 19: nopacs.v1.Route.deface:type_name -> nopacs.v1.DefaceMode
+	19, // 20: nopacs.v1.DimseReceiver.allowed_callers:type_name -> nopacs.v1.AllowedCallers
+	21, // 21: nopacs.v1.DimseReceiver.tls:type_name -> nopacs.v1.ReceiverTls
+	16, // 22: nopacs.v1.DimseReceiver.query_retrieve:type_name -> nopacs.v1.QueryRetrieve
+	15, // 23: nopacs.v1.DimseReceiver.commitment:type_name -> nopacs.v1.StorageCommitment
+	13, // 24: nopacs.v1.DimseReceiver.worklist:type_name -> nopacs.v1.ModalityWorklist
+	56, // 25: nopacs.v1.DimseReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
+	14, // 26: nopacs.v1.ModalityWorklist.callers:type_name -> nopacs.v1.WorklistCaller
+	20, // 27: nopacs.v1.WorklistCaller.rule:type_name -> nopacs.v1.CallerRule
+	20, // 28: nopacs.v1.StorageCommitment.callers:type_name -> nopacs.v1.CallerRule
+	53, // 29: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
+	20, // 30: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
+	57, // 31: nopacs.v1.QueryRetrieve.transcode:type_name -> nopacs.v1.Transcode
+	56, // 32: nopacs.v1.StowReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
+	1,  // 33: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
+	20, // 34: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
+	23, // 35: nopacs.v1.NamingRule.extractors:type_name -> nopacs.v1.NamingExtractor
+	22, // 36: nopacs.v1.NamingPreset.rule:type_name -> nopacs.v1.NamingRule
+	24, // 37: nopacs.v1.ListNamingPresetsResponse.presets:type_name -> nopacs.v1.NamingPreset
+	22, // 38: nopacs.v1.TestNamingRequest.naming:type_name -> nopacs.v1.NamingRule
+	28, // 39: nopacs.v1.TestNamingRequest.samples:type_name -> nopacs.v1.NamingSample
+	51, // 40: nopacs.v1.NamingSample.values:type_name -> nopacs.v1.NamingSample.ValuesEntry
+	30, // 41: nopacs.v1.TestNamingResponse.results:type_name -> nopacs.v1.NamingResult
+	52, // 42: nopacs.v1.NamingResult.parts:type_name -> nopacs.v1.NamingResult.PartsEntry
+	54, // 43: nopacs.v1.RefusedCaller.last_time:type_name -> google.protobuf.Timestamp
+	2,  // 44: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
+	3,  // 45: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
+	54, // 46: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
+	6,  // 47: nopacs.v1.CreateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	6,  // 48: nopacs.v1.CreateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	37, // 49: nopacs.v1.CreateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
+	4,  // 50: nopacs.v1.ReceiverCheck.step:type_name -> nopacs.v1.ReceiverCheckStep
+	5,  // 51: nopacs.v1.ReceiverCheck.outcome:type_name -> nopacs.v1.ReceiverCheckOutcome
+	36, // 52: nopacs.v1.ReceiverChecks.results:type_name -> nopacs.v1.ReceiverCheck
+	6,  // 53: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	6,  // 54: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
+	6,  // 55: nopacs.v1.UpdateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	58, // 56: nopacs.v1.UpdateReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
+	6,  // 57: nopacs.v1.UpdateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	37, // 58: nopacs.v1.UpdateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
+	6,  // 59: nopacs.v1.DeleteReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	54, // 60: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
+	49, // 61: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
+	50, // 62: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
+	34, // 63: nopacs.v1.ReceiverService.CreateReceiver:input_type -> nopacs.v1.CreateReceiverRequest
+	38, // 64: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
+	40, // 65: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
+	42, // 66: nopacs.v1.ReceiverService.UpdateReceiver:input_type -> nopacs.v1.UpdateReceiverRequest
+	44, // 67: nopacs.v1.ReceiverService.DeleteReceiver:input_type -> nopacs.v1.DeleteReceiverRequest
+	47, // 68: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
+	27, // 69: nopacs.v1.ReceiverService.TestNaming:input_type -> nopacs.v1.TestNamingRequest
+	25, // 70: nopacs.v1.ReceiverService.ListNamingPresets:input_type -> nopacs.v1.ListNamingPresetsRequest
+	35, // 71: nopacs.v1.ReceiverService.CreateReceiver:output_type -> nopacs.v1.CreateReceiverResponse
+	39, // 72: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
+	41, // 73: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
+	43, // 74: nopacs.v1.ReceiverService.UpdateReceiver:output_type -> nopacs.v1.UpdateReceiverResponse
+	45, // 75: nopacs.v1.ReceiverService.DeleteReceiver:output_type -> nopacs.v1.DeleteReceiverResponse
+	48, // 76: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
+	29, // 77: nopacs.v1.ReceiverService.TestNaming:output_type -> nopacs.v1.TestNamingResponse
+	26, // 78: nopacs.v1.ReceiverService.ListNamingPresets:output_type -> nopacs.v1.ListNamingPresetsResponse
+	71, // [71:79] is the sub-list for method output_type
+	63, // [63:71] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_receiver_proto_init() }
@@ -5100,7 +5202,7 @@ func file_nopacs_v1_receiver_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_receiver_proto_rawDesc), len(file_nopacs_v1_receiver_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      6,
 			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,

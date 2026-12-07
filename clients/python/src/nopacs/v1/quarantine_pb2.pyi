@@ -42,6 +42,7 @@ class QuarantineReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     QUARANTINE_REASON_REPAIRS_DAMAGED: _ClassVar[QuarantineReason]
     QUARANTINE_REASON_RECORD_REFUSED: _ClassVar[QuarantineReason]
     QUARANTINE_REASON_WAS_REJECTED: _ClassVar[QuarantineReason]
+    QUARANTINE_REASON_DEFACE_FAILED: _ClassVar[QuarantineReason]
 
 class QuarantineState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -80,6 +81,7 @@ QUARANTINE_REASON_WAS_DELETED: QuarantineReason
 QUARANTINE_REASON_REPAIRS_DAMAGED: QuarantineReason
 QUARANTINE_REASON_RECORD_REFUSED: QuarantineReason
 QUARANTINE_REASON_WAS_REJECTED: QuarantineReason
+QUARANTINE_REASON_DEFACE_FAILED: QuarantineReason
 QUARANTINE_STATE_UNSPECIFIED: QuarantineState
 QUARANTINE_STATE_HELD: QuarantineState
 QUARANTINE_STATE_RELEASED: QuarantineState
