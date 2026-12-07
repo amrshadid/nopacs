@@ -77,17 +77,24 @@ func TestSearchOrder(t *testing.T) {
 	}) {
 		t.Errorf("the walk is not by SeriesNumber descending, absent last, then Modality: %v", seriesNumbers(walked))
 	}
-	// The token holds no sort value: no series number of the walk, as text.
+	// The token holds no sort value: neither the series number nor the
+	// modality of its row as the database's cursor writes a field, its
+	// length, a colon, its kind and its value. A sealed token's bytes are
+	// random, so a short value alone ("n4", "MR") turns up in them by chance;
+	// a whole field does not.
+	field := func(f string) string { return strconv.Itoa(len(f)) + ":" + f }
 	for i, tok := range tokens {
 		raw, err := base64.RawURLEncoding.DecodeString(tok)
 		if err != nil {
 			t.Fatalf("token %d is not base64: %v", i, err)
 		}
-		if n := walked[i].SeriesNumber; n != nil && strings.Contains(string(raw), "n"+strconv.Itoa(int(*n))) {
+		if n := walked[i].SeriesNumber; n != nil && strings.Contains(string(raw), field("n"+strconv.Itoa(int(*n)))) {
 			t.Errorf("token %d shows the series number %d of its row", i, *n)
 		}
-		if strings.Contains(string(raw), walked[i].GetModality()) {
-			t.Errorf("token %d shows the modality %q of its row", i, walked[i].GetModality())
+		for _, m := range []string{walked[i].GetModality(), strings.ToUpper(walked[i].GetModality()), strings.ToLower(walked[i].GetModality())} {
+			if m != "" && strings.Contains(string(raw), field("t"+m)) {
+				t.Errorf("token %d shows the modality %q of its row", i, m)
+			}
 		}
 	}
 
