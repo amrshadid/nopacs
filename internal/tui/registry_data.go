@@ -141,6 +141,20 @@ func dataPlaces() []Place {
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return newUnsaveForm(c, a.tenant, &v1.SavedSearch{Name: a.name}, 1), nil
 			}},
+		{ID: "tenant/topics", Parent: "tenant", Words: "topics", Title: "Topics of {tenant}", Command: "nopacs topic list {tenant}",
+			Topic: string(topicTopics), need: readerNeed, jump: true, Methods: []string{"TopicService.ListTopicNames"},
+			open: byTenant(newTopicNameList)},
+		{ID: "tenant/topic", Parent: "tenant/catalog", Words: "row topics", Title: "Topics of {name}", Command: "nopacs topic show {tenant} {name}",
+			Topic: string(topicTopics), need: readerNeed, thing: "topic row", Methods: []string{"TopicService.GetTopics"},
+			open: listByName(newTopicRowList)},
+		{ID: "tenant/topic/add", Parent: "tenant/topic", Words: "add topics", Title: "Add topics to {name}", Command: "nopacs topic add {tenant} {name}",
+			Topic: string(topicTopics), need: writerNeed, Undo: "nopacs topic remove TENANT ROW NAME...",
+			Methods: []string{"TopicService.AddTopics", "TopicService.GetTopics", "TopicService.ListTopicNames"},
+			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newTopicAddFlow(c, a.tenant, a.name) }},
+		{ID: "tenant/topic/remove", Parent: "tenant/topic", Words: "remove topics", Title: "Remove topics from {name}", Command: "nopacs topic remove {tenant} {name}",
+			Topic: string(topicTopics), need: writerNeed, Undo: "nopacs topic add TENANT ROW NAME...",
+			Methods: []string{"TopicService.RemoveTopics", "TopicService.GetTopics"},
+			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newTopicRemoveFlow(c, a.tenant, a.name, "") }},
 		{ID: "tenant/search/backfill", Parent: "tenant/search", Words: "backfill attribute", Title: "Backfill {name}", Command: "nopacs search backfill {tenant} {name}",
 			Topic: string(topicSearchAttrs), need: adminNeed, Undo: "cannot be undone: the values found stay indexed", Methods: []string{"SearchService.BackfillAttribute"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {

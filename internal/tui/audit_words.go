@@ -78,6 +78,10 @@ var auditMethods = map[string]methodWords{
 	"SearchService/GetSavedSearch":        {"read a saved search", true},
 	"SearchService/ListSavedSearches":     {"listed the saved searches", true},
 	"SearchService/DeleteSavedSearch":     {"removed a saved search", false},
+	"TopicService/AddTopics":              {"added topics", false},
+	"TopicService/RemoveTopics":           {"removed topics", false},
+	"TopicService/GetTopics":              {"read the topics", true},
+	"TopicService/ListTopicNames":         {"listed the topic names", true},
 
 	// Corrections.
 	"CorrectionService/Delete":                 {"deleted data", false},

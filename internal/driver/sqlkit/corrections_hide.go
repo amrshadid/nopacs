@@ -114,11 +114,18 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	if err := k.hideInstanceSearch(ctx, tx, id, in, arg); err != nil {
 		return err
 	}
+	// The topics of each row hidden go with it, and come back with it.
+	if err := k.hideTopicRows(ctx, tx, id, tenant.TopicSeries, in, arg); err != nil {
+		return err
+	}
 	if _, err := k.hideRows(ctx, tx, id, "series", `id IN `+scope, arg); err != nil {
 		return err
 	}
 	for _, s := range r.studiesGone {
 		if _, err := k.hideRows(ctx, tx, id, "study_modalities", `study_id = ?`, s); err != nil {
+			return err
+		}
+		if err := k.hideTopicRows(ctx, tx, id, tenant.TopicStudy, `study_id = ?`, s); err != nil {
 			return err
 		}
 		if _, err := k.hideRows(ctx, tx, id, "studies", `id = ?`, s); err != nil {
@@ -127,6 +134,9 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	}
 	patients := int64(0)
 	if r.patientGone {
+		if err := k.hideTopicRows(ctx, tx, id, tenant.TopicPatient, `patient_id = ?`, r.patientID); err != nil {
+			return err
+		}
 		if patients, err = k.hideRows(ctx, tx, id, "patients", `id = ?`, r.patientID); err != nil {
 			return err
 		}
@@ -388,7 +398,8 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 		return err
 	}
 	for _, s := range patients {
-		if _, err := k.restoreParent(ctx, tx, id, "patients", s, [][2]string{{"studies", "patient_id"}}); err != nil {
+		if _, err := k.restoreParent(ctx, tx, id, "patients", s, [][2]string{{"studies", "patient_id"},
+			{"patient_topics", "patient_id"}}); err != nil {
 			return err
 		}
 	}
@@ -398,7 +409,7 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	}
 	for _, s := range studies {
 		if _, err := k.restoreParent(ctx, tx, id, "studies", s, [][2]string{{"series", "study_id"},
-			{"study_modalities", "study_id"}}); err != nil {
+			{"study_modalities", "study_id"}, {"study_topics", "study_id"}}); err != nil {
 			return err
 		}
 	}
@@ -407,7 +418,8 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 		return err
 	}
 	for _, s := range seriesList {
-		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}, {search.InstanceTable, "series_id"}}
+		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}, {search.InstanceTable, "series_id"},
+			{"series_topics", "series_id"}}
 		for _, t := range search.Tables() {
 			children = append(children, [2]string{t, "series_id"})
 		}
@@ -415,7 +427,7 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 			return err
 		}
 	}
-	shown := append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...)
+	shown := append(append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...), TopicTables()...)
 	for _, table := range append(shown, search.InstanceTables()...) {
 		list, _, err := k.columnList(ctx, tx, table)
 		if err != nil {
@@ -531,5 +543,5 @@ func dropHidden(ctx context.Context, tx SendingTx, id string) error {
 			return err
 		}
 	}
-	return nil
+	return dropTopicsKeptBy(ctx, tx, id)
 }

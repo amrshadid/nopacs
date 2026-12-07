@@ -112,6 +112,13 @@ type choiceSet struct {
 	cut   map[pickKind]bool
 	// defs are the settings' definitions, by name.
 	defs []*v1.SettingDefinition
+	// rowTopics are the topics a row holds now, and topicNames the names in
+	// use at its level, with how many rows hold each (a topic flow reads
+	// them itself, not through choiceWant); topicsCut says the names stopped
+	// at one page.
+	rowTopics  []string
+	topicNames []*v1.TopicName
+	topicsCut  bool
 	// status is the tenant's status when the flow asked for it and it could
 	// be read; nil otherwise.
 	status *v1.TenantStatus

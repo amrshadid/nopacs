@@ -295,6 +295,7 @@ reachable from the internet. So:
 | `search` | Series, studies or patients that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering), or a [saved search](searching.md#saved-searches) by name |
 | `search_attributes` | The fields a tenant's conditions can name, and which of them sort |
 | `saved_searches` | A tenant's [saved searches](searching.md#saved-searches): list, show, keep and remove (each change previewed and confirmed); `search` runs one with `saved_search` |
+| `get_topics`, `list_topic_names` | A patient's, study's or series' [topics](searching.md#topics), and the topic names in use with how many rows hold each |
 | `series_metadata` | A series' DICOM header as archived, cut to the attributes named |
 | `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
 | `contact_sheet` | Many images of a series tiled into one picture, each tile labeled ([below](#looking-at-images)) |
@@ -493,6 +494,8 @@ its `action` is the command's own name:
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
+| `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |
+| `remove_topics` | `topic remove`: take topics off a row |
 | `verify_audit` | `audit verify` |
 
 A call names the command's arguments in `args`, in the order of its usage, and

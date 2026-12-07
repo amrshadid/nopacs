@@ -336,6 +336,13 @@ func Contract() Table {
 		nopacsv1connect.SearchServiceListSavedSearchesProcedure: onTenant(func() *nopacsv1.ListSavedSearchesRequest { return &nopacsv1.ListSavedSearchesRequest{} }, master.RoleReader),
 		nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: onTenant(func() *nopacsv1.DeleteSavedSearchRequest { return &nopacsv1.DeleteSavedSearchRequest{} }, master.RoleReader),
 
+		// TopicService: writer on the tenant to add and remove topics (the
+		// catalog's metadata, never the files), reader to read them.
+		nopacsv1connect.TopicServiceAddTopicsProcedure:      onTenant(func() *nopacsv1.AddTopicsRequest { return &nopacsv1.AddTopicsRequest{} }, master.RoleWriter),
+		nopacsv1connect.TopicServiceRemoveTopicsProcedure:   onTenant(func() *nopacsv1.RemoveTopicsRequest { return &nopacsv1.RemoveTopicsRequest{} }, master.RoleWriter),
+		nopacsv1connect.TopicServiceGetTopicsProcedure:      onTenant(func() *nopacsv1.GetTopicsRequest { return &nopacsv1.GetTopicsRequest{} }, master.RoleReader),
+		nopacsv1connect.TopicServiceListTopicNamesProcedure: onTenant(func() *nopacsv1.ListTopicNamesRequest { return &nopacsv1.ListTopicNamesRequest{} }, master.RoleReader),
+
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),
 		nopacsv1connect.DataServiceMakeLinksProcedure: onTenant(func() *nopacsv1.MakeLinksRequest { return &nopacsv1.MakeLinksRequest{} }, master.RoleReader),

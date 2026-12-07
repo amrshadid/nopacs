@@ -26,6 +26,7 @@ var placeSamples = map[string]placeArgs{
 	"sender":     {name: "pacs1"},
 	"node":       {name: "pacs-lab"},
 	"patient":    {name: "pat-u7ltdkd4"},
+	"topic row":  {name: "pat-u7ltdkd4/stu-k9w0p4ra"},
 	"held":       {name: "q-0001"},
 	"profile":    {name: "research"},
 	"key":        {name: "k00000000100"},

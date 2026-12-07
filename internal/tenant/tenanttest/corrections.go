@@ -80,6 +80,12 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"SearchFollowsEdits", testSearchFollowsEdits},
 		{"SearchFollowsInstanceDelete", testSearchFollowsInstanceDelete},
 		{"SearchFollowsRelabelsAndMoves", testSearchFollowsRelabelsAndMoves},
+		{"Topics", testTopics},
+		{"TopicsFollowCorrections", testTopicsFollowCorrections},
+		{"TopicsMoveKeeps", testTopicsMoveKeeps},
+		{"TopicsMergePurged", testTopicsMergePurged},
+		{"TopicsMasked", testTopicsMasked},
+		{"TopicsConcurrent", testTopicsConcurrent},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

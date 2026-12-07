@@ -227,7 +227,7 @@ func TestMCPListenFlow(t *testing.T) {
 		} `json:"result"`
 	}
 	_ = json.Unmarshal([]byte(body), &list)
-	if res.StatusCode != http.StatusOK || len(list.Result.Tools) != 33 {
+	if res.StatusCode != http.StatusOK || len(list.Result.Tools) != 37 {
 		t.Fatalf("tools/list with a token: %d, %d tools: %s", res.StatusCode, len(list.Result.Tools), body)
 	}
 	res, body = g.rpc(at, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_patients","arguments":{"tenant":"lab1"}}}`)

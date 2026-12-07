@@ -99,6 +99,7 @@ type need struct {
 var (
 	anyGrantNeed = need{}
 	readerNeed   = need{role: v1.Role_ROLE_READER}
+	writerNeed   = need{role: v1.Role_ROLE_WRITER}
 	operatorNeed = need{role: v1.Role_ROLE_OPERATOR}
 	adminNeed    = need{role: v1.Role_ROLE_ADMIN}
 	instNeed     = need{installation: true}

@@ -170,7 +170,7 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	patient := func(r any) []string { s, _ := r.(*v1.Patient); return []string{s.GetLabel()} }
 	l.mark = markOf(tenant, patient)
-	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), selectionAction(tenant), sortAction()}, changeActions(c, tenant, patient,
+	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), selectionAction(tenant), sortAction(), topicAction(tenant, patient)}, changeActions(c, tenant, patient,
 		action{key: "g", help: "merge", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMergeForm(c, tenant, patient(r)[0]), nil)
 		}}, transferAction(tenant, patient))...)
@@ -215,7 +215,7 @@ func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
 	}
 	study := func(r any) []string { s, _ := r.(*v1.Study); return []string{patient, s.GetLabel()} }
 	l.mark = markOf(tenant, study)
-	l.actions = append([]action{downloadAction(tenant, study, seriesWithheld), markAction(tenant, study), selectionAction(tenant), sortAction()}, changeActions(c, tenant, study,
+	l.actions = append([]action{downloadAction(tenant, study, seriesWithheld), markAction(tenant, study), selectionAction(tenant), sortAction(), topicAction(tenant, study)}, changeActions(c, tenant, study,
 		action{key: "o", help: "move", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMoveForm(c, tenant, strings.Join(study(r), "/")), nil)
 		}}, transferAction(tenant, study))...)
@@ -274,6 +274,7 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 		downloadAction(tenant, series, seriesWithheld),
 		markAction(tenant, series),
 		selectionAction(tenant),
+		topicAction(tenant, series),
 	}, changeActions(c, tenant, series)...)
 	l.mark = markOf(tenant, series)
 	l.actions = append(l.actions, sendActions(c, tenant, series)...)

@@ -106,6 +106,11 @@ func newSeriesDetail(c *ctx, tenant string, s *v1.Series) screen {
 			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
 		}},
+		{key: "k", help: "topics", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			s, _ := ref.(*v1.Series)
+			ns, cmd := newTopicRowList(c, tenant, s.GetPatientLabel()+"/"+s.GetStudyLabel()+"/"+s.GetLabel())
+			return push(ns, cmd)
+		}},
 		{key: "D", help: "download", group: "Data out", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Series)
 			if maskedAsReceived(c, s) {

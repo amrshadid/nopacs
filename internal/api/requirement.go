@@ -555,6 +555,23 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
 	}),
 
+	// TopicService: writer on the tenant to add and remove topics (a change
+	// of what the catalog says of a row, never of its files), reader to read
+	// them. The object is the row's labels; a change's details the names
+	// asked, which are not secret by their alphabet.
+	nopacsv1connect.TopicServiceAddTopicsProcedure: byMessage(func(r *v1.AddTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: topicObject(r.GetTarget()), Details: topicDetails(r.GetTopics())}
+	}),
+	nopacsv1connect.TopicServiceRemoveTopicsProcedure: byMessage(func(r *v1.RemoveTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: topicObject(r.GetTarget()), Details: topicDetails(r.GetTopics())}
+	}),
+	nopacsv1connect.TopicServiceGetTopicsProcedure: byMessage(func(r *v1.GetTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: topicObject(r.GetTarget())}
+	}),
+	nopacsv1connect.TopicServiceListTopicNamesProcedure: byMessage(func(r *v1.ListTopicNamesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: topicLevelDetail(r.GetLevel())}
+	}),
+
 	// DataService: reader on the tenant. The object is the path of labels
 	// the request names; an instance id and a position are recorded only
 	// as present.

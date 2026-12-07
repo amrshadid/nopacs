@@ -56,6 +56,21 @@ All notable changes to NoPACs are written here. The form is
   search screen with `o`; the assistant's `saved_searches` tool keeps,
   lists and removes them, each change previewed and confirmed, and its
   `search` tool runs one with `saved_search`.
+- Topics: short names (1 to 64 of a-z, 0-9, `.`, `_`, `-`; at most 32 per
+  row) attached to a patient, a study or a series with `TopicService`
+  (`AddTopics` and `RemoveTopics` as writer; `GetTopics` and
+  `ListTopicNames` as reader), `nopacs topic add`, `remove`, `show` and
+  `list`, the assistant's `add_topics` and `remove_topics` (each previewed
+  and confirmed), `get_topics` and `list_topic_names`, and the interactive
+  program (`k` in the catalog opens a row's topics, where a writer adds and
+  removes them, names checked before any call). Topics carry no access and
+  no behavior. They follow moves, merges (the kept patient holds both
+  patients' topics), deletes, undos and purges; a backup, a restore, a
+  tenant's export and import and a rebuild of the catalog keep them, and a
+  catalog rebuilt from storage without the tenant's database does not. A
+  masked key sees only the topics of rows it may see. Each change is
+  audited and announced by the `topics_changed` event on the feed and to
+  webhooks, which carries archive labels, ids and topic names only.
 - Each archived instance's own values are recorded for search: SOP Class
   UID, Instance Number, Acquisition Number, Content Date and Time, Number
   of Frames, Echo Numbers, Temporal Position Identifier and every Image

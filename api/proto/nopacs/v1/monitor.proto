@@ -21,6 +21,7 @@ import "nopacs/v1/scope.proto";
 import "nopacs/v1/sender.proto";
 import "nopacs/v1/storage.proto";
 import "nopacs/v1/tenant.proto";
+import "nopacs/v1/topic.proto";
 import "nopacs/v1/worklist.proto";
 
 // MonitorService tells what a tenant is doing, in two forms: GetStatus, its
@@ -777,6 +778,11 @@ enum EventType {
   // 5 seconds per reception (ReceptionProgressed). A webhook that names no
   // type is not sent it: it names this type to be.
   EVENT_TYPE_RECEPTION_PROGRESS = 44;
+
+  // Topics were added to or removed from a patient, a study or a series
+  // (TopicsChanged, TopicService): once for each change that added or
+  // removed any.
+  EVENT_TYPE_TOPICS_CHANGED = 45;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -1464,6 +1470,42 @@ message RetentionDue {
   string study_id = 5;
 }
 
+// TopicsChanged is a change of the topics of a patient, a study or a series
+// (TopicService), written with the change: the row by the archive's labels
+// and stable ids, and the names added and removed. It carries nothing read
+// from a file, so a platform mirrors topics from the feed. A correction that
+// moves topics with their rows (a delete, its undo, a merge) writes none:
+// its own event tells it. A merge leaves the kept patient holding both
+// patients' topics, and an undo of the merge gives the patient made again
+// its own topics while the kept patient keeps both sets; a mirror reads
+// those from GetTopics after the correction's event.
+message TopicsChanged {
+  // The row's level.
+  TopicLevel level = 1;
+
+  // The patient's label.
+  string patient_label = 2;
+
+  // The study's label; empty for a patient's topics.
+  string study_label = 3;
+
+  // The series' label; empty above a series.
+  string series_label = 4;
+
+  // The stable ids of the row and the rows above it, to its level.
+  string patient_id = 5;
+  // The study's stable id.
+  string study_id = 6;
+  // The series' stable id.
+  string series_id = 7;
+
+  // The names added, in order of name.
+  repeated string added = 8;
+
+  // The names removed, in order of name.
+  repeated string removed = 9;
+}
+
 // QuarantineAging is what a tenant holds in quarantine passing one of its
 // warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer
 // being past one. One event for each change of which warnings stand, never
@@ -1815,6 +1857,9 @@ message Event {
 
     // A reception's counts while it receives or archives.
     ReceptionProgressed reception_progress = 48;
+
+    // Topics of a patient, a study or a series changed.
+    TopicsChanged topics_changed = 49;
   }
 }
 

@@ -322,6 +322,18 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"DeleteSavedSearch": func(c clients) outcome {
 			return call(c.search.DeleteSavedSearch, &v1.DeleteSavedSearchRequest{Tenant: name, Name: "guard"})
 		},
+		"AddTopics": func(c clients) outcome {
+			return call(c.topics.AddTopics, &v1.AddTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}, Topics: []string{"guard"}})
+		},
+		"RemoveTopics": func(c clients) outcome {
+			return call(c.topics.RemoveTopics, &v1.RemoveTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}, Topics: []string{"guard"}})
+		},
+		"GetTopics": func(c clients) outcome {
+			return call(c.topics.GetTopics, &v1.GetTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}})
+		},
+		"ListTopicNames": func(c clients) outcome {
+			return call(c.topics.ListTopicNames, &v1.ListTopicNamesRequest{Tenant: name})
+		},
 		"CreatePixelTemplates": func(c clients) outcome {
 			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})
 		},

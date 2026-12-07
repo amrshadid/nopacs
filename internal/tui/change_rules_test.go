@@ -14,7 +14,7 @@ import (
 
 // changeVerbs are the leading words of the API methods that change what the
 // archive holds or how it is set up: a place that calls one makes a change.
-var changeVerbs = []string{"Create", "Update", "Delete", "Set", "Unset", "Place", "Release", "Dispose"}
+var changeVerbs = []string{"Create", "Update", "Delete", "Set", "Unset", "Place", "Release", "Dispose", "Add", "Remove"}
 
 // previewedBy names, for each place whose change is shown before it is made,
 // the test that drives it over the fake server and sees the preview (a
@@ -79,6 +79,8 @@ var changeWithoutPreview = map[string]string{
 	"keys/key/rules":             "kept: the form starts at the rules the key holds and shows them; the key stays as it was and the rules are set back by the same form",
 	"tenant/grants/unset":        "kept: the key id typed confirms it, after the screen names the role and where; the undo is the command that sets the role again",
 	"tenant/search/unsave":       "kept: the saved search's name typed confirms it, after the screen says nothing archived changes; the undo is the command that keeps the search again",
+	"tenant/topic/add":           "kept: the names to add are the preview, each checked before the call and shown in the command under the form; the same screen's remove takes them back, and no file, rule or access changes",
+	"tenant/topic/remove":        "kept: the names to remove are picked among those the row holds and shown in the command under the form; the same screen's add puts them back, and no file, rule or access changes",
 	"tenant/webhook/remove":      "kept: the webhook's name typed confirms it, after the screen says what stops with it; the server has no preview of a removal",
 	"tenant/worklist/add":        "kept: the fields of the order are the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"tenant/worklist/json":       "kept: the document typed is the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",

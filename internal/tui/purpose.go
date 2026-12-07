@@ -154,6 +154,8 @@ var placePurposes = map[string]string{
 	"tenant/selection":        "What you have marked in the catalog and search results. From here download it, send it, transfer it or delete it as a batch.",
 	"tenant/search":           "Search headers instead of walking the catalog: pick attributes, add conditions, count the matches and open the results.",
 	"tenant/search/saved":     "Searches kept by name in this tenant: yours, and the ones shared with every key that has a grant. Enter runs one under your own key; d removes one.",
+	"tenant/topics":           "The topic names in use in this tenant, with their level and how many rows hold each. A topic grants nothing.",
+	"tenant/topic":            "The topics of one patient, study or series, with when and by which key each was added. A topic grants nothing.",
 	"tenant/search/results":   "The patients, studies or series whose headers match your conditions, with how many match. Mark rows, then use the selection.",
 
 	// Jobs, transfers.

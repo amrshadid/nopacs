@@ -2805,6 +2805,42 @@ Usage: `nopacs tenant watch {<tenant> | --installation} [--type TYPE]... [--curs
 | `--installation` | bool |  | follow the installation's own feed (keys, grants, tenants, configuration) instead of a tenant's |
 | `--type` | stringArray |  | follow only events of this type; repeat to follow more types |
 
+### `nopacs topic`
+
+Add, remove, show and list the topics on patients, studies and series
+
+Usage: `nopacs topic`
+
+#### `nopacs topic add`
+
+Add topics to a patient, a study or a series
+
+Usage: `nopacs topic add <tenant> <patient>[/<study>[/<series>]] <topic>...`
+
+#### `nopacs topic list`
+
+List the topic names in use in a tenant, with how many rows hold each
+
+Usage: `nopacs topic list <tenant> [--level patient|study|series] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--level` | string |  | only this level's names: patient, study or series (default every level) |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs topic remove`
+
+Remove topics from a patient, a study or a series
+
+Usage: `nopacs topic remove <tenant> <patient>[/<study>[/<series>]] <topic>...`
+
+#### `nopacs topic show`
+
+Show the topics of a patient, a study or a series
+
+Usage: `nopacs topic show <tenant> <patient>[/<study>[/<series>]]`
+
 ### `nopacs transfer`
 
 Copy or move a patient or a study into another tenant

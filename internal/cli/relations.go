@@ -100,6 +100,11 @@ var relations = map[string]relation{
 		usedBy:  "nothing depends on it; it finds the labels that patient show, study show, series show, holds and downloads take",
 		example: `  nopacs search lab1 'Modality == "MR"' --level study`,
 	},
+	"topic": {
+		needs:   "a patient, study or series to name (nopacs catalog patients lists the labels), and the writer role on the tenant to change a topic",
+		usedBy:  "nothing depends on it: a topic grants nothing and no rule reads it; a search finds the rows that carry one, and topics_changed events tell a platform",
+		example: `  nopacs topic add lab1 pat-0017/stu-01 to-check`,
+	},
 	"dataset": {
 		needs:   "the reader role on the tenant and the things to take: a patient, study or series, or a file of references",
 		usedBy:  "nothing; it is how data leaves for a person's own disk, checked as it arrives",

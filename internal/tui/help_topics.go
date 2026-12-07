@@ -32,6 +32,7 @@ const (
 	topicSearch        topic = "search"
 	topicSearchAttrs   topic = "searchattrs"
 	topicSavedSearches topic = "savedsearches"
+	topicTopics        topic = "topics"
 	topicRetention     topic = "retention"
 	topicClocks        topic = "clocks"
 	topicHolds         topic = "holds"

@@ -1614,6 +1614,37 @@ var textFields = []string{
 	"nopacs.v1.RetentionDue.patient_label",
 	"nopacs.v1.RetentionDue.study_label",
 	"nopacs.v1.RetentionDue.rule",
+	// topic.proto: the tenant, a row's labels and stable ids, topic names
+	// (1 to 64 of a-z, 0-9, ".", "_" and "-", so no free text), the key id
+	// that added one, and page tokens; the topics_changed event carries the
+	// same labels, ids and names.
+	"nopacs.v1.TopicTarget.patient_label",
+	"nopacs.v1.TopicTarget.study_label",
+	"nopacs.v1.TopicTarget.series_label",
+	"nopacs.v1.TopicEntry.topic",
+	"nopacs.v1.TopicEntry.added_by_key_id",
+	"nopacs.v1.RowTopics.patient_id",
+	"nopacs.v1.RowTopics.study_id",
+	"nopacs.v1.RowTopics.series_id",
+	"nopacs.v1.AddTopicsRequest.tenant",
+	"nopacs.v1.AddTopicsRequest.topics",
+	"nopacs.v1.AddTopicsResponse.added",
+	"nopacs.v1.RemoveTopicsRequest.tenant",
+	"nopacs.v1.RemoveTopicsRequest.topics",
+	"nopacs.v1.RemoveTopicsResponse.removed",
+	"nopacs.v1.GetTopicsRequest.tenant",
+	"nopacs.v1.ListTopicNamesRequest.tenant",
+	"nopacs.v1.ListTopicNamesRequest.page_token",
+	"nopacs.v1.ListTopicNamesResponse.next_page_token",
+	"nopacs.v1.TopicName.topic",
+	"nopacs.v1.TopicsChanged.patient_label",
+	"nopacs.v1.TopicsChanged.study_label",
+	"nopacs.v1.TopicsChanged.series_label",
+	"nopacs.v1.TopicsChanged.patient_id",
+	"nopacs.v1.TopicsChanged.study_id",
+	"nopacs.v1.TopicsChanged.series_id",
+	"nopacs.v1.TopicsChanged.added",
+	"nopacs.v1.TopicsChanged.removed",
 	// The installation's feed: ids of keys, tenants and audit entries,
 	// names of configurations and of the fields a change named; never a
 	// key's value or what a field holds.

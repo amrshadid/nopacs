@@ -388,6 +388,9 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 	if _, err := tx.Exec(ctx, `INSERT INTO merged_refs (ref, into_ref, correction_id) VALUES (?, ?, ?)`, absorbed, dest.ref, c.ID); err != nil {
 		return err
 	}
+	if err := k.mergeTopicsIn(ctx, tx, c.ID, r.patientID, dest); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM patients WHERE id = ?`, r.patientID); err != nil {
 		return err
 	}
@@ -481,6 +484,11 @@ func (k Sending) undoMoveIn(ctx context.Context, tx SendingTx, c *tenant.Correct
 	}
 	if err := fileStudies(ctx, tx, ids, src); err != nil {
 		return err
+	}
+	if c.Level == corr.LevelPatient {
+		if err := undoMergeTopicsIn(ctx, tx, c.ID, src); err != nil {
+			return err
+		}
 	}
 	for _, s := range seriesList {
 		var id int64

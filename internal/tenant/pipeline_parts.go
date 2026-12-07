@@ -440,4 +440,5 @@ type PipelineParts interface {
 	Worklists
 	MPPSRecords
 	SavedSearches
+	Topics
 }

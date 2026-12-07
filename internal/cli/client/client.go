@@ -83,6 +83,8 @@ type Client struct {
 	Transfers nopacsv1connect.TransferServiceClient
 	// Search is the SearchService.
 	Search nopacsv1connect.SearchServiceClient
+	// Topics is the TopicService.
+	Topics nopacsv1connect.TopicServiceClient
 	// Webhooks is the WebhookService.
 	Webhooks nopacsv1connect.WebhookServiceClient
 	// Nodes is the NodeService.
@@ -219,6 +221,7 @@ func New(cfg Config) (*Client, error) {
 		Routes:      nopacsv1connect.NewRouteServiceClient(c),
 		Transfers:   nopacsv1connect.NewTransferServiceClient(c),
 		Search:      nopacsv1connect.NewSearchServiceClient(c),
+		Topics:      nopacsv1connect.NewTopicServiceClient(c),
 		Webhooks:    nopacsv1connect.NewWebhookServiceClient(c),
 		Nodes:       nopacsv1connect.NewNodeServiceClient(c),
 		Worklist:    nopacsv1connect.NewWorklistServiceClient(c),

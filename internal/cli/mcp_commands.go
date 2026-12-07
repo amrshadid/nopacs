@@ -217,6 +217,10 @@ var mcpCommands = map[string]mcpCover{
 	"search save":              {tool: toolSavedSearches, note: "a saved search is private to this key unless flags.shared is set, which needs the writer role; a run is always under the key that runs it; the condition and description of a search a masked key did not write are withheld from it"},
 	"search saved":             {tool: toolSavedSearches, reads: true, note: "a masked key is not answered the condition of a search no masked key wrote: queryWithheld and descriptionWithheld are true and query and description are empty; it may still run it with the search tool's saved_search"},
 	"search unsave":            {tool: toolSavedSearches, show: "search saved", showArgs: 2, note: "your own private search, or a shared one with the writer role"},
+	"topic add":                {tool: toolAddTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},
+	"topic remove":             {tool: toolRemoveTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},
+	"topic show":               {why: whyReads, note: "get_topics answers the same"},
+	"topic list":               {why: whyReads, note: "list_topic_names answers the same"},
 	"audit verify":             {tool: toolAudit, reads: true},
 	"audit list":               {why: whyReads},
 	"audit checkpoints":        {why: whyReads},
@@ -313,6 +317,7 @@ var mcpCommands = map[string]mcpCover{
 const (
 	receiverMaskedNote = "forwarding (--forward-to), a Query/Retrieve, worklist or storage commitment block and a client CA file choose who receives or reads data; --as-received, a receiver without --profile, and --force past a profile's trial let identified data in: all are refused to masked keys, which may point a receiver only at a profile version a person's trial passed; --any-caller opens the receiver to every caller that reaches its port"
 	maskedKeysNote     = "a masked key changes only other masked keys"
+	topicMaskedNote    = "a masked key may change the topics of the rows it may see; a row archived as received is answered not found to it. A topic grants nothing and no rule reads it"
 	profileMaskedNote  = "a document with text lists is refused to masked keys, which are never answered list terms"
 )
 

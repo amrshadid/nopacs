@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// TopicService keeps the topics of a tenant's patients, studies and series:
+// short names a person attaches to a row, that a search finds and an event
+// announces (topics_changed), so a platform can mark records and find them
+// again.
+//
+// A topic is 1 to 64 of a-z, 0-9, ".", "_" and "-", compared exactly: the
+// alphabet has no case to fold and no space, so a topic cannot hold a
+// person's name as free text. A row holds at most 32. A name exists while a
+// row has it; there is no list of allowed names.
+//
+// A topic has no behavior: no route, retention rule, hold, send,
+// de-identification or job reads one. It is no access scope: a grant is per
+// tenant, every key that may read a row sees its topics, and no topic
+// widens or narrows what a key may read. It is not inherited: a study's
+// topic is not its series'.
+//
+// Topics are the tenant's data: a backup and a tenant's export carry them,
+// and a rebuild of the catalog keeps each on its row, by the row's stable
+// id. A topic is in no storage: a catalog rebuilt from the storages without
+// the tenant's database does not bring it back.
+//
+// A masked key may add and remove topics on the rows it may see, and reads
+// and lists only those: a patient, study or series archived as received is
+// answered not found to it, as a search answers it nothing, and a name held
+// only by such rows is not listed to it.
+service TopicService {
+  // AddTopics adds topics to a patient, a study or a series. A name the row
+  // holds already is left as it is. A change that adds any writes one
+  // topics_changed event naming the row and the names added. Writer is
+  // enough: a topic changes what the catalog says of a row, never its files.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the row's labels as its
+  // object and the names asked in its details.
+  // Errors: unauthenticated, permission denied (no grant, or less than
+  // writer; also a tenant that does not exist, for a caller who may not list
+  // every tenant), invalid (labels that do not name a row; no topic, more
+  // than 32, one twice, or one that is not 1 to 64 of a-z, 0-9, ".", "_" and
+  // "-"), not found (the catalog holds no such row, or, for a masked key,
+  // the row was archived as received; with the reason RELABELED, naming the
+  // labels it has now, for a caller with operator or more on the tenant when
+  // a relabel moved them; also a tenant that does not exist, for a caller
+  // who may list every tenant), precondition failed (the row would hold more
+  // than 32 topics; the tenant is moved or fenced, with the reason
+  // TENANT_MOVED or TENANT_FENCED), unavailable.
+  rpc AddTopics(AddTopicsRequest) returns (AddTopicsResponse);
+
+  // RemoveTopics removes topics from a patient, a study or a series. A name
+  // the row does not hold is left out. A change that removes any writes one
+  // topics_changed event naming the row and the names removed.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the row's labels as its
+  // object and the names asked in its details.
+  // Errors: unauthenticated, permission denied (no grant, or less than
+  // writer; also a tenant that does not exist, for a caller who may not list
+  // every tenant), invalid (labels that do not name a row; no topic, more
+  // than 32, one twice, or one that cannot be a topic), not found (as for
+  // AddTopics), precondition failed (the tenant is moved or fenced),
+  // unavailable.
+  rpc RemoveTopics(RemoveTopicsRequest) returns (RemoveTopicsResponse);
+
+  // GetTopics answers the topics of a patient, a study or a series, each
+  // with when it was added and by which key.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the row's labels as its
+  // object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant
+  // that does not exist, for a caller who may not list every tenant),
+  // invalid (labels that do not name a row), not found (as for AddTopics),
+  // unavailable.
+  rpc GetTopics(GetTopicsRequest) returns (GetTopicsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListTopicNames answers a page of the topic names in use, each with its
+  // level and how many rows of that level hold it, by level (patient,
+  // study, series) and then name. For a masked key only the rows it may see
+  // are counted, and a name no such row holds is not listed.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant
+  // that does not exist, for a caller who may not list every tenant),
+  // invalid (a level, page size or token not this list's), not found (a
+  // tenant that does not exist, for a caller who may list every tenant),
+  // unavailable.
+  rpc ListTopicNames(ListTopicNamesRequest) returns (ListTopicNamesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// TopicLevel is the level of the rows a topic is on. A value added in a
+// later version is a new value.
+enum TopicLevel {
+  // Every level, in a list's filter. Never answered by the server.
+  TOPIC_LEVEL_UNSPECIFIED = 0;
+
+  // A patient.
+  TOPIC_LEVEL_PATIENT = 1;
+
+  // A study.
+  TOPIC_LEVEL_STUDY = 2;
+
+  // A series.
+  TOPIC_LEVEL_SERIES = 3;
+}
+
+// TopicTarget names the row whose topics a request reads or changes by its
+// labels, as the catalog names it: a patient, a study of it, or a series of
+// that.
+message TopicTarget {
+  // The patient's label. Required.
+  string patient_label = 1;
+
+  // The label of the study of the patient. Empty for the patient's own
+  // topics.
+  string study_label = 2;
+
+  // The label of the series of the study. Empty for the study's own topics;
+  // needs study_label.
+  string series_label = 3;
+}
+
+// TopicEntry is one topic of a row.
+message TopicEntry {
+  // The topic.
+  string topic = 1;
+
+  // When it was added to the row.
+  google.protobuf.Timestamp added = 2;
+
+  // The id of the key that added it; "local-operator" for the local
+  // operator.
+  string added_by_key_id = 3;
+}
+
+// RowTopics is a row's topics.
+message RowTopics {
+  // The row, by its labels.
+  TopicTarget target = 1;
+
+  // The row's level.
+  TopicLevel level = 2;
+
+  // The stable ids of the row and the rows above it, to its level, beside
+  // their labels: kept by every relabel and move.
+  string patient_id = 3;
+  // The study's stable id; empty for a patient.
+  string study_id = 4;
+  // The series' stable id; empty above a series.
+  string series_id = 5;
+
+  // Its topics, in order of name.
+  repeated TopicEntry topics = 6;
+}
+
+// AddTopicsRequest adds topics to a row.
+message AddTopicsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The row. Required.
+  TopicTarget target = 2;
+
+  // The topics to add: 1 to 32, each once.
+  repeated string topics = 3;
+}
+
+// AddTopicsResponse is the row after the change.
+message AddTopicsResponse {
+  // The row's topics after the change.
+  RowTopics row = 1;
+
+  // The names the change added: those asked that the row did not hold, in
+  // order of name.
+  repeated string added = 2;
+}
+
+// RemoveTopicsRequest removes topics from a row.
+message RemoveTopicsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The row. Required.
+  TopicTarget target = 2;
+
+  // The topics to remove: 1 to 32, each once.
+  repeated string topics = 3;
+}
+
+// RemoveTopicsResponse is the row after the change.
+message RemoveTopicsResponse {
+  // The row's topics after the change.
+  RowTopics row = 1;
+
+  // The names the change removed: those asked that the row held, in order
+  // of name.
+  repeated string removed = 2;
+}
+
+// GetTopicsRequest reads a row's topics.
+message GetTopicsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The row. Required.
+  TopicTarget target = 2;
+}
+
+// GetTopicsResponse is a row's topics.
+message GetTopicsResponse {
+  // The row's topics.
+  RowTopics row = 1;
+}
+
+// ListTopicNamesRequest lists the topic names in use.
+message ListTopicNamesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // One level's names alone; unspecified for every level.
+  TopicLevel level = 2;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 3;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 4;
+}
+
+// TopicName is a topic name in use at one level.
+message TopicName {
+  // The topic.
+  string topic = 1;
+
+  // The level of the rows counted.
+  TopicLevel level = 2;
+
+  // How many rows of the level hold it, of those the caller may see.
+  int64 rows = 3;
+}
+
+// ListTopicNamesResponse is a page of topic names.
+message ListTopicNamesResponse {
+  // The page's names, by level and then name.
+  repeated TopicName names = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}

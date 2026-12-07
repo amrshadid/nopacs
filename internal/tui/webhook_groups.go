@@ -58,6 +58,7 @@ const (
 	evQuota               = v1.EventType_EVENT_TYPE_QUOTA
 	evStudyMoved          = v1.EventType_EVENT_TYPE_STUDY_MOVED
 	evPatientMerged       = v1.EventType_EVENT_TYPE_PATIENT_MERGED
+	evTopicsChanged       = v1.EventType_EVENT_TYPE_TOPICS_CHANGED
 	evStudySettled        = v1.EventType_EVENT_TYPE_STUDY_SETTLED
 	evWebhookHealth       = v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH
 	evQRRefused           = v1.EventType_EVENT_TYPE_QR_REFUSED
@@ -90,7 +91,7 @@ var tenantEventGroups = []eventGroup{
 	{"Quarantine", []v1.EventType{evFileQuarantined, evQuarantineDecided, evQuarantineAging}},
 	{"Jobs", []v1.EventType{evJobStep, evJobProgress}},
 	{"Sending and Q/R", []v1.EventType{evSenderHealth, evSenderIdentified, evCommitmentRequested, evCommitmentAnswered}},
-	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged}},
+	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged, evTopicsChanged}},
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
@@ -144,6 +145,7 @@ var eventMeaning = map[v1.EventType]string{
 	evQuota:               "what is held against the storage quota passed its warning or bound",
 	evStudyMoved:          "a study was filed under another patient",
 	evPatientMerged:       "a patient was merged into another",
+	evTopicsChanged:       "topics were added to or removed from a patient, study or series",
 	evStudySettled:        "a reception reached an end: what the arrival brought, once per arrival",
 	evWebhookHealth:       "a webhook was paused, expired, disabled or active again",
 	evQRRefused:           "a receiver refused Query/Retrieve attempts of a caller",
@@ -175,7 +177,7 @@ var groupAbout = map[string]string{
 	"Quarantine":                "These fire when a file is held back, when someone releases or rejects it, and when what is held grows old or large.",
 	"Jobs":                      "These fire when a background job is made or changes state, and, when named, with its running counts.",
 	"Sending and Q/R":           "These fire when a sender goes up or down, its allow-identified mark changes, or a storage commitment is asked for or answered.",
-	"Corrections":               "These fire when a correction changes what the catalog shows: a study filed under another patient, or patients merged.",
+	"Corrections":               "These fire when a correction changes what the catalog shows: a study filed under another patient, or patients merged; and when topics are added to or removed from a row.",
 	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",

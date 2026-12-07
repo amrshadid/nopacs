@@ -431,6 +431,17 @@ TenantService creates, reads, lists and removes tenants: the independent archive
 | `ReclaimTenant` | `/nopacs.v1.TenantService/ReclaimTenant` | no | admin on the installation | ReclaimTenant undoes a hand-off whose import never happened (BackupService.ExportTenant): a moved tenant becomes ready again here, and writes again. |
 | `RestoreTenant` | `/nopacs.v1.TenantService/RestoreTenant` | no | admin on the installation | RestoreTenant registers again a tenant DeleteTenant removed, from the database its removal left in place, under the id it had. |
 
+### TopicService
+
+TopicService keeps the topics of a tenant's patients, studies and series.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `AddTopics` | `/nopacs.v1.TopicService/AddTopics` | no | writer on the tenant | AddTopics adds topics to a patient, a study or a series. |
+| `RemoveTopics` | `/nopacs.v1.TopicService/RemoveTopics` | no | writer on the tenant | RemoveTopics removes topics from a patient, a study or a series. |
+| `GetTopics` | `/nopacs.v1.TopicService/GetTopics` | no | reader on the tenant | GetTopics answers the topics of a patient, a study or a series, each with when it was added and by which key. |
+| `ListTopicNames` | `/nopacs.v1.TopicService/ListTopicNames` | no | reader on the tenant | ListTopicNames answers a page of the topic names in use, each with its level and how many rows of that level hold it, by level (patient, study, series) and then name. |
+
 ### TransferService
 
 TransferService copies or moves a patient or a study of a tenant into another tenant of the installation.
@@ -471,4 +482,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 27 services and 183 methods.
+The contract has 28 services and 187 methods.

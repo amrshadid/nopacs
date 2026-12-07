@@ -229,6 +229,12 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"search save":   {c("search", "save", T, "leak-probe-"+key, `Modality == "MR"`, "--description", "probe")},
 		"search saved":  {c("search", "saved", T), c("search", "saved", T, "leak-probe-"+key)},
 		"search unsave": {last("search", "unsave", T, "leak-probe-"+key, "--yes")},
+		// Topics on the seeded patient and series: every key meets the change,
+		// the read and the list, or its refusal, with the seeded labels.
+		"topic add":     {c("topic", "add", T, s.patient+"/"+s.study+"/"+s.series, "leak-probe")},
+		"topic show":    {c("topic", "show", T, s.patient), c("topic", "show", T, s.patient+"/"+s.study+"/"+s.series)},
+		"topic list":    {c("topic", "list", T), c("topic", "list", T, "--level", "series")},
+		"topic remove":  {c("topic", "remove", T, s.patient+"/"+s.study+"/"+s.series, "leak-probe")},
 		"search export": {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
 		"key extend":    {c("key", "extend", w.victim.id, "--by", "30d")},
 		// No key request is pending in the world, so these meet the list, the

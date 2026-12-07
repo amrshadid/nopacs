@@ -111,7 +111,7 @@ var commandGroups = []struct {
 	commands  []string
 }{
 	{groupSetup, "Set up a tenant:", []string{"tenant", "storage", "profile", "receiver", "route", "setting"}},
-	{groupFind, "Find and read:", []string{"catalog", "search", "patient", "study", "series"}},
+	{groupFind, "Find and read:", []string{"catalog", "search", "topic", "patient", "study", "series"}},
 	{groupMove, "Move data in and out:", []string{"dataset", "upload", "sender", "job", "node", "transfer"}},
 	{groupWatch, "Watch arrivals:", []string{"reception", "quarantine"}},
 	{groupKeep, "Change and keep:", []string{"correction", "hold", "retention", "replica", "deid"}},

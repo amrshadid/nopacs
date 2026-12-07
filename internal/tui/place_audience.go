@@ -33,6 +33,8 @@ func roleWord(n need) string {
 	switch n.role.String() {
 	case "ROLE_READER":
 		return "reader"
+	case "ROLE_WRITER":
+		return "writer"
 	case "ROLE_OPERATOR":
 		return "operator"
 	case "ROLE_ADMIN":

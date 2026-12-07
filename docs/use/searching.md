@@ -406,6 +406,55 @@ keeps that search. `o` opens the saved searches: owner, level, whether it is sha
 and the condition (or `withheld`); enter runs one under your own key and opens its
 rows, and `d` removes one after the name is typed again.
 
+## Topics
+
+A topic is a short name you put on a patient, a study or a series, so a platform
+can mark records and find them again. It is 1 to 64 of `a-z`, `0-9`, `.`, `_` and
+`-`, compared exactly, and a row holds at most 32. The alphabet has no case and
+no space, so a topic cannot hold a person's name as free text. A name exists
+while a row has it: there is no list of allowed names.
+
+A topic grants nothing and does nothing. No route, retention rule, hold, send or
+de-identification reads one, and no topic widens or narrows what a key may read:
+a grant is per tenant, so every key that may read a row sees its topics. A topic
+is not inherited: a study's topic is not its series'. Adding or removing needs
+the writer role on the tenant; reading needs the reader role. A change that adds
+or removes any writes one `topics_changed` event and one audit entry.
+
+```sh
+nopacs topic add lab1 pat-0017/stu-01 to-check batch-3
+nopacs topic show lab1 pat-0017/stu-01
+nopacs topic list lab1 --level study
+nopacs topic remove lab1 pat-0017/stu-01 batch-3
+```
+
+A row is named by its labels, as `<patient>`, `<patient>/<study>` or
+`<patient>/<study>/<series>`. `add` says what it added and which names the row
+held already; `remove` says what it removed and which names the row did not hold.
+`list` answers each name with its level and how many rows of that level hold it,
+and `--json` of each command answers the contract's own message.
+
+**What keeps them.** A tenant's backup and its export carry its topics, and an
+import and a restore bring them back. A rebuild of the catalog keeps each topic
+on its row by the row's stable id. A topic is in no storage, so a catalog rebuilt
+from the storages without the tenant's database does not bring them back.
+
+**Masked keys.** A masked key may add, remove and read topics on the rows it may
+see. A patient, study or series archived as received is answered not found to
+it, as a search answers it nothing, and a name held only by such rows is not
+listed to it.
+
+**In an assistant.** `get_topics` and `list_topic_names` of
+[the assistant's server](mcp.md) read at once; `add_topics` and `remove_topics`
+change a row's topics, each previewed and confirmed. Call `list_topic_names`
+first, to reuse a name in use rather than invent a second spelling.
+
+**In the program.** In the catalog, `k` opens the topics of the patient, study or
+series under the cursor, with when and by which key each was added. `a` adds
+topics: pick names already in use at that level and type new ones, each checked
+before anything is sent; `d` removes the topic under the cursor, or others picked
+among those the row holds. Each form shows the command that does the same.
+
 ## Masked keys
 
 A key made with `--masked` may not learn the values a file held as it was

@@ -34,6 +34,7 @@ from nopacs.v1 import (
     settings_pb2_grpc,
     storage_pb2_grpc,
     tenant_pb2_grpc,
+    topic_pb2_grpc,
     transfer_pb2_grpc,
     webhook_pb2_grpc,
     worklist_pb2_grpc,
@@ -307,6 +308,7 @@ class Client:
         self.settings = stub(settings_pb2_grpc, "SettingsServiceStub")
         self.storages = stub(storage_pb2_grpc, "StorageServiceStub")
         self.tenants = stub(tenant_pb2_grpc, "TenantServiceStub")
+        self.topics = stub(topic_pb2_grpc, "TopicServiceStub")
         self.transfers = stub(transfer_pb2_grpc, "TransferServiceStub")
         self.webhooks = stub(webhook_pb2_grpc, "WebhookServiceStub")
         self.worklist = stub(worklist_pb2_grpc, "WorklistServiceStub")

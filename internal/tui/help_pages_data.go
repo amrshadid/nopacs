@@ -253,6 +253,7 @@ func pagesData() map[topic]helpPage {
 				{"g", "merges a patient into another; previews first and asks"},
 				{"S", "sends the row to one of the tenant's senders as a send job, after a summary of its size (rows marked go too if you choose, one job each); the job opens after, live"},
 				{"i", "on a study, how it arrived: its receptions in order; on a series, its record"},
+				{"k", "the row's topics: short names put on it to mark it; add and remove them there (a writer)"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs catalog patients <tenant>", "the patients"),
@@ -315,6 +316,26 @@ func pagesData() map[topic]helpPage {
 				cmd("nopacs search <tenant> --saved <name> --count", "run one"),
 				cmd("nopacs search save <tenant> <name> \"<condition>\" --shared", "keep a search by name, shared"),
 				cmd("nopacs search unsave <tenant> <name> --yes", "remove one"),
+			},
+			more: "docs/use/searching.md",
+		},
+		topicTopics: {
+			name: "topics",
+			what: []string{
+				"A topic is a short name put on a patient, a study or a series, so a platform can mark records and find them again: 1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\", at most 32 on a row. Names are never free text, so a topic cannot hold a person's name.",
+				"A topic grants nothing and does nothing: no route, retention rule, hold, send or de-identification reads one, and no topic widens or narrows what a key may read. It is not inherited by the rows below. Adding and removing need the writer role; a key that may not see original values may do both on the rows it may see.",
+				"A backup and a tenant's export carry topics, and a rebuild of the catalog keeps them; a catalog rebuilt from the storages without the tenant's database does not bring them back.",
+			},
+			keys: []keyHelp{
+				{"k", "in the catalog: opens the topics of the row under the cursor"},
+				{"a", "adds topics: pick names already in use at this level, or type new ones; each is checked before anything is sent"},
+				{"d", "removes topics: pick among the names the row holds, the one under the cursor marked"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs topic show <tenant> <patient>[/<study>[/<series>]]", "a row's topics"),
+				cmd("nopacs topic add <tenant> <row> <name>...", "add topics"),
+				cmd("nopacs topic remove <tenant> <row> <name>...", "remove topics"),
+				cmd("nopacs topic list <tenant> [--level study]", "the names in use, with how many rows hold each"),
 			},
 			more: "docs/use/searching.md",
 		},

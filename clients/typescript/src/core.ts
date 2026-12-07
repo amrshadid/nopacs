@@ -26,6 +26,7 @@ import { SenderService } from "./gen/nopacs/v1/sender_pb.js";
 import { SettingsService } from "./gen/nopacs/v1/settings_pb.js";
 import { StorageService } from "./gen/nopacs/v1/storage_pb.js";
 import { TenantService } from "./gen/nopacs/v1/tenant_pb.js";
+import { TopicService } from "./gen/nopacs/v1/topic_pb.js";
 import { TransferService } from "./gen/nopacs/v1/transfer_pb.js";
 import { WebhookService } from "./gen/nopacs/v1/webhook_pb.js";
 import { WorklistService } from "./gen/nopacs/v1/worklist_pb.js";
@@ -140,6 +141,8 @@ export interface NopacsClients {
   readonly storages: Client<typeof StorageService>;
   /** Tenants. */
   readonly tenants: Client<typeof TenantService>;
+  /** Topics: short names people attach to patients, studies and series. */
+  readonly topics: Client<typeof TopicService>;
   /** Copies or moves a patient or a study into another tenant of the installation. */
   readonly transfers: Client<typeof TransferService>;
   /** Webhooks: where a tenant's events are delivered, and their control. */
@@ -334,6 +337,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     settings: make(SettingsService),
     storages: make(StorageService),
     tenants: make(TenantService),
+    topics: make(TopicService),
     transfers: make(TransferService),
     webhooks: make(WebhookService),
     worklist: make(WorklistService),

@@ -727,6 +727,8 @@ type clients struct {
 	nodes nopacsv1connect.NodeServiceClient
 	// worklist is WorklistService's client.
 	worklist nopacsv1connect.WorklistServiceClient
+	// topics is TopicService's client.
+	topics nopacsv1connect.TopicServiceClient
 }
 
 // as returns clients that call as c.
@@ -774,6 +776,7 @@ func (e *env) as(c caller) clients {
 		webhooks:    nopacsv1connect.NewWebhookServiceClient(cl),
 		nodes:       nopacsv1connect.NewNodeServiceClient(cl),
 		worklist:    nopacsv1connect.NewWorklistServiceClient(cl),
+		topics:      nopacsv1connect.NewTopicServiceClient(cl),
 	}
 }
 

@@ -129,7 +129,7 @@ func TestBareNopacsPrintsTheNounMapOffATerminal(t *testing.T) {
 	if !strings.HasPrefix(res.stderr, "nopacs: no command (usage: ") {
 		t.Errorf("the usage line is not first: %q", res.stderr)
 	}
-	for _, want := range []string{"The commands, by task:", "Set up a tenant:", "tenant storage profile receiver", "Find and read:", "catalog search patient study series", "The installation:", "nopacs <noun> --help"} {
+	for _, want := range []string{"The commands, by task:", "Set up a tenant:", "tenant storage profile receiver", "Find and read:", "catalog search topic patient study series", "The installation:", "nopacs <noun> --help"} {
 		if !strings.Contains(res.stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, res.stderr)
 		}
