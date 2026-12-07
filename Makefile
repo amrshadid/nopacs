@@ -308,7 +308,7 @@ check-seal:
 # scripts/check/backup-cipher.py derives the keys with hmac and hashlib,
 # opens a backup Go wrote with the cryptography package, refuses it cut,
 # reordered, changed and extended, and writes one that Go then opens.
-.PHONY: check-backup-cipher check-auditchain check-record-mac check-webhook-signature check-edit
+.PHONY: check-audit-dicom check-backup-cipher check-auditchain check-record-mac check-webhook-signature check-edit
 check-backup-cipher:
 	@test -n "$(PYTHON)" || { echo "check-backup-cipher: PYTHON is empty; name an interpreter that has the cryptography package" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-backup-cipher: no interpreter $(PYTHON)" >&2; exit 1; }
@@ -352,6 +352,22 @@ check-auditchain:
 	@command -v "$(OPENSSL)" > /dev/null || { echo "check-auditchain: no openssl $(OPENSSL)" >&2; exit 1; }
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestChainChecksInPython$$' ./internal/core/auditchain
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestSealChecksOutside$$' ./internal/auditseal
+
+# The audit export in DICOM's format, checked outside NoPACs: every Audit
+# Trail Message the converter writes is validated with jing and with xmllint
+# against the RELAX NG schema of PS3.15 A.5.1.1 (fetched from
+# dicom.nema.org and cached), and searched for the original values planted
+# in the entries. JING and TRANG are the commands of the jingtrang package.
+JING ?= pyjing
+TRANG ?= pytrang
+XMLLINT ?= xmllint
+check-audit-dicom:
+	@test -n "$(PYTHON)" || { echo "check-audit-dicom: PYTHON is empty; name a Python interpreter" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-audit-dicom: no interpreter $(PYTHON)" >&2; exit 1; }
+	@command -v "$(JING)" > /dev/null || { echo "check-audit-dicom: no jing $(JING) (pip install jingtrang: pyjing)" >&2; exit 1; }
+	@command -v "$(TRANG)" > /dev/null || { echo "check-audit-dicom: no trang $(TRANG) (pip install jingtrang: pytrang)" >&2; exit 1; }
+	@command -v "$(XMLLINT)" > /dev/null || { echo "check-audit-dicom: no xmllint $(XMLLINT)" >&2; exit 1; }
+	NOPACS_CHECK_AUDIT_DICOM_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDIT_DICOM_JING="$(JING)" NOPACS_CHECK_AUDIT_DICOM_TRANG="$(TRANG)" NOPACS_CHECK_AUDIT_DICOM_XMLLINT="$(XMLLINT)" $(GO) test -count=1 -v -run '^TestMessagesValidateAgainstTheStandard$$' ./internal/auditmsg
 
 # The outside checks of reading the archive, each the Go test that runs a
 # script of scripts/check against what the server answers: the Metadata

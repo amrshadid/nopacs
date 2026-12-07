@@ -1260,6 +1260,19 @@ audited and reported as an event.
 - **What is logged.** Logs carry no AE title, address or UID; audit entries
   and events carry the caller's AE title and address and the key tags of a
   query, never a value of a file.
+- **Audit Trail Messages (PS3.15 A.5).** `nopacs audit export --format
+  dicom` writes XML Audit Trail Messages built from the audit log: DICOM
+  Instances Accessed, Query, DICOM Instances Transferred, Begin Transferring
+  DICOM Instances, Data Import, Data Export, DICOM Study Deleted, Patient
+  Record, Procedure Record, Security Alert, Audit Log Used and Application
+  Activity. The messages are validated against the schema of A.5.1.1 with
+  jing and xmllint. They carry the archive's identifiers (patient and study
+  labels, the archived Study Instance UID when readable, key id and holder,
+  AE titles as `AETITLES=`, address) and never an original identifier,
+  secret, disk path or query value. Differences: the Query participant
+  carries the keys of the search as text, not the encoded query data set;
+  a retrieve by DICOM names no study. Delivery over syslog and TLS (the
+  ATNA transport) is not provided; an administrator exports the files.
 
 ## 8 Annexes
 

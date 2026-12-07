@@ -8,6 +8,15 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- `nopacs audit export --format dicom` writes the audit entries that have
+  a DICOM audit message as Audit Trail Messages (PS3.15 A.5), one XML
+  message per line, or a file each with `--split DIR`; entries with no
+  message are counted by method in the summary. The default `--format
+  jsonl` is unchanged. The interactive program's audit export screen
+  offers the format.
+- The audit log records when a reception ends (receiver, caller AE titles,
+  address or key, study labels and the counts of files archived, held and
+  duplicate) and when the server starts and stops.
 - Ordered search: `nopacs search --order` and `nopacs search export --order`
   (and `order` in `Search`, the export and both clients) sort rows by up to
   three fields, each `asc` or `desc` in any case, a row without a value

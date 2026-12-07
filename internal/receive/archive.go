@@ -56,6 +56,9 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 	}
 	switch {
 	case r.State.Ended():
+		if err := p.recordEnded(ctx, r); err != nil {
+			return err
+		}
 		return p.complete(ctx, w, nil)
 	case r.State == reception.Archived || r.State == reception.Verified:
 		return p.completeFor(ctx, w, r)

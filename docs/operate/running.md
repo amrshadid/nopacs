@@ -229,6 +229,7 @@ nopacs audit verify                            # the installation's log
 nopacs audit verify --tenant lab1 --expect-seq 120344
 nopacs audit checkpoints --limit 5
 nopacs audit export --tenant lab1 --out lab1-audit.jsonl
+nopacs audit export --tenant lab1 --format dicom --split lab1-audit-messages
 python3 scripts/prove/audit_verify.py lab1-audit.jsonl --public-key 1=audit-key-1.pem
 ```
 
@@ -288,6 +289,27 @@ installation is not checked against the keys of the installation it came from
 ([backup](backup.md#what-stays-weak) says why), so `audit public-key
 --installation` with another installation's id answers not found (exit 4). Keep
 the source's public key before a tenant is moved.
+
+`export --format dicom` writes the entries that have a DICOM audit message as
+Audit Trail Messages ([PS3.15 A.5](https://dicom.nema.org/medical/dicom/current/output/chtml/part15/sect_A.5.html)),
+the XML an IHE ATNA audit record repository takes: a read of instances, a
+search, a retrieve, a job's transfer, a reception that ended, an import or
+export, a deletion, a correction, a worklist step, a change of keys, grants,
+networks or settings, a refusal, a use of the audit log, and the server's
+start and stop. Without `--out` it writes one message per line; `--out FILE`
+writes the same lines to a new file as above, and `--split DIR` writes a file
+for each message (`0000000001.xml`, in a new or empty directory, each file readable
+by its owner alone). Each message names the sealed
+entry it came from, by its seq and the digest of the checkpoint that covers
+it, so the message can be traced back to a log that `verify` has checked. An
+entry with no DICOM message (a webhook test, a monitor watch, a scrub request
+and the like) is counted by method in the summary, never dropped without a
+word. The default, `--format jsonl`, is unchanged. A message holds the
+archive's identifiers only: the patient and study labels (the study's archived
+Study Instance UID when the key that exports may read it), the key's id and
+the name of its holder, a DICOM caller's AE titles, the network address. It
+never holds an original identifier, a secret, a path of a disk or a value of a
+query. The interactive program's Audit export screen offers the same format.
 
 ## Make a tenant that receives
 

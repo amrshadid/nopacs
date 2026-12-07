@@ -88,6 +88,7 @@ class RejectionServiceServicer:
 
     def ListRejections(self, request, context):
         """ListRejections answers the tenant's rejections, newest first.
+        Role: reader on the tenant.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -95,6 +96,7 @@ class RejectionServiceServicer:
 
     def GetRejection(self, request, context):
         """GetRejection answers one rejection with its targets.
+        Role: reader on the tenant.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -105,6 +107,7 @@ class RejectionServiceServicer:
         undoable, with the reason given; FailedPrecondition when none is (all
         purged). A rejection-withdrawn note (CID 7010 131360) from a listed
         caller does the same.
+        Role: writer on the tenant.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

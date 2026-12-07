@@ -87,15 +87,17 @@ Usage: `nopacs audit checkpoints [--tenant NAME] [flags]`
 
 #### `nopacs audit export`
 
-Export an audit log's sealed entries and checkpoints as JSON lines
+Export an audit log's sealed entries and checkpoints as JSON lines, or as DICOM audit messages
 
-Usage: `nopacs audit export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--out FILE] [flags]`
+Usage: `nopacs audit export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--format jsonl|dicom] [--out FILE | --split DIR] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--format` | string | `jsonl` | jsonl: the sealed entries as JSON lines (the evidence); dicom: DICOM audit messages (PS3.15 A.5), XML, one a line |
 | `--from-seq` | int |  | the first seq to export; moved back to the start of the checkpoint that covers it (default: the first kept) |
 | `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--out` | string |  | write the export to this file, never replacing one (default: standard output) |
+| `--split` | string |  | with --format dicom, write each message to a file of its own in this new or empty directory |
 | `--tenant` | string |  | export this tenant's log (default: the installation's log) |
 | `--to-seq` | int |  | the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry) |
 

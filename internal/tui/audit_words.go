@@ -85,6 +85,9 @@ var auditMethods = map[string]methodWords{
 	"TopicService/ChangeTopicsBySearch":   {"changed topics by search", false},
 	"TopicService/GetTopics":              {"read the topics", true},
 	"TopicService/ListTopicNames":         {"listed the topic names", true},
+	"RejectionService/ListRejections":     {"listed the rejection notes", true},
+	"RejectionService/GetRejection":       {"read a rejection note", true},
+	"RejectionService/UndoRejection":      {"undid a rejection note", false},
 
 	// Corrections.
 	"CorrectionService/Delete":                 {"deleted data", false},
@@ -274,6 +277,9 @@ var auditMethods = map[string]methodWords{
 
 	// Steps the server takes by itself.
 	"scrub.schedule":                         {"scheduled a scrub", false},
+	"reception.ended":                        {"finished receiving a study", false},
+	"server/started":                         {"started serving", false},
+	"server/stopped":                         {"began to stop serving", false},
 	"scrub.request":                          {"asked for a scrub", false},
 	"correction.profile_rerun":               {"re-ran a profile", false},
 	"correction.delete_batch":                {"deleted data in a batch", false},

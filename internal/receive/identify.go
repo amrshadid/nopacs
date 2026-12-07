@@ -56,6 +56,9 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	}
 	switch {
 	case r.State.Ended():
+		if err := p.recordEnded(ctx, r); err != nil {
+			return err
+		}
 		return p.complete(ctx, w, nil)
 	case r.State != reception.Complete:
 		return p.completeFor(ctx, w, r)

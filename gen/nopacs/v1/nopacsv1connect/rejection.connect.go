@@ -70,13 +70,16 @@ var (
 // RejectionServiceClient is a client for the nopacs.v1.RejectionService service.
 type RejectionServiceClient interface {
 	// ListRejections answers the tenant's rejections, newest first.
+	// Role: reader on the tenant.
 	ListRejections(context.Context, *v1.ListRejectionsRequest) (*v1.ListRejectionsResponse, error)
 	// GetRejection answers one rejection with its targets.
+	// Role: reader on the tenant.
 	GetRejection(context.Context, *v1.GetRejectionRequest) (*v1.GetRejectionResponse, error)
 	// UndoRejection undoes every correction the rejection made that is still
 	// undoable, with the reason given; FailedPrecondition when none is (all
 	// purged). A rejection-withdrawn note (CID 7010 131360) from a listed
 	// caller does the same.
+	// Role: writer on the tenant.
 	UndoRejection(context.Context, *v1.UndoRejectionRequest) (*v1.UndoRejectionResponse, error)
 }
 
@@ -89,13 +92,16 @@ func NewRejectionServiceClient(client *connect.Client) RejectionServiceClient {
 // RejectionServiceHandler is an implementation of the nopacs.v1.RejectionService service.
 type RejectionServiceHandler interface {
 	// ListRejections answers the tenant's rejections, newest first.
+	// Role: reader on the tenant.
 	ListRejections(context.Context, *v1.ListRejectionsRequest) (*v1.ListRejectionsResponse, error)
 	// GetRejection answers one rejection with its targets.
+	// Role: reader on the tenant.
 	GetRejection(context.Context, *v1.GetRejectionRequest) (*v1.GetRejectionResponse, error)
 	// UndoRejection undoes every correction the rejection made that is still
 	// undoable, with the reason given; FailedPrecondition when none is (all
 	// purged). A rejection-withdrawn note (CID 7010 131360) from a listed
 	// caller does the same.
+	// Role: writer on the tenant.
 	UndoRejection(context.Context, *v1.UndoRejectionRequest) (*v1.UndoRejectionResponse, error)
 }
 

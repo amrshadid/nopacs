@@ -71,3 +71,8 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `MPPS_EXPIRED` | 43 | An MPPS ended without its study in the archive: removed at mpps.keep before its study was complete (never ended, or completed with an instance it names that never arrived), or completed with every instance accounted for while none of its studies is in the catalog (deleted, or every file held) (MppsChanged). A discontinued MPPS writes none. |
 | `RECEPTION_PROGRESS` | 44 | A reception's counts while it receives or archives, at most once every 5 seconds per reception (ReceptionProgressed). A webhook that names no type is not sent it: it names this type to be. |
 | `TOPICS_CHANGED` | 45 | Topics were added to or removed from a patient, a study or a series (TopicsChanged, TopicService): once for each change that added or removed any. |
+| `REJECTION_RECEIVED` | 46 | A rejection note from a listed caller was archived (RejectionChanged). |
+| `REJECTION_APPLIED` | 47 | A rejection's targets were matched and their corrections made, with the counts by outcome (RejectionChanged). |
+| `REJECTION_IGNORED` | 48 | A rejection note was archived as a document, not applied, with the reason (RejectionChanged). |
+| `REJECTION_WITHDRAWN` | 49 | A rejection was undone, by UndoRejection or a withdrawn note (RejectionChanged). |
+| `REJECTION_EXPIRED` | 50 | A rejection's pending targets were not archived when before_storage ended (RejectionChanged). |

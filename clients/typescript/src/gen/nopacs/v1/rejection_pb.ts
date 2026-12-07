@@ -803,6 +803,7 @@ export const RejectionOutcomeSchema: GenEnum<RejectionOutcome> = /*@__PURE__*/
 export const RejectionService: GenService<{
   /**
    * ListRejections answers the tenant's rejections, newest first.
+   * Role: reader on the tenant.
    *
    * @generated from rpc nopacs.v1.RejectionService.ListRejections
    */
@@ -813,6 +814,7 @@ export const RejectionService: GenService<{
   },
   /**
    * GetRejection answers one rejection with its targets.
+   * Role: reader on the tenant.
    *
    * @generated from rpc nopacs.v1.RejectionService.GetRejection
    */
@@ -826,6 +828,7 @@ export const RejectionService: GenService<{
    * undoable, with the reason given; FailedPrecondition when none is (all
    * purged). A rejection-withdrawn note (CID 7010 131360) from a listed
    * caller does the same.
+   * Role: writer on the tenant.
    *
    * @generated from rpc nopacs.v1.RejectionService.UndoRejection
    */

@@ -28,11 +28,13 @@ import "google/protobuf/timestamp.proto";
 // masked key may not see.
 service RejectionService {
   // ListRejections answers the tenant's rejections, newest first.
+  // Role: reader on the tenant.
   rpc ListRejections(ListRejectionsRequest) returns (ListRejectionsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
   // GetRejection answers one rejection with its targets.
+  // Role: reader on the tenant.
   rpc GetRejection(GetRejectionRequest) returns (GetRejectionResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -41,6 +43,7 @@ service RejectionService {
   // undoable, with the reason given; FailedPrecondition when none is (all
   // purged). A rejection-withdrawn note (CID 7010 131360) from a listed
   // caller does the same.
+  // Role: writer on the tenant.
   rpc UndoRejection(UndoRejectionRequest) returns (UndoRejectionResponse) {
     option idempotency_level = IDEMPOTENT;
   }
