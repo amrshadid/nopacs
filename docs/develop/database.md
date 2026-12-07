@@ -7,7 +7,8 @@
 This page is for developers who change the databases or read them with SQL. It draws the tables of NoPACs' two kinds of database. The schema itself is the
 baseline file of each database and driver (`0001_baseline.sql` in
 `internal/driver/sqlite/migrations/<master|tenant>/` and
-`internal/driver/postgres/migrations/<master|tenant>/`); each table has a comment there
+`internal/driver/postgres/migrations/<master|tenant>/`) with the later migrations beside it
+(`0002` onward); each table has a comment there
 that says what it holds and why its constraints exist. These pages show how the tables
 relate, which the file's order does not.
 
@@ -40,7 +41,7 @@ the few that explain the table, not all of them.
 
 ## The master database
 
-Seventeen tables. The diagram draws the eight that hold the installation's access, settings
+Eighteen tables. The diagram draws the nine that hold the installation's access, settings
 and audit log; the other nine are the installation's event feed and its webhooks, described
 [after it](#the-installation-feed-and-webhooks). The only foreign keys in either kind of
 database are the two of `grants`: a grant refers to a key, and, for a grant on one tenant,
@@ -113,10 +114,28 @@ erDiagram
         text result
         int created
     }
+    key_requests {
+        text id PK
+        blob hash UK "32 bytes, the key is never kept"
+        text holder "who asks"
+        text tenant_id "names tenants.id"
+        text role "reader, writer, operator"
+        int masked
+        text justification
+        blob code_hash "32 bytes"
+        int code_version
+        int wrong_codes
+        text state "pending, approved, refused, expired"
+        text decided_by
+        int decided_at "null while pending"
+        int expires
+    }
     api_keys ||--o{ grants : "key_id"
     tenants |o--o{ grants : "tenant_id"
     api_keys ||..o{ audit : "key_id, no foreign key"
     tenants ||..o{ audit : "tenant_name, no foreign key"
+    tenants ||..o{ key_requests : "tenant_id, no foreign key"
+    api_keys ||..o| key_requests : "id, an approval makes the key under the request's id"
 ```
 
 A grant's primary key is `(key_id, scope)`: one role per key and scope, so setting a grant
@@ -130,6 +149,17 @@ another log this one keeps. `request_repeats` holds the idempotency keys callers
 creates (in its column `request_id`), claimed in the change's transaction with its entry and let go
 after a day; a tenant database has the same table. The audit index `audit_by_request`
 finds one request's entries.
+
+`key_requests` holds a key asked for by a person who holds none, kept apart from `api_keys`
+until an admin approves it, so no check of a key ever meets a pending one; on approval the key
+is added to `api_keys` with the request's id and hash. The asker makes the secret and sends
+only its hash (`hash`, unique, so a hash already held is refused); `code_hash` is the digest of
+the code the asker reads out to the admin, made with the installation key's version
+`code_version`, and `wrong_codes` counts the wrong codes tried. `tenant_id` is the tenant's id,
+not its name, and no foreign key, so a tenant removed and made again under its name never
+inherits requests, and an approval finds the tenant gone. The role is never admin, and a check
+keeps `decided_at` null exactly while the state is pending. A decided or expired request is
+removed an hour after.
 
 ### The installation feed and webhooks
 
@@ -147,7 +177,8 @@ finds one request's entries.
 
 ## A tenant database
 
-A tenant database has 138 tables across the two drivers (137 in each; see
+A tenant database has 158 tables across the two drivers (156 on SQLite, of which three are
+virtual full-text tables, and 154 on Postgres; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -155,14 +186,14 @@ is checked by the change that makes it, inside its transaction. So every line in
 diagrams below is dotted. The migration runner also keeps a `schema_migrations` table in
 each database; no baseline file creates it, so it is not drawn.
 
-The tenant's tables are drawn in eighteen areas. Every table is in exactly one; `passes_ended`, which a diagram would show as a single row, is described in the text of [the catalog](#the-catalog) and not drawn.
+The tenant's tables are drawn in nineteen areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
 
 | Area | Tables |
 |---|---|
-| [Identity, settings and audit](#identity-settings-and-audit) | 6 |
+| [Identity, settings and audit](#identity-settings-and-audit) | 9 |
 | [Storages, receivers, senders and routing](#storages-receivers-senders-and-routing) | 8 |
 | [Receptions and the quarantine](#receptions-and-the-quarantine) | 7 |
-| [The catalog](#the-catalog) | 8 |
+| [The catalog](#the-catalog) | 13 |
 | [Work and events](#work-and-events) | 5 |
 | [De-identification](#de-identification) | 10 |
 | [Send jobs](#send-jobs) | 8 |
@@ -176,7 +207,8 @@ The tenant's tables are drawn in eighteen areas. Every table is in exactly one; 
 | [Corrections](#corrections) | 17 |
 | [Rows a delete hides](#rows-a-delete-hides) | 6 |
 | [Retention, holds and batch deletes](#retention-holds-and-batch-deletes) | 10 |
-| [Search](#search) | 13 |
+| [Search](#search) | 21 |
+| [Topics](#topics) | 6 |
 
 ### Identity, settings and audit
 
@@ -228,7 +260,9 @@ for one), never plain ones. The audit tables are the master's, with the same col
 one entry type and one listing serve both logs; an entry names keys that live in the master,
 with no foreign key. `audit.seq` is null until the entry is sealed and never changes once
 given, and a unique index keeps each place once; `audit_checkpoints.from_seq` is unique
-too, so two seals racing for the same place cannot both be kept. `tenant_identity` exists
+too, so two seals racing for the same place cannot both be kept. `request_repeats` is the
+master's table of that name, holding the idempotency keys callers gave their creates in this
+tenant. `tenant_identity` exists
 only on Postgres: it holds at most one row, the tenant's id, which the driver compares each
 time it opens the schema so two tenants cannot share one. `change_mark` is the tenant's change
 mark: every committed write transaction that changes a row raises it, in the same
@@ -1711,6 +1745,54 @@ erDiagram
         text series_uid PK
         text prior
     }
+    instance_search {
+        int instance_id PK "only grows"
+        int series_id
+        text sop_instance_uid UK
+        text sop_class_uid
+        real instance_number
+        real acquisition_number
+        text content_date
+        text content_time
+        real number_of_frames
+        real echo_numbers
+        real temporal_position_identifier
+    }
+    instance_search_image_type {
+        int instance_id PK
+        int place PK
+        int name_group PK
+        text image_type
+        text image_type_folded
+    }
+    hidden_instance_search {
+        text correction_id
+        int instance_id
+        int series_id
+        text sop_instance_uid
+        text sop_class_uid
+        real instance_number
+    }
+    hidden_instance_search_image_type {
+        text correction_id
+        int instance_id
+        int place
+        int name_group
+        text image_type
+    }
+    saved_searches {
+        text name PK
+        text level "patient, study, series"
+        text query
+        text ordering
+        text description
+        text owner_key "names api_keys.id"
+        text owner_holder
+        int query_masked
+        int shared
+        int created
+        int updated
+    }
     search_attributes {
         text field PK
         text state
@@ -1733,6 +1815,10 @@ erDiagram
     hidden_series_search ||..o{ hidden_series_search_patient_name : "correction_id, series_id"
     corrections ||..o{ correction_search : "correction_id"
     jobs ||..o| search_backfill_jobs : "job_id"
+    series ||..o{ instance_search : "series_id"
+    instance_search ||..o{ instance_search_image_type : "instance_id"
+    corrections ||..o{ hidden_instance_search : "correction_id"
+    hidden_instance_search ||..o{ hidden_instance_search_image_type : "correction_id, instance_id"
 ```
 
 `series_search` holds one row per series with the header values a search reads, each text value
@@ -1742,8 +1828,100 @@ are what a delete moves out, as the hidden catalog tables are. `correction_searc
 undo gives the values back. The tables with a `series_id` and no primary key are indexed by it and by value. Three text columns are also searched by
 substring: SQLite keeps three trigram full-text tables beside `series_search`, with three
 triggers that keep them in step with every write, and Postgres uses trigram indexes on the
-same columns. `search_attributes` records which attributes are ready to search, and the
-backfill job fills them for series archived before.
+same columns. `search_attributes` records which attributes are ready to search (its row `instance` is the
+state of the instance rows below), and the backfill job fills them for series archived before.
+
+`instance_search` holds one row per instance with the attributes that vary inside a series, which
+the series' row, read from one file, cannot answer; each row is read from the instance's own
+line of its series' metadata file and written in the transaction that writes the instance's
+catalog row. Its `instance_id` only grows and is the key a search pages by, so a row a delete
+hid comes back under its id when the delete is undone; `sop_instance_uid` is unique.
+`instance_search_image_type` keeps each Image Type value with its place among the values.
+`hidden_instance_search` and `hidden_instance_search_image_type` are where a delete moves those
+rows, under the correction's id, and an undo moves them back. An instance archived before the
+tables existed has no row until the backfill reads it, and until then the `instance` state is
+`building`. A view, `instance_search_view`, joins a row to the series, study and patient the
+catalog holds it under now and to the catalog's size and archive time; it is not a table.
+
+`saved_searches` holds searches kept by name: a level, a condition and an order in their canonical
+printed forms, run in their place under the caller's own key. The name is the primary key, so two
+people never mean different searches by one name; `owner_key` is the id of the key that made it
+(named by value, no foreign key), `shared` lets others run it, and `query_masked` says the
+condition was written by a masked key, the only condition a masked key is answered. A row is in
+no storage, so a rebuild from storage does not bring it back.
+
+## Topics
+
+```mermaid
+erDiagram
+    patients
+    studies
+    series
+    corrections
+    patient_topics {
+        int patient_id PK
+        text topic PK
+        text patient_ref "the patient's stable id"
+        int added
+        text added_by
+    }
+    study_topics {
+        int study_id PK
+        text topic PK
+        text study_ref "the study's stable id"
+        int added
+        text added_by
+    }
+    series_topics {
+        int series_id PK
+        text topic PK
+        text series_ref "the series' stable id"
+        int added
+        text added_by
+    }
+    hidden_patient_topics {
+        text correction_id PK
+        int patient_id PK
+        text topic PK
+        text patient_ref
+        int added
+        text added_by
+    }
+    hidden_study_topics {
+        text correction_id PK
+        int study_id PK
+        text topic PK
+        text study_ref
+        int added
+        text added_by
+    }
+    hidden_series_topics {
+        text correction_id PK
+        int series_id PK
+        text topic PK
+        text series_ref
+        int added
+        text added_by
+    }
+    patients ||..o{ patient_topics : "patient_id"
+    studies ||..o{ study_topics : "study_id"
+    series ||..o{ series_topics : "series_id"
+    corrections ||..o{ hidden_patient_topics : "correction_id"
+    corrections ||..o{ hidden_study_topics : "correction_id"
+    corrections ||..o{ hidden_series_topics : "correction_id"
+```
+
+A topic is a short name a person attaches to a patient, a study or a series, one row per name and
+row; nothing the archive does reads one. Each table is keyed by the catalog row's integer id,
+which a search joins on, and keeps the row's stable id (`patient_ref`, `study_ref`,
+`series_ref`) beside it: an activation of a rebuilt catalog (a rebuild, a restore, a tenant's
+import) points each topic at the row that bears that stable id again, and drops the topics of a
+row the new catalog does not hold. A topic is in no storage, so a catalog rebuilt from the
+storages alone, without this database, does not bring it back. The `hidden_` tables hold the
+topics of rows a delete hid, under the delete's id: an undo puts them back with their rows and a
+purge drops them. A merge keeps the merged patient's own topics there under its id, so its undo
+gives them back to the patient it makes again. Each topic table has an index by topic and row
+id for a search by topic.
 
 ## Where SQLite and Postgres differ
 
@@ -1752,7 +1930,7 @@ wrong type, and the contract suite runs unchanged against both.
 
 | | SQLite | Postgres |
 |---|---|---|
-| Tables | `STRICT`, so a value of the wrong type is refused; 76 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
+| Tables | `STRICT`, so a value of the wrong type is refused; 89 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
 | Times | `INTEGER` microseconds since 1970 in UTC, null for "never" | `timestamptz`, read back in UTC |
 | Checksums | `BLOB` with a `CHECK` on its length | `bytea` with a `CHECK` on its length |
 | Flags | `INTEGER` of 0 or 1 with a `CHECK` | `boolean` |
@@ -1764,13 +1942,15 @@ wrong type, and the contract suite runs unchanged against both.
 | Single-row tables | `one INTEGER PRIMARY KEY CHECK (one = 1)` | `only_row boolean` in `quarantine_totals`, `catalog_totals`, `event_marks`, `event_history` and `purge_totals`; `one bigint` in `correction_clock` and `retention_state` |
 | `reception_steps` | a table kept by three triggers on `receptions` | not made |
 | `tenant_identity` | not made | a one-row table naming the tenant that owns the schema |
+| `change_log` | not made (the change mark is one row, raised by each write) | one row per write, folded into `change_mark.n` |
 | Rule set versions never change | two triggers (before update, before delete) | one trigger function (before update or delete) |
 | Substring search of series | three `fts5` trigram virtual tables, with three triggers keeping them in step | the `pg_trgm` extension and three GIN indexes |
 | Foreign keys | the master's two, with `foreign_keys` turned on for each connection | the master's two |
 
-So the tenant has 137 tables in each driver and 138 across both: `reception_steps` on SQLite and
-`tenant_identity` on Postgres each have no counterpart. The master's seventeen tables are the same
-in both.
+So the tenant has 156 tables on SQLite (153 ordinary and the three virtual full-text tables) and 154
+on Postgres, and 158 across both: 152 are in both, and the other six have no counterpart
+(`reception_steps` and the three full-text tables on SQLite, `tenant_identity` and `change_log` on
+Postgres). The master's eighteen tables are the same in both.
 
 ## How the schema is checked
 
