@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/record"
@@ -461,5 +462,50 @@ func testRebuildKeepsTopics(e *renv) {
 	if got := e.allTopicNames(tenant.TopicNameFilter{Level: tenant.TopicSeries}, 10); !slices.Equal(got,
 		[]string{"series/before-rebuild=1", "series/own-0=1"}) {
 		e.Errorf("after a rebuild the series' names are %v: the dropped series' topics are counted", got)
+	}
+}
+
+// testRebuildRelinksTopics guards topics through a rebuild that gives a row
+// a new integer id: a patient whose files now name it by another label is
+// a new row of the shadow under the same stable id, and its topics follow
+// it there (moved to the new id), not dropped as a row the new catalog
+// lacks, nor left on the label it no longer has.
+func testRebuildRelinksTopics(e *renv) {
+	e.rebuildSetup()
+	pat := label.Path{Patient: "pat-01"}
+	ser := label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)}
+	before, err := e.p.TopicsOf(e.ctx, pat, false)
+	e.ok("TopicsOf", err)
+	for i, p := range []label.Path{pat, ser} {
+		_, err := e.changeTopics(p, []string{"follows-the-row", fmt.Sprintf("own-%d", i)}, nil, i)
+		e.ok("ChangeTopics", err)
+	}
+	var shadow []liveSeries
+	for _, s := range e.liveSeries() {
+		if p := s.series.Path; p.Patient == "pat-01" {
+			p.Patient = "pat-09"
+			s = e.relabeled(s, p)
+		}
+		shadow = append(shadow, s)
+	}
+	// The shadow is written in order of manifest key, as a rebuild lists it.
+	slices.SortFunc(shadow, func(a, b liveSeries) int { return strings.Compare(a.key, b.key) })
+	e.createRebuild("rb-relink", tenant.RebuildReplace)
+	w := e.claimRebuild(at(10))
+	e.build(w, shadow, 1000)
+	_, err = e.p.ActivateCatalog(e.ctx, w.Fence(), at(30))
+	e.ok("ActivateCatalog", err)
+	moved := label.Path{Patient: "pat-09"}
+	e.wantTopics("after a rebuild that relabeled the patient", moved, "follows-the-row", "own-0")
+	e.wantTopics("after a rebuild that relabeled the patient", label.Path{Patient: "pat-09", Study: "stu-1", Series: ser.Series},
+		"follows-the-row", "own-1")
+	if row, err := e.p.TopicsOf(e.ctx, moved, false); err != nil || row.IDs.Patient != before.IDs.Patient {
+		e.Errorf("the relabeled patient reads %+v, %v; want its stable id %s", row.IDs, err, before.IDs.Patient)
+	}
+	_, err = e.p.TopicsOf(e.ctx, pat, false)
+	e.wantKind("the topics of the label the patient no longer has", err, fault.NotFound)
+	if got := e.allTopicNames(tenant.TopicNameFilter{Level: tenant.TopicPatient}, 10); !slices.Equal(got,
+		[]string{"patient/follows-the-row=1", "patient/own-0=1"}) {
+		e.Errorf("after a rebuild that relabeled the patient the patient names are %v", got)
 	}
 }

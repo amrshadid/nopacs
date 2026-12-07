@@ -27,10 +27,12 @@ Every row starts with the columns of its level:
 
 | Level | Columns |
 |---|---|
-| patient | `patient`, `patient_id`, `studies`, `instances`, `bytes`, `created`, `updated` |
-| study | `patient`, `study`, `patient_id`, `study_id`, `study_uid`, `modalities`, `series`, `instances`, `bytes`, `created`, `updated` |
-| series | `patient`, `study`, `series`, `patient_id`, `study_id`, `series_id`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
+| patient | `patient`, `patient_id`, `studies`, `instances`, `bytes`, `created`, `updated`, `topics` |
+| study | `patient`, `study`, `patient_id`, `study_id`, `study_uid`, `modalities`, `series`, `instances`, `bytes`, `created`, `updated`, `topics` |
+| series | `patient`, `study`, `series`, `patient_id`, `study_id`, `series_id`, `series_uid`, `instances`, `bytes`, `created`, `updated`, `topics` |
 | instance | `patient`, `study`, `series`, `patient_id`, `study_id`, `series_id`, `series_uid`, `sop_instance_uid`, `sop_class_uid`, `instance_number`, `bytes`, `archived` |
+
+`topics` holds the row's own topics in order of name, joined by `\` in CSV and as an array in JSON Lines; empty for a row with none.
 
 `patient`, `study` and `series` are the labels of the row and of the rows above
 it; `patient_id`, `study_id` and `series_id` are the archive's own ids of the same

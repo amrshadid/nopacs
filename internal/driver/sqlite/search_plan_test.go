@@ -101,6 +101,48 @@ func TestSearchHasPlans(t *testing.T) {
 	}
 }
 
+// TestSearchTopicPlans guards that a search by topic reads each topic table
+// through its index of (topic, id) on SQLite, never a table or an index
+// whole: on the analyzed tenant of TestSearchHasPlans with topics on some
+// rows of each level (testkit.SearchTopicFill), the statements of each of
+// testkit.SearchTopicCases, with and without a masked key's restriction,
+// hold no SCAN, and each names the index of the topics it reads; and each
+// search, paged, returns the rows the catalog's own tables return.
+// Skipped under the race detector: a plan does not change with it.
+func TestSearchTopicPlans(t *testing.T) {
+	if raceDetector {
+		t.Skip("plans do not change under the race detector; run without it")
+	}
+	s, db := searchTenant(t, 1000)
+	for _, stmt := range append(testkit.SearchTopicFill(`0`), `ANALYZE`) {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	for _, c := range testkit.SearchTopicCases {
+		n := checkSearchPlans(t, db, c.Cond, c.Level, false)
+		checkSearchPlans(t, db, c.Cond, c.Level, true)
+		sq, err := (&query.Compiler{Registry: search.Registry(), Dialect: query.SQLite, Now: time.Now()}).Compile(n, c.Level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg, _ := search.Registry().Table(c.Level)
+		text := "SELECT " + sq.Alias + "." + reg.Key + " FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 101"
+		if plan := explainSQLite(t, db, text, sq.Args...); !strings.Contains(plan, "_topics_by_topic") {
+			t.Errorf("%s at %s reads no index of topics:\n%s\n%s", c.Cond, c.Level, text, plan)
+		} else if testing.Verbose() {
+			t.Logf("%s at %s:\n%s", c.Cond, c.Level, plan)
+		}
+		want := catalogRefs(t, db, c.Want)
+		if len(want) == 0 {
+			t.Fatalf("%q: the catalog holds no row it keeps; it proves nothing", c.Cond)
+		}
+		if got := searchRefs(t, s, n, c.Level, 7); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+			t.Errorf("%q at %s: the search answers %v, the catalog %v", c.Cond, c.Level, got, want)
+		}
+	}
+}
+
 // checkSearchPlans plans the statements a search of cond at level sends (a
 // first page, a later page and a count), with a masked key's restriction
 // when hide, fails t on one that reads a table whole, and returns the
@@ -200,6 +242,9 @@ func searchRefs(tb testing.TB, s *Tenant, n query.Node, level query.Level, limit
 			out = append(out, c.ID)
 		}
 		for _, c := range r.Studies {
+			out = append(out, c.ID)
+		}
+		for _, c := range r.Patients {
 			out = append(out, c.ID)
 		}
 		for _, c := range r.Instances {

@@ -384,6 +384,14 @@ func TestNewRegistryRefusals(t *testing.T) {
 		"parent below":   {[]Table{{Level: LevelStudy, Name: "s", Key: "id", Parents: map[Level]string{LevelSeries: "series_id"}}}, nil},
 		"two tables":     {[]Table{tables[0], tables[0]}, nil},
 		"no type":        {tables, []Column{{Field: "Modality", Level: LevelSeries, Exact: "m"}}},
+		"values key without values": {tables, []Column{{Field: "Modality", Level: LevelSeries, Type: TypeText, Exact: "m", Index: IndexExact,
+			ValuesKey: "series_id"}}},
+		"values key quoted": {tables, []Column{{Field: "Modality", Level: LevelSeries, Type: TypeText, Exact: "m", Index: IndexExact,
+			Values: "v", ValuesKey: `id"; DROP`}}},
+		"caseless folded": {tables, []Column{{Field: "Modality", Level: LevelSeries, Type: TypeText, Exact: "m", Folded: "mf",
+			Index: IndexExact | IndexFolded, Caseless: true}}},
+		"caseless number":    {tables, []Column{{Field: "Rows", Level: LevelSeries, Type: TypeNumber, Exact: "r", Index: IndexExact, Caseless: true}}},
+		"caseless unindexed": {tables, []Column{{Field: "Modality", Level: LevelSeries, Type: TypeText, Exact: "m", Caseless: true}}},
 		"link without parent": {[]Table{{Level: LevelStudy, Name: "s", Key: "id",
 			Through: map[Level]Link{LevelPatient: {Table: "l", Key: "id", Parent: "p", Via: LevelPatient}}}}, nil},
 		"link via below": {[]Table{{Level: LevelStudy, Name: "s", Key: "id", Parents: map[Level]string{LevelPatient: "patient_id"},
@@ -452,5 +460,52 @@ func TestEscapes(t *testing.T) {
 	}
 	if got := GlobToLike(`T1*_?%\`); got != `T1%\__\%\\` {
 		t.Errorf("GlobToLike = %q", got)
+	}
+}
+
+// TestCompileCaselessValuesKey guards a field of many values kept in a table
+// whose key column is named other than the level's (Column.ValuesKey), its
+// values lowercase only (Column.Caseless): the row's key is matched against
+// that column; "=" compares the value folded to lowercase with the exact
+// column, as no folded column is kept, while "==" compares it as written;
+// and "has" from another level reaches it by the same column.
+func TestCompileCaselessValuesKey(t *testing.T) {
+	r, err := NewRegistry([]Table{
+		{Level: LevelPatient, Name: "patients", Key: "id"},
+		{Level: LevelSeries, Name: "series_search", Key: "series_id", Parents: map[Level]string{LevelPatient: "patient_id"}},
+	}, []Column{
+		{Field: "patient.label", Level: LevelPatient, Type: TypeText, Exact: "label", Index: IndexExact},
+		{Field: "Modality", Level: LevelSeries, Type: TypeText, Exact: "modality", Index: IndexExact},
+		{Field: "topic", Level: LevelPatient, Type: TypeText, Exact: "topic", Index: IndexExact, Values: "patient_topics", ValuesKey: "patient_id",
+			Caseless: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []Dialect{Postgres, SQLite} {
+		c := Compiler{Registry: r, Dialect: d}
+		for cond, want := range map[string]struct {
+			level Level
+			where string
+			args  []any
+		}{
+			`topic = "Trial-X"`:  {LevelPatient, `t0.id IN (SELECT t0v.patient_id FROM patient_topics t0v WHERE t0v.topic = ` + d.Placeholder(1) + `)`, []any{"trial-x"}},
+			`topic == "Trial-X"`: {LevelPatient, `t0.id IN (SELECT t0v.patient_id FROM patient_topics t0v WHERE t0v.topic = ` + d.Placeholder(1) + `)`, []any{"Trial-X"}},
+		} {
+			got, err := c.Compile(mustParse(t, cond), want.level)
+			if err != nil {
+				t.Fatalf("%s: %v", cond, err)
+			}
+			if got.Where != want.where || !reflect.DeepEqual(got.Args, want.args) {
+				t.Errorf("%s on %v compiled to %q %v, want %q %v", cond, d, got.Where, got.Args, want.where, want.args)
+			}
+		}
+		got, err := c.Compile(mustParse(t, `Modality == "MR" and has patient (topic = "Trial-X")`), LevelSeries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got.Where, "SELECT t1v.patient_id FROM patient_topics t1v WHERE t1v.topic = ") || !reflect.DeepEqual(got.Args, []any{"MR", "trial-x"}) {
+			t.Errorf("a has of a patient's topic on %v compiled to %q %v", d, got.Where, got.Args)
+		}
 	}
 }

@@ -118,6 +118,11 @@ type SearchResult struct {
 	// Values holds, when SearchQuery.Fields asked, one entry for each row of
 	// the page, in its order.
 	Values []SearchValues
+	// Topics holds, for a page of patients, studies or series, one entry for
+	// each row of the page, in its order: the row's own topics, in order of
+	// name, none for a row that holds none. A page of instances has none: an
+	// instance holds no topic.
+	Topics [][]string
 	// Next is the cursor of the next page, empty after the last.
 	Next string
 	// Total is how many rows match, when counted. AtLeast says the count

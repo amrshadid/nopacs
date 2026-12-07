@@ -127,59 +127,74 @@ func (k Sending) ChangeTopics(ctx context.Context, c tenant.TopicChange, audit m
 		if err != nil {
 			return err
 		}
-		held, err := topicsIn(ctx, tx, t)
-		if err != nil {
+		if out, err = k.changeTopicsIn(ctx, tx, t, c); err != nil {
 			return err
-		}
-		has := func(name string) bool {
-			return slices.ContainsFunc(held, func(x tenant.Topic) bool { return x.Name == name })
-		}
-		for _, n := range c.Add {
-			if !has(n) {
-				out.Added = append(out.Added, n)
-			}
-		}
-		for _, n := range c.Remove {
-			if has(n) {
-				out.Removed = append(out.Removed, n)
-			}
-		}
-		slices.Sort(out.Added)
-		slices.Sort(out.Removed)
-		if after := len(held) + len(out.Added) - len(out.Removed); len(out.Added) > 0 && after > tenant.MaxTopicsPerRow {
-			return tenant.TopicsFull(t.level, after)
-		}
-		tt := topicTables[t.level]
-		for _, n := range out.Added {
-			// #nosec G202 -- the table and columns are constants of topicTables.
-			if _, err := tx.Exec(ctx, `INSERT INTO `+tt.table+` (`+tt.idCol+`, topic, `+tt.refCol+`, added, added_by) VALUES (?, ?, ?, ?, ?)`,
-				t.id, n, t.ref, k.D.Time(c.Now), c.By); err != nil {
-				return err
-			}
-		}
-		for _, n := range out.Removed {
-			// #nosec G202 -- as above.
-			if _, err := tx.Exec(ctx, `DELETE FROM `+tt.table+` WHERE `+tt.idCol+` = ? AND topic = ?`, t.id, n); err != nil {
-				return err
-			}
-		}
-		out.Row = tenant.TopicRow{Path: c.Path, IDs: t.ids}
-		if out.Row.Topics, err = topicsIn(ctx, tx, t); err != nil {
-			return err
-		}
-		if len(out.Added) > 0 || len(out.Removed) > 0 {
-			e, err := tenant.TopicsChangedEvent(out, c.Now)
-			if err != nil {
-				return err
-			}
-			if err := tx.WriteEvents(ctx, e); err != nil {
-				return err
-			}
 		}
 		return tx.Audited(ctx, audit, guard)
 	})
 	if err != nil {
 		return tenant.TopicChanged{}, err
+	}
+	return out, nil
+}
+
+// changeTopicsIn adds and removes c's names on the row t, in the caller's
+// transaction, which holds the configuration lock: the names it held are
+// read, those to add that it lacks are added and those to remove that it
+// holds removed, refused with nothing changed when the row would pass
+// tenant.MaxTopicsPerRow, and a topics_changed event written when it changed
+// any. A change of one row (ChangeTopics) and a step of a change by search
+// (RunTopicsBatch) are both this, so they follow one rule.
+func (k Sending) changeTopicsIn(ctx context.Context, tx SendingTx, t topicTarget, c tenant.TopicChange) (tenant.TopicChanged, error) {
+	var out tenant.TopicChanged
+	held, err := topicsIn(ctx, tx, t)
+	if err != nil {
+		return out, err
+	}
+	has := func(name string) bool {
+		return slices.ContainsFunc(held, func(x tenant.Topic) bool { return x.Name == name })
+	}
+	for _, n := range c.Add {
+		if !has(n) {
+			out.Added = append(out.Added, n)
+		}
+	}
+	for _, n := range c.Remove {
+		if has(n) {
+			out.Removed = append(out.Removed, n)
+		}
+	}
+	slices.Sort(out.Added)
+	slices.Sort(out.Removed)
+	if after := len(held) + len(out.Added) - len(out.Removed); len(out.Added) > 0 && after > tenant.MaxTopicsPerRow {
+		return tenant.TopicChanged{}, tenant.TopicsFull(t.level, after)
+	}
+	tt := topicTables[t.level]
+	for _, n := range out.Added {
+		// #nosec G202 -- the table and columns are constants of topicTables.
+		if _, err := tx.Exec(ctx, `INSERT INTO `+tt.table+` (`+tt.idCol+`, topic, `+tt.refCol+`, added, added_by) VALUES (?, ?, ?, ?, ?)`,
+			t.id, n, t.ref, k.D.Time(c.Now), c.By); err != nil {
+			return tenant.TopicChanged{}, err
+		}
+	}
+	for _, n := range out.Removed {
+		// #nosec G202 -- as above.
+		if _, err := tx.Exec(ctx, `DELETE FROM `+tt.table+` WHERE `+tt.idCol+` = ? AND topic = ?`, t.id, n); err != nil {
+			return tenant.TopicChanged{}, err
+		}
+	}
+	out.Row = tenant.TopicRow{Path: c.Path, IDs: t.ids}
+	if out.Row.Topics, err = topicsIn(ctx, tx, t); err != nil {
+		return tenant.TopicChanged{}, err
+	}
+	if len(out.Added) > 0 || len(out.Removed) > 0 {
+		e, err := tenant.TopicsChangedEvent(out, c.Now)
+		if err != nil {
+			return tenant.TopicChanged{}, err
+		}
+		if err := tx.WriteEvents(ctx, e); err != nil {
+			return tenant.TopicChanged{}, err
+		}
 	}
 	return out, nil
 }

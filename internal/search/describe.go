@@ -105,6 +105,9 @@ var catalogFields = []Description{
 	{Field: "patient.created", Kind: KindDateTime, Level: "patient", Text: "When the oldest study the patient holds now was first archived; a search sorts by it, never compares it.", Example: "2024-03-15T09:30:00Z"},
 	{Field: "study.created", Kind: KindDateTime, Level: "study", Text: "When the oldest series the study holds now was first archived; a search sorts by it, never compares it.", Example: "2024-03-15T09:30:00Z"},
 	{Field: "series.created", Kind: KindDateTime, Level: "series", Text: "When the series was first archived; a search sorts by it, no condition compares it.", Example: "2024-03-15T09:30:00Z"},
+	// Each level holds its own topics: Level names the topmost, as an
+	// attribute held by series and instances names the series.
+	{Field: TopicField, Kind: KindCode, Level: "patient", Multi: true, Text: "A name a person attached to the row; a patient, a study and a series each hold their own.", Example: "trial-x"},
 }
 
 // Descriptions returns what every field a search can name holds: the

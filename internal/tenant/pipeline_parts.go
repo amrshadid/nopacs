@@ -442,4 +442,5 @@ type PipelineParts interface {
 	MPPSRecords
 	SavedSearches
 	Topics
+	TopicBatches
 }

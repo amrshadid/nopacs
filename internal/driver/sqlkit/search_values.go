@@ -277,6 +277,28 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 		if w.col.Values == "" {
 			continue
 		}
+		if w.col.ValuesKey != "" {
+			// A table keyed under the level's own name (a row's topics) holds
+			// a set of names, not a file's values in their order: they come in
+			// order of name.
+			b := &builder{c: r.SQL}
+			b.where(r.SQL.InIDs(w.col.ValuesKey, "%s"), list)
+			read := b.one(w.col.ValuesKey+", "+w.col.Exact, w.col.Values)
+			read.SQL += " ORDER BY " + w.col.ValuesKey + ", " + w.col.Exact
+			err := r.Run.Rows(ctx, "the search values cannot be read", read, func(row Row) error {
+				var id int64
+				var v string
+				if err := row.Scan(&id, &v); err != nil {
+					return err
+				}
+				add(id, w.name, v)
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
 		// Each row's place and group give the values back in the order the
 		// file wrote them, each person's name whole (search.Assemble).
 		b := &builder{c: r.SQL}

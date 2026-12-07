@@ -256,7 +256,7 @@ func builtinColumns() []query.Column {
 		})
 	}
 	cols = append(cols, instanceRegistryColumns()...)
-	return cols
+	return append(cols, topicColumns()...)
 }
 
 // searchTables returns the search table of each level the registry reads.

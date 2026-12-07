@@ -196,10 +196,11 @@ func (w *writer) leaf(l *Leaf, level Level, alias string) (string, error) {
 		return w.compare(l, col, alias, alias+"."+t.Row)
 	}
 	v := alias + "v"
+	vk := v + "." + col.KeyIn(t)
 	if l.Op == OpAbsent {
 		// The values table holds a row for each value that is not empty,
 		// so a row has none where its key is not among the table's keys.
-		return alias + "." + t.Key + " NOT IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + col.PickWhere(v) + v + "." + t.Key + " IS NOT NULL)", nil
+		return alias + "." + t.Key + " NOT IN (SELECT " + vk + " FROM " + col.Values + " " + v + " WHERE " + col.PickWhere(v) + vk + " IS NOT NULL)", nil
 	}
 	s, err := w.compare(l, col, v, "")
 	if err != nil {
@@ -210,7 +211,7 @@ func (w *writer) leaf(l *Leaf, level Level, alias string) (string, error) {
 	if pick := col.PickWhere(v); pick != "" {
 		s = pick + "(" + s + ")"
 	}
-	return alias + "." + t.Key + " IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + s + ")", nil
+	return alias + "." + t.Key + " IN (SELECT " + vk + " FROM " + col.Values + " " + v + " WHERE " + s + ")", nil
 }
 
 // compare writes one comparison on col of the table under alias; row is

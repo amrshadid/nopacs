@@ -45,6 +45,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildTradesLabels", testRebuildTradesLabels},
 		{"RebuildRemakesSearch", testRebuildRemakesSearch},
 		{"RebuildKeepsTopics", testRebuildKeepsTopics},
+		{"RebuildRelinksTopics", testRebuildRelinksTopics},
 		{"RebuildStudyReceiver", testRebuildStudyReceiver},
 		{"StudyOriginAgreesWithRebuild", testStudyOriginAgreesWithRebuild},
 		{"RebuildPauseUntilActivated", testRebuildPauseUntilActivated},

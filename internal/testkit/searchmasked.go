@@ -55,12 +55,47 @@ var SearchMaskedExtraFixture = []string{
 	 SELECT id, 3, 0, 0, 'Hidden', 'hidden' FROM series WHERE NOT as_received`,
 }
 
+// SearchMaskedTopics is the statements that attach topics to that catalog,
+// after SearchMaskedFixture, each at the time added, an expression of the
+// database's type: "hidden-only" on every series and study archived as
+// received and on the patient with no study left to see; "seen" on some
+// rows of each level a masked key sees; "both" on every fifth series
+// whatever it is; and "decoy" on some seen series only, a name no study and
+// no patient holds, so a search that read another level's topics would find
+// it there.
+func SearchMaskedTopics(added string) []string {
+	return []string{
+		`INSERT INTO series_topics (series_id, topic, series_ref, added, added_by)
+		 SELECT id, 'hidden-only', ref, ` + added + `, 'K1234567890a' FROM series WHERE as_received`,
+		`INSERT INTO series_topics (series_id, topic, series_ref, added, added_by)
+		 SELECT id, 'seen', ref, ` + added + `, 'K1234567890a' FROM series WHERE NOT as_received AND id % 3 = 0`,
+		`INSERT INTO series_topics (series_id, topic, series_ref, added, added_by)
+		 SELECT id, 'both', ref, ` + added + `, 'K1234567890a' FROM series WHERE id % 5 = 0`,
+		`INSERT INTO series_topics (series_id, topic, series_ref, added, added_by)
+		 SELECT id, 'decoy', ref, ` + added + `, 'K1234567890a' FROM series WHERE NOT as_received AND id % 7 = 0`,
+		`INSERT INTO study_topics (study_id, topic, study_ref, added, added_by)
+		 SELECT id, 'hidden-only', ref, ` + added + `, 'K1234567890a' FROM studies WHERE as_received`,
+		`INSERT INTO study_topics (study_id, topic, study_ref, added, added_by)
+		 SELECT id, 'seen', ref, ` + added + `, 'K1234567890a' FROM studies WHERE NOT as_received AND id % 2 = 0`,
+		`INSERT INTO patient_topics (patient_id, topic, patient_ref, added, added_by)
+		 SELECT id, 'seen', ref, ` + added + `, 'K1234567890a' FROM patients p
+		 WHERE id % 2 = 0 AND EXISTS (SELECT 1 FROM studies s WHERE s.patient_id = p.id AND NOT s.as_received)`,
+		`INSERT INTO patient_topics (patient_id, topic, patient_ref, added, added_by)
+		 SELECT id, 'hidden-only', ref, ` + added + `, 'K1234567890a' FROM patients p
+		 WHERE NOT EXISTS (SELECT 1 FROM studies s WHERE s.patient_id = p.id AND NOT s.as_received)`,
+	}
+}
+
 // SearchMaskedPerturb changes values read from the files of the rows
 // archived as received: their studies' dates, their series' modality in
 // the search table and their extra attribute's values, and their
-// instances' SOP class and Image Type. A masked search answers the same
-// before and after.
+// instances' SOP class and Image Type; and the topics of the hidden rows
+// (SearchMaskedTopics), "hidden-only" becoming "seen" at each level. A
+// masked search answers the same before and after.
 var SearchMaskedPerturb = []string{
+	`UPDATE series_topics SET topic = 'seen' WHERE topic = 'hidden-only'`,
+	`UPDATE study_topics SET topic = 'seen' WHERE topic = 'hidden-only'`,
+	`UPDATE patient_topics SET topic = 'seen' WHERE topic = 'hidden-only'`,
 	`UPDATE series_search_extra SET value = 'Seen', folded = 'seen' WHERE attr_no = 1 AND series_id IN (SELECT id FROM series WHERE as_received)`,
 	`UPDATE studies SET study_date = '20240101' WHERE as_received`,
 	`UPDATE series_search SET modality = 'MR', modality_folded = 'mr' WHERE series_id IN (SELECT id FROM series WHERE as_received)`,
@@ -214,6 +249,32 @@ var SearchMaskedCases = []SearchMaskedCase{
 	{Cond: `SOPClassUID == "` + SearchMR + `" and not has series (ContrastBolusAgent == "Seen")`, Level: query.LevelInstance, Some: true},
 	{Cond: `Modality == "MR" and has study (has series (ContrastBolusAgent == "Hidden"))`, Level: query.LevelSeries, None: true},
 	{Cond: `Modality == "MR" and has study (not has series (ContrastBolusAgent == "Hidden"))`, Level: query.LevelSeries, Some: true},
+	// Topics (SearchMaskedTopics): "hidden-only" is held only by rows a
+	// masked key may not see, at each level, so a masked search never finds
+	// it, by any operator a topic takes, alone, negated, or through "has"
+	// from each level; "decoy" is held by series only, so no study holds it.
+	{Cond: `topic == "hidden-only"`, Level: query.LevelSeries, None: true, Facet: "Modality"},
+	{Cond: `topic == "hidden-only"`, Level: query.LevelStudy, None: true},
+	{Cond: `topic == "hidden-only"`, Level: query.LevelPatient, None: true},
+	{Cond: `topic == "seen"`, Level: query.LevelSeries, Some: true, Facet: "Modality"},
+	{Cond: `topic == "seen"`, Level: query.LevelStudy, Some: true},
+	{Cond: `topic == "seen"`, Level: query.LevelPatient, Some: true},
+	{Cond: `topic present`, Level: query.LevelSeries, Some: true, Facet: "Modality"},
+	{Cond: `topic in ("seen", "hidden-only")`, Level: query.LevelSeries, Some: true},
+	{Cond: `topic prefix "hid"`, Level: query.LevelSeries, None: true},
+	{Cond: `topic like "hidden*"`, Level: query.LevelStudy, None: true},
+	{Cond: `Modality == "MR" and not topic == "hidden-only"`, Level: query.LevelSeries, Some: true},
+	{Cond: `topic == "decoy"`, Level: query.LevelStudy, None: true},
+	{Cond: `topic == "decoy"`, Level: query.LevelPatient, None: true},
+	{Cond: `study.label == "stu-1" and has series (topic == "hidden-only")`, Level: query.LevelStudy, None: true},
+	{Cond: `study.label == "stu-1" and not has series (topic == "hidden-only")`, Level: query.LevelStudy, Some: true},
+	{Cond: `Modality == "MR" and has study (topic == "hidden-only")`, Level: query.LevelSeries, None: true},
+	{Cond: `Modality == "MR" and has study (topic == "seen")`, Level: query.LevelSeries, Some: true},
+	{Cond: `Modality == "MR" and has patient (topic == "hidden-only")`, Level: query.LevelSeries, None: true},
+	{Cond: `patient.label prefix "pat-0000" and has series (topic == "hidden-only")`, Level: query.LevelPatient, None: true},
+	{Cond: `patient.label prefix "pat-0000" and has study (topic == "hidden-only")`, Level: query.LevelPatient, None: true},
+	{Cond: `SOPClassUID == "` + SearchMR + `" and has series (topic == "hidden-only")`, Level: query.LevelInstance, None: true, Facet: "SOPClassUID"},
+	{Cond: `SOPClassUID == "` + SearchMR + `" and has study (topic == "seen")`, Level: query.LevelInstance, Some: true},
 }
 
 // SearchMaskedPlans are the negations of "has" and "every" a masked key's
@@ -254,7 +315,8 @@ type SearchMasked struct {
 // CheckSearchMasked marks a catalog of SearchMaskedPatients patients
 // (searched already, its series' search rows written) with
 // SearchMaskedFixture, gives it the extra attribute and its values
-// (SearchMaskedExtraAttribute, SearchMaskedExtraFixture), and runs each of SearchMaskedCases with and without a
+// (SearchMaskedExtraAttribute, SearchMaskedExtraFixture) and its topics
+// (SearchMaskedTopics), and runs each of SearchMaskedCases with and without a
 // masked key's restriction, paged and counted, before and after
 // SearchMaskedPerturb. The masked answer holds no hidden row, no row the
 // unrestricted answer lacks, and is the same before and after the hidden
@@ -269,6 +331,7 @@ func CheckSearchMasked(t *testing.T, d SearchMasked) {
 	d.Exec(t, SearchMaskedFixture...)
 	d.Exec(t, SearchMaskedExtraAttribute(d.Added))
 	d.Exec(t, SearchMaskedExtraFixture...)
+	d.Exec(t, SearchMaskedTopics(d.Added)...)
 	hidden := map[string]bool{}
 	for _, s := range searchMaskedHidden {
 		refs := d.Refs(t, s)

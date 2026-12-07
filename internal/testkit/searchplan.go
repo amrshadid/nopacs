@@ -77,3 +77,47 @@ const instancesOfPatients = `SELECT i.sop_instance_uid FROM instance_search i JO
 // localizer is the condition that the instance under alias i holds the
 // Image Type value LOCALIZER.
 const localizer = `EXISTS (SELECT 1 FROM instance_search_image_type v WHERE v.instance_id = i.instance_id AND v.image_type = 'LOCALIZER')`
+
+// SearchTopicFill attaches topics to the catalog of SearchHasCases, each at
+// the time added (an expression of the database's type), in SQL both
+// databases read: "plan-rare" on every 500th series, every 250th study and
+// every 100th patient by id, a few rows an index finds; and "plan-common"
+// on every second series and on every study and patient, so a name most
+// rows hold sits beside it in the same index and a topic table is never
+// small enough to be read whole.
+func SearchTopicFill(added string) []string {
+	return []string{
+		`INSERT INTO series_topics (series_id, topic, series_ref, added, added_by)
+		 SELECT id, 'plan-rare', ref, ` + added + `, 'K1234567890a' FROM series WHERE id % 500 = 0`,
+		`INSERT INTO series_topics (series_id, topic, series_ref, added, added_by)
+		 SELECT id, 'plan-common', ref, ` + added + `, 'K1234567890a' FROM series WHERE id % 2 = 0`,
+		`INSERT INTO study_topics (study_id, topic, study_ref, added, added_by)
+		 SELECT id, 'plan-rare', ref, ` + added + `, 'K1234567890a' FROM studies WHERE id % 250 = 0`,
+		`INSERT INTO patient_topics (patient_id, topic, patient_ref, added, added_by)
+		 SELECT id, 'plan-rare', ref, ` + added + `, 'K1234567890a' FROM patients WHERE id % 100 = 0`,
+		`INSERT INTO study_topics (study_id, topic, study_ref, added, added_by)
+		 SELECT id, 'plan-common', ref, ` + added + `, 'K1234567890a' FROM studies`,
+		`INSERT INTO patient_topics (patient_id, topic, patient_ref, added, added_by)
+		 SELECT id, 'plan-common', ref, ` + added + `, 'K1234567890a' FROM patients`,
+	}
+}
+
+// SearchTopicCases are the searches by topic of that catalog whose plan the
+// drivers check reads each topic table through its index of (topic, id),
+// never whole, and whose answer they compare with the catalog's: each
+// operator a topic serves, at each level, and "has" up and down the levels.
+var SearchTopicCases = []SearchHasCase{
+	{`topic == "plan-rare"`, query.LevelSeries, `SELECT ref FROM series WHERE id % 500 = 0`},
+	{`topic = "Plan-Rare"`, query.LevelSeries, `SELECT ref FROM series WHERE id % 500 = 0`},
+	{`topic in ("plan-rare", "plan-never")`, query.LevelSeries, `SELECT ref FROM series WHERE id % 500 = 0`},
+	{`topic prefix "plan-ra"`, query.LevelSeries, `SELECT ref FROM series WHERE id % 500 = 0`},
+	{`topic like "plan-r*e"`, query.LevelSeries, `SELECT ref FROM series WHERE id % 500 = 0`},
+	{`topic == "plan-rare" and Modality == "MR"`, query.LevelSeries, `SELECT ref FROM series WHERE id % 500 = 0 AND modality = 'MR'`},
+	{`topic == "plan-rare"`, query.LevelStudy, `SELECT ref FROM studies WHERE id % 250 = 0`},
+	{`topic == "plan-rare"`, query.LevelPatient, `SELECT ref FROM patients WHERE id % 100 = 0`},
+	{`has study (topic == "plan-rare")`, query.LevelSeries, `SELECT ref FROM series WHERE study_id % 250 = 0`},
+	{`has patient (topic == "plan-rare")`, query.LevelStudy, `SELECT ref FROM studies WHERE patient_id % 100 = 0`},
+	{`has series (topic == "plan-rare")`, query.LevelPatient,
+		`SELECT p.ref FROM patients p WHERE EXISTS (SELECT 1 FROM series c JOIN studies s ON s.id = c.study_id WHERE s.patient_id = p.id AND c.id % 500 = 0)`},
+	{`has series (topic == "plan-rare")`, query.LevelInstance, `SELECT sop_instance_uid FROM instances WHERE series_id % 500 = 0`},
+}

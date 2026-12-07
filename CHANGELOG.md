@@ -126,6 +126,14 @@ All notable changes to NoPACs are written here. The form is
   masked key sees only the topics of rows it may see. Each change is
   audited and announced by the `topics_changed` event on the feed and to
   webhooks, which carries archive labels, ids and topic names only.
+  A search finds rows by their own topics (`topic == "trial-x"`, `=`
+  ignoring case, `in`, `prefix`, `like`, `present`, and `has` across
+  levels; a facet counts rows per topic), a search's answer and an export
+  carry each row's topics (a `topics` column, backslash-joined in CSV, an
+  array in JSON Lines), and a change of topics by search adds or removes
+  names on every row a search finds (up to 100,000) as a job that survives
+  a restart, previewed first, one at a time per tenant, one
+  `topics_changed` event per row changed, under the caller's mask.
 - Each archived instance's own values are recorded for search: SOP Class
   UID, Instance Number, Acquisition Number, Content Date and Time, Number
   of Frames, Echo Numbers, Temporal Position Identifier and every Image

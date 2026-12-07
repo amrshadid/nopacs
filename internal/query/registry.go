@@ -125,6 +125,25 @@ type Column struct {
 	PickColumn string
 	// Pick is the number of the column's rows in its shared values table.
 	Pick int
+	// ValuesKey, when not empty, is the column of the values table holding
+	// the row's key, where the table names it for its level (patient_id)
+	// rather than as its level table's Key (id). Only with Values.
+	ValuesKey string
+	// Caseless says the column's values have no case and no accent (a
+	// name of a fixed lower-case alphabet), so their folded form is
+	// themselves: a folded comparison is made exactly, on the exact index,
+	// of its values folded (Resolve), and the column needs no folded one.
+	// Text only, with an exact index and no folded column.
+	Caseless bool
+}
+
+// KeyIn returns the column of the column's values table holding the key of a
+// row of t, its level's table: ValuesKey, or t's Key when it names none.
+func (c Column) KeyIn(t Table) string {
+	if c.ValuesKey != "" {
+		return c.ValuesKey
+	}
+	return t.Key
 }
 
 // PickWhere returns the condition, followed by " AND ", that keeps the rows
@@ -236,7 +255,9 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 // column or a folded index is text only; a trigram index needs a folded
 // column; a UID column is text with an exact index and no folded column; a
 // column that picks its rows of a shared values table names the table, a
-// plain identifier for the column it picks by and a number from 1. A table's link to a level above (Table.Through) needs its
+// plain identifier for the column it picks by and a number from 1; a column
+// naming its values table's key column (ValuesKey) has a values table; a
+// caseless column is text with an exact index and no folded column. A table's link to a level above (Table.Through) needs its
 // parent column for that level, a Via between the two levels and, when
 // Via is not the level reached, a Via table with a parent column for it.
 // Each alias must parse, name no registered field and appear
@@ -348,6 +369,12 @@ func NewRegistry(tables []Table, cols []Column, aliases ...Alias) (*Registry, er
 		}
 		if c.UID && (c.Type != TypeText || c.Folded != "" || c.Index != IndexExact) {
 			return nil, errors.New("query: field " + key + " is a UID: text with an exact index and no folded column")
+		}
+		if c.ValuesKey != "" && (c.Values == "" || !identifier.MatchString(c.ValuesKey)) {
+			return nil, errors.New("query: field " + key + " names the key column of no values table, or one that is not a plain identifier")
+		}
+		if c.Caseless && (c.Type != TypeText || c.Folded != "" || c.Index != IndexExact) {
+			return nil, errors.New("query: field " + key + " has no case: text with an exact index and no folded column")
 		}
 		if c.PickColumn != "" {
 			if c.Values == "" || c.Pick < 1 {

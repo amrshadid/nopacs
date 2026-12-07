@@ -72,6 +72,61 @@ func TestSearchHasPlans(t *testing.T) {
 	}
 }
 
+// TestSearchTopicPlans guards that a search by topic reads each topic table
+// through its index of (topic, id), never a table whole: on the analyzed
+// tenant of TestSearchHasPlans with topics on some rows of each level
+// (testkit.SearchTopicFill), the statements of each of
+// testkit.SearchTopicCases hold no Seq Scan that ran (with a masked key's
+// restriction the plans are logged only, as for TestSearchHasPlans) and
+// name the index of the topics they read; and each search, paged, returns
+// the rows the catalog's own tables return.
+func TestSearchTopicPlans(t *testing.T) {
+	if testing.Short() {
+		t.Skip("tens of thousands of rows: skipped under -short")
+	}
+	address := newSchema(t)
+	p := openTenantAt(t, address, "topicplans")
+	conn := admin(t, address)
+	fillCatalog(t, conn, 1000)
+	mustExec(t, conn,
+		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`)
+	mustExec(t, conn, testkit.SearchInstanceFill...)
+	mustExec(t, conn, testkit.SearchTopicFill(`now()`)...)
+	mustExec(t, conn, `ANALYZE`)
+	for i, c := range testkit.SearchTopicCases {
+		// The instance case may hash a read of a table whole when its
+		// estimate says so, as testkit.SearchInstanceCases do, and so may a
+		// case reaching the 1,000 patients, a table of a few pages Postgres
+		// hashes whole whatever index serves the topics: those plans are
+		// logged, and only a read of a topic table whole fails them.
+		strict := c.Level != query.LevelInstance && c.Level != query.LevelPatient && !strings.Contains(c.Cond, "patient")
+		n := checkSearchPlans(t, conn, c.Cond, c.Level, false, strict)
+		checkSearchPlans(t, conn, c.Cond, c.Level, true, false)
+		sq, err := (&query.Compiler{Registry: search.Registry(), Dialect: query.Postgres, Now: time.Now()}).Compile(n, c.Level)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg, _ := search.Registry().Table(c.Level)
+		text := "SELECT " + sq.Alias + "." + reg.Key + " FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 101"
+		plan := planOf(t, connQuerier{conn}, false, text, sq.Args...)
+		if l := searchSeqFault(plan); strings.Contains(l, "_topics") {
+			t.Errorf("%s at %s reads a topic table whole: %s\n%s\n%s", c.Cond, c.Level, l, text, plan)
+		}
+		if !strings.Contains(plan, "_topics_by_topic") && !strings.Contains(plan, "_topics_pkey") {
+			t.Errorf("%s at %s reads no index of topics:\n%s\n%s", c.Cond, c.Level, text, plan)
+		} else if testing.Verbose() {
+			t.Logf("case %d, %s at %s:\n%s", i, c.Cond, c.Level, plan)
+		}
+		want := catalogRefs(t, conn, c.Want)
+		if len(want) == 0 {
+			t.Fatalf("%q: the catalog holds no row it keeps; it proves nothing", c.Cond)
+		}
+		if got := searchRefs(t, p, n, c.Level, 7); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+			t.Errorf("%q at %s: the search answers %v, the catalog %v", c.Cond, c.Level, got, want)
+		}
+	}
+}
+
 // checkSearchPlans runs (EXPLAIN ANALYZE) the statements a search of cond
 // at level sends (a first page, a later page and a count), with a masked
 // key's restriction when hide, fails t on one that reads a table whole
@@ -171,6 +226,9 @@ func searchRefs(tb testing.TB, p *Tenant, n query.Node, level query.Level, limit
 			out = append(out, c.ID)
 		}
 		for _, c := range r.Studies {
+			out = append(out, c.ID)
+		}
+		for _, c := range r.Patients {
 			out = append(out, c.ID)
 		}
 		for _, c := range r.Instances {

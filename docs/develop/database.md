@@ -177,8 +177,8 @@ removed an hour after.
 
 ## A tenant database
 
-A tenant database has 158 tables across the two drivers (156 on SQLite, of which three are
-virtual full-text tables, and 154 on Postgres; see
+A tenant database has 162 tables across the two drivers (160 on SQLite, of which three are
+virtual full-text tables, and 158 on Postgres; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -207,8 +207,8 @@ The tenant's tables are drawn in nineteen areas. Every table is in exactly one. 
 | [Corrections](#corrections) | 17 |
 | [Rows a delete hides](#rows-a-delete-hides) | 6 |
 | [Retention, holds and batch deletes](#retention-holds-and-batch-deletes) | 10 |
-| [Search](#search) | 21 |
-| [Topics](#topics) | 6 |
+| [Search](#search) | 24 |
+| [Topics](#topics) | 7 |
 
 ### Identity, settings and audit
 
@@ -1803,6 +1803,33 @@ erDiagram
         int after_series_id
         int skipped
     }
+    search_extra_attributes {
+        int attr_no PK
+        text field UK
+        text kind
+        text state
+        int added
+        text added_by
+    }
+    series_search_extra {
+        int series_id PK
+        int attr_no PK
+        int place PK
+        int name_group PK
+        text value
+        text folded
+        real number
+    }
+    hidden_series_search_extra {
+        text correction_id
+        int series_id
+        int attr_no
+        int place
+        int name_group
+        text value
+        text folded
+        real number
+    }
     series ||..o| series_search : "series_id"
     series_search ||..o{ series_search_image_type : "series_id"
     series_search ||..o{ series_search_scanning_sequence : "series_id"
@@ -1815,6 +1842,9 @@ erDiagram
     hidden_series_search ||..o{ hidden_series_search_patient_name : "correction_id, series_id"
     corrections ||..o{ correction_search : "correction_id"
     jobs ||..o| search_backfill_jobs : "job_id"
+    series_search ||..o{ series_search_extra : "series_id"
+    search_extra_attributes ||..o{ series_search_extra : "attr_no"
+    corrections ||..o{ hidden_series_search_extra : "correction_id"
     series ||..o{ instance_search : "series_id"
     instance_search ||..o{ instance_search_image_type : "instance_id"
     corrections ||..o{ hidden_instance_search : "correction_id"
@@ -1829,7 +1859,12 @@ undo gives the values back. The tables with a `series_id` and no primary key are
 substring: SQLite keeps three trigram full-text tables beside `series_search`, with three
 triggers that keep them in step with every write, and Postgres uses trigram indexes on the
 same columns. `search_attributes` records which attributes are ready to search (its row `instance` is the
-state of the instance rows below), and the backfill job fills them for series archived before.
+state of the instance rows below), and the backfill job fills them for series archived before. `search_extra_attributes` lists the
+attributes a tenant added to what its searches can name (at most 32, numbered 1 to 32, with
+their kind and state: building, ready or removing); `series_search_extra` holds their values, one
+row per value, under the attribute's number, which leads each of its three indexes (by value, by
+folded value, by number), so adding an attribute changes no schema; `hidden_series_search_extra`
+holds the values of the series a delete hid.
 
 `instance_search` holds one row per instance with the attributes that vary inside a series, which
 the series' row, read from one file, cannot answer; each row is read from the instance's own
@@ -1903,12 +1938,24 @@ erDiagram
         int added
         text added_by
     }
+    topics_batch_jobs {
+        text job_id PK
+        text level
+        text query
+        text add_names
+        text remove_names
+        text by_key
+        int masked
+        int after_id
+        int until_id
+    }
     patients ||..o{ patient_topics : "patient_id"
     studies ||..o{ study_topics : "study_id"
     series ||..o{ series_topics : "series_id"
     corrections ||..o{ hidden_patient_topics : "correction_id"
     corrections ||..o{ hidden_study_topics : "correction_id"
     corrections ||..o{ hidden_series_topics : "correction_id"
+    jobs ||..o| topics_batch_jobs : "job_id"
 ```
 
 A topic is a short name a person attaches to a patient, a study or a series, one row per name and
@@ -1921,7 +1968,11 @@ storages alone, without this database, does not bring it back. The `hidden_` tab
 topics of rows a delete hid, under the delete's id: an undo puts them back with their rows and a
 purge drops them. A merge keeps the merged patient's own topics there under its id, so its undo
 gives them back to the patient it makes again. Each topic table has an index by topic and row
-id for a search by topic.
+id for a search by topic. `topics_batch_jobs` holds a change of topics by search (a job of kind
+`topics_batch`): the level and the printed condition of the rows it changes, the names it adds and
+removes (comma-joined), who asked, whether the caller was masked, the id of the last row it
+reached, so a restart goes on after it, and the highest id the search matched when it was queued,
+past which it changes nothing.
 
 ## Where SQLite and Postgres differ
 
@@ -1930,7 +1981,7 @@ wrong type, and the contract suite runs unchanged against both.
 
 | | SQLite | Postgres |
 |---|---|---|
-| Tables | `STRICT`, so a value of the wrong type is refused; 89 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
+| Tables | `STRICT`, so a value of the wrong type is refused; 95 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
 | Times | `INTEGER` microseconds since 1970 in UTC, null for "never" | `timestamptz`, read back in UTC |
 | Checksums | `BLOB` with a `CHECK` on its length | `bytea` with a `CHECK` on its length |
 | Flags | `INTEGER` of 0 or 1 with a `CHECK` | `boolean` |
@@ -1947,8 +1998,8 @@ wrong type, and the contract suite runs unchanged against both.
 | Substring search of series | three `fts5` trigram virtual tables, with three triggers keeping them in step | the `pg_trgm` extension and three GIN indexes |
 | Foreign keys | the master's two, with `foreign_keys` turned on for each connection | the master's two |
 
-So the tenant has 156 tables on SQLite (153 ordinary and the three virtual full-text tables) and 154
-on Postgres, and 158 across both: 152 are in both, and the other six have no counterpart
+So the tenant has 160 tables on SQLite (157 ordinary and the three virtual full-text tables) and 158
+on Postgres, and 162 across both: 156 are in both, and the other six have no counterpart
 (`reception_steps` and the three full-text tables on SQLite, `tenant_identity` and `change_log` on
 Postgres). The master's eighteen tables are the same in both.
 

@@ -3,6 +3,7 @@
 package query
 
 import (
+	"slices"
 	"strconv"
 )
 
@@ -20,7 +21,9 @@ type alias struct {
 // refused at any other level, naming it. A comparison of a UID column is
 // exact, its folded form being itself; a value it compares must be a UID
 // (PS3.5 9.1), and one that is not is refused, naming the field and the
-// value's place, so a value pasted with a space is not silently no row. The
+// value's place, so a value pasted with a space is not silently no row. A
+// folded comparison of a caseless column (Column.Caseless) is exact, of its
+// values folded. The
 // tree is checked first (Check) and never changed: the answer is a new tree.
 // A field the registry does not hold is left as it is, for Compile to
 // refuse.
@@ -143,6 +146,19 @@ func (rv resolver) leaf(n *Leaf, level Level) (Node, error) {
 					place = "value " + strconv.Itoa(i+1)
 				}
 				return nil, &fieldError{field: written, why: place + " is not a UID: " + why}
+			}
+		}
+	}
+	if ok && col.Caseless && l.Fold && l.Op != OpContains && l.Op != OpWords && l.Op != OpMatches {
+		// A name of a lower-case alphabet is its own folded form: "=" and
+		// "nocase" compare the folded values exactly, on the exact index, and
+		// find what a folded column would. The values are copied, as the
+		// tree given is never changed.
+		l.Fold = false
+		l.Values = slices.Clone(l.Values)
+		for i, v := range l.Values {
+			if v.Kind == KindText {
+				l.Values[i].Text = Fold(v.Text)
 			}
 		}
 	}
