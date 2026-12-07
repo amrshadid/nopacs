@@ -119,6 +119,18 @@ type MonitorServiceClient interface {
 	// another history refused as with one tenant (a restore of the master
 	// begins a new history).
 	//
+	// For a masked key (one that may see only de-identified data), a stream,
+	// live and from a cursor alike, carries an event only when everything it
+	// names is something that key may read elsewhere: a change of topics only
+	// of a row whose topics it may read (a series or study archived as
+	// received, and a patient none of whose studies it may see, are left
+	// out); a job's step or progress only of a job it may read (a change of
+	// topics by search an unmasked key made is left out); a reception's step
+	// or progress and a study settled only when the receiver it arrived at
+	// de-identifies what it receives. An event whose visibility cannot be
+	// decided is left out. The cursors it is given are the feed's own, past
+	// the events left out; every other caller is sent every event.
+	//
 	// Role: reader on the tenant asked for; operator on the installation for
 	// every tenant; admin on the installation for the installation's feed.
 	// Audit: one entry in the log of the scope asked for when the stream
@@ -239,6 +251,18 @@ type MonitorServiceHandler interface {
 	// is: one cursor, the history in each keep-alive, a cursor expired or of
 	// another history refused as with one tenant (a restore of the master
 	// begins a new history).
+	//
+	// For a masked key (one that may see only de-identified data), a stream,
+	// live and from a cursor alike, carries an event only when everything it
+	// names is something that key may read elsewhere: a change of topics only
+	// of a row whose topics it may read (a series or study archived as
+	// received, and a patient none of whose studies it may see, are left
+	// out); a job's step or progress only of a job it may read (a change of
+	// topics by search an unmasked key made is left out); a reception's step
+	// or progress and a study settled only when the receiver it arrived at
+	// de-identifies what it receives. An event whose visibility cannot be
+	// decided is left out. The cursors it is given are the feed's own, past
+	// the events left out; every other caller is sent every event.
 	//
 	// Role: reader on the tenant asked for; operator on the installation for
 	// every tenant; admin on the installation for the installation's feed.

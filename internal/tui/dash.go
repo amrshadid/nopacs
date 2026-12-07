@@ -119,24 +119,30 @@ func holdsPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 			return dotted(c, toneBad, "not read: the tenant's database does not answer", inner)
 		}
 		cells := []barItem{{"Patients", n.GetPatients()}, {"Studies", n.GetStudies()}, {"Series", n.GetSeries()}, {"Instances", n.GetInstances()}}
-		numW := 0
-		for _, it := range cells {
-			numW = max(numW, len(num(it.n)))
+		numW := func(items ...barItem) int {
+			w := 0
+			for _, it := range items {
+				w = max(w, len(num(it.n)))
+			}
+			return w
 		}
 		// Each count starts where its column starts, as every number of the
 		// program does; the padding after it keeps the second column aligned.
-		cell := func(it barItem) string {
+		cell := func(it barItem, numW int) string {
 			return padRight(it.label, 9) + "  " + c.st.bold(num(it.n)) + strings.Repeat(" ", numW-len(num(it.n)))
 		}
-		cellW := 9 + 2 + numW
+		// Each column is as wide as its own numbers, so two columns fit where one
+		// width for both would not.
+		leftW, rightW := numW(cells[0], cells[1]), numW(cells[2], cells[3])
 		var lines []string
-		if inner >= 2*cellW+4 {
+		if inner >= 9+2+leftW+4+9+2+rightW {
 			// Two columns: what was received (patients, studies) on the left,
 			// what it is made of (series, instances) on the right.
-			lines = []string{cell(cells[0]) + "    " + cell(cells[2]), cell(cells[1]) + "    " + cell(cells[3])}
+			lines = []string{cell(cells[0], leftW) + "    " + cell(cells[2], rightW), cell(cells[1], leftW) + "    " + cell(cells[3], rightW)}
 		} else {
+			all := numW(cells...)
 			for _, it := range cells {
-				lines = append(lines, cell(it))
+				lines = append(lines, cell(it, all))
 			}
 		}
 		var steps []barItem
@@ -295,10 +301,29 @@ func nodeWhere(n nodeRef) string {
 // many more there are.
 const maxPanelNodes = 6
 
+// shortPanelNodes is how many nodes the tenant screen lists on a terminal too
+// short for more: each takes two lines, and the places of the tenant below the
+// panels must stay on the screen, so the rest are counted ("+N more") and the
+// nodes screen lists them.
+const shortPanelNodes = 2
+
+// tallTenantHeight is the terminal height from which the tenant screen has the
+// room to give each node two lines.
+const tallTenantHeight = 34
+
+// tenantNodesShown is how many nodes the tenant screen's panel lists at the
+// terminal's height.
+func tenantNodesShown(c *ctx) int {
+	if c.h < tallTenantHeight {
+		return shortPanelNodes
+	}
+	return maxPanelNodes
+}
+
 // nodesPanel is the tenant's DICOM nodes, receivers (in) and senders (out),
 // each with its state and, when the node list has been read, its AE title and
 // address; before that, the receivers and senders of the status.
-func nodesPanel(c *ctx, st *v1.TenantStatus, nodes []row, loaded bool, ok keyOK) panelSpec {
+func nodesPanel(c *ctx, st *v1.TenantStatus, nodes []row, loaded bool, ok keyOK, limit int, oneLine bool) panelSpec {
 	return panelSpec{title: "Nodes", lines: func(inner int) []string {
 		type entry struct{ way, name, health, where string }
 		var es []entry
@@ -336,11 +361,17 @@ func nodesPanel(c *ctx, st *v1.TenantStatus, nodes []row, loaded bool, ok keyOK)
 		nameW = min(nameW, max(inner/3, 6))
 		var lines []string
 		for i, e := range es {
-			if i == maxPanelNodes {
-				lines = append(lines, c.st.faint("and "+strconv.Itoa(len(es)-i)+" more"+pressHint(ok, "N", "nodes")))
+			if i == limit {
+				lines = append(lines, c.st.faint("+"+strconv.Itoa(len(es)-i)+" more"+pressHint(ok, "N", "nodes")))
 				break
 			}
-			lines = append(lines, nodeLine(c, e.way, e.name, nameW, clean(e.health), e.where, inner)...)
+			where := e.where
+			if oneLine {
+				// On a short terminal a node takes one line: where it is stays
+				// on the nodes screen.
+				where = ""
+			}
+			lines = append(lines, nodeLine(c, e.way, e.name, nameW, clean(e.health), where, inner)...)
 		}
 		return lines
 	}}

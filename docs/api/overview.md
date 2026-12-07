@@ -75,6 +75,60 @@ that may not call a method learns nothing about what a valid request looks like.
 request that is not even a well-formed call at the transport level is answered by the
 protocol before any of this, and reveals nothing.
 
+## Asking for a key without one
+
+Two methods of `AccessService` need no key: `RequestKey` and `KeyRequestStatus`.
+They are on only when the installation lists tenants in `key.request.tenants`;
+otherwise, and for a tenant that is not listed or does not exist, they answer
+exactly what any call without a key gets. A client of your own asks like this:
+
+1. **Make the secret yourself**, as the server makes one: **44 characters of the
+   base58 alphabet** `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`,
+   each drawn uniformly from a **cryptographic random source** (not a
+   pseudo-random generator seeded by the time). The server cannot tell how random
+   a secret is; a weak one is the client's weakness.
+2. **Send only its hash**: the **SHA-256 of those 44 characters as ASCII**, 32 bytes
+   (`bytes hash` in the contract; base64 in JSON), with `tenant`, `role` (not
+   admin), `holder` (at most 256 bytes), `masked` and `justification` (at most 500
+   bytes). The server stores that hash as it does for every key; the secret never
+   crosses the network.
+3. **Read the answer**: the key's `id` (12 characters), a `code` such as `BCDF-GHJK`
+   to tell the administrator out of band, `expireTime` and `pollInterval` (5 s).
+4. **Build the key** `nopacs_<id>_<secret>`. It works nowhere but `KeyRequestStatus`
+   until an administrator approves the request with the code.
+5. **Poll `KeyRequestStatus`** with that key in `Authorization: Bearer`, at most
+   once every 5 seconds (sooner is `RESOURCE_EXHAUSTED` with a message beginning
+   `slow_down` and a retry delay of 5 s), until the state is `APPROVED`, `REFUSED`
+   (with the reason) or `EXPIRED`. A request that is unknown, removed or asked for
+   with a wrong secret is also `EXPIRED`.
+
+```python
+import base64, hashlib, json, secrets, urllib.request
+
+ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+secret = "".join(secrets.choice(ALPHABET) for _ in range(44))
+digest = base64.b64encode(hashlib.sha256(secret.encode("ascii")).digest()).decode()
+body = {"tenant": "lab1", "role": "ROLE_READER", "holder": "my platform",
+        "masked": True, "justification": "reads headers for a report", "hash": digest}
+req = urllib.request.Request(
+    "https://archive.example.org:8443/nopacs.v1.AccessService/RequestKey",
+    data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+answer = json.load(urllib.request.urlopen(req))
+key = "nopacs_%s_%s" % (answer["id"], secret)   # keep it in a file only you can read
+print(answer["code"])                            # tell it to the administrator
+```
+
+Both methods take no compressed body (a request with a `Content-Encoding`,
+`Connect-Content-Encoding` or `grpc-encoding` other than identity is answered as
+a call without a key, before its body is read) and at most 4 KiB. Every answer to
+`RequestKey` but a malformed request or one past the address's hourly bound
+(`key.request.per-address`, `RESOURCE_EXHAUSTED`) comes no sooner than 250 ms
+after the call began. A request for a tenant that does not exist or does not take
+requests is the same `UNAUTHENTICATED` as a call without a key, so do not retry
+it in a loop: repeated refusals slow and then block your address. The
+administrator's side (`ListKeyRequests`, `ApproveKeyRequest`,
+`RefuseKeyRequest`) is [in the command line](../start/remote-cli.md#let-people-ask-for-their-own-key).
+
 ## Errors
 
 Every failure has a **kind**, and a kind has one **code** and one **exit status** of

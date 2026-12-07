@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,8 +22,8 @@ import (
 )
 
 // ExportPattern is the route of a tenant's bulk export of catalog and search
-// values, as an http.ServeMux pattern: one row for each patient, study or
-// series a condition finds, written as CSV (RFC 4180) or JSON Lines as it is
+// values, as an http.ServeMux pattern: one row for each patient, study,
+// series or instance a condition finds, written as CSV (RFC 4180) or JSON Lines as it is
 // read, a page at a time. It is also what the audit entry and the log line
 // name as the method.
 const ExportPattern = "GET /tenants/{tenant}/export"
@@ -61,7 +62,7 @@ const (
 
 // exportParams are the query parameters of an export, as the route reads
 // them; a parameter named twice or not named here is refused.
-var exportParams = map[string]bool{"q": true, "level": true, "format": true, "fields": true, "spreadsheet_safe": true, "limit": true}
+var exportParams = map[string]bool{"q": true, "level": true, "format": true, "fields": true, "spreadsheet_safe": true, "limit": true, "order": true}
 
 // maxExportLimit bounds the limit parameter; an export without one has no
 // bound but the rows that match.
@@ -71,6 +72,9 @@ const maxExportLimit = 1_000_000_000
 type exportRequest struct {
 	node  query.Node
 	level query.Level
+	// order sorts the rows (query.ParseOrder of the order parameter,
+	// resolved at level); empty for the order of their ids.
+	order []query.OrderField
 	csv   bool
 	// safe says a CSV cell that starts like a formula is written with a
 	// leading apostrophe.
@@ -110,6 +114,16 @@ func defaultExportFields(level query.Level) []string {
 	for _, a := range search.Attributes() {
 		out = append(out, a.Keyword)
 	}
+	if level == query.LevelInstance {
+		// An attribute the series' row holds too (Image Type) is then the
+		// instance's own, written once; the SOP Class UID and the Instance
+		// Number are columns of the level's own.
+		for _, a := range search.InstanceAttributes() {
+			if a.Keyword != "SOPClassUID" && a.Keyword != "InstanceNumber" && !slices.Contains(out, a.Keyword) {
+				out = append(out, a.Keyword)
+			}
+		}
+	}
 	return out
 }
 
@@ -122,8 +136,10 @@ func exportLevel(text string) (query.Level, error) {
 		return query.LevelStudy, nil
 	case "patient":
 		return query.LevelPatient, nil
+	case "instance":
+		return query.LevelInstance, nil
 	}
-	return "", invalid("level", "is patient, study or series")
+	return "", invalid("level", "is patient, study, series or instance")
 }
 
 // splitFields splits the fields parameter at the commas outside of
@@ -159,7 +175,7 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	}
 	for k, v := range vals {
 		if !exportParams[k] {
-			return x, invalid(k, "is not a parameter of an export: q, level, format, fields, spreadsheet_safe, limit")
+			return x, invalid(k, "is not a parameter of an export: q, level, order, format, fields, spreadsheet_safe, limit")
 		}
 		if len(v) > 1 {
 			return x, invalid(k, "is given once")
@@ -169,6 +185,16 @@ func parseExport(r *http.Request) (exportRequest, error) {
 		return x, err
 	}
 	if x.level, err = exportLevel(vals.Get("level")); err != nil {
+		return x, err
+	}
+	if x.node, err = resolveCondition(x.node, x.level); err != nil {
+		return x, err
+	}
+	order, err := exportOrder(vals.Get("order"))
+	if err != nil {
+		return x, err
+	}
+	if x.order, err = resolveOrder(order, x.level); err != nil {
 		return x, err
 	}
 	switch vals.Get("format") {
@@ -207,11 +233,11 @@ func parseExport(r *http.Request) (exportRequest, error) {
 	}
 	seen := map[string]bool{}
 	for _, n := range names {
-		f, err := query.ParseField(strings.TrimSpace(n))
+		f, err := exportFieldOf(strings.TrimSpace(n))
 		if err != nil {
-			return x, fault.Wrap(fault.Invalid, err, "fields: "+err.Error())
+			return x, err
 		}
-		col, ok := search.Registry().Column(f)
+		col, ok := search.Registry().ColumnNear(f, x.level)
 		if !ok {
 			return x, invalid("fields", query.FieldString(f)+" is not a search field")
 		}
@@ -223,6 +249,38 @@ func parseExport(r *http.Request) (exportRequest, error) {
 		x.columns = append(x.columns, exportField{name: name, number: col.Type == query.TypeNumber, multi: col.Values != ""})
 	}
 	return x, nil
+}
+
+// exportOrder reads an export's order parameter, written as the command
+// line's --order is ("study.date desc, Modality"): Invalid, naming the
+// parameter, for one that does not parse, recorded without the caller's
+// text (exportOrderError).
+func exportOrder(text string) ([]query.OrderField, error) {
+	o, err := query.ParseOrder(text)
+	if err != nil {
+		return nil, exportOrderError(err)
+	}
+	return o, nil
+}
+
+// exportFieldOf reads one name of an export's fields parameter: a field, or
+// an alias of one, which becomes the field it names, so the column is
+// headed and filled as the field (StudyDate is the column study.date). An
+// alias kept to one level (ModalitiesInStudy) is a condition on a study's
+// series, not a value of its row: it is refused, naming the field to write.
+func exportFieldOf(name string) (query.Field, error) {
+	f, err := query.ParseField(name)
+	if err != nil {
+		return query.Field{}, fault.Wrap(fault.Invalid, err, "fields: "+err.Error())
+	}
+	a, ok := search.Registry().Alias(f)
+	if !ok {
+		return f, nil
+	}
+	if a.At != "" {
+		return query.Field{}, invalid("fields", query.FieldString(f)+" names a study by the values of its series; write "+a.Target+" in an export of series")
+	}
+	return query.ParseField(a.Target)
 }
 
 // exportNames returns the names of the fields an export reads.
@@ -237,8 +295,9 @@ func (x exportRequest) exportNames() []string {
 // ExportNeed is the requirement and the audit facts of a request to
 // ExportPattern, read from the path values the server sets before the check:
 // reader on the tenant the path names (on the installation for a malformed
-// name), with the level, the format, the fields the condition compares and
-// the fields written in the details, never a value. It reads the query only
+// name), with the level, the format, the fields the condition compares, the
+// order's fields and directions and the fields written in the details, never
+// a value. It reads the query only
 // for those names, so a refusal says nothing of what the tenant holds.
 func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 	details := map[string]string{}
@@ -247,10 +306,11 @@ func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 		details["query"] = "invalid"
 		return onTenantNamed(r.PathValue("tenant"), master.RoleReader), access.Request{Details: details}
 	}
-	if lv, lerr := exportLevel(vals.Get("level")); lerr == nil {
+	lv, lerr := exportLevel(vals.Get("level"))
+	if lerr == nil {
 		details["level"] = string(lv)
 	} else {
-		details["level"] = invalidValue
+		details["level"], lv = invalidValue, query.LevelSeries
 	}
 	switch f := vals.Get("format"); f {
 	case "", "csv":
@@ -268,11 +328,9 @@ func ExportNeed(r *http.Request) (access.Requirement, access.Request) {
 			details["limit"] = invalidValue
 		}
 	}
-	if node, cerr := searchCondition(&v1.SearchRequest{Query: vals.Get("q")}); cerr != nil {
-		details["query"] = "invalid"
-	} else if fields := query.Fields(node); len(fields) > 0 {
-		details["fields"] = clip(strings.Join(fields, ","), 512)
-	}
+	conditionDetails(details, vals.Get("q"), lv)
+	order, oerr := exportOrder(vals.Get("order"))
+	orderDetails(details, order, oerr, lv)
 	if text := vals.Get("fields"); text != "" {
 		details[detailColumns] = clip(text, 512)
 	}
@@ -319,8 +377,11 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	defer stop()
 
 	q := tenant.SearchQuery{
-		Level: req.level, Condition: req.node, Fields: req.exportNames(), Hide: originalsFor(d) == tenant.OriginalsHidden,
+		Level: req.level, Condition: req.node, Order: req.order, Fields: req.exportNames(), Hide: originalsFor(d) == tenant.OriginalsHidden,
 		Page: master.Page{Limit: exportPage}, Now: c.now(),
+	}
+	if err := c.sortRows(ctx, st, &q); err != nil {
+		return c.failIn(d, st, err)
 	}
 	if c.seams.exportPage > 0 {
 		q.Page.Limit = c.seams.exportPage

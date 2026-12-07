@@ -86,6 +86,7 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 	l.live = true
 	l.cmd = "nopacs tenant list"
 	l.openWhat = "open tenant"
+	l.purpose = tenantsPurpose(c)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return tenantsPage(c, l.id, l.gen, token) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		t, _ := r.ref.(*v1.Tenant)
@@ -102,7 +103,7 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 		return t.GetName() + " is " + output.State(t.GetState()) + ": " + t.GetStateReason()
 	}
 	if c.acc.onInstallation(v1.Role_ROLE_ADMIN) {
-		l.actions = []action{{key: "n", help: "new", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+		l.actions = []action{{key: "a", help: "new", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return push(newCreateTenant(c), nil)
 		}}, {key: "d", help: "remove", needsRow: true, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			t, _ := ref.(*v1.Tenant)
@@ -112,7 +113,7 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 		// Removing a tenant, a loss only the host's operator can reclaim, is
 		// a person's decision: a masked key is not offered it.
 		l.actions = allowed(c, "", l.actions)
-		l.empty = "no tenant yet: tab, then new, makes one"
+		l.empty = "no tenant yet: a makes one"
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
@@ -146,3 +147,14 @@ func newDeleteTenant(c *ctx, name string, pop int) (screen, tea.Cmd) {
 // ---- settings ----
 
 // ---- audit ----
+
+// tenantsPurpose is what the tenants list is for, said to this caller: the
+// offer to make a tenant is made only to one who may, an admin on the
+// installation whose key is not masked.
+func tenantsPurpose(c *ctx) string {
+	text := placePurposes["tenants"]
+	if !c.acc.onInstallation(v1.Role_ROLE_ADMIN) {
+		return strings.TrimSuffix(text, ", or make a new one.") + "."
+	}
+	return text
+}

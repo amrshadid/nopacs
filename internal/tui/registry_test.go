@@ -26,6 +26,7 @@ var placeSamples = map[string]placeArgs{
 	"sender":     {name: "pacs1"},
 	"node":       {name: "pacs-lab"},
 	"patient":    {name: "pat-u7ltdkd4"},
+	"topic row":  {name: "pat-u7ltdkd4/stu-k9w0p4ra"},
 	"held":       {name: "q-0001"},
 	"profile":    {name: "research"},
 	"key":        {name: "k00000000100"},
@@ -136,11 +137,28 @@ func openedPlace(t *testing.T, p Place, w, h int) []string {
 	r.key("?")
 	if hs, ok := r.m.top().(helpScreen); ok {
 		seen := map[string]bool{}
+		own := map[string]string{}
+		for _, k := range top.keys() {
+			own[k.key] = k.what
+		}
 		for _, k := range hs.entries {
 			if seen[k.key] {
 				bad = append(bad, "its help names the key "+k.key+" twice")
 			}
 			seen[k.key] = true
+			// A line is the screen's own words for the key: no other
+			// screen's words for the same letter are joined to them, and
+			// no clause is said twice.
+			if what, ok := own[k.key]; ok && what != k.what {
+				bad = append(bad, fmt.Sprintf("its help says %q for %s, the screen says %q", k.what, k.key, what))
+			}
+			clauses := map[string]bool{}
+			for _, cl := range strings.Split(k.what, ": ") {
+				if cl = strings.ToLower(strings.TrimSpace(cl)); clauses[cl] {
+					bad = append(bad, fmt.Sprintf("its help line for %s says %q twice", k.key, cl))
+				}
+				clauses[cl] = true
+			}
 		}
 	}
 	return bad
@@ -217,31 +235,29 @@ func TestPlacesCallWhatTheyName(t *testing.T) {
 	}
 }
 
-// reservedGaps are the keys that use a reserved letter for another verb
-// today, by the letter and its words, each with the work that gives it
-// another letter.
-var reservedGaps = map[string]string{
-	"a activate":   "rule sets, replicas, scrub",
-	"d dry run":    "rule sets, replicas, scrub",
-	"a repair all": "rule sets, replicas, scrub",
+// reservedGaps are the keys that use a reserved letter for another verb,
+// by the letter and its words. It is empty and stays empty: a reserved letter
+// means its verb on every screen, so a new verb takes another key.
+var reservedGaps = map[string]string{}
+
+// TestReservedGapsStayEmpty guards the rule that no key may use a reserved
+// letter for another verb: an entry added to the exception list fails here.
+func TestReservedGapsStayEmpty(t *testing.T) {
+	if len(reservedGaps) != 0 {
+		t.Fatalf("reservedGaps must stay empty, it lists %d keys", len(reservedGaps))
+	}
 }
 
 // TestReservedLettersMeanOneThing guards the letter table over every place:
 // a reserved letter's words begin with its verb, on a screen's keys and on
 // its rows' actions, and no place drawn as an action of its parent uses a
-// reserved letter for anything but its verb. A gap is listed with the work
-// that removes it.
+// reserved letter for anything but its verb.
 func TestReservedLettersMeanOneThing(t *testing.T) {
-	found := map[string]bool{}
 	check := func(where string, k keyHelp) {
 		if keepsReserved(k) {
 			return
 		}
 		id := k.key + " " + k.what
-		if _, listed := reservedGaps[id]; listed {
-			found[id] = true
-			return
-		}
 		t.Errorf("%s: %q uses the reserved letter %s, which means %q", where, id, k.key, reservedLetters[k.key])
 	}
 	for _, p := range registry() {
@@ -261,11 +277,6 @@ func TestReservedLettersMeanOneThing(t *testing.T) {
 			for _, a := range l.actions {
 				check(p.ID+" (row)", keyHelp{a.key, a.help})
 			}
-		}
-	}
-	for id, gap := range reservedGaps {
-		if !found[id] {
-			t.Errorf("%q keeps its letter's verb now: remove it from the gaps (%s)", id, gap)
 		}
 	}
 }
@@ -311,7 +322,7 @@ func TestPlacesAreWhole(t *testing.T) {
 // describedKeys are the keys a screen's own list names, with "up/down" and
 // "1-9" taken apart, and the keys every screen has.
 func describedKeys(s screen) map[string]bool {
-	out := map[string]bool{"/": true, "?": true, "q": true, "j": true, "k": true}
+	out := map[string]bool{"/": true, "?": true, "q": true}
 	for _, k := range s.keys() {
 		for part := range strings.SplitSeq(k.key, "/") {
 			out[part] = true

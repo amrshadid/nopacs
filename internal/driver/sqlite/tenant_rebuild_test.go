@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -79,7 +80,7 @@ func TestRebuildShadowFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tables) != len(tenant.CatalogTables())+3 {
+	if len(tables) != len(tenant.CatalogTables())+4 {
 		t.Errorf("the shadow holds %v", tables)
 	}
 	if _, err := ts.CancelJob(ctx, "rb-1", now, audit("a2"), nil); err != nil {
@@ -252,5 +253,40 @@ func BenchmarkRebuildCompare(b *testing.B) {
 		if !cmp.Equal() {
 			b.Fatalf("an equal shadow compares with differences: %+v", cmp.Tables)
 		}
+	}
+}
+
+// TestRebuildOldShadowGainsInstanceRows guards a shadow file made before it
+// held the instance rows' table (made by an earlier release, the build left
+// part done): once attached again it holds the table, so the build's writes
+// and the activation that reads it go on rather than fail on a table that
+// is not there.
+func TestRebuildOldShadowGainsInstanceRows(t *testing.T) {
+	ctx := context.Background()
+	ts, path := rebuildTenant(t)
+	w := prepareRebuild(t, ts, "rb-1", time.Now())
+	if err := (shadowHost{ts}).detach(ctx); err != nil {
+		t.Fatal(err)
+	}
+	old, err := sql.Open("sqlite", path+ShadowSuffix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`DROP TABLE search_shadow_instances`); err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+	if _, err := ts.PrepareShadow(ctx, w.Fence()); err != nil {
+		t.Fatalf("the shadow of an earlier release does not open: %v", err)
+	}
+	tables, err := (shadowHost{ts}).Tables(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(tables, "search_shadow_instances") {
+		t.Fatalf("the shadow of an earlier release holds %v once attached, without the instance rows' table", tables)
+	}
+	if _, err := ts.p.write.ExecContext(ctx, `INSERT INTO `+shadowSchema+`.search_shadow_instances (sop_instance_uid, content) VALUES ('2.25.1', '{}')`); err != nil {
+		t.Errorf("the instance rows' table made in an old shadow cannot be written: %v", err)
 	}
 }

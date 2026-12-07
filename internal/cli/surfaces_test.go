@@ -41,13 +41,13 @@ type surface struct {
 // Which surfaces every method must name, or give a reason for. The
 // commands are required, and so is a screen of the interactive program: each
 // method names the place of the program's map that calls it, or says why the
-// program has none. The tool of a command an assistant runs is required only
-// where the entry names one; when the last constant turns true a tool becomes
-// required for every method too, so the table stays the one list of what
-// serves each method.
+// program has none. A tool of "nopacs mcp" is required too: each method
+// names the tool that serves it, or the reason in its entry, or its command
+// has a reason in the assistant's own table (mcpCommands), so no method is
+// left without an answer to "can an assistant do this, and if not, why".
 const (
 	surfacesNeedScreen  = true
-	surfacesNeedMCPTool = false
+	surfacesNeedMCPTool = true
 )
 
 // surfaces is every method of every service of the API, by "Service.Method",
@@ -67,6 +67,14 @@ var surfaces = map[string]surface{
 	"AccessService.ExtendKey":     {Command: "key extend", Screen: "keys/key/extend", MCPTool: "manage_keys"},
 	"AccessService.SetKeyRules":   {Command: "key set", Screen: "keys/key/rules", MCPTool: "manage_keys"},
 	"AccessService.ReinstateKeys": {Command: "key reinstate", Screen: "keys/key/reinstate"},
+	// A person with no key has no program to open: they ask from the command
+	// line, which writes the key file the program then uses.
+	"AccessService.RequestKey":       {Command: "key request", Reason: "the program needs a key to open, so a person who holds none asks from the command line, which writes the key file the program then uses"},
+	"AccessService.KeyRequestStatus": {Command: "key request status", Reason: "follows the pending key file of this computer, which no program can open until the request is approved"},
+	"AccessService.ListKeyRequests":  {Command: "key requests", Screen: "keys/requests"},
+	// Approving and refusing are a person's decisions: no tool of "nopacs mcp".
+	"AccessService.ApproveKeyRequest": {Command: "key approve", Screen: "keys/requests"},
+	"AccessService.RefuseKeyRequest":  {Command: "key refuse", Screen: "keys/requests"},
 	// AuditService.
 	"AuditService.ListAuditEntries": {Command: "audit list", Screen: "audit"},
 	// AuditSealService.
@@ -203,9 +211,21 @@ var surfaces = map[string]surface{
 	"RouteService.DryRunRoutes":    {Command: "route dry-run", Screen: "tenant/receiver/route/dryrun", MCPTool: "manage_routes"},
 	"RouteService.GetRouteHits":    {Command: "route hits", Screen: "tenant/receiver/route/hits"},
 	// SearchService.
-	"SearchService.Search":               {Command: "search", Screen: "tenant/search", MCPTool: "search"},
-	"SearchService.ListSearchAttributes": {Command: "search attributes", Screen: "tenant/search", MCPTool: "search_attributes"},
-	"SearchService.BackfillAttribute":    {Command: "search backfill", Screen: "tenant/search/backfill", MCPTool: "manage_jobs"},
+	"SearchService.Search":                {Command: "search", Screen: "tenant/search", MCPTool: "search"},
+	"SearchService.ListSearchAttributes":  {Command: "search attributes", Screen: "tenant/search", MCPTool: "search_attributes"},
+	"SearchService.BackfillAttribute":     {Command: "search backfill", Screen: "tenant/search/backfill", MCPTool: "manage_jobs"},
+	"SearchService.AddSearchAttribute":    {Command: "search attribute add", Screen: "tenant/search/attribute/add", Reason: "the server refuses it to every masked key, the only keys the assistant's server runs with: an added attribute widens what original values a search reaches, which is a person's decision"},
+	"SearchService.RemoveSearchAttribute": {Command: "search attribute remove", Screen: "tenant/search/attribute/remove", Reason: "the server refuses it to every masked key, the only keys the assistant's server runs with: removing an added attribute changes what the tenant exposes to search, which is a person's decision"},
+	"SearchService.SaveSearch":            {Command: "search save", Screen: "tenant/search/save", MCPTool: "saved_searches"},
+	"SearchService.GetSavedSearch":        {Command: "search saved", Screen: "tenant/search/save", MCPTool: "saved_searches"},
+	"SearchService.ListSavedSearches":     {Command: "search saved", Screen: "tenant/search/saved", MCPTool: "saved_searches"},
+	"SearchService.DeleteSavedSearch":     {Command: "search unsave", Screen: "tenant/search/unsave", MCPTool: "saved_searches"},
+	// TopicService.
+	"TopicService.AddTopics":            {Command: "topic add", Screen: "tenant/topic/add", MCPTool: "add_topics"},
+	"TopicService.RemoveTopics":         {Command: "topic remove", Screen: "tenant/topic/remove", MCPTool: "remove_topics"},
+	"TopicService.GetTopics":            {Command: "topic show", Screen: "tenant/topic", MCPTool: "get_topics"},
+	"TopicService.ListTopicNames":       {Command: "topic list", Screen: "tenant/topics", MCPTool: "list_topic_names"},
+	"TopicService.ChangeTopicsBySearch": {Command: "topic change", Screen: "tenant/search/topics", MCPTool: "change_topics_by_search"},
 	// SenderService.
 	"SenderService.CreateSender": {Command: "sender create", Screen: "tenant/sender/add"},
 	"SenderService.GetSender":    {Command: "sender show", Screen: "tenant/sender"},
@@ -263,7 +283,8 @@ var surfaces = map[string]surface{
 // lacks; each entry names a command or says why it has none; a command named
 // is one of the tree, with the flag named, and the command line's code calls
 // the method; a tool named is one "nopacs mcp" lists, and the tool its
-// command runs under; a screen named is not blank.
+// command runs under; a screen named is not blank; and a method with no tool
+// has a reason, its own or the one its command has in the assistant's table.
 func TestSurfacesServeEveryMethod(t *testing.T) {
 	methods := contractMethods(t)
 	if len(methods) < 150 {
@@ -330,8 +351,12 @@ func TestSurfacesServeEveryMethod(t *testing.T) {
 		if surfacesNeedScreen && s.Screen == "" && s.Reason == "" {
 			t.Errorf("%s: no screen serves it and no reason says why", m)
 		}
+		// With no tool, the assistant's own table says why none runs the
+		// command, so the reason is stated once, there.
 		if surfacesNeedMCPTool && s.MCPTool == "" && s.Reason == "" {
-			t.Errorf("%s: no tool serves it and no reason says why", m)
+			if c, ok := mcpCommands[path]; !ok || c.tool != "" || c.why == "" {
+				t.Errorf("%s: no tool serves it and no reason says why (the table's, or the why of %q in mcpCommands)", m, path)
+			}
 		}
 	}
 }

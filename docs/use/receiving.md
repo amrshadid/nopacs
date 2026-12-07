@@ -42,6 +42,17 @@ To open a receiver to every caller that reaches its port, give `--any-caller`
 instead of a rule. A receiver is open to everyone only when you say so, and
 `receiver show` prints it as `any caller`.
 
+In the interactive program, a receiver is added from the tenant's DICOM nodes
+(`a`, then the direction and a name). The form checks what you typed before it
+calls the server and puts the cursor on the first wrong field. The profile is
+picked first (archiving as received is a choice only where the tenant allows it).
+The port of a DICOM receiver is a list of the ports the installation allotted to
+the tenant that no receiver holds yet; another allotted port can be typed, and
+when none is free the form names the setting (`receiver.ports`) an administrator
+changes. Esc asks before it drops typed values. After the save the program says
+what the sender must set. See [the interactive
+program](command-line.md#the-interactive-program).
+
 ## The flow
 
 ```mermaid

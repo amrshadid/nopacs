@@ -50,6 +50,9 @@ func (s jobService) pause(ctx context.Context, procedure, tenantName, id string,
 	if err := serverID("id", id); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, id); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	j, err := p.Job(ctx, id)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:

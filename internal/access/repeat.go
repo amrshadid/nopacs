@@ -58,7 +58,15 @@ func (a *Access) fold(d Decision, outcome master.Outcome, e master.AuditEntry) (
 	if !d.repeats || outcome != master.OutcomeDone {
 		return e, true
 	}
-	key := repeatKey(e)
+	return a.foldRepeat(e)
+}
+
+// foldRepeat is fold for an entry that is folded whatever its outcome: the
+// polls of a key request's status, which a waiting client makes every few
+// seconds for hours, answered the same each time (a state, or slow_down).
+// Only a change of what is answered writes an entry before the window ends.
+func (a *Access) foldRepeat(e master.AuditEntry) (master.AuditEntry, bool) {
+	key := repeatKey(e) + strconv.Itoa(len(e.Outcome)) + ":" + string(e.Outcome) + strconv.Itoa(len(e.Reason)) + ":" + e.Reason
 	now := a.clock()
 	f := &a.repeats
 	f.mu.Lock()

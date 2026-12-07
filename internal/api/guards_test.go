@@ -49,6 +49,15 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"ReinstateKeys": func(c clients) outcome {
 			return call(c.access.ReinstateKeys, &v1.ReinstateKeysRequest{KeyIds: []string{f.noGrantID}})
 		},
+		"ListKeyRequests": func(c clients) outcome {
+			return call(c.access.ListKeyRequests, &v1.ListKeyRequestsRequest{})
+		},
+		"ApproveKeyRequest": func(c clients) outcome {
+			return call(c.access.ApproveKeyRequest, &v1.ApproveKeyRequestRequest{Id: f.noGrantID, Code: "BBBB-BBBB"})
+		},
+		"RefuseKeyRequest": func(c clients) outcome {
+			return call(c.access.RefuseKeyRequest, &v1.RefuseKeyRequestRequest{Id: f.noGrantID, Reason: "r"})
+		},
 		"CreateTenant": createTenant("lab9", sqliteType, ""),
 		"GetTenant":    func(c clients) outcome { return call(c.tenants.GetTenant, &v1.GetTenantRequest{Name: "lab1"}) },
 		"ListTenants":  func(c clients) outcome { return call(c.tenants.ListTenants, &v1.ListTenantsRequest{}) },
@@ -300,6 +309,39 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		},
 		"BackfillAttribute": func(c clients) outcome {
 			return call(c.search.BackfillAttribute, &v1.BackfillAttributeRequest{Tenant: name, Attribute: "Modality"})
+		},
+		"AddSearchAttribute": func(c clients) outcome {
+			return call(c.search.AddSearchAttribute, &v1.AddSearchAttributeRequest{Tenant: name, Attribute: "ContrastBolusAgent"})
+		},
+		"RemoveSearchAttribute": func(c clients) outcome {
+			return call(c.search.RemoveSearchAttribute, &v1.RemoveSearchAttributeRequest{Tenant: name, Attribute: "ContrastBolusAgent"})
+		},
+		"SaveSearch": func(c clients) outcome {
+			return call(c.search.SaveSearch, &v1.SaveSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"GetSavedSearch": func(c clients) outcome {
+			return call(c.search.GetSavedSearch, &v1.GetSavedSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"ListSavedSearches": func(c clients) outcome {
+			return call(c.search.ListSavedSearches, &v1.ListSavedSearchesRequest{Tenant: name})
+		},
+		"DeleteSavedSearch": func(c clients) outcome {
+			return call(c.search.DeleteSavedSearch, &v1.DeleteSavedSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"AddTopics": func(c clients) outcome {
+			return call(c.topics.AddTopics, &v1.AddTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}, Topics: []string{"guard"}})
+		},
+		"RemoveTopics": func(c clients) outcome {
+			return call(c.topics.RemoveTopics, &v1.RemoveTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}, Topics: []string{"guard"}})
+		},
+		"GetTopics": func(c clients) outcome {
+			return call(c.topics.GetTopics, &v1.GetTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}})
+		},
+		"ListTopicNames": func(c clients) outcome {
+			return call(c.topics.ListTopicNames, &v1.ListTopicNamesRequest{Tenant: name})
+		},
+		"ChangeTopicsBySearch": func(c clients) outcome {
+			return call(c.topics.ChangeTopicsBySearch, &v1.ChangeTopicsBySearchRequest{Tenant: name, Level: v1.TopicLevel_TOPIC_LEVEL_SERIES, Add: []string{"guard"}})
 		},
 		"CreatePixelTemplates": func(c clients) outcome {
 			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})

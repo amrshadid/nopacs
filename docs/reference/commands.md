@@ -446,13 +446,14 @@ Usage: `nopacs dataset check <tenant> <manifest>`
 
 Download chosen patients, studies, series or instances, checked as they arrive
 
-Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
+Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters | --search COND [--level L] [--refresh]] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
 | `--exclude` | stringArray |  | take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more) |
 | `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out |
+| `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each row is downloaded whole, an instance row being one file |
 | `--limit-rate` | string |  | the most bytes per second all streams receive together, such as 10MiB (default: no bound) |
 | `--modality` | string |  | download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference) |
 | `--out` | string |  | the directory to download into (made when missing) |
@@ -461,8 +462,10 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--progress` | string | `auto` | auto (a line on a terminal), text, json (one JSON document per line on standard error) or none |
 | `--quiet` | bool |  | show no progress on standard error (the same as --progress none) |
 | `--receiver` | string |  | download every series first archived through the receiver of this name (the filter of catalog series; names no reference) |
+| `--refresh` | bool |  | with --search, search again and freeze a new set into the same directory: files still in it stay, new ones are fetched, and files no longer in it are named and kept on disk |
 | `--refs-file` | string |  | a file of references to download, one <patient>[/<study>[/<series>[/<instance>]]] per line, a line !REF taking that part out, blank lines and lines starting with # ignored; - reads standard input |
-| `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again |
+| `--search` | string |  | download every series (or instance, study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other |
+| `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json |
 | `--since` | string |  | download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series) |
 | `--until` | string |  | download only series first archived before this time, written like --since (with a series filter) |
 
@@ -901,6 +904,23 @@ Create, list, show, rotate, restrict, revoke and reinstate keys
 
 Usage: `nopacs key`
 
+#### `nopacs key approve`
+
+Approve a key request with the code its asker told you
+
+Usage: `nopacs key approve <id> [--code CODE] [--role ROLE] [--expires 90d] [--holder TEXT] [--masked] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--client-cert` | string |  | a PEM file of the TLS client certificate the key must come with |
+| `--client-cert-sha256` | string |  | the SHA-256 of the TLS client certificate the key must come with, in hexadecimal |
+| `--code` | string |  | the code the asker told you, such as BCDF-GHJK (default: asked on a terminal) |
+| `--expires` | string |  | how long the key works: a number and s, m, h, d or w, such as 30d (default: the installation's setting key.default-lifetime) |
+| `--holder` | string |  | replace the holder the asker gave, at most 256 bytes |
+| `--masked` | bool |  | make the key masked though it was not asked so: never answered an original value |
+| `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
+| `--role` | string |  | give this role instead of the one asked, never a higher one: reader, writer or operator |
+
 #### `nopacs key create`
 
 Make a key and show it once
@@ -945,6 +965,20 @@ Usage: `nopacs key list [--tenant NAME] [flags]`
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | list only the keys that hold a grant on this tenant |
 
+#### `nopacs key refuse`
+
+Refuse a key request, or every pending one, with a reason its asker is shown
+
+Usage: `nopacs key refuse (<id> | --all-pending [--tenant NAME]) --reason TEXT [--yes | --dry-run] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all-pending` | bool |  | refuse every pending request instead of one |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, as the asker is shown it: 1 to 500 bytes (required) |
+| `--tenant` | string |  | with --all-pending, only the requests for this tenant |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
 #### `nopacs key reinstate`
 
 Let keys a restore suspended work again
@@ -954,6 +988,45 @@ Usage: `nopacs key reinstate (--all | <id>...) [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | reinstate every suspended key, once they have been reviewed |
+
+#### `nopacs key request`
+
+Ask for a key for yourself; an administrator approves it
+
+Usage: `nopacs key request --server URL --tenant NAME --role ROLE --holder TEXT [--why TEXT] [--masked] [--context NAME] [--no-wait] [--replace] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--holder` | string |  | who will hold the key, such as your name or the system's: at most 256 bytes (required) |
+| `--masked` | bool |  | ask for a masked key, for an AI agent or another outside service: never answered an original value |
+| `--no-wait` | bool |  | show the code and return; follow the request later with: nopacs key request status |
+| `--replace` | bool |  | replace a context of the same name and the key file it keeps |
+| `--role` | string |  | the role asked: reader, writer or operator (required; what each allows: nopacs help roles) |
+| `--tenant` | string |  | the tenant the key is for (required) |
+| `--why` | string |  | why you want the key, for the administrator who decides: at most 500 bytes |
+
+##### `nopacs key request status`
+
+Ask where your key request stands, and finish it when it is decided
+
+Usage: `nopacs key request status [--wait] [--context NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | keep asking until the request is decided |
+
+#### `nopacs key requests`
+
+List the key requests people made, the pending ones by default
+
+Usage: `nopacs key requests [--state pending|approved|refused|expired|all] [--tenant NAME] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--state` | string | `pending` | only the requests in this state: pending, approved, refused, expired, or all |
+| `--tenant` | string |  | only the requests for this tenant |
 
 #### `nopacs key revoke`
 
@@ -2124,18 +2197,47 @@ Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 
 ### `nopacs search`
 
-Find series, studies or patients by the values their files hold
+Find instances, series, studies or patients by the values their files hold
 
-Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+Usage: `nopacs search <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--saved NAME] [--count] [--facet FIELD] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--count` | bool |  | also count the rows that match, up to the tenant's search.facet-rows |
 | `--facet` | string |  | list the values of this field with how many rows have each |
-| `--level` | string |  | what to list: series (default), study or patient |
+| `--level` | string |  | what to list: series (default), study, patient or instance |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--refs` | bool |  | write each row's reference alone, one per line, the form dataset download --refs-file reads |
+| `--saved` | string |  | run the saved search of this name, in place of a condition, --level and --order |
+
+#### `nopacs search attribute`
+
+Add or remove an extra search attribute of a tenant
+
+Usage: `nopacs search attribute`
+
+##### `nopacs search attribute add`
+
+Make a DICOM attribute searchable for a tenant
+
+Usage: `nopacs search attribute add <tenant> <keyword-or-tag> [--wait] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+
+##### `nopacs search attribute remove`
+
+Remove an extra search attribute of a tenant
+
+Usage: `nopacs search attribute remove <tenant> <keyword> [--yes] [--wait] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+| `--yes` | bool |  | remove without asking for the keyword to be typed again |
 
 #### `nopacs search attributes`
 
@@ -2157,17 +2259,55 @@ Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
+Usage: `nopacs search export <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
 | `--force` | bool |  | with --out, replace a file already there |
 | `--format` | string |  | csv (default) or jsonl |
-| `--level` | string |  | what each row is: series (default), study or patient |
+| `--level` | string |  | what each row is: series (default), study, patient or instance |
 | `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--out` | string |  | write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
+
+#### `nopacs search save`
+
+Keep a search by name in a tenant
+
+Usage: `nopacs search save <tenant> <name> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the search is for, in your words (at most 256 bytes) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--level` | string |  | what the search lists: series (default), study, patient or instance |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
+| `--replace` | bool |  | change the saved search of that name instead of making one |
+| `--shared` | bool |  | share it with every key that has a grant on the tenant (needs the writer role); without it only this key runs it |
+
+#### `nopacs search saved`
+
+List the saved searches of a tenant, or show one
+
+Usage: `nopacs search saved <tenant> [<name>] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs search unsave`
+
+Remove a saved search
+
+Usage: `nopacs search unsave <tenant> <name> [--yes | --dry-run] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 ### `nopacs sender`
 
@@ -2691,6 +2831,58 @@ Usage: `nopacs tenant watch {<tenant> | --installation} [--type TYPE]... [--curs
 | `--cursor` | string |  | start after this position of the feed, as an event or a status gave it, instead of now |
 | `--installation` | bool |  | follow the installation's own feed (keys, grants, tenants, configuration) instead of a tenant's |
 | `--type` | stringArray |  | follow only events of this type; repeat to follow more types |
+
+### `nopacs topic`
+
+Add, remove, show and list the topics on patients, studies and series
+
+Usage: `nopacs topic`
+
+#### `nopacs topic add`
+
+Add topics to a patient, a study or a series
+
+Usage: `nopacs topic add <tenant> <patient>[/<study>[/<series>]] <topic>...`
+
+#### `nopacs topic change`
+
+Add or remove topics on every patient, study or series a search finds, as a job
+
+Usage: `nopacs topic change <tenant> --level patient|study|series [--query SEARCH] [--add NAMES] [--remove NAMES] [--preview] [--yes] [--wait] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--add` | stringSlice |  | the topics to add to each row, separated by commas |
+| `--level` | string |  | the level of the rows changed: patient, study or series (required) |
+| `--preview` | bool |  | show how many rows the search finds and the first of them, and change nothing |
+| `--query` | string |  | the search that finds the rows, as "nopacs search" reads it (default every row of the level) |
+| `--remove` | stringSlice |  | the topics to remove from each row, separated by commas |
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+| `--yes` | bool |  | do not ask for the tenant's name to be typed |
+
+#### `nopacs topic list`
+
+List the topic names in use in a tenant, with how many rows hold each
+
+Usage: `nopacs topic list <tenant> [--level patient|study|series] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--level` | string |  | only this level's names: patient, study or series (default every level) |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs topic remove`
+
+Remove topics from a patient, a study or a series
+
+Usage: `nopacs topic remove <tenant> <patient>[/<study>[/<series>]] <topic>...`
+
+#### `nopacs topic show`
+
+Show the topics of a patient, a study or a series
+
+Usage: `nopacs topic show <tenant> <patient>[/<study>[/<series>]]`
 
 ### `nopacs transfer`
 

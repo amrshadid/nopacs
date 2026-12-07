@@ -255,6 +255,9 @@ func jobKindText(j *v1.Job) (string, string) {
 	if sb := j.GetSearchBackfill(); sb != nil {
 		return "search backfill", strings.Join(sb.GetFields(), ", ")
 	}
+	if tb := j.GetTopicsBatch(); tb != nil {
+		return "topics " + tb.GetLevel(), "rows of a search"
+	}
 	if j.GetDeidCoverage() != nil {
 		return "deid coverage", "the whole tenant"
 	}

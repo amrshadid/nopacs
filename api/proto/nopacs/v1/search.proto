@@ -7,13 +7,14 @@ syntax = "proto3";
 // access.proto.
 package nopacs.v1;
 
+import "google/protobuf/timestamp.proto";
 import "nopacs/v1/catalog.proto";
 import "nopacs/v1/job.proto";
 
-// SearchService finds the patients, studies and series of a tenant by a
-// condition on the values their files hold, in the condition language a
-// receiver's routing rules are written in. It reads the tenant's database
-// alone, never a storage.
+// SearchService finds the patients, studies, series and instances of a
+// tenant by a condition on the values their files hold, in the condition
+// language a receiver's routing rules are written in. It reads the tenant's
+// database alone, never a storage.
 //
 // A condition is text such as
 //
@@ -27,8 +28,9 @@ import "nopacs/v1/job.proto";
 // absent; "and", "or" and "not" join them. "has" and "every" reach across
 // levels: `has series (Modality == "CT")` asks of a study that it holds a
 // series of that modality, `every series (...)` that all its series meet a
-// condition, and the same of a patient's studies. A text comparison with
-// "=" ignores case and accents; "==" does not.
+// condition, and the same of a patient's studies and of the instances of a
+// series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+// text comparison with "=" ignores case and accents; "==" does not.
 //
 // What is searchable. The search tables hold, for each series, a column for
 // each attribute listed by ListSearchAttributes, read from the header of the
@@ -36,7 +38,10 @@ import "nopacs/v1/job.proto";
 // identified, never the original a profile changed), so a series is
 // described by one of its files: an attribute that varies inside a series
 // describes that file. A study's date, its receiver and AE titles, and a
-// patient's label are the catalog's.
+// patient's label are the catalog's. Each instance has a row of its own,
+// read from its own line of its series' metadata file, holding the
+// attributes that vary inside a series (instance_attributes in
+// ListSearchAttributes), searched at the instance level.
 //
 // Indexes. A search is refused as invalid, with a message that names the
 // attribute to index, unless an index serves it: an "and" is served when one
@@ -47,8 +52,9 @@ import "nopacs/v1/job.proto";
 // client learns at once what cannot be asked.
 //
 // Pages, counts and facets. A page is of the rows of one level in the order
-// of their ids and resumes by a keyset cursor, so rows archived or removed
-// meanwhile neither shift a page nor repeat a row. A count and a facet cost
+// of their ids, or in the order the request names (SearchRequest.order), and
+// resumes by a keyset cursor, so rows archived or removed meanwhile neither
+// shift a page nor repeat a row. A count and a facet cost
 // in proportion to the rows that match; both read at most the tenant's
 // search.facet-rows setting: a count that reaches it answers that many with
 // total_is_lower_bound set, and a facet of more rows is refused as a
@@ -59,25 +65,41 @@ import "nopacs/v1/job.proto";
 // such rows match no condition, are in no count or facet, and are never
 // answered, since which rows a condition keeps would tell the values of the
 // files. Everything else is searched as for any key. The exclusion is of
-// whole rows, also for a condition on a label only.
+// whole rows, also for a condition on a label only. An instance is left out
+// when its series is: every instance of a series holding one archived as
+// received, de-identified ones included, as the DICOMweb search of
+// instances leaves them out. A row left out is never taken for absent
+// either: a condition about it (not has, every) is answered only where it
+// holds whatever that row holds, so the answer never tells that such a row
+// exists; below a patient one is always assumed to.
 //
 // An attribute added to the search tables after series were archived is
 // searchable once those series have been read for it (a search job); a search
-// that names it before then is refused as a precondition failure.
+// that names it before then is refused as a precondition failure. So is a
+// search at the instance level, or reaching it, while the rows of the
+// instances archived before those rows were kept are being read.
 service SearchService {
-  // Search answers a page of the patients, studies or series of a tenant that
-  // meet a condition, with a count and the values of one field when asked.
+  // Search answers a page of the patients, studies, series or instances of a
+  // tenant that meet a condition, with a count and the values of one field
+  // when asked.
   //
   // Role: reader on the tenant.
-  // Audit: one entry in the tenant's log, with the level and the condition's
-  // fields (never its values) in details.
+  // Audit: one entry in the tenant's log, with the level, the condition's
+  // fields and the order's fields and directions (never a value) in details,
+  // and the saved search's name under "saved" for a saved search's run.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid (a
   // condition that does not parse, names a field the search tables do not
   // hold, compares a value of another type, or that no index serves; a
-  // facet of a field of another level; a page token not this search's),
-  // precondition failed (an attribute still being filled; a facet of more
-  // rows than search.facet-rows), not found (a tenant that does not exist,
+  // facet of a field of another level; an order of a field that does not
+  // sort at the level, of more than three fields, or naming one twice; a
+  // page token not this search's; a saved search with a level, query or
+  // order beside it), precondition failed (an attribute still
+  // being filled; the instance rows still being built, for a search at the
+  // instance level or reaching it; a facet of more rows than
+  // search.facet-rows; an order the
+  // database must sort of more rows than search.sort-rows), not found (a
+  // saved search the caller may not see; a tenant that does not exist,
   // for a caller who may list every tenant), unavailable (the tenant's
   // database does not answer, or the tenant is not ready).
   rpc Search(SearchRequest) returns (SearchResponse) {
@@ -120,6 +142,164 @@ service SearchService {
   // fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
   // tenant's database does not answer, or the tenant is not ready).
   rpc BackfillAttribute(BackfillAttributeRequest) returns (BackfillAttributeResponse);
+
+  // AddSearchAttribute adds a DICOM attribute outside the built-in list to
+  // what the tenant's searches can name: an extra attribute, read like the
+  // others from the series' file with the lowest SOP Instance UID and held as
+  // a multi-valued attribute is (a leaf holds when one of its values
+  // matches; absent is not served). It may be a public attribute of the data
+  // dictionary (PS3.6) with a keyword, named alone, at series level; not a
+  // sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+  // AT, not a file meta or group length element, and not one the search
+  // tables or an instance's row hold already. Its kind follows its VR (PS3.5
+  // 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+  // text, a folded index: contains, words and a like pattern that begins
+  // with a wildcard are refused on it. A value longer than 1 KiB is kept as
+  // absent, and a series keeps at most 64 values of it. A tenant holds at
+  // most 32.
+  //
+  // In a tenant that holds series it starts "building", with a search
+  // backfill job (SearchBackfillJob) that reads each series' metadata file
+  // and writes only this attribute's values; a search that names it is
+  // refused until the job ends and makes it "ready". Series archived from
+  // the add on get their values as they are archived. In a tenant with no
+  // series it is ready at once and no job is made. An add of one still
+  // building whose job was canceled makes a new job that goes on filling
+  // it.
+  //
+  // Not open to a masked key (access.proto, masked keys): which attributes
+  // the search tables keep is a person's decision for the tenant.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, written with the change, the
+  // keyword as its object and, in details, the keyword, the tag, the kind
+  // and the job's id when one was made; never a value.
+  // Errors: unauthenticated, permission denied (no grant, or a masked key;
+  // also a tenant that does not exist, for a caller who may not list every
+  // tenant), invalid (an attribute the rules above refuse, the message
+  // naming the rule), already exists (an extra attribute of the tenant
+  // already, or one the search tables hold built in), not found (a tenant
+  // that does not exist, for a caller who may list every tenant),
+  // precondition failed (the tenant holds 32 extra attributes; the
+  // attribute is being removed; a search backfill of the tenant has not
+  // ended; a rebuild of the tenant is running; the tenant is moved or
+  // fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+  // tenant's database does not answer, or the tenant is not ready).
+  rpc AddSearchAttribute(AddSearchAttributeRequest) returns (AddSearchAttributeResponse);
+
+  // RemoveSearchAttribute removes an extra attribute the tenant added: it is
+  // "removing" at once (no search names it, no archive writes it), and a
+  // search backfill job deletes its values in pages, then the attribute,
+  // whose place is then free for another. One being removed whose job was
+  // canceled is given a new job that goes on deleting its values.
+  //
+  // Not open to a masked key, as AddSearchAttribute.
+  //
+  // Role: admin on the tenant.
+  // Audit: one entry in the tenant's log, written with the change, the
+  // keyword as its object and, in details, the keyword, the tag, the kind
+  // and the job's id.
+  // Errors: unauthenticated, permission denied (no grant, or a masked key;
+  // also a tenant that does not exist, for a caller who may not list every
+  // tenant), invalid (not a keyword or a tag), not found (not an extra
+  // attribute of the tenant; also a tenant that does not exist, for a
+  // caller who may list every tenant), precondition failed (a search
+  // backfill of the tenant has not ended; a rebuild of the tenant is
+  // running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+  // TENANT_FENCED), unavailable (the tenant's database does not answer, or
+  // the tenant is not ready).
+  rpc RemoveSearchAttribute(RemoveSearchAttributeRequest) returns (RemoveSearchAttributeResponse);
+
+  // SaveSearch keeps a search by name in the tenant: its level, condition,
+  // order and a description, which SearchRequest.saved_search runs in their
+  // place. With replace, it changes the saved search of that name, only when
+  // etag is the one it has now. A saved search is private to the key that
+  // made it, and to the keys that key was rotated into (access.proto,
+  // RotateKey), unless it is shared: every key with a grant on the tenant
+  // then sees and runs it. A run is always under the caller's own key, with
+  // its grants and its mask, never its author's.
+  //
+  // The condition is kept in its canonical form (aliases named by their
+  // field), and is checked as a search checks it, against the search tables
+  // as they are: a condition or order the search would refuse is refused
+  // here, with the same message.
+  //
+  // Names are not secret: a name is unique in the tenant, and a name another
+  // key's private search holds is answered already exists without saying
+  // whose. A tenant holds at most 1000 saved searches, a key at most 100.
+  //
+  // Saving a shared search, replacing a shared one, or sharing or unsharing
+  // one needs writer on the tenant; replacing another key's private search
+  // is refused to every key, an admin's included, since its owner alone
+  // decides what it holds.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the name as its object and,
+  // in details, the level, the condition's fields, the order's fields and
+  // directions and whether it is shared (never a value), written with the
+  // change.
+  // Errors: unauthenticated, permission denied (no grant, or not the role a
+  // shared search needs; also a tenant that does not exist, for a caller who
+  // may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+  // "_" and "-"; a condition or order a search refuses; a description past
+  // 256 bytes), already exists (the name is taken, and replace is not set),
+  // not found (with replace: no saved search of that name the caller may
+  // see; also a tenant that does not exist, for a caller who may list every
+  // tenant), aborted (STALE_ETAG: etag is not the saved search's),
+  // precondition failed (an attribute still being filled; the bound of the
+  // tenant or the key reached; the tenant is moved or fenced, with the reason
+  // TENANT_MOVED or TENANT_FENCED), unavailable.
+  rpc SaveSearch(SaveSearchRequest) returns (SaveSearchResponse);
+
+  // GetSavedSearch answers a saved search the caller may see: its own, one a
+  // key it was rotated from made, a shared one, or any for an admin of the
+  // tenant. A masked key is not answered the condition or the description
+  // of a search no masked key wrote, since both are what a person typed and
+  // may hold a patient's original values: query and description are empty,
+  // and query_withheld and description_withheld are set.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the name as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // name that cannot be one), not found (no saved search of that name the
+  // caller may see, another key's private one included; also a tenant that
+  // does not exist, for a caller who may list every tenant), unavailable.
+  rpc GetSavedSearch(GetSavedSearchRequest) returns (GetSavedSearchResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListSavedSearches answers a page of the saved searches the caller may
+  // see, as GetSavedSearch answers each, in order of name.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // page size or token not this list's), not found (a tenant that does not
+  // exist, for a caller who may list every tenant), unavailable.
+  rpc ListSavedSearches(ListSavedSearchesRequest) returns (ListSavedSearchesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DeleteSavedSearch removes a saved search: one's own private one as a
+  // reader, a shared one as a writer, any as an admin of the tenant. A page
+  // token of a search of it no longer opens.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the name as its object,
+  // written with the change.
+  // Errors: unauthenticated, permission denied (no grant, or not the role
+  // the search needs; also a tenant that does not exist, for a caller who
+  // may not list every tenant), invalid (a name that cannot be one), not
+  // found (no saved search of that name the caller may see; also a tenant
+  // that does not exist, for a caller who may list every tenant), aborted
+  // (STALE_ETAG: etag is given and is not the saved search's), precondition
+  // failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+  // TENANT_FENCED), unavailable.
+  rpc DeleteSavedSearch(DeleteSavedSearchRequest) returns (DeleteSavedSearchResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
 
 // BackfillAttributeRequest asks for the fill of an attribute added after
@@ -139,6 +319,45 @@ message BackfillAttributeResponse {
   Job job = 1;
 }
 
+// AddSearchAttributeRequest asks for an extra attribute of the tenant's
+// search.
+message AddSearchAttributeRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The attribute: its DICOM keyword ("ContrastBolusAgent") or its tag
+  // ("(0018,0010)"), at most 128 bytes. Required.
+  string attribute = 2;
+}
+
+// AddSearchAttributeResponse is the attribute added and the job that fills
+// it.
+message AddSearchAttributeResponse {
+  // The attribute, as ListSearchAttributes lists it.
+  SearchAttribute attribute = 1;
+
+  // The job that fills it, queued, of kind search_backfill; absent when the
+  // tenant holds no series and the attribute is ready at once.
+  Job job = 2;
+}
+
+// RemoveSearchAttributeRequest asks for the removal of an extra attribute.
+message RemoveSearchAttributeRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The attribute: its DICOM keyword or its tag, at most 128 bytes.
+  // Required.
+  string attribute = 2;
+}
+
+// RemoveSearchAttributeResponse is the job that removes the attribute.
+message RemoveSearchAttributeResponse {
+  // The job, queued, of kind search_backfill, that deletes the attribute's
+  // values and then the attribute.
+  Job job = 1;
+}
+
 // SearchLevel is the level whose rows a search lists.
 enum SearchLevel {
   // Not given: series.
@@ -149,6 +368,9 @@ enum SearchLevel {
   SEARCH_LEVEL_STUDY = 2;
   // The patients that meet it.
   SEARCH_LEVEL_PATIENT = 3;
+  // The instances that meet it, each by its own row of the attributes that
+  // vary inside a series (instance_attributes in ListSearchAttributes).
+  SEARCH_LEVEL_INSTANCE = 4;
 }
 
 // SearchRequest is a search.
@@ -170,6 +392,8 @@ message SearchRequest {
   int32 page_size = 4;
 
   // The page_token of the previous page of this search. Empty for the first.
+  // Opaque; at most 2 KiB, not the 1 KiB of other lists: an ordered search's
+  // token holds, sealed, the values of the row it resumes after.
   string page_token = 5;
 
   // Asks for how many rows match, counted up to the tenant's
@@ -180,6 +404,40 @@ message SearchRequest {
   // level have each (a keyword, a tag or a catalog field held at the level
   // asked). Empty for none.
   string facet = 7;
+
+  // The fields the rows are sorted by, at most three, then by the row's id
+  // the first field's way, so the order is total; empty for the order of the
+  // ids. Each field is one that sorts at the level asked (sortable in
+  // ListSearchAttributes), named once. An order of one field with no
+  // condition, or a condition comparing only that field, is read from an
+  // index at any size; any other is sorted by the database, refused when
+  // more rows match than the tenant's search.sort-rows. The page token is
+  // bound to the order, and a token of an ordered search is sealed: it holds
+  // the sort values of a row, unreadable to the caller, and it no longer
+  // opens once the key version it was sealed with is gone from the server's
+  // key file (the search is then started again).
+  repeated SearchOrder order = 8;
+
+  // A saved search to run, by name (SaveSearch), in place of level, query
+  // and order, which are then left empty; count, facet and page_size still
+  // apply. It runs under the caller's own key, as any search. The page token
+  // is bound to the saved search as it is now and sealed: once the saved
+  // search is replaced or removed, a token of an earlier page no longer
+  // opens. Not found when the caller may not see it.
+  string saved_search = 9;
+}
+
+// SearchOrder is one field a search's rows are sorted by. An absent value
+// sorts last in both directions; text sorts in byte order, by its folded
+// form (case and accents ignored) where the field has one; numbers sort
+// numerically, and dates and times in time order.
+message SearchOrder {
+  // The field as a condition writes it: a keyword, a tag, a catalog field or
+  // an alias of one. Required.
+  string field = 1;
+
+  // Sorts from the largest value down.
+  bool descending = 2;
 }
 
 // SearchResponse is a page of a search.
@@ -206,6 +464,9 @@ message SearchResponse {
   // The facet's values, the most frequent first (at most 1000), when one was
   // asked; a row with several values counts under each.
   repeated FacetValue facet = 7;
+
+  // The page's instances, when the level is instance.
+  repeated SearchInstance instances = 8;
 }
 
 // FacetValue is a value of a facet and how many rows have it.
@@ -229,13 +490,25 @@ message ListSearchAttributesRequest {
 
 // ListSearchAttributesResponse is the attributes of a tenant's search.
 message ListSearchAttributesResponse {
-  // Each attribute, by keyword.
+  // Each attribute, by keyword: the built-in ones, then the tenant's extra
+  // ones (extra set; AddSearchAttribute), those being removed included.
   repeated SearchAttribute attributes = 1;
 
   // The catalog fields a condition can also name, each described as an
-  // attribute is: the study's date, receiver and application entity titles
-  // and the patient's label.
+  // attribute is: the labels, the study's date, receiver and application
+  // entity titles, and the study's, series' and instance's UIDs.
   repeated SearchCatalogField catalog_fields = 2;
+
+  // The attributes each instance's own row holds, searched at the instance
+  // level and, from a series, study or patient, inside has instance (...):
+  // the attributes that vary inside a series. A keyword the series' row holds
+  // too (ImageType) means the instance's value at the instance level and the
+  // series' at the others. ready and series_skipped are those of the
+  // instance rows as a whole: while the instances archived before the rows
+  // were kept are still being read (a search backfill), every one of these
+  // is not ready, and a search at the instance level or reaching it is
+  // refused as a precondition failure.
+  repeated SearchAttribute instance_attributes = 3;
 }
 
 // SearchAttribute is an attribute the search tables hold.
@@ -257,8 +530,9 @@ message SearchAttribute {
   string description = 4;
 
   // What kind of value it holds: "text", "code", "person name", "number",
-  // "date", "time" or "date and time". It tells which comparisons a
-  // condition can make and how to write the value.
+  // "date", "time", "date and time" or "UID" (a unique identifier, digits
+  // and dots, compared exactly; a value that is not one is refused). It
+  // tells which comparisons a condition can make and how to write the value.
   string kind = 5;
 
   // An example value as a condition writes it: "MR" for a text, 1.5 for a
@@ -268,6 +542,34 @@ message SearchAttribute {
   // Whether a series may hold several values of it, a comparison holding when
   // one of them does (an image type, a person's name given in groups).
   bool multi = 7;
+
+  // Whether a search of series (of instances, for one of
+  // instance_attributes) may be sorted by it (SearchRequest.order): a
+  // single-valued attribute; a multi-valued one has no single value to
+  // sort by.
+  bool sortable = 8;
+
+  // The other names a condition may give the attribute, each DICOM attribute
+  // that names its value, by keyword and by tag ("ModalitiesInStudy",
+  // "(0008,0061)" for Modality), named only at alias_level when it is set.
+  repeated string aliases = 9;
+
+  // The one level its aliases are named at, where a comparison of an alias
+  // means the row holds a series whose attribute matches: "study" for
+  // ModalitiesInStudy, a study holding a series of that modality. Empty when
+  // the aliases are named wherever the attribute is, or it has none.
+  string alias_level = 10;
+
+  // Whether the tenant added it (AddSearchAttribute), not built in. An
+  // extra attribute is multi-valued, never sortable, and has no aliases.
+  bool extra = 11;
+
+  // Where it stands: "ready" (a search may name it), "building" (its values
+  // are being filled; a search naming it is refused) or "removing" (being
+  // removed; a search naming it is refused as naming no attribute). Set for
+  // an extra attribute; for a built-in one "ready" or "building", as ready
+  // says.
+  string state = 12;
 }
 
 // SearchCatalogField is a field of the catalog a condition can name, beside
@@ -276,7 +578,7 @@ message SearchCatalogField {
   // The field as a condition writes it, such as "study.date".
   string field = 1;
 
-  // The level that holds it: "study" or "patient".
+  // The level that holds it: "patient", "study", "series" or "instance".
   string level = 2;
 
   // What the field holds, in one line of plain words.
@@ -287,4 +589,159 @@ message SearchCatalogField {
 
   // An example value as a condition writes it.
   string example = 5;
+
+  // Whether a search of the field's level may be sorted by it
+  // (SearchRequest.order).
+  bool sortable = 6;
+
+  // The other names a condition may give the field, each DICOM attribute
+  // that names its value, by keyword and by tag ("StudyInstanceUID",
+  // "(0020,000D)" for study.study_uid). A condition, a facet, an export's
+  // fields and a batch send's search take either; what is answered, logged
+  // and bound to a page token is the field itself.
+  repeated string aliases = 7;
 }
+
+// SavedSearch is a search kept by name in a tenant (SaveSearch).
+message SavedSearch {
+  // The name: 1 to 64 of a-z, 0-9, ".", "_" and "-", unique in the tenant.
+  // Names are not secret: they say what is searched for, never a value.
+  string name = 1;
+
+  // The level whose rows a run lists.
+  SearchLevel level = 2;
+
+  // The condition, in its canonical form; empty for every row of the level,
+  // and empty when query_withheld is set. Redacted when a message is
+  // printed, as SearchRequest.query is.
+  string query = 3 [debug_redact = true];
+
+  // Says the condition is not answered to the caller: a masked key is not
+  // shown a condition no masked key wrote. The search still runs for it,
+  // under its own mask.
+  bool query_withheld = 4;
+
+  // The fields a run's rows are sorted by, as SearchRequest.order, each
+  // named by its field.
+  repeated SearchOrder order = 5;
+
+  // What the search is for, in a person's words, at most 256 bytes; empty
+  // when description_withheld is set. Redacted when a message is printed:
+  // it is free text.
+  string description = 6 [debug_redact = true];
+
+  // Whether every key with a grant on the tenant sees and runs it.
+  bool shared = 7;
+
+  // The id of the key that made it.
+  string owner_key_id = 8;
+
+  // The holder of the key that made it, as the key named it then.
+  string owner_holder = 9;
+
+  // When it was made.
+  google.protobuf.Timestamp created = 10;
+
+  // When it was last replaced, or made.
+  google.protobuf.Timestamp updated = 11;
+
+  // The etag of the saved search as it is now, for a replace or a delete.
+  string etag = 12;
+
+  // Says the description is not answered to the caller, under the rule of
+  // query_withheld: free text may name a patient as a condition may. One
+  // save or replace writes both, so the two are set together.
+  bool description_withheld = 13;
+}
+
+// SaveSearchRequest makes or replaces a saved search.
+message SaveSearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The name. Required.
+  string name = 2;
+
+  // The level whose rows a run lists. Unspecified is series.
+  SearchLevel level = 3;
+
+  // The condition, as SearchRequest.query: at most 4096 bytes; empty for
+  // every row of the level.
+  string query = 4 [debug_redact = true];
+
+  // The fields a run's rows are sorted by, as SearchRequest.order.
+  repeated SearchOrder order = 5;
+
+  // What the search is for, at most 256 bytes of UTF-8 without control
+  // characters.
+  string description = 6 [debug_redact = true];
+
+  // Shares it with every key with a grant on the tenant: writer.
+  bool shared = 7;
+
+  // Replaces the saved search of that name, which must exist, instead of
+  // making one.
+  bool replace = 8;
+
+  // With replace, the saved search's etag as the caller read it. Required
+  // with replace.
+  string etag = 9;
+}
+
+// SaveSearchResponse is the saved search as it is kept.
+message SaveSearchResponse {
+  // The saved search.
+  SavedSearch saved_search = 1;
+}
+
+// GetSavedSearchRequest asks for a saved search.
+message GetSavedSearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The name. Required.
+  string name = 2;
+}
+
+// GetSavedSearchResponse is a saved search.
+message GetSavedSearchResponse {
+  // The saved search.
+  SavedSearch saved_search = 1;
+}
+
+// ListSavedSearchesRequest asks for a page of the saved searches.
+message ListSavedSearchesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 2;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 3;
+}
+
+// ListSavedSearchesResponse is a page of saved searches.
+message ListSavedSearchesResponse {
+  // The page's saved searches, in order of name.
+  repeated SavedSearch saved_searches = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// DeleteSavedSearchRequest removes a saved search.
+message DeleteSavedSearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The name. Required.
+  string name = 2;
+
+  // The saved search's etag as the caller read it; empty to remove it
+  // whatever it holds.
+  string etag = 3;
+}
+
+// DeleteSavedSearchResponse is empty: the saved search is removed.
+message DeleteSavedSearchResponse {}

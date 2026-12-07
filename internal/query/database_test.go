@@ -167,6 +167,10 @@ func (fx *fixture) related(from, to Level, id int) []int {
 		}
 	case from == LevelStudy && to == LevelPatient:
 		out = append(out, fx.study(id).patient)
+	case from == LevelSeries && to == LevelPatient:
+		for _, s := range fx.related(LevelSeries, LevelStudy, id) {
+			out = append(out, fx.study(s).patient)
+		}
 	}
 	return out
 }
@@ -320,6 +324,12 @@ var conditions = []checked{
 	{`has series (ImageType == "DERIVED")`, LevelStudy},
 	{`study.date absent and has series (Modality == "MR")`, LevelStudy},
 	{`has patient (patient.label = "subj-1")`, LevelStudy},
+	{`has patient (patient.label == "SUBJ-1")`, LevelSeries},
+	{`has patient (patient.label prefix "SUBJ-1")`, LevelSeries},
+	{`has patient (patient.label like "SUBJ-?")`, LevelSeries},
+	{`has patient (patient.label = "subj-2") and Modality == "MR"`, LevelSeries},
+	{`every patient (patient.label prefix "SUBJ-2")`, LevelSeries},
+	{`has study (study.date absent and has patient (patient.label == "SUBJ-3"))`, LevelSeries},
 	{`has study (has series (Modality == "CT"))`, LevelPatient},
 	{`every study (study.date >= 2024-01-01)`, LevelPatient},
 }
@@ -427,17 +437,32 @@ func fill(t *testing.T, db *sql.DB, fx *fixture, d Dialect) {
 // needs after), compares its answers with the reference's, so search and
 // routing mean the same by one condition, and checks with series, which
 // returns the lines of a condition's plan that read a table whole, that no
-// condition the compiler serves is answered so.
+// condition the compiler serves is answered so; once with the series
+// reaching their study and patient through their parent columns, once
+// through a link (Table.Through), which must answer the same (on a
+// database that reorders outer joins the link is not used).
 func checkDatabase(t *testing.T, db *sql.DB, d Dialect, prepare func(), seriesList func(q SQL) []string) {
 	fx := newFixture()
 	fill(t, db, fx, d)
 	prepare()
-	c := Compiler{Registry: testRegistry(t), Dialect: d, Now: time.Now()}
+	for _, reg := range []struct {
+		name string
+		r    *Registry
+	}{{"parent columns", testRegistry(t)}, {"links", linkedRegistry(t)}} {
+		checkConditions(t, db, fx, Compiler{Registry: reg.r, Dialect: d, Now: time.Now()}, reg.name, seriesList)
+	}
+}
+
+// checkConditions compares each condition's answer, compiled by c, with
+// the reference's, and checks its plan with seriesList; name says which
+// registry c holds.
+func checkConditions(t *testing.T, db *sql.DB, fx *fixture, c Compiler, name string, seriesList func(q SQL) []string) {
+	t.Helper()
 	for _, k := range conditions {
 		n := mustParse(t, k.cond)
 		q, err := c.Compile(n, k.level)
 		if err != nil {
-			t.Errorf("%q: %v", k.cond, err)
+			t.Errorf("%s, %q: %v", name, k.cond, err)
 			continue
 		}
 		var want []int
@@ -451,10 +476,10 @@ func checkDatabase(t *testing.T, db *sql.DB, d Dialect, prepare func(), seriesLi
 			t.Errorf("%q selects %d of %d rows: a condition that keeps no row or every row proves nothing", k.cond, len(want), len(all))
 		}
 		if got := answer(t, db, q, tableKeys[k.level]); !slices.Equal(got, want) {
-			t.Errorf("%q: the database selects %v, routing %v", k.cond, short(got), short(want))
+			t.Errorf("%s, %q: the database selects %v, routing %v", name, k.cond, short(got), short(want))
 		}
 		if bad := seriesList(q); len(bad) > 0 {
-			t.Errorf("%q reads a table whole: %s\n%s", k.cond, strings.Join(bad, "; "), q.Where)
+			t.Errorf("%s, %q reads a table whole: %s\n%s", name, k.cond, strings.Join(bad, "; "), q.Where)
 		}
 	}
 }

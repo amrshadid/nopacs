@@ -429,6 +429,7 @@ type PipelineParts interface {
 	Disposal
 	DeleteBatches
 	SearchBackfills
+	SearchExtras
 	DeidCoverages
 	QueryRetrieveJobs
 	Transfers
@@ -439,4 +440,8 @@ type PipelineParts interface {
 	Commitments
 	Worklists
 	MPPSRecords
+	SavedSearches
+	Topics
+	TopicBatches
+	MaskedSeen
 }

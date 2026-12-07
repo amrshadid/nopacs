@@ -59,7 +59,7 @@ func planLines(st styler, v planView, w int) []string {
 	for _, c := range v.counts {
 		val := num(c.n)
 		if c.unit != "" {
-			val += " " + clean(c.unit)
+			val += " " + unitFor(c.n, clean(c.unit))
 		}
 		lines = append(lines, trunc(padRight(trunc(clean(c.label), labelW), labelW)+"  "+val, w))
 	}
@@ -142,4 +142,19 @@ func sumWidths(widths []int) int {
 		n += x
 	}
 	return n
+}
+
+// unitFor is a plural unit ("files", "studies") for the number n, in the
+// singular when n is one, so a count never reads "1 files".
+func unitFor(n int64, unit string) string {
+	if n != 1 {
+		return unit
+	}
+	switch {
+	case strings.HasSuffix(unit, "ies"):
+		return strings.TrimSuffix(unit, "ies") + "y"
+	case strings.HasSuffix(unit, "s"):
+		return strings.TrimSuffix(unit, "s")
+	}
+	return unit
 }

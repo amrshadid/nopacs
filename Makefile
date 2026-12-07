@@ -579,6 +579,16 @@ SQLITE3 ?= sqlite3
 check-master-sqlite:
 	SQLITE3="$(SQLITE3)" GO="$(GO)" bash scripts/check/master-sqlite.sh
 
+# Key requests against the built server, with curl and the command line:
+# the uniform 401 with the feature off, a request, its code, an approval,
+# slow_down, five wrong codes, the per-address bound, and a search of the
+# log, the audit and the event feed for the secret, its hash and the code.
+# The script builds both programs; CHECK_CLI and CHECK_SERVER_BIN name ready
+# ones. About 25 seconds (it waits out the settings cache and one poll interval).
+.PHONY: check-key-request
+check-key-request:
+	GO="$(GO)" $(PYTHON) -I scripts/check/key-request.py
+
 # The outside check of the server: curl, grpcurl (GRPCURL=... names one) and
 # Python's grpcio (PYTHON=... names an interpreter with
 # scripts/requirements/check-server.txt) against a real server process with
@@ -752,6 +762,18 @@ PROVE_IMPORT_ONLY ?=
 .PHONY: prove-import
 prove-import:
 	"$(PYTHON)" scripts/prove/importing.py --go "$(GO)" --only "$(PROVE_IMPORT_ONLY)" \
+		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+# The proof of searching and changing by topic (scripts/prove/search.py): the
+# real program built, served and set up with its own commands; eight series of
+# the public corpus imported, topics put on some with topic add, and the
+# search by topic (==, =, in, prefix, like, present, has, facet) and the
+# change by search (topic change --yes --wait) compared with what pydicom reads
+# from the same files, and a CSV export's topics column read with Python's csv
+# module. No container and no dcmtk; a PYTHON with pydicom.
+.PHONY: prove-search
+prove-search:
+	"$(PYTHON)" scripts/prove/search.py --go "$(GO)" \
 		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 # The proof that the archive is kept whole (scripts/prove/whole.py): the real

@@ -85,6 +85,11 @@ func watchDetails(r *v1.WatchRequest) map[string]string {
 // once the same way, and the client recovers the same way, from a new
 // status. The events of the old history stay in the database, never
 // answered, until the next pruning removes them.
+//
+// A masked key's stream, live and from a cursor alike, carries an event
+// only when everything it names is something that key may read elsewhere
+// (maskedFeed); the cursors it is given are the feed's own, past the
+// events left out.
 func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream nopacsv1connect.MonitorServiceWatchServerStream) error {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.MonitorServiceWatchProcedure)
@@ -153,13 +158,25 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		return nil
 	}
 	send = withholdConfig(own || seesConfigChanges(d, scope), send)
+	// A masked key's stream carries only what the key may read elsewhere
+	// (monitor_masked.go): each page judged as it is read, the events
+	// judged hidden left out as they are sent.
+	var tenants events.Tenants = feedTenants{c}
+	if d.Masked() {
+		mf := newMaskedFeed(c, d)
+		send = mf.send(send)
+		tenants = maskedTenants{feedTenants: feedTenants{c}, f: mf}
+		if !scope.IsInstallation() {
+			feed = mf.reader(scope.Tenant, st, feed)
+		}
+	}
 	owner := ownerOf(d)
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailStream: "opened"}})
 	switch {
 	case own:
 		err = c.feeds.Watch(ctx, events.Watch{Tenant: events.InstallationFeed, Owner: owner, Reader: feed, Cursor: req.GetCursor(), Types: types}, send)
 	case scope.IsInstallation():
-		err = c.feeds.WatchAll(ctx, events.WatchAll{Owner: owner, Tenants: feedTenants{c}, Cursors: req.GetTenantCursors(),
+		err = c.feeds.WatchAll(ctx, events.WatchAll{Owner: owner, Tenants: tenants, Cursors: req.GetTenantCursors(),
 			Resume: req.GetResume(), Types: types}, send)
 	default:
 		err = c.feeds.Watch(ctx, events.Watch{Tenant: scope.Tenant, Owner: owner, Reader: feed, Cursor: req.GetCursor(), Types: types}, send)
@@ -398,6 +415,8 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 	case *tenant.RetentionDue:
 		m.Payload = &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, Rule: p.Rule,
 			PatientId: p.PatientID, StudyId: p.StudyID}}
+	case *tenant.TopicsChanged:
+		m.Payload = topicsChangedMessage(p)
 	default:
 		commitmentEventMessage(m, e.Payload)
 		worklistEventMessage(m, e.Payload)

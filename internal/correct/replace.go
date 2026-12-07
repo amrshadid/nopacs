@@ -177,7 +177,9 @@ func (e *Engine) Replace(ctx context.Context, r ReplaceRequest) (tenant.Correcti
 	// The row takes the new revision's provenance from the line written for
 	// it, so the catalog and the metadata say the same of the bytes.
 	replaced := line.Provenance()
-	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{seriesUID: meta.after}, Replaced: &replaced}
+	// So does its search row, from the data set the line keeps once written.
+	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{seriesUID: meta.after}, Replaced: &replaced,
+		ReplacedSearch: search.ExtractInstanceJSON(line.KeptDataset())}
 	if !meta.metadata.IsZero() {
 		cc.Sidecars = map[string]tenant.SHA256{seriesUID: meta.metadata}
 	}

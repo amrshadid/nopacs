@@ -24,6 +24,9 @@ func (w *writer) bind(v any) string {
 // node writes n over the rows of level under alias; depth counts the
 // subqueries around it, so each has its own alias.
 func (w *writer) node(n Node, level Level, alias string, depth int) (string, error) {
+	if w.c.Restrict != nil {
+		return w.sure(n, level, alias, depth, true)
+	}
 	switch n := n.(type) {
 	case *Leaf:
 		return w.leaf(n, level, alias)
@@ -83,29 +86,89 @@ func (w *writer) has(h *Has, level Level, alias string, depth int) (string, erro
 	if err != nil {
 		return "", err
 	}
-	some := w.c.restricted(child, h.Level, inner)
-	in := alias + "." + outer + " IN (SELECT " + inner + "." + innerCol + " FROM " + t.Name + " " + inner + " WHERE " + some + ")"
+	in := w.someOf(level, h.Level, alias, inner, child)
 	if !h.Every {
 		return in, nil
 	}
-	// The child is written once and its text used again: a database that
-	// numbers its placeholders ($n) reads the same ones, and one that does
-	// not ("?") is given the child's values again, in the order its text
-	// holds them. Writing it a second time would double the work of each
-	// level of "every" inside another.
-	none := child
+	// The child is written once and its text used again (again): writing
+	// it a second time would double the work of each level of "every"
+	// inside another.
+	w.again(first)
+	out := "(" + in + " AND NOT EXISTS (SELECT 1 FROM " + t.Name + " " + inner + " WHERE " + inner + "." + innerCol + " = " +
+		alias + "." + outer + " AND NOT COALESCE(" + child + ", FALSE)))"
+	return out, w.checkSize(len(out))
+}
+
+// someOf writes the IN of a "has" from level to level to: the row's join
+// column under alias among the join column of the rows at level to, under
+// inner, for which where holds, through the level's link where it has one
+// (through).
+func (w *writer) someOf(level, to Level, alias, inner, where string) string {
+	outer, innerCol, _ := w.c.join(level, to)
+	t, _ := w.c.Registry.Table(to)
+	if up, ok := w.through(level, to, alias, inner, "SELECT "+inner+"."+t.Key+" FROM "+t.Name+" "+inner+" WHERE "+where); ok {
+		return up
+	}
+	return alias + "." + outer + " IN (SELECT " + inner + "." + innerCol + " FROM " + t.Name + " " + inner + " WHERE " + where + ")"
+}
+
+// again readies the values of a child written from the first value on for
+// its text to be used a second time: a database that numbers its
+// placeholders ($n) reads the same ones, and one that does not ("?") is
+// given the child's values again, in the order its text holds them.
+func (w *writer) again(first int) {
 	if w.c.Dialect.Placeholder(1) == w.c.Dialect.Placeholder(2) {
 		*w.args = append(*w.args, slices.Clone((*w.args)[first:])...)
 	}
-	seen := ""
-	if w.c.Restrict != nil {
-		if r := w.c.Restrict(h.Level, inner); r != "" {
-			seen = " AND " + r
+}
+
+// through writes the IN of a "has" up from level to the level above it
+// through the link the level's table names for it (Table.Through), on a
+// database that keeps an outer join's order (Dialect.OuterJoinsFixed), and
+// reports whether it did: the row's key among the keys the link's
+// index finds for the parents in ids, the subquery of the ids at level to
+// whose rows match (through the Via level's table first when the link
+// holds the ids of a level between). The database then reads the rows of
+// this level by their key, never every row to compare a parent column it
+// cannot reach by an index. No restriction (Compiler.Restrict) is added at
+// the Via level: the row's own parent there is the one its Parents column
+// names, which the other writing reads with none either.
+func (w *writer) through(level, to Level, alias, inner, ids string) (string, bool) {
+	if !w.c.Dialect.OuterJoinsFixed() {
+		return "", false
+	}
+	t, _ := w.c.Registry.Table(level)
+	linked, ok := w.linked(level, to, inner, ids)
+	if !ok {
+		return "", false
+	}
+	return alias + "." + t.Key + " IN (" + linked + ")", true
+}
+
+// linked writes the subquery of the keys of the rows at level whose
+// ancestor at level to is among ids, read through the level's link to it
+// (Table.Through), and reports whether the level has one. The ids at the
+// link's Via level, when it is not the level reached, are read through
+// the Via level's own link to it where that level has one (an instance's
+// series by the catalog's index of a study's series), else through its
+// table's Parents column.
+func (w *writer) linked(level, to Level, inner, ids string) (string, bool) {
+	t, _ := w.c.Registry.Table(level)
+	l, ok := t.Through[to]
+	if !ok {
+		return "", false
+	}
+	if l.Via != to {
+		m := inner + "m"
+		if via, ok := w.linked(l.Via, to, m, ids); ok {
+			ids = via
+		} else {
+			v, _ := w.c.Registry.Table(l.Via)
+			ids = "SELECT " + m + "." + v.Key + " FROM " + v.Name + " " + m + " WHERE " + m + "." + v.Parents[to] + " IN (" + ids + ")"
 		}
 	}
-	out := "(" + in + " AND NOT EXISTS (SELECT 1 FROM " + t.Name + " " + inner + " WHERE " + inner + "." + innerCol + " = " +
-		alias + "." + outer + seen + " AND NOT COALESCE(" + none + ", FALSE)))"
-	return out, w.checkSize(len(out))
+	k := inner + "l"
+	return "SELECT " + k + "." + l.Key + " FROM " + l.Table + " " + k + " WHERE " + k + "." + l.Parent + " IN (" + ids + ")", true
 }
 
 // checkSize refuses a query that has grown past the bounds of the SQL or of
@@ -133,16 +196,22 @@ func (w *writer) leaf(l *Leaf, level Level, alias string) (string, error) {
 		return w.compare(l, col, alias, alias+"."+t.Row)
 	}
 	v := alias + "v"
+	vk := v + "." + col.KeyIn(t)
 	if l.Op == OpAbsent {
 		// The values table holds a row for each value that is not empty,
 		// so a row has none where its key is not among the table's keys.
-		return alias + "." + t.Key + " NOT IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + v + "." + t.Key + " IS NOT NULL)", nil
+		return alias + "." + t.Key + " NOT IN (SELECT " + vk + " FROM " + col.Values + " " + v + " WHERE " + col.PickWhere(v) + vk + " IS NOT NULL)", nil
 	}
 	s, err := w.compare(l, col, v, "")
 	if err != nil {
 		return "", err
 	}
-	return alias + "." + t.Key + " IN (SELECT " + v + "." + t.Key + " FROM " + col.Values + " " + v + " WHERE " + s + ")", nil
+	// A values table shared by several attributes holds this one's rows
+	// under its number, which leads its indexes (Column.PickColumn).
+	if pick := col.PickWhere(v); pick != "" {
+		s = pick + "(" + s + ")"
+	}
+	return alias + "." + t.Key + " IN (SELECT " + vk + " FROM " + col.Values + " " + v + " WHERE " + s + ")", nil
 }
 
 // compare writes one comparison on col of the table under alias; row is

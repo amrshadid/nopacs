@@ -296,6 +296,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// series and its study are then archived as received (as_received).
 		var newInstances, newBytes, newPlain int64
 		var confirmed []sqlkit.ArchivedFile
+		var searched []sqlkit.InstanceSearch
 		for _, in := range c.Instances {
 			var by string
 			var archived []byte
@@ -339,6 +340,11 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			newInstances++
 			newBytes += in.Size
 			confirmed = append(confirmed, sqlkit.ArchivedFile{UID: in.SOPInstanceUID, Sum: sqlkit.ToSHA256(sum)})
+			searched = append(searched, sqlkit.InstanceSearch{UID: in.SOPInstanceUID, Row: in.Search})
+		}
+		// Each new instance's search row, with its catalog row.
+		if err := sqlkit.WriteArchivedInstanceSearch(ctx, sendingTx{tx: tx}, seriesID, searched); err != nil {
+			return err
 		}
 		// The retention start an import gave, read before the outcome of its
 		// files decides their arrivals.

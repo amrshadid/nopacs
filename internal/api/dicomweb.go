@@ -227,8 +227,22 @@ func webBase(r *http.Request, tenantName, public string) string {
 	return scheme + "://" + r.Host + "/tenants/" + tenantName + "/dicom-web"
 }
 
-// study returns the study of the Study Instance UID, or NotFound.
+// study returns the study of the Study Instance UID, or NotFound. A study a
+// masked key does not see (one that holds an instance archived as received,
+// whose UID is the sender's) is NotFound too, with the message of a study
+// the tenant lacks: any other answer would tell the key that a UID it
+// guessed is held.
 func (x *webRequest) study(ctx context.Context, studyUID string) (tenant.CatalogStudy, error) {
+	s, err := x.studyHeld(ctx, studyUID)
+	if err == nil && x.d.Masked() && s.AsReceived {
+		return tenant.CatalogStudy{}, fault.New(fault.NotFound, messageNoStudy)
+	}
+	return s, err
+}
+
+// studyHeld returns the study of the Study Instance UID whoever asks, or
+// NotFound.
+func (x *webRequest) studyHeld(ctx context.Context, studyUID string) (tenant.CatalogStudy, error) {
 	labels, err := x.p.CatalogLabels(ctx, studyUID, nil)
 	if err != nil {
 		return tenant.CatalogStudy{}, err
@@ -243,8 +257,27 @@ func (x *webRequest) study(ctx context.Context, studyUID string) (tenant.Catalog
 	return s, err
 }
 
-// series returns the series of the Series Instance UID of the study, or NotFound.
+// series returns the series of the Series Instance UID of the study, or
+// NotFound; a series a masked key does not see (seriesHidden) is NotFound
+// with the message of one the tenant lacks, as study answers for a study.
 func (x *webRequest) series(ctx context.Context, studyUID, seriesUID string) (tenant.CatalogSeries, error) {
+	s, err := x.seriesHeld(ctx, studyUID, seriesUID)
+	if err != nil {
+		return s, err
+	}
+	hidden, err := x.seriesHidden(ctx, s)
+	if err != nil {
+		return tenant.CatalogSeries{}, err
+	}
+	if hidden {
+		return tenant.CatalogSeries{}, fault.New(fault.NotFound, messageNoSeries)
+	}
+	return s, nil
+}
+
+// seriesHeld returns the series of the Series Instance UID of the study
+// whoever asks, or NotFound.
+func (x *webRequest) seriesHeld(ctx context.Context, studyUID, seriesUID string) (tenant.CatalogSeries, error) {
 	labels, err := x.p.CatalogLabels(ctx, studyUID, []string{seriesUID})
 	if err != nil {
 		return tenant.CatalogSeries{}, err

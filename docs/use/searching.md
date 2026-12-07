@@ -21,6 +21,10 @@ The same search is `SearchService.Search` of the API, and a reader's grant on
 the tenant is all it needs. Series-level QIDO-RS searches the same index, and
 study-level QIDO-RS does for the patient's and the study's attributes.
 
+A [topic](#topics) a person put on a row is a field too: `topic == "to-check"`
+finds the rows marked so, and [`nopacs topic change`](#topics) adds or removes
+topics on every row a search finds.
+
 ## What a search can name
 
 A condition is written in the condition language that [routing](routing.md#conditions)
@@ -92,8 +96,9 @@ DICOM query by patient or study matches.
 
 `nopacs search attributes <tenant>` lists every field a search can name with
 what it holds, its kind (text, code, person name, number, date, time, date and
-time), an example value and whether it is ready; the API's
-`SearchService.ListSearchAttributes` answers the same, with the catalog fields.
+time, UID), the other names a condition may give it, an example value and
+whether it is ready; the API's `SearchService.ListSearchAttributes` answers
+the same, with the catalog fields.
 
 The catalog fields are the archive's own values of a row, not read from a
 file's header:
@@ -105,8 +110,20 @@ file's header:
 | `series.label` | series | the series' label | the same |
 | `study.date` | study | date | `==`, `in`, ranges, `last 30 days` |
 | `study.receiver`, `calling_ae`, `called_ae` | study | text: the receiver's name, the sender's and the receiver's AE titles | `==`, `in`, `prefix`, `like` (exact only) |
-| `study.study_uid` | study | the Study Instance UID | `==`, `in`, `prefix`, `like` (exact only) |
-| `series.series_uid` | series | the Series Instance UID | the same |
+| `study.study_uid` | study | UID: the Study Instance UID | `==` and `=` (the same for a UID), `in`, `prefix`, `like`, `present` |
+| `series.series_uid` | series | UID: the Series Instance UID | the same |
+| `patient.created`, `study.created`, `series.created` | patient, study, series | date and time, shown as RFC 3339 in UTC (`2024-03-15T09:30:00Z`): when the series was first archived; for a study or a patient, when the oldest series or study it holds now was, so a delete of that one moves it | nothing; a search sorts by it (`--order 'series.created desc'`), read from its index at any size |
+
+A UID has no case or accent, so `=` compares it exactly, as `==` does, on its
+index. A value compared with a UID must be one (PS3.5 9.1): at most 64 bytes of
+digits in components joined by `.`, no component but `0` starting with `0`; a
+`prefix` may end in `.` (`study.study_uid prefix "2.25."`). Any other value, such
+as one pasted with a space, is refused, naming the field and the value's place
+(`value 2 is not a UID`) but never the value, rather than finding no row.
+
+`study.date` is the study date the archive read from the files when it received
+them, changed only by a [correction](correcting.md), so it is what Study Date
+(0008,0020) in the files says unless a correction changed both.
 
 A label is the one a listing shows (`pat-u7ltdkd4c3hufknf`, `stu-…`, `ser-…`),
 so `has patient (patient.label == "pat-u7ltdkd4c3hufknf")` lists that patient's
@@ -117,10 +134,113 @@ backfill job for the series already archived (`nopacs search backfill <tenant>
 <attribute> --wait`); until it is, a condition that names it is refused as not
 ready.
 
+## Extra attributes
+
+A tenant's search names the attributes in the list above. An admin of the tenant
+can make one more DICOM attribute searchable, an extra attribute, without
+changing the server:
+
+```sh
+nopacs search attribute add lab1 ContrastBolusAgent
+nopacs search attributes lab1                  # ContrastBolusAgent (extra): building
+nopacs search attribute remove lab1 ContrastBolusAgent --yes
+```
+
+What can be added is a public attribute of the data dictionary (a keyword such
+as `ContrastBolusAgent`, or a tag such as `(0018,0010)`) that is not a sequence,
+not binary or bulk data (pixel data, overlay data, an unknown VR), not a
+private attribute, not a retired one without a keyword, and not one the search
+holds already (a built-in attribute, a catalog field, an alias, or an attribute
+of an instance's own row). The answer names the kind the attribute is searched
+as, from its VR: date, time, date and time, number, UID, person name, code or
+text. A value is read from the series' file with the lowest SOP Instance UID,
+the way the built-in header attributes are, so an extra attribute holds what
+that file says for the whole series. Several values are kept in the order the
+file writes them, a condition holds when one of them matches, and `absent` is
+not served on it.
+
+An extra attribute is matched by an exact and a folded index, as the other
+header attributes are, but it has no trigram index: `contains`, `words` and a
+`like` that starts with a wildcard are refused on it, naming the reason. A
+tenant holds at most 32. A value longer than 1 KiB is kept as absent, and only
+the first 64 values of a series are kept.
+
+**The job.** Adding writes the attribute as `building` and, when the tenant
+holds series, makes a search backfill job that reads each series' metadata file
+and writes only that attribute's values; the answer shows the job and how to
+follow it (`nopacs job show <tenant> <id>`, `nopacs job follow`, or `--wait` on
+the command). A series archived while the job runs is written by the archive
+itself, so none is missed. Until the job ends a search that names the attribute
+is refused as not ready, and `nopacs search attributes` marks the attribute
+`(extra)` with its state: `building`, then `ready`. A tenant holding no series
+has the attribute ready at once and makes no job. One search backfill runs at a
+time for a tenant: an add or a removal while another has not ended is refused
+(exit 5).
+
+**Who may.** Adding and removing need the admin role on the tenant, and both are
+refused to every masked key: an added attribute makes a header value searchable
+for every key of the tenant that is not masked, which widens what original
+values a search reaches, so it is a person's decision. For the same reason the
+assistant's server (`nopacs mcp`), which runs with masked keys only, has no tool
+for either. Each add and each removal is one entry of the audit log, naming the
+attribute, its tag and kind, and the job.
+
+**Removing.** A removal makes the attribute `removing` at once (a search that
+names it is refused), then a job of the same kind deletes its values in pages
+and the attribute itself, and its place is free for another. An attribute can be
+added again afterwards; a new job fills it again. An attribute that was not
+added (a built-in one) is not found. The command asks for the keyword to be
+typed again unless `--yes` is given.
+
+**In the program.** On the search attributes screen of a tenant, an admin's
+screen offers `p`, add an attribute: a picker over the data dictionary, narrowed
+as you type by keyword, name or tag, that lists only what can be added, each with
+the kind it is searched as. Enter shows a summary before anything is sent: the
+kind, how many series the job will read, what is refused meanwhile and how it is
+undone; choose add it, and the job opens. `k` removes the added attribute under
+the cursor after its name is typed, and opens its job. The attributes list marks
+an added attribute `(added)`, and its ready column says `no: building` or `no:
+removing` until its job ends. The same list offers each attribute of an
+instance's own row as a row marked `(instance)`, so a condition on it is picked,
+not typed.
+
+## DICOM keywords for catalog fields
+
+A condition may name a catalog field by the DICOM keyword or the tag of the value
+it holds, as a DICOMweb search does (PS3.18 10.6.1):
+
+| Written | Means | Where |
+|---|---|---|
+| `StudyInstanceUID`, `(0020,000D)` | `study.study_uid` | wherever the field is |
+| `SeriesInstanceUID`, `(0020,000E)` | `series.series_uid` | wherever the field is |
+| `StudyDate`, `(0008,0020)` | `study.date` | wherever the field is |
+| `ModalitiesInStudy`, `(0008,0061)` | `has series (Modality ...)`, with the same operator and values | a search of studies only |
+
+```sh
+nopacs search lab1 'StudyInstanceUID == "1.2.826.0.1.3680043.8.498.1"' --level study
+nopacs search lab1 'SeriesInstanceUID in ("1.2.826.0.1.3680043.8.498.2", "1.2.826.0.1.3680043.8.498.3")'
+nopacs search lab1 'StudyDate between 2024-01-01 and 2024-03-31' --level study
+nopacs search lab1 'ModalitiesInStudy == "MR"' --level study
+```
+
+`ModalitiesInStudy` finds the studies holding a series of that modality, its
+meaning in a DICOM query (PS3.4 C.6.2.1.2); in a search of series or patients it
+is refused, saying to compare `Modality` instead. A study holds a value of no
+modality of its own, so neither a facet nor an export column takes it; facet
+`Modality` in a search of series.
+
+The keyword is another spelling of the field, nothing more: the search, its
+audit entry and its page token name the field itself, so a page token of a
+search written with `StudyDate` serves the same search written with
+`study.date`. A facet, an export's `fields` and a batch send's search take the
+keywords the same way (an export column asked as `StudyDate` is headed
+`study.date`). `nopacs search attributes` lists each field's other names under
+ALSO NAMED, and `ModalitiesInStudy` on the `Modality` attribute, at level study.
+
 ## Levels, has and every
 
-`--level` says what is listed: series (the default), studies or patients. The
-attributes of a series are compared at the series level; to use them from another level
+`--level` says what is listed: series (the default), studies, patients or
+[instances](#instances). The attributes of a series are compared at the series level; to use them from another level
 a condition reaches across with `has` and `every`:
 
 ```text
@@ -134,6 +254,50 @@ every study (study.date >= 2023-01-01) and Modality == "CT"   # series
 meets the condition, and `every LEVEL (...)` when at least one exists and all of them
 do. They reach down (a patient's studies and series, a study's series) and up (the
 study or patient a series is in), and nest.
+
+## Instances
+
+`--level instance` lists single files. A row is an instance's own: the labels of its
+patient, study and series, its SOP Instance UID (the archive's, which a profile that
+remaps UIDs has changed), its SOP Class UID, its Instance Number, its size and the
+time it was archived. A condition at this level names the attributes that vary
+inside a series, which `nopacs search attributes` lists under INSTANCE ATTRIBUTES;
+`ImageType` there is the instance's own, where inside `has series (...)` it is the
+series'. A condition on the series, study or patient the file belongs to is reached
+with `has`, and `has instance (...)` and `every instance (...)` reach down from a
+series, study or patient:
+
+```sh
+nopacs search lab1 'SOPClassUID == "1.2.840.10008.5.1.4.1.1.4" and has series (Modality == "MR")' --level instance --count
+nopacs search lab1 'ImageType == "LOCALIZER"' --level instance --order InstanceNumber --facet SOPClassUID
+nopacs search lab1 'has instance (ImageType == "LOCALIZER")' --level series
+nopacs search export lab1 'ImageType == "LOCALIZER"' --level instance --format jsonl --out localizers.jsonl
+```
+
+**Readiness.** Instance rows are kept as files are archived, and the files archived
+before they were kept have none until a job reads them. While that is so, a search at
+the instance level, or one that reaches instances with `has instance`, is refused
+and says so; `nopacs search attributes` shows the instance attributes as `filling`,
+and `nopacs search backfill <tenant> instance` (an admin's) builds the rows, as it
+fills any attribute. Searches at the other levels are not affected.
+
+**Downloading the instances found.** A reference can name one instance
+(`patient/study/series/<SOP Instance UID>`), so exactly the files a search found are
+downloaded, nothing more of their series:
+
+```sh
+nopacs dataset download lab1 --search 'ImageType == "LOCALIZER"' --level instance --out ./localizers
+nopacs search lab1 'ImageType == "LOCALIZER"' --level instance --all --refs |
+  nopacs dataset download lab1 --refs-file - --out ./localizers
+```
+
+The first freezes the set in a selection file, as a download by search at any level
+does; the second downloads the rows as they are when the search ran.
+
+**Masked keys.** A key that may not see original values finds no instance of a series
+that holds one archived as received, and a condition on such an instance is never
+taken as false for it, so a count, a facet or `has instance` says nothing of those
+files.
 
 ## An index must serve the query
 
@@ -210,8 +374,286 @@ nopacs setting set search.facet-rows 5000000 --tenant lab1
 Counts, facets and searches across levels cost in proportion to the rows they
 match; a page of an equality or a range does not (its first page is the same
 whether the tenant holds a thousand series or a million). Pages are in the order of
-the rows' ids and resume from a cursor, so a row archived or removed between two
-pages neither shifts one nor repeats a row.
+the rows' ids, or in the order `--order` names, and resume from a cursor, so a row
+archived or removed between two pages neither shifts one nor repeats a row.
+
+## Ordering
+
+`--order` sorts the rows by up to three fields, each written as a condition writes
+it (a keyword, a tag, a catalog field or its DICOM keyword) and followed by `asc`
+(the default) or `desc` (in any case), separated by commas:
+
+```sh
+nopacs search lab1 --level study --order 'study.date desc'
+nopacs search lab1 'Modality == "MR"' --order 'SeriesNumber, AcquisitionDateTime desc'
+nopacs search export lab1 'Modality == "CT"' --order 'StudyDate desc' --out ct.csv
+```
+
+**Which fields sort.** A field sorts when a row holds one value of it at the level
+listed: at the series level every single-valued attribute; at the study level
+`study.date`, `study.receiver`, `calling_ae`, `called_ae` and `study.study_uid`; at
+the patient level `patient.label`. `nopacs search attributes` marks each field
+`SORTABLE` with its level, and `ListSearchAttributes` answers `sortable` for each.
+A field with several values a row (`ImageType`, `PatientName`), a field of another
+level, more than three fields, or one field named twice (by any of its names) is
+refused, naming the field and why:
+
+```text
+$ nopacs search lab1 --level study --order Modality
+nopacs: search: order: Modality: it is held at level series; a study cannot be sorted by it (request id ...)
+```
+
+**How values sort.** Text sorts by its folded form where the attribute has one
+(case and accents ignored, so `mr` and `MR` sit together), else in byte order;
+numbers numerically; dates, times and date-times in time order. A row without a
+value sorts last in both directions. Rows that tie sort by their id, the first
+field's way, so the order is total and a walk by pages never repeats or loses a row.
+A search keeps the first 256 bytes of a text value (cut at the start of a
+character), so conditions and orders compare those bytes: values that differ only
+after them tie and sort by id.
+
+**What it costs.** An order of one field with no condition, or with a condition on
+that field only (`study.date last 30 days` sorted by `study.date`), is read from the
+field's index: a page costs the same at any size. Any other order is sorted by the
+database from the rows that match, which the first page counts up to the setting
+`search.sort-rows` (default 100,000; from 1,000 to 10,000,000; the installation's
+value is every tenant's default, and a tenant's admin may set its own). A search that
+matches more is refused:
+
+```text
+nopacs: the search matches more than 100000 rows, which an order is not made of;
+narrow the search, sort by the field the condition names, or ask the tenant's admin
+to raise search.sort-rows
+```
+
+Each later page of such a search sorts the rows after its cursor again, so walking
+all of them costs more than walking the same rows by id; the bound keeps that in
+reach.
+
+**Page tokens.** The page token of an ordered search holds the sort values of the
+page's last row, which come from the files (a sort by `PatientID` would put a
+patient's identifier in it), so the server seals it with a key derived from the
+installation key file: it cannot be read, and a token altered, forged, made for
+another order or another tenant, or made under another key file is refused as
+`page_token: is not one this list returned for these arguments`. A token still opens
+after a new key version is added to the key file; once the version it was sealed
+with is removed, start the search again. A search's token is at most 2 KiB, where
+other lists' tokens are at most 1 KiB.
+
+The audit entry of a search or an export records the order's fields and directions
+(`order: study.date desc, SeriesNumber`), never a value.
+
+**In an assistant and in the program.** The `search` and `export_search` tools of
+[the assistant's server](mcp.md) take `order` as a string written as `--order` is, with the same
+refusals; the tools' description points to the `sortable` field of `search_attributes`.
+The program picks the order instead of typing it: on the search screen, `a` lists the
+fields the server marks sortable at the level being searched and, with left and right,
+the direction; up to three, `d` removes the last. The screen says the order and the
+command line that does the same, the rows come in it, and the results and the export
+carry it.
+
+## Saved searches
+
+A saved search is a search kept by name in a tenant: its level, its condition, its
+order and a description. It is run again by its name, so a search someone built with
+care is not typed again or written down in a note.
+
+```sh
+nopacs search save lab1 thin-mr 'Modality == "MR" and SliceThickness < 1.5' --order SeriesNumber --description "thin MR slices"
+nopacs search saved lab1                   # the saved searches you may see
+nopacs search saved lab1 thin-mr           # one, whole
+nopacs search lab1 --saved thin-mr --count # run it
+nopacs search save lab1 thin-mr 'Modality == "MR" and SliceThickness < 1.0' --replace
+nopacs search unsave lab1 thin-mr --yes
+```
+
+`--saved` takes the place of the condition, `--level` and `--order`; giving one of
+them beside it is refused. `--count`, `--facet`, `--refs` and `--limit` still apply,
+so a saved search pipes into a download like any search. A saved search of a level
+other than series lists rows of its own level, instances too.
+
+**Who sees it.** A saved search is private to the key that made it, and to the keys
+that key was renewed into (`key rotate`). With `--shared` every key with a grant on
+the tenant sees and runs it. A reader may keep private searches; sharing a search,
+and changing or removing a shared one, needs the writer role on the tenant. An admin
+of the tenant sees every saved search and may remove any, but never changes another
+key's private one: its owner alone decides what it holds. A tenant holds at most
+1,000 saved searches and a key at most 100.
+
+**A run is under your own key.** It uses your grants and your mask, never its
+author's, so a saved search shows nobody a row their own key could not find. A search
+another person made may therefore give you different rows than it gave them.
+
+**Names are not secret.** A name is 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, unique
+in the tenant. It says what is searched for and never a value, so a patient's name
+cannot be one, and it appears in the audit log. The condition and the description
+are free text a person typed and may hold a patient's name or identifier; they are
+shown only to those who may read them, and the audit log records a saved search's
+fields and its name, never a literal.
+
+**Masked keys.** A key that may not see original values is not shown the condition or
+the description of a saved search that no masked key wrote, both free text that may hold a patient's original values: each reads `withheld` (`queryWithheld` and `descriptionWithheld` are `true` in `--json`), never an empty
+text, which would read as "every row". It may still run it, as it runs any search:
+the run is restricted like all of its searches, so the rows say nothing of files
+archived as received. A masked key may keep, share and remove searches of its own.
+
+**Replacing.** `--replace` changes the saved search of that name: the command reads
+the one there now and changes only that version, and is refused (exit 5) when
+another change came between; `--if-match` names the version a read printed with
+`--verbose`. A page token of a run is bound to the saved search as it is, and
+sealed: once the search is replaced or removed, a token of an earlier page no
+longer opens and the run starts again from its first page.
+
+**What a save checks.** The condition is checked as a search checks it, against the
+tenant's search tables as they are: a condition no index serves, or an order no
+field can sort, is refused at save with the message a search would give. The
+condition is kept in its canonical form (an alias is written as its field), so a
+saved search reads the same however it was typed. A saved search is kept in the
+tenant's database, not in storage: a rebuild of the catalog from storage does not
+bring it back.
+
+**In an assistant.** The `saved_searches` tool of [the assistant's server](mcp.md)
+lists, shows, keeps and removes saved searches (each change previewed and
+confirmed), and the `search` tool runs one with `saved_search`. A masked key reads
+a withheld condition as such.
+
+**In the program.** On the search screen, `n` keeps the search being built: it asks
+for the name and a description, offers sharing only to a writer, and shows the
+`nopacs search save` command that does the same. The same key on a search's rows
+keeps that search. `o` opens the saved searches: owner, level, whether it is shared
+and the condition (or `withheld`); enter runs one under your own key and opens its
+rows, and `d` removes one after the name is typed again.
+
+## Topics
+
+A topic is a short name you put on a patient, a study or a series, so a platform
+can mark records and find them again. It is 1 to 64 of `a-z`, `0-9`, `.`, `_` and
+`-`, compared exactly, and a row holds at most 32. The alphabet has no case and
+no space, so a topic cannot hold a person's name as free text. A name exists
+while a row has it: there is no list of allowed names.
+
+A topic grants nothing and does nothing. No route, retention rule, hold, send or
+de-identification reads one, and no topic widens or narrows what a key may read:
+a grant is per tenant, so every key that may read a row sees its topics. A topic
+is not inherited: a study's topic is not its series'. Adding or removing needs
+the writer role on the tenant; reading needs the reader role. A change that adds
+or removes any writes one `topics_changed` event and one audit entry.
+
+```sh
+nopacs topic add lab1 pat-0017/stu-01 to-check batch-3
+nopacs topic show lab1 pat-0017/stu-01
+nopacs topic list lab1 --level study
+nopacs topic remove lab1 pat-0017/stu-01 batch-3
+```
+
+A row is named by its labels, as `<patient>`, `<patient>/<study>` or
+`<patient>/<study>/<series>`. `add` says what it added and which names the row
+held already; `remove` says what it removed and which names the row did not hold.
+`list` answers each name with its level and how many rows of that level hold it,
+and `--json` of each command answers the contract's own message.
+
+**Searching by topic.** `topic` is a search field at the patient, study and
+series level, each level holding its own topics, so `topic` means the topics of
+the rows being listed and a condition on another level's topics is reached with
+`has` or `every` (`has study (topic == "trial-x")` from series). It is served by
+an index of its own, with these operators:
+
+| Operator | Means for `topic` |
+|---|---|
+| `==` | the row holds this name (a topic has no case, so `topic == "X"` finds nothing) |
+| `=` | the same, with the value folded: `topic = "To-Check"` finds `to-check` |
+| `in (...)` | the row holds one of the names |
+| `prefix` | one of the row's names starts so (`topic prefix "batch-"`) |
+| `like` | one of the names fits the pattern, `*` for any run and `?` for one character, when it starts with a literal (`topic like "batch-?"`); a pattern that starts with a wildcard is refused |
+| `present` | the row holds at least one topic |
+| `has`, `every` | a topic of a row of another level, from this one |
+
+`not` and `!=` follow the rule of every field: a `not` alone is never served,
+so write `topic == "to-check" and not Modality == "CT"`. `absent` is refused
+alone, as it is for every attribute with several values, and `contains`,
+`words` and ranges are refused (`topic` has no trigram index and is not a
+number). A row holds up to 32 topics and the condition holds when one of them
+matches.
+
+```sh
+nopacs search lab1 'topic == "to-check"' --level study --count
+nopacs search lab1 'topic prefix "batch-" and Modality == "MR"' --order 'series.created desc'
+nopacs search lab1 'has study (topic == "to-check") and Modality == "CT"'
+nopacs search lab1 'topic present' --level patient --facet topic
+```
+
+The second finds the MR series that hold a topic starting with `batch-`, newest
+first; the third the CT series of studies marked `to-check`. `--facet topic`
+lists the names the rows found hold, with how many rows hold each and
+`(no value)` for the rows with none; a row with several topics counts once under
+each. The
+`nopacs search` table and the exports carry each row's own topics: in CSV they are one cell, in order of name and joined by `\`, and
+in JSON Lines an array (`topics` of [the export](export.md#what-a-row-holds)).
+
+**Changing topics by search.** `nopacs topic change` adds or removes topics on
+every patient, study or series a search finds, in one job, so a platform does
+not run `topic add` row by row:
+
+```sh
+nopacs topic change lab1 --level series --query 'Modality == "MR"' --add to-check --preview
+nopacs topic change lab1 --level study --query 'study.date last 30 days' --add recent --remove stale
+nopacs topic change lab1 --level patient --remove batch-3 --yes --wait
+```
+
+`--level` (patient, study or series) says what the rows are, and `--query` is a
+search of that level written as `nopacs search` reads it; with none, every row
+of the level. `--add` and `--remove` take names separated by commas, at least
+one name in all and none on both sides. The instance level has no topics and is
+not offered.
+
+- **The preview.** The command first asks the server how many rows the search
+  finds now and shows the first 20 by their labels. `--preview` stops there.
+- **The confirmation.** Without `--yes` the command asks for the tenant's name to
+  be typed; with no terminal it changes nothing and exits 2.
+- **The job.** Confirmed, the change is a job that goes through the rows in pages
+  that survive a restart. It changes each row as `topic add` and `topic remove`
+  would, writes one `topics_changed` event for each row changed, and reaches no
+  row cataloged after the job was made. `--wait` follows it until it ends, with
+  the exit codes of `job watch`.
+- **Bounds.** A change reaches at most 100000 rows, and one runs at a time in a
+  tenant; a second is refused (exit 5) while one has not ended, and so is one
+  made while the tenant's catalog is being rebuilt.
+- **A full row.** A name a row holds already is left, and a row that would hold
+  more than 32 topics is left as it is and counted, never partly changed.
+- **Its counts.** `nopacs job show` prints them as Rows (the rows found),
+  Changed, Unchanged (the rows left as they were) and Left full (the rows
+  that would have held more than 32).
+- **Who may.** The writer role on the tenant, as for `topic add`. A masked key
+  previews and changes only the rows it may see, and the job says it reaches
+  only those.
+
+In the program, `T` on a search's rows (series, study and patient levels, not a
+saved search's) opens a form that picks the names to add and remove, shows the
+preview and the command that does the same, and starts the job after the
+tenant's name is typed. In the assistant, `change_topics_by_search` of
+[the assistant's server](mcp.md) does the same, previewed and confirmed like
+every change it makes.
+
+**What keeps them.** A tenant's backup and its export carry its topics, and an
+import and a restore bring them back. A rebuild of the catalog keeps each topic
+on its row by the row's stable id. A topic is in no storage, so a catalog rebuilt
+from the storages without the tenant's database does not bring them back.
+
+**Masked keys.** A masked key may add, remove and read topics on the rows it may
+see. A patient, study or series archived as received is answered not found to
+it, as a search answers it nothing, and a name held only by such rows is not
+listed to it.
+
+**In an assistant.** `get_topics` and `list_topic_names` of
+[the assistant's server](mcp.md) read at once; `add_topics` and `remove_topics`
+change a row's topics, each previewed and confirmed. Call `list_topic_names`
+first, to reuse a name in use rather than invent a second spelling.
+
+**In the program.** In the catalog, `k` opens the topics of the patient, study or
+series under the cursor, with when and by which key each was added. `a` adds
+topics: pick names already in use at that level and type new ones, each checked
+before anything is sent; `d` removes the topic under the cursor, or others picked
+among those the row holds. Each form shows the command that does the same.
 
 ## Masked keys
 
@@ -226,13 +668,34 @@ leaves such rows out the same way (an instance archived as received, and every
 instance of a series or study that holds one); a retrieve of them, their
 metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).
 
+A masked key searching by a UID searches the UIDs the archive holds. For
+de-identified data they were replaced at reception, so they carry no original
+value, and they are the UIDs the key reads in every file it is served. Searching
+by the UID of a study or series archived as received finds nothing: the answer,
+count and facet included, is byte for byte the one for a UID the tenant never
+held, so it tells the key nothing.
+
 ## In the interactive program
 
 The program builds a search by choosing, so no condition is typed. On a tenant's
 screen choose search and press enter: the list names every attribute with what it
 means and an example. Enter on an attribute opens a form: left and right choose how
 to match, tab moves to the value, enter adds the condition. The screen says the
-search in words and as the `nopacs search` command that does the same.
+search in words and as the `nopacs search` command that does the same; the `$` line
+above the keys quotes the real condition for the shell, so it pastes as shown.
+Every attribute has an example. For a text attribute the form offers the values the
+archive holds as a list (a value typed that is none of them is still taken), and a
+time is written `09:30:00`. On the rows found, `v` asks for a field and lists the
+values the rows hold of it with how many rows have each, as `--facet` does.
+
+The level is picked, not typed: `l` on the search screen goes round series, studies,
+patients and instances, and the search form's Level offers the same four. The
+attributes list ends with a row, `instance`, that says whether the instance rows are
+built; on an admin's screen tab, then backfill, builds them. An instance row opens its
+own header screen. `A` on a search's rows downloads every row found: it reads them
+all (at most 100,000), asks for a directory, shows a plan (how many files and bytes)
+and fetches nothing until it is chosen there; a search at the instance level
+downloads exactly its instances. The command that does the same is shown beside it.
 
 ![The search screen after a condition was added: the attributes, the search in words and the command that does the same](../images/screens/search.svg)
 
@@ -246,17 +709,19 @@ The rows that match: tab, then run and count, on the search screen. Enter opens 
 
 ## The command
 
-`nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]`;
-`nopacs search attributes <tenant>` lists the fields.
+`nopacs search <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]`;
+`nopacs search attributes <tenant>` lists the fields; `nopacs search <tenant> --saved <name>` runs a
+[saved search](#saved-searches).
 Quote the condition for the shell. Without a condition every row of the level is
 listed. `--limit` fetches at most 100 rows by default and the command says when
 more exist; `--all` fetches every page. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`
-(or `studies`, `patients`) and, with `--facet`, the facet as a second document
+(or `studies`, `patients`, `instances`) and, with `--facet`, the facet as a second document
 `{"facet": [{"value": ..., "count": ...}]}`. Every flag is in
 [the command reference](../reference/commands.md#nopacs-search).
 
 `--refs` writes each row as its reference alone, one per line (`pat-01`,
-`pat-01/stu-01` or `pat-01/stu-01/ser-01`), the form `dataset download
+`pat-01/stu-01`, `pat-01/stu-01/ser-01` or, for an instance,
+`pat-01/stu-01/ser-01/<SOP Instance UID>`), the form `dataset download
 --refs-file` reads, so what a search finds downloads in one line:
 
 ```sh

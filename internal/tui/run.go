@@ -64,6 +64,11 @@ type Options struct {
 	// was started with flags or the environment. It marks that context in the
 	// contexts screen.
 	Context string
+	// Waiting names the context the program was to be started through when
+	// that context holds a key request no administrator has decided. The
+	// program makes no client for it and sends its key nowhere: it opens on the
+	// contexts screen, says so, and offers the others. Only with a nil Client.
+	Waiting string
 
 	// LocalDirs are the data directories whose local socket the first screen
 	// offers when it finds one there, for a program started with no server
@@ -129,7 +134,14 @@ func newModel(ctxt context.Context, o Options) model {
 	}
 	c.localDirs = o.LocalDirs
 	m := model{c: c}
-	if o.Client == nil {
+	if o.Client == nil && o.Waiting != "" {
+		// The context to start with is waiting for approval: nothing is sent,
+		// and the other contexts are offered.
+		s, cmd := newContextList(c)
+		m.stack = []screen{s}
+		m.start = cmd
+		m.note = "context " + clean(o.Waiting) + " is waiting for approval: key not sent; choose another context"
+	} else if o.Client == nil {
 		// Nothing to talk to yet: connect to a server first.
 		m.stack = []screen{newConnectForm(c, true)}
 	} else {

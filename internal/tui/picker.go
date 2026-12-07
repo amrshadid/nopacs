@@ -347,6 +347,13 @@ func (p pickerScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	return p, nil
 }
 
+// takeAhead puts the letters typed while the picker was on its way after the
+// text it opened with, and narrows the list by the whole.
+func (p pickerScreen) takeAhead(c *ctx, text string) (screen, tea.Cmd) {
+	p.filter = p.filter.insert(text)
+	return p.filtered(c)
+}
+
 // filtered applies what was typed: the list narrows.
 func (p pickerScreen) filtered(c *ctx) (screen, tea.Cmd) {
 	p.cursor = 0

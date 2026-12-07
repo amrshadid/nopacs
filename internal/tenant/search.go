@@ -23,19 +23,33 @@ type Searching interface {
 	// value of another type, or is served by no index (an "and" is served
 	// when one child is, an "or" when every child is, and a negation alone
 	// never); as a precondition failure when it names an attribute still
-	// being filled for the series already archived (SearchAttributeState).
+	// being filled for the series already archived (SearchAttributeState),
+	// or lists instances or reaches them (has instance) while the instance
+	// rows are still being built (SearchInstanceRows).
 	// The page is of the rows of the condition's level in order of their
-	// ids, a keyset cursor resuming after the last, so a row archived or
-	// removed meanwhile neither shifts a page nor repeats a row.
+	// ids, or in SearchQuery.Order, a keyset cursor resuming after the
+	// last, so a row archived or removed meanwhile neither shifts a page
+	// nor repeats a row. An order is refused as Invalid when a field does
+	// not sort at the level (query.Registry.ResolveOrder), and as a
+	// precondition failure when the database must sort the matches and
+	// they are more than SearchQuery.SortRows.
 	Search(ctx context.Context, q SearchQuery) (SearchResult, error)
 	// SearchAttributes lists each attribute the search tables hold and
-	// whether its column is filled for every series.
+	// whether its column is filled for every series. The instance rows'
+	// state (search.InstanceRows), kept beside them, is not an attribute's
+	// and is not listed.
 	SearchAttributes(ctx context.Context) ([]SearchAttributeState, error)
+	// SearchInstanceRows says whether every instance has its row of the
+	// instance search table: Field is search.InstanceRows, Ready false
+	// while a search backfill still reads the instances archived before the
+	// rows were kept, SeriesSkipped the series its last fill could not read.
+	SearchInstanceRows(ctx context.Context) (SearchAttributeState, error)
 }
 
 // SearchQuery is a search.
 type SearchQuery struct {
-	// Level is the level whose rows are listed: patient, study or series.
+	// Level is the level whose rows are listed: patient, study, series or
+	// instance.
 	Level query.Level
 	// Condition is the checked condition (query.Parse), nil for every row.
 	Condition query.Node
@@ -57,6 +71,23 @@ type SearchQuery struct {
 	// search.facet-rows): a count that reaches it says so and stops, and a
 	// facet of more rows is refused with the bound. It is at least one.
 	CountRows int64
+	// Order, when not empty, sorts the rows by up to query.MaxOrderFields
+	// fields (query.ParseOrder), each held once at Level, ascending or
+	// descending, an absent value last either way, then by the row's id the
+	// first field's way; empty, the rows come by id. The page token is bound
+	// to the order as query.PrintOrder writes it resolved, so a token of
+	// another order is refused. An order of one field that has an index on
+	// (field, id) (search.OrderIndexes), with no condition or one comparing
+	// only that field, is read from the index whatever the tenant's size;
+	// any other is sorted by the database, which the first page bounds by
+	// SortRows. A field still being filled for the series already archived
+	// is refused as a condition naming it is.
+	Order []query.OrderField
+	// SortRows bounds the rows a search the database must sort may match
+	// (the setting search.sort-rows): the first page counts them up to it
+	// and refuses a search of more; the later pages count nothing again. It
+	// is at least one.
+	SortRows int64
 	// Fields, when not empty, asks for the values the search tables hold
 	// of each row of the page: the fields (as a condition names them) held
 	// at Level or at a level above it. They come back in SearchResult.Values.
@@ -68,7 +99,8 @@ type SearchQuery struct {
 	// that may not learn the original values. A patient with no study
 	// left is hidden too, and one with some is answered the totals of
 	// those studies alone; a series' fields of a study archived as
-	// received are left out of its Values.
+	// received are left out of its Values. An instance is hidden with its
+	// series: every instance of a series holding one archived as received.
 	Hide bool
 	// Now is when the search runs: relative dates count back from its day.
 	Now time.Time
@@ -77,13 +109,20 @@ type SearchQuery struct {
 // SearchResult is the answer to a search: the rows of the page, of the
 // level asked.
 type SearchResult struct {
-	// Patients, Studies or Series hold the page, whichever Level names.
-	Patients []CatalogPatient
-	Studies  []CatalogStudy
-	Series   []CatalogSeries
+	// Patients, Studies, Series or Instances hold the page, whichever Level
+	// names.
+	Patients  []CatalogPatient
+	Studies   []CatalogStudy
+	Series    []CatalogSeries
+	Instances []SearchInstance
 	// Values holds, when SearchQuery.Fields asked, one entry for each row of
 	// the page, in its order.
 	Values []SearchValues
+	// Topics holds, for a page of patients, studies or series, one entry for
+	// each row of the page, in its order: the row's own topics, in order of
+	// name, none for a row that holds none. A page of instances has none: an
+	// instance holds no topic.
+	Topics [][]string
 	// Next is the cursor of the next page, empty after the last.
 	Next string
 	// Total is how many rows match, when counted. AtLeast says the count
@@ -97,9 +136,35 @@ type SearchResult struct {
 	Facet []FacetCount
 }
 
+// SearchInstance is an instance as a search of instances answers it: where
+// it is, its identifiers as archived, and what the catalog keeps of its
+// file.
+type SearchInstance struct {
+	// SeriesID, StudyID and PatientID are the stable ids of its series and
+	// the rows above it (catalog_ids.go).
+	SeriesID, StudyID, PatientID string
+	// PatientLabel, StudyLabel and SeriesLabel place it.
+	PatientLabel, StudyLabel, SeriesLabel string
+	// SeriesUID is its series' Series Instance UID, as received.
+	SeriesUID string
+	// SOPInstanceUID is its SOP Instance UID, as archived.
+	SOPInstanceUID string
+	// SOPClassUID is its SOP Class UID, empty when its row holds none.
+	SOPClassUID string
+	// InstanceNumber is its Instance Number, when HasInstanceNumber: a
+	// value its row holds that is an integer.
+	InstanceNumber    int64
+	HasInstanceNumber bool
+	// Size is the bytes of its file, as archived.
+	Size int64
+	// Archived is when its file was archived.
+	Archived time.Time
+}
+
 // SearchValues are the values the search tables hold of one row, by field:
 // each text as its column holds it, a number written in its shortest exact
-// form. A field the row has no value for is absent; a field with several
+// form, a timestamp as RFC 3339 text in UTC to the microsecond (the same
+// from either database). A field the row has no value for is absent; a field with several
 // values lists them in the order the file wrote them, an empty value between
 // two others as "" so each keeps its place, and a person's name whole, its
 // component groups joined by "=" (PS3.5 6.2.1.2).

@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="386" viewBox="0 0 960 386" role="img" aria-label="nopacs: a tenant's grants">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="422" viewBox="0 0 960 422" role="img" aria-label="nopacs: a tenant's grants">
 <title>nopacs: a tenant's grants</title>
-<rect x=".5" y=".5" width="959" height="385" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<rect x=".5" y=".5" width="959" height="421" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: a tenant's grants</text>
-<path d="M18 102h924v18h-924z" fill="#d4d4d4"/>
-<path d="M22.2 201L26.4 201M22.2 201L22.2 210M30.6 201L26.4 201M30.6 201L34.8 201M156.6 201L152.4 201M156.6 201L160.8 201M165 201L160.8 201M165 201L169.2 201M173.4 201L169.2 201M173.4 201L177.6 201M181.8 201L177.6 201M181.8 201L186 201M190.2 201L186 201M190.2 201L194.4 201M198.6 201L194.4 201M198.6 201L202.8 201M207 201L202.8 201M207 201L207 210M22.2 219L22.2 210M22.2 219L22.2 228M207 219L207 210M207 219L207 228M22.2 237L22.2 228M22.2 237L22.2 246M207 237L207 228M207 237L207 246M22.2 255L22.2 246M22.2 255L22.2 264M207 255L207 246M207 255L207 264M22.2 273L26.4 273M22.2 273L22.2 264M30.6 273L26.4 273M30.6 273L34.8 273M39 273L34.8 273M39 273L43.2 273M47.4 273L43.2 273M47.4 273L51.6 273M55.8 273L51.6 273M55.8 273L60 273M64.2 273L60 273M64.2 273L68.4 273M72.6 273L68.4 273M72.6 273L76.8 273M81 273L76.8 273M81 273L85.2 273M89.4 273L85.2 273M89.4 273L93.6 273M97.8 273L93.6 273M97.8 273L102 273M106.2 273L102 273M106.2 273L110.4 273M114.6 273L110.4 273M114.6 273L118.8 273M123 273L118.8 273M123 273L127.2 273M131.4 273L127.2 273M131.4 273L135.6 273M139.8 273L135.6 273M139.8 273L144 273M148.2 273L144 273M148.2 273L152.4 273M156.6 273L152.4 273M156.6 273L160.8 273M165 273L160.8 273M165 273L169.2 273M173.4 273L169.2 273M173.4 273L177.6 273M181.8 273L177.6 273M181.8 273L186 273M190.2 273L186 273M190.2 273L194.4 273M198.6 273L194.4 273M198.6 273L202.8 273M207 273L202.8 273M207 273L207 264" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+<path d="M18 138h924v18h-924z" fill="#d4d4d4"/>
+<path d="M22.2 237L26.4 237M22.2 237L22.2 246M30.6 237L26.4 237M30.6 237L34.8 237M156.6 237L152.4 237M156.6 237L160.8 237M165 237L160.8 237M165 237L169.2 237M173.4 237L169.2 237M173.4 237L177.6 237M181.8 237L177.6 237M181.8 237L186 237M190.2 237L186 237M190.2 237L194.4 237M198.6 237L194.4 237M198.6 237L202.8 237M207 237L202.8 237M207 237L207 246M22.2 255L22.2 246M22.2 255L22.2 264M207 255L207 246M207 255L207 264M22.2 273L22.2 264M22.2 273L22.2 282M207 273L207 264M207 273L207 282M22.2 291L22.2 282M22.2 291L22.2 300M207 291L207 282M207 291L207 300M22.2 309L26.4 309M22.2 309L22.2 300M30.6 309L26.4 309M30.6 309L34.8 309M39 309L34.8 309M39 309L43.2 309M47.4 309L43.2 309M47.4 309L51.6 309M55.8 309L51.6 309M55.8 309L60 309M64.2 309L60 309M64.2 309L68.4 309M72.6 309L68.4 309M72.6 309L76.8 309M81 309L76.8 309M81 309L85.2 309M89.4 309L85.2 309M89.4 309L93.6 309M97.8 309L93.6 309M97.8 309L102 309M106.2 309L102 309M106.2 309L110.4 309M114.6 309L110.4 309M114.6 309L118.8 309M123 309L118.8 309M123 309L127.2 309M131.4 309L127.2 309M131.4 309L135.6 309M139.8 309L135.6 309M139.8 309L144 309M148.2 309L144 309M148.2 309L152.4 309M156.6 309L152.4 309M156.6 309L160.8 309M165 309L160.8 309M165 309L169.2 309M173.4 309L169.2 309M173.4 309L177.6 309M181.8 309L177.6 309M181.8 309L186 309M190.2 309L186 309M190.2 309L194.4 309M198.6 309L194.4 309M198.6 309L202.8 309M207 309L202.8 309M207 309L207 300" fill="none" stroke="#d4d4d4" stroke-width="1"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
 <text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
 <text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
@@ -27,62 +27,87 @@
 <text x="782.4" y="79" textLength="67.2" lengthAdjust="spacing" fill="#797979">operator</text>
 <text x="858" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">(user</text>
 <text x="908.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#797979">502)</text>
-<text x="34.8" y="97" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">KEY</text>
-<text x="152.4" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SCOPE</text>
-<text x="253.2" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ROLE</text>
-<text x="18" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
-<text x="34.8" y="115" textLength="100.8" lengthAdjust="spacing" fill="#1e1e1e">CGE8UVL39gUw</text>
-<text x="152.4" y="115" textLength="50.4" lengthAdjust="spacing" fill="#1e1e1e">tenant</text>
-<text x="211.2" y="115" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">lab</text>
-<text x="253.2" y="115" textLength="67.2" lengthAdjust="spacing" fill="#1e1e1e">operator</text>
-<text x="34.8" y="133" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">Dm4Z8vQt1ZkR</text>
-<text x="152.4" y="133" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
-<text x="211.2" y="133" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
-<text x="253.2" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">admin</text>
-<text x="34.8" y="151" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">dqovXcx3AbVb</text>
-<text x="152.4" y="151" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
-<text x="211.2" y="151" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
-<text x="253.2" y="151" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">reader</text>
-<text x="34.8" y="169" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">pEbSBLdsxGii</text>
+<text x="18" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">Who</text>
+<text x="51.6" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">may</text>
+<text x="85.2" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">do</text>
+<text x="110.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">what</text>
+<text x="152.4" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">on</text>
+<text x="177.6" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">this</text>
+<text x="219.6" y="97" textLength="58.8" lengthAdjust="spacing" fill="#797979">tenant:</text>
+<text x="286.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">each</text>
+<text x="328.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">line</text>
+<text x="370.8" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">is</text>
+<text x="396" y="97" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
+<text x="412.8" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">key</text>
+<text x="446.4" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">and</text>
+<text x="480" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">its</text>
+<text x="513.6" y="97" textLength="33.6" lengthAdjust="spacing" fill="#797979">role</text>
+<text x="555.6" y="97" textLength="67.2" lengthAdjust="spacing" fill="#797979">(reader,</text>
+<text x="631.2" y="97" textLength="67.2" lengthAdjust="spacing" fill="#797979">operator</text>
+<text x="706.8" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">or</text>
+<text x="732" y="97" textLength="58.8" lengthAdjust="spacing" fill="#797979">admin).</text>
+<text x="799.2" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">Add</text>
+<text x="832.8" y="97" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
+<text x="849.6" y="97" textLength="42" lengthAdjust="spacing" fill="#797979">grant</text>
+<text x="900" y="97" textLength="16.8" lengthAdjust="spacing" fill="#797979">or</text>
+<text x="18" y="115" textLength="50.4" lengthAdjust="spacing" fill="#797979">remove</text>
+<text x="76.8" y="115" textLength="33.6" lengthAdjust="spacing" fill="#797979">one.</text>
+<text x="34.8" y="133" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">KEY</text>
+<text x="152.4" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SCOPE</text>
+<text x="253.2" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ROLE</text>
+<text x="18" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
+<text x="34.8" y="151" textLength="100.8" lengthAdjust="spacing" fill="#1e1e1e">16sUueMt3epG</text>
+<text x="152.4" y="151" textLength="50.4" lengthAdjust="spacing" fill="#1e1e1e">tenant</text>
+<text x="211.2" y="151" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">lab</text>
+<text x="253.2" y="151" textLength="50.4" lengthAdjust="spacing" fill="#1e1e1e">writer</text>
+<text x="34.8" y="169" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">C3FmZNq1moGA</text>
 <text x="152.4" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
 <text x="211.2" y="169" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
-<text x="253.2" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">writer</text>
-<text x="43.2" y="205" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">CGE8UVL39gUw</text>
-<text x="34.8" y="223" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Key</text>
-<text x="93.6" y="223" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">CGE8UVL39gUw</text>
-<text x="34.8" y="241" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Scope</text>
-<text x="93.6" y="241" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
-<text x="152.4" y="241" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
-<text x="34.8" y="259" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Role</text>
-<text x="93.6" y="259" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">operator</text>
-<text x="858" y="313" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
-<text x="891.6" y="313" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
-<text x="908.4" y="313" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
-<text x="933.6" y="313" textLength="8.4" lengthAdjust="spacing" fill="#797979">4</text>
-<text x="18" y="331" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
-<text x="34.8" y="331" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
-<text x="93.6" y="331" textLength="42" lengthAdjust="spacing" fill="#797979">grant</text>
-<text x="144" y="331" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
-<text x="186" y="331" textLength="67.2" lengthAdjust="spacing" fill="#797979">--tenant</text>
-<text x="261.6" y="331" textLength="25.2" lengthAdjust="spacing" fill="#797979">lab</text>
-<text x="18" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
-<text x="85.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
-<text x="135.6" y="367" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
-<text x="186" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
-<text x="236.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
-<text x="253.2" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
-<text x="320.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
-<text x="337.2" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">add</text>
-<text x="370.8" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
-<text x="387.6" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">role</text>
-<text x="438" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">d</text>
-<text x="454.8" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">remove</text>
-<text x="522" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
-<text x="555.6" y="367" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
-<text x="631.2" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
-<text x="664.8" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
-<text x="715.2" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
-<text x="732" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">help</text>
-<text x="782.4" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
-<text x="799.2" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
+<text x="253.2" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">reader</text>
+<text x="34.8" y="187" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">pgfsNmyjMMo1</text>
+<text x="152.4" y="187" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
+<text x="211.2" y="187" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="253.2" y="187" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">admin</text>
+<text x="34.8" y="205" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">zShXaopE5WCc</text>
+<text x="152.4" y="205" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
+<text x="211.2" y="205" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="253.2" y="205" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">operator</text>
+<text x="43.2" y="241" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">16sUueMt3epG</text>
+<text x="34.8" y="259" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Key</text>
+<text x="93.6" y="259" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">16sUueMt3epG</text>
+<text x="34.8" y="277" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Scope</text>
+<text x="93.6" y="277" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
+<text x="152.4" y="277" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">lab</text>
+<text x="34.8" y="295" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Role</text>
+<text x="93.6" y="295" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">writer</text>
+<text x="858" y="349" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
+<text x="891.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="908.4" y="349" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="933.6" y="349" textLength="8.4" lengthAdjust="spacing" fill="#797979">4</text>
+<text x="18" y="367" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="367" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
+<text x="93.6" y="367" textLength="42" lengthAdjust="spacing" fill="#797979">grant</text>
+<text x="144" y="367" textLength="33.6" lengthAdjust="spacing" fill="#797979">list</text>
+<text x="186" y="367" textLength="67.2" lengthAdjust="spacing" fill="#797979">--tenant</text>
+<text x="261.6" y="367" textLength="25.2" lengthAdjust="spacing" fill="#797979">lab</text>
+<text x="18" y="403" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>
+<text x="85.2" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">move</text>
+<text x="135.6" y="403" textLength="42" lengthAdjust="spacing" fill="#797979">enter</text>
+<text x="186" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">open</text>
+<text x="236.4" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">/</text>
+<text x="253.2" y="403" textLength="50.4" lengthAdjust="spacing" fill="#797979">filter</text>
+<text x="320.4" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
+<text x="337.2" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">add</text>
+<text x="370.8" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">a</text>
+<text x="387.6" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">role</text>
+<text x="438" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">d</text>
+<text x="454.8" y="403" textLength="50.4" lengthAdjust="spacing" fill="#797979">remove</text>
+<text x="522" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">tab</text>
+<text x="555.6" y="403" textLength="58.8" lengthAdjust="spacing" fill="#797979">actions</text>
+<text x="631.2" y="403" textLength="25.2" lengthAdjust="spacing" fill="#797979">esc</text>
+<text x="664.8" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">back</text>
+<text x="715.2" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">?</text>
+<text x="732" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">help</text>
+<text x="782.4" y="403" textLength="8.4" lengthAdjust="spacing" fill="#797979">q</text>
+<text x="799.2" y="403" textLength="33.6" lengthAdjust="spacing" fill="#797979">quit</text>
 </g></svg>

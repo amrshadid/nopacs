@@ -126,12 +126,16 @@ from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
 study or series archived as received, and an order by one lists them last.
+In the interactive program a masked key's holder who opens such a series is told
+why it has no instances list and no download ("a masked key is never answered an
+original value"), instead of meeting an empty list or a failed download.
 Its DICOMweb search of studies and series, with or without a condition, leaves
 out every study that holds an instance archived as received and every series in
 or of one, so pages and counts never show what was left out; its DICOMweb search
-of instances and its retrieve and metadata requests are refused
-(`403`) when they reach such data, and `ReadFiles` of such data is refused before
-its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
+of instances leaves such data out too, and a retrieve, metadata, rendered,
+thumbnail, frame or bulk data request naming a UID of such data is answered
+`404`, exactly as one naming a UID the tenant never held; `ReadFiles` of such
+data is refused before its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 
@@ -366,3 +370,12 @@ it came ([de-identification](deidentification.md)).
   one read of the master database each, counts against the address and, past
   the limit, is held for a second before it is answered. Anything else from a
   blocked address is refused without a read.
+- Key requests, when an installation turns them on (`key.request.tenants`), can
+  be denied by a flood from many addresses: each address is held to
+  `key.request.per-address` an hour, but the waiting list is shared, and when it
+  is full a real asker is answered as if requests were off. Nothing else is
+  affected, and an administrator clears the list with `nopacs key refuse
+  --all-pending`. What tells a stranger that a tenant takes requests is a request
+  that succeeds, which makes a waiting request the administrator sees; the answers
+  and their time (at least 250 ms) are otherwise the same for a tenant that is not
+  listed, one that does not exist and one that is full.

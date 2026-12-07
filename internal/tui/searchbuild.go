@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,11 @@ var attrGuides = map[string]attrGuide{
 	"calling_ae":            {"AE title of the sender that sent the study", "text", "SCANNER", v1.SearchLevel_SEARCH_LEVEL_STUDY},
 	"called_ae":             {"AE title the study was sent to", "text", "NOPACS", v1.SearchLevel_SEARCH_LEVEL_STUDY},
 	"patient.label":         {"the patient's label", "text", "pat-u7ltdkd4", v1.SearchLevel_SEARCH_LEVEL_PATIENT},
+	"AccessionNumber":       {"number the site gave the order for the study", "text", "A1234567", 0},
+	"StudyID":               {"identifier the site gave the study", "text", "S17", 0},
+	"PatientID":             {"the patient's identifier after de-identification", "text", "SUBJ-0042", 0},
+	"PatientName":           {"the patient's name after de-identification", "text", "Doe^Jane", 0},
+	"StudyTime":             {"time of day the study began", "time", "09:30:00", 0},
 }
 
 // catalogFields are the fields of the catalog a condition may name beside the
@@ -75,7 +81,36 @@ func guideOf(field string) attrGuide {
 	if g, ok := attrGuides[field]; ok {
 		return g
 	}
-	return attrGuide{"a value read from the file's header", "text", "...", 0}
+	return attrGuide{"a value read from the file's header", "text", "VALUE", 0}
+}
+
+// guideForAttr is what is known of an attribute the server listed: the
+// program's own guide when it has one, otherwise what the server says of the
+// attribute (its words, the form of its value and an example), so an
+// attribute added to the archive never shows a placeholder where an example
+// belongs.
+func guideForAttr(a *v1.SearchAttribute) attrGuide {
+	if g, ok := attrGuides[a.GetField()]; ok {
+		return g
+	}
+	g := guideOf(a.GetField())
+	if d := a.GetDescription(); d != "" {
+		g.meaning = d
+	}
+	if e := a.GetExample(); e != "" {
+		g.example = strings.Trim(e, `"`)
+	}
+	switch a.GetKind() {
+	case "number":
+		g.kind = "number"
+	case "date":
+		g.kind = "date"
+	case "time":
+		g.kind = "time"
+	case "date and time":
+		g.kind = "datetime"
+	}
+	return g
 }
 
 // searchOp is a way to match a value: its words, the operator the condition
@@ -92,7 +127,7 @@ func opsFor(kind string) []searchOp {
 	case "number":
 		return []searchOp{{"equals", "==", 1}, {"is at least", ">=", 1}, {"is at most", "<=", 1}, {"is more than", ">", 1},
 			{"is less than", "<", 1}, {"is between", "between", 2}, {"is one of", "in", 3}}
-	case "date":
+	case "date", "time", "datetime":
 		return []searchOp{{"is on", "==", 1}, {"is after", ">", 1}, {"is before", "<", 1}, {"is between", "between", 2}}
 	}
 	return []searchOp{{"is", "=", 1}, {"is exactly", "==", 1}, {"is not", "!=", 1}, {"starts with", "prefix", 1},
@@ -105,6 +140,9 @@ type searchCond struct {
 	attr string
 	op   searchOp
 	vals []string
+	// level is the level the attribute belongs to when it is not the series'
+	// own and the attribute's name does not say: an attribute of an instance's row.
+	level v1.SearchLevel
 }
 
 // query is the condition as the condition language writes it.
@@ -139,9 +177,33 @@ func (s searchCond) words() string {
 type searchBuild struct {
 	level v1.SearchLevel
 	conds []searchCond
+	// order is the fields the rows are sorted by, as the server names them.
+	order []*v1.SearchOrder
 	total *int64
 	lower bool
 	ran   bool
+}
+
+// params is what the build asks of the server when it is run.
+func (b searchBuild) params() searchParams {
+	return searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true, order: b.order}
+}
+
+// orderText is the order in words for the pane: each field with its
+// direction, or the way rows come when none is set.
+func (b searchBuild) orderText() string {
+	if len(b.order) == 0 {
+		return "Order: as archived; a adds a field to sort by, d removes the last"
+	}
+	parts := make([]string, len(b.order))
+	for i, o := range b.order {
+		dir := "smallest first"
+		if o.GetDescending() {
+			dir = "largest first"
+		}
+		parts[i] = o.GetField() + " " + dir
+	}
+	return "Order: " + strings.Join(parts, ", ")
 }
 
 // levelOrSeries is the level a build lists, series when none is set.
@@ -159,6 +221,8 @@ func levelWord(l v1.SearchLevel) string {
 		return "studies"
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return "patients"
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return "instances"
 	}
 	return "series"
 }
@@ -172,13 +236,18 @@ func levelName(l v1.SearchLevel) string {
 		return "study"
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return "patient"
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return "instance"
 	}
 	return "series"
 }
 
-// levelRank orders the levels from the smallest: series, study, patient.
+// levelRank orders the levels from the smallest: instance, series, study,
+// patient.
 func levelRank(l v1.SearchLevel) int {
 	switch l {
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return -1
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
 		return 1
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
@@ -189,6 +258,9 @@ func levelRank(l v1.SearchLevel) int {
 
 // condLevel is the level a condition's attribute belongs to.
 func condLevel(s searchCond) v1.SearchLevel {
+	if s.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
+		return s.level
+	}
 	if l := guideOf(s.attr).level; l != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
 		return l
 	}
@@ -252,14 +324,40 @@ func (b searchBuild) wordsText() string {
 
 // command is the command of the command line that runs the same search.
 func (b searchBuild) command(tenant string) string {
+	return paramsCommand(tenant, b.params())
+}
+
+// shellWord quotes a word for a shell whatever it holds: single quotes, with
+// each quote inside written as '\”, so a condition pastes as it was typed.
+func shellWord(s string) string {
+	return "'" + strings.ReplaceAll(clean(s), "'", `'\''`) + "'"
+}
+
+// paramsCommand is the command line that runs the search p asks for: the
+// condition quoted, then the level, the order, the count and the facet.
+func paramsCommand(tenant string, p searchParams) string {
 	cmd := "nopacs search " + clean(tenant)
-	if q := b.queryText(); q != "" {
-		cmd += " '" + strings.ReplaceAll(clean(q), "'", `'\''`) + "'"
+	if p.saved != "" {
+		// A saved search is run as it was saved: no condition, level or order.
+		cmd += " --saved " + clean(p.saved) // a name is of a-z, 0-9, ".", "_" and "-": no quoting
+	} else {
+		if p.query != "" {
+			cmd += " " + shellWord(p.query)
+		}
+		if p.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED && p.level != v1.SearchLevel_SEARCH_LEVEL_SERIES {
+			cmd += " --level " + levelName(p.level)
+		}
+		if len(p.order) > 0 {
+			cmd += " --order " + shellWord(orderWords(p.order))
+		}
 	}
-	if b.levelOrSeries() != v1.SearchLevel_SEARCH_LEVEL_SERIES {
-		cmd += " --level " + levelName(b.levelOrSeries())
+	if p.count {
+		cmd += " --count"
 	}
-	return cmd + " --count"
+	if p.facet != "" {
+		cmd += " --facet " + clean(p.facet)
+	}
+	return cmd
 }
 
 // matches words the answer of the last run, or says how to get one.
@@ -294,12 +392,12 @@ var searchExamples = []struct {
 	title string
 	b     searchBuild
 }{
-	{"MR series", searchBuild{conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"MR"`}}}}},
-	{"T1 weighted series, by what the series is called", searchBuild{conds: []searchCond{{"SeriesDescription", opsFor("text")[4], []string{`"t1"`}}}}},
-	{"Thin slices: under 1.5 mm", searchBuild{conds: []searchCond{{"SliceThickness", opsFor("number")[4], []string{"1.5"}}}}},
-	{"Studies that hold a CT series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"CT"`}}}}},
-	{"Studies of 2024", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}}}}},
-	{"Patients that have a PET series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"PT"`}}}}},
+	{"MR series", searchBuild{conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"MR"`}, 0}}}},
+	{"T1 weighted series, by what the series is called", searchBuild{conds: []searchCond{{"SeriesDescription", opsFor("text")[4], []string{`"t1"`}, 0}}}},
+	{"Thin slices: under 1.5 mm", searchBuild{conds: []searchCond{{"SliceThickness", opsFor("number")[4], []string{"1.5"}, 0}}}},
+	{"Studies that hold a CT series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"CT"`}, 0}}}},
+	{"Studies of 2024", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}, 0}}}},
+	{"Patients that have a PET series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"PT"`}, 0}}}},
 }
 
 // valueFor turns what a person typed into the form the condition language
@@ -325,6 +423,13 @@ func valueFor(kind, raw string) (string, error) {
 			return "", fault.New(fault.Invalid, raw+" is not a date: write it like 2024-01-31")
 		}
 		return d, nil
+	case "time", "datetime":
+		// A time of day, or a day and time, is written as the file holds it,
+		// digits with the separators of ISO 8601, and is not quoted.
+		if strings.Trim(raw, "0123456789:.T-") != "" {
+			return "", fault.New(fault.Invalid, raw+" is not a time: write it like 09:30:00 or 2024-03-15T09:30:00")
+		}
+		return raw, nil
 	}
 	if strings.ContainsAny(raw, "\"\\") {
 		return "", fault.New(fault.Invalid, "a value may not hold a double quote or a backslash")
@@ -334,37 +439,60 @@ func valueFor(kind, raw string) (string, error) {
 
 // newConditionForm asks, for one attribute, how to match and the value, with
 // what the attribute means, an example and the form its value takes written on
-// the form; on enter it tells the search screen the condition it built.
-func newConditionForm(c *ctx, owner int, attr string) screen {
-	g := guideOf(attr)
+// the form; on enter it tells the search screen the condition it built. values,
+// when the archive's values of the attribute are known, are offered as a picker
+// for the value (a value typed that is none of them is still taken).
+func newConditionForm(c *ctx, owner int, attr string, g attrGuide, values []pickItem) screen {
 	ops := opsFor(g.kind)
 	words := make([]string, len(ops))
 	for i, o := range ops {
 		words[i] = o.words
 	}
 	format := map[string]string{
-		"text":   "text, as it is in the file (letters are matched without regard to case)",
-		"number": "a number, such as 1.5",
-		"date":   "a date, written 2024-01-31 (or 20240131)",
+		"text":     "text, as it is in the file (letters are matched without regard to case)",
+		"number":   "a number, such as 1.5",
+		"date":     "a date, written 2024-01-31 (or 20240131)",
+		"time":     "a time of day, written 09:30:00",
+		"datetime": "a day and time, written 2024-03-15T09:30:00",
 	}[g.kind]
+	match := formField{label: "Match", choices: words}
+	if g.kind == "text" {
+		match.hint = "\"is\" ignores case and accents; \"is exactly\" matches the value as it is written"
+	}
+	value := formField{label: "Value", hint: "e.g. " + g.example + "; for \"is one of\" separate values with commas"}
+	if len(values) > 0 {
+		value = pickerField("Value", "enter picks one of the values the archive holds, or type another; for \"is one of\" type them separated by commas", "value", values, "")
+		value.pick.typed = func(text string) error {
+			for _, part := range strings.Split(text, ",") {
+				if _, err := valueFor(g.kind, part); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	intro := []string{
+		clean(attr) + ": " + g.meaning + ".",
+		"Example: " + clean(attr) + " " + ops[0].words + " " + g.example + ".",
+		"Left and right choose how to match; then give the value: " + format + ".",
+	}
+	if g.kind == "text" {
+		intro = append(intro, "\"is\" ignores case and accents (MR matches mr); \"is exactly\" needs the same letters, accents and case.")
+	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Add a condition on " + clean(attr),
-		intro: []string{
-			clean(attr) + ": " + g.meaning + ".",
-			"Example: " + clean(attr) + " " + ops[0].words + " " + g.example + ".",
-			"Left and right choose how to match; then type the value: " + format + ".",
-		},
+		intro:   intro,
 		fields: []formField{
-			{label: "Match", choices: words},
-			{label: "Value", hint: "e.g. " + g.example + "; for \"is one of\" separate values with commas"},
+			match,
+			value,
 			{label: "And", hint: "only for \"is between\": the other end, included"},
 		},
 		verb: "add",
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		op := ops[f.fields[0].sel]
-		cond := searchCond{attr: attr, op: op}
+		cond := searchCond{attr: attr, op: op, level: g.level}
 		switch op.arity {
 		case 0:
 		case 2:
@@ -438,7 +566,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	l.params = searchBuild{}
 	l.cmdOf = func(l listScreen) string { return l.params.(searchBuild).command(tenant) }
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd { return searchAttributesPage(c, l.id, l.gen, tenant) }
-	l.paneRows, l.pane = 5, func(c *ctx, l listScreen, sel *row) []string {
+	l.paneRows, l.pane = 6, func(c *ctx, l listScreen, sel *row) []string {
 		b := l.params.(searchBuild)
 		lines := wrap("Looking for "+b.wordsText(), max(c.w, 10))
 		if len(lines) > 2 {
@@ -447,20 +575,38 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		for len(lines) < 2 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, b.matches())
+		lines = append(lines, b.matches(), b.orderText())
 		if sel != nil {
-			a, _ := sel.ref.(*v1.SearchAttribute)
-			g := guideOf(a.GetField())
+			a, lvl := attrOf(sel.ref)
+			if a.GetField() == instanceRowsField {
+				return paneOf(c, append(lines, "instance rows: one for each file, with its own number, SOP class and image type; choose the level on the search screen to list them")...)
+			}
+			g := guideAt(a, lvl)
 			lines = append(lines, a.GetField()+" ("+g.kind+"): "+g.meaning+"; try: "+a.GetField()+" "+opsFor(g.kind)[0].words+" "+g.example)
 		}
 		return paneOf(c, lines...)
 	}
 	l.open = func(c *ctx, l listScreen, r row) tea.Cmd {
-		a, _ := r.ref.(*v1.SearchAttribute)
+		a, lvl := attrOf(r.ref)
+		if a.GetField() == instanceRowsField {
+			if !a.GetReady() {
+				return say("the instance rows are not built yet: tab, then backfill, builds them, and until then a search at the instance level is refused")
+			}
+			return say("the instance rows are ready: tab, then level, chooses the instance level, and the conditions you add then reach each file's own series, study and patient")
+		}
 		if !a.GetReady() {
+			if a.GetState() == "removing" {
+				return say(a.GetField() + " is being removed: a search that names it is refused")
+			}
 			return say(a.GetField() + " is still being filled: a search that names it is refused until it is ready")
 		}
-		return push(newConditionForm(c, l.id, a.GetField()), nil)
+		g := guideAt(a, lvl)
+		if g.kind != "text" {
+			return push(newConditionForm(c, l.id, a.GetField(), g, nil), nil)
+		}
+		// The values the archive holds are read first, so the form offers
+		// them; a read that fails leaves the value to be typed.
+		return facetValuesCall(c, l.id, tenant, a.GetField(), g)
 	}
 	self := func(act string) func(c *ctx, self screen, _ any) tea.Cmd {
 		return func(_ *ctx, s screen, _ any) tea.Cmd { return toSelf(s.sid(), searchActMsg{act}) }
@@ -469,6 +615,15 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "r", help: "run and count", do: self("run")},
 		{key: "x", help: "remove last condition", do: self("remove")},
 		{key: "l", help: "level", do: self("level")},
+		{key: "a", help: "add a field to sort by", do: func(c *ctx, s screen, _ any) tea.Cmd {
+			cur, _ := s.(listScreen)
+			b := cur.params.(searchBuild)
+			if len(b.order) >= maxSearchOrder {
+				return say("a search sorts by at most three fields: d removes the last one first")
+			}
+			return orderFieldsCall(c, s.sid(), tenant, b.levelOrSeries())
+		}},
+		{key: "d", help: "remove the last sort field", do: self("unorder")},
 		{key: "w", help: "worked examples", do: func(c *ctx, s screen, _ any) tea.Cmd {
 			ns, cmd := newExamples(c, s.sid())
 			return push(ns, cmd)
@@ -477,35 +632,66 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "s", help: "type a condition", do: func(c *ctx, s screen, _ any) tea.Cmd {
 			cur, _ := s.(listScreen)
 			p := cur.params.(searchBuild)
-			return push(newSearchForm(c, tenant, searchParams{level: p.level, query: p.queryText()}, ""), nil)
+			return push(newSearchForm(c, tenant, searchParams{level: p.level, query: p.queryText(), order: p.order}, ""), nil)
 		}},
 		{key: "v", help: "values of the attribute", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			a, _ := ref.(*v1.SearchAttribute)
+			a, _ := attrOf(ref)
 			return push(newSearchForm(c, tenant, searchParams{}, a.GetField()), nil)
 		}},
+		{key: "n", help: "keep this search by name", do: func(c *ctx, s screen, _ any) tea.Cmd {
+			cur, _ := s.(listScreen)
+			b := cur.params.(searchBuild)
+			return push(newSaveSearchForm(c, tenant, searchParams{level: b.level, query: b.queryText(), order: b.order}), nil)
+		}},
+		{key: "o", help: "open the saved searches", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			ns, cmd := newSavedList(c, tenant)
+			return push(ns, cmd)
+		}},
 		backfillAction(tenant),
+		addAttributeAction(tenant),
+		removeAttributeAction(tenant),
 	}
 	l.actions = allowed(c, tenant, l.actions)
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		b := l.params.(searchBuild)
 		switch m := msg.(type) {
+		case facetValuesMsg:
+			return l, push(newConditionForm(c, l.id, m.field, m.guide, m.values), nil), true
 		case condAddedMsg:
 			b.conds, b.ran = append(append([]searchCond{}, b.conds...), m.cond), false
 		case examplePickedMsg:
 			b = m.b
+		case orderFieldsMsg:
+			// A field already in the order is not offered twice.
+			var free []orderChoice
+			for _, ch := range m.fields {
+				if !slices.ContainsFunc(b.order, func(o *v1.SearchOrder) bool { return o.GetField() == ch.field }) {
+					free = append(free, ch)
+				}
+			}
+			if len(free) == 0 {
+				return l, say("no other field of the " + levelName(b.levelOrSeries()) + " level can sort the rows"), true
+			}
+			return l, push(newOrderForm(c, l.id, free), nil), true
+		case orderAddedMsg:
+			b.order, b.ran = append(append([]*v1.SearchOrder{}, b.order...), m.order), false
 		case searchActMsg:
 			switch m.act {
 			case "remove":
 				if len(b.conds) > 0 {
 					b.conds, b.ran = b.conds[:len(b.conds)-1], false
 				}
+			case "unorder":
+				if len(b.order) > 0 {
+					b.order, b.ran = b.order[:len(b.order)-1], false
+				}
 			case "clear":
-				b = searchBuild{level: b.level}
+				b = searchBuild{level: b.level, order: b.order}
 			case "level":
-				b.level, b.ran = nextLevel(b.levelOrSeries()), false
+				// The fields that sort belong to a level: another level's order would be refused.
+				b.level, b.order, b.ran = nextLevel(b.levelOrSeries()), nil, false
 			case "run":
-				p := searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true}
-				return l, searchPage(c, l.id, 0, "", tenant, p), true
+				return l, searchPage(c, l.id, 0, "", tenant, b.params()), true
 			}
 		case searchPageMsg:
 			if !m.first {
@@ -513,7 +699,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			}
 			b.total, b.lower, b.ran = m.total, m.lower, true
 			l.params = b
-			rl := newSearchResults(c, tenant, searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true})
+			rl := newSearchResults(c, tenant, b.params())
 			rl.gen++
 			rl.loading = true
 			m.page.gen = rl.gen
@@ -529,13 +715,16 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	return nl, cmd
 }
 
-// nextLevel is the level after l, from series to studies to patients and round.
+// nextLevel is the level after l, from series to studies to patients to
+// instances and round.
 func nextLevel(l v1.SearchLevel) v1.SearchLevel {
 	switch l {
 	case v1.SearchLevel_SEARCH_LEVEL_SERIES:
 		return v1.SearchLevel_SEARCH_LEVEL_STUDY
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
 		return v1.SearchLevel_SEARCH_LEVEL_PATIENT
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return v1.SearchLevel_SEARCH_LEVEL_INSTANCE
 	}
 	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }

@@ -43,6 +43,14 @@ var secretFields = []string{
 	"nopacs.v1.CreateWebhookRequest.credential",
 	// A download link fetches an instance with no key until it ends.
 	"nopacs.v1.DownloadLink.url",
+	// A key request's code ties the request to the person who reads it out
+	// to the admin; it is told only to the asker and typed only by the
+	// admin. The hash of the asker's secret is kept by the server, but no
+	// log, event or audit entry may hold it either.
+	"nopacs.v1.RequestKeyRequest.hash",
+	"nopacs.v1.RequestKeyResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.code",
+	"nopacs.v1.ApproveKeyRequestRequest.code",
 }
 
 // patientDataFields are the fields through which a file's values cross the
@@ -76,7 +84,16 @@ var patientDataFields = []string{
 	"nopacs.v1.TextListSummary.sha256",
 	"nopacs.v1.EditChange.value",
 	"nopacs.v1.SearchRequest.query",
+	// A saved search's condition is a search's, kept; its description is a
+	// person's free text, which may name a patient.
+	"nopacs.v1.SavedSearch.query",
+	"nopacs.v1.SavedSearch.description",
+	"nopacs.v1.SaveSearchRequest.query",
+	"nopacs.v1.SaveSearchRequest.description",
 	"nopacs.v1.SendBatchJob.query",
+	// A change of topics by search's condition, as a batch send's.
+	"nopacs.v1.ChangeTopicsBySearchRequest.query",
+	"nopacs.v1.TopicsBatchJob.query",
 	"nopacs.v1.EditPreviewAttribute.old_value",
 	"nopacs.v1.EditPreviewAttribute.new_value",
 	"nopacs.v1.PatientIDIssuer.issuer",
@@ -159,6 +176,37 @@ var textFields = []string{
 	"nopacs.v1.SetKeyRulesRequest.id",
 	"nopacs.v1.SetKeyRulesRequest.networks",
 	"nopacs.v1.SetKeyRulesRequest.client_cert_sha256",
+	// A key request as an admin lists it and as its asker writes it: ids,
+	// a tenant's name, an address, a page token, a refusal's reason, and
+	// what the asker claims of itself (holder, justification), never its
+	// secret, which never leaves the asker, nor the code.
+	"nopacs.v1.KeyRequest.id",
+	"nopacs.v1.KeyRequest.tenant",
+	"nopacs.v1.KeyRequest.holder",
+	"nopacs.v1.KeyRequest.justification",
+	"nopacs.v1.KeyRequest.address",
+	"nopacs.v1.KeyRequest.decided_by",
+	"nopacs.v1.KeyRequest.reason",
+	"nopacs.v1.RequestKeyRequest.tenant",
+	"nopacs.v1.RequestKeyRequest.holder",
+	"nopacs.v1.RequestKeyRequest.justification",
+	"nopacs.v1.RequestKeyRequest.hash",
+	"nopacs.v1.RequestKeyResponse.id",
+	"nopacs.v1.RequestKeyResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.tenant",
+	"nopacs.v1.KeyRequestStatusResponse.reason",
+	"nopacs.v1.ListKeyRequestsRequest.tenant",
+	"nopacs.v1.ListKeyRequestsRequest.page_token",
+	"nopacs.v1.ListKeyRequestsResponse.next_page_token",
+	"nopacs.v1.ApproveKeyRequestRequest.id",
+	"nopacs.v1.ApproveKeyRequestRequest.code",
+	"nopacs.v1.ApproveKeyRequestRequest.holder",
+	"nopacs.v1.ApproveKeyRequestRequest.networks",
+	"nopacs.v1.ApproveKeyRequestRequest.client_cert_sha256",
+	"nopacs.v1.RefuseKeyRequestRequest.id",
+	"nopacs.v1.RefuseKeyRequestRequest.tenant",
+	"nopacs.v1.RefuseKeyRequestRequest.reason",
 
 	// audit.proto
 	"nopacs.v1.AuditEntry.id",
@@ -493,6 +541,9 @@ var textFields = []string{
 	"nopacs.v1.Series.id",
 	"nopacs.v1.Series.study_id",
 	"nopacs.v1.Series.patient_id",
+	"nopacs.v1.SearchInstance.series_id",
+	"nopacs.v1.SearchInstance.study_id",
+	"nopacs.v1.SearchInstance.patient_id",
 	"nopacs.v1.ScrubFindingChanged.series_id",
 	"nopacs.v1.ScrubFindingChanged.study_id",
 	"nopacs.v1.ScrubFindingChanged.patient_id",
@@ -529,6 +580,12 @@ var textFields = []string{
 	"nopacs.v1.Series.storage",
 	"nopacs.v1.Series.manifest_sha256",
 	"nopacs.v1.Series.receiver",
+	"nopacs.v1.SearchInstance.patient_label",
+	"nopacs.v1.SearchInstance.study_label",
+	"nopacs.v1.SearchInstance.series_label",
+	"nopacs.v1.SearchInstance.series_instance_uid",
+	"nopacs.v1.SearchInstance.sop_instance_uid",
+	"nopacs.v1.SearchInstance.sop_class_uid",
 	"nopacs.v1.ListPatientsRequest.tenant",
 	"nopacs.v1.ListPatientsRequest.label_prefix",
 	"nopacs.v1.ListPatientsRequest.page_token",
@@ -1455,10 +1512,41 @@ var textFields = []string{
 	// patientDataFields too.
 	"nopacs.v1.BackfillAttributeRequest.tenant",
 	"nopacs.v1.BackfillAttributeRequest.attribute",
+	// An extra attribute is named by a DICOM keyword or tag, which the server
+	// checks against the data dictionary; its state is one of three words.
+	"nopacs.v1.AddSearchAttributeRequest.tenant",
+	"nopacs.v1.AddSearchAttributeRequest.attribute",
+	"nopacs.v1.RemoveSearchAttributeRequest.tenant",
+	"nopacs.v1.RemoveSearchAttributeRequest.attribute",
+	"nopacs.v1.SearchAttribute.state",
 	"nopacs.v1.SearchRequest.tenant",
 	"nopacs.v1.SearchRequest.query",
 	"nopacs.v1.SearchRequest.page_token",
 	"nopacs.v1.SearchRequest.facet",
+	"nopacs.v1.SearchRequest.saved_search",
+	"nopacs.v1.SearchOrder.field",
+	// A saved search: its name (the label alphabet in lower case), its
+	// condition and description (in patientDataFields too), its owner's key
+	// id and holder, the tenant and page tokens of its methods, and its etag.
+	"nopacs.v1.SavedSearch.name",
+	"nopacs.v1.SavedSearch.query",
+	"nopacs.v1.SavedSearch.description",
+	"nopacs.v1.SavedSearch.owner_key_id",
+	"nopacs.v1.SavedSearch.owner_holder",
+	"nopacs.v1.SavedSearch.etag",
+	"nopacs.v1.SaveSearchRequest.tenant",
+	"nopacs.v1.SaveSearchRequest.name",
+	"nopacs.v1.SaveSearchRequest.query",
+	"nopacs.v1.SaveSearchRequest.description",
+	"nopacs.v1.SaveSearchRequest.etag",
+	"nopacs.v1.GetSavedSearchRequest.tenant",
+	"nopacs.v1.GetSavedSearchRequest.name",
+	"nopacs.v1.ListSavedSearchesRequest.tenant",
+	"nopacs.v1.ListSavedSearchesRequest.page_token",
+	"nopacs.v1.ListSavedSearchesResponse.next_page_token",
+	"nopacs.v1.DeleteSavedSearchRequest.tenant",
+	"nopacs.v1.DeleteSavedSearchRequest.name",
+	"nopacs.v1.DeleteSavedSearchRequest.etag",
 	"nopacs.v1.SearchResponse.next_page_token",
 	"nopacs.v1.FacetValue.value",
 	"nopacs.v1.ListSearchAttributesRequest.tenant",
@@ -1466,11 +1554,14 @@ var textFields = []string{
 	"nopacs.v1.SearchAttribute.description",
 	"nopacs.v1.SearchAttribute.kind",
 	"nopacs.v1.SearchAttribute.example",
+	"nopacs.v1.SearchAttribute.aliases",
+	"nopacs.v1.SearchAttribute.alias_level",
 	"nopacs.v1.SearchCatalogField.field",
 	"nopacs.v1.SearchCatalogField.level",
 	"nopacs.v1.SearchCatalogField.description",
 	"nopacs.v1.SearchCatalogField.kind",
 	"nopacs.v1.SearchCatalogField.example",
+	"nopacs.v1.SearchCatalogField.aliases",
 
 	// transfer.proto, transfers between tenants: tenant, receiver and label
 	// names, ids and a person's reason, which the contract says never holds
@@ -1542,6 +1633,52 @@ var textFields = []string{
 	"nopacs.v1.RetentionDue.patient_label",
 	"nopacs.v1.RetentionDue.study_label",
 	"nopacs.v1.RetentionDue.rule",
+	// topic.proto: the tenant, a row's labels and stable ids, topic names
+	// (1 to 64 of a-z, 0-9, ".", "_" and "-", so no free text), the key id
+	// that added one, and page tokens; the topics_changed event carries the
+	// same labels, ids and names.
+	"nopacs.v1.TopicTarget.patient_label",
+	"nopacs.v1.TopicTarget.study_label",
+	"nopacs.v1.TopicTarget.series_label",
+	"nopacs.v1.TopicEntry.topic",
+	"nopacs.v1.TopicEntry.added_by_key_id",
+	"nopacs.v1.RowTopics.patient_id",
+	"nopacs.v1.RowTopics.study_id",
+	"nopacs.v1.RowTopics.series_id",
+	"nopacs.v1.AddTopicsRequest.tenant",
+	"nopacs.v1.AddTopicsRequest.topics",
+	"nopacs.v1.AddTopicsResponse.added",
+	"nopacs.v1.RemoveTopicsRequest.tenant",
+	"nopacs.v1.RemoveTopicsRequest.topics",
+	"nopacs.v1.RemoveTopicsResponse.removed",
+	"nopacs.v1.GetTopicsRequest.tenant",
+	"nopacs.v1.ListTopicNamesRequest.tenant",
+	"nopacs.v1.ListTopicNamesRequest.page_token",
+	"nopacs.v1.ListTopicNamesResponse.next_page_token",
+	"nopacs.v1.TopicName.topic",
+	"nopacs.v1.TopicsChanged.patient_label",
+	"nopacs.v1.TopicsChanged.study_label",
+	"nopacs.v1.TopicsChanged.series_label",
+	"nopacs.v1.TopicsChanged.patient_id",
+	"nopacs.v1.TopicsChanged.study_id",
+	"nopacs.v1.TopicsChanged.series_id",
+	"nopacs.v1.TopicsChanged.added",
+	"nopacs.v1.TopicsChanged.removed",
+	// A change of topics by search: the tenant, the level word, topic names
+	// and a search's condition, whose literals may be what a person typed,
+	// so it is redacted and listed in patientDataFields too, as a search's
+	// is; the rows a search answers carry their topic names.
+	"nopacs.v1.ChangeTopicsBySearchRequest.tenant",
+	"nopacs.v1.ChangeTopicsBySearchRequest.query",
+	"nopacs.v1.ChangeTopicsBySearchRequest.add",
+	"nopacs.v1.ChangeTopicsBySearchRequest.remove",
+	"nopacs.v1.TopicsBatchJob.level",
+	"nopacs.v1.TopicsBatchJob.query",
+	"nopacs.v1.TopicsBatchJob.add",
+	"nopacs.v1.TopicsBatchJob.remove",
+	"nopacs.v1.Patient.topics",
+	"nopacs.v1.Study.topics",
+	"nopacs.v1.Series.topics",
 	// The installation's feed: ids of keys, tenants and audit entries,
 	// names of configurations and of the fields a change named; never a
 	// key's value or what a field holds.
@@ -1549,6 +1686,7 @@ var textFields = []string{
 	"nopacs.v1.KeyChanged.successor",
 	"nopacs.v1.KeyChanged.actor_key",
 	"nopacs.v1.KeyChanged.audit_entry",
+	"nopacs.v1.KeyChanged.tenant",
 	"nopacs.v1.GrantChanged.key",
 	"nopacs.v1.GrantChanged.tenant",
 	"nopacs.v1.GrantChanged.tenant_id",

@@ -132,8 +132,8 @@ func sampleFields(c *ctx, tenant string, set choiceSet) []formField {
 		held,
 		catalogField(lblInstance, "when the sample is an archived instance: enter walks the catalog", catalogSpec{tenant: tenant, shallowest: levelInstance, deepest: levelInstance}, ""),
 		pickerField(lblReceiver, "try the file as arriving at it, its checks included", "receiver", receivers, noReceiver),
-		{label: lblCallingAE, hint: "optional: the sender's AE title the file is tried as coming from"},
-		{label: lblCalledAE, hint: "optional: the AE title the file is tried as sent to"},
+		{label: lblCallingAE, hint: "optional: the sender's AE title the file is tried as coming from", kind: kindAE},
+		{label: lblCalledAE, hint: "optional: the AE title the file is tried as sent to", kind: kindAE},
 	}
 }
 

@@ -19,11 +19,24 @@ class Role(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ROLE_WRITER: _ClassVar[Role]
     ROLE_OPERATOR: _ClassVar[Role]
     ROLE_ADMIN: _ClassVar[Role]
+
+class KeyRequestState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    KEY_REQUEST_STATE_UNSPECIFIED: _ClassVar[KeyRequestState]
+    KEY_REQUEST_STATE_PENDING: _ClassVar[KeyRequestState]
+    KEY_REQUEST_STATE_APPROVED: _ClassVar[KeyRequestState]
+    KEY_REQUEST_STATE_REFUSED: _ClassVar[KeyRequestState]
+    KEY_REQUEST_STATE_EXPIRED: _ClassVar[KeyRequestState]
 ROLE_UNSPECIFIED: Role
 ROLE_READER: Role
 ROLE_WRITER: Role
 ROLE_OPERATOR: Role
 ROLE_ADMIN: Role
+KEY_REQUEST_STATE_UNSPECIFIED: KeyRequestState
+KEY_REQUEST_STATE_PENDING: KeyRequestState
+KEY_REQUEST_STATE_APPROVED: KeyRequestState
+KEY_REQUEST_STATE_REFUSED: KeyRequestState
+KEY_REQUEST_STATE_EXPIRED: KeyRequestState
 
 class Key(_message.Message):
     __slots__ = ("id", "holder", "create_time", "expire_time", "last_use_time", "revoke_time", "networks", "client_cert_sha256", "last_use_address", "successor_id", "suspended", "suspend_time", "masked", "grants", "grants_cut")
@@ -286,3 +299,151 @@ class ReinstateKeysResponse(_message.Message):
     keys: _containers.RepeatedCompositeFieldContainer[Key]
     reinstated: int
     def __init__(self, keys: _Optional[_Iterable[_Union[Key, _Mapping]]] = ..., reinstated: _Optional[int] = ...) -> None: ...
+
+class KeyRequest(_message.Message):
+    __slots__ = ("id", "tenant", "holder", "role", "masked", "justification", "address", "create_time", "expire_time", "state", "wrong_codes", "decided_by", "decide_time", "reason")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    HOLDER_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    MASKED_FIELD_NUMBER: _ClassVar[int]
+    JUSTIFICATION_FIELD_NUMBER: _ClassVar[int]
+    ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
+    EXPIRE_TIME_FIELD_NUMBER: _ClassVar[int]
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    WRONG_CODES_FIELD_NUMBER: _ClassVar[int]
+    DECIDED_BY_FIELD_NUMBER: _ClassVar[int]
+    DECIDE_TIME_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    tenant: str
+    holder: str
+    role: Role
+    masked: bool
+    justification: str
+    address: str
+    create_time: _timestamp_pb2.Timestamp
+    expire_time: _timestamp_pb2.Timestamp
+    state: KeyRequestState
+    wrong_codes: int
+    decided_by: str
+    decide_time: _timestamp_pb2.Timestamp
+    reason: str
+    def __init__(self, id: _Optional[str] = ..., tenant: _Optional[str] = ..., holder: _Optional[str] = ..., role: _Optional[_Union[Role, str]] = ..., masked: _Optional[bool] = ..., justification: _Optional[str] = ..., address: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., state: _Optional[_Union[KeyRequestState, str]] = ..., wrong_codes: _Optional[int] = ..., decided_by: _Optional[str] = ..., decide_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., reason: _Optional[str] = ...) -> None: ...
+
+class RequestKeyRequest(_message.Message):
+    __slots__ = ("tenant", "role", "holder", "masked", "justification", "hash")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    HOLDER_FIELD_NUMBER: _ClassVar[int]
+    MASKED_FIELD_NUMBER: _ClassVar[int]
+    JUSTIFICATION_FIELD_NUMBER: _ClassVar[int]
+    HASH_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    role: Role
+    holder: str
+    masked: bool
+    justification: str
+    hash: bytes
+    def __init__(self, tenant: _Optional[str] = ..., role: _Optional[_Union[Role, str]] = ..., holder: _Optional[str] = ..., masked: _Optional[bool] = ..., justification: _Optional[str] = ..., hash: _Optional[bytes] = ...) -> None: ...
+
+class RequestKeyResponse(_message.Message):
+    __slots__ = ("id", "code", "expire_time", "poll_interval")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    CODE_FIELD_NUMBER: _ClassVar[int]
+    EXPIRE_TIME_FIELD_NUMBER: _ClassVar[int]
+    POLL_INTERVAL_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    code: str
+    expire_time: _timestamp_pb2.Timestamp
+    poll_interval: _duration_pb2.Duration
+    def __init__(self, id: _Optional[str] = ..., code: _Optional[str] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., poll_interval: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
+
+class KeyRequestStatusRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class KeyRequestStatusResponse(_message.Message):
+    __slots__ = ("state", "code", "tenant", "role", "masked", "expire_time", "reason", "poll_interval")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    CODE_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    MASKED_FIELD_NUMBER: _ClassVar[int]
+    EXPIRE_TIME_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    POLL_INTERVAL_FIELD_NUMBER: _ClassVar[int]
+    state: KeyRequestState
+    code: str
+    tenant: str
+    role: Role
+    masked: bool
+    expire_time: _timestamp_pb2.Timestamp
+    reason: str
+    poll_interval: _duration_pb2.Duration
+    def __init__(self, state: _Optional[_Union[KeyRequestState, str]] = ..., code: _Optional[str] = ..., tenant: _Optional[str] = ..., role: _Optional[_Union[Role, str]] = ..., masked: _Optional[bool] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., reason: _Optional[str] = ..., poll_interval: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
+
+class ListKeyRequestsRequest(_message.Message):
+    __slots__ = ("state", "tenant", "page_size", "page_token")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
+    PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    state: KeyRequestState
+    tenant: str
+    page_size: int
+    page_token: str
+    def __init__(self, state: _Optional[_Union[KeyRequestState, str]] = ..., tenant: _Optional[str] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
+
+class ListKeyRequestsResponse(_message.Message):
+    __slots__ = ("key_requests", "next_page_token")
+    KEY_REQUESTS_FIELD_NUMBER: _ClassVar[int]
+    NEXT_PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
+    key_requests: _containers.RepeatedCompositeFieldContainer[KeyRequest]
+    next_page_token: str
+    def __init__(self, key_requests: _Optional[_Iterable[_Union[KeyRequest, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
+
+class ApproveKeyRequestRequest(_message.Message):
+    __slots__ = ("id", "code", "role", "expire_after", "masked", "holder", "networks", "client_cert_sha256")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    CODE_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    EXPIRE_AFTER_FIELD_NUMBER: _ClassVar[int]
+    MASKED_FIELD_NUMBER: _ClassVar[int]
+    HOLDER_FIELD_NUMBER: _ClassVar[int]
+    NETWORKS_FIELD_NUMBER: _ClassVar[int]
+    CLIENT_CERT_SHA256_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    code: str
+    role: Role
+    expire_after: _duration_pb2.Duration
+    masked: bool
+    holder: str
+    networks: _containers.RepeatedScalarFieldContainer[str]
+    client_cert_sha256: str
+    def __init__(self, id: _Optional[str] = ..., code: _Optional[str] = ..., role: _Optional[_Union[Role, str]] = ..., expire_after: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., masked: _Optional[bool] = ..., holder: _Optional[str] = ..., networks: _Optional[_Iterable[str]] = ..., client_cert_sha256: _Optional[str] = ...) -> None: ...
+
+class ApproveKeyRequestResponse(_message.Message):
+    __slots__ = ("key",)
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    key: Key
+    def __init__(self, key: _Optional[_Union[Key, _Mapping]] = ...) -> None: ...
+
+class RefuseKeyRequestRequest(_message.Message):
+    __slots__ = ("id", "all_pending", "tenant", "reason")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ALL_PENDING_FIELD_NUMBER: _ClassVar[int]
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    all_pending: bool
+    tenant: str
+    reason: str
+    def __init__(self, id: _Optional[str] = ..., all_pending: _Optional[bool] = ..., tenant: _Optional[str] = ..., reason: _Optional[str] = ...) -> None: ...
+
+class RefuseKeyRequestResponse(_message.Message):
+    __slots__ = ("refused",)
+    REFUSED_FIELD_NUMBER: _ClassVar[int]
+    refused: int
+    def __init__(self, refused: _Optional[int] = ...) -> None: ...

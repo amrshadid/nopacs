@@ -46,7 +46,20 @@ func TestTenantContract(t *testing.T) {
 			a, b := openTenantPair(tb, id)
 			return a.(*Tenant), b.(*Tenant)
 		},
+		SeedSavedSearches: seedSavedSearches,
 	})
+}
+
+// seedSavedSearches writes n saved searches into st's table in one
+// statement, a hundred to a key, for the bound per tenant's test.
+func seedSavedSearches(tb testing.TB, st tenanttest.EventStore, n int) {
+	tb.Helper()
+	if _, err := st.(*Tenant).p.write.ExecContext(context.Background(),
+		`WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM seq WHERE i + 1 < ?)
+		INSERT INTO saved_searches (name, level, query, ordering, description, owner_key, owner_holder, query_masked, shared, created, updated)
+		SELECT printf('seed-%04d', i), 'series', '', '', '', printf('Seed%08d', i / 100), 'seed', 0, 0, 0, 0 FROM seq`, n); err != nil {
+		tb.Fatal(err)
+	}
 }
 
 // openTenantPair opens two stores on one new tenant database, as two
@@ -174,6 +187,13 @@ func TestTenantFailingFiles(t *testing.T) {
 func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 	want := []string{
 		"0001_baseline.sql " + shippedTenantBaseline,
+		"0002_search_order.sql e8f1d818d4863c2b68eb686c74ee64605943b7c32c855d923f6c99545393605e",
+		"0003_instance_search.sql f0de56de7c419ea140f8140a9df6c571d6e67c89c0db7d69a19ec31894921fd3",
+		"0004_saved_searches.sql 704595d49eba68fd93f82c44fe5e870dd6fee88b524313a9ca5bb909e388f3b7",
+		"0005_topics.sql 63428cf6671d17697fd0f78046b019b4de4449c5be0f29c510c39b6e08259cae",
+		"0006_search_extra.sql 98ff10b73cf40dd0c3718720bfe1de33e93a11ba06a980d852bc76e1c5b73da0",
+		"0007_saved_search_instance.sql 4d5e165cd4e440fc7e88f4177960916cd08e4881a7227614e7d0e5143c181d61",
+		"0008_topics_batch.sql b81353735bebde9a7d6a1a524b88e8425dda9fc6857e89a85ea38bc3ff8c8d73",
 	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)

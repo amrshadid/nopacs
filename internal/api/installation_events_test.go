@@ -29,8 +29,11 @@ var toldByMaster = map[string]tenant.EventType{
 	"/nopacs.v1.AccessService/ReinstateKeys": tenant.EventKeyChanged,
 	"/nopacs.v1.AccessService/SetGrant":      tenant.EventGrantChanged,
 	"/nopacs.v1.AccessService/UnsetGrant":    tenant.EventGrantChanged,
-	"/nopacs.v1.TenantService/CreateTenant":  tenant.EventTenantChanged,
-	"/nopacs.v1.TenantService/DeleteTenant":  tenant.EventTenantChanged,
+	// An approval makes the key and its grant through the same store a
+	// created key goes through, which writes key_changed with the entry.
+	"/nopacs.v1.AccessService/ApproveKeyRequest": tenant.EventKeyChanged,
+	"/nopacs.v1.TenantService/CreateTenant":      tenant.EventTenantChanged,
+	"/nopacs.v1.TenantService/DeleteTenant":      tenant.EventTenantChanged,
 	// A reclaim and an export change the tenant's state in the master.
 	"/nopacs.v1.TenantService/ReclaimTenant": tenant.EventTenantChanged,
 	"/nopacs.v1.BackupService/ExportTenant":  tenant.EventTenantChanged,
@@ -47,6 +50,9 @@ var toldByMaster = map[string]tenant.EventType{
 // which the tenant's feed tells by their own events, or a test that changes
 // nothing.
 var notConfiguration = map[string]string{
+	"/nopacs.v1.AccessService/RequestKey":                 "a request that changes no key, grant or setting until a person approves it; told by key.requested",
+	"/nopacs.v1.AccessService/KeyRequestStatus":           "a poll of a request, which records only when it was asked",
+	"/nopacs.v1.AccessService/RefuseKeyRequest":           "a decision on requests, which changes no key, grant or setting",
 	"/nopacs.v1.CorrectionService/Delete":                 "a correction of data (catalog_changed)",
 	"/nopacs.v1.CorrectionService/DeleteBatch":            "a correction of data (job_step)",
 	"/nopacs.v1.CorrectionService/Relabel":                "a correction of data (catalog_changed)",
@@ -82,6 +88,13 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.RetentionService/PlaceHold":               "a hold on data",
 	"/nopacs.v1.RetentionService/ReleaseHold":             "a hold on data",
 	"/nopacs.v1.SearchService/BackfillAttribute":          "a job (job_step)",
+	"/nopacs.v1.SearchService/AddSearchAttribute":         "what the search tables keep, filled by a job (job_step); audited",
+	"/nopacs.v1.SearchService/RemoveSearchAttribute":      "what the search tables keep, emptied by a job (job_step); audited",
+	"/nopacs.v1.SearchService/SaveSearch":                 "a person's own saved query, audited; not configuration",
+	"/nopacs.v1.SearchService/DeleteSavedSearch":          "a person's own saved query, audited; not configuration",
+	"/nopacs.v1.TopicService/AddTopics":                   "a change of the catalog's metadata (topics_changed); not configuration",
+	"/nopacs.v1.TopicService/RemoveTopics":                "a change of the catalog's metadata (topics_changed); not configuration",
+	"/nopacs.v1.TopicService/ChangeTopicsBySearch":        "a job (job_step) changing the catalog's metadata (topics_changed); not configuration",
 	"/nopacs.v1.SenderService/TestSender":                 "a test, changing nothing",
 	"/nopacs.v1.StorageService/TestStorage":               "a test, changing nothing",
 	"/nopacs.v1.TransferService/CreateTransfer":           "a job (job_step)",

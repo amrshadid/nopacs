@@ -144,7 +144,8 @@ func TestBatchDeleteTakesTheSelectionOrAFilterAndNotBoth(t *testing.T) {
 	r.typeText("color=red")
 	r.key("enter", "enter")
 	r.expect("is not a filter")
-	r.key("shift+tab", "ctrl+u")
+	// The refusal puts the cursor on the field that was wrong.
+	r.key("ctrl+u")
 	r.typeText("modality=PT")
 	r.key("enter", "enter")
 	r.expect("no series of the tenant matches the filter")

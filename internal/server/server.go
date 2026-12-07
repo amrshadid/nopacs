@@ -395,6 +395,7 @@ func (s *Server) buildRoutes() error {
 		connecthttp.WithReadMaxBytes(MaxMessageBytes),
 		connecthttp.WithSendMaxBytes(MaxMessageBytes),
 		connecthttp.WithConditionalOptions(s.uncompressedLong),
+		connecthttp.WithConditionalOptions(keylessReadBound),
 	)
 	routes := append([]HTTPRoute{{Pattern: MetricsPattern, Need: access.OnInstallation(master.RoleReader), Handler: s.serveMetrics}}, s.cfg.HTTPRoutes...)
 	for _, r := range routes {

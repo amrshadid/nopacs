@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/access"
 )
 
 // The limits on failed calls. Only failures are counted, never a request
@@ -212,13 +214,7 @@ func (q *fifo) pop() string {
 	return name
 }
 
-// addressKey returns the key an address is counted under: an IPv4 address
-// alone, an IPv6 address by its /64, the smallest network a site is given
-// (RFC 6177), so a caller holding a /64 cannot make 2^64 callers of itself.
-func addressKey(a netip.Addr) string {
-	if a.Is6() && !a.Is4In6() {
-		p, _ := a.Prefix(64)
-		return p.String()
-	}
-	return a.Unmap().String()
-}
+// addressKey returns the key an address is counted under
+// (access.AddressKey): an IPv6 address by its /64, as the access package
+// counts key requests, so both count one caller the same way.
+func addressKey(a netip.Addr) string { return access.AddressKey(a) }

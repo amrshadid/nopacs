@@ -144,6 +144,7 @@ type tenantDB interface {
 	tenant.SearchBackfills
 	tenant.Holds
 	tenant.SearchBackfills
+	tenant.TopicBatches
 }
 
 // dbOf returns st as every part of a tenant's database, or an Internal
@@ -578,6 +579,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	run(ret.run)
 	run((&tenantBatches{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
 	run((&tenantSearchFills{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
+	run((&tenantTopicBatches{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantTransfers{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
 	run((&tenantRetrieves{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantDeidCoverages{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)

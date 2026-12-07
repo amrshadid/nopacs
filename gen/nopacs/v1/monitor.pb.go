@@ -211,8 +211,9 @@ const (
 	// study under a rule.
 	EventType_EVENT_TYPE_RETENTION_DUE EventType = 38
 	// A key was created, revoked, rotated, its rules changed, extended,
-	// suspended, reinstated, or is expiring, expired or blocked
-	// (KeyChanged). Only in the installation's feed.
+	// suspended, reinstated, or is expiring, expired or blocked, or a key was
+	// asked for by a person who holds none (KeyChanged). Only in the
+	// installation's feed.
 	EventType_EVENT_TYPE_KEY_CHANGED EventType = 39
 	// A grant was set or removed (GrantChanged). Only in the installation's
 	// feed.
@@ -237,6 +238,10 @@ const (
 	// 5 seconds per reception (ReceptionProgressed). A webhook that names no
 	// type is not sent it: it names this type to be.
 	EventType_EVENT_TYPE_RECEPTION_PROGRESS EventType = 44
+	// Topics were added to or removed from a patient, a study or a series
+	// (TopicsChanged, TopicService): once for each change that added or
+	// removed any.
+	EventType_EVENT_TYPE_TOPICS_CHANGED EventType = 45
 )
 
 // Enum value maps for EventType.
@@ -287,6 +292,7 @@ var (
 		42: "EVENT_TYPE_CONFIG_CHANGED",
 		43: "EVENT_TYPE_MPPS_EXPIRED",
 		44: "EVENT_TYPE_RECEPTION_PROGRESS",
+		45: "EVENT_TYPE_TOPICS_CHANGED",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":             0,
@@ -334,6 +340,7 @@ var (
 		"EVENT_TYPE_CONFIG_CHANGED":          42,
 		"EVENT_TYPE_MPPS_EXPIRED":            43,
 		"EVENT_TYPE_RECEPTION_PROGRESS":      44,
+		"EVENT_TYPE_TOPICS_CHANGED":          45,
 	}
 )
 
@@ -999,6 +1006,13 @@ const (
 	// It was refused too often for its grants and is blocked until until;
 	// audit_entry is the refusal that blocked it.
 	KeyChange_KEY_CHANGE_BLOCKED KeyChange = 10
+	// It was asked for by a person who holds no key (AccessService.RequestKey)
+	// and waits for an installation's admin: key is the request's id, the id
+	// the key will have if it is approved; tenant, role and masked say what
+	// was asked. The holder and the justification are never told: they are a
+	// caller's own text with no key behind it. Its approval is told as
+	// KEY_CHANGE_CREATED.
+	KeyChange_KEY_CHANGE_REQUESTED KeyChange = 11
 )
 
 // Enum value maps for KeyChange.
@@ -1015,6 +1029,7 @@ var (
 		8:  "KEY_CHANGE_EXPIRING",
 		9:  "KEY_CHANGE_EXPIRED",
 		10: "KEY_CHANGE_BLOCKED",
+		11: "KEY_CHANGE_REQUESTED",
 	}
 	KeyChange_value = map[string]int32{
 		"KEY_CHANGE_UNSPECIFIED":   0,
@@ -1028,6 +1043,7 @@ var (
 		"KEY_CHANGE_EXPIRING":      8,
 		"KEY_CHANGE_EXPIRED":       9,
 		"KEY_CHANGE_BLOCKED":       10,
+		"KEY_CHANGE_REQUESTED":     11,
 	}
 )
 
@@ -1536,7 +1552,9 @@ type TenantCounts struct {
 	IncomingBytes int64 `protobuf:"varint,8,opt,name=incoming_bytes,json=incomingBytes,proto3" json:"incoming_bytes,omitempty"`
 	// The jobs in progress, one entry per state that has any, in the order
 	// of the states. A state with none is left out. The ended states (done,
-	// partial, failed, canceled) are never listed.
+	// partial, failed, canceled) are never listed. For a masked key, only the
+	// jobs it may read are counted (a change of topics by search an unmasked
+	// key made is not); when they cannot be counted, the field is left empty.
 	JobsInProgress []*JobStateCount `protobuf:"bytes,9,rep,name=jobs_in_progress,json=jobsInProgress,proto3" json:"jobs_in_progress,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -4721,6 +4739,132 @@ func (x *RetentionDue) GetStudyId() string {
 	return ""
 }
 
+// TopicsChanged is a change of the topics of a patient, a study or a series
+// (TopicService), written with the change: the row by the archive's labels
+// and stable ids, and the names added and removed. It carries nothing read
+// from a file, so a platform mirrors topics from the feed. A correction that
+// moves topics with their rows (a delete, its undo, a merge) writes none:
+// its own event tells it. A merge leaves the kept patient holding both
+// patients' topics, and an undo of the merge gives the patient made again
+// its own topics while the kept patient keeps both sets; a mirror reads
+// those from GetTopics after the correction's event.
+type TopicsChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The row's level.
+	Level TopicLevel `protobuf:"varint,1,opt,name=level,proto3,enum=nopacs.v1.TopicLevel" json:"level,omitempty"`
+	// The patient's label.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label; empty for a patient's topics.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label; empty above a series.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The stable ids of the row and the rows above it, to its level.
+	PatientId string `protobuf:"bytes,5,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId string `protobuf:"bytes,6,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// The series' stable id.
+	SeriesId string `protobuf:"bytes,7,opt,name=series_id,json=seriesId,proto3" json:"series_id,omitempty"`
+	// The names added, in order of name.
+	Added []string `protobuf:"bytes,8,rep,name=added,proto3" json:"added,omitempty"`
+	// The names removed, in order of name.
+	Removed       []string `protobuf:"bytes,9,rep,name=removed,proto3" json:"removed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TopicsChanged) Reset() {
+	*x = TopicsChanged{}
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TopicsChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TopicsChanged) ProtoMessage() {}
+
+func (x *TopicsChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TopicsChanged.ProtoReflect.Descriptor instead.
+func (*TopicsChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *TopicsChanged) GetLevel() TopicLevel {
+	if x != nil {
+		return x.Level
+	}
+	return TopicLevel_TOPIC_LEVEL_UNSPECIFIED
+}
+
+func (x *TopicsChanged) GetPatientLabel() string {
+	if x != nil {
+		return x.PatientLabel
+	}
+	return ""
+}
+
+func (x *TopicsChanged) GetStudyLabel() string {
+	if x != nil {
+		return x.StudyLabel
+	}
+	return ""
+}
+
+func (x *TopicsChanged) GetSeriesLabel() string {
+	if x != nil {
+		return x.SeriesLabel
+	}
+	return ""
+}
+
+func (x *TopicsChanged) GetPatientId() string {
+	if x != nil {
+		return x.PatientId
+	}
+	return ""
+}
+
+func (x *TopicsChanged) GetStudyId() string {
+	if x != nil {
+		return x.StudyId
+	}
+	return ""
+}
+
+func (x *TopicsChanged) GetSeriesId() string {
+	if x != nil {
+		return x.SeriesId
+	}
+	return ""
+}
+
+func (x *TopicsChanged) GetAdded() []string {
+	if x != nil {
+		return x.Added
+	}
+	return nil
+}
+
+func (x *TopicsChanged) GetRemoved() []string {
+	if x != nil {
+		return x.Removed
+	}
+	return nil
+}
+
 // QuarantineAging is what a tenant holds in quarantine passing one of its
 // warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer
 // being past one. One event for each change of which warnings stand, never
@@ -4745,7 +4889,7 @@ type QuarantineAging struct {
 
 func (x *QuarantineAging) Reset() {
 	*x = QuarantineAging{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4757,7 +4901,7 @@ func (x *QuarantineAging) String() string {
 func (*QuarantineAging) ProtoMessage() {}
 
 func (x *QuarantineAging) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[33]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4770,7 +4914,7 @@ func (x *QuarantineAging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineAging.ProtoReflect.Descriptor instead.
 func (*QuarantineAging) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{33}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *QuarantineAging) GetOldestAge() *durationpb.Duration {
@@ -4830,7 +4974,7 @@ type SenderAllowIdentifiedChanged struct {
 
 func (x *SenderAllowIdentifiedChanged) Reset() {
 	*x = SenderAllowIdentifiedChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4842,7 +4986,7 @@ func (x *SenderAllowIdentifiedChanged) String() string {
 func (*SenderAllowIdentifiedChanged) ProtoMessage() {}
 
 func (x *SenderAllowIdentifiedChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4855,7 +4999,7 @@ func (x *SenderAllowIdentifiedChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SenderAllowIdentifiedChanged.ProtoReflect.Descriptor instead.
 func (*SenderAllowIdentifiedChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{34}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SenderAllowIdentifiedChanged) GetSender() string {
@@ -4906,7 +5050,7 @@ type StudyMoved struct {
 
 func (x *StudyMoved) Reset() {
 	*x = StudyMoved{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4918,7 +5062,7 @@ func (x *StudyMoved) String() string {
 func (*StudyMoved) ProtoMessage() {}
 
 func (x *StudyMoved) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4931,7 +5075,7 @@ func (x *StudyMoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudyMoved.ProtoReflect.Descriptor instead.
 func (*StudyMoved) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{35}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *StudyMoved) GetCorrection() string {
@@ -5036,7 +5180,7 @@ type PatientMerged struct {
 
 func (x *PatientMerged) Reset() {
 	*x = PatientMerged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5048,7 +5192,7 @@ func (x *PatientMerged) String() string {
 func (*PatientMerged) ProtoMessage() {}
 
 func (x *PatientMerged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5061,7 +5205,7 @@ func (x *PatientMerged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatientMerged.ProtoReflect.Descriptor instead.
 func (*PatientMerged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{36}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *PatientMerged) GetCorrection() string {
@@ -5174,7 +5318,7 @@ type StudySettled struct {
 
 func (x *StudySettled) Reset() {
 	*x = StudySettled{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5186,7 +5330,7 @@ func (x *StudySettled) String() string {
 func (*StudySettled) ProtoMessage() {}
 
 func (x *StudySettled) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[37]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5199,7 +5343,7 @@ func (x *StudySettled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudySettled.ProtoReflect.Descriptor instead.
 func (*StudySettled) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{37}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *StudySettled) GetReception() string {
@@ -5309,7 +5453,7 @@ type QuotaChanged struct {
 
 func (x *QuotaChanged) Reset() {
 	*x = QuotaChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5321,7 +5465,7 @@ func (x *QuotaChanged) String() string {
 func (*QuotaChanged) ProtoMessage() {}
 
 func (x *QuotaChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[38]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5334,7 +5478,7 @@ func (x *QuotaChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuotaChanged.ProtoReflect.Descriptor instead.
 func (*QuotaChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{38}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *QuotaChanged) GetState() QuotaState {
@@ -5392,7 +5536,7 @@ type CatalogRebuilt struct {
 
 func (x *CatalogRebuilt) Reset() {
 	*x = CatalogRebuilt{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5404,7 +5548,7 @@ func (x *CatalogRebuilt) String() string {
 func (*CatalogRebuilt) ProtoMessage() {}
 
 func (x *CatalogRebuilt) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[39]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5417,7 +5561,7 @@ func (x *CatalogRebuilt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogRebuilt.ProtoReflect.Descriptor instead.
 func (*CatalogRebuilt) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{39}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *CatalogRebuilt) GetJob() string {
@@ -5505,6 +5649,7 @@ type Event struct {
 	//	*Event_ConfigChanged
 	//	*Event_MppsExpired
 	//	*Event_ReceptionProgress
+	//	*Event_TopicsChanged
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -5512,7 +5657,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5524,7 +5669,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[40]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5537,7 +5682,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{40}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *Event) GetCursor() string {
@@ -5971,6 +6116,15 @@ func (x *Event) GetReceptionProgress() *ReceptionProgressed {
 	return nil
 }
 
+func (x *Event) GetTopicsChanged() *TopicsChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_TopicsChanged); ok {
+			return x.TopicsChanged
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -6198,6 +6352,11 @@ type Event_ReceptionProgress struct {
 	ReceptionProgress *ReceptionProgressed `protobuf:"bytes,48,opt,name=reception_progress,json=receptionProgress,proto3,oneof"`
 }
 
+type Event_TopicsChanged struct {
+	// Topics of a patient, a study or a series changed.
+	TopicsChanged *TopicsChanged `protobuf:"bytes,49,opt,name=topics_changed,json=topicsChanged,proto3,oneof"`
+}
+
 func (*Event_AssociationFailed) isEvent_Payload() {}
 
 func (*Event_ReceptionStep) isEvent_Payload() {}
@@ -6286,6 +6445,8 @@ func (*Event_MppsExpired) isEvent_Payload() {}
 
 func (*Event_ReceptionProgress) isEvent_Payload() {}
 
+func (*Event_TopicsChanged) isEvent_Payload() {}
+
 // KeyChanged is a change of a key: its id, never its value or its hash.
 type KeyChanged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -6304,14 +6465,21 @@ type KeyChanged struct {
 	ActorKey string `protobuf:"bytes,5,opt,name=actor_key,json=actorKey,proto3" json:"actor_key,omitempty"`
 	// The id of the audit entry that records the change (AuditService);
 	// empty for a key expiring or expired.
-	AuditEntry    string `protobuf:"bytes,6,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	AuditEntry string `protobuf:"bytes,6,opt,name=audit_entry,json=auditEntry,proto3" json:"audit_entry,omitempty"`
+	// With KEY_CHANGE_REQUESTED, the name of the tenant the key is asked on;
+	// empty otherwise.
+	Tenant string `protobuf:"bytes,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// With KEY_CHANGE_REQUESTED, the role asked; unspecified otherwise.
+	Role Role `protobuf:"varint,8,opt,name=role,proto3,enum=nopacs.v1.Role" json:"role,omitempty"`
+	// With KEY_CHANGE_REQUESTED, whether a masked key is asked.
+	Masked        bool `protobuf:"varint,9,opt,name=masked,proto3" json:"masked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *KeyChanged) Reset() {
 	*x = KeyChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6323,7 +6491,7 @@ func (x *KeyChanged) String() string {
 func (*KeyChanged) ProtoMessage() {}
 
 func (x *KeyChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[41]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6336,7 +6504,7 @@ func (x *KeyChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyChanged.ProtoReflect.Descriptor instead.
 func (*KeyChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{41}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *KeyChanged) GetKey() string {
@@ -6381,6 +6549,27 @@ func (x *KeyChanged) GetAuditEntry() string {
 	return ""
 }
 
+func (x *KeyChanged) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *KeyChanged) GetRole() Role {
+	if x != nil {
+		return x.Role
+	}
+	return Role_ROLE_UNSPECIFIED
+}
+
+func (x *KeyChanged) GetMasked() bool {
+	if x != nil {
+		return x.Masked
+	}
+	return false
+}
+
 // GrantChanged is a grant set or removed. A tenant removed tells each grant
 // it removed with it, one GrantChanged removed each, before its own
 // TenantChanged.
@@ -6409,7 +6598,7 @@ type GrantChanged struct {
 
 func (x *GrantChanged) Reset() {
 	*x = GrantChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6421,7 +6610,7 @@ func (x *GrantChanged) String() string {
 func (*GrantChanged) ProtoMessage() {}
 
 func (x *GrantChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[42]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6434,7 +6623,7 @@ func (x *GrantChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantChanged.ProtoReflect.Descriptor instead.
 func (*GrantChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{42}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GrantChanged) GetKey() string {
@@ -6517,7 +6706,7 @@ type TenantChanged struct {
 
 func (x *TenantChanged) Reset() {
 	*x = TenantChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6529,7 +6718,7 @@ func (x *TenantChanged) String() string {
 func (*TenantChanged) ProtoMessage() {}
 
 func (x *TenantChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[43]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6542,7 +6731,7 @@ func (x *TenantChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TenantChanged.ProtoReflect.Descriptor instead.
 func (*TenantChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{43}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *TenantChanged) GetTenant() string {
@@ -6620,7 +6809,7 @@ type ConfigChanged struct {
 
 func (x *ConfigChanged) Reset() {
 	*x = ConfigChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[44]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6632,7 +6821,7 @@ func (x *ConfigChanged) String() string {
 func (*ConfigChanged) ProtoMessage() {}
 
 func (x *ConfigChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[44]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6645,7 +6834,7 @@ func (x *ConfigChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigChanged.ProtoReflect.Descriptor instead.
 func (*ConfigChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{44}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ConfigChanged) GetKind() ConfigKind {
@@ -6711,7 +6900,7 @@ type WebhookHealthChanged struct {
 
 func (x *WebhookHealthChanged) Reset() {
 	*x = WebhookHealthChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[45]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6723,7 +6912,7 @@ func (x *WebhookHealthChanged) String() string {
 func (*WebhookHealthChanged) ProtoMessage() {}
 
 func (x *WebhookHealthChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[45]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6736,7 +6925,7 @@ func (x *WebhookHealthChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebhookHealthChanged.ProtoReflect.Descriptor instead.
 func (*WebhookHealthChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{45}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *WebhookHealthChanged) GetWebhook() string {
@@ -6797,7 +6986,7 @@ type QrRefused struct {
 
 func (x *QrRefused) Reset() {
 	*x = QrRefused{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[46]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6809,7 +6998,7 @@ func (x *QrRefused) String() string {
 func (*QrRefused) ProtoMessage() {}
 
 func (x *QrRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[46]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6822,7 +7011,7 @@ func (x *QrRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QrRefused.ProtoReflect.Descriptor instead.
 func (*QrRefused) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{46}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *QrRefused) GetReceiver() string {
@@ -6882,7 +7071,7 @@ type CommitmentRequested struct {
 
 func (x *CommitmentRequested) Reset() {
 	*x = CommitmentRequested{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[47]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6894,7 +7083,7 @@ func (x *CommitmentRequested) String() string {
 func (*CommitmentRequested) ProtoMessage() {}
 
 func (x *CommitmentRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[47]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6907,7 +7096,7 @@ func (x *CommitmentRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitmentRequested.ProtoReflect.Descriptor instead.
 func (*CommitmentRequested) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{47}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *CommitmentRequested) GetReceiver() string {
@@ -6969,7 +7158,7 @@ type CommitmentAnswered struct {
 
 func (x *CommitmentAnswered) Reset() {
 	*x = CommitmentAnswered{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[48]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6981,7 +7170,7 @@ func (x *CommitmentAnswered) String() string {
 func (*CommitmentAnswered) ProtoMessage() {}
 
 func (x *CommitmentAnswered) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[48]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6994,7 +7183,7 @@ func (x *CommitmentAnswered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitmentAnswered.ProtoReflect.Descriptor instead.
 func (*CommitmentAnswered) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{48}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CommitmentAnswered) GetReceiver() string {
@@ -7062,7 +7251,7 @@ type CommitmentRefused struct {
 
 func (x *CommitmentRefused) Reset() {
 	*x = CommitmentRefused{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[49]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7074,7 +7263,7 @@ func (x *CommitmentRefused) String() string {
 func (*CommitmentRefused) ProtoMessage() {}
 
 func (x *CommitmentRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[49]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7087,7 +7276,7 @@ func (x *CommitmentRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommitmentRefused.ProtoReflect.Descriptor instead.
 func (*CommitmentRefused) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{49}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CommitmentRefused) GetReceiver() string {
@@ -7130,7 +7319,7 @@ type WorklistStepChanged struct {
 
 func (x *WorklistStepChanged) Reset() {
 	*x = WorklistStepChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[50]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7142,7 +7331,7 @@ func (x *WorklistStepChanged) String() string {
 func (*WorklistStepChanged) ProtoMessage() {}
 
 func (x *WorklistStepChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[50]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7155,7 +7344,7 @@ func (x *WorklistStepChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorklistStepChanged.ProtoReflect.Descriptor instead.
 func (*WorklistStepChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{50}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *WorklistStepChanged) GetStep() string {
@@ -7202,7 +7391,7 @@ type WorklistStepRemoved struct {
 
 func (x *WorklistStepRemoved) Reset() {
 	*x = WorklistStepRemoved{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[51]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7214,7 +7403,7 @@ func (x *WorklistStepRemoved) String() string {
 func (*WorklistStepRemoved) ProtoMessage() {}
 
 func (x *WorklistStepRemoved) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[51]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7227,7 +7416,7 @@ func (x *WorklistStepRemoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorklistStepRemoved.ProtoReflect.Descriptor instead.
 func (*WorklistStepRemoved) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{51}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *WorklistStepRemoved) GetStep() string {
@@ -7272,7 +7461,7 @@ type WorklistRefused struct {
 
 func (x *WorklistRefused) Reset() {
 	*x = WorklistRefused{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[52]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7284,7 +7473,7 @@ func (x *WorklistRefused) String() string {
 func (*WorklistRefused) ProtoMessage() {}
 
 func (x *WorklistRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[52]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7297,7 +7486,7 @@ func (x *WorklistRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorklistRefused.ProtoReflect.Descriptor instead.
 func (*WorklistRefused) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{52}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *WorklistRefused) GetReceiver() string {
@@ -7379,7 +7568,7 @@ type MppsChanged struct {
 
 func (x *MppsChanged) Reset() {
 	*x = MppsChanged{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7391,7 +7580,7 @@ func (x *MppsChanged) String() string {
 func (*MppsChanged) ProtoMessage() {}
 
 func (x *MppsChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7404,7 +7593,7 @@ func (x *MppsChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MppsChanged.ProtoReflect.Descriptor instead.
 func (*MppsChanged) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{53}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *MppsChanged) GetReceiver() string {
@@ -7534,7 +7723,7 @@ type StudyCompleted struct {
 
 func (x *StudyCompleted) Reset() {
 	*x = StudyCompleted{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[54]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7546,7 +7735,7 @@ func (x *StudyCompleted) String() string {
 func (*StudyCompleted) ProtoMessage() {}
 
 func (x *StudyCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[54]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7559,7 +7748,7 @@ func (x *StudyCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StudyCompleted.ProtoReflect.Descriptor instead.
 func (*StudyCompleted) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{54}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *StudyCompleted) GetReceiver() string {
@@ -7680,7 +7869,7 @@ type WatchKeepAlive struct {
 
 func (x *WatchKeepAlive) Reset() {
 	*x = WatchKeepAlive{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[55]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7692,7 +7881,7 @@ func (x *WatchKeepAlive) String() string {
 func (*WatchKeepAlive) ProtoMessage() {}
 
 func (x *WatchKeepAlive) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[55]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7705,7 +7894,7 @@ func (x *WatchKeepAlive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchKeepAlive.ProtoReflect.Descriptor instead.
 func (*WatchKeepAlive) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{55}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *WatchKeepAlive) GetTime() *timestamppb.Timestamp {
@@ -7802,7 +7991,7 @@ type WatchRequest struct {
 
 func (x *WatchRequest) Reset() {
 	*x = WatchRequest{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[56]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7814,7 +8003,7 @@ func (x *WatchRequest) String() string {
 func (*WatchRequest) ProtoMessage() {}
 
 func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[56]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7827,7 +8016,7 @@ func (x *WatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
 func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{56}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *WatchRequest) GetScope() *Scope {
@@ -7888,7 +8077,7 @@ type WatchResponse struct {
 
 func (x *WatchResponse) Reset() {
 	*x = WatchResponse{}
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[57]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7900,7 +8089,7 @@ func (x *WatchResponse) String() string {
 func (*WatchResponse) ProtoMessage() {}
 
 func (x *WatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nopacs_v1_monitor_proto_msgTypes[57]
+	mi := &file_nopacs_v1_monitor_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7913,7 +8102,7 @@ func (x *WatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchResponse.ProtoReflect.Descriptor instead.
 func (*WatchResponse) Descriptor() ([]byte, []int) {
-	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{57}
+	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *WatchResponse) GetKind() isWatchResponse_Kind {
@@ -7964,7 +8153,7 @@ var File_nopacs_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
+	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
 	"\x12ReceptionStepCount\x12,\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12\x1e\n" +
 	"\n" +
@@ -8259,7 +8448,19 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x04rule\x18\x03 \x01(\tR\x04rule\x12\x1d\n" +
 	"\n" +
 	"patient_id\x18\x04 \x01(\tR\tpatientId\x12\x19\n" +
-	"\bstudy_id\x18\x05 \x01(\tR\astudyId\"\xe9\x01\n" +
+	"\bstudy_id\x18\x05 \x01(\tR\astudyId\"\xac\x02\n" +
+	"\rTopicsChanged\x12+\n" +
+	"\x05level\x18\x01 \x01(\x0e2\x15.nopacs.v1.TopicLevelR\x05level\x12#\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x1d\n" +
+	"\n" +
+	"patient_id\x18\x05 \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\x06 \x01(\tR\astudyId\x12\x1b\n" +
+	"\tseries_id\x18\a \x01(\tR\bseriesId\x12\x14\n" +
+	"\x05added\x18\b \x03(\tR\x05added\x12\x18\n" +
+	"\aremoved\x18\t \x03(\tR\aremoved\"\xe9\x01\n" +
 	"\x0fQuarantineAging\x128\n" +
 	"\n" +
 	"oldest_age\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\toldestAge\x12\x1d\n" +
@@ -8330,7 +8531,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\xd2\x19\n" +
+	"newHistory\"\x95\x1a\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -8383,8 +8584,9 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0etenant_changed\x18- \x01(\v2\x18.nopacs.v1.TenantChangedH\x00R\rtenantChanged\x12A\n" +
 	"\x0econfig_changed\x18. \x01(\v2\x18.nopacs.v1.ConfigChangedH\x00R\rconfigChanged\x12;\n" +
 	"\fmpps_expired\x18/ \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\vmppsExpired\x12O\n" +
-	"\x12reception_progress\x180 \x01(\v2\x1e.nopacs.v1.ReceptionProgressedH\x00R\x11receptionProgressB\t\n" +
-	"\apayload\"\xda\x01\n" +
+	"\x12reception_progress\x180 \x01(\v2\x1e.nopacs.v1.ReceptionProgressedH\x00R\x11receptionProgress\x12A\n" +
+	"\x0etopics_changed\x181 \x01(\v2\x18.nopacs.v1.TopicsChangedH\x00R\rtopicsChangedB\t\n" +
+	"\apayload\"\xaf\x02\n" +
 	"\n" +
 	"KeyChanged\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
@@ -8393,7 +8595,10 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x05until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x1b\n" +
 	"\tactor_key\x18\x05 \x01(\tR\bactorKey\x12\x1f\n" +
 	"\vaudit_entry\x18\x06 \x01(\tR\n" +
-	"auditEntry\"\x9e\x02\n" +
+	"auditEntry\x12\x16\n" +
+	"\x06tenant\x18\a \x01(\tR\x06tenant\x12#\n" +
+	"\x04role\x18\b \x01(\x0e2\x0f.nopacs.v1.RoleR\x04role\x12\x16\n" +
+	"\x06masked\x18\t \x01(\bR\x06masked\"\x9e\x02\n" +
 	"\fGrantChanged\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x1b\n" +
@@ -8537,7 +8742,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xa7\v\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xc6\v\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEVENT_TYPE_ASSOCIATION_FAILED\x10\x01\x12\x1d\n" +
@@ -8584,7 +8789,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x19EVENT_TYPE_TENANT_CHANGED\x10)\x12\x1d\n" +
 	"\x19EVENT_TYPE_CONFIG_CHANGED\x10*\x12\x1b\n" +
 	"\x17EVENT_TYPE_MPPS_EXPIRED\x10+\x12!\n" +
-	"\x1dEVENT_TYPE_RECEPTION_PROGRESS\x10,*\x93\x01\n" +
+	"\x1dEVENT_TYPE_RECEPTION_PROGRESS\x10,\x12\x1d\n" +
+	"\x19EVENT_TYPE_TOPICS_CHANGED\x10-*\x93\x01\n" +
 	"\x11WorklistOperation\x12\"\n" +
 	"\x1eWORKLIST_OPERATION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKLIST_OPERATION_ASSOCIATE\x10\x01\x12\x1b\n" +
@@ -8641,7 +8847,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x11StorageSpaceState\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fSTORAGE_SPACE_STATE_NEARLY_FULL\x10\x01\x12!\n" +
-	"\x1dSTORAGE_SPACE_STATE_RECOVERED\x10\x02*\xa4\x02\n" +
+	"\x1dSTORAGE_SPACE_STATE_RECOVERED\x10\x02*\xbe\x02\n" +
 	"\tKeyChange\x12\x1a\n" +
 	"\x16KEY_CHANGE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12KEY_CHANGE_CREATED\x10\x01\x12\x16\n" +
@@ -8654,7 +8860,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x13KEY_CHANGE_EXPIRING\x10\b\x12\x16\n" +
 	"\x12KEY_CHANGE_EXPIRED\x10\t\x12\x16\n" +
 	"\x12KEY_CHANGE_BLOCKED\x10\n" +
-	"*[\n" +
+	"\x12\x18\n" +
+	"\x14KEY_CHANGE_REQUESTED\x10\v*[\n" +
 	"\vGrantChange\x12\x1c\n" +
 	"\x18GRANT_CHANGE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10GRANT_CHANGE_SET\x10\x01\x12\x18\n" +
@@ -8715,7 +8922,7 @@ func file_nopacs_v1_monitor_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 18)
-var file_nopacs_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
+var file_nopacs_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 62)
 var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(StorageVersioning)(0),               // 0: nopacs.v1.StorageVersioning
 	(EventType)(0),                       // 1: nopacs.v1.EventType
@@ -8768,81 +8975,83 @@ var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(*HoldChanged)(nil),                  // 48: nopacs.v1.HoldChanged
 	(*RetentionClock)(nil),               // 49: nopacs.v1.RetentionClock
 	(*RetentionDue)(nil),                 // 50: nopacs.v1.RetentionDue
-	(*QuarantineAging)(nil),              // 51: nopacs.v1.QuarantineAging
-	(*SenderAllowIdentifiedChanged)(nil), // 52: nopacs.v1.SenderAllowIdentifiedChanged
-	(*StudyMoved)(nil),                   // 53: nopacs.v1.StudyMoved
-	(*PatientMerged)(nil),                // 54: nopacs.v1.PatientMerged
-	(*StudySettled)(nil),                 // 55: nopacs.v1.StudySettled
-	(*QuotaChanged)(nil),                 // 56: nopacs.v1.QuotaChanged
-	(*CatalogRebuilt)(nil),               // 57: nopacs.v1.CatalogRebuilt
-	(*Event)(nil),                        // 58: nopacs.v1.Event
-	(*KeyChanged)(nil),                   // 59: nopacs.v1.KeyChanged
-	(*GrantChanged)(nil),                 // 60: nopacs.v1.GrantChanged
-	(*TenantChanged)(nil),                // 61: nopacs.v1.TenantChanged
-	(*ConfigChanged)(nil),                // 62: nopacs.v1.ConfigChanged
-	(*WebhookHealthChanged)(nil),         // 63: nopacs.v1.WebhookHealthChanged
-	(*QrRefused)(nil),                    // 64: nopacs.v1.QrRefused
-	(*CommitmentRequested)(nil),          // 65: nopacs.v1.CommitmentRequested
-	(*CommitmentAnswered)(nil),           // 66: nopacs.v1.CommitmentAnswered
-	(*CommitmentRefused)(nil),            // 67: nopacs.v1.CommitmentRefused
-	(*WorklistStepChanged)(nil),          // 68: nopacs.v1.WorklistStepChanged
-	(*WorklistStepRemoved)(nil),          // 69: nopacs.v1.WorklistStepRemoved
-	(*WorklistRefused)(nil),              // 70: nopacs.v1.WorklistRefused
-	(*MppsChanged)(nil),                  // 71: nopacs.v1.MppsChanged
-	(*StudyCompleted)(nil),               // 72: nopacs.v1.StudyCompleted
-	(*WatchKeepAlive)(nil),               // 73: nopacs.v1.WatchKeepAlive
-	(*WatchRequest)(nil),                 // 74: nopacs.v1.WatchRequest
-	(*WatchResponse)(nil),                // 75: nopacs.v1.WatchResponse
-	nil,                                  // 76: nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	nil,                                  // 77: nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	nil,                                  // 78: nopacs.v1.WatchRequest.TenantCursorsEntry
-	(ReceptionStep)(0),                   // 79: nopacs.v1.ReceptionStep
-	(JobState)(0),                        // 80: nopacs.v1.JobState
-	(*SenderHealth)(nil),                 // 81: nopacs.v1.SenderHealth
-	(StorageTier)(0),                     // 82: nopacs.v1.StorageTier
-	(*timestamppb.Timestamp)(nil),        // 83: google.protobuf.Timestamp
-	(EncryptionAtRest)(0),                // 84: nopacs.v1.EncryptionAtRest
-	(*durationpb.Duration)(nil),          // 85: google.protobuf.Duration
-	(*ReceiverHealth)(nil),               // 86: nopacs.v1.ReceiverHealth
-	(TenantState)(0),                     // 87: nopacs.v1.TenantState
-	(*AuditSealStatus)(nil),              // 88: nopacs.v1.AuditSealStatus
-	(*ReplicaStatus)(nil),                // 89: nopacs.v1.ReplicaStatus
-	(*RetentionStatus)(nil),              // 90: nopacs.v1.RetentionStatus
-	(*TenantQuota)(nil),                  // 91: nopacs.v1.TenantQuota
-	(ScrubFindingKind)(0),                // 92: nopacs.v1.ScrubFindingKind
-	(*Scope)(nil),                        // 93: nopacs.v1.Scope
-	(*Key)(nil),                          // 94: nopacs.v1.Key
-	(*Caller)(nil),                       // 95: nopacs.v1.Caller
-	(*ReceptionCounts)(nil),              // 96: nopacs.v1.ReceptionCounts
-	(QuarantineReason)(0),                // 97: nopacs.v1.QuarantineReason
-	(QuarantineState)(0),                 // 98: nopacs.v1.QuarantineState
-	(ReleaseMode)(0),                     // 99: nopacs.v1.ReleaseMode
-	(*JobCounts)(nil),                    // 100: nopacs.v1.JobCounts
-	(CorrectionKind)(0),                  // 101: nopacs.v1.CorrectionKind
-	(CorrectionState)(0),                 // 102: nopacs.v1.CorrectionState
-	(CorrectionOrigin)(0),                // 103: nopacs.v1.CorrectionOrigin
-	(HoldState)(0),                       // 104: nopacs.v1.HoldState
-	(*IngestSummary)(nil),                // 105: nopacs.v1.IngestSummary
-	(QuotaState)(0),                      // 106: nopacs.v1.QuotaState
-	(Role)(0),                            // 107: nopacs.v1.Role
-	(WorklistStepStatus)(0),              // 108: nopacs.v1.WorklistStepStatus
-	(*IngestQuarantine)(nil),             // 109: nopacs.v1.IngestQuarantine
+	(*TopicsChanged)(nil),                // 51: nopacs.v1.TopicsChanged
+	(*QuarantineAging)(nil),              // 52: nopacs.v1.QuarantineAging
+	(*SenderAllowIdentifiedChanged)(nil), // 53: nopacs.v1.SenderAllowIdentifiedChanged
+	(*StudyMoved)(nil),                   // 54: nopacs.v1.StudyMoved
+	(*PatientMerged)(nil),                // 55: nopacs.v1.PatientMerged
+	(*StudySettled)(nil),                 // 56: nopacs.v1.StudySettled
+	(*QuotaChanged)(nil),                 // 57: nopacs.v1.QuotaChanged
+	(*CatalogRebuilt)(nil),               // 58: nopacs.v1.CatalogRebuilt
+	(*Event)(nil),                        // 59: nopacs.v1.Event
+	(*KeyChanged)(nil),                   // 60: nopacs.v1.KeyChanged
+	(*GrantChanged)(nil),                 // 61: nopacs.v1.GrantChanged
+	(*TenantChanged)(nil),                // 62: nopacs.v1.TenantChanged
+	(*ConfigChanged)(nil),                // 63: nopacs.v1.ConfigChanged
+	(*WebhookHealthChanged)(nil),         // 64: nopacs.v1.WebhookHealthChanged
+	(*QrRefused)(nil),                    // 65: nopacs.v1.QrRefused
+	(*CommitmentRequested)(nil),          // 66: nopacs.v1.CommitmentRequested
+	(*CommitmentAnswered)(nil),           // 67: nopacs.v1.CommitmentAnswered
+	(*CommitmentRefused)(nil),            // 68: nopacs.v1.CommitmentRefused
+	(*WorklistStepChanged)(nil),          // 69: nopacs.v1.WorklistStepChanged
+	(*WorklistStepRemoved)(nil),          // 70: nopacs.v1.WorklistStepRemoved
+	(*WorklistRefused)(nil),              // 71: nopacs.v1.WorklistRefused
+	(*MppsChanged)(nil),                  // 72: nopacs.v1.MppsChanged
+	(*StudyCompleted)(nil),               // 73: nopacs.v1.StudyCompleted
+	(*WatchKeepAlive)(nil),               // 74: nopacs.v1.WatchKeepAlive
+	(*WatchRequest)(nil),                 // 75: nopacs.v1.WatchRequest
+	(*WatchResponse)(nil),                // 76: nopacs.v1.WatchResponse
+	nil,                                  // 77: nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	nil,                                  // 78: nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	nil,                                  // 79: nopacs.v1.WatchRequest.TenantCursorsEntry
+	(ReceptionStep)(0),                   // 80: nopacs.v1.ReceptionStep
+	(JobState)(0),                        // 81: nopacs.v1.JobState
+	(*SenderHealth)(nil),                 // 82: nopacs.v1.SenderHealth
+	(StorageTier)(0),                     // 83: nopacs.v1.StorageTier
+	(*timestamppb.Timestamp)(nil),        // 84: google.protobuf.Timestamp
+	(EncryptionAtRest)(0),                // 85: nopacs.v1.EncryptionAtRest
+	(*durationpb.Duration)(nil),          // 86: google.protobuf.Duration
+	(*ReceiverHealth)(nil),               // 87: nopacs.v1.ReceiverHealth
+	(TenantState)(0),                     // 88: nopacs.v1.TenantState
+	(*AuditSealStatus)(nil),              // 89: nopacs.v1.AuditSealStatus
+	(*ReplicaStatus)(nil),                // 90: nopacs.v1.ReplicaStatus
+	(*RetentionStatus)(nil),              // 91: nopacs.v1.RetentionStatus
+	(*TenantQuota)(nil),                  // 92: nopacs.v1.TenantQuota
+	(ScrubFindingKind)(0),                // 93: nopacs.v1.ScrubFindingKind
+	(*Scope)(nil),                        // 94: nopacs.v1.Scope
+	(*Key)(nil),                          // 95: nopacs.v1.Key
+	(*Caller)(nil),                       // 96: nopacs.v1.Caller
+	(*ReceptionCounts)(nil),              // 97: nopacs.v1.ReceptionCounts
+	(QuarantineReason)(0),                // 98: nopacs.v1.QuarantineReason
+	(QuarantineState)(0),                 // 99: nopacs.v1.QuarantineState
+	(ReleaseMode)(0),                     // 100: nopacs.v1.ReleaseMode
+	(*JobCounts)(nil),                    // 101: nopacs.v1.JobCounts
+	(CorrectionKind)(0),                  // 102: nopacs.v1.CorrectionKind
+	(CorrectionState)(0),                 // 103: nopacs.v1.CorrectionState
+	(CorrectionOrigin)(0),                // 104: nopacs.v1.CorrectionOrigin
+	(HoldState)(0),                       // 105: nopacs.v1.HoldState
+	(TopicLevel)(0),                      // 106: nopacs.v1.TopicLevel
+	(*IngestSummary)(nil),                // 107: nopacs.v1.IngestSummary
+	(QuotaState)(0),                      // 108: nopacs.v1.QuotaState
+	(Role)(0),                            // 109: nopacs.v1.Role
+	(WorklistStepStatus)(0),              // 110: nopacs.v1.WorklistStepStatus
+	(*IngestQuarantine)(nil),             // 111: nopacs.v1.IngestQuarantine
 }
 var file_nopacs_v1_monitor_proto_depIdxs = []int32{
-	79,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
+	80,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
 	18,  // 1: nopacs.v1.TenantCounts.receptions_in_progress:type_name -> nopacs.v1.ReceptionStepCount
 	20,  // 2: nopacs.v1.TenantCounts.jobs_in_progress:type_name -> nopacs.v1.JobStateCount
-	80,  // 3: nopacs.v1.JobStateCount.state:type_name -> nopacs.v1.JobState
-	81,  // 4: nopacs.v1.SenderStatus.health:type_name -> nopacs.v1.SenderHealth
+	81,  // 3: nopacs.v1.JobStateCount.state:type_name -> nopacs.v1.JobState
+	82,  // 4: nopacs.v1.SenderStatus.health:type_name -> nopacs.v1.SenderHealth
 	0,   // 5: nopacs.v1.StorageStatus.versioning:type_name -> nopacs.v1.StorageVersioning
-	82,  // 6: nopacs.v1.StorageStatus.tier:type_name -> nopacs.v1.StorageTier
-	83,  // 7: nopacs.v1.StorageStatus.last_switch_time:type_name -> google.protobuf.Timestamp
-	84,  // 8: nopacs.v1.StorageStatus.encryption_at_rest:type_name -> nopacs.v1.EncryptionAtRest
+	83,  // 6: nopacs.v1.StorageStatus.tier:type_name -> nopacs.v1.StorageTier
+	84,  // 7: nopacs.v1.StorageStatus.last_switch_time:type_name -> google.protobuf.Timestamp
+	85,  // 8: nopacs.v1.StorageStatus.encryption_at_rest:type_name -> nopacs.v1.EncryptionAtRest
 	24,  // 9: nopacs.v1.StorageStatus.coverage:type_name -> nopacs.v1.ScrubCoverage
-	85,  // 10: nopacs.v1.ScrubCoverage.oldest_unverified:type_name -> google.protobuf.Duration
-	86,  // 11: nopacs.v1.ReceiverStatus.health:type_name -> nopacs.v1.ReceiverHealth
-	87,  // 12: nopacs.v1.TenantStatus.database_state:type_name -> nopacs.v1.TenantState
-	83,  // 13: nopacs.v1.TenantStatus.database_state_time:type_name -> google.protobuf.Timestamp
+	86,  // 10: nopacs.v1.ScrubCoverage.oldest_unverified:type_name -> google.protobuf.Duration
+	87,  // 11: nopacs.v1.ReceiverStatus.health:type_name -> nopacs.v1.ReceiverHealth
+	88,  // 12: nopacs.v1.TenantStatus.database_state:type_name -> nopacs.v1.TenantState
+	84,  // 13: nopacs.v1.TenantStatus.database_state_time:type_name -> google.protobuf.Timestamp
 	19,  // 14: nopacs.v1.TenantStatus.counts:type_name -> nopacs.v1.TenantCounts
 	22,  // 15: nopacs.v1.TenantStatus.throughput:type_name -> nopacs.v1.Throughput
 	23,  // 16: nopacs.v1.TenantStatus.storages:type_name -> nopacs.v1.StorageStatus
@@ -8850,146 +9059,149 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	21,  // 18: nopacs.v1.TenantStatus.senders:type_name -> nopacs.v1.SenderStatus
 	29,  // 19: nopacs.v1.TenantStatus.last_scrub:type_name -> nopacs.v1.ScrubSummary
 	30,  // 20: nopacs.v1.TenantStatus.open_findings:type_name -> nopacs.v1.ScrubFindingCount
-	88,  // 21: nopacs.v1.TenantStatus.audit_seal:type_name -> nopacs.v1.AuditSealStatus
-	89,  // 22: nopacs.v1.TenantStatus.replicas:type_name -> nopacs.v1.ReplicaStatus
+	89,  // 21: nopacs.v1.TenantStatus.audit_seal:type_name -> nopacs.v1.AuditSealStatus
+	90,  // 22: nopacs.v1.TenantStatus.replicas:type_name -> nopacs.v1.ReplicaStatus
 	25,  // 23: nopacs.v1.TenantStatus.recalls:type_name -> nopacs.v1.RecallCounts
-	90,  // 24: nopacs.v1.TenantStatus.retention:type_name -> nopacs.v1.RetentionStatus
+	91,  // 24: nopacs.v1.TenantStatus.retention:type_name -> nopacs.v1.RetentionStatus
 	28,  // 25: nopacs.v1.TenantStatus.quarantine:type_name -> nopacs.v1.QuarantineWarnings
-	91,  // 26: nopacs.v1.TenantStatus.quota:type_name -> nopacs.v1.TenantQuota
-	85,  // 27: nopacs.v1.QuarantineWarnings.oldest_age:type_name -> google.protobuf.Duration
-	80,  // 28: nopacs.v1.ScrubSummary.state:type_name -> nopacs.v1.JobState
-	83,  // 29: nopacs.v1.ScrubSummary.start_time:type_name -> google.protobuf.Timestamp
-	83,  // 30: nopacs.v1.ScrubSummary.end_time:type_name -> google.protobuf.Timestamp
+	92,  // 26: nopacs.v1.TenantStatus.quota:type_name -> nopacs.v1.TenantQuota
+	86,  // 27: nopacs.v1.QuarantineWarnings.oldest_age:type_name -> google.protobuf.Duration
+	81,  // 28: nopacs.v1.ScrubSummary.state:type_name -> nopacs.v1.JobState
+	84,  // 29: nopacs.v1.ScrubSummary.start_time:type_name -> google.protobuf.Timestamp
+	84,  // 30: nopacs.v1.ScrubSummary.end_time:type_name -> google.protobuf.Timestamp
 	30,  // 31: nopacs.v1.ScrubSummary.findings:type_name -> nopacs.v1.ScrubFindingCount
-	92,  // 32: nopacs.v1.ScrubFindingCount.kind:type_name -> nopacs.v1.ScrubFindingKind
-	93,  // 33: nopacs.v1.GetStatusRequest.scope:type_name -> nopacs.v1.Scope
+	93,  // 32: nopacs.v1.ScrubFindingCount.kind:type_name -> nopacs.v1.ScrubFindingKind
+	94,  // 33: nopacs.v1.GetStatusRequest.scope:type_name -> nopacs.v1.Scope
 	27,  // 34: nopacs.v1.GetStatusResponse.tenants:type_name -> nopacs.v1.TenantStatus
-	83,  // 35: nopacs.v1.GetStatusResponse.time:type_name -> google.protobuf.Timestamp
-	94,  // 36: nopacs.v1.GetStatusResponse.expiring_keys:type_name -> nopacs.v1.Key
-	88,  // 37: nopacs.v1.GetStatusResponse.installation_audit_seal:type_name -> nopacs.v1.AuditSealStatus
-	95,  // 38: nopacs.v1.AssociationFailed.caller:type_name -> nopacs.v1.Caller
+	84,  // 35: nopacs.v1.GetStatusResponse.time:type_name -> google.protobuf.Timestamp
+	95,  // 36: nopacs.v1.GetStatusResponse.expiring_keys:type_name -> nopacs.v1.Key
+	89,  // 37: nopacs.v1.GetStatusResponse.installation_audit_seal:type_name -> nopacs.v1.AuditSealStatus
+	96,  // 38: nopacs.v1.AssociationFailed.caller:type_name -> nopacs.v1.Caller
 	9,   // 39: nopacs.v1.AssociationFailed.failure:type_name -> nopacs.v1.AssociationFailure
-	79,  // 40: nopacs.v1.ReceptionStepReached.step:type_name -> nopacs.v1.ReceptionStep
-	79,  // 41: nopacs.v1.ReceptionStepReached.previous_step:type_name -> nopacs.v1.ReceptionStep
-	96,  // 42: nopacs.v1.ReceptionStepReached.counts:type_name -> nopacs.v1.ReceptionCounts
-	79,  // 43: nopacs.v1.ReceptionProgressed.step:type_name -> nopacs.v1.ReceptionStep
-	96,  // 44: nopacs.v1.ReceptionProgressed.counts:type_name -> nopacs.v1.ReceptionCounts
-	97,  // 45: nopacs.v1.FileQuarantined.reason:type_name -> nopacs.v1.QuarantineReason
-	98,  // 46: nopacs.v1.QuarantineDecided.state:type_name -> nopacs.v1.QuarantineState
-	99,  // 47: nopacs.v1.QuarantineDecided.release_mode:type_name -> nopacs.v1.ReleaseMode
-	86,  // 48: nopacs.v1.ReceiverHealthChanged.health:type_name -> nopacs.v1.ReceiverHealth
+	80,  // 40: nopacs.v1.ReceptionStepReached.step:type_name -> nopacs.v1.ReceptionStep
+	80,  // 41: nopacs.v1.ReceptionStepReached.previous_step:type_name -> nopacs.v1.ReceptionStep
+	97,  // 42: nopacs.v1.ReceptionStepReached.counts:type_name -> nopacs.v1.ReceptionCounts
+	80,  // 43: nopacs.v1.ReceptionProgressed.step:type_name -> nopacs.v1.ReceptionStep
+	97,  // 44: nopacs.v1.ReceptionProgressed.counts:type_name -> nopacs.v1.ReceptionCounts
+	98,  // 45: nopacs.v1.FileQuarantined.reason:type_name -> nopacs.v1.QuarantineReason
+	99,  // 46: nopacs.v1.QuarantineDecided.state:type_name -> nopacs.v1.QuarantineState
+	100, // 47: nopacs.v1.QuarantineDecided.release_mode:type_name -> nopacs.v1.ReleaseMode
+	87,  // 48: nopacs.v1.ReceiverHealthChanged.health:type_name -> nopacs.v1.ReceiverHealth
 	10,  // 49: nopacs.v1.StorageSpaceChanged.state:type_name -> nopacs.v1.StorageSpaceState
-	80,  // 50: nopacs.v1.JobStepReached.state:type_name -> nopacs.v1.JobState
-	80,  // 51: nopacs.v1.JobStepReached.previous_state:type_name -> nopacs.v1.JobState
-	100, // 52: nopacs.v1.JobStepReached.counts:type_name -> nopacs.v1.JobCounts
-	100, // 53: nopacs.v1.JobProgressed.counts:type_name -> nopacs.v1.JobCounts
-	81,  // 54: nopacs.v1.SenderHealthChanged.health:type_name -> nopacs.v1.SenderHealth
-	92,  // 55: nopacs.v1.ScrubFindingChanged.kind:type_name -> nopacs.v1.ScrubFindingKind
-	101, // 56: nopacs.v1.CatalogChanged.kind:type_name -> nopacs.v1.CorrectionKind
-	102, // 57: nopacs.v1.CatalogChanged.state:type_name -> nopacs.v1.CorrectionState
-	103, // 58: nopacs.v1.CatalogChanged.origin:type_name -> nopacs.v1.CorrectionOrigin
-	85,  // 59: nopacs.v1.ReplicaBehind.lag:type_name -> google.protobuf.Duration
-	85,  // 60: nopacs.v1.StorageSwitched.pause:type_name -> google.protobuf.Duration
-	104, // 61: nopacs.v1.HoldChanged.state:type_name -> nopacs.v1.HoldState
-	85,  // 62: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
-	83,  // 63: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
-	85,  // 64: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
-	102, // 65: nopacs.v1.StudyMoved.state:type_name -> nopacs.v1.CorrectionState
-	102, // 66: nopacs.v1.PatientMerged.state:type_name -> nopacs.v1.CorrectionState
-	79,  // 67: nopacs.v1.StudySettled.end:type_name -> nopacs.v1.ReceptionStep
-	96,  // 68: nopacs.v1.StudySettled.counts:type_name -> nopacs.v1.ReceptionCounts
-	105, // 69: nopacs.v1.StudySettled.summary:type_name -> nopacs.v1.IngestSummary
-	106, // 70: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
-	83,  // 71: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
-	1,   // 72: nopacs.v1.Event.type:type_name -> nopacs.v1.EventType
-	33,  // 73: nopacs.v1.Event.association_failed:type_name -> nopacs.v1.AssociationFailed
-	34,  // 74: nopacs.v1.Event.reception_step:type_name -> nopacs.v1.ReceptionStepReached
-	36,  // 75: nopacs.v1.Event.file_quarantined:type_name -> nopacs.v1.FileQuarantined
-	37,  // 76: nopacs.v1.Event.quarantine_decided:type_name -> nopacs.v1.QuarantineDecided
-	38,  // 77: nopacs.v1.Event.receiver_health:type_name -> nopacs.v1.ReceiverHealthChanged
-	39,  // 78: nopacs.v1.Event.storage_space:type_name -> nopacs.v1.StorageSpaceChanged
-	40,  // 79: nopacs.v1.Event.frames_added:type_name -> nopacs.v1.FramesAdded
-	41,  // 80: nopacs.v1.Event.job_step:type_name -> nopacs.v1.JobStepReached
-	42,  // 81: nopacs.v1.Event.job_progress:type_name -> nopacs.v1.JobProgressed
-	43,  // 82: nopacs.v1.Event.sender_health:type_name -> nopacs.v1.SenderHealthChanged
-	44,  // 83: nopacs.v1.Event.scrub_finding:type_name -> nopacs.v1.ScrubFindingChanged
-	45,  // 84: nopacs.v1.Event.catalog_changed:type_name -> nopacs.v1.CatalogChanged
-	57,  // 85: nopacs.v1.Event.catalog_rebuilt:type_name -> nopacs.v1.CatalogRebuilt
-	46,  // 86: nopacs.v1.Event.replica_behind:type_name -> nopacs.v1.ReplicaBehind
-	47,  // 87: nopacs.v1.Event.storage_switched:type_name -> nopacs.v1.StorageSwitched
-	48,  // 88: nopacs.v1.Event.hold_changed:type_name -> nopacs.v1.HoldChanged
-	49,  // 89: nopacs.v1.Event.retention_clock:type_name -> nopacs.v1.RetentionClock
-	51,  // 90: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
-	52,  // 91: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
-	56,  // 92: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
-	53,  // 93: nopacs.v1.Event.study_moved:type_name -> nopacs.v1.StudyMoved
-	54,  // 94: nopacs.v1.Event.patient_merged:type_name -> nopacs.v1.PatientMerged
-	55,  // 95: nopacs.v1.Event.study_settled:type_name -> nopacs.v1.StudySettled
-	63,  // 96: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
-	64,  // 97: nopacs.v1.Event.qr_refused:type_name -> nopacs.v1.QrRefused
-	65,  // 98: nopacs.v1.Event.commitment_requested:type_name -> nopacs.v1.CommitmentRequested
-	66,  // 99: nopacs.v1.Event.commitment_answered:type_name -> nopacs.v1.CommitmentAnswered
-	67,  // 100: nopacs.v1.Event.commitment_refused:type_name -> nopacs.v1.CommitmentRefused
-	68,  // 101: nopacs.v1.Event.worklist_step_created:type_name -> nopacs.v1.WorklistStepChanged
-	68,  // 102: nopacs.v1.Event.worklist_step_updated:type_name -> nopacs.v1.WorklistStepChanged
-	68,  // 103: nopacs.v1.Event.worklist_step_canceled:type_name -> nopacs.v1.WorklistStepChanged
-	69,  // 104: nopacs.v1.Event.worklist_step_removed:type_name -> nopacs.v1.WorklistStepRemoved
-	70,  // 105: nopacs.v1.Event.worklist_refused:type_name -> nopacs.v1.WorklistRefused
-	71,  // 106: nopacs.v1.Event.mpps_in_progress:type_name -> nopacs.v1.MppsChanged
-	71,  // 107: nopacs.v1.Event.mpps_completed:type_name -> nopacs.v1.MppsChanged
-	71,  // 108: nopacs.v1.Event.mpps_discontinued:type_name -> nopacs.v1.MppsChanged
-	72,  // 109: nopacs.v1.Event.study_completed:type_name -> nopacs.v1.StudyCompleted
-	50,  // 110: nopacs.v1.Event.retention_due:type_name -> nopacs.v1.RetentionDue
-	59,  // 111: nopacs.v1.Event.key_changed:type_name -> nopacs.v1.KeyChanged
-	60,  // 112: nopacs.v1.Event.grant_changed:type_name -> nopacs.v1.GrantChanged
-	61,  // 113: nopacs.v1.Event.tenant_changed:type_name -> nopacs.v1.TenantChanged
-	62,  // 114: nopacs.v1.Event.config_changed:type_name -> nopacs.v1.ConfigChanged
-	71,  // 115: nopacs.v1.Event.mpps_expired:type_name -> nopacs.v1.MppsChanged
-	35,  // 116: nopacs.v1.Event.reception_progress:type_name -> nopacs.v1.ReceptionProgressed
-	11,  // 117: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
-	83,  // 118: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
-	12,  // 119: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
-	107, // 120: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
-	107, // 121: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
-	13,  // 122: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
-	87,  // 123: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
-	87,  // 124: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
-	14,  // 125: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
-	15,  // 126: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
-	16,  // 127: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	17,  // 128: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	95,  // 129: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
-	8,   // 130: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
-	7,   // 131: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
-	95,  // 132: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
-	5,   // 133: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
-	95,  // 134: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
-	6,   // 135: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
-	108, // 136: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
-	108, // 137: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
-	4,   // 138: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
-	95,  // 139: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
-	2,   // 140: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
-	3,   // 141: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
-	95,  // 142: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
-	109, // 143: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
-	83,  // 144: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	76,  // 145: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	77,  // 146: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	93,  // 147: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 148: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	78,  // 149: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	58,  // 150: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	73,  // 151: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	31,  // 152: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	74,  // 153: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	32,  // 154: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	75,  // 155: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	154, // [154:156] is the sub-list for method output_type
-	152, // [152:154] is the sub-list for method input_type
-	152, // [152:152] is the sub-list for extension type_name
-	152, // [152:152] is the sub-list for extension extendee
-	0,   // [0:152] is the sub-list for field type_name
+	81,  // 50: nopacs.v1.JobStepReached.state:type_name -> nopacs.v1.JobState
+	81,  // 51: nopacs.v1.JobStepReached.previous_state:type_name -> nopacs.v1.JobState
+	101, // 52: nopacs.v1.JobStepReached.counts:type_name -> nopacs.v1.JobCounts
+	101, // 53: nopacs.v1.JobProgressed.counts:type_name -> nopacs.v1.JobCounts
+	82,  // 54: nopacs.v1.SenderHealthChanged.health:type_name -> nopacs.v1.SenderHealth
+	93,  // 55: nopacs.v1.ScrubFindingChanged.kind:type_name -> nopacs.v1.ScrubFindingKind
+	102, // 56: nopacs.v1.CatalogChanged.kind:type_name -> nopacs.v1.CorrectionKind
+	103, // 57: nopacs.v1.CatalogChanged.state:type_name -> nopacs.v1.CorrectionState
+	104, // 58: nopacs.v1.CatalogChanged.origin:type_name -> nopacs.v1.CorrectionOrigin
+	86,  // 59: nopacs.v1.ReplicaBehind.lag:type_name -> google.protobuf.Duration
+	86,  // 60: nopacs.v1.StorageSwitched.pause:type_name -> google.protobuf.Duration
+	105, // 61: nopacs.v1.HoldChanged.state:type_name -> nopacs.v1.HoldState
+	86,  // 62: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
+	84,  // 63: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
+	106, // 64: nopacs.v1.TopicsChanged.level:type_name -> nopacs.v1.TopicLevel
+	86,  // 65: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
+	103, // 66: nopacs.v1.StudyMoved.state:type_name -> nopacs.v1.CorrectionState
+	103, // 67: nopacs.v1.PatientMerged.state:type_name -> nopacs.v1.CorrectionState
+	80,  // 68: nopacs.v1.StudySettled.end:type_name -> nopacs.v1.ReceptionStep
+	97,  // 69: nopacs.v1.StudySettled.counts:type_name -> nopacs.v1.ReceptionCounts
+	107, // 70: nopacs.v1.StudySettled.summary:type_name -> nopacs.v1.IngestSummary
+	108, // 71: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
+	84,  // 72: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
+	1,   // 73: nopacs.v1.Event.type:type_name -> nopacs.v1.EventType
+	33,  // 74: nopacs.v1.Event.association_failed:type_name -> nopacs.v1.AssociationFailed
+	34,  // 75: nopacs.v1.Event.reception_step:type_name -> nopacs.v1.ReceptionStepReached
+	36,  // 76: nopacs.v1.Event.file_quarantined:type_name -> nopacs.v1.FileQuarantined
+	37,  // 77: nopacs.v1.Event.quarantine_decided:type_name -> nopacs.v1.QuarantineDecided
+	38,  // 78: nopacs.v1.Event.receiver_health:type_name -> nopacs.v1.ReceiverHealthChanged
+	39,  // 79: nopacs.v1.Event.storage_space:type_name -> nopacs.v1.StorageSpaceChanged
+	40,  // 80: nopacs.v1.Event.frames_added:type_name -> nopacs.v1.FramesAdded
+	41,  // 81: nopacs.v1.Event.job_step:type_name -> nopacs.v1.JobStepReached
+	42,  // 82: nopacs.v1.Event.job_progress:type_name -> nopacs.v1.JobProgressed
+	43,  // 83: nopacs.v1.Event.sender_health:type_name -> nopacs.v1.SenderHealthChanged
+	44,  // 84: nopacs.v1.Event.scrub_finding:type_name -> nopacs.v1.ScrubFindingChanged
+	45,  // 85: nopacs.v1.Event.catalog_changed:type_name -> nopacs.v1.CatalogChanged
+	58,  // 86: nopacs.v1.Event.catalog_rebuilt:type_name -> nopacs.v1.CatalogRebuilt
+	46,  // 87: nopacs.v1.Event.replica_behind:type_name -> nopacs.v1.ReplicaBehind
+	47,  // 88: nopacs.v1.Event.storage_switched:type_name -> nopacs.v1.StorageSwitched
+	48,  // 89: nopacs.v1.Event.hold_changed:type_name -> nopacs.v1.HoldChanged
+	49,  // 90: nopacs.v1.Event.retention_clock:type_name -> nopacs.v1.RetentionClock
+	52,  // 91: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
+	53,  // 92: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
+	57,  // 93: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
+	54,  // 94: nopacs.v1.Event.study_moved:type_name -> nopacs.v1.StudyMoved
+	55,  // 95: nopacs.v1.Event.patient_merged:type_name -> nopacs.v1.PatientMerged
+	56,  // 96: nopacs.v1.Event.study_settled:type_name -> nopacs.v1.StudySettled
+	64,  // 97: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
+	65,  // 98: nopacs.v1.Event.qr_refused:type_name -> nopacs.v1.QrRefused
+	66,  // 99: nopacs.v1.Event.commitment_requested:type_name -> nopacs.v1.CommitmentRequested
+	67,  // 100: nopacs.v1.Event.commitment_answered:type_name -> nopacs.v1.CommitmentAnswered
+	68,  // 101: nopacs.v1.Event.commitment_refused:type_name -> nopacs.v1.CommitmentRefused
+	69,  // 102: nopacs.v1.Event.worklist_step_created:type_name -> nopacs.v1.WorklistStepChanged
+	69,  // 103: nopacs.v1.Event.worklist_step_updated:type_name -> nopacs.v1.WorklistStepChanged
+	69,  // 104: nopacs.v1.Event.worklist_step_canceled:type_name -> nopacs.v1.WorklistStepChanged
+	70,  // 105: nopacs.v1.Event.worklist_step_removed:type_name -> nopacs.v1.WorklistStepRemoved
+	71,  // 106: nopacs.v1.Event.worklist_refused:type_name -> nopacs.v1.WorklistRefused
+	72,  // 107: nopacs.v1.Event.mpps_in_progress:type_name -> nopacs.v1.MppsChanged
+	72,  // 108: nopacs.v1.Event.mpps_completed:type_name -> nopacs.v1.MppsChanged
+	72,  // 109: nopacs.v1.Event.mpps_discontinued:type_name -> nopacs.v1.MppsChanged
+	73,  // 110: nopacs.v1.Event.study_completed:type_name -> nopacs.v1.StudyCompleted
+	50,  // 111: nopacs.v1.Event.retention_due:type_name -> nopacs.v1.RetentionDue
+	60,  // 112: nopacs.v1.Event.key_changed:type_name -> nopacs.v1.KeyChanged
+	61,  // 113: nopacs.v1.Event.grant_changed:type_name -> nopacs.v1.GrantChanged
+	62,  // 114: nopacs.v1.Event.tenant_changed:type_name -> nopacs.v1.TenantChanged
+	63,  // 115: nopacs.v1.Event.config_changed:type_name -> nopacs.v1.ConfigChanged
+	72,  // 116: nopacs.v1.Event.mpps_expired:type_name -> nopacs.v1.MppsChanged
+	35,  // 117: nopacs.v1.Event.reception_progress:type_name -> nopacs.v1.ReceptionProgressed
+	51,  // 118: nopacs.v1.Event.topics_changed:type_name -> nopacs.v1.TopicsChanged
+	11,  // 119: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
+	84,  // 120: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
+	109, // 121: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
+	12,  // 122: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
+	109, // 123: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
+	109, // 124: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
+	13,  // 125: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
+	88,  // 126: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
+	88,  // 127: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
+	14,  // 128: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
+	15,  // 129: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
+	16,  // 130: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	17,  // 131: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	96,  // 132: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	8,   // 133: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	7,   // 134: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	96,  // 135: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
+	5,   // 136: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
+	96,  // 137: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
+	6,   // 138: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
+	110, // 139: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
+	110, // 140: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
+	4,   // 141: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
+	96,  // 142: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
+	2,   // 143: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
+	3,   // 144: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
+	96,  // 145: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
+	111, // 146: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	84,  // 147: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	77,  // 148: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	78,  // 149: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	94,  // 150: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 151: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	79,  // 152: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	59,  // 153: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	74,  // 154: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	31,  // 155: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	75,  // 156: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	32,  // 157: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	76,  // 158: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	157, // [157:159] is the sub-list for method output_type
+	155, // [155:157] is the sub-list for method input_type
+	155, // [155:155] is the sub-list for extension type_name
+	155, // [155:155] is the sub-list for extension extendee
+	0,   // [0:155] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }
@@ -9009,10 +9221,11 @@ func file_nopacs_v1_monitor_proto_init() {
 	file_nopacs_v1_sender_proto_init()
 	file_nopacs_v1_storage_proto_init()
 	file_nopacs_v1_tenant_proto_init()
+	file_nopacs_v1_topic_proto_init()
 	file_nopacs_v1_worklist_proto_init()
 	file_nopacs_v1_monitor_proto_msgTypes[5].OneofWrappers = []any{}
 	file_nopacs_v1_monitor_proto_msgTypes[21].OneofWrappers = []any{}
-	file_nopacs_v1_monitor_proto_msgTypes[40].OneofWrappers = []any{
+	file_nopacs_v1_monitor_proto_msgTypes[41].OneofWrappers = []any{
 		(*Event_AssociationFailed)(nil),
 		(*Event_ReceptionStep)(nil),
 		(*Event_FileQuarantined)(nil),
@@ -9057,8 +9270,9 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_ConfigChanged)(nil),
 		(*Event_MppsExpired)(nil),
 		(*Event_ReceptionProgress)(nil),
+		(*Event_TopicsChanged)(nil),
 	}
-	file_nopacs_v1_monitor_proto_msgTypes[57].OneofWrappers = []any{
+	file_nopacs_v1_monitor_proto_msgTypes[58].OneofWrappers = []any{
 		(*WatchResponse_Event)(nil),
 		(*WatchResponse_KeepAlive)(nil),
 	}
@@ -9068,7 +9282,7 @@ func file_nopacs_v1_monitor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_monitor_proto_rawDesc), len(file_nopacs_v1_monitor_proto_rawDesc)),
 			NumEnums:      18,
-			NumMessages:   61,
+			NumMessages:   62,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

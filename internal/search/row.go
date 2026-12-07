@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/amrshadid/go-dicom/config"
 	"github.com/amrshadid/go-dicom/dataset"
@@ -43,6 +44,33 @@ type Row struct {
 	Source string `json:"s,omitempty"`
 	// Cells holds the attributes' values, as many as Attributes.
 	Cells []Cell `json:"c,omitempty"`
+	// Extra holds the values of the tenant's extra attributes the row was
+	// read with, by keyword, each as ExtractExtras gives it: an attribute
+	// read and found without a value has an empty cell, so a row given
+	// back later (an undo, an activation of a rebuilt catalog) tells an
+	// attribute with no value from one added after the row was read, whose
+	// values it keeps as they are.
+	Extra map[string]Cell `json:"x,omitempty"`
+	// Header is the header the row was read from, in the DICOM JSON form
+	// the series' metadata file keeps (ExtractJSON), kept for the write in
+	// the same process: the extra attributes the tenant holds when the row
+	// is written are read from it then, so an attribute added between the
+	// reading and the write is not missed. Never stored; nil for a row not
+	// read from a header, whose Extra is written instead.
+	Header []byte `json:"-"`
+}
+
+// WithExtras returns the row with Extra read from its header for extras
+// (ExtractExtras) and the header dropped, for a row kept before it is
+// written (a rebuild's shadow) or carried in pages (a search backfill); a
+// row with no header is returned as it is.
+func (r Row) WithExtras(extras []Extra) Row {
+	if r.Header == nil {
+		return r
+	}
+	r.Extra = ExtractExtras(r.Header, extras)
+	r.Header = nil
+	return r
 }
 
 // IsZero reports whether the row was made from no file.
@@ -59,6 +87,38 @@ func (r Row) Cell(keyword string) (Cell, bool) {
 	return Cell{}, false
 }
 
+// MaxText is the most bytes a single-valued text column of the search row
+// holds, its folded form too: 256 bytes holds every valid value of the
+// attributes the row keeps whole, whose longest representation is LO, 64
+// characters (PS3.5 6.2), at up to 4 bytes each in UTF-8. A longer value is
+// not one the standard allows, from a hostile or careless writer; kept
+// whole it would go into the page token of every search sorted by its
+// field, which carries the sort values of a page's last row, and pass the
+// token's bound, so one such file would stop every ordered search and
+// export by that field. It is cut at extraction (Cap); the whole header
+// stays in the archived file and its metadata file. Conditions and orders
+// compare the stored value, so two values that differ only past the cut tie
+// and come by the row's id. Three such values, framed and sealed, fit a
+// page token's bound (sqlkit.MaxCursorLength).
+const MaxText = 256
+
+// Cap returns s cut to at most MaxText bytes, at the start of a UTF-8
+// character so the value stays valid text: the cut moves back over at most
+// three continuation bytes (10xxxxxx), the longest a valid character has
+// after its first byte. The tenant schema's order migration cuts a stored
+// value the same way (OrderDDL), so a row written before the cut and one
+// written after it hold the same text.
+func Cap(s string) string {
+	if len(s) <= MaxText {
+		return s
+	}
+	i := MaxText
+	for n := 0; n < 3 && i > 0 && !utf8.RuneStart(s[i]); n++ {
+		i--
+	}
+	return s[:i]
+}
+
 // Extract reads the row of a series from the data set of its file source (the
 // file's SOP Instance UID): each attribute's values as routing reads them
 // (query.Values) in the form its column holds (query.ColumnValue). An
@@ -69,19 +129,28 @@ func (r Row) Cell(keyword string) (Cell, bool) {
 // with several values keeps the first. A multi-valued attribute keeps its
 // values as the file writes them (query.Written), in their order, so a
 // reader is given back Image Type's ORIGINAL\PRIMARY\M\ND, and not its
-// values sorted; the values tables hold each with its place (Values).
+// values sorted; the values tables hold each with its place (Values). A
+// single-valued text is cut to MaxText bytes (Cap); a multi-valued one is
+// kept whole, since no order reads it and a person's name in three component
+// groups is longer than MaxText while still valid.
 func Extract(ds *dataset.Dataset, source string) Row {
-	r := Row{Source: source, Cells: make([]Cell, len(attributes))}
-	for i, a := range attributes {
+	return Row{Source: source, Cells: cellsOf(ds, attributes)}
+}
+
+// cellsOf reads the cells of attrs from a data set, one for each in their
+// order, as Extract describes.
+func cellsOf(ds *dataset.Dataset, attrs []Attribute) []Cell {
+	cells := make([]Cell, len(attrs))
+	for i, a := range attrs {
 		if a.Multi {
-			r.Cells[i].Texts = written(ds, a)
+			cells[i].Texts = written(ds, a)
 			continue
 		}
 		vals, err := query.Values(ds, a.Field(), false)
 		if err != nil {
 			continue
 		}
-		c := &r.Cells[i]
+		c := &cells[i]
 		for _, v := range vals {
 			text, num, ok := query.ColumnValue(a.Type, v)
 			if !ok {
@@ -90,12 +159,12 @@ func Extract(ds *dataset.Dataset, source string) Row {
 			if a.Type == query.TypeNumber {
 				c.Number = &num
 			} else {
-				c.Texts = []string{text}
+				c.Texts = []string{Cap(text)}
 			}
 			break
 		}
 	}
-	return r
+	return cells
 }
 
 // written returns the values of a multi-valued attribute of a data set as a
@@ -134,25 +203,46 @@ func written(ds *dataset.Dataset, a Attribute) []string {
 // logger, one warning for each retired or unknown one. A rebuild reads
 // every series' metadata, so a restore of an archive of older files wrote
 // one such line for each of their retired attributes.
+//
+// The row keeps the header (Row.Header), from which the tenant's extra
+// attributes are read when it is written.
 func ExtractJSON(js []byte, source string) Row {
-	empty := Row{Source: source, Cells: make([]Cell, len(attributes))}
+	ds := datasetOf(js, attributeKeys())
+	if ds == nil {
+		return Row{Source: source, Cells: make([]Cell, len(attributes)), Header: js}
+	}
+	r := Extract(ds, source)
+	r.Header = js
+	return r
+}
+
+// datasetOf returns the data set of the elements of a DICOM JSON object
+// whose keys are among keys, nil when the text is empty or cannot be read.
+// Each member is first kept as its text, and only those kept are decoded:
+// a header's other elements, most of its text, are never built.
+func datasetOf(js []byte, keys map[string]bool) *dataset.Dataset {
 	if len(js) == 0 {
-		return empty
+		return nil
 	}
-	// As the library decodes it (dataset.FromDICOMJSONString): an integer
-	// above 2^53 read through float64 is no longer the integer written.
-	dec := json.NewDecoder(bytes.NewReader(js))
-	dec.UseNumber()
-	var all map[string]dataset.DICOMJSONElement
-	if dec.Decode(&all) != nil {
-		return empty
+	var all map[string]json.RawMessage
+	if json.Unmarshal(js, &all) != nil {
+		return nil
 	}
-	keys := attributeKeys()
-	kept := make(map[string]dataset.DICOMJSONElement, len(attributes))
-	for k, e := range all {
-		if keys[strings.ToUpper(k)] {
-			kept[k] = e
+	kept := make(map[string]dataset.DICOMJSONElement, len(keys))
+	for k, raw := range all {
+		if !keys[strings.ToUpper(k)] {
+			continue
 		}
+		// As the library decodes it (dataset.FromDICOMJSONString): an
+		// integer above 2^53 read through float64 is no longer the integer
+		// written.
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var e dataset.DICOMJSONElement
+		if dec.Decode(&e) != nil {
+			return nil
+		}
+		kept[k] = e
 	}
 	// A retired one among the table's own attributes is still warned of:
 	// the context's logger discards it, so a rebuild writes no line per
@@ -160,20 +250,23 @@ func ExtractJSON(js []byte, source string) Row {
 	quiet := config.WithLogger(context.Background(), slog.New(slog.DiscardHandler))
 	ds := dataset.NewDataset()
 	if ds.FromDICOMJSONWithContext(quiet, kept) != nil {
-		return empty
+		return nil
 	}
-	return Extract(ds, source)
+	return ds
 }
 
-// attributeKeys returns the DICOM JSON keys of the table's attributes: each
-// tag as eight upper-case hexadecimal digits (PS3.18 F.2.1.1).
-var attributeKeys = sync.OnceValue(func() map[string]bool {
-	out := make(map[string]bool, len(attributes))
-	for _, a := range attributes {
+// keysOf returns the DICOM JSON keys of attrs: each tag as eight upper-case
+// hexadecimal digits (PS3.18 F.2.1.1).
+func keysOf(attrs []Attribute) map[string]bool {
+	out := make(map[string]bool, len(attrs))
+	for _, a := range attrs {
 		out[fmt.Sprintf("%08X", a.Tag())] = true
 	}
 	return out
-})
+}
+
+// attributeKeys returns the DICOM JSON keys of the series row's attributes.
+var attributeKeys = sync.OnceValue(func() map[string]bool { return keysOf(attributes) })
 
 // Empty returns the row of a series whose header gave no value: every cell
 // empty, from the source NoSource.

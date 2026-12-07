@@ -156,6 +156,35 @@ func exec(tb testing.TB, u *url.URL, statement string) {
 // exec drops them; the search path is kept.
 func PostgresExec(tb testing.TB, address string, statements ...string) {
 	tb.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	conn := connectAt(ctx, tb, address)
+	defer func() { _ = conn.Close(context.Background()) }() // A failed close of a test's connection hides nothing.
+	for _, s := range statements {
+		if _, err := conn.Exec(ctx, s); err != nil {
+			tb.Fatalf("%s: %v", s, err)
+		}
+	}
+}
+
+// PostgresQueryRow runs query on a connection of its own to the database at
+// address, as PostgresExec does, and scans its one row into dest: for a test
+// that reads what a driver wrote where no port reads it.
+func PostgresQueryRow(tb testing.TB, address, query string, dest ...any) {
+	tb.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	conn := connectAt(ctx, tb, address)
+	defer func() { _ = conn.Close(context.Background()) }() // A failed close of a test's connection hides nothing.
+	if err := conn.QueryRow(ctx, query).Scan(dest...); err != nil {
+		tb.Fatalf("%s: %v", query, err)
+	}
+}
+
+// connectAt connects to the database at address, the pool's parameters
+// dropped (pgx.Connect refuses them) and the search path kept.
+func connectAt(ctx context.Context, tb testing.TB, address string) *pgx.Conn {
+	tb.Helper()
 	u, err := url.Parse(address)
 	if err != nil {
 		tb.Fatal("the address is not a URL")
@@ -167,16 +196,9 @@ func PostgresExec(tb testing.TB, address string, statements ...string) {
 		}
 	}
 	u.RawQuery = q.Encode()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
 	conn, err := pgx.Connect(ctx, u.String())
 	if err != nil {
 		tb.Fatalf("cannot connect to the database %s names: %v", PostgresEnv, err)
 	}
-	defer func() { _ = conn.Close(context.Background()) }() // A failed close of a test's connection hides nothing.
-	for _, s := range statements {
-		if _, err := conn.Exec(ctx, s); err != nil {
-			tb.Fatalf("%s: %v", s, err)
-		}
-	}
+	return conn
 }

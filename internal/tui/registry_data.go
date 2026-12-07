@@ -54,7 +54,7 @@ func dataPlaces() []Place {
 				p := path(a)
 				return fetched(newSeriesDetail(c, a.tenant, &v1.Series{PatientLabel: p[0], StudyLabel: p[1], Label: p[2]}), nil)
 			}},
-		{ID: "tenant/series/instances", Parent: "tenant/series", Words: "instances headers", Title: "Instances of {name}", Command: "nopacs series show {tenant} {name} --instances",
+		{ID: "tenant/series/instances", Parent: "tenant/series", Words: "instances headers", Title: "Instances of {name}", Command: "nopacs series show {tenant} {name} --metadata",
 			Topic: string(topicCatalog), need: readerNeed, Methods: []string{"MetadataService.GetSeriesMetadata"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				p := path(a)
@@ -126,11 +126,53 @@ func dataPlaces() []Place {
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return newSearchExportForm(c, a.tenant, searchParams{}), nil
 			}},
+		{ID: "tenant/search/saved", Parent: "tenant/search", Words: "saved searches", Title: "Saved searches of {tenant}", Command: "nopacs search saved {tenant}",
+			Topic: string(topicSavedSearches), need: readerNeed, jump: true, Methods: []string{"SearchService.ListSavedSearches", "SearchService.Search"},
+			open: byTenant(newSavedList)},
+		{ID: "tenant/search/save", Parent: "tenant/search", Words: "keep search", Title: "Keep this search of {tenant}", Command: "nopacs search save {tenant} {name}",
+			Topic: string(topicSavedSearches), need: readerNeed, Undo: "nopacs search unsave TENANT NAME",
+			Methods: []string{"SearchService.GetSavedSearch", "SearchService.SaveSearch"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newSaveSearchForm(c, a.tenant, searchParams{}), nil
+			}},
+		{ID: "tenant/search/unsave", Parent: "tenant/search/saved", Words: "remove saved search", Title: "Remove saved search {name}", Command: "nopacs search unsave {tenant} {name}",
+			Topic: string(topicSavedSearches), need: readerNeed, Undo: "nopacs search save TENANT NAME with its condition again",
+			Methods: []string{"SearchService.DeleteSavedSearch"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newUnsaveForm(c, a.tenant, &v1.SavedSearch{Name: a.name}, 1), nil
+			}},
+		{ID: "tenant/topics", Parent: "tenant", Words: "topics", Title: "Topics of {tenant}", Command: "nopacs topic list {tenant}",
+			Topic: string(topicTopics), need: readerNeed, jump: true, Methods: []string{"TopicService.ListTopicNames"},
+			open: byTenant(newTopicNameList)},
+		{ID: "tenant/topic", Parent: "tenant/catalog", Words: "row topics", Title: "Topics of {name}", Command: "nopacs topic show {tenant} {name}",
+			Topic: string(topicTopics), need: readerNeed, thing: "topic row", Methods: []string{"TopicService.GetTopics"},
+			open: listByName(newTopicRowList)},
+		{ID: "tenant/topic/add", Parent: "tenant/topic", Words: "add topics", Title: "Add topics to {name}", Command: "nopacs topic add {tenant} {name}",
+			Topic: string(topicTopics), need: writerNeed, Undo: "nopacs topic remove TENANT ROW NAME...",
+			Methods: []string{"TopicService.AddTopics", "TopicService.GetTopics", "TopicService.ListTopicNames"},
+			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newTopicAddFlow(c, a.tenant, a.name) }},
+		{ID: "tenant/topic/remove", Parent: "tenant/topic", Words: "remove topics", Title: "Remove topics from {name}", Command: "nopacs topic remove {tenant} {name}",
+			Topic: string(topicTopics), need: writerNeed, Undo: "nopacs topic add TENANT ROW NAME...",
+			Methods: []string{"TopicService.RemoveTopics", "TopicService.GetTopics"},
+			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newTopicRemoveFlow(c, a.tenant, a.name, "") }},
+		{ID: "tenant/search/topics", Parent: "tenant/search/results", Words: "change topics by search", Title: "Change the topics of the rows of the search of {tenant}", Command: "nopacs topic change {tenant}",
+			Topic: string(topicTopics), need: writerNeed, Undo: "adding a name back or removing it again by the same search reaches every row the search finds, including rows that held the name before the change; undo with the opposite change by the same search only when that is what is meant",
+			Methods: []string{"TopicService.ChangeTopicsBySearch", "TopicService.ListTopicNames"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return nil, newTopicsBatchFlow(c, a.tenant, v1.TopicLevel_TOPIC_LEVEL_SERIES, "")
+			}},
 		{ID: "tenant/search/backfill", Parent: "tenant/search", Words: "backfill attribute", Title: "Backfill {name}", Command: "nopacs search backfill {tenant} {name}",
 			Topic: string(topicSearchAttrs), need: adminNeed, Undo: "cannot be undone: the values found stay indexed", Methods: []string{"SearchService.BackfillAttribute"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return newBackfillForm(c, a.tenant, &v1.SearchAttribute{Field: a.name}), nil
 			}},
+
+		{ID: "tenant/search/attribute/add", Parent: "tenant/search", Words: "add search attribute", Title: "Add a search attribute to {tenant}", Command: "nopacs search attribute add {tenant} {name}",
+			Topic: string(topicSearchAttrs), need: adminPlain, Undo: "nopacs search attribute remove TENANT ATTRIBUTE", Methods: []string{"SearchService.AddSearchAttribute", "SearchService.Search"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newAddAttributeForm(c, a.tenant, nil), nil }},
+		{ID: "tenant/search/attribute/remove", Parent: "tenant/search", Words: "remove search attribute", Title: "Remove {name} from the search of {tenant}", Command: "nopacs search attribute remove {tenant} {name}",
+			Topic: string(topicSearchAttrs), need: adminPlain, Undo: "nopacs search attribute add TENANT ATTRIBUTE: a new job fills it again", Methods: []string{"SearchService.RemoveSearchAttribute"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newRemoveAttributeForm(c, a.tenant, a.name), nil }},
 
 		{ID: "tenant/jobs", Parent: "tenant", Words: "jobs", Title: "Jobs of {tenant}", Group: "Data out", Key: "w", Command: "nopacs job list {tenant}",
 			Topic: string(topicJobs), need: readerNeed, jump: true, rows: "job", Methods: []string{"JobService.ListJobs"},

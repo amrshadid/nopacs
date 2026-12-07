@@ -368,14 +368,17 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	seriesUID := "studies/" + sess.StudyUID + "/series/" + sc.SeriesUID
-	for _, p := range []string{
-		downloadPath(path, in.SOPInstanceUID),
-		webPath(seriesUID + "/metadata"),
-		webPath(seriesUID + "/instances/" + in.SOPInstanceUID),
-		webPath("studies/" + sess.StudyUID),
+	// The plain download names the instance by labels and refuses; DICOMweb
+	// names it by UID, and a UID archived as received is answered as one the
+	// tenant does not hold, so a guessed original UID is never confirmed.
+	for p, want := range map[string]int{
+		downloadPath(path, in.SOPInstanceUID):                  http.StatusForbidden,
+		webPath(seriesUID + "/metadata"):                       http.StatusNotFound,
+		webPath(seriesUID + "/instances/" + in.SOPInstanceUID): http.StatusNotFound,
+		webPath("studies/" + sess.StudyUID):                    http.StatusNotFound,
 	} {
 		got := s.get(t, http.MethodGet, p, masked, "Accept", "*/*")
-		if got.status != http.StatusForbidden || strings.Contains(string(got.body), in.SOPInstanceUID) {
+		if got.status != want || strings.Contains(string(got.body), in.SOPInstanceUID) {
 			t.Errorf("%s, masked: %d %q", p, got.status, clipBody(got.body))
 		}
 		if plain := s.get(t, http.MethodGet, p, f.lab1Reader, "Accept", "*/*"); plain.status != http.StatusOK {

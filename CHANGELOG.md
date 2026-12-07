@@ -8,6 +8,159 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- Ordered search: `nopacs search --order` and `nopacs search export --order`
+  (and `order` in `Search`, the export and both clients) sort rows by up to
+  three fields, each `asc` or `desc` in any case, a row without a value
+  last, ties broken by id, and walk them by pages that never repeat or lose
+  a row. `nopacs search attributes` marks the fields that sort (`SORTABLE`,
+  `sortable` in `ListSearchAttributes`). An order of one field, with no
+  condition or one on that field only, is read from its index; any other is
+  sorted by the database and refused when more rows match than the setting
+  `search.sort-rows` (default 100,000; a tenant may set its own). An ordered
+  page token is sealed, so it shows no value. A search keeps the first 256
+  bytes of a single-valued text (cut at the start of a character; a tenant's
+  existing rows are cut when it is migrated), so conditions and orders
+  compare those bytes, values that differ only after them sort by id, and an
+  export writes them; a search's page token is at most 2 KiB, other lists'
+  at most 1 KiB.
+- Searches and exports sort in every surface: the assistant's `search` and
+  `export_search` tools take `order` as `--order` does, and the program's
+  search screen picks up to three sort fields from those the server marks
+  sortable at the level (`a` adds, `d` removes, left and right choose the
+  direction), shows the order in force on the pane, the command and the
+  results, and carries it into the typed search form and the export.
+- A search and its export may be sorted by the moment each patient, study
+  and series was first archived (`patient.created`, `study.created`,
+  `series.created`), newest or oldest first, read from the catalog's index
+  at any size; the value is shown as RFC 3339 time in UTC, and no condition
+  or facet compares it. A field held at more than one level is resolved by
+  the level a condition or an order is read at.
+- A search can be saved by name in a tenant with its level, condition,
+  order and a description (`SaveSearch`, `GetSavedSearch`,
+  `ListSavedSearches`, `DeleteSavedSearch`; `nopacs search save`, `saved`
+  and `unsave`), and run by name (`SearchRequest.saved_search`, `nopacs
+  search <tenant> --saved <name>`), always under the caller's own key and
+  mask. A saved search is private to the key that made it and the keys it
+  was rotated into, or shared with every key of the tenant (sharing, and
+  changing or removing a shared search, needs writer); an admin of the
+  tenant sees every search and removes any. A masked key is not shown the
+  condition or the description of a saved search no masked key wrote
+  (both are free text that may hold a patient's original values); it still
+  runs the search under its own mask. A page token of a run no longer opens
+  once the search is replaced or removed. The audit records the name,
+  level, fields and order, never a value. At most 100 per key, counting the
+  keys it was rotated from, and 1,000 per tenant. A saved search lives in
+  the tenant's database, moves with a transfer and a backup, and is not
+  brought back by a rebuild from storage. The program keeps the search
+  being built with `n` and lists, runs and removes saved searches from the
+  search screen with `o`; the assistant's `saved_searches` tool keeps,
+  lists and removes them, each change previewed and confirmed, and its
+  `search` tool runs one with `saved_search`.
+- Search lists instances: `Search` at `SEARCH_LEVEL_INSTANCE` answers each
+  instance with its patient, study and series (labels and ids), its Series
+  and SOP Instance UIDs, SOP Class UID, Instance Number, size and archive
+  time, with counts, facets, orders and pages as at the other levels; its
+  conditions name an instance's own attributes (SOP Class UID, Instance
+  Number, Acquisition Number, Content Date and Time, Image Type and the
+  others its row holds) and its SOP Instance UID (`instance.sop_uid`,
+  `SOPInstanceUID`). `has instance (...)` and `every instance (...)` reach
+  instances from series, studies and patients, and `has series`, `has
+  study` and `has patient` reach up from instances. The export writes
+  instances in CSV and JSON Lines (`level=instance`). `ListSearchAttributes`
+  lists an instance's attributes in `instance_attributes`, ready once the
+  instance rows are; until then a search of instances, or one reaching
+  them, is refused and says the rows are being built. A masked key finds no
+  instance of a series that holds one archived as received, counts none and
+  facets none, and a condition on such an instance is never taken as false
+  for it, as its DICOMweb search of instances answers.
+- Search lists instances on every surface: `nopacs search --level instance`
+  and `nopacs search export --level instance` (table, JSON, counts, facets,
+  orders, pages, `--refs`), `nopacs search attributes` listing the instance
+  attributes with whether the instance rows are built, `nopacs dataset
+  download --search ... --level instance` fetching exactly the instances
+  found, the `search` and `export_search` assistant tools at the instance
+  level, and the program's search screen with an instance level, an
+  instance row opening its header, and `A` downloading every row found
+  after a plan. A saved search may be kept at the instance level.
+- A tenant's admin can add up to 32 DICOM attributes outside the built-in
+  list to what its searches can name: a public attribute of the data
+  dictionary with a keyword, not a sequence, not binary data and not a tag
+  value, its kind (text, code, name, number, date, time, date and time,
+  UID) taken from its VR. Its values are read from each series' file with
+  the lowest SOP Instance UID, as the built-in ones are (at most 64 values,
+  each up to 1 KiB), and every condition but contains, words and a leading
+  wildcard is served by an index. Added to a tenant that holds series, the
+  attribute is filled by a search backfill job, and a search naming it is
+  refused until the job ends; series archived meanwhile get their values
+  as they are archived. Removing it takes it out of every search at once,
+  and a job deletes its values, after which its place is free for another.
+  Its values follow edits, deletes, undos, purges and a rebuild of the
+  catalog, and a masked key's search never answers from a series archived
+  as received. `SearchService.AddSearchAttribute` and
+  `RemoveSearchAttribute` add and remove one by keyword or tag (admin on
+  the tenant, never a masked key; each audited with the keyword, tag, kind
+  and job, never a value), answering the job that fills or empties it, and
+  `ListSearchAttributes` lists each with `extra` set and its state (ready,
+  building or removing). `nopacs search attribute add <tenant>
+  <keyword-or-tag>` and `remove <tenant> <keyword>` do the same (`--wait`
+  follows the job), `nopacs search attributes` marks an added attribute,
+  and the program's search attributes screen adds one from a picker over
+  the data dictionary (only attributes that can be added, each with the
+  kind it is searched as), with the kind and the number of series to fill
+  shown before anything is sent, and removes one after its name is typed;
+  its condition builder also offers the attributes of an instance's own
+  row and the tenant's added ones. The assistant has no tool for them, as
+  every masked key is refused.
+- Topics: short names (1 to 64 of a-z, 0-9, `.`, `_`, `-`; at most 32 per
+  row) attached to a patient, a study or a series with `TopicService`
+  (`AddTopics` and `RemoveTopics` as writer; `GetTopics` and
+  `ListTopicNames` as reader), `nopacs topic add`, `remove`, `show` and
+  `list`, the assistant's `add_topics` and `remove_topics` (each previewed
+  and confirmed), `get_topics` and `list_topic_names`, and the interactive
+  program (`k` in the catalog opens a row's topics, where a writer adds and
+  removes them, names checked before any call). Topics carry no access and
+  no behavior. They follow moves, merges (the kept patient holds both
+  patients' topics), deletes, undos and purges; a backup, a restore, a
+  tenant's export and import and a rebuild of the catalog keep them, and a
+  catalog rebuilt from storage without the tenant's database does not. A
+  masked key sees only the topics of rows it may see. Each change is
+  audited and announced by the `topics_changed` event on the feed and to
+  webhooks, which carries archive labels, ids and topic names only.
+  A search finds rows by their own topics (`topic == "trial-x"`, `=`
+  ignoring case, `in`, `prefix`, `like`, `present`, and `has` across
+  levels; a facet counts rows per topic), a search's answer and an export
+  carry each row's topics (a `topics` column, backslash-joined in CSV, an
+  array in JSON Lines), and a change of topics by search adds or removes
+  names on every row a search finds (up to 100,000) as a job that survives
+  a restart, previewed first, one at a time per tenant, one
+  `topics_changed` event per row changed, under the caller's mask.
+  `TopicService.ChangeTopicsBySearch` (writer) answers the preview with
+  `validate_only` or makes the job (kind `topics_batch`); `nopacs topic
+  change` previews the rows, asks for the tenant's name and makes it, as do
+  the assistant's `change_topics_by_search` and the program's `T` on a
+  search's results. Search answers, `nopacs search` and the program's
+  results list each row's own topics. A masked key reads only the
+  `topics_batch` jobs a masked key made, on every job method, in its job
+  list's pages, its status's counts and its event stream, and its stream
+  carries changes of topics only of rows it may read.
+- Each archived instance's own values are recorded for search: SOP Class
+  UID, Instance Number, Acquisition Number, Content Date and Time, Number
+  of Frames, Echo Numbers, Temporal Position Identifier and every Image
+  Type value in its place, read from the instance's line of its series'
+  metadata file and written with its catalog row. Edits, replaces, deletes
+  and their undo keep them true; an instance whose data set is too large
+  for its line has a row with no values. A catalog rebuild or a restore
+  gives each instance the row read from its own line of its series'
+  metadata file, the row the archive wrote. Instances archived before
+  this change have no row until a search backfill reads them: the tenant
+  records the instance rows as being filled, a backfill job (`nopacs
+  search backfill <tenant> instance`, or any backfill queued while they
+  are being filled) reads every line of each series' metadata file, held
+  or deleted and not yet purged, and writes each missing row, and the
+  rows are ready when it ends.
+- On SQLite, a search of series by a condition on their study or patient
+  (`has study (...)`, `has patient (...)`) is answered from the catalog's
+  indexes instead of reading every series.
 - The program's Contexts screen makes the context under the cursor the
   default ("make default"), as `nopacs context use` does, and the line under its table
   says what a STATE of "not checked" means and how to check every server.
@@ -18,6 +171,146 @@ All notable changes to NoPACs are written here. The form is
   private dictionary under the creator that reserved its block ("CSA Image
   Header Info"), or "private (CREATOR)" when the dictionary does not know
   it, where it showed "-" before.
+- The program edits a receiver's rule sets: a new version is made from the
+  one under the cursor by adding, changing, moving and removing its archive
+  rules (match, storage, profile version, all picked), made not running,
+  tried on the latest studies, and run with the receiver's name typed;
+  forcing past an untried profile version is its own choice with a reason.
+- In the program, attaching a replica offers only storages that hold
+  nothing, are no replica and are named by no receiver, says why each of the
+  others is left out, and shows a summary of what the copy reads (counted
+  from the tenant's status, read again just before) before anything is
+  attached; from a storage's screen that storage is preset as the primary.
+- Moving a tenant to another storage is a guided flow in the program: a
+  storage's screen names the next step (attach an empty storage as a
+  replica, copy what it lacks, wait until it is in step, preview the switch,
+  confirm it), each worked out from what the server holds so it can be left
+  and resumed at any step, and each says what it is for, what the choice
+  does and how to undo it.
+- The program's scrub, rebuild and repair forms end on the job they
+  queued, with its counts and what to do next, instead of a line saying it
+  was queued. Sampling a storage opens from the `/` bar with a picker for
+  the storage, and the recall, sample, scrub, rebuild and repair forms show
+  the command line they equal as the fields change.
+- In the program, on a receiver's rule sets `r` runs the dry run and `g`
+  activates a version, and on the findings list `w` repairs all, so `a`
+  (add) and `d` (remove) mean only that on every screen.
+- Every screen of the program says what it is for in a line under its
+  title, forms start with it, and a screen that takes text opens its help
+  with ctrl+g. The webhook event-type screen explains each preset, group
+  and type where it is chosen and the limit of 16; the selection says what
+  each action does with it; backfill, disposal, re-run and the
+  de-identification checks end on their job; activating a rule set version
+  starts with its dry run.
+- The interactive program has a panel of pending key requests (Keys, then
+  "pending key requests"), shown only to an installation administrator whose
+  key is not masked: each request with its tenant, the role asked, masked or
+  not, and what the asker wrote marked as their claim. Approve with the code
+  the asker read out (role, life and masked flag picked, with the warning
+  that an unmasked key sees original patient values), refuse with a reason,
+  or refuse every pending request or one tenant's with the count shown
+  first; each ends on a summary before anything is sent and on its result.
+- The program's home screen always shows its whole menu: on a low terminal
+  it gives up the frame around the server card and, if needed, the lines
+  about more tenants and held files, never a menu row.
+- The program checks typed AE titles, UIDs, retention starts, lengths of
+  time, sizes, retention periods and catalog filters in the form, with the
+  server's own parsers, before any request, and puts the cursor on the
+  field that is wrong; the AE titles of this server on a node and on a new
+  sender are picked from the receivers' titles, with a typed one still
+  allowed.
+- The interactive program's screens have a generated reference page
+  (`docs/reference/screens.md`): every screen with its purpose, who may
+  open it, its keys, the API methods it calls, the equivalent command and
+  what can be undone, kept in step by `make check-docs`.
+- The interactive program's Add a receiver form checks the name before any
+  call, moves the cursor to the first wrong field, offers the free allotted
+  ports as a list, quotes the command it shows, and asks before esc drops
+  typed values. The routing screens say how to make a first version and
+  show a plain dry run, including a target storage left unchanged; help
+  pages list only the keys of the screen they open from.
+- The interactive program tells a masked key holder why a series archived
+  as received has no instances or download, and a list that fails to load
+  gives the server's reason. Times and labels are no longer cut at 80
+  columns, the tenant screen fits five receivers at 80x24, search offers
+  the archive's own values for a field and shows the real quoted command,
+  the selection counts each file once, and `a` makes a tenant.
+- Arrows alone move through the program: up and down between rows, left
+  and right between choices side by side; a letter no longer moves the
+  cursor.
+- A person who holds no key can ask for one: `AccessService/RequestKey`
+  takes only the SHA-256 of a secret the asker made and answers the
+  request's id and an eight-letter code (RFC 8628 6.1's consonants,
+  `XXXX-XXXX`) derived from the installation key; `KeyRequestStatus`, called
+  with the key the asker built, answers where the request stands (a poll
+  faster than every 5 seconds answers `slow_down`, RFC 8628 3.5). An
+  installation admin, never a masked key, lists (`ListKeyRequests`, without
+  codes or hashes), approves (`ApproveKeyRequest`: the code typed, a role at
+  most the one asked, an expiry within `key.max-lifetime`) or refuses
+  (`RefuseKeyRequest`, one or every pending one) requests. `slow_down` is
+  `RESOURCE_EXHAUSTED` with a `google.rpc.RetryInfo` of 5 seconds, and a
+  request's code keeps working after a new installation-key version is
+  added. Off unless `key.request.tenants` lists a tenant; bounded by
+  `key.request.per-address` (5 an hour, IPv6 by /64),
+  `key.request.open-per-tenant` (20), `key.request.open` (100) and
+  `key.request.lifetime` (8h). A tenant not listed, unknown, full, or
+  refusing the address answers as a call without a key, byte for byte
+  the same answer as any other method without a key, and every answer to a
+  request naming a tenant (a refusal or a request made) comes no sooner than
+  250 ms after the call began, so its time tells no more than its bytes. A
+  keyless call's message is at most 4 KiB, as sent and as decoded; one that
+  names a compression of its body is answered as a call without a key
+  before its body is read. An approval reads `key.request.tenants` inside
+  its own transaction, so a tenant taken off the list is refused at once. No
+  secret, hash or code is written to a log, event or audit entry.
+- A key asked for by a person who holds none is told on the installation's
+  event feed, followed by `nopacs tenant watch --installation` and delivered
+  by the installation's webhooks, as `KEY_CHANGED` with the change
+  `KEY_CHANGE_REQUESTED`: the request's id (the id the key will have), the
+  tenant, the role, whether a masked key is asked and the request's audit
+  entry, never the holder or the justification the asker wrote. Its
+  approval is told as the key's creation. `make check-key-request` drives
+  the feature against the built server with curl and the command line.
+- `nopacs key request` asks for a key from the command line when you hold
+  none: it makes the secret on your computer, sends the server only its
+  SHA-256, keeps the key in `NAME.key` (mode 0600, written by the same
+  writer as `context add --key-stdin`, never replacing a file without
+  `--replace`), saves a context marked as waiting, shows the request's code
+  to tell your administrator out of band, and waits (every 5 seconds,
+  widening on `slow_down`) unless `--no-wait`. On approval it says the key
+  works and who it is; on a refusal it shows the reason and removes the key
+  file and the context; on expiry it says so and removes them; Ctrl-C
+  leaves the request waiting. `key request status [--wait]` follows a
+  waiting context later. A waiting context is refused by every other
+  command, and `context list --check` shows it as "waiting for approval"
+  without sending its key. `key requests` lists the requests (pending by
+  default; the asker's words labeled as claims, never the code), `key
+  approve ID` shows the request, warns on an unmasked key and takes the
+  code from `--code` or a prompt, and `key refuse` refuses one request or,
+  with `--all-pending [--tenant]`, every pending one, with a reason the
+  asker is shown. The interactive program never sends the key of a context
+  that waits for approval either: the Contexts screen shows it as "waiting
+  for approval" with what to do, connecting to it or making it the default
+  is refused with the same explanation, and a program started on it opens
+  on the Contexts screen without any call.
+- `nopacs dataset download --search CONDITION [--level series|study|patient]`
+  downloads what a search finds. The set is frozen in the selection file
+  (the files with their announced SHA-256, beside the search) before the
+  first byte; a rerun with `--selection` alone, or the same search, fetches
+  only that set, names a file deleted since as removed (exit 4) and one
+  edited since as changed; another search on that file is refused;
+  `--refresh` searches again and names the files no longer in the set
+  without deleting them; a set of more than 1,000,000 files is refused
+  before any byte.
+- A search may name a catalog field by the DICOM keyword or tag of the
+  value it holds (StudyInstanceUID, SeriesInstanceUID, StudyDate;
+  ModalitiesInStudy at the study level, meaning a study holding a series of
+  that modality), in a condition, a facet, an export's fields and a batch
+  send's search; what is answered, audited and bound to a page token is the
+  field itself. A UID is compared exactly, and a value that is not a UID is
+  refused, naming the field but not the value. The search attribute list
+  names each field's aliases on the command line and the MCP tool, and lists
+  the series' label and UID among the catalog fields.
 
 ### Changed
 
@@ -47,6 +340,10 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A masked key's event stream (`nopacs tenant watch`,
+  `MonitorService.Watch`) no longer carries the reception steps, progress
+  and settled studies of a receiver that archives as received, which named
+  the labels of studies that key cannot read.
 - A client no longer warns that it may not understand a server of the same
   build when one names the commit in full and the other by its first twelve
   characters, as the container image and the binaries of v0.1.0-rc.1 did. A
@@ -66,6 +363,25 @@ All notable changes to NoPACs are written here. The form is
 - A key file, a backup or a data directory that cannot be opened names the
   path, the user id it was opened as and the system's reason, in `backup
   verify`, restore, its dry run and at server start.
+
+- A masked key's search no longer takes a row archived as received as
+  absent: `not has study (...)` at the series level answered a masked key
+  series an unmasked key was not answered, which told it which series sit
+  in studies it may not see. A condition about a hidden row is now
+  unknown, and a masked key is answered only the rows the condition surely
+  holds for; `not has study (...)`, `not has series (...)` and `every
+  study (...)` at the patient level answer a masked key no patient.
+- A masked key's DICOMweb retrieve, metadata, rendered, thumbnail and frame
+  requests answered `403` for a UID of data archived as received and `404`
+  for a UID the tenant never held, so a guessed original UID could be
+  confirmed. Both now answer `404` with the same body.
+
+- A request refused for want of a key over HTTP/1.1 closed its connection
+  before the client had sent the rest of its body, so a Connect client
+  streaming over HTTP/1.1 could report a broken connection (`write EPIPE`)
+  instead of the refusal. The server now reads the remaining body for up
+  to half a second before it closes (RFC 9112 9.6), and the client reads
+  the refusal.
 
 ## [0.1.0-rc.1] - 2026-12-05
 

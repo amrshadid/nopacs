@@ -117,6 +117,11 @@ AccessService manages keys and the grants that give them roles, and tells a call
 | `ExtendKey` | `/nopacs.v1.AccessService/ExtendKey` | no | admin on the installation | ExtendKey moves the end of a key that works and does expire to a later time, in place: its id, its secret, its grants and its rules stay, so whoever holds it changes nothing. |
 | `SetKeyRules` | `/nopacs.v1.AccessService/SetKeyRules` | no | admin on the installation | SetKeyRules replaces where a key may be used from: its networks and the client certificate it must come with. |
 | `ReinstateKeys` | `/nopacs.v1.AccessService/ReinstateKeys` | no | admin on the installation | ReinstateKeys lets suspended keys work again off the local socket (Key.suspended). |
+| `RequestKey` | `/nopacs.v1.AccessService/RequestKey` | no | none; the caller holds no key | RequestKey asks for a key by a person who holds none: the one method, with KeyRequestStatus, that a request without a key may call. |
+| `KeyRequestStatus` | `/nopacs.v1.AccessService/KeyRequestStatus` | no | none; the key of the request, pending or not | KeyRequestStatus answers the asker of a request where it stands. |
+| `ListKeyRequests` | `/nopacs.v1.AccessService/ListKeyRequests` | no | admin on the installation, not masked: a masked key is answered permission denied with the message "a masked key may not make this decision; a person does" | ListKeyRequests answers the key requests, oldest first, without their codes or hashes. |
+| `ApproveKeyRequest` | `/nopacs.v1.AccessService/ApproveKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | ApproveKeyRequest makes the key a pending request asks for, with one grant on its tenant, when the code the asker read out matches. |
+| `RefuseKeyRequest` | `/nopacs.v1.AccessService/RefuseKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | RefuseKeyRequest refuses one pending request, or every pending one (all_pending), on one tenant or on all, with a reason the asker is shown by KeyRequestStatus. |
 
 ### AuditService
 
@@ -363,13 +368,19 @@ RouteService keeps each receiver's routing rule sets: which storage and profile 
 
 ### SearchService
 
-SearchService finds the patients, studies and series of a tenant by a condition on the values their files hold, in the condition language a receiver's routing rules are written in.
+SearchService finds the patients, studies, series and instances of a tenant by a condition on the values their files hold.
 
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|
-| `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies or series of a tenant that meet a condition, with a count and the values of one field when asked. |
+| `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies, series or instances of a tenant that meet a condition, with a count and the values of one field when asked. |
 | `ListSearchAttributes` | `/nopacs.v1.SearchService/ListSearchAttributes` | no | reader on the tenant | ListSearchAttributes answers the attributes the search tables hold and whether each is ready to search. |
 | `BackfillAttribute` | `/nopacs.v1.SearchService/BackfillAttribute` | no | admin on the tenant | BackfillAttribute makes the job (SearchBackfillJob) that fills the search tables for the series archived before an attribute was added. |
+| `AddSearchAttribute` | `/nopacs.v1.SearchService/AddSearchAttribute` | no | admin on the tenant | AddSearchAttribute adds a DICOM attribute outside the built-in list to what the tenant's searches can name. |
+| `RemoveSearchAttribute` | `/nopacs.v1.SearchService/RemoveSearchAttribute` | no | admin on the tenant | RemoveSearchAttribute removes an extra attribute the tenant added. |
+| `SaveSearch` | `/nopacs.v1.SearchService/SaveSearch` | no | reader on the tenant | SaveSearch keeps a search by name in the tenant: its level, condition, order and a description, which SearchRequest.saved_search runs in their place. |
+| `GetSavedSearch` | `/nopacs.v1.SearchService/GetSavedSearch` | no | reader on the tenant | GetSavedSearch answers a saved search the caller may see: its own, one a key it was rotated from made, a shared one, or any for an admin of the tenant. |
+| `ListSavedSearches` | `/nopacs.v1.SearchService/ListSavedSearches` | no | reader on the tenant | ListSavedSearches answers a page of the saved searches the caller may see, as GetSavedSearch answers each, in order of name. |
+| `DeleteSavedSearch` | `/nopacs.v1.SearchService/DeleteSavedSearch` | no | reader on the tenant | DeleteSavedSearch removes a saved search: one's own private one as a reader, a shared one as a writer, any as an admin of the tenant. |
 
 ### SenderService
 
@@ -422,6 +433,18 @@ TenantService creates, reads, lists and removes tenants: the independent archive
 | `ReclaimTenant` | `/nopacs.v1.TenantService/ReclaimTenant` | no | admin on the installation | ReclaimTenant undoes a hand-off whose import never happened (BackupService.ExportTenant): a moved tenant becomes ready again here, and writes again. |
 | `RestoreTenant` | `/nopacs.v1.TenantService/RestoreTenant` | no | admin on the installation | RestoreTenant registers again a tenant DeleteTenant removed, from the database its removal left in place, under the id it had. |
 
+### TopicService
+
+TopicService keeps the topics of a tenant's patients, studies and series.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `AddTopics` | `/nopacs.v1.TopicService/AddTopics` | no | writer on the tenant | AddTopics adds topics to a patient, a study or a series. |
+| `RemoveTopics` | `/nopacs.v1.TopicService/RemoveTopics` | no | writer on the tenant | RemoveTopics removes topics from a patient, a study or a series. |
+| `GetTopics` | `/nopacs.v1.TopicService/GetTopics` | no | reader on the tenant | GetTopics answers the topics of a patient, a study or a series, each with when it was added and by which key. |
+| `ListTopicNames` | `/nopacs.v1.TopicService/ListTopicNames` | no | reader on the tenant | ListTopicNames answers a page of the topic names in use, each with its level and how many rows of that level hold it, by level (patient, study, series) and then name. |
+| `ChangeTopicsBySearch` | `/nopacs.v1.TopicService/ChangeTopicsBySearch` | no | writer on the tenant | ChangeTopicsBySearch adds or removes names on every patient, study or series a search finds (SearchService.Search's query language), up to 100000 rows. |
+
 ### TransferService
 
 TransferService copies or moves a patient or a study of a tenant into another tenant of the installation.
@@ -462,4 +485,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 27 services and 174 methods.
+The contract has 28 services and 190 methods.

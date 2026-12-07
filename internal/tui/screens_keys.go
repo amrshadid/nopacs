@@ -172,6 +172,7 @@ func newKeyList(c *ctx) (screen, tea.Cmd) {
 		a.needsRow = true
 		l.actions = append(l.actions, a)
 	}
+	l.actions = append(l.actions, keyRequestsAction(c)...)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }

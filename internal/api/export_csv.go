@@ -26,7 +26,8 @@ type exportColumn struct {
 // fixedExportColumns returns the columns every export of a level starts with:
 // the labels that place the row, the stable ids of the row and the rows
 // above it (what a platform keeps, since a label may change), the catalog's
-// own fields, and the running totals. The search fields asked follow them.
+// own fields, the running totals, and the topics of a patient, a study or a
+// series. The search fields asked follow them.
 func fixedExportColumns(level query.Level) []exportColumn {
 	text := func(names ...string) (out []exportColumn) {
 		for _, n := range names {
@@ -47,10 +48,19 @@ func fixedExportColumns(level query.Level) []exportColumn {
 	case query.LevelStudy:
 		cols = append(text("patient", "study", "patient_id", "study_id", "study_uid"), exportColumn{name: "modalities", multi: true})
 		cols = append(cols, num("series", "instances", "bytes")...)
+	case query.LevelInstance:
+		// An instance has no running totals and is archived once: its
+		// size and the moment it was archived.
+		cols = append(text("patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid", "sop_instance_uid", "sop_class_uid"),
+			num("instance_number", "bytes")...)
+		return append(cols, text("archived")...)
 	default:
 		cols = append(text("patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid"), num("instances", "bytes")...)
 	}
-	return append(cols, text("created", "updated")...)
+	// The row's own topics, the names a person attached to it: joined by a
+	// backslash in CSV, as every column of several values is, and a list in
+	// JSON Lines. An instance holds none.
+	return append(append(cols, text("created", "updated")...), exportColumn{name: "topics", multi: true})
 }
 
 // exportTime writes a time as RFC 3339 in UTC, empty for none.
@@ -71,6 +81,10 @@ func exportCells(level query.Level, res tenant.SearchResult, i int) [][]string {
 		return out
 	}
 	n := func(v int64) string { return strconv.FormatInt(v, 10) }
+	var topics []string
+	if i < len(res.Topics) {
+		topics = res.Topics[i]
+	}
 	// when is a time's cell: none for a time that was never set.
 	when := func(t time.Time) []string {
 		if t.IsZero() {
@@ -81,16 +95,25 @@ func exportCells(level query.Level, res tenant.SearchResult, i int) [][]string {
 	switch level {
 	case query.LevelPatient:
 		s := res.Patients[i]
-		return append(one(s.Label, s.ID, n(s.Studies), n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated))
+		return append(one(s.Label, s.ID, n(s.Studies), n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated), topics)
 	case query.LevelStudy:
 		s := res.Studies[i]
 		cells := one(s.PatientLabel, s.Label, s.PatientID, s.ID, s.StudyUID)
 		cells = append(cells, append([]string(nil), s.Modalities...))
-		return append(append(cells, one(n(s.Series), n(s.Instances), n(s.Bytes))...), when(s.Created), when(s.Updated))
+		return append(append(cells, one(n(s.Series), n(s.Instances), n(s.Bytes))...), when(s.Created), when(s.Updated), topics)
+	case query.LevelInstance:
+		s := res.Instances[i]
+		var number []string
+		if s.HasInstanceNumber {
+			number = []string{n(s.InstanceNumber)}
+		}
+		cells := one(s.PatientLabel, s.StudyLabel, s.SeriesLabel, s.PatientID, s.StudyID, s.SeriesID, s.SeriesUID, s.SOPInstanceUID)
+		cells = append(cells, nonEmpty(s.SOPClassUID), number)
+		return append(cells, []string{n(s.Size)}, when(s.Archived))
 	}
 	s := res.Series[i]
 	return append(one(s.PatientLabel, s.StudyLabel, s.Label, s.PatientID, s.StudyID, s.ID, s.SeriesUID, n(s.Instances), n(s.Bytes)),
-		when(s.Created), when(s.Updated))
+		when(s.Created), when(s.Updated), topics)
 }
 
 // exportRows returns how many rows a page holds at a level.
@@ -100,8 +123,19 @@ func exportRows(level query.Level, res tenant.SearchResult) int {
 		return len(res.Patients)
 	case query.LevelStudy:
 		return len(res.Studies)
+	case query.LevelInstance:
+		return len(res.Instances)
 	}
 	return len(res.Series)
+}
+
+// nonEmpty is the cell of a text that may be absent: none for empty text,
+// so JSON Lines writes null and CSV an empty field.
+func nonEmpty(v string) []string {
+	if v == "" {
+		return nil
+	}
+	return []string{v}
 }
 
 // exportWriter writes the rows of an export in its format.

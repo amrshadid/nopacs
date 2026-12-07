@@ -107,17 +107,22 @@ var mcpCommands = map[string]mcpCover{
 	"tenant status":  {why: whyReads},
 
 	// Keys and grants.
-	"key extend":    {tool: toolKeys, show: "key show", showArgs: 1, note: maskedKeysNote},
-	"key revoke":    {tool: toolKeys, show: "key show", showArgs: 1, note: maskedKeysNote + " (it may revoke itself)"},
-	"key set":       {tool: toolKeys, show: "key show", showArgs: 1, note: maskedKeysNote},
-	"key create":    {why: whySecret, note: "a new key is shown once, to whoever made it"},
-	"key rotate":    {why: whySecret, note: "the successor key is shown once, to whoever rotated it"},
-	"key reinstate": {why: whyOperator, note: "keys suspended by a restore are reinstated by the local operator only"},
-	"key list":      {why: whyReads},
-	"key show":      {why: whyReads},
-	"grant set":     {tool: toolGrants, show: "grant list", keyShow: true, note: maskedKeysNote + ", and never gives admin"},
-	"grant unset":   {tool: toolGrants, show: "grant list", keyShow: true, note: maskedKeysNote},
-	"grant list":    {why: whyReads},
+	"key extend":         {tool: toolKeys, show: "key show", showArgs: 1, note: maskedKeysNote},
+	"key revoke":         {tool: toolKeys, show: "key show", showArgs: 1, note: maskedKeysNote + " (it may revoke itself)"},
+	"key set":            {tool: toolKeys, show: "key show", showArgs: 1, note: maskedKeysNote},
+	"key create":         {why: whySecret, note: "a new key is shown once, to whoever made it"},
+	"key rotate":         {why: whySecret, note: "the successor key is shown once, to whoever rotated it"},
+	"key reinstate":      {why: whyOperator, note: "keys suspended by a restore are reinstated by the local operator only"},
+	"key request":        {why: whyLocal, note: "the asker holds no key yet: it writes a key file on this computer and waits for an administrator's decision"},
+	"key request status": {why: whyLocal, note: "follows a pending key file of this computer, with no key that works yet"},
+	"key requests":       {why: whyMasked, note: "listed to a person, an installation's administrator, never to a masked key"},
+	"key approve":        {why: whyMasked, note: "approving is a person's decision, made with the code the asker tells them"},
+	"key refuse":         {why: whyMasked, note: "refusing is a person's decision"},
+	"key list":           {why: whyReads},
+	"key show":           {why: whyReads},
+	"grant set":          {tool: toolGrants, show: "grant list", keyShow: true, note: maskedKeysNote + ", and never gives admin"},
+	"grant unset":        {tool: toolGrants, show: "grant list", keyShow: true, note: maskedKeysNote},
+	"grant list":         {why: whyReads},
 
 	// Storages, replicas and the copies of the archive.
 	"storage delete":   {tool: toolStorages, show: "storage show", showArgs: 2},
@@ -209,6 +214,16 @@ var mcpCommands = map[string]mcpCover{
 	"search backfill":          {tool: toolJobs},
 	"search":                   {why: whyReads},
 	"search attributes":        {why: whyReads},
+	"search save":              {tool: toolSavedSearches, note: "a saved search is private to this key unless flags.shared is set, which needs the writer role; a run is always under the key that runs it; the condition and description of a search a masked key did not write are withheld from it"},
+	"search attribute add":     {why: whyMasked, note: "an added attribute makes a header value searchable for every unmasked key of the tenant, which widens what original values a search reaches: a person's decision"},
+	"search attribute remove":  {why: whyMasked, note: "removing an added attribute changes what the tenant exposes to search: a person's decision, as its adding was"},
+	"search saved":             {tool: toolSavedSearches, reads: true, note: "a masked key is not answered the condition of a search no masked key wrote: queryWithheld and descriptionWithheld are true and query and description are empty; it may still run it with the search tool's saved_search"},
+	"search unsave":            {tool: toolSavedSearches, show: "search saved", showArgs: 2, note: "your own private search, or a shared one with the writer role"},
+	"topic add":                {tool: toolAddTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},
+	"topic remove":             {tool: toolRemoveTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},
+	"topic change":             {tool: toolChangeTopicsBySearch, note: topicMaskedNote},
+	"topic show":               {why: whyReads, note: "get_topics answers the same"},
+	"topic list":               {why: whyReads, note: "list_topic_names answers the same"},
 	"audit verify":             {tool: toolAudit, reads: true},
 	"audit list":               {why: whyReads},
 	"audit checkpoints":        {why: whyReads},
@@ -305,6 +320,7 @@ var mcpCommands = map[string]mcpCover{
 const (
 	receiverMaskedNote = "forwarding (--forward-to), a Query/Retrieve, worklist or storage commitment block and a client CA file choose who receives or reads data; --as-received, a receiver without --profile, and --force past a profile's trial let identified data in: all are refused to masked keys, which may point a receiver only at a profile version a person's trial passed; --any-caller opens the receiver to every caller that reaches its port"
 	maskedKeysNote     = "a masked key changes only other masked keys"
+	topicMaskedNote    = "a masked key may change the topics of the rows it may see; a row archived as received is answered not found to it. A topic grants nothing and no rule reads it"
 	profileMaskedNote  = "a document with text lists is refused to masked keys, which are never answered list terms"
 )
 

@@ -10,7 +10,9 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Patient, Series, Study } from "./catalog_pb.js";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Patient, SearchInstance, Series, Study } from "./catalog_pb.js";
 import { file_nopacs_v1_catalog } from "./catalog_pb.js";
 import type { Job } from "./job_pb.js";
 import { file_nopacs_v1_job } from "./job_pb.js";
@@ -20,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQiigEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgiZgoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCSp2CgtTZWFyY2hMZXZlbBIcChhTRUFSQ0hfTEVWRUxfVU5TUEVDSUZJRUQQABIXChNTRUFSQ0hfTEVWRUxfU0VSSUVTEAESFgoSU0VBUkNIX0xFVkVMX1NUVURZEAISGAoUU0VBUkNIX0xFVkVMX1BBVElFTlQQAzKhAgoNU2VhcmNoU2VydmljZRJCCgZTZWFyY2gSGC5ub3BhY3MudjEuU2VhcmNoUmVxdWVzdBoZLm5vcGFjcy52MS5TZWFyY2hSZXNwb25zZSIDkAIBEmwKFExpc3RTZWFyY2hBdHRyaWJ1dGVzEiYubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBonLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlIgOQAgESXgoRQmFja2ZpbGxBdHRyaWJ1dGUSIy5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0GiQubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVzcG9uc2ViBnByb3RvMw", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIj4KGUFkZFNlYXJjaEF0dHJpYnV0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCWF0dHJpYnV0ZRgCIAEoCSJoChpBZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRItCglhdHRyaWJ1dGUYASABKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlEhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IiQQocUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJYXR0cmlidXRlGAIgASgJIjwKHVJlbW92ZVNlYXJjaEF0dHJpYnV0ZVJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2Ii3AEKDVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkSDQoFY291bnQYBiABKAgSDQoFZmFjZXQYByABKAkSJQoFb3JkZXIYCCADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISFAoMc2F2ZWRfc2VhcmNoGAkgASgJIjAKC1NlYXJjaE9yZGVyEg0KBWZpZWxkGAEgASgJEhIKCmRlc2NlbmRpbmcYAiABKAgisQIKDlNlYXJjaFJlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSIQoHc3R1ZGllcxgCIAMoCzIQLm5vcGFjcy52MS5TdHVkeRIhCgZzZXJpZXMYAyADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgEIAEoCRIYCgt0b3RhbF9jb3VudBgFIAEoA0gAiAEBEhwKFHRvdGFsX2lzX2xvd2VyX2JvdW5kGAYgASgIEiQKBWZhY2V0GAcgAygLMhUubm9wYWNzLnYxLkZhY2V0VmFsdWUSLAoJaW5zdGFuY2VzGAggAygLMhkubm9wYWNzLnYxLlNlYXJjaEluc3RhbmNlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSK+AQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQSNwoTaW5zdGFuY2VfYXR0cmlidXRlcxgDIAMoCzIaLm5vcGFjcy52MS5TZWFyY2hBdHRyaWJ1dGUi4AEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSEAoIc29ydGFibGUYCCABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCRINCgVleHRyYRgLIAEoCBINCgVzdGF0ZRgMIAEoCSKJAQoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCRIQCghzb3J0YWJsZRgGIAEoCBIPCgdhbGlhc2VzGAcgAygJIvECCgtTYXZlZFNlYXJjaBIMCgRuYW1lGAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESFgoOcXVlcnlfd2l0aGhlbGQYBCABKAgSJQoFb3JkZXIYBSADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISGAoLZGVzY3JpcHRpb24YBiABKAlCA4ABARIOCgZzaGFyZWQYByABKAgSFAoMb3duZXJfa2V5X2lkGAggASgJEhQKDG93bmVyX2hvbGRlchgJIAEoCRIrCgdjcmVhdGVkGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgd1cGRhdGVkGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAwgASgJEhwKFGRlc2NyaXB0aW9uX3dpdGhoZWxkGA0gASgIItwBChFTYXZlU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgVsZXZlbBgDIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgEIAEoCUIDgAEBEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEg8KB3JlcGxhY2UYCCABKAgSDAoEZXRhZxgJIAEoCSJCChJTYXZlU2VhcmNoUmVzcG9uc2USLAoMc2F2ZWRfc2VhcmNoGAEgASgLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoIjUKFUdldFNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJGChZHZXRTYXZlZFNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCJRChhMaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJImQKGUxpc3RTYXZlZFNlYXJjaGVzUmVzcG9uc2USLgoOc2F2ZWRfc2VhcmNoZXMYASADKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2gSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkYKGERlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRldGFnGAMgASgJIhsKGURlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UqkQEKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhcKE1NFQVJDSF9MRVZFTF9TRVJJRVMQARIWChJTRUFSQ0hfTEVWRUxfU1RVRFkQAhIYChRTRUFSQ0hfTEVWRUxfUEFUSUVOVBADEhkKFVNFQVJDSF9MRVZFTF9JTlNUQU5DRRAEMuEGCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRJhChJBZGRTZWFyY2hBdHRyaWJ1dGUSJC5ub3BhY3MudjEuQWRkU2VhcmNoQXR0cmlidXRlUmVxdWVzdBolLm5vcGFjcy52MS5BZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJqChVSZW1vdmVTZWFyY2hBdHRyaWJ1dGUSJy5ub3BhY3MudjEuUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBooLm5vcGFjcy52MS5SZW1vdmVTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJJCgpTYXZlU2VhcmNoEhwubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXF1ZXN0Gh0ubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXNwb25zZRJaCg5HZXRTYXZlZFNlYXJjaBIgLm5vcGFjcy52MS5HZXRTYXZlZFNlYXJjaFJlcXVlc3QaIS5ub3BhY3MudjEuR2V0U2F2ZWRTZWFyY2hSZXNwb25zZSIDkAIBEmMKEUxpc3RTYXZlZFNlYXJjaGVzEiMubm9wYWNzLnYxLkxpc3RTYXZlZFNlYXJjaGVzUmVxdWVzdBokLm5vcGFjcy52MS5MaXN0U2F2ZWRTZWFyY2hlc1Jlc3BvbnNlIgOQAgESYwoRRGVsZXRlU2F2ZWRTZWFyY2gSIy5ub3BhY3MudjEuRGVsZXRlU2F2ZWRTZWFyY2hSZXF1ZXN0GiQubm9wYWNzLnYxLkRlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -74,6 +76,117 @@ export const BackfillAttributeResponseSchema: GenMessage<BackfillAttributeRespon
   messageDesc(file_nopacs_v1_search, 1);
 
 /**
+ * AddSearchAttributeRequest asks for an extra attribute of the tenant's
+ * search.
+ *
+ * @generated from message nopacs.v1.AddSearchAttributeRequest
+ */
+export type AddSearchAttributeRequest = Message<"nopacs.v1.AddSearchAttributeRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The attribute: its DICOM keyword ("ContrastBolusAgent") or its tag
+   * ("(0018,0010)"), at most 128 bytes. Required.
+   *
+   * @generated from field: string attribute = 2;
+   */
+  attribute: string;
+};
+
+/**
+ * Describes the message nopacs.v1.AddSearchAttributeRequest.
+ * Use `create(AddSearchAttributeRequestSchema)` to create a new message.
+ */
+export const AddSearchAttributeRequestSchema: GenMessage<AddSearchAttributeRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 2);
+
+/**
+ * AddSearchAttributeResponse is the attribute added and the job that fills
+ * it.
+ *
+ * @generated from message nopacs.v1.AddSearchAttributeResponse
+ */
+export type AddSearchAttributeResponse = Message<"nopacs.v1.AddSearchAttributeResponse"> & {
+  /**
+   * The attribute, as ListSearchAttributes lists it.
+   *
+   * @generated from field: nopacs.v1.SearchAttribute attribute = 1;
+   */
+  attribute?: SearchAttribute | undefined;
+
+  /**
+   * The job that fills it, queued, of kind search_backfill; absent when the
+   * tenant holds no series and the attribute is ready at once.
+   *
+   * @generated from field: nopacs.v1.Job job = 2;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.AddSearchAttributeResponse.
+ * Use `create(AddSearchAttributeResponseSchema)` to create a new message.
+ */
+export const AddSearchAttributeResponseSchema: GenMessage<AddSearchAttributeResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 3);
+
+/**
+ * RemoveSearchAttributeRequest asks for the removal of an extra attribute.
+ *
+ * @generated from message nopacs.v1.RemoveSearchAttributeRequest
+ */
+export type RemoveSearchAttributeRequest = Message<"nopacs.v1.RemoveSearchAttributeRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The attribute: its DICOM keyword or its tag, at most 128 bytes.
+   * Required.
+   *
+   * @generated from field: string attribute = 2;
+   */
+  attribute: string;
+};
+
+/**
+ * Describes the message nopacs.v1.RemoveSearchAttributeRequest.
+ * Use `create(RemoveSearchAttributeRequestSchema)` to create a new message.
+ */
+export const RemoveSearchAttributeRequestSchema: GenMessage<RemoveSearchAttributeRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 4);
+
+/**
+ * RemoveSearchAttributeResponse is the job that removes the attribute.
+ *
+ * @generated from message nopacs.v1.RemoveSearchAttributeResponse
+ */
+export type RemoveSearchAttributeResponse = Message<"nopacs.v1.RemoveSearchAttributeResponse"> & {
+  /**
+   * The job, queued, of kind search_backfill, that deletes the attribute's
+   * values and then the attribute.
+   *
+   * @generated from field: nopacs.v1.Job job = 1;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.RemoveSearchAttributeResponse.
+ * Use `create(RemoveSearchAttributeResponseSchema)` to create a new message.
+ */
+export const RemoveSearchAttributeResponseSchema: GenMessage<RemoveSearchAttributeResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 5);
+
+/**
  * SearchRequest is a search.
  *
  * @generated from message nopacs.v1.SearchRequest
@@ -113,6 +226,8 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
 
   /**
    * The page_token of the previous page of this search. Empty for the first.
+   * Opaque; at most 2 KiB, not the 1 KiB of other lists: an ordered search's
+   * token holds, sealed, the values of the row it resumes after.
    *
    * @generated from field: string page_token = 5;
    */
@@ -134,6 +249,35 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
    * @generated from field: string facet = 7;
    */
   facet: string;
+
+  /**
+   * The fields the rows are sorted by, at most three, then by the row's id
+   * the first field's way, so the order is total; empty for the order of the
+   * ids. Each field is one that sorts at the level asked (sortable in
+   * ListSearchAttributes), named once. An order of one field with no
+   * condition, or a condition comparing only that field, is read from an
+   * index at any size; any other is sorted by the database, refused when
+   * more rows match than the tenant's search.sort-rows. The page token is
+   * bound to the order, and a token of an ordered search is sealed: it holds
+   * the sort values of a row, unreadable to the caller, and it no longer
+   * opens once the key version it was sealed with is gone from the server's
+   * key file (the search is then started again).
+   *
+   * @generated from field: repeated nopacs.v1.SearchOrder order = 8;
+   */
+  order: SearchOrder[];
+
+  /**
+   * A saved search to run, by name (SaveSearch), in place of level, query
+   * and order, which are then left empty; count, facet and page_size still
+   * apply. It runs under the caller's own key, as any search. The page token
+   * is bound to the saved search as it is now and sealed: once the saved
+   * search is replaced or removed, a token of an earlier page no longer
+   * opens. Not found when the caller may not see it.
+   *
+   * @generated from field: string saved_search = 9;
+   */
+  savedSearch: string;
 };
 
 /**
@@ -141,7 +285,39 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
  * Use `create(SearchRequestSchema)` to create a new message.
  */
 export const SearchRequestSchema: GenMessage<SearchRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 2);
+  messageDesc(file_nopacs_v1_search, 6);
+
+/**
+ * SearchOrder is one field a search's rows are sorted by. An absent value
+ * sorts last in both directions; text sorts in byte order, by its folded
+ * form (case and accents ignored) where the field has one; numbers sort
+ * numerically, and dates and times in time order.
+ *
+ * @generated from message nopacs.v1.SearchOrder
+ */
+export type SearchOrder = Message<"nopacs.v1.SearchOrder"> & {
+  /**
+   * The field as a condition writes it: a keyword, a tag, a catalog field or
+   * an alias of one. Required.
+   *
+   * @generated from field: string field = 1;
+   */
+  field: string;
+
+  /**
+   * Sorts from the largest value down.
+   *
+   * @generated from field: bool descending = 2;
+   */
+  descending: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.SearchOrder.
+ * Use `create(SearchOrderSchema)` to create a new message.
+ */
+export const SearchOrderSchema: GenMessage<SearchOrder> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 7);
 
 /**
  * SearchResponse is a page of a search.
@@ -199,6 +375,13 @@ export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
    * @generated from field: repeated nopacs.v1.FacetValue facet = 7;
    */
   facet: FacetValue[];
+
+  /**
+   * The page's instances, when the level is instance.
+   *
+   * @generated from field: repeated nopacs.v1.SearchInstance instances = 8;
+   */
+  instances: SearchInstance[];
 };
 
 /**
@@ -206,7 +389,7 @@ export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
  * Use `create(SearchResponseSchema)` to create a new message.
  */
 export const SearchResponseSchema: GenMessage<SearchResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 3);
+  messageDesc(file_nopacs_v1_search, 8);
 
 /**
  * FacetValue is a value of a facet and how many rows have it.
@@ -238,7 +421,7 @@ export type FacetValue = Message<"nopacs.v1.FacetValue"> & {
  * Use `create(FacetValueSchema)` to create a new message.
  */
 export const FacetValueSchema: GenMessage<FacetValue> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 4);
+  messageDesc(file_nopacs_v1_search, 9);
 
 /**
  * ListSearchAttributesRequest asks for the attributes of a tenant's search.
@@ -259,7 +442,7 @@ export type ListSearchAttributesRequest = Message<"nopacs.v1.ListSearchAttribute
  * Use `create(ListSearchAttributesRequestSchema)` to create a new message.
  */
 export const ListSearchAttributesRequestSchema: GenMessage<ListSearchAttributesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 5);
+  messageDesc(file_nopacs_v1_search, 10);
 
 /**
  * ListSearchAttributesResponse is the attributes of a tenant's search.
@@ -268,7 +451,8 @@ export const ListSearchAttributesRequestSchema: GenMessage<ListSearchAttributesR
  */
 export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttributesResponse"> & {
   /**
-   * Each attribute, by keyword.
+   * Each attribute, by keyword: the built-in ones, then the tenant's extra
+   * ones (extra set; AddSearchAttribute), those being removed included.
    *
    * @generated from field: repeated nopacs.v1.SearchAttribute attributes = 1;
    */
@@ -276,12 +460,27 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
 
   /**
    * The catalog fields a condition can also name, each described as an
-   * attribute is: the study's date, receiver and application entity titles
-   * and the patient's label.
+   * attribute is: the labels, the study's date, receiver and application
+   * entity titles, and the study's, series' and instance's UIDs.
    *
    * @generated from field: repeated nopacs.v1.SearchCatalogField catalog_fields = 2;
    */
   catalogFields: SearchCatalogField[];
+
+  /**
+   * The attributes each instance's own row holds, searched at the instance
+   * level and, from a series, study or patient, inside has instance (...):
+   * the attributes that vary inside a series. A keyword the series' row holds
+   * too (ImageType) means the instance's value at the instance level and the
+   * series' at the others. ready and series_skipped are those of the
+   * instance rows as a whole: while the instances archived before the rows
+   * were kept are still being read (a search backfill), every one of these
+   * is not ready, and a search at the instance level or reaching it is
+   * refused as a precondition failure.
+   *
+   * @generated from field: repeated nopacs.v1.SearchAttribute instance_attributes = 3;
+   */
+  instanceAttributes: SearchAttribute[];
 };
 
 /**
@@ -289,7 +488,7 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
  * Use `create(ListSearchAttributesResponseSchema)` to create a new message.
  */
 export const ListSearchAttributesResponseSchema: GenMessage<ListSearchAttributesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 6);
+  messageDesc(file_nopacs_v1_search, 11);
 
 /**
  * SearchAttribute is an attribute the search tables hold.
@@ -331,8 +530,9 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
 
   /**
    * What kind of value it holds: "text", "code", "person name", "number",
-   * "date", "time" or "date and time". It tells which comparisons a
-   * condition can make and how to write the value.
+   * "date", "time", "date and time" or "UID" (a unique identifier, digits
+   * and dots, compared exactly; a value that is not one is refused). It
+   * tells which comparisons a condition can make and how to write the value.
    *
    * @generated from field: string kind = 5;
    */
@@ -353,6 +553,54 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
    * @generated from field: bool multi = 7;
    */
   multi: boolean;
+
+  /**
+   * Whether a search of series (of instances, for one of
+   * instance_attributes) may be sorted by it (SearchRequest.order): a
+   * single-valued attribute; a multi-valued one has no single value to
+   * sort by.
+   *
+   * @generated from field: bool sortable = 8;
+   */
+  sortable: boolean;
+
+  /**
+   * The other names a condition may give the attribute, each DICOM attribute
+   * that names its value, by keyword and by tag ("ModalitiesInStudy",
+   * "(0008,0061)" for Modality), named only at alias_level when it is set.
+   *
+   * @generated from field: repeated string aliases = 9;
+   */
+  aliases: string[];
+
+  /**
+   * The one level its aliases are named at, where a comparison of an alias
+   * means the row holds a series whose attribute matches: "study" for
+   * ModalitiesInStudy, a study holding a series of that modality. Empty when
+   * the aliases are named wherever the attribute is, or it has none.
+   *
+   * @generated from field: string alias_level = 10;
+   */
+  aliasLevel: string;
+
+  /**
+   * Whether the tenant added it (AddSearchAttribute), not built in. An
+   * extra attribute is multi-valued, never sortable, and has no aliases.
+   *
+   * @generated from field: bool extra = 11;
+   */
+  extra: boolean;
+
+  /**
+   * Where it stands: "ready" (a search may name it), "building" (its values
+   * are being filled; a search naming it is refused) or "removing" (being
+   * removed; a search naming it is refused as naming no attribute). Set for
+   * an extra attribute; for a built-in one "ready" or "building", as ready
+   * says.
+   *
+   * @generated from field: string state = 12;
+   */
+  state: string;
 };
 
 /**
@@ -360,7 +608,7 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
  * Use `create(SearchAttributeSchema)` to create a new message.
  */
 export const SearchAttributeSchema: GenMessage<SearchAttribute> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 7);
+  messageDesc(file_nopacs_v1_search, 12);
 
 /**
  * SearchCatalogField is a field of the catalog a condition can name, beside
@@ -377,7 +625,7 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
   field: string;
 
   /**
-   * The level that holds it: "study" or "patient".
+   * The level that holds it: "patient", "study", "series" or "instance".
    *
    * @generated from field: string level = 2;
    */
@@ -403,6 +651,25 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
    * @generated from field: string example = 5;
    */
   example: string;
+
+  /**
+   * Whether a search of the field's level may be sorted by it
+   * (SearchRequest.order).
+   *
+   * @generated from field: bool sortable = 6;
+   */
+  sortable: boolean;
+
+  /**
+   * The other names a condition may give the field, each DICOM attribute
+   * that names its value, by keyword and by tag ("StudyInstanceUID",
+   * "(0020,000D)" for study.study_uid). A condition, a facet, an export's
+   * fields and a batch send's search take either; what is answered, logged
+   * and bound to a page token is the field itself.
+   *
+   * @generated from field: repeated string aliases = 7;
+   */
+  aliases: string[];
 };
 
 /**
@@ -410,7 +677,387 @@ export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
  * Use `create(SearchCatalogFieldSchema)` to create a new message.
  */
 export const SearchCatalogFieldSchema: GenMessage<SearchCatalogField> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_search, 8);
+  messageDesc(file_nopacs_v1_search, 13);
+
+/**
+ * SavedSearch is a search kept by name in a tenant (SaveSearch).
+ *
+ * @generated from message nopacs.v1.SavedSearch
+ */
+export type SavedSearch = Message<"nopacs.v1.SavedSearch"> & {
+  /**
+   * The name: 1 to 64 of a-z, 0-9, ".", "_" and "-", unique in the tenant.
+   * Names are not secret: they say what is searched for, never a value.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * The level whose rows a run lists.
+   *
+   * @generated from field: nopacs.v1.SearchLevel level = 2;
+   */
+  level: SearchLevel;
+
+  /**
+   * The condition, in its canonical form; empty for every row of the level,
+   * and empty when query_withheld is set. Redacted when a message is
+   * printed, as SearchRequest.query is.
+   *
+   * @generated from field: string query = 3;
+   */
+  query: string;
+
+  /**
+   * Says the condition is not answered to the caller: a masked key is not
+   * shown a condition no masked key wrote. The search still runs for it,
+   * under its own mask.
+   *
+   * @generated from field: bool query_withheld = 4;
+   */
+  queryWithheld: boolean;
+
+  /**
+   * The fields a run's rows are sorted by, as SearchRequest.order, each
+   * named by its field.
+   *
+   * @generated from field: repeated nopacs.v1.SearchOrder order = 5;
+   */
+  order: SearchOrder[];
+
+  /**
+   * What the search is for, in a person's words, at most 256 bytes; empty
+   * when description_withheld is set. Redacted when a message is printed:
+   * it is free text.
+   *
+   * @generated from field: string description = 6;
+   */
+  description: string;
+
+  /**
+   * Whether every key with a grant on the tenant sees and runs it.
+   *
+   * @generated from field: bool shared = 7;
+   */
+  shared: boolean;
+
+  /**
+   * The id of the key that made it.
+   *
+   * @generated from field: string owner_key_id = 8;
+   */
+  ownerKeyId: string;
+
+  /**
+   * The holder of the key that made it, as the key named it then.
+   *
+   * @generated from field: string owner_holder = 9;
+   */
+  ownerHolder: string;
+
+  /**
+   * When it was made.
+   *
+   * @generated from field: google.protobuf.Timestamp created = 10;
+   */
+  created?: Timestamp | undefined;
+
+  /**
+   * When it was last replaced, or made.
+   *
+   * @generated from field: google.protobuf.Timestamp updated = 11;
+   */
+  updated?: Timestamp | undefined;
+
+  /**
+   * The etag of the saved search as it is now, for a replace or a delete.
+   *
+   * @generated from field: string etag = 12;
+   */
+  etag: string;
+
+  /**
+   * Says the description is not answered to the caller, under the rule of
+   * query_withheld: free text may name a patient as a condition may. One
+   * save or replace writes both, so the two are set together.
+   *
+   * @generated from field: bool description_withheld = 13;
+   */
+  descriptionWithheld: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.SavedSearch.
+ * Use `create(SavedSearchSchema)` to create a new message.
+ */
+export const SavedSearchSchema: GenMessage<SavedSearch> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 14);
+
+/**
+ * SaveSearchRequest makes or replaces a saved search.
+ *
+ * @generated from message nopacs.v1.SaveSearchRequest
+ */
+export type SaveSearchRequest = Message<"nopacs.v1.SaveSearchRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The name. Required.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * The level whose rows a run lists. Unspecified is series.
+   *
+   * @generated from field: nopacs.v1.SearchLevel level = 3;
+   */
+  level: SearchLevel;
+
+  /**
+   * The condition, as SearchRequest.query: at most 4096 bytes; empty for
+   * every row of the level.
+   *
+   * @generated from field: string query = 4;
+   */
+  query: string;
+
+  /**
+   * The fields a run's rows are sorted by, as SearchRequest.order.
+   *
+   * @generated from field: repeated nopacs.v1.SearchOrder order = 5;
+   */
+  order: SearchOrder[];
+
+  /**
+   * What the search is for, at most 256 bytes of UTF-8 without control
+   * characters.
+   *
+   * @generated from field: string description = 6;
+   */
+  description: string;
+
+  /**
+   * Shares it with every key with a grant on the tenant: writer.
+   *
+   * @generated from field: bool shared = 7;
+   */
+  shared: boolean;
+
+  /**
+   * Replaces the saved search of that name, which must exist, instead of
+   * making one.
+   *
+   * @generated from field: bool replace = 8;
+   */
+  replace: boolean;
+
+  /**
+   * With replace, the saved search's etag as the caller read it. Required
+   * with replace.
+   *
+   * @generated from field: string etag = 9;
+   */
+  etag: string;
+};
+
+/**
+ * Describes the message nopacs.v1.SaveSearchRequest.
+ * Use `create(SaveSearchRequestSchema)` to create a new message.
+ */
+export const SaveSearchRequestSchema: GenMessage<SaveSearchRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 15);
+
+/**
+ * SaveSearchResponse is the saved search as it is kept.
+ *
+ * @generated from message nopacs.v1.SaveSearchResponse
+ */
+export type SaveSearchResponse = Message<"nopacs.v1.SaveSearchResponse"> & {
+  /**
+   * The saved search.
+   *
+   * @generated from field: nopacs.v1.SavedSearch saved_search = 1;
+   */
+  savedSearch?: SavedSearch | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.SaveSearchResponse.
+ * Use `create(SaveSearchResponseSchema)` to create a new message.
+ */
+export const SaveSearchResponseSchema: GenMessage<SaveSearchResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 16);
+
+/**
+ * GetSavedSearchRequest asks for a saved search.
+ *
+ * @generated from message nopacs.v1.GetSavedSearchRequest
+ */
+export type GetSavedSearchRequest = Message<"nopacs.v1.GetSavedSearchRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The name. Required.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message nopacs.v1.GetSavedSearchRequest.
+ * Use `create(GetSavedSearchRequestSchema)` to create a new message.
+ */
+export const GetSavedSearchRequestSchema: GenMessage<GetSavedSearchRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 17);
+
+/**
+ * GetSavedSearchResponse is a saved search.
+ *
+ * @generated from message nopacs.v1.GetSavedSearchResponse
+ */
+export type GetSavedSearchResponse = Message<"nopacs.v1.GetSavedSearchResponse"> & {
+  /**
+   * The saved search.
+   *
+   * @generated from field: nopacs.v1.SavedSearch saved_search = 1;
+   */
+  savedSearch?: SavedSearch | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.GetSavedSearchResponse.
+ * Use `create(GetSavedSearchResponseSchema)` to create a new message.
+ */
+export const GetSavedSearchResponseSchema: GenMessage<GetSavedSearchResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 18);
+
+/**
+ * ListSavedSearchesRequest asks for a page of the saved searches.
+ *
+ * @generated from message nopacs.v1.ListSavedSearchesRequest
+ */
+export type ListSavedSearchesRequest = Message<"nopacs.v1.ListSavedSearchesRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * How many at most, from 1 to 1000. Absent or zero is 100.
+   *
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * The next_page_token of the previous page. Empty for the first.
+   *
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListSavedSearchesRequest.
+ * Use `create(ListSavedSearchesRequestSchema)` to create a new message.
+ */
+export const ListSavedSearchesRequestSchema: GenMessage<ListSavedSearchesRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 19);
+
+/**
+ * ListSavedSearchesResponse is a page of saved searches.
+ *
+ * @generated from message nopacs.v1.ListSavedSearchesResponse
+ */
+export type ListSavedSearchesResponse = Message<"nopacs.v1.ListSavedSearchesResponse"> & {
+  /**
+   * The page's saved searches, in order of name.
+   *
+   * @generated from field: repeated nopacs.v1.SavedSearch saved_searches = 1;
+   */
+  savedSearches: SavedSearch[];
+
+  /**
+   * The token of the next page, empty after the last.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message nopacs.v1.ListSavedSearchesResponse.
+ * Use `create(ListSavedSearchesResponseSchema)` to create a new message.
+ */
+export const ListSavedSearchesResponseSchema: GenMessage<ListSavedSearchesResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 20);
+
+/**
+ * DeleteSavedSearchRequest removes a saved search.
+ *
+ * @generated from message nopacs.v1.DeleteSavedSearchRequest
+ */
+export type DeleteSavedSearchRequest = Message<"nopacs.v1.DeleteSavedSearchRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The name. Required.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * The saved search's etag as the caller read it; empty to remove it
+   * whatever it holds.
+   *
+   * @generated from field: string etag = 3;
+   */
+  etag: string;
+};
+
+/**
+ * Describes the message nopacs.v1.DeleteSavedSearchRequest.
+ * Use `create(DeleteSavedSearchRequestSchema)` to create a new message.
+ */
+export const DeleteSavedSearchRequestSchema: GenMessage<DeleteSavedSearchRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 21);
+
+/**
+ * DeleteSavedSearchResponse is empty: the saved search is removed.
+ *
+ * @generated from message nopacs.v1.DeleteSavedSearchResponse
+ */
+export type DeleteSavedSearchResponse = Message<"nopacs.v1.DeleteSavedSearchResponse"> & {
+};
+
+/**
+ * Describes the message nopacs.v1.DeleteSavedSearchResponse.
+ * Use `create(DeleteSavedSearchResponseSchema)` to create a new message.
+ */
+export const DeleteSavedSearchResponseSchema: GenMessage<DeleteSavedSearchResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_search, 22);
 
 /**
  * SearchLevel is the level whose rows a search lists.
@@ -445,6 +1092,14 @@ export enum SearchLevel {
    * @generated from enum value: SEARCH_LEVEL_PATIENT = 3;
    */
   PATIENT = 3,
+
+  /**
+   * The instances that meet it, each by its own row of the attributes that
+   * vary inside a series (instance_attributes in ListSearchAttributes).
+   *
+   * @generated from enum value: SEARCH_LEVEL_INSTANCE = 4;
+   */
+  INSTANCE = 4,
 }
 
 /**
@@ -454,10 +1109,10 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_search, 0);
 
 /**
- * SearchService finds the patients, studies and series of a tenant by a
- * condition on the values their files hold, in the condition language a
- * receiver's routing rules are written in. It reads the tenant's database
- * alone, never a storage.
+ * SearchService finds the patients, studies, series and instances of a
+ * tenant by a condition on the values their files hold, in the condition
+ * language a receiver's routing rules are written in. It reads the tenant's
+ * database alone, never a storage.
  *
  * A condition is text such as
  *
@@ -471,8 +1126,9 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * absent; "and", "or" and "not" join them. "has" and "every" reach across
  * levels: `has series (Modality == "CT")` asks of a study that it holds a
  * series of that modality, `every series (...)` that all its series meet a
- * condition, and the same of a patient's studies. A text comparison with
- * "=" ignores case and accents; "==" does not.
+ * condition, and the same of a patient's studies and of the instances of a
+ * series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+ * text comparison with "=" ignores case and accents; "==" does not.
  *
  * What is searchable. The search tables hold, for each series, a column for
  * each attribute listed by ListSearchAttributes, read from the header of the
@@ -480,7 +1136,10 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * identified, never the original a profile changed), so a series is
  * described by one of its files: an attribute that varies inside a series
  * describes that file. A study's date, its receiver and AE titles, and a
- * patient's label are the catalog's.
+ * patient's label are the catalog's. Each instance has a row of its own,
+ * read from its own line of its series' metadata file, holding the
+ * attributes that vary inside a series (instance_attributes in
+ * ListSearchAttributes), searched at the instance level.
  *
  * Indexes. A search is refused as invalid, with a message that names the
  * attribute to index, unless an index serves it: an "and" is served when one
@@ -491,8 +1150,9 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * client learns at once what cannot be asked.
  *
  * Pages, counts and facets. A page is of the rows of one level in the order
- * of their ids and resumes by a keyset cursor, so rows archived or removed
- * meanwhile neither shift a page nor repeat a row. A count and a facet cost
+ * of their ids, or in the order the request names (SearchRequest.order), and
+ * resumes by a keyset cursor, so rows archived or removed meanwhile neither
+ * shift a page nor repeat a row. A count and a facet cost
  * in proportion to the rows that match; both read at most the tenant's
  * search.facet-rows setting: a count that reaches it answers that many with
  * total_is_lower_bound set, and a facet of more rows is refused as a
@@ -503,29 +1163,45 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * such rows match no condition, are in no count or facet, and are never
  * answered, since which rows a condition keeps would tell the values of the
  * files. Everything else is searched as for any key. The exclusion is of
- * whole rows, also for a condition on a label only.
+ * whole rows, also for a condition on a label only. An instance is left out
+ * when its series is: every instance of a series holding one archived as
+ * received, de-identified ones included, as the DICOMweb search of
+ * instances leaves them out. A row left out is never taken for absent
+ * either: a condition about it (not has, every) is answered only where it
+ * holds whatever that row holds, so the answer never tells that such a row
+ * exists; below a patient one is always assumed to.
  *
  * An attribute added to the search tables after series were archived is
  * searchable once those series have been read for it (a search job); a search
- * that names it before then is refused as a precondition failure.
+ * that names it before then is refused as a precondition failure. So is a
+ * search at the instance level, or reaching it, while the rows of the
+ * instances archived before those rows were kept are being read.
  *
  * @generated from service nopacs.v1.SearchService
  */
 export const SearchService: GenService<{
   /**
-   * Search answers a page of the patients, studies or series of a tenant that
-   * meet a condition, with a count and the values of one field when asked.
+   * Search answers a page of the patients, studies, series or instances of a
+   * tenant that meet a condition, with a count and the values of one field
+   * when asked.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the level and the condition's
-   * fields (never its values) in details.
+   * Audit: one entry in the tenant's log, with the level, the condition's
+   * fields and the order's fields and directions (never a value) in details,
+   * and the saved search's name under "saved" for a saved search's run.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid (a
    * condition that does not parse, names a field the search tables do not
    * hold, compares a value of another type, or that no index serves; a
-   * facet of a field of another level; a page token not this search's),
-   * precondition failed (an attribute still being filled; a facet of more
-   * rows than search.facet-rows), not found (a tenant that does not exist,
+   * facet of a field of another level; an order of a field that does not
+   * sort at the level, of more than three fields, or naming one twice; a
+   * page token not this search's; a saved search with a level, query or
+   * order beside it), precondition failed (an attribute still
+   * being filled; the instance rows still being built, for a search at the
+   * instance level or reaching it; a facet of more rows than
+   * search.facet-rows; an order the
+   * database must sort of more rows than search.sort-rows), not found (a
+   * saved search the caller may not see; a tenant that does not exist,
    * for a caller who may list every tenant), unavailable (the tenant's
    * database does not answer, or the tenant is not ready).
    *
@@ -584,6 +1260,200 @@ export const SearchService: GenService<{
     methodKind: "unary";
     input: typeof BackfillAttributeRequestSchema;
     output: typeof BackfillAttributeResponseSchema;
+  },
+  /**
+   * AddSearchAttribute adds a DICOM attribute outside the built-in list to
+   * what the tenant's searches can name: an extra attribute, read like the
+   * others from the series' file with the lowest SOP Instance UID and held as
+   * a multi-valued attribute is (a leaf holds when one of its values
+   * matches; absent is not served). It may be a public attribute of the data
+   * dictionary (PS3.6) with a keyword, named alone, at series level; not a
+   * sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+   * AT, not a file meta or group length element, and not one the search
+   * tables or an instance's row hold already. Its kind follows its VR (PS3.5
+   * 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+   * text, a folded index: contains, words and a like pattern that begins
+   * with a wildcard are refused on it. A value longer than 1 KiB is kept as
+   * absent, and a series keeps at most 64 values of it. A tenant holds at
+   * most 32.
+   *
+   * In a tenant that holds series it starts "building", with a search
+   * backfill job (SearchBackfillJob) that reads each series' metadata file
+   * and writes only this attribute's values; a search that names it is
+   * refused until the job ends and makes it "ready". Series archived from
+   * the add on get their values as they are archived. In a tenant with no
+   * series it is ready at once and no job is made. An add of one still
+   * building whose job was canceled makes a new job that goes on filling
+   * it.
+   *
+   * Not open to a masked key (access.proto, masked keys): which attributes
+   * the search tables keep is a person's decision for the tenant.
+   *
+   * Role: admin on the tenant.
+   * Audit: one entry in the tenant's log, written with the change, the
+   * keyword as its object and, in details, the keyword, the tag, the kind
+   * and the job's id when one was made; never a value.
+   * Errors: unauthenticated, permission denied (no grant, or a masked key;
+   * also a tenant that does not exist, for a caller who may not list every
+   * tenant), invalid (an attribute the rules above refuse, the message
+   * naming the rule), already exists (an extra attribute of the tenant
+   * already, or one the search tables hold built in), not found (a tenant
+   * that does not exist, for a caller who may list every tenant),
+   * precondition failed (the tenant holds 32 extra attributes; the
+   * attribute is being removed; a search backfill of the tenant has not
+   * ended; a rebuild of the tenant is running; the tenant is moved or
+   * fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+   * tenant's database does not answer, or the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.SearchService.AddSearchAttribute
+   */
+  addSearchAttribute: {
+    methodKind: "unary";
+    input: typeof AddSearchAttributeRequestSchema;
+    output: typeof AddSearchAttributeResponseSchema;
+  },
+  /**
+   * RemoveSearchAttribute removes an extra attribute the tenant added: it is
+   * "removing" at once (no search names it, no archive writes it), and a
+   * search backfill job deletes its values in pages, then the attribute,
+   * whose place is then free for another. One being removed whose job was
+   * canceled is given a new job that goes on deleting its values.
+   *
+   * Not open to a masked key, as AddSearchAttribute.
+   *
+   * Role: admin on the tenant.
+   * Audit: one entry in the tenant's log, written with the change, the
+   * keyword as its object and, in details, the keyword, the tag, the kind
+   * and the job's id.
+   * Errors: unauthenticated, permission denied (no grant, or a masked key;
+   * also a tenant that does not exist, for a caller who may not list every
+   * tenant), invalid (not a keyword or a tag), not found (not an extra
+   * attribute of the tenant; also a tenant that does not exist, for a
+   * caller who may list every tenant), precondition failed (a search
+   * backfill of the tenant has not ended; a rebuild of the tenant is
+   * running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+   * TENANT_FENCED), unavailable (the tenant's database does not answer, or
+   * the tenant is not ready).
+   *
+   * @generated from rpc nopacs.v1.SearchService.RemoveSearchAttribute
+   */
+  removeSearchAttribute: {
+    methodKind: "unary";
+    input: typeof RemoveSearchAttributeRequestSchema;
+    output: typeof RemoveSearchAttributeResponseSchema;
+  },
+  /**
+   * SaveSearch keeps a search by name in the tenant: its level, condition,
+   * order and a description, which SearchRequest.saved_search runs in their
+   * place. With replace, it changes the saved search of that name, only when
+   * etag is the one it has now. A saved search is private to the key that
+   * made it, and to the keys that key was rotated into (access.proto,
+   * RotateKey), unless it is shared: every key with a grant on the tenant
+   * then sees and runs it. A run is always under the caller's own key, with
+   * its grants and its mask, never its author's.
+   *
+   * The condition is kept in its canonical form (aliases named by their
+   * field), and is checked as a search checks it, against the search tables
+   * as they are: a condition or order the search would refuse is refused
+   * here, with the same message.
+   *
+   * Names are not secret: a name is unique in the tenant, and a name another
+   * key's private search holds is answered already exists without saying
+   * whose. A tenant holds at most 1000 saved searches, a key at most 100.
+   *
+   * Saving a shared search, replacing a shared one, or sharing or unsharing
+   * one needs writer on the tenant; replacing another key's private search
+   * is refused to every key, an admin's included, since its owner alone
+   * decides what it holds.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, with the name as its object and,
+   * in details, the level, the condition's fields, the order's fields and
+   * directions and whether it is shared (never a value), written with the
+   * change.
+   * Errors: unauthenticated, permission denied (no grant, or not the role a
+   * shared search needs; also a tenant that does not exist, for a caller who
+   * may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+   * "_" and "-"; a condition or order a search refuses; a description past
+   * 256 bytes), already exists (the name is taken, and replace is not set),
+   * not found (with replace: no saved search of that name the caller may
+   * see; also a tenant that does not exist, for a caller who may list every
+   * tenant), aborted (STALE_ETAG: etag is not the saved search's),
+   * precondition failed (an attribute still being filled; the bound of the
+   * tenant or the key reached; the tenant is moved or fenced, with the reason
+   * TENANT_MOVED or TENANT_FENCED), unavailable.
+   *
+   * @generated from rpc nopacs.v1.SearchService.SaveSearch
+   */
+  saveSearch: {
+    methodKind: "unary";
+    input: typeof SaveSearchRequestSchema;
+    output: typeof SaveSearchResponseSchema;
+  },
+  /**
+   * GetSavedSearch answers a saved search the caller may see: its own, one a
+   * key it was rotated from made, a shared one, or any for an admin of the
+   * tenant. A masked key is not answered the condition or the description
+   * of a search no masked key wrote, since both are what a person typed and
+   * may hold a patient's original values: query and description are empty,
+   * and query_withheld and description_withheld are set.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, with the name as its object.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid (a
+   * name that cannot be one), not found (no saved search of that name the
+   * caller may see, another key's private one included; also a tenant that
+   * does not exist, for a caller who may list every tenant), unavailable.
+   *
+   * @generated from rpc nopacs.v1.SearchService.GetSavedSearch
+   */
+  getSavedSearch: {
+    methodKind: "unary";
+    input: typeof GetSavedSearchRequestSchema;
+    output: typeof GetSavedSearchResponseSchema;
+  },
+  /**
+   * ListSavedSearches answers a page of the saved searches the caller may
+   * see, as GetSavedSearch answers each, in order of name.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log.
+   * Errors: unauthenticated, permission denied (no grant; also a tenant that
+   * does not exist, for a caller who may not list every tenant), invalid (a
+   * page size or token not this list's), not found (a tenant that does not
+   * exist, for a caller who may list every tenant), unavailable.
+   *
+   * @generated from rpc nopacs.v1.SearchService.ListSavedSearches
+   */
+  listSavedSearches: {
+    methodKind: "unary";
+    input: typeof ListSavedSearchesRequestSchema;
+    output: typeof ListSavedSearchesResponseSchema;
+  },
+  /**
+   * DeleteSavedSearch removes a saved search: one's own private one as a
+   * reader, a shared one as a writer, any as an admin of the tenant. A page
+   * token of a search of it no longer opens.
+   *
+   * Role: reader on the tenant.
+   * Audit: one entry in the tenant's log, with the name as its object,
+   * written with the change.
+   * Errors: unauthenticated, permission denied (no grant, or not the role
+   * the search needs; also a tenant that does not exist, for a caller who
+   * may not list every tenant), invalid (a name that cannot be one), not
+   * found (no saved search of that name the caller may see; also a tenant
+   * that does not exist, for a caller who may list every tenant), aborted
+   * (STALE_ETAG: etag is given and is not the saved search's), precondition
+   * failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+   * TENANT_FENCED), unavailable.
+   *
+   * @generated from rpc nopacs.v1.SearchService.DeleteSavedSearch
+   */
+  deleteSavedSearch: {
+    methodKind: "unary";
+    input: typeof DeleteSavedSearchRequestSchema;
+    output: typeof DeleteSavedSearchResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_search, 0);

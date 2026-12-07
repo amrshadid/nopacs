@@ -30,7 +30,22 @@ type switchPreviewScreen struct {
 // the answer; c goes on to the confirmation.
 func newSwitchPreview(c *ctx, tenant, primary, replica string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Switch " + clean(primary) + " to " + clean(replica), ref: &v1.SwitchStorageResponse{}, loading: true}
-	d.panels = switchPanels
+	d.panels = func(c *ctx, ref any) []panelSpec {
+		return append(switchPanels(c, ref), panelSpec{title: "What this screen is for", wide: true, lines: func(inner int) []string {
+			var out []string
+			for _, t := range []string{
+				"Nothing has changed: the server was only asked what the switch would do now.",
+				"Choose confirm to go on; the next screen says what changes and how to undo it, and asks you to type the token or " + clean(primary) + ".",
+				"A blocker about a scrub or a rebuild compare of " + clean(replica) + " is cleared by running them (nopacs job scrub " + clean(tenant) + " --storage " + clean(replica) +
+					"; nopacs job rebuild " + clean(tenant) + " --mode compare --from-storage " + clean(replica) + "), then this screen is read again.",
+			} {
+				out = append(out, wrap(t, inner)...)
+			}
+			return out
+		}})
+	}
+	d.cmd = "nopacs replica switch " + clean(tenant) + " " + clean(primary) + " " + clean(replica) + " --validate"
+	d.topic = topicSwitch
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return previewSwitch(c, id, tenant, primary, replica) }
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, self screen, ref any) tea.Cmd {
 		p, _ := ref.(*v1.SwitchStorageResponse)
@@ -97,7 +112,10 @@ func newSwitchConfirm(c *ctx, tenant, primary, replica string, p *v1.SwitchStora
 			"Every write to " + primary + " pauses while the copy drains and the two storages swap places; senders are told to try again, reads go on.",
 			"If the copy does not drain in time the switch is refused and every write resumes on the old place.",
 			"Once accepted it runs to its end whatever becomes of this screen.",
+			"What changes: the names stay as they are, the places swap. " + clean(primary) + " is then read and written at " + clean(replica) + "'s place, and " + clean(replica) + " holds " + clean(primary) + "'s old place as a copy kept in step. No file is deleted and no catalog row changes.",
+			"To undo: switch again once " + clean(replica) + " is in step (nopacs replica switch " + clean(tenant) + " " + clean(primary) + " " + clean(replica) + "), which swaps the places back; or detach " + clean(replica) + " to keep the new place and stop copying to the old one.",
 		},
+		cmd: "nopacs replica switch " + clean(tenant) + " " + clean(primary) + " " + clean(replica) + " --confirm TOKEN",
 		fields: []formField{
 			{label: "Type to confirm", hint: itoa(int64(n)) + " of the token: " + token[:n] + " or: " + primary},
 			{label: "Pass over checks", choices: []string{"no", "yes"}},
@@ -224,6 +242,7 @@ func (s switchProgress) view(c *ctx) []string {
 		add("Series drained", itoa(s.res.GetSeriesPending()))
 		add("Associations refused", itoa(s.res.GetAssociationsRefused())+" (each is tried again by its sender)")
 		add("Generation", itoa(s.res.GetSwitchGeneration()))
+		add("Next", "esc goes back; to undo, switch again once the copy is in step")
 	case "refused":
 		add("Result", "refused: every write resumes on the old place")
 		add("Why", s.why)

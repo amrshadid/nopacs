@@ -221,19 +221,45 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"retention rule show":   {c("retention", "rule", "show", T, "agent-rule")},
 		// "search" itself has the verb "backfill", so the list of leaf
 		// commands names the verb: its cases hold the searches too.
-		"search backfill":   {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality")},
+		"search backfill": {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality"),
+			c("search", T, "--saved", "leak-probe-"+key)},
 		"search attributes": {c("search", "attributes", T)},
-		"search export":     {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
-		"key extend":        {c("key", "extend", w.victim.id, "--by", "30d")},
-		"study show":        {c("study", "show", T, s.patient+"/"+s.study), c("study", "show", T, r.patient+"/"+r.study), c("study", "show", T, "pat-nosuch/stu-nosuch")},
-		"patient show":      {c("patient", "show", T, s.patient), c("patient", "show", T, r.patient), c("patient", "show", T, "pat-nosuchsubject")},
-		"dataset check":     {c("dataset", "check", T, filepath.Join(f.out, "no-such-manifest.json"))},
-		"job report":        {c("job", "report", T, w.jobID)},
-		"series link":       {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
-		"mcp":               {c("mcp")},
-		"profile bases":     {c("profile", "bases")},
-		"node query":        {c("node", "query", T, "peer", "PatientName = X")},
-		"node retrieve":     {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
+		// An extra attribute: every key meets the add, its refusal (a masked
+		// key, a role below admin) or "already exists", and the removal.
+		"search attribute add":    {c("search", "attribute", "add", T, "ContrastBolusAgent")},
+		"search attribute remove": {c("search", "attribute", "remove", T, "ContrastBolusAgent", "--yes")},
+		// A saved search is named for the key that makes it, so every key meets
+		// its own and the others' answers (already exists, not found, withheld).
+		"search save":   {c("search", "save", T, "leak-probe-"+key, `Modality == "MR"`, "--description", "probe")},
+		"search saved":  {c("search", "saved", T), c("search", "saved", T, "leak-probe-"+key)},
+		"search unsave": {last("search", "unsave", T, "leak-probe-"+key, "--yes")},
+		// Topics on the seeded patient and series: every key meets the change,
+		// the read and the list, or its refusal, with the seeded labels.
+		"topic add":    {c("topic", "add", T, s.patient+"/"+s.study+"/"+s.series, "leak-probe")},
+		"topic show":   {c("topic", "show", T, s.patient), c("topic", "show", T, s.patient+"/"+s.study+"/"+s.series)},
+		"topic list":   {c("topic", "list", T), c("topic", "list", T, "--level", "series")},
+		"topic remove": {c("topic", "remove", T, s.patient+"/"+s.study+"/"+s.series, "leak-probe")},
+		// A change by search meets every key's own rows: its preview and job
+		// count, or its refusal, never a value the key may not see.
+		"topic change":  {c("topic", "change", T, "--level", "series", "--query", "Modality present", "--add", "leak-probe", "--yes"), c("topic", "change", T, "--level", "study", "--remove", "leak-probe", "--preview")},
+		"search export": {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
+		"key extend":    {c("key", "extend", w.victim.id, "--by", "30d")},
+		// No key request is pending in the world, so these meet the list, the
+		// not-found answers and the refusals; a waiting context does not
+		// exist either.
+		"key requests":       {c("key", "requests"), c("key", "requests", "--state", "all")},
+		"key approve":        {c("key", "approve", "nosuchreqid1", "--code", "BCDF-GHJK")},
+		"key refuse":         {c("key", "refuse", "nosuchreqid1", "--reason", "x"), c("key", "refuse", "--all-pending", "--tenant", T, "--dry-run")},
+		"key request status": {c("key", "request", "status", "--context", "nosuch")},
+		"study show":         {c("study", "show", T, s.patient+"/"+s.study), c("study", "show", T, r.patient+"/"+r.study), c("study", "show", T, "pat-nosuch/stu-nosuch")},
+		"patient show":       {c("patient", "show", T, s.patient), c("patient", "show", T, r.patient), c("patient", "show", T, "pat-nosuchsubject")},
+		"dataset check":      {c("dataset", "check", T, filepath.Join(f.out, "no-such-manifest.json"))},
+		"job report":         {c("job", "report", T, w.jobID)},
+		"series link":        {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
+		"mcp":                {c("mcp")},
+		"profile bases":      {c("profile", "bases")},
+		"node query":         {c("node", "query", T, "peer", "PatientName = X")},
+		"node retrieve":      {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
 		"node create": {c("node", "create", T, "peer", "--receiver", "ser-deid", "--host", "127.0.0.1", "--port", "1", "--called-aet", "PACS",
 			"--calling-aet", "NOPACS")},
 		"node list":          {c("node", "list", T)},

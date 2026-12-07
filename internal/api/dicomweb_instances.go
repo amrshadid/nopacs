@@ -92,14 +92,18 @@ func (x *webRequest) heldOf(s tenant.CatalogSeries, size int) iterator[tenant.Se
 	}, size)
 }
 
-// heldInstance reads one instance a series holds, as HeldInstance does,
-// refused to a masked key when it was archived as received.
+// heldInstance reads one instance a series holds, as HeldInstance does. One
+// archived as received is NotFound to a masked key, as an instance the
+// series lacks: a refusal would tell the key its SOP Instance UID is held.
 func (x *webRequest) heldInstance(ctx context.Context, s tenant.CatalogSeries, uid string) (tenant.SeriesInstance, error) {
 	in, err := x.p.HeldInstance(ctx, pathOf(s), uid)
 	if err != nil {
 		return in, err
 	}
-	return in, refuseAsReceived(x.d, in)
+	if refuseAsReceived(x.d, in) != nil {
+		return tenant.SeriesInstance{}, fault.New(fault.NotFound, messageNoWebInstance)
+	}
+	return in, nil
 }
 
 // seriesHidden reports whether a masked key's search leaves out series s:

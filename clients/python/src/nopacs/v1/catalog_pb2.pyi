@@ -26,7 +26,7 @@ CATALOG_ORDER_SERIES_DESCRIPTION: CatalogOrder
 CATALOG_ORDER_VISIT: CatalogOrder
 
 class Patient(_message.Message):
-    __slots__ = ("label", "study_count", "instance_count", "size_bytes", "archive_time", "update_time", "id")
+    __slots__ = ("label", "study_count", "instance_count", "size_bytes", "archive_time", "update_time", "id", "topics")
     LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_COUNT_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_COUNT_FIELD_NUMBER: _ClassVar[int]
@@ -34,6 +34,7 @@ class Patient(_message.Message):
     ARCHIVE_TIME_FIELD_NUMBER: _ClassVar[int]
     UPDATE_TIME_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
+    TOPICS_FIELD_NUMBER: _ClassVar[int]
     label: str
     study_count: int
     instance_count: int
@@ -41,10 +42,11 @@ class Patient(_message.Message):
     archive_time: _timestamp_pb2.Timestamp
     update_time: _timestamp_pb2.Timestamp
     id: str
-    def __init__(self, label: _Optional[str] = ..., study_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., id: _Optional[str] = ...) -> None: ...
+    topics: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, label: _Optional[str] = ..., study_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., id: _Optional[str] = ..., topics: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Study(_message.Message):
-    __slots__ = ("patient_label", "label", "study_instance_uid", "study_date", "modalities", "series_count", "instance_count", "size_bytes", "storage", "receiver", "archive_time", "update_time", "values_withheld", "id", "patient_id", "visit_number", "visit_index")
+    __slots__ = ("patient_label", "label", "study_instance_uid", "study_date", "modalities", "series_count", "instance_count", "size_bytes", "storage", "receiver", "archive_time", "update_time", "values_withheld", "id", "patient_id", "visit_number", "visit_index", "topics")
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
@@ -62,6 +64,7 @@ class Study(_message.Message):
     PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     VISIT_NUMBER_FIELD_NUMBER: _ClassVar[int]
     VISIT_INDEX_FIELD_NUMBER: _ClassVar[int]
+    TOPICS_FIELD_NUMBER: _ClassVar[int]
     patient_label: str
     label: str
     study_instance_uid: str
@@ -79,10 +82,11 @@ class Study(_message.Message):
     patient_id: str
     visit_number: int
     visit_index: int
-    def __init__(self, patient_label: _Optional[str] = ..., label: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., study_date: _Optional[str] = ..., modalities: _Optional[_Iterable[str]] = ..., series_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., patient_id: _Optional[str] = ..., visit_number: _Optional[int] = ..., visit_index: _Optional[int] = ...) -> None: ...
+    topics: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, patient_label: _Optional[str] = ..., label: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., study_date: _Optional[str] = ..., modalities: _Optional[_Iterable[str]] = ..., series_count: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., patient_id: _Optional[str] = ..., visit_number: _Optional[int] = ..., visit_index: _Optional[int] = ..., topics: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Series(_message.Message):
-    __slots__ = ("patient_label", "study_label", "label", "series_instance_uid", "modality", "series_description", "series_number", "instance_count", "size_bytes", "storage", "manifest_sha256", "receiver", "archive_time", "update_time", "values_withheld", "id", "study_id", "patient_id", "run_number")
+    __slots__ = ("patient_label", "study_label", "label", "series_instance_uid", "modality", "series_description", "series_number", "instance_count", "size_bytes", "storage", "manifest_sha256", "receiver", "archive_time", "update_time", "values_withheld", "id", "study_id", "patient_id", "run_number", "topics")
     PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     LABEL_FIELD_NUMBER: _ClassVar[int]
@@ -102,6 +106,7 @@ class Series(_message.Message):
     STUDY_ID_FIELD_NUMBER: _ClassVar[int]
     PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     RUN_NUMBER_FIELD_NUMBER: _ClassVar[int]
+    TOPICS_FIELD_NUMBER: _ClassVar[int]
     patient_label: str
     study_label: str
     label: str
@@ -121,7 +126,36 @@ class Series(_message.Message):
     study_id: str
     patient_id: str
     run_number: int
-    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., label: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., modality: _Optional[str] = ..., series_description: _Optional[str] = ..., series_number: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., study_id: _Optional[str] = ..., patient_id: _Optional[str] = ..., run_number: _Optional[int] = ...) -> None: ...
+    topics: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., label: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., modality: _Optional[str] = ..., series_description: _Optional[str] = ..., series_number: _Optional[int] = ..., instance_count: _Optional[int] = ..., size_bytes: _Optional[int] = ..., storage: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., receiver: _Optional[str] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., values_withheld: _Optional[bool] = ..., id: _Optional[str] = ..., study_id: _Optional[str] = ..., patient_id: _Optional[str] = ..., run_number: _Optional[int] = ..., topics: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class SearchInstance(_message.Message):
+    __slots__ = ("patient_label", "study_label", "series_label", "series_instance_uid", "sop_instance_uid", "sop_class_uid", "instance_number", "size_bytes", "archive_time", "series_id", "study_id", "patient_id")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    SOP_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    SOP_CLASS_UID_FIELD_NUMBER: _ClassVar[int]
+    INSTANCE_NUMBER_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVE_TIME_FIELD_NUMBER: _ClassVar[int]
+    SERIES_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    patient_label: str
+    study_label: str
+    series_label: str
+    series_instance_uid: str
+    sop_instance_uid: str
+    sop_class_uid: str
+    instance_number: int
+    size_bytes: int
+    archive_time: _timestamp_pb2.Timestamp
+    series_id: str
+    study_id: str
+    patient_id: str
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., series_instance_uid: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., sop_class_uid: _Optional[str] = ..., instance_number: _Optional[int] = ..., size_bytes: _Optional[int] = ..., archive_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., series_id: _Optional[str] = ..., study_id: _Optional[str] = ..., patient_id: _Optional[str] = ...) -> None: ...
 
 class ListPatientsRequest(_message.Message):
     __slots__ = ("tenant", "label_prefix", "start_time", "end_time", "order", "page_size", "page_token")

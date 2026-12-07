@@ -32,16 +32,22 @@ const (
 	// key: the key is unknown, expired, revoked, outside its network rules,
 	// or the key file cannot be used. The reason is kept.
 	StateKeyRefused State = "key_refused"
+	// StatePending means the context holds a key that was asked for and not
+	// yet approved. The server is not asked, and the key is not sent: a key the
+	// server does not know counts as a failed call of this computer's address.
+	StatePending State = "pending"
 )
 
 // Text is the state in words for a table: "up", "not serving", "down", "key
-// refused".
+// refused", "waiting for approval".
 func (s State) Text() string {
 	switch s {
 	case StateNotServing:
 		return "not serving"
 	case StateKeyRefused:
 		return "key refused"
+	case StatePending:
+		return "waiting for approval"
 	}
 	return string(s)
 }

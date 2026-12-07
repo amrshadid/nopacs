@@ -42,6 +42,9 @@ type detailScreen struct {
 	// topic is the help page of the screen; empty takes the feature of the
 	// screen it was opened from.
 	topic topic
+	// purpose, when set, is what the screen says it is for, under its title:
+	// a screen opened from a row stands for no place of the registry.
+	purpose string
 	// autoRefresh says the screen takes fresh data by itself (an event stream
 	// or a timer), and updated is when it last did.
 	autoRefresh bool
@@ -60,6 +63,9 @@ type detailScreen struct {
 
 // helpTopic is the screen's help page.
 func (d detailScreen) helpTopic() topic { return d.topic }
+
+// ownPurpose is what the screen says it is for when no place does.
+func (d detailScreen) ownPurpose() string { return d.purpose }
 
 // isLive says whether the screen refreshes itself.
 func (d detailScreen) isLive() bool { return d.autoRefresh }
@@ -108,9 +114,9 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	acts := orderActions(d.actions)
 	if len(acts) > 0 {
 		switch name {
-		case "up", "k", "down", "j":
+		case "up", "down":
 			delta := 1
-			if name == "up" || name == "k" {
+			if name == "up" {
 				delta = -1
 			}
 			d.scroll, d.sel, d.follow = d.shownFrom(c), moveSel(d.sel, delta, len(acts)), true
@@ -123,9 +129,9 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		}
 	}
 	switch name {
-	case "up", "k":
+	case "up":
 		d.scroll = max(d.scroll-1, 0)
-	case "down", "j":
+	case "down":
 		d.scroll = min(d.scroll+1, d.maxScroll(c))
 	case "pgup":
 		d.scroll, d.follow = max(d.shownFrom(c)-(c.bodyHeight()-1), 0), false

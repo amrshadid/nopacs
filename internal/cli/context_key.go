@@ -110,17 +110,45 @@ type stdinKey struct {
 // are swept first. SIGTERM and SIGHUP remove the staged file and end the run
 // until close.
 func (a *app) beginStdinKey(final string, replace bool) (*stdinKey, error) {
-	dir := filepath.Dir(final)
-	removeStaleKeys(dir, time.Now(), staleKeyAge)
-	_, statErr := os.Lstat(final)
-	existed := statErr == nil
-	if existed && !replace {
-		return nil, fault.New(fault.Conflict, "the file "+final+" exists; remove it, or give --replace to replace the key in it")
+	existed, err := checkKeyFileFree(final, replace)
+	if err != nil {
+		return nil, err
 	}
 	key, err := a.readKey()
 	if err != nil {
 		return nil, err
 	}
+	return a.stageKey(final, existed, key)
+}
+
+// checkKeyFileFree sweeps the staged files an earlier run left beside final
+// and refuses a file already at final unless replace is set; existed says
+// whether one is there.
+func checkKeyFileFree(final string, replace bool) (existed bool, err error) {
+	removeStaleKeys(filepath.Dir(final), time.Now(), staleKeyAge)
+	_, statErr := os.Lstat(final)
+	existed = statErr == nil
+	if existed && !replace {
+		return true, fault.New(fault.Conflict, "the file "+final+" exists; remove it, or give --replace to replace the key in it")
+	}
+	return existed, nil
+}
+
+// beginKey stages a key already in hand, as beginStdinKey does one read from
+// standard input: "key request" makes its own key and keeps it in the file a
+// context names by this one writer.
+func (a *app) beginKey(final string, replace bool, key string) (*stdinKey, error) {
+	existed, err := checkKeyFileFree(final, replace)
+	if err != nil {
+		return nil, err
+	}
+	return a.stageKey(final, existed, key)
+}
+
+// stageKey writes key beside final in a file only the person can open and
+// arms the guard that removes it on a signal.
+func (a *app) stageKey(final string, existed bool, key string) (*stdinKey, error) {
+	dir := filepath.Dir(final)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fault.Wrap(fault.Invalid, err, "cannot make the directory "+dir+" for the key: "+err.Error())
 	}

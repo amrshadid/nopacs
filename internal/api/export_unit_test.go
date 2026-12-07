@@ -93,8 +93,9 @@ func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
 
 // TestExportCSVIsRFC4180 guards the CSV's form: records end with CRLF, a
 // value with a comma, a quote or a line break is quoted with the quote
-// doubled, values of one cell are joined by a backslash, and the header names
-// the fixed columns (the labels, then the stable ids) and then the fields.
+// doubled, values of one cell are joined by a backslash (the row's topics
+// too), and the header names the fixed columns (the labels, then the stable
+// ids, the totals, the times and the topics) and then the fields.
 func TestExportCSVIsRFC4180(t *testing.T) {
 	t.Parallel()
 	page := tenant.SearchResult{
@@ -102,11 +103,12 @@ func TestExportCSVIsRFC4180(t *testing.T) {
 			StudyID: "stu_bbbbbbbbbbbbbbbb", ID: "ser_cccccccccccccccc", SeriesUID: "1.2", Instances: 3, Bytes: 4096,
 			Created: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}},
 		Values: []tenant.SearchValues{{"SeriesDescription": {"a,b \"c\"\nd"}, "ImageType": {"ORIGINAL", "PRIMARY"}}},
+		Topics: [][]string{{"needs-review", "trial-x"}},
 	}
 	req := exportRequest{level: query.LevelSeries, csv: true, columns: []exportField{{name: "SeriesDescription"}, {name: "ImageType", multi: true}, {name: "EchoTime", number: true}}}
 	body := writeExport(t, req, page)
-	want := "patient,study,series,patient_id,study_id,series_id,series_uid,instances,bytes,created,updated,SeriesDescription,ImageType,EchoTime\r\n" +
-		"sub,ses,s1,pat_aaaaaaaaaaaaaaaa,stu_bbbbbbbbbbbbbbbb,ser_cccccccccccccccc,1.2,3,4096,2026-01-02T03:04:05Z,,\"a,b \"\"c\"\"\nd\",ORIGINAL\\PRIMARY,\r\n"
+	want := "patient,study,series,patient_id,study_id,series_id,series_uid,instances,bytes,created,updated,topics,SeriesDescription,ImageType,EchoTime\r\n" +
+		"sub,ses,s1,pat_aaaaaaaaaaaaaaaa,stu_bbbbbbbbbbbbbbbb,ser_cccccccccccccccc,1.2,3,4096,2026-01-02T03:04:05Z,,needs-review\\trial-x,\"a,b \"\"c\"\"\nd\",ORIGINAL\\PRIMARY,\r\n"
 	if body != want {
 		t.Errorf("the CSV is\n%q\nwant\n%q", body, want)
 	}
@@ -114,7 +116,8 @@ func TestExportCSVIsRFC4180(t *testing.T) {
 
 // TestExportJSONLines guards JSON Lines: one object a line with a number as a
 // number, a value that is missing as null, a field with several values as an
-// array, and the last line {"_end": true, "rows": N} counting the rows.
+// array (the row's topics an array, empty for a row with none), and the last
+// line {"_end": true, "rows": N} counting the rows.
 func TestExportJSONLines(t *testing.T) {
 	t.Parallel()
 	page := tenant.SearchResult{
@@ -123,6 +126,7 @@ func TestExportJSONLines(t *testing.T) {
 			{PatientLabel: "sub", Label: "two", StudyUID: "1.2.4"},
 		},
 		Values: []tenant.SearchValues{{"study.date": {"20240115"}}, {}},
+		Topics: [][]string{{"trial-x"}, nil},
 	}
 	req := exportRequest{level: query.LevelStudy, columns: []exportField{{name: "study.date"}, {name: "ImageType", multi: true}}}
 	lines := strings.Split(strings.TrimSuffix(writeExport(t, req, page), "\n"), "\n")
@@ -141,6 +145,12 @@ func TestExportJSONLines(t *testing.T) {
 	}
 	if m, _ := first["modalities"].([]any); len(m) != 2 || m[0] != "CT" {
 		t.Errorf("row one's modalities are %v", first["modalities"])
+	}
+	if m, _ := first["topics"].([]any); len(m) != 1 || m[0] != "trial-x" {
+		t.Errorf("row one's topics are %v", first["topics"])
+	}
+	if m, ok := second["topics"].([]any); !ok || len(m) != 0 {
+		t.Errorf("a row with no topic has topics %v, want an empty list", second["topics"])
 	}
 	if second["study.date"] != nil {
 		t.Errorf("a missing value is %v, want null", second["study.date"])
@@ -172,6 +182,22 @@ func TestParseExportChecksTheRequest(t *testing.T) {
 	if s, _ := get("level=study"); len(s.columns) != len(studyExportFields) {
 		t.Errorf("a study export writes %d fields by default, want %d", len(s.columns), len(studyExportFields))
 	}
+	// An instance's export adds its own attributes, but those it writes as
+	// columns of its level and those its series' row holds too, once each.
+	s, err := get("level=instance")
+	if err != nil || s.level != query.LevelInstance {
+		t.Fatalf("an instance export is %+v, %v", s, err)
+	}
+	names := map[string]int{}
+	for _, c := range s.columns {
+		names[c.name]++
+	}
+	for _, a := range search.InstanceAttributes() {
+		own := a.Keyword == "SOPClassUID" || a.Keyword == "InstanceNumber"
+		if (own && names[a.Keyword] != 0) || (!own && names[a.Keyword] != 1) {
+			t.Errorf("an instance export writes %s %d times by default", a.Keyword, names[a.Keyword])
+		}
+	}
 	if s, _ := get("level=patient"); len(s.columns) != 0 {
 		t.Errorf("a patient export writes %d fields by default, want none", len(s.columns))
 	}
@@ -187,7 +213,7 @@ func TestParseExportChecksTheRequest(t *testing.T) {
 	if err != nil || len(x.columns) != 3 || x.csv || x.columns[1].name != "SliceThickness" || !x.columns[2].number {
 		t.Errorf("fields with a tag in parentheses are %+v, %v", x.columns, err)
 	}
-	for _, q := range []string{"level=instance", "format=xml", "fields=PatientBirthDate", "fields=Modality%20%3D%3D", "nope=1", "q=a&q=b",
+	for _, q := range []string{"level=frame", "format=xml", "fields=PatientBirthDate", "fields=Modality%20%3D%3D", "nope=1", "q=a&q=b",
 		"format=jsonl&spreadsheet_safe=true", "spreadsheet_safe=maybe", "q=Modality%20%3D%3D"} {
 		if _, err := get(q); err == nil {
 			t.Errorf("the query %q is accepted", q)

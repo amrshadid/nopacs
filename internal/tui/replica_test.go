@@ -60,6 +60,11 @@ func TestReplicaListAttachDetach(t *testing.T) {
 		r.typeText("main")
 		r.key("enter")
 		r.submit()
+		r.expect("Attach spare as a replica of main", "What will be copied")
+		if r.calls("AttachReplica") != attaches {
+			t.Fatalf("the attach was sent before the summary was confirmed")
+		}
+		r.key("s")
 		if r.calls("AttachReplica") != attaches+1 {
 			t.Fatalf("the attach was not sent")
 		}
@@ -113,7 +118,7 @@ func TestReplicaBackfillNotServed(t *testing.T) {
 	r.refuse("internal error")
 	r.fake.ServeBackfill()
 	r.key("enter")
-	r.expect("copy job job_1 queued")
+	r.expect("Job job_1", "copy job job_1 queued")
 }
 
 // TestRepairNeedsTheStorageNameTyped guards the repair screens: the findings
@@ -143,14 +148,16 @@ func TestRepairNeedsTheStorageNameTyped(t *testing.T) {
 		if r.calls("Repair") != repairs+1 {
 			t.Fatalf("the repair was not sent")
 		}
-		r.expect("Replicas of t000", "repair job job_1 queued")
+		r.expect("Job job_1", "repair job job_1 queued", "each finding mended is cleared")
 		if rj := r.fake.Job("t000", "job_1").GetRepair(); rj.GetStorage() != "main" || rj.GetFrom() != "copy" || len(rj.GetFindings()) != 1 || rj.GetFindings()[0] != "fnd_1" {
 			t.Errorf("the repair job: %v", rj)
 		}
 
 		// All of them, from the findings list.
-		r.key("r", "a")
-		r.expect("Repair main", "every finding that holds")
+		r.key("esc")
+		r.expect("Findings on main")
+		r.key("w")
+		r.expect("Repair main", "every finding that holds", "nopacs replica repair t000 main --all")
 		r.focus("Type the name")
 		r.typeText("main")
 		r.submit()
@@ -381,6 +388,8 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 	r.focus("Recall tier")
 	r.key("right", "right")
 	r.submit()
+	r.expect("Attach cold as a replica of main", "tier archive, recalled objects stay readable 14 days, recall tier bulk")
+	r.key("s")
 	if r.calls("AttachReplica") != attaches+1 || r.calls("UpdateStorage") != 1 {
 		t.Fatalf("the attach and the tier call were not both sent: %d attaches, %d storage sets", r.calls("AttachReplica"), r.calls("UpdateStorage"))
 	}
@@ -404,12 +413,14 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 	r.focus("Recall days")
 	r.typeText("7")
 	r.submit()
-	r.expect("storage plain is now a replica of main", "but its tier settings were refused", "Attach a replica to t000")
+	r.expect("Attach plain as a replica of main")
+	r.key("s")
+	r.expect("storage plain is now a replica of main", "but its tier settings were refused", "Attach plain as a replica of main")
 
 	// Nothing changed: no second call.
 	sets := r.calls("UpdateStorage")
 	attached := r.calls("AttachReplica")
-	r.key("esc", "a")
+	r.key("esc", "esc", "a")
 	r.focus("Storage")
 	r.typeText("spare")
 	r.key("enter")
@@ -417,6 +428,7 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 	r.typeText("main")
 	r.key("enter")
 	r.submit()
+	r.key("s")
 	if r.calls("AttachReplica") != attached+1 {
 		t.Fatalf("the attach of spare was not sent")
 	}

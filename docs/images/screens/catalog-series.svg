@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="368" viewBox="0 0 960 368" role="img" aria-label="nopacs: a study's series">
 <title>nopacs: a study's series</title>
-<rect x=".5" y=".5" width="959" height="367" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<rect x=".5" y=".5" width="959" height="367" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: a study's series</text>
 <path d="M18 102h924v18h-924z" fill="#d4d4d4"/>
 <path d="M22.2 147L26.4 147M22.2 147L22.2 156M30.6 147L26.4 147M30.6 147L34.8 147M223.8 147L219.6 147M223.8 147L228 147M232.2 147L228 147M232.2 147L236.4 147M240.6 147L236.4 147M240.6 147L244.8 147M249 147L244.8 147M249 147L253.2 147M257.4 147L253.2 147M257.4 147L261.6 147M265.8 147L261.6 147M265.8 147L270 147M274.2 147L270 147M274.2 147L278.4 147M282.6 147L278.4 147M282.6 147L286.8 147M291 147L286.8 147M291 147L295.2 147M299.4 147L295.2 147M299.4 147L303.6 147M307.8 147L303.6 147M307.8 147L312 147M316.2 147L312 147M316.2 147L320.4 147M324.6 147L320.4 147M324.6 147L328.8 147M333 147L328.8 147M333 147L337.2 147M341.4 147L337.2 147M341.4 147L345.6 147M349.8 147L345.6 147M349.8 147L354 147M358.2 147L354 147M358.2 147L362.4 147M366.6 147L362.4 147M366.6 147L370.8 147M375 147L370.8 147M375 147L379.2 147M383.4 147L379.2 147M383.4 147L387.6 147M391.8 147L387.6 147M391.8 147L396 147M400.2 147L396 147M400.2 147L404.4 147M408.6 147L404.4 147M408.6 147L412.8 147M417 147L412.8 147M417 147L421.2 147M425.4 147L421.2 147M425.4 147L429.6 147M433.8 147L429.6 147M433.8 147L438 147M442.2 147L438 147M442.2 147L446.4 147M450.6 147L446.4 147M450.6 147L454.8 147M459 147L454.8 147M459 147L463.2 147M467.4 147L463.2 147M467.4 147L471.6 147M475.8 147L471.6 147M475.8 147L480 147M484.2 147L480 147M484.2 147L488.4 147M492.6 147L488.4 147M492.6 147L496.8 147M501 147L496.8 147M501 147L505.2 147M509.4 147L505.2 147M509.4 147L513.6 147M517.8 147L513.6 147M517.8 147L522 147M526.2 147L522 147M526.2 147L530.4 147M534.6 147L530.4 147M534.6 147L538.8 147M543 147L538.8 147M543 147L547.2 147M551.4 147L547.2 147M551.4 147L555.6 147M559.8 147L555.6 147M559.8 147L564 147M568.2 147L564 147M568.2 147L572.4 147M576.6 147L572.4 147M576.6 147L580.8 147M585 147L580.8 147M585 147L589.2 147M593.4 147L589.2 147M593.4 147L597.6 147M601.8 147L597.6 147M601.8 147L606 147M610.2 147L606 147M610.2 147L614.4 147M618.6 147L614.4 147M618.6 147L622.8 147M627 147L622.8 147M627 147L631.2 147M635.4 147L631.2 147M635.4 147L639.6 147M643.8 147L639.6 147M643.8 147L648 147M652.2 147L648 147M652.2 147L656.4 147M660.6 147L656.4 147M660.6 147L664.8 147M669 147L664.8 147M669 147L673.2 147M677.4 147L673.2 147M677.4 147L681.6 147M685.8 147L681.6 147M685.8 147L690 147M694.2 147L690 147M694.2 147L698.4 147M702.6 147L698.4 147M702.6 147L706.8 147M711 147L706.8 147M711 147L715.2 147M719.4 147L715.2 147M719.4 147L723.6 147M727.8 147L723.6 147M727.8 147L732 147M736.2 147L732 147M736.2 147L740.4 147M744.6 147L740.4 147M744.6 147L748.8 147M753 147L748.8 147M753 147L757.2 147M761.4 147L757.2 147M761.4 147L765.6 147M769.8 147L765.6 147M769.8 147L774 147M778.2 147L774 147M778.2 147L782.4 147M786.6 147L782.4 147M786.6 147L790.8 147M795 147L790.8 147M795 147L799.2 147M803.4 147L799.2 147M803.4 147L807.6 147M811.8 147L807.6 147M811.8 147L816 147M820.2 147L816 147M820.2 147L824.4 147M828.6 147L824.4 147M828.6 147L832.8 147M837 147L832.8 147M837 147L841.2 147M845.4 147L841.2 147M845.4 147L849.6 147M853.8 147L849.6 147M853.8 147L858 147M862.2 147L858 147M862.2 147L866.4 147M870.6 147L866.4 147M870.6 147L874.8 147M879 147L874.8 147M879 147L883.2 147M887.4 147L883.2 147M887.4 147L891.6 147M895.8 147L891.6 147M895.8 147L895.8 156M22.2 165L22.2 156M22.2 165L22.2 174M895.8 165L895.8 156M895.8 165L895.8 174M22.2 183L22.2 174M22.2 183L22.2 192M895.8 183L895.8 174M895.8 183L895.8 192M22.2 201L22.2 192M22.2 201L22.2 210M895.8 201L895.8 192M895.8 201L895.8 210M22.2 219L22.2 210M22.2 219L22.2 228M895.8 219L895.8 210M895.8 219L895.8 228M22.2 237L22.2 228M22.2 237L22.2 246M895.8 237L895.8 228M895.8 237L895.8 246M22.2 255L26.4 255M22.2 255L22.2 246M30.6 255L26.4 255M30.6 255L34.8 255M39 255L34.8 255M39 255L43.2 255M47.4 255L43.2 255M47.4 255L51.6 255M55.8 255L51.6 255M55.8 255L60 255M64.2 255L60 255M64.2 255L68.4 255M72.6 255L68.4 255M72.6 255L76.8 255M81 255L76.8 255M81 255L85.2 255M89.4 255L85.2 255M89.4 255L93.6 255M97.8 255L93.6 255M97.8 255L102 255M106.2 255L102 255M106.2 255L110.4 255M114.6 255L110.4 255M114.6 255L118.8 255M123 255L118.8 255M123 255L127.2 255M131.4 255L127.2 255M131.4 255L135.6 255M139.8 255L135.6 255M139.8 255L144 255M148.2 255L144 255M148.2 255L152.4 255M156.6 255L152.4 255M156.6 255L160.8 255M165 255L160.8 255M165 255L169.2 255M173.4 255L169.2 255M173.4 255L177.6 255M181.8 255L177.6 255M181.8 255L186 255M190.2 255L186 255M190.2 255L194.4 255M198.6 255L194.4 255M198.6 255L202.8 255M207 255L202.8 255M207 255L211.2 255M215.4 255L211.2 255M215.4 255L219.6 255M223.8 255L219.6 255M223.8 255L228 255M232.2 255L228 255M232.2 255L236.4 255M240.6 255L236.4 255M240.6 255L244.8 255M249 255L244.8 255M249 255L253.2 255M257.4 255L253.2 255M257.4 255L261.6 255M265.8 255L261.6 255M265.8 255L270 255M274.2 255L270 255M274.2 255L278.4 255M282.6 255L278.4 255M282.6 255L286.8 255M291 255L286.8 255M291 255L295.2 255M299.4 255L295.2 255M299.4 255L303.6 255M307.8 255L303.6 255M307.8 255L312 255M316.2 255L312 255M316.2 255L320.4 255M324.6 255L320.4 255M324.6 255L328.8 255M333 255L328.8 255M333 255L337.2 255M341.4 255L337.2 255M341.4 255L345.6 255M349.8 255L345.6 255M349.8 255L354 255M358.2 255L354 255M358.2 255L362.4 255M366.6 255L362.4 255M366.6 255L370.8 255M375 255L370.8 255M375 255L379.2 255M383.4 255L379.2 255M383.4 255L387.6 255M391.8 255L387.6 255M391.8 255L396 255M400.2 255L396 255M400.2 255L404.4 255M408.6 255L404.4 255M408.6 255L412.8 255M417 255L412.8 255M417 255L421.2 255M425.4 255L421.2 255M425.4 255L429.6 255M433.8 255L429.6 255M433.8 255L438 255M442.2 255L438 255M442.2 255L446.4 255M450.6 255L446.4 255M450.6 255L454.8 255M459 255L454.8 255M459 255L463.2 255M467.4 255L463.2 255M467.4 255L471.6 255M475.8 255L471.6 255M475.8 255L480 255M484.2 255L480 255M484.2 255L488.4 255M492.6 255L488.4 255M492.6 255L496.8 255M501 255L496.8 255M501 255L505.2 255M509.4 255L505.2 255M509.4 255L513.6 255M517.8 255L513.6 255M517.8 255L522 255M526.2 255L522 255M526.2 255L530.4 255M534.6 255L530.4 255M534.6 255L538.8 255M543 255L538.8 255M543 255L547.2 255M551.4 255L547.2 255M551.4 255L555.6 255M559.8 255L555.6 255M559.8 255L564 255M568.2 255L564 255M568.2 255L572.4 255M576.6 255L572.4 255M576.6 255L580.8 255M585 255L580.8 255M585 255L589.2 255M593.4 255L589.2 255M593.4 255L597.6 255M601.8 255L597.6 255M601.8 255L606 255M610.2 255L606 255M610.2 255L614.4 255M618.6 255L614.4 255M618.6 255L622.8 255M627 255L622.8 255M627 255L631.2 255M635.4 255L631.2 255M635.4 255L639.6 255M643.8 255L639.6 255M643.8 255L648 255M652.2 255L648 255M652.2 255L656.4 255M660.6 255L656.4 255M660.6 255L664.8 255M669 255L664.8 255M669 255L673.2 255M677.4 255L673.2 255M677.4 255L681.6 255M685.8 255L681.6 255M685.8 255L690 255M694.2 255L690 255M694.2 255L698.4 255M702.6 255L698.4 255M702.6 255L706.8 255M711 255L706.8 255M711 255L715.2 255M719.4 255L715.2 255M719.4 255L723.6 255M727.8 255L723.6 255M727.8 255L732 255M736.2 255L732 255M736.2 255L740.4 255M744.6 255L740.4 255M744.6 255L748.8 255M753 255L748.8 255M753 255L757.2 255M761.4 255L757.2 255M761.4 255L765.6 255M769.8 255L765.6 255M769.8 255L774 255M778.2 255L774 255M778.2 255L782.4 255M786.6 255L782.4 255M786.6 255L790.8 255M795 255L790.8 255M795 255L799.2 255M803.4 255L799.2 255M803.4 255L807.6 255M811.8 255L807.6 255M811.8 255L816 255M820.2 255L816 255M820.2 255L824.4 255M828.6 255L824.4 255M828.6 255L832.8 255M837 255L832.8 255M837 255L841.2 255M845.4 255L841.2 255M845.4 255L849.6 255M853.8 255L849.6 255M853.8 255L858 255M862.2 255L858 255M862.2 255L866.4 255M870.6 255L866.4 255M870.6 255L874.8 255M879 255L874.8 255M879 255L883.2 255M887.4 255L883.2 255M887.4 255L891.6 255M895.8 255L891.6 255M895.8 255L895.8 246" fill="none" stroke="#d4d4d4" stroke-width="1"/>
@@ -15,12 +15,12 @@
 <text x="211.2" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
 <text x="228" y="61" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">catalog</text>
 <text x="295.2" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
-<text x="312" y="61" textLength="168" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">pat-koxb5z3bsjqwevej</text>
+<text x="312" y="61" textLength="168" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">pat-earrl556dcq6hkps</text>
 <text x="488.4" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
-<text x="505.2" y="61" textLength="168" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">stu-o7vqeuxshy6mjtt6</text>
+<text x="505.2" y="61" textLength="168" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">stu-zmaydt3sr6fnz7lh</text>
 <text x="18" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Series</text>
 <text x="76.8" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">of</text>
-<text x="102" y="79" textLength="344.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">pat-koxb5z3bsjqwevej/stu-o7vqeuxshy6mjtt6</text>
+<text x="102" y="79" textLength="344.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">pat-earrl556dcq6hkps/stu-zmaydt3sr6fnz7lh</text>
 <text x="463.2" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">[1</text>
 <text x="488.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">row]</text>
 <text x="732" y="79" textLength="42" lengthAdjust="spacing" fill="#797979">local</text>
@@ -35,24 +35,24 @@
 <text x="572.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SIZE</text>
 <text x="656.4" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ARCHIVED</text>
 <text x="18" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
-<text x="34.8" y="115" textLength="168" lengthAdjust="spacing" fill="#1e1e1e">ser-foa2tmiafuj5w4tf</text>
-<text x="219.6" y="115" textLength="16.8" lengthAdjust="spacing" fill="#1e1e1e">CT</text>
+<text x="34.8" y="115" textLength="168" lengthAdjust="spacing" fill="#1e1e1e">ser-liqxjdpnbgo3qmmk</text>
+<text x="219.6" y="115" textLength="16.8" lengthAdjust="spacing" fill="#1e1e1e">MR</text>
 <text x="303.6" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">1</text>
 <text x="370.8" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">-</text>
-<text x="480" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">1</text>
-<text x="572.4" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">38.2</text>
+<text x="480" y="115" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">3</text>
+<text x="572.4" y="115" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">28.8</text>
 <text x="614.4" y="115" textLength="25.2" lengthAdjust="spacing" fill="#1e1e1e">KiB</text>
-<text x="656.4" y="115" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">2026-12-05</text>
-<text x="43.2" y="151" textLength="168" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ser-foa2tmiafuj5w4tf</text>
+<text x="656.4" y="115" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">2026-12-06</text>
+<text x="43.2" y="151" textLength="168" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ser-liqxjdpnbgo3qmmk</text>
 <text x="34.8" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Series</text>
-<text x="118.8" y="169" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">CT</text>
+<text x="118.8" y="169" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">MR</text>
 <text x="144" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">series</text>
 <text x="202.8" y="169" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">1,</text>
 <text x="228" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">-</text>
 <text x="34.8" y="187" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Holds</text>
-<text x="118.8" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
+<text x="118.8" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">3</text>
 <text x="135.6" y="187" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">instance(s),</text>
-<text x="244.8" y="187" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">38.2</text>
+<text x="244.8" y="187" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">28.8</text>
 <text x="286.8" y="187" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">KiB</text>
 <text x="34.8" y="205" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Kept</text>
 <text x="76.8" y="205" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">on</text>
@@ -62,8 +62,8 @@
 <text x="312" y="205" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">by</text>
 <text x="337.2" y="205" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">raw</text>
 <text x="34.8" y="223" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Archived</text>
-<text x="118.8" y="223" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-05</text>
-<text x="211.2" y="223" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">15:27:48</text>
+<text x="118.8" y="223" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-06</text>
+<text x="211.2" y="223" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">20:54:16</text>
 <text x="286.8" y="223" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">+02:00;</text>
 <text x="354" y="223" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">enter</text>
 <text x="404.4" y="223" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">lists</text>
@@ -89,8 +89,8 @@
 <text x="93.6" y="313" textLength="58.8" lengthAdjust="spacing" fill="#797979">catalog</text>
 <text x="160.8" y="313" textLength="50.4" lengthAdjust="spacing" fill="#797979">series</text>
 <text x="219.6" y="313" textLength="25.2" lengthAdjust="spacing" fill="#797979">lab</text>
-<text x="253.2" y="313" textLength="168" lengthAdjust="spacing" fill="#797979">pat-koxb5z3bsjqwevej</text>
-<text x="429.6" y="313" textLength="168" lengthAdjust="spacing" fill="#797979">stu-o7vqeuxshy6mjtt6</text>
+<text x="253.2" y="313" textLength="168" lengthAdjust="spacing" fill="#797979">pat-earrl556dcq6hkps</text>
+<text x="429.6" y="313" textLength="168" lengthAdjust="spacing" fill="#797979">stu-zmaydt3sr6fnz7lh</text>
 <text x="639.6" y="313" textLength="58.8" lengthAdjust="spacing" fill="#797979">(series</text>
 <text x="706.8" y="313" textLength="50.4" lengthAdjust="spacing" fill="#797979">order)</text>
 <text x="18" y="349" textLength="58.8" lengthAdjust="spacing" fill="#797979">up/down</text>

@@ -42,6 +42,10 @@ func storagePlaces() []Place {
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return nil, newEditStorageFlow(c, a.tenant, a.name)
 			}},
+		{ID: "tenant/storage/move", Parent: "tenant/storage", Words: "move to another storage", Title: "Move {name} to another storage", Command: "nopacs replica attach {tenant} NEW --primary {name}",
+			Topic: string(topicSwitch), need: adminPlain, Undo: "nopacs replica detach TENANT REPLICA before the switch; after it, nopacs replica switch TENANT PRIMARY REPLICA swaps the places back",
+			Methods: []string{"MonitorService.GetStatus", "StorageService.GetStorage"},
+			open:    listByName(newMoveScreen)},
 		{ID: "tenant/storage/test", Parent: "tenant/storage", Words: "test storage", Title: "Test of storage {name}", Command: "nopacs storage test {tenant} {name}",
 			Topic: string(topicStorages), need: adminNeed, Methods: []string{"StorageService.TestStorage"},
 			open: listByName(newStorageTest)},
@@ -69,8 +73,13 @@ func storagePlaces() []Place {
 			Methods: []string{"ReplicaService.Recall"},
 			open:    flowOf(newRecallFlow)},
 		{ID: "tenant/replica/verify", Parent: "tenant/replicas", Words: "verify replica sample", Title: "Sample {name}", Command: "nopacs replica verify {tenant} {name}",
-			Topic: string(topicReplicas), need: adminNeed, Methods: []string{"MonitorService.Watch", "ReplicaService.VerifySample"},
-			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newVerifyForm(c, a.tenant, a.name), nil }},
+			Topic: string(topicReplicas), need: adminNeed, jump: true, Methods: []string{"MonitorService.Watch", "ReplicaService.VerifySample", "StorageService.ListStorages"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				if a.name == "" {
+					return nil, newVerifyFlow(c, a.tenant)
+				}
+				return newVerifyForm(c, a.tenant, a.name), nil
+			}},
 		{ID: "tenant/replica/repair", Parent: "tenant/replicas", Words: "repair storage", Title: "Findings on {name}", Command: "nopacs replica repair {tenant} {name}",
 			Topic: string(topicReplicas), need: adminNeed, Undo: "cannot be undone: a repaired file is the copy that matched its checksum",
 			Methods: []string{"CorrectionService.ListScrubFindings", "ReplicaService.Repair"},

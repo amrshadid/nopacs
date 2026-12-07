@@ -376,6 +376,9 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 	if len(written) != len(rows) {
 		return fault.New(fault.Internal, "an edit's publish names the new revision of each of its instances")
 	}
+	// Each instance's search row, read from its new line (PS3.18 Annex F
+	// data set the metadata file keeps), by series.
+	lines := map[int64]map[string][]byte{}
 	for _, row := range rows {
 		w, ok := written[row.UID]
 		if !ok || w.SHA256.IsZero() || w.Size <= 0 {
@@ -398,12 +401,21 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 		if err := setProfileOfLine(ctx, tx, row.seriesID, row.UID, w.Line); err != nil {
 			return err
 		}
+		if lines[row.seriesID] == nil {
+			lines[row.seriesID] = map[string][]byte{}
+		}
+		lines[row.seriesID][row.UID] = w.Line
 		var line any
 		if len(w.Line) > 0 {
 			line = w.Line
 		}
 		if _, err := tx.Exec(ctx, `UPDATE correction_edits SET new_sha256 = ?, new_size = ?, new_line = ? WHERE correction_id = ? AND sop_instance_uid = ?`,
 			w.SHA256[:], w.Size, line, c.ID, row.UID); err != nil {
+			return err
+		}
+	}
+	for seriesID, l := range lines {
+		if err := writeInstanceLines(ctx, tx, seriesID, l); err != nil {
 			return err
 		}
 	}

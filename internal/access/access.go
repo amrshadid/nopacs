@@ -99,6 +99,10 @@ type Config struct {
 	// ExpiryInterval is how often the keys are read for EventKeyExpiring;
 	// zero is DefaultExpiryInterval.
 	ExpiryInterval time.Duration
+	// KeyRequestInterval is how often the same goroutine marks expired the
+	// key requests no one decided in time and removes those decided or
+	// expired over an hour ago; zero is DefaultKeyRequestInterval.
+	KeyRequestInterval time.Duration
 	// DurableReads returns whether the installation's audit.reads is
 	// durable (settings.ParseAuditReads); with it set, New starts a
 	// goroutine that reads it every ReadsInterval, and while it is durable
@@ -138,6 +142,10 @@ type Access struct {
 	// repeats holds the reads folded by Record for callers that repeat them
 	// (repeat.go).
 	repeats repeatFolds
+	// asks holds the state of key requests kept in memory: the settings as
+	// last read, the requests made by each address and the last poll of
+	// each request (keyrequest.go).
+	asks askState
 
 	// sendMu makes a hand-off to a worker's queue and the start of Close
 	// exclude each other: a sender holds it for reading while it checks
@@ -185,6 +193,9 @@ type accessSeams struct {
 	// cancel cut short before Close counts anything, the order in which a
 	// miscount would show.
 	afterCancel func()
+	// holdUntil replaces RequestKey's wait for its floor, so a test sees
+	// until when each answer would be held without waiting for it.
+	holdUntil func(ctx context.Context, until time.Time)
 }
 
 // verify reports whether the presented secret sec hashes to stored, in
@@ -318,11 +329,13 @@ func New(cfg Config) (*Access, error) {
 		tenantNetworks: cfg.TenantNetworks,
 		keys:           cfg.Keys,
 		expiry: expiryWatch{
-			warning:  cfg.ExpiryWarning,
-			interval: orDefault(cfg.ExpiryInterval, DefaultExpiryInterval),
-			done:     make(chan struct{}),
-			raised:   map[string]time.Time{},
+			warning:     cfg.ExpiryWarning,
+			interval:    orDefault(cfg.ExpiryInterval, DefaultExpiryInterval),
+			requestsDue: orDefault(cfg.KeyRequestInterval, DefaultKeyRequestInterval),
+			done:        make(chan struct{}),
+			raised:      map[string]time.Time{},
 		},
+		asks: newAskState(),
 		reads: readsWatch{
 			read:     cfg.DurableReads,
 			interval: orDefault(cfg.ReadsInterval, DefaultReadsInterval),

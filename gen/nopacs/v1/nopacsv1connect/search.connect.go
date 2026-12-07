@@ -37,6 +37,23 @@ const (
 	// SearchServiceBackfillAttributeProcedure is the procedure name of the SearchService's
 	// BackfillAttribute RPC.
 	SearchServiceBackfillAttributeProcedure = "/nopacs.v1.SearchService/BackfillAttribute"
+	// SearchServiceAddSearchAttributeProcedure is the procedure name of the SearchService's
+	// AddSearchAttribute RPC.
+	SearchServiceAddSearchAttributeProcedure = "/nopacs.v1.SearchService/AddSearchAttribute"
+	// SearchServiceRemoveSearchAttributeProcedure is the procedure name of the SearchService's
+	// RemoveSearchAttribute RPC.
+	SearchServiceRemoveSearchAttributeProcedure = "/nopacs.v1.SearchService/RemoveSearchAttribute"
+	// SearchServiceSaveSearchProcedure is the procedure name of the SearchService's SaveSearch RPC.
+	SearchServiceSaveSearchProcedure = "/nopacs.v1.SearchService/SaveSearch"
+	// SearchServiceGetSavedSearchProcedure is the procedure name of the SearchService's GetSavedSearch
+	// RPC.
+	SearchServiceGetSavedSearchProcedure = "/nopacs.v1.SearchService/GetSavedSearch"
+	// SearchServiceListSavedSearchesProcedure is the procedure name of the SearchService's
+	// ListSavedSearches RPC.
+	SearchServiceListSavedSearchesProcedure = "/nopacs.v1.SearchService/ListSavedSearches"
+	// SearchServiceDeleteSavedSearchProcedure is the procedure name of the SearchService's
+	// DeleteSavedSearch RPC.
+	SearchServiceDeleteSavedSearchProcedure = "/nopacs.v1.SearchService/DeleteSavedSearch"
 )
 
 var (
@@ -63,23 +80,76 @@ var (
 			Procedure:  SearchServiceBackfillAttributeProcedure,
 		}
 	})
+	searchServiceAddSearchAttributeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("AddSearchAttribute"),
+			Procedure:  SearchServiceAddSearchAttributeProcedure,
+		}
+	})
+	searchServiceRemoveSearchAttributeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("RemoveSearchAttribute"),
+			Procedure:  SearchServiceRemoveSearchAttributeProcedure,
+		}
+	})
+	searchServiceSaveSearchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("SaveSearch"),
+			Procedure:  SearchServiceSaveSearchProcedure,
+		}
+	})
+	searchServiceGetSavedSearchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("GetSavedSearch"),
+			Procedure:        SearchServiceGetSavedSearchProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	searchServiceListSavedSearchesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("ListSavedSearches"),
+			Procedure:        SearchServiceListSavedSearchesProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	searchServiceDeleteSavedSearchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_search_proto.Services().ByName("SearchService").Methods().ByName("DeleteSavedSearch"),
+			Procedure:        SearchServiceDeleteSavedSearchProcedure,
+			IdempotencyLevel: connect.IdempotencyIdempotent,
+		}
+	})
 )
 
 // SearchServiceClient is a client for the nopacs.v1.SearchService service.
 type SearchServiceClient interface {
-	// Search answers a page of the patients, studies or series of a tenant that
-	// meet a condition, with a count and the values of one field when asked.
+	// Search answers a page of the patients, studies, series or instances of a
+	// tenant that meet a condition, with a count and the values of one field
+	// when asked.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the level and the condition's
-	// fields (never its values) in details.
+	// Audit: one entry in the tenant's log, with the level, the condition's
+	// fields and the order's fields and directions (never a value) in details,
+	// and the saved search's name under "saved" for a saved search's run.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid (a
 	// condition that does not parse, names a field the search tables do not
 	// hold, compares a value of another type, or that no index serves; a
-	// facet of a field of another level; a page token not this search's),
-	// precondition failed (an attribute still being filled; a facet of more
-	// rows than search.facet-rows), not found (a tenant that does not exist,
+	// facet of a field of another level; an order of a field that does not
+	// sort at the level, of more than three fields, or naming one twice; a
+	// page token not this search's; a saved search with a level, query or
+	// order beside it), precondition failed (an attribute still
+	// being filled; the instance rows still being built, for a search at the
+	// instance level or reaching it; a facet of more rows than
+	// search.facet-rows; an order the
+	// database must sort of more rows than search.sort-rows), not found (a
+	// saved search the caller may not see; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
@@ -116,6 +186,152 @@ type SearchServiceClient interface {
 	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	BackfillAttribute(context.Context, *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error)
+	// AddSearchAttribute adds a DICOM attribute outside the built-in list to
+	// what the tenant's searches can name: an extra attribute, read like the
+	// others from the series' file with the lowest SOP Instance UID and held as
+	// a multi-valued attribute is (a leaf holds when one of its values
+	// matches; absent is not served). It may be a public attribute of the data
+	// dictionary (PS3.6) with a keyword, named alone, at series level; not a
+	// sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+	// AT, not a file meta or group length element, and not one the search
+	// tables or an instance's row hold already. Its kind follows its VR (PS3.5
+	// 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+	// text, a folded index: contains, words and a like pattern that begins
+	// with a wildcard are refused on it. A value longer than 1 KiB is kept as
+	// absent, and a series keeps at most 64 values of it. A tenant holds at
+	// most 32.
+	//
+	// In a tenant that holds series it starts "building", with a search
+	// backfill job (SearchBackfillJob) that reads each series' metadata file
+	// and writes only this attribute's values; a search that names it is
+	// refused until the job ends and makes it "ready". Series archived from
+	// the add on get their values as they are archived. In a tenant with no
+	// series it is ready at once and no job is made. An add of one still
+	// building whose job was canceled makes a new job that goes on filling
+	// it.
+	//
+	// Not open to a masked key (access.proto, masked keys): which attributes
+	// the search tables keep is a person's decision for the tenant.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id when one was made; never a value.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (an attribute the rules above refuse, the message
+	// naming the rule), already exists (an extra attribute of the tenant
+	// already, or one the search tables hold built in), not found (a tenant
+	// that does not exist, for a caller who may list every tenant),
+	// precondition failed (the tenant holds 32 extra attributes; the
+	// attribute is being removed; a search backfill of the tenant has not
+	// ended; a rebuild of the tenant is running; the tenant is moved or
+	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready).
+	AddSearchAttribute(context.Context, *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error)
+	// RemoveSearchAttribute removes an extra attribute the tenant added: it is
+	// "removing" at once (no search names it, no archive writes it), and a
+	// search backfill job deletes its values in pages, then the attribute,
+	// whose place is then free for another. One being removed whose job was
+	// canceled is given a new job that goes on deleting its values.
+	//
+	// Not open to a masked key, as AddSearchAttribute.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (not a keyword or a tag), not found (not an extra
+	// attribute of the tenant; also a tenant that does not exist, for a
+	// caller who may list every tenant), precondition failed (a search
+	// backfill of the tenant has not ended; a rebuild of the tenant is
+	// running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+	// TENANT_FENCED), unavailable (the tenant's database does not answer, or
+	// the tenant is not ready).
+	RemoveSearchAttribute(context.Context, *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error)
+	// SaveSearch keeps a search by name in the tenant: its level, condition,
+	// order and a description, which SearchRequest.saved_search runs in their
+	// place. With replace, it changes the saved search of that name, only when
+	// etag is the one it has now. A saved search is private to the key that
+	// made it, and to the keys that key was rotated into (access.proto,
+	// RotateKey), unless it is shared: every key with a grant on the tenant
+	// then sees and runs it. A run is always under the caller's own key, with
+	// its grants and its mask, never its author's.
+	//
+	// The condition is kept in its canonical form (aliases named by their
+	// field), and is checked as a search checks it, against the search tables
+	// as they are: a condition or order the search would refuse is refused
+	// here, with the same message.
+	//
+	// Names are not secret: a name is unique in the tenant, and a name another
+	// key's private search holds is answered already exists without saying
+	// whose. A tenant holds at most 1000 saved searches, a key at most 100.
+	//
+	// Saving a shared search, replacing a shared one, or sharing or unsharing
+	// one needs writer on the tenant; replacing another key's private search
+	// is refused to every key, an admin's included, since its owner alone
+	// decides what it holds.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the name as its object and,
+	// in details, the level, the condition's fields, the order's fields and
+	// directions and whether it is shared (never a value), written with the
+	// change.
+	// Errors: unauthenticated, permission denied (no grant, or not the role a
+	// shared search needs; also a tenant that does not exist, for a caller who
+	// may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+	// "_" and "-"; a condition or order a search refuses; a description past
+	// 256 bytes), already exists (the name is taken, and replace is not set),
+	// not found (with replace: no saved search of that name the caller may
+	// see; also a tenant that does not exist, for a caller who may list every
+	// tenant), aborted (STALE_ETAG: etag is not the saved search's),
+	// precondition failed (an attribute still being filled; the bound of the
+	// tenant or the key reached; the tenant is moved or fenced, with the reason
+	// TENANT_MOVED or TENANT_FENCED), unavailable.
+	SaveSearch(context.Context, *v1.SaveSearchRequest) (*v1.SaveSearchResponse, error)
+	// GetSavedSearch answers a saved search the caller may see: its own, one a
+	// key it was rotated from made, a shared one, or any for an admin of the
+	// tenant. A masked key is not answered the condition or the description
+	// of a search no masked key wrote, since both are what a person typed and
+	// may hold a patient's original values: query and description are empty,
+	// and query_withheld and description_withheld are set.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the name as its object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// name that cannot be one), not found (no saved search of that name the
+	// caller may see, another key's private one included; also a tenant that
+	// does not exist, for a caller who may list every tenant), unavailable.
+	GetSavedSearch(context.Context, *v1.GetSavedSearchRequest) (*v1.GetSavedSearchResponse, error)
+	// ListSavedSearches answers a page of the saved searches the caller may
+	// see, as GetSavedSearch answers each, in order of name.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// page size or token not this list's), not found (a tenant that does not
+	// exist, for a caller who may list every tenant), unavailable.
+	ListSavedSearches(context.Context, *v1.ListSavedSearchesRequest) (*v1.ListSavedSearchesResponse, error)
+	// DeleteSavedSearch removes a saved search: one's own private one as a
+	// reader, a shared one as a writer, any as an admin of the tenant. A page
+	// token of a search of it no longer opens.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the name as its object,
+	// written with the change.
+	// Errors: unauthenticated, permission denied (no grant, or not the role
+	// the search needs; also a tenant that does not exist, for a caller who
+	// may not list every tenant), invalid (a name that cannot be one), not
+	// found (no saved search of that name the caller may see; also a tenant
+	// that does not exist, for a caller who may list every tenant), aborted
+	// (STALE_ETAG: etag is given and is not the saved search's), precondition
+	// failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+	// TENANT_FENCED), unavailable.
+	DeleteSavedSearch(context.Context, *v1.DeleteSavedSearchRequest) (*v1.DeleteSavedSearchResponse, error)
 }
 
 // NewSearchServiceClient constructs a client for the nopacs.v1.SearchService service. Multiple
@@ -126,19 +342,27 @@ func NewSearchServiceClient(client *connect.Client) SearchServiceClient {
 
 // SearchServiceHandler is an implementation of the nopacs.v1.SearchService service.
 type SearchServiceHandler interface {
-	// Search answers a page of the patients, studies or series of a tenant that
-	// meet a condition, with a count and the values of one field when asked.
+	// Search answers a page of the patients, studies, series or instances of a
+	// tenant that meet a condition, with a count and the values of one field
+	// when asked.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the level and the condition's
-	// fields (never its values) in details.
+	// Audit: one entry in the tenant's log, with the level, the condition's
+	// fields and the order's fields and directions (never a value) in details,
+	// and the saved search's name under "saved" for a saved search's run.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid (a
 	// condition that does not parse, names a field the search tables do not
 	// hold, compares a value of another type, or that no index serves; a
-	// facet of a field of another level; a page token not this search's),
-	// precondition failed (an attribute still being filled; a facet of more
-	// rows than search.facet-rows), not found (a tenant that does not exist,
+	// facet of a field of another level; an order of a field that does not
+	// sort at the level, of more than three fields, or naming one twice; a
+	// page token not this search's; a saved search with a level, query or
+	// order beside it), precondition failed (an attribute still
+	// being filled; the instance rows still being built, for a search at the
+	// instance level or reaching it; a facet of more rows than
+	// search.facet-rows; an order the
+	// database must sort of more rows than search.sort-rows), not found (a
+	// saved search the caller may not see; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
@@ -175,6 +399,152 @@ type SearchServiceHandler interface {
 	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
 	BackfillAttribute(context.Context, *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error)
+	// AddSearchAttribute adds a DICOM attribute outside the built-in list to
+	// what the tenant's searches can name: an extra attribute, read like the
+	// others from the series' file with the lowest SOP Instance UID and held as
+	// a multi-valued attribute is (a leaf holds when one of its values
+	// matches; absent is not served). It may be a public attribute of the data
+	// dictionary (PS3.6) with a keyword, named alone, at series level; not a
+	// sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+	// AT, not a file meta or group length element, and not one the search
+	// tables or an instance's row hold already. Its kind follows its VR (PS3.5
+	// 6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+	// text, a folded index: contains, words and a like pattern that begins
+	// with a wildcard are refused on it. A value longer than 1 KiB is kept as
+	// absent, and a series keeps at most 64 values of it. A tenant holds at
+	// most 32.
+	//
+	// In a tenant that holds series it starts "building", with a search
+	// backfill job (SearchBackfillJob) that reads each series' metadata file
+	// and writes only this attribute's values; a search that names it is
+	// refused until the job ends and makes it "ready". Series archived from
+	// the add on get their values as they are archived. In a tenant with no
+	// series it is ready at once and no job is made. An add of one still
+	// building whose job was canceled makes a new job that goes on filling
+	// it.
+	//
+	// Not open to a masked key (access.proto, masked keys): which attributes
+	// the search tables keep is a person's decision for the tenant.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id when one was made; never a value.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (an attribute the rules above refuse, the message
+	// naming the rule), already exists (an extra attribute of the tenant
+	// already, or one the search tables hold built in), not found (a tenant
+	// that does not exist, for a caller who may list every tenant),
+	// precondition failed (the tenant holds 32 extra attributes; the
+	// attribute is being removed; a search backfill of the tenant has not
+	// ended; a rebuild of the tenant is running; the tenant is moved or
+	// fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+	// tenant's database does not answer, or the tenant is not ready).
+	AddSearchAttribute(context.Context, *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error)
+	// RemoveSearchAttribute removes an extra attribute the tenant added: it is
+	// "removing" at once (no search names it, no archive writes it), and a
+	// search backfill job deletes its values in pages, then the attribute,
+	// whose place is then free for another. One being removed whose job was
+	// canceled is given a new job that goes on deleting its values.
+	//
+	// Not open to a masked key, as AddSearchAttribute.
+	//
+	// Role: admin on the tenant.
+	// Audit: one entry in the tenant's log, written with the change, the
+	// keyword as its object and, in details, the keyword, the tag, the kind
+	// and the job's id.
+	// Errors: unauthenticated, permission denied (no grant, or a masked key;
+	// also a tenant that does not exist, for a caller who may not list every
+	// tenant), invalid (not a keyword or a tag), not found (not an extra
+	// attribute of the tenant; also a tenant that does not exist, for a
+	// caller who may list every tenant), precondition failed (a search
+	// backfill of the tenant has not ended; a rebuild of the tenant is
+	// running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+	// TENANT_FENCED), unavailable (the tenant's database does not answer, or
+	// the tenant is not ready).
+	RemoveSearchAttribute(context.Context, *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error)
+	// SaveSearch keeps a search by name in the tenant: its level, condition,
+	// order and a description, which SearchRequest.saved_search runs in their
+	// place. With replace, it changes the saved search of that name, only when
+	// etag is the one it has now. A saved search is private to the key that
+	// made it, and to the keys that key was rotated into (access.proto,
+	// RotateKey), unless it is shared: every key with a grant on the tenant
+	// then sees and runs it. A run is always under the caller's own key, with
+	// its grants and its mask, never its author's.
+	//
+	// The condition is kept in its canonical form (aliases named by their
+	// field), and is checked as a search checks it, against the search tables
+	// as they are: a condition or order the search would refuse is refused
+	// here, with the same message.
+	//
+	// Names are not secret: a name is unique in the tenant, and a name another
+	// key's private search holds is answered already exists without saying
+	// whose. A tenant holds at most 1000 saved searches, a key at most 100.
+	//
+	// Saving a shared search, replacing a shared one, or sharing or unsharing
+	// one needs writer on the tenant; replacing another key's private search
+	// is refused to every key, an admin's included, since its owner alone
+	// decides what it holds.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the name as its object and,
+	// in details, the level, the condition's fields, the order's fields and
+	// directions and whether it is shared (never a value), written with the
+	// change.
+	// Errors: unauthenticated, permission denied (no grant, or not the role a
+	// shared search needs; also a tenant that does not exist, for a caller who
+	// may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+	// "_" and "-"; a condition or order a search refuses; a description past
+	// 256 bytes), already exists (the name is taken, and replace is not set),
+	// not found (with replace: no saved search of that name the caller may
+	// see; also a tenant that does not exist, for a caller who may list every
+	// tenant), aborted (STALE_ETAG: etag is not the saved search's),
+	// precondition failed (an attribute still being filled; the bound of the
+	// tenant or the key reached; the tenant is moved or fenced, with the reason
+	// TENANT_MOVED or TENANT_FENCED), unavailable.
+	SaveSearch(context.Context, *v1.SaveSearchRequest) (*v1.SaveSearchResponse, error)
+	// GetSavedSearch answers a saved search the caller may see: its own, one a
+	// key it was rotated from made, a shared one, or any for an admin of the
+	// tenant. A masked key is not answered the condition or the description
+	// of a search no masked key wrote, since both are what a person typed and
+	// may hold a patient's original values: query and description are empty,
+	// and query_withheld and description_withheld are set.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the name as its object.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// name that cannot be one), not found (no saved search of that name the
+	// caller may see, another key's private one included; also a tenant that
+	// does not exist, for a caller who may list every tenant), unavailable.
+	GetSavedSearch(context.Context, *v1.GetSavedSearchRequest) (*v1.GetSavedSearchResponse, error)
+	// ListSavedSearches answers a page of the saved searches the caller may
+	// see, as GetSavedSearch answers each, in order of name.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log.
+	// Errors: unauthenticated, permission denied (no grant; also a tenant that
+	// does not exist, for a caller who may not list every tenant), invalid (a
+	// page size or token not this list's), not found (a tenant that does not
+	// exist, for a caller who may list every tenant), unavailable.
+	ListSavedSearches(context.Context, *v1.ListSavedSearchesRequest) (*v1.ListSavedSearchesResponse, error)
+	// DeleteSavedSearch removes a saved search: one's own private one as a
+	// reader, a shared one as a writer, any as an admin of the tenant. A page
+	// token of a search of it no longer opens.
+	//
+	// Role: reader on the tenant.
+	// Audit: one entry in the tenant's log, with the name as its object,
+	// written with the change.
+	// Errors: unauthenticated, permission denied (no grant, or not the role
+	// the search needs; also a tenant that does not exist, for a caller who
+	// may not list every tenant), invalid (a name that cannot be one), not
+	// found (no saved search of that name the caller may see; also a tenant
+	// that does not exist, for a caller who may list every tenant), aborted
+	// (STALE_ETAG: etag is given and is not the saved search's), precondition
+	// failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+	// TENANT_FENCED), unavailable.
+	DeleteSavedSearch(context.Context, *v1.DeleteSavedSearchRequest) (*v1.DeleteSavedSearchResponse, error)
 }
 
 // RegisterSearchServiceHandler registers svc as the nopacs.v1.SearchService implementation on
@@ -185,6 +555,12 @@ func RegisterSearchServiceHandler(server *connect.Server, svc SearchServiceHandl
 		connect.Method{Spec: searchServiceSearchSpec(), Handler: adapter.search},
 		connect.Method{Spec: searchServiceListSearchAttributesSpec(), Handler: adapter.listSearchAttributes},
 		connect.Method{Spec: searchServiceBackfillAttributeSpec(), Handler: adapter.backfillAttribute},
+		connect.Method{Spec: searchServiceAddSearchAttributeSpec(), Handler: adapter.addSearchAttribute},
+		connect.Method{Spec: searchServiceRemoveSearchAttributeSpec(), Handler: adapter.removeSearchAttribute},
+		connect.Method{Spec: searchServiceSaveSearchSpec(), Handler: adapter.saveSearch},
+		connect.Method{Spec: searchServiceGetSavedSearchSpec(), Handler: adapter.getSavedSearch},
+		connect.Method{Spec: searchServiceListSavedSearchesSpec(), Handler: adapter.listSavedSearches},
+		connect.Method{Spec: searchServiceDeleteSavedSearchSpec(), Handler: adapter.deleteSavedSearch},
 	)
 }
 
@@ -201,6 +577,30 @@ func (UnimplementedSearchServiceHandler) ListSearchAttributes(context.Context, *
 
 func (UnimplementedSearchServiceHandler) BackfillAttribute(context.Context, *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.BackfillAttribute is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) AddSearchAttribute(context.Context, *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.AddSearchAttribute is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) RemoveSearchAttribute(context.Context, *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.RemoveSearchAttribute is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) SaveSearch(context.Context, *v1.SaveSearchRequest) (*v1.SaveSearchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.SaveSearch is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) GetSavedSearch(context.Context, *v1.GetSavedSearchRequest) (*v1.GetSavedSearchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.GetSavedSearch is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) ListSavedSearches(context.Context, *v1.ListSavedSearchesRequest) (*v1.ListSavedSearchesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.ListSavedSearches is not implemented")
+}
+
+func (UnimplementedSearchServiceHandler) DeleteSavedSearch(context.Context, *v1.DeleteSavedSearchRequest) (*v1.DeleteSavedSearchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.SearchService.DeleteSavedSearch is not implemented")
 }
 
 type searchServiceClient struct {
@@ -226,6 +626,54 @@ func (c *searchServiceClient) ListSearchAttributes(ctx context.Context, req *v1.
 func (c *searchServiceClient) BackfillAttribute(ctx context.Context, req *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error) {
 	var res v1.BackfillAttributeResponse
 	if err := c.client.CallUnary(ctx, searchServiceBackfillAttributeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) AddSearchAttribute(ctx context.Context, req *v1.AddSearchAttributeRequest) (*v1.AddSearchAttributeResponse, error) {
+	var res v1.AddSearchAttributeResponse
+	if err := c.client.CallUnary(ctx, searchServiceAddSearchAttributeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) RemoveSearchAttribute(ctx context.Context, req *v1.RemoveSearchAttributeRequest) (*v1.RemoveSearchAttributeResponse, error) {
+	var res v1.RemoveSearchAttributeResponse
+	if err := c.client.CallUnary(ctx, searchServiceRemoveSearchAttributeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) SaveSearch(ctx context.Context, req *v1.SaveSearchRequest) (*v1.SaveSearchResponse, error) {
+	var res v1.SaveSearchResponse
+	if err := c.client.CallUnary(ctx, searchServiceSaveSearchSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) GetSavedSearch(ctx context.Context, req *v1.GetSavedSearchRequest) (*v1.GetSavedSearchResponse, error) {
+	var res v1.GetSavedSearchResponse
+	if err := c.client.CallUnary(ctx, searchServiceGetSavedSearchSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) ListSavedSearches(ctx context.Context, req *v1.ListSavedSearchesRequest) (*v1.ListSavedSearchesResponse, error) {
+	var res v1.ListSavedSearchesResponse
+	if err := c.client.CallUnary(ctx, searchServiceListSavedSearchesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *searchServiceClient) DeleteSavedSearch(ctx context.Context, req *v1.DeleteSavedSearchRequest) (*v1.DeleteSavedSearchResponse, error) {
+	var res v1.DeleteSavedSearchResponse
+	if err := c.client.CallUnary(ctx, searchServiceDeleteSavedSearchSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -263,6 +711,78 @@ func (h searchServiceHandler) backfillAttribute(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.BackfillAttribute(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) addSearchAttribute(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AddSearchAttributeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AddSearchAttribute(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) removeSearchAttribute(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveSearchAttributeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveSearchAttribute(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) saveSearch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SaveSearchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SaveSearch(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) getSavedSearch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSavedSearchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetSavedSearch(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) listSavedSearches(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSavedSearchesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListSavedSearches(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h searchServiceHandler) deleteSavedSearch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteSavedSearchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteSavedSearch(ctx, &req)
 	if err != nil {
 		return err
 	}

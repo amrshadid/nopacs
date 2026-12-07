@@ -59,6 +59,12 @@ type Context struct {
 	// Tenant is the tenant a command acts on when it is not given one where
 	// naming a tenant is optional; empty for none.
 	Tenant string `json:"tenant,omitempty"`
+	// Pending marks a context whose key was asked for with "key request" and
+	// no administrator has decided yet: the key file holds a key the server
+	// does not know, so the context may only follow its request, and no other
+	// command sends the key (each such call would count as a failed call of
+	// this computer's address).
+	Pending bool `json:"pending,omitempty"`
 }
 
 // File is the content of the file of contexts.

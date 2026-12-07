@@ -31,6 +31,10 @@ var hookIdentWords = []string{"no", "yes"}
 // identHint says what the allow-identified mark lets through.
 const identHint = "yes lets a FHIR body carry the values of studies archived as received (their UIDs, date, descriptions); audited"
 
+// bodyHint says what each body is: the event as JSON, or a FHIR ImagingStudy
+// of each completed study (set which events count under the event types).
+const bodyHint = "event JSON as it is, or a FHIR ImagingStudy of each completed study (on a FHIR server the URL is its base)"
+
 // webhookBodies are the bodies the form offers: the event's JSON, an HL7
 // FHIR 4.0.1 ImagingStudy of the completed study posted as a notification,
 // or put on a FHIR server whose base the URL is. A FHIR server's bearer

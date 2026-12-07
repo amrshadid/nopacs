@@ -105,7 +105,7 @@ class Scene(Proof):
         raise Check("FAIL  %s%s" % (what, ("; the screen reads:\n" + screen_box(s)) if s else ""))
 
     def select_row(self, s, pattern, what):
-        """Moves the list's cursor (the row marked "> ") to the first row matching the regular expression pattern, by j and k.
+        """Moves the list's cursor (the row marked "> ") to the first row matching the regular expression pattern, by the down and up arrows.
 
         The labels the archive gives patients, studies and series are random,
         so a scenario finds a row by what it holds, not by its place.
@@ -115,7 +115,7 @@ class Scene(Proof):
         here = next((i for i, r in enumerate(rows) if r.startswith("> ")), None)
         there = next((i for i, r in enumerate(rows) if r[:2] in ("> ", "  ") and re.search(pattern, r)), None)
         self.require(here is not None and there is not None, "%s: a row of the list matches %r" % (what, pattern), s)
-        s.press(("j" if there > here else "k") * abs(there - here))
+        s.press(("\x1b[B" if there > here else "\x1b[A") * abs(there - here))
         s.read(0.3)
         self.require(re.search(pattern, rows_marked(s)) is not None, "%s: the cursor is on it" % what, s)
 

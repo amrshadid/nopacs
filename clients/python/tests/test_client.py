@@ -36,6 +36,7 @@ SERVICE_ATTRIBUTES = {
     "SettingsService": "settings",
     "StorageService": "storages",
     "TenantService": "tenants",
+    "TopicService": "topics",
     "TransferService": "transfers",
     "WebhookService": "webhooks",
     "WorklistService": "worklist",

@@ -26,10 +26,10 @@ if _version_not_supported:
 
 
 class SearchServiceStub:
-    """SearchService finds the patients, studies and series of a tenant by a
-    condition on the values their files hold, in the condition language a
-    receiver's routing rules are written in. It reads the tenant's database
-    alone, never a storage.
+    """SearchService finds the patients, studies, series and instances of a
+    tenant by a condition on the values their files hold, in the condition
+    language a receiver's routing rules are written in. It reads the tenant's
+    database alone, never a storage.
 
     A condition is text such as
 
@@ -43,8 +43,9 @@ class SearchServiceStub:
     absent; "and", "or" and "not" join them. "has" and "every" reach across
     levels: `has series (Modality == "CT")` asks of a study that it holds a
     series of that modality, `every series (...)` that all its series meet a
-    condition, and the same of a patient's studies. A text comparison with
-    "=" ignores case and accents; "==" does not.
+    condition, and the same of a patient's studies and of the instances of a
+    series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+    text comparison with "=" ignores case and accents; "==" does not.
 
     What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
@@ -52,7 +53,10 @@ class SearchServiceStub:
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
     describes that file. A study's date, its receiver and AE titles, and a
-    patient's label are the catalog's.
+    patient's label are the catalog's. Each instance has a row of its own,
+    read from its own line of its series' metadata file, holding the
+    attributes that vary inside a series (instance_attributes in
+    ListSearchAttributes), searched at the instance level.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
@@ -63,8 +67,9 @@ class SearchServiceStub:
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
-    of their ids and resumes by a keyset cursor, so rows archived or removed
-    meanwhile neither shift a page nor repeat a row. A count and a facet cost
+    of their ids, or in the order the request names (SearchRequest.order), and
+    resumes by a keyset cursor, so rows archived or removed meanwhile neither
+    shift a page nor repeat a row. A count and a facet cost
     in proportion to the rows that match; both read at most the tenant's
     search.facet-rows setting: a count that reaches it answers that many with
     total_is_lower_bound set, and a facet of more rows is refused as a
@@ -75,11 +80,19 @@ class SearchServiceStub:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
-    whole rows, also for a condition on a label only.
+    whole rows, also for a condition on a label only. An instance is left out
+    when its series is: every instance of a series holding one archived as
+    received, de-identified ones included, as the DICOMweb search of
+    instances leaves them out. A row left out is never taken for absent
+    either: a condition about it (not has, every) is answered only where it
+    holds whatever that row holds, so the answer never tells that such a row
+    exists; below a patient one is always assumed to.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
-    that names it before then is refused as a precondition failure.
+    that names it before then is refused as a precondition failure. So is a
+    search at the instance level, or reaching it, while the rows of the
+    instances archived before those rows were kept are being read.
     """
 
     def __init__(self, channel):
@@ -103,13 +116,43 @@ class SearchServiceStub:
                 request_serializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.FromString,
                 _registered_method=True)
+        self.AddSearchAttribute = channel.unary_unary(
+                '/nopacs.v1.SearchService/AddSearchAttribute',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeResponse.FromString,
+                _registered_method=True)
+        self.RemoveSearchAttribute = channel.unary_unary(
+                '/nopacs.v1.SearchService/RemoveSearchAttribute',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeResponse.FromString,
+                _registered_method=True)
+        self.SaveSearch = channel.unary_unary(
+                '/nopacs.v1.SearchService/SaveSearch',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.SaveSearchResponse.FromString,
+                _registered_method=True)
+        self.GetSavedSearch = channel.unary_unary(
+                '/nopacs.v1.SearchService/GetSavedSearch',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchResponse.FromString,
+                _registered_method=True)
+        self.ListSavedSearches = channel.unary_unary(
+                '/nopacs.v1.SearchService/ListSavedSearches',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesResponse.FromString,
+                _registered_method=True)
+        self.DeleteSavedSearch = channel.unary_unary(
+                '/nopacs.v1.SearchService/DeleteSavedSearch',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchResponse.FromString,
+                _registered_method=True)
 
 
 class SearchServiceServicer:
-    """SearchService finds the patients, studies and series of a tenant by a
-    condition on the values their files hold, in the condition language a
-    receiver's routing rules are written in. It reads the tenant's database
-    alone, never a storage.
+    """SearchService finds the patients, studies, series and instances of a
+    tenant by a condition on the values their files hold, in the condition
+    language a receiver's routing rules are written in. It reads the tenant's
+    database alone, never a storage.
 
     A condition is text such as
 
@@ -123,8 +166,9 @@ class SearchServiceServicer:
     absent; "and", "or" and "not" join them. "has" and "every" reach across
     levels: `has series (Modality == "CT")` asks of a study that it holds a
     series of that modality, `every series (...)` that all its series meet a
-    condition, and the same of a patient's studies. A text comparison with
-    "=" ignores case and accents; "==" does not.
+    condition, and the same of a patient's studies and of the instances of a
+    series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+    text comparison with "=" ignores case and accents; "==" does not.
 
     What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
@@ -132,7 +176,10 @@ class SearchServiceServicer:
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
     describes that file. A study's date, its receiver and AE titles, and a
-    patient's label are the catalog's.
+    patient's label are the catalog's. Each instance has a row of its own,
+    read from its own line of its series' metadata file, holding the
+    attributes that vary inside a series (instance_attributes in
+    ListSearchAttributes), searched at the instance level.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
@@ -143,8 +190,9 @@ class SearchServiceServicer:
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
-    of their ids and resumes by a keyset cursor, so rows archived or removed
-    meanwhile neither shift a page nor repeat a row. A count and a facet cost
+    of their ids, or in the order the request names (SearchRequest.order), and
+    resumes by a keyset cursor, so rows archived or removed meanwhile neither
+    shift a page nor repeat a row. A count and a facet cost
     in proportion to the rows that match; both read at most the tenant's
     search.facet-rows setting: a count that reaches it answers that many with
     total_is_lower_bound set, and a facet of more rows is refused as a
@@ -155,27 +203,43 @@ class SearchServiceServicer:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
-    whole rows, also for a condition on a label only.
+    whole rows, also for a condition on a label only. An instance is left out
+    when its series is: every instance of a series holding one archived as
+    received, de-identified ones included, as the DICOMweb search of
+    instances leaves them out. A row left out is never taken for absent
+    either: a condition about it (not has, every) is answered only where it
+    holds whatever that row holds, so the answer never tells that such a row
+    exists; below a patient one is always assumed to.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
-    that names it before then is refused as a precondition failure.
+    that names it before then is refused as a precondition failure. So is a
+    search at the instance level, or reaching it, while the rows of the
+    instances archived before those rows were kept are being read.
     """
 
     def Search(self, request, context):
-        """Search answers a page of the patients, studies or series of a tenant that
-        meet a condition, with a count and the values of one field when asked.
+        """Search answers a page of the patients, studies, series or instances of a
+        tenant that meet a condition, with a count and the values of one field
+        when asked.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the level and the condition's
-        fields (never its values) in details.
+        Audit: one entry in the tenant's log, with the level, the condition's
+        fields and the order's fields and directions (never a value) in details,
+        and the saved search's name under "saved" for a saved search's run.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid (a
         condition that does not parse, names a field the search tables do not
         hold, compares a value of another type, or that no index serves; a
-        facet of a field of another level; a page token not this search's),
-        precondition failed (an attribute still being filled; a facet of more
-        rows than search.facet-rows), not found (a tenant that does not exist,
+        facet of a field of another level; an order of a field that does not
+        sort at the level, of more than three fields, or naming one twice; a
+        page token not this search's; a saved search with a level, query or
+        order beside it), precondition failed (an attribute still
+        being filled; the instance rows still being built, for a search at the
+        instance level or reaching it; a facet of more rows than
+        search.facet-rows; an order the
+        database must sort of more rows than search.sort-rows), not found (a
+        saved search the caller may not see; a tenant that does not exist,
         for a caller who may list every tenant), unavailable (the tenant's
         database does not answer, or the tenant is not ready).
         """
@@ -226,6 +290,182 @@ class SearchServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def AddSearchAttribute(self, request, context):
+        """AddSearchAttribute adds a DICOM attribute outside the built-in list to
+        what the tenant's searches can name: an extra attribute, read like the
+        others from the series' file with the lowest SOP Instance UID and held as
+        a multi-valued attribute is (a leaf holds when one of its values
+        matches; absent is not served). It may be a public attribute of the data
+        dictionary (PS3.6) with a keyword, named alone, at series level; not a
+        sequence (SQ), not of a binary or bulk VR (OB, OD, OF, OL, OV, OW, UN) or
+        AT, not a file meta or group length element, and not one the search
+        tables or an instance's row hold already. Its kind follows its VR (PS3.5
+        6.2), as SearchAttribute.kind lists. It is served by an exact and, for
+        text, a folded index: contains, words and a like pattern that begins
+        with a wildcard are refused on it. A value longer than 1 KiB is kept as
+        absent, and a series keeps at most 64 values of it. A tenant holds at
+        most 32.
+
+        In a tenant that holds series it starts "building", with a search
+        backfill job (SearchBackfillJob) that reads each series' metadata file
+        and writes only this attribute's values; a search that names it is
+        refused until the job ends and makes it "ready". Series archived from
+        the add on get their values as they are archived. In a tenant with no
+        series it is ready at once and no job is made. An add of one still
+        building whose job was canceled makes a new job that goes on filling
+        it.
+
+        Not open to a masked key (access.proto, masked keys): which attributes
+        the search tables keep is a person's decision for the tenant.
+
+        Role: admin on the tenant.
+        Audit: one entry in the tenant's log, written with the change, the
+        keyword as its object and, in details, the keyword, the tag, the kind
+        and the job's id when one was made; never a value.
+        Errors: unauthenticated, permission denied (no grant, or a masked key;
+        also a tenant that does not exist, for a caller who may not list every
+        tenant), invalid (an attribute the rules above refuse, the message
+        naming the rule), already exists (an extra attribute of the tenant
+        already, or one the search tables hold built in), not found (a tenant
+        that does not exist, for a caller who may list every tenant),
+        precondition failed (the tenant holds 32 extra attributes; the
+        attribute is being removed; a search backfill of the tenant has not
+        ended; a rebuild of the tenant is running; the tenant is moved or
+        fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
+        tenant's database does not answer, or the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RemoveSearchAttribute(self, request, context):
+        """RemoveSearchAttribute removes an extra attribute the tenant added: it is
+        "removing" at once (no search names it, no archive writes it), and a
+        search backfill job deletes its values in pages, then the attribute,
+        whose place is then free for another. One being removed whose job was
+        canceled is given a new job that goes on deleting its values.
+
+        Not open to a masked key, as AddSearchAttribute.
+
+        Role: admin on the tenant.
+        Audit: one entry in the tenant's log, written with the change, the
+        keyword as its object and, in details, the keyword, the tag, the kind
+        and the job's id.
+        Errors: unauthenticated, permission denied (no grant, or a masked key;
+        also a tenant that does not exist, for a caller who may not list every
+        tenant), invalid (not a keyword or a tag), not found (not an extra
+        attribute of the tenant; also a tenant that does not exist, for a
+        caller who may list every tenant), precondition failed (a search
+        backfill of the tenant has not ended; a rebuild of the tenant is
+        running; the tenant is moved or fenced, with the reason TENANT_MOVED or
+        TENANT_FENCED), unavailable (the tenant's database does not answer, or
+        the tenant is not ready).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SaveSearch(self, request, context):
+        """SaveSearch keeps a search by name in the tenant: its level, condition,
+        order and a description, which SearchRequest.saved_search runs in their
+        place. With replace, it changes the saved search of that name, only when
+        etag is the one it has now. A saved search is private to the key that
+        made it, and to the keys that key was rotated into (access.proto,
+        RotateKey), unless it is shared: every key with a grant on the tenant
+        then sees and runs it. A run is always under the caller's own key, with
+        its grants and its mask, never its author's.
+
+        The condition is kept in its canonical form (aliases named by their
+        field), and is checked as a search checks it, against the search tables
+        as they are: a condition or order the search would refuse is refused
+        here, with the same message.
+
+        Names are not secret: a name is unique in the tenant, and a name another
+        key's private search holds is answered already exists without saying
+        whose. A tenant holds at most 1000 saved searches, a key at most 100.
+
+        Saving a shared search, replacing a shared one, or sharing or unsharing
+        one needs writer on the tenant; replacing another key's private search
+        is refused to every key, an admin's included, since its owner alone
+        decides what it holds.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the name as its object and,
+        in details, the level, the condition's fields, the order's fields and
+        directions and whether it is shared (never a value), written with the
+        change.
+        Errors: unauthenticated, permission denied (no grant, or not the role a
+        shared search needs; also a tenant that does not exist, for a caller who
+        may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+        "_" and "-"; a condition or order a search refuses; a description past
+        256 bytes), already exists (the name is taken, and replace is not set),
+        not found (with replace: no saved search of that name the caller may
+        see; also a tenant that does not exist, for a caller who may list every
+        tenant), aborted (STALE_ETAG: etag is not the saved search's),
+        precondition failed (an attribute still being filled; the bound of the
+        tenant or the key reached; the tenant is moved or fenced, with the reason
+        TENANT_MOVED or TENANT_FENCED), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSavedSearch(self, request, context):
+        """GetSavedSearch answers a saved search the caller may see: its own, one a
+        key it was rotated from made, a shared one, or any for an admin of the
+        tenant. A masked key is not answered the condition or the description
+        of a search no masked key wrote, since both are what a person typed and
+        may hold a patient's original values: query and description are empty,
+        and query_withheld and description_withheld are set.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the name as its object.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (a
+        name that cannot be one), not found (no saved search of that name the
+        caller may see, another key's private one included; also a tenant that
+        does not exist, for a caller who may list every tenant), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListSavedSearches(self, request, context):
+        """ListSavedSearches answers a page of the saved searches the caller may
+        see, as GetSavedSearch answers each, in order of name.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (a
+        page size or token not this list's), not found (a tenant that does not
+        exist, for a caller who may list every tenant), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteSavedSearch(self, request, context):
+        """DeleteSavedSearch removes a saved search: one's own private one as a
+        reader, a shared one as a writer, any as an admin of the tenant. A page
+        token of a search of it no longer opens.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the name as its object,
+        written with the change.
+        Errors: unauthenticated, permission denied (no grant, or not the role
+        the search needs; also a tenant that does not exist, for a caller who
+        may not list every tenant), invalid (a name that cannot be one), not
+        found (no saved search of that name the caller may see; also a tenant
+        that does not exist, for a caller who may list every tenant), aborted
+        (STALE_ETAG: etag is given and is not the saved search's), precondition
+        failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+        TENANT_FENCED), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_SearchServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -244,6 +484,36 @@ def add_SearchServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.SerializeToString,
             ),
+            'AddSearchAttribute': grpc.unary_unary_rpc_method_handler(
+                    servicer.AddSearchAttribute,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.AddSearchAttributeResponse.SerializeToString,
+            ),
+            'RemoveSearchAttribute': grpc.unary_unary_rpc_method_handler(
+                    servicer.RemoveSearchAttribute,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeResponse.SerializeToString,
+            ),
+            'SaveSearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.SaveSearch,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.SaveSearchResponse.SerializeToString,
+            ),
+            'GetSavedSearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSavedSearch,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchResponse.SerializeToString,
+            ),
+            'ListSavedSearches': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSavedSearches,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesResponse.SerializeToString,
+            ),
+            'DeleteSavedSearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteSavedSearch,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchResponse.SerializeToString,
+            ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
             'nopacs.v1.SearchService', rpc_method_handlers)
@@ -253,10 +523,10 @@ def add_SearchServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class SearchService:
-    """SearchService finds the patients, studies and series of a tenant by a
-    condition on the values their files hold, in the condition language a
-    receiver's routing rules are written in. It reads the tenant's database
-    alone, never a storage.
+    """SearchService finds the patients, studies, series and instances of a
+    tenant by a condition on the values their files hold, in the condition
+    language a receiver's routing rules are written in. It reads the tenant's
+    database alone, never a storage.
 
     A condition is text such as
 
@@ -270,8 +540,9 @@ class SearchService:
     absent; "and", "or" and "not" join them. "has" and "every" reach across
     levels: `has series (Modality == "CT")` asks of a study that it holds a
     series of that modality, `every series (...)` that all its series meet a
-    condition, and the same of a patient's studies. A text comparison with
-    "=" ignores case and accents; "==" does not.
+    condition, and the same of a patient's studies and of the instances of a
+    series, study or patient (`has instance (ImageType == "LOCALIZER")`). A
+    text comparison with "=" ignores case and accents; "==" does not.
 
     What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
@@ -279,7 +550,10 @@ class SearchService:
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
     describes that file. A study's date, its receiver and AE titles, and a
-    patient's label are the catalog's.
+    patient's label are the catalog's. Each instance has a row of its own,
+    read from its own line of its series' metadata file, holding the
+    attributes that vary inside a series (instance_attributes in
+    ListSearchAttributes), searched at the instance level.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
@@ -290,8 +564,9 @@ class SearchService:
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
-    of their ids and resumes by a keyset cursor, so rows archived or removed
-    meanwhile neither shift a page nor repeat a row. A count and a facet cost
+    of their ids, or in the order the request names (SearchRequest.order), and
+    resumes by a keyset cursor, so rows archived or removed meanwhile neither
+    shift a page nor repeat a row. A count and a facet cost
     in proportion to the rows that match; both read at most the tenant's
     search.facet-rows setting: a count that reaches it answers that many with
     total_is_lower_bound set, and a facet of more rows is refused as a
@@ -302,11 +577,19 @@ class SearchService:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
-    whole rows, also for a condition on a label only.
+    whole rows, also for a condition on a label only. An instance is left out
+    when its series is: every instance of a series holding one archived as
+    received, de-identified ones included, as the DICOMweb search of
+    instances leaves them out. A row left out is never taken for absent
+    either: a condition about it (not has, every) is answered only where it
+    holds whatever that row holds, so the answer never tells that such a row
+    exists; below a patient one is always assumed to.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
-    that names it before then is refused as a precondition failure.
+    that names it before then is refused as a precondition failure. So is a
+    search at the instance level, or reaching it, while the rows of the
+    instances archived before those rows were kept are being read.
     """
 
     @staticmethod
@@ -380,6 +663,168 @@ class SearchService:
             '/nopacs.v1.SearchService/BackfillAttribute',
             nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.SerializeToString,
             nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def AddSearchAttribute(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/AddSearchAttribute',
+            nopacs_dot_v1_dot_search__pb2.AddSearchAttributeRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.AddSearchAttributeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RemoveSearchAttribute(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/RemoveSearchAttribute',
+            nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.RemoveSearchAttributeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SaveSearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/SaveSearch',
+            nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.SaveSearchResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSavedSearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/GetSavedSearch',
+            nopacs_dot_v1_dot_search__pb2.GetSavedSearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.GetSavedSearchResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListSavedSearches(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/ListSavedSearches',
+            nopacs_dot_v1_dot_search__pb2.ListSavedSearchesRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.ListSavedSearchesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteSavedSearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/DeleteSavedSearch',
+            nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchResponse.FromString,
             options,
             channel_credentials,
             insecure,

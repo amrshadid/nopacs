@@ -117,11 +117,15 @@ func activateRuleSet(c *ctx, owner int, tenant, receiver string, version int32, 
 	})
 }
 
+// ruleSetMadeMsg is the answer of making a version: the version as stored. It
+// is never running: the receiver keeps its rules until a person activates it.
+type ruleSetMadeMsg struct{ rs *v1.RuleSet }
+
 // createRuleSet makes a receiver's next rule set version from a file on this
 // machine, as "route create" does: the file is read here, in the command,
-// never in the screen's update. With activate the receiver runs it at once, in
-// the same change; force and its reason are sent only then.
-func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string, activate, force bool, reason string) tea.Cmd {
+// never in the screen's update. The version is made without activating it, so
+// it can be tried on the latest studies first.
+func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		rs, err := ruleset.ReadFile(path)
@@ -132,17 +136,26 @@ func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *st
 		if comment != nil {
 			rs.Comment = *comment
 		}
-		res, err := client.Call(ctx, cl, "route create", func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
-			return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs, Activate: activate, Force: force, ForceReason: reason})
-		})
-		return answer(res, err, func(r *v1.CreateRuleSetResponse) tea.Msg {
-			note := "rule set version " + strconv.Itoa(int(r.GetRuleSet().GetVersion())) + " made for receiver " + receiver
-			if activate {
-				note += " and running"
-			}
-			return actionDoneMsg{note: note}
-		})
+		return makeRuleSetCall(ctx, cl, tenant, receiver, rs)
 	})
+}
+
+// makeRuleSet makes a receiver's next rule set version from the rules a
+// person built on a screen, not running.
+func makeRuleSet(c *ctx, owner int, tenant, receiver string, rs *v1.RuleSet) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		return makeRuleSetCall(ctx, cl, tenant, receiver, rs)
+	})
+}
+
+// makeRuleSetCall sends a rule set to be made the receiver's next version and
+// answers the version stored.
+func makeRuleSetCall(ctx context.Context, cl *client.Client, tenant, receiver string, rs *v1.RuleSet) tea.Msg {
+	res, err := client.Call(ctx, cl, "route create", func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
+		return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs})
+	})
+	return answer(res, err, func(r *v1.CreateRuleSetResponse) tea.Msg { return ruleSetMadeMsg{rs: r.GetRuleSet()} })
 }
 
 // explainRoute asks what a version decides for one file or one archived
@@ -286,6 +299,20 @@ func explainLines(c *ctx, ref any) []pair {
 // counted in its totals.
 const maxDryRunStudies = 300
 
+// ruleWords say where an archive choice sent a study, for a dry run: the rule
+// and the version of the rule set it was in, or, with no rule, that the
+// receiver's own storage took it, and whether that was because the receiver
+// had no rule set yet (version 0) or no rule of it chose the study.
+func ruleWords(rule string, version int32) string {
+	switch {
+	case rule != "":
+		return "rule " + clean(rule) + " of version " + strconv.Itoa(int(version))
+	case version > 0:
+		return "no rule of version " + strconv.Itoa(int(version)) + ": the receiver's own storage"
+	}
+	return "the receiver's own storage (no rule set yet)"
+}
+
 // dryRunLines are the labeled lines of a dry run: its totals, then each
 // study with the rules that routed it beside those the version would choose.
 func dryRunLines(c *ctx, ref any) []pair {
@@ -298,7 +325,10 @@ func dryRunLines(c *ctx, ref any) []pair {
 			ps = append(ps, pair{"More", itoa(int64(len(r.GetStudies())-i)) + " studies not drawn here"})
 			break
 		}
-		would := output.Dash(s.GetArchiveRule())
+		would := "no rule: the receiver's own storage"
+		if s.GetArchiveRule() != "" {
+			would = "rule " + clean(s.GetArchiveRule())
+		}
 		if s.GetArchiveUnknown() {
 			would = "unknown"
 		}
@@ -310,8 +340,8 @@ func dryRunLines(c *ctx, ref any) []pair {
 		if s.GetUnreadable() != "" {
 			outcome += ": " + s.GetUnreadable()
 		}
-		ps = append(ps, pair{s.GetPatientLabel() + "/" + s.GetStudyLabel(), outcome + "; went by " + output.Dash(s.GetRecordedArchiveRule()) + " @" +
-			strconv.Itoa(int(s.GetRecordedVersion())) + ", would go by " + would + ", would forward by " + output.Dash(fwd)})
+		ps = append(ps, pair{s.GetPatientLabel() + "/" + s.GetStudyLabel(), outcome + "; went by " + ruleWords(s.GetRecordedArchiveRule(), s.GetRecordedVersion()) +
+			", would go by " + would + ", would forward by " + output.Dash(fwd)})
 	}
 	return ps
 }

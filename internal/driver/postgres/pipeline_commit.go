@@ -350,6 +350,8 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// Each instance confirmed with its received checksum, the claim's,
 		// the key of the received file an import's arrival names.
 		var confirmed []sqlkit.ArchivedFile
+		// Each new instance's search row, written with its catalog row.
+		var searched []sqlkit.InstanceSearch
 		var newBytes int64
 		// newPlain counts the new instances recording no profile version: the
 		// series and its study are then archived as received (as_received).
@@ -364,6 +366,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			}
 			confirm = append(confirm, in.SOPInstanceUID)
 			confirmed = append(confirmed, sqlkit.ArchivedFile{UID: in.SOPInstanceUID, Sum: h.archived})
+			searched = append(searched, sqlkit.InstanceSearch{UID: in.SOPInstanceUID, Row: in.Search})
 			offs, lens, sizes = append(offs, in.Offset), append(lens, in.Length), append(sizes, in.Size)
 			sums = append(sums, sumBytes(in.ArchivedSHA256))
 			pvs = append(pvs, profiles[in.Profile])
@@ -396,6 +399,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			if _, err := tx.Exec(ctx, `INSERT INTO reception_series (reception_id, series_id, instances, bytes) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (reception_id, series_id) DO UPDATE SET instances = reception_series.instances + excluded.instances,
 				bytes = reception_series.bytes + excluded.bytes`, c.ReceptionID, seriesID, newInstances, newBytes); err != nil {
+				return err
+			}
+			if err := sqlkit.WriteArchivedInstanceSearch(ctx, sendingTx{tx: tx, t: t}, seriesID, searched); err != nil {
 				return err
 			}
 		}

@@ -100,7 +100,7 @@ func TestProfileOpensOnItsVersionsAndAVersionOnWhatItDoes(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := profilesRig(t, w, h, profilesSetup)
 		r.key("enter")
-		r.expect("Profile research of t000", "VERSION", "IN FORCE", "receiver scanner1", "rule lab-a of scanner1@1", "shift 30")
+		r.expect("Profile research of t000", "VERSION", "IN FORCE", "scanner1", "lab-a", "shift 30")
 		if r.calls("ListProfileVersions") == 0 || r.calls("GetRuleSet") == 0 {
 			t.Fatalf("the versions or the rule set were not read")
 		}

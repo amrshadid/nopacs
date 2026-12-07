@@ -37,6 +37,14 @@ func HoldServerReads(h Handlers) func() {
 // most a page holds.
 func SetExportPage(h Handlers, n int) { h.c.seams.exportPage = n }
 
+// SetSortRows makes the searches and exports of h bound an order the
+// database sorts by n rows instead of the tenant's search.sort-rows.
+func SetSortRows(h Handlers, n int64) { h.c.seams.sortRows = n }
+
+// SetSortRowsRead makes the services of h tell read the search.sort-rows
+// each sorted search or export reads from the tenant's settings.
+func SetSortRowsRead(h Handlers, read func(n int64)) { h.c.seams.sortRowsRead = read }
+
 // SetPortProbe makes the services of h probe a port with probe instead of
 // binding it, so a test sees each port tried and on which address.
 func SetPortProbe(h Handlers, probe place.Probe) { h.c.seams.probe = probe }

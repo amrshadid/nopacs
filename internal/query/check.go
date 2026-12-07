@@ -286,6 +286,45 @@ func checkValue(v Value) error {
 	return nil
 }
 
+// MaxUIDLength is the most bytes a UID has (PS3.5 9.1).
+const MaxUIDLength = 64
+
+// uidProblem returns why s, a value compared with a UID column by op, is not
+// a UID, "" when it is. PS3.5 9.1: a UID is at most 64 bytes of components
+// joined by ".", each one or more digits, the first not 0 unless it is the
+// only one. A prefix is the start of a UID and may end in "." (a root such
+// as "2.25."); a like pattern holds digits, dots and its wildcards. A value
+// pasted with a space or a letter is refused here, naming the rule, instead
+// of matching no row.
+func uidProblem(s string, op Op) string {
+	if len(s) > MaxUIDLength {
+		return "a UID is at most " + strconv.Itoa(MaxUIDLength) + " bytes (PS3.5 9.1)"
+	}
+	if op == OpLike {
+		if s == "" || strings.Trim(s, "0123456789.*?") != "" {
+			return "a pattern of a UID holds only digits, \".\", \"*\" and \"?\" (PS3.5 9.1)"
+		}
+		return ""
+	}
+	if op == OpPrefix {
+		s = strings.TrimSuffix(s, ".")
+	}
+	if s == "" {
+		return "a UID is not empty (PS3.5 9.1)"
+	}
+	for _, c := range strings.Split(s, ".") {
+		switch {
+		case c == "":
+			return "a UID has no empty component: no \".\" at its start or end, none twice in a row (PS3.5 9.1)"
+		case strings.Trim(c, "0123456789") != "":
+			return "a UID is digits in components joined by \".\", with no space or letter (PS3.5 9.1)"
+		case len(c) > 1 && c[0] == '0':
+			return "a component of a UID starts with 0 only when it is 0 (PS3.5 9.1)"
+		}
+	}
+	return ""
+}
+
 // clockText reports whether s is a time or date and time as a value holds
 // it: digits of layout's length that read by layout, then nothing or the
 // fraction of a second a column keeps (fraction: "." and one to MaxFraction

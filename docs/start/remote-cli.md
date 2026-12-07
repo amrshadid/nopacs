@@ -200,6 +200,105 @@ the administrator gives the person its `ca.pem`, a public file and not a secret;
 they save it as `~/.nopacs/ca.pem` and name it with `--ca-file`. How the
 certificate and the CA file are made: [Get a TLS certificate](../operate/running.md#get-a-tls-certificate).
 
+### Let people ask for their own key
+
+Instead of making each key and handing it over, an installation can let a
+person who holds no key ask for one, and have an administrator approve. It is
+**off by default**. Turn it on for the tenants where people may ask, by name:
+
+```sh
+nopacs setting set key.request.tenants lab1,lab2
+```
+
+The change applies within about five seconds. While the list is empty, both
+calls a person makes (asking, and following the request) answer exactly what
+any call without a key gets, so an installation that does not use the feature
+shows nothing new. A tenant that is not in the list, one that does not exist,
+one that already holds as many waiting requests as allowed, and an address
+outside the tenant's networks (`access.tenant-networks`) are all answered the
+same way, after at least a quarter of a second, so the answer tells a stranger
+nothing about which tenants exist. The bounds, with their defaults, are in
+[settings](../reference/settings.md): `key.request.per-address` (5 requests an
+address may make in an hour), `key.request.open-per-tenant` (20 waiting),
+`key.request.open` (100 waiting in all) and `key.request.lifetime` (8 hours a
+request waits).
+
+The person runs `nopacs key request` ([their side](connect.md#ask-for-a-key-yourself)),
+makes the secret on their own computer, and tells you a code such as `BCDF-GHJK`
+by phone or in a chat you trust. The server never sees the secret, and neither
+do you, the logs, the events or the audit log. Only an administrator of the
+**installation** decides, with a key that is **not masked** (a tenant's admin is
+not given a way around it, and a masked key is a tool, which a person must not
+hand a decision to).
+
+```sh
+nopacs key requests
+```
+
+lists the requests waiting for you: id, tenant, role asked, whether it asks for a
+masked key, the holder and the reason (both labeled as the asker's own claim,
+which no one has checked), the address the server saw, and when the request
+ends. The code is never listed: an approver who could read it from a list could
+be talked into approving a look-alike request.
+
+```sh
+nopacs key approve q8Zp2QvXn5Rt --code BCDF-GHJK --role reader --expires 30d
+```
+
+shows the request again, asks for the code if `--code` is missing (on a
+terminal), and then makes the key with one grant on the request's tenant. You
+may give a lower role than the one asked, a shorter life (`--expires`; the
+default is `key.default-lifetime`, and never longer than `key.max-lifetime`),
+other networks (`--network`), a client certificate, or a different holder; never
+a higher role. The key is then a key like any other: `key revoke`, `key extend`
+and `key rotate` work on it. A wrong code is counted, and **five wrong codes
+refuse the request**, so do not type a code you read from a ticket.
+
+```sh
+nopacs key refuse q8Zp2QvXn5Rt --reason "ask your lab manager for a reader key on lab2"
+nopacs key refuse --all-pending --tenant lab1 --reason "requests are closed for now" --yes
+```
+
+The first refuses one request; the reason is shown to its asker, whose key file
+and context are then removed. `--all-pending` refuses every waiting request
+(those of `--tenant` when given): it is how a flood of requests is cleared. A
+request nobody decides ends at its lifetime and gives no key. Decided and
+ended requests leave the list an hour later; the audit log keeps the history.
+
+**In the interactive program.** Choose Keys and press `p` for the pending key
+requests (shown only to an installation administrator whose key is not masked).
+`y` on a request approves it: you type the code, choose the role and the life
+(the asker's choices are preset), and a summary says what will happen before
+anything is made. `f` refuses the one request with a reason, and `F` refuses
+every waiting one, or those of one tenant. The screens run the same commands
+and show them above the keys.
+
+**Do not approve an unmasked key for an AI agent.** A key that is not masked
+sees original patient values; an AI agent or another outside service should be
+asked for with `--masked`, and the approval prints, and the program shows, `this
+key will see original patient values` for a request that is not. Approve such a
+request only for a person. For a request that is not masked, `--masked` on
+`key approve` (the choice "masked" in the program) makes the key masked anyway;
+a masked request always gives a masked key.
+
+Each request, refusal, wrong code and approval is an audit entry. A new request
+is also told on the installation's event feed, the one `nopacs tenant watch
+--installation` follows and the installation's webhooks deliver, as a
+`KEY_CHANGED` event with the change `KEY_CHANGE_REQUESTED`: it carries the
+request's id (the id the key will have), the tenant, the role, whether a masked
+key is asked, and the request's audit entry, never the holder or the reason,
+which a stranger wrote. The server's log has the same notice as `key.requested`.
+An approval is told as the key's creation, as any new key is. None of them holds
+the secret, its fingerprint or the code.
+
+**A flood.** An address may make only `key.request.per-address` requests an
+hour, but many addresses together can fill the waiting list
+(`key.request.open`, `key.request.open-per-tenant`), and then a real asker is
+answered as if requests were off until the list has room. Only requests are
+denied this way: the server and every call with a key go on. Clear the list with
+`nopacs key refuse --all-pending --reason TEXT`, or leave `key.request.tenants`
+empty while it lasts ([what is weak](../concepts/security.md#what-is-weak)).
+
 ## 3. The person adds a context and checks it
 
 On their own computer, with the key file where only they can read it (the file's mode is

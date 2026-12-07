@@ -25,7 +25,8 @@ import (
 
 // The installation's event feed (tenant.InstallationFeed) is written by the
 // master's changes themselves; what the server adds to it lives here: the
-// keys expiring, expired and blocked, which no change of the master makes;
+// keys expiring, expired, blocked and asked for, told from the access
+// check's events;
 // the copy of each tenant's changes of configuration; and its retention.
 
 // noticeTimeout bounds one append of a key's notice.
@@ -58,7 +59,9 @@ func utcDay(t time.Time) time.Time {
 }
 
 // keyNotices tells the installation's feed of the access check's key
-// events: a key expiring, once a UTC day, or a key blocked. Each append runs
+// events: a key expiring, once a UTC day, a key blocked, or a key asked for
+// by a person who holds none, so an installation's admin following the feed
+// or a webhook on it learns a request waits. Each append runs
 // apart from the request that raised it, at most maxNoticesInFlight at
 // once; Stop waits for those queued while its context lasts, so none is cut
 // by the master closing, and no longer: a master that stops answering would
@@ -107,7 +110,8 @@ func (k *keyNotices) drop(keyID, why string) {
 }
 
 // Events returns the access check's events sink: each event logged
-// (access.LogEvents), and a key's expiring or block told to the feed.
+// (access.LogEvents), and a key's expiring, block or request told to the
+// feed.
 func (k *keyNotices) Events() access.Events {
 	logged := access.LogEvents(k.log)
 	return func(e access.Event) {
@@ -121,19 +125,26 @@ func (k *keyNotices) tell(e access.Event) {
 	if k.feed == nil || e.KeyID == "" {
 		return
 	}
-	var change tenant.KeyChange
+	var rec tenant.EventRecord
 	var key string
-	at := e.Time
+	var err error
 	switch {
 	case e.Kind == access.EventKeyExpiring:
-		at = utcDay(e.Time)
-		change, key = tenant.KeyExpiring, noticeKey("kexp", e.KeyID, at.Format("20060102"))
+		at := utcDay(e.Time)
+		key = noticeKey("kexp", e.KeyID, at.Format("20060102"))
+		rec, err = tenant.KeyNoticeEvent(e.KeyID, tenant.KeyExpiring, e.Until, e.AuditEntry, at)
 	case e.Kind == access.EventBlocked && e.Rule == access.RuleKeyBlocked:
-		change, key = tenant.KeyBlocked, noticeKey("kblk", e.KeyID, e.Until.UTC().Format(time.RFC3339Nano))
+		key = noticeKey("kblk", e.KeyID, e.Until.UTC().Format(time.RFC3339Nano))
+		rec, err = tenant.KeyNoticeEvent(e.KeyID, tenant.KeyBlocked, e.Until, e.AuditEntry, e.Time)
+	case e.Kind == access.EventKeyRequested:
+		// A request's id is made once, so it alone keeps the notice once.
+		// Only the fields of what was asked are passed on: the access event
+		// carries no holder or justification, and KeyRequestEvent takes none.
+		key = noticeKey("kreq", e.KeyID, "")
+		rec, err = tenant.KeyRequestEvent(e.KeyID, e.Tenant, e.Role, e.Masked, e.AuditEntry, e.Time)
 	default:
 		return
 	}
-	rec, err := tenant.KeyNoticeEvent(e.KeyID, change, e.Until, e.AuditEntry, at)
 	if err != nil {
 		k.log.Warn("events: a key's notice could not be made", "key_id", e.KeyID, "reason", fault.Message(err))
 		return

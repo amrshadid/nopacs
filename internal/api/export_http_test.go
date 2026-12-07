@@ -225,7 +225,7 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 	// The fields asked, in the order asked, hold the catalog's values.
 	header, rows := csvRows(t, s.export(t, reader, "fields=SeriesNumber,Modality,study.date,patient.label"))
 	if want := []string{"patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid", "instances", "bytes", "created", "updated",
-		"SeriesNumber", "Modality", "study.date", "patient.label"}; !slices.Equal(header, want) {
+		"topics", "SeriesNumber", "Modality", "study.date", "patient.label"}; !slices.Equal(header, want) {
 		t.Errorf("the header is %v, want %v", header, want)
 	}
 	byKey := map[string]*v1.Series{}
@@ -249,7 +249,8 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 		if r[3] != sc.GetPatientId() || r[4] != sc.GetStudyId() || r[5] != sc.GetId() || sc.GetId() == "" {
 			t.Errorf("the row of %s names the ids %v; the catalog holds %v", seriesKey(sc), r[3:6], sc)
 		}
-		if r[11] != sn || r[12] != sc.GetModality() || r[13] != byStudy[r[0]+"/"+r[1]].GetStudyDate() || r[14] != r[0] || r[7] != strconv.FormatInt(sc.GetInstanceCount(), 10) ||
+		// No topic was added: the topics' cell is empty.
+		if r[11] != "" || r[12] != sn || r[13] != sc.GetModality() || r[14] != byStudy[r[0]+"/"+r[1]].GetStudyDate() || r[15] != r[0] || r[7] != strconv.FormatInt(sc.GetInstanceCount(), 10) ||
 			r[8] != strconv.FormatInt(sc.GetSizeBytes(), 10) || r[6] != sc.GetSeriesInstanceUid() {
 			t.Errorf("the row of %s is %v; the catalog holds %v", seriesKey(sc), r, sc)
 		}
@@ -259,7 +260,7 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 	// series and above.
 	header, _ = csvRows(t, s.export(t, reader, ""))
 	want := []string{"patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid", "instances", "bytes", "created", "updated",
-		"study.date", "study.receiver", "calling_ae", "called_ae"}
+		"topics", "study.date", "study.receiver", "calling_ae", "called_ae"}
 	for _, a := range search.Attributes() {
 		want = append(want, a.Keyword)
 	}
@@ -378,7 +379,7 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 	}{
 		{"no key", nobody, "", http.StatusUnauthorized},
 		{"no grant on the tenant", d.f.lab2Admin, "", http.StatusForbidden},
-		{"a level that does not exist", reader, "level=instance", http.StatusBadRequest},
+		{"a level that does not exist", reader, "level=frame", http.StatusBadRequest},
 		{"a format that does not exist", reader, "format=parquet", http.StatusBadRequest},
 		{"a condition that does not parse", reader, "q=Modality%20%3D%3D", http.StatusBadRequest},
 		{"a condition no index serves", reader, "q=not%20Modality%20%3D%3D%20%22MR%22", http.StatusBadRequest},

@@ -324,12 +324,25 @@ var contractFiles = []protoreflect.FileDescriptor{
 	nopacsv1.File_nopacs_v1_webhook_proto,
 	nopacsv1.File_nopacs_v1_node_proto,
 	nopacsv1.File_nopacs_v1_worklist_proto,
+	nopacsv1.File_nopacs_v1_topic_proto,
+}
+
+// keylessRoles are the methods the server judges without a key, by the Role
+// line each has: a person who holds no key asks for one and follows the
+// request. No key is checked for them, so no requirement could be met and
+// the table has no entry; the server answers them before it asks the table
+// (server.AccessServiceRequestKeyProcedure and its pair), and serves them
+// only while key requests are on.
+var keylessRoles = map[string]string{
+	server.AccessServiceRequestKeyProcedure:       "none; the caller holds no key.",
+	server.AccessServiceKeyRequestStatusProcedure: "none; the key of the request, pending or not.",
 }
 
 // contractMethods returns every served method of the contract by procedure
-// name: the methods of contractFiles but the pending ones of served
-// services (servertest.PendingMethods, which TestNotServedServices holds
-// to the list).
+// name that the table judges: the methods of contractFiles but the pending
+// ones of served services (servertest.PendingMethods, which
+// TestNotServedServices holds to the list) and the keyless ones
+// (keylessRoles).
 func contractMethods() map[string]protoreflect.MethodDescriptor {
 	out := map[string]protoreflect.MethodDescriptor{}
 	pending := servertest.PendingMethods()
@@ -339,13 +352,34 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 			for j := range svc.Methods().Len() {
 				m := svc.Methods().Get(j)
 				proc := "/" + string(svc.FullName()) + "/" + string(m.Name())
-				if !slices.Contains(pending, proc) {
+				if _, keyless := keylessRoles[proc]; !keyless && !slices.Contains(pending, proc) {
 					out[proc] = m
 				}
 			}
 		}
 	}
 	return out
+}
+
+// TestKeylessMethodsAreTheServers guards the keyless methods against the
+// contract: the server's procedure names are the generated ones, each is a
+// method of the contract, and none is in the table, whose requirement no
+// caller without a key could meet.
+func TestKeylessMethodsAreTheServers(t *testing.T) {
+	if server.AccessServiceRequestKeyProcedure != nopacsv1connect.AccessServiceRequestKeyProcedure ||
+		server.AccessServiceKeyRequestStatusProcedure != nopacsv1connect.AccessServiceKeyRequestStatusProcedure {
+		t.Fatal("the server's keyless procedures are not the generated ones")
+	}
+	table := servertest.Contract()
+	for proc := range keylessRoles {
+		d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(strings.ReplaceAll(strings.TrimPrefix(proc, "/"), "/", ".")))
+		if _, ok := d.(protoreflect.MethodDescriptor); err != nil || !ok {
+			t.Errorf("%s is no method of the contract: %v", proc, err)
+		}
+		if _, ok := table[proc]; ok {
+			t.Errorf("%s is in the table", proc)
+		}
+	}
 }
 
 // TestTableCoversContract guards the method-to-requirement table against
@@ -436,6 +470,13 @@ func TestTableMatchesRoleLines(t *testing.T) {
 				// Held by TestNotServedServices.
 				continue
 			}
+			if want, keyless := keylessRoles[proc]; keyless {
+				seen[proc] = true
+				if role != want {
+					t.Errorf("%s: the Role line %q; a keyless method's is %q", proc, role, want)
+				}
+				continue
+			}
 			md, ok := methods[proc]
 			if !ok {
 				t.Errorf("%s: a Role line for %s, which is no method", filepath.Base(file), proc)
@@ -450,6 +491,11 @@ func TestTableMatchesRoleLines(t *testing.T) {
 			t.Errorf("the method %s has no Role line the test could read", p)
 		}
 	}
+	for p := range keylessRoles {
+		if !seen[p] {
+			t.Errorf("the keyless method %s has no Role line the test could read", p)
+		}
+	}
 }
 
 // checkRole compares what the table says proc needs with what its Role
@@ -462,7 +508,11 @@ func checkRole(t *testing.T, proc, role string, md protoreflect.MethodDescriptor
 		return
 	}
 	switch role {
-	case "admin on the installation.":
+	case "admin on the installation.",
+		// Package access refuses a masked key after the check, whatever its
+		// grants: the table asks only for the role.
+		`admin on the installation, not masked: a masked key is answered permission denied with the message "a masked key may not make this decision; a person does".`,
+		"admin on the installation, not masked (as ListKeyRequests).":
 		expectStatic(t, proc, got, access.OnInstallation(master.RoleAdmin))
 	case "none; any caller the server authenticates.",
 		"admin on the installation; or the key being rotated itself, so a system renews its own key with no person involved. Any other key is answered permission denied.",

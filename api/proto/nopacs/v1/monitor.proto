@@ -21,6 +21,7 @@ import "nopacs/v1/scope.proto";
 import "nopacs/v1/sender.proto";
 import "nopacs/v1/storage.proto";
 import "nopacs/v1/tenant.proto";
+import "nopacs/v1/topic.proto";
 import "nopacs/v1/worklist.proto";
 
 // MonitorService tells what a tenant is doing, in two forms: GetStatus, its
@@ -119,6 +120,18 @@ service MonitorService {
   // another history refused as with one tenant (a restore of the master
   // begins a new history).
   //
+  // For a masked key (one that may see only de-identified data), a stream,
+  // live and from a cursor alike, carries an event only when everything it
+  // names is something that key may read elsewhere: a change of topics only
+  // of a row whose topics it may read (a series or study archived as
+  // received, and a patient none of whose studies it may see, are left
+  // out); a job's step or progress only of a job it may read (a change of
+  // topics by search an unmasked key made is left out); a reception's step
+  // or progress and a study settled only when the receiver it arrived at
+  // de-identifies what it receives. An event whose visibility cannot be
+  // decided is left out. The cursors it is given are the feed's own, past
+  // the events left out; every other caller is sent every event.
+  //
   // Role: reader on the tenant asked for; operator on the installation for
   // every tenant; admin on the installation for the installation's feed.
   // Audit: one entry in the log of the scope asked for when the stream
@@ -195,7 +208,9 @@ message TenantCounts {
 
   // The jobs in progress, one entry per state that has any, in the order
   // of the states. A state with none is left out. The ended states (done,
-  // partial, failed, canceled) are never listed.
+  // partial, failed, canceled) are never listed. For a masked key, only the
+  // jobs it may read are counted (a change of topics by search an unmasked
+  // key made is not); when they cannot be counted, the field is left empty.
   repeated JobStateCount jobs_in_progress = 9;
 }
 
@@ -745,8 +760,9 @@ enum EventType {
   EVENT_TYPE_RETENTION_DUE = 38;
 
   // A key was created, revoked, rotated, its rules changed, extended,
-  // suspended, reinstated, or is expiring, expired or blocked
-  // (KeyChanged). Only in the installation's feed.
+  // suspended, reinstated, or is expiring, expired or blocked, or a key was
+  // asked for by a person who holds none (KeyChanged). Only in the
+  // installation's feed.
   EVENT_TYPE_KEY_CHANGED = 39;
 
   // A grant was set or removed (GrantChanged). Only in the installation's
@@ -776,6 +792,11 @@ enum EventType {
   // 5 seconds per reception (ReceptionProgressed). A webhook that names no
   // type is not sent it: it names this type to be.
   EVENT_TYPE_RECEPTION_PROGRESS = 44;
+
+  // Topics were added to or removed from a patient, a study or a series
+  // (TopicsChanged, TopicService): once for each change that added or
+  // removed any.
+  EVENT_TYPE_TOPICS_CHANGED = 45;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -1463,6 +1484,42 @@ message RetentionDue {
   string study_id = 5;
 }
 
+// TopicsChanged is a change of the topics of a patient, a study or a series
+// (TopicService), written with the change: the row by the archive's labels
+// and stable ids, and the names added and removed. It carries nothing read
+// from a file, so a platform mirrors topics from the feed. A correction that
+// moves topics with their rows (a delete, its undo, a merge) writes none:
+// its own event tells it. A merge leaves the kept patient holding both
+// patients' topics, and an undo of the merge gives the patient made again
+// its own topics while the kept patient keeps both sets; a mirror reads
+// those from GetTopics after the correction's event.
+message TopicsChanged {
+  // The row's level.
+  TopicLevel level = 1;
+
+  // The patient's label.
+  string patient_label = 2;
+
+  // The study's label; empty for a patient's topics.
+  string study_label = 3;
+
+  // The series' label; empty above a series.
+  string series_label = 4;
+
+  // The stable ids of the row and the rows above it, to its level.
+  string patient_id = 5;
+  // The study's stable id.
+  string study_id = 6;
+  // The series' stable id.
+  string series_id = 7;
+
+  // The names added, in order of name.
+  repeated string added = 8;
+
+  // The names removed, in order of name.
+  repeated string removed = 9;
+}
+
 // QuarantineAging is what a tenant holds in quarantine passing one of its
 // warnings (quarantine.warn-age, quarantine.warn-bytes), or no longer
 // being past one. One event for each change of which warnings stand, never
@@ -1814,6 +1871,9 @@ message Event {
 
     // A reception's counts while it receives or archives.
     ReceptionProgressed reception_progress = 48;
+
+    // Topics of a patient, a study or a series changed.
+    TopicsChanged topics_changed = 49;
   }
 }
 
@@ -1856,6 +1916,14 @@ enum KeyChange {
   // It was refused too often for its grants and is blocked until until;
   // audit_entry is the refusal that blocked it.
   KEY_CHANGE_BLOCKED = 10;
+
+  // It was asked for by a person who holds no key (AccessService.RequestKey)
+  // and waits for an installation's admin: key is the request's id, the id
+  // the key will have if it is approved; tenant, role and masked say what
+  // was asked. The holder and the justification are never told: they are a
+  // caller's own text with no key behind it. Its approval is told as
+  // KEY_CHANGE_CREATED.
+  KEY_CHANGE_REQUESTED = 11;
 }
 
 // KeyChanged is a change of a key: its id, never its value or its hash.
@@ -1881,6 +1949,16 @@ message KeyChanged {
   // The id of the audit entry that records the change (AuditService);
   // empty for a key expiring or expired.
   string audit_entry = 6;
+
+  // With KEY_CHANGE_REQUESTED, the name of the tenant the key is asked on;
+  // empty otherwise.
+  string tenant = 7;
+
+  // With KEY_CHANGE_REQUESTED, the role asked; unspecified otherwise.
+  Role role = 8;
+
+  // With KEY_CHANGE_REQUESTED, whether a masked key is asked.
+  bool masked = 9;
 }
 
 // GrantChange is what happened to a grant. A value added in a later

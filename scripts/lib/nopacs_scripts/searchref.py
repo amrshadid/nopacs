@@ -5,14 +5,16 @@ grammar and the DICOM standard, not from the archive's code.
 A search answer must equal what this module computes from the files that were
 received: the files are read with pydicom, grouped as the archive groups them
 (a patient by Patient ID, a study by Study Instance UID, a series by Series
-Instance UID), and a condition is parsed and evaluated here on those rows.
+Instance UID, an instance by SOP Instance UID), and a condition is parsed and
+evaluated here on those rows.
 
 The functions take their input and return data; none changes a global or
 reads the environment.
 
 The reading of a series follows the archive's published rule: a series is
 described by the file of its series with the lowest SOP Instance UID (compared
-as text), so the row does not depend on the order the files arrived in.
+as text), so the row does not depend on the order the files arrived in. An
+instance is described by its own file.
 """
 
 import re
@@ -51,6 +53,21 @@ ATTRIBUTES = {
     "AccessionNumber": ("text", False),
     "StudyID": ("text", False),
     "StudyTime": ("time", False),
+}
+
+# The attributes an instance's row holds, read from its own file, as above.
+# Image Type is held by a series' row too: compared at the instance level it is
+# the instance's own.
+INSTANCE_ATTRIBUTES = {
+    "SOPClassUID": ("text", False),
+    "InstanceNumber": ("number", False),
+    "AcquisitionNumber": ("number", False),
+    "ContentDate": ("date", False),
+    "ContentTime": ("time", False),
+    "NumberOfFrames": ("number", False),
+    "EchoNumbers": ("number", False),
+    "TemporalPositionIdentifier": ("number", False),
+    "ImageType": ("text", True),
 }
 
 # The attributes that have a folded form (compared with "=" and "nocase").
@@ -99,11 +116,11 @@ def normal_datetime(text):
     return text + "0" * (14 - len(text))
 
 
-def column_values(keyword, element):
+def column_values(keyword, element, attributes=ATTRIBUTES):
     """What an element gives a search for the attribute: the values of the
     attribute's kind, each once for a multi-valued attribute, the first only
     for any other."""
-    kind, multi = ATTRIBUTES[keyword]
+    kind, multi = attributes[keyword]
     raw = list(element) if isinstance(element, MultiValue) else [element]
     out = []
     if keyword == "PatientName" or keyword == "OperatorsName":
@@ -142,42 +159,56 @@ def read_instance(path):
     for keyword in ATTRIBUTES:
         found = ds.get(keyword)
         values[keyword] = column_values(keyword, found) if found is not None else []
+    own = {}
+    for keyword in INSTANCE_ATTRIBUTES:
+        found = ds.get(keyword)
+        own[keyword] = column_values(keyword, found, INSTANCE_ATTRIBUTES) if found is not None else []
     date = str(ds.get("StudyDate", "")).strip()
     return {
         "sop": str(ds.SOPInstanceUID), "series": str(ds.SeriesInstanceUID), "study": str(ds.StudyInstanceUID),
         "patient": str(ds.get("PatientID", "")).strip(), "date": normal_date(date) if date else None, "values": values,
+        "own": own,
     }
 
 
 def build_rows(paths):
-    """The rows of the three levels from the files: series (by series), with
+    """The rows of the four levels from the files: series (by series), with
     the values of the file of the lowest SOP Instance UID, studies (by
-    study) and patients (by patient), each a dict, linked by `study` and
-    `patient` keys on a series and `series` and `studies` lists above."""
-    lowest = {}
+    study), patients (by patient) and instances (by SOP Instance UID, each
+    with its own file's values), each a dict, linked by `series`, `study`
+    and `patient` keys below and `instances`, `series` and `studies` lists
+    above."""
+    lowest, files = {}, []
     for path in paths:
         i = read_instance(path)
+        files.append(i)
         if i["series"] not in lowest or i["sop"] < lowest[i["series"]]["sop"]:
             lowest[i["series"]] = i
-    patients, studies, series = {}, {}, {}
-    for series, i in lowest.items():
-        patient = patients.setdefault(i["patient"], {"id": i["patient"], "studies": [], "series": []})
+    patients, studies, series, instances = {}, {}, {}, {}
+    for uid, i in lowest.items():
+        patient = patients.setdefault(i["patient"], {"id": i["patient"], "studies": [], "series": [], "instances": []})
         study = studies.get(i["study"])
         if study is None:
-            study = studies[i["study"]] = {"id": i["study"], "date": i["date"], "series": [], "patient": patient}
+            study = studies[i["study"]] = {"id": i["study"], "date": i["date"], "series": [], "patient": patient, "instances": []}
             patient["studies"].append(study)
-        series = {"id": series, "values": i["values"], "study": study, "patient": patient}
-        study["series"].append(series)
-        patient["series"].append(series)
-        series[series] = series
-    return {"patient": patients, "study": studies, "series": series}
+        row = {"id": uid, "values": i["values"], "study": study, "patient": patient, "instances": []}
+        study["series"].append(row)
+        patient["series"].append(row)
+        series[uid] = row
+    for i in files:
+        s = series[i["series"]]
+        row = {"id": i["sop"], "values": i["own"], "series": s, "study": s["study"], "patient": s["patient"]}
+        for above in (s, s["study"], s["patient"]):
+            above["instances"].append(row)
+        instances[i["sop"]] = row
+    return {"patient": patients, "study": studies, "series": series, "instance": instances}
 
 
 def key_of(level, row):
-    """How an answer names a row: a series by its Series Instance UID, a
-    study by its Study Instance UID and a patient by the sorted Study
-    Instance UIDs of its studies."""
-    if level == "series" or level == "study":
+    """How an answer names a row: an instance by its SOP Instance UID, a
+    series by its Series Instance UID, a study by its Study Instance UID and
+    a patient by the sorted Study Instance UIDs of its studies."""
+    if level in ("series", "study", "instance"):
         return row["id"]
     return ",".join(sorted(s["id"] for s in row["studies"]))
 
@@ -334,18 +365,38 @@ def parse(text):
     return Parser(text).parse() if text.strip() else None
 
 
-# The level each catalog field is held at.
-CATALOG = {"study.date": "study"}
+# The level each catalog field is held at, and each DICOM keyword that is
+# read here from the files rather than from the attribute values: Study Date,
+# the study's and the series' UIDs, and Modalities in Study, the modalities
+# of a study's series (PS3.4 C.6.2.1.2).
+CATALOG = {
+    "study.date": "study", "StudyDate": "study",
+    "study.study_uid": "study", "StudyInstanceUID": "study",
+    "series.series_uid": "series", "SeriesInstanceUID": "series",
+    "ModalitiesInStudy": "study",
+    "instance.sop_uid": "instance", "SOPInstanceUID": "instance",
+}
 
 
-def field_level(field):
-    return CATALOG.get(field, "series")
+def field_level(field, level):
+    """The level a field is held at, compared at `level`: an attribute both
+    a series' and an instance's rows hold (Image Type) is the instance's at
+    the instance level."""
+    if field in CATALOG:
+        return CATALOG[field]
+    if field in INSTANCE_ATTRIBUTES and (level == "instance" or field not in ATTRIBUTES):
+        return "instance"
+    return "series"
 
 
 def field_values(field, row):
     """The values a row has for a field."""
-    if field == "study.date":
+    if field in ("study.date", "StudyDate"):
         return [row["date"]] if row["date"] else []
+    if field in ("study.study_uid", "StudyInstanceUID", "series.series_uid", "SeriesInstanceUID", "instance.sop_uid", "SOPInstanceUID"):
+        return [row["id"]]
+    if field == "ModalitiesInStudy":
+        return sorted({m for s in row["series"] for m in s["values"]["Modality"]})
     return row["values"][field]
 
 
@@ -392,9 +443,11 @@ def related(row, level, to):
     if to == "patient":
         return [row["patient"]]
     if to == "study":
-        return [row["study"]] if level == "series" else row["studies"] if level == "patient" else [row]
+        return row["studies"] if level == "patient" else [row["study"]]
+    if to == "instance":
+        return row["instances"]
     # to == "series"
-    return row["series"] if level in ("study", "patient") else [row]
+    return [row["series"]] if level == "instance" else row["series"]
 
 
 def holds(node, level, row):
@@ -413,8 +466,8 @@ def holds(node, level, row):
         verdicts = [holds(child, to, r) for r in rows]
         return bool(verdicts) and (all(verdicts) if every else any(verdicts))
     _, field, op, folded, values = node
-    if field_level(field) != level:
-        raise ValueError("%s is held at level %s, compared at %s" % (field, field_level(field), level))
+    if field_level(field, level) != level:
+        raise ValueError("%s is held at level %s, compared at %s" % (field, field_level(field, level), level))
     have = field_values(field, row)
     if op == "present":
         return len(have) > 0
@@ -430,10 +483,11 @@ def answer(rows, level, text):
 
 
 def facet(matched, field):
-    """How many of the matched rows hold each value of a single-valued text
-    field, the value as it is written in the file."""
+    """How many of the matched rows hold each value of a text field, the
+    value as it is written in the file: a row is counted once under each
+    value of a field with several values, and under "" when it has none."""
     out = {}
     for r in matched:
-        for v in field_values(field, r)[:1]:
+        for v in field_values(field, r) or [""]:
             out[v] = out.get(v, 0) + 1
     return out

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -20,7 +21,9 @@ import (
 // does: the server streams the rows and ends with trailers that prove it
 // reached the last row, so a stream that stops anywhere else is refused and
 // the file is not kept. The condition goes to the server and is never shown
-// again: it may hold what a person looked for by name.
+// in a heading, a note or a log: it may hold what a person looked for by name.
+// It is drawn only in the command line shown beside the screen, where the
+// person who typed it reads the command they could run.
 
 // exportedMsg is the answer of an export that was written whole.
 type exportedMsg struct {
@@ -28,14 +31,19 @@ type exportedMsg struct {
 	path string
 }
 
-// exportCommand is the command that exports the same rows, with a placeholder
-// where the condition is.
+// exportCommand is the command that exports the same rows, with the condition
+// typed on the search screen quoted for a shell, so the line pastes and runs
+// as it stands.
 func exportCommand(tenant string, p searchParams, format, path string) string {
 	cmd := "nopacs search export " + clean(tenant)
 	if p.query != "" {
-		cmd += " CONDITION"
+		cmd += " " + shellWord(p.query)
 	}
-	cmd += " --level " + levelName(p.level) + " --format " + clean(orWords(format, "csv")) + " --out " + clean(orWords(path, "FILE"))
+	cmd += " --level " + levelName(p.level)
+	if len(p.order) > 0 {
+		cmd += " --order '" + strings.ReplaceAll(clean(orderWords(p.order)), "'", `'\''`) + "'"
+	}
+	cmd += " --format " + clean(orWords(format, "csv")) + " --out " + clean(orWords(path, "FILE"))
 	return cmd
 }
 
@@ -98,6 +106,9 @@ func exportToFile(ctx context.Context, cl *client.Client, tenant string, p searc
 	params := url.Values{"level": {levelName(p.level)}, "format": {orWords(format, "csv")}}
 	if p.query != "" {
 		params.Set("q", p.query)
+	}
+	if len(p.order) > 0 {
+		params.Set("order", orderWords(p.order))
 	}
 	res, err := cl.OpenExport(ctx, tenant, params)
 	if err != nil {

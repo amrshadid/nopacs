@@ -56,6 +56,7 @@ func pages() []page {
 		{"api.md", "API reference", "the contract's services and methods in api/proto", "Every service and method of the NoPACs API, from its protobuf contract: paths, streaming, the role each needs, and what it does.", renderAPI},
 		{"events.md", "Event types", "the contract's event types", "Every event type in a NoPACs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks.", renderEvents},
 		{"metrics.md", "Metrics", "the metrics a running server exposes at /metrics", "Every Prometheus metric a running NoPACs server exposes at /metrics, with its type, labels and what it counts.", renderMetrics},
+		{"screens.md", "Screens of the interactive program", "the places of the interactive program", "Every screen of the NoPACs interactive program: its purpose, who may open it, its keys, the API methods it calls, its command and what can be undone.", renderScreens},
 		{"environment.md", "Environment variables", "the variables the programs, tests and scripts read", "Every environment variable the NoPACs programs, tests and scripts read, with what each one changes.", renderEnvironment},
 	}
 }

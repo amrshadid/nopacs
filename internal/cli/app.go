@@ -49,6 +49,11 @@ type Env struct {
 	// feed again after the server ended a stream that did not end the job; one
 	// second when zero. A test sets it short.
 	WatchPause time.Duration
+	// KeyPollPause is how long "key request" waits between two asks of the
+	// server where the request stands; when zero, the interval the server
+	// gives (5 seconds), widened when it says to slow down. A test sets it
+	// short.
+	KeyPollPause time.Duration
 }
 
 // withDefaults fills what a caller left unset.
@@ -311,6 +316,12 @@ func (a *app) clientConfig(cmd *cobra.Command, keyless bool) (client.Config, fun
 			break
 		}
 		if cfg.KeyFile == "" {
+			if sel.Pending {
+				// The key of a request nobody has approved is unknown to the
+				// server, and every call with it counts as a failed call of
+				// this computer's address: only "key request status" sends it.
+				return client.Config{}, nil, fault.New(fault.Precondition, "context "+shown(sel.name)+" is waiting for an administrator to decide the key request it was made from, so its key does not work yet; ask where the request stands with: nopacs key request status --context "+shown(sel.name))
+			}
 			if a.env.Getenv(client.EnvKey) != "" {
 				return client.Config{}, nil, fault.New(fault.Invalid, client.EnvKey+" is set; it would be sent to the server of context "+shown(sel.name)+": unset it or pass --key-file")
 			}
@@ -426,6 +437,7 @@ func (a *app) newRoot() *cobra.Command {
 		a.newCatalog(),
 		a.newSeries(),
 		a.newSearch(),
+		a.newTopic(),
 		a.newDataset(),
 		a.newUpload(),
 		a.newBackup(),

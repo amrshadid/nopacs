@@ -119,9 +119,9 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return m, nil
 	}
 	switch name {
-	case "up", "k":
+	case "up":
 		m.cursor = max(m.cursor-1, 0)
-	case "down", "j":
+	case "down":
 		m.cursor = min(m.cursor+1, len(m.items)-1)
 	case "home":
 		m.cursor = 0

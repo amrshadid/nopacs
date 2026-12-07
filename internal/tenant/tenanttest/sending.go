@@ -107,6 +107,9 @@ type senv struct {
 	// rows, when set, gives the search row archive commits each series with:
 	// study and series as archive numbers them.
 	rows func(studyUID, series int) search.Row
+	// instanceRows, when set, gives the instance search row archive commits
+	// each instance with: study, series and instance as archive numbers them.
+	instanceRows func(studyUID, series, instance int) search.InstanceRow
 }
 
 // sealed is the stand-in for a credential sealed by the caller: the store
@@ -195,11 +198,15 @@ func (e *senv) archiveRouted(receiver string, studyUID, seriesList, per, base in
 		if e.rows != nil {
 			c.Search = e.rows(studyUID, s)
 		}
-		for _, f := range files[s*per : (s+1)*per] {
+		for i, f := range files[s*per : (s+1)*per] {
 			key, err := layout.InstanceKey(p, f.SOPInstanceUID)
 			e.ok("InstanceKey", err)
-			c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key,
-				Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256, Profile: e.profile, PixelRiskAccepted: e.pixelRisk})
+			in := tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key,
+				Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256, Profile: e.profile, PixelRiskAccepted: e.pixelRisk}
+			if e.instanceRows != nil {
+				in.Search = e.instanceRows(studyUID, s, i)
+			}
+			c.Instances = append(c.Instances, in)
 		}
 		_, err := e.p.CommitSeries(e.ctx, c)
 		e.ok("CommitSeries", err)

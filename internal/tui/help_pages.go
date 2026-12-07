@@ -118,9 +118,16 @@ func pagesGeneral() map[topic]helpPage {
 				{"x", "moves the key's end later, in place: its secret, roles and rules stay, so its holder does nothing; asks how long"},
 				{"r", "the key stops working at once; asks first"},
 				{"g", "the roles this key holds"},
+				{"p", "the pending key requests: people who hold no key ask for one, and an administrator whose key is not masked decides here"},
+				{"y", "on a pending request: approves it with the code its asker read out; the role, the life and whether it is masked are chosen (the asker's choices preset), a summary says what will happen, and nothing is approved until you choose Approve the request; an unmasked key is warned about, since it sees original patient values"},
+				{"f", "on a pending request: refuses it with a reason its asker is shown; a summary comes first"},
+				{"F", "refuses every pending request, or those of one tenant, with a reason; the summary says how many"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs key list", "the keys"),
+				cmd("nopacs key requests [--tenant T]", "the pending key requests"),
+				cmd("nopacs key approve <id> --code CODE [--role ROLE] [--expires 30d] [--masked]", "approve one with the code its asker read out"),
+				cmd("nopacs key refuse (<id> | --all-pending) --reason TEXT", "refuse one request, or every pending one"),
 				cmd("nopacs key create --holder TEXT [--expires 90d]", "make a key and show it once"),
 				cmd("nopacs key revoke <id>", "end a key now"),
 				cmd("nopacs key rotate <id> [--overlap 24h]", "renew: make a replacement, keep the old one for the overlap"),
@@ -234,6 +241,7 @@ func pagesGeneral() map[topic]helpPage {
 			what: []string{
 				"A context is a saved way to reach one server: its address and the file that holds its key. This command line can know several, for example a test server and the real one.",
 				"Switching changes which server every screen talks to; the screens opened over the old one are closed.",
+				"A context whose key was asked for with nopacs key request and not yet approved shows the state waiting for approval. The program sends its key nowhere, since the server does not know it and each call with it counts as a failed call of this computer; enter and make default explain instead. Ask where the request stands with nopacs key request status --context NAME.",
 				"With no server known at all the program opens on a screen that asks for one: an address and a key file (or this computer's local socket when the server is on this machine), checks the key with the server, saves the context and opens home.",
 			},
 			keys: []keyHelp{

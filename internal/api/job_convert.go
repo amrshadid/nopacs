@@ -89,6 +89,10 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 	case tenant.JobSearchBackfill:
 		// Its attributes are the job's own row, which a view reads.
 		m.Kind = &v1.Job_SearchBackfill{SearchBackfill: &v1.SearchBackfillJob{}}
+	case tenant.JobTopicsBatch:
+		// Its search and names are the job's own row, which a view reads
+		// (topicsBatchJobMessage).
+		m.Kind = &v1.Job_TopicsBatch{TopicsBatch: &v1.TopicsBatchJob{}}
 	case tenant.JobDeidCoverage:
 		// Its counts are the job's own row, which a view reads.
 		m.Kind = &v1.Job_DeidCoverage{DeidCoverage: &v1.DeidCoverageJob{}}
@@ -110,6 +114,14 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 func qrJobMessage(qj tenant.QRJob) *v1.QueryRetrieveJob {
 	return &v1.QueryRetrieveJob{Receiver: qj.Job.Receiver, CallingAeTitle: qj.CallingAE, Address: qj.Address,
 		Destination: qj.Destination, Level: qj.Level}
+}
+
+// topicsBatchJobMessage returns a change of topics by search's own part as
+// the contract writes it: its level as the store keeps it ("patient",
+// "study" or "series"), its search as query.Print wrote it, its names and
+// whether a masked key made it.
+func topicsBatchJobMessage(tj tenant.TopicsBatchJob) *v1.TopicsBatchJob {
+	return &v1.TopicsBatchJob{Level: tj.Level, Query: tj.Condition, Add: tj.Add, Remove: tj.Remove, Masked: tj.Masked}
 }
 
 // disposeJobMessage returns a dispose job's own part as the contract writes

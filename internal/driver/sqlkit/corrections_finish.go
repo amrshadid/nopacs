@@ -58,9 +58,16 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 			if err := dropPurgedCounters(ctx, tx, c.ID); err != nil {
 				return err
 			}
-		} else if _, err := tx.Exec(ctx, `UPDATE instance_revisions SET purged = ? WHERE correction_id = ?`, k.D.Bool(true),
-			c.ID); err != nil {
-			return err
+		} else {
+			if _, err := tx.Exec(ctx, `UPDATE instance_revisions SET purged = ? WHERE correction_id = ?`, k.D.Bool(true),
+				c.ID); err != nil {
+				return err
+			}
+			// A merge purged is undone no more: the merged patient's topics
+			// it kept for an undo go.
+			if err := dropTopicsKeptBy(ctx, tx, c.ID); err != nil {
+				return err
+			}
 		}
 		// The search rows an edit or an instance delete kept for its undo hold
 		// the values the files had before it: they go with the purge, as the

@@ -45,6 +45,8 @@ func searchRef(r any) []string {
 		return []string{s.GetPatientLabel(), s.GetLabel()}
 	case *v1.Series:
 		return []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()}
+	case *v1.SearchInstance:
+		return []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetSeriesLabel(), s.GetSopInstanceUid()}
 	}
 	return nil
 }

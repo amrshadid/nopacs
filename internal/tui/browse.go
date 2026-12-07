@@ -155,7 +155,7 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 		s, _ := sel.ref.(*v1.Patient)
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
 			{"ID", s.GetId()},
-			{"Holds", num(s.GetStudyCount()) + " studies, " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
+			{"Holds", num(s.GetStudyCount()) + " " + unitFor(s.GetStudyCount(), "studies") + ", " + num(s.GetInstanceCount()) + " " + unitFor(s.GetInstanceCount(), "instances") + ", " + output.Human(s.GetSizeBytes())},
 			{"Archived", "first " + listTime(s.GetArchiveTime(), c.loc) + ", last " + listTime(s.GetUpdateTime(), c.loc)},
 			{"Next", "enter lists its studies; tab, then download, takes everything it holds; space marks it"},
 		})
@@ -170,7 +170,7 @@ func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	patient := func(r any) []string { s, _ := r.(*v1.Patient); return []string{s.GetLabel()} }
 	l.mark = markOf(tenant, patient)
-	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), selectionAction(tenant), sortAction()}, changeActions(c, tenant, patient,
+	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), selectionAction(tenant), sortAction(), topicAction(tenant, patient)}, changeActions(c, tenant, patient,
 		action{key: "g", help: "merge", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMergeForm(c, tenant, patient(r)[0]), nil)
 		}}, transferAction(tenant, patient))...)
@@ -215,7 +215,7 @@ func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
 	}
 	study := func(r any) []string { s, _ := r.(*v1.Study); return []string{patient, s.GetLabel()} }
 	l.mark = markOf(tenant, study)
-	l.actions = append([]action{downloadAction(tenant, study), markAction(tenant, study), selectionAction(tenant), sortAction()}, changeActions(c, tenant, study,
+	l.actions = append([]action{downloadAction(tenant, study, seriesWithheld), markAction(tenant, study), selectionAction(tenant), sortAction(), topicAction(tenant, study)}, changeActions(c, tenant, study,
 		action{key: "o", help: "move", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			return push(newMoveForm(c, tenant, strings.Join(study(r), "/")), nil)
 		}}, transferAction(tenant, study))...)
@@ -243,11 +243,15 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 		}
 		s, _ := sel.ref.(*v1.Series)
 		w := s.GetValuesWithheld()
+		next := "enter lists its instances, tab then record shows its record and checksum, space marks it"
+		if maskedAsReceived(c, s) {
+			next = "archived as received, so a masked key is shown its row and size but no instances or files; tab then record shows its record"
+		}
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
 			{"Series", output.Value(w, s.GetModality()) + " series " + seriesText(s) + ", " + quoted(w, s.GetSeriesDescription())},
-			{"Holds", num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
+			{"Holds", plural(int(s.GetInstanceCount()), "instance") + ", " + output.Human(s.GetSizeBytes())},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},
-			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; enter lists its instances, tab then record shows its record and checksum, space marks it"},
+			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; " + next},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -255,6 +259,9 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		s, _ := r.ref.(*v1.Series)
+		if maskedAsReceived(c, s) {
+			return say(maskedInstancesWhy)
+		}
 		ns, cmd := newHeaderList(c, tenant, s)
 		return push(ns, cmd)
 	}
@@ -264,9 +271,10 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 			s, _ := r.(*v1.Series)
 			return push(newSeriesDetail(c, tenant, s), nil)
 		}},
-		downloadAction(tenant, series),
+		downloadAction(tenant, series, seriesWithheld),
 		markAction(tenant, series),
 		selectionAction(tenant),
+		topicAction(tenant, series),
 	}, changeActions(c, tenant, series)...)
 	l.mark = markOf(tenant, series)
 	l.actions = append(l.actions, sendActions(c, tenant, series)...)

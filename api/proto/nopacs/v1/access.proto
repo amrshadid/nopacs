@@ -251,7 +251,7 @@ syntax = "proto3";
 //
 // Rules of the whole package. A list method takes page_size and page_token and
 // answers next_page_token, never an offset; a page token is opaque, at most
-// 1 KiB, and valid only with the request it came from. Times are UTC. Ids are
+// 1 KiB (2 KiB for a search), and valid only with the request it came from. Times are UTC. Ids are
 // opaque strings, compared whole and never parsed. A thing a person names (a
 // tenant, a storage, a receiver) has its name as its id, under the tenant
 // name rule; a thing the server makes (a reception, a quarantined file, an
@@ -276,7 +276,10 @@ syntax = "proto3";
 // protection: the protobuf library prints such a field like any other
 // (checked with protobuf-go v1.36.12, in every text form). The server's own
 // redactor reads the mark and removes the six fields before anything is
-// logged.
+// logged. A key request's code (RequestKeyResponse.code,
+// KeyRequestStatusResponse.code, ApproveKeyRequestRequest.code) and the
+// hash of its asker's secret (RequestKeyRequest.hash) are marked too, so
+// the redactor keeps them out of every log as well.
 //
 // Where a request may come from. A request off the local socket must pass,
 // in this order: the installation's denied networks and allowed networks
@@ -556,6 +559,147 @@ service AccessService {
   rpc ReinstateKeys(ReinstateKeysRequest) returns (ReinstateKeysResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+
+  // RequestKey asks for a key by a person who holds none: the one method,
+  // with KeyRequestStatus, that a request without a key may call. The
+  // asker makes the key's secret and sends only its SHA-256 (hash), so the
+  // secret never reaches the server; the answer is the id the key will have
+  // and a code the asker reads out to an installation's admin, out of band,
+  // who types it to approve (ApproveKeyRequest). The asker builds the key
+  // as nopacs_<id>_<secret> and follows the request with KeyRequestStatus,
+  // presenting that key; it works nowhere else until it is approved.
+  //
+  // The secret is made as the server makes a key's: 44 characters of the
+  // base58 alphabet (123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz)
+  // from a cryptographically secure source, and hash is the SHA-256 of
+  // those 44 characters as ASCII. The server cannot see how random a
+  // client's secret is; one made otherwise is the client's weakness.
+  //
+  // Requests are off until the installation lists tenants in its setting
+  // key.request.tenants. While they are off, and for a tenant that is not
+  // listed, does not exist, already holds key.request.open-per-tenant
+  // pending requests (or the installation key.request.open), or whose
+  // access.tenant-networks the caller's address is outside, the answer is
+  // UNAUTHENTICATED with the message of any request without a key, byte for
+  // byte the same, so an installation tells nothing of its tenants to a
+  // caller without a key. The installation's networks and an address
+  // blocked for its failed calls are judged first, as for every request.
+  // The message is at most 4 KiB and is sent uncompressed: a call naming a
+  // compression of its body (Content-Encoding, Connect-Content-Encoding or
+  // grpc-encoding other than identity) is answered UNAUTHENTICATED as a
+  // request without a key, before its body is read. Every answer but invalid
+  // and resource exhausted comes no sooner than 250 ms after the call began.
+  //
+  // Role: none; the caller holds no key.
+  // Audit: one entry in the installation's log, with the request's id as
+  // its object, the tenant, and the role, whether the key is masked, the
+  // holder and the justification's length and SHA-256 in details (never
+  // its text, the hash or the code). A refused request's entry is written
+  // as every refusal of a caller without a key is, and may be dropped and
+  // counted under a flood. A request made is also told on the
+  // installation's feed, without the holder or the justification.
+  // Errors: unauthenticated (as above), invalid (the request breaks a rule
+  // stated on its fields), conflict (another pending request holds the
+  // hash: the asker makes a new secret; or the drawn id was taken, which
+  // asking again mends), resource exhausted (the caller's address made
+  // key.request.per-address requests within the hour), unavailable (the
+  // master database does not answer). An invalid, refused or unknown
+  // request counts as a failed call of its address (the package's comment,
+  // "Failed calls"); a request made does not.
+  rpc RequestKey(RequestKeyRequest) returns (RequestKeyResponse);
+
+  // KeyRequestStatus answers the asker of a request where it stands. The
+  // request carries the key the asker built (nopacs_<id>_<secret>) in the
+  // Authorization header as any key, and nothing in its message. While the
+  // request is pending the answer carries its code again, so an asker that
+  // lost it recovers it. A request unknown, removed (an hour after it was
+  // decided or expired) or asked for with a wrong secret is answered as
+  // expired, alike in what is answered and in the time it takes. A status
+  // asked sooner than poll_interval (5 seconds) after the last one
+  // answered is answered RESOURCE_EXHAUSTED, its message beginning
+  // "slow_down" (RFC 8628 3.5), with a google.rpc.RetryInfo detail of 5
+  // seconds. Once approved, the key works as any key does; this method then
+  // answers approved until the request is removed.
+  //
+  // Off, as RequestKey is off: UNAUTHENTICATED with the message of any
+  // request without a key.
+  //
+  // Role: none; the key of the request, pending or not.
+  // Audit: one entry in the installation's log, with the request's id as
+  // its object and the state answered in details; polls that answer the
+  // same within a minute are folded as repeated reads are (the package's
+  // comment, "Repeated reads"). Never the code or the secret.
+  // Errors: unauthenticated (no key, or a value not of a key's form, or
+  // requests are off), resource exhausted (slow_down), unavailable (the
+  // master database does not answer). A wrong secret and an unknown request
+  // count as failed calls of the address; a correct poll, slowed down or
+  // not, never does, so a person waiting on a request is never blocked for
+  // it.
+  rpc KeyRequestStatus(KeyRequestStatusRequest) returns (KeyRequestStatusResponse);
+
+  // ListKeyRequests answers the key requests, oldest first, without their
+  // codes or hashes: the code is told only to its asker, so an admin cannot
+  // be talked into approving a look-alike request by a code read off a
+  // list. Everything a request carries that its asker wrote (holder,
+  // justification) is the asker's claim, which no one has checked.
+  //
+  // Role: admin on the installation, not masked: a masked key is answered
+  // permission denied with the message "a masked key may not make this
+  // decision; a person does".
+  // Audit: one entry in the installation's log, with the filter in details.
+  // Errors: unauthenticated, permission denied (also a tenant's admin and a
+  // masked key), invalid, not found (no tenant has that name: a caller who
+  // may list requests may list every tenant), unavailable (the master
+  // database does not answer).
+  rpc ListKeyRequests(ListKeyRequestsRequest) returns (ListKeyRequestsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ApproveKeyRequest makes the key a pending request asks for, with one
+  // grant on its tenant, when the code the asker read out matches. The key
+  // has the request's id and the asker's hash, so the key the asker built
+  // works from this call on; its secret is never answered. The approver may
+  // lower the role, give the key another holder, shorten its life, narrow
+  // its networks or make it masked; never raise the role past what was
+  // asked or drop masking that was asked. An approved key always expires,
+  // after expire_after or the installation's key.default-lifetime, never
+  // past key.max-lifetime. The key is then a key like any other: it
+  // rotates, is revoked and is suspended by a restore. Five wrong codes
+  // refuse the request.
+  //
+  // Role: admin on the installation, not masked (as ListKeyRequests).
+  // Audit: one entry in the installation's log, with the request's id as
+  // its object and "code" matched, the role, the scope, the expiry and
+  // whether the key is masked in details; never the code. A wrong code
+  // writes the entry instead, refused, with "code" wrong and the count. The
+  // new key is also an event (EVENT_TYPE_KEY_CHANGED), as a key made is.
+  // Errors: unauthenticated, permission denied (also a tenant's admin and a
+  // masked key), invalid (also a role above the one asked, an expire_after
+  // past key.max-lifetime, networks not in their one written form), not
+  // found (no request has that id), precondition (the code does not match;
+  // the request is no longer pending or has expired; its tenant was removed
+  // or is no longer listed in key.request.tenants; a key already holds its
+  // id, which refuses the request), unavailable (the master database does
+  // not answer).
+  rpc ApproveKeyRequest(ApproveKeyRequestRequest) returns (ApproveKeyRequestResponse);
+
+  // RefuseKeyRequest refuses one pending request, or every pending one
+  // (all_pending), on one tenant or on all, with a reason the asker is
+  // shown by KeyRequestStatus: the way to answer a person, and to clear a
+  // flood of requests.
+  //
+  // Role: admin on the installation, not masked (as ListKeyRequests).
+  // Audit: one entry per request refused in the installation's log, with
+  // the request's id as its object and the reason in details; a call with
+  // all_pending that refuses none writes one entry with no object and the
+  // detail "refused" 0.
+  // Errors: unauthenticated, permission denied (also a tenant's admin and a
+  // masked key), invalid (also both id and all_pending, or neither; a
+  // tenant without all_pending; a reason empty or past 500 bytes), not
+  // found (no request has that id, or no tenant has that name),
+  // precondition (the request is no longer pending, or has expired),
+  // unavailable (the master database does not answer).
+  rpc RefuseKeyRequest(RefuseKeyRequestRequest) returns (RefuseKeyRequestResponse);
 }
 
 // Role is what a grant allows. Each role includes every role listed before it.
@@ -997,4 +1141,253 @@ message ReinstateKeysResponse {
 
   // How many keys this call reinstated.
   int64 reinstated = 2;
+}
+
+// KeyRequestState is where a key request stands. Only a pending request
+// changes; the other three are its end.
+enum KeyRequestState {
+  // No state. In a filter, every state; never in an answer.
+  KEY_REQUEST_STATE_UNSPECIFIED = 0;
+
+  // No one has decided the request yet, and it has not expired.
+  KEY_REQUEST_STATE_PENDING = 1;
+
+  // An admin approved the request: its key exists and works.
+  KEY_REQUEST_STATE_APPROVED = 2;
+
+  // An admin refused the request, or five wrong codes did; reason says why.
+  KEY_REQUEST_STATE_REFUSED = 3;
+
+  // No one decided the request before its expiry, or a restore of the
+  // installation ended it; to its asker, also a request unknown or asked
+  // for with a wrong secret.
+  KEY_REQUEST_STATE_EXPIRED = 4;
+}
+
+// KeyRequest is a key asked for by a person who held none, as an admin
+// lists it. It never carries the request's code or the key's hash. What
+// its asker wrote (holder, justification) is the asker's claim.
+message KeyRequest {
+  // The request's id: the id the key will have, the <id> part of the key
+  // the asker built. Not a secret.
+  string id = 1;
+
+  // The name of the tenant the key is asked on; empty when that tenant has
+  // been removed since.
+  string tenant = 2;
+
+  // Who the asker says will hold the key, at most 256 bytes.
+  string holder = 3;
+
+  // The role asked on the tenant: reader, writer or operator.
+  Role role = 4;
+
+  // Whether the asker asked for a masked key (Key.masked).
+  bool masked = 5;
+
+  // Why the asker wants the key, at most 500 bytes; empty for none given.
+  string justification = 6;
+
+  // The address the request came from, as the server judged it.
+  string address = 7;
+
+  // When the request was made.
+  google.protobuf.Timestamp create_time = 8;
+
+  // When the request expires if no one decides it.
+  google.protobuf.Timestamp expire_time = 9;
+
+  // Where the request stands.
+  KeyRequestState state = 10;
+
+  // How many wrong codes were given for it; five refuse it.
+  int32 wrong_codes = 11;
+
+  // The id of the key that decided the request; empty while it is pending,
+  // when it expired, and when the local operator decided it.
+  string decided_by = 12;
+
+  // When the request was decided or expired. Absent while it is pending.
+  google.protobuf.Timestamp decide_time = 13;
+
+  // Why it was refused, as its asker is shown it; empty otherwise.
+  string reason = 14;
+}
+
+// RequestKeyRequest is what a person who holds no key asks for.
+message RequestKeyRequest {
+  // The name of the tenant the key is asked on. Required.
+  string tenant = 1;
+
+  // The role asked there: ROLE_READER, ROLE_WRITER or ROLE_OPERATOR.
+  // Required; ROLE_ADMIN is refused as invalid, since an admin is made by
+  // an admin, on purpose.
+  Role role = 2;
+
+  // Who will hold the key, as CreateKeyRequest.holder: required, at most
+  // 256 bytes of UTF-8.
+  string holder = 3;
+
+  // Asks for a masked key (Key.masked), for a key an AI agent or any other
+  // outside service will hold. An approval never drops it.
+  bool masked = 4;
+
+  // Why the key is wanted, for the admin who decides: at most 500 bytes of
+  // UTF-8; empty for none.
+  string justification = 5;
+
+  // The SHA-256 of the key's secret, which the asker made (the method's
+  // comment says how): exactly 32 bytes, and not the SHA-256 of nothing. A
+  // hash another pending request holds is refused. The debug_redact mark
+  // keeps it out of the server's log.
+  bytes hash = 6 [debug_redact = true];
+}
+
+// RequestKeyResponse is the request made.
+message RequestKeyResponse {
+  // The request's id, which the key will have: the asker's key is
+  // nopacs_<id>_<secret>.
+  string id = 1;
+
+  // The code the asker reads out to the admin who decides, such as
+  // BCDF-GHJK: eight letters of twenty consonants (RFC 8628 6.1) with a dash
+  // between two groups of four. Told only to the asker, here and by
+  // KeyRequestStatus; never listed, logged or audited. The debug_redact mark
+  // keeps it out of the server's log.
+  string code = 2 [debug_redact = true];
+
+  // When the request expires if no one decides it: the installation's
+  // key.request.lifetime after it was made.
+  google.protobuf.Timestamp expire_time = 3;
+
+  // The shortest time between two calls of KeyRequestStatus: 5 seconds.
+  google.protobuf.Duration poll_interval = 4;
+}
+
+// KeyRequestStatusRequest has no fields: the request is named by the key in
+// the Authorization header.
+message KeyRequestStatusRequest {}
+
+// KeyRequestStatusResponse is where the request stands, as its asker is
+// answered.
+message KeyRequestStatusResponse {
+  // Where the request stands; KEY_REQUEST_STATE_EXPIRED also for a request
+  // unknown, removed or asked for with a wrong secret.
+  KeyRequestState state = 1;
+
+  // The request's code while it is pending, as RequestKeyResponse.code;
+  // empty otherwise. The debug_redact mark keeps it out of the server's
+  // log.
+  string code = 2 [debug_redact = true];
+
+  // The tenant asked on; empty for an unknown request, or a tenant removed.
+  string tenant = 3;
+
+  // The role asked; ROLE_UNSPECIFIED for an unknown request.
+  Role role = 4;
+
+  // Whether a masked key was asked.
+  bool masked = 5;
+
+  // When the request expires if no one decides it. Absent for an unknown
+  // request.
+  google.protobuf.Timestamp expire_time = 6;
+
+  // Why the request was refused, as the admin wrote it; empty otherwise.
+  string reason = 7;
+
+  // The shortest time before the next call: 5 seconds.
+  google.protobuf.Duration poll_interval = 8;
+}
+
+// ListKeyRequestsRequest asks for a page of key requests.
+message ListKeyRequestsRequest {
+  // Only the requests in this state; KEY_REQUEST_STATE_UNSPECIFIED for
+  // every state.
+  KeyRequestState state = 1;
+
+  // Only the requests on the tenant of this name; empty for every tenant.
+  string tenant = 2;
+
+  // The most requests to answer: zero means 100; at most 1000. A larger or
+  // negative value is invalid.
+  int32 page_size = 3;
+
+  // The next_page_token of the previous page, or empty for the first page.
+  // Opaque; at most 1 KiB; refused as invalid with a filter other than the
+  // one it was made with.
+  string page_token = 4;
+}
+
+// ListKeyRequestsResponse is a page of key requests.
+message ListKeyRequestsResponse {
+  // The requests of this page, oldest first.
+  repeated KeyRequest key_requests = 1;
+
+  // The page_token that asks for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// ApproveKeyRequestRequest is an admin's decision to make the key a request
+// asks for.
+message ApproveKeyRequestRequest {
+  // The request's id. Required.
+  string id = 1;
+
+  // The code its asker read out, as typed: case, dashes and spaces do not
+  // matter; at most 64 characters. Required. The debug_redact mark keeps it
+  // out of the server's log.
+  string code = 2 [debug_redact = true];
+
+  // The role given on the request's tenant, at most the one asked;
+  // ROLE_UNSPECIFIED gives the one asked.
+  Role role = 3;
+
+  // How long the key lives: positive, at most the installation's
+  // key.max-lifetime. Unset is the installation's key.default-lifetime.
+  google.protobuf.Duration expire_after = 4;
+
+  // Makes the key masked though its asker did not ask it; a masked request
+  // gives a masked key whatever this says.
+  bool masked = 5;
+
+  // Replaces the holder the asker gave, as CreateKeyRequest.holder; empty
+  // keeps it.
+  string holder = 6;
+
+  // The networks the key may be used from, as Key.networks states them.
+  // Empty for every network.
+  repeated string networks = 7;
+
+  // The SHA-256 of the TLS client certificate the key must come with, as
+  // Key.client_cert_sha256 states it. Empty for none.
+  string client_cert_sha256 = 8;
+}
+
+// ApproveKeyRequestResponse is the key made.
+message ApproveKeyRequestResponse {
+  // The key, with its one grant; its secret is the asker's alone.
+  Key key = 1;
+}
+
+// RefuseKeyRequestRequest names what to refuse and why.
+message RefuseKeyRequestRequest {
+  // The id of the pending request to refuse. Empty with all_pending.
+  string id = 1;
+
+  // Refuse every pending request, or every one on tenant. False with id.
+  bool all_pending = 2;
+
+  // With all_pending, only the requests on the tenant of this name; empty
+  // for every tenant. Refused as invalid without all_pending.
+  string tenant = 3;
+
+  // Why, as each asker is shown it: 1 to 500 bytes of UTF-8. Required.
+  string reason = 4;
+}
+
+// RefuseKeyRequestResponse is what was refused.
+message RefuseKeyRequestResponse {
+  // How many requests this call refused.
+  int64 refused = 1;
 }

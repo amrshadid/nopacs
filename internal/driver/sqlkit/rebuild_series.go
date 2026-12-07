@@ -221,6 +221,16 @@ func (k Rebuild) writeSeries(ctx context.Context, tx SendingTx, p string, w tena
 			k.D.Time(in.HeldAt), profile, k.D.Bool(in.PixelRiskAccepted)); err != nil {
 			return err
 		}
+		// What the instance's search row will hold, kept until the
+		// activation, as the series' row is (shadowSeries).
+		text, err := json.Marshal(in.Search)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO `+p+`search_shadow_instances (sop_instance_uid, content) VALUES (?, ?)
+			ON CONFLICT (sop_instance_uid) DO UPDATE SET content = excluded.content`, in.SOPInstanceUID, string(text)); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -411,8 +421,14 @@ func (k Rebuild) shadowSeries(ctx context.Context, tx SendingTx, p string, s *te
 	if _, err := tx.QueryRow(ctx, `SELECT id FROM `+p+`series WHERE series_uid = ?`, []any{s.SeriesUID}, &id); err != nil {
 		return 0, err
 	}
-	// What the series' search row will hold, kept until the activation.
-	text, err := json.Marshal(s.Search)
+	// What the series' search row will hold, kept until the activation, with
+	// the values of the tenant's extra attributes read from its header now:
+	// the header is not kept, and no attribute is added while a rebuild runs.
+	extras, err := writtenExtras(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	text, err := json.Marshal(s.Search.WithExtras(extras))
 	if err != nil {
 		return 0, err
 	}

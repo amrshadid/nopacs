@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"github.com/amrshadid/nopacs/internal/search"
 )
@@ -19,7 +21,9 @@ import (
 // WriteSearch writes the search row of the series with the given id in the
 // caller's transaction, with the rows of its values tables, as mode says
 // (search.Mode). An empty row (search.Row.IsZero) is written as a row with
-// no values from the source that any header replaces.
+// no values from the source that any header replaces. When the row is
+// written, so are the rows of the tenant's extra attributes
+// (writeExtraRows).
 func WriteSearch(ctx context.Context, tx SendingTx, seriesID int64, row search.Row, mode search.Mode) error {
 	if row.IsZero() {
 		row = search.Empty()
@@ -38,11 +42,12 @@ func WriteSearch(ctx context.Context, tx SendingTx, seriesID int64, row search.R
 			return err
 		}
 	}
-	return nil
+	return writeExtraRows(ctx, tx, seriesID, row)
 }
 
 // ReadSearch returns the search row of the series with the given id, and
-// whether it has one.
+// whether it has one, with the values of the tenant's extra attributes the
+// archive writes (search.Row.Extra).
 func ReadSearch(ctx context.Context, tx SendingTx, seriesID int64) (search.Row, bool, error) {
 	var g search.Reading
 	found, err := tx.QueryRow(ctx, search.SelectSQL(), []any{seriesID}, g.Dest()...)
@@ -74,7 +79,11 @@ func ReadSearch(ctx context.Context, tx SendingTx, seriesID int64) (search.Row, 
 			multi[a.Keyword] = search.Assemble(parts)
 		}
 	}
-	return g.Finish(multi), true, nil
+	row := g.Finish(multi)
+	if row.Extra, err = readExtraCells(ctx, tx, seriesID); err != nil {
+		return search.Row{}, false, err
+	}
+	return row, true, nil
 }
 
 // seriesIDOf returns the id of the series of a Series Instance UID, and whether the catalog
@@ -85,17 +94,103 @@ func seriesIDOf(ctx context.Context, tx SendingTx, seriesUID string) (int64, boo
 	return id, found, err
 }
 
+// keptRow is a series' search row as a correction keeps it for its undo
+// (correction_search). An attribute being filled, by a search backfill that
+// had not reached the series when the row was read, may hold no value in
+// the row only because the fill has not written it yet: the row says
+// nothing of it. Such an extra attribute is left out of the row's Extra, so
+// a row given back keeps the rows the attribute holds then
+// (writeExtraRows); such a built-in one is named in Unread, so a row given
+// back keeps the cell the series' row holds then. Given back as read, the
+// empty cell would replace the value the fill wrote since, and no job would
+// write it again.
+type keptRow struct {
+	search.Row
+	// Unread names the built-in attributes the row was read without.
+	Unread []string `json:"u,omitempty"`
+}
+
+// keepSearch reads the search row of the series with the id as a
+// correction keeps it (keptRow), and whether it has one.
+func keepSearch(ctx context.Context, tx SendingTx, seriesID int64) (keptRow, bool, error) {
+	row, held, err := ReadSearch(ctx, tx, seriesID)
+	if err != nil || !held {
+		return keptRow{}, held, err
+	}
+	unfilled, err := unfilledFields(ctx, tx, seriesID)
+	if err != nil {
+		return keptRow{}, false, err
+	}
+	k := keptRow{Row: row}
+	for _, f := range unfilled {
+		if _, ok := row.Cell(f); ok {
+			k.Unread = append(k.Unread, f)
+		} else {
+			delete(k.Extra, f)
+		}
+	}
+	return k, true, nil
+}
+
+// unfilledFields returns the attributes being filled, built in
+// (search_attributes) or extra (search.ExtraBuilding), that the search
+// backfill filling them has not reached the series with the id in: no job
+// of theirs is running, or the one running stands before the series.
+func unfilledFields(ctx context.Context, tx SendingTx, seriesID int64) ([]string, error) {
+	var building []string
+	err := tx.Query(ctx, `SELECT field FROM search_attributes WHERE state = 'building' ORDER BY field`, nil, func(r Row) error {
+		var f string
+		err := r.Scan(&f)
+		building = append(building, f)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	extras, err := writtenExtras(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range extras {
+		if x.State == search.ExtraBuilding {
+			building = append(building, x.Keyword)
+		}
+	}
+	if len(building) == 0 {
+		return nil, nil
+	}
+	reached := map[string]bool{}
+	err = tx.Query(ctx, `SELECT b.fields, b.after_series_id FROM search_backfill_jobs AS b JOIN jobs AS j ON j.id = b.job_id
+		WHERE j.kind = 'search_backfill' AND j.state IN ('queued', 'running')`, nil, func(r Row) error {
+		var fields string
+		var after int64
+		if err := r.Scan(&fields, &after); err != nil {
+			return err
+		}
+		if after >= seriesID {
+			for _, f := range strings.Split(fields, ",") {
+				reached[f] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(building, func(f string) bool { return reached[f] }), nil
+}
+
 // ApplyEditSearch gives the series of series the search row an edit made of
 // its file, in the transaction that publishes the edit: the row as it was
-// is kept with the correction first, so its undo can give it back. The row
-// changes only if the file it was read from is the one edited, or one with
-// a higher UID (search.LowestOrSame).
+// is kept with the correction first (keepSearch), so its undo can give it
+// back. The row changes only if the file it was read from is the one
+// edited, or one with a higher UID (search.LowestOrSame).
 func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID string, row search.Row) error {
 	id, found, err := seriesIDOf(ctx, tx, seriesUID)
 	if err != nil || !found {
 		return err
 	}
-	prior, held, err := ReadSearch(ctx, tx, id)
+	prior, held, err := keepSearch(ctx, tx, id)
 	if err != nil {
 		return err
 	}
@@ -116,7 +211,17 @@ func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID st
 // before, in the transaction that undoes the edit, and drops what was kept.
 // A row is given back only where its source is the current row's or lower
 // (search.LowestOrSame).
-func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string) error {
+//
+// restored holds, by SOP Instance UID, the line of the series' metadata each
+// instance the undo puts back is restored with (an edit's undo; none for a
+// delete's). When it holds the line of the file the kept row was read from,
+// the row is read again from that line's data set, built-in attributes and
+// extra ones: the file is the one the row was read from, and every
+// attribute the tenant holds now is read from it, those being filled or
+// added since the row was kept included. Otherwise the kept row is given
+// back, each attribute it was read without (keptRow) keeping what the
+// series holds then.
+func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, restored map[string][]byte) error {
 	type kept struct{ seriesUID, text string }
 	var all []kept
 	err := tx.Query(ctx, `SELECT series_uid, prior FROM correction_search WHERE correction_id = ?`, []any{correction}, func(r Row) error {
@@ -136,15 +241,19 @@ func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string) err
 		if !found {
 			continue
 		}
-		var row search.Row
-		if err := json.Unmarshal([]byte(k.text), &row); err != nil {
+		var kept keptRow
+		if err := json.Unmarshal([]byte(k.text), &kept); err != nil {
+			return err
+		}
+		row, err := restoredRow(ctx, tx, id, kept, restored)
+		if err != nil {
 			return err
 		}
 		// The row an undo gives back was read from the file with the lowest UID
 		// there was then; a file with a lower one that arrived since has
 		// given the series its row, which the lowest-instance rule keeps, as at
 		// archive.
-		if err := WriteSearch(ctx, tx, id, row.Normal(), search.LowestOrSame); err != nil {
+		if err := WriteSearch(ctx, tx, id, row, search.LowestOrSame); err != nil {
 			return err
 		}
 	}
@@ -152,16 +261,42 @@ func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string) err
 	return err
 }
 
+// restoredRow returns the row an undo gives the series with the id back for
+// the row kept, as RestoreEditSearch says.
+func restoredRow(ctx context.Context, tx SendingTx, seriesID int64, kept keptRow, restored map[string][]byte) (search.Row, error) {
+	if line, ok := restored[kept.Source]; ok && !kept.IsZero() {
+		if row, ok := search.ExtractLine(line, kept.Source); ok {
+			return row, nil
+		}
+	}
+	row := kept.Normal()
+	if len(kept.Unread) == 0 {
+		return row, nil
+	}
+	current, held, err := ReadSearch(ctx, tx, seriesID)
+	if err != nil || !held {
+		return row, err
+	}
+	current = current.Normal()
+	row.Cells = slices.Clone(row.Cells)
+	for i, a := range search.Attributes() {
+		if slices.Contains(kept.Unread, a.Keyword) {
+			row.Cells[i] = current.Cells[i]
+		}
+	}
+	return row, nil
+}
+
 // ApplyDeleteSearch gives the series of series, in the transaction of an
 // instance delete, the search row read from the next lowest instance it
 // holds, when the row it has was read from the instance deleted (uid): the
-// row as it was is kept with the correction for its undo.
+// row as it was is kept with the correction for its undo (keepSearch).
 func ApplyDeleteSearch(ctx context.Context, tx SendingTx, correction, seriesUID, uid string, row search.Row) error {
 	id, found, err := seriesIDOf(ctx, tx, seriesUID)
 	if err != nil || !found {
 		return err
 	}
-	prior, held, err := ReadSearch(ctx, tx, id)
+	prior, held, err := keepSearch(ctx, tx, id)
 	if err != nil || !held || prior.Source != uid {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -31,11 +32,33 @@ type SearchHooks struct {
 	// CountText counts the rows of every table of the database, the
 	// derived indexes included, that hold needle in any column.
 	CountText func(tb testing.TB, p tenant.Pipeline, needle string) int
+	// Select runs a query written with "?" placeholders and returns its
+	// rows, each column as the database's driver gives it (an integer, a
+	// float, text or bytes; nil for NULL).
+	Select func(tb testing.TB, p tenant.Pipeline, query string, args ...any) [][]any
+	// Scratch makes the scratch schema a rebuild's shadow is built in, on a
+	// driver that needs one; nil for one that needs none.
+	Scratch Scratch
+	// Hold runs the statements, written with "?" placeholders, in a
+	// transaction of its own and returns once they ran, leaving it open: it
+	// commits after d, and the function returned waits for the commit. It
+	// stands for another writer in the middle of its change; nil on a driver
+	// with one writer, where no change runs beside another.
+	Hold func(tb testing.TB, p tenant.Pipeline, d time.Duration, stmts ...HeldStatement) (wait func())
+}
+
+// HeldStatement is one statement a Hold transaction runs.
+type HeldStatement struct {
+	// Query is the statement, written with "?" placeholders.
+	Query string
+	// Args are its values.
+	Args []any
 }
 
 // RunSearchBackfill runs the contract of the tenant port's search backfill
-// (tenant.SearchBackfills), and of the search rows through the corrections
-// that touch them, against the stores open makes, with the hooks the driver
+// (tenant.SearchBackfills), of the search rows through the corrections that
+// touch them, and of the extra search attributes (tenant.SearchExtras),
+// against the stores open makes, with the hooks the driver
 // gives.
 func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 	old := func(f func(*penv, func(testing.TB, tenant.Pipeline, string))) func(*penv, SearchHooks) {
@@ -56,6 +79,32 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"SearchPurgeLeavesNoOldValue", testSearchPurgeLeavesNoOldValue},
 		{"SearchUndoAfterLowerArrival", testSearchUndoAfterLowerArrival},
 		{"SearchEditUndoAfterLowerArrival", testSearchEditUndoAfterLowerArrival},
+		{"InstanceRowsOfAnArchive", testInstanceRowsOfAnArchive},
+		{"InstanceRowsFollowDeletes", testInstanceRowsFollowDeletes},
+		{"InstanceRowsFollowEdits", testInstanceRowsFollowEdits},
+		{"InstanceRowsFollowAReplace", testInstanceRowsFollowAReplace},
+		{"InstanceRowsFollowAMove", testInstanceRowsFollowAMove},
+		{"InstanceRowsFollowAnInstancePurge", testInstanceRowsFollowAnInstancePurge},
+		{"InstanceRowsThroughARebuild", testInstanceRowsThroughARebuild},
+		{"InstanceRowsFilledByABackfill", testInstanceRowsFilledByABackfill},
+		{"InstanceRowsOfASkippedSeries", testInstanceRowsOfASkippedSeries},
+		{"InstanceRowsOfAUIDArchivedAgain", testInstanceRowsOfAUIDArchivedAgain},
+		{"InstanceRowsBackfillKeepsAWritersRow", testInstanceRowsBackfillKeepsAWritersRow},
+		{"InstanceRowsBackfillWaitsForTheSeries", testInstanceRowsBackfillWaitsForTheSeries},
+		{"InstanceRowsBackfillHidesOnlyItsOwnRows", testInstanceRowsBackfillHidesOnlyItsOwnRows},
+		{"SearchExtraRefusals", testSearchExtraRefusals},
+		{"SearchExtraFills", testSearchExtraFills},
+		{"SearchExtraRemove", testSearchExtraRemove},
+		{"SearchExtraMasked", testSearchExtraMasked},
+		{"SearchExtraFollowsCorrections", testSearchExtraFollowsCorrections},
+		{"SearchExtraThroughARebuild", testSearchExtraThroughARebuild},
+		{"SearchExtraMadeBuiltIn", testSearchExtraMadeBuiltIn},
+		{"SearchExtraEditUndoAfterFill", testSearchUndoAfterFill(false, true)},
+		{"SearchExtraEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(false, false)},
+		{"SearchExtraDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(false)},
+		{"SearchBackfillEditUndoAfterFill", testSearchUndoAfterFill(true, true)},
+		{"SearchBackfillEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(true, false)},
+		{"SearchBackfillDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(true)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -238,6 +287,7 @@ func testSearchBackfillFills(e *penv, building func(testing.TB, tenant.Pipeline,
 	fresh.backfillTenant(true)
 	_, _, err := e.seriesQuery(`EchoTime == 30`, query.LevelSeries)
 	e.wantKind("a search on an attribute being filled", err, fault.Precondition)
+	e.wantFacetRefused(backfillField)
 	if _, _, err := e.seriesQuery(`Modality == "MR"`, query.LevelSeries); err != nil {
 		e.Errorf("a search that does not name the attribute: %v", err)
 	}

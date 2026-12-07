@@ -285,7 +285,7 @@ func (k Sending) jobBinding(f tenant.JobFilter) string {
 		states[i] = string(s)
 	}
 	return k.Host.Binding(strings.Join(states, ","), strconv.FormatBool(f.InProgress), f.Sender, MicrosText(f.Since),
-		MicrosText(f.Until))
+		MicrosText(f.Until), strconv.FormatBool(f.HideUnmaskedTopicsBatch))
 }
 
 // JobsQuery returns the statement and arguments of one page of ListJobs.
@@ -311,6 +311,14 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 	}
 	if !f.Until.IsZero() {
 		where, args = append(where, "created < ?"), append(args, d.Time(f.Until))
+	}
+	if f.HideUnmaskedTopicsBatch {
+		// A scalar subquery, never an IN or EXISTS the planner may hash
+		// whole: each job's check is a probe of the part's key. A
+		// topics_batch job whose part is missing compares null and is left
+		// out, so the rule fails closed.
+		where, args = append(where, "(kind <> 'topics_batch' OR (SELECT t.masked FROM topics_batch_jobs t WHERE t.job_id = jobs.id) = ?)"),
+			append(args, d.Bool(true))
 	}
 	if after != nil {
 		where, args = append(where, "(created, id) < (?, ?)"), append(args, d.Time(after.At), after.ID)
@@ -527,6 +535,9 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 		}
 		if first.job.Kind == tenant.JobSearchBackfill {
 			return tenant.Precondition("a search backfill job is not retried; a new one fills the attributes still building")
+		}
+		if first.job.Kind == tenant.JobTopicsBatch {
+			return tenant.Precondition("a change of topics by search is not retried; a new one changes the rows its search still finds")
 		}
 		if first.job.Kind == tenant.JobDeleteBatch {
 			return tenant.Precondition("a batch delete job is not retried; a new preview and batch delete what is still to delete")

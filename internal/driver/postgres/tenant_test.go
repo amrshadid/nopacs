@@ -74,7 +74,21 @@ func TestTenantContract(t *testing.T) {
 			}
 			return s
 		},
+		SeedSavedSearches: seedSavedSearches,
 	})
+}
+
+// seedSavedSearches writes n saved searches into st's table in one
+// statement, a hundred to a key, for the bound per tenant's test.
+func seedSavedSearches(tb testing.TB, st tenanttest.EventStore, n int) {
+	tb.Helper()
+	if _, err := st.(*Tenant).pool.Exec(context.Background(),
+		`INSERT INTO saved_searches (name, level, query, ordering, description, owner_key, owner_holder, query_masked, shared, created, updated)
+		SELECT format('seed-%s', lpad(i::text, 4, '0')), 'series', '', '', '', format('Seed%s', lpad((i / 100)::text, 8, '0')), 'seed',
+			false, false, now(), now()
+		FROM generate_series(0, $1 - 1) AS i`, n); err != nil {
+		tb.Fatal(err)
+	}
 }
 
 // TestShippedTenantMigrationsUnchanged guards a tenant's migration files
@@ -86,7 +100,16 @@ func TestTenantContract(t *testing.T) {
 // the first release on a listed checksum is never changed, and a new file
 // is added to the list.
 func TestShippedTenantMigrationsUnchanged(t *testing.T) {
-	want := []string{"0001_baseline.sql " + shippedTenantBaseline}
+	want := []string{
+		"0001_baseline.sql " + shippedTenantBaseline,
+		"0002_search_order.sql cbc74d68fa44f71020f50e409ffab7c455dd7c3fecb06bc85f0b2bdb9bebaac1",
+		"0003_instance_search.sql d8f41d851c1a71dbe96441c334ff379abc86806e5b6a7be37a5105b84ef33dac",
+		"0004_saved_searches.sql a6f85d0f9e6f597c57212d3f7213142603d77468de0843e9e3305aff1838fc2c",
+		"0005_topics.sql 46d1367c4525550e0b245f79df78486988b3c811102fab920d1817f0dea51180",
+		"0006_search_extra.sql e06393851821bfe9fac0f51c5677a12c9a8ec3b81a1a9968e10ee4f9f3afedb5",
+		"0007_saved_search_instance.sql 56c154bb86224e30c037d23ecb8dbfd8db195a6471b858bdc0818d94c3b0c9af",
+		"0008_topics_batch.sql 910d7de5b40326fe02352ef5441e021de23a64f8b3ed5e4cd8e54ba74c1b6ea0",
+	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)
 	}

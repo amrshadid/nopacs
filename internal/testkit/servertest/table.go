@@ -145,6 +145,14 @@ func Contract() Table {
 		nopacsv1connect.AccessServiceRotateKeyProcedure: fixed(access.Authenticated()),
 		// "Role: none; any caller the server authenticates."
 		nopacsv1connect.AccessServiceWhoAmIProcedure: fixed(access.Authenticated()),
+		// "Role: admin on the installation, not masked": package access
+		// refuses a masked key after the check. RequestKey and
+		// KeyRequestStatus ("Role: none; the caller holds no key") are not
+		// in the table: the server judges them without a key
+		// (KeylessProcedures).
+		nopacsv1connect.AccessServiceListKeyRequestsProcedure:   admin,
+		nopacsv1connect.AccessServiceApproveKeyRequestProcedure: admin,
+		nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  admin,
 
 		nopacsv1connect.TenantServiceCreateTenantProcedure: admin,
 		// "Role: reader on that tenant, or reader on the installation."
@@ -321,6 +329,26 @@ func Contract() Table {
 		nopacsv1connect.SearchServiceListSearchAttributesProcedure: onTenant(func() *nopacsv1.ListSearchAttributesRequest { return &nopacsv1.ListSearchAttributesRequest{} }, master.RoleReader),
 		// A backfill of a search attribute changes the tenant's search rows: admin.
 		nopacsv1connect.SearchServiceBackfillAttributeProcedure: onTenant(func() *nopacsv1.BackfillAttributeRequest { return &nopacsv1.BackfillAttributeRequest{} }, master.RoleAdmin),
+		// An extra search attribute, added or removed, changes what the
+		// tenant's search tables keep: admin.
+		nopacsv1connect.SearchServiceAddSearchAttributeProcedure:    onTenant(func() *nopacsv1.AddSearchAttributeRequest { return &nopacsv1.AddSearchAttributeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: onTenant(func() *nopacsv1.RemoveSearchAttributeRequest { return &nopacsv1.RemoveSearchAttributeRequest{} }, master.RoleAdmin),
+		// Saved searches: reader on the tenant; the role a change of a shared
+		// or another key's search needs is asked by the handler.
+		nopacsv1connect.SearchServiceSaveSearchProcedure:        onTenant(func() *nopacsv1.SaveSearchRequest { return &nopacsv1.SaveSearchRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceGetSavedSearchProcedure:    onTenant(func() *nopacsv1.GetSavedSearchRequest { return &nopacsv1.GetSavedSearchRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceListSavedSearchesProcedure: onTenant(func() *nopacsv1.ListSavedSearchesRequest { return &nopacsv1.ListSavedSearchesRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: onTenant(func() *nopacsv1.DeleteSavedSearchRequest { return &nopacsv1.DeleteSavedSearchRequest{} }, master.RoleReader),
+
+		// TopicService: writer on the tenant to add and remove topics (the
+		// catalog's metadata, never the files), reader to read them.
+		nopacsv1connect.TopicServiceAddTopicsProcedure:      onTenant(func() *nopacsv1.AddTopicsRequest { return &nopacsv1.AddTopicsRequest{} }, master.RoleWriter),
+		nopacsv1connect.TopicServiceRemoveTopicsProcedure:   onTenant(func() *nopacsv1.RemoveTopicsRequest { return &nopacsv1.RemoveTopicsRequest{} }, master.RoleWriter),
+		nopacsv1connect.TopicServiceGetTopicsProcedure:      onTenant(func() *nopacsv1.GetTopicsRequest { return &nopacsv1.GetTopicsRequest{} }, master.RoleReader),
+		nopacsv1connect.TopicServiceListTopicNamesProcedure: onTenant(func() *nopacsv1.ListTopicNamesRequest { return &nopacsv1.ListTopicNamesRequest{} }, master.RoleReader),
+		nopacsv1connect.TopicServiceChangeTopicsBySearchProcedure: onTenant(func() *nopacsv1.ChangeTopicsBySearchRequest {
+			return &nopacsv1.ChangeTopicsBySearchRequest{}
+		}, master.RoleWriter),
 
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),

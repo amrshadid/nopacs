@@ -397,6 +397,11 @@ type JobFilter struct {
 	// Since keeps the jobs made at or after it; Until those made before
 	// it.
 	Since, Until time.Time
+	// HideUnmaskedTopicsBatch leaves out the changes of topics by search
+	// that an unmasked key made, so a masked key's page is filled from the
+	// jobs it may see and its next-page token never leads to an empty
+	// page.
+	HideUnmaskedTopicsBatch bool
 }
 
 // Validate returns an Invalid error when f cannot be applied.

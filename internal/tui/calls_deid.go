@@ -142,7 +142,7 @@ func rerunDeid(c *ctx, owner int, tenant string, dj *v1.DeidJob) tea.Cmd {
 			if dj.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PREVIEW {
 				what = "re-run preview job "
 			}
-			return actionDoneMsg{note: what + r.GetJob().GetId() + " queued"}
+			return jobQueuedMsg{job: r.GetJob().GetId(), note: what + r.GetJob().GetId() + " queued"}
 		})
 	})
 }

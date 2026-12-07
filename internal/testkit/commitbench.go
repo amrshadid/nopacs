@@ -32,6 +32,21 @@ var commitRuns atomic.Uint64
 // labels, so two runs into one tenant use different seeds.
 func BenchCommitSeries(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint64) {
 	b.Helper()
+	benchCommitSeries(b, p, withSearch, nil, seed)
+}
+
+// BenchCommitSeriesHeader is BenchCommitSeries with the search row read from
+// header, a DICOM JSON object, as the archive step reads it: the tenant's
+// extra search attributes are written from it with the row.
+func BenchCommitSeriesHeader(b *testing.B, p tenant.Pipeline, header []byte, seed uint64) {
+	b.Helper()
+	benchCommitSeries(b, p, true, header, seed)
+}
+
+// benchCommitSeries is BenchCommitSeries, the row given header when it is
+// not nil.
+func benchCommitSeries(b *testing.B, p tenant.Pipeline, withSearch bool, header []byte, seed uint64) {
+	b.Helper()
 	ctx := context.Background()
 	if err := ensureReceiver(ctx, p); err != nil {
 		b.Fatal(err)
@@ -84,6 +99,7 @@ func BenchCommitSeries(b *testing.B, p tenant.Pipeline, withSearch bool, seed ui
 			Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: sop, Key: instanceKey, Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256}}}
 		if withSearch {
 			c.Search = SearchRowOf(r, sop, "20190101", i+1)
+			c.Search.Header = header
 		} else {
 			c.Search = search.Row{}
 		}

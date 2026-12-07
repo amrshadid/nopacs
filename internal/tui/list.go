@@ -93,11 +93,14 @@ type listScreen struct {
 	cols    []column
 	empty   string
 
-	rows       []row
-	next       string
-	capped     bool
-	loaded     bool
-	loading    bool
+	rows    []row
+	next    string
+	capped  bool
+	loaded  bool
+	loading bool
+	// loadErr is why the first page did not come, so the screen says it in
+	// words and whether asking again can help.
+	loadErr    error
 	refreshing bool
 	gen        int
 	cursor     int
@@ -165,6 +168,10 @@ type listScreen struct {
 	updated time.Time
 	// topic is the list's help page.
 	topic topic
+	// purpose, when set, is what the screen says it is for in place of the
+	// text of its place: a list a flow opens in the place of a form has no
+	// place of its own.
+	purpose string
 	// noPane keeps a list without a pane of its own from showing the
 	// selected row's cells under the table.
 	noPane bool
@@ -178,6 +185,9 @@ type listScreen struct {
 
 // helpTopic is the list's help page.
 func (l listScreen) helpTopic() topic { return l.topic }
+
+// ownPurpose is what the list says it is for when its place does not.
+func (l listScreen) ownPurpose() string { return l.purpose }
 
 // isLive says whether the list refreshes itself: on a timer or from events.
 func (l listScreen) isLive() bool { return l.live || l.watch != "" }
@@ -213,9 +223,39 @@ func (l listScreen) reserved(c *ctx) int {
 	// one, and the row's position.
 	n := l.paneRoom(c) + 1
 	if l.note != nil {
-		n++
+		var sel *row
+		if r, ok := l.selected(); ok {
+			sel = &r
+		}
+		n += len(l.noteLines(c, sel))
 	}
 	return n
+}
+
+// maxNoteRows is the most lines the note about the selected row takes.
+const maxNoteRows = 2
+
+// noteLines are the lines of the note about the selected row: wrapped at
+// spaces, at most maxNoteRows of them, the last ending in an ellipsis when
+// the text is longer, and one empty line when there is no row. A note says
+// what to do next, which a cut at the edge would lose.
+func (l listScreen) noteLines(c *ctx, sel *row) []string {
+	if l.note == nil {
+		return nil
+	}
+	text := ""
+	if sel != nil {
+		text = l.note(*sel)
+	}
+	lines := fold(clean(text), c.w)
+	if len(lines) == 0 {
+		return []string{""}
+	}
+	if len(lines) > maxNoteRows {
+		lines = lines[:maxNoteRows]
+		lines[maxNoteRows-1] = trunc(lines[maxNoteRows-1]+" "+ellipsis, c.w)
+	}
+	return lines
 }
 
 // paneRoom is how many lines the pane may take: what it asks for, less what
@@ -366,9 +406,9 @@ func (l listScreen) more(c *ctx) (listScreen, tea.Cmd) {
 func (l listScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	name := k.String()
 	switch name {
-	case "up", "k":
+	case "up":
 		return l.move(c, -1)
-	case "down", "j":
+	case "down":
 		return l.move(c, 1)
 	case "pgup":
 		return l.move(c, -(l.rowsShown(c) - 1))

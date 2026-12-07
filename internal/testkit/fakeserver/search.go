@@ -26,10 +26,20 @@ type searchData struct {
 	patients   []*v1.Patient
 	studies    []*v1.Study
 	seriesList []*v1.Series
-	total      *int64
-	lower      bool
-	facet      []*v1.FacetValue
-	requests   []*v1.SearchRequest
+	instances  []*v1.SearchInstance
+	// instanceAttrs are the attributes of an instance row, and instancesBuilding
+	// says the instance rows are still being built: a search at the instance
+	// level is then refused as the server refuses it.
+	instanceAttrs     []*v1.SearchAttribute
+	instancesBuilding bool
+	total             *int64
+	lower             bool
+	facet             []*v1.FacetValue
+	requests          []*v1.SearchRequest
+	// saved is the saved searches by tenant and name, and etags counts the
+	// version tags handed out.
+	saved map[string]*v1.SavedSearch
+	etags int
 }
 
 // SetSearchAttributes sets the attributes ListSearchAttributes answers.
@@ -44,6 +54,16 @@ func (s *Server) SetSearchRows(patients []*v1.Patient, studies []*v1.Study, seri
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.srch.patients, s.srch.studies, s.srch.seriesList = patients, studies, seriesList
+}
+
+// SetSearchInstances sets the rows Search answers at the instance level, and
+// the attributes of an instance row ListSearchAttributes lists. building says
+// the instance rows are not yet built, so a search at that level is refused
+// as a precondition failure and every attribute is listed as not ready.
+func (s *Server) SetSearchInstances(rows []*v1.SearchInstance, attrs []*v1.SearchAttribute, building bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.instances, s.srch.instanceAttrs, s.srch.instancesBuilding = rows, attrs, building
 }
 
 // SetSearchCount sets the count and the facet a search answers when it asks
@@ -102,8 +122,10 @@ func (h searchHandler) BackfillAttribute(_ context.Context, req *v1.BackfillAttr
 	return &v1.BackfillAttributeResponse{Job: proto.Clone(j).(*v1.Job)}, nil
 }
 
-// Search answers the rows set for the level, a page at a time. A condition
-// that names a patient's attribute is refused, as the server refuses one.
+// Search answers the rows set for the level, in the request's order when it
+// has one (over the fields the rows carry), a page at a time. A condition
+// that names a patient's attribute is refused, as the server refuses one, and
+// so is an order the level cannot be sorted by.
 func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.SearchResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
@@ -112,30 +134,51 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 		return nil, err
 	}
 	s.srch.requests = append(s.srch.requests, proto.Clone(req).(*v1.SearchRequest))
+	req, err = s.savedRun(req)
+	if err != nil {
+		return nil, err
+	}
 	if strings.Contains(req.GetQuery(), "PatientName") {
 		return nil, fault.New(fault.Invalid, "query: a condition may not read who the patient is")
 	}
+	order, err := resolveOrder(req)
+	if err != nil {
+		return nil, err
+	}
 	out := &v1.SearchResponse{}
+	patients, studies, seriesList := s.srch.patients, s.srch.studies, s.srch.seriesList
+	instances := s.srch.instances
+	if req.GetLevel() == v1.SearchLevel_SEARCH_LEVEL_INSTANCE && s.srch.instancesBuilding {
+		return nil, fault.New(fault.Precondition, "the instance rows are still being built; run a search backfill of \"instance\" and search again when it ends")
+	}
 	var n int
 	switch req.GetLevel() {
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		instances = sortedBy(instances, order, instanceValue)
+		n = len(instances)
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
-		n = len(s.srch.patients)
+		patients = sortedBy(patients, order, patientValue)
+		n = len(patients)
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
-		n = len(s.srch.studies)
+		studies = sortedBy(studies, order, studyValue)
+		n = len(studies)
 	default:
-		n = len(s.srch.seriesList)
+		seriesList = sortedBy(seriesList, order, seriesValue)
+		n = len(seriesList)
 	}
 	from, to, next, err := pageOf(n, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
 	switch req.GetLevel() {
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		out.Instances = instances[from:to]
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
-		out.Patients = s.srch.patients[from:to]
+		out.Patients = patients[from:to]
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
-		out.Studies = s.srch.studies[from:to]
+		out.Studies = studies[from:to]
 	default:
-		out.Series = s.srch.seriesList[from:to]
+		out.Series = seriesList[from:to]
 	}
 	out.NextPageToken = next
 	if req.GetCount() {
@@ -144,7 +187,23 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	if req.GetFacet() != "" {
 		out.Facet = s.srch.facet
 	}
-	return proto.Clone(out).(*v1.SearchResponse), nil
+	res := proto.Clone(out).(*v1.SearchResponse)
+	s.fillRowTopics(req.GetTenant(), res)
+	return res, nil
+}
+
+// fillRowTopics gives each patient, study and series of an answer the topics
+// its row holds, as Search does.
+func (s *Server) fillRowTopics(tenantName string, res *v1.SearchResponse) {
+	for _, p := range res.GetPatients() {
+		p.Topics = s.topicsAt(tenantName, p.GetLabel())
+	}
+	for _, st := range res.GetStudies() {
+		st.Topics = s.topicsAt(tenantName, st.GetPatientLabel()+"/"+st.GetLabel())
+	}
+	for _, se := range res.GetSeries() {
+		se.Topics = s.topicsAt(tenantName, se.GetPatientLabel()+"/"+se.GetStudyLabel()+"/"+se.GetLabel())
+	}
 }
 
 // ListSearchAttributes answers the attributes set for the tenant.
@@ -157,11 +216,20 @@ func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearc
 	}
 	out := &v1.ListSearchAttributesResponse{}
 	for _, a := range s.srch.attributes {
-		out.Attributes = append(out.Attributes, proto.Clone(a).(*v1.SearchAttribute))
+		c := proto.Clone(a).(*v1.SearchAttribute)
+		c.Sortable = c.GetSortable() || catalogSortable(c.GetField(), "series")
+		out.Attributes = append(out.Attributes, c)
+	}
+	for _, a := range s.srch.instanceAttrs {
+		c := proto.Clone(a).(*v1.SearchAttribute)
+		c.Ready = c.GetReady() && !s.srch.instancesBuilding
+		c.Sortable = c.GetSortable() || catalogSortable(c.GetField(), "instance")
+		out.InstanceAttributes = append(out.InstanceAttributes, c)
 	}
 	for _, d := range search.Descriptions() {
-		if d.Level != "series" {
-			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example})
+		if !search.Known(d.Field) {
+			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example, Aliases: d.Aliases,
+				Sortable: catalogSortable(d.Field, d.Level)})
 		}
 	}
 	return out, nil

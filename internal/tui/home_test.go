@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -18,10 +19,13 @@ import (
 func TestHomeWelcomesAndSummarizes(t *testing.T) {
 	for _, s := range []struct{ w, h int }{{80, 24}, {100, 30}, {140, 40}} {
 		r := newRig(t, s.w, s.h, addLab)
-		r.expect("NoPACs", "medical imaging archive", "Server", "Version    unknown", "Signed in  local operator (user 501)", "Access     everything",
+		r.expect("NoPACs", "Server", "Version    unknown", "Signed in  local operator (user 501)", "Access     everything",
 			"What the archive holds", "TENANT", "PATIENTS", "STUDIES", "SERIES", "INSTANCES", "RECEIVERS", "HELD",
 			"lab1", "12,345", "1 quarantined file(s) wait for a decision",
 			"1  Tenants", "2  Keys", "3  Settings", "4  Audit log", "5  Retention", "6  Contexts")
+		if s.h >= 30 {
+			r.expect("medical imaging archive")
+		}
 		if got := len(r.lines()); got != s.h {
 			t.Errorf("%dx%d: the frame has %d lines", s.w, s.h, got)
 		}
@@ -74,5 +78,76 @@ func TestHomeRefreshesAfterAChange(t *testing.T) {
 	r.key("ctrl+r")
 	if got := r.calls("GetStatus"); got != before+1 {
 		t.Errorf("ctrl+r made %d status calls, want 1", got-before)
+	}
+}
+
+// TestHomeIsDrawnWholeAtEverySize guards the first screen's layout at the four
+// terminal sizes people use: the frame is exactly as tall as the terminal and
+// no line is wider; the title, the status line and the key bar stand in their
+// places; every menu row is there, numbered and in order, none cut off or
+// written over by the summary above it; and the summary, when it is shown,
+// keeps its heading, its column heads and a tenant row, each on a line of its
+// own. A caller with a role on every tenant has the longest menu, so it is the
+// one that squeezes the room above it.
+func TestHomeIsDrawnWholeAtEverySize(t *testing.T) {
+	for _, s := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 40}, {200, 50}} {
+		for _, tenants := range []int{0, 1, 6} {
+			name := fmt.Sprintf("%dx%d with %d more tenants", s.w, s.h, tenants)
+			r := newRig(t, s.w, s.h, func(f *fakeserver.Server) {
+				addLab(f)
+				addTenants(f, tenants)
+			})
+			lines := r.lines()
+			if len(lines) != s.h {
+				t.Errorf("%s: the frame has %d lines, want %d:\n%s", name, len(lines), s.h, r.screen())
+				continue
+			}
+			for i, l := range lines {
+				if width(l) > s.w {
+					t.Errorf("%s: line %d is %d cells wide:\n%s", name, i+1, width(l), r.screen())
+				}
+			}
+			if !strings.HasPrefix(lines[0], "NoPACs") || !strings.HasPrefix(lines[1], "Home") {
+				t.Errorf("%s: the title lines are not in place:\n%s", name, r.screen())
+			}
+			if last := lines[len(lines)-1]; !strings.Contains(last, "q quit") || !strings.Contains(last, "? help") {
+				t.Errorf("%s: the key bar is not the last line:\n%s", name, r.screen())
+			}
+			if !strings.Contains(lines[len(lines)-3], "$ nopacs tenant list") {
+				t.Errorf("%s: the command line is not above the key bar:\n%s", name, r.screen())
+			}
+			menu := r.m.top().(menuScreen)
+			from := 0
+			for i, it := range menu.items {
+				want := fmt.Sprintf("%d  %s", i+1, it.label)
+				at := -1
+				for j := from; j < len(lines); j++ {
+					if strings.HasPrefix(strings.TrimLeft(lines[j], "> "), want) || strings.HasPrefix(lines[j], "  "+want) {
+						at = j
+						break
+					}
+				}
+				if at < 0 {
+					t.Errorf("%s: the menu row %q is missing or out of order:\n%s", name, want, r.screen())
+					break
+				}
+				from = at + 1
+			}
+			// The summary is whole or absent: its heading is followed by its
+			// column heads and a tenant, and the menu's first row follows it.
+			text := r.screen()
+			if i := strings.Index(text, "What the archive holds"); i >= 0 {
+				for _, w := range []string{"TENANT", "PATIENTS", "lab1"} {
+					if !strings.Contains(text[i:], w) {
+						t.Errorf("%s: the summary lacks %q:\n%s", name, w, text)
+					}
+				}
+				if strings.Index(text, "1  Tenants") < i {
+					t.Errorf("%s: the menu stands above the summary:\n%s", name, text)
+				}
+			} else {
+				t.Errorf("%s: the summary has no heading:\n%s", name, text)
+			}
+		}
 	}
 }

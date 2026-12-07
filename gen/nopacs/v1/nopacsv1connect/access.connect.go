@@ -253,7 +253,7 @@
 //
 // Rules of the whole package. A list method takes page_size and page_token and
 // answers next_page_token, never an offset; a page token is opaque, at most
-// 1 KiB, and valid only with the request it came from. Times are UTC. Ids are
+// 1 KiB (2 KiB for a search), and valid only with the request it came from. Times are UTC. Ids are
 // opaque strings, compared whole and never parsed. A thing a person names (a
 // tenant, a storage, a receiver) has its name as its id, under the tenant
 // name rule; a thing the server makes (a reception, a quarantined file, an
@@ -278,7 +278,10 @@
 // protection: the protobuf library prints such a field like any other
 // (checked with protobuf-go v1.36.12, in every text form). The server's own
 // redactor reads the mark and removes the six fields before anything is
-// logged.
+// logged. A key request's code (RequestKeyResponse.code,
+// KeyRequestStatusResponse.code, ApproveKeyRequestRequest.code) and the
+// hash of its asker's secret (RequestKeyRequest.hash) are marked too, so
+// the redactor keeps them out of every log as well.
 //
 // Where a request may come from. A request off the local socket must pass,
 // in this order: the installation's denied networks and allowed networks
@@ -353,6 +356,20 @@ const (
 	// AccessServiceReinstateKeysProcedure is the procedure name of the AccessService's ReinstateKeys
 	// RPC.
 	AccessServiceReinstateKeysProcedure = "/nopacs.v1.AccessService/ReinstateKeys"
+	// AccessServiceRequestKeyProcedure is the procedure name of the AccessService's RequestKey RPC.
+	AccessServiceRequestKeyProcedure = "/nopacs.v1.AccessService/RequestKey"
+	// AccessServiceKeyRequestStatusProcedure is the procedure name of the AccessService's
+	// KeyRequestStatus RPC.
+	AccessServiceKeyRequestStatusProcedure = "/nopacs.v1.AccessService/KeyRequestStatus"
+	// AccessServiceListKeyRequestsProcedure is the procedure name of the AccessService's
+	// ListKeyRequests RPC.
+	AccessServiceListKeyRequestsProcedure = "/nopacs.v1.AccessService/ListKeyRequests"
+	// AccessServiceApproveKeyRequestProcedure is the procedure name of the AccessService's
+	// ApproveKeyRequest RPC.
+	AccessServiceApproveKeyRequestProcedure = "/nopacs.v1.AccessService/ApproveKeyRequest"
+	// AccessServiceRefuseKeyRequestProcedure is the procedure name of the AccessService's
+	// RefuseKeyRequest RPC.
+	AccessServiceRefuseKeyRequestProcedure = "/nopacs.v1.AccessService/RefuseKeyRequest"
 )
 
 var (
@@ -447,6 +464,42 @@ var (
 			Schema:           v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("ReinstateKeys"),
 			Procedure:        AccessServiceReinstateKeysProcedure,
 			IdempotencyLevel: connect.IdempotencyIdempotent,
+		}
+	})
+	accessServiceRequestKeySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("RequestKey"),
+			Procedure:  AccessServiceRequestKeyProcedure,
+		}
+	})
+	accessServiceKeyRequestStatusSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("KeyRequestStatus"),
+			Procedure:  AccessServiceKeyRequestStatusProcedure,
+		}
+	})
+	accessServiceListKeyRequestsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("ListKeyRequests"),
+			Procedure:        AccessServiceListKeyRequestsProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	accessServiceApproveKeyRequestSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("ApproveKeyRequest"),
+			Procedure:  AccessServiceApproveKeyRequestProcedure,
+		}
+	})
+	accessServiceRefuseKeyRequestSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_access_proto.Services().ByName("AccessService").Methods().ByName("RefuseKeyRequest"),
+			Procedure:  AccessServiceRefuseKeyRequestProcedure,
 		}
 	})
 )
@@ -658,6 +711,140 @@ type AccessServiceClient interface {
 	// not found (a key id the installation does not have), unavailable (the
 	// master database does not answer).
 	ReinstateKeys(context.Context, *v1.ReinstateKeysRequest) (*v1.ReinstateKeysResponse, error)
+	// RequestKey asks for a key by a person who holds none: the one method,
+	// with KeyRequestStatus, that a request without a key may call. The
+	// asker makes the key's secret and sends only its SHA-256 (hash), so the
+	// secret never reaches the server; the answer is the id the key will have
+	// and a code the asker reads out to an installation's admin, out of band,
+	// who types it to approve (ApproveKeyRequest). The asker builds the key
+	// as nopacs_<id>_<secret> and follows the request with KeyRequestStatus,
+	// presenting that key; it works nowhere else until it is approved.
+	//
+	// The secret is made as the server makes a key's: 44 characters of the
+	// base58 alphabet (123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz)
+	// from a cryptographically secure source, and hash is the SHA-256 of
+	// those 44 characters as ASCII. The server cannot see how random a
+	// client's secret is; one made otherwise is the client's weakness.
+	//
+	// Requests are off until the installation lists tenants in its setting
+	// key.request.tenants. While they are off, and for a tenant that is not
+	// listed, does not exist, already holds key.request.open-per-tenant
+	// pending requests (or the installation key.request.open), or whose
+	// access.tenant-networks the caller's address is outside, the answer is
+	// UNAUTHENTICATED with the message of any request without a key, byte for
+	// byte the same, so an installation tells nothing of its tenants to a
+	// caller without a key. The installation's networks and an address
+	// blocked for its failed calls are judged first, as for every request.
+	// The message is at most 4 KiB and is sent uncompressed: a call naming a
+	// compression of its body (Content-Encoding, Connect-Content-Encoding or
+	// grpc-encoding other than identity) is answered UNAUTHENTICATED as a
+	// request without a key, before its body is read. Every answer but invalid
+	// and resource exhausted comes no sooner than 250 ms after the call began.
+	//
+	// Role: none; the caller holds no key.
+	// Audit: one entry in the installation's log, with the request's id as
+	// its object, the tenant, and the role, whether the key is masked, the
+	// holder and the justification's length and SHA-256 in details (never
+	// its text, the hash or the code). A refused request's entry is written
+	// as every refusal of a caller without a key is, and may be dropped and
+	// counted under a flood. A request made is also told on the
+	// installation's feed, without the holder or the justification.
+	// Errors: unauthenticated (as above), invalid (the request breaks a rule
+	// stated on its fields), conflict (another pending request holds the
+	// hash: the asker makes a new secret; or the drawn id was taken, which
+	// asking again mends), resource exhausted (the caller's address made
+	// key.request.per-address requests within the hour), unavailable (the
+	// master database does not answer). An invalid, refused or unknown
+	// request counts as a failed call of its address (the package's comment,
+	// "Failed calls"); a request made does not.
+	RequestKey(context.Context, *v1.RequestKeyRequest) (*v1.RequestKeyResponse, error)
+	// KeyRequestStatus answers the asker of a request where it stands. The
+	// request carries the key the asker built (nopacs_<id>_<secret>) in the
+	// Authorization header as any key, and nothing in its message. While the
+	// request is pending the answer carries its code again, so an asker that
+	// lost it recovers it. A request unknown, removed (an hour after it was
+	// decided or expired) or asked for with a wrong secret is answered as
+	// expired, alike in what is answered and in the time it takes. A status
+	// asked sooner than poll_interval (5 seconds) after the last one
+	// answered is answered RESOURCE_EXHAUSTED, its message beginning
+	// "slow_down" (RFC 8628 3.5), with a google.rpc.RetryInfo detail of 5
+	// seconds. Once approved, the key works as any key does; this method then
+	// answers approved until the request is removed.
+	//
+	// Off, as RequestKey is off: UNAUTHENTICATED with the message of any
+	// request without a key.
+	//
+	// Role: none; the key of the request, pending or not.
+	// Audit: one entry in the installation's log, with the request's id as
+	// its object and the state answered in details; polls that answer the
+	// same within a minute are folded as repeated reads are (the package's
+	// comment, "Repeated reads"). Never the code or the secret.
+	// Errors: unauthenticated (no key, or a value not of a key's form, or
+	// requests are off), resource exhausted (slow_down), unavailable (the
+	// master database does not answer). A wrong secret and an unknown request
+	// count as failed calls of the address; a correct poll, slowed down or
+	// not, never does, so a person waiting on a request is never blocked for
+	// it.
+	KeyRequestStatus(context.Context, *v1.KeyRequestStatusRequest) (*v1.KeyRequestStatusResponse, error)
+	// ListKeyRequests answers the key requests, oldest first, without their
+	// codes or hashes: the code is told only to its asker, so an admin cannot
+	// be talked into approving a look-alike request by a code read off a
+	// list. Everything a request carries that its asker wrote (holder,
+	// justification) is the asker's claim, which no one has checked.
+	//
+	// Role: admin on the installation, not masked: a masked key is answered
+	// permission denied with the message "a masked key may not make this
+	// decision; a person does".
+	// Audit: one entry in the installation's log, with the filter in details.
+	// Errors: unauthenticated, permission denied (also a tenant's admin and a
+	// masked key), invalid, not found (no tenant has that name: a caller who
+	// may list requests may list every tenant), unavailable (the master
+	// database does not answer).
+	ListKeyRequests(context.Context, *v1.ListKeyRequestsRequest) (*v1.ListKeyRequestsResponse, error)
+	// ApproveKeyRequest makes the key a pending request asks for, with one
+	// grant on its tenant, when the code the asker read out matches. The key
+	// has the request's id and the asker's hash, so the key the asker built
+	// works from this call on; its secret is never answered. The approver may
+	// lower the role, give the key another holder, shorten its life, narrow
+	// its networks or make it masked; never raise the role past what was
+	// asked or drop masking that was asked. An approved key always expires,
+	// after expire_after or the installation's key.default-lifetime, never
+	// past key.max-lifetime. The key is then a key like any other: it
+	// rotates, is revoked and is suspended by a restore. Five wrong codes
+	// refuse the request.
+	//
+	// Role: admin on the installation, not masked (as ListKeyRequests).
+	// Audit: one entry in the installation's log, with the request's id as
+	// its object and "code" matched, the role, the scope, the expiry and
+	// whether the key is masked in details; never the code. A wrong code
+	// writes the entry instead, refused, with "code" wrong and the count. The
+	// new key is also an event (EVENT_TYPE_KEY_CHANGED), as a key made is.
+	// Errors: unauthenticated, permission denied (also a tenant's admin and a
+	// masked key), invalid (also a role above the one asked, an expire_after
+	// past key.max-lifetime, networks not in their one written form), not
+	// found (no request has that id), precondition (the code does not match;
+	// the request is no longer pending or has expired; its tenant was removed
+	// or is no longer listed in key.request.tenants; a key already holds its
+	// id, which refuses the request), unavailable (the master database does
+	// not answer).
+	ApproveKeyRequest(context.Context, *v1.ApproveKeyRequestRequest) (*v1.ApproveKeyRequestResponse, error)
+	// RefuseKeyRequest refuses one pending request, or every pending one
+	// (all_pending), on one tenant or on all, with a reason the asker is
+	// shown by KeyRequestStatus: the way to answer a person, and to clear a
+	// flood of requests.
+	//
+	// Role: admin on the installation, not masked (as ListKeyRequests).
+	// Audit: one entry per request refused in the installation's log, with
+	// the request's id as its object and the reason in details; a call with
+	// all_pending that refuses none writes one entry with no object and the
+	// detail "refused" 0.
+	// Errors: unauthenticated, permission denied (also a tenant's admin and a
+	// masked key), invalid (also both id and all_pending, or neither; a
+	// tenant without all_pending; a reason empty or past 500 bytes), not
+	// found (no request has that id, or no tenant has that name),
+	// precondition (the request is no longer pending, or has expired),
+	// unavailable (the master database does not answer).
+	RefuseKeyRequest(context.Context, *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error)
 }
 
 // NewAccessServiceClient constructs a client for the nopacs.v1.AccessService service. Multiple
@@ -873,6 +1060,140 @@ type AccessServiceHandler interface {
 	// not found (a key id the installation does not have), unavailable (the
 	// master database does not answer).
 	ReinstateKeys(context.Context, *v1.ReinstateKeysRequest) (*v1.ReinstateKeysResponse, error)
+	// RequestKey asks for a key by a person who holds none: the one method,
+	// with KeyRequestStatus, that a request without a key may call. The
+	// asker makes the key's secret and sends only its SHA-256 (hash), so the
+	// secret never reaches the server; the answer is the id the key will have
+	// and a code the asker reads out to an installation's admin, out of band,
+	// who types it to approve (ApproveKeyRequest). The asker builds the key
+	// as nopacs_<id>_<secret> and follows the request with KeyRequestStatus,
+	// presenting that key; it works nowhere else until it is approved.
+	//
+	// The secret is made as the server makes a key's: 44 characters of the
+	// base58 alphabet (123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz)
+	// from a cryptographically secure source, and hash is the SHA-256 of
+	// those 44 characters as ASCII. The server cannot see how random a
+	// client's secret is; one made otherwise is the client's weakness.
+	//
+	// Requests are off until the installation lists tenants in its setting
+	// key.request.tenants. While they are off, and for a tenant that is not
+	// listed, does not exist, already holds key.request.open-per-tenant
+	// pending requests (or the installation key.request.open), or whose
+	// access.tenant-networks the caller's address is outside, the answer is
+	// UNAUTHENTICATED with the message of any request without a key, byte for
+	// byte the same, so an installation tells nothing of its tenants to a
+	// caller without a key. The installation's networks and an address
+	// blocked for its failed calls are judged first, as for every request.
+	// The message is at most 4 KiB and is sent uncompressed: a call naming a
+	// compression of its body (Content-Encoding, Connect-Content-Encoding or
+	// grpc-encoding other than identity) is answered UNAUTHENTICATED as a
+	// request without a key, before its body is read. Every answer but invalid
+	// and resource exhausted comes no sooner than 250 ms after the call began.
+	//
+	// Role: none; the caller holds no key.
+	// Audit: one entry in the installation's log, with the request's id as
+	// its object, the tenant, and the role, whether the key is masked, the
+	// holder and the justification's length and SHA-256 in details (never
+	// its text, the hash or the code). A refused request's entry is written
+	// as every refusal of a caller without a key is, and may be dropped and
+	// counted under a flood. A request made is also told on the
+	// installation's feed, without the holder or the justification.
+	// Errors: unauthenticated (as above), invalid (the request breaks a rule
+	// stated on its fields), conflict (another pending request holds the
+	// hash: the asker makes a new secret; or the drawn id was taken, which
+	// asking again mends), resource exhausted (the caller's address made
+	// key.request.per-address requests within the hour), unavailable (the
+	// master database does not answer). An invalid, refused or unknown
+	// request counts as a failed call of its address (the package's comment,
+	// "Failed calls"); a request made does not.
+	RequestKey(context.Context, *v1.RequestKeyRequest) (*v1.RequestKeyResponse, error)
+	// KeyRequestStatus answers the asker of a request where it stands. The
+	// request carries the key the asker built (nopacs_<id>_<secret>) in the
+	// Authorization header as any key, and nothing in its message. While the
+	// request is pending the answer carries its code again, so an asker that
+	// lost it recovers it. A request unknown, removed (an hour after it was
+	// decided or expired) or asked for with a wrong secret is answered as
+	// expired, alike in what is answered and in the time it takes. A status
+	// asked sooner than poll_interval (5 seconds) after the last one
+	// answered is answered RESOURCE_EXHAUSTED, its message beginning
+	// "slow_down" (RFC 8628 3.5), with a google.rpc.RetryInfo detail of 5
+	// seconds. Once approved, the key works as any key does; this method then
+	// answers approved until the request is removed.
+	//
+	// Off, as RequestKey is off: UNAUTHENTICATED with the message of any
+	// request without a key.
+	//
+	// Role: none; the key of the request, pending or not.
+	// Audit: one entry in the installation's log, with the request's id as
+	// its object and the state answered in details; polls that answer the
+	// same within a minute are folded as repeated reads are (the package's
+	// comment, "Repeated reads"). Never the code or the secret.
+	// Errors: unauthenticated (no key, or a value not of a key's form, or
+	// requests are off), resource exhausted (slow_down), unavailable (the
+	// master database does not answer). A wrong secret and an unknown request
+	// count as failed calls of the address; a correct poll, slowed down or
+	// not, never does, so a person waiting on a request is never blocked for
+	// it.
+	KeyRequestStatus(context.Context, *v1.KeyRequestStatusRequest) (*v1.KeyRequestStatusResponse, error)
+	// ListKeyRequests answers the key requests, oldest first, without their
+	// codes or hashes: the code is told only to its asker, so an admin cannot
+	// be talked into approving a look-alike request by a code read off a
+	// list. Everything a request carries that its asker wrote (holder,
+	// justification) is the asker's claim, which no one has checked.
+	//
+	// Role: admin on the installation, not masked: a masked key is answered
+	// permission denied with the message "a masked key may not make this
+	// decision; a person does".
+	// Audit: one entry in the installation's log, with the filter in details.
+	// Errors: unauthenticated, permission denied (also a tenant's admin and a
+	// masked key), invalid, not found (no tenant has that name: a caller who
+	// may list requests may list every tenant), unavailable (the master
+	// database does not answer).
+	ListKeyRequests(context.Context, *v1.ListKeyRequestsRequest) (*v1.ListKeyRequestsResponse, error)
+	// ApproveKeyRequest makes the key a pending request asks for, with one
+	// grant on its tenant, when the code the asker read out matches. The key
+	// has the request's id and the asker's hash, so the key the asker built
+	// works from this call on; its secret is never answered. The approver may
+	// lower the role, give the key another holder, shorten its life, narrow
+	// its networks or make it masked; never raise the role past what was
+	// asked or drop masking that was asked. An approved key always expires,
+	// after expire_after or the installation's key.default-lifetime, never
+	// past key.max-lifetime. The key is then a key like any other: it
+	// rotates, is revoked and is suspended by a restore. Five wrong codes
+	// refuse the request.
+	//
+	// Role: admin on the installation, not masked (as ListKeyRequests).
+	// Audit: one entry in the installation's log, with the request's id as
+	// its object and "code" matched, the role, the scope, the expiry and
+	// whether the key is masked in details; never the code. A wrong code
+	// writes the entry instead, refused, with "code" wrong and the count. The
+	// new key is also an event (EVENT_TYPE_KEY_CHANGED), as a key made is.
+	// Errors: unauthenticated, permission denied (also a tenant's admin and a
+	// masked key), invalid (also a role above the one asked, an expire_after
+	// past key.max-lifetime, networks not in their one written form), not
+	// found (no request has that id), precondition (the code does not match;
+	// the request is no longer pending or has expired; its tenant was removed
+	// or is no longer listed in key.request.tenants; a key already holds its
+	// id, which refuses the request), unavailable (the master database does
+	// not answer).
+	ApproveKeyRequest(context.Context, *v1.ApproveKeyRequestRequest) (*v1.ApproveKeyRequestResponse, error)
+	// RefuseKeyRequest refuses one pending request, or every pending one
+	// (all_pending), on one tenant or on all, with a reason the asker is
+	// shown by KeyRequestStatus: the way to answer a person, and to clear a
+	// flood of requests.
+	//
+	// Role: admin on the installation, not masked (as ListKeyRequests).
+	// Audit: one entry per request refused in the installation's log, with
+	// the request's id as its object and the reason in details; a call with
+	// all_pending that refuses none writes one entry with no object and the
+	// detail "refused" 0.
+	// Errors: unauthenticated, permission denied (also a tenant's admin and a
+	// masked key), invalid (also both id and all_pending, or neither; a
+	// tenant without all_pending; a reason empty or past 500 bytes), not
+	// found (no request has that id, or no tenant has that name),
+	// precondition (the request is no longer pending, or has expired),
+	// unavailable (the master database does not answer).
+	RefuseKeyRequest(context.Context, *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error)
 }
 
 // RegisterAccessServiceHandler registers svc as the nopacs.v1.AccessService implementation on
@@ -892,6 +1213,11 @@ func RegisterAccessServiceHandler(server *connect.Server, svc AccessServiceHandl
 		connect.Method{Spec: accessServiceExtendKeySpec(), Handler: adapter.extendKey},
 		connect.Method{Spec: accessServiceSetKeyRulesSpec(), Handler: adapter.setKeyRules},
 		connect.Method{Spec: accessServiceReinstateKeysSpec(), Handler: adapter.reinstateKeys},
+		connect.Method{Spec: accessServiceRequestKeySpec(), Handler: adapter.requestKey},
+		connect.Method{Spec: accessServiceKeyRequestStatusSpec(), Handler: adapter.keyRequestStatus},
+		connect.Method{Spec: accessServiceListKeyRequestsSpec(), Handler: adapter.listKeyRequests},
+		connect.Method{Spec: accessServiceApproveKeyRequestSpec(), Handler: adapter.approveKeyRequest},
+		connect.Method{Spec: accessServiceRefuseKeyRequestSpec(), Handler: adapter.refuseKeyRequest},
 	)
 }
 
@@ -944,6 +1270,26 @@ func (UnimplementedAccessServiceHandler) SetKeyRules(context.Context, *v1.SetKey
 
 func (UnimplementedAccessServiceHandler) ReinstateKeys(context.Context, *v1.ReinstateKeysRequest) (*v1.ReinstateKeysResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.ReinstateKeys is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) RequestKey(context.Context, *v1.RequestKeyRequest) (*v1.RequestKeyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.RequestKey is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) KeyRequestStatus(context.Context, *v1.KeyRequestStatusRequest) (*v1.KeyRequestStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.KeyRequestStatus is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) ListKeyRequests(context.Context, *v1.ListKeyRequestsRequest) (*v1.ListKeyRequestsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.ListKeyRequests is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) ApproveKeyRequest(context.Context, *v1.ApproveKeyRequestRequest) (*v1.ApproveKeyRequestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.ApproveKeyRequest is not implemented")
+}
+
+func (UnimplementedAccessServiceHandler) RefuseKeyRequest(context.Context, *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.AccessService.RefuseKeyRequest is not implemented")
 }
 
 type accessServiceClient struct {
@@ -1041,6 +1387,46 @@ func (c *accessServiceClient) SetKeyRules(ctx context.Context, req *v1.SetKeyRul
 func (c *accessServiceClient) ReinstateKeys(ctx context.Context, req *v1.ReinstateKeysRequest) (*v1.ReinstateKeysResponse, error) {
 	var res v1.ReinstateKeysResponse
 	if err := c.client.CallUnary(ctx, accessServiceReinstateKeysSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) RequestKey(ctx context.Context, req *v1.RequestKeyRequest) (*v1.RequestKeyResponse, error) {
+	var res v1.RequestKeyResponse
+	if err := c.client.CallUnary(ctx, accessServiceRequestKeySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) KeyRequestStatus(ctx context.Context, req *v1.KeyRequestStatusRequest) (*v1.KeyRequestStatusResponse, error) {
+	var res v1.KeyRequestStatusResponse
+	if err := c.client.CallUnary(ctx, accessServiceKeyRequestStatusSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) ListKeyRequests(ctx context.Context, req *v1.ListKeyRequestsRequest) (*v1.ListKeyRequestsResponse, error) {
+	var res v1.ListKeyRequestsResponse
+	if err := c.client.CallUnary(ctx, accessServiceListKeyRequestsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) ApproveKeyRequest(ctx context.Context, req *v1.ApproveKeyRequestRequest) (*v1.ApproveKeyRequestResponse, error) {
+	var res v1.ApproveKeyRequestResponse
+	if err := c.client.CallUnary(ctx, accessServiceApproveKeyRequestSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *accessServiceClient) RefuseKeyRequest(ctx context.Context, req *v1.RefuseKeyRequestRequest) (*v1.RefuseKeyRequestResponse, error) {
+	var res v1.RefuseKeyRequestResponse
+	if err := c.client.CallUnary(ctx, accessServiceRefuseKeyRequestSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1186,6 +1572,66 @@ func (h accessServiceHandler) reinstateKeys(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.ReinstateKeys(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) requestKey(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RequestKeyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RequestKey(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) keyRequestStatus(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.KeyRequestStatusRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.KeyRequestStatus(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) listKeyRequests(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListKeyRequestsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListKeyRequests(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) approveKeyRequest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ApproveKeyRequestRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ApproveKeyRequest(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h accessServiceHandler) refuseKeyRequest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RefuseKeyRequestRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RefuseKeyRequest(ctx, &req)
 	if err != nil {
 		return err
 	}

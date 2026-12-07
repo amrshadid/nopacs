@@ -22,7 +22,9 @@ BG = "#1e1e1e"
 FG = "#d4d4d4"
 # The window bar's text and its rule, and the dot in it.
 BAR_RULE = "#3c3c3c"
-BAR_DOT = "#f14c4c"
+# The site's red on a dark ground (website/app/global.css, --red in the dark
+# theme): the window's mark is the site's accent, square like its frames.
+BAR_DOT = "#ff6a5c"
 FONT = "Menlo, ui-monospace, SF Mono, Consolas, monospace"
 
 # The sixteen terminal colors: the ANSI colors of VS Code's integrated terminal
@@ -161,9 +163,12 @@ def render(screen, title="", rows=None):
         '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" role="img" aria-label="%s">'
         % (_n(width), _n(height), _n(width), _n(height), escape(title or "The program's screen", {'"': "&quot;"})),
         "<title>%s</title>" % escape(title or "The program's screen"),
-        '<rect x=".5" y=".5" width="%s" height="%s" rx="6" fill="%s" stroke="%s"/>' % (_n(width - 1), _n(height - 1), BG, BAR_RULE),
+        # Square corners: the documentation site draws every frame square,
+        # images included, and a rounded frame inside its square border
+        # leaves the page's background in the corners.
+        '<rect x=".5" y=".5" width="%s" height="%s" fill="%s" stroke="%s"/>' % (_n(width - 1), _n(height - 1), BG, BAR_RULE),
         '<path d="M.5 %sH%s" stroke="%s"/>' % (_n(BAR_H), _n(width - .5), BAR_RULE),
-        '<circle cx="18" cy="%s" r="5" fill="%s"/>' % (_n(BAR_H / 2), BAR_DOT),
+        '<rect x="13" y="%s" width="10" height="10" fill="%s"/>' % (_n(BAR_H / 2 - 5), BAR_DOT),
         '<text x="34" y="%s" fill="%s" font-family="%s" font-size="13" font-weight="700">%s</text>'
         % (_n(BAR_H / 2 + 4.5), FG, FONT, escape(title)),
     ]

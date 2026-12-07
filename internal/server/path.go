@@ -144,6 +144,16 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 		call.Facts.Local = true
 	}
 
+	if x.rule.keyless {
+		if front, ok := ctx.Value(keylessFrontKey{}).(*keylessFront); ok {
+			return s.keylessPass(ctx, o, judged, call, front, next)
+		}
+		// Key requests were off when the front step judged the request, so
+		// it was judged as any request is: its caller holds a good key and
+		// is answered as for a method nothing serves.
+		s.access.RecordUnchecked(call.Credential, call.Facts, reasonKeylessOff)
+		return errNoSuchMethod
+	}
 	if !x.rule.public {
 		var msg proto.Message
 		if x.rule.readsMessage() && x.readMessage != nil {
@@ -232,6 +242,63 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 	}
 	return err
 }
+
+// keylessPass runs a keyless call's handler, which judges the call through
+// the access package without a key and writes its one entry
+// (access.KeylessCall). No check runs and no Decision is made. A call
+// whose handler wrote no entry (its message could not be read, it
+// panicked, it was canceled) has it written here, failed. The call is
+// counted against its address as a failed call when the access package
+// says so (a request not valid or refused, an unknown request, a wrong
+// secret), or when its message could not be read; a correct poll and a
+// request made are never counted, so a person waiting on a request is never
+// blocked for it. A call refused as a caller without a key is answered by
+// front.takeOver, the bytes any request without a key is answered.
+func (s *Server) keylessPass(ctx context.Context, o origin, judged bool, call *Call, front *keylessFront, next func(context.Context) error) error {
+	ctx = access.KeylessCall(ctx, call.Credential, call.Facts)
+	ctx = context.WithValue(ctx, callKey{}, call)
+	var err error
+	if cerr := ctx.Err(); cerr != nil {
+		err = cerr
+	} else {
+		err = s.run(ctx, call, next)
+	}
+	s.at(ctx, pointHandled)
+	if err != nil {
+		if ce := s.answer(err); ce.Code() == connect.CodeUnauthenticated {
+			front.takeOver(ctx, ce.Message())
+		}
+	}
+	recorded, failed := access.KeylessOutcome(ctx)
+	if !recorded {
+		reason := reasonKeylessUnrecorded
+		if err != nil {
+			reason = s.unrecordedReason(ctx, call, err)
+		}
+		if k, ok := s.access.(KeylessChecker); ok {
+			k.RecordKeyless(call.Facts, reason)
+		}
+		failed = call.unreadable.Load()
+	}
+	if failed && judged {
+		// The hold outlives a context a failed read canceled.
+		wctx := context.WithoutCancel(ctx)
+		if rules, ok := s.guard.current(wctx); ok && s.failAddress(o, rules, call.Facts) {
+			s.guard.wait(wctx)
+		}
+	}
+	return err
+}
+
+// The reasons of the entries the request path writes for a keyless call.
+const (
+	// reasonKeylessOff is a keyless procedure called with a good key while
+	// key requests were off.
+	reasonKeylessOff = "key requests are off: the method is not served"
+	// reasonKeylessUnrecorded is a keyless call whose handler succeeded
+	// without writing its entry.
+	reasonKeylessUnrecorded = "the keyless call ended without its entry"
+)
 
 // countFailure counts a request the check refused: by its key when the key
 // was good and lacked the grant (Denied), by its address when the key was

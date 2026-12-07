@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -19,10 +21,10 @@ import (
 )
 
 // downloadSet is the flags that choose what "dataset download" fetches besides the
-// references named after the tenant: a file of references, and the filters of
-// "catalog series". Every way of choosing ends as the same list of references
-// (download.ReadRefs's form), so a search that comes later adds a way of
-// making that list and changes nothing downstream.
+// references named after the tenant: a file of references, the filters of
+// "catalog series", and a search. The first two end as a list of references
+// (download.ReadRefs's form); a search ends as a frozen set of files, recorded
+// in the selection file.
 type downloadSet struct {
 	refsFile                     string
 	exclude                      []string
@@ -30,6 +32,17 @@ type downloadSet struct {
 	receiver                     string
 	archivedSince, archivedUntil string
 	selection                    string
+	search, level                string
+	refresh                      bool
+}
+
+// downloadChoice is what the flags and the selection file chose: the
+// references and the exclusions, and, for a search, its record and the frozen
+// files to resume (nil when this run freezes the set).
+type downloadChoice struct {
+	refs, excludes [][]string
+	search         *download.SearchRecord
+	frozen         []download.FrozenFile
 }
 
 // add registers the flags.
@@ -42,7 +55,10 @@ func (s *downloadSet) add(cmd *cobra.Command) {
 	f.StringVar(&s.receiver, "receiver", "", "download every series first archived through the receiver of this name (the filter of catalog series; names no reference)")
 	f.StringVar(&s.archivedSince, "since", "", "download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series)")
 	f.StringVar(&s.archivedUntil, "until", "", "download only series first archived before this time, written like --since (with a series filter)")
-	f.StringVar(&s.selection, "selection", "", "the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again")
+	f.StringVar(&s.selection, "selection", "", "the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json")
+	f.StringVar(&s.search, "search", "", "download every series (or instance, study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other")
+	f.StringVar(&s.level, "level", "", "the level --search lists: series (the default), study, patient or instance; each row is downloaded whole, an instance row being one file")
+	f.BoolVar(&s.refresh, "refresh", false, "with --search, search again and freeze a new set into the same directory: files still in it stay, new ones are fetched, and files no longer in it are named and kept on disk")
 }
 
 // filtered says whether a series filter was given.
@@ -50,56 +66,173 @@ func (s *downloadSet) filtered() bool {
 	return s.modality != "" || s.description != "" || s.receiver != "" || s.archivedSince != "" || s.archivedUntil != ""
 }
 
-// downloadRefs resolves the references and the exclusions of a download:
-// the references named after the tenant, those in the file, or the series a
-// filter selects, or, when none of these is given, those a selection file
-// already holds; the exclusions of --exclude and of the file's !REF lines,
-// or the selection file's when the set is resumed from it.
-func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, named []string, s *downloadSet) (refs, excludes [][]string, err error) {
+// downloadRefs resolves what a download fetches: the references named after
+// the tenant, those in the file, the series a filter selects, a search's frozen
+// set, or, when none of these is given, the set a selection file already
+// holds; the exclusions of --exclude and of the file's !REF lines, or the
+// selection file's when the set is resumed from it.
+func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, named []string, s *downloadSet) (downloadChoice, error) {
+	var refs, excludes [][]string
 	for _, arg := range named {
 		ref, err := download.ParseRef(arg)
 		if err != nil {
-			return nil, nil, err
+			return downloadChoice{}, err
 		}
 		refs = append(refs, ref)
 	}
 	for _, arg := range s.exclude {
 		ref, err := download.ParseRef(arg)
 		if err != nil {
-			return nil, nil, fault.Wrap(fault.Invalid, err, "--exclude: "+fault.Message(err))
+			return downloadChoice{}, fault.Wrap(fault.Invalid, err, "--exclude: "+fault.Message(err))
 		}
 		excludes = append(excludes, ref)
 	}
 	if s.refsFile != "" {
 		r, ex, err := a.readRefsFile(s.refsFile)
 		if err != nil {
-			return nil, nil, err
+			return downloadChoice{}, err
 		}
 		refs, excludes = append(refs, r...), append(excludes, ex...)
 	}
-	if s.filtered() {
+	switch {
+	case s.search != "" || s.refresh || s.level != "":
+		return a.downloadSearch(ctx, cmd, c, tenant, refs, excludes, s)
+	case s.filtered():
 		if len(refs) > 0 {
-			return nil, nil, fault.New(fault.Invalid, "a series filter selects series of the whole tenant: name no references with it (exclusions are taken)")
+			return downloadChoice{}, fault.New(fault.Invalid, "a series filter selects series of the whole tenant: name no references with it (exclusions are taken)")
 		}
 		refs, err := a.filteredSeries(ctx, cmd, c, tenant, s)
-		return refs, excludes, err
-	}
-	if len(refs) > 0 {
-		return refs, excludes, nil
-	}
-	if s.selection != "" && len(excludes) == 0 {
+		return downloadChoice{refs: refs, excludes: excludes}, err
+	case len(refs) > 0:
+		return downloadChoice{refs: refs, excludes: excludes}, nil
+	case s.selection != "" && len(excludes) == 0:
 		saved, found, err := download.SelectionRefs(s.selection)
 		if err != nil {
-			return nil, nil, fault.Wrap(fault.Invalid, err, err.Error())
+			return downloadChoice{}, fault.Wrap(fault.Invalid, err, err.Error())
 		}
 		if found {
 			if saved.Tenant != tenant {
-				return nil, nil, fault.New(fault.Invalid, fmt.Sprintf("the selection file %s was made for tenant %q, not %q", output.Clean(s.selection), output.Clean(saved.Tenant), output.Clean(tenant)))
+				return downloadChoice{}, selectionTenant(s.selection, saved.Tenant, tenant)
 			}
-			return saved.Refs, saved.Excludes, nil
+			if saved.Search != nil {
+				a.resumingLine(saved.Search)
+			}
+			return downloadChoice{refs: saved.Refs, excludes: saved.Excludes, search: saved.Search, frozen: saved.Frozen}, nil
 		}
 	}
-	return nil, nil, fault.New(fault.Invalid, "name what to download: a <patient>[/<study>[/<series>[/<instance>]]], --refs-file, a series filter such as --modality, or a --selection file from an earlier run; an exclusion alone names nothing")
+	return downloadChoice{}, fault.New(fault.Invalid, "name what to download: a <patient>[/<study>[/<series>[/<instance>]]], --refs-file, a series filter such as --modality, --search, or a --selection file from an earlier run; an exclusion alone names nothing")
+}
+
+// selectionTenant is the refusal of a selection file made for another tenant.
+func selectionTenant(path, made, tenant string) error {
+	return fault.New(fault.Invalid, fmt.Sprintf("the selection file %s was made for tenant %q, not %q", output.Clean(path), output.Clean(made), output.Clean(tenant)))
+}
+
+// downloadSearch resolves a download chosen by --search: a rerun of the same
+// search on its selection file resumes the set frozen in it, another search is
+// refused, and otherwise the search runs (--refresh runs it again whatever the
+// file holds) and the rows it finds are what this run freezes.
+func (a *app) downloadSearch(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, refs, excludes [][]string, s *downloadSet) (downloadChoice, error) {
+	switch {
+	case s.search == "" && s.refresh:
+		return downloadChoice{}, fault.New(fault.Invalid, "--refresh searches again: it needs --search")
+	case s.search == "":
+		return downloadChoice{}, fault.New(fault.Invalid, "--level chooses what --search lists: give --search too")
+	case len(refs) > 0:
+		return downloadChoice{}, fault.New(fault.Invalid, "--search chooses the whole set: name no references or --refs-file with it (exclusions are taken)")
+	case s.filtered():
+		return downloadChoice{}, fault.New(fault.Invalid, "--search and the series filters are two ways of choosing the set: give one")
+	}
+	level := renamedLevel(s.level)
+	if level == "" {
+		level = "series"
+	}
+	lv, ok := searchLevels[level]
+	if !ok {
+		return downloadChoice{}, fault.New(fault.Invalid, fmt.Sprintf("--level is instance, series, study or patient, not %q", output.Clean(s.level)))
+	}
+	cond := strings.TrimSpace(s.search)
+	if s.selection != "" {
+		saved, found, err := download.SelectionRefs(s.selection)
+		if err != nil {
+			return downloadChoice{}, fault.Wrap(fault.Invalid, err, err.Error())
+		}
+		if found && saved.Tenant != tenant {
+			return downloadChoice{}, selectionTenant(s.selection, saved.Tenant, tenant)
+		}
+		if found && saved.Search != nil && !s.refresh {
+			if saved.Search.Level != level || saved.Search.Condition != cond {
+				return downloadChoice{}, fault.New(fault.Invalid, fmt.Sprintf("the selection file %s holds another search (%s: %s); give another --out or --selection, or --refresh to search again into this directory", output.Clean(s.selection), output.Clean(saved.Search.Level), output.Clean(saved.Search.Condition)))
+			}
+			if len(excludes) == 0 {
+				excludes = saved.Excludes
+			}
+			a.resumingLine(saved.Search)
+			return downloadChoice{excludes: excludes, search: saved.Search, frozen: saved.Frozen}, nil
+		}
+	}
+	rows, err := a.searchRows(ctx, cmd, c, tenant, lv, cond)
+	if err != nil {
+		return downloadChoice{}, err
+	}
+	if len(rows) == 0 {
+		return downloadChoice{}, fault.New(fault.NotFound, fmt.Sprintf("the search finds no %s", level))
+	}
+	return downloadChoice{refs: rows, excludes: excludes, search: &download.SearchRecord{Level: level, Condition: cond, At: a.env.Now()}}, nil
+}
+
+// resumingLine says, on standard error, that a frozen set is resumed.
+func (a *app) resumingLine(r *download.SearchRecord) {
+	_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: resuming the set frozen at %s by the search %s\n", r.At.UTC().Format(time.RFC3339), output.Clean(r.Condition))
+}
+
+// searchRows lists every row a search finds at a level, a thousand a page, as
+// references. Ordering does not matter: files go in the stream's order.
+func (a *app) searchRows(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, lv v1.SearchLevel, cond string) ([][]string, error) {
+	items, _, err := fetchPages(ctx, listFlags{all: true}, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
+		res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SearchResponse, error) {
+			return c.Search.Search(ctx, &v1.SearchRequest{Tenant: tenant, Level: lv, Query: cond, PageSize: size, PageToken: token})
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		var rows []proto.Message
+		for _, p := range res.GetPatients() {
+			rows = append(rows, p)
+		}
+		for _, st := range res.GetStudies() {
+			rows = append(rows, st)
+		}
+		for _, se := range res.GetSeries() {
+			rows = append(rows, se)
+		}
+		for _, in := range res.GetInstances() {
+			rows = append(rows, in)
+		}
+		return rows, res.GetNextPageToken(), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	refs := make([][]string, 0, len(items))
+	for _, it := range items {
+		var ref []string
+		switch r := it.(type) {
+		case *v1.Series:
+			ref = []string{r.GetPatientLabel(), r.GetStudyLabel(), r.GetLabel()}
+		case *v1.Study:
+			ref = []string{r.GetPatientLabel(), r.GetLabel()}
+		case *v1.Patient:
+			ref = []string{r.GetLabel()}
+		case *v1.SearchInstance:
+			ref = []string{r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel(), r.GetSopInstanceUid()}
+		}
+		if _, err := download.ParseRef(strings.Join(ref, "/")); err != nil {
+			return nil, fault.New(fault.Internal, "the server listed a row under a name that is not a label: "+output.Clean(strings.Join(ref, "/")))
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
 }
 
 // readRefsFile reads a list of references and exclusions from a file, or

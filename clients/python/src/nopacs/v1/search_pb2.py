@@ -22,11 +22,12 @@ _runtime_version.ValidateProtobufRuntimeVersion(
 _sym_db = _symbol_database.Default()
 
 
+from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 from nopacs.v1 import catalog_pb2 as nopacs_dot_v1_dot_catalog__pb2
 from nopacs.v1 import job_pb2 as nopacs_dot_v1_dot_job__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16nopacs/v1/search.proto\x12\tnopacs.v1\x1a\x17nopacs/v1/catalog.proto\x1a\x13nopacs/v1/job.proto\"=\n\x18\x42\x61\x63kfillAttributeRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tattribute\x18\x02 \x01(\t\"8\n\x19\x42\x61\x63kfillAttributeResponse\x12\x1b\n\x03job\x18\x01 \x01(\x0b\x32\x0e.nopacs.v1.Job\"\x9f\x01\n\rSearchRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12%\n\x05level\x18\x02 \x01(\x0e\x32\x16.nopacs.v1.SearchLevel\x12\x12\n\x05query\x18\x03 \x01(\tB\x03\x80\x01\x01\x12\x11\n\tpage_size\x18\x04 \x01(\x05\x12\x12\n\npage_token\x18\x05 \x01(\t\x12\r\n\x05\x63ount\x18\x06 \x01(\x08\x12\r\n\x05\x66\x61\x63\x65t\x18\x07 \x01(\t\"\x83\x02\n\x0eSearchResponse\x12$\n\x08patients\x18\x01 \x03(\x0b\x32\x12.nopacs.v1.Patient\x12!\n\x07studies\x18\x02 \x03(\x0b\x32\x10.nopacs.v1.Study\x12!\n\x06series\x18\x03 \x03(\x0b\x32\x11.nopacs.v1.Series\x12\x17\n\x0fnext_page_token\x18\x04 \x01(\t\x12\x18\n\x0btotal_count\x18\x05 \x01(\x03H\x00\x88\x01\x01\x12\x1c\n\x14total_is_lower_bound\x18\x06 \x01(\x08\x12$\n\x05\x66\x61\x63\x65t\x18\x07 \x03(\x0b\x32\x15.nopacs.v1.FacetValueB\x0e\n\x0c_total_count\"/\n\nFacetValue\x12\x12\n\x05value\x18\x01 \x01(\tB\x03\x80\x01\x01\x12\r\n\x05\x63ount\x18\x02 \x01(\x03\"-\n\x1bListSearchAttributesRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\"\x85\x01\n\x1cListSearchAttributesResponse\x12.\n\nattributes\x18\x01 \x03(\x0b\x32\x1a.nopacs.v1.SearchAttribute\x12\x35\n\x0e\x63\x61talog_fields\x18\x02 \x03(\x0b\x32\x1d.nopacs.v1.SearchCatalogField\"\x8a\x01\n\x0fSearchAttribute\x12\r\n\x05\x66ield\x18\x01 \x01(\t\x12\r\n\x05ready\x18\x02 \x01(\x08\x12\x16\n\x0eseries_skipped\x18\x03 \x01(\x03\x12\x13\n\x0b\x64\x65scription\x18\x04 \x01(\t\x12\x0c\n\x04kind\x18\x05 \x01(\t\x12\x0f\n\x07\x65xample\x18\x06 \x01(\t\x12\r\n\x05multi\x18\x07 \x01(\x08\"f\n\x12SearchCatalogField\x12\r\n\x05\x66ield\x18\x01 \x01(\t\x12\r\n\x05level\x18\x02 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x03 \x01(\t\x12\x0c\n\x04kind\x18\x04 \x01(\t\x12\x0f\n\x07\x65xample\x18\x05 \x01(\t*v\n\x0bSearchLevel\x12\x1c\n\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n\x13SEARCH_LEVEL_SERIES\x10\x01\x12\x16\n\x12SEARCH_LEVEL_STUDY\x10\x02\x12\x18\n\x14SEARCH_LEVEL_PATIENT\x10\x03\x32\xa1\x02\n\rSearchService\x12\x42\n\x06Search\x12\x18.nopacs.v1.SearchRequest\x1a\x19.nopacs.v1.SearchResponse\"\x03\x90\x02\x01\x12l\n\x14ListSearchAttributes\x12&.nopacs.v1.ListSearchAttributesRequest\x1a\'.nopacs.v1.ListSearchAttributesResponse\"\x03\x90\x02\x01\x12^\n\x11\x42\x61\x63kfillAttribute\x12#.nopacs.v1.BackfillAttributeRequest\x1a$.nopacs.v1.BackfillAttributeResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16nopacs/v1/search.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/catalog.proto\x1a\x13nopacs/v1/job.proto\"=\n\x18\x42\x61\x63kfillAttributeRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tattribute\x18\x02 \x01(\t\"8\n\x19\x42\x61\x63kfillAttributeResponse\x12\x1b\n\x03job\x18\x01 \x01(\x0b\x32\x0e.nopacs.v1.Job\">\n\x19\x41\x64\x64SearchAttributeRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tattribute\x18\x02 \x01(\t\"h\n\x1a\x41\x64\x64SearchAttributeResponse\x12-\n\tattribute\x18\x01 \x01(\x0b\x32\x1a.nopacs.v1.SearchAttribute\x12\x1b\n\x03job\x18\x02 \x01(\x0b\x32\x0e.nopacs.v1.Job\"A\n\x1cRemoveSearchAttributeRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tattribute\x18\x02 \x01(\t\"<\n\x1dRemoveSearchAttributeResponse\x12\x1b\n\x03job\x18\x01 \x01(\x0b\x32\x0e.nopacs.v1.Job\"\xdc\x01\n\rSearchRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12%\n\x05level\x18\x02 \x01(\x0e\x32\x16.nopacs.v1.SearchLevel\x12\x12\n\x05query\x18\x03 \x01(\tB\x03\x80\x01\x01\x12\x11\n\tpage_size\x18\x04 \x01(\x05\x12\x12\n\npage_token\x18\x05 \x01(\t\x12\r\n\x05\x63ount\x18\x06 \x01(\x08\x12\r\n\x05\x66\x61\x63\x65t\x18\x07 \x01(\t\x12%\n\x05order\x18\x08 \x03(\x0b\x32\x16.nopacs.v1.SearchOrder\x12\x14\n\x0csaved_search\x18\t \x01(\t\"0\n\x0bSearchOrder\x12\r\n\x05\x66ield\x18\x01 \x01(\t\x12\x12\n\ndescending\x18\x02 \x01(\x08\"\xb1\x02\n\x0eSearchResponse\x12$\n\x08patients\x18\x01 \x03(\x0b\x32\x12.nopacs.v1.Patient\x12!\n\x07studies\x18\x02 \x03(\x0b\x32\x10.nopacs.v1.Study\x12!\n\x06series\x18\x03 \x03(\x0b\x32\x11.nopacs.v1.Series\x12\x17\n\x0fnext_page_token\x18\x04 \x01(\t\x12\x18\n\x0btotal_count\x18\x05 \x01(\x03H\x00\x88\x01\x01\x12\x1c\n\x14total_is_lower_bound\x18\x06 \x01(\x08\x12$\n\x05\x66\x61\x63\x65t\x18\x07 \x03(\x0b\x32\x15.nopacs.v1.FacetValue\x12,\n\tinstances\x18\x08 \x03(\x0b\x32\x19.nopacs.v1.SearchInstanceB\x0e\n\x0c_total_count\"/\n\nFacetValue\x12\x12\n\x05value\x18\x01 \x01(\tB\x03\x80\x01\x01\x12\r\n\x05\x63ount\x18\x02 \x01(\x03\"-\n\x1bListSearchAttributesRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\"\xbe\x01\n\x1cListSearchAttributesResponse\x12.\n\nattributes\x18\x01 \x03(\x0b\x32\x1a.nopacs.v1.SearchAttribute\x12\x35\n\x0e\x63\x61talog_fields\x18\x02 \x03(\x0b\x32\x1d.nopacs.v1.SearchCatalogField\x12\x37\n\x13instance_attributes\x18\x03 \x03(\x0b\x32\x1a.nopacs.v1.SearchAttribute\"\xe0\x01\n\x0fSearchAttribute\x12\r\n\x05\x66ield\x18\x01 \x01(\t\x12\r\n\x05ready\x18\x02 \x01(\x08\x12\x16\n\x0eseries_skipped\x18\x03 \x01(\x03\x12\x13\n\x0b\x64\x65scription\x18\x04 \x01(\t\x12\x0c\n\x04kind\x18\x05 \x01(\t\x12\x0f\n\x07\x65xample\x18\x06 \x01(\t\x12\r\n\x05multi\x18\x07 \x01(\x08\x12\x10\n\x08sortable\x18\x08 \x01(\x08\x12\x0f\n\x07\x61liases\x18\t \x03(\t\x12\x13\n\x0b\x61lias_level\x18\n \x01(\t\x12\r\n\x05\x65xtra\x18\x0b \x01(\x08\x12\r\n\x05state\x18\x0c \x01(\t\"\x89\x01\n\x12SearchCatalogField\x12\r\n\x05\x66ield\x18\x01 \x01(\t\x12\r\n\x05level\x18\x02 \x01(\t\x12\x13\n\x0b\x64\x65scription\x18\x03 \x01(\t\x12\x0c\n\x04kind\x18\x04 \x01(\t\x12\x0f\n\x07\x65xample\x18\x05 \x01(\t\x12\x10\n\x08sortable\x18\x06 \x01(\x08\x12\x0f\n\x07\x61liases\x18\x07 \x03(\t\"\xf1\x02\n\x0bSavedSearch\x12\x0c\n\x04name\x18\x01 \x01(\t\x12%\n\x05level\x18\x02 \x01(\x0e\x32\x16.nopacs.v1.SearchLevel\x12\x12\n\x05query\x18\x03 \x01(\tB\x03\x80\x01\x01\x12\x16\n\x0equery_withheld\x18\x04 \x01(\x08\x12%\n\x05order\x18\x05 \x03(\x0b\x32\x16.nopacs.v1.SearchOrder\x12\x18\n\x0b\x64\x65scription\x18\x06 \x01(\tB\x03\x80\x01\x01\x12\x0e\n\x06shared\x18\x07 \x01(\x08\x12\x14\n\x0cowner_key_id\x18\x08 \x01(\t\x12\x14\n\x0cowner_holder\x18\t \x01(\t\x12+\n\x07\x63reated\x18\n \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12+\n\x07updated\x18\x0b \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x0c\n\x04\x65tag\x18\x0c \x01(\t\x12\x1c\n\x14\x64\x65scription_withheld\x18\r \x01(\x08\"\xdc\x01\n\x11SaveSearchRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12%\n\x05level\x18\x03 \x01(\x0e\x32\x16.nopacs.v1.SearchLevel\x12\x12\n\x05query\x18\x04 \x01(\tB\x03\x80\x01\x01\x12%\n\x05order\x18\x05 \x03(\x0b\x32\x16.nopacs.v1.SearchOrder\x12\x18\n\x0b\x64\x65scription\x18\x06 \x01(\tB\x03\x80\x01\x01\x12\x0e\n\x06shared\x18\x07 \x01(\x08\x12\x0f\n\x07replace\x18\x08 \x01(\x08\x12\x0c\n\x04\x65tag\x18\t \x01(\t\"B\n\x12SaveSearchResponse\x12,\n\x0csaved_search\x18\x01 \x01(\x0b\x32\x16.nopacs.v1.SavedSearch\"5\n\x15GetSavedSearchRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\"F\n\x16GetSavedSearchResponse\x12,\n\x0csaved_search\x18\x01 \x01(\x0b\x32\x16.nopacs.v1.SavedSearch\"Q\n\x18ListSavedSearchesRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\x05\x12\x12\n\npage_token\x18\x03 \x01(\t\"d\n\x19ListSavedSearchesResponse\x12.\n\x0esaved_searches\x18\x01 \x03(\x0b\x32\x16.nopacs.v1.SavedSearch\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t\"F\n\x18\x44\x65leteSavedSearchRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x0c\n\x04\x65tag\x18\x03 \x01(\t\"\x1b\n\x19\x44\x65leteSavedSearchResponse*\x91\x01\n\x0bSearchLevel\x12\x1c\n\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n\x13SEARCH_LEVEL_SERIES\x10\x01\x12\x16\n\x12SEARCH_LEVEL_STUDY\x10\x02\x12\x18\n\x14SEARCH_LEVEL_PATIENT\x10\x03\x12\x19\n\x15SEARCH_LEVEL_INSTANCE\x10\x04\x32\xe1\x06\n\rSearchService\x12\x42\n\x06Search\x12\x18.nopacs.v1.SearchRequest\x1a\x19.nopacs.v1.SearchResponse\"\x03\x90\x02\x01\x12l\n\x14ListSearchAttributes\x12&.nopacs.v1.ListSearchAttributesRequest\x1a\'.nopacs.v1.ListSearchAttributesResponse\"\x03\x90\x02\x01\x12^\n\x11\x42\x61\x63kfillAttribute\x12#.nopacs.v1.BackfillAttributeRequest\x1a$.nopacs.v1.BackfillAttributeResponse\x12\x61\n\x12\x41\x64\x64SearchAttribute\x12$.nopacs.v1.AddSearchAttributeRequest\x1a%.nopacs.v1.AddSearchAttributeResponse\x12j\n\x15RemoveSearchAttribute\x12\'.nopacs.v1.RemoveSearchAttributeRequest\x1a(.nopacs.v1.RemoveSearchAttributeResponse\x12I\n\nSaveSearch\x12\x1c.nopacs.v1.SaveSearchRequest\x1a\x1d.nopacs.v1.SaveSearchResponse\x12Z\n\x0eGetSavedSearch\x12 .nopacs.v1.GetSavedSearchRequest\x1a!.nopacs.v1.GetSavedSearchResponse\"\x03\x90\x02\x01\x12\x63\n\x11ListSavedSearches\x12#.nopacs.v1.ListSavedSearchesRequest\x1a$.nopacs.v1.ListSavedSearchesResponse\"\x03\x90\x02\x01\x12\x63\n\x11\x44\x65leteSavedSearch\x12#.nopacs.v1.DeleteSavedSearchRequest\x1a$.nopacs.v1.DeleteSavedSearchResponse\"\x03\x90\x02\x02\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -37,30 +38,72 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_SEARCHREQUEST'].fields_by_name['query']._serialized_options = b'\200\001\001'
   _globals['_FACETVALUE'].fields_by_name['value']._loaded_options = None
   _globals['_FACETVALUE'].fields_by_name['value']._serialized_options = b'\200\001\001'
+  _globals['_SAVEDSEARCH'].fields_by_name['query']._loaded_options = None
+  _globals['_SAVEDSEARCH'].fields_by_name['query']._serialized_options = b'\200\001\001'
+  _globals['_SAVEDSEARCH'].fields_by_name['description']._loaded_options = None
+  _globals['_SAVEDSEARCH'].fields_by_name['description']._serialized_options = b'\200\001\001'
+  _globals['_SAVESEARCHREQUEST'].fields_by_name['query']._loaded_options = None
+  _globals['_SAVESEARCHREQUEST'].fields_by_name['query']._serialized_options = b'\200\001\001'
+  _globals['_SAVESEARCHREQUEST'].fields_by_name['description']._loaded_options = None
+  _globals['_SAVESEARCHREQUEST'].fields_by_name['description']._serialized_options = b'\200\001\001'
   _globals['_SEARCHSERVICE'].methods_by_name['Search']._loaded_options = None
   _globals['_SEARCHSERVICE'].methods_by_name['Search']._serialized_options = b'\220\002\001'
   _globals['_SEARCHSERVICE'].methods_by_name['ListSearchAttributes']._loaded_options = None
   _globals['_SEARCHSERVICE'].methods_by_name['ListSearchAttributes']._serialized_options = b'\220\002\001'
-  _globals['_SEARCHLEVEL']._serialized_start=1105
-  _globals['_SEARCHLEVEL']._serialized_end=1223
-  _globals['_BACKFILLATTRIBUTEREQUEST']._serialized_start=83
-  _globals['_BACKFILLATTRIBUTEREQUEST']._serialized_end=144
-  _globals['_BACKFILLATTRIBUTERESPONSE']._serialized_start=146
-  _globals['_BACKFILLATTRIBUTERESPONSE']._serialized_end=202
-  _globals['_SEARCHREQUEST']._serialized_start=205
-  _globals['_SEARCHREQUEST']._serialized_end=364
-  _globals['_SEARCHRESPONSE']._serialized_start=367
-  _globals['_SEARCHRESPONSE']._serialized_end=626
-  _globals['_FACETVALUE']._serialized_start=628
-  _globals['_FACETVALUE']._serialized_end=675
-  _globals['_LISTSEARCHATTRIBUTESREQUEST']._serialized_start=677
-  _globals['_LISTSEARCHATTRIBUTESREQUEST']._serialized_end=722
-  _globals['_LISTSEARCHATTRIBUTESRESPONSE']._serialized_start=725
-  _globals['_LISTSEARCHATTRIBUTESRESPONSE']._serialized_end=858
-  _globals['_SEARCHATTRIBUTE']._serialized_start=861
-  _globals['_SEARCHATTRIBUTE']._serialized_end=999
-  _globals['_SEARCHCATALOGFIELD']._serialized_start=1001
-  _globals['_SEARCHCATALOGFIELD']._serialized_end=1103
-  _globals['_SEARCHSERVICE']._serialized_start=1226
-  _globals['_SEARCHSERVICE']._serialized_end=1515
+  _globals['_SEARCHSERVICE'].methods_by_name['GetSavedSearch']._loaded_options = None
+  _globals['_SEARCHSERVICE'].methods_by_name['GetSavedSearch']._serialized_options = b'\220\002\001'
+  _globals['_SEARCHSERVICE'].methods_by_name['ListSavedSearches']._loaded_options = None
+  _globals['_SEARCHSERVICE'].methods_by_name['ListSavedSearches']._serialized_options = b'\220\002\001'
+  _globals['_SEARCHSERVICE'].methods_by_name['DeleteSavedSearch']._loaded_options = None
+  _globals['_SEARCHSERVICE'].methods_by_name['DeleteSavedSearch']._serialized_options = b'\220\002\002'
+  _globals['_SEARCHLEVEL']._serialized_start=2850
+  _globals['_SEARCHLEVEL']._serialized_end=2995
+  _globals['_BACKFILLATTRIBUTEREQUEST']._serialized_start=116
+  _globals['_BACKFILLATTRIBUTEREQUEST']._serialized_end=177
+  _globals['_BACKFILLATTRIBUTERESPONSE']._serialized_start=179
+  _globals['_BACKFILLATTRIBUTERESPONSE']._serialized_end=235
+  _globals['_ADDSEARCHATTRIBUTEREQUEST']._serialized_start=237
+  _globals['_ADDSEARCHATTRIBUTEREQUEST']._serialized_end=299
+  _globals['_ADDSEARCHATTRIBUTERESPONSE']._serialized_start=301
+  _globals['_ADDSEARCHATTRIBUTERESPONSE']._serialized_end=405
+  _globals['_REMOVESEARCHATTRIBUTEREQUEST']._serialized_start=407
+  _globals['_REMOVESEARCHATTRIBUTEREQUEST']._serialized_end=472
+  _globals['_REMOVESEARCHATTRIBUTERESPONSE']._serialized_start=474
+  _globals['_REMOVESEARCHATTRIBUTERESPONSE']._serialized_end=534
+  _globals['_SEARCHREQUEST']._serialized_start=537
+  _globals['_SEARCHREQUEST']._serialized_end=757
+  _globals['_SEARCHORDER']._serialized_start=759
+  _globals['_SEARCHORDER']._serialized_end=807
+  _globals['_SEARCHRESPONSE']._serialized_start=810
+  _globals['_SEARCHRESPONSE']._serialized_end=1115
+  _globals['_FACETVALUE']._serialized_start=1117
+  _globals['_FACETVALUE']._serialized_end=1164
+  _globals['_LISTSEARCHATTRIBUTESREQUEST']._serialized_start=1166
+  _globals['_LISTSEARCHATTRIBUTESREQUEST']._serialized_end=1211
+  _globals['_LISTSEARCHATTRIBUTESRESPONSE']._serialized_start=1214
+  _globals['_LISTSEARCHATTRIBUTESRESPONSE']._serialized_end=1404
+  _globals['_SEARCHATTRIBUTE']._serialized_start=1407
+  _globals['_SEARCHATTRIBUTE']._serialized_end=1631
+  _globals['_SEARCHCATALOGFIELD']._serialized_start=1634
+  _globals['_SEARCHCATALOGFIELD']._serialized_end=1771
+  _globals['_SAVEDSEARCH']._serialized_start=1774
+  _globals['_SAVEDSEARCH']._serialized_end=2143
+  _globals['_SAVESEARCHREQUEST']._serialized_start=2146
+  _globals['_SAVESEARCHREQUEST']._serialized_end=2366
+  _globals['_SAVESEARCHRESPONSE']._serialized_start=2368
+  _globals['_SAVESEARCHRESPONSE']._serialized_end=2434
+  _globals['_GETSAVEDSEARCHREQUEST']._serialized_start=2436
+  _globals['_GETSAVEDSEARCHREQUEST']._serialized_end=2489
+  _globals['_GETSAVEDSEARCHRESPONSE']._serialized_start=2491
+  _globals['_GETSAVEDSEARCHRESPONSE']._serialized_end=2561
+  _globals['_LISTSAVEDSEARCHESREQUEST']._serialized_start=2563
+  _globals['_LISTSAVEDSEARCHESREQUEST']._serialized_end=2644
+  _globals['_LISTSAVEDSEARCHESRESPONSE']._serialized_start=2646
+  _globals['_LISTSAVEDSEARCHESRESPONSE']._serialized_end=2746
+  _globals['_DELETESAVEDSEARCHREQUEST']._serialized_start=2748
+  _globals['_DELETESAVEDSEARCHREQUEST']._serialized_end=2818
+  _globals['_DELETESAVEDSEARCHRESPONSE']._serialized_start=2820
+  _globals['_DELETESAVEDSEARCHRESPONSE']._serialized_end=2847
+  _globals['_SEARCHSERVICE']._serialized_start=2998
+  _globals['_SEARCHSERVICE']._serialized_end=3863
 # @@protoc_insertion_point(module_scope)

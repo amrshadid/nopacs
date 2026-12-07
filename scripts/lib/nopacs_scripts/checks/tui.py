@@ -102,7 +102,11 @@ def scenario_quit(binary, helper_path):
               "the header line reads whole on the screen")
         s.press("1")
         check(s.wait_for("t000"), "the tenant list is drawn after a key")
-        check("connection refused" in s.screen.text(), "a tenant that is not ready shows its reason")
+        # The row's state is cut to leave the creation time whole at 80
+        # columns; the note under the list says the reason in full for the row
+        # the cursor is on.
+        s.press("\x1b[B")
+        check(s.wait_for("is unreachable: connection refused"), "a tenant that is not ready shows its reason")
         s.press("q")
         code = s.finish()
         check(code == 0, "q ends the program with status 0 (got %r)" % code)
@@ -143,13 +147,13 @@ def scenario_paging(binary, helper_path):
         stats = helper_stats(helper)
         check(stats.get("ListTenants", 0) >= 1 and not stats.get("ListTenantsNext"), "the first page was fetched when the list opened, and no other")
         for _ in range(60):
-            s.press("j")
+            s.press("\x1b[B")
         # An absent call cannot be waited for: this dwell can only let a wrong
         # fetch show, never fail a right program.
         s.read(0.5)
         check(not helper_stats(helper).get("ListTenantsNext"), "60 rows down, still one page")
         for _ in range(40):
-            s.press("j")
+            s.press("\x1b[B")
         # The screen is drawn as differences, so one changed digit is not a
         # word to look for; the server's own count of the page calls it
         # answered is the proof.

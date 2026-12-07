@@ -127,7 +127,7 @@ func TestSlowServerLeavesTheScreenResponsive(t *testing.T) {
 	started := time.Now()
 	go func() { answers <- fetch() }()
 
-	for _, key := range []string{"down", "j", "/", "x"} {
+	for _, key := range []string{"down", "up", "/", "x"} {
 		begun := time.Now()
 		next, _ := r.m.Update(keyMsg(key))
 		if took := time.Since(begun); took > 100*time.Millisecond {

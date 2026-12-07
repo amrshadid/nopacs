@@ -292,8 +292,10 @@ reachable from the internet. So:
 | `list_patients` | A tenant's patients, with counts and sizes; by label prefix |
 | `list_studies` | Studies of a patient or of the tenant; by label prefix, study dates or modality |
 | `list_series` | Series of a study, a patient or the tenant; by modality or series description |
-| `search` | Series, studies or patients that meet a [condition](searching.md), with a count or a facet |
-| `search_attributes` | The fields a tenant's conditions can name |
+| `search` | Series, studies, patients or [instances](searching.md#instances) that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering), or a [saved search](searching.md#saved-searches) by name |
+| `search_attributes` | The fields a tenant's conditions can name, and which of them sort; the attributes of an instance row and whether the instance rows are built (`instanceAttributes`) |
+| `saved_searches` | A tenant's [saved searches](searching.md#saved-searches): list, show, keep and remove (each change previewed and confirmed); `search` runs one with `saved_search` |
+| `get_topics`, `list_topic_names` | A patient's, study's or series' [topics](searching.md#topics), and the topic names in use with how many rows hold each |
 | `series_metadata` | A series' DICOM header as archived, cut to the attributes named |
 | `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
 | `contact_sheet` | Many images of a series tiled into one picture, each tile labeled ([below](#looking-at-images)) |
@@ -301,9 +303,17 @@ reachable from the internet. So:
 | `view_instance` | One image at up to 1,024 pixels, by its number or by instance and frame |
 | `image_attributes` | Every archived attribute of an instance, with the functional groups of the frames asked |
 | `list_jobs`, `get_job`, `job_report` | A tenant's jobs, one job, and a job's report |
-| `export_search` | The rows of a search as a table ([export](export.md)), at most 1,000, without writing a file |
+| `export_search` | The rows of a search as a table ([export](export.md)), at any level (instances too), in an order if one is given, at most 1,000, without writing a file |
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run |
 | `manage_...`, `verify_audit`, `command_help` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)) |
+
+A search at the `instance` level answers each file's labels, SOP Instance UID, SOP Class
+UID, Instance Number and size under `instances`; its rows are built first (a search
+before then is refused and says so, and `search_attributes` shows their state). The
+assistant lists and exports what a search found but does not download it: a download
+writes files on the computer, which no tool does, so the person runs
+`nopacs dataset download --search ... --level instance`, or pipes `search --refs`
+into `dataset download --refs-file -`.
 
 Every patient, study and series a tool answers carries its [stable id](../concepts/archive.md#stable-ids)
 beside its labels. `list_studies` takes `patient_id`, `list_series` takes `patient_id` or
@@ -491,6 +501,9 @@ its `action` is the command's own name:
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
+| `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
+| `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |
+| `remove_topics` | `topic remove`: take topics off a row |
 | `verify_audit` | `audit verify` |
 
 A call names the command's arguments in `args`, in the order of its usage, and

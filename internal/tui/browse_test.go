@@ -22,7 +22,7 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 		r.key("enter", "enter", "c")
 		r.expect("Patients of lab1  [2 rows]", "PATIENT", "STUDIES", "INSTANCES", "SIZE", "FIRST ARCHIVED",
 			"pat-u7ltdkd4", "9,000", "3.0 GiB", "pat-b2c9m1xq", "enter studies",
-			"─ pat-u7ltdkd4 ", "Holds     2 studies, 9,000 instance(s), 3.0 GiB", "first 2026-11-15 15:00:00")
+			"─ pat-u7ltdkd4 ", "Holds     2 studies, 9,000 instances, 3.0 GiB", "first 2026-11-15 15:00:00")
 
 		r.key("enter")
 		r.expect("Studies of pat-u7ltdkd4  [2 rows]", "STUDY DATE", "MODALITIES", "stu-k9w0p4ra", "20260212", "CT,MR", "enter series",

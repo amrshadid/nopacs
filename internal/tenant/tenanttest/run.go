@@ -3,6 +3,7 @@
 package tenanttest
 
 import (
+	"context"
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -19,6 +20,12 @@ type Driver struct {
 	// Scratch makes the scratch schema a rebuild names on a driver that
 	// needs one; nil for one that needs none.
 	Scratch Scratch
+	// SeedSavedSearches writes n saved searches straight into st's table in
+	// one statement, as the bound per tenant's test needs a tenant at the
+	// bound without a thousand changes through the port: valid rows, of
+	// keys each holding at most tenant.MaxSavedSearchesPerKey, none named
+	// as a test names its own.
+	SeedSavedSearches func(tb testing.TB, st EventStore, n int)
 }
 
 // Run runs the whole contract suite of the tenant port against d's stores:
@@ -38,6 +45,15 @@ func Run(t *testing.T, d Driver) {
 	})
 	t.Run("Pipeline", func(t *testing.T) {
 		runPipeline(t, func(tb testing.TB, id string) tenant.Pipeline { return d.Open(tb, id) })
+	})
+	t.Run("SavedSearchTenantBound", func(t *testing.T) {
+		t.Parallel()
+		if d.SeedSavedSearches == nil {
+			t.Fatal("the driver gives no way to seed saved searches")
+		}
+		p := d.Open(t, SuiteTenant)
+		testSavedSearchTenantBound(&penv{env: &env{T: t, s: p, ctx: context.Background()}, p: p,
+			open: func(tb testing.TB, id string) tenant.Pipeline { return d.Open(tb, id) }}, func(n int) { d.SeedSavedSearches(t, p, n) })
 	})
 	t.Run("PipelineShared", func(t *testing.T) {
 		runPipelineShared(t, func(tb testing.TB, id string) (tenant.Pipeline, tenant.Pipeline) {

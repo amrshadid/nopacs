@@ -146,7 +146,7 @@ func TestRuleReviewSavesWithoutATypedName(t *testing.T) {
 	checks := r.calls("CreateRetentionRule")
 	r.put(lblRuleKeep, "seven")
 	r.submit()
-	r.expect("Keep at least is not a period")
+	r.expect("Keep at least: ", "is not a period")
 	if r.calls("CreateRetentionRule") != checks {
 		t.Fatalf("a check was asked for with a period that is not one")
 	}
@@ -387,7 +387,7 @@ func TestDisposeShowsItsPreviewAndNeedsTheRuleNameTyped(t *testing.T) {
 		r.key("c")
 		r.typeText("seven-years")
 		r.key("enter")
-		r.expect("disposal queued as job job_1")
+		r.expect("Job job_1", "disposal queued as job job_1")
 		if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetRule() != "seven-years" || dj.GetReason() != "retention period over" || dj.GetStudies() != 2 {
 			t.Errorf("the dispose job: %v", dj)
 		}
@@ -421,7 +421,7 @@ func TestDueRowDisposesOnlyItsStudy(t *testing.T) {
 	r.key("c")
 	r.typeText("seven-years")
 	r.key("enter")
-	r.expect("disposal queued as job job_1")
+	r.expect("Job job_1", "disposal queued as job job_1")
 	if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetStudies() != 1 || dj.GetReason() != "consent withdrawn" {
 		t.Errorf("the dispose job of one study: %v", dj)
 	}

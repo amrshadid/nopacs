@@ -28,7 +28,7 @@ func createScrubJob(c *ctx, owner int, tenant, storage string) tea.Cmd {
 			return cl.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: tenant, Kind: &v1.CreateJobRequest_Scrub{Scrub: &v1.ScrubJob{Storage: storage}}})
 		})
 		return answer(res, err, func(r *v1.CreateJobResponse) tea.Msg {
-			return actionDoneMsg{note: "scrub job " + r.GetJob().GetId() + " queued"}
+			return jobQueuedMsg{job: r.GetJob().GetId(), note: "scrub job " + r.GetJob().GetId() + " queued: findings it records go to the findings list"}
 		})
 	})
 }
@@ -41,7 +41,11 @@ func createRebuildJob(c *ctx, owner int, tenant string, mode v1.RebuildJobMode, 
 			return cl.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: tenant, Kind: &v1.CreateJobRequest_Rebuild{Rebuild: &v1.RebuildJob{Mode: mode, FromStorage: from}}})
 		})
 		return answer(res, err, func(r *v1.CreateJobResponse) tea.Msg {
-			return actionDoneMsg{note: "rebuild job " + r.GetJob().GetId() + " queued"}
+			note := "rebuild job " + r.GetJob().GetId() + " queued: compare changes nothing"
+			if mode == v1.RebuildJobMode_REBUILD_JOB_MODE_REPLACE {
+				note = "rebuild job " + r.GetJob().GetId() + " queued: replace swaps the catalog when it ends"
+			}
+			return jobQueuedMsg{job: r.GetJob().GetId(), note: note}
 		})
 	})
 }

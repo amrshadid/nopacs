@@ -5,9 +5,12 @@ package settings
 import (
 	"errors"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/core/pathname"
 )
 
 // The settings of who may reach the API from where, and how long a key
@@ -62,6 +65,25 @@ const (
 	// expiring, in the status and as an event (ParseExpiryWarning).
 	// Installation-only.
 	KeyExpiryWarning = "key.expiry-warning"
+	// KeyRequestTenants is the tenants a person who holds no key may ask
+	// for a key on, which an installation's admin then approves or refuses
+	// (ParseKeyRequestTenants); empty, the default, turns key requests off,
+	// and the two calls that make and follow one answer as any call without
+	// a key is answered. Installation-only.
+	KeyRequestTenants = "key.request.tenants"
+	// KeyRequestPerAddress is how many key requests one address may make in
+	// an hour, an IPv6 address counted by its /64
+	// (ParseKeyRequestPerAddress). Installation-only.
+	KeyRequestPerAddress = "key.request.per-address"
+	// KeyRequestOpenPerTenant is how many key requests may wait for a
+	// decision on one tenant (ParseKeyRequestOpen). Installation-only.
+	KeyRequestOpenPerTenant = "key.request.open-per-tenant"
+	// KeyRequestOpen is how many key requests may wait for a decision in
+	// all (ParseKeyRequestOpen). Installation-only.
+	KeyRequestOpen = "key.request.open"
+	// KeyRequestLifetime is how long a key request waits for a decision
+	// before it expires (ParseKeyRequestLifetime). Installation-only.
+	KeyRequestLifetime = "key.request.lifetime"
 )
 
 // The bounds of the access settings.
@@ -81,6 +103,17 @@ const (
 	// MinExpiryWarning and MaxExpiryWarning bound key.expiry-warning.
 	MinExpiryWarning = time.Hour
 	MaxExpiryWarning = 365 * 24 * time.Hour
+	// MaxKeyRequestTenants bounds the tenants key.request.tenants lists.
+	MaxKeyRequestTenants = 256
+	// MaxKeyRequestPerAddress bounds key.request.per-address.
+	MaxKeyRequestPerAddress = 1000
+	// MaxKeyRequestOpen bounds key.request.open-per-tenant and
+	// key.request.open: more waiting requests than a person could review.
+	MaxKeyRequestOpen = 100000
+	// MinKeyRequestLifetime and MaxKeyRequestLifetime bound
+	// key.request.lifetime.
+	MinKeyRequestLifetime = time.Hour
+	MaxKeyRequestLifetime = 7 * 24 * time.Hour
 )
 
 // accessDefinitions returns the definitions of the access settings, for
@@ -119,7 +152,79 @@ func accessDefinitions() []Definition {
 	}, {
 		Name: KeyExpiryWarning, Default: "7d",
 		Validate: func(v string) error { _, err := ParseExpiryWarning(v); return err },
+	}, {
+		// Empty by default: no one without a key can ask for one until the
+		// installation's admin names a tenant.
+		Name: KeyRequestTenants, Default: "",
+		Validate: func(v string) error { _, err := ParseKeyRequestTenants(v); return err },
+	}, {
+		// Five an hour lets a person retry a mistyped request and stops a
+		// script from filling the queue of waiting requests from one place.
+		Name: KeyRequestPerAddress, Default: "5",
+		Validate: func(v string) error { _, err := ParseKeyRequestPerAddress(v); return err },
+	}, {
+		// Twenty waiting requests on one tenant is a busy day of a lab's
+		// newcomers; a hundred in all keeps the list one person reviews.
+		Name: KeyRequestOpenPerTenant, Default: "20",
+		Validate: func(v string) error { _, err := ParseKeyRequestOpen(v); return err },
+	}, {
+		Name: KeyRequestOpen, Default: "100",
+		Validate: func(v string) error { _, err := ParseKeyRequestOpen(v); return err },
+	}, {
+		// A working day: the asker reads the code out to the admin the same
+		// day, and a request no one decided ends by itself.
+		Name: KeyRequestLifetime, Default: "8h",
+		Validate: func(v string) error { _, err := ParseKeyRequestLifetime(v); return err },
 	}}
+}
+
+// ParseKeyRequestTenants reads key.request.tenants: tenants' names
+// separated by commas, without spaces, each following the rule of a
+// tenant's name, none twice, at most MaxKeyRequestTenants; empty lists
+// none.
+func ParseKeyRequestTenants(v string) ([]string, error) {
+	if v == "" {
+		return nil, nil
+	}
+	names := strings.Split(v, ",")
+	if len(names) > MaxKeyRequestTenants {
+		return nil, errors.New("lists at most " + strconv.Itoa(MaxKeyRequestTenants) + " tenants")
+	}
+	for i, n := range names {
+		if !pathname.ValidName(n) {
+			return nil, errors.New("has a name that does not follow the rule of a tenant's name: 1 to 63 of a-z, 0-9 and -, starting with a letter, separated by commas without spaces")
+		}
+		if slices.Contains(names[:i], n) {
+			return nil, errors.New("names the tenant " + n + " twice")
+		}
+	}
+	return names, nil
+}
+
+// ParseKeyRequestPerAddress reads key.request.per-address: a whole number
+// from 1 to MaxKeyRequestPerAddress.
+func ParseKeyRequestPerAddress(v string) (int, error) {
+	n, err := wholeNumber(v, MaxKeyRequestPerAddress)
+	if err != nil || n < 1 {
+		return 0, errors.New("is a whole number from 1 to " + strconv.Itoa(MaxKeyRequestPerAddress))
+	}
+	return int(n), nil
+}
+
+// ParseKeyRequestOpen reads key.request.open-per-tenant and
+// key.request.open: a whole number from 1 to MaxKeyRequestOpen.
+func ParseKeyRequestOpen(v string) (int, error) {
+	n, err := wholeNumber(v, MaxKeyRequestOpen)
+	if err != nil || n < 1 {
+		return 0, errors.New("is a whole number from 1 to " + strconv.Itoa(MaxKeyRequestOpen))
+	}
+	return int(n), nil
+}
+
+// ParseKeyRequestLifetime reads key.request.lifetime: a duration
+// (ParseDuration) from 1h to 7d.
+func ParseKeyRequestLifetime(v string) (time.Duration, error) {
+	return durationIn(v, MinKeyRequestLifetime, MaxKeyRequestLifetime, "1h", "7d")
 }
 
 // Networks is a list of IP networks, as the access settings and a key's

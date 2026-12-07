@@ -246,6 +246,13 @@ func InstallationEventLineIn(e *v1.Event, loc *time.Location) string {
 		if k.GetUntil() != nil {
 			line += " until " + Moment(k.GetUntil().AsTime(), loc)
 		}
+		if k.GetChange() == v1.KeyChange_KEY_CHANGE_REQUESTED {
+			kind := ""
+			if k.GetMasked() {
+				kind = "masked "
+			}
+			line += fmt.Sprintf(" as %s%s on tenant %s, waiting for approval", kind, spacedWord(k.GetRole().String(), "ROLE_"), k.GetTenant())
+		}
 		return line + by(k.GetActorKey(), k.GetAuditEntry())
 	case *v1.Event_GrantChanged:
 		g := p.GrantChanged

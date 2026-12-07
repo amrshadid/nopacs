@@ -255,8 +255,8 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAsFramesDo(t *testing.T) {
 	}
 	for _, level := range []string{series, "studies/" + sess.StudyUID} {
 		retrieve := web.get(t, http.MethodGet, webPath(level), masked, "Accept", acceptStored)
-		if retrieve.status != http.StatusForbidden {
-			t.Fatalf("%s retrieved by the masked key: %d, the test needs it refused", level, retrieve.status)
+		if retrieve.status != http.StatusNotFound {
+			t.Fatalf("%s retrieved by the masked key: %d, the test needs it answered as one the tenant does not hold", level, retrieve.status)
 		}
 		for _, kind := range []string{"/rendered", "/thumbnail"} {
 			got := web.get(t, http.MethodGet, webPath(level+kind), masked)

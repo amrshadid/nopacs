@@ -584,8 +584,9 @@ func (k Sending) adoptSeries(ctx context.Context, tx SendingTx, rec corr.Correct
 // rows they hang from, by name, after a restore rebuilt the catalog under
 // new ids: a hidden row whose parent the same delete hid keeps its id (the
 // parent comes back with it at an undo); one whose parent stayed in the
-// catalog (a study's patient, a series' study, an instance's series, a
-// study's modalities and a reception's counts of a series that stayed)
+// catalog (a study's patient, a series' study, an instance's series and its
+// search row, a study's modalities and a reception's counts of a series that
+// stayed)
 // takes the id that parent has now. The modalities go first, while the
 // hidden series still hold the old study ids that name their study.
 var relinkStatements = []string{
@@ -601,6 +602,12 @@ var relinkStatements = []string{
 		AND (SELECT count(*) FROM correction_series AS c WHERE c.correction_id = hidden_instances.correction_id) = 1
 		AND EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = (SELECT min(c.series_uid) FROM correction_series AS c
 			WHERE c.correction_id = hidden_instances.correction_id))`,
+	// An instance's hidden search row follows its hidden catalog row, which
+	// the statement before relinked: an undo puts both back under one series.
+	`UPDATE hidden_instance_search SET series_id = (SELECT h.series_id FROM hidden_instances AS h
+		WHERE h.correction_id = hidden_instance_search.correction_id AND h.sop_instance_uid = hidden_instance_search.sop_instance_uid)
+	WHERE EXISTS (SELECT 1 FROM hidden_instances AS h WHERE h.correction_id = hidden_instance_search.correction_id
+		AND h.sop_instance_uid = hidden_instance_search.sop_instance_uid AND h.series_id <> hidden_instance_search.series_id)`,
 	`UPDATE hidden_reception_series SET series_id = (SELECT s.id FROM series AS s WHERE s.series_uid =
 		(SELECT min(c.series_uid) FROM correction_series AS c WHERE c.correction_id = hidden_reception_series.correction_id))
 	WHERE series_id NOT IN (SELECT h.id FROM hidden_series AS h WHERE h.correction_id = hidden_reception_series.correction_id)

@@ -103,8 +103,9 @@ window, then color converted to RGB):
   frames in each request. The frames are read by range and checked against their
   SHA-256 as frames sent as stored are.
 - What a retrieve refuses a key, a rendered picture or thumbnail refuses it too, with
-  the same status: a masked key is refused every picture of an instance archived as
-  received, and of a series or study that holds one.
+  the same status: a masked key is answered every picture of an instance archived
+  as received, and of a series or study that holds one, as not held (`404`), the
+  same as a UID the tenant never held.
 - **A masked key is drawn only pixels known clean.** A picture shows any text
   burned into the pixels, which no header rule removes (PS3.15 E.3.1), so a
   rendered picture or thumbnail of an instance, a frame or a series is refused a

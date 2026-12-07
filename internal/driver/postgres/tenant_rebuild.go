@@ -56,7 +56,18 @@ var shadowOwnTables = []string{
 		series_uid text COLLATE "C" NOT NULL PRIMARY KEY,
 		content    text NOT NULL
 	)`,
+	shadowInstancesTable,
 }
+
+// shadowInstancesTable holds what the instance search table holds of each
+// instance the build found, as JSON, by its SOP Instance UID: the
+// activation writes it under the series the catalog in use holds the
+// instance in; %s is the schema's prefix. A shadow an earlier release made
+// lacks it, and is given it when opened (Open), so its build goes on.
+const shadowInstancesTable = `CREATE TABLE IF NOT EXISTS %ssearch_shadow_instances (
+	sop_instance_uid text COLLATE "C" NOT NULL PRIMARY KEY,
+	content          text NOT NULL
+)`
 
 // rebuild returns the rebuilds' implementation on t.
 func (t *Tenant) rebuild() sqlkit.Rebuild { return sqlkit.Rebuild{Sending: t.sending()} }
@@ -174,9 +185,13 @@ func (h shadowHost) mark(ctx context.Context, tx sqlkit.SendingTx, scratch strin
 	return job, made, found, err
 }
 
-// Open implements sqlkit.ShadowHost: the schema must be there.
+// Open implements sqlkit.ShadowHost: the schema must be there. A shadow
+// whose tables are made but lack the instance rows' table, which an earlier
+// release did not make, is given it, private as the others, so a build or
+// an activation that began before an upgrade goes on.
 func (h shadowHost) Open(ctx context.Context, scratch string) error {
-	return h.t.rebuild().Host.Read(ctx, "the scratch schema cannot be read", func(tx sqlkit.SendingTx) error {
+	var lacks bool
+	err := h.t.rebuild().Host.Read(ctx, "the scratch schema cannot be read", func(tx sqlkit.SendingTx) error {
 		var there bool
 		if _, err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = ?)`, []any{scratch}, &there); err != nil {
 			return err
@@ -184,7 +199,25 @@ func (h shadowHost) Open(ctx context.Context, scratch string) error {
 		if !there {
 			return tenant.Precondition("the scratch schema does not exist")
 		}
-		return nil
+		_, err := tx.QueryRow(ctx, `SELECT to_regclass(?) IS NOT NULL AND to_regclass(?) IS NULL`,
+			[]any{h.Prefix(scratch) + "rebuild_state", h.Prefix(scratch) + "search_shadow_instances"}, &lacks)
+		return err
+	})
+	if err != nil || !lacks {
+		return err
+	}
+	if err := tenant.ValidateScratch(scratch); err != nil {
+		return err
+	}
+	return h.t.rebuild().Host.Write(ctx, "the rebuild's shadow cannot be made", func(tx sqlkit.SendingTx) error {
+		_, made, found, err := h.mark(ctx, tx, scratch)
+		if err != nil || !found || !made {
+			return err
+		}
+		if _, err := tx.Exec(ctx, strings.Replace(shadowInstancesTable, "%s", h.Prefix(scratch), 1)); err != nil {
+			return err
+		}
+		return revokeOthers(ctx, tx, scratch)
 	})
 }
 

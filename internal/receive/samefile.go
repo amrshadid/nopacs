@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob/readat"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -356,5 +357,52 @@ func equalTails(a io.ReaderAt, aStart, aSize int64, b io.ReaderAt, bStart, bSize
 		case endA || endB:
 			return endA && endB && tenant.SHA256(sum.Sum(nil)) == bSum, nil
 		}
+	}
+}
+
+// repairs returns, of the files a claim answered as the same file as an
+// instance held, those whose instance a scrub marked damaged or missing,
+// each with the id of the finding that marked it: the same SOP Instance UID
+// and received checksum, a copy of what was archived, which is held as one
+// that repairs the instance rather than ignored as a duplicate. A file the
+// claim answered as a different file of a marked instance is held as one,
+// never compared with the damaged object (sameAsHeld). It asks the catalog
+// only when the claim answered a same or a different file.
+func (p *Pipeline) repairs(ctx context.Context, files []tenant.ReceivedFile, answers []tenant.Duplicate) (map[string]string, error) {
+	var uids []string
+	for i, d := range answers {
+		if d.Kind == tenant.SameFile || d.Kind == tenant.DifferentFile {
+			uids = append(uids, files[i].SOPInstanceUID)
+		}
+	}
+	if len(uids) == 0 {
+		return nil, nil
+	}
+	return p.store.DamagedInstances(ctx, uids)
+}
+
+// repairHeld reports whether a reception other than r holds, for the
+// repair of the instance the finding marked, a file of f's SOP Instance UID
+// and received checksum: one held copy per finding and checksum is kept,
+// however many times the same bytes are sent again. A record of r itself
+// (a step run again) is not another's: r's own hold is written again,
+// which the store skips.
+func (p *Pipeline) repairHeld(ctx context.Context, r tenant.Reception, f tenant.ReceivedFile, finding string) (bool, error) {
+	filter := tenant.QuarantineFilter{State: tenant.QuarantineHeld, Reason: tenant.QuarantineRepairsDamaged, SOPInstanceUID: f.SOPInstanceUID}
+	page := master.Page{Limit: master.MaxPageLimit}
+	for {
+		held, next, err := p.store.ListQuarantined(ctx, filter, page)
+		if err != nil {
+			return false, err
+		}
+		for _, q := range held {
+			if q.ReceptionID != r.ID && q.SHA256 == f.SHA256 && q.Details["finding"] == finding && q.ContentKept {
+				return true, nil
+			}
+		}
+		if next == "" {
+			return false, nil
+		}
+		page.Cursor = next
 	}
 }

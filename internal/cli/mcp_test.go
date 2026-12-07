@@ -198,8 +198,8 @@ func TestMCPSession(t *testing.T) {
 	r := maskedRig(t)
 	m := startMCP(t, r.env)
 	tools := m.request("tools/list", "")["tools"].([]any)
-	if len(tools) != 32 {
-		t.Errorf("%d tools listed, want 32 (13 that read, 4 that show images, 14 that run commands, command_help)", len(tools))
+	if len(tools) != 38 {
+		t.Errorf("%d tools listed, want 38 (15 that read, 4 that show images, 18 that run commands, command_help)", len(tools))
 	}
 	checks := []struct{ tool, args, want string }{
 		{"list_tenants", `{}`, `"name":"lab1"`},
@@ -208,6 +208,7 @@ func TestMCPSession(t *testing.T) {
 		{"list_series", `{"tenant":"lab1","patient":"pat-01","study":"stu-01"}`, `"seriesDescription":"t1 mprage"`},
 		{"search", `{"tenant":"lab1","condition":"Modality == \"MR\"","count":true}`, `"totalCount":1`},
 		{"search_attributes", `{"tenant":"lab1"}`, `"field":"Modality"`},
+		{"search_attributes", `{"tenant":"lab1"}`, `"aliases":["StudyInstanceUID","(0020,000D)"]`},
 		{"series_metadata", `{"tenant":"lab1","patient":"pat-01","study":"stu-01","series":"3","attributes":["SeriesDescription","(0018,0050)"]}`, `"0008103E"`},
 		{"export_search", `{"tenant":"lab1","limit":1}`, `"more":true`},
 		{"export_search", `{"tenant":"lab1"}`, `"more":false`},

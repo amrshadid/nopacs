@@ -626,6 +626,14 @@ type CorrectionCommit struct {
 	// points to (SendRefusal), never the revision they replace; a replace
 	// published without it is Invalid. Nil for every other kind.
 	Replaced *InstanceProvenance
+	// ReplacedSearch is, for a replace, what the instance search table holds
+	// of its new revision, read from the line written for it in the series'
+	// metadata file (search.ExtractInstanceJSON); the publish writes it over
+	// the instance's row. The zero row gives the row the catalog's columns
+	// only. An edit needs none: its publish reads each instance's row from
+	// the new line it is given (EditWritten.Line), and its undo from the line
+	// it kept (EditPrepared.RestoreLine).
+	ReplacedSearch search.InstanceRow
 }
 
 // CorrectionSeries is a series a correction touches.

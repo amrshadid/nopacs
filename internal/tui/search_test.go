@@ -58,7 +58,9 @@ func TestSearchListsAttributesAsksFirstAndPagesTheRows(t *testing.T) {
 			t.Fatalf("the search asked: %v", q)
 		}
 		r.expect("Search of t000: series", "[100+ rows]", "ser-000", "t1 mprage", "105 rows match", "Modality: MR 80, CT 25")
-		r.refuse(`Modality == "MR"`)
+		// The command that lists the same rows is drawn with the condition as it
+		// was typed, quoted for a shell; the heading never holds it.
+		r.expect(`$ nopacs search t000 'Modality == "MR"' --count --facet Modality`, "Search of t000: series")
 
 		// The cursor near the end asks for the second page, with the same search.
 		r.key("end", "end")

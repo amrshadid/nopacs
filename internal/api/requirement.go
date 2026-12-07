@@ -223,6 +223,13 @@ var rules = map[string]rule{
 	nopacsv1connect.AccessServiceRotateKeyProcedure: fixed(access.Authenticated()),
 	// "Role: none; any caller the server authenticates."
 	nopacsv1connect.AccessServiceWhoAmIProcedure: fixed(access.Authenticated()),
+	// The decisions on key requests: admin on the installation, further
+	// kept from a masked key by package access. RequestKey and
+	// KeyRequestStatus are not here: no key is checked for them, and the
+	// server judges them before any line of this table is read.
+	nopacsv1connect.AccessServiceListKeyRequestsProcedure:   fixed(installationAdmin),
+	nopacsv1connect.AccessServiceApproveKeyRequestProcedure: fixed(installationAdmin),
+	nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  fixed(installationAdmin),
 
 	// TenantService.
 	nopacsv1connect.TenantServiceCreateTenantProcedure: fixed(installationAdmin),
@@ -530,6 +537,55 @@ var rules = map[string]rule{
 	// a maintenance of the tenant, admin.
 	nopacsv1connect.SearchServiceBackfillAttributeProcedure: byMessage(func(r *v1.BackfillAttributeRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Details: map[string]string{detailAttribute: clip(r.GetAttribute(), 128)}}
+	}),
+	// An extra attribute changes what the tenant's search tables keep and
+	// starts a job over every series: admin, and a person's decision, never a
+	// masked key's. The object is the keyword, the details its tag and kind,
+	// never the text as typed.
+	nopacsv1connect.SearchServiceAddSearchAttributeProcedure: byMessage(func(r *v1.AddSearchAttributeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), extraAttributeRequest(r.GetAttribute())
+	}),
+	nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: byMessage(func(r *v1.RemoveSearchAttributeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), extraAttributeRequest(r.GetAttribute())
+	}),
+	// Saved searches: reader on the tenant; the handler asks for writer or
+	// admin by the search a change meets (tenant.SavedSearchViewer). The
+	// object is the name, the details a save's level, fields and order,
+	// never a value.
+	nopacsv1connect.SearchServiceSaveSearchProcedure: byMessage(func(r *v1.SaveSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName()), Details: savedDetails(r)}
+	}),
+	nopacsv1connect.SearchServiceGetSavedSearchProcedure: byMessage(func(r *v1.GetSavedSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
+	}),
+	nopacsv1connect.SearchServiceListSavedSearchesProcedure: byMessage(func(r *v1.ListSavedSearchesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: byMessage(func(r *v1.DeleteSavedSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
+	}),
+
+	// TopicService: writer on the tenant to add and remove topics (a change
+	// of what the catalog says of a row, never of its files), reader to read
+	// them. The object is the row's labels; a change's details the names
+	// asked, which are not secret by their alphabet.
+	nopacsv1connect.TopicServiceAddTopicsProcedure: byMessage(func(r *v1.AddTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: topicObject(r.GetTarget()), Details: topicDetails(r.GetTopics())}
+	}),
+	nopacsv1connect.TopicServiceRemoveTopicsProcedure: byMessage(func(r *v1.RemoveTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: topicObject(r.GetTarget()), Details: topicDetails(r.GetTopics())}
+	}),
+	nopacsv1connect.TopicServiceGetTopicsProcedure: byMessage(func(r *v1.GetTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: topicObject(r.GetTarget())}
+	}),
+	nopacsv1connect.TopicServiceListTopicNamesProcedure: byMessage(func(r *v1.ListTopicNamesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: topicLevelDetail(r.GetLevel())}
+	}),
+	// A change by search changes rows as AddTopics and RemoveTopics do, so
+	// it needs what they need; its details are the level, the fields its
+	// search compares (never a value) and the names asked.
+	nopacsv1connect.TopicServiceChangeTopicsBySearchProcedure: byMessage(func(r *v1.ChangeTopicsBySearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Details: topicsBatchDetails(r)}
 	}),
 
 	// DataService: reader on the tenant. The object is the path of labels

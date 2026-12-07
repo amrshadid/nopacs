@@ -100,6 +100,11 @@ var relations = map[string]relation{
 		usedBy:  "nothing depends on it; it finds the labels that patient show, study show, series show, holds and downloads take",
 		example: `  nopacs search lab1 'Modality == "MR"' --level study`,
 	},
+	"topic": {
+		needs:   "a patient, study or series to name (nopacs catalog patients lists the labels), and the writer role on the tenant to change a topic",
+		usedBy:  "nothing depends on it: a topic grants nothing and no rule reads it; a search finds the rows that carry one, and topics_changed events tell a platform",
+		example: `  nopacs topic add lab1 pat-0017/stu-01 to-check`,
+	},
 	"dataset": {
 		needs:   "the reader role on the tenant and the things to take: a patient, study or series, or a file of references",
 		usedBy:  "nothing; it is how data leaves for a person's own disk, checked as it arrives",
@@ -137,7 +142,7 @@ var relations = map[string]relation{
 		example: `  nopacs deid check lab1 --wait`,
 	},
 	"key": {
-		needs:   "the admin role on the installation; a key may rotate itself",
+		needs:   "the admin role on the installation (to make a key or decide a key request); a key may rotate itself; asking for a key with key request needs none",
 		usedBy:  "grants give it roles; a stow receiver lists the keys it takes",
 		example: `  nopacs key create --holder "nightly export" --role reader --tenant lab1`,
 	},

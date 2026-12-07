@@ -237,6 +237,8 @@ type Handlers struct {
 	Nodes nopacsv1connect.NodeServiceHandler
 	// Worklist is WorklistService.
 	Worklist nopacsv1connect.WorklistServiceHandler
+	// Topics is TopicService.
+	Topics nopacsv1connect.TopicServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -337,6 +339,7 @@ func New(cfg Config) (Handlers, error) {
 		Webhooks:    webhookService{c},
 		Nodes:       nodeService{c},
 		Worklist:    worklistService{c},
+		Topics:      topicService{c},
 		c:           c,
 	}, nil
 }
@@ -370,6 +373,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterWebhookServiceHandler(srv, h.Webhooks)
 	nopacsv1connect.RegisterNodeServiceHandler(srv, h.Nodes)
 	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
+	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -501,6 +505,12 @@ type core struct {
 		// exportPage, when positive, stands for the rows of a page of a
 		// bulk export, so a small tenant is read in several pages.
 		exportPage int
+		// sortRows, when positive, stands for the tenant's search.sort-rows,
+		// whose least value is far more rows than a test archives.
+		sortRows int64
+		// sortRowsRead, when set, is told the search.sort-rows read for a
+		// sorted search, so a test sees a tenant's own value reach it.
+		sortRowsRead func(n int64)
 		// probe, when set, stands for place.SystemProbe in the choice of a
 		// free port.
 		probe place.Probe
@@ -646,8 +656,14 @@ const (
 // request that did not complete with err. A refusal is refused; anything else
 // the caller was allowed to try is failed. The reason is the message the
 // caller may see, except for an internal fault, whose cause is only in the
-// log, under the same request id.
+// log, under the same request id, and an error that names the reason to
+// record in place of its message (recordedAs).
 func outcomeOf(err error) (master.Outcome, string) {
+	var r *recordedError
+	if errors.As(err, &r) {
+		outcome, _ := outcomeOf(r.error)
+		return outcome, r.reason
+	}
 	switch fault.KindOf(err) {
 	case fault.Denied:
 		return master.OutcomeRefused, fault.Message(err)

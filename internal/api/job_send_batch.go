@@ -12,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -35,12 +36,33 @@ func sendBatchDetails(b *v1.SendBatchJob) map[string]string {
 	}
 	d[detailSource] = "search"
 	d[detailLevel] = clip(b.GetLevel(), 16)
-	if n, err := query.Parse(b.GetQuery()); err != nil || len(b.GetQuery()) > maxSearchQuery {
+	if n, err := batchCondition(b); err != nil {
 		d[detailFields] = invalidValue
 	} else if fields := query.Fields(n); len(fields) > 0 {
 		d[detailFields] = clip(strings.Join(fields, ","), 512)
 	}
 	return d
+}
+
+// batchCondition reads a batch send's search, resolved at its level
+// (resolveCondition), so an alias is searched and logged as the catalog
+// field it names and a value that is not a UID is refused.
+func batchCondition(b *v1.SendBatchJob) (query.Node, error) {
+	if len(b.GetQuery()) > maxSearchQuery {
+		return nil, invalid("send_batch.query", "is at most 4096 bytes")
+	}
+	node, err := query.Parse(b.GetQuery())
+	if err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, "send_batch.query: "+err.Error())
+	}
+	level, err := sendBatchLevel(b.GetLevel())
+	if err != nil {
+		return nil, err
+	}
+	if node, err = search.Registry().Resolve(node, level); err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, "send_batch.query: "+err.Error())
+	}
+	return node, nil
 }
 
 // sendBatchLevel reads a batch's level word: "patient", "study" or
@@ -163,12 +185,9 @@ func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenan
 // searchTargets calls add with each row a batch's search matches now, a
 // page of 1000 at a time, until add refuses one.
 func (s jobService) searchTargets(ctx context.Context, d access.Decision, p tenant.Pipeline, b *v1.SendBatchJob, add func(tenant.JobTarget) error) error {
-	if len(b.GetQuery()) > maxSearchQuery {
-		return invalid("send_batch.query", "is at most 4096 bytes")
-	}
-	node, err := query.Parse(b.GetQuery())
+	node, err := batchCondition(b)
 	if err != nil {
-		return fault.Wrap(fault.Invalid, err, "send_batch.query: "+err.Error())
+		return err
 	}
 	level, err := sendBatchLevel(b.GetLevel())
 	if err != nil {

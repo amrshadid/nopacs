@@ -461,8 +461,9 @@ func testSearchRefusals(e *penv) {
 	refused(`Modality == "MR" and SliceThickness absent`, query.LevelStudy, fault.Invalid, "level")
 	refused(`SeriesDescription like "*a?"`, query.LevelSeries, fault.Invalid, "three characters")
 	refused(`SeriesDescription contains "mprage" or Modality == "MR" or SeriesDescription like "??"`, query.LevelSeries, fault.Invalid, "")
-	if _, err := e.p.Search(e.ctx, tenant.SearchQuery{Level: query.LevelInstance, Page: master.Page{Limit: 10}, Now: T0}); fault.KindOf(err) != fault.Invalid {
-		e.Errorf("a search of instances = %v, want Invalid", err)
+	// A level the search does not list (a frame is below the instance).
+	if _, err := e.p.Search(e.ctx, tenant.SearchQuery{Level: query.Level("frame"), Page: master.Page{Limit: 10}, Now: T0}); fault.KindOf(err) != fault.Invalid {
+		e.Errorf("a search of frames = %v, want Invalid", err)
 	}
 	// An "or" with one child no index serves is refused; with every child
 	// served it is not; an "and" with one served child is not.

@@ -68,15 +68,31 @@ func (k Sending) UndoEdit(ctx context.Context, u tenant.EditUndo) (tenant.Correc
 		}); err != nil {
 			return err
 		}
+		// Each instance's search row goes back to what its old line gives,
+		// the line the archive or the earlier change wrote it from.
+		lines := map[int64]map[string][]byte{}
+		restored := make(map[string][]byte, len(rows))
 		for _, row := range rows {
 			if err := k.undoEditRow(ctx, tx, c.ID, row); err != nil {
+				return err
+			}
+			if lines[row.seriesID] == nil {
+				lines[row.seriesID] = map[string][]byte{}
+			}
+			lines[row.seriesID][row.UID] = row.RestoreLine
+			restored[row.UID] = row.RestoreLine
+		}
+		for seriesID, l := range lines {
+			if err := writeInstanceLines(ctx, tx, seriesID, l); err != nil {
 				return err
 			}
 		}
 		if err := restoreEditValues(ctx, tx, c.ID); err != nil {
 			return err
 		}
-		if err := RestoreEditSearch(ctx, tx, c.ID); err != nil {
+		// The series' rows are read again from the restored lines where the
+		// row was read from an instance put back.
+		if err := RestoreEditSearch(ctx, tx, c.ID, restored); err != nil {
 			return err
 		}
 		if err := k.afterEditRows(ctx, tx, *c, rows, u.Manifests); err != nil {
