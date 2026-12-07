@@ -68,7 +68,9 @@ func searchScanFault(plan string) string {
 // SQLite: the statements of a first page, a later page and a count, as the
 // search sends them, planned (EXPLAIN QUERY PLAN) on an analyzed tenant of
 // 30,000 series, with and without a masked key's restriction, hold no
-// SCAN. The series' search rows are read through a view whose catalog joins
+// SCAN; so do the negations a masked key's search writes as a probe of the
+// rows that belong with each row found (testkit.SearchMaskedPlans). The
+// series' search rows are read through a view whose catalog joins
 // are outer joins, which SQLite does not reorder, so a condition on the
 // view's parent columns would read every series. It also guards the answer:
 // each search, paged, returns the rows the catalog's own join returns.
@@ -78,36 +80,12 @@ func TestSearchHasPlans(t *testing.T) {
 		t.Skip("plans do not change under the race detector; run without it")
 	}
 	s, db := searchTenant(t, 1000)
+	for _, c := range testkit.SearchMaskedPlans {
+		checkSearchPlans(t, db, c.Cond, c.Level, true)
+	}
 	for _, c := range testkit.SearchHasCases {
-		n, err := query.Parse(c.Cond)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, hide := range []bool{false, true} {
-			comp := query.Compiler{Registry: search.Registry(), Dialect: query.SQLite, Now: time.Now()}
-			if hide {
-				comp.Restrict = sqlkit.Hidden
-			}
-			sq, err := comp.Compile(n, c.Level)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reg, _ := search.Registry().Table(c.Level)
-			key := sq.Alias + "." + reg.Key
-			for _, text := range []string{
-				"SELECT " + key + " FROM " + sq.From + " WHERE " + sq.Where + " ORDER BY " + key + " LIMIT 101",
-				"SELECT " + key + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + key + " > 2500 ORDER BY " + key + " LIMIT 101",
-				"SELECT count(*) FROM (SELECT 1 FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 1001) AS counted",
-			} {
-				plan := explainSQLite(t, db, text, sq.Args...)
-				if testing.Verbose() {
-					t.Logf("%s at %s (masked %v):\n%s\n%s", c.Cond, c.Level, hide, text, plan)
-				}
-				if line := searchScanFault(plan); line != "" {
-					t.Errorf("%s at %s (masked %v) reads a table whole: %s\n%s\n%s", c.Cond, c.Level, hide, line, text, plan)
-				}
-			}
-		}
+		n := checkSearchPlans(t, db, c.Cond, c.Level, false)
+		checkSearchPlans(t, db, c.Cond, c.Level, true)
 		want := catalogRefs(t, db, c.Want)
 		if len(want) == 0 {
 			t.Fatalf("%q: the catalog holds no row it keeps; it proves nothing", c.Cond)
@@ -116,6 +94,65 @@ func TestSearchHasPlans(t *testing.T) {
 			t.Errorf("%q at %s: the search answers %v, the catalog %v", c.Cond, c.Level, got, want)
 		}
 	}
+}
+
+// checkSearchPlans plans the statements a search of cond at level sends (a
+// first page, a later page and a count), with a masked key's restriction
+// when hide, fails t on one that reads a table whole, and returns the
+// parsed condition.
+func checkSearchPlans(t *testing.T, db *sql.DB, cond string, level query.Level, hide bool) query.Node {
+	t.Helper()
+	n, err := query.Parse(cond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp := query.Compiler{Registry: search.Registry(), Dialect: query.SQLite, Now: time.Now()}
+	if hide {
+		comp.Restrict, comp.Concealed = sqlkit.Hidden, sqlkit.Concealed
+	}
+	sq, err := comp.Compile(n, level)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, _ := search.Registry().Table(level)
+	key := sq.Alias + "." + reg.Key
+	for _, text := range []string{
+		"SELECT " + key + " FROM " + sq.From + " WHERE " + sq.Where + " ORDER BY " + key + " LIMIT 101",
+		"SELECT " + key + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + key + " > 2500 ORDER BY " + key + " LIMIT 101",
+		"SELECT count(*) FROM (SELECT 1 FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 1001) AS counted",
+	} {
+		plan := explainSQLite(t, db, text, sq.Args...)
+		if testing.Verbose() {
+			t.Logf("%s at %s (masked %v):\n%s\n%s", cond, level, hide, text, plan)
+		}
+		if line := searchScanFault(plan); line != "" {
+			t.Errorf("%s at %s (masked %v) reads a table whole: %s\n%s\n%s", cond, level, hide, line, text, plan)
+		}
+	}
+	return n
+}
+
+// TestSearchMaskedAnswers guards that a masked key's search over a tenant
+// mixing series and studies archived as received with others, in one
+// patient and one study, answers no hidden row, no row the unrestricted
+// search does not answer, and the same rows whatever the hidden rows'
+// values, for "has", "every" and their negations up and down the levels
+// (testkit.CheckSearchMasked): a hidden row a "has" reaches makes its
+// condition unknown, never false.
+func TestSearchMaskedAnswers(t *testing.T) {
+	s, db := searchTenant(t, testkit.SearchMaskedPatients)
+	testkit.CheckSearchMasked(t, testkit.SearchMasked{
+		Search: s.Search,
+		Refs:   func(tb testing.TB, statement string) []string { return catalogRefs(tb, db, statement) },
+		Exec: func(tb testing.TB, statements ...string) {
+			tb.Helper()
+			for _, stmt := range statements {
+				if _, err := db.Exec(stmt); err != nil {
+					tb.Fatalf("%s: %v", stmt, err)
+				}
+			}
+		},
+	})
 }
 
 // catalogRefs returns the references a statement reads, in order (a

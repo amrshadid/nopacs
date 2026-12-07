@@ -50,44 +50,12 @@ func TestSearchHasPlans(t *testing.T) {
 	mustExec(t, conn,
 		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`,
 		`ANALYZE`)
+	for _, c := range testkit.SearchMaskedPlans {
+		checkSearchPlans(t, conn, c.Cond, c.Level, true)
+	}
 	for _, c := range testkit.SearchHasCases {
-		n, err := query.Parse(c.Cond)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, hide := range []bool{false, true} {
-			comp := query.Compiler{Registry: search.Registry(), Dialect: query.Postgres, Now: time.Now()}
-			if hide {
-				comp.Restrict = sqlkit.Hidden
-			}
-			sq, err := comp.Compile(n, c.Level)
-			if err != nil {
-				t.Fatal(err)
-			}
-			reg, _ := search.Registry().Table(c.Level)
-			key := sq.Alias + "." + reg.Key
-			for _, text := range []string{
-				"SELECT " + key + " FROM " + sq.From + " WHERE " + sq.Where + " ORDER BY " + key + " LIMIT 101",
-				"SELECT " + key + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + key + " > 2500 ORDER BY " + key + " LIMIT 101",
-				"SELECT count(*) FROM (SELECT 1 FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 1001) AS counted",
-			} {
-				plan := planOf(t, connQuerier{conn}, false, text, sq.Args...)
-				if testing.Verbose() {
-					t.Logf("%s at %s (masked %v):\n%s\n%s", c.Cond, c.Level, hide, text, plan)
-				}
-				fail := t.Errorf
-				if hide {
-					// The restriction's anti-join on the catalog's
-					// as_received is hashed from a read of the table
-					// whole at this size, whatever the condition: logged,
-					// not failed.
-					fail = t.Logf
-				}
-				if l := searchSeqFault(plan); l != "" {
-					fail("%s at %s (masked %v) reads a table whole: %s\n%s\n%s", c.Cond, c.Level, hide, l, text, plan)
-				}
-			}
-		}
+		n := checkSearchPlans(t, conn, c.Cond, c.Level, false)
+		checkSearchPlans(t, conn, c.Cond, c.Level, true)
 		want := catalogRefs(t, conn, c.Want)
 		if len(want) == 0 {
 			t.Fatalf("%q: the catalog holds no row it keeps; it proves nothing", c.Cond)
@@ -96,6 +64,72 @@ func TestSearchHasPlans(t *testing.T) {
 			t.Errorf("%q at %s: the search answers %v, the catalog %v", c.Cond, c.Level, got, want)
 		}
 	}
+}
+
+// checkSearchPlans runs (EXPLAIN ANALYZE) the statements a search of cond
+// at level sends (a first page, a later page and a count), with a masked
+// key's restriction when hide, fails t on one without it that reads a
+// table whole, and returns the parsed condition.
+func checkSearchPlans(t *testing.T, conn *pgx.Conn, cond string, level query.Level, hide bool) query.Node {
+	t.Helper()
+	n, err := query.Parse(cond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp := query.Compiler{Registry: search.Registry(), Dialect: query.Postgres, Now: time.Now()}
+	if hide {
+		comp.Restrict, comp.Concealed = sqlkit.Hidden, sqlkit.Concealed
+	}
+	sq, err := comp.Compile(n, level)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, _ := search.Registry().Table(level)
+	key := sq.Alias + "." + reg.Key
+	for _, text := range []string{
+		"SELECT " + key + " FROM " + sq.From + " WHERE " + sq.Where + " ORDER BY " + key + " LIMIT 101",
+		"SELECT " + key + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + key + " > 2500 ORDER BY " + key + " LIMIT 101",
+		"SELECT count(*) FROM (SELECT 1 FROM " + sq.From + " WHERE " + sq.Where + " LIMIT 1001) AS counted",
+	} {
+		plan := planOf(t, connQuerier{conn}, false, text, sq.Args...)
+		if testing.Verbose() {
+			t.Logf("%s at %s (masked %v):\n%s\n%s", cond, level, hide, text, plan)
+		}
+		fail := t.Errorf
+		if hide {
+			// The restriction's anti-join on the catalog's as_received is
+			// hashed from a read of the table whole at this size, whatever
+			// the condition, and so may a negation's probe of the rows
+			// that belong with each row found: logged, not failed.
+			fail = t.Logf
+		}
+		if l := searchSeqFault(plan); l != "" {
+			fail("%s at %s (masked %v) reads a table whole: %s\n%s\n%s", cond, level, hide, l, text, plan)
+		}
+	}
+	return n
+}
+
+// TestSearchMaskedAnswers guards that a masked key's search over a tenant
+// mixing series and studies archived as received with others, in one
+// patient and one study, answers no hidden row, no row the unrestricted
+// search does not answer, and the same rows whatever the hidden rows'
+// values, for "has", "every" and their negations up and down the levels
+// (testkit.CheckSearchMasked): a hidden row a "has" reaches makes its
+// condition unknown, never false.
+func TestSearchMaskedAnswers(t *testing.T) {
+	address := newSchema(t)
+	p := openTenantAt(t, address, "maskedsearch")
+	conn := admin(t, address)
+	fillCatalog(t, conn, testkit.SearchMaskedPatients)
+	mustExec(t, conn,
+		`INSERT INTO series_search (series_id, source_uid, modality, modality_folded) SELECT id, '1.2.' || id, modality, lower(modality) FROM series`,
+		`ANALYZE`)
+	testkit.CheckSearchMasked(t, testkit.SearchMasked{
+		Search: p.Search,
+		Refs:   func(tb testing.TB, statement string) []string { return catalogRefs(tb, conn, statement) },
+		Exec:   func(tb testing.TB, statements ...string) { mustExec(tb, conn, statements...) },
+	})
 }
 
 // catalogRefs returns the references a statement reads, in order (a

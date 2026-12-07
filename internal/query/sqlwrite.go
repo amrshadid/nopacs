@@ -24,6 +24,9 @@ func (w *writer) bind(v any) string {
 // node writes n over the rows of level under alias; depth counts the
 // subqueries around it, so each has its own alias.
 func (w *writer) node(n Node, level Level, alias string, depth int) (string, error) {
+	if w.c.Restrict != nil {
+		return w.sure(n, level, alias, depth, true)
+	}
 	switch n := n.(type) {
 	case *Leaf:
 		return w.leaf(n, level, alias)
@@ -83,32 +86,40 @@ func (w *writer) has(h *Has, level Level, alias string, depth int) (string, erro
 	if err != nil {
 		return "", err
 	}
-	some := w.c.restricted(child, h.Level, inner)
-	in := alias + "." + outer + " IN (SELECT " + inner + "." + innerCol + " FROM " + t.Name + " " + inner + " WHERE " + some + ")"
-	if up, ok := w.through(level, h.Level, alias, inner, "SELECT "+inner+"."+t.Key+" FROM "+t.Name+" "+inner+" WHERE "+some); ok {
-		in = up
-	}
+	in := w.someOf(level, h.Level, alias, inner, child)
 	if !h.Every {
 		return in, nil
 	}
-	// The child is written once and its text used again: a database that
-	// numbers its placeholders ($n) reads the same ones, and one that does
-	// not ("?") is given the child's values again, in the order its text
-	// holds them. Writing it a second time would double the work of each
-	// level of "every" inside another.
-	none := child
+	// The child is written once and its text used again (again): writing
+	// it a second time would double the work of each level of "every"
+	// inside another.
+	w.again(first)
+	out := "(" + in + " AND NOT EXISTS (SELECT 1 FROM " + t.Name + " " + inner + " WHERE " + inner + "." + innerCol + " = " +
+		alias + "." + outer + " AND NOT COALESCE(" + child + ", FALSE)))"
+	return out, w.checkSize(len(out))
+}
+
+// someOf writes the IN of a "has" from level to level to: the row's join
+// column under alias among the join column of the rows at level to, under
+// inner, for which where holds, through the level's link where it has one
+// (through).
+func (w *writer) someOf(level, to Level, alias, inner, where string) string {
+	outer, innerCol, _ := w.c.join(level, to)
+	t, _ := w.c.Registry.Table(to)
+	if up, ok := w.through(level, to, alias, inner, "SELECT "+inner+"."+t.Key+" FROM "+t.Name+" "+inner+" WHERE "+where); ok {
+		return up
+	}
+	return alias + "." + outer + " IN (SELECT " + inner + "." + innerCol + " FROM " + t.Name + " " + inner + " WHERE " + where + ")"
+}
+
+// again readies the values of a child written from the first value on for
+// its text to be used a second time: a database that numbers its
+// placeholders ($n) reads the same ones, and one that does not ("?") is
+// given the child's values again, in the order its text holds them.
+func (w *writer) again(first int) {
 	if w.c.Dialect.Placeholder(1) == w.c.Dialect.Placeholder(2) {
 		*w.args = append(*w.args, slices.Clone((*w.args)[first:])...)
 	}
-	seen := ""
-	if w.c.Restrict != nil {
-		if r := w.c.Restrict(h.Level, inner); r != "" {
-			seen = " AND " + r
-		}
-	}
-	out := "(" + in + " AND NOT EXISTS (SELECT 1 FROM " + t.Name + " " + inner + " WHERE " + inner + "." + innerCol + " = " +
-		alias + "." + outer + seen + " AND NOT COALESCE(" + none + ", FALSE)))"
-	return out, w.checkSize(len(out))
 }
 
 // through writes the IN of a "has" up from level to the level above it

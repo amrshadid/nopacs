@@ -119,6 +119,18 @@ func Hidden(level query.Level, alias string) string {
 	return ""
 }
 
+// Concealed reports whether a caller held to Hidden may not learn whether a
+// row it sees at level from holds hidden rows at level to (the compiler's
+// Concealed): below a patient. A patient it sees may hold studies archived
+// as received, and series, whose existence its totals keep from it
+// (seenTotals). A study it sees holds none (Hidden), and the study or the
+// patient above a series it sees shows whether it is hidden: the series'
+// fields of a study archived as received are left out of its values, and
+// a patient with no study the caller sees is hidden.
+func Concealed(from, to query.Level) bool {
+	return from == query.LevelPatient && to != query.LevelPatient
+}
+
 // Search implements tenant.Searching.
 func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tenant.SearchResult, error) {
 	var out tenant.SearchResult
@@ -160,7 +172,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 	}
 	c := query.Compiler{Registry: search.Registry(), Dialect: r.Dialect, Now: q.Now}
 	if q.Hide {
-		c.Restrict = Hidden
+		c.Restrict, c.Concealed = Hidden, Concealed
 	}
 	sq, err := c.Compile(q.Condition, q.Level)
 	if err != nil {

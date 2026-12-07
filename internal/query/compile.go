@@ -114,12 +114,23 @@ type Compiler struct {
 	Now time.Time
 	// Restrict, when not nil, returns a condition of fixed text, with no
 	// parameter, that every row of a level must meet to be seen by the
-	// search, written on the table under alias: it is added to the search's
-	// own rows and to the rows of each "has" and "every", so a row it hides
-	// takes no part in what matches. It is how a caller that may not learn
-	// some rows' values is kept from learning them by what a condition
-	// matches. "" for no restriction at that level.
+	// search, written on the table under alias; "" for no restriction at
+	// that level. It is how a caller that may not learn some rows' values
+	// is kept from learning them by what a condition matches. The search's
+	// own rows are those that meet it. A row of another level that a "has"
+	// or "every" reaches and that it hides is neither matched nor taken for
+	// absent: its values are unknown, and the search answers a row only
+	// when the condition holds whatever they are (sure.go). So the answer
+	// is never a row the unrestricted search would not answer, and never
+	// depends on a hidden row's values.
 	Restrict func(level Level, alias string) string
+	// Concealed, when not nil beside Restrict, reports whether a caller
+	// held to Restrict may not learn whether a row it sees at level from
+	// holds rows at level to that Restrict hides: a "has" of level to from
+	// level from is then never surely false, nor an "every" surely true,
+	// as if such a row were always there, so the answer says nothing of
+	// whether one is.
+	Concealed func(from, to Level) bool
 }
 
 // restricted returns where with the restriction of the level's rows under

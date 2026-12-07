@@ -742,7 +742,12 @@ series, keeps it whole, and serves it through an API with keys.
   characters, and a query compiling past 64 KiB of SQL or 999 values is
   refused; counts stop at `search.facet-rows` and say "at least", and facets
   are refused above it; a masked key never sees a row archived as received,
-  and a patient's totals count only the studies it may see. `patient.label`,
+  and a patient's totals count only the studies it may see. Such a row is
+  never taken as absent either: a condition about it is unknown, and a
+  masked key is answered only the rows the condition surely holds for (so
+  `not has study (...)`, `not has series (...)` and `every study (...)` at
+  the patient level answer a masked key no patient, rather than tell it
+  which patients hold studies it may not see). `patient.label`,
   `study.label` and `series.label` compare exactly, without case, by prefix
   and by pattern, at their own level and inside `has`, each served by an
   index; a `like` pattern that starts with a literal (`"MRC0?"`) is served by
