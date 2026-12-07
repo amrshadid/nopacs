@@ -74,7 +74,21 @@ func TestTenantContract(t *testing.T) {
 			}
 			return s
 		},
+		SeedSavedSearches: seedSavedSearches,
 	})
+}
+
+// seedSavedSearches writes n saved searches into st's table in one
+// statement, a hundred to a key, for the bound per tenant's test.
+func seedSavedSearches(tb testing.TB, st tenanttest.EventStore, n int) {
+	tb.Helper()
+	if _, err := st.(*Tenant).pool.Exec(context.Background(),
+		`INSERT INTO saved_searches (name, level, query, ordering, description, owner_key, owner_holder, query_masked, shared, created, updated)
+		SELECT format('seed-%s', lpad(i::text, 4, '0')), 'series', '', '', '', format('Seed%s', lpad((i / 100)::text, 8, '0')), 'seed',
+			false, false, now(), now()
+		FROM generate_series(0, $1 - 1) AS i`, n); err != nil {
+		tb.Fatal(err)
+	}
 }
 
 // TestShippedTenantMigrationsUnchanged guards a tenant's migration files
@@ -90,6 +104,7 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 		"0001_baseline.sql " + shippedTenantBaseline,
 		"0002_search_order.sql cbc74d68fa44f71020f50e409ffab7c455dd7c3fecb06bc85f0b2bdb9bebaac1",
 		"0003_instance_search.sql d8f41d851c1a71dbe96441c334ff379abc86806e5b6a7be37a5105b84ef33dac",
+		"0004_saved_searches.sql a6f85d0f9e6f597c57212d3f7213142603d77468de0843e9e3305aff1838fc2c",
 	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)

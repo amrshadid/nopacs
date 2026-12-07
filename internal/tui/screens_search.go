@@ -101,6 +101,9 @@ func searchHeading(tenant string, p searchParams) string {
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		level = "patients"
 	}
+	if p.saved != "" {
+		return "Saved search " + clean(p.saved) + " of " + clean(tenant) + ": " + level
+	}
 	return "Search of " + clean(tenant) + ": " + level
 }
 
@@ -197,7 +200,20 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 		{key: "f", help: "change the search", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
 			st := cur.params.(searchState)
+			if st.params.saved != "" {
+				// A saved search is run as it was saved: change it by keeping
+				// a search of the same name over it, from the builder.
+				return say("a saved search runs as it was saved; build a search on the search screen and keep it with the same name to replace it")
+			}
 			return backThen(1, "", push(newSearchForm(c, tenant, st.params, st.params.facet), nil))
+		}},
+		{key: "n", help: "keep this search by name", do: func(c *ctx, self screen, _ any) tea.Cmd {
+			cur, _ := self.(listScreen)
+			st := cur.params.(searchState)
+			if st.params.saved != "" {
+				return say("this search is saved already, as " + clean(st.params.saved))
+			}
+			return push(newSaveSearchForm(c, tenant, st.params), nil)
 		}},
 		{key: "v", help: "values of a field", do: func(c *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
@@ -212,6 +228,9 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 	}
 	l.actions = append(l.actions, action{key: "E", help: "export the rows to a file", do: func(c *ctx, self screen, _ any) tea.Cmd {
 		cur, _ := self.(listScreen)
+		if cur.params.(searchState).params.saved != "" {
+			return say("the export takes a condition: run the search from the search screen to export it")
+		}
 		return push(newSearchExportForm(c, tenant, cur.params.(searchState).params), nil)
 	}})
 	l.actions = append(l.actions, sendActions(c, tenant, searchRef)...)

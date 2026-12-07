@@ -36,6 +36,9 @@ const (
 	toolCorrections = "manage_corrections"
 	toolJobs        = "manage_jobs"
 	toolAudit       = "verify_audit"
+	// toolSavedSearches runs the commands that keep, list and remove a
+	// tenant's saved searches; a saved search is run with search's saved_search.
+	toolSavedSearches = "saved_searches"
 )
 
 // mcpChangeTool is one tool that runs commands of the command line.
@@ -76,6 +79,8 @@ var mcpChangeTools = []mcpChangeTool{
 		[]string{"correction"}, true, false},
 	{toolJobs, "Jobs", "Cancel, pause, resume and retry jobs; start a scrub, a rebuild, an import, a de-identification check or dry run, a search backfill.",
 		[]string{"job", "transfer"}, true, false},
+	{toolSavedSearches, "Saved searches", "Keep a search by name in a tenant, list the saved searches this key may see (or show one), and remove one. A saved search is a name, a level, a condition, an order and a description; it is private to the key that made it unless shared, and every run is under the caller's own key, with its grants and mask. A key that may not see original values is not shown the condition or description of a search no masked key wrote: queryWithheld and descriptionWithheld are true and the text is empty. To run one, call search with saved_search set to its name.",
+		nil, true, false},
 	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
 		[]string{"audit"}, false, true},
 }

@@ -104,6 +104,26 @@ class SearchServiceStub:
                 request_serializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.FromString,
                 _registered_method=True)
+        self.SaveSearch = channel.unary_unary(
+                '/nopacs.v1.SearchService/SaveSearch',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.SaveSearchResponse.FromString,
+                _registered_method=True)
+        self.GetSavedSearch = channel.unary_unary(
+                '/nopacs.v1.SearchService/GetSavedSearch',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchResponse.FromString,
+                _registered_method=True)
+        self.ListSavedSearches = channel.unary_unary(
+                '/nopacs.v1.SearchService/ListSavedSearches',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesResponse.FromString,
+                _registered_method=True)
+        self.DeleteSavedSearch = channel.unary_unary(
+                '/nopacs.v1.SearchService/DeleteSavedSearch',
+                request_serializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchResponse.FromString,
+                _registered_method=True)
 
 
 class SearchServiceServicer:
@@ -170,17 +190,19 @@ class SearchServiceServicer:
 
         Role: reader on the tenant.
         Audit: one entry in the tenant's log, with the level, the condition's
-        fields and the order's fields and directions (never a value) in details.
+        fields and the order's fields and directions (never a value) in details,
+        and the saved search's name under "saved" for a saved search's run.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid (a
         condition that does not parse, names a field the search tables do not
         hold, compares a value of another type, or that no index serves; a
         facet of a field of another level; an order of a field that does not
         sort at the level, of more than three fields, or naming one twice; a
-        page token not this search's), precondition failed (an attribute still
+        page token not this search's; a saved search with a level, query or
+        order beside it), precondition failed (an attribute still
         being filled; a facet of more rows than search.facet-rows; an order the
         database must sort of more rows than search.sort-rows), not found (a
-        tenant that does not exist,
+        saved search the caller may not see; a tenant that does not exist,
         for a caller who may list every tenant), unavailable (the tenant's
         database does not answer, or the tenant is not ready).
         """
@@ -231,6 +253,107 @@ class SearchServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def SaveSearch(self, request, context):
+        """SaveSearch keeps a search by name in the tenant: its level, condition,
+        order and a description, which SearchRequest.saved_search runs in their
+        place. With replace, it changes the saved search of that name, only when
+        etag is the one it has now. A saved search is private to the key that
+        made it, and to the keys that key was rotated into (access.proto,
+        RotateKey), unless it is shared: every key with a grant on the tenant
+        then sees and runs it. A run is always under the caller's own key, with
+        its grants and its mask, never its author's.
+
+        The condition is kept in its canonical form (aliases named by their
+        field), and is checked as a search checks it, against the search tables
+        as they are: a condition or order the search would refuse is refused
+        here, with the same message.
+
+        Names are not secret: a name is unique in the tenant, and a name another
+        key's private search holds is answered already exists without saying
+        whose. A tenant holds at most 1000 saved searches, a key at most 100.
+
+        Saving a shared search, replacing a shared one, or sharing or unsharing
+        one needs writer on the tenant; replacing another key's private search
+        is refused to every key, an admin's included, since its owner alone
+        decides what it holds.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the name as its object and,
+        in details, the level, the condition's fields, the order's fields and
+        directions and whether it is shared (never a value), written with the
+        change.
+        Errors: unauthenticated, permission denied (no grant, or not the role a
+        shared search needs; also a tenant that does not exist, for a caller who
+        may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+        "_" and "-"; a condition or order a search refuses; a description past
+        256 bytes), already exists (the name is taken, and replace is not set),
+        not found (with replace: no saved search of that name the caller may
+        see; also a tenant that does not exist, for a caller who may list every
+        tenant), aborted (STALE_ETAG: etag is not the saved search's),
+        precondition failed (an attribute still being filled; the bound of the
+        tenant or the key reached; the tenant is moved or fenced, with the reason
+        TENANT_MOVED or TENANT_FENCED), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSavedSearch(self, request, context):
+        """GetSavedSearch answers a saved search the caller may see: its own, one a
+        key it was rotated from made, a shared one, or any for an admin of the
+        tenant. A masked key is not answered the condition or the description
+        of a search no masked key wrote, since both are what a person typed and
+        may hold a patient's original values: query and description are empty,
+        and query_withheld and description_withheld are set.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the name as its object.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (a
+        name that cannot be one), not found (no saved search of that name the
+        caller may see, another key's private one included; also a tenant that
+        does not exist, for a caller who may list every tenant), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListSavedSearches(self, request, context):
+        """ListSavedSearches answers a page of the saved searches the caller may
+        see, as GetSavedSearch answers each, in order of name.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log.
+        Errors: unauthenticated, permission denied (no grant; also a tenant that
+        does not exist, for a caller who may not list every tenant), invalid (a
+        page size or token not this list's), not found (a tenant that does not
+        exist, for a caller who may list every tenant), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteSavedSearch(self, request, context):
+        """DeleteSavedSearch removes a saved search: one's own private one as a
+        reader, a shared one as a writer, any as an admin of the tenant. A page
+        token of a search of it no longer opens.
+
+        Role: reader on the tenant.
+        Audit: one entry in the tenant's log, with the name as its object,
+        written with the change.
+        Errors: unauthenticated, permission denied (no grant, or not the role
+        the search needs; also a tenant that does not exist, for a caller who
+        may not list every tenant), invalid (a name that cannot be one), not
+        found (no saved search of that name the caller may see; also a tenant
+        that does not exist, for a caller who may list every tenant), aborted
+        (STALE_ETAG: etag is given and is not the saved search's), precondition
+        failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+        TENANT_FENCED), unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_SearchServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -248,6 +371,26 @@ def add_SearchServiceServicer_to_server(servicer, server):
                     servicer.BackfillAttribute,
                     request_deserializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.SerializeToString,
+            ),
+            'SaveSearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.SaveSearch,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.SaveSearchResponse.SerializeToString,
+            ),
+            'GetSavedSearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSavedSearch,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.GetSavedSearchResponse.SerializeToString,
+            ),
+            'ListSavedSearches': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSavedSearches,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.ListSavedSearchesResponse.SerializeToString,
+            ),
+            'DeleteSavedSearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteSavedSearch,
+                    request_deserializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -386,6 +529,114 @@ class SearchService:
             '/nopacs.v1.SearchService/BackfillAttribute',
             nopacs_dot_v1_dot_search__pb2.BackfillAttributeRequest.SerializeToString,
             nopacs_dot_v1_dot_search__pb2.BackfillAttributeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SaveSearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/SaveSearch',
+            nopacs_dot_v1_dot_search__pb2.SaveSearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.SaveSearchResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSavedSearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/GetSavedSearch',
+            nopacs_dot_v1_dot_search__pb2.GetSavedSearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.GetSavedSearchResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListSavedSearches(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/ListSavedSearches',
+            nopacs_dot_v1_dot_search__pb2.ListSavedSearchesRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.ListSavedSearchesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteSavedSearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.SearchService/DeleteSavedSearch',
+            nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_search__pb2.DeleteSavedSearchResponse.FromString,
             options,
             channel_credentials,
             insecure,

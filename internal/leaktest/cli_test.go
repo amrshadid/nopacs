@@ -221,10 +221,16 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"retention rule show":   {c("retention", "rule", "show", T, "agent-rule")},
 		// "search" itself has the verb "backfill", so the list of leaf
 		// commands names the verb: its cases hold the searches too.
-		"search backfill":   {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality")},
+		"search backfill": {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality"),
+			c("search", T, "--saved", "leak-probe-"+key)},
 		"search attributes": {c("search", "attributes", T)},
-		"search export":     {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
-		"key extend":        {c("key", "extend", w.victim.id, "--by", "30d")},
+		// A saved search is named for the key that makes it, so every key meets
+		// its own and the others' answers (already exists, not found, withheld).
+		"search save":   {c("search", "save", T, "leak-probe-"+key, `Modality == "MR"`, "--description", "probe")},
+		"search saved":  {c("search", "saved", T), c("search", "saved", T, "leak-probe-"+key)},
+		"search unsave": {last("search", "unsave", T, "leak-probe-"+key, "--yes")},
+		"search export": {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
+		"key extend":    {c("key", "extend", w.victim.id, "--by", "30d")},
 		// No key request is pending in the world, so these meet the list, the
 		// not-found answers and the refusals; a waiting context does not
 		// exist either.

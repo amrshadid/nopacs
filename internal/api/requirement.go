@@ -538,6 +538,22 @@ var rules = map[string]rule{
 	nopacsv1connect.SearchServiceBackfillAttributeProcedure: byMessage(func(r *v1.BackfillAttributeRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Details: map[string]string{detailAttribute: clip(r.GetAttribute(), 128)}}
 	}),
+	// Saved searches: reader on the tenant; the handler asks for writer or
+	// admin by the search a change meets (tenant.SavedSearchViewer). The
+	// object is the name, the details a save's level, fields and order,
+	// never a value.
+	nopacsv1connect.SearchServiceSaveSearchProcedure: byMessage(func(r *v1.SaveSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName()), Details: savedDetails(r)}
+	}),
+	nopacsv1connect.SearchServiceGetSavedSearchProcedure: byMessage(func(r *v1.GetSavedSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
+	}),
+	nopacsv1connect.SearchServiceListSavedSearchesProcedure: byMessage(func(r *v1.ListSavedSearchesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: byMessage(func(r *v1.DeleteSavedSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
+	}),
 
 	// DataService: reader on the tenant. The object is the path of labels
 	// the request names; an instance id and a position are recorded only

@@ -25,14 +25,15 @@ type searchField struct {
 // searchFields has one entry for each field of the contract's search
 // request.
 var searchFields = map[string]searchField{
-	"tenant":     {flagWhy: "the first argument", prop: "tenant"},
-	"level":      {flag: "level", prop: "level"},
-	"query":      {flagWhy: "the second argument", prop: "condition"},
-	"page_size":  {flag: "limit", prop: "limit"},
-	"page_token": {flagWhy: "--all follows the pages itself", prop: "page_token"},
-	"count":      {flag: "count", prop: "count"},
-	"facet":      {flag: "facet", prop: "facet"},
-	"order":      {flag: "order", prop: "order"},
+	"tenant":       {flagWhy: "the first argument", prop: "tenant"},
+	"level":        {flag: "level", prop: "level"},
+	"query":        {flagWhy: "the second argument", prop: "condition"},
+	"page_size":    {flag: "limit", prop: "limit"},
+	"page_token":   {flagWhy: "--all follows the pages itself", prop: "page_token"},
+	"count":        {flag: "count", prop: "count"},
+	"facet":        {flag: "facet", prop: "facet"},
+	"order":        {flag: "order", prop: "order"},
+	"saved_search": {flag: "saved", prop: "saved_search"},
 }
 
 // TestSurfacesTakeEverySearchField guards that each field of the search

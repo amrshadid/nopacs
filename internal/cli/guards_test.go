@@ -474,6 +474,7 @@ func TestGrammar(t *testing.T) {
 		"worklist create": true, "worklist update": true, "worklist cancel": true, "worklist show": true, "worklist list": true,
 		"node query": true, "node retrieve": true, "job report": true,
 		"catalog patients": true, "catalog studies": true, "catalog series": true, "series show": true, "search backfill": true, "search attributes": true,
+		"search save": true, "search saved": true, "search unsave": true,
 		"dataset download": true, "search export": true, "series link": true,
 		"tenant watch": true, "backup create": true,
 		"storage status": true,

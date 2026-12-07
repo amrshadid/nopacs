@@ -292,8 +292,9 @@ reachable from the internet. So:
 | `list_patients` | A tenant's patients, with counts and sizes; by label prefix |
 | `list_studies` | Studies of a patient or of the tenant; by label prefix, study dates or modality |
 | `list_series` | Series of a study, a patient or the tenant; by modality or series description |
-| `search` | Series, studies or patients that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering) |
+| `search` | Series, studies or patients that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering), or a [saved search](searching.md#saved-searches) by name |
 | `search_attributes` | The fields a tenant's conditions can name, and which of them sort |
+| `saved_searches` | A tenant's [saved searches](searching.md#saved-searches): list, show, keep and remove (each change previewed and confirmed); `search` runs one with `saved_search` |
 | `series_metadata` | A series' DICOM header as archived, cut to the attributes named |
 | `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
 | `contact_sheet` | Many images of a series tiled into one picture, each tile labeled ([below](#looking-at-images)) |
@@ -491,6 +492,7 @@ its `action` is the command's own name:
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
+| `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
 | `verify_audit` | `audit verify` |
 
 A call names the command's arguments in `args`, in the order of its usage, and

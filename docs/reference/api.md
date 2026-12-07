@@ -375,6 +375,10 @@ SearchService finds the patients, studies and series of a tenant by a condition 
 | `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies or series of a tenant that meet a condition, with a count and the values of one field when asked. |
 | `ListSearchAttributes` | `/nopacs.v1.SearchService/ListSearchAttributes` | no | reader on the tenant | ListSearchAttributes answers the attributes the search tables hold and whether each is ready to search. |
 | `BackfillAttribute` | `/nopacs.v1.SearchService/BackfillAttribute` | no | admin on the tenant | BackfillAttribute makes the job (SearchBackfillJob) that fills the search tables for the series archived before an attribute was added. |
+| `SaveSearch` | `/nopacs.v1.SearchService/SaveSearch` | no | reader on the tenant | SaveSearch keeps a search by name in the tenant: its level, condition, order and a description, which SearchRequest.saved_search runs in their place. |
+| `GetSavedSearch` | `/nopacs.v1.SearchService/GetSavedSearch` | no | reader on the tenant | GetSavedSearch answers a saved search the caller may see: its own, one a key it was rotated from made, a shared one, or any for an admin of the tenant. |
+| `ListSavedSearches` | `/nopacs.v1.SearchService/ListSavedSearches` | no | reader on the tenant | ListSavedSearches answers a page of the saved searches the caller may see, as GetSavedSearch answers each, in order of name. |
+| `DeleteSavedSearch` | `/nopacs.v1.SearchService/DeleteSavedSearch` | no | reader on the tenant | DeleteSavedSearch removes a saved search: one's own private one as a reader, a shared one as a writer, any as an admin of the tenant. |
 
 ### SenderService
 
@@ -467,4 +471,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 27 services and 179 methods.
+The contract has 27 services and 183 methods.

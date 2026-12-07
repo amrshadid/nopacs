@@ -35,6 +35,27 @@ All notable changes to NoPACs are written here. The form is
   at any size; the value is shown as RFC 3339 time in UTC, and no condition
   or facet compares it. A field held at more than one level is resolved by
   the level a condition or an order is read at.
+- A search can be saved by name in a tenant with its level, condition,
+  order and a description (`SaveSearch`, `GetSavedSearch`,
+  `ListSavedSearches`, `DeleteSavedSearch`; `nopacs search save`, `saved`
+  and `unsave`), and run by name (`SearchRequest.saved_search`, `nopacs
+  search <tenant> --saved <name>`), always under the caller's own key and
+  mask. A saved search is private to the key that made it and the keys it
+  was rotated into, or shared with every key of the tenant (sharing, and
+  changing or removing a shared search, needs writer); an admin of the
+  tenant sees every search and removes any. A masked key is not shown the
+  condition or the description of a saved search no masked key wrote
+  (both are free text that may hold a patient's original values); it still
+  runs the search under its own mask. A page token of a run no longer opens
+  once the search is replaced or removed. The audit records the name,
+  level, fields and order, never a value. At most 100 per key, counting the
+  keys it was rotated from, and 1,000 per tenant. A saved search lives in
+  the tenant's database, moves with a transfer and a backup, and is not
+  brought back by a rebuild from storage. The program keeps the search
+  being built with `n` and lists, runs and removes saved searches from the
+  search screen with `o`; the assistant's `saved_searches` tool keeps,
+  lists and removes them, each change previewed and confirmed, and its
+  `search` tool runs one with `saved_search`.
 - Each archived instance's own values are recorded for search: SOP Class
   UID, Instance Number, Acquisition Number, Content Date and Time, Number
   of Frames, Echo Numbers, Temporal Position Identifier and every Image

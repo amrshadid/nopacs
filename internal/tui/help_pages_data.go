@@ -291,11 +291,30 @@ func pagesData() map[topic]helpPage {
 				{"v", "facet values: counts of a chosen attribute among the matches"},
 				{"space", "marks a row for the selection; tab then download (with a plan first), send, transfer (an admin) or selection shows the selection"},
 				{"E", "writes the rows to a file as CSV or JSON Lines; kept only when the server proves it reached the last row; the condition is not shown again"},
+				{"n", "keeps this search by name (its level, condition and order), to run again from the saved searches"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs search <tenant> \"Modality = MR\" --level series", "the same search"),
 				cmd("nopacs search export <tenant> CONDITION --level series --format csv --out FILE", "the rows written to a file"),
 				cmd("nopacs search <tenant> --count --facet Modality", "counts by one attribute"),
+			},
+			more: "docs/use/searching.md",
+		},
+		topicSavedSearches: {
+			name: "saved searches",
+			what: []string{
+				"A saved search is a search kept by name in a tenant: its level, its condition, its order and a description. It is private to the key that made it unless shared; a shared one is seen and run by every key with a grant on the tenant, and sharing needs the writer role. An admin of the tenant sees them all.",
+				"A run is always under your own key, with your grants and your mask, never its author's. A key that may not see original values is not shown the condition of a search it did not write (withheld), but may still run it. Names are not secret and never hold a value. A page of a run no longer opens once the saved search is replaced or removed.",
+			},
+			keys: []keyHelp{
+				{"enter", "runs the saved search under your own key and shows its rows, with the count; changes nothing"},
+				{"d", "asks you to type the name, then removes the saved search (your own private one, or a shared one as a writer; an admin may remove any)"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs search saved <tenant>", "the saved searches you may see"),
+				cmd("nopacs search <tenant> --saved <name> --count", "run one"),
+				cmd("nopacs search save <tenant> <name> \"<condition>\" --shared", "keep a search by name, shared"),
+				cmd("nopacs search unsave <tenant> <name> --yes", "remove one"),
 			},
 			more: "docs/use/searching.md",
 		},
@@ -315,6 +334,8 @@ func pagesData() map[topic]helpPage {
 				{"c", "clears all the conditions"},
 				{"w", "worked examples in plain words"},
 				{"v", "values of the selected attribute"},
+				{"n", "keeps the search being built by name, with a description; shared with every key that has a grant on the tenant only if you are a writer and choose it"},
+				{"o", "opens the saved searches of the tenant: yours and the shared ones"},
 				{"b", "backfill the selected attribute that is still being filled: you type its name, then the job opens live; one runs at a time (an admin)"},
 			},
 			cmds: []keyHelp{

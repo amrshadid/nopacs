@@ -7,6 +7,7 @@ syntax = "proto3";
 // access.proto.
 package nopacs.v1;
 
+import "google/protobuf/timestamp.proto";
 import "nopacs/v1/catalog.proto";
 import "nopacs/v1/job.proto";
 
@@ -71,17 +72,19 @@ service SearchService {
   //
   // Role: reader on the tenant.
   // Audit: one entry in the tenant's log, with the level, the condition's
-  // fields and the order's fields and directions (never a value) in details.
+  // fields and the order's fields and directions (never a value) in details,
+  // and the saved search's name under "saved" for a saved search's run.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid (a
   // condition that does not parse, names a field the search tables do not
   // hold, compares a value of another type, or that no index serves; a
   // facet of a field of another level; an order of a field that does not
   // sort at the level, of more than three fields, or naming one twice; a
-  // page token not this search's), precondition failed (an attribute still
+  // page token not this search's; a saved search with a level, query or
+  // order beside it), precondition failed (an attribute still
   // being filled; a facet of more rows than search.facet-rows; an order the
   // database must sort of more rows than search.sort-rows), not found (a
-  // tenant that does not exist,
+  // saved search the caller may not see; a tenant that does not exist,
   // for a caller who may list every tenant), unavailable (the tenant's
   // database does not answer, or the tenant is not ready).
   rpc Search(SearchRequest) returns (SearchResponse) {
@@ -124,6 +127,97 @@ service SearchService {
   // fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable (the
   // tenant's database does not answer, or the tenant is not ready).
   rpc BackfillAttribute(BackfillAttributeRequest) returns (BackfillAttributeResponse);
+
+  // SaveSearch keeps a search by name in the tenant: its level, condition,
+  // order and a description, which SearchRequest.saved_search runs in their
+  // place. With replace, it changes the saved search of that name, only when
+  // etag is the one it has now. A saved search is private to the key that
+  // made it, and to the keys that key was rotated into (access.proto,
+  // RotateKey), unless it is shared: every key with a grant on the tenant
+  // then sees and runs it. A run is always under the caller's own key, with
+  // its grants and its mask, never its author's.
+  //
+  // The condition is kept in its canonical form (aliases named by their
+  // field), and is checked as a search checks it, against the search tables
+  // as they are: a condition or order the search would refuse is refused
+  // here, with the same message.
+  //
+  // Names are not secret: a name is unique in the tenant, and a name another
+  // key's private search holds is answered already exists without saying
+  // whose. A tenant holds at most 1000 saved searches, a key at most 100.
+  //
+  // Saving a shared search, replacing a shared one, or sharing or unsharing
+  // one needs writer on the tenant; replacing another key's private search
+  // is refused to every key, an admin's included, since its owner alone
+  // decides what it holds.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the name as its object and,
+  // in details, the level, the condition's fields, the order's fields and
+  // directions and whether it is shared (never a value), written with the
+  // change.
+  // Errors: unauthenticated, permission denied (no grant, or not the role a
+  // shared search needs; also a tenant that does not exist, for a caller who
+  // may not list every tenant), invalid (a name not 1 to 64 of a-z, 0-9, ".",
+  // "_" and "-"; a condition or order a search refuses; a description past
+  // 256 bytes), already exists (the name is taken, and replace is not set),
+  // not found (with replace: no saved search of that name the caller may
+  // see; also a tenant that does not exist, for a caller who may list every
+  // tenant), aborted (STALE_ETAG: etag is not the saved search's),
+  // precondition failed (an attribute still being filled; the bound of the
+  // tenant or the key reached; the tenant is moved or fenced, with the reason
+  // TENANT_MOVED or TENANT_FENCED), unavailable.
+  rpc SaveSearch(SaveSearchRequest) returns (SaveSearchResponse);
+
+  // GetSavedSearch answers a saved search the caller may see: its own, one a
+  // key it was rotated from made, a shared one, or any for an admin of the
+  // tenant. A masked key is not answered the condition or the description
+  // of a search no masked key wrote, since both are what a person typed and
+  // may hold a patient's original values: query and description are empty,
+  // and query_withheld and description_withheld are set.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the name as its object.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // name that cannot be one), not found (no saved search of that name the
+  // caller may see, another key's private one included; also a tenant that
+  // does not exist, for a caller who may list every tenant), unavailable.
+  rpc GetSavedSearch(GetSavedSearchRequest) returns (GetSavedSearchResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListSavedSearches answers a page of the saved searches the caller may
+  // see, as GetSavedSearch answers each, in order of name.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // page size or token not this list's), not found (a tenant that does not
+  // exist, for a caller who may list every tenant), unavailable.
+  rpc ListSavedSearches(ListSavedSearchesRequest) returns (ListSavedSearchesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DeleteSavedSearch removes a saved search: one's own private one as a
+  // reader, a shared one as a writer, any as an admin of the tenant. A page
+  // token of a search of it no longer opens.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the name as its object,
+  // written with the change.
+  // Errors: unauthenticated, permission denied (no grant, or not the role
+  // the search needs; also a tenant that does not exist, for a caller who
+  // may not list every tenant), invalid (a name that cannot be one), not
+  // found (no saved search of that name the caller may see; also a tenant
+  // that does not exist, for a caller who may list every tenant), aborted
+  // (STALE_ETAG: etag is given and is not the saved search's), precondition
+  // failed (the tenant is moved or fenced, with the reason TENANT_MOVED or
+  // TENANT_FENCED), unavailable.
+  rpc DeleteSavedSearch(DeleteSavedSearchRequest) returns (DeleteSavedSearchResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
 }
 
 // BackfillAttributeRequest asks for the fill of an attribute added after
@@ -199,6 +293,14 @@ message SearchRequest {
   // opens once the key version it was sealed with is gone from the server's
   // key file (the search is then started again).
   repeated SearchOrder order = 8;
+
+  // A saved search to run, by name (SaveSearch), in place of level, query
+  // and order, which are then left empty; count, facet and page_size still
+  // apply. It runs under the caller's own key, as any search. The page token
+  // is bound to the saved search as it is now and sealed: once the saved
+  // search is replaced or removed, a token of an earlier page no longer
+  // opens. Not found when the caller may not see it.
+  string saved_search = 9;
 }
 
 // SearchOrder is one field a search's rows are sorted by. An absent value
@@ -348,3 +450,147 @@ message SearchCatalogField {
   // and bound to a page token is the field itself.
   repeated string aliases = 7;
 }
+
+// SavedSearch is a search kept by name in a tenant (SaveSearch).
+message SavedSearch {
+  // The name: 1 to 64 of a-z, 0-9, ".", "_" and "-", unique in the tenant.
+  // Names are not secret: they say what is searched for, never a value.
+  string name = 1;
+
+  // The level whose rows a run lists.
+  SearchLevel level = 2;
+
+  // The condition, in its canonical form; empty for every row of the level,
+  // and empty when query_withheld is set. Redacted when a message is
+  // printed, as SearchRequest.query is.
+  string query = 3 [debug_redact = true];
+
+  // Says the condition is not answered to the caller: a masked key is not
+  // shown a condition no masked key wrote. The search still runs for it,
+  // under its own mask.
+  bool query_withheld = 4;
+
+  // The fields a run's rows are sorted by, as SearchRequest.order, each
+  // named by its field.
+  repeated SearchOrder order = 5;
+
+  // What the search is for, in a person's words, at most 256 bytes; empty
+  // when description_withheld is set. Redacted when a message is printed:
+  // it is free text.
+  string description = 6 [debug_redact = true];
+
+  // Whether every key with a grant on the tenant sees and runs it.
+  bool shared = 7;
+
+  // The id of the key that made it.
+  string owner_key_id = 8;
+
+  // The holder of the key that made it, as the key named it then.
+  string owner_holder = 9;
+
+  // When it was made.
+  google.protobuf.Timestamp created = 10;
+
+  // When it was last replaced, or made.
+  google.protobuf.Timestamp updated = 11;
+
+  // The etag of the saved search as it is now, for a replace or a delete.
+  string etag = 12;
+
+  // Says the description is not answered to the caller, under the rule of
+  // query_withheld: free text may name a patient as a condition may. One
+  // save or replace writes both, so the two are set together.
+  bool description_withheld = 13;
+}
+
+// SaveSearchRequest makes or replaces a saved search.
+message SaveSearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The name. Required.
+  string name = 2;
+
+  // The level whose rows a run lists. Unspecified is series.
+  SearchLevel level = 3;
+
+  // The condition, as SearchRequest.query: at most 4096 bytes; empty for
+  // every row of the level.
+  string query = 4 [debug_redact = true];
+
+  // The fields a run's rows are sorted by, as SearchRequest.order.
+  repeated SearchOrder order = 5;
+
+  // What the search is for, at most 256 bytes of UTF-8 without control
+  // characters.
+  string description = 6 [debug_redact = true];
+
+  // Shares it with every key with a grant on the tenant: writer.
+  bool shared = 7;
+
+  // Replaces the saved search of that name, which must exist, instead of
+  // making one.
+  bool replace = 8;
+
+  // With replace, the saved search's etag as the caller read it. Required
+  // with replace.
+  string etag = 9;
+}
+
+// SaveSearchResponse is the saved search as it is kept.
+message SaveSearchResponse {
+  // The saved search.
+  SavedSearch saved_search = 1;
+}
+
+// GetSavedSearchRequest asks for a saved search.
+message GetSavedSearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The name. Required.
+  string name = 2;
+}
+
+// GetSavedSearchResponse is a saved search.
+message GetSavedSearchResponse {
+  // The saved search.
+  SavedSearch saved_search = 1;
+}
+
+// ListSavedSearchesRequest asks for a page of the saved searches.
+message ListSavedSearchesRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 2;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 3;
+}
+
+// ListSavedSearchesResponse is a page of saved searches.
+message ListSavedSearchesResponse {
+  // The page's saved searches, in order of name.
+  repeated SavedSearch saved_searches = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// DeleteSavedSearchRequest removes a saved search.
+message DeleteSavedSearchRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The name. Required.
+  string name = 2;
+
+  // The saved search's etag as the caller read it; empty to remove it
+  // whatever it holds.
+  string etag = 3;
+}
+
+// DeleteSavedSearchResponse is empty: the saved search is removed.
+message DeleteSavedSearchResponse {}

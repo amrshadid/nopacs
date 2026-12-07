@@ -334,6 +334,78 @@ the direction; up to three, `d` removes the last. The screen says the order and 
 command line that does the same, the rows come in it, and the results and the export
 carry it.
 
+## Saved searches
+
+A saved search is a search kept by name in a tenant: its level, its condition, its
+order and a description. It is run again by its name, so a search someone built with
+care is not typed again or written down in a note.
+
+```sh
+nopacs search save lab1 thin-mr 'Modality == "MR" and SliceThickness < 1.5' --order SeriesNumber --description "thin MR slices"
+nopacs search saved lab1                   # the saved searches you may see
+nopacs search saved lab1 thin-mr           # one, whole
+nopacs search lab1 --saved thin-mr --count # run it
+nopacs search save lab1 thin-mr 'Modality == "MR" and SliceThickness < 1.0' --replace
+nopacs search unsave lab1 thin-mr --yes
+```
+
+`--saved` takes the place of the condition, `--level` and `--order`; giving one of
+them beside it is refused. `--count`, `--facet`, `--refs` and `--limit` still apply,
+so a saved search pipes into a download like any search. A saved search of a level
+other than series lists rows of its own level.
+
+**Who sees it.** A saved search is private to the key that made it, and to the keys
+that key was renewed into (`key rotate`). With `--shared` every key with a grant on
+the tenant sees and runs it. A reader may keep private searches; sharing a search,
+and changing or removing a shared one, needs the writer role on the tenant. An admin
+of the tenant sees every saved search and may remove any, but never changes another
+key's private one: its owner alone decides what it holds. A tenant holds at most
+1,000 saved searches and a key at most 100.
+
+**A run is under your own key.** It uses your grants and your mask, never its
+author's, so a saved search shows nobody a row their own key could not find. A search
+another person made may therefore give you different rows than it gave them.
+
+**Names are not secret.** A name is 1 to 64 of `a-z`, `0-9`, `.`, `_` and `-`, unique
+in the tenant. It says what is searched for and never a value, so a patient's name
+cannot be one, and it appears in the audit log. The condition and the description
+are free text a person typed and may hold a patient's name or identifier; they are
+shown only to those who may read them, and the audit log records a saved search's
+fields and its name, never a literal.
+
+**Masked keys.** A key that may not see original values is not shown the condition or
+the description of a saved search that no masked key wrote, both free text that may hold a patient's original values: each reads `withheld` (`queryWithheld` and `descriptionWithheld` are `true` in `--json`), never an empty
+text, which would read as "every row". It may still run it, as it runs any search:
+the run is restricted like all of its searches, so the rows say nothing of files
+archived as received. A masked key may keep, share and remove searches of its own.
+
+**Replacing.** `--replace` changes the saved search of that name: the command reads
+the one there now and changes only that version, and is refused (exit 5) when
+another change came between; `--if-match` names the version a read printed with
+`--verbose`. A page token of a run is bound to the saved search as it is, and
+sealed: once the search is replaced or removed, a token of an earlier page no
+longer opens and the run starts again from its first page.
+
+**What a save checks.** The condition is checked as a search checks it, against the
+tenant's search tables as they are: a condition no index serves, or an order no
+field can sort, is refused at save with the message a search would give. The
+condition is kept in its canonical form (an alias is written as its field), so a
+saved search reads the same however it was typed. A saved search is kept in the
+tenant's database, not in storage: a rebuild of the catalog from storage does not
+bring it back.
+
+**In an assistant.** The `saved_searches` tool of [the assistant's server](mcp.md)
+lists, shows, keeps and removes saved searches (each change previewed and
+confirmed), and the `search` tool runs one with `saved_search`. A masked key reads
+a withheld condition as such.
+
+**In the program.** On the search screen, `n` keeps the search being built: it asks
+for the name and a description, offers sharing only to a writer, and shows the
+`nopacs search save` command that does the same. The same key on a search's rows
+keeps that search. `o` opens the saved searches: owner, level, whether it is shared
+and the condition (or `withheld`); enter runs one under your own key and opens its
+rows, and `d` removes one after the name is typed again.
+
 ## Masked keys
 
 A key made with `--masked` may not learn the values a file held as it was
@@ -380,7 +452,8 @@ The rows that match: tab, then run and count, on the search screen. Enter opens 
 ## The command
 
 `nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]`;
-`nopacs search attributes <tenant>` lists the fields.
+`nopacs search attributes <tenant>` lists the fields; `nopacs search <tenant> --saved <name>` runs a
+[saved search](#saved-searches).
 Quote the condition for the shell. Without a condition every row of the level is
 listed. `--limit` fetches at most 100 rows by default and the command says when
 more exist; `--all` fetches every page. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`

@@ -324,14 +324,19 @@ func shellWord(s string) string {
 // condition quoted, then the level, the order, the count and the facet.
 func paramsCommand(tenant string, p searchParams) string {
 	cmd := "nopacs search " + clean(tenant)
-	if p.query != "" {
-		cmd += " " + shellWord(p.query)
-	}
-	if p.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED && p.level != v1.SearchLevel_SEARCH_LEVEL_SERIES {
-		cmd += " --level " + levelName(p.level)
-	}
-	if len(p.order) > 0 {
-		cmd += " --order " + shellWord(orderWords(p.order))
+	if p.saved != "" {
+		// A saved search is run as it was saved: no condition, level or order.
+		cmd += " --saved " + clean(p.saved) // a name is of a-z, 0-9, ".", "_" and "-": no quoting
+	} else {
+		if p.query != "" {
+			cmd += " " + shellWord(p.query)
+		}
+		if p.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED && p.level != v1.SearchLevel_SEARCH_LEVEL_SERIES {
+			cmd += " --level " + levelName(p.level)
+		}
+		if len(p.order) > 0 {
+			cmd += " --order " + shellWord(orderWords(p.order))
+		}
 	}
 	if p.count {
 		cmd += " --count"
@@ -607,6 +612,15 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "v", help: "values of the attribute", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			a, _ := ref.(*v1.SearchAttribute)
 			return push(newSearchForm(c, tenant, searchParams{}, a.GetField()), nil)
+		}},
+		{key: "n", help: "keep this search by name", do: func(c *ctx, s screen, _ any) tea.Cmd {
+			cur, _ := s.(listScreen)
+			b := cur.params.(searchBuild)
+			return push(newSaveSearchForm(c, tenant, searchParams{level: b.level, query: b.queryText(), order: b.order}), nil)
+		}},
+		{key: "o", help: "open the saved searches", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			ns, cmd := newSavedList(c, tenant)
+			return push(ns, cmd)
 		}},
 		backfillAction(tenant),
 	}

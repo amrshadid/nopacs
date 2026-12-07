@@ -2199,7 +2199,7 @@ Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 
 Find series, studies or patients by the values their files hold
 
-Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--saved NAME] [--count] [--facet FIELD] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2210,6 +2210,7 @@ Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--o
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--refs` | bool |  | write each row's reference alone, one per line, the form dataset download --refs-file reads |
+| `--saved` | string |  | run the saved search of this name, in place of a condition, --level and --order |
 
 #### `nopacs search attributes`
 
@@ -2243,6 +2244,43 @@ Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patien
 | `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--out` | string |  | write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
+
+#### `nopacs search save`
+
+Keep a search by name in a tenant
+
+Usage: `nopacs search save <tenant> <name> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the search is for, in your words (at most 256 bytes) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--level` | string |  | what the search lists: series (default), study or patient |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
+| `--replace` | bool |  | change the saved search of that name instead of making one |
+| `--shared` | bool |  | share it with every key that has a grant on the tenant (needs the writer role); without it only this key runs it |
+
+#### `nopacs search saved`
+
+List the saved searches of a tenant, or show one
+
+Usage: `nopacs search saved <tenant> [<name>] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs search unsave`
+
+Remove a saved search
+
+Usage: `nopacs search unsave <tenant> <name> [--yes | --dry-run] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 ### `nopacs sender`
 

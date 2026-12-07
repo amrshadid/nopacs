@@ -126,6 +126,21 @@ func dataPlaces() []Place {
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
 				return newSearchExportForm(c, a.tenant, searchParams{}), nil
 			}},
+		{ID: "tenant/search/saved", Parent: "tenant/search", Words: "saved searches", Title: "Saved searches of {tenant}", Command: "nopacs search saved {tenant}",
+			Topic: string(topicSavedSearches), need: readerNeed, jump: true, Methods: []string{"SearchService.ListSavedSearches", "SearchService.Search"},
+			open: byTenant(newSavedList)},
+		{ID: "tenant/search/save", Parent: "tenant/search", Words: "keep search", Title: "Keep this search of {tenant}", Command: "nopacs search save {tenant} {name}",
+			Topic: string(topicSavedSearches), need: readerNeed, Undo: "nopacs search unsave TENANT NAME",
+			Methods: []string{"SearchService.GetSavedSearch", "SearchService.SaveSearch"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newSaveSearchForm(c, a.tenant, searchParams{}), nil
+			}},
+		{ID: "tenant/search/unsave", Parent: "tenant/search/saved", Words: "remove saved search", Title: "Remove saved search {name}", Command: "nopacs search unsave {tenant} {name}",
+			Topic: string(topicSavedSearches), need: readerNeed, Undo: "nopacs search save TENANT NAME with its condition again",
+			Methods: []string{"SearchService.DeleteSavedSearch"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return newUnsaveForm(c, a.tenant, &v1.SavedSearch{Name: a.name}, 1), nil
+			}},
 		{ID: "tenant/search/backfill", Parent: "tenant/search", Words: "backfill attribute", Title: "Backfill {name}", Command: "nopacs search backfill {tenant} {name}",
 			Topic: string(topicSearchAttrs), need: adminNeed, Undo: "cannot be undone: the values found stay indexed", Methods: []string{"SearchService.BackfillAttribute"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {

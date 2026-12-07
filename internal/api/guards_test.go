@@ -310,6 +310,18 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"BackfillAttribute": func(c clients) outcome {
 			return call(c.search.BackfillAttribute, &v1.BackfillAttributeRequest{Tenant: name, Attribute: "Modality"})
 		},
+		"SaveSearch": func(c clients) outcome {
+			return call(c.search.SaveSearch, &v1.SaveSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"GetSavedSearch": func(c clients) outcome {
+			return call(c.search.GetSavedSearch, &v1.GetSavedSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"ListSavedSearches": func(c clients) outcome {
+			return call(c.search.ListSavedSearches, &v1.ListSavedSearchesRequest{Tenant: name})
+		},
+		"DeleteSavedSearch": func(c clients) outcome {
+			return call(c.search.DeleteSavedSearch, &v1.DeleteSavedSearchRequest{Tenant: name, Name: "guard"})
+		},
 		"CreatePixelTemplates": func(c clients) outcome {
 			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})
 		},

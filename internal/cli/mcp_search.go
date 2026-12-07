@@ -76,12 +76,23 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	saved, err := mcpText(args, "saved_search")
+	if err != nil {
+		return "", err
+	}
+	if saved != "" && (cond != "" || len(order) > 0 || args.Has("level")) {
+		return "", mcpInvalid(`"saved_search" runs the search as it was saved: give no condition, level or order beside it`)
+	}
+	if saved != "" {
+		// The saved search holds the level; the server refuses one beside it.
+		lv = v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED
+	}
 	size, token, err := mcpPage(args, mcpDefaultRows, mcpMaxRows)
 	if err != nil {
 		return "", err
 	}
 	res, err := mcpCall(ctx, t, "search", func(ctx context.Context) (*v1.SearchResponse, error) {
-		return t.c.Search.Search(ctx, &v1.SearchRequest{Tenant: tenant, Level: lv, Query: cond, PageSize: size, PageToken: token, Count: count, Facet: facet, Order: order})
+		return t.c.Search.Search(ctx, &v1.SearchRequest{Tenant: tenant, Level: lv, Query: cond, PageSize: size, PageToken: token, Count: count, Facet: facet, Order: order, SavedSearch: saved})
 	})
 	if err != nil {
 		return "", err
@@ -112,7 +123,27 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 		}
 		extra["facet"] = f
 	}
+	if saved != "" {
+		// The level is the saved search's, not the argument's: the rows' own
+		// kind says which.
+		_, level = savedRunLevel(searchRowsOf(res))
+	}
 	return rowsAnswer(map[string]string{"series": "series", "study": "studies", "patient": "patients"}[level], rows, res.GetNextPageToken(), extra)
+}
+
+// searchRowsOf lists the rows of a search's answer, whichever level they are.
+func searchRowsOf(res *v1.SearchResponse) []proto.Message {
+	var out []proto.Message
+	for _, s := range res.GetPatients() {
+		out = append(out, s)
+	}
+	for _, s := range res.GetStudies() {
+		out = append(out, s)
+	}
+	for _, s := range res.GetSeries() {
+		out = append(out, s)
+	}
+	return out
 }
 
 // searchAttributes answers search_attributes.

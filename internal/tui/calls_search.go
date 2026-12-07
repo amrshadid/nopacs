@@ -30,6 +30,10 @@ type searchParams struct {
 	// order is the fields the rows are sorted by, at most three; none keeps
 	// the order the rows were archived.
 	order []*v1.SearchOrder
+	// saved, when set, is the name of a saved search the request runs in place
+	// of the level, the condition and the order, which the server then
+	// refuses beside it; level is kept only to draw the right columns.
+	saved string
 }
 
 // maxSearchOrder is how many fields a search may be sorted by.
@@ -51,6 +55,9 @@ func orderWords(order []*v1.SearchOrder) string {
 // searchRequest is the request for one page of a search: what every page of
 // the same search asks, and the page token.
 func searchRequest(tenant, token string, p searchParams) *v1.SearchRequest {
+	if p.saved != "" {
+		return &v1.SearchRequest{Tenant: tenant, SavedSearch: p.saved, PageSize: pageSize, PageToken: token, Count: p.count, Facet: p.facet}
+	}
 	return &v1.SearchRequest{Tenant: tenant, Level: p.level, Query: p.query, PageSize: pageSize, PageToken: token,
 		Count: p.count, Facet: p.facet, Order: p.order}
 }
@@ -59,13 +66,20 @@ func searchRequest(tenant, token string, p searchParams) *v1.SearchRequest {
 // when a search carries everything it can ask for, so a test can hold the
 // program to the fields of the contract.
 func SearchRequestFields() []string {
-	req := searchRequest("tenant", "token", searchParams{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, query: "q", count: true, facet: "f",
-		order: []*v1.SearchOrder{{Field: "study.date", Descending: true}}})
+	// A saved search's run replaces the level, the condition and the order, so
+	// the fields are what the two kinds of request set between them.
 	var out []string
-	req.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
-		out = append(out, string(fd.Name()))
-		return true
-	})
+	for _, p := range []searchParams{
+		{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, query: "q", count: true, facet: "f", order: []*v1.SearchOrder{{Field: "study.date", Descending: true}}},
+		{saved: "s", count: true, facet: "f"},
+	} {
+		searchRequest("tenant", "token", p).ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+			if name := string(fd.Name()); !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+			return true
+		})
+	}
 	slices.Sort(out)
 	return out
 }
@@ -80,6 +94,9 @@ type searchPageMsg struct {
 	// first says this is the page that opens the results: the answer a form
 	// waits for before it shows them.
 	first bool
+	// params is the search the page answers, so a screen that asked for it
+	// opens the results of that search.
+	params searchParams
 }
 
 // searchLevelWords are the levels the form offers, as the command takes them.
@@ -136,7 +153,7 @@ func searchPage(c *ctx, owner, gen int, token, tenant string, p searchParams) te
 		})
 		return answer(res, err, func(r *v1.SearchResponse) tea.Msg {
 			return searchPageMsg{page: pageMsg{gen: gen, rows: searchRows(r), next: r.GetNextPageToken()}, total: r.TotalCount,
-				lower: r.GetTotalIsLowerBound(), facet: r.GetFacet(), first: token == ""}
+				lower: r.GetTotalIsLowerBound(), facet: r.GetFacet(), first: token == "", params: p}
 		})
 	})
 }

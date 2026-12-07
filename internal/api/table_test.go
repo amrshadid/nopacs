@@ -111,6 +111,10 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.SearchServiceSearchProcedure:                     testSearch,
 	nopacsv1connect.SearchServiceListSearchAttributesProcedure:       testListSearchAttributes,
 	nopacsv1connect.SearchServiceBackfillAttributeProcedure:          testBackfillAttribute,
+	nopacsv1connect.SearchServiceSaveSearchProcedure:                 testSaveSearch,
+	nopacsv1connect.SearchServiceGetSavedSearchProcedure:             testGetSavedSearch,
+	nopacsv1connect.SearchServiceListSavedSearchesProcedure:          testListSavedSearches,
+	nopacsv1connect.SearchServiceDeleteSavedSearchProcedure:          testDeleteSavedSearch,
 	nopacsv1connect.DataServiceReadFilesProcedure:                    testReadFiles,
 	nopacsv1connect.DataServiceMakeLinksProcedure:                    testMakeLinks,
 	nopacsv1connect.SenderServiceCreateSenderProcedure:               testCreateSender,
@@ -266,8 +270,8 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 // here names a method the contract does not have.
 func TestEveryMethod(t *testing.T) {
 	methods := contractMethods()
-	if len(methods) != 177 {
-		t.Errorf("the contract has %d methods; this test was written for 177, so look at what changed", len(methods))
+	if len(methods) != 181 {
+		t.Errorf("the contract has %d methods; this test was written for 181, so look at what changed", len(methods))
 	}
 	var table api.Methods
 	for proc, md := range methods {

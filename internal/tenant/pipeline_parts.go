@@ -439,4 +439,5 @@ type PipelineParts interface {
 	Commitments
 	Worklists
 	MPPSRecords
+	SavedSearches
 }

@@ -8,7 +8,9 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -55,56 +57,71 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	if bad != nil {
 		return nil, c.failIn(d, st, bad)
 	}
+	// facts are the entry's: the check's, or for a saved search's run the
+	// fields of the condition it keeps, once read.
+	var facts access.Facts
+	fail := func(err error) error { return c.failWith(d, st, facts, err) }
 	q := tenant.SearchQuery{Condition: node, Count: req.GetCount(), Hide: originalsFor(d) == tenant.OriginalsHidden, Now: c.now()}
-	if q.Level, err = searchLevel(req.GetLevel()); err != nil {
-		return nil, c.failIn(d, st, err)
-	}
-	if q.Condition, err = resolveCondition(q.Condition, q.Level); err != nil {
-		return nil, c.failIn(d, st, err)
-	}
-	order, err := requestOrder(req)
-	if err == nil {
-		q.Order, err = resolveOrder(order, q.Level)
-	}
-	if err != nil {
-		return nil, c.failIn(d, st, err)
+	var saved savedRun
+	if req.GetSavedSearch() != "" {
+		if saved, err = c.savedSearchRun(ctx, p, d, req); err != nil {
+			return nil, fail(err)
+		}
+		facts.Details = saved.details
+		q.Condition, q.Level, q.Order = saved.node, saved.level, saved.order
+	} else {
+		if q.Level, err = searchLevel(req.GetLevel()); err != nil {
+			return nil, fail(err)
+		}
+		if q.Condition, err = resolveCondition(q.Condition, q.Level); err != nil {
+			return nil, fail(err)
+		}
+		order, err := requestOrder(req)
+		if err == nil {
+			q.Order, err = resolveOrder(order, q.Level)
+		}
+		if err != nil {
+			return nil, fail(err)
+		}
 	}
 	if q.Page, err = pageWithin(req.GetPageSize(), req.GetPageToken(), MaxSearchPageTokenLength, "is at most 2 KiB"); err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, fail(err)
 	}
 	// The cursor of an ordered search holds a row's sort values, so the
-	// caller is given it sealed and hands it back sealed.
-	bound := pageTokenContext(req.GetTenant(), q.Order)
-	if len(q.Order) > 0 {
+	// caller is given it sealed and hands it back sealed; a saved search's
+	// is sealed too, bound to the saved search as it is now.
+	bound := pageTokenContext(req.GetTenant(), q.Order) + saved.bound
+	sealed := len(q.Order) > 0 || saved.bound != ""
+	if sealed {
 		if q.Page.Cursor, err = c.openPageToken(q.Page.Cursor, bound); err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, fail(err)
 		}
 	}
 	if err := c.sortRows(ctx, st, &q); err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, fail(err)
 	}
 	if req.GetFacet() != "" {
 		f, ferr := facetField(req.GetFacet())
 		if ferr != nil {
-			return nil, c.failIn(d, st, ferr)
+			return nil, fail(ferr)
 		}
 		q.Facet = &f
 	}
 	if req.GetCount() || q.Facet != nil {
 		if q.CountRows, err = c.values().OnTenant(st).SearchFacetRows(ctx); err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, fail(err)
 		}
 	}
 	got, err := p.Search(ctx, q)
 	if err != nil {
-		return nil, c.failIn(d, st, listError(err, q.Page.Cursor))
+		return nil, fail(listError(err, q.Page.Cursor))
 	}
-	if len(q.Order) > 0 {
+	if sealed {
 		if got.Next, err = c.sealPageToken(got.Next, bound); err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, fail(err)
 		}
 	}
-	c.done(d, st)
+	c.record(d, st, master.OutcomeDone, "", facts)
 	out := &v1.SearchResponse{NextPageToken: got.Next, TotalIsLowerBound: got.AtLeast}
 	if got.Counted {
 		n := got.Total
@@ -243,6 +260,14 @@ func searchDetails(req *v1.SearchRequest) map[string]string {
 	}
 	order, err := requestOrder(req)
 	orderDetails(details, order, err, level)
+	if name := req.GetSavedSearch(); name != "" {
+		// A name that cannot be one is recorded as such: it is free text
+		// until checked.
+		details[detailSaved] = invalidValue
+		if tenant.ValidateSavedSearchName(name) == nil {
+			details[detailSaved] = name
+		}
+	}
 	return details
 }
 

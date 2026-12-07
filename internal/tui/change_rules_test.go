@@ -78,6 +78,7 @@ var changeWithoutPreview = map[string]string{
 	"tenant/sender/remove":       "kept: the sender's name typed confirms it, after the screen lists the receivers that forward to it; the server has no preview of a removal",
 	"keys/key/rules":             "kept: the form starts at the rules the key holds and shows them; the key stays as it was and the rules are set back by the same form",
 	"tenant/grants/unset":        "kept: the key id typed confirms it, after the screen names the role and where; the undo is the command that sets the role again",
+	"tenant/search/unsave":       "kept: the saved search's name typed confirms it, after the screen says nothing archived changes; the undo is the command that keeps the search again",
 	"tenant/webhook/remove":      "kept: the webhook's name typed confirms it, after the screen says what stops with it; the server has no preview of a removal",
 	"tenant/worklist/add":        "kept: the fields of the order are the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"tenant/worklist/json":       "kept: the document typed is the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",

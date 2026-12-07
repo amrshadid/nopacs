@@ -214,6 +214,10 @@ var surfaces = map[string]surface{
 	"SearchService.Search":               {Command: "search", Screen: "tenant/search", MCPTool: "search"},
 	"SearchService.ListSearchAttributes": {Command: "search attributes", Screen: "tenant/search", MCPTool: "search_attributes"},
 	"SearchService.BackfillAttribute":    {Command: "search backfill", Screen: "tenant/search/backfill", MCPTool: "manage_jobs"},
+	"SearchService.SaveSearch":           {Command: "search save", Screen: "tenant/search/save", MCPTool: "saved_searches"},
+	"SearchService.GetSavedSearch":       {Command: "search saved", Screen: "tenant/search/save", MCPTool: "saved_searches"},
+	"SearchService.ListSavedSearches":    {Command: "search saved", Screen: "tenant/search/saved", MCPTool: "saved_searches"},
+	"SearchService.DeleteSavedSearch":    {Command: "search unsave", Screen: "tenant/search/unsave", MCPTool: "saved_searches"},
 	// SenderService.
 	"SenderService.CreateSender": {Command: "sender create", Screen: "tenant/sender/add"},
 	"SenderService.GetSender":    {Command: "sender show", Screen: "tenant/sender"},

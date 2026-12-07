@@ -329,6 +329,12 @@ func Contract() Table {
 		nopacsv1connect.SearchServiceListSearchAttributesProcedure: onTenant(func() *nopacsv1.ListSearchAttributesRequest { return &nopacsv1.ListSearchAttributesRequest{} }, master.RoleReader),
 		// A backfill of a search attribute changes the tenant's search rows: admin.
 		nopacsv1connect.SearchServiceBackfillAttributeProcedure: onTenant(func() *nopacsv1.BackfillAttributeRequest { return &nopacsv1.BackfillAttributeRequest{} }, master.RoleAdmin),
+		// Saved searches: reader on the tenant; the role a change of a shared
+		// or another key's search needs is asked by the handler.
+		nopacsv1connect.SearchServiceSaveSearchProcedure:        onTenant(func() *nopacsv1.SaveSearchRequest { return &nopacsv1.SaveSearchRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceGetSavedSearchProcedure:    onTenant(func() *nopacsv1.GetSavedSearchRequest { return &nopacsv1.GetSavedSearchRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceListSavedSearchesProcedure: onTenant(func() *nopacsv1.ListSavedSearchesRequest { return &nopacsv1.ListSavedSearchesRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: onTenant(func() *nopacsv1.DeleteSavedSearchRequest { return &nopacsv1.DeleteSavedSearchRequest{} }, master.RoleReader),
 
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),

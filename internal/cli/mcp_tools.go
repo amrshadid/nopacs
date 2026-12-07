@@ -119,6 +119,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 			Name: "search", Title: "Search the archive",
 			Description: "Find series, studies or patients by the values their files hold, with a condition in the condition language. Optionally count the matches or list the values of one field with how many rows have each (a facet). A condition no index serves is refused, naming the field.",
 			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaCond, schemaLevel, schemaOrder,
+				`"saved_search": {"type": "string", "description": "Run the saved search of this name (saved_searches lists them) in place of condition, level and order, which are then refused. It runs under this key, with its grants and mask. Example: \"thin-mr\"."}`,
 				`"count": {"type": "boolean", "description": "Also count every row that matches."}`,
 				`"facet": {"type": "string", "description": "List the values of this field among the matches, with how many rows have each. Example: \"Modality\"."}`,
 				schemaLimit, schemaPage),

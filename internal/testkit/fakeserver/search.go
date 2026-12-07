@@ -30,6 +30,10 @@ type searchData struct {
 	lower      bool
 	facet      []*v1.FacetValue
 	requests   []*v1.SearchRequest
+	// saved is the saved searches by tenant and name, and etags counts the
+	// version tags handed out.
+	saved map[string]*v1.SavedSearch
+	etags int
 }
 
 // SetSearchAttributes sets the attributes ListSearchAttributes answers.
@@ -114,6 +118,10 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 		return nil, err
 	}
 	s.srch.requests = append(s.srch.requests, proto.Clone(req).(*v1.SearchRequest))
+	req, err = s.savedRun(req)
+	if err != nil {
+		return nil, err
+	}
 	if strings.Contains(req.GetQuery(), "PatientName") {
 		return nil, fault.New(fault.Invalid, "query: a condition may not read who the patient is")
 	}

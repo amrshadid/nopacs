@@ -15,6 +15,7 @@ package nopacsv1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -224,7 +225,14 @@ type SearchRequest struct {
 	// the sort values of a row, unreadable to the caller, and it no longer
 	// opens once the key version it was sealed with is gone from the server's
 	// key file (the search is then started again).
-	Order         []*SearchOrder `protobuf:"bytes,8,rep,name=order,proto3" json:"order,omitempty"`
+	Order []*SearchOrder `protobuf:"bytes,8,rep,name=order,proto3" json:"order,omitempty"`
+	// A saved search to run, by name (SaveSearch), in place of level, query
+	// and order, which are then left empty; count, facet and page_size still
+	// apply. It runs under the caller's own key, as any search. The page token
+	// is bound to the saved search as it is now and sealed: once the saved
+	// search is replaced or removed, a token of an earlier page no longer
+	// opens. Not found when the caller may not see it.
+	SavedSearch   string `protobuf:"bytes,9,opt,name=saved_search,json=savedSearch,proto3" json:"saved_search,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -313,6 +321,13 @@ func (x *SearchRequest) GetOrder() []*SearchOrder {
 		return x.Order
 	}
 	return nil
+}
+
+func (x *SearchRequest) GetSavedSearch() string {
+	if x != nil {
+		return x.SavedSearch
+	}
+	return ""
 }
 
 // SearchOrder is one field a search's rows are sorted by. An absent value
@@ -887,16 +902,670 @@ func (x *SearchCatalogField) GetAliases() []string {
 	return nil
 }
 
+// SavedSearch is a search kept by name in a tenant (SaveSearch).
+type SavedSearch struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The name: 1 to 64 of a-z, 0-9, ".", "_" and "-", unique in the tenant.
+	// Names are not secret: they say what is searched for, never a value.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The level whose rows a run lists.
+	Level SearchLevel `protobuf:"varint,2,opt,name=level,proto3,enum=nopacs.v1.SearchLevel" json:"level,omitempty"`
+	// The condition, in its canonical form; empty for every row of the level,
+	// and empty when query_withheld is set. Redacted when a message is
+	// printed, as SearchRequest.query is.
+	Query string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
+	// Says the condition is not answered to the caller: a masked key is not
+	// shown a condition no masked key wrote. The search still runs for it,
+	// under its own mask.
+	QueryWithheld bool `protobuf:"varint,4,opt,name=query_withheld,json=queryWithheld,proto3" json:"query_withheld,omitempty"`
+	// The fields a run's rows are sorted by, as SearchRequest.order, each
+	// named by its field.
+	Order []*SearchOrder `protobuf:"bytes,5,rep,name=order,proto3" json:"order,omitempty"`
+	// What the search is for, in a person's words, at most 256 bytes; empty
+	// when description_withheld is set. Redacted when a message is printed:
+	// it is free text.
+	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	// Whether every key with a grant on the tenant sees and runs it.
+	Shared bool `protobuf:"varint,7,opt,name=shared,proto3" json:"shared,omitempty"`
+	// The id of the key that made it.
+	OwnerKeyId string `protobuf:"bytes,8,opt,name=owner_key_id,json=ownerKeyId,proto3" json:"owner_key_id,omitempty"`
+	// The holder of the key that made it, as the key named it then.
+	OwnerHolder string `protobuf:"bytes,9,opt,name=owner_holder,json=ownerHolder,proto3" json:"owner_holder,omitempty"`
+	// When it was made.
+	Created *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created,proto3" json:"created,omitempty"`
+	// When it was last replaced, or made.
+	Updated *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated,proto3" json:"updated,omitempty"`
+	// The etag of the saved search as it is now, for a replace or a delete.
+	Etag string `protobuf:"bytes,12,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Says the description is not answered to the caller, under the rule of
+	// query_withheld: free text may name a patient as a condition may. One
+	// save or replace writes both, so the two are set together.
+	DescriptionWithheld bool `protobuf:"varint,13,opt,name=description_withheld,json=descriptionWithheld,proto3" json:"description_withheld,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *SavedSearch) Reset() {
+	*x = SavedSearch{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SavedSearch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SavedSearch) ProtoMessage() {}
+
+func (x *SavedSearch) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SavedSearch.ProtoReflect.Descriptor instead.
+func (*SavedSearch) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SavedSearch) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetLevel() SearchLevel {
+	if x != nil {
+		return x.Level
+	}
+	return SearchLevel_SEARCH_LEVEL_UNSPECIFIED
+}
+
+func (x *SavedSearch) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetQueryWithheld() bool {
+	if x != nil {
+		return x.QueryWithheld
+	}
+	return false
+}
+
+func (x *SavedSearch) GetOrder() []*SearchOrder {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+func (x *SavedSearch) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetShared() bool {
+	if x != nil {
+		return x.Shared
+	}
+	return false
+}
+
+func (x *SavedSearch) GetOwnerKeyId() string {
+	if x != nil {
+		return x.OwnerKeyId
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetOwnerHolder() string {
+	if x != nil {
+		return x.OwnerHolder
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetCreated() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Created
+	}
+	return nil
+}
+
+func (x *SavedSearch) GetUpdated() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Updated
+	}
+	return nil
+}
+
+func (x *SavedSearch) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *SavedSearch) GetDescriptionWithheld() bool {
+	if x != nil {
+		return x.DescriptionWithheld
+	}
+	return false
+}
+
+// SaveSearchRequest makes or replaces a saved search.
+type SaveSearchRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The name. Required.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The level whose rows a run lists. Unspecified is series.
+	Level SearchLevel `protobuf:"varint,3,opt,name=level,proto3,enum=nopacs.v1.SearchLevel" json:"level,omitempty"`
+	// The condition, as SearchRequest.query: at most 4096 bytes; empty for
+	// every row of the level.
+	Query string `protobuf:"bytes,4,opt,name=query,proto3" json:"query,omitempty"`
+	// The fields a run's rows are sorted by, as SearchRequest.order.
+	Order []*SearchOrder `protobuf:"bytes,5,rep,name=order,proto3" json:"order,omitempty"`
+	// What the search is for, at most 256 bytes of UTF-8 without control
+	// characters.
+	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	// Shares it with every key with a grant on the tenant: writer.
+	Shared bool `protobuf:"varint,7,opt,name=shared,proto3" json:"shared,omitempty"`
+	// Replaces the saved search of that name, which must exist, instead of
+	// making one.
+	Replace bool `protobuf:"varint,8,opt,name=replace,proto3" json:"replace,omitempty"`
+	// With replace, the saved search's etag as the caller read it. Required
+	// with replace.
+	Etag          string `protobuf:"bytes,9,opt,name=etag,proto3" json:"etag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveSearchRequest) Reset() {
+	*x = SaveSearchRequest{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveSearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveSearchRequest) ProtoMessage() {}
+
+func (x *SaveSearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveSearchRequest.ProtoReflect.Descriptor instead.
+func (*SaveSearchRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SaveSearchRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *SaveSearchRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SaveSearchRequest) GetLevel() SearchLevel {
+	if x != nil {
+		return x.Level
+	}
+	return SearchLevel_SEARCH_LEVEL_UNSPECIFIED
+}
+
+func (x *SaveSearchRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SaveSearchRequest) GetOrder() []*SearchOrder {
+	if x != nil {
+		return x.Order
+	}
+	return nil
+}
+
+func (x *SaveSearchRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *SaveSearchRequest) GetShared() bool {
+	if x != nil {
+		return x.Shared
+	}
+	return false
+}
+
+func (x *SaveSearchRequest) GetReplace() bool {
+	if x != nil {
+		return x.Replace
+	}
+	return false
+}
+
+func (x *SaveSearchRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// SaveSearchResponse is the saved search as it is kept.
+type SaveSearchResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The saved search.
+	SavedSearch   *SavedSearch `protobuf:"bytes,1,opt,name=saved_search,json=savedSearch,proto3" json:"saved_search,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveSearchResponse) Reset() {
+	*x = SaveSearchResponse{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveSearchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveSearchResponse) ProtoMessage() {}
+
+func (x *SaveSearchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveSearchResponse.ProtoReflect.Descriptor instead.
+func (*SaveSearchResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SaveSearchResponse) GetSavedSearch() *SavedSearch {
+	if x != nil {
+		return x.SavedSearch
+	}
+	return nil
+}
+
+// GetSavedSearchRequest asks for a saved search.
+type GetSavedSearchRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The name. Required.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSavedSearchRequest) Reset() {
+	*x = GetSavedSearchRequest{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSavedSearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSavedSearchRequest) ProtoMessage() {}
+
+func (x *GetSavedSearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSavedSearchRequest.ProtoReflect.Descriptor instead.
+func (*GetSavedSearchRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetSavedSearchRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *GetSavedSearchRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// GetSavedSearchResponse is a saved search.
+type GetSavedSearchResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The saved search.
+	SavedSearch   *SavedSearch `protobuf:"bytes,1,opt,name=saved_search,json=savedSearch,proto3" json:"saved_search,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSavedSearchResponse) Reset() {
+	*x = GetSavedSearchResponse{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSavedSearchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSavedSearchResponse) ProtoMessage() {}
+
+func (x *GetSavedSearchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSavedSearchResponse.ProtoReflect.Descriptor instead.
+func (*GetSavedSearchResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetSavedSearchResponse) GetSavedSearch() *SavedSearch {
+	if x != nil {
+		return x.SavedSearch
+	}
+	return nil
+}
+
+// ListSavedSearchesRequest asks for a page of the saved searches.
+type ListSavedSearchesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// How many at most, from 1 to 1000. Absent or zero is 100.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The next_page_token of the previous page. Empty for the first.
+	PageToken     string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSavedSearchesRequest) Reset() {
+	*x = ListSavedSearchesRequest{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSavedSearchesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSavedSearchesRequest) ProtoMessage() {}
+
+func (x *ListSavedSearchesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSavedSearchesRequest.ProtoReflect.Descriptor instead.
+func (*ListSavedSearchesRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListSavedSearchesRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *ListSavedSearchesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListSavedSearchesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+// ListSavedSearchesResponse is a page of saved searches.
+type ListSavedSearchesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The page's saved searches, in order of name.
+	SavedSearches []*SavedSearch `protobuf:"bytes,1,rep,name=saved_searches,json=savedSearches,proto3" json:"saved_searches,omitempty"`
+	// The token of the next page, empty after the last.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSavedSearchesResponse) Reset() {
+	*x = ListSavedSearchesResponse{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSavedSearchesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSavedSearchesResponse) ProtoMessage() {}
+
+func (x *ListSavedSearchesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSavedSearchesResponse.ProtoReflect.Descriptor instead.
+func (*ListSavedSearchesResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListSavedSearchesResponse) GetSavedSearches() []*SavedSearch {
+	if x != nil {
+		return x.SavedSearches
+	}
+	return nil
+}
+
+func (x *ListSavedSearchesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+// DeleteSavedSearchRequest removes a saved search.
+type DeleteSavedSearchRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The name. Required.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The saved search's etag as the caller read it; empty to remove it
+	// whatever it holds.
+	Etag          string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSavedSearchRequest) Reset() {
+	*x = DeleteSavedSearchRequest{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSavedSearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSavedSearchRequest) ProtoMessage() {}
+
+func (x *DeleteSavedSearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSavedSearchRequest.ProtoReflect.Descriptor instead.
+func (*DeleteSavedSearchRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *DeleteSavedSearchRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *DeleteSavedSearchRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DeleteSavedSearchRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+// DeleteSavedSearchResponse is empty: the saved search is removed.
+type DeleteSavedSearchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSavedSearchResponse) Reset() {
+	*x = DeleteSavedSearchResponse{}
+	mi := &file_nopacs_v1_search_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSavedSearchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSavedSearchResponse) ProtoMessage() {}
+
+func (x *DeleteSavedSearchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_search_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSavedSearchResponse.ProtoReflect.Descriptor instead.
+func (*DeleteSavedSearchResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{18}
+}
+
 var File_nopacs_v1_search_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x16nopacs/v1/search.proto\x12\tnopacs.v1\x1a\x17nopacs/v1/catalog.proto\x1a\x13nopacs/v1/job.proto\"P\n" +
+	"\x16nopacs/v1/search.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/catalog.proto\x1a\x13nopacs/v1/job.proto\"P\n" +
 	"\x18BackfillAttributeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1c\n" +
 	"\tattribute\x18\x02 \x01(\tR\tattribute\"=\n" +
 	"\x19BackfillAttributeResponse\x12 \n" +
-	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\x86\x02\n" +
+	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\xa9\x02\n" +
 	"\rSearchRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x16.nopacs.v1.SearchLevelR\x05level\x12\x19\n" +
@@ -906,7 +1575,8 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x14\n" +
 	"\x05count\x18\x06 \x01(\bR\x05count\x12\x14\n" +
 	"\x05facet\x18\a \x01(\tR\x05facet\x12,\n" +
-	"\x05order\x18\b \x03(\v2\x16.nopacs.v1.SearchOrderR\x05order\"C\n" +
+	"\x05order\x18\b \x03(\v2\x16.nopacs.v1.SearchOrderR\x05order\x12!\n" +
+	"\fsaved_search\x18\t \x01(\tR\vsavedSearch\"C\n" +
 	"\vSearchOrder\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x1e\n" +
 	"\n" +
@@ -953,16 +1623,67 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x18\n" +
 	"\aexample\x18\x05 \x01(\tR\aexample\x12\x1a\n" +
 	"\bsortable\x18\x06 \x01(\bR\bsortable\x12\x18\n" +
-	"\aaliases\x18\a \x03(\tR\aaliases*v\n" +
+	"\aaliases\x18\a \x03(\tR\aaliases\"\xf6\x03\n" +
+	"\vSavedSearch\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12,\n" +
+	"\x05level\x18\x02 \x01(\x0e2\x16.nopacs.v1.SearchLevelR\x05level\x12\x19\n" +
+	"\x05query\x18\x03 \x01(\tB\x03\x80\x01\x01R\x05query\x12%\n" +
+	"\x0equery_withheld\x18\x04 \x01(\bR\rqueryWithheld\x12,\n" +
+	"\x05order\x18\x05 \x03(\v2\x16.nopacs.v1.SearchOrderR\x05order\x12%\n" +
+	"\vdescription\x18\x06 \x01(\tB\x03\x80\x01\x01R\vdescription\x12\x16\n" +
+	"\x06shared\x18\a \x01(\bR\x06shared\x12 \n" +
+	"\fowner_key_id\x18\b \x01(\tR\n" +
+	"ownerKeyId\x12!\n" +
+	"\fowner_holder\x18\t \x01(\tR\vownerHolder\x124\n" +
+	"\acreated\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\acreated\x124\n" +
+	"\aupdated\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\aupdated\x12\x12\n" +
+	"\x04etag\x18\f \x01(\tR\x04etag\x121\n" +
+	"\x14description_withheld\x18\r \x01(\bR\x13descriptionWithheld\"\xa3\x02\n" +
+	"\x11SaveSearchRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12,\n" +
+	"\x05level\x18\x03 \x01(\x0e2\x16.nopacs.v1.SearchLevelR\x05level\x12\x19\n" +
+	"\x05query\x18\x04 \x01(\tB\x03\x80\x01\x01R\x05query\x12,\n" +
+	"\x05order\x18\x05 \x03(\v2\x16.nopacs.v1.SearchOrderR\x05order\x12%\n" +
+	"\vdescription\x18\x06 \x01(\tB\x03\x80\x01\x01R\vdescription\x12\x16\n" +
+	"\x06shared\x18\a \x01(\bR\x06shared\x12\x18\n" +
+	"\areplace\x18\b \x01(\bR\areplace\x12\x12\n" +
+	"\x04etag\x18\t \x01(\tR\x04etag\"O\n" +
+	"\x12SaveSearchResponse\x129\n" +
+	"\fsaved_search\x18\x01 \x01(\v2\x16.nopacs.v1.SavedSearchR\vsavedSearch\"C\n" +
+	"\x15GetSavedSearchRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"S\n" +
+	"\x16GetSavedSearchResponse\x129\n" +
+	"\fsaved_search\x18\x01 \x01(\v2\x16.nopacs.v1.SavedSearchR\vsavedSearch\"n\n" +
+	"\x18ListSavedSearchesRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tR\tpageToken\"\x82\x01\n" +
+	"\x19ListSavedSearchesResponse\x12=\n" +
+	"\x0esaved_searches\x18\x01 \x03(\v2\x16.nopacs.v1.SavedSearchR\rsavedSearches\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"Z\n" +
+	"\x18DeleteSavedSearchRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04etag\x18\x03 \x01(\tR\x04etag\"\x1b\n" +
+	"\x19DeleteSavedSearchResponse*v\n" +
 	"\vSearchLevel\x12\x1c\n" +
 	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13SEARCH_LEVEL_SERIES\x10\x01\x12\x16\n" +
 	"\x12SEARCH_LEVEL_STUDY\x10\x02\x12\x18\n" +
-	"\x14SEARCH_LEVEL_PATIENT\x10\x032\xa1\x02\n" +
+	"\x14SEARCH_LEVEL_PATIENT\x10\x032\x92\x05\n" +
 	"\rSearchService\x12B\n" +
 	"\x06Search\x12\x18.nopacs.v1.SearchRequest\x1a\x19.nopacs.v1.SearchResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x14ListSearchAttributes\x12&.nopacs.v1.ListSearchAttributesRequest\x1a'.nopacs.v1.ListSearchAttributesResponse\"\x03\x90\x02\x01\x12^\n" +
-	"\x11BackfillAttribute\x12#.nopacs.v1.BackfillAttributeRequest\x1a$.nopacs.v1.BackfillAttributeResponseB\x95\x01\n" +
+	"\x11BackfillAttribute\x12#.nopacs.v1.BackfillAttributeRequest\x1a$.nopacs.v1.BackfillAttributeResponse\x12I\n" +
+	"\n" +
+	"SaveSearch\x12\x1c.nopacs.v1.SaveSearchRequest\x1a\x1d.nopacs.v1.SaveSearchResponse\x12Z\n" +
+	"\x0eGetSavedSearch\x12 .nopacs.v1.GetSavedSearchRequest\x1a!.nopacs.v1.GetSavedSearchResponse\"\x03\x90\x02\x01\x12c\n" +
+	"\x11ListSavedSearches\x12#.nopacs.v1.ListSavedSearchesRequest\x1a$.nopacs.v1.ListSavedSearchesResponse\"\x03\x90\x02\x01\x12c\n" +
+	"\x11DeleteSavedSearch\x12#.nopacs.v1.DeleteSavedSearchRequest\x1a$.nopacs.v1.DeleteSavedSearchResponse\"\x03\x90\x02\x02B\x95\x01\n" +
 	"\rcom.nopacs.v1B\vSearchProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -979,7 +1700,7 @@ func file_nopacs_v1_search_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_search_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_nopacs_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_nopacs_v1_search_proto_goTypes = []any{
 	(SearchLevel)(0),                     // 0: nopacs.v1.SearchLevel
 	(*BackfillAttributeRequest)(nil),     // 1: nopacs.v1.BackfillAttributeRequest
@@ -992,32 +1713,59 @@ var file_nopacs_v1_search_proto_goTypes = []any{
 	(*ListSearchAttributesResponse)(nil), // 8: nopacs.v1.ListSearchAttributesResponse
 	(*SearchAttribute)(nil),              // 9: nopacs.v1.SearchAttribute
 	(*SearchCatalogField)(nil),           // 10: nopacs.v1.SearchCatalogField
-	(*Job)(nil),                          // 11: nopacs.v1.Job
-	(*Patient)(nil),                      // 12: nopacs.v1.Patient
-	(*Study)(nil),                        // 13: nopacs.v1.Study
-	(*Series)(nil),                       // 14: nopacs.v1.Series
+	(*SavedSearch)(nil),                  // 11: nopacs.v1.SavedSearch
+	(*SaveSearchRequest)(nil),            // 12: nopacs.v1.SaveSearchRequest
+	(*SaveSearchResponse)(nil),           // 13: nopacs.v1.SaveSearchResponse
+	(*GetSavedSearchRequest)(nil),        // 14: nopacs.v1.GetSavedSearchRequest
+	(*GetSavedSearchResponse)(nil),       // 15: nopacs.v1.GetSavedSearchResponse
+	(*ListSavedSearchesRequest)(nil),     // 16: nopacs.v1.ListSavedSearchesRequest
+	(*ListSavedSearchesResponse)(nil),    // 17: nopacs.v1.ListSavedSearchesResponse
+	(*DeleteSavedSearchRequest)(nil),     // 18: nopacs.v1.DeleteSavedSearchRequest
+	(*DeleteSavedSearchResponse)(nil),    // 19: nopacs.v1.DeleteSavedSearchResponse
+	(*Job)(nil),                          // 20: nopacs.v1.Job
+	(*Patient)(nil),                      // 21: nopacs.v1.Patient
+	(*Study)(nil),                        // 22: nopacs.v1.Study
+	(*Series)(nil),                       // 23: nopacs.v1.Series
+	(*timestamppb.Timestamp)(nil),        // 24: google.protobuf.Timestamp
 }
 var file_nopacs_v1_search_proto_depIdxs = []int32{
-	11, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
+	20, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
 	0,  // 1: nopacs.v1.SearchRequest.level:type_name -> nopacs.v1.SearchLevel
 	4,  // 2: nopacs.v1.SearchRequest.order:type_name -> nopacs.v1.SearchOrder
-	12, // 3: nopacs.v1.SearchResponse.patients:type_name -> nopacs.v1.Patient
-	13, // 4: nopacs.v1.SearchResponse.studies:type_name -> nopacs.v1.Study
-	14, // 5: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
+	21, // 3: nopacs.v1.SearchResponse.patients:type_name -> nopacs.v1.Patient
+	22, // 4: nopacs.v1.SearchResponse.studies:type_name -> nopacs.v1.Study
+	23, // 5: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
 	6,  // 6: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
 	9,  // 7: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
 	10, // 8: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
-	3,  // 9: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
-	7,  // 10: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
-	1,  // 11: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
-	5,  // 12: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
-	8,  // 13: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
-	2,  // 14: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
-	12, // [12:15] is the sub-list for method output_type
-	9,  // [9:12] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0,  // 9: nopacs.v1.SavedSearch.level:type_name -> nopacs.v1.SearchLevel
+	4,  // 10: nopacs.v1.SavedSearch.order:type_name -> nopacs.v1.SearchOrder
+	24, // 11: nopacs.v1.SavedSearch.created:type_name -> google.protobuf.Timestamp
+	24, // 12: nopacs.v1.SavedSearch.updated:type_name -> google.protobuf.Timestamp
+	0,  // 13: nopacs.v1.SaveSearchRequest.level:type_name -> nopacs.v1.SearchLevel
+	4,  // 14: nopacs.v1.SaveSearchRequest.order:type_name -> nopacs.v1.SearchOrder
+	11, // 15: nopacs.v1.SaveSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
+	11, // 16: nopacs.v1.GetSavedSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
+	11, // 17: nopacs.v1.ListSavedSearchesResponse.saved_searches:type_name -> nopacs.v1.SavedSearch
+	3,  // 18: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
+	7,  // 19: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
+	1,  // 20: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
+	12, // 21: nopacs.v1.SearchService.SaveSearch:input_type -> nopacs.v1.SaveSearchRequest
+	14, // 22: nopacs.v1.SearchService.GetSavedSearch:input_type -> nopacs.v1.GetSavedSearchRequest
+	16, // 23: nopacs.v1.SearchService.ListSavedSearches:input_type -> nopacs.v1.ListSavedSearchesRequest
+	18, // 24: nopacs.v1.SearchService.DeleteSavedSearch:input_type -> nopacs.v1.DeleteSavedSearchRequest
+	5,  // 25: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
+	8,  // 26: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
+	2,  // 27: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
+	13, // 28: nopacs.v1.SearchService.SaveSearch:output_type -> nopacs.v1.SaveSearchResponse
+	15, // 29: nopacs.v1.SearchService.GetSavedSearch:output_type -> nopacs.v1.GetSavedSearchResponse
+	17, // 30: nopacs.v1.SearchService.ListSavedSearches:output_type -> nopacs.v1.ListSavedSearchesResponse
+	19, // 31: nopacs.v1.SearchService.DeleteSavedSearch:output_type -> nopacs.v1.DeleteSavedSearchResponse
+	25, // [25:32] is the sub-list for method output_type
+	18, // [18:25] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_search_proto_init() }
@@ -1034,7 +1782,7 @@ func file_nopacs_v1_search_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_search_proto_rawDesc), len(file_nopacs_v1_search_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -24,11 +24,11 @@ var searchLevels = map[string]v1.SearchLevel{
 
 // newSearch builds "search".
 func (a *app) newSearch() *cobra.Command {
-	var level, facet, order string
+	var level, facet, order, saved string
 	var count, refs bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]",
+		Use:   "search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--saved NAME] [--count] [--facet FIELD] [--limit N | --all]",
 		Short: "Find series, studies or patients by the values their files hold",
 		Long: `Search a tenant by a condition on the header values of its archived files, in
 the condition language the routing rules of a receiver are written in:
@@ -62,13 +62,20 @@ search.facet-rows. --refs writes each row as its reference alone, one per line
 dataset download --refs-file reads ("-" for standard input, so a search
 pipes into a download). A key that may not see
 original values is never shown a row archived as received. Without a condition
-every row of the level is listed.`,
+every row of the level is listed.
+
+--saved NAME runs a saved search ("nopacs search save" keeps one) in place of the
+condition, --level and --order, which are then refused; --count, --facet, --refs
+and --limit still apply. It runs under your own key, with your grants and mask,
+never its author's. Replace or remove the saved search and a run begun on it
+cannot go on to a next page: start it again.`,
 		Example: `  nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
   nopacs search lab1 'has series (Modality == "CT")' --level study --json
   nopacs search lab1 'study.date last 30 days' --level study --count
   nopacs search lab1 --level study --order 'study.date desc'
   nopacs search lab1 'Modality == "MR"' --order 'SeriesNumber, AcquisitionDateTime desc'
-  nopacs search lab1 'Modality == "CT"' --all --refs`,
+  nopacs search lab1 'Modality == "CT"' --all --refs
+  nopacs search lab1 --saved thin-mr --count`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
@@ -77,6 +84,9 @@ every row of the level is listed.`,
 			if refs && (a.opts.json || facet != "") {
 				return fault.New(fault.Invalid, "--refs writes references alone, one per line; it does not go with --json or --facet")
 			}
+			if saved != "" && (len(args) > 1 || order != "" || cmd.Flags().Changed("level")) {
+				return fault.New(fault.Invalid, "--saved runs the search as it was saved: give no condition, --level or --order beside it")
+			}
 			lv := v1.SearchLevel_SEARCH_LEVEL_SERIES
 			level = renamedLevel(level)
 			if level != "" {
@@ -84,6 +94,10 @@ every row of the level is listed.`,
 				if lv, ok = searchLevels[level]; !ok {
 					return fault.New(fault.Invalid, fmt.Sprintf("--level is series, study or patient, not %q", output.Clean(level)))
 				}
+			}
+			if saved != "" {
+				// The saved search holds the level; the server refuses one beside it.
+				lv = v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED
 			}
 			cond := ""
 			if len(args) > 1 {
@@ -104,7 +118,7 @@ every row of the level is listed.`,
 			items, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SearchResponse, error) {
 					return c.Search.Search(ctx, &v1.SearchRequest{Tenant: args[0], Level: lv, Query: cond, PageSize: size, PageToken: token,
-						Count: count, Facet: facet, Order: sortBy})
+						Count: count, Facet: facet, Order: sortBy, SavedSearch: saved})
 				})
 				if err != nil {
 					return nil, "", err
@@ -127,6 +141,10 @@ every row of the level is listed.`,
 			})
 			if err != nil {
 				return err
+			}
+			if saved != "" {
+				// The level is the saved search's: the rows' own kind says it.
+				lv, level = savedRunLevel(items)
 			}
 			field := map[v1.SearchLevel]string{v1.SearchLevel_SEARCH_LEVEL_SERIES: "series", v1.SearchLevel_SEARCH_LEVEL_STUDY: "studies",
 				v1.SearchLevel_SEARCH_LEVEL_PATIENT: "patients"}[lv]
@@ -188,10 +206,14 @@ every row of the level is listed.`,
 	cmd.Flags().BoolVar(&refs, "refs", false, "write each row's reference alone, one per line, the form dataset download --refs-file reads")
 	cmd.Flags().StringVar(&facet, "facet", "", "list the values of this field with how many rows have each")
 	cmd.Flags().StringVar(&order, "order", "", orderFlagHelp)
+	cmd.Flags().StringVar(&saved, "saved", "", "run the saved search of this name, in place of a condition, --level and --order")
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
 	cmd.AddCommand(a.newSearchBackfill())
 	cmd.AddCommand(a.newSearchAttributes())
+	cmd.AddCommand(a.newSearchSave())
+	cmd.AddCommand(a.newSearchSaved())
+	cmd.AddCommand(a.newSearchUnsave())
 	cmd.AddCommand(a.newExport())
 	return cmd
 }
