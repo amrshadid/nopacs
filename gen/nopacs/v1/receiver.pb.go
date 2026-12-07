@@ -45,6 +45,13 @@ const (
 	ImportLayout_IMPORT_LAYOUT_PLAIN ImportLayout = 1
 	// The receiver's own pattern (path_pattern) and unit depth (unit_depth).
 	ImportLayout_IMPORT_LAYOUT_PATTERN ImportLayout = 3
+	// A DICOM file-set (PS3.10 8, 9): the DICOMDIR at the job's path is read
+	// and the files its in-use leaf records name are handed in, in record
+	// order, each File ID checked against PS3.10 8.2 before any open (matched
+	// case-insensitively, an ISO 9660 ";1" suffix tolerated). Labels come from
+	// the receiver's naming rule; a unit is a study record. Files the DICOMDIR
+	// does not name are counted, not handed in.
+	ImportLayout_IMPORT_LAYOUT_DICOMDIR ImportLayout = 4
 )
 
 // Enum value maps for ImportLayout.
@@ -53,11 +60,13 @@ var (
 		0: "IMPORT_LAYOUT_UNSPECIFIED",
 		1: "IMPORT_LAYOUT_PLAIN",
 		3: "IMPORT_LAYOUT_PATTERN",
+		4: "IMPORT_LAYOUT_DICOMDIR",
 	}
 	ImportLayout_value = map[string]int32{
 		"IMPORT_LAYOUT_UNSPECIFIED": 0,
 		"IMPORT_LAYOUT_PLAIN":       1,
 		"IMPORT_LAYOUT_PATTERN":     3,
+		"IMPORT_LAYOUT_DICOMDIR":    4,
 	}
 )
 
@@ -1250,7 +1259,10 @@ type DimseReceiver struct {
 	// the receiver answers as SCP on its own AE title and port (PS3.4
 	// Annexes K and F). Absent for none: neither SOP class is negotiated.
 	// Changed whole, by the path "dimse.worklist".
-	Worklist      *ModalityWorklist `protobuf:"bytes,11,opt,name=worklist,proto3" json:"worklist,omitempty"`
+	Worklist *ModalityWorklist `protobuf:"bytes,11,opt,name=worklist,proto3" json:"worklist,omitempty"`
+	// The rule for rejection notes this receiver applies (RejectionService);
+	// absent, a note is archived as an ordinary document.
+	Rejections    *RejectionPolicy `protobuf:"bytes,12,opt,name=rejections,proto3" json:"rejections,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1369,6 +1381,13 @@ func (x *DimseReceiver) GetCommitment() *StorageCommitment {
 func (x *DimseReceiver) GetWorklist() *ModalityWorklist {
 	if x != nil {
 		return x.Worklist
+	}
+	return nil
+}
+
+func (x *DimseReceiver) GetRejections() *RejectionPolicy {
+	if x != nil {
+		return x.Rejections
 	}
 	return nil
 }
@@ -1767,7 +1786,12 @@ type QueryRetrieve struct {
 	AllowIdentified bool `protobuf:"varint,8,opt,name=allow_identified,json=allowIdentified,proto3" json:"allow_identified,omitempty"`
 	// Refuse Query/Retrieve to a caller on plain TCP. It needs the receiver's
 	// tls; a refused attempt is reported as QR_REFUSAL_TLS_REQUIRED.
-	RequireTls    bool `protobuf:"varint,9,opt,name=require_tls,json=requireTls,proto3" json:"require_tls,omitempty"`
+	RequireTls bool `protobuf:"varint,9,opt,name=require_tls,json=requireTls,proto3" json:"require_tls,omitempty"`
+	// Whether a C-MOVE or C-GET sub-operation re-encodes an instance whose
+	// stored syntax the destination did not accept (lossless only; unspecified
+	// is TRANSCODE_LOSSLESS), within the server's transcode.max-bytes bound:
+	// an instance past it fails alone. TRANSCODE_NEVER sends stored bytes only.
+	Transcode     Transcode `protobuf:"varint,10,opt,name=transcode,proto3,enum=nopacs.v1.Transcode" json:"transcode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1863,6 +1887,13 @@ func (x *QueryRetrieve) GetRequireTls() bool {
 		return x.RequireTls
 	}
 	return false
+}
+
+func (x *QueryRetrieve) GetTranscode() Transcode {
+	if x != nil {
+		return x.Transcode
+	}
+	return Transcode_TRANSCODE_UNSPECIFIED
 }
 
 // StowReceiver takes the instances stored over HTTP into the tenant's
@@ -1968,8 +1999,11 @@ type StowReceiver struct {
 	// CreateReceiver means the default, 2^34 (16 GiB), which is stored as the
 	// receiver's value.
 	MaxRequestBytes int64 `protobuf:"varint,2,opt,name=max_request_bytes,json=maxRequestBytes,proto3" json:"max_request_bytes,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The rule for rejection notes stored through this receiver, as
+	// DimseReceiver.rejections; callers here are key ids or "@CIDR".
+	Rejections    *RejectionPolicy `protobuf:"bytes,3,opt,name=rejections,proto3" json:"rejections,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StowReceiver) Reset() {
@@ -2014,6 +2048,13 @@ func (x *StowReceiver) GetMaxRequestBytes() int64 {
 		return x.MaxRequestBytes
 	}
 	return 0
+}
+
+func (x *StowReceiver) GetRejections() *RejectionPolicy {
+	if x != nil {
+		return x.Rejections
+	}
+	return nil
 }
 
 // ImportReceiver is a receiver that never listens: import jobs
@@ -4557,7 +4598,7 @@ var File_nopacs_v1_receiver_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\"\x9d\b\n" +
+	"\x18nopacs/v1/receiver.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17nopacs/v1/profile.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x16nopacs/v1/sender.proto\"\x9d\b\n" +
 	"\bReceiver\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
 	"\x05dimse\x18\x02 \x01(\v2\x18.nopacs.v1.DimseReceiverH\x00R\x05dimse\x12-\n" +
@@ -4606,7 +4647,7 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"AsReceived\"A\n" +
 	"\x11ProfileVersionRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x05R\aversion\"\x83\x04\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\"\xbf\x04\n" +
 	"\rDimseReceiver\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\x05R\x04port\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x19\n" +
@@ -4623,7 +4664,10 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"commitment\x18\n" +
 	" \x01(\v2\x1c.nopacs.v1.StorageCommitmentR\n" +
 	"commitment\x127\n" +
-	"\bworklist\x18\v \x01(\v2\x1b.nopacs.v1.ModalityWorklistR\bworklistB\t\n" +
+	"\bworklist\x18\v \x01(\v2\x1b.nopacs.v1.ModalityWorklistR\bworklist\x12:\n" +
+	"\n" +
+	"rejections\x18\f \x01(\v2\x1a.nopacs.v1.RejectionPolicyR\n" +
+	"rejectionsB\t\n" +
 	"\acallers\"\x90\x01\n" +
 	"\x10ModalityWorklist\x12\x12\n" +
 	"\x04find\x18\x01 \x01(\bR\x04find\x12\x12\n" +
@@ -4640,7 +4684,7 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"requireTls\x12\"\n" +
 	"\fdestinations\x18\x03 \x03(\tR\fdestinations\x12-\n" +
 	"\x04wait\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\x04wait\x12\x1c\n" +
-	"\tprotected\x18\x05 \x01(\bR\tprotected\"\xac\x02\n" +
+	"\tprotected\x18\x05 \x01(\bR\tprotected\"\xe0\x02\n" +
 	"\rQueryRetrieve\x12\x12\n" +
 	"\x04find\x18\x01 \x01(\bR\x04find\x12\x12\n" +
 	"\x04move\x18\x02 \x01(\bR\x04move\x12\x10\n" +
@@ -4652,10 +4696,15 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\fdestinations\x18\a \x03(\tR\fdestinations\x12)\n" +
 	"\x10allow_identified\x18\b \x01(\bR\x0fallowIdentified\x12\x1f\n" +
 	"\vrequire_tls\x18\t \x01(\bR\n" +
-	"requireTls\"S\n" +
+	"requireTls\x122\n" +
+	"\ttranscode\x18\n" +
+	" \x01(\x0e2\x14.nopacs.v1.TranscodeR\ttranscode\"\x8f\x01\n" +
 	"\fStowReceiver\x12\x17\n" +
 	"\akey_ids\x18\x01 \x03(\tR\x06keyIds\x12*\n" +
-	"\x11max_request_bytes\x18\x02 \x01(\x03R\x0fmaxRequestBytes\"\xca\x02\n" +
+	"\x11max_request_bytes\x18\x02 \x01(\x03R\x0fmaxRequestBytes\x12:\n" +
+	"\n" +
+	"rejections\x18\x03 \x01(\v2\x1a.nopacs.v1.RejectionPolicyR\n" +
+	"rejections\"\xca\x02\n" +
 	"\x0eImportReceiver\x12\x12\n" +
 	"\x04root\x18\x01 \x01(\tR\x04root\x12/\n" +
 	"\x06layout\x18\x02 \x01(\x0e2\x17.nopacs.v1.ImportLayoutR\x06layout\x12!\n" +
@@ -4818,11 +4867,12 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\n" +
 	"ChangeHold\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files*g\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files*\x83\x01\n" +
 	"\fImportLayout\x12\x1d\n" +
 	"\x19IMPORT_LAYOUT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13IMPORT_LAYOUT_PLAIN\x10\x01\x12\x19\n" +
-	"\x15IMPORT_LAYOUT_PATTERN\x10\x03\"\x04\b\x02\x10\x02*\x95\x01\n" +
+	"\x15IMPORT_LAYOUT_PATTERN\x10\x03\x12\x1a\n" +
+	"\x16IMPORT_LAYOUT_DICOMDIR\x10\x04\"\x04\b\x02\x10\x02*\x95\x01\n" +
 	"\rReceiverState\x12\x1e\n" +
 	"\x1aRECEIVER_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17RECEIVER_STATE_STARTING\x10\x01\x12\x15\n" +
@@ -4935,7 +4985,9 @@ var file_nopacs_v1_receiver_proto_goTypes = []any{
 	(*durationpb.Duration)(nil),        // 52: google.protobuf.Duration
 	(*timestamppb.Timestamp)(nil),      // 53: google.protobuf.Timestamp
 	(*ProfileCondition)(nil),           // 54: nopacs.v1.ProfileCondition
-	(*fieldmaskpb.FieldMask)(nil),      // 55: google.protobuf.FieldMask
+	(*RejectionPolicy)(nil),            // 55: nopacs.v1.RejectionPolicy
+	(Transcode)(0),                     // 56: nopacs.v1.Transcode
+	(*fieldmaskpb.FieldMask)(nil),      // 57: google.protobuf.FieldMask
 }
 var file_nopacs_v1_receiver_proto_depIdxs = []int32{
 	11, // 0: nopacs.v1.Receiver.dimse:type_name -> nopacs.v1.DimseReceiver
@@ -4961,62 +5013,65 @@ var file_nopacs_v1_receiver_proto_depIdxs = []int32{
 	15, // 20: nopacs.v1.DimseReceiver.query_retrieve:type_name -> nopacs.v1.QueryRetrieve
 	14, // 21: nopacs.v1.DimseReceiver.commitment:type_name -> nopacs.v1.StorageCommitment
 	12, // 22: nopacs.v1.DimseReceiver.worklist:type_name -> nopacs.v1.ModalityWorklist
-	13, // 23: nopacs.v1.ModalityWorklist.callers:type_name -> nopacs.v1.WorklistCaller
-	19, // 24: nopacs.v1.WorklistCaller.rule:type_name -> nopacs.v1.CallerRule
-	19, // 25: nopacs.v1.StorageCommitment.callers:type_name -> nopacs.v1.CallerRule
-	52, // 26: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
-	19, // 27: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
-	0,  // 28: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
-	19, // 29: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
-	22, // 30: nopacs.v1.NamingRule.extractors:type_name -> nopacs.v1.NamingExtractor
-	21, // 31: nopacs.v1.NamingPreset.rule:type_name -> nopacs.v1.NamingRule
-	23, // 32: nopacs.v1.ListNamingPresetsResponse.presets:type_name -> nopacs.v1.NamingPreset
-	21, // 33: nopacs.v1.TestNamingRequest.naming:type_name -> nopacs.v1.NamingRule
-	27, // 34: nopacs.v1.TestNamingRequest.samples:type_name -> nopacs.v1.NamingSample
-	50, // 35: nopacs.v1.NamingSample.values:type_name -> nopacs.v1.NamingSample.ValuesEntry
-	29, // 36: nopacs.v1.TestNamingResponse.results:type_name -> nopacs.v1.NamingResult
-	51, // 37: nopacs.v1.NamingResult.parts:type_name -> nopacs.v1.NamingResult.PartsEntry
-	53, // 38: nopacs.v1.RefusedCaller.last_time:type_name -> google.protobuf.Timestamp
-	1,  // 39: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
-	2,  // 40: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
-	53, // 41: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
-	5,  // 42: nopacs.v1.CreateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	5,  // 43: nopacs.v1.CreateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	36, // 44: nopacs.v1.CreateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
-	3,  // 45: nopacs.v1.ReceiverCheck.step:type_name -> nopacs.v1.ReceiverCheckStep
-	4,  // 46: nopacs.v1.ReceiverCheck.outcome:type_name -> nopacs.v1.ReceiverCheckOutcome
-	35, // 47: nopacs.v1.ReceiverChecks.results:type_name -> nopacs.v1.ReceiverCheck
-	5,  // 48: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	5,  // 49: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
-	5,  // 50: nopacs.v1.UpdateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
-	55, // 51: nopacs.v1.UpdateReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
-	5,  // 52: nopacs.v1.UpdateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	36, // 53: nopacs.v1.UpdateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
-	5,  // 54: nopacs.v1.DeleteReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
-	53, // 55: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
-	48, // 56: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
-	49, // 57: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
-	33, // 58: nopacs.v1.ReceiverService.CreateReceiver:input_type -> nopacs.v1.CreateReceiverRequest
-	37, // 59: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
-	39, // 60: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
-	41, // 61: nopacs.v1.ReceiverService.UpdateReceiver:input_type -> nopacs.v1.UpdateReceiverRequest
-	43, // 62: nopacs.v1.ReceiverService.DeleteReceiver:input_type -> nopacs.v1.DeleteReceiverRequest
-	46, // 63: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
-	26, // 64: nopacs.v1.ReceiverService.TestNaming:input_type -> nopacs.v1.TestNamingRequest
-	24, // 65: nopacs.v1.ReceiverService.ListNamingPresets:input_type -> nopacs.v1.ListNamingPresetsRequest
-	34, // 66: nopacs.v1.ReceiverService.CreateReceiver:output_type -> nopacs.v1.CreateReceiverResponse
-	38, // 67: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
-	40, // 68: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
-	42, // 69: nopacs.v1.ReceiverService.UpdateReceiver:output_type -> nopacs.v1.UpdateReceiverResponse
-	44, // 70: nopacs.v1.ReceiverService.DeleteReceiver:output_type -> nopacs.v1.DeleteReceiverResponse
-	47, // 71: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
-	28, // 72: nopacs.v1.ReceiverService.TestNaming:output_type -> nopacs.v1.TestNamingResponse
-	25, // 73: nopacs.v1.ReceiverService.ListNamingPresets:output_type -> nopacs.v1.ListNamingPresetsResponse
-	66, // [66:74] is the sub-list for method output_type
-	58, // [58:66] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	55, // 23: nopacs.v1.DimseReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
+	13, // 24: nopacs.v1.ModalityWorklist.callers:type_name -> nopacs.v1.WorklistCaller
+	19, // 25: nopacs.v1.WorklistCaller.rule:type_name -> nopacs.v1.CallerRule
+	19, // 26: nopacs.v1.StorageCommitment.callers:type_name -> nopacs.v1.CallerRule
+	52, // 27: nopacs.v1.StorageCommitment.wait:type_name -> google.protobuf.Duration
+	19, // 28: nopacs.v1.QueryRetrieve.callers:type_name -> nopacs.v1.CallerRule
+	56, // 29: nopacs.v1.QueryRetrieve.transcode:type_name -> nopacs.v1.Transcode
+	55, // 30: nopacs.v1.StowReceiver.rejections:type_name -> nopacs.v1.RejectionPolicy
+	0,  // 31: nopacs.v1.ImportReceiver.layout:type_name -> nopacs.v1.ImportLayout
+	19, // 32: nopacs.v1.AllowedCallers.rules:type_name -> nopacs.v1.CallerRule
+	22, // 33: nopacs.v1.NamingRule.extractors:type_name -> nopacs.v1.NamingExtractor
+	21, // 34: nopacs.v1.NamingPreset.rule:type_name -> nopacs.v1.NamingRule
+	23, // 35: nopacs.v1.ListNamingPresetsResponse.presets:type_name -> nopacs.v1.NamingPreset
+	21, // 36: nopacs.v1.TestNamingRequest.naming:type_name -> nopacs.v1.NamingRule
+	27, // 37: nopacs.v1.TestNamingRequest.samples:type_name -> nopacs.v1.NamingSample
+	50, // 38: nopacs.v1.NamingSample.values:type_name -> nopacs.v1.NamingSample.ValuesEntry
+	29, // 39: nopacs.v1.TestNamingResponse.results:type_name -> nopacs.v1.NamingResult
+	51, // 40: nopacs.v1.NamingResult.parts:type_name -> nopacs.v1.NamingResult.PartsEntry
+	53, // 41: nopacs.v1.RefusedCaller.last_time:type_name -> google.protobuf.Timestamp
+	1,  // 42: nopacs.v1.ReceiverHealth.state:type_name -> nopacs.v1.ReceiverState
+	2,  // 43: nopacs.v1.ReceiverHealth.down_reason:type_name -> nopacs.v1.ReceiverDownReason
+	53, // 44: nopacs.v1.ReceiverHealth.since:type_name -> google.protobuf.Timestamp
+	5,  // 45: nopacs.v1.CreateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	5,  // 46: nopacs.v1.CreateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	36, // 47: nopacs.v1.CreateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
+	3,  // 48: nopacs.v1.ReceiverCheck.step:type_name -> nopacs.v1.ReceiverCheckStep
+	4,  // 49: nopacs.v1.ReceiverCheck.outcome:type_name -> nopacs.v1.ReceiverCheckOutcome
+	35, // 50: nopacs.v1.ReceiverChecks.results:type_name -> nopacs.v1.ReceiverCheck
+	5,  // 51: nopacs.v1.GetReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	5,  // 52: nopacs.v1.ListReceiversResponse.receivers:type_name -> nopacs.v1.Receiver
+	5,  // 53: nopacs.v1.UpdateReceiverRequest.receiver:type_name -> nopacs.v1.Receiver
+	57, // 54: nopacs.v1.UpdateReceiverRequest.update_mask:type_name -> google.protobuf.FieldMask
+	5,  // 55: nopacs.v1.UpdateReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	36, // 56: nopacs.v1.UpdateReceiverResponse.checks:type_name -> nopacs.v1.ReceiverChecks
+	5,  // 57: nopacs.v1.DeleteReceiverResponse.receiver:type_name -> nopacs.v1.Receiver
+	53, // 58: nopacs.v1.TryReceiverProfileResponse.tried:type_name -> google.protobuf.Timestamp
+	48, // 59: nopacs.v1.TryReceiverProfileResponse.elements:type_name -> nopacs.v1.ChangeElement
+	49, // 60: nopacs.v1.TryReceiverProfileResponse.holds:type_name -> nopacs.v1.ChangeHold
+	33, // 61: nopacs.v1.ReceiverService.CreateReceiver:input_type -> nopacs.v1.CreateReceiverRequest
+	37, // 62: nopacs.v1.ReceiverService.GetReceiver:input_type -> nopacs.v1.GetReceiverRequest
+	39, // 63: nopacs.v1.ReceiverService.ListReceivers:input_type -> nopacs.v1.ListReceiversRequest
+	41, // 64: nopacs.v1.ReceiverService.UpdateReceiver:input_type -> nopacs.v1.UpdateReceiverRequest
+	43, // 65: nopacs.v1.ReceiverService.DeleteReceiver:input_type -> nopacs.v1.DeleteReceiverRequest
+	46, // 66: nopacs.v1.ReceiverService.TryReceiverProfile:input_type -> nopacs.v1.TryReceiverProfileRequest
+	26, // 67: nopacs.v1.ReceiverService.TestNaming:input_type -> nopacs.v1.TestNamingRequest
+	24, // 68: nopacs.v1.ReceiverService.ListNamingPresets:input_type -> nopacs.v1.ListNamingPresetsRequest
+	34, // 69: nopacs.v1.ReceiverService.CreateReceiver:output_type -> nopacs.v1.CreateReceiverResponse
+	38, // 70: nopacs.v1.ReceiverService.GetReceiver:output_type -> nopacs.v1.GetReceiverResponse
+	40, // 71: nopacs.v1.ReceiverService.ListReceivers:output_type -> nopacs.v1.ListReceiversResponse
+	42, // 72: nopacs.v1.ReceiverService.UpdateReceiver:output_type -> nopacs.v1.UpdateReceiverResponse
+	44, // 73: nopacs.v1.ReceiverService.DeleteReceiver:output_type -> nopacs.v1.DeleteReceiverResponse
+	47, // 74: nopacs.v1.ReceiverService.TryReceiverProfile:output_type -> nopacs.v1.TryReceiverProfileResponse
+	28, // 75: nopacs.v1.ReceiverService.TestNaming:output_type -> nopacs.v1.TestNamingResponse
+	25, // 76: nopacs.v1.ReceiverService.ListNamingPresets:output_type -> nopacs.v1.ListNamingPresetsResponse
+	69, // [69:77] is the sub-list for method output_type
+	61, // [61:69] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_receiver_proto_init() }
@@ -5025,6 +5080,8 @@ func file_nopacs_v1_receiver_proto_init() {
 		return
 	}
 	file_nopacs_v1_profile_proto_init()
+	file_nopacs_v1_rejection_proto_init()
+	file_nopacs_v1_sender_proto_init()
 	file_nopacs_v1_receiver_proto_msgTypes[0].OneofWrappers = []any{
 		(*Receiver_Dimse)(nil),
 		(*Receiver_Stow)(nil),

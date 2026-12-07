@@ -4,6 +4,8 @@ from google.protobuf import duration_pb2 as _duration_pb2
 from google.protobuf import field_mask_pb2 as _field_mask_pb2
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
 from nopacs.v1 import profile_pb2 as _profile_pb2
+from nopacs.v1 import rejection_pb2 as _rejection_pb2
+from nopacs.v1 import sender_pb2 as _sender_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -18,6 +20,7 @@ class ImportLayout(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     IMPORT_LAYOUT_UNSPECIFIED: _ClassVar[ImportLayout]
     IMPORT_LAYOUT_PLAIN: _ClassVar[ImportLayout]
     IMPORT_LAYOUT_PATTERN: _ClassVar[ImportLayout]
+    IMPORT_LAYOUT_DICOMDIR: _ClassVar[ImportLayout]
 
 class ReceiverState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -57,6 +60,7 @@ class ReceiverCheckOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
 IMPORT_LAYOUT_UNSPECIFIED: ImportLayout
 IMPORT_LAYOUT_PLAIN: ImportLayout
 IMPORT_LAYOUT_PATTERN: ImportLayout
+IMPORT_LAYOUT_DICOMDIR: ImportLayout
 RECEIVER_STATE_UNSPECIFIED: ReceiverState
 RECEIVER_STATE_STARTING: ReceiverState
 RECEIVER_STATE_UP: ReceiverState
@@ -171,7 +175,7 @@ class ProfileVersionRef(_message.Message):
     def __init__(self, name: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
 
 class DimseReceiver(_message.Message):
-    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist")
+    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist", "rejections")
     PORT_FIELD_NUMBER: _ClassVar[int]
     BIND_ADDRESS_FIELD_NUMBER: _ClassVar[int]
     AE_TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -183,6 +187,7 @@ class DimseReceiver(_message.Message):
     QUERY_RETRIEVE_FIELD_NUMBER: _ClassVar[int]
     COMMITMENT_FIELD_NUMBER: _ClassVar[int]
     WORKLIST_FIELD_NUMBER: _ClassVar[int]
+    REJECTIONS_FIELD_NUMBER: _ClassVar[int]
     port: int
     bind_address: str
     ae_title: str
@@ -194,7 +199,8 @@ class DimseReceiver(_message.Message):
     query_retrieve: QueryRetrieve
     commitment: StorageCommitment
     worklist: ModalityWorklist
-    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ...) -> None: ...
+    rejections: _rejection_pb2.RejectionPolicy
+    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ..., rejections: _Optional[_Union[_rejection_pb2.RejectionPolicy, _Mapping]] = ...) -> None: ...
 
 class ModalityWorklist(_message.Message):
     __slots__ = ("find", "mpps", "callers", "require_tls")
@@ -231,7 +237,7 @@ class StorageCommitment(_message.Message):
     def __init__(self, callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., require_tls: _Optional[bool] = ..., destinations: _Optional[_Iterable[str]] = ..., wait: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., protected: _Optional[bool] = ...) -> None: ...
 
 class QueryRetrieve(_message.Message):
-    __slots__ = ("find", "move", "get", "patient_root", "study_root", "callers", "destinations", "allow_identified", "require_tls")
+    __slots__ = ("find", "move", "get", "patient_root", "study_root", "callers", "destinations", "allow_identified", "require_tls", "transcode")
     FIND_FIELD_NUMBER: _ClassVar[int]
     MOVE_FIELD_NUMBER: _ClassVar[int]
     GET_FIELD_NUMBER: _ClassVar[int]
@@ -241,6 +247,7 @@ class QueryRetrieve(_message.Message):
     DESTINATIONS_FIELD_NUMBER: _ClassVar[int]
     ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
     REQUIRE_TLS_FIELD_NUMBER: _ClassVar[int]
+    TRANSCODE_FIELD_NUMBER: _ClassVar[int]
     find: bool
     move: bool
     get: bool
@@ -250,15 +257,18 @@ class QueryRetrieve(_message.Message):
     destinations: _containers.RepeatedScalarFieldContainer[str]
     allow_identified: bool
     require_tls: bool
-    def __init__(self, find: _Optional[bool] = ..., move: _Optional[bool] = ..., get: _Optional[bool] = ..., patient_root: _Optional[bool] = ..., study_root: _Optional[bool] = ..., callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., destinations: _Optional[_Iterable[str]] = ..., allow_identified: _Optional[bool] = ..., require_tls: _Optional[bool] = ...) -> None: ...
+    transcode: _sender_pb2.Transcode
+    def __init__(self, find: _Optional[bool] = ..., move: _Optional[bool] = ..., get: _Optional[bool] = ..., patient_root: _Optional[bool] = ..., study_root: _Optional[bool] = ..., callers: _Optional[_Iterable[_Union[CallerRule, _Mapping]]] = ..., destinations: _Optional[_Iterable[str]] = ..., allow_identified: _Optional[bool] = ..., require_tls: _Optional[bool] = ..., transcode: _Optional[_Union[_sender_pb2.Transcode, str]] = ...) -> None: ...
 
 class StowReceiver(_message.Message):
-    __slots__ = ("key_ids", "max_request_bytes")
+    __slots__ = ("key_ids", "max_request_bytes", "rejections")
     KEY_IDS_FIELD_NUMBER: _ClassVar[int]
     MAX_REQUEST_BYTES_FIELD_NUMBER: _ClassVar[int]
+    REJECTIONS_FIELD_NUMBER: _ClassVar[int]
     key_ids: _containers.RepeatedScalarFieldContainer[str]
     max_request_bytes: int
-    def __init__(self, key_ids: _Optional[_Iterable[str]] = ..., max_request_bytes: _Optional[int] = ...) -> None: ...
+    rejections: _rejection_pb2.RejectionPolicy
+    def __init__(self, key_ids: _Optional[_Iterable[str]] = ..., max_request_bytes: _Optional[int] = ..., rejections: _Optional[_Union[_rejection_pb2.RejectionPolicy, _Mapping]] = ...) -> None: ...
 
 class ImportReceiver(_message.Message):
     __slots__ = ("root", "layout", "path_pattern", "unit_depth", "map_file", "map_key_columns", "map_value_column", "map_key_parts", "map_gives")

@@ -497,6 +497,11 @@ enum QuarantineReason {
   // through the pipeline again, once what refused it is mended. No
   // details.
   QUARANTINE_REASON_RECORD_REFUSED = 21;
+
+  // The instance was rejected by a rejection note (quality, patient safety
+  // or incorrect worklist entry; a retention-expired one while still
+  // hidden) and is sent again: held, its bytes not kept (IHE RAD IOCM).
+  QUARANTINE_REASON_WAS_REJECTED = 22;
 }
 
 // QuarantineState is what has been decided about a quarantined file.

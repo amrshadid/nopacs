@@ -11,6 +11,8 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "nopacs/v1/profile.proto";
+import "nopacs/v1/rejection.proto";
+import "nopacs/v1/sender.proto";
 
 // ReceiverService adds, reads, changes and removes a tenant's receivers. A
 // receiver is a way for data to arrive at a tenant: it admits the senders
@@ -754,6 +756,10 @@ message DimseReceiver {
   // Annexes K and F). Absent for none: neither SOP class is negotiated.
   // Changed whole, by the path "dimse.worklist".
   ModalityWorklist worklist = 11;
+
+  // The rule for rejection notes this receiver applies (RejectionService);
+  // absent, a note is archived as an ordinary document.
+  RejectionPolicy rejections = 12;
 }
 
 // ModalityWorklist is the worklist of a DIMSE receiver: a modality asks for
@@ -969,6 +975,12 @@ message QueryRetrieve {
   // Refuse Query/Retrieve to a caller on plain TCP. It needs the receiver's
   // tls; a refused attempt is reported as QR_REFUSAL_TLS_REQUIRED.
   bool require_tls = 9;
+
+  // Whether a C-MOVE or C-GET sub-operation re-encodes an instance whose
+  // stored syntax the destination did not accept (lossless only; unspecified
+  // is TRANSCODE_LOSSLESS), within the server's transcode.max-bytes bound:
+  // an instance past it fails alone. TRANSCODE_NEVER sends stored bytes only.
+  Transcode transcode = 10;
 }
 
 // StowReceiver takes the instances stored over HTTP into the tenant's
@@ -1074,6 +1086,10 @@ message StowReceiver {
   // CreateReceiver means the default, 2^34 (16 GiB), which is stored as the
   // receiver's value.
   int64 max_request_bytes = 2;
+
+  // The rule for rejection notes stored through this receiver, as
+  // DimseReceiver.rejections; callers here are key ids or "@CIDR".
+  RejectionPolicy rejections = 3;
 }
 
 // ImportLayout is how an import receiver reads a file's path for labels.
@@ -1096,6 +1112,13 @@ enum ImportLayout {
 
   // The receiver's own pattern (path_pattern) and unit depth (unit_depth).
   IMPORT_LAYOUT_PATTERN = 3;
+  // A DICOM file-set (PS3.10 8, 9): the DICOMDIR at the job's path is read
+  // and the files its in-use leaf records name are handed in, in record
+  // order, each File ID checked against PS3.10 8.2 before any open (matched
+  // case-insensitively, an ISO 9660 ";1" suffix tolerated). Labels come from
+  // the receiver's naming rule; a unit is a study record. Files the DICOMDIR
+  // does not name are counted, not handed in.
+  IMPORT_LAYOUT_DICOMDIR = 4;
 }
 
 // ImportReceiver is a receiver that never listens: import jobs

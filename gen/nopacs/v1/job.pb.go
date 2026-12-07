@@ -524,6 +524,18 @@ const (
 	// be DICOM the archive lacks; renaming the entry and making a job again
 	// imports it.
 	ImportSkipCode_IMPORT_SKIP_CODE_BAD_NAME ImportSkipCode = 10
+	// A DICOMDIR record names a File ID that breaks PS3.10 8.2 (a component
+	// longer than 8 characters, a character outside A-Z, 0-9 and "_", more
+	// than 8 components, or ".."): nothing is opened for it.
+	ImportSkipCode_IMPORT_SKIP_CODE_BAD_FILE_ID ImportSkipCode = 11
+	// A DICOMDIR record names a file that is not under the job's path.
+	ImportSkipCode_IMPORT_SKIP_CODE_MISSING_FILE ImportSkipCode = 12
+	// A file under the job's path that no DICOMDIR record names; counted,
+	// not listed, and not handed in.
+	ImportSkipCode_IMPORT_SKIP_CODE_NOT_IN_DICOMDIR ImportSkipCode = 13
+	// The DICOMDIR could not be read (not a DICOMDIR, cut, past the bound of
+	// records, or a cycle of records): the job fails before any file.
+	ImportSkipCode_IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE ImportSkipCode = 14
 )
 
 // Enum value maps for ImportSkipCode.
@@ -539,18 +551,26 @@ var (
 		7:  "IMPORT_SKIP_CODE_TOO_LARGE",
 		9:  "IMPORT_SKIP_CODE_PATH_TOO_LONG",
 		10: "IMPORT_SKIP_CODE_BAD_NAME",
+		11: "IMPORT_SKIP_CODE_BAD_FILE_ID",
+		12: "IMPORT_SKIP_CODE_MISSING_FILE",
+		13: "IMPORT_SKIP_CODE_NOT_IN_DICOMDIR",
+		14: "IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE",
 	}
 	ImportSkipCode_value = map[string]int32{
-		"IMPORT_SKIP_CODE_UNSPECIFIED":        0,
-		"IMPORT_SKIP_CODE_NOT_PART10":         1,
-		"IMPORT_SKIP_CODE_OUTSIDE_LAYOUT":     2,
-		"IMPORT_SKIP_CODE_UNMAPPED_STUDY":     3,
-		"IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE": 4,
-		"IMPORT_SKIP_CODE_UNREADABLE":         5,
-		"IMPORT_SKIP_CODE_NOT_REGULAR":        6,
-		"IMPORT_SKIP_CODE_TOO_LARGE":          7,
-		"IMPORT_SKIP_CODE_PATH_TOO_LONG":      9,
-		"IMPORT_SKIP_CODE_BAD_NAME":           10,
+		"IMPORT_SKIP_CODE_UNSPECIFIED":         0,
+		"IMPORT_SKIP_CODE_NOT_PART10":          1,
+		"IMPORT_SKIP_CODE_OUTSIDE_LAYOUT":      2,
+		"IMPORT_SKIP_CODE_UNMAPPED_STUDY":      3,
+		"IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE":  4,
+		"IMPORT_SKIP_CODE_UNREADABLE":          5,
+		"IMPORT_SKIP_CODE_NOT_REGULAR":         6,
+		"IMPORT_SKIP_CODE_TOO_LARGE":           7,
+		"IMPORT_SKIP_CODE_PATH_TOO_LONG":       9,
+		"IMPORT_SKIP_CODE_BAD_NAME":            10,
+		"IMPORT_SKIP_CODE_BAD_FILE_ID":         11,
+		"IMPORT_SKIP_CODE_MISSING_FILE":        12,
+		"IMPORT_SKIP_CODE_NOT_IN_DICOMDIR":     13,
+		"IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE": 14,
 	}
 )
 
@@ -672,6 +692,11 @@ const (
 	// its pixels show was not removed, and the sender's allow_identified is
 	// not set. Never read.
 	JobFailureCode_JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED JobFailureCode = 17
+	// The instance would have to be re-encoded for the peer, and its decoded
+	// size (Rows x Columns x Samples per Pixel x Bits Allocated x Number of
+	// Frames, read from its header) is past the server's transcode.max-bytes
+	// bound. It fails alone; the job's other instances are sent.
+	JobFailureCode_JOB_FAILURE_CODE_TOO_LARGE_TO_TRANSCODE JobFailureCode = 18
 )
 
 // Enum value maps for JobFailureCode.
@@ -695,26 +720,28 @@ var (
 		15: "JOB_FAILURE_CODE_AS_RECEIVED",
 		16: "JOB_FAILURE_CODE_NO_PROFILE_PROVENANCE",
 		17: "JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED",
+		18: "JOB_FAILURE_CODE_TOO_LARGE_TO_TRANSCODE",
 	}
 	JobFailureCode_value = map[string]int32{
-		"JOB_FAILURE_CODE_UNSPECIFIED":           0,
-		"JOB_FAILURE_CODE_PEER_REFUSED":          1,
-		"JOB_FAILURE_CODE_PEER_WARNING":          2,
-		"JOB_FAILURE_CODE_CLASS_NOT_ACCEPTED":    3,
-		"JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED":   4,
-		"JOB_FAILURE_CODE_PEER_UNACCOUNTED":      5,
-		"JOB_FAILURE_CODE_DAMAGED_IN_STORAGE":    6,
-		"JOB_FAILURE_CODE_META_UNREADABLE":       7,
-		"JOB_FAILURE_CODE_WOULD_HOLD":            8,
-		"JOB_FAILURE_CODE_CHECK_FAILED":          9,
-		"JOB_FAILURE_CODE_UNDECIDED":             10,
-		"JOB_FAILURE_CODE_NOT_DEIDENTIFIED":      11,
-		"JOB_FAILURE_CODE_TOO_LARGE":             12,
-		"JOB_FAILURE_CODE_DELETED_IN_ARCHIVE":    13,
-		"JOB_FAILURE_CODE_NOT_ONLINE":            14,
-		"JOB_FAILURE_CODE_AS_RECEIVED":           15,
-		"JOB_FAILURE_CODE_NO_PROFILE_PROVENANCE": 16,
-		"JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED":   17,
+		"JOB_FAILURE_CODE_UNSPECIFIED":            0,
+		"JOB_FAILURE_CODE_PEER_REFUSED":           1,
+		"JOB_FAILURE_CODE_PEER_WARNING":           2,
+		"JOB_FAILURE_CODE_CLASS_NOT_ACCEPTED":     3,
+		"JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED":    4,
+		"JOB_FAILURE_CODE_PEER_UNACCOUNTED":       5,
+		"JOB_FAILURE_CODE_DAMAGED_IN_STORAGE":     6,
+		"JOB_FAILURE_CODE_META_UNREADABLE":        7,
+		"JOB_FAILURE_CODE_WOULD_HOLD":             8,
+		"JOB_FAILURE_CODE_CHECK_FAILED":           9,
+		"JOB_FAILURE_CODE_UNDECIDED":              10,
+		"JOB_FAILURE_CODE_NOT_DEIDENTIFIED":       11,
+		"JOB_FAILURE_CODE_TOO_LARGE":              12,
+		"JOB_FAILURE_CODE_DELETED_IN_ARCHIVE":     13,
+		"JOB_FAILURE_CODE_NOT_ONLINE":             14,
+		"JOB_FAILURE_CODE_AS_RECEIVED":            15,
+		"JOB_FAILURE_CODE_NO_PROFILE_PROVENANCE":  16,
+		"JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED":    17,
+		"JOB_FAILURE_CODE_TOO_LARGE_TO_TRANSCODE": 18,
 	}
 )
 
@@ -3607,6 +3634,7 @@ type Job struct {
 	//	*Job_QrGet
 	//	*Job_Retrieve
 	//	*Job_TopicsBatch
+	//	*Job_Rejection
 	Kind isJob_Kind `protobuf_oneof:"kind"`
 	// Where it is.
 	State JobState `protobuf:"varint,3,opt,name=state,proto3,enum=nopacs.v1.JobState" json:"state,omitempty"`
@@ -3838,6 +3866,15 @@ func (x *Job) GetTopicsBatch() *TopicsBatchJob {
 	return nil
 }
 
+func (x *Job) GetRejection() *RejectionJob {
+	if x != nil {
+		if x, ok := x.Kind.(*Job_Rejection); ok {
+			return x.Rejection
+		}
+	}
+	return nil
+}
+
 func (x *Job) GetState() JobState {
 	if x != nil {
 		return x.State
@@ -4016,6 +4053,12 @@ type Job_TopicsBatch struct {
 	TopicsBatch *TopicsBatchJob `protobuf:"bytes,30,opt,name=topics_batch,json=topicsBatch,proto3,oneof"`
 }
 
+type Job_Rejection struct {
+	// A rejection note's targets made into delete corrections
+	// (RejectionService).
+	Rejection *RejectionJob `protobuf:"bytes,31,opt,name=rejection,proto3,oneof"`
+}
+
 func (*Job_Send) isJob_Kind() {}
 
 func (*Job_Deid) isJob_Kind() {}
@@ -4045,6 +4088,8 @@ func (*Job_QrGet) isJob_Kind() {}
 func (*Job_Retrieve) isJob_Kind() {}
 
 func (*Job_TopicsBatch) isJob_Kind() {}
+
+func (*Job_Rejection) isJob_Kind() {}
 
 // JobFailure is one instance of a job that was refused, or sent with a
 // warning.
@@ -5919,7 +5964,7 @@ var File_nopacs_v1_job_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\n" +
-	"\x13nopacs/v1/job.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1anopacs/v1/quarantine.proto\"y\n" +
+	"\x13nopacs/v1/job.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/rejection.proto\"y\n" +
 	"\x13GetJobReportRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
@@ -6117,7 +6162,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\tdiscarded\x18\x12 \x01(\x03R\tdiscardedJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x13\x10\x14R\x10listed_not_foundR\x10found_not_listedR\x0edigest_differsR\x14catalogs_not_checked\"2\n" +
 	"\bJobTally\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"\x89\v\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"\xc2\v\n" +
 	"\x03Job\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12(\n" +
 	"\x04send\x18\x02 \x01(\v2\x12.nopacs.v1.SendJobH\x00R\x04send\x12(\n" +
@@ -6135,7 +6180,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\aqr_move\x18\x1b \x01(\v2\x1b.nopacs.v1.QueryRetrieveJobH\x00R\x06qrMove\x124\n" +
 	"\x06qr_get\x18\x1c \x01(\v2\x1b.nopacs.v1.QueryRetrieveJobH\x00R\x05qrGet\x124\n" +
 	"\bretrieve\x18\x1d \x01(\v2\x16.nopacs.v1.RetrieveJobH\x00R\bretrieve\x12>\n" +
-	"\ftopics_batch\x18\x1e \x01(\v2\x19.nopacs.v1.TopicsBatchJobH\x00R\vtopicsBatch\x12)\n" +
+	"\ftopics_batch\x18\x1e \x01(\v2\x19.nopacs.v1.TopicsBatchJobH\x00R\vtopicsBatch\x127\n" +
+	"\trejection\x18\x1f \x01(\v2\x17.nopacs.v1.RejectionJobH\x00R\trejection\x12)\n" +
 	"\x05state\x18\x03 \x01(\x0e2\x13.nopacs.v1.JobStateR\x05state\x12,\n" +
 	"\x06counts\x18\x04 \x01(\v2\x14.nopacs.v1.JobCountsR\x06counts\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12)\n" +
@@ -6323,7 +6369,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1fRETRIEVE_STUDY_STATE_RETRIEVING\x10\x02\x12!\n" +
 	"\x1dRETRIEVE_STUDY_STATE_ARRIVING\x10\x03\x12\x1d\n" +
 	"\x19RETRIEVE_STUDY_STATE_DONE\x10\x04\x12\x1f\n" +
-	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\x91\x03\n" +
+	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\xa6\x04\n" +
 	"\x0eImportSkipCode\x12 \n" +
 	"\x1cIMPORT_SKIP_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bIMPORT_SKIP_CODE_NOT_PART10\x10\x01\x12#\n" +
@@ -6335,7 +6381,11 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1aIMPORT_SKIP_CODE_TOO_LARGE\x10\a\x12\"\n" +
 	"\x1eIMPORT_SKIP_CODE_PATH_TOO_LONG\x10\t\x12\x1d\n" +
 	"\x19IMPORT_SKIP_CODE_BAD_NAME\x10\n" +
-	"\"\x04\b\b\x10\b*\x1dIMPORT_SKIP_CODE_CATALOG_FILE*\xae\x05\n" +
+	"\x12 \n" +
+	"\x1cIMPORT_SKIP_CODE_BAD_FILE_ID\x10\v\x12!\n" +
+	"\x1dIMPORT_SKIP_CODE_MISSING_FILE\x10\f\x12$\n" +
+	" IMPORT_SKIP_CODE_NOT_IN_DICOMDIR\x10\r\x12(\n" +
+	"$IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE\x10\x0e\"\x04\b\b\x10\b*\x1dIMPORT_SKIP_CODE_CATALOG_FILE*\xdb\x05\n" +
 	"\x0eJobFailureCode\x12 \n" +
 	"\x1cJOB_FAILURE_CODE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dJOB_FAILURE_CODE_PEER_REFUSED\x10\x01\x12!\n" +
@@ -6355,7 +6405,8 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1bJOB_FAILURE_CODE_NOT_ONLINE\x10\x0e\x12 \n" +
 	"\x1cJOB_FAILURE_CODE_AS_RECEIVED\x10\x0f\x12*\n" +
 	"&JOB_FAILURE_CODE_NO_PROFILE_PROVENANCE\x10\x10\x12(\n" +
-	"$JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED\x10\x11*\xc3\x02\n" +
+	"$JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED\x10\x11\x12+\n" +
+	"'JOB_FAILURE_CODE_TOO_LARGE_TO_TRANSCODE\x10\x12*\xc3\x02\n" +
 	"\x0eImportFileKind\x12 \n" +
 	"\x1cIMPORT_FILE_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18IMPORT_FILE_KIND_SKIPPED\x10\x01\x12 \n" +
@@ -6467,6 +6518,7 @@ var file_nopacs_v1_job_proto_goTypes = []any{
 	(*ListImportUnitsResponse)(nil), // 62: nopacs.v1.ListImportUnitsResponse
 	(QuarantineReason)(0),           // 63: nopacs.v1.QuarantineReason
 	(*timestamppb.Timestamp)(nil),   // 64: google.protobuf.Timestamp
+	(*RejectionJob)(nil),            // 65: nopacs.v1.RejectionJob
 }
 var file_nopacs_v1_job_proto_depIdxs = []int32{
 	38, // 0: nopacs.v1.GetJobReportResponse.job:type_name -> nopacs.v1.Job
@@ -6503,73 +6555,74 @@ var file_nopacs_v1_job_proto_depIdxs = []int32{
 	25, // 31: nopacs.v1.Job.qr_get:type_name -> nopacs.v1.QueryRetrieveJob
 	26, // 32: nopacs.v1.Job.retrieve:type_name -> nopacs.v1.RetrieveJob
 	31, // 33: nopacs.v1.Job.topics_batch:type_name -> nopacs.v1.TopicsBatchJob
-	0,  // 34: nopacs.v1.Job.state:type_name -> nopacs.v1.JobState
-	14, // 35: nopacs.v1.Job.counts:type_name -> nopacs.v1.JobCounts
-	64, // 36: nopacs.v1.Job.create_time:type_name -> google.protobuf.Timestamp
-	64, // 37: nopacs.v1.Job.start_time:type_name -> google.protobuf.Timestamp
-	64, // 38: nopacs.v1.Job.state_time:type_name -> google.protobuf.Timestamp
-	64, // 39: nopacs.v1.Job.end_time:type_name -> google.protobuf.Timestamp
-	37, // 40: nopacs.v1.Job.tallies:type_name -> nopacs.v1.JobTally
-	7,  // 41: nopacs.v1.JobFailure.code:type_name -> nopacs.v1.JobFailureCode
-	64, // 42: nopacs.v1.JobFailure.time:type_name -> google.protobuf.Timestamp
-	15, // 43: nopacs.v1.CreateJobRequest.send:type_name -> nopacs.v1.SendJob
-	18, // 44: nopacs.v1.CreateJobRequest.deid:type_name -> nopacs.v1.DeidJob
-	19, // 45: nopacs.v1.CreateJobRequest.scrub:type_name -> nopacs.v1.ScrubJob
-	20, // 46: nopacs.v1.CreateJobRequest.rebuild:type_name -> nopacs.v1.RebuildJob
-	33, // 47: nopacs.v1.CreateJobRequest.import_job:type_name -> nopacs.v1.ImportJob
-	17, // 48: nopacs.v1.CreateJobRequest.send_batch:type_name -> nopacs.v1.SendBatchJob
-	38, // 49: nopacs.v1.CreateJobResponse.job:type_name -> nopacs.v1.Job
-	38, // 50: nopacs.v1.CreateJobResponse.jobs:type_name -> nopacs.v1.Job
-	42, // 51: nopacs.v1.CreateJobResponse.preview:type_name -> nopacs.v1.JobPreview
-	38, // 52: nopacs.v1.GetJobResponse.job:type_name -> nopacs.v1.Job
-	0,  // 53: nopacs.v1.ListJobsRequest.states:type_name -> nopacs.v1.JobState
-	64, // 54: nopacs.v1.ListJobsRequest.start_time:type_name -> google.protobuf.Timestamp
-	64, // 55: nopacs.v1.ListJobsRequest.end_time:type_name -> google.protobuf.Timestamp
-	38, // 56: nopacs.v1.ListJobsResponse.jobs:type_name -> nopacs.v1.Job
-	38, // 57: nopacs.v1.CancelJobResponse.job:type_name -> nopacs.v1.Job
-	38, // 58: nopacs.v1.PauseJobResponse.job:type_name -> nopacs.v1.Job
-	38, // 59: nopacs.v1.ResumeJobResponse.job:type_name -> nopacs.v1.Job
-	38, // 60: nopacs.v1.RetryJobResponse.job:type_name -> nopacs.v1.Job
-	38, // 61: nopacs.v1.RetryJobResponse.retry:type_name -> nopacs.v1.Job
-	39, // 62: nopacs.v1.ListJobFailuresResponse.failures:type_name -> nopacs.v1.JobFailure
-	8,  // 63: nopacs.v1.ImportFile.kind:type_name -> nopacs.v1.ImportFileKind
-	6,  // 64: nopacs.v1.ImportFile.skip_code:type_name -> nopacs.v1.ImportSkipCode
-	63, // 65: nopacs.v1.ImportFile.quarantine_reason:type_name -> nopacs.v1.QuarantineReason
-	64, // 66: nopacs.v1.ImportFile.time:type_name -> google.protobuf.Timestamp
-	9,  // 67: nopacs.v1.ImportUnit.state:type_name -> nopacs.v1.ImportUnitState
-	36, // 68: nopacs.v1.ImportUnit.counts:type_name -> nopacs.v1.ImportCounts
-	64, // 69: nopacs.v1.ImportUnit.walk_end_time:type_name -> google.protobuf.Timestamp
-	8,  // 70: nopacs.v1.ListImportFilesRequest.kinds:type_name -> nopacs.v1.ImportFileKind
-	57, // 71: nopacs.v1.ListImportFilesResponse.files:type_name -> nopacs.v1.ImportFile
-	9,  // 72: nopacs.v1.ListImportUnitsRequest.states:type_name -> nopacs.v1.ImportUnitState
-	58, // 73: nopacs.v1.ListImportUnitsResponse.units:type_name -> nopacs.v1.ImportUnit
-	40, // 74: nopacs.v1.JobService.CreateJob:input_type -> nopacs.v1.CreateJobRequest
-	43, // 75: nopacs.v1.JobService.GetJob:input_type -> nopacs.v1.GetJobRequest
-	45, // 76: nopacs.v1.JobService.ListJobs:input_type -> nopacs.v1.ListJobsRequest
-	47, // 77: nopacs.v1.JobService.CancelJob:input_type -> nopacs.v1.CancelJobRequest
-	49, // 78: nopacs.v1.JobService.PauseJob:input_type -> nopacs.v1.PauseJobRequest
-	51, // 79: nopacs.v1.JobService.ResumeJob:input_type -> nopacs.v1.ResumeJobRequest
-	53, // 80: nopacs.v1.JobService.RetryJob:input_type -> nopacs.v1.RetryJobRequest
-	55, // 81: nopacs.v1.JobService.ListJobFailures:input_type -> nopacs.v1.ListJobFailuresRequest
-	59, // 82: nopacs.v1.JobService.ListImportFiles:input_type -> nopacs.v1.ListImportFilesRequest
-	61, // 83: nopacs.v1.JobService.ListImportUnits:input_type -> nopacs.v1.ListImportUnitsRequest
-	10, // 84: nopacs.v1.JobService.GetJobReport:input_type -> nopacs.v1.GetJobReportRequest
-	41, // 85: nopacs.v1.JobService.CreateJob:output_type -> nopacs.v1.CreateJobResponse
-	44, // 86: nopacs.v1.JobService.GetJob:output_type -> nopacs.v1.GetJobResponse
-	46, // 87: nopacs.v1.JobService.ListJobs:output_type -> nopacs.v1.ListJobsResponse
-	48, // 88: nopacs.v1.JobService.CancelJob:output_type -> nopacs.v1.CancelJobResponse
-	50, // 89: nopacs.v1.JobService.PauseJob:output_type -> nopacs.v1.PauseJobResponse
-	52, // 90: nopacs.v1.JobService.ResumeJob:output_type -> nopacs.v1.ResumeJobResponse
-	54, // 91: nopacs.v1.JobService.RetryJob:output_type -> nopacs.v1.RetryJobResponse
-	56, // 92: nopacs.v1.JobService.ListJobFailures:output_type -> nopacs.v1.ListJobFailuresResponse
-	60, // 93: nopacs.v1.JobService.ListImportFiles:output_type -> nopacs.v1.ListImportFilesResponse
-	62, // 94: nopacs.v1.JobService.ListImportUnits:output_type -> nopacs.v1.ListImportUnitsResponse
-	11, // 95: nopacs.v1.JobService.GetJobReport:output_type -> nopacs.v1.GetJobReportResponse
-	85, // [85:96] is the sub-list for method output_type
-	74, // [74:85] is the sub-list for method input_type
-	74, // [74:74] is the sub-list for extension type_name
-	74, // [74:74] is the sub-list for extension extendee
-	0,  // [0:74] is the sub-list for field type_name
+	65, // 34: nopacs.v1.Job.rejection:type_name -> nopacs.v1.RejectionJob
+	0,  // 35: nopacs.v1.Job.state:type_name -> nopacs.v1.JobState
+	14, // 36: nopacs.v1.Job.counts:type_name -> nopacs.v1.JobCounts
+	64, // 37: nopacs.v1.Job.create_time:type_name -> google.protobuf.Timestamp
+	64, // 38: nopacs.v1.Job.start_time:type_name -> google.protobuf.Timestamp
+	64, // 39: nopacs.v1.Job.state_time:type_name -> google.protobuf.Timestamp
+	64, // 40: nopacs.v1.Job.end_time:type_name -> google.protobuf.Timestamp
+	37, // 41: nopacs.v1.Job.tallies:type_name -> nopacs.v1.JobTally
+	7,  // 42: nopacs.v1.JobFailure.code:type_name -> nopacs.v1.JobFailureCode
+	64, // 43: nopacs.v1.JobFailure.time:type_name -> google.protobuf.Timestamp
+	15, // 44: nopacs.v1.CreateJobRequest.send:type_name -> nopacs.v1.SendJob
+	18, // 45: nopacs.v1.CreateJobRequest.deid:type_name -> nopacs.v1.DeidJob
+	19, // 46: nopacs.v1.CreateJobRequest.scrub:type_name -> nopacs.v1.ScrubJob
+	20, // 47: nopacs.v1.CreateJobRequest.rebuild:type_name -> nopacs.v1.RebuildJob
+	33, // 48: nopacs.v1.CreateJobRequest.import_job:type_name -> nopacs.v1.ImportJob
+	17, // 49: nopacs.v1.CreateJobRequest.send_batch:type_name -> nopacs.v1.SendBatchJob
+	38, // 50: nopacs.v1.CreateJobResponse.job:type_name -> nopacs.v1.Job
+	38, // 51: nopacs.v1.CreateJobResponse.jobs:type_name -> nopacs.v1.Job
+	42, // 52: nopacs.v1.CreateJobResponse.preview:type_name -> nopacs.v1.JobPreview
+	38, // 53: nopacs.v1.GetJobResponse.job:type_name -> nopacs.v1.Job
+	0,  // 54: nopacs.v1.ListJobsRequest.states:type_name -> nopacs.v1.JobState
+	64, // 55: nopacs.v1.ListJobsRequest.start_time:type_name -> google.protobuf.Timestamp
+	64, // 56: nopacs.v1.ListJobsRequest.end_time:type_name -> google.protobuf.Timestamp
+	38, // 57: nopacs.v1.ListJobsResponse.jobs:type_name -> nopacs.v1.Job
+	38, // 58: nopacs.v1.CancelJobResponse.job:type_name -> nopacs.v1.Job
+	38, // 59: nopacs.v1.PauseJobResponse.job:type_name -> nopacs.v1.Job
+	38, // 60: nopacs.v1.ResumeJobResponse.job:type_name -> nopacs.v1.Job
+	38, // 61: nopacs.v1.RetryJobResponse.job:type_name -> nopacs.v1.Job
+	38, // 62: nopacs.v1.RetryJobResponse.retry:type_name -> nopacs.v1.Job
+	39, // 63: nopacs.v1.ListJobFailuresResponse.failures:type_name -> nopacs.v1.JobFailure
+	8,  // 64: nopacs.v1.ImportFile.kind:type_name -> nopacs.v1.ImportFileKind
+	6,  // 65: nopacs.v1.ImportFile.skip_code:type_name -> nopacs.v1.ImportSkipCode
+	63, // 66: nopacs.v1.ImportFile.quarantine_reason:type_name -> nopacs.v1.QuarantineReason
+	64, // 67: nopacs.v1.ImportFile.time:type_name -> google.protobuf.Timestamp
+	9,  // 68: nopacs.v1.ImportUnit.state:type_name -> nopacs.v1.ImportUnitState
+	36, // 69: nopacs.v1.ImportUnit.counts:type_name -> nopacs.v1.ImportCounts
+	64, // 70: nopacs.v1.ImportUnit.walk_end_time:type_name -> google.protobuf.Timestamp
+	8,  // 71: nopacs.v1.ListImportFilesRequest.kinds:type_name -> nopacs.v1.ImportFileKind
+	57, // 72: nopacs.v1.ListImportFilesResponse.files:type_name -> nopacs.v1.ImportFile
+	9,  // 73: nopacs.v1.ListImportUnitsRequest.states:type_name -> nopacs.v1.ImportUnitState
+	58, // 74: nopacs.v1.ListImportUnitsResponse.units:type_name -> nopacs.v1.ImportUnit
+	40, // 75: nopacs.v1.JobService.CreateJob:input_type -> nopacs.v1.CreateJobRequest
+	43, // 76: nopacs.v1.JobService.GetJob:input_type -> nopacs.v1.GetJobRequest
+	45, // 77: nopacs.v1.JobService.ListJobs:input_type -> nopacs.v1.ListJobsRequest
+	47, // 78: nopacs.v1.JobService.CancelJob:input_type -> nopacs.v1.CancelJobRequest
+	49, // 79: nopacs.v1.JobService.PauseJob:input_type -> nopacs.v1.PauseJobRequest
+	51, // 80: nopacs.v1.JobService.ResumeJob:input_type -> nopacs.v1.ResumeJobRequest
+	53, // 81: nopacs.v1.JobService.RetryJob:input_type -> nopacs.v1.RetryJobRequest
+	55, // 82: nopacs.v1.JobService.ListJobFailures:input_type -> nopacs.v1.ListJobFailuresRequest
+	59, // 83: nopacs.v1.JobService.ListImportFiles:input_type -> nopacs.v1.ListImportFilesRequest
+	61, // 84: nopacs.v1.JobService.ListImportUnits:input_type -> nopacs.v1.ListImportUnitsRequest
+	10, // 85: nopacs.v1.JobService.GetJobReport:input_type -> nopacs.v1.GetJobReportRequest
+	41, // 86: nopacs.v1.JobService.CreateJob:output_type -> nopacs.v1.CreateJobResponse
+	44, // 87: nopacs.v1.JobService.GetJob:output_type -> nopacs.v1.GetJobResponse
+	46, // 88: nopacs.v1.JobService.ListJobs:output_type -> nopacs.v1.ListJobsResponse
+	48, // 89: nopacs.v1.JobService.CancelJob:output_type -> nopacs.v1.CancelJobResponse
+	50, // 90: nopacs.v1.JobService.PauseJob:output_type -> nopacs.v1.PauseJobResponse
+	52, // 91: nopacs.v1.JobService.ResumeJob:output_type -> nopacs.v1.ResumeJobResponse
+	54, // 92: nopacs.v1.JobService.RetryJob:output_type -> nopacs.v1.RetryJobResponse
+	56, // 93: nopacs.v1.JobService.ListJobFailures:output_type -> nopacs.v1.ListJobFailuresResponse
+	60, // 94: nopacs.v1.JobService.ListImportFiles:output_type -> nopacs.v1.ListImportFilesResponse
+	62, // 95: nopacs.v1.JobService.ListImportUnits:output_type -> nopacs.v1.ListImportUnitsResponse
+	11, // 96: nopacs.v1.JobService.GetJobReport:output_type -> nopacs.v1.GetJobReportResponse
+	86, // [86:97] is the sub-list for method output_type
+	75, // [75:86] is the sub-list for method input_type
+	75, // [75:75] is the sub-list for extension type_name
+	75, // [75:75] is the sub-list for extension extendee
+	0,  // [0:75] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_job_proto_init() }
@@ -6578,6 +6631,7 @@ func file_nopacs_v1_job_proto_init() {
 		return
 	}
 	file_nopacs_v1_quarantine_proto_init()
+	file_nopacs_v1_rejection_proto_init()
 	file_nopacs_v1_job_proto_msgTypes[1].OneofWrappers = []any{
 		(*GetJobReportResponse_Retrieve)(nil),
 		(*GetJobReportResponse_Send)(nil),
@@ -6598,6 +6652,7 @@ func file_nopacs_v1_job_proto_init() {
 		(*Job_QrGet)(nil),
 		(*Job_Retrieve)(nil),
 		(*Job_TopicsBatch)(nil),
+		(*Job_Rejection)(nil),
 	}
 	file_nopacs_v1_job_proto_msgTypes[30].OneofWrappers = []any{
 		(*CreateJobRequest_Send)(nil),

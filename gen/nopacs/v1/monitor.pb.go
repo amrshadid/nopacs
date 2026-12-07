@@ -242,6 +242,20 @@ const (
 	// (TopicsChanged, TopicService): once for each change that added or
 	// removed any.
 	EventType_EVENT_TYPE_TOPICS_CHANGED EventType = 45
+	// A rejection note from a listed caller was archived (RejectionChanged).
+	EventType_EVENT_TYPE_REJECTION_RECEIVED EventType = 46
+	// A rejection's targets were matched and their corrections made, with
+	// the counts by outcome (RejectionChanged).
+	EventType_EVENT_TYPE_REJECTION_APPLIED EventType = 47
+	// A rejection note was archived as a document, not applied, with the
+	// reason (RejectionChanged).
+	EventType_EVENT_TYPE_REJECTION_IGNORED EventType = 48
+	// A rejection was undone, by UndoRejection or a withdrawn note
+	// (RejectionChanged).
+	EventType_EVENT_TYPE_REJECTION_WITHDRAWN EventType = 49
+	// A rejection's pending targets were not archived when before_storage
+	// ended (RejectionChanged).
+	EventType_EVENT_TYPE_REJECTION_EXPIRED EventType = 50
 )
 
 // Enum value maps for EventType.
@@ -293,6 +307,11 @@ var (
 		43: "EVENT_TYPE_MPPS_EXPIRED",
 		44: "EVENT_TYPE_RECEPTION_PROGRESS",
 		45: "EVENT_TYPE_TOPICS_CHANGED",
+		46: "EVENT_TYPE_REJECTION_RECEIVED",
+		47: "EVENT_TYPE_REJECTION_APPLIED",
+		48: "EVENT_TYPE_REJECTION_IGNORED",
+		49: "EVENT_TYPE_REJECTION_WITHDRAWN",
+		50: "EVENT_TYPE_REJECTION_EXPIRED",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":             0,
@@ -341,6 +360,11 @@ var (
 		"EVENT_TYPE_MPPS_EXPIRED":            43,
 		"EVENT_TYPE_RECEPTION_PROGRESS":      44,
 		"EVENT_TYPE_TOPICS_CHANGED":          45,
+		"EVENT_TYPE_REJECTION_RECEIVED":      46,
+		"EVENT_TYPE_REJECTION_APPLIED":       47,
+		"EVENT_TYPE_REJECTION_IGNORED":       48,
+		"EVENT_TYPE_REJECTION_WITHDRAWN":     49,
+		"EVENT_TYPE_REJECTION_EXPIRED":       50,
 	}
 )
 
@@ -5650,6 +5674,11 @@ type Event struct {
 	//	*Event_MppsExpired
 	//	*Event_ReceptionProgress
 	//	*Event_TopicsChanged
+	//	*Event_RejectionReceived
+	//	*Event_RejectionApplied
+	//	*Event_RejectionIgnored
+	//	*Event_RejectionWithdrawn
+	//	*Event_RejectionExpired
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6125,6 +6154,51 @@ func (x *Event) GetTopicsChanged() *TopicsChanged {
 	return nil
 }
 
+func (x *Event) GetRejectionReceived() *RejectionChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RejectionReceived); ok {
+			return x.RejectionReceived
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetRejectionApplied() *RejectionChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RejectionApplied); ok {
+			return x.RejectionApplied
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetRejectionIgnored() *RejectionChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RejectionIgnored); ok {
+			return x.RejectionIgnored
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetRejectionWithdrawn() *RejectionChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RejectionWithdrawn); ok {
+			return x.RejectionWithdrawn
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetRejectionExpired() *RejectionChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_RejectionExpired); ok {
+			return x.RejectionExpired
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -6357,6 +6431,31 @@ type Event_TopicsChanged struct {
 	TopicsChanged *TopicsChanged `protobuf:"bytes,49,opt,name=topics_changed,json=topicsChanged,proto3,oneof"`
 }
 
+type Event_RejectionReceived struct {
+	// A rejection was received under a policy.
+	RejectionReceived *RejectionChanged `protobuf:"bytes,50,opt,name=rejection_received,json=rejectionReceived,proto3,oneof"`
+}
+
+type Event_RejectionApplied struct {
+	// A rejection was applied.
+	RejectionApplied *RejectionChanged `protobuf:"bytes,51,opt,name=rejection_applied,json=rejectionApplied,proto3,oneof"`
+}
+
+type Event_RejectionIgnored struct {
+	// A rejection note was not applied.
+	RejectionIgnored *RejectionChanged `protobuf:"bytes,52,opt,name=rejection_ignored,json=rejectionIgnored,proto3,oneof"`
+}
+
+type Event_RejectionWithdrawn struct {
+	// A rejection was undone.
+	RejectionWithdrawn *RejectionChanged `protobuf:"bytes,53,opt,name=rejection_withdrawn,json=rejectionWithdrawn,proto3,oneof"`
+}
+
+type Event_RejectionExpired struct {
+	// A rejection's pending targets expired.
+	RejectionExpired *RejectionChanged `protobuf:"bytes,54,opt,name=rejection_expired,json=rejectionExpired,proto3,oneof"`
+}
+
 func (*Event_AssociationFailed) isEvent_Payload() {}
 
 func (*Event_ReceptionStep) isEvent_Payload() {}
@@ -6446,6 +6545,16 @@ func (*Event_MppsExpired) isEvent_Payload() {}
 func (*Event_ReceptionProgress) isEvent_Payload() {}
 
 func (*Event_TopicsChanged) isEvent_Payload() {}
+
+func (*Event_RejectionReceived) isEvent_Payload() {}
+
+func (*Event_RejectionApplied) isEvent_Payload() {}
+
+func (*Event_RejectionIgnored) isEvent_Payload() {}
+
+func (*Event_RejectionWithdrawn) isEvent_Payload() {}
+
+func (*Event_RejectionExpired) isEvent_Payload() {}
 
 // KeyChanged is a change of a key: its id, never its value or its hash.
 type KeyChanged struct {
@@ -8153,7 +8262,7 @@ var File_nopacs_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
+	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
 	"\x12ReceptionStepCount\x12,\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12\x1e\n" +
 	"\n" +
@@ -8531,7 +8640,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\x95\x1a\n" +
+	"newHistory\"\x97\x1d\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -8585,7 +8694,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0econfig_changed\x18. \x01(\v2\x18.nopacs.v1.ConfigChangedH\x00R\rconfigChanged\x12;\n" +
 	"\fmpps_expired\x18/ \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\vmppsExpired\x12O\n" +
 	"\x12reception_progress\x180 \x01(\v2\x1e.nopacs.v1.ReceptionProgressedH\x00R\x11receptionProgress\x12A\n" +
-	"\x0etopics_changed\x181 \x01(\v2\x18.nopacs.v1.TopicsChangedH\x00R\rtopicsChangedB\t\n" +
+	"\x0etopics_changed\x181 \x01(\v2\x18.nopacs.v1.TopicsChangedH\x00R\rtopicsChanged\x12L\n" +
+	"\x12rejection_received\x182 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x11rejectionReceived\x12J\n" +
+	"\x11rejection_applied\x183 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionApplied\x12J\n" +
+	"\x11rejection_ignored\x184 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionIgnored\x12N\n" +
+	"\x13rejection_withdrawn\x185 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x12rejectionWithdrawn\x12J\n" +
+	"\x11rejection_expired\x186 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionExpiredB\t\n" +
 	"\apayload\"\xaf\x02\n" +
 	"\n" +
 	"KeyChanged\x12\x10\n" +
@@ -8742,7 +8856,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xc6\v\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xf3\f\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEVENT_TYPE_ASSOCIATION_FAILED\x10\x01\x12\x1d\n" +
@@ -8790,7 +8904,12 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x19EVENT_TYPE_CONFIG_CHANGED\x10*\x12\x1b\n" +
 	"\x17EVENT_TYPE_MPPS_EXPIRED\x10+\x12!\n" +
 	"\x1dEVENT_TYPE_RECEPTION_PROGRESS\x10,\x12\x1d\n" +
-	"\x19EVENT_TYPE_TOPICS_CHANGED\x10-*\x93\x01\n" +
+	"\x19EVENT_TYPE_TOPICS_CHANGED\x10-\x12!\n" +
+	"\x1dEVENT_TYPE_REJECTION_RECEIVED\x10.\x12 \n" +
+	"\x1cEVENT_TYPE_REJECTION_APPLIED\x10/\x12 \n" +
+	"\x1cEVENT_TYPE_REJECTION_IGNORED\x100\x12\"\n" +
+	"\x1eEVENT_TYPE_REJECTION_WITHDRAWN\x101\x12 \n" +
+	"\x1cEVENT_TYPE_REJECTION_EXPIRED\x102*\x93\x01\n" +
 	"\x11WorklistOperation\x12\"\n" +
 	"\x1eWORKLIST_OPERATION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKLIST_OPERATION_ASSOCIATE\x10\x01\x12\x1b\n" +
@@ -9033,9 +9152,10 @@ var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(TopicLevel)(0),                      // 106: nopacs.v1.TopicLevel
 	(*IngestSummary)(nil),                // 107: nopacs.v1.IngestSummary
 	(QuotaState)(0),                      // 108: nopacs.v1.QuotaState
-	(Role)(0),                            // 109: nopacs.v1.Role
-	(WorklistStepStatus)(0),              // 110: nopacs.v1.WorklistStepStatus
-	(*IngestQuarantine)(nil),             // 111: nopacs.v1.IngestQuarantine
+	(*RejectionChanged)(nil),             // 109: nopacs.v1.RejectionChanged
+	(Role)(0),                            // 110: nopacs.v1.Role
+	(WorklistStepStatus)(0),              // 111: nopacs.v1.WorklistStepStatus
+	(*IngestQuarantine)(nil),             // 112: nopacs.v1.IngestQuarantine
 }
 var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	80,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
@@ -9157,51 +9277,56 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	72,  // 116: nopacs.v1.Event.mpps_expired:type_name -> nopacs.v1.MppsChanged
 	35,  // 117: nopacs.v1.Event.reception_progress:type_name -> nopacs.v1.ReceptionProgressed
 	51,  // 118: nopacs.v1.Event.topics_changed:type_name -> nopacs.v1.TopicsChanged
-	11,  // 119: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
-	84,  // 120: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
-	109, // 121: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
-	12,  // 122: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
-	109, // 123: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
-	109, // 124: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
-	13,  // 125: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
-	88,  // 126: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
-	88,  // 127: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
-	14,  // 128: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
-	15,  // 129: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
-	16,  // 130: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	17,  // 131: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	96,  // 132: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
-	8,   // 133: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
-	7,   // 134: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
-	96,  // 135: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
-	5,   // 136: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
-	96,  // 137: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
-	6,   // 138: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
-	110, // 139: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
-	110, // 140: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
-	4,   // 141: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
-	96,  // 142: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
-	2,   // 143: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
-	3,   // 144: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
-	96,  // 145: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
-	111, // 146: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
-	84,  // 147: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	77,  // 148: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	78,  // 149: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	94,  // 150: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 151: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	79,  // 152: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	59,  // 153: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	74,  // 154: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	31,  // 155: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	75,  // 156: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	32,  // 157: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	76,  // 158: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	157, // [157:159] is the sub-list for method output_type
-	155, // [155:157] is the sub-list for method input_type
-	155, // [155:155] is the sub-list for extension type_name
-	155, // [155:155] is the sub-list for extension extendee
-	0,   // [0:155] is the sub-list for field type_name
+	109, // 119: nopacs.v1.Event.rejection_received:type_name -> nopacs.v1.RejectionChanged
+	109, // 120: nopacs.v1.Event.rejection_applied:type_name -> nopacs.v1.RejectionChanged
+	109, // 121: nopacs.v1.Event.rejection_ignored:type_name -> nopacs.v1.RejectionChanged
+	109, // 122: nopacs.v1.Event.rejection_withdrawn:type_name -> nopacs.v1.RejectionChanged
+	109, // 123: nopacs.v1.Event.rejection_expired:type_name -> nopacs.v1.RejectionChanged
+	11,  // 124: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
+	84,  // 125: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
+	110, // 126: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
+	12,  // 127: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
+	110, // 128: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
+	110, // 129: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
+	13,  // 130: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
+	88,  // 131: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
+	88,  // 132: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
+	14,  // 133: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
+	15,  // 134: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
+	16,  // 135: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	17,  // 136: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	96,  // 137: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	8,   // 138: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	7,   // 139: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	96,  // 140: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
+	5,   // 141: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
+	96,  // 142: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
+	6,   // 143: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
+	111, // 144: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
+	111, // 145: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
+	4,   // 146: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
+	96,  // 147: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
+	2,   // 148: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
+	3,   // 149: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
+	96,  // 150: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
+	112, // 151: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	84,  // 152: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	77,  // 153: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	78,  // 154: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	94,  // 155: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 156: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	79,  // 157: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	59,  // 158: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	74,  // 159: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	31,  // 160: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	75,  // 161: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	32,  // 162: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	76,  // 163: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	162, // [162:164] is the sub-list for method output_type
+	160, // [160:162] is the sub-list for method input_type
+	160, // [160:160] is the sub-list for extension type_name
+	160, // [160:160] is the sub-list for extension extendee
+	0,   // [0:160] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }
@@ -9216,6 +9341,7 @@ func file_nopacs_v1_monitor_proto_init() {
 	file_nopacs_v1_quarantine_proto_init()
 	file_nopacs_v1_reception_proto_init()
 	file_nopacs_v1_receiver_proto_init()
+	file_nopacs_v1_rejection_proto_init()
 	file_nopacs_v1_retention_proto_init()
 	file_nopacs_v1_scope_proto_init()
 	file_nopacs_v1_sender_proto_init()
@@ -9271,6 +9397,11 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_MppsExpired)(nil),
 		(*Event_ReceptionProgress)(nil),
 		(*Event_TopicsChanged)(nil),
+		(*Event_RejectionReceived)(nil),
+		(*Event_RejectionApplied)(nil),
+		(*Event_RejectionIgnored)(nil),
+		(*Event_RejectionWithdrawn)(nil),
+		(*Event_RejectionExpired)(nil),
 	}
 	file_nopacs_v1_monitor_proto_msgTypes[58].OneofWrappers = []any{
 		(*WatchResponse_Event)(nil),
