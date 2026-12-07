@@ -156,7 +156,7 @@ var placePurposes = map[string]string{
 	"tenant/search/saved":     "Searches kept by name in this tenant: yours, and the ones shared with every key that has a grant. Enter runs one under your own key; d removes one.",
 	"tenant/topics":           "The topic names in use in this tenant, with their level and how many rows hold each. A topic grants nothing.",
 	"tenant/topic":            "The topics of one patient, study or series, with when and by which key each was added. A topic grants nothing.",
-	"tenant/search/results":   "The patients, studies or series whose headers match your conditions, with how many match. Mark rows, then use the selection.",
+	"tenant/search/results":   "The patients, studies, series or instances whose headers match your conditions, with how many match. Mark rows, then use the selection.",
 
 	// Jobs, transfers.
 	"tenant/jobs":         "A job is work the server does in the background and keeps through a restart: sending, importing, scrubbing, deleting. Open one for its progress.",

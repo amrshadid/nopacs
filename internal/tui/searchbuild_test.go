@@ -72,6 +72,9 @@ func TestSearchIsBuiltInSteps(t *testing.T) {
 	r.key("l")
 	r.expect("patients where", `has study (has series (Modality = "MR"))`)
 	r.key("l")
+	// An instance's series condition is reached up from the instance.
+	r.expect(`instances where Modality is "MR" (of its series)`, `'has series (Modality = "MR")' --level instance --count`)
+	r.key("l")
 	// Run: the request is the one the command sends, and the count is kept.
 	r.key("r")
 	reqs := r.fake.SearchRequests()

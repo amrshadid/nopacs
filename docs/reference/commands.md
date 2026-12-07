@@ -453,7 +453,7 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
 | `--exclude` | stringArray |  | take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more) |
 | `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out |
-| `--level` | string |  | the level --search lists: series (the default), study or patient; each row is downloaded whole |
+| `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each row is downloaded whole, an instance row being one file |
 | `--limit-rate` | string |  | the most bytes per second all streams receive together, such as 10MiB (default: no bound) |
 | `--modality` | string |  | download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference) |
 | `--out` | string |  | the directory to download into (made when missing) |
@@ -464,7 +464,7 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--receiver` | string |  | download every series first archived through the receiver of this name (the filter of catalog series; names no reference) |
 | `--refresh` | bool |  | with --search, search again and freeze a new set into the same directory: files still in it stay, new ones are fetched, and files no longer in it are named and kept on disk |
 | `--refs-file` | string |  | a file of references to download, one <patient>[/<study>[/<series>[/<instance>]]] per line, a line !REF taking that part out, blank lines and lines starting with # ignored; - reads standard input |
-| `--search` | string |  | download every series (or study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other |
+| `--search` | string |  | download every series (or instance, study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other |
 | `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json |
 | `--since` | string |  | download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series) |
 | `--until` | string |  | download only series first archived before this time, written like --since (with a series filter) |
@@ -2197,16 +2197,16 @@ Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 
 ### `nopacs search`
 
-Find series, studies or patients by the values their files hold
+Find instances, series, studies or patients by the values their files hold
 
-Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--saved NAME] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+Usage: `nopacs search <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--saved NAME] [--count] [--facet FIELD] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--count` | bool |  | also count the rows that match, up to the tenant's search.facet-rows |
 | `--facet` | string |  | list the values of this field with how many rows have each |
-| `--level` | string |  | what to list: series (default), study or patient |
+| `--level` | string |  | what to list: series (default), study, patient or instance |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--refs` | bool |  | write each row's reference alone, one per line, the form dataset download --refs-file reads |
@@ -2232,14 +2232,14 @@ Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
+Usage: `nopacs search export <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
 | `--force` | bool |  | with --out, replace a file already there |
 | `--format` | string |  | csv (default) or jsonl |
-| `--level` | string |  | what each row is: series (default), study or patient |
+| `--level` | string |  | what each row is: series (default), study, patient or instance |
 | `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
 | `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--out` | string |  | write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force |
@@ -2249,13 +2249,13 @@ Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patien
 
 Keep a search by name in a tenant
 
-Usage: `nopacs search save <tenant> <name> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]] [flags]`
+Usage: `nopacs search save <tenant> <name> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description` | string |  | what the search is for, in your words (at most 256 bytes) |
 | `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
-| `--level` | string |  | what the search lists: series (default), study or patient |
+| `--level` | string |  | what the search lists: series (default), study, patient or instance |
 | `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--replace` | bool |  | change the saved search of that name instead of making one |
 | `--shared` | bool |  | share it with every key that has a grant on the tenant (needs the writer role); without it only this key runs it |

@@ -73,6 +73,15 @@ All notable changes to NoPACs are written here. The form is
   instance of a series that holds one archived as received, counts none and
   facets none, and a condition on such an instance is never taken as false
   for it, as its DICOMweb search of instances answers.
+- Search lists instances on every surface: `nopacs search --level instance`
+  and `nopacs search export --level instance` (table, JSON, counts, facets,
+  orders, pages, `--refs`), `nopacs search attributes` listing the instance
+  attributes with whether the instance rows are built, `nopacs dataset
+  download --search ... --level instance` fetching exactly the instances
+  found, the `search` and `export_search` assistant tools at the instance
+  level, and the program's search screen with an instance level, an
+  instance row opening its header, and `A` downloading every row found
+  after a plan. A saved search may be kept at the instance level.
 - A tenant's admin can add up to 32 DICOM attributes outside the built-in
   list to what its searches can name: a public attribute of the data
   dictionary with a keyword, not a sequence, not binary data and not a tag

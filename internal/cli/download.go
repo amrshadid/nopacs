@@ -37,7 +37,8 @@ search finds (--search), or, to resume, the set a --selection file from an
 earlier run holds. A file that two references name is fetched once.
 
 A search (--search CONDITION, written as in the search command; --level series,
-study or patient says what it lists, series by default; references,
+study, patient or instance says what it lists, series by default, and
+--level instance downloads exactly the instances found, one file each; references,
 --refs-file and the series filters do not go with it) is frozen before the first
 byte: the command lists every file of every row it finds and records them, with
 the length and SHA-256 the archive announced, in the selection file, which a
@@ -110,6 +111,7 @@ standard output. Needs the reader role on the tenant.`,
   nopacs dataset download lab1 --refs-file series.txt --out ./out --parallel 8 --selection ./out.selection.json
   nopacs dataset download lab1 --modality MR --since 30d --out ./mr --limit-rate 50MiB
   nopacs dataset download lab1 --search 'Modality == "PT" and StudyDate >= 2024-01-01' --out ./pt
+  nopacs dataset download lab1 --search 'ImageType == "LOCALIZER"' --level instance --out ./localizers
   nopacs dataset download lab1 pat-3f9a --out ./bag --layout bagit --progress json`,
 		Args: rangeArgs(1, 100000),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

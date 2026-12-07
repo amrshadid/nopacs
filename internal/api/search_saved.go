@@ -69,6 +69,8 @@ func levelOf(name string) v1.SearchLevel {
 		return v1.SearchLevel_SEARCH_LEVEL_STUDY
 	case query.LevelPatient:
 		return v1.SearchLevel_SEARCH_LEVEL_PATIENT
+	case query.LevelInstance:
+		return v1.SearchLevel_SEARCH_LEVEL_INSTANCE
 	}
 	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }

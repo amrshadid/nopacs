@@ -1782,7 +1782,7 @@ erDiagram
     }
     saved_searches {
         text name PK
-        text level "patient, study, series"
+        text level "patient, study, series, instance"
         text query
         text ordering
         text description

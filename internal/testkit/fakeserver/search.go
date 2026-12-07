@@ -26,10 +26,16 @@ type searchData struct {
 	patients   []*v1.Patient
 	studies    []*v1.Study
 	seriesList []*v1.Series
-	total      *int64
-	lower      bool
-	facet      []*v1.FacetValue
-	requests   []*v1.SearchRequest
+	instances  []*v1.SearchInstance
+	// instanceAttrs are the attributes of an instance row, and instancesBuilding
+	// says the instance rows are still being built: a search at the instance
+	// level is then refused as the server refuses it.
+	instanceAttrs     []*v1.SearchAttribute
+	instancesBuilding bool
+	total             *int64
+	lower             bool
+	facet             []*v1.FacetValue
+	requests          []*v1.SearchRequest
 	// saved is the saved searches by tenant and name, and etags counts the
 	// version tags handed out.
 	saved map[string]*v1.SavedSearch
@@ -48,6 +54,16 @@ func (s *Server) SetSearchRows(patients []*v1.Patient, studies []*v1.Study, seri
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.srch.patients, s.srch.studies, s.srch.seriesList = patients, studies, seriesList
+}
+
+// SetSearchInstances sets the rows Search answers at the instance level, and
+// the attributes of an instance row ListSearchAttributes lists. building says
+// the instance rows are not yet built, so a search at that level is refused
+// as a precondition failure and every attribute is listed as not ready.
+func (s *Server) SetSearchInstances(rows []*v1.SearchInstance, attrs []*v1.SearchAttribute, building bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.srch.instances, s.srch.instanceAttrs, s.srch.instancesBuilding = rows, attrs, building
 }
 
 // SetSearchCount sets the count and the facet a search answers when it asks
@@ -131,8 +147,15 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	}
 	out := &v1.SearchResponse{}
 	patients, studies, seriesList := s.srch.patients, s.srch.studies, s.srch.seriesList
+	instances := s.srch.instances
+	if req.GetLevel() == v1.SearchLevel_SEARCH_LEVEL_INSTANCE && s.srch.instancesBuilding {
+		return nil, fault.New(fault.Precondition, "the instance rows are still being built; run a search backfill of \"instance\" and search again when it ends")
+	}
 	var n int
 	switch req.GetLevel() {
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		instances = sortedBy(instances, order, instanceValue)
+		n = len(instances)
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		patients = sortedBy(patients, order, patientValue)
 		n = len(patients)
@@ -148,6 +171,8 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 		return nil, err
 	}
 	switch req.GetLevel() {
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		out.Instances = instances[from:to]
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		out.Patients = patients[from:to]
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
@@ -178,6 +203,12 @@ func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearc
 		c := proto.Clone(a).(*v1.SearchAttribute)
 		c.Sortable = c.GetSortable() || catalogSortable(c.GetField(), "series")
 		out.Attributes = append(out.Attributes, c)
+	}
+	for _, a := range s.srch.instanceAttrs {
+		c := proto.Clone(a).(*v1.SearchAttribute)
+		c.Ready = c.GetReady() && !s.srch.instancesBuilding
+		c.Sortable = c.GetSortable() || catalogSortable(c.GetField(), "instance")
+		out.InstanceAttributes = append(out.InstanceAttributes, c)
 	}
 	for _, d := range search.Descriptions() {
 		if !search.Known(d.Field) {

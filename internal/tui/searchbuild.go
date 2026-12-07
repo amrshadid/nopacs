@@ -218,6 +218,8 @@ func levelWord(l v1.SearchLevel) string {
 		return "studies"
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return "patients"
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return "instances"
 	}
 	return "series"
 }
@@ -231,13 +233,18 @@ func levelName(l v1.SearchLevel) string {
 		return "study"
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return "patient"
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return "instance"
 	}
 	return "series"
 }
 
-// levelRank orders the levels from the smallest: series, study, patient.
+// levelRank orders the levels from the smallest: instance, series, study,
+// patient.
 func levelRank(l v1.SearchLevel) int {
 	switch l {
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return -1
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
 		return 1
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
@@ -565,6 +572,9 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 		lines = append(lines, b.matches(), b.orderText())
 		if sel != nil {
 			a, _ := sel.ref.(*v1.SearchAttribute)
+			if a.GetField() == instanceRowsField {
+				return paneOf(c, append(lines, "instance rows: one for each file, with its own number, SOP class and image type; choose the level on the search screen to list them")...)
+			}
 			g := guideForAttr(a)
 			lines = append(lines, a.GetField()+" ("+g.kind+"): "+g.meaning+"; try: "+a.GetField()+" "+opsFor(g.kind)[0].words+" "+g.example)
 		}
@@ -572,6 +582,12 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, l listScreen, r row) tea.Cmd {
 		a, _ := r.ref.(*v1.SearchAttribute)
+		if a.GetField() == instanceRowsField {
+			if !a.GetReady() {
+				return say("the instance rows are not built yet: tab, then backfill, builds them, and until then a search at the instance level is refused")
+			}
+			return say("the instance rows are ready: tab, then level, chooses the instance level, and the conditions you add then reach each file's own series, study and patient")
+		}
 		if !a.GetReady() {
 			return say(a.GetField() + " is still being filled: a search that names it is refused until it is ready")
 		}
@@ -688,13 +704,16 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	return nl, cmd
 }
 
-// nextLevel is the level after l, from series to studies to patients and round.
+// nextLevel is the level after l, from series to studies to patients to
+// instances and round.
 func nextLevel(l v1.SearchLevel) v1.SearchLevel {
 	switch l {
 	case v1.SearchLevel_SEARCH_LEVEL_SERIES:
 		return v1.SearchLevel_SEARCH_LEVEL_STUDY
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
 		return v1.SearchLevel_SEARCH_LEVEL_PATIENT
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return v1.SearchLevel_SEARCH_LEVEL_INSTANCE
 	}
 	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }

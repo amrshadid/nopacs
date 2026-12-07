@@ -183,7 +183,7 @@ func TestDownloadBySearchRefusesWhatItCannotChoose(t *testing.T) {
 	}{
 		{[]string{"pat-p", "--search", "x"}, 2, "name no references"},
 		{[]string{"--search", "x", "--modality", "MR"}, 2, "two ways of choosing"},
-		{[]string{"--search", "x", "--level", "instance"}, 2, "series, study or patient"},
+		{[]string{"--search", "x", "--level", "frame"}, 2, "instance, series, study or patient"},
 		{[]string{"--refresh", "--selection", filepath.Join(out, "s.json")}, 2, "needs --search"},
 		{[]string{"--level", "study"}, 2, "give --search too"},
 	} {

@@ -39,7 +39,7 @@ const (
 const SavedSearchLocalOwner = "local-operator"
 
 // The levels a saved search lists, as query.Level names them.
-var savedSearchLevels = []string{"patient", "study", "series"}
+var savedSearchLevels = []string{"patient", "study", "series", "instance"}
 
 // SavedSearch is a search kept by name in a tenant: a level, a condition
 // and an order, run in their place under the caller's own key.
@@ -187,7 +187,7 @@ func ValidateSavedSearchDescription(d string) error {
 func validateSavedContent(level, q, order, description string) error {
 	switch {
 	case !slices.Contains(savedSearchLevels, level):
-		return invalid("a saved search lists patients, studies or series")
+		return invalid("a saved search lists patients, studies, series or instances")
 	case len(q) > MaxSavedSearchQuery:
 		return invalid("a saved search's condition is at most " + strconv.Itoa(MaxSavedSearchQuery) + " bytes")
 	case len(order) > MaxSavedSearchOrder:

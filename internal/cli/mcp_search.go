@@ -34,7 +34,7 @@ func mcpLevel(args mcp.Args) (v1.SearchLevel, string, error) {
 	}
 	lv, ok := searchLevels[s]
 	if !ok {
-		return 0, "", mcpInvalid(`"level" is series, study or patient`)
+		return 0, "", mcpInvalid(`"level" is series, study, patient or instance`)
 	}
 	return lv, s, nil
 }
@@ -97,7 +97,7 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// One of the three is filled, the level's.
+	// One of the four is filled, the level's.
 	rows, err := rowsOf(res.GetPatients())
 	if err != nil {
 		return "", err
@@ -110,7 +110,11 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	rows = append(append(rows, studies...), seriesList...)
+	instances, err := rowsOf(res.GetInstances())
+	if err != nil {
+		return "", err
+	}
+	rows = append(append(append(rows, studies...), seriesList...), instances...)
 	extra := map[string]any{}
 	if res.TotalCount != nil {
 		extra["totalCount"] = res.GetTotalCount()
@@ -128,7 +132,7 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 		// kind says which.
 		_, level = savedRunLevel(searchRowsOf(res))
 	}
-	return rowsAnswer(map[string]string{"series": "series", "study": "studies", "patient": "patients"}[level], rows, res.GetNextPageToken(), extra)
+	return rowsAnswer(map[string]string{"series": "series", "study": "studies", "patient": "patients", "instance": "instances"}[level], rows, res.GetNextPageToken(), extra)
 }
 
 // searchRowsOf lists the rows of a search's answer, whichever level they are.
@@ -141,6 +145,9 @@ func searchRowsOf(res *v1.SearchResponse) []proto.Message {
 		out = append(out, s)
 	}
 	for _, s := range res.GetSeries() {
+		out = append(out, s)
+	}
+	for _, s := range res.GetInstances() {
 		out = append(out, s)
 	}
 	return out

@@ -99,7 +99,7 @@ func TestSearchSaveRefusesBeforeAnyRequest(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--level", "slice"}, "--level is series, study or patient"},
+		{[]string{"--level", "slice"}, "--level is instance, series, study or patient"},
 		{[]string{"--order", "study.date sideways up"}, "--order"},
 	} {
 		res := r.run(append([]string{"search", "save", "lab1", "n1"}, c.args...)...)

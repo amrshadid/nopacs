@@ -51,7 +51,7 @@ type selectionDoc struct {
 // compares a search with, so a selection file never mixes the files of two
 // searches.
 type SearchRecord struct {
-	// Level is "patient", "study" or "series", the level the search listed.
+	// Level is "patient", "study", "series" or "instance", the level the search listed.
 	Level string `json:"level"`
 	// Condition is the search condition as the person wrote it.
 	Condition string `json:"condition"`

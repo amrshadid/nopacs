@@ -56,8 +56,8 @@ func (s *downloadSet) add(cmd *cobra.Command) {
 	f.StringVar(&s.archivedSince, "since", "", "download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series)")
 	f.StringVar(&s.archivedUntil, "until", "", "download only series first archived before this time, written like --since (with a series filter)")
 	f.StringVar(&s.selection, "selection", "", "the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json")
-	f.StringVar(&s.search, "search", "", "download every series (or study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other")
-	f.StringVar(&s.level, "level", "", "the level --search lists: series (the default), study or patient; each row is downloaded whole")
+	f.StringVar(&s.search, "search", "", "download every series (or instance, study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other")
+	f.StringVar(&s.level, "level", "", "the level --search lists: series (the default), study, patient or instance; each row is downloaded whole, an instance row being one file")
 	f.BoolVar(&s.refresh, "refresh", false, "with --search, search again and freeze a new set into the same directory: files still in it stay, new ones are fetched, and files no longer in it are named and kept on disk")
 }
 
@@ -149,7 +149,7 @@ func (a *app) downloadSearch(ctx context.Context, cmd *cobra.Command, c *client.
 	}
 	lv, ok := searchLevels[level]
 	if !ok {
-		return downloadChoice{}, fault.New(fault.Invalid, fmt.Sprintf("--level is series, study or patient, not %q", output.Clean(s.level)))
+		return downloadChoice{}, fault.New(fault.Invalid, fmt.Sprintf("--level is instance, series, study or patient, not %q", output.Clean(s.level)))
 	}
 	cond := strings.TrimSpace(s.search)
 	if s.selection != "" {
@@ -206,6 +206,9 @@ func (a *app) searchRows(ctx context.Context, cmd *cobra.Command, c *client.Clie
 		for _, se := range res.GetSeries() {
 			rows = append(rows, se)
 		}
+		for _, in := range res.GetInstances() {
+			rows = append(rows, in)
+		}
 		return rows, res.GetNextPageToken(), nil
 	})
 	if err != nil {
@@ -221,6 +224,8 @@ func (a *app) searchRows(ctx context.Context, cmd *cobra.Command, c *client.Clie
 			ref = []string{r.GetPatientLabel(), r.GetLabel()}
 		case *v1.Patient:
 			ref = []string{r.GetLabel()}
+		case *v1.SearchInstance:
+			ref = []string{r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel(), r.GetSopInstanceUid()}
 		}
 		if _, err := download.ParseRef(strings.Join(ref, "/")); err != nil {
 			return nil, fault.New(fault.Internal, "the server listed a row under a name that is not a label: "+output.Clean(strings.Join(ref, "/")))

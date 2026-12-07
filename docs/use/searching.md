@@ -165,8 +165,8 @@ ALSO NAMED, and `ModalitiesInStudy` on the `Modality` attribute, at level study.
 
 ## Levels, has and every
 
-`--level` says what is listed: series (the default), studies or patients. The
-attributes of a series are compared at the series level; to use them from another level
+`--level` says what is listed: series (the default), studies, patients or
+[instances](#instances). The attributes of a series are compared at the series level; to use them from another level
 a condition reaches across with `has` and `every`:
 
 ```text
@@ -180,6 +180,50 @@ every study (study.date >= 2023-01-01) and Modality == "CT"   # series
 meets the condition, and `every LEVEL (...)` when at least one exists and all of them
 do. They reach down (a patient's studies and series, a study's series) and up (the
 study or patient a series is in), and nest.
+
+## Instances
+
+`--level instance` lists single files. A row is an instance's own: the labels of its
+patient, study and series, its SOP Instance UID (the archive's, which a profile that
+remaps UIDs has changed), its SOP Class UID, its Instance Number, its size and the
+time it was archived. A condition at this level names the attributes that vary
+inside a series, which `nopacs search attributes` lists under INSTANCE ATTRIBUTES;
+`ImageType` there is the instance's own, where inside `has series (...)` it is the
+series'. A condition on the series, study or patient the file belongs to is reached
+with `has`, and `has instance (...)` and `every instance (...)` reach down from a
+series, study or patient:
+
+```sh
+nopacs search lab1 'SOPClassUID == "1.2.840.10008.5.1.4.1.1.4" and has series (Modality == "MR")' --level instance --count
+nopacs search lab1 'ImageType == "LOCALIZER"' --level instance --order InstanceNumber --facet SOPClassUID
+nopacs search lab1 'has instance (ImageType == "LOCALIZER")' --level series
+nopacs search export lab1 'ImageType == "LOCALIZER"' --level instance --format jsonl --out localizers.jsonl
+```
+
+**Readiness.** Instance rows are kept as files are archived, and the files archived
+before they were kept have none until a job reads them. While that is so, a search at
+the instance level, or one that reaches instances with `has instance`, is refused
+and says so; `nopacs search attributes` shows the instance attributes as `filling`,
+and `nopacs search backfill <tenant> instance` (an admin's) builds the rows, as it
+fills any attribute. Searches at the other levels are not affected.
+
+**Downloading the instances found.** A reference can name one instance
+(`patient/study/series/<SOP Instance UID>`), so exactly the files a search found are
+downloaded, nothing more of their series:
+
+```sh
+nopacs dataset download lab1 --search 'ImageType == "LOCALIZER"' --level instance --out ./localizers
+nopacs search lab1 'ImageType == "LOCALIZER"' --level instance --all --refs |
+  nopacs dataset download lab1 --refs-file - --out ./localizers
+```
+
+The first freezes the set in a selection file, as a download by search at any level
+does; the second downloads the rows as they are when the search ran.
+
+**Masked keys.** A key that may not see original values finds no instance of a series
+that holds one archived as received, and a condition on such an instance is never
+taken as false for it, so a count, a facet or `has instance` says nothing of those
+files.
 
 ## An index must serve the query
 
@@ -352,7 +396,7 @@ nopacs search unsave lab1 thin-mr --yes
 `--saved` takes the place of the condition, `--level` and `--order`; giving one of
 them beside it is refused. `--count`, `--facet`, `--refs` and `--limit` still apply,
 so a saved search pipes into a download like any search. A saved search of a level
-other than series lists rows of its own level.
+other than series lists rows of its own level, instances too.
 
 **Who sees it.** A saved search is private to the key that made it, and to the keys
 that key was renewed into (`key rotate`). With `--shared` every key with a grant on
@@ -488,6 +532,15 @@ archive holds as a list (a value typed that is none of them is still taken), and
 time is written `09:30:00`. On the rows found, `v` asks for a field and lists the
 values the rows hold of it with how many rows have each, as `--facet` does.
 
+The level is picked, not typed: `l` on the search screen goes round series, studies,
+patients and instances, and the search form's Level offers the same four. The
+attributes list ends with a row, `instance`, that says whether the instance rows are
+built; on an admin's screen tab, then backfill, builds them. An instance row opens its
+own header screen. `A` on a search's rows downloads every row found: it reads them
+all (at most 100,000), asks for a directory, shows a plan (how many files and bytes)
+and fetches nothing until it is chosen there; a search at the instance level
+downloads exactly its instances. The command that does the same is shown beside it.
+
 ![The search screen after a condition was added: the attributes, the search in words and the command that does the same](../images/screens/search.svg)
 
 The search screen with one condition added: choose search on a tenant's screen, enter on Modality, tab, the value MR, enter twice.
@@ -500,18 +553,19 @@ The rows that match: tab, then run and count, on the search screen. Enter opens 
 
 ## The command
 
-`nopacs search <tenant> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]`;
+`nopacs search <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--count] [--facet FIELD] [--limit N | --all]`;
 `nopacs search attributes <tenant>` lists the fields; `nopacs search <tenant> --saved <name>` runs a
 [saved search](#saved-searches).
 Quote the condition for the shell. Without a condition every row of the level is
 listed. `--limit` fetches at most 100 rows by default and the command says when
 more exist; `--all` fetches every page. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`
-(or `studies`, `patients`) and, with `--facet`, the facet as a second document
+(or `studies`, `patients`, `instances`) and, with `--facet`, the facet as a second document
 `{"facet": [{"value": ..., "count": ...}]}`. Every flag is in
 [the command reference](../reference/commands.md#nopacs-search).
 
 `--refs` writes each row as its reference alone, one per line (`pat-01`,
-`pat-01/stu-01` or `pat-01/stu-01/ser-01`), the form `dataset download
+`pat-01/stu-01`, `pat-01/stu-01/ser-01` or, for an instance,
+`pat-01/stu-01/ser-01/<SOP Instance UID>`), the form `dataset download
 --refs-file` reads, so what a search finds downloads in one line:
 
 ```sh

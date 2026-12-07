@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -33,7 +34,11 @@ several values per row (ImageType, PatientName) has none to sort by. An attribut
 when it is filled for every series;
 one still being filled is refused by a search until a backfill job has ended
 (see "search backfill"), and says how many series the last backfill could not
-read. It needs the reader role on the tenant.`,
+read. INSTANCE ATTRIBUTES lists the fields of an instance's own row, searched
+with --level instance and inside has instance (...); they share one state: until
+the instance rows of files archived earlier are built ("search backfill <tenant> instance"),
+a search at that level, or reaching it, is refused, and every one is shown as
+filling. It needs the reader role on the tenant.`,
 		Example: `  nopacs search attributes lab1
   nopacs search attributes lab1 --json`,
 		Args: exactArgs(1),
@@ -78,7 +83,36 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()),
 			sortableCell(f.GetSortable(), "series"), state, output.Clean(f.GetDescription())})
 	}
-	return output.Table(w, a.style(), []string{"FIELD", "ALSO NAMED", "KIND", "EXAMPLE", "SORTABLE", "STATE", "WHAT IT HOLDS"}, rows)
+	header := []string{"FIELD", "ALSO NAMED", "KIND", "EXAMPLE", "SORTABLE", "STATE", "WHAT IT HOLDS"}
+	if err := output.Table(w, a.style(), header, rows); err != nil {
+		return err
+	}
+	if len(res.GetInstanceAttributes()) == 0 {
+		return nil
+	}
+	// The instance rows have their own attributes and their own state: a
+	// search at the instance level, or reaching it, waits until they are all
+	// built.
+	rows = nil
+	for _, f := range res.GetInstanceAttributes() {
+		state := "ready"
+		if !f.GetReady() {
+			state = "filling"
+		}
+		if n := f.GetSeriesSkipped(); n > 0 {
+			state += ", " + strconv.FormatInt(n, 10) + " series skipped"
+		}
+		kind := output.Clean(f.GetKind())
+		if f.GetMulti() {
+			kind += ", several"
+		}
+		rows = append(rows, []string{output.Clean(f.GetField()), aliasesCell(f.GetAliases(), f.GetAliasLevel()), kind, output.Clean(f.GetExample()),
+			sortableCell(f.GetSortable(), "instance"), state, output.Clean(f.GetDescription())})
+	}
+	if _, err := fmt.Fprintln(w, "\nINSTANCE ATTRIBUTES (what a search with --level instance, or has instance (...), can name)"); err != nil {
+		return err
+	}
+	return output.Table(w, a.style(), header, rows)
 }
 
 // sortableCell says whether a search may be sorted by a field (--order), and

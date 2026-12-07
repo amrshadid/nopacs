@@ -160,7 +160,7 @@ func TestExportShowsTheServersRefusal(t *testing.T) {
 	if res.code == 0 || !strings.Contains(res.stderr, "level: is patient, study or series") || res.stdout != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
-	if res := r.run("search", "export", "lab1", "--level", "instance"); res.code == 0 || !strings.Contains(res.stderr, "--level") {
+	if res := r.run("search", "export", "lab1", "--level", "frame"); res.code == 0 || !strings.Contains(res.stderr, "--level") {
 		t.Errorf("a level that does not exist: exit %d, %q", res.code, res.stderr)
 	}
 	if res := r.run("search", "export", "lab1", "--format", "jsonl", "--spreadsheet-safe"); res.code == 0 || !strings.Contains(res.stderr, "csv") {

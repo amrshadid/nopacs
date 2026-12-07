@@ -21,6 +21,8 @@ func queryLevel(l v1.SearchLevel) query.Level {
 		return query.LevelStudy
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return query.LevelPatient
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return query.LevelInstance
 	}
 	return query.LevelSeries
 }
@@ -133,6 +135,22 @@ func seriesValue(s *v1.Series, field string) orderValue {
 			return orderValue{}
 		}
 		return orderValue{held: true, num: int64(s.GetSeriesNumber()), isNum: true}
+	}
+	return orderValue{}
+}
+
+// instanceValue is an instance row's value of a field it carries.
+func instanceValue(i *v1.SearchInstance, field string) orderValue {
+	switch field {
+	case "InstanceNumber":
+		if i.InstanceNumber == nil {
+			return orderValue{}
+		}
+		return orderValue{held: true, num: i.GetInstanceNumber(), isNum: true}
+	case "SOPClassUID":
+		return textValue(i.GetSopClassUid())
+	case "SOPInstanceUID":
+		return textValue(i.GetSopInstanceUid())
 	}
 	return orderValue{}
 }

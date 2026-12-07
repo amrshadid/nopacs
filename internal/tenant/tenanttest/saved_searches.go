@@ -62,6 +62,17 @@ func testSavedSearches(e *penv) {
 	e.wantKind("SavedSearch of no such name", func() error { _, err := st.SavedSearch(e.ctx, "no-such"); return err }(), fault.NotFound)
 	e.wantKind("a name with a capital", st.CreateSavedSearch(e.ctx, savedSearch("Thin", alice, false, 1), nil, e.audit(), nil), fault.Invalid)
 
+	// A search of instances is kept as the other levels are: the level's
+	// check of the table allows it, whether the table was made whole or
+	// widened by a migration.
+	localizers := savedSearch("localizers", alice, false, 6)
+	localizers.Level, localizers.Query = "instance", `ImageType == "LOCALIZER"`
+	e.ok("CreateSavedSearch at the instance level", st.CreateSavedSearch(e.ctx, localizers, nil, e.audit(), nil))
+	if got, err := st.SavedSearch(e.ctx, "localizers"); err != nil || got != localizers {
+		e.Errorf("a saved search of instances reads back as %+v (%v), want %+v", got, err, localizers)
+	}
+	e.ok("DeleteSavedSearch at the instance level", st.DeleteSavedSearch(e.ctx, "localizers", localizers.Updated, nil, e.audit(), nil))
+
 	e.ok("CreateSavedSearch b.shared", st.CreateSavedSearch(e.ctx, savedSearch("b.shared", bob, true, 3), nil, e.audit(), nil))
 	e.ok("CreateSavedSearch c_private", st.CreateSavedSearch(e.ctx, savedSearch("c_private", carol, false, 4), nil, e.audit(), nil))
 	e.ok("CreateSavedSearch a-bob", st.CreateSavedSearch(e.ctx, savedSearch("a-bob", bob, false, 5), nil, e.audit(), nil))

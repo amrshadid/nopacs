@@ -100,7 +100,7 @@ type searchPageMsg struct {
 }
 
 // searchLevelWords are the levels the form offers, as the command takes them.
-var searchLevelWords = []string{"series", "study", "patient"}
+var searchLevelWords = []string{"series", "study", "patient", "instance"}
 
 // searchLevelOf is the level a word stands for.
 func searchLevelOf(word string) v1.SearchLevel {
@@ -109,6 +109,8 @@ func searchLevelOf(word string) v1.SearchLevel {
 		return v1.SearchLevel_SEARCH_LEVEL_STUDY
 	case "patient":
 		return v1.SearchLevel_SEARCH_LEVEL_PATIENT
+	case "instance":
+		return v1.SearchLevel_SEARCH_LEVEL_INSTANCE
 	}
 	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }
@@ -120,6 +122,10 @@ func searchColumns(level v1.SearchLevel) []column {
 		return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"DATE", 8, 10}, {"SERIES", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return []column{{"PATIENT", 7, 40}, {"STUDIES", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		// The columns that place the file come first: a narrow screen leaves
+		// the last ones out.
+		return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"SERIES", 10, 40}, {"NUMBER", 6, 8}, {"SOP INSTANCE UID", 16, 64}, {"SIZE", 6, 10}, {"SOP CLASS", 9, 44}}
 	}
 	return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"SERIES", 10, 40}, {"MODALITY", 8, 10}, {"NUMBER", 6, 8}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 }
@@ -139,6 +145,14 @@ func searchRows(r *v1.SearchResponse) []row {
 		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
 			seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
 	}
+	for _, s := range r.GetInstances() {
+		number := "-"
+		if s.InstanceNumber != nil {
+			number = itoa(s.GetInstanceNumber())
+		}
+		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetSeriesLabel(), number, s.GetSopInstanceUid(),
+			output.Human(s.GetSizeBytes()), s.GetSopClassUid()}, ref: s})
+	}
 	return rows
 }
 
@@ -157,6 +171,10 @@ func searchPage(c *ctx, owner, gen int, token, tenant string, p searchParams) te
 		})
 	})
 }
+
+// instanceRowsField is the name the attributes list gives the instance rows,
+// which the backfill takes as the name of what it builds.
+const instanceRowsField = "instance"
 
 // searchAttributesPage asks for the attributes the tenant's search tables hold.
 func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
@@ -182,6 +200,19 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 			for _, f := range catalogFields {
 				g := guideOf(f)
 				rows = append(rows, row{cells: []string{f, g.meaning, g.example, "yes", "-"}, ref: &v1.SearchAttribute{Field: f, Ready: true}})
+			}
+			if ia := r.GetInstanceAttributes(); len(ia) > 0 {
+				// The instance rows are one state for all their attributes: a
+				// search at the instance level waits until they are built.
+				ready, skipped := "yes", "-"
+				if !ia[0].GetReady() {
+					ready = "no: filling"
+				}
+				if n := ia[0].GetSeriesSkipped(); n > 0 {
+					skipped = itoa(n)
+				}
+				rows = append(rows, row{cells: []string{instanceRowsField, "one row for each file, searched at the instance level (choose it on the search screen); " + itoa(int64(len(ia))) + " attributes", "InstanceNumber > 100", ready, skipped},
+					ref: &v1.SearchAttribute{Field: instanceRowsField, Ready: ia[0].GetReady()}})
 			}
 			return pageMsg{gen: gen, rows: rows}
 		})

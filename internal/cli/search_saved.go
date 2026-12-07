@@ -38,7 +38,7 @@ func (a *app) newSearchSave() *cobra.Command {
 	var level, order, description, ifMatch string
 	var shared, replace bool
 	cmd := &cobra.Command{
-		Use:   "save <tenant> <name> [<condition>] [--level series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]]",
+		Use:   "save <tenant> <name> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]]",
 		Short: "Keep a search by name in a tenant",
 		Long: `Keep a search by name: the condition, the level and the order of "nopacs search",
 checked as a search checks them against the tenant's search tables as they are,
@@ -65,7 +65,7 @@ changes only that version, refused (exit 5) when another change came between;
 			if level != "" {
 				var ok bool
 				if lv, ok = searchLevels[level]; !ok {
-					return fault.New(fault.Invalid, fmt.Sprintf("--level is series, study or patient, not %q", output.Clean(level)))
+					return fault.New(fault.Invalid, fmt.Sprintf("--level is instance, series, study or patient, not %q", output.Clean(level)))
 				}
 			}
 			cond := ""
@@ -114,13 +114,13 @@ changes only that version, refused (exit 5) when another change came between;
 			})
 		}),
 	}
-	cmd.Flags().StringVar(&level, "level", "", "what the search lists: series (default), study or patient")
+	cmd.Flags().StringVar(&level, "level", "", "what the search lists: series (default), study, patient or instance")
 	cmd.Flags().StringVar(&order, "order", "", orderFlagHelp)
 	cmd.Flags().StringVar(&description, "description", "", "what the search is for, in your words (at most 256 bytes)")
 	cmd.Flags().BoolVar(&shared, "shared", false, "share it with every key that has a grant on the tenant (needs the writer role); without it only this key runs it")
 	cmd.Flags().BoolVar(&replace, "replace", false, "change the saved search of that name instead of making one")
 	addIfMatchFlag(cmd, &ifMatch)
-	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient", "instance"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }
 
@@ -237,6 +237,8 @@ func levelWordCLI(l v1.SearchLevel) string {
 		return "study"
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return "patient"
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		return "instance"
 	}
 	return "series"
 }
@@ -308,6 +310,8 @@ func savedRunLevel(items []proto.Message) (v1.SearchLevel, string) {
 			return v1.SearchLevel_SEARCH_LEVEL_STUDY, "study"
 		case *v1.Patient:
 			return v1.SearchLevel_SEARCH_LEVEL_PATIENT, "patient"
+		case *v1.SearchInstance:
+			return v1.SearchLevel_SEARCH_LEVEL_INSTANCE, "instance"
 		}
 	}
 	return v1.SearchLevel_SEARCH_LEVEL_SERIES, "series"

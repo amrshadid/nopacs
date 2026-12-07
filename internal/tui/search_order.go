@@ -45,8 +45,12 @@ func orderFieldsCall(c *ctx, owner int, tenant string, level v1.SearchLevel) tea
 					out = append(out, orderChoice{f.GetField(), orWords(f.GetDescription(), guideOf(f.GetField()).meaning)})
 				}
 			}
-			if levelName(level) == "series" {
-				for _, a := range r.GetAttributes() {
+			attrs := r.GetAttributes()
+			if level == v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
+				attrs = r.GetInstanceAttributes()
+			}
+			if levelName(level) == "series" || level == v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
+				for _, a := range attrs {
 					if a.GetSortable() {
 						out = append(out, orderChoice{a.GetField(), orWords(a.GetDescription(), guideOf(a.GetField()).meaning)})
 					}

@@ -19,8 +19,8 @@ nopacs search export lab1 --level study --format jsonl --out studies.jsonl
 
 ## What a row holds
 
-`--level` chooses what a row is: a `series` (the default), a `study` or a
-`patient`. The condition is the one `nopacs search` takes, and the rows are the
+`--level` chooses what a row is: a `series` (the default), a `study`, a
+`patient` or an `instance` (one file). The condition is the one `nopacs search` takes, and the rows are the
 ones a search of the same level finds for it.
 
 Every row starts with the columns of its level:
@@ -30,6 +30,7 @@ Every row starts with the columns of its level:
 | patient | `patient`, `patient_id`, `studies`, `instances`, `bytes`, `created`, `updated` |
 | study | `patient`, `study`, `patient_id`, `study_id`, `study_uid`, `modalities`, `series`, `instances`, `bytes`, `created`, `updated` |
 | series | `patient`, `study`, `series`, `patient_id`, `study_id`, `series_id`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
+| instance | `patient`, `study`, `series`, `patient_id`, `study_id`, `series_id`, `series_uid`, `sop_instance_uid`, `sop_class_uid`, `instance_number`, `bytes`, `archived` |
 
 `patient`, `study` and `series` are the labels of the row and of the rows above
 it; `patient_id`, `study_id` and `series_id` are the archive's own ids of the same

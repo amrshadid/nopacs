@@ -47,6 +47,7 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 		intro: []string{
 			"A condition on the header values of archived files, as a receiver's rules are written, such as Modality in (\"MR\", \"CT\") and SeriesDescription contains \"t1\".",
 			"Empty lists every row of the level. A condition no index serves is refused, naming the attribute to index.",
+			"Instance lists single files, each with its own number, SOP class and image type; it needs the instance rows built (tab, then backfill, on the attributes list), and a condition at that level may reach the file's series, study and patient with has.",
 			orderIntro(cur.order),
 		},
 		fields: []formField{
@@ -100,6 +101,8 @@ func searchHeading(tenant string, p searchParams) string {
 		level = "studies"
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		level = "patients"
+	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
+		level = "instances"
 	}
 	if p.saved != "" {
 		return "Saved search " + clean(p.saved) + " of " + clean(tenant) + ": " + level
@@ -158,6 +161,9 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 		if fm, ok := msg.(facetFieldsMsg); ok {
 			return l, push(newFacetForm(c, tenant, l.params.(searchState).params, fm.items), nil), true
 		}
+		if rm, ok := msg.(searchRefsMsg); ok {
+			return l, push(newSearchDownloadForm(c, tenant, l.params.(searchState).params, rm.refs), nil), true
+		}
 		m, ok := msg.(searchPageMsg)
 		if !ok {
 			return l, nil, false
@@ -188,6 +194,10 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 			return push(ns, cmd)
 		case *v1.Series:
 			ns, cmd := newHeaderList(c, tenant, s)
+			return push(ns, cmd)
+		case *v1.SearchInstance:
+			// The instance's own screen: every attribute of its header.
+			ns, cmd := newInstanceHeader(c, tenant, instanceSeries(s), s.GetSopInstanceUid())
 			return push(ns, cmd)
 		}
 		return nil
@@ -233,11 +243,99 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 		}
 		return push(newSearchExportForm(c, tenant, cur.params.(searchState).params), nil)
 	}})
-	l.actions = append(l.actions, sendActions(c, tenant, searchRef)...)
-	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
-		l.actions = append(l.actions, transferAction(tenant, searchRef))
+	l.actions = append(l.actions, action{key: "A", help: "download every row found", do: func(c *ctx, self screen, _ any) tea.Cmd {
+		cur, _ := self.(listScreen)
+		return searchRefsCall(c, self.sid(), tenant, cur.params.(searchState).params)
+	}})
+	// A send and a transfer name a patient, a study or a series: a file is
+	// sent with its series, from the catalog.
+	if p.level != v1.SearchLevel_SEARCH_LEVEL_INSTANCE {
+		l.actions = append(l.actions, sendActions(c, tenant, searchRef)...)
+		if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
+			l.actions = append(l.actions, transferAction(tenant, searchRef))
+		}
 	}
 	return l
+}
+
+// instanceSeries is the series an instance row belongs to, as the screens
+// that open an instance take it: its labels and ids.
+func instanceSeries(s *v1.SearchInstance) *v1.Series {
+	return &v1.Series{PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), Label: s.GetSeriesLabel(),
+		SeriesInstanceUid: s.GetSeriesInstanceUid(), Id: s.GetSeriesId(), StudyId: s.GetStudyId(), PatientId: s.GetPatientId()}
+}
+
+// maxSearchDownload is the most rows the program takes from a search into
+// one download: a longer set is refused, with the command that has no such
+// bound, rather than held in memory or cut short without saying so.
+const maxSearchDownload = 100000
+
+// searchRefsMsg is every row a search found, each as its labels, ready to be
+// downloaded.
+type searchRefsMsg struct{ refs [][]string }
+
+// searchRefsCall reads every page of the search as references, so the
+// download that follows fetches exactly the rows found. A search of more
+// than maxSearchDownload rows is refused.
+func searchRefsCall(c *ctx, owner int, tenant string, p searchParams) tea.Cmd {
+	cl := c.client
+	p.count, p.facet = false, ""
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		var refs [][]string
+		for token := ""; ; {
+			res, err := client.Call(ctx, cl, "search", func(ctx context.Context) (*v1.SearchResponse, error) {
+				return cl.Search.Search(ctx, searchRequest(tenant, token, p))
+			})
+			if err != nil {
+				return failMsg{err}
+			}
+			for _, r := range searchRows(res) {
+				if ref := searchRef(r.ref); len(ref) > 0 {
+					refs = append(refs, ref)
+				}
+			}
+			if len(refs) > maxSearchDownload {
+				return failMsg{fault.New(fault.Invalid, "the search finds more than "+itoa(maxSearchDownload)+" rows: narrow it, or download with nopacs dataset download --search")}
+			}
+			if token = res.GetNextPageToken(); token == "" {
+				break
+			}
+		}
+		if len(refs) == 0 {
+			return failMsg{fault.New(fault.NotFound, "the search finds nothing to download")}
+		}
+		return searchRefsMsg{refs: refs}
+	})
+}
+
+// newSearchDownloadForm asks for the directory to download every row a search
+// found into. The plan that follows counts the files and bytes, and nothing
+// is fetched until it is chosen there; the files are the rows found, an
+// instance row being the one file.
+func newSearchDownloadForm(c *ctx, tenant string, p searchParams, refs [][]string) screen {
+	setOf := func(*ctx, formScreen) downloadSet { return downloadSet{tenant: tenant, refs: refs} }
+	level := p.level
+	if level == v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
+		level = v1.SearchLevel_SEARCH_LEVEL_SERIES
+	}
+	found := itoa(int64(len(refs))) + " " + levelWord(level)
+	if len(refs) == 1 {
+		found = "1 " + levelName(level)
+	}
+	f := downloadForm(c, "Download the "+found+" found", []formField{directoryField()}, setOf)
+	f.cmdOf = func(f formScreen) string {
+		if p.saved != "" {
+			// A saved search runs by its name; its rows pipe into the download.
+			return "nopacs search " + clean(tenant) + " --saved " + clean(p.saved) + " --all --refs | nopacs dataset download " + clean(tenant) +
+				" --refs-file - --out " + clean(orWords(f.value(0), "DIR"))
+		}
+		cmd := "nopacs dataset download " + clean(tenant) + " --search " + shellWord(p.query)
+		if p.level != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED && p.level != v1.SearchLevel_SEARCH_LEVEL_SERIES {
+			cmd += " --level " + levelName(p.level)
+		}
+		return cmd + " --out " + clean(orWords(f.value(0), "DIR"))
+	}
+	return f
 }
 
 // newFacetValues shows the values of a search's facet whole, with how many rows
