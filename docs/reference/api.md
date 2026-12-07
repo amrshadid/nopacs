@@ -443,6 +443,7 @@ TopicService keeps the topics of a tenant's patients, studies and series.
 | `RemoveTopics` | `/nopacs.v1.TopicService/RemoveTopics` | no | writer on the tenant | RemoveTopics removes topics from a patient, a study or a series. |
 | `GetTopics` | `/nopacs.v1.TopicService/GetTopics` | no | reader on the tenant | GetTopics answers the topics of a patient, a study or a series, each with when it was added and by which key. |
 | `ListTopicNames` | `/nopacs.v1.TopicService/ListTopicNames` | no | reader on the tenant | ListTopicNames answers a page of the topic names in use, each with its level and how many rows of that level hold it, by level (patient, study, series) and then name. |
+| `ChangeTopicsBySearch` | `/nopacs.v1.TopicService/ChangeTopicsBySearch` | no | writer on the tenant | ChangeTopicsBySearch adds or removes names on every patient, study or series a search finds (SearchService.Search's query language), up to 100000 rows. |
 
 ### TransferService
 
@@ -484,4 +485,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 28 services and 189 methods.
+The contract has 28 services and 190 methods.

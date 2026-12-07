@@ -79,6 +79,11 @@ class TopicServiceStub:
                 request_serializer=nopacs_dot_v1_dot_topic__pb2.ListTopicNamesRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_topic__pb2.ListTopicNamesResponse.FromString,
                 _registered_method=True)
+        self.ChangeTopicsBySearch = channel.unary_unary(
+                '/nopacs.v1.TopicService/ChangeTopicsBySearch',
+                request_serializer=nopacs_dot_v1_dot_topic__pb2.ChangeTopicsBySearchRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_topic__pb2.ChangeTopicsBySearchResponse.FromString,
+                _registered_method=True)
 
 
 class TopicServiceServicer:
@@ -187,6 +192,40 @@ class TopicServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ChangeTopicsBySearch(self, request, context):
+        """ChangeTopicsBySearch adds or removes names on every patient, study or
+        series a search finds (SearchService.Search's query language), up to
+        100000 rows. With validate_only it answers how many rows the search
+        finds now and the first 20 in the order they were cataloged, changing
+        nothing; without it, it makes a job of kind topics_batch
+        (TopicsBatchJob) and answers it, queued. The job changes each row as
+        AddTopics and RemoveTopics would, in pages that survive a restart: a
+        name a row holds already is left, a row that would hold more than 32
+        is left as it is, and each row changed writes one topics_changed
+        event. It reaches no row cataloged after it was made. One runs at a
+        time in a tenant. A masked key's preview and job count and change only
+        the rows it may see, and it reads only the jobs of this kind a masked
+        key made.
+
+        Role: writer on the tenant.
+        Audit: one entry in the tenant's log, with the level, the fields its
+        search compares (never their values), the names asked, the rows found
+        and the job's id in its details; a preview is audited as a read.
+        Errors: unauthenticated, permission denied (no grant, or less than
+        writer; also a tenant that does not exist, for a caller who may not list
+        every tenant), invalid (a level unspecified; a query the search refuses;
+        no name, more than 32, one twice, one that cannot be a topic, or one
+        both added and removed), not found (a tenant that does not exist, for a
+        caller who may list every tenant), precondition failed (the search
+        finds more than 100000 rows; another change of topics by search has
+        not ended, which a masked key is told too, though it cannot read that
+        job; the catalog is being rebuilt; the tenant is moved or fenced),
+        unavailable.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_TopicServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -209,6 +248,11 @@ def add_TopicServiceServicer_to_server(servicer, server):
                     servicer.ListTopicNames,
                     request_deserializer=nopacs_dot_v1_dot_topic__pb2.ListTopicNamesRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_topic__pb2.ListTopicNamesResponse.SerializeToString,
+            ),
+            'ChangeTopicsBySearch': grpc.unary_unary_rpc_method_handler(
+                    servicer.ChangeTopicsBySearch,
+                    request_deserializer=nopacs_dot_v1_dot_topic__pb2.ChangeTopicsBySearchRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_topic__pb2.ChangeTopicsBySearchResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -344,6 +388,33 @@ class TopicService:
             '/nopacs.v1.TopicService/ListTopicNames',
             nopacs_dot_v1_dot_topic__pb2.ListTopicNamesRequest.SerializeToString,
             nopacs_dot_v1_dot_topic__pb2.ListTopicNamesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ChangeTopicsBySearch(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/nopacs.v1.TopicService/ChangeTopicsBySearch',
+            nopacs_dot_v1_dot_topic__pb2.ChangeTopicsBySearchRequest.SerializeToString,
+            nopacs_dot_v1_dot_topic__pb2.ChangeTopicsBySearchResponse.FromString,
             options,
             channel_credentials,
             insecure,

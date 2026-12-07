@@ -581,6 +581,12 @@ var rules = map[string]rule{
 	nopacsv1connect.TopicServiceListTopicNamesProcedure: byMessage(func(r *v1.ListTopicNamesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: topicLevelDetail(r.GetLevel())}
 	}),
+	// A change by search changes rows as AddTopics and RemoveTopics do, so
+	// it needs what they need; its details are the level, the fields its
+	// search compares (never a value) and the names asked.
+	nopacsv1connect.TopicServiceChangeTopicsBySearchProcedure: byMessage(func(r *v1.ChangeTopicsBySearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Details: topicsBatchDetails(r)}
+	}),
 
 	// DataService: reader on the tenant. The object is the path of labels
 	// the request names; an instance id and a position are recorded only

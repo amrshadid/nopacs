@@ -844,11 +844,172 @@ func (x *ListTopicNamesResponse) GetNextPageToken() string {
 	return ""
 }
 
+// ChangeTopicsBySearchRequest changes the topics of every row a search
+// finds.
+type ChangeTopicsBySearchRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant, by name. Required.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// The level of the rows changed: patient, study or series. Required.
+	Level TopicLevel `protobuf:"varint,2,opt,name=level,proto3,enum=nopacs.v1.TopicLevel" json:"level,omitempty"`
+	// The search, in SearchService.Search's query language, at that level.
+	// Empty for every row of the level.
+	Query string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
+	// The topics added to each row.
+	Add []string `protobuf:"bytes,4,rep,name=add,proto3" json:"add,omitempty"`
+	// The topics removed from each row. At least one name is added or
+	// removed.
+	Remove []string `protobuf:"bytes,5,rep,name=remove,proto3" json:"remove,omitempty"`
+	// Answer the preview only, changing nothing and making no job.
+	ValidateOnly  bool `protobuf:"varint,6,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeTopicsBySearchRequest) Reset() {
+	*x = ChangeTopicsBySearchRequest{}
+	mi := &file_nopacs_v1_topic_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeTopicsBySearchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeTopicsBySearchRequest) ProtoMessage() {}
+
+func (x *ChangeTopicsBySearchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_topic_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeTopicsBySearchRequest.ProtoReflect.Descriptor instead.
+func (*ChangeTopicsBySearchRequest) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_topic_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ChangeTopicsBySearchRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *ChangeTopicsBySearchRequest) GetLevel() TopicLevel {
+	if x != nil {
+		return x.Level
+	}
+	return TopicLevel_TOPIC_LEVEL_UNSPECIFIED
+}
+
+func (x *ChangeTopicsBySearchRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *ChangeTopicsBySearchRequest) GetAdd() []string {
+	if x != nil {
+		return x.Add
+	}
+	return nil
+}
+
+func (x *ChangeTopicsBySearchRequest) GetRemove() []string {
+	if x != nil {
+		return x.Remove
+	}
+	return nil
+}
+
+func (x *ChangeTopicsBySearchRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+// ChangeTopicsBySearchResponse is a change of topics by search's preview,
+// or the job made.
+type ChangeTopicsBySearchResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many rows the search finds now (for a masked key, those it may
+	// see), at most 100000.
+	Rows int64 `protobuf:"varint,1,opt,name=rows,proto3" json:"rows,omitempty"`
+	// The first 20 of them, in the order they were cataloged, by their
+	// labels.
+	First []*TopicTarget `protobuf:"bytes,2,rep,name=first,proto3" json:"first,omitempty"`
+	// The job made. Absent with validate_only.
+	Job           *Job `protobuf:"bytes,3,opt,name=job,proto3" json:"job,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChangeTopicsBySearchResponse) Reset() {
+	*x = ChangeTopicsBySearchResponse{}
+	mi := &file_nopacs_v1_topic_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangeTopicsBySearchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangeTopicsBySearchResponse) ProtoMessage() {}
+
+func (x *ChangeTopicsBySearchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_topic_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangeTopicsBySearchResponse.ProtoReflect.Descriptor instead.
+func (*ChangeTopicsBySearchResponse) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_topic_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ChangeTopicsBySearchResponse) GetRows() int64 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+func (x *ChangeTopicsBySearchResponse) GetFirst() []*TopicTarget {
+	if x != nil {
+		return x.First
+	}
+	return nil
+}
+
+func (x *ChangeTopicsBySearchResponse) GetJob() *Job {
+	if x != nil {
+		return x.Job
+	}
+	return nil
+}
+
 var File_nopacs_v1_topic_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_topic_proto_rawDesc = "" +
 	"\n" +
-	"\x15nopacs/v1/topic.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"v\n" +
+	"\x15nopacs/v1/topic.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\"v\n" +
 	"\vTopicTarget\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -898,18 +1059,30 @@ const file_nopacs_v1_topic_proto_rawDesc = "" +
 	"\x04rows\x18\x03 \x01(\x03R\x04rows\"l\n" +
 	"\x16ListTopicNamesResponse\x12*\n" +
 	"\x05names\x18\x01 \x03(\v2\x14.nopacs.v1.TopicNameR\x05names\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*q\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcc\x01\n" +
+	"\x1bChangeTopicsBySearchRequest\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12+\n" +
+	"\x05level\x18\x02 \x01(\x0e2\x15.nopacs.v1.TopicLevelR\x05level\x12\x19\n" +
+	"\x05query\x18\x03 \x01(\tB\x03\x80\x01\x01R\x05query\x12\x10\n" +
+	"\x03add\x18\x04 \x03(\tR\x03add\x12\x16\n" +
+	"\x06remove\x18\x05 \x03(\tR\x06remove\x12#\n" +
+	"\rvalidate_only\x18\x06 \x01(\bR\fvalidateOnly\"\x82\x01\n" +
+	"\x1cChangeTopicsBySearchResponse\x12\x12\n" +
+	"\x04rows\x18\x01 \x01(\x03R\x04rows\x12,\n" +
+	"\x05first\x18\x02 \x03(\v2\x16.nopacs.v1.TopicTargetR\x05first\x12 \n" +
+	"\x03job\x18\x03 \x01(\v2\x0e.nopacs.v1.JobR\x03job*q\n" +
 	"\n" +
 	"TopicLevel\x12\x1b\n" +
 	"\x17TOPIC_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TOPIC_LEVEL_PATIENT\x10\x01\x12\x15\n" +
 	"\x11TOPIC_LEVEL_STUDY\x10\x02\x12\x16\n" +
-	"\x12TOPIC_LEVEL_SERIES\x10\x032\xd0\x02\n" +
+	"\x12TOPIC_LEVEL_SERIES\x10\x032\xb9\x03\n" +
 	"\fTopicService\x12F\n" +
 	"\tAddTopics\x12\x1b.nopacs.v1.AddTopicsRequest\x1a\x1c.nopacs.v1.AddTopicsResponse\x12O\n" +
 	"\fRemoveTopics\x12\x1e.nopacs.v1.RemoveTopicsRequest\x1a\x1f.nopacs.v1.RemoveTopicsResponse\x12K\n" +
 	"\tGetTopics\x12\x1b.nopacs.v1.GetTopicsRequest\x1a\x1c.nopacs.v1.GetTopicsResponse\"\x03\x90\x02\x01\x12Z\n" +
-	"\x0eListTopicNames\x12 .nopacs.v1.ListTopicNamesRequest\x1a!.nopacs.v1.ListTopicNamesResponse\"\x03\x90\x02\x01B\x94\x01\n" +
+	"\x0eListTopicNames\x12 .nopacs.v1.ListTopicNamesRequest\x1a!.nopacs.v1.ListTopicNamesResponse\"\x03\x90\x02\x01\x12g\n" +
+	"\x14ChangeTopicsBySearch\x12&.nopacs.v1.ChangeTopicsBySearchRequest\x1a'.nopacs.v1.ChangeTopicsBySearchResponseB\x94\x01\n" +
 	"\rcom.nopacs.v1B\n" +
 	"TopicProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
@@ -927,25 +1100,28 @@ func file_nopacs_v1_topic_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_topic_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nopacs_v1_topic_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_nopacs_v1_topic_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_nopacs_v1_topic_proto_goTypes = []any{
-	(TopicLevel)(0),                // 0: nopacs.v1.TopicLevel
-	(*TopicTarget)(nil),            // 1: nopacs.v1.TopicTarget
-	(*TopicEntry)(nil),             // 2: nopacs.v1.TopicEntry
-	(*RowTopics)(nil),              // 3: nopacs.v1.RowTopics
-	(*AddTopicsRequest)(nil),       // 4: nopacs.v1.AddTopicsRequest
-	(*AddTopicsResponse)(nil),      // 5: nopacs.v1.AddTopicsResponse
-	(*RemoveTopicsRequest)(nil),    // 6: nopacs.v1.RemoveTopicsRequest
-	(*RemoveTopicsResponse)(nil),   // 7: nopacs.v1.RemoveTopicsResponse
-	(*GetTopicsRequest)(nil),       // 8: nopacs.v1.GetTopicsRequest
-	(*GetTopicsResponse)(nil),      // 9: nopacs.v1.GetTopicsResponse
-	(*ListTopicNamesRequest)(nil),  // 10: nopacs.v1.ListTopicNamesRequest
-	(*TopicName)(nil),              // 11: nopacs.v1.TopicName
-	(*ListTopicNamesResponse)(nil), // 12: nopacs.v1.ListTopicNamesResponse
-	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
+	(TopicLevel)(0),                      // 0: nopacs.v1.TopicLevel
+	(*TopicTarget)(nil),                  // 1: nopacs.v1.TopicTarget
+	(*TopicEntry)(nil),                   // 2: nopacs.v1.TopicEntry
+	(*RowTopics)(nil),                    // 3: nopacs.v1.RowTopics
+	(*AddTopicsRequest)(nil),             // 4: nopacs.v1.AddTopicsRequest
+	(*AddTopicsResponse)(nil),            // 5: nopacs.v1.AddTopicsResponse
+	(*RemoveTopicsRequest)(nil),          // 6: nopacs.v1.RemoveTopicsRequest
+	(*RemoveTopicsResponse)(nil),         // 7: nopacs.v1.RemoveTopicsResponse
+	(*GetTopicsRequest)(nil),             // 8: nopacs.v1.GetTopicsRequest
+	(*GetTopicsResponse)(nil),            // 9: nopacs.v1.GetTopicsResponse
+	(*ListTopicNamesRequest)(nil),        // 10: nopacs.v1.ListTopicNamesRequest
+	(*TopicName)(nil),                    // 11: nopacs.v1.TopicName
+	(*ListTopicNamesResponse)(nil),       // 12: nopacs.v1.ListTopicNamesResponse
+	(*ChangeTopicsBySearchRequest)(nil),  // 13: nopacs.v1.ChangeTopicsBySearchRequest
+	(*ChangeTopicsBySearchResponse)(nil), // 14: nopacs.v1.ChangeTopicsBySearchResponse
+	(*timestamppb.Timestamp)(nil),        // 15: google.protobuf.Timestamp
+	(*Job)(nil),                          // 16: nopacs.v1.Job
 }
 var file_nopacs_v1_topic_proto_depIdxs = []int32{
-	13, // 0: nopacs.v1.TopicEntry.added:type_name -> google.protobuf.Timestamp
+	15, // 0: nopacs.v1.TopicEntry.added:type_name -> google.protobuf.Timestamp
 	1,  // 1: nopacs.v1.RowTopics.target:type_name -> nopacs.v1.TopicTarget
 	0,  // 2: nopacs.v1.RowTopics.level:type_name -> nopacs.v1.TopicLevel
 	2,  // 3: nopacs.v1.RowTopics.topics:type_name -> nopacs.v1.TopicEntry
@@ -958,19 +1134,24 @@ var file_nopacs_v1_topic_proto_depIdxs = []int32{
 	0,  // 10: nopacs.v1.ListTopicNamesRequest.level:type_name -> nopacs.v1.TopicLevel
 	0,  // 11: nopacs.v1.TopicName.level:type_name -> nopacs.v1.TopicLevel
 	11, // 12: nopacs.v1.ListTopicNamesResponse.names:type_name -> nopacs.v1.TopicName
-	4,  // 13: nopacs.v1.TopicService.AddTopics:input_type -> nopacs.v1.AddTopicsRequest
-	6,  // 14: nopacs.v1.TopicService.RemoveTopics:input_type -> nopacs.v1.RemoveTopicsRequest
-	8,  // 15: nopacs.v1.TopicService.GetTopics:input_type -> nopacs.v1.GetTopicsRequest
-	10, // 16: nopacs.v1.TopicService.ListTopicNames:input_type -> nopacs.v1.ListTopicNamesRequest
-	5,  // 17: nopacs.v1.TopicService.AddTopics:output_type -> nopacs.v1.AddTopicsResponse
-	7,  // 18: nopacs.v1.TopicService.RemoveTopics:output_type -> nopacs.v1.RemoveTopicsResponse
-	9,  // 19: nopacs.v1.TopicService.GetTopics:output_type -> nopacs.v1.GetTopicsResponse
-	12, // 20: nopacs.v1.TopicService.ListTopicNames:output_type -> nopacs.v1.ListTopicNamesResponse
-	17, // [17:21] is the sub-list for method output_type
-	13, // [13:17] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	0,  // 13: nopacs.v1.ChangeTopicsBySearchRequest.level:type_name -> nopacs.v1.TopicLevel
+	1,  // 14: nopacs.v1.ChangeTopicsBySearchResponse.first:type_name -> nopacs.v1.TopicTarget
+	16, // 15: nopacs.v1.ChangeTopicsBySearchResponse.job:type_name -> nopacs.v1.Job
+	4,  // 16: nopacs.v1.TopicService.AddTopics:input_type -> nopacs.v1.AddTopicsRequest
+	6,  // 17: nopacs.v1.TopicService.RemoveTopics:input_type -> nopacs.v1.RemoveTopicsRequest
+	8,  // 18: nopacs.v1.TopicService.GetTopics:input_type -> nopacs.v1.GetTopicsRequest
+	10, // 19: nopacs.v1.TopicService.ListTopicNames:input_type -> nopacs.v1.ListTopicNamesRequest
+	13, // 20: nopacs.v1.TopicService.ChangeTopicsBySearch:input_type -> nopacs.v1.ChangeTopicsBySearchRequest
+	5,  // 21: nopacs.v1.TopicService.AddTopics:output_type -> nopacs.v1.AddTopicsResponse
+	7,  // 22: nopacs.v1.TopicService.RemoveTopics:output_type -> nopacs.v1.RemoveTopicsResponse
+	9,  // 23: nopacs.v1.TopicService.GetTopics:output_type -> nopacs.v1.GetTopicsResponse
+	12, // 24: nopacs.v1.TopicService.ListTopicNames:output_type -> nopacs.v1.ListTopicNamesResponse
+	14, // 25: nopacs.v1.TopicService.ChangeTopicsBySearch:output_type -> nopacs.v1.ChangeTopicsBySearchResponse
+	21, // [21:26] is the sub-list for method output_type
+	16, // [16:21] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_topic_proto_init() }
@@ -978,13 +1159,14 @@ func file_nopacs_v1_topic_proto_init() {
 	if File_nopacs_v1_topic_proto != nil {
 		return
 	}
+	file_nopacs_v1_job_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_topic_proto_rawDesc), len(file_nopacs_v1_topic_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

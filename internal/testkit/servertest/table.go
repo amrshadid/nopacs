@@ -346,6 +346,9 @@ func Contract() Table {
 		nopacsv1connect.TopicServiceRemoveTopicsProcedure:   onTenant(func() *nopacsv1.RemoveTopicsRequest { return &nopacsv1.RemoveTopicsRequest{} }, master.RoleWriter),
 		nopacsv1connect.TopicServiceGetTopicsProcedure:      onTenant(func() *nopacsv1.GetTopicsRequest { return &nopacsv1.GetTopicsRequest{} }, master.RoleReader),
 		nopacsv1connect.TopicServiceListTopicNamesProcedure: onTenant(func() *nopacsv1.ListTopicNamesRequest { return &nopacsv1.ListTopicNamesRequest{} }, master.RoleReader),
+		nopacsv1connect.TopicServiceChangeTopicsBySearchProcedure: onTenant(func() *nopacsv1.ChangeTopicsBySearchRequest {
+			return &nopacsv1.ChangeTopicsBySearchRequest{}
+		}, master.RoleWriter),
 
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),

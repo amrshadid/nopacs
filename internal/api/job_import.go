@@ -258,6 +258,9 @@ func (s jobService) ListImportFiles(ctx context.Context, req *v1.ListImportFiles
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	filter := tenant.ImportFileFilter{Unit: req.GetUnit()}
 	if len(req.GetKinds()) > tenant.MaxImportFilters {
 		return nil, c.failIn(d, st, invalid("kinds", "names at most 16 kinds"))
@@ -313,6 +316,9 @@ func (s jobService) ListImportUnits(ctx context.Context, req *v1.ListImportUnits
 		return nil, err
 	}
 	if err := serverID("id", req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	var filter tenant.ImportUnitFilter

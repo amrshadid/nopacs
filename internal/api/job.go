@@ -85,6 +85,15 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 		}
 		return m
 	}
+	if j.Kind == tenant.JobTopicsBatch {
+		m := jobMessage(j, "")
+		if tb, ok := v.p.(tenant.TopicBatches); ok {
+			if tj, err := tb.TopicsBatchJob(ctx, j.ID); err == nil {
+				m.Kind = &v1.Job_TopicsBatch{TopicsBatch: topicsBatchJobMessage(tj)}
+			}
+		}
+		return m
+	}
 	if j.Kind == tenant.JobDeidCoverage {
 		m := jobMessage(j, "")
 		if cj, err := v.p.DeidCoverageJob(ctx, j.ID); err == nil {
@@ -252,6 +261,9 @@ func (s jobService) GetJob(ctx context.Context, req *v1.GetJobRequest) (*v1.GetJ
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	out, err := lookupJob(ctx, p, req.GetId())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -321,6 +333,9 @@ func (s jobService) ListJobs(ctx context.Context, req *v1.ListJobsRequest) (*v1.
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A job a masked key may not see is left out by the store itself, so a
+	// page is full and its token leads to jobs the key may read.
+	filter.HideUnmaskedTopicsBatch = d.Masked()
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -353,6 +368,9 @@ func (s jobService) CancelJob(ctx context.Context, req *v1.CancelJobRequest) (*v
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	out, err := p.CancelJob(ctx, req.GetId(), c.now(), changeEntry(d, access.Facts{}), c.roleGuard(d, master.RoleOperator))
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoJob)
@@ -382,6 +400,9 @@ func (s jobService) RetryJob(ctx context.Context, req *v1.RetryJobRequest) (*v1.
 		return nil, err
 	}
 	if err := serverID("id", req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	// An import job's retry reads the file system and the receiver as a
@@ -418,6 +439,9 @@ func (s jobService) ListJobFailures(ctx context.Context, req *v1.ListJobFailures
 		return nil, err
 	}
 	if err := serverID("id", req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())

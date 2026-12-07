@@ -21,6 +21,10 @@ The same search is `SearchService.Search` of the API, and a reader's grant on
 the tenant is all it needs. Series-level QIDO-RS searches the same index, and
 study-level QIDO-RS does for the patient's and the study's attributes.
 
+A [topic](#topics) a person put on a row is a field too: `topic == "to-check"`
+finds the rows marked so, and [`nopacs topic change`](#topics) adds or removes
+topics on every row a search finds.
+
 ## What a search can name
 
 A condition is written in the condition language that [routing](routing.md#conditions)
@@ -547,6 +551,88 @@ A row is named by its labels, as `<patient>`, `<patient>/<study>` or
 held already; `remove` says what it removed and which names the row did not hold.
 `list` answers each name with its level and how many rows of that level hold it,
 and `--json` of each command answers the contract's own message.
+
+**Searching by topic.** `topic` is a search field at the patient, study and
+series level, each level holding its own topics, so `topic` means the topics of
+the rows being listed and a condition on another level's topics is reached with
+`has` or `every` (`has study (topic == "trial-x")` from series). It is served by
+an index of its own, with these operators:
+
+| Operator | Means for `topic` |
+|---|---|
+| `==` | the row holds this name (a topic has no case, so `topic == "X"` finds nothing) |
+| `=` | the same, with the value folded: `topic = "To-Check"` finds `to-check` |
+| `in (...)` | the row holds one of the names |
+| `prefix` | one of the row's names starts so (`topic prefix "batch-"`) |
+| `like` | one of the names fits the pattern, `*` for any run and `?` for one character, when it starts with a literal (`topic like "batch-?"`); a pattern that starts with a wildcard is refused |
+| `present` | the row holds at least one topic |
+| `has`, `every` | a topic of a row of another level, from this one |
+
+`not` and `!=` follow the rule of every field: a `not` alone is never served,
+so write `topic == "to-check" and not Modality == "CT"`. `absent` is refused
+alone, as it is for every attribute with several values, and `contains`,
+`words` and ranges are refused (`topic` has no trigram index and is not a
+number). A row holds up to 32 topics and the condition holds when one of them
+matches.
+
+```sh
+nopacs search lab1 'topic == "to-check"' --level study --count
+nopacs search lab1 'topic prefix "batch-" and Modality == "MR"' --order 'series.created desc'
+nopacs search lab1 'has study (topic == "to-check") and Modality == "CT"'
+nopacs search lab1 'topic present' --level patient --facet topic
+```
+
+The second finds the MR series that hold a topic starting with `batch-`, newest
+first; the third the CT series of studies marked `to-check`. `--facet topic`
+lists the names the rows found hold, with how many rows hold each and
+`(no value)` for the rows with none; a row with several topics counts once under
+each. The
+`nopacs search` table and the exports carry each row's own topics: in CSV they are one cell, in order of name and joined by `\`, and
+in JSON Lines an array (`topics` of [the export](export.md#what-a-row-holds)).
+
+**Changing topics by search.** `nopacs topic change` adds or removes topics on
+every patient, study or series a search finds, in one job, so a platform does
+not run `topic add` row by row:
+
+```sh
+nopacs topic change lab1 --level series --query 'Modality == "MR"' --add to-check --preview
+nopacs topic change lab1 --level study --query 'study.date last 30 days' --add recent --remove stale
+nopacs topic change lab1 --level patient --remove batch-3 --yes --wait
+```
+
+`--level` (patient, study or series) says what the rows are, and `--query` is a
+search of that level written as `nopacs search` reads it; with none, every row
+of the level. `--add` and `--remove` take names separated by commas, at least
+one name in all and none on both sides. The instance level has no topics and is
+not offered.
+
+- **The preview.** The command first asks the server how many rows the search
+  finds now and shows the first 20 by their labels. `--preview` stops there.
+- **The confirmation.** Without `--yes` the command asks for the tenant's name to
+  be typed; with no terminal it changes nothing and exits 2.
+- **The job.** Confirmed, the change is a job that goes through the rows in pages
+  that survive a restart. It changes each row as `topic add` and `topic remove`
+  would, writes one `topics_changed` event for each row changed, and reaches no
+  row cataloged after the job was made. `--wait` follows it until it ends, with
+  the exit codes of `job watch`.
+- **Bounds.** A change reaches at most 100000 rows, and one runs at a time in a
+  tenant; a second is refused (exit 5) while one has not ended, and so is one
+  made while the tenant's catalog is being rebuilt.
+- **A full row.** A name a row holds already is left, and a row that would hold
+  more than 32 topics is left as it is and counted, never partly changed.
+- **Its counts.** `nopacs job show` prints them as Rows (the rows found),
+  Changed, Unchanged (the rows left as they were) and Left full (the rows
+  that would have held more than 32).
+- **Who may.** The writer role on the tenant, as for `topic add`. A masked key
+  previews and changes only the rows it may see, and the job says it reaches
+  only those.
+
+In the program, `T` on a search's rows (series, study and patient levels, not a
+saved search's) opens a form that picks the names to add and remove, shows the
+preview and the command that does the same, and starts the job after the
+tenant's name is typed. In the assistant, `change_topics_by_search` of
+[the assistant's server](mcp.md) does the same, previewed and confirmed like
+every change it makes.
 
 **What keeps them.** A tenant's backup and its export carry its topics, and an
 import and a restore bring them back. A rebuild of the catalog keeps each topic

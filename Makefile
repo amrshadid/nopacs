@@ -745,6 +745,18 @@ prove-import:
 	"$(PYTHON)" scripts/prove/importing.py --go "$(GO)" --only "$(PROVE_IMPORT_ONLY)" \
 		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
+# The proof of searching and changing by topic (scripts/prove/search.py): the
+# real program built, served and set up with its own commands; eight series of
+# the public corpus imported, topics put on some with topic add, and the
+# search by topic (==, =, in, prefix, like, present, has, facet) and the
+# change by search (topic change --yes --wait) compared with what pydicom reads
+# from the same files, and a CSV export's topics column read with Python's csv
+# module. No container and no dcmtk; a PYTHON with pydicom.
+.PHONY: prove-search
+prove-search:
+	"$(PYTHON)" scripts/prove/search.py --go "$(GO)" \
+		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
 # The proof that the archive is kept whole (scripts/prove/whole.py): the real
 # program built, served and set up with its own commands; studies built from
 # the public corpus archived with dcmtk's storescu (as received and through a

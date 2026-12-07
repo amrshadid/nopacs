@@ -247,6 +247,9 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 		cur, _ := self.(listScreen)
 		return searchRefsCall(c, self.sid(), tenant, cur.params.(searchState).params)
 	}})
+	if a, ok := topicsBatchAction(c, tenant, p); ok {
+		l.actions = append(l.actions, a)
+	}
 	// A send and a transfer name a patient, a study or a series: a file is
 	// sent with its series, from the catalog.
 	if p.level != v1.SearchLevel_SEARCH_LEVEL_INSTANCE {

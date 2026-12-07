@@ -94,6 +94,7 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.SearchService/DeleteSavedSearch":          "a person's own saved query, audited; not configuration",
 	"/nopacs.v1.TopicService/AddTopics":                   "a change of the catalog's metadata (topics_changed); not configuration",
 	"/nopacs.v1.TopicService/RemoveTopics":                "a change of the catalog's metadata (topics_changed); not configuration",
+	"/nopacs.v1.TopicService/ChangeTopicsBySearch":        "a job (job_step) changing the catalog's metadata (topics_changed); not configuration",
 	"/nopacs.v1.SenderService/TestSender":                 "a test, changing nothing",
 	"/nopacs.v1.StorageService/TestStorage":               "a test, changing nothing",
 	"/nopacs.v1.TransferService/CreateTransfer":           "a job (job_step)",

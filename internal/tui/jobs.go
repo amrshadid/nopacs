@@ -404,6 +404,8 @@ func jobKindWord(j *v1.Job) string {
 		return "batch delete"
 	case *v1.Job_SearchBackfill:
 		return "fill the search index"
+	case *v1.Job_TopicsBatch:
+		return "change topics by search"
 	case *v1.Job_DeidCoverage:
 		return "de-identification coverage"
 	}
@@ -442,7 +444,7 @@ func jobPanels(c *ctx, tenant string, j *v1.Job) []panelSpec {
 		rowsPanel(c, "What it does", jobWhatPairs(j)),
 		rowsPanel(c, "Timing", jobTimingPairs(c, j)),
 	}
-	cn := j.GetCounts()
+	cn := output.JobCountsOf(j)
 	failed := cn.GetInstancesRefused() + cn.GetInstancesWarned()
 	if failed > 0 || j.GetFailuresNotListed() > 0 {
 		_, refused := jobCountWords(j)
@@ -505,15 +507,22 @@ const maxTallies = 8
 // done, the numbers beside every bar.
 func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 	return func(inner int) []string {
-		cn := j.GetCounts()
+		cn := output.JobCountsOf(j)
 		sent, refused := jobCountWords(j)
 		t := toneNone
 		if cn.GetInstancesRefused() > 0 {
 			t = toneWarn
 		}
+		unit, warned := "instances", "Warned"
+		if j.GetTopicsBatch() != nil {
+			unit, warned = "rows", "Unchanged"
+		}
 		words := "no instance counted yet"
+		if j.GetTopicsBatch() != nil {
+			words = "no row counted yet"
+		}
 		if cn.GetInstances() > 0 {
-			words = num(output.JobDone(cn)) + " of " + num(cn.GetInstances()) + " instances answered"
+			words = num(output.JobDone(cn)) + " of " + num(cn.GetInstances()) + " " + unit + " answered"
 		}
 		meters := []meter{{"Answered", percentBar(output.JobDone(cn), cn.GetInstances(), barCells), words, t}}
 		if cn.GetSeries() > 0 {
@@ -524,7 +533,7 @@ func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 		if cn.GetInstances() > 0 {
 			ps = append(ps, pair{upperFirst(sent), countAndBytes(cn.GetInstancesSent(), cn.GetBytesSent())})
 			if cn.GetInstancesWarned() > 0 {
-				ps = append(ps, pair{"Warned", countAndBytes(cn.GetInstancesWarned(), cn.GetBytesWarned())})
+				ps = append(ps, pair{warned, countAndBytes(cn.GetInstancesWarned(), cn.GetBytesWarned())})
 			}
 			ps = append(ps, pair{upperFirst(refused), countAndBytes(cn.GetInstancesRefused(), cn.GetBytesRefused())})
 			if !output.JobEnded(j.GetState()) || cn.GetInstancesRemaining() > 0 {
@@ -644,6 +653,10 @@ func jobWhatPairs(j *v1.Job) []pair {
 	if sj := j.GetScrub(); sj != nil {
 		ps = append(ps, pair{"Scrubs", orWords(sj.GetStorage(), "every storage")},
 			pair{"Next", "when it ends, esc, then findings lists each mismatch"})
+	}
+	if tb := j.GetTopicsBatch(); tb != nil {
+		ps = append(ps, pair{"Changes", tb.GetLevel() + " rows"}, pair{"Search", orWords(tb.GetQuery(), "every row of the level")},
+			pair{"Adds", orWords(strings.Join(tb.GetAdd(), ", "), "-")}, pair{"Removes", orWords(strings.Join(tb.GetRemove(), ", "), "-")})
 	}
 	if rj := j.GetRebuild(); rj != nil {
 		ps = append(ps, pair{"Mode", strings.ToLower(strings.TrimPrefix(rj.GetMode().String(), "REBUILD_JOB_MODE_"))}, pair{"From storage", rj.GetFromStorage()}, pair{"Next", rebuildNext(rj)})

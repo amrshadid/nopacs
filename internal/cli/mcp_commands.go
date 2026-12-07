@@ -221,6 +221,7 @@ var mcpCommands = map[string]mcpCover{
 	"search unsave":            {tool: toolSavedSearches, show: "search saved", showArgs: 2, note: "your own private search, or a shared one with the writer role"},
 	"topic add":                {tool: toolAddTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},
 	"topic remove":             {tool: toolRemoveTopics, show: "topic show", showArgs: 2, note: topicMaskedNote},
+	"topic change":             {tool: toolChangeTopicsBySearch, note: topicMaskedNote},
 	"topic show":               {why: whyReads, note: "get_topics answers the same"},
 	"topic list":               {why: whyReads, note: "list_topic_names answers the same"},
 	"audit verify":             {tool: toolAudit, reads: true},

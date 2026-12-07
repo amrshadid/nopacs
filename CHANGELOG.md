@@ -134,6 +134,15 @@ All notable changes to NoPACs are written here. The form is
   names on every row a search finds (up to 100,000) as a job that survives
   a restart, previewed first, one at a time per tenant, one
   `topics_changed` event per row changed, under the caller's mask.
+  `TopicService.ChangeTopicsBySearch` (writer) answers the preview with
+  `validate_only` or makes the job (kind `topics_batch`); `nopacs topic
+  change` previews the rows, asks for the tenant's name and makes it, as do
+  the assistant's `change_topics_by_search` and the program's `T` on a
+  search's results. Search answers, `nopacs search` and the program's
+  results list each row's own topics. A masked key reads only the
+  `topics_batch` jobs a masked key made, on every job method, in its job
+  list's pages, its status's counts and its event stream, and its stream
+  carries changes of topics only of rows it may read.
 - Each archived instance's own values are recorded for search: SOP Class
   UID, Instance Number, Acquisition Number, Content Date and Time, Number
   of Frames, Echo Numbers, Temporal Position Identifier and every Image
@@ -305,6 +314,10 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A masked key's event stream (`nopacs tenant watch`,
+  `MonitorService.Watch`) no longer carries the reception steps, progress
+  and settled studies of a receiver that archives as received, which named
+  the labels of studies that key cannot read.
 - A client no longer warns that it may not understand a server of the same
   build when one names the commit in full and the other by its first twelve
   characters, as the container image and the binaries of v0.1.0-rc.1 did. A

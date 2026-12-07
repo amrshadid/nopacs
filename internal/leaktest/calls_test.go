@@ -276,6 +276,8 @@ func apiCalls(w *world) []apiCall {
 		{method: "AddTopics", body: `{` + tn + `,"target":{"patientLabel":"pat-nosuchsubject"},"topics":["agent-topic"]}`},
 		{method: "AddTopics", variant: "invalid", body: `{` + tn + `,"target":{"patientLabel":"pat-nosuchsubject"},"topics":["Real^Name"]}`},
 		{method: "RemoveTopics", body: `{` + tn + `,"target":{"patientLabel":"pat-nosuchsubject"},"topics":["agent-topic"]}`},
+		{method: "ChangeTopicsBySearch", variant: "preview", body: `{` + tn + `,"level":"TOPIC_LEVEL_SERIES","query":"Modality present","add":["agent-topic"],"validateOnly":true}`},
+		{method: "ChangeTopicsBySearch", body: `{` + tn + `,"level":"TOPIC_LEVEL_STUDY","remove":["agent-topic"]}`},
 		{method: "GetTopics", body: `{` + tn + `,"target":{` + label(d) + `}}`},
 		{method: "GetTopics", variant: "raw", body: `{` + tn + `,"target":{` + label(r) + `}}`},
 		{method: "ListTopicNames", body: `{` + tn + `}`},

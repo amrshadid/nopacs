@@ -1552,7 +1552,9 @@ type TenantCounts struct {
 	IncomingBytes int64 `protobuf:"varint,8,opt,name=incoming_bytes,json=incomingBytes,proto3" json:"incoming_bytes,omitempty"`
 	// The jobs in progress, one entry per state that has any, in the order
 	// of the states. A state with none is left out. The ended states (done,
-	// partial, failed, canceled) are never listed.
+	// partial, failed, canceled) are never listed. For a masked key, only the
+	// jobs it may read are counted (a change of topics by search an unmasked
+	// key made is not); when they cannot be counted, the field is left empty.
 	JobsInProgress []*JobStateCount `protobuf:"bytes,9,rep,name=jobs_in_progress,json=jobsInProgress,proto3" json:"jobs_in_progress,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

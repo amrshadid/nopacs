@@ -235,6 +235,11 @@ message Patient {
   // never a value of the data. A merge keeps the surviving patient's id; the
   // merged one's then answers not found with the reason MERGED.
   string id = 7;
+
+  // Its own topics, in order of name. Filled by SearchService.Search;
+  // empty in other answers (TopicService.GetTopics reads a row's topics
+  // with who added each and when).
+  repeated string topics = 8;
 }
 
 // Study is one study of a patient, as the catalog holds it.
@@ -312,6 +317,11 @@ message Study {
   // whose studies have values_withheld, it still counts those studies by
   // their dates.
   int64 visit_index = 17;
+
+  // Its own topics, in order of name. Filled by SearchService.Search;
+  // empty in other answers (TopicService.GetTopics reads a row's topics
+  // with who added each and when).
+  repeated string topics = 18;
 }
 
 // Series is one series of a study, as the catalog holds it.
@@ -392,6 +402,11 @@ message Series {
   // {@run} writes: 1 for the first such series to reach the archive, then
   // one more for each next. 0 for a series whose label holds none.
   int64 run_number = 19;
+
+  // Its own topics, in order of name. Filled by SearchService.Search;
+  // empty in other answers (TopicService.GetTopics reads a row's topics
+  // with who added each and when).
+  repeated string topics = 20;
 }
 
 // SearchInstance is one instance as a search of instances answers it

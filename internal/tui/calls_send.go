@@ -81,7 +81,7 @@ type senderTest struct {
 
 // jobRow is a job as the cells of a row, its progress drawn as a bar.
 func jobRow(j *v1.Job, when string) row {
-	cn := j.GetCounts()
+	cn := output.JobCountsOf(j)
 	by, what := j.GetSend().GetSender(), output.JobTarget(j.GetSend())
 	switch k := j.GetKind().(type) {
 	case *v1.Job_ImportJob:
@@ -99,6 +99,8 @@ func jobRow(j *v1.Job, when string) row {
 		by, what = "dispose", "rule "+k.Dispose.GetRule()
 	case *v1.Job_DeleteBatch:
 		by, what = "delete batch", itoa(k.DeleteBatch.GetTargets())+" targets"
+	case *v1.Job_TopicsBatch:
+		by, what = "topics "+k.TopicsBatch.GetLevel(), itoa(j.GetCounts().GetSeries())+" rows of a search"
 	case *v1.Job_Retrieve:
 		by, what = "retrieve "+k.Retrieve.GetNode(), studiesWords(int(k.Retrieve.GetStudies()))
 	}

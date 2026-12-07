@@ -119,15 +119,15 @@ func searchLevelOf(word string) v1.SearchLevel {
 func searchColumns(level v1.SearchLevel) []column {
 	switch level {
 	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
-		return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"DATE", 8, 10}, {"SERIES", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+		return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"DATE", 8, 10}, {"SERIES", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"TOPICS", 6, 40}}
 	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
-		return []column{{"PATIENT", 7, 40}, {"STUDIES", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+		return []column{{"PATIENT", 7, 40}, {"STUDIES", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"TOPICS", 6, 40}}
 	case v1.SearchLevel_SEARCH_LEVEL_INSTANCE:
 		// The columns that place the file come first: a narrow screen leaves
 		// the last ones out.
 		return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"SERIES", 10, 40}, {"NUMBER", 6, 8}, {"SOP INSTANCE UID", 16, 64}, {"SIZE", 6, 10}, {"SOP CLASS", 9, 44}}
 	}
-	return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"SERIES", 10, 40}, {"MODALITY", 8, 10}, {"NUMBER", 6, 8}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+	return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"SERIES", 10, 40}, {"MODALITY", 8, 10}, {"NUMBER", 6, 8}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"TOPICS", 6, 40}}
 }
 
 // searchRows are the rows of a search's answer, each of the level it is. A
@@ -135,15 +135,15 @@ func searchColumns(level v1.SearchLevel) []column {
 func searchRows(r *v1.SearchResponse) []row {
 	var rows []row
 	for _, s := range r.GetPatients() {
-		rows = append(rows, row{cells: []string{s.GetLabel(), itoa(s.GetStudyCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
+		rows = append(rows, row{cells: []string{s.GetLabel(), itoa(s.GetStudyCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicsText(s.GetTopics())}, ref: s})
 	}
 	for _, s := range r.GetStudies() {
 		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-			itoa(s.GetSeriesCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
+			itoa(s.GetSeriesCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicsText(s.GetTopics())}, ref: s})
 	}
 	for _, s := range r.GetSeries() {
 		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
-			seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
+			seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicsText(s.GetTopics())}, ref: s})
 	}
 	for _, s := range r.GetInstances() {
 		number := "-"

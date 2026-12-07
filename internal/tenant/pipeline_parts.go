@@ -443,4 +443,5 @@ type PipelineParts interface {
 	SavedSearches
 	Topics
 	TopicBatches
+	MaskedSeen
 }

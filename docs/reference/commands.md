@@ -2844,6 +2844,22 @@ Add topics to a patient, a study or a series
 
 Usage: `nopacs topic add <tenant> <patient>[/<study>[/<series>]] <topic>...`
 
+#### `nopacs topic change`
+
+Add or remove topics on every patient, study or series a search finds, as a job
+
+Usage: `nopacs topic change <tenant> --level patient|study|series [--query SEARCH] [--add NAMES] [--remove NAMES] [--preview] [--yes] [--wait] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--add` | stringSlice |  | the topics to add to each row, separated by commas |
+| `--level` | string |  | the level of the rows changed: patient, study or series (required) |
+| `--preview` | bool |  | show how many rows the search finds and the first of them, and change nothing |
+| `--query` | string |  | the search that finds the rows, as "nopacs search" reads it (default every row of the level) |
+| `--remove` | stringSlice |  | the topics to remove from each row, separated by commas |
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+| `--yes` | bool |  | do not ask for the tenant's name to be typed |
+
 #### `nopacs topic list`
 
 List the topic names in use in a tenant, with how many rows hold each

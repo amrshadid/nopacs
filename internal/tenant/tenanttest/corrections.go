@@ -85,12 +85,14 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"TopicsMoveKeeps", testTopicsMoveKeeps},
 		{"TopicsMergePurged", testTopicsMergePurged},
 		{"TopicsMasked", testTopicsMasked},
+		{"SeenByMasked", testSeenByMasked},
 		{"TopicsConcurrent", testTopicsConcurrent},
 		{"SearchByTopic", testSearchByTopic},
 		{"SearchAnswersTopics", testSearchAnswersTopics},
 		{"TopicsBatch", testTopicsBatch},
 		{"TopicsBatchMasked", testTopicsBatchMasked},
 		{"TopicsBatchSearchMoves", testTopicsBatchSearchMoves},
+		{"JobsHideUnmaskedTopics", testJobsHideUnmaskedTopics},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -340,6 +340,9 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"ListTopicNames": func(c clients) outcome {
 			return call(c.topics.ListTopicNames, &v1.ListTopicNamesRequest{Tenant: name})
 		},
+		"ChangeTopicsBySearch": func(c clients) outcome {
+			return call(c.topics.ChangeTopicsBySearch, &v1.ChangeTopicsBySearchRequest{Tenant: name, Level: v1.TopicLevel_TOPIC_LEVEL_SERIES, Add: []string{"guard"}})
+		},
 		"CreatePixelTemplates": func(c clients) outcome {
 			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})
 		},

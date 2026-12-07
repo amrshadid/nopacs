@@ -137,7 +137,11 @@ type Patient struct {
 	// platform keeps it as its reference where a label may change. Random,
 	// never a value of the data. A merge keeps the surviving patient's id; the
 	// merged one's then answers not found with the reason MERGED.
-	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
+	Id string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
+	// Its own topics, in order of name. Filled by SearchService.Search;
+	// empty in other answers (TopicService.GetTopics reads a row's topics
+	// with who added each and when).
+	Topics        []string `protobuf:"bytes,8,rep,name=topics,proto3" json:"topics,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -221,6 +225,13 @@ func (x *Patient) GetId() string {
 	return ""
 }
 
+func (x *Patient) GetTopics() []string {
+	if x != nil {
+		return x.Topics
+	}
+	return nil
+}
+
 // Study is one study of a patient, as the catalog holds it.
 type Study struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -280,7 +291,11 @@ type Study struct {
 	// archived, moved or deleted. For a masked key reading a patient some of
 	// whose studies have values_withheld, it still counts those studies by
 	// their dates.
-	VisitIndex    int64 `protobuf:"varint,17,opt,name=visit_index,json=visitIndex,proto3" json:"visit_index,omitempty"`
+	VisitIndex int64 `protobuf:"varint,17,opt,name=visit_index,json=visitIndex,proto3" json:"visit_index,omitempty"`
+	// Its own topics, in order of name. Filled by SearchService.Search;
+	// empty in other answers (TopicService.GetTopics reads a row's topics
+	// with who added each and when).
+	Topics        []string `protobuf:"bytes,18,rep,name=topics,proto3" json:"topics,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -434,6 +449,13 @@ func (x *Study) GetVisitIndex() int64 {
 	return 0
 }
 
+func (x *Study) GetTopics() []string {
+	if x != nil {
+		return x.Topics
+	}
+	return nil
+}
+
 // Series is one series of a study, as the catalog holds it.
 type Series struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -494,7 +516,11 @@ type Series struct {
 	// labels are the same but for that number, the value a naming rule's
 	// {@run} writes: 1 for the first such series to reach the archive, then
 	// one more for each next. 0 for a series whose label holds none.
-	RunNumber     int64 `protobuf:"varint,19,opt,name=run_number,json=runNumber,proto3" json:"run_number,omitempty"`
+	RunNumber int64 `protobuf:"varint,19,opt,name=run_number,json=runNumber,proto3" json:"run_number,omitempty"`
+	// Its own topics, in order of name. Filled by SearchService.Search;
+	// empty in other answers (TopicService.GetTopics reads a row's topics
+	// with who added each and when).
+	Topics        []string `protobuf:"bytes,20,rep,name=topics,proto3" json:"topics,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -660,6 +686,13 @@ func (x *Series) GetRunNumber() int64 {
 		return x.RunNumber
 	}
 	return 0
+}
+
+func (x *Series) GetTopics() []string {
+	if x != nil {
+		return x.Topics
+	}
+	return nil
 }
 
 // SearchInstance is one instance as a search of instances answers it
@@ -1898,7 +1931,7 @@ var File_nopacs_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x92\x02\n" +
+	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaa\x02\n" +
 	"\aPatient\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1f\n" +
 	"\vstudy_count\x18\x02 \x01(\x03R\n" +
@@ -1909,7 +1942,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\farchive_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\varchiveTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x0e\n" +
-	"\x02id\x18\a \x01(\tR\x02id\"\xe6\x04\n" +
+	"\x02id\x18\a \x01(\tR\x02id\x12\x16\n" +
+	"\x06topics\x18\b \x03(\tR\x06topics\"\xfe\x04\n" +
 	"\x05Study\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12,\n" +
@@ -1935,7 +1969,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"patient_id\x18\x0f \x01(\tR\tpatientId\x12!\n" +
 	"\fvisit_number\x18\x10 \x01(\x03R\vvisitNumber\x12\x1f\n" +
 	"\vvisit_index\x18\x11 \x01(\x03R\n" +
-	"visitIndex\"\xce\x05\n" +
+	"visitIndex\x12\x16\n" +
+	"\x06topics\x18\x12 \x03(\tR\x06topics\"\xe6\x05\n" +
 	"\x06Series\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
 	"\vstudy_label\x18\x02 \x01(\tR\n" +
@@ -1961,7 +1996,8 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\n" +
 	"patient_id\x18\x12 \x01(\tR\tpatientId\x12\x1d\n" +
 	"\n" +
-	"run_number\x18\x13 \x01(\x03R\trunNumberB\x10\n" +
+	"run_number\x18\x13 \x01(\x03R\trunNumber\x12\x16\n" +
+	"\x06topics\x18\x14 \x03(\tR\x06topicsB\x10\n" +
 	"\x0e_series_number\"\xee\x03\n" +
 	"\x0eSearchInstance\x12#\n" +
 	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +

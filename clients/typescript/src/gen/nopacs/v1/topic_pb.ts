@@ -12,13 +12,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Job } from "./job_pb.js";
+import { file_nopacs_v1_job } from "./job_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file nopacs/v1/topic.proto.
  */
 export const file_nopacs_v1_topic: GenFile = /*@__PURE__*/
-  fileDesc("ChVub3BhY3MvdjEvdG9waWMucHJvdG8SCW5vcGFjcy52MSJPCgtUb3BpY1RhcmdldBIVCg1wYXRpZW50X2xhYmVsGAEgASgJEhMKC3N0dWR5X2xhYmVsGAIgASgJEhQKDHNlcmllc19sYWJlbBgDIAEoCSJfCgpUb3BpY0VudHJ5Eg0KBXRvcGljGAEgASgJEikKBWFkZGVkGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9hZGRlZF9ieV9rZXlfaWQYAyABKAkiuQEKCVJvd1RvcGljcxImCgZ0YXJnZXQYASABKAsyFi5ub3BhY3MudjEuVG9waWNUYXJnZXQSJAoFbGV2ZWwYAiABKA4yFS5ub3BhY3MudjEuVG9waWNMZXZlbBISCgpwYXRpZW50X2lkGAMgASgJEhAKCHN0dWR5X2lkGAQgASgJEhEKCXNlcmllc19pZBgFIAEoCRIlCgZ0b3BpY3MYBiADKAsyFS5ub3BhY3MudjEuVG9waWNFbnRyeSJaChBBZGRUb3BpY3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRImCgZ0YXJnZXQYAiABKAsyFi5ub3BhY3MudjEuVG9waWNUYXJnZXQSDgoGdG9waWNzGAMgAygJIkUKEUFkZFRvcGljc1Jlc3BvbnNlEiEKA3JvdxgBIAEoCzIULm5vcGFjcy52MS5Sb3dUb3BpY3MSDQoFYWRkZWQYAiADKAkiXQoTUmVtb3ZlVG9waWNzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoGdGFyZ2V0GAIgASgLMhYubm9wYWNzLnYxLlRvcGljVGFyZ2V0Eg4KBnRvcGljcxgDIAMoCSJKChRSZW1vdmVUb3BpY3NSZXNwb25zZRIhCgNyb3cYASABKAsyFC5ub3BhY3MudjEuUm93VG9waWNzEg8KB3JlbW92ZWQYAiADKAkiSgoQR2V0VG9waWNzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoGdGFyZ2V0GAIgASgLMhYubm9wYWNzLnYxLlRvcGljVGFyZ2V0IjYKEUdldFRvcGljc1Jlc3BvbnNlEiEKA3JvdxgBIAEoCzIULm5vcGFjcy52MS5Sb3dUb3BpY3MidAoVTGlzdFRvcGljTmFtZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIkCgVsZXZlbBgCIAEoDjIVLm5vcGFjcy52MS5Ub3BpY0xldmVsEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIk4KCVRvcGljTmFtZRINCgV0b3BpYxgBIAEoCRIkCgVsZXZlbBgCIAEoDjIVLm5vcGFjcy52MS5Ub3BpY0xldmVsEgwKBHJvd3MYAyABKAMiVgoWTGlzdFRvcGljTmFtZXNSZXNwb25zZRIjCgVuYW1lcxgBIAMoCzIULm5vcGFjcy52MS5Ub3BpY05hbWUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJKnEKClRvcGljTGV2ZWwSGwoXVE9QSUNfTEVWRUxfVU5TUEVDSUZJRUQQABIXChNUT1BJQ19MRVZFTF9QQVRJRU5UEAESFQoRVE9QSUNfTEVWRUxfU1RVRFkQAhIWChJUT1BJQ19MRVZFTF9TRVJJRVMQAzLQAgoMVG9waWNTZXJ2aWNlEkYKCUFkZFRvcGljcxIbLm5vcGFjcy52MS5BZGRUb3BpY3NSZXF1ZXN0Ghwubm9wYWNzLnYxLkFkZFRvcGljc1Jlc3BvbnNlEk8KDFJlbW92ZVRvcGljcxIeLm5vcGFjcy52MS5SZW1vdmVUb3BpY3NSZXF1ZXN0Gh8ubm9wYWNzLnYxLlJlbW92ZVRvcGljc1Jlc3BvbnNlEksKCUdldFRvcGljcxIbLm5vcGFjcy52MS5HZXRUb3BpY3NSZXF1ZXN0Ghwubm9wYWNzLnYxLkdldFRvcGljc1Jlc3BvbnNlIgOQAgESWgoOTGlzdFRvcGljTmFtZXMSIC5ub3BhY3MudjEuTGlzdFRvcGljTmFtZXNSZXF1ZXN0GiEubm9wYWNzLnYxLkxpc3RUb3BpY05hbWVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChVub3BhY3MvdjEvdG9waWMucHJvdG8SCW5vcGFjcy52MSJPCgtUb3BpY1RhcmdldBIVCg1wYXRpZW50X2xhYmVsGAEgASgJEhMKC3N0dWR5X2xhYmVsGAIgASgJEhQKDHNlcmllc19sYWJlbBgDIAEoCSJfCgpUb3BpY0VudHJ5Eg0KBXRvcGljGAEgASgJEikKBWFkZGVkGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9hZGRlZF9ieV9rZXlfaWQYAyABKAkiuQEKCVJvd1RvcGljcxImCgZ0YXJnZXQYASABKAsyFi5ub3BhY3MudjEuVG9waWNUYXJnZXQSJAoFbGV2ZWwYAiABKA4yFS5ub3BhY3MudjEuVG9waWNMZXZlbBISCgpwYXRpZW50X2lkGAMgASgJEhAKCHN0dWR5X2lkGAQgASgJEhEKCXNlcmllc19pZBgFIAEoCRIlCgZ0b3BpY3MYBiADKAsyFS5ub3BhY3MudjEuVG9waWNFbnRyeSJaChBBZGRUb3BpY3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRImCgZ0YXJnZXQYAiABKAsyFi5ub3BhY3MudjEuVG9waWNUYXJnZXQSDgoGdG9waWNzGAMgAygJIkUKEUFkZFRvcGljc1Jlc3BvbnNlEiEKA3JvdxgBIAEoCzIULm5vcGFjcy52MS5Sb3dUb3BpY3MSDQoFYWRkZWQYAiADKAkiXQoTUmVtb3ZlVG9waWNzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoGdGFyZ2V0GAIgASgLMhYubm9wYWNzLnYxLlRvcGljVGFyZ2V0Eg4KBnRvcGljcxgDIAMoCSJKChRSZW1vdmVUb3BpY3NSZXNwb25zZRIhCgNyb3cYASABKAsyFC5ub3BhY3MudjEuUm93VG9waWNzEg8KB3JlbW92ZWQYAiADKAkiSgoQR2V0VG9waWNzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoGdGFyZ2V0GAIgASgLMhYubm9wYWNzLnYxLlRvcGljVGFyZ2V0IjYKEUdldFRvcGljc1Jlc3BvbnNlEiEKA3JvdxgBIAEoCzIULm5vcGFjcy52MS5Sb3dUb3BpY3MidAoVTGlzdFRvcGljTmFtZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIkCgVsZXZlbBgCIAEoDjIVLm5vcGFjcy52MS5Ub3BpY0xldmVsEhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJIk4KCVRvcGljTmFtZRINCgV0b3BpYxgBIAEoCRIkCgVsZXZlbBgCIAEoDjIVLm5vcGFjcy52MS5Ub3BpY0xldmVsEgwKBHJvd3MYAyABKAMiVgoWTGlzdFRvcGljTmFtZXNSZXNwb25zZRIjCgVuYW1lcxgBIAMoCzIULm5vcGFjcy52MS5Ub3BpY05hbWUSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIpsBChtDaGFuZ2VUb3BpY3NCeVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiQKBWxldmVsGAIgASgOMhUubm9wYWNzLnYxLlRvcGljTGV2ZWwSEgoFcXVlcnkYAyABKAlCA4ABARILCgNhZGQYBCADKAkSDgoGcmVtb3ZlGAUgAygJEhUKDXZhbGlkYXRlX29ubHkYBiABKAgicAocQ2hhbmdlVG9waWNzQnlTZWFyY2hSZXNwb25zZRIMCgRyb3dzGAEgASgDEiUKBWZpcnN0GAIgAygLMhYubm9wYWNzLnYxLlRvcGljVGFyZ2V0EhsKA2pvYhgDIAEoCzIOLm5vcGFjcy52MS5Kb2IqcQoKVG9waWNMZXZlbBIbChdUT1BJQ19MRVZFTF9VTlNQRUNJRklFRBAAEhcKE1RPUElDX0xFVkVMX1BBVElFTlQQARIVChFUT1BJQ19MRVZFTF9TVFVEWRACEhYKElRPUElDX0xFVkVMX1NFUklFUxADMrkDCgxUb3BpY1NlcnZpY2USRgoJQWRkVG9waWNzEhsubm9wYWNzLnYxLkFkZFRvcGljc1JlcXVlc3QaHC5ub3BhY3MudjEuQWRkVG9waWNzUmVzcG9uc2USTwoMUmVtb3ZlVG9waWNzEh4ubm9wYWNzLnYxLlJlbW92ZVRvcGljc1JlcXVlc3QaHy5ub3BhY3MudjEuUmVtb3ZlVG9waWNzUmVzcG9uc2USSwoJR2V0VG9waWNzEhsubm9wYWNzLnYxLkdldFRvcGljc1JlcXVlc3QaHC5ub3BhY3MudjEuR2V0VG9waWNzUmVzcG9uc2UiA5ACARJaCg5MaXN0VG9waWNOYW1lcxIgLm5vcGFjcy52MS5MaXN0VG9waWNOYW1lc1JlcXVlc3QaIS5ub3BhY3MudjEuTGlzdFRvcGljTmFtZXNSZXNwb25zZSIDkAIBEmcKFENoYW5nZVRvcGljc0J5U2VhcmNoEiYubm9wYWNzLnYxLkNoYW5nZVRvcGljc0J5U2VhcmNoUmVxdWVzdBonLm5vcGFjcy52MS5DaGFuZ2VUb3BpY3NCeVNlYXJjaFJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp, file_nopacs_v1_job]);
 
 /**
  * TopicTarget names the row whose topics a request reads or changes by its
@@ -435,6 +437,103 @@ export const ListTopicNamesResponseSchema: GenMessage<ListTopicNamesResponse> = 
   messageDesc(file_nopacs_v1_topic, 11);
 
 /**
+ * ChangeTopicsBySearchRequest changes the topics of every row a search
+ * finds.
+ *
+ * @generated from message nopacs.v1.ChangeTopicsBySearchRequest
+ */
+export type ChangeTopicsBySearchRequest = Message<"nopacs.v1.ChangeTopicsBySearchRequest"> & {
+  /**
+   * The tenant, by name. Required.
+   *
+   * @generated from field: string tenant = 1;
+   */
+  tenant: string;
+
+  /**
+   * The level of the rows changed: patient, study or series. Required.
+   *
+   * @generated from field: nopacs.v1.TopicLevel level = 2;
+   */
+  level: TopicLevel;
+
+  /**
+   * The search, in SearchService.Search's query language, at that level.
+   * Empty for every row of the level.
+   *
+   * @generated from field: string query = 3;
+   */
+  query: string;
+
+  /**
+   * The topics added to each row.
+   *
+   * @generated from field: repeated string add = 4;
+   */
+  add: string[];
+
+  /**
+   * The topics removed from each row. At least one name is added or
+   * removed.
+   *
+   * @generated from field: repeated string remove = 5;
+   */
+  remove: string[];
+
+  /**
+   * Answer the preview only, changing nothing and making no job.
+   *
+   * @generated from field: bool validate_only = 6;
+   */
+  validateOnly: boolean;
+};
+
+/**
+ * Describes the message nopacs.v1.ChangeTopicsBySearchRequest.
+ * Use `create(ChangeTopicsBySearchRequestSchema)` to create a new message.
+ */
+export const ChangeTopicsBySearchRequestSchema: GenMessage<ChangeTopicsBySearchRequest> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_topic, 12);
+
+/**
+ * ChangeTopicsBySearchResponse is a change of topics by search's preview,
+ * or the job made.
+ *
+ * @generated from message nopacs.v1.ChangeTopicsBySearchResponse
+ */
+export type ChangeTopicsBySearchResponse = Message<"nopacs.v1.ChangeTopicsBySearchResponse"> & {
+  /**
+   * How many rows the search finds now (for a masked key, those it may
+   * see), at most 100000.
+   *
+   * @generated from field: int64 rows = 1;
+   */
+  rows: bigint;
+
+  /**
+   * The first 20 of them, in the order they were cataloged, by their
+   * labels.
+   *
+   * @generated from field: repeated nopacs.v1.TopicTarget first = 2;
+   */
+  first: TopicTarget[];
+
+  /**
+   * The job made. Absent with validate_only.
+   *
+   * @generated from field: nopacs.v1.Job job = 3;
+   */
+  job?: Job | undefined;
+};
+
+/**
+ * Describes the message nopacs.v1.ChangeTopicsBySearchResponse.
+ * Use `create(ChangeTopicsBySearchResponseSchema)` to create a new message.
+ */
+export const ChangeTopicsBySearchResponseSchema: GenMessage<ChangeTopicsBySearchResponse> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_topic, 13);
+
+/**
  * TopicLevel is the level of the rows a topic is on. A value added in a
  * later version is a new value.
  *
@@ -595,6 +694,43 @@ export const TopicService: GenService<{
     methodKind: "unary";
     input: typeof ListTopicNamesRequestSchema;
     output: typeof ListTopicNamesResponseSchema;
+  },
+  /**
+   * ChangeTopicsBySearch adds or removes names on every patient, study or
+   * series a search finds (SearchService.Search's query language), up to
+   * 100000 rows. With validate_only it answers how many rows the search
+   * finds now and the first 20 in the order they were cataloged, changing
+   * nothing; without it, it makes a job of kind topics_batch
+   * (TopicsBatchJob) and answers it, queued. The job changes each row as
+   * AddTopics and RemoveTopics would, in pages that survive a restart: a
+   * name a row holds already is left, a row that would hold more than 32
+   * is left as it is, and each row changed writes one topics_changed
+   * event. It reaches no row cataloged after it was made. One runs at a
+   * time in a tenant. A masked key's preview and job count and change only
+   * the rows it may see, and it reads only the jobs of this kind a masked
+   * key made.
+   *
+   * Role: writer on the tenant.
+   * Audit: one entry in the tenant's log, with the level, the fields its
+   * search compares (never their values), the names asked, the rows found
+   * and the job's id in its details; a preview is audited as a read.
+   * Errors: unauthenticated, permission denied (no grant, or less than
+   * writer; also a tenant that does not exist, for a caller who may not list
+   * every tenant), invalid (a level unspecified; a query the search refuses;
+   * no name, more than 32, one twice, one that cannot be a topic, or one
+   * both added and removed), not found (a tenant that does not exist, for a
+   * caller who may list every tenant), precondition failed (the search
+   * finds more than 100000 rows; another change of topics by search has
+   * not ended, which a masked key is told too, though it cannot read that
+   * job; the catalog is being rebuilt; the tenant is moved or fenced),
+   * unavailable.
+   *
+   * @generated from rpc nopacs.v1.TopicService.ChangeTopicsBySearch
+   */
+  changeTopicsBySearch: {
+    methodKind: "unary";
+    input: typeof ChangeTopicsBySearchRequestSchema;
+    output: typeof ChangeTopicsBySearchResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_topic, 0);

@@ -28,7 +28,9 @@ var _ nopacsv1connect.MonitorServiceHandler = monitorService{}
 // matters most. A fenced tenant, which serves no data, is answered with
 // its state alone. The request is recorded in the log of its scope, or for
 // a tenant whose database does not answer or is fenced, in the
-// installation's log (with the reason, for the first).
+// installation's log (with the reason, for the first). A masked key's
+// counts of jobs in progress leave out the jobs hidden from it
+// (maskJobsInProgress).
 func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest) (*v1.GetStatusResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.MonitorServiceGetStatusProcedure)
@@ -52,7 +54,11 @@ func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest)
 		for _, t := range rows {
 			// A fenced tenant serves no data: its status is its state alone.
 			st, _ := c.reg.DataReader(t.Name)
-			out.Tenants = append(out.Tenants, c.tenantStatus(ctx, t.Name, st))
+			ts := c.tenantStatus(ctx, t.Name, st)
+			if d.Masked() {
+				c.maskJobsInProgress(ctx, st, ts)
+			}
+			out.Tenants = append(out.Tenants, ts)
 		}
 		out.NextPageToken = next
 		out.ExpiringKeys = c.expiringKeys(ctx)
@@ -69,7 +75,11 @@ func (s monitorService) GetStatus(ctx context.Context, req *v1.GetStatusRequest)
 	st, err := c.tenantStore(ctx, d, scope.Tenant)
 	switch {
 	case err == nil:
-		out.Tenants = []*v1.TenantStatus{c.tenantStatus(ctx, scope.Tenant, st)}
+		ts := c.tenantStatus(ctx, scope.Tenant, st)
+		if d.Masked() {
+			c.maskJobsInProgress(ctx, st, ts)
+		}
+		out.Tenants = []*v1.TenantStatus{ts}
 		out.Time = timestamp(c.now())
 		c.done(d, st)
 	case fault.KindOf(err) == fault.Unavailable:

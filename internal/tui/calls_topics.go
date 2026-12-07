@@ -196,3 +196,71 @@ func topicWords(texts ...string) []string {
 	}
 	return out
 }
+
+// topicsBatchPreviewMsg is the answer of a change of topics by search's
+// preview: how many rows the search finds and the first of them, with the
+// request that makes the job.
+type topicsBatchPreviewMsg struct {
+	prev *v1.ChangeTopicsBySearchResponse
+	req  *v1.ChangeTopicsBySearchRequest
+}
+
+// topicsBatchStartedMsg is the answer of a change of topics by search that
+// made its job.
+type topicsBatchStartedMsg struct {
+	res *v1.ChangeTopicsBySearchResponse
+}
+
+// topicsBatchLevel is the topic level of a search's level, and false for the
+// instance level, whose rows hold no topics.
+func topicsBatchLevel(l v1.SearchLevel) (v1.TopicLevel, bool) {
+	switch l {
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return v1.TopicLevel_TOPIC_LEVEL_PATIENT, true
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		return v1.TopicLevel_TOPIC_LEVEL_STUDY, true
+	case v1.SearchLevel_SEARCH_LEVEL_SERIES, v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED:
+		return v1.TopicLevel_TOPIC_LEVEL_SERIES, true
+	}
+	return v1.TopicLevel_TOPIC_LEVEL_UNSPECIFIED, false
+}
+
+// topicsBatchChoicesCall reads the first page of the topic names in use at a
+// level, which the form offers to pick.
+func topicsBatchChoicesCall(c *ctx, owner int, tenant string, level v1.TopicLevel) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "topic list", func(ctx context.Context) (*v1.ListTopicNamesResponse, error) {
+			return cl.Topics.ListTopicNames(ctx, &v1.ListTopicNamesRequest{Tenant: tenant, Level: level, PageSize: pageSize})
+		})
+		if err != nil {
+			return failMsg{err}
+		}
+		return choicesMsg{set: choiceSet{topicNames: res.GetNames(), topicsCut: res.GetNextPageToken() != ""}}
+	})
+}
+
+// previewTopicsBatch asks how many rows a change of topics by search would
+// reach and which are the first; nothing is changed.
+func previewTopicsBatch(c *ctx, owner int, req *v1.ChangeTopicsBySearchRequest) tea.Cmd {
+	cl := c.client
+	preview := &v1.ChangeTopicsBySearchRequest{Tenant: req.GetTenant(), Level: req.GetLevel(), Query: req.GetQuery(),
+		Add: req.GetAdd(), Remove: req.GetRemove(), ValidateOnly: true}
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "topic change", func(ctx context.Context) (*v1.ChangeTopicsBySearchResponse, error) {
+			return cl.Topics.ChangeTopicsBySearch(ctx, preview)
+		})
+		return answer(res, err, func(r *v1.ChangeTopicsBySearchResponse) tea.Msg { return topicsBatchPreviewMsg{prev: r, req: req} })
+	})
+}
+
+// startTopicsBatch makes the job of a change of topics by search.
+func startTopicsBatch(c *ctx, owner int, req *v1.ChangeTopicsBySearchRequest) tea.Cmd {
+	cl := c.client
+	return c.call(owner, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "topic change", func(ctx context.Context) (*v1.ChangeTopicsBySearchResponse, error) {
+			return cl.Topics.ChangeTopicsBySearch(ctx, req)
+		})
+		return answer(res, err, func(r *v1.ChangeTopicsBySearchResponse) tea.Msg { return topicsBatchStartedMsg{res: r} })
+	})
+}

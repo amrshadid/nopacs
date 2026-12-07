@@ -122,3 +122,75 @@ func TestMCPTopics(t *testing.T) {
 		t.Errorf("add_topics on a hidden row: error %v, %q; want NOT_FOUND", isErr, text)
 	}
 }
+
+// TestMCPChangeTopicsBySearch guards change_topics_by_search for a masked
+// key: its description says what it does and that a topic grants nothing;
+// the first call answers the server's preview (how many rows, the first of
+// them) and a token and changes nothing; the call with the token makes the
+// job and puts the names on the rows the search finds; a token does not do
+// another change; a name that cannot be a topic and a level that is not one
+// are refused at the preview; and its hints say it changes data.
+func TestMCPChangeTopicsBySearch(t *testing.T) {
+	r := maskedRig(t)
+	m := startMCP(t, r.env)
+
+	var desc string
+	var hints map[string]any
+	for _, tool := range m.request("tools/list", "")["tools"].([]any) {
+		tl := tool.(map[string]any)
+		if tl["name"] == "change_topics_by_search" {
+			desc, _ = tl["description"].(string)
+			hints, _ = tl["annotations"].(map[string]any)
+		}
+	}
+	if !strings.Contains(desc, "grants nothing") || !strings.Contains(desc, "preview") || !strings.Contains(desc, "100000") {
+		t.Fatalf("the description is %q, want what it does, its bound and that a topic grants nothing", desc)
+	}
+	if hints["readOnlyHint"] != false || hints["destructiveHint"] != true {
+		t.Errorf("the hints are %v, want a change that may remove data", hints)
+	}
+
+	call := `{"action":"topic change","args":["lab1"],"flags":{"level":"series","query":"Modality == \"MR\"","add":["to-check"],"remove":["old"]}}`
+	p := m.toolDoc("change_topics_by_search", call)
+	token, _ := p["confirmToken"].(string)
+	cl, _ := p["commandLine"].(string)
+	if p["preview"] != true || token == "" || !strings.Contains(cl, "nopacs topic change") || !strings.Contains(cl, "--add=to-check") {
+		t.Fatalf("the preview is %v, want a token and the command line", p)
+	}
+	if got := r.fake.TopicsOf("lab1", "pat-01/stu-01/3"); len(got) != 0 {
+		t.Fatalf("the preview put %v on the row", got)
+	}
+	if job := r.fake.Job("lab1", "job_1"); job != nil {
+		t.Fatalf("the preview made the job %v", job)
+	}
+	done := m.toolDoc("change_topics_by_search", withToken(call, token))
+	if done["done"] != true {
+		t.Fatalf("the confirmed change is %v", done)
+	}
+	if got := r.fake.TopicsOf("lab1", "pat-01/stu-01/3"); !slices.Equal(got, []string{"to-check"}) {
+		t.Errorf("the row holds %v, want to-check", got)
+	}
+	if job := r.fake.Job("lab1", "job_1"); job.GetTopicsBatch() == nil || job.GetTopicsBatch().GetLevel() != "series" {
+		t.Errorf("the job is %v, want a topics_batch of the series level", job)
+	}
+
+	// A token confirms the change it was given for, not another.
+	other := strings.Replace(call, "to-check", "other", 1)
+	if text, isErr := m.tool("change_topics_by_search", withToken(other, token)); !isErr || !strings.Contains(text, "INVALID_ARGUMENT") {
+		t.Errorf("a token for another change: error %v, %q; want it refused", isErr, text)
+	}
+
+	// A name that is not a topic, and a level that is not one, are refused
+	// by the command already at the preview, so no token is given for them.
+	upper := `{"action":"topic change","args":["lab1"],"flags":{"level":"series","add":["Upper"]}}`
+	if text, isErr := m.tool("change_topics_by_search", upper); !isErr || !strings.Contains(text, "is not a topic") {
+		t.Errorf("a name that is not a topic: error %v, %q; want it refused", isErr, text)
+	}
+	badLevel := `{"action":"topic change","args":["lab1"],"flags":{"level":"instance","add":["a"]}}`
+	if text, isErr := m.tool("change_topics_by_search", badLevel); !isErr || !strings.Contains(text, "--level is patient, study or series") {
+		t.Errorf("a level that is not one: error %v, %q; want it refused", isErr, text)
+	}
+	if text, isErr := m.tool("add_topics", call); !isErr || !strings.Contains(text, "not an action of add_topics") {
+		t.Errorf("another tool's action: error %v, %q; want it refused naming the tool", isErr, text)
+	}
+}

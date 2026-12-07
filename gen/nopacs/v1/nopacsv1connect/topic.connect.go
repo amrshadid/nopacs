@@ -38,6 +38,9 @@ const (
 	// TopicServiceListTopicNamesProcedure is the procedure name of the TopicService's ListTopicNames
 	// RPC.
 	TopicServiceListTopicNamesProcedure = "/nopacs.v1.TopicService/ListTopicNames"
+	// TopicServiceChangeTopicsBySearchProcedure is the procedure name of the TopicService's
+	// ChangeTopicsBySearch RPC.
+	TopicServiceChangeTopicsBySearchProcedure = "/nopacs.v1.TopicService/ChangeTopicsBySearch"
 )
 
 var (
@@ -69,6 +72,13 @@ var (
 			Schema:           v1.File_nopacs_v1_topic_proto.Services().ByName("TopicService").Methods().ByName("ListTopicNames"),
 			Procedure:        TopicServiceListTopicNamesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
+		}
+	})
+	topicServiceChangeTopicsBySearchSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_nopacs_v1_topic_proto.Services().ByName("TopicService").Methods().ByName("ChangeTopicsBySearch"),
+			Procedure:  TopicServiceChangeTopicsBySearchProcedure,
 		}
 	})
 )
@@ -133,6 +143,35 @@ type TopicServiceClient interface {
 	// tenant that does not exist, for a caller who may list every tenant),
 	// unavailable.
 	ListTopicNames(context.Context, *v1.ListTopicNamesRequest) (*v1.ListTopicNamesResponse, error)
+	// ChangeTopicsBySearch adds or removes names on every patient, study or
+	// series a search finds (SearchService.Search's query language), up to
+	// 100000 rows. With validate_only it answers how many rows the search
+	// finds now and the first 20 in the order they were cataloged, changing
+	// nothing; without it, it makes a job of kind topics_batch
+	// (TopicsBatchJob) and answers it, queued. The job changes each row as
+	// AddTopics and RemoveTopics would, in pages that survive a restart: a
+	// name a row holds already is left, a row that would hold more than 32
+	// is left as it is, and each row changed writes one topics_changed
+	// event. It reaches no row cataloged after it was made. One runs at a
+	// time in a tenant. A masked key's preview and job count and change only
+	// the rows it may see, and it reads only the jobs of this kind a masked
+	// key made.
+	//
+	// Role: writer on the tenant.
+	// Audit: one entry in the tenant's log, with the level, the fields its
+	// search compares (never their values), the names asked, the rows found
+	// and the job's id in its details; a preview is audited as a read.
+	// Errors: unauthenticated, permission denied (no grant, or less than
+	// writer; also a tenant that does not exist, for a caller who may not list
+	// every tenant), invalid (a level unspecified; a query the search refuses;
+	// no name, more than 32, one twice, one that cannot be a topic, or one
+	// both added and removed), not found (a tenant that does not exist, for a
+	// caller who may list every tenant), precondition failed (the search
+	// finds more than 100000 rows; another change of topics by search has
+	// not ended, which a masked key is told too, though it cannot read that
+	// job; the catalog is being rebuilt; the tenant is moved or fenced),
+	// unavailable.
+	ChangeTopicsBySearch(context.Context, *v1.ChangeTopicsBySearchRequest) (*v1.ChangeTopicsBySearchResponse, error)
 }
 
 // NewTopicServiceClient constructs a client for the nopacs.v1.TopicService service. Multiple
@@ -201,6 +240,35 @@ type TopicServiceHandler interface {
 	// tenant that does not exist, for a caller who may list every tenant),
 	// unavailable.
 	ListTopicNames(context.Context, *v1.ListTopicNamesRequest) (*v1.ListTopicNamesResponse, error)
+	// ChangeTopicsBySearch adds or removes names on every patient, study or
+	// series a search finds (SearchService.Search's query language), up to
+	// 100000 rows. With validate_only it answers how many rows the search
+	// finds now and the first 20 in the order they were cataloged, changing
+	// nothing; without it, it makes a job of kind topics_batch
+	// (TopicsBatchJob) and answers it, queued. The job changes each row as
+	// AddTopics and RemoveTopics would, in pages that survive a restart: a
+	// name a row holds already is left, a row that would hold more than 32
+	// is left as it is, and each row changed writes one topics_changed
+	// event. It reaches no row cataloged after it was made. One runs at a
+	// time in a tenant. A masked key's preview and job count and change only
+	// the rows it may see, and it reads only the jobs of this kind a masked
+	// key made.
+	//
+	// Role: writer on the tenant.
+	// Audit: one entry in the tenant's log, with the level, the fields its
+	// search compares (never their values), the names asked, the rows found
+	// and the job's id in its details; a preview is audited as a read.
+	// Errors: unauthenticated, permission denied (no grant, or less than
+	// writer; also a tenant that does not exist, for a caller who may not list
+	// every tenant), invalid (a level unspecified; a query the search refuses;
+	// no name, more than 32, one twice, one that cannot be a topic, or one
+	// both added and removed), not found (a tenant that does not exist, for a
+	// caller who may list every tenant), precondition failed (the search
+	// finds more than 100000 rows; another change of topics by search has
+	// not ended, which a masked key is told too, though it cannot read that
+	// job; the catalog is being rebuilt; the tenant is moved or fenced),
+	// unavailable.
+	ChangeTopicsBySearch(context.Context, *v1.ChangeTopicsBySearchRequest) (*v1.ChangeTopicsBySearchResponse, error)
 }
 
 // RegisterTopicServiceHandler registers svc as the nopacs.v1.TopicService implementation on server.
@@ -211,6 +279,7 @@ func RegisterTopicServiceHandler(server *connect.Server, svc TopicServiceHandler
 		connect.Method{Spec: topicServiceRemoveTopicsSpec(), Handler: adapter.removeTopics},
 		connect.Method{Spec: topicServiceGetTopicsSpec(), Handler: adapter.getTopics},
 		connect.Method{Spec: topicServiceListTopicNamesSpec(), Handler: adapter.listTopicNames},
+		connect.Method{Spec: topicServiceChangeTopicsBySearchSpec(), Handler: adapter.changeTopicsBySearch},
 	)
 }
 
@@ -231,6 +300,10 @@ func (UnimplementedTopicServiceHandler) GetTopics(context.Context, *v1.GetTopics
 
 func (UnimplementedTopicServiceHandler) ListTopicNames(context.Context, *v1.ListTopicNamesRequest) (*v1.ListTopicNamesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TopicService.ListTopicNames is not implemented")
+}
+
+func (UnimplementedTopicServiceHandler) ChangeTopicsBySearch(context.Context, *v1.ChangeTopicsBySearchRequest) (*v1.ChangeTopicsBySearchResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.TopicService.ChangeTopicsBySearch is not implemented")
 }
 
 type topicServiceClient struct {
@@ -264,6 +337,14 @@ func (c *topicServiceClient) GetTopics(ctx context.Context, req *v1.GetTopicsReq
 func (c *topicServiceClient) ListTopicNames(ctx context.Context, req *v1.ListTopicNamesRequest) (*v1.ListTopicNamesResponse, error) {
 	var res v1.ListTopicNamesResponse
 	if err := c.client.CallUnary(ctx, topicServiceListTopicNamesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *topicServiceClient) ChangeTopicsBySearch(ctx context.Context, req *v1.ChangeTopicsBySearchRequest) (*v1.ChangeTopicsBySearchResponse, error) {
+	var res v1.ChangeTopicsBySearchResponse
+	if err := c.client.CallUnary(ctx, topicServiceChangeTopicsBySearchSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -313,6 +394,18 @@ func (h topicServiceHandler) listTopicNames(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.ListTopicNames(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h topicServiceHandler) changeTopicsBySearch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ChangeTopicsBySearchRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ChangeTopicsBySearch(ctx, &req)
 	if err != nil {
 		return err
 	}

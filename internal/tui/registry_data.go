@@ -155,6 +155,12 @@ func dataPlaces() []Place {
 			Topic: string(topicTopics), need: writerNeed, Undo: "nopacs topic add TENANT ROW NAME...",
 			Methods: []string{"TopicService.RemoveTopics", "TopicService.GetTopics"},
 			open:    func(c *ctx, a placeArgs) (screen, tea.Cmd) { return nil, newTopicRemoveFlow(c, a.tenant, a.name, "") }},
+		{ID: "tenant/search/topics", Parent: "tenant/search/results", Words: "change topics by search", Title: "Change the topics of the rows of the search of {tenant}", Command: "nopacs topic change {tenant}",
+			Topic: string(topicTopics), need: writerNeed, Undo: "adding a name back or removing it again by the same search reaches every row the search finds, including rows that held the name before the change; undo with the opposite change by the same search only when that is what is meant",
+			Methods: []string{"TopicService.ChangeTopicsBySearch", "TopicService.ListTopicNames"},
+			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {
+				return nil, newTopicsBatchFlow(c, a.tenant, v1.TopicLevel_TOPIC_LEVEL_SERIES, "")
+			}},
 		{ID: "tenant/search/backfill", Parent: "tenant/search", Words: "backfill attribute", Title: "Backfill {name}", Command: "nopacs search backfill {tenant} {name}",
 			Topic: string(topicSearchAttrs), need: adminNeed, Undo: "cannot be undone: the values found stay indexed", Methods: []string{"SearchService.BackfillAttribute"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) {

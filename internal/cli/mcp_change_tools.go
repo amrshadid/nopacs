@@ -43,6 +43,8 @@ const (
 	// row, take them off. get_topics and list_topic_names read them.
 	toolAddTopics    = "add_topics"
 	toolRemoveTopics = "remove_topics"
+	// toolChangeTopicsBySearch changes the topics of every row a search finds.
+	toolChangeTopicsBySearch = "change_topics_by_search"
 )
 
 // mcpChangeTool is one tool that runs commands of the command line.
@@ -88,6 +90,8 @@ var mcpChangeTools = []mcpChangeTool{
 	{toolAddTopics, "Add topics to a row", "Add topics to a patient, a study or a series by its labels: short names (1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\", at most 32 on a row) that mark a record so it can be found again. Give the tenant, the row as patient, patient/study or patient/study/series, then each topic, as args: [\"lab1\", \"pat-01/stu-01\", \"to-check\"] (at most 6 topics a call). A topic grants nothing and changes no file, route, retention or hold; a name the row has already is left as it is. Use list_topic_names to reuse a name in use and get_topics to see a row's.",
 		nil, false, true},
 	{toolRemoveTopics, "Remove topics from a row", "Remove topics from a patient, a study or a series by its labels. Give the tenant, the row as patient, patient/study or patient/study/series, then each topic, as args: [\"lab1\", \"pat-01/stu-01\", \"to-check\"] (at most 6 topics a call). Only the names on the row change; a name the row does not hold is left out. Nothing archived is touched.",
+		nil, true, true},
+	{toolChangeTopicsBySearch, "Change topics by search", "Add or remove topics on every patient, study or series a search finds, as a job. Give action \"topic change\", args [tenant], and flags: level (patient, study or series), query (the search, as the search tool reads it; empty for every row of the level), add and remove (topic names, 1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\"). The first call answers a preview: how many rows the search finds (at most 100000) and the first 20 by their labels, with a confirm token; show it to the person, and only if they approve call again with the token. The job then changes each row as add_topics and remove_topics do: a name a row holds already is left, a row that would hold more than 32 is left as it is. One runs at a time in a tenant; follow it with the jobs tool. A masked key changes only the rows it may see. A topic grants nothing and changes no file, route, retention or hold.",
 		nil, true, true},
 	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
 		[]string{"audit"}, false, true},

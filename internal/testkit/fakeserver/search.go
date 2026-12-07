@@ -187,7 +187,23 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	if req.GetFacet() != "" {
 		out.Facet = s.srch.facet
 	}
-	return proto.Clone(out).(*v1.SearchResponse), nil
+	res := proto.Clone(out).(*v1.SearchResponse)
+	s.fillRowTopics(req.GetTenant(), res)
+	return res, nil
+}
+
+// fillRowTopics gives each patient, study and series of an answer the topics
+// its row holds, as Search does.
+func (s *Server) fillRowTopics(tenantName string, res *v1.SearchResponse) {
+	for _, p := range res.GetPatients() {
+		p.Topics = s.topicsAt(tenantName, p.GetLabel())
+	}
+	for _, st := range res.GetStudies() {
+		st.Topics = s.topicsAt(tenantName, st.GetPatientLabel()+"/"+st.GetLabel())
+	}
+	for _, se := range res.GetSeries() {
+		se.Topics = s.topicsAt(tenantName, se.GetPatientLabel()+"/"+se.GetStudyLabel()+"/"+se.GetLabel())
+	}
 }
 
 // ListSearchAttributes answers the attributes set for the tenant.

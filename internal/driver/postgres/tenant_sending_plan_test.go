@@ -55,6 +55,10 @@ func TestSendingPlans(t *testing.T) {
 		   i % 100 <> 9 AND i % 10 <> 3, '', '', timestamptz 'epoch' + i * interval '1 second', NULL,
 		   timestamptz 'epoch' + i * interval '1 second', NULL, timestamptz 'epoch' + i * interval '1 second', '', '', 'l' || i,
 		   true, true, true, 0, '', '', 0, 1, 1, 10, 100, 10, 100, 0, 0, 0, 0, 0, 0, NULL, 0 FROM generate_series(1, 20000) i`,
+		// The changes of topics by search's own rows, half of them masked: an
+		// empty table plans as a scan whatever its key, so the check made for
+		// each job is a probe of its key among many.
+		`INSERT INTO topics_batch_jobs SELECT 'j' || i, 'series', '', 'x', '', 'k', i % 2 = 0, 0, 0 FROM generate_series(1, 20000, 40) i`,
 		`INSERT INTO job_series SELECT 'j' || (i % 2000 + 1), i, 'u' || i, '', '', 10, 100, 0, 0, 0, 0, 0, 0, 0, false
 		 FROM generate_series(1, 20000) i`,
 		// The revisions a job's units sent: an empty table plans as a

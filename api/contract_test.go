@@ -91,6 +91,9 @@ var patientDataFields = []string{
 	"nopacs.v1.SaveSearchRequest.query",
 	"nopacs.v1.SaveSearchRequest.description",
 	"nopacs.v1.SendBatchJob.query",
+	// A change of topics by search's condition, as a batch send's.
+	"nopacs.v1.ChangeTopicsBySearchRequest.query",
+	"nopacs.v1.TopicsBatchJob.query",
 	"nopacs.v1.EditPreviewAttribute.old_value",
 	"nopacs.v1.EditPreviewAttribute.new_value",
 	"nopacs.v1.PatientIDIssuer.issuer",
@@ -1661,6 +1664,21 @@ var textFields = []string{
 	"nopacs.v1.TopicsChanged.series_id",
 	"nopacs.v1.TopicsChanged.added",
 	"nopacs.v1.TopicsChanged.removed",
+	// A change of topics by search: the tenant, the level word, topic names
+	// and a search's condition, whose literals may be what a person typed,
+	// so it is redacted and listed in patientDataFields too, as a search's
+	// is; the rows a search answers carry their topic names.
+	"nopacs.v1.ChangeTopicsBySearchRequest.tenant",
+	"nopacs.v1.ChangeTopicsBySearchRequest.query",
+	"nopacs.v1.ChangeTopicsBySearchRequest.add",
+	"nopacs.v1.ChangeTopicsBySearchRequest.remove",
+	"nopacs.v1.TopicsBatchJob.level",
+	"nopacs.v1.TopicsBatchJob.query",
+	"nopacs.v1.TopicsBatchJob.add",
+	"nopacs.v1.TopicsBatchJob.remove",
+	"nopacs.v1.Patient.topics",
+	"nopacs.v1.Study.topics",
+	"nopacs.v1.Series.topics",
 	// The installation's feed: ids of keys, tenants and audit entries,
 	// names of configurations and of the fields a change named; never a
 	// key's value or what a field holds.

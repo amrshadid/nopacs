@@ -129,14 +129,20 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 		n := got.Total
 		out.TotalCount = &n
 	}
-	for _, it := range got.Patients {
-		out.Patients = append(out.Patients, patientMessage(it))
+	for i, it := range got.Patients {
+		m := patientMessage(it)
+		m.Topics = rowTopics(got.Topics, i)
+		out.Patients = append(out.Patients, m)
 	}
-	for _, it := range got.Studies {
-		out.Studies = append(out.Studies, studyMessage(it))
+	for i, it := range got.Studies {
+		m := studyMessage(it)
+		m.Topics = rowTopics(got.Topics, i)
+		out.Studies = append(out.Studies, m)
 	}
-	for _, it := range got.Series {
-		out.Series = append(out.Series, seriesMessage(it))
+	for i, it := range got.Series {
+		m := seriesMessage(it)
+		m.Topics = rowTopics(got.Topics, i)
+		out.Series = append(out.Series, m)
 	}
 	for _, it := range got.Instances {
 		out.Instances = append(out.Instances, searchInstanceMessage(it))
@@ -203,6 +209,16 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 			Description: a.Description, Kind: a.Kind(), Example: a.Example, Multi: a.Multi, Sortable: sortable(a.Keyword, query.LevelInstance)})
 	}
 	return out, nil
+}
+
+// rowTopics returns the topics of the row at index i of a page, from the
+// store's one entry per row (tenant.SearchResult.Topics); none when the
+// store answered no entry for it.
+func rowTopics(topics [][]string, i int) []string {
+	if i < len(topics) {
+		return topics[i]
+	}
+	return nil
 }
 
 // searchInstanceMessage returns an instance a search answers as the

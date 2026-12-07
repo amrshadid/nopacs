@@ -345,12 +345,12 @@ func searchTable(a *app, w io.Writer, items []proto.Message) error {
 		switch s := it.(type) {
 		case *v1.Series:
 			seriesList = append(seriesList, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
-				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
+				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
 		case *v1.Study:
 			studies = append(studies, []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-				count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
+				count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
 		case *v1.Patient:
-			patients = append(patients, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
+			patients = append(patients, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), topicCell(s.GetTopics())})
 		case *v1.SearchInstance:
 			instances = append(instances, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetSeriesLabel(), output.Clean(s.GetSopInstanceUid()),
 				instanceNumber(s), output.Clean(s.GetSopClassUid()), output.Human(s.GetSizeBytes())})
@@ -360,13 +360,19 @@ func searchTable(a *app, w io.Writer, items []proto.Message) error {
 	case len(instances) > 0:
 		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "SERIES", "SOP INSTANCE UID", "NUMBER", "SOP CLASS UID", "SIZE"}, instances)
 	case len(seriesList) > 0:
-		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "SERIES", "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE"}, seriesList)
+		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "SERIES", "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE", "TOPICS"}, seriesList)
 	case len(studies) > 0:
-		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "DATE", "SERIES", "INSTANCES", "SIZE"}, studies)
+		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "DATE", "SERIES", "INSTANCES", "SIZE", "TOPICS"}, studies)
 	case len(patients) > 0:
-		return output.Table(w, a.style(), []string{"PATIENT", "STUDIES", "INSTANCES", "SIZE"}, patients)
+		return output.Table(w, a.style(), []string{"PATIENT", "STUDIES", "INSTANCES", "SIZE", "TOPICS"}, patients)
 	}
 	return output.Table(w, a.style(), []string{"MATCHES"}, nil)
+}
+
+// topicCell writes a row's topics for a table: the names, comma separated, or
+// "-" for none.
+func topicCell(topics []string) string {
+	return output.Dash(output.Clean(strings.Join(topics, ", ")))
 }
 
 // searchRefs writes each row of a search as its reference, one per line: the

@@ -205,7 +205,23 @@ func JobProgress(c *v1.JobCounts) string { return jobProgress(c, "sent", "refuse
 // out, and the others' sent or refused.
 func JobProgressOf(j *v1.Job) string {
 	sent, refused := JobCountWords(j)
+	if _, ok := j.GetKind().(*v1.Job_TopicsBatch); ok {
+		return jobProgressOf(JobCountsOf(j), sent, refused, "rows")
+	}
 	return jobProgress(j.GetCounts(), sent, refused)
+}
+
+// JobCountsOf is a job's counts as the progress of its kind is drawn. A
+// change of topics by search counts rows, not instances: its series are the
+// rows found and reached, so they are read as the total and the answered, and
+// the rows left unchanged as the warned; every other job's counts are its own.
+func JobCountsOf(j *v1.Job) *v1.JobCounts {
+	c := j.GetCounts()
+	if _, ok := j.GetKind().(*v1.Job_TopicsBatch); !ok || c == nil {
+		return c
+	}
+	return &v1.JobCounts{Instances: c.GetSeries(), InstancesSent: c.GetInstancesSent(), InstancesWarned: c.GetInstancesWarned(),
+		InstancesRefused: c.GetInstancesRefused(), InstancesRemaining: max(c.GetSeries()-c.GetSeriesDone(), 0), Listed: true}
 }
 
 // JobCountWords names the two outcomes of a job's instances as its kind
@@ -224,6 +240,8 @@ func JobCountWords(j *v1.Job) (sent, refused string) {
 		return "deleted", "failed"
 	case *v1.Job_DeleteBatch:
 		return "deleted", "skipped"
+	case *v1.Job_TopicsBatch:
+		return "changed", "left full"
 	case *v1.Job_ImportJob:
 		// Files archived (new or already held) and files refused (skipped,
 		// quarantined, lost, failed or discarded), as the job's counts mean them.
@@ -235,9 +253,19 @@ func JobCountWords(j *v1.Job) (sent, refused string) {
 // jobProgress words counts with the given names of the sent and refused
 // outcomes.
 func jobProgress(c *v1.JobCounts, sentWord, refusedWord string) string {
-	s := fmt.Sprintf("%d of %d instances answered (%d%%): %d %s", JobDone(c), c.GetInstances(), JobPercent(c), c.GetInstancesSent(), sentWord)
+	return jobProgressOf(c, sentWord, refusedWord, "instances")
+}
+
+// jobProgressOf is jobProgress counting the given unit, with the words of a
+// unit that has no series to count.
+func jobProgressOf(c *v1.JobCounts, sentWord, refusedWord, unit string) string {
+	warned := "with a warning"
+	if unit != "instances" {
+		warned = "unchanged"
+	}
+	s := fmt.Sprintf("%d of %d %s answered (%d%%): %d %s", JobDone(c), c.GetInstances(), unit, JobPercent(c), c.GetInstancesSent(), sentWord)
 	if c.GetInstancesWarned() > 0 {
-		s += fmt.Sprintf(", %d with a warning", c.GetInstancesWarned())
+		s += fmt.Sprintf(", %d %s", c.GetInstancesWarned(), warned)
 	}
 	if c.GetInstancesRefused() > 0 {
 		s += fmt.Sprintf(", %d %s", c.GetInstancesRefused(), refusedWord)

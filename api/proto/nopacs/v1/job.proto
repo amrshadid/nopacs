@@ -1583,6 +1583,34 @@ message SearchBackfillJob {
   int64 series_skipped = 2;
 }
 
+// TopicsBatchJob is a job that adds or removes topics on every patient,
+// study or series a search finds (TopicService.ChangeTopicsBySearch, which
+// makes it; never CreateJob). Its counts read: series, the rows the search
+// found when it was made, grown when a page reaches a row that matches only
+// since; series_done, the rows reached; sent, the rows changed; warned,
+// those left unchanged (holding the change already, or deleted since);
+// refused, those left because they would hold more than 32 topics. It ends
+// done, partial when any row was left full, and failed, with its reason,
+// when its search no longer runs (an extra attribute it names was removed).
+// It cannot be retried; a new change by search is made instead.
+message TopicsBatchJob {
+  // The level of its rows: "patient", "study" or "series".
+  string level = 1;
+
+  // Its search, as the server keeps it. Empty for every row of the level.
+  string query = 2 [debug_redact = true];
+
+  // The topics added to each row.
+  repeated string add = 3;
+
+  // The topics removed from each row.
+  repeated string remove = 4;
+
+  // Whether a masked key made it: it reaches only the rows that key may
+  // see.
+  bool masked = 5;
+}
+
 // DeidCoverageJob is a job that builds the tenant's coverage report
 // (DeidService.RefreshCoverage), reading each series' metadata file. Its
 // counts are of series: instances is the series it covers, sent the series
@@ -1939,6 +1967,10 @@ message Job {
     // Whole studies pulled in from one of the tenant's nodes
     // (NodeService.Retrieve).
     RetrieveJob retrieve = 29;
+
+    // Topics added to or removed from every row a search finds
+    // (TopicService.ChangeTopicsBySearch).
+    TopicsBatchJob topics_batch = 30;
   }
 
   // Where it is.

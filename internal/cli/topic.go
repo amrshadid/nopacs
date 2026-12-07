@@ -114,7 +114,7 @@ func (a *app) newTopic() *cobra.Command {
 Name a row as <patient>, <patient>/<study> or <patient>/<study>/<series> after
 the tenant, by labels. Adding and removing need the writer role on the tenant;
 showing and listing need the reader role.`,
-		a.newTopicAdd(), a.newTopicRemove(), a.newTopicShow(), a.newTopicList())
+		a.newTopicAdd(), a.newTopicRemove(), a.newTopicChange(), a.newTopicShow(), a.newTopicList())
 }
 
 // topicsDetails writes a row's topics: the row, then one line per topic.

@@ -1,6 +1,7 @@
 import datetime
 
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
+from nopacs.v1 import job_pb2 as _job_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -136,3 +137,29 @@ class ListTopicNamesResponse(_message.Message):
     names: _containers.RepeatedCompositeFieldContainer[TopicName]
     next_page_token: str
     def __init__(self, names: _Optional[_Iterable[_Union[TopicName, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
+
+class ChangeTopicsBySearchRequest(_message.Message):
+    __slots__ = ("tenant", "level", "query", "add", "remove", "validate_only")
+    TENANT_FIELD_NUMBER: _ClassVar[int]
+    LEVEL_FIELD_NUMBER: _ClassVar[int]
+    QUERY_FIELD_NUMBER: _ClassVar[int]
+    ADD_FIELD_NUMBER: _ClassVar[int]
+    REMOVE_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    tenant: str
+    level: TopicLevel
+    query: str
+    add: _containers.RepeatedScalarFieldContainer[str]
+    remove: _containers.RepeatedScalarFieldContainer[str]
+    validate_only: bool
+    def __init__(self, tenant: _Optional[str] = ..., level: _Optional[_Union[TopicLevel, str]] = ..., query: _Optional[str] = ..., add: _Optional[_Iterable[str]] = ..., remove: _Optional[_Iterable[str]] = ..., validate_only: _Optional[bool] = ...) -> None: ...
+
+class ChangeTopicsBySearchResponse(_message.Message):
+    __slots__ = ("rows", "first", "job")
+    ROWS_FIELD_NUMBER: _ClassVar[int]
+    FIRST_FIELD_NUMBER: _ClassVar[int]
+    JOB_FIELD_NUMBER: _ClassVar[int]
+    rows: int
+    first: _containers.RepeatedCompositeFieldContainer[TopicTarget]
+    job: _job_pb2.Job
+    def __init__(self, rows: _Optional[int] = ..., first: _Optional[_Iterable[_Union[TopicTarget, _Mapping]]] = ..., job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
