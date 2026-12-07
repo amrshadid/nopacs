@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // EnsurePrivateDir makes dir, mode 0700, when it does not exist; when it
@@ -31,11 +32,11 @@ func EnsurePrivateDir(dir string) error {
 		}
 		return nil
 	case !errors.Is(err, fs.ErrExist):
-		return fault.Wrap(fault.Internal, err, "server: cannot make the directory "+dir)
+		return fault.Wrap(fault.Internal, err, "server: cannot make the directory "+dir+fileerr.Why(err))
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "server: cannot look at "+dir)
+		return fault.Wrap(fault.Internal, err, "server: cannot look at "+dir+fileerr.Why(err))
 	}
 	if !info.IsDir() {
 		return fault.New(fault.Invalid, "server: "+dir+" is not a directory (a link is not accepted); move it away")

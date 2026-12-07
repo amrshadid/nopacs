@@ -121,6 +121,11 @@ const (
 // uses for states. A word that is none of them has no tone.
 func wordTone(text string) (word string, t tone) {
 	trimmed := strings.TrimLeft(text, " ")
+	// An audit verdict of a log found changed is red; "not" alone is not
+	// a state word ("not tried" is neither good nor bad).
+	if strings.HasPrefix(trimmed, "NOT intact") {
+		return "NOT", toneBad
+	}
 	end := strings.IndexFunc(trimmed, func(r rune) bool { return r == ' ' || r == ':' || r == ',' || r == '(' })
 	if end < 0 {
 		end = len(trimmed)
@@ -131,7 +136,7 @@ func wordTone(text string) (word string, t tone) {
 		"active", "idle", "serving", "running", "yes", "enabled", "passed":
 		return word, toneGood
 	case "starting", "warned", "partial", "pending", "waiting", "switching", "held", "importing", "receiving", "storing", "checking",
-		"degraded", "suspended", "nearly", "differs", "retrieving", "arriving", "scheduled", "in":
+		"degraded", "suspended", "nearly", "differs", "retrieving", "arriving", "scheduled", "in", "nothing":
 		return word, toneWarn
 	case "disabled", "paused", "off", "no", "queued":
 		return word, toneOff

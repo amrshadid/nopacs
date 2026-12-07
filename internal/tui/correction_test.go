@@ -327,14 +327,14 @@ func TestProfilesRoutesAndTheSealVerify(t *testing.T) {
 	r.expect("Routes of scanner1", "lab-a", "lab-b", "every study")
 	r.key("esc", "esc", "esc", "v")
 	r.expect("Audit seal of tenant t000")
-	r.expectRow("Intact", "yes")
+	r.expectRow("Status", "● verified")
 	r.expectRow("Last checkpoint", "")
 	r.key("esc")
 
 	r.fake.SetVerifyAnswer(&v1.VerifyAuditResponse{Intact: false, EntriesChecked: 10, Problems: []*v1.AuditVerifyProblem{{Kind: v1.AuditVerifyProblemKind_AUDIT_VERIFY_PROBLEM_KIND_CHAIN_BROKEN, Seq: 7, Detail: "the entry's chain does not match"}}}, 0)
 	r.key("v")
 	r.expect("Audit seal of tenant t000", "─ Problems ")
-	r.expectRow("Intact", "NO")
+	r.expectRow("Status", "● NOT intact: 1 problem")
 	r.expectRow("Problem", "")
 	r.expectWhole("at seq 7", "the entry's chain does not match")
 }

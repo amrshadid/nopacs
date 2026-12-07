@@ -114,8 +114,10 @@ servers (Silo and RustFS). `CI Passed` is the one check the branches require. Th
   check-quick`), and the jobs of the areas it touches: the database drivers
   against Postgres (`internal/driver`, `tenant`, `master`, `registry`), the
   S3 driver against the S3 servers (`internal/blob`), the clients against the
-  contract (`api/`, `gen/`, `clients/`, `internal/api`), the reception proofs
-  and benchmark (`internal/receive`, `servecmd`, `server`, `cmd/`). A change
+  contract (`api/`, `gen/`, `clients/`, `internal/api`), the reception proof
+  and benchmark (`internal/receive`, `servecmd`, `server`, `cmd/`). The proof
+  of the installed binary (`scripts/prove/run.sh`, about thirteen minutes)
+  waits for the full run. A change
   to documentation alone runs only `check-doc-links`, `check-docs` and
   `check-comments`.
 - **A push to `develop`** (each merged pull request), **a pull request into

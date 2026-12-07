@@ -232,6 +232,38 @@ nopacs audit export --tenant lab1 --out lab1-audit.jsonl
 python3 scripts/prove/audit_verify.py lab1-audit.jsonl --public-key 1=audit-key-1.pem
 ```
 
+The first example, on a tenant's log sealed once with nothing written since:
+
+```text
+Log:             the audit log of tenant lab1
+Status:          verified: 1 entry, 1 checkpoint
+Checked:         1 entry, 1 checkpoint
+Last checkpoint: seq 1 to 1, 2026-12-06 14:36:48 +02:00
+Its digest:      f9a66cf3bcfbc912d1ef2ea0aee38c48da707d01935e0a2833d680669e5a3788
+```
+
+The second, on the installation's log with two entries written after the last
+seal:
+
+```text
+Log:             the installation's audit log
+Status:          verified: 9 entries, 2 checkpoints
+Checked:         9 entries, 2 checkpoints
+Unsealed:        2 (sealed at the next pass; no verification covers them)
+Last checkpoint: seq 3 to 9, 2026-12-06 14:36:48 +02:00
+Its digest:      1c306954fb9076adcc2dac4e3dcefe3b2549248ec9466b3f36bacfe77b8d9e5d
+```
+
+The `Status` line has three outcomes. `verified: N entries, M checkpoints`: that
+much was recomputed and checked, and nothing was wrong. `nothing verified yet:
+no entry is sealed`, with the count of entries that wait for the next seal: the
+log has no checkpoint yet (a new tenant before its first pass), so no
+verification covers anything; the command exits 0, because nothing is wrong, but
+this is not a pass, and a check that needs a positive count says so with
+`--expect-seq`. `NOT intact: P problems`, with the problems listed below and exit
+1. The `Unsealed` line appears only when entries are waiting; they are covered by
+no verification until the next seal.
+
 `verify` recomputes the chain and checks each checkpoint's signature with the
 public keys of the key file, the anchors the installation's log and each
 tenant's keep of each other, and the values you kept outside the installation:

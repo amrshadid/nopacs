@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // Windows gives a file an access list (a DACL: discretionary access control
@@ -222,7 +223,7 @@ func (fileSystem) checkDir(string, string) error {
 func (fileSystem) checkPrivate(f *os.File, path string) error {
 	info, err := f.Stat()
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked"+fileerr.Why(err))
 	}
 	if !info.Mode().IsRegular() {
 		return fault.New(fault.Invalid, "secret: the key file "+path+" is not a regular file")

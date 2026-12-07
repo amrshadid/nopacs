@@ -299,7 +299,9 @@ live storages.
 >
 > 1. Copy the storages with their own tools (a directory's copy, a bucket's
 >    versioned copy).
-> 2. Restore on a machine that has no route to the originals, or name every
+> 2. Restore on a machine that has no route to the originals ([Rehearse a
+>    restore on an isolated network](#rehearse-a-restore-on-an-isolated-network)
+>    is a complete example), or name every
 >    copy at the restore with `--directory-root`, `--s3-endpoint` or
 >    `--s3-bucket`; once one copy is named, a storage given none is refused
 >    by name.
@@ -575,6 +577,9 @@ on from where it stood. This walkthrough shows both, on a spare machine,
 against a manifest kept outside the installation. It was run as written on a
 disposable installation with synthetic data (2 patients, 2 studies, 4 series,
 12 instances); the outputs below are that run's, shortened.
+[Rehearse a restore on an isolated network](#rehearse-a-restore-on-an-isolated-network)
+does the same in containers, with PostgreSQL and an S3 server over TLS, from
+the backup to every check.
 
 ### Before the backup: keep a manifest outside the installation
 
@@ -745,7 +750,7 @@ holds:
 | Counts and identifiers | `nopacs catalog patients\|studies\|series lab1 --json $R`, compared with the files kept | the patients, studies, series, instances, labels, UIDs, sizes and series manifest digests are the same |
 | Every object, same bytes | `nopacs dataset download lab1 --modality MR --out /safe/after-bag --layout bagit $R`, then `diff <(sort /safe/before-bag/manifest-sha256.txt) <(sort /safe/after-bag/manifest-sha256.txt)` | the download exits 0 and the two manifests are equal |
 | Bytes against the catalog | `nopacs job scrub lab1 --wait --data-dir /var/lib/nopacs` | it ends `done` with no finding (`nopacs job findings lab1`) |
-| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | `Intact: yes`, exit 0 |
+| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | exit 0 and a `Status:` of `verified:` with a positive number of entries (`nothing verified yet` is not a pass: no entry was sealed, so nothing was checked) |
 | Audit, outside the server | `nopacs audit export --tenant lab1 --out /safe/after-audit-lab1.jsonl $A`, then `python3 scripts/prove/audit_verify.py /safe/after-audit-lab1.jsonl --public-key 1=/safe/audit-key-1.pem --expect-seq 77 --expect-digest e81a37ad...` | `audit_verify: ok`, every signature checked by openssl with the key kept, not the one in the file |
 
 `nopacs dataset check lab1 /safe/before-bag $R` answers whether the restored
@@ -781,6 +786,286 @@ by the download's digests or by the scrub. `--skip-object-check` leaves the
 restore's check out (`objects: NOT checked (--skip-object-check)` in the
 report), for a storage too large to ask object by object before the server
 starts; run the scrub then.
+
+## Rehearse a restore on an isolated network
+
+The surest rehearsal restores the backup where nothing can reach the live
+storages: a second host, or containers on a network with no route out. The
+copies then take the live names (the backup's PostgreSQL and S3 addresses
+resolve to the copies), so no `--s3-endpoint` or `--directory-root` is
+needed, and a mistake cannot touch the live installation. This section is one
+complete example with Docker, every step in order. It was run as written on
+one machine (an Apple silicon Mac, Docker 29 in Colima, `linux/arm64`), the
+live site on a network of its own, with synthetic data: 2 patients, 4
+studies, 8 series, 48 instances, an S3 storage over TLS with a private
+authority, the master and the tenant on PostgreSQL. The outputs below are
+that run's, shortened. `scripts/prove/restore-rehearsal.sh` (`make
+prove-restore-rehearsal`) runs the same steps, the live site included, and
+removes everything it made.
+
+### What the rehearsal needs
+
+| From the live site | How it reaches the rehearsal | Its acceptance |
+|---|---|---|
+| The server's version and image | The same image, pulled by digest or loaded from a saved copy (below) | `nopacs version` prints the same version and commit on both |
+| The backup | Copied as a file: `nopacs backup create`, then `docker cp` or `scp` | `nopacs-server backup verify` on the rehearsal says `is whole`, and the file's SHA-256 is the one printed when it was made |
+| The installation key file | Copied apart from the backup, by another way | The verify opens the file with it |
+| Every bucket of every tenant the backup holds | A copy made with the S3 server's own tools (`mc mirror`, a replication, a versioned copy) | The copy's object count is the source's; the restore's check finds every object at its size |
+| The S3 identities and their policies | An export of the S3 server's identities (`mc admin cluster iam export` on a MinIO-compatible server), or the same identities made again by hand. **The export holds every identity's secret key: treat it as a secret.** | The storage answers at the dry run with the credentials the backup holds |
+| The PostgreSQL roles and their passwords | From your own secret store: the tenants' addresses in the backup keep their user and password | The restore loads every tenant's database |
+| The CA's public certificate, when the S3 server's certificate is a private authority's | A copy of the public certificate only, never its key | The dry run says `answers: yes` |
+| What the restore is judged against | Kept outside the installation before the backup ([Before the backup](#before-the-backup-keep-a-manifest-outside-the-installation)) | The checks below |
+
+A full backup holds every tenant, and a restore reconciles every tenant's
+storages: a storage it cannot open stops the whole restore before any key
+is suspended or any storage is taken. Rehearsing one tenant of many therefore
+needs the buckets (or directories) of all of them, each under the name the
+backup saved. To move one tenant alone, use an [export and an
+import](#moving-a-tenant-to-another-installation) instead.
+
+### Record the images
+
+Record the image ID and platform of every service image the rehearsal uses,
+and keep an authorized copy of each: a registry may stop serving a pinned tag
+or digest (a third-party S3 image did), and the rehearsal must be repeatable
+with the same bytes.
+
+```sh
+for i in ghcr.io/amrshadid/nopacs:0.1.0-rc.1 postgres:17 "$S3_IMAGE" alpine:3.20; do
+  docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}} {{index .RepoTags 0}}' "$i"
+done
+docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:0.1.0-rc.1 postgres:17 "$S3_IMAGE" alpine:3.20
+```
+
+The run's images (the NoPACs image was built from the checkout with `make
+image`; use the released one in a real rehearsal):
+
+```text
+sha256:fb8c38a9d07431c753688671e5a4c31d3030077ea1c8dcbe65332623e07feb56 linux/arm64 nopacs:rehearsal
+sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac linux/arm64 postgres:17
+sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329 linux/arm64 pgsty/silo@sha256:c20d1123...
+sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc linux/arm64 alpine:3.20
+```
+
+On the rehearsal host, `docker load -i rehearsal-images.tar`, then run the
+same `docker image inspect` and compare: the IDs must be the same, and the
+platform the host's (an `amd64` image loaded on an `arm64` host runs under
+emulation, if at all).
+
+### On the live site, before the backup
+
+Keep the manifest, the catalog and the newest audit checkpoints as
+[Before the backup](#before-the-backup-keep-a-manifest-outside-the-installation)
+says; here, on the server's local socket:
+
+```sh
+docker exec nopacs nopacs catalog series lab1 --all --json > keep/series.json
+docker exec nopacs nopacs dataset download lab1 --receiver tree --layout bagit --out /tmp/before-bag
+docker cp nopacs:/tmp/before-bag keep/before-bag
+docker exec nopacs nopacs audit verify --tenant lab1       # Last checkpoint: seq ..., Its digest: ...
+docker exec nopacs nopacs audit verify                     # the installation's log, the same two values
+```
+
+Keep the `Last checkpoint` seq and `Its digest` of each log. Then the
+backup, the key file apart, the bucket's objects and the identities:
+
+```sh
+docker exec nopacs nopacs backup create --out /var/lib/nopacs/nopacs.backup
+docker cp nopacs:/var/lib/nopacs/nopacs.backup transfer/backup/
+docker cp nopacs:/var/lib/nopacs/key transfer/key/nopacs.key    # carried apart from the backup
+mc mirror live/nopacs-lab1 transfer/nopacs-lab1                  # every bucket of every tenant
+mc admin cluster iam export live                                 # s3-iam-info.zip: a secret
+```
+
+```text
+Backup:       /var/lib/nopacs/nopacs.backup: 297.3 KiB, SHA-256 6420a1f2442815ffd9276de80b0c326d16ad14dc07effdd49fadf0980dc07572
+Tenant lab1:  as of 2026-12-06 14:33:10 +00:00: 134 tables, 415 rows
+```
+
+### 1. An internal network, checked first
+
+```sh
+docker network create --internal rehearsal
+docker network inspect -f '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}' rehearsal
+```
+
+`--internal` gives the network no route out and no published port. Check
+again once the services run: `true` and only the rehearsal's containers,
+and `docker port NAME` empty for each.
+
+```text
+true rehearsal-s3 rehearsal-postgres
+```
+
+### 2. PostgreSQL under the saved name
+
+The tenants' addresses in the backup name the host `postgres`, so the
+service takes that alias. The master's database and each tenant's are
+empty, each owned by the role its saved address logs in as, at the same
+password; the scratch schema a tenant on PostgreSQL rebuilds its catalog in
+is made in the tenant's database, owned by its role.
+
+```sh
+docker run -d --name rehearsal-postgres --network rehearsal --network-alias postgres \
+  -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" postgres:17
+docker exec rehearsal-postgres pg_isready -U postgres -h 127.0.0.1     # again until it answers
+docker exec -i rehearsal-postgres psql -v ON_ERROR_STOP=1 -U postgres <<SQL
+CREATE ROLE nopacs LOGIN PASSWORD '$MASTER_PASSWORD';
+CREATE DATABASE nopacs OWNER nopacs;
+CREATE ROLE lab1 LOGIN PASSWORD '$LAB1_PASSWORD';
+CREATE DATABASE lab1 OWNER lab1;
+SQL
+docker exec rehearsal-postgres psql -U lab1 -d lab1 -c 'CREATE SCHEMA rebuild'
+```
+
+### 3. The S3 server over TLS, with the copied bucket and identities
+
+The storage's endpoint in the backup is `https://s3`, so the copy answers
+the name `s3` on port 443 with a certificate for that name, issued by the
+same private authority (`public.crt` and `private.key` in the volume
+`rehearsal-s3-certs`). The example's server is MinIO-compatible, so its
+own client copies the bucket in and imports the identities; `transfer` is a
+volume holding the bucket's copy and the export.
+
+```sh
+docker run -d --name rehearsal-s3 --network rehearsal --network-alias s3 \
+  -e MINIO_ROOT_USER=rehearsal-root -e MINIO_ROOT_PASSWORD="$COPY_ROOT_PASSWORD" \
+  -v rehearsal-s3-certs:/certs:ro -v rehearsal-s3-data:/data "$S3_IMAGE" server /data --address :443 --certs-dir /certs
+alias mc='docker run --rm --network rehearsal -w /transfer -e SSL_CERT_FILE=/ca/ca.crt \
+  -e MC_HOST_s3=https://rehearsal-root:$COPY_ROOT_PASSWORD@s3 \
+  -v rehearsal-ca:/ca:ro -v rehearsal-transfer:/transfer --entrypoint mc $S3_IMAGE'
+mc mb s3/nopacs-lab1
+mc mirror nopacs-lab1 s3/nopacs-lab1
+mc admin cluster iam import s3 s3-iam-info.zip
+```
+
+The import brings back each identity with its policy: here `lab1-writer`,
+which may use the bucket `nopacs-lab1` and no other. Then write a marker
+that only the copy holds, so you can tell which server answers the name:
+
+```sh
+mc mb s3/rehearsal-marker
+mc cp marker.txt s3/rehearsal-marker/marker.txt     # "the copy, made 2026-12-06T14:33:15Z"
+```
+
+### 4. The key, the authority and the backup, for user 65532
+
+The image runs as user 65532. The key file and its directory must belong to
+it and be private to it, and the CA's certificate, a public file, must be
+readable by it; each goes on a volume of its own, mounted read only:
+
+```sh
+docker run --rm -v rehearsal-keys:/v alpine:3.20 sh -c \
+  'chown -R 65532:65532 /v && chmod 0700 /v && chmod 0400 /v/nopacs.key'
+docker run --rm -v rehearsal-ca:/v alpine:3.20 sh -c 'chown 0:0 /v/ca.crt && chmod 0444 /v/ca.crt'
+docker run --rm -v rehearsal-backup:/v alpine:3.20 sh -c \
+  'chown 65532:65532 /v/nopacs.backup && chmod 0400 /v/nopacs.backup'
+```
+
+(Each file was copied into its volume first, with `docker cp` into a
+container that mounts it.) The restore's data directory is a new, empty
+volume, `rehearsal-data`: mounted on `/var/lib/nopacs` it takes the image's
+owner and mode. Every command below runs in a container of its own with
+these mounts:
+
+```sh
+alias rehearse='docker run --rm --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
+  -v rehearsal-ca:/ca:ro -v rehearsal-keys:/keys:ro -v rehearsal-backup:/backup:ro \
+  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1'
+export MASTER_DB="postgres://nopacs:$MASTER_PASSWORD@postgres:5432/nopacs?sslmode=disable"
+```
+
+### 5. Verify, dry run, restore, serve
+
+```sh
+rehearse backup verify /backup/nopacs.backup --key-file /keys/nopacs.key
+rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
+  --master-env MASTER_DB --scratch-schema rebuild --dry-run
+```
+
+```text
+The backup /backup/nopacs.backup of installation mzfw4tqneqxspykcijn6zag4mq, made at 2026-12-06T14:33:10Z, is whole: ...
+...
+Tenant lab1:
+  storage main (s3)
+    read at:      https://s3, bucket nopacs-lab1
+    answers:      yes
+    owner record: none
+    the backup holds owner generation none
+    the restore would: take it over at owner generation 1
+
+The restore would proceed: ...
+```
+
+The dry run prints the same endpoint and bucket as the live site would, since
+the names are the same: the names alone do not prove which server answered.
+The marker does, read through the same name from inside the network, and so
+does the copy's owner record after the restore (below):
+
+```sh
+mc cat s3/rehearsal-marker/marker.txt       # the copy, made 2026-12-06T14:33:15Z
+```
+
+When the CA's certificate cannot be read by user 65532 (here `chmod 0400`,
+still owned by root), the dry run says so instead of only that the storage
+could not be reached:
+
+```text
+    answers:      NO: the storage main cannot be opened: opening the storage failed: the storage's TLS certificate is
+      not trusted (signed by an unknown authority); SSL_CERT_FILE /ca/ca.crt cannot be read by user 65532: permission denied
+      (read once per process; restart after changing it)
+The restore would REFUSE before writing anything; the reason follows this report.
+```
+
+Make it readable again (`chmod 0444`), then restore and serve:
+
+```sh
+rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
+  --master-env MASTER_DB --scratch-schema rebuild
+docker run -d --name rehearsal-nopacs --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
+  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 serve --master-env MASTER_DB
+alias restored='docker exec rehearsal-nopacs nopacs'
+```
+
+```text
+Tenant lab1:
+  storage main taken over at owner generation 1
+  correction records read: 0
+  catalog rebuilt from the storages by job restore... (done)
+  objects: all 48 the catalog names are on their storages at their recorded size (... read by scrub job
+    restore-scrub-89c018c144a807b2, queued to run when the server starts)
+```
+
+The restore copied the key file into the data directory; the server, on the
+same volume, needs no `--key-file`. The checks below run on its local socket,
+where no key is needed (the keys came back suspended).
+
+### 6. The checks
+
+Each against what was kept on the live site:
+
+| Check | Command | The run |
+|---|---|---|
+| The same version | `restored version`, and `nopacs version` on the live site | the same version and commit |
+| The tenant ready, on PostgreSQL | `restored tenant list --json` | `lab1`: `TENANT_STATE_READY`, `DATABASE_TYPE_POSTGRES` |
+| Every series the same | `restored catalog series lab1 --all --json > after.json`, then compare each series of `keep/series.json` by `patientLabel`, `studyLabel`, `label`, `seriesInstanceUid`, `instanceCount`, `sizeBytes` and `manifestSha256` (`scripts/prove/rehearsal.py series keep/series.json after.json` does it) | 8 of 8 the same |
+| The scrub the restore queued | `restored job list lab1`, the job `restore-scrub-...`; `restored job findings lab1` | `done`, 48 instances read, 0 warned, 0 refused; no finding |
+| Every object, same bytes | `restored dataset download lab1 --receiver tree --layout bagit --out /tmp/after-bag`, `docker cp` it out, then `diff <(sort keep/before-bag/manifest-sha256.txt) <(sort after-bag/manifest-sha256.txt)` | 48 files, 0 missing, 0 extra, 0 changed |
+| One object per patient, byte for byte | `cmp keep/before-bag/data/PATIENT/.../X.dcm after-bag/data/PATIENT/.../X.dcm` for one file of each patient | equal for both patients |
+| Audit continuity | `restored audit verify --tenant lab1 --expect-seq 15 --expect-digest HEX`, and `restored audit verify --expect-seq 12 --expect-digest HEX` for the installation's log, with the values kept | `Status: verified: 59 entries, 2 checkpoints` and `verified: 16 entries, 3 checkpoints`, exit 0 |
+| Which server was written | `mc cat s3/nopacs-lab1/meta/.owner.json` on the copy; `mc stat` of the same object on the live server | the copy's record at generation 1, written at the restore; the live bucket holds none |
+
+### 7. Remove everything
+
+```sh
+docker rm -f rehearsal-nopacs rehearsal-s3 rehearsal-postgres
+docker volume rm rehearsal-data rehearsal-keys rehearsal-ca rehearsal-backup rehearsal-transfer \
+  rehearsal-s3-certs rehearsal-s3-data
+docker network rm rehearsal
+```
+
+Delete the copies of the key file and the identity export where they were
+carried, as you would any secret.
 
 ## Reconcile a site's own point-in-time recovery
 

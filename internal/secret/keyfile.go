@@ -20,6 +20,7 @@ import (
 	"strconv"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // keyLinePrefix starts every line of a key file. It names the line's format,
@@ -161,7 +162,7 @@ func (fsys fileSystem) createKeyFile(path string) error {
 	if _, err := os.Lstat(path); err == nil {
 		return existsError(path)
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked"+fileerr.Why(err))
 	}
 
 	key := make([]byte, keySize)
@@ -263,7 +264,7 @@ func (fsys fileSystem) openPrivate(path string) (*os.File, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, fault.Wrap(fault.NotFound, err, "secret: there is no file at "+path)
 		}
-		return nil, fault.Wrap(fault.Internal, err, "secret: the file "+path+" cannot be opened")
+		return nil, fault.Wrap(fault.Internal, err, "secret: the file "+path+" cannot be opened"+fileerr.Why(err))
 	}
 	if err := fsys.checkPrivate(f, path); err != nil {
 		_ = f.Close()
@@ -293,7 +294,7 @@ func (fsys fileSystem) loadKeyFile(path string) (*Keys, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, fault.Wrap(fault.NotFound, err, "secret: there is no key file at "+path)
 		}
-		return nil, fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be opened")
+		return nil, fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be opened"+fileerr.Why(err))
 	}
 	defer func() { _ = f.Close() }()
 
@@ -306,7 +307,7 @@ func (fsys fileSystem) loadKeyFile(path string) (*Keys, error) {
 	defer clear(buf)
 	n, err := readFull(f, buf)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be read")
+		return nil, fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be read"+fileerr.Why(err))
 	}
 	if n > maxKeyFileSize {
 		return nil, fault.New(fault.Invalid, "secret: "+path+" is larger than any key file ("+strconv.Itoa(maxKeyFileSize)+" bytes at most)")

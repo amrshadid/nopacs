@@ -262,7 +262,7 @@ func (a *app) downloadResult(tenant, dir, selection, layout string, r *download.
 		if a.opts.json {
 			return output.JSONValue(w, downloadJSON{Tenant: tenant, Directory: dir, Files: r.Files, Bytes: r.Bytes, Skipped: r.Skipped, Resumed: r.Resumed, Total: r.Total, Failed: failed, Selection: selection, Layout: layout, Removed: r.Removed, Changed: r.Changed, NoLongerInSet: r.NoLongerInSet, Seconds: roundSeconds(r.Elapsed), Plan: planDoc(r.Plan)})
 		}
-		_, err := fmt.Fprintf(w, "downloaded %s (%s) to %s; %d already complete; %d failed", nounCount(r.Files, "file", "files"), output.Human(r.Bytes), output.Clean(dir), r.Skipped, len(failed))
+		_, err := fmt.Fprintf(w, "downloaded %s (%s) to %s: %d resumed, %d already complete, %d failed", nounCount(r.Files, "file", "files"), output.Human(r.Bytes), output.Clean(dir), r.Resumed, r.Skipped, len(failed))
 		if r.Bag != "" {
 			_, err = fmt.Fprint(w, "; BagIt bag written")
 		}

@@ -420,7 +420,7 @@ func TestDownloadBagIt(t *testing.T) {
 	seedArchive(r)
 	out := filepath.Join(t.TempDir(), "bag")
 	res := r.run("dataset", "download", "lab1", "pat-a", "pat-b", "--out", out, "--layout", "bagit", "--parallel", "3")
-	expect(t, res, 0, "downloaded 5 files (4.1 KiB) to "+out+"; 0 already complete; 0 failed; BagIt bag written\n", "")
+	expect(t, res, 0, "downloaded 5 files (4.1 KiB) to "+out+": 0 resumed, 0 already complete, 0 failed; BagIt bag written\n", "")
 	tree := readTree(t, out)
 	for _, name := range []string{"bagit.txt", "bag-info.txt", "manifest-sha256.txt", "tagmanifest-sha256.txt"} {
 		if tree[name] == nil {

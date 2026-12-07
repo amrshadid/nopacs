@@ -333,6 +333,31 @@ check every file by its bytes. The file's `format` is
 `nopacs-download-selection/1`; one made for another tenant or layout is
 refused, never overwritten.
 
+The summary line counts what the run did, in the words and order of the
+`--json` fields `resumed`, `skipped` and `failed`: a file continued from a
+`.part` is `resumed` (and counted in the files and bytes downloaded, which are
+only what this run fetched), a file already whole is `already complete`. A
+download of 40 files stopped with Ctrl-C after 14 were whole and one partly
+written:
+
+```text
+nopacs: the download was interrupted; 14 files are complete in ./out, and running the same download again continues
+```
+
+Run the same command again:
+
+```sh
+nopacs dataset download lab1 pat-3f9a --out ./out --quiet
+```
+
+```text
+downloaded 26 files (50.0 MiB) to ./out: 1 resumed, 14 already complete, 0 failed
+```
+
+The 26 files are the one finished from its `.part` and the 25 not yet started;
+the bytes are those of the rest only. Run it once more and it says
+`downloaded 0 files (0 B) to ./out: 0 resumed, 40 already complete, 0 failed`.
+
 **Progress.** On a terminal, standard error shows one line: files settled of
 the total, bytes of the total, the rate over the last ten seconds and the time
 left at that rate. `--progress text` shows it anywhere, `--progress none` or

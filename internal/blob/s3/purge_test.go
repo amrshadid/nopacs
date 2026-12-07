@@ -22,7 +22,7 @@ import (
 func versionedBucket(f *fakeS3, status, key string, lock bool, locked map[string]bool) (deleted func() []string) {
 	var mu sync.Mutex
 	var gone []string
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		q := r.URL.Query()
 		switch {
 		case r.Method == http.MethodGet && q.Has("versioning"):
@@ -63,7 +63,7 @@ func versionedBucket(f *fakeS3, status, key string, lock bool, locked map[string
 			return true
 		}
 		return false
-	}
+	})
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()

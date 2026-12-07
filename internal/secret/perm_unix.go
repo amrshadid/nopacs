@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // privateMode is the only access a key file may give: read and write for its
@@ -59,7 +60,7 @@ func openKeyFile(path string) (*os.File, error) {
 func (fsys fileSystem) checkPrivate(f *os.File, path string) error {
 	info, err := f.Stat()
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked"+fileerr.Why(err))
 	}
 	if !info.Mode().IsRegular() {
 		return fault.New(fault.Invalid, "secret: the key file "+path+" is not a regular file ("+info.Mode().Type().String()+")")
@@ -112,7 +113,7 @@ func (fsys fileSystem) checkDir(dir, path string) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return fault.Wrap(fault.NotFound, err, "secret: the directory of the key file "+path+" does not exist")
 		}
-		return fault.Wrap(fault.Internal, err, "secret: the directory of the key file "+path+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the directory of the key file "+path+" cannot be checked"+fileerr.Why(err))
 	}
 	if !info.IsDir() {
 		return fault.New(fault.Invalid, "secret: "+dir+", which should hold the key file "+path+", is not a directory")
@@ -127,7 +128,7 @@ func (fsys fileSystem) checkDir(dir, path string) error {
 	}
 	d, err := os.Open(dir) //nolint:gosec // G304: the directory of the operator's own key file.
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: the directory "+dir+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the directory "+dir+" cannot be checked"+fileerr.Why(err))
 	}
 	defer func() { _ = d.Close() }()
 	permit, err := permitACL(d)
@@ -168,7 +169,7 @@ func (fsys fileSystem) checkPrivateDir(dir string, noRead bool) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return fault.Wrap(fault.NotFound, err, "secret: the directory "+dir+" does not exist")
 		}
-		return fault.Wrap(fault.Internal, err, "secret: the directory "+dir+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the directory "+dir+" cannot be checked"+fileerr.Why(err))
 	}
 	if !info.IsDir() {
 		return fault.New(fault.Invalid, "secret: "+dir+" is not a directory")
@@ -185,7 +186,7 @@ func (fsys fileSystem) checkPrivateDir(dir string, noRead bool) error {
 	}
 	d, err := os.Open(dir) //nolint:gosec // G304: the directory of the person's own file.
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: the directory "+dir+" cannot be checked")
+		return fault.Wrap(fault.Internal, err, "secret: the directory "+dir+" cannot be checked"+fileerr.Why(err))
 	}
 	defer func() { _ = d.Close() }()
 	permit, err := permitACL(d)

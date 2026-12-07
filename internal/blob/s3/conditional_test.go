@@ -46,13 +46,13 @@ func TestConditionalPutRefusedOnAServerThatIgnoresConditions(t *testing.T) {
 // conflictOnConditionalPuts makes the fake answer every PUT that carries a
 // condition with a 409 of the code given.
 func conflictOnConditionalPuts(f *fakeS3, code string) {
-	f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodPut && (r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Match") != "") {
 			xmlError(w, http.StatusConflict, code, "conflict")
 			return true
 		}
 		return false
-	}
+	})
 }
 
 // TestAnAbortedOperationIsNotALostRace guards the mapping of a 409: only the
@@ -68,7 +68,7 @@ func TestAnAbortedOperationIsNotALostRace(t *testing.T) {
 	if fault.KindOf(err) != fault.Unavailable || errors.Is(err, blob.ErrVersionChanged) || errors.Is(err, blob.ErrConditionalUnsupported) {
 		t.Fatalf("PutIf met by OperationAborted = %v, want Unavailable, neither a lost race nor unsupported", err)
 	}
-	f.hook = nil
+	f.setHook(nil)
 	// The probe is made again, and now sees a server that keeps what it
 	// should refuse.
 	_, err = s.PutIf(context.Background(), "owner", bytes.NewReader([]byte("claim")), blob.NoVersion)

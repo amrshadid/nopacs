@@ -488,6 +488,25 @@ prove-reading-s3:
 			GO="$(GO)" PYTHON="$(PYTHON)" GRPCURL="$(GRPCURL)" SQLITE3="$(SQLITE3)" DCMTK="$(DCMTK)" bash scripts/prove/run.sh; \
 	done
 
+# The restore rehearsal docs/operate/backup.md walks through, run whole
+# (scripts/prove/restore-rehearsal.sh): a live site in containers
+# (PostgreSQL, the S3 server below over TLS with a private authority and a
+# bucket-scoped identity, NoPACs from IMAGE) imports 48 synthetic instances
+# made from PYDICOM_CORPUS and is backed up; the backup is verified, dry-run
+# (once with the authority's certificate unreadable by the image's user),
+# restored and served on an internal network into fresh services under the
+# saved names, and checked: every series, the restore's scrub, every
+# object's SHA-256, both audit logs against the checkpoints kept before the
+# backup, and which bucket the restore wrote. Needs docker, openssl, jq,
+# IMAGE built (make image) and a PYTHON with pydicom. Every container,
+# volume and network it makes is removed after.
+.PHONY: prove-restore-rehearsal
+prove-restore-rehearsal:
+	@$(docker-answers)
+	@test -n "$(PYDICOM_CORPUS)" || { echo "prove-restore-rehearsal: set PYDICOM_CORPUS to pydicom's data/test_files" >&2; exit 2; }
+	DOCKER="$(DOCKER)" IMAGE="$(IMAGE)" S3_IMAGE="$(S3_SILO_IMAGE)" PYTHON="$(PYTHON)" CORPUS="$(PYDICOM_CORPUS)" \
+		$(if $(TEST_RUN),RUN="$(TEST_RUN)") bash scripts/prove/restore-rehearsal.sh
+
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
 # failed after commitment.timeout, a receiver that de-identifies answered on

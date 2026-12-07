@@ -31,6 +31,10 @@ var (
 	// ErrRefused is a request the store refused: the credentials, their
 	// permissions, the object's size or name, or the request itself.
 	ErrRefused = errors.New("the storage refused the request")
+	// ErrTLSFailed is a TLS handshake with the store that failed: a
+	// certificate that does not verify (an unknown authority, another name,
+	// expired) or a server that does not speak TLS.
+	ErrTLSFailed = errors.New("the TLS handshake with the storage failed")
 	// ErrWrongAnswer is an answer that cannot be what the request was for:
 	// a redirect, an answer longer than any answer should be, bytes the
 	// store says were damaged on their way.
@@ -116,6 +120,11 @@ func fail(ctx context.Context, err error, what string) error {
 	}
 	if code, status := apiError(err); code != "" || status != 0 {
 		return failCode(code, status, what)
+	}
+	if reason := tlsFailure(err); reason != "" {
+		// The reason is the driver's own words (tlsFailure), so it is the
+		// cause kept for the log as well.
+		return fault.Wrap(fault.Unavailable, inClass(ErrTLSFailed, errors.New(reason)), what+" failed: "+reason)
 	}
 	var ne net.Error
 	switch {

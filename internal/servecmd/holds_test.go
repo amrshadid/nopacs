@@ -143,12 +143,22 @@ func TestAFencedTenantsHoldWorkerWritesNothing(t *testing.T) {
 		t.Fatalf("a fenced tenant's worker marked a record written: %+v, %v", got, err)
 	}
 	f.refuse.Store(false)
-	pass()
-	if got, err := r.db.Hold(r.ctx, lost); err != nil || got.State != tenant.HoldActive {
-		t.Fatalf("once the fence let writes through the hold found is %+v, %v", got, err)
+	// Passes are repeated until the work is done: one pass is bounded by a
+	// second, and on a slow disk (the Windows runner) adopting the hold
+	// found and rewriting the records it touches can take more than one.
+	var found, owed tenant.Hold
+	var foundErr, owedErr error
+	r.waitFor("the worker, let through, to adopt the hold and write what it owes", time.Minute, func() bool {
+		pass()
+		found, foundErr = r.db.Hold(r.ctx, lost)
+		owed, owedErr = r.db.Hold(r.ctx, h.ID)
+		return foundErr == nil && found.State == tenant.HoldActive && owedErr == nil && len(owed.StoragesPending) == 0
+	})
+	if foundErr != nil || found.State != tenant.HoldActive {
+		t.Fatalf("once the fence let writes through the hold found is %+v, %v", found, foundErr)
 	}
-	if got, err := r.db.Hold(r.ctx, h.ID); err != nil || len(got.StoragesPending) != 0 {
-		t.Fatalf("once the fence let writes through the hold owes %+v, %v", got, err)
+	if owedErr != nil || len(owed.StoragesPending) != 0 {
+		t.Fatalf("once the fence let writes through the hold owes %+v, %v", owed, owedErr)
 	}
 }
 

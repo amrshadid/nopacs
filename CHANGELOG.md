@@ -312,6 +312,32 @@ All notable changes to NoPACs are written here. The form is
   names each field's aliases on the command line and the MCP tool, and lists
   the series' label and UID among the catalog fields.
 
+### Changed
+
+- `nopacs audit verify` and the program's audit panel state the verdict on
+  a Status line with three outcomes: "verified: N entries, M checkpoints",
+  "nothing verified yet: no entry is sealed" (with the entries waiting for
+  the next seal), and "NOT intact: P problems". A log never sealed no
+  longer reads "Intact: yes". The Unsealed line shows only when entries are
+  waiting; the JSON document and the exit codes are unchanged.
+- The text summary of `nopacs dataset download` counts the resumed files
+  beside those already complete and those failed ("downloaded 26 files
+  (50.0 MiB) to DIR: 1 resumed, 14 already complete, 0 failed"), in the
+  words of the JSON fields.
+- The receiving page shows how a study that arrives late is labeled and
+  how to list a patient's studies by date; the page of tasks by role names
+  who verifies the audit log.
+- A shorter `audit.seal-interval` takes effect within a minute on a
+  running server; a longer one waits its full length. Before, the server
+  waited out the timer set from the old interval while `audit verify`
+  already judged a stall by the new one.
+- The backup page walks through a restore rehearsal on an isolated
+  network, with every command and the checks it ran
+  (`make prove-restore-rehearsal`). The container page says which files
+  user 65532 must own or read and how to give a private certificate
+  authority; the troubleshooting page explains each TLS message and each
+  unreadable-path message.
+
 ### Fixed
 
 - A masked key's event stream (`nopacs tenant watch`,
@@ -322,6 +348,21 @@ All notable changes to NoPACs are written here. The form is
   build when one names the commit in full and the other by its first twelve
   characters, as the container image and the binaries of v0.1.0-rc.1 did. A
   warning between two builds of one version names their commits.
+- A storage over TLS that cannot be opened says why: "the storage's TLS
+  certificate is not trusted (signed by an unknown authority)", "is for
+  another name (it names X, not Y)", "expired at T", "a certificate of the
+  storage's TLS chain (an authority) expired at T", "is not valid for a
+  server", or "the storage did not answer in TLS (the endpoint may be plain
+  http)", where it said only that the storage could not be reached. When
+  `SSL_CERT_FILE` names a file the process cannot read, or one that holds no
+  certificate, the message says so with the path and the user id, and that
+  the file is read once per process. `nopacs storage test` names such a
+  failure `tls failed` and exits 1; a refused certificate, or a plain HTTP
+  answer, is not tried again. No message holds a credential or a URL's
+  query.
+- A key file, a backup or a data directory that cannot be opened names the
+  path, the user id it was opened as and the system's reason, in `backup
+  verify`, restore, its dry run and at server start.
 
 - A masked key's search no longer takes a row archived as received as
   absent: `not has study (...)` at the series level answered a masked key
