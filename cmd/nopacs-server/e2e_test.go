@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/auditmsg"
 	"github.com/amrshadid/nopacs/internal/cli"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -455,7 +456,8 @@ func TestRealServerEndToEnd(t *testing.T) {
 	// Stop by signal: every entry held in memory is written. The entries of
 	// reads and refusals are written in batches, at most a fifth of a second
 	// apart, so after a pause the log holds all but the listing's own entry,
-	// which the stop must write.
+	// which the stop must write, beside the stop's own server/stopped entry
+	// (PS3.15 A.5.3.1, Application Activity).
 	time.Sleep(time.Second)
 	before := len(s.auditIDs())
 	s.stop(srv)
@@ -465,6 +467,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	written := map[string]bool{}
+	stops := 0
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		entries, next, err := m.ListAudit(ctx, master.AuditFilter{}, page)
@@ -473,6 +476,9 @@ func TestRealServerEndToEnd(t *testing.T) {
 		}
 		for _, e := range entries {
 			written[e.ID] = true
+			if e.Method == auditmsg.MethodServerStopped {
+				stops++
+			}
 		}
 		if next == "" {
 			break
@@ -480,8 +486,11 @@ func TestRealServerEndToEnd(t *testing.T) {
 		page.Cursor = next
 	}
 	_ = m.Close()
-	if len(written) != before+1 {
-		t.Errorf("after the stop the master holds %d audit entries; the last listing saw %d, and its own makes %d", len(written), before, before+1)
+	if stops != 1 {
+		t.Errorf("after one stop the master holds %d server/stopped entries, want 1", stops)
+	}
+	if len(written) != before+2 {
+		t.Errorf("after the stop the master holds %d audit entries; the last listing saw %d, and its own and the stop's make %d", len(written), before, before+2)
 	}
 
 	// A restart serves the same tenants, keys and log.

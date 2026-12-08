@@ -5,6 +5,7 @@ package cli_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -102,7 +103,9 @@ func TestAuditExportSplitWritesAFilePerMessage(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(b), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<AuditMessage>") || strings.Count(string(b), "<AuditMessage>") != 1 {
 		t.Errorf("a split file is one document: %q (%v)", b, err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, names[0].Name())); err != nil || info.Mode().Perm()&0o077 != 0 {
+	// Windows keeps no Unix mode bits: Go reports every writable file there
+	// as 0666, so the owner-only mode is checked elsewhere.
+	if info, err := os.Stat(filepath.Join(dir, names[0].Name())); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm()&0o077 != 0) {
 		t.Errorf("a split file's mode: %v %v", info, err)
 	}
 	if res := r.run("audit", "export", "--format", "dicom", "--split", dir); res.code != 2 || !strings.Contains(res.stderr, "not empty") {

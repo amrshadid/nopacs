@@ -35,12 +35,13 @@ func TestTextNamesWhatIsLinked(t *testing.T) {
 // it word for word, as the template ships it. Without it the template
 // would be distributed against its terms.
 func TestTextCarriesTheTemplateNotice(t *testing.T) {
-	// Trailing spaces of a line are not words of the notice; the template
-	// ships one after its last word.
+	// Trailing spaces of a line are not words of the notice (the template
+	// ships one after its last word), nor is a carriage return a Windows
+	// checkout adds to the line ends of an embedded text file.
 	trim := func(s string) string {
 		lines := strings.Split(s, "\n")
 		for i, l := range lines {
-			lines[i] = strings.TrimRight(l, " ")
+			lines[i] = strings.TrimRight(l, " \r")
 		}
 		return strings.Join(lines, "\n")
 	}
