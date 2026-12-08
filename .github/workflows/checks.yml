@@ -255,13 +255,15 @@ jobs:
   # shard takes every sixth package of go list, so a package added later
   # lands in a shard without a change here. The newest Go only; the older Go
   # builds and vets in the Linux job. A pull request into develop runs only
-  # the packages its change affects.
+  # the packages its change affects. A shard's packages run side by side,
+  # so a long package (internal/api, about 25 minutes alone) can take twice
+  # that next to other long ones: hence 80 minutes a run.
   race:
     name: Race tests ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -300,7 +302,7 @@ jobs:
             exit 0
           fi
           echo "$pkgs"
-          go test -race -count=1 -timeout 50m $pkgs
+          go test -race -count=1 -timeout 80m $pkgs
 
   builds:
     name: Builds - Go ${{ matrix.go }}
