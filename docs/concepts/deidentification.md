@@ -115,6 +115,19 @@ answer. A Patient ID the profile sets to a value of its own (a lookup or a hash)
 is kept as the profile wrote it. A label longer than 64 characters, the limit of
 the attribute's type, is not written.
 
+## The face in a head scan
+
+A head MR or CT holds the shape of the face, which a rendering of the skin can
+draw whatever the header says. A tenant whose setting `deface` is `on` or
+`required`, or a receiver that says so, fills the face and ears of each head
+series with the background after the profile and the check after, records
+the method in De-identification Method (0012,0063) with code 113102 (Clean
+Recognizable Visual Features) in a file the profile de-identified (a file
+archived as received keeps no such record; its series' record says it was
+defaced), and under `required` holds a series it cannot deface
+(`deface_failed`). It is off by default and never promises a head
+cannot be recognized: see [defacing](../use/defacing.md).
+
 ## Who a patient is
 
 A Patient ID is unique only within the issuer that gave it (PS3.3 C.7.1.1): two

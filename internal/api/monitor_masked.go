@@ -97,6 +97,17 @@ func judgedType(t tenant.EventType) bool {
 	return false
 }
 
+// rejectionType reports whether t is a rejection's event, which a masked
+// key never reads: its counts and labels cover rows the key may not see.
+func rejectionType(t tenant.EventType) bool {
+	switch t {
+	case tenant.EventRejectionReceived, tenant.EventRejectionApplied, tenant.EventRejectionIgnored, tenant.EventRejectionWithdrawn,
+		tenant.EventRejectionExpired:
+		return true
+	}
+	return false
+}
+
 // reader returns r, whose every page is judged as it is read, for the
 // tenant named name whose store is st.
 func (f *maskedFeed) reader(name string, st tenant.Store, r events.Reader) events.Reader {
@@ -150,6 +161,9 @@ func (f *maskedFeed) judge(ctx context.Context, name string, st tenant.Store, ev
 // send returns next, leaving out the events the stream may not carry.
 func (f *maskedFeed) send(next events.Send) events.Send {
 	return func(ctx context.Context, m events.Message) error {
+		if m.Event != nil && rejectionType(m.Event.Type) {
+			return nil
+		}
 		if m.Event == nil || !judgedType(m.Event.Type) {
 			return next(ctx, m)
 		}

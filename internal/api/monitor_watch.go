@@ -315,6 +315,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
 			Step: stepOf(p.Step), PreviousStep: stepOf(p.PreviousStep), PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, RetryOf: p.RetryOf,
 			PatientId: p.PatientID, StudyId: p.StudyID, Counts: eventReceptionCounts(p.Counts),
+			SeriesDefaced: p.SeriesDefaced,
 		}}
 	case *tenant.ReceptionProgressed:
 		m.Payload = &v1.Event_ReceptionProgress{ReceptionProgress: &v1.ReceptionProgressed{
@@ -421,6 +422,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		commitmentEventMessage(m, e.Payload)
 		worklistEventMessage(m, e.Payload)
 		installationEventMessage(m, e.Payload)
+		rejectionEventMessage(m, e.Payload)
 	}
 	return m
 }

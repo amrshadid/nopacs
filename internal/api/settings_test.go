@@ -288,24 +288,24 @@ func testListSettings(t *testing.T) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
 					"access.failure-window=1m@/BUILT_IN,access.forwarded-header=x-forwarded-for@/BUILT_IN,access.tenant-networks=@/BUILT_IN,access.trusted-proxies=@/BUILT_IN," +
 					"api.cors-origins=@/BUILT_IN,audit.reads=counted@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
-					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
+					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deface=off@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
 					"deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN," +
 					"download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN," +
 					"import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
 					"incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN,job.send-batch-max=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN," +
 					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,key.request.lifetime=8h@/BUILT_IN,key.request.open=100@/BUILT_IN," +
 					"key.request.open-per-tenant=20@/BUILT_IN,key.request.per-address=5@/BUILT_IN,key.request.tenants=@/BUILT_IN,mpps.keep=30d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN," +
-					"qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN,qr.transcode-max-bytes=1GiB@/BUILT_IN," +
+					"qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN," +
 					"quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN,quota.bytes=@/BUILT_IN,quota.instances=@/BUILT_IN," +
 					"quota.warn=90%@/BUILT_IN,read.per-caller=16@/BUILT_IN,read.per-server=256@/BUILT_IN,recall.wait=48h@/BUILT_IN," +
 					"receiver.allow-as-received=false@/BUILT_IN,receiver.bind-addresses=@/BUILT_IN,receiver.header-limit=256MiB@/BUILT_IN,receiver.ports=@/BUILT_IN," +
-					"receiver.start-limit=15m@/BUILT_IN,replica.lag-alert=1h@/BUILT_IN,replica.rate=0@/BUILT_IN,replica.repair=manual@/BUILT_IN," +
+					"receiver.start-limit=15m@/BUILT_IN,rejection.max-targets=10000@/BUILT_IN,replica.lag-alert=1h@/BUILT_IN,replica.rate=0@/BUILT_IN,replica.repair=manual@/BUILT_IN," +
 					"replica.repair-lease=1m@/BUILT_IN,retention.max-clock-step=2d@/BUILT_IN,retention.max-per-pass=1000@/BUILT_IN,retention.shorten-notice=30d@/BUILT_IN," +
 					"retrieve.max-study-bytes=16GiB@/BUILT_IN,scrub.archive-sample=0%@/BUILT_IN,scrub.interval=30d@/BUILT_IN,scrub.rate=64MiB@/BUILT_IN," +
 					"search.facet-rows=1000000@/BUILT_IN,search.sort-rows=100000@/BUILT_IN,sender.allow-plain-http=false@/BUILT_IN,sender.destinations=@/BUILT_IN,sender.max-associations=32@/BUILT_IN," +
 					"sender.tenant-max-associations=8@/BUILT_IN,server.public-url=@/BUILT_IN,storage.directory-roots=@/BUILT_IN,storage.reserve=10%,10GiB@/BUILT_IN,storage.s3-endpoints=@/BUILT_IN," +
 					"test.allotted=@/BUILT_IN,test.retention=100d@/INSTALLATION,test.secret=@/BUILT_IN,test.text=@/BUILT_IN," +
-					"transfer.wait=24h@/BUILT_IN,webhook.allow-plain-http=false@/BUILT_IN,webhook.destinations=@/BUILT_IN,worklist.charset=ISO_IR 192@/BUILT_IN," +
+					"transcode.max-bytes=1GiB@/BUILT_IN,transcode.max-concurrent=@/BUILT_IN,transfer.wait=24h@/BUILT_IN,webhook.allow-plain-http=false@/BUILT_IN,webhook.destinations=@/BUILT_IN,worklist.charset=ISO_IR 192@/BUILT_IN," +
 					"worklist.expire=7d@/BUILT_IN,worklist.keep=3d@/BUILT_IN,worklist.max-matches=500@/BUILT_IN"
 				if got := names(o); got != want {
 					t.Errorf("got %q, want %q", got, want)
@@ -320,10 +320,10 @@ func testListSettings(t *testing.T) {
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deface=off@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
 					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,"+
 					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,"+
-					"import.server-max-units=8@/BUILT_IN,incoming.limit=0@/BUILT_IN" || next == "" {
+					"import.server-max-units=8@/BUILT_IN" || next == "" {
 					t.Errorf("got %q, token %q", got, next)
 				}
 			}},

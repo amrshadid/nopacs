@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strconv"
 
 	gdweb "github.com/amrshadid/go-dicom/dicomweb"
@@ -237,6 +238,12 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		}
 		return []pictureItem{{row: instanceRow{series: t.series, held: *t.instance}, src: src, numbers: numbers}}, nil
 	}
+	if thumbnail {
+		items, found, err := x.planThumbnail(ctx, t, ls, &budget)
+		if found || err != nil {
+			return items, err
+		}
+	}
 	var items []pictureItem
 	it := x.instancesOf(t)
 	for {
@@ -394,4 +401,100 @@ func pictureRefusal(err error) *dicomweb.Error {
 		return &dicomweb.Error{Status: re.Status(), Message: re.Error()}
 	}
 	return &dicomweb.Error{Status: http.StatusBadRequest, Message: "the request's rendering parameters cannot be read"}
+}
+
+// thumbnailCandidate is an instance a thumbnail may be drawn from, with what
+// its catalog line says of its pixels.
+type thumbnailCandidate struct {
+	row     instanceRow
+	decoded int64
+	tiled   bool
+}
+
+// planThumbnail finds the one picture a thumbnail of a study or a series
+// stands for, from what the catalog's lines say alone, so no header is read
+// but the chosen one's (PS3.18 10.4.1.1.6 leaves the choice to the server):
+// of a whole slide image the level with the fewest pixels, its first tile,
+// which keeps the work within transcode.max-bytes however large the slide;
+// otherwise the middle instance, its middle frame when it has several, which
+// shows more of the anatomy than the first slice. found is false when no line
+// says it, a line written without the image attributes, and the caller
+// draws the first instance that can be drawn.
+func (x *webRequest) planThumbnail(ctx context.Context, t target, ls *lines, budget *pictureBudget) (items []pictureItem, found bool, err error) {
+	var cands []thumbnailCandidate
+	it := x.instancesOf(t)
+	for {
+		row, ok, err := it.next(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		if !ok {
+			break
+		}
+		sl, err := ls.of(ctx, row.series)
+		if err != nil {
+			return nil, false, err
+		}
+		line, err := sl.line(ctx, row.held.SOPInstanceUID)
+		if err != nil {
+			return nil, false, err
+		}
+		if d := line.DecodedBytes(); d > 0 {
+			cands = append(cands, thumbnailCandidate{row: row, decoded: d, tiled: line.Tiled()})
+		}
+	}
+	if len(cands) == 0 {
+		return nil, false, nil
+	}
+	cands = orderThumbnailCandidates(cands)
+	for _, c := range cands {
+		sl, err := ls.of(ctx, c.row.series)
+		if err != nil {
+			return nil, false, err
+		}
+		src, err := x.openPixels(ctx, sl, c.row.series, c.row.held)
+		if _, refused := asWebError(err); refused {
+			continue
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+			return nil, false, perr
+		}
+		frame := 1
+		if !c.tiled {
+			frame = src.count()/2 + 1
+		}
+		if perr := budget.add(src, 1); perr != nil {
+			return nil, false, perr
+		}
+		return []pictureItem{{row: c.row, src: src, numbers: []int{frame}}}, true, nil
+	}
+	return nil, false, nil
+}
+
+// orderThumbnailCandidates puts the instances a thumbnail may be drawn from in
+// the order they are tried: for a whole slide image (any candidate tiled) the
+// levels of its pyramid from the fewest pixels to the most, the instances that
+// are not tiled (a label, an overview) left out; otherwise the middle
+// instance first and the others after it in order.
+func orderThumbnailCandidates(cands []thumbnailCandidate) []thumbnailCandidate {
+	if slices.ContainsFunc(cands, func(c thumbnailCandidate) bool { return c.tiled }) {
+		cands = slices.DeleteFunc(slices.Clone(cands), func(c thumbnailCandidate) bool { return !c.tiled })
+		slices.SortStableFunc(cands, func(a, b thumbnailCandidate) int {
+			switch {
+			case a.decoded < b.decoded:
+				return -1
+			case a.decoded > b.decoded:
+				return 1
+			}
+			return 0
+		})
+		return cands
+	}
+	if mid := len(cands) / 2; mid > 0 {
+		return append([]thumbnailCandidate{cands[mid]}, slices.Delete(slices.Clone(cands), mid, mid+1)...)
+	}
+	return cands
 }

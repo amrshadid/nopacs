@@ -319,6 +319,9 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 		// out, so the rule fails closed.
 		where, args = append(where, "(kind <> 'topics_batch' OR (SELECT t.masked FROM topics_batch_jobs t WHERE t.job_id = jobs.id) = ?)"),
 			append(args, d.Bool(true))
+		// A rejection's job is never a masked key's (the key that asks for
+		// the list hides changes of topics by search, so it is masked).
+		where = append(where, "kind <> 'rejection'")
 	}
 	if after != nil {
 		where, args = append(where, "(created, id) < (?, ?)"), append(args, d.Time(after.At), after.ID)
@@ -535,6 +538,9 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 		}
 		if first.job.Kind == tenant.JobSearchBackfill {
 			return tenant.Precondition("a search backfill job is not retried; a new one fills the attributes still building")
+		}
+		if first.job.Kind == tenant.JobRejection {
+			return tenant.Precondition("a rejection's job is not retried; the rejection's targets left are applied by the server")
 		}
 		if first.job.Kind == tenant.JobTopicsBatch {
 			return tenant.Precondition("a change of topics by search is not retried; a new one changes the rows its search still finds")

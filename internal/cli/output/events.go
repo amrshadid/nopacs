@@ -51,8 +51,12 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 		return fmt.Sprintf("receiver %s refused %d association(s): %s", f.GetReceiver(), f.GetCount(), spacedWord(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
 	case *v1.Event_ReceptionStep:
 		r := p.ReceptionStep
-		return fmt.Sprintf("reception %s of receiver %s (%s/%s) is %s", r.GetReception(), r.GetReceiver(), r.GetPatientLabel(), r.GetStudyLabel(),
+		line := fmt.Sprintf("reception %s of receiver %s (%s/%s) is %s", r.GetReception(), r.GetReceiver(), r.GetPatientLabel(), r.GetStudyLabel(),
 			ReceptionStep(r.GetStep()))
+		if n := r.GetSeriesDefaced(); n > 0 {
+			line += fmt.Sprintf(", %d series defaced", n)
+		}
+		return line
 	case *v1.Event_ReceptionProgress:
 		return ReceptionProgressLine(p.ReceptionProgress)
 	case *v1.Event_FileQuarantined:

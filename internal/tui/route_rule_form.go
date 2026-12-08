@@ -181,7 +181,7 @@ func ruleFormFields(set choiceSet, prev *v1.ArchiveRule, name, tenant string) []
 		{label: lblArchTest, choices: tests, hint: "how the field is compared with the value"},
 		filled(lblArchValue, "the text the test compares with; empty for is present and is absent", ""),
 		filled(lblArchWritten, "only for written out, such as Modality in (\"CT\", \"MR\") and SeriesDescription contains \"t1\"; the server checks it when the version is made", written),
-		storage, profile, version,
+		storage, profile, version, defaceField(prev.GetDeface()),
 	}
 }
 
@@ -267,7 +267,7 @@ func archiveRuleFromForm(f formScreen, prev *v1.ArchiveRule, doc *v1.RuleSet, at
 	if storage == "" {
 		return nil, fault.New(fault.Invalid, "pick the storage a study this rule chooses goes to")
 	}
-	r := &v1.ArchiveRule{Name: name, When: when, Storage: storage, Naming: prev.GetNaming()}
+	r := &v1.ArchiveRule{Name: name, When: when, Storage: storage, Naming: prev.GetNaming(), Deface: defaceModeOf(f.valueOf(lblDeface))}
 	if p := f.valueOf(lblArchProfile); p != "" && p != noRuleProfile {
 		v, err := strconv.ParseInt(f.valueOf(lblArchVersion), 10, 32)
 		if err != nil || v < 1 {

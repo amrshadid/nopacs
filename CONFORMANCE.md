@@ -6,7 +6,7 @@
 |---|---|
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-05 |
+| Date of this statement | 2026-12-07 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
@@ -74,7 +74,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-05 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-07 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -108,8 +108,8 @@ the connection with the product at the other end does.
   non-patient Query/Retrieve models; Unified Procedure Step.
 - Storage Commitment Pull Model (retired), and Storage Commitment as SCU:
   the archive does not ask its peers to commit what it sends.
-- Transcoding by a sender; transcoding by DICOMweb into another compressed
-  syntax (DICOMweb sends a frame as stored or decoded, never encoded again).
+- Lossy transcoding of an instance (PS3.3 C.7.6.1.1.5: a lossy copy is a
+  new instance); senders, C-GET and DICOMweb convert without loss only.
 - Encapsulated Uncompressed Explicit VR Little Endian in a receiver's
   default set.
 - Decoding a video syntax (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265), or a JPEG
@@ -153,8 +153,9 @@ These are known, and stated plainly:
   have the report go there.
 - **Query/Retrieve.** Instances after a C-CANCEL, or after the requestor is
   gone, are counted refused in the job. A C-MOVE holding one instance past
-  `qr.transcode-max-bytes` sends that whole move as stored, so compressed
-  instances fail to an uncompressed-only destination. A connected peer that
+  `transcode.max-bytes` sends that whole move as stored, so compressed
+  instances fail to an uncompressed-only destination (a C-GET fails that
+  instance alone). A connected peer that
   stops reading is ended only after 60 seconds without progress. A C-GET
   from a viewer that sends no role selection is served, but has been shown
   only against pynetdicom.
@@ -177,9 +178,10 @@ These are known, and stated plainly:
   for a copy the archive step then counts as the same. A header past
   `receiver.header-limit` (64 MiB) is held. A file past the receiver's
   largest is answered A700.
-- **Sending.** One association per series; a peer that refuses the stored
-  syntax fails that instance, since nothing is transcoded. "Sent" is the
-  peer's word.
+- **Sending.** One association per series; an instance whose stored
+  syntax the peer refuses is converted without loss (decoded, or re-encoded
+  losslessly) unless the sender says `transcode never`, and one past
+  `transcode.max-bytes` decoded fails alone. "Sent" is the peer's word.
 - **Pulling from a node.** Study Root only; a node that cannot be reached
   fails its studies at once, with no retry after a wait; a C-GET without SOP
   Classes in Study proposes a fixed set of classes, and an instance of
@@ -744,6 +746,39 @@ archived instance is not changed.
 | A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; the sender keeps its copy and may try again |
 | C000 Cannot understand | a command that cannot be written as a file, or a transfer syntax the receiver takes only to send back by C-GET |
 
+###### Rejection notes (IHE IOCM)
+
+A Key Object Selection Document (1.2.840.10008.5.1.4.1.1.88.59) whose
+document title is a PS3.16 CID 7010 code is read as a rejection note (IHE
+RAD-66) only at a receiver whose rejection policy lists the caller
+(Calling AE Title with an address range, or an address range; for STOW-RS
+a key) and enables the title; from anyone else it is stored as an
+ordinary instance and changes nothing. It is answered as any C-STORE:
+0000 once it is whole on disk (A771 is not used: the archive decides after
+its answer), and Storage Commitment reports it committed once archived.
+After it is archived the instances its evidence names, in its own study
+(and, by default, received through the same receiver), are hidden from
+every read (C-FIND, C-MOVE, C-GET, QIDO-RS, WADO-RS):
+
+| Title | Effect | Re-sent instance |
+|---|---|---|
+| 113001, 113037, 113038 | hidden until a person purges or undoes | 0000, then held in quarantine, no bytes kept |
+| 113039 | deleted, the note with them, after the tenant's grace period | held while hidden; stored normally once purged |
+| 131360 | undoes the deletes of the instances it names that earlier rejections of its own study made (through the same receiver, unless the scope is tenant), while none is purged; a rejection with every delete undone is undone, one partly undone stays applied | - |
+
+Each instance is hidden by a delete of its own (that of a series' last
+shown instance is a delete of the series), so notes naming parts of one
+series do not block each other. An instance another correction covers
+waits within the before-storage time, then is recorded blocked, naming
+that correction.
+
+At a receiver that de-identifies, the note's references are mapped as its
+files' UIDs are, and the note is de-identified and stored as any instance.
+A reference not yet stored waits up to the policy's before-storage time
+(1 hour by default, at most 24 hours). Held data and retention minimums
+are never hidden by a note. Rejected instances stay hidden; no AE reads them
+(no "regular use" view).
+
 ###### 4.2.1.4.3 Activity: Query/Retrieve
 
 Off until the receiver's Query/Retrieve block turns it on. The block turns
@@ -831,7 +866,10 @@ names, and a mismatch refused A900.
   re-encodes it losslessly on the best context the peer accepted for its
   class (Explicit VR Little Endian first); lossy encoding is never chosen,
   and the archive's copy never changes. Such an instance is read whole into
-  memory first; one past `qr.transcode-max-bytes` (1 GiB) is not decoded.
+  memory first, within `transcode.max-bytes` (1 GiB, decoded size, read
+  from the header when the catalog lacks it) and, for a C-GET, one
+  `transcode.max-concurrent` place per instance (a C-MOVE takes none: it
+  converts one instance at a time); one past the bound is not decoded.
   Video syntaxes (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265) are not decoded, nor a
   JPEG XL image using a coding feature the library refuses.
 
@@ -1002,8 +1040,13 @@ file names.
 | Role | SCU |
 | Extended negotiation | none |
 
-Nothing is decoded or re-encoded. An instance whose class and syntax the
-peer did not accept fails alone, listed as not accepted. Each instance's
+Besides each stored syntax, the sender proposes Explicit and Implicit VR
+Little Endian for each class (unless the sender says `transcode never`). An
+instance whose stored syntax the peer did not accept is decoded, or
+re-encoded losslessly into a syntax the peer accepted, and counted
+transcoded with the syntax sent; never lossy. One past `transcode.max-bytes`
+fails alone as too large to transcode; one that cannot be converted fails
+alone, listed as not accepted. Each instance's
 bytes are checked against the SHA-256 the catalog holds as they are read; a
 mismatch aborts the association before the last byte, so the peer never
 holds a damaged copy.
@@ -1130,7 +1173,8 @@ certificate. A node is reached with the node's TLS.
 | `qr.caller-finds-per-minute` | 600 | |
 | `qr.max-matches` | 10,000 | |
 | `qr.max-retrieves` | 4 | retrieves of one receiver at once |
-| `qr.transcode-max-bytes` | 1 GiB | |
+| `transcode.max-bytes` | 1 GiB | decoded size of one instance re-encoded |
+| `transcode.max-concurrent` | the number of CPUs | instances held decoded at once |
 | `commitment.timeout` | 1 hour | 1 minute to 7 days |
 | `--commit-wait` | none | up to 60 seconds |
 | `worklist.charset` | `ISO_IR 192` | or one single-byte set |
@@ -1152,7 +1196,15 @@ Each tenant serves QIDO-RS (PS3.18 10.6), WADO-RS (PS3.18 10.4: instances,
 series, studies, metadata, frames, bulk data, rendered resources and
 thumbnails) and STOW-RS (PS3.18 10.5) under `/tenants/<tenant>/dicom-web`,
 with the API's keys, roles and audit. Searches match as C-FIND does;
-instances are answered as stored (406 for another syntax). Frames are
+instances are answered as stored, or converted without loss into a syntax
+the request names; one that cannot be (no lossless target, a header marking
+it lossy for a compressed target, its pixels decoded past
+`transcode.max-bytes`) is left out and the answer is partial (206), 406 or
+413 when every one is left out. A conversion that finds no free place among
+the server's transcodes within 30 seconds is answered 503 with Retry-After
+before the answer begins, and left out after. A copy decoded from a lossy
+syntax carries Lossy Image Compression (0028,2110) 01 and, when absent, its
+method (PS3.3 C.7.6.1.1.5). Frames are
 answered as stored, or decoded to application/octet-stream in Explicit VR
 Little Endian when the request accepts only that; never encoded into
 another compressed syntax (406). Rendered resources of a study, a series,
@@ -1200,9 +1252,30 @@ or the reserve is lowered.
 
 ## 5 Media interchange
 
-Not supported. No media (DICOMDIR) is written or read as an interchange: the
-server can import a directory of files, which is not Media Storage in the
-sense of PS3.10.
+NoPACs writes and reads DICOM file-sets (PS3.10 chapters 8 and 9) from the
+command line; the server writes no media.
+
+- **File-set Creator.** `nopacs dataset download --layout media` (or
+  `bagit,media`) writes the instances as archived at File IDs under
+  `DICOM/` (up to eight components of up to eight characters from A to Z,
+  0 to 9 and underscore, PS3.10 8.2) and a `DICOMDIR` with patient, study,
+  series and image records, written last and only when every file is
+  whole. The set claims the transfer syntax rule of the general-purpose
+  media profile (STD-GEN-CD, PS3.11 Annex D) only when every instance is in
+  Explicit VR Little Endian, which `--media-syntax explicit` asks the
+  server for (a lossless conversion); otherwise it claims no profile and
+  lists the syntaxes it holds. Checked with pydicom's `FileSet`, dcmtk
+  `dcmdump` and `dcmmkdir` (`+A` appends; `-Pgp` accepts an explicit set).
+- **File-set Reader.** An import receiver with the `dicomdir` layout reads a
+  `DICOMDIR` and hands in the files its in-use records name; each File ID is
+  checked against the same rule before any file is opened (matched
+  case-insensitively, an ISO 9660 `;1` suffix tolerated). Files the index
+  does not name are skipped as `not_in_dicomdir`, a named file that is
+  missing as `missing_file`, an unsafe File ID as `bad_file_id`; an
+  unreadable `DICOMDIR` fails the job before any file is read.
+- **Not met.** Every instance gets an IMAGE record, whatever its class: the
+  specialized record types (SR DOCUMENT, PRESENTATION, WAVEFORM, PRIVATE and
+  the rest, PS3.3 F.5) are not written.
 
 ## 6 Support of character sets
 
@@ -1260,6 +1333,19 @@ audited and reported as an event.
 - **What is logged.** Logs carry no AE title, address or UID; audit entries
   and events carry the caller's AE title and address and the key tags of a
   query, never a value of a file.
+- **Audit Trail Messages (PS3.15 A.5).** `nopacs audit export --format
+  dicom` writes XML Audit Trail Messages built from the audit log: DICOM
+  Instances Accessed, Query, DICOM Instances Transferred, Begin Transferring
+  DICOM Instances, Data Import, Data Export, DICOM Study Deleted, Patient
+  Record, Procedure Record, Security Alert, Audit Log Used and Application
+  Activity. The messages are validated against the schema of A.5.1.1 with
+  jing and xmllint. They carry the archive's identifiers (patient and study
+  labels, the archived Study Instance UID when readable, key id and holder,
+  AE titles as `AETITLES=`, address) and never an original identifier,
+  secret, disk path or query value. Differences: the Query participant
+  carries the keys of the search as text, not the encoded query data set;
+  a retrieve by DICOM names no study. Delivery over syslog and TLS (the
+  ATNA transport) is not provided; an administrator exports the files.
 
 ## 8 Annexes
 
@@ -1277,6 +1363,17 @@ with the codes of CID 7050 for each base (checked with pydicom on an
 instance retrieved by C-GET), and, when dates are kept or shifted,
 Longitudinal Temporal Information Modified (0028,0303) saying which.
 
+Where defacing is on for the series (the tenant's setting `deface`, the
+receiver's or the route's choice), a head MR or CT image has the face and
+ears filled with the background, is written uncompressed, and
+De-identification Method (0012,0063) gains the defacing method's value and
+De-identification Method Code Sequence (0012,0064) the code 113102 (DCM,
+Clean Recognizable Visual Features), checked with pydicom and dcmdump on
+files received by storescu; Patient Identity Removed is left as the profile
+wrote it. The method and the code are added only to instances a profile
+de-identified: an instance archived with its identifiers is defaced but
+carries no de-identification record (PS3.15 E.1.1).
+
 #### 8.1.2 Usage of attributes from received IODs
 
 Patient ID and Patient's Name hold what the profile left (empty under the
@@ -1293,7 +1390,8 @@ rule keeps them.
 ### 8.3 Coded terminology and templates
 
 De-identification Method Code Sequence (0012,0064) holds codes of CID 7050
-(PS3.16), one for each base of the profile. No template is created.
+(PS3.16), one for each base of the profile, and 113102 for a defaced
+image. No template is created.
 
 ### 8.4 Grayscale image consistency
 

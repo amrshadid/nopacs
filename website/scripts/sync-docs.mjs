@@ -69,6 +69,7 @@ const groups = [
       'use/correcting',
       'use/profiles',
       'use/pixel-templates',
+      'use/defacing',
       'use/routing',
       'use/query-retrieve',
       'use/commitment',

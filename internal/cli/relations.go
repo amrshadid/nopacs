@@ -120,6 +120,11 @@ var relations = map[string]relation{
 		usedBy:  "a hold stops a delete; undo brings a delete back during its grace period; purge removes the bytes for good",
 		example: `  nopacs correction relabel lab1 pat-3f9a --label pat-0042 --reason "wrong patient id at the scanner"`,
 	},
+	"rejection": {
+		needs:   "a DIMSE or stow receiver whose rejection policy lists the caller and the note's title",
+		usedBy:  "the corrections it makes, one per series it hides; correction undo or rejection undo shows the data again during the grace period",
+		example: `  nopacs receiver set lab1 scanner --rejection-caller CT1@10.0.0.0/24 --rejection-title quality`,
+	},
 	"hold": {
 		needs:   "a patient, study or series (or the whole tenant) to cover, and a reason",
 		usedBy:  "delete, purge and retention disposal all refuse what an active hold covers",

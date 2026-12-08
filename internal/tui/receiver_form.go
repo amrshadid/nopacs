@@ -53,7 +53,7 @@ const (
 var whoChoices = []string{"only the callers listed", "any caller (open to everyone)"}
 
 // layoutChoices are how an import reads a file's path, by the contract's words.
-var layoutChoices = []string{"plain", "pattern"}
+var layoutChoices = []string{"plain", "pattern", "dicomdir"}
 
 // receiverKind is the type of receiver a person adds.
 type receiverKind int
@@ -308,6 +308,7 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 	if p := f.valueOf(lblNaming); p != "" && p != defaultNamingPreset {
 		rc.Naming = &v1.NamingRule{Preset: p}
 	}
+	rc.Deface = defaceModeOf(f.valueOf(lblDeface))
 	switch kind {
 	case kindDimse:
 		var port int32
@@ -336,6 +337,9 @@ func receiverFromAddForm(f formScreen, name string, kind receiverKind) (*v1.Rece
 		im := &v1.ImportReceiver{Root: f.valueOf(lblRoot), Layout: v1.ImportLayout_IMPORT_LAYOUT_PLAIN}
 		if im.Root == "" {
 			return nil, fault.New(fault.Invalid, lblRoot+": name the root its jobs read")
+		}
+		if f.valueOf(lblLayout) == "dicomdir" {
+			im.Layout = v1.ImportLayout_IMPORT_LAYOUT_DICOMDIR
 		}
 		if f.valueOf(lblLayout) == "pattern" {
 			im.Layout, im.PathPattern = v1.ImportLayout_IMPORT_LAYOUT_PATTERN, f.valueOf(lblPattern)
@@ -372,6 +376,9 @@ func receiverChanges(f, start formScreen, rc *v1.Receiver) (*v1.Receiver, []stri
 	}
 	if changed(lblForward) {
 		next.ForwardTo, paths = commaList(f.valueOf(lblForward)), append(paths, "forward_to")
+	}
+	if changed(lblDeface) {
+		next.Deface, paths = defaceModeOf(f.valueOf(lblDeface)), append(paths, "deface")
 	}
 	switch {
 	case rc.GetDimse() != nil:

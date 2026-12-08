@@ -106,8 +106,12 @@ var surfaces = map[string]surface{
 	"CorrectionService.UndoCorrection":         {Command: "correction undo", Screen: "tenant/correction/undo", MCPTool: "manage_corrections"},
 	"CorrectionService.PurgeCorrection":        {Command: "correction purge", Screen: "tenant/correction/purge", MCPTool: "manage_corrections"},
 	"CorrectionService.AllowArrivals":          {Command: "correction allow", Screen: "tenant/correction/allow"},
-	"CorrectionService.ListScrubFindings":      {Command: "job findings", Screen: "tenant/findings"},
-	"CorrectionService.ResolveInstances":       {Command: "dataset check", Screen: "tenant/bag"},
+	// RejectionService.
+	"RejectionService.ListRejections":     {Command: "rejection list", Screen: "tenant/rejections", MCPTool: "list_rejections"},
+	"RejectionService.GetRejection":       {Command: "rejection show", Screen: "tenant/rejection", MCPTool: "get_rejection"},
+	"RejectionService.UndoRejection":      {Command: "rejection undo", Screen: "tenant/rejection/undo"},
+	"CorrectionService.ListScrubFindings": {Command: "job findings", Screen: "tenant/findings"},
+	"CorrectionService.ResolveInstances":  {Command: "dataset check", Screen: "tenant/bag"},
 	// DataService.
 	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download"},
 	"DataService.MakeLinks": {Command: "series link", Screen: "tenant/series/links"},

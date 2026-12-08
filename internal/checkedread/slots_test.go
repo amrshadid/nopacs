@@ -3,8 +3,10 @@
 package checkedread
 
 import (
+	"context"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -120,5 +122,55 @@ func TestOpenReadsLimitsAreLive(t *testing.T) {
 	}
 	if _, err := o.Take("key/c"); err != nil {
 		t.Fatalf("a read once the server has room: %v", err)
+	}
+}
+
+// TestDecodePlacesAreBounded guards Slots.TakeDecode: with places for two, a
+// third transcode waits until one is given back and then takes it; a place
+// given back twice frees one only; and a wait ends with its context.
+func TestDecodePlacesAreBounded(t *testing.T) {
+	o := Slots{Decodes: func() (int64, int) { return 1 << 30, 2 }}
+	first, err := o.TakeDecode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := o.TakeDecode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan func(), 1)
+	go func() {
+		give, err := o.TakeDecode(t.Context())
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		got <- give
+	}()
+	select {
+	case <-got:
+		t.Fatal("a third transcode took a place with two held")
+	case <-time.After(50 * time.Millisecond):
+	}
+	first()
+	first()
+	var third func()
+	select {
+	case third = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiting transcode did not take the place given back")
+	}
+	if n := o.DecodesHeld(); n != 2 {
+		t.Errorf("%d places held, want 2: a place given back twice freed two", n)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := o.TakeDecode(ctx); err == nil {
+		t.Error("a wait whose context ended took a place")
+	}
+	second()
+	third()
+	if n := o.DecodesHeld(); n != 0 {
+		t.Errorf("%d places held after all were given back", n)
 	}
 }

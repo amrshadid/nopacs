@@ -48,6 +48,17 @@ type sealState struct {
 	// sent and before the entries: what a test does while an export is
 	// being written.
 	exportHook func()
+	// exportMethod, when set, is the method of every entry an export
+	// carries, in place of the fake's default.
+	exportMethod string
+}
+
+// SetExportMethod makes each entry an ExportAudit carries name the method,
+// such as "/nopacs.v1.AuditService/ListAuditEntries"; empty for the default.
+func (s *Server) SetExportMethod(method string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seal.exportMethod = method
 }
 
 // SetExportHook makes each ExportAudit run f after its header is sent and
@@ -187,8 +198,11 @@ func (h auditSealHandler) ExportAudit(_ context.Context, req *v1.ExportAuditRequ
 	s := h.s
 	s.mu.Lock()
 	tenant, log, err := h.logOf(req.GetScope())
-	hook := s.seal.exportHook
+	hook, method := s.seal.exportHook, s.seal.exportMethod
 	s.mu.Unlock()
+	if method == "" {
+		method = "/nopacs.v1.TenantService/ListTenants"
+	}
 	if err != nil {
 		return err
 	}
@@ -221,7 +235,7 @@ func (h auditSealHandler) ExportAudit(_ context.Context, req *v1.ExportAuditRequ
 		}
 		for seq := cp.GetFromSeq(); seq <= cp.GetToSeq(); seq++ {
 			e := &v1.SealedAuditEntry{Seq: seq, Encoded: []byte("entry " + strconv.FormatInt(seq, 10)), Chain: make([]byte, 32),
-				Entry: &v1.AuditEntry{Id: "e" + strconv.FormatInt(seq, 10), Time: cp.GetTime(), Method: "/nopacs.v1.TenantService/ListTenants",
+				Entry: &v1.AuditEntry{Id: "e" + strconv.FormatInt(seq, 10), Time: cp.GetTime(), Method: method,
 					LocalUserId: "501", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-" + strconv.FormatInt(seq, 10)}}
 			if err := stream.Send(&v1.ExportAuditResponse{Kind: &v1.ExportAuditResponse_Entry{Entry: e}}); err != nil {
 				return err

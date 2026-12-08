@@ -67,6 +67,12 @@ func (s routeService) serveCreateRuleSet(ctx context.Context, req *v1.CreateRule
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	defaceMarks, err := c.checkRuleSetDeface(ctx, d, p, &rs, true)
+	if fault.KindOf(err) == fault.Denied {
+		return nil, c.markRefused(d, req.GetTenant(), err)
+	} else if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	facts := access.Facts{Details: map[string]string{detailActivate: strconv.FormatBool(req.GetActivate())}}
 	if req.GetActivate() {
 		// Under the lock a change of a receiver's de-identification takes,
@@ -89,7 +95,7 @@ func (s routeService) serveCreateRuleSet(ctx context.Context, req *v1.CreateRule
 	} else if _, err := c.checkRuleSetChangeControl(ctx, p, tenant.Receiver{}, tenant.RuleSet{}, false, req.GetForce(), req.GetForceReason()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.CreateRuleSet(ctx, rs, req.GetActivate(), c.now(), changeEntry(d, facts), c.adminGuard(d))
+	out, err := p.CreateRuleSet(ctx, rs, req.GetActivate(), c.now(), changeEntry(d, facts), c.ruleDefaceGuard(d, defaceMarks))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, fieldOf("rule_set", err))
 	}
@@ -226,6 +232,7 @@ func (s routeService) ActivateRuleSet(ctx context.Context, req *v1.ActivateRuleS
 	c.places.Lock()
 	defer c.places.Unlock()
 	var forced access.Facts
+	defaceMarks := false
 	if req.GetVersion() != 0 {
 		rcv, err := lookupReceiver(ctx, p, req.GetReceiver())
 		if err != nil {
@@ -238,6 +245,11 @@ func (s routeService) ActivateRuleSet(ctx context.Context, req *v1.ActivateRuleS
 		if err := c.checkRuleSetProfiles(ctx, p, rcv, rs); err != nil {
 			return nil, c.layerFail(d, st, access.Facts{}, err)
 		}
+		if defaceMarks, err = c.checkRuleSetDeface(ctx, d, p, &rs, false); fault.KindOf(err) == fault.Denied {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		} else if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 		forced, err = c.checkRuleSetChangeControl(ctx, p, rcv, rs, true, req.GetForce(), req.GetForceReason())
 		if err != nil {
 			return nil, c.failIn(d, st, err)
@@ -245,7 +257,7 @@ func (s routeService) ActivateRuleSet(ctx context.Context, req *v1.ActivateRuleS
 	} else if _, err := c.checkRuleSetChangeControl(ctx, p, tenant.Receiver{}, tenant.RuleSet{}, false, req.GetForce(), req.GetForceReason()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.ActivateRuleSet(ctx, req.GetReceiver(), req.GetVersion(), c.now(), changeEntry(d, forced), c.adminGuard(d))
+	out, err := p.ActivateRuleSet(ctx, req.GetReceiver(), req.GetVersion(), c.now(), changeEntry(d, forced), c.ruleDefaceGuard(d, defaceMarks))
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}

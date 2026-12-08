@@ -34,7 +34,7 @@ func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Rece
 			instances = append(instances, f.SOPInstanceUID)
 		}
 	}
-	match := tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}}
+	match := tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}, Rejected: map[string]bool{}}
 	for start := 0; start == 0 || start < max(len(seriesUIDs), len(instances)); start += tenant.MaxDeletedProbe {
 		probe := tenant.DeletedProbe{Series: window(seriesUIDs, start), Instances: window(instances, start)}
 		if start == 0 {
@@ -53,6 +53,9 @@ func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Rece
 		for k, v := range m.Instances {
 			match.Instances[k] = v
 		}
+		for k, v := range m.Rejected {
+			match.Rejected[k] = v
+		}
 	}
 	var records []tenant.QuarantinedFile
 	var gone []string
@@ -61,7 +64,16 @@ func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Rece
 		kept := seriesUID{uid: g.uid}
 		for _, f := range g.files {
 			if id := match.Of(g.uid, f.SOPInstanceUID); id != "" {
-				q := p.holdRecord(r, f, tenant.QuarantineWasDeleted, map[string]string{"correction": id})
+				// A delete a rejection note made holds the file as
+				// was_rejected: the sender rejected that instance, and a
+				// re-send does not bring it back (IHE RAD TF-2 4.66.4.2.3,
+				// 4.66.4.3.3; stricter than 4.66.4.1.3 asks of a quality
+				// rejection).
+				reason := tenant.QuarantineWasDeleted
+				if match.Rejected[id] {
+					reason = tenant.QuarantineWasRejected
+				}
+				q := p.holdRecord(r, f, reason, map[string]string{"correction": id})
 				q.Incoming, q.ContentKept = "", false
 				records = append(records, q)
 				gone = append(gone, f.Incoming)

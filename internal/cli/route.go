@@ -87,7 +87,15 @@ would keep more of a file than the archive does. An archive rule's profile
 version that the receiver does not already run needs a trial first ("receiver
 try-profile") with no file it would hold; --force with --force-reason TEXT
 activates without one, and the reason is audited. --comment replaces the
-file's.`,
+file's.
+
+An archive rule may choose defacing for the studies it chooses with "deface":
+DEFACE_MODE_OFF, DEFACE_MODE_ON or DEFACE_MODE_REQUIRED, which win over the
+receiver's and the tenant's (left out, the rule follows them): off archives
+head MR and CT series as they came; on removes the face and ears, and archives
+a series that cannot be defaced as it came with the reason; required holds such
+a series (deface_failed). Off or on where the tenant requires defacing is the
+installation's admin's to set.`,
 		Example: `  nopacs route create lab1 scanner1 rules.json --activate --comment "MR to the research storage"
   nopacs route create lab1 scanner2 scanner1-rules.json`,
 		Args: exactArgs(3),
@@ -251,12 +259,12 @@ func (a *app) ruleSetTable(w io.Writer, rs *v1.RuleSet) error {
 	rows := make([][]string, 0, len(rs.GetArchiveRules()))
 	for i, r := range rs.GetArchiveRules() {
 		rows = append(rows, []string{strconv.Itoa(i + 1), r.GetName(), whenText(r.GetWhen(), "every study"), r.GetStorage(),
-			profileText(r.GetProfile(), "receiver's")})
+			profileText(r.GetProfile(), "receiver's"), ruleDefaceText(r.GetDeface())})
 	}
 	if _, err := fmt.Fprintln(w, "\nArchive rules (the first that holds chooses):"); err != nil {
 		return err
 	}
-	if err := output.Table(w, a.style(), []string{"#", "RULE", "WHEN", "STORAGE", "PROFILE"}, rows); err != nil {
+	if err := output.Table(w, a.style(), []string{"#", "RULE", "WHEN", "STORAGE", "PROFILE", "DEFACE"}, rows); err != nil {
 		return err
 	}
 	otherwise := "the receiver's storage and profile"

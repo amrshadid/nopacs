@@ -145,6 +145,7 @@ type tenantDB interface {
 	tenant.Holds
 	tenant.SearchBackfills
 	tenant.TopicBatches
+	tenant.Rejections
 }
 
 // dbOf returns st as every part of a tenant's database, or an Internal
@@ -177,6 +178,9 @@ type tenantSet struct {
 	// batch deletes, search backfills, coverage jobs), which back off
 	// while they find none (idleLoop).
 	jobs bell
+	// rejections wakes the loop of the tenant's rejection notes when a
+	// note is archived, or an instance while a target waits for one.
+	rejections bell
 }
 
 // newTenantWork returns the background work of every tenant, not started.
@@ -578,6 +582,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	ret := &tenantRetention{w: w, name: name, st: db, base: st, log: log}
 	run(ret.run)
 	run((&tenantBatches{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
+	run((&tenantRejections{w: w, name: name, st: db, base: st, log: log, wake: &s.rejections}).run)
 	run((&tenantSearchFills{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantTopicBatches{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantTransfers{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
@@ -629,6 +634,13 @@ func (w *tenantWork) WakeRepairs(name string) {
 func (w *tenantWork) WakeJobs(name string) {
 	if s := w.set(name); s != nil {
 		s.jobs.ring()
+	}
+}
+
+// WakeRejections wakes the loop of the tenant's rejection notes.
+func (w *tenantWork) WakeRejections(name string) {
+	if s := w.set(name); s != nil {
+		s.rejections.ring()
 	}
 }
 

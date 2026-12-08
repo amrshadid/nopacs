@@ -324,6 +324,29 @@ message Study {
   repeated string topics = 18;
 }
 
+// Defacing is what removing the face did to one series, recorded with
+// its archiving. The measures come from the fit of the head template.
+message Defacing {
+  // Whether the face was removed.
+  bool defaced = 1;
+
+  // Why not, a fixed word; empty when defaced.
+  string reason = 2;
+
+  // The method and its version, as the method record names it.
+  string method = 3;
+
+  // The share of the volume's head outline the fitted template covers,
+  // 0 to 1.
+  double head_overlap = 4;
+
+  // The share of the template's face region that fell inside the volume.
+  double mask_in_view = 5;
+
+  // Voxels set to the background.
+  int64 voxels_changed = 6;
+}
+
 // Series is one series of a study, as the catalog holds it.
 message Series {
   // The label of its patient.
@@ -407,6 +430,10 @@ message Series {
   // empty in other answers (TopicService.GetTopics reads a row's topics
   // with who added each and when).
   repeated string topics = 20;
+
+  // What defacing did to the series; absent when defacing did not apply
+  // (off, or not a head volume).
+  Defacing defacing = 21;
 }
 
 // SearchInstance is one instance as a search of instances answers it

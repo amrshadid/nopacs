@@ -110,6 +110,9 @@ type senv struct {
 	// instanceRows, when set, gives the instance search row archive commits
 	// each instance with: study, series and instance as archive numbers them.
 	instanceRows func(studyUID, series, instance int) search.InstanceRow
+	// defacing, when set, gives the defacing archive commits each series
+	// with, by its number in the study; nil gives none.
+	defacing func(series int) *tenant.SeriesDefacing
 }
 
 // sealed is the stand-in for a credential sealed by the caller: the store
@@ -197,6 +200,9 @@ func (e *senv) archiveRouted(receiver string, studyUID, seriesList, per, base in
 			StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", ManifestSHA256: sum(s), At: r.StepTime}
 		if e.rows != nil {
 			c.Search = e.rows(studyUID, s)
+		}
+		if e.defacing != nil {
+			c.Defacing = e.defacing(s)
 		}
 		for i, f := range files[s*per : (s+1)*per] {
 			key, err := layout.InstanceKey(p, f.SOPInstanceUID)

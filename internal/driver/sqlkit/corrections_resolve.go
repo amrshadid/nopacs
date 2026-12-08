@@ -17,9 +17,10 @@ func (k Sending) DeletedMatches(ctx context.Context, p tenant.DeletedProbe) (ten
 	if err := p.Validate(); err != nil {
 		return tenant.DeletedMatch{}, err
 	}
-	out := tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}}
+	out := tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}, Rejected: map[string]bool{}}
 	err := k.Host.Read(ctx, "the deleted data cannot be looked up", func(tx SendingTx) error {
-		out = tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}}
+		out = tenant.DeletedMatch{Series: map[string]string{}, Instances: map[string]string{}, Rejected: map[string]bool{}}
+		ids := map[string]bool{}
 		look := func(kind string, values []string, put func(value, id string)) error {
 			if len(values) == 0 {
 				return nil
@@ -28,32 +29,60 @@ func (k Sending) DeletedMatches(ctx context.Context, p tenant.DeletedProbe) (ten
 			for _, v := range values {
 				args = append(args, v)
 			}
+			args = append(args, k.D.Bool(false))
 			// The smallest id of the deletes that name a value answers it,
-			// so a lookup made again answers the same.
-			return tx.Query(ctx, `SELECT value, min(correction_id) FROM deleted_targets WHERE kind = ? AND value IN (`+
-				marks(len(values))+`) GROUP BY value`, args, func(r Row) error {
+			// so a lookup made again answers the same. A rejection's delete
+			// that purged by itself (a retention-expired note's) no longer
+			// names its data: such instances may be stored again (IHE RAD
+			// TF-2 4.66.4.4.3).
+			return tx.Query(ctx, `SELECT d.value, min(d.correction_id) FROM deleted_targets AS d JOIN corrections AS c ON c.id = d.correction_id
+				WHERE d.kind = ? AND d.value IN (`+marks(len(values))+`)
+				AND NOT (c.rejection_id <> '' AND c.manual_purge = ? AND c.state = 'purged') GROUP BY d.value`, args, func(r Row) error {
 				var value, id string
 				err := r.Scan(&value, &id)
 				put(value, id)
+				ids[id] = true
 				return err
 			})
 		}
-		if p.Patient != "" {
-			if err := look("patient", []string{p.Patient}, func(_, id string) { out.Patient = id }); err != nil {
-				return err
-			}
-		}
-		if p.StudyUID != "" {
-			if err := look("study", []string{p.StudyUID}, func(_, id string) { out.Study = id }); err != nil {
-				return err
-			}
-		}
-		if err := look("series", p.Series, func(v, id string) { out.Series[v] = id }); err != nil {
+		if err := k.lookDeleted(p, look, &out); err != nil {
 			return err
 		}
-		return look("instance", p.Instances, func(v, id string) { out.Instances[v] = id })
+		if len(ids) == 0 {
+			return nil
+		}
+		args := make([]any, 0, len(ids))
+		for id := range ids {
+			args = append(args, id)
+		}
+		return tx.Query(ctx, `SELECT id FROM corrections WHERE rejection_id <> '' AND id IN (`+marks(len(args))+`)`, args, func(r Row) error {
+			var id string
+			err := r.Scan(&id)
+			out.Rejected[id] = true
+			return err
+		})
 	})
 	return out, err
+}
+
+// lookDeleted looks up each part of p with look, setting what it finds in
+// out.
+func (Sending) lookDeleted(p tenant.DeletedProbe, look func(kind string, values []string, put func(value, id string)) error,
+	out *tenant.DeletedMatch) error {
+	if p.Patient != "" {
+		if err := look("patient", []string{p.Patient}, func(_, id string) { out.Patient = id }); err != nil {
+			return err
+		}
+	}
+	if p.StudyUID != "" {
+		if err := look("study", []string{p.StudyUID}, func(_, id string) { out.Study = id }); err != nil {
+			return err
+		}
+	}
+	if err := look("series", p.Series, func(v, id string) { out.Series[v] = id }); err != nil {
+		return err
+	}
+	return look("instance", p.Instances, func(v, id string) { out.Instances[v] = id })
 }
 
 // ResolveInstances implements tenant.Corrections.

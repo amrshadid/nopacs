@@ -35,9 +35,41 @@ Two kinds of sender:
   credential is read from a file, standard input or a variable, never from an
   argument; the server seals it and never answers it.
 
-Both send the archived bytes as they are stored. Nothing is decoded or
-re-encoded, so a peer that does not take an instance's transfer syntax refuses it
-and the job lists it as a failure; it is never sent in another syntax.
+Both send the archived bytes as they are stored when the peer takes the
+instance's transfer syntax. When it does not, the instance is converted without
+loss and sent in a syntax the peer takes; the archive's copy is never changed.
+
+### When the peer does not take the stored syntax
+
+- **dimse.** The association proposes a context for the stored syntax of each
+  instance class, and, beside it, Explicit VR Little Endian and Implicit VR Little
+  Endian. An instance whose syntax the peer refused is decoded and sent on the
+  uncompressed context it accepted, the first of those two. The samples are the
+  ones the stored syntax decodes to (pydicom and pylibjpeg agree), and the job's
+  tallies count the instances sent in another syntax (`transcoded:<syntax>`).
+- **stow.** A STOW-RS service does not negotiate, so the sender takes the syntaxes
+  the peer takes from `--accepted-syntaxes` (UIDs, most wanted first, up to 32). An
+  instance in one of them is sent as stored; any other is converted without loss
+  into the first of them a coder writes: Explicit VR Little Endian, Implicit VR
+  Little Endian, or a lossless compressed syntax (RLE, JPEG-LS lossless, JPEG
+  lossless, JPEG 2000 lossless). Left empty, every instance is sent as stored.
+- **Never lossy.** An instance is never re-encoded into a syntax that loses detail,
+  and one that has lost detail already (JPEG baseline, a lossy JPEG 2000, Lossy
+  Image Compression `01`) is only decoded to an uncompressed syntax, never
+  compressed again: the copy would hide its loss or add another. A lossy copy is a
+  new instance, which the archive does not invent.
+- **Memory.** An instance is converted whole in memory, where one sent as stored
+  streams. The server holds at most `transcode.max-concurrent` instances decoded
+  at once for every send, C-GET and DICOMweb read together (a C-MOVE takes
+  none; the number of CPUs when
+  empty), each of at most `transcode.max-bytes` (1 GiB), counted as the larger of
+  its stored bytes and its pixels decoded. An instance past it fails alone,
+  `too_large_to_transcode`, listed with why, and is never sent as stored in its
+  place; a conversion waits for a place and never takes memory past the bound.
+- **Opt out.** `--transcode never` keeps a sender to the stored bytes: an instance
+  the peer does not take fails `syntax_not_accepted`, as before.
+- What cannot be converted (the video syntaxes, a syntax no coder writes) fails
+  alone, `syntax_not_accepted`, listed with why.
 
 ## Where a sender may send
 

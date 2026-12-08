@@ -68,6 +68,9 @@ READ_PREFIXES = ("Get", "List", "WhoAmI")
 INIT_METHOD = "nopacs init"
 STARTED_METHOD = "nopacs.registry/CreateTenantStarted"
 STATE_METHOD = "nopacs.registry/SetTenantState"
+# What the server writes of itself when it starts serving and when it begins
+# to stop: one pair per run of the server, never a caller's request.
+LIFECYCLE_METHODS = ("server/started", "server/stopped")
 
 
 class Work:
@@ -1030,7 +1033,7 @@ def cmd_audit(work, args):
     for e in entries:
         if id(e) in used and e.get("method") == "/nopacs.v1.TenantService/CreateTenant":
             started.add(e.get("requestId"))
-    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "tui": 0, "after the stop": 0, "command reads": 0}
+    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "lifecycle": 0, "tui": 0, "after the stop": 0, "command reads": 0}
     # Reads a command of the command line makes beside its own request, by the
     # method the ledger names for the command: "setting set" reads the
     # setting's definition to check the value before setting it, and "key
@@ -1064,6 +1067,8 @@ def cmd_audit(work, args):
             counts["init"] += 1
         elif m == STARTED_METHOD and e.get("requestId") in started:
             counts["started"] += 1
+        elif m in LIFECYCLE_METHODS and e.get("localUserId") == "server" and e.get("details", {}).get("listen"):
+            counts["lifecycle"] += 1
         elif m == STATE_METHOD:
             counts["state"] += 1
             d = e.get("details", {})
@@ -1087,8 +1092,8 @@ def cmd_audit(work, args):
     if tui is not None and not tui_lists:
         ev.append("no ListTenants by the interactive program in its window")
     work.result("8.2 nothing in the audit log that the proof did not do", ok,
-                "%d entries in %d log(s); beside the proof's requests: %d by init, %d creation-started, %d state changes (%s), %d by the interactive program (%d ListTenants), %d reads after the stop, %d reads made by commands; %d unexpected"
-                % (len(entries), len(set(e["log"] for e in entries)), counts["init"], counts["started"], counts["state"],
+                "%d entries in %d log(s); beside the proof's requests: %d by init, %d creation-started, %d server starts and stops, %d state changes (%s), %d by the interactive program (%d ListTenants), %d reads after the stop, %d reads made by commands; %d unexpected"
+                % (len(entries), len(set(e["log"] for e in entries)), counts["init"], counts["started"], counts["lifecycle"], counts["state"],
                    ", ".join(states) or "none", counts["tui"], tui_lists, counts["after the stop"], counts["command reads"], len(unexpected)), ev)
     return 1 if work.failed else 0
 

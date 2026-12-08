@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/uid"
 )
@@ -90,6 +91,10 @@ type Error struct {
 	Status int
 	// Message is the text of the answer.
 	Message string
+	// RetryAfter, when not zero, is when the client may ask again, sent as
+	// Retry-After in whole seconds (RFC 9110 10.2.3) with a refusal that
+	// passes by itself (503).
+	RetryAfter time.Duration
 }
 
 // Error returns the message.

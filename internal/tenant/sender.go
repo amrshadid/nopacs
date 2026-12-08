@@ -137,6 +137,11 @@ type DIMSESender struct {
 	CalledAETitle, CallingAETitle string
 	// TLS is how the peer is verified; nil for plain TCP.
 	TLS *SenderTLS
+	// TranscodeNever sends an instance only in the syntax it is stored in:
+	// one the peer does not accept fails as syntax not accepted. False, the
+	// default, decodes or re-encodes it losslessly for the peer (PS3.3
+	// C.7.6.1.1.5: never lossy).
+	TranscodeNever bool
 }
 
 // STOWSender is a DICOMweb service reached by STOW-RS.
@@ -162,7 +167,18 @@ type STOWSender struct {
 	// MaxInstancesPerRequest and MaxRequestBytes bound one request.
 	MaxInstancesPerRequest int
 	MaxRequestBytes        int64
+	// AcceptedSyntaxes are the transfer syntax UIDs the peer takes, in the
+	// order to prefer; empty sends every instance as stored. An instance in
+	// another syntax is re-encoded losslessly into the first it can reach.
+	AcceptedSyntaxes []string
+	// TranscodeNever sends an instance only as stored, whatever
+	// AcceptedSyntaxes says: one outside the list fails as syntax not
+	// accepted.
+	TranscodeNever bool
 }
+
+// MaxAcceptedSyntaxes is the most transfer syntaxes a stow sender names.
+const MaxAcceptedSyntaxes = 32
 
 // SenderTLS is how a sender verifies its peer and the certificate it shows,
 // each a file name in the tenant's TLS directory.
@@ -210,7 +226,10 @@ const (
 	FieldSTOWTLSServerName     SenderField = "stow.tls.server_name"
 	FieldSTOWMaxInstances      SenderField = "stow.max_instances_per_request"
 	FieldSTOWMaxRequestBytes   SenderField = "stow.max_request_bytes"
-	maxSenderFieldCount                    = 27
+	FieldDIMSETranscode        SenderField = "dimse.transcode"
+	FieldSTOWTranscode         SenderField = "stow.transcode"
+	FieldSTOWAcceptedSyntaxes  SenderField = "stow.accepted_syntaxes"
+	maxSenderFieldCount                    = 30
 )
 
 // destinationFields are the fields whose change moves where a sender
@@ -368,7 +387,7 @@ func (d DIMSESender) validate() error {
 func (s STOWSender) isZero() bool {
 	return s.URL == "" && s.Authentication == "" && s.Username == "" && s.HeaderName == "" &&
 		len(s.SealedCredential) == 0 && !s.CredentialSet && s.TLS == nil && s.MaxInstancesPerRequest == 0 &&
-		s.MaxRequestBytes == 0
+		s.MaxRequestBytes == 0 && len(s.AcceptedSyntaxes) == 0 && !s.TranscodeNever
 }
 
 // forbiddenHeaders are the header fields a stow sender's credential may not
@@ -441,7 +460,7 @@ func (s STOWSender) validate() error {
 	if s.MaxRequestBytes < MinStowRequestBytes || s.MaxRequestBytes > MaxStowRequestBytes {
 		return invalid("a stow request is 1 MiB to 64 GiB")
 	}
-	return nil
+	return validateSyntaxes(s.AcceptedSyntaxes)
 }
 
 func (t SenderTLS) validate() error {
@@ -610,6 +629,12 @@ func ApplySender(stored, change Sender, fields []SenderField) (out Sender, desti
 			out.STOW.MaxInstancesPerRequest = change.STOW.MaxInstancesPerRequest
 		case FieldSTOWMaxRequestBytes:
 			out.STOW.MaxRequestBytes = change.STOW.MaxRequestBytes
+		case FieldDIMSETranscode:
+			out.DIMSE.TranscodeNever = change.DIMSE.TranscodeNever
+		case FieldSTOWTranscode:
+			out.STOW.TranscodeNever = change.STOW.TranscodeNever
+		case FieldSTOWAcceptedSyntaxes:
+			out.STOW.AcceptedSyntaxes = slices.Clone(change.STOW.AcceptedSyntaxes)
 		default:
 			return stored, false, false, invalid("a change of a sender names a field it does not have: " + strconv.Quote(string(f)))
 		}
@@ -635,4 +660,20 @@ func ApplySender(stored, change Sender, fields []SenderField) (out Sender, desti
 		return stored, false, false, err
 	}
 	return out, destination, cleared, nil
+}
+
+// validateSyntaxes returns an Invalid error unless list holds at most
+// MaxAcceptedSyntaxes transfer syntax UIDs (PS3.5 9.1), none twice.
+func validateSyntaxes(list []string) error {
+	if len(list) > MaxAcceptedSyntaxes {
+		return invalid("a stow sender names at most 32 accepted transfer syntaxes")
+	}
+	seen := make(map[string]bool, len(list))
+	for _, u := range list {
+		if !isUID(u) || seen[u] {
+			return invalid("accepted transfer syntaxes are distinct UIDs of at most 64 characters (PS3.5 9.1)")
+		}
+		seen[u] = true
+	}
+	return nil
 }

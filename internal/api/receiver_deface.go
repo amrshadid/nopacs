@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package api
+
+import (
+	"context"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// messageDefaceBelowNotAdmin answers a receiver whose defacing is set below
+// what its tenant requires, from a caller who is not the installation's
+// admin.
+const messageDefaceBelowNotAdmin = "receiver.deface: the tenant's setting deface is required; only an admin on the installation, " +
+	"or the local operator, turns defacing down for a receiver, as only they set the tenant's setting"
+
+// messageDefaceMasked answers a change of a receiver's defacing through a
+// masked key.
+const messageDefaceMasked = "a masked key may not set a receiver's defacing"
+
+// defaceModeValue returns the mode a request's DefaceMode names; a value the
+// contract does not define is Invalid.
+func defaceModeValue(field string, m v1.DefaceMode) (tenant.DefaceMode, error) {
+	switch m {
+	case v1.DefaceMode_DEFACE_MODE_UNSPECIFIED:
+		return tenant.DefaceFollow, nil
+	case v1.DefaceMode_DEFACE_MODE_OFF:
+		return tenant.DefaceOff, nil
+	case v1.DefaceMode_DEFACE_MODE_ON:
+		return tenant.DefaceOn, nil
+	case v1.DefaceMode_DEFACE_MODE_REQUIRED:
+		return tenant.DefaceRequired, nil
+	}
+	return tenant.DefaceFollow, invalid(field, "is unspecified, off, on or required")
+}
+
+// defaceModeMessage is the contract's DefaceMode for m.
+func defaceModeMessage(m tenant.DefaceMode) v1.DefaceMode {
+	switch m {
+	case tenant.DefaceOff:
+		return v1.DefaceMode_DEFACE_MODE_OFF
+	case tenant.DefaceOn:
+		return v1.DefaceMode_DEFACE_MODE_ON
+	case tenant.DefaceRequired:
+		return v1.DefaceMode_DEFACE_MODE_REQUIRED
+	}
+	return v1.DefaceMode_DEFACE_MODE_UNSPECIFIED
+}
+
+// checkDeface judges a receiver's defacing as a create (stored nil) or an
+// update sets it, and sets result's mark of who set it: a masked key may not
+// change it, since what a series keeps of a face is a de-identification
+// choice; and a mode below the tenant's required (off or on) is the
+// installation admin's to set, since the tenant's setting is. It reports
+// whether the change is written under the guard that checks the
+// installation's admin again (markGuard). A mode left as it was is never
+// refused, and keeps its mark, so a receiver set down before the tenant
+// required defacing can still be changed otherwise.
+//
+// The mark (tenant.Receiver.DefaceByInstallation) says an admin of the
+// installation set the mode: each change of the mode sets it to whether the
+// caller is one, so a mode a tenant's admin chose while the tenant did not
+// require defacing gives way to a requirement set later
+// (tenant.EffectiveDeface).
+func (c *core) checkDeface(ctx context.Context, d access.Decision, p tenant.Pipeline, stored *tenant.Receiver, result *tenant.Receiver) (bool, error) {
+	before := tenant.DefaceFollow
+	if stored != nil {
+		before = stored.Deface
+		result.DefaceByInstallation = stored.DefaceByInstallation
+	}
+	if result.Deface == before {
+		return false, nil
+	}
+	if d.Masked() {
+		return false, fault.New(fault.Denied, messageDefaceMasked)
+	}
+	byInstallation := byInstallationAdmin(d)
+	result.DefaceByInstallation = byInstallation && result.Deface != tenant.DefaceFollow
+	mode, err := c.values().OnTenant(p).Deface(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !result.Deface.Below(tenant.DefaceMode(mode)) {
+		return result.DefaceByInstallation, nil
+	}
+	if err := mayMark(d, messageDefaceBelowNotAdmin); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// byInstallationAdmin reports whether the caller is an admin of the
+// installation, with a key that is not masked: the one who may set a
+// receiver's or rule's defacing below the tenant's required.
+func byInstallationAdmin(d access.Decision) bool {
+	return mayMark(d, messageDefaceBelowNotAdmin) == nil
+}
+
+// withDefacing fills each series message of out with the defacing the
+// catalog keeps for the series of items at the same place, read for the
+// page at once (tenant.SeriesDefacings). A series with no record keeps none.
+// What defacing did names no value of a file, so a masked key reads it too.
+func withDefacing(ctx context.Context, p tenant.SeriesDefacings, items []tenant.CatalogSeries, out []*v1.Series) error {
+	for start := 0; start < len(items); start += tenant.MaxDefacingBatch {
+		part := items[start:min(start+tenant.MaxDefacingBatch, len(items))]
+		uids := make([]string, 0, len(part))
+		for _, s := range part {
+			if s.SeriesUID != "" {
+				uids = append(uids, s.SeriesUID)
+			}
+		}
+		if len(uids) == 0 {
+			continue
+		}
+		got, err := p.SeriesDefacings(ctx, uids)
+		if err != nil {
+			return err
+		}
+		for i, s := range part {
+			if d, ok := got[s.SeriesUID]; ok {
+				out[start+i].Defacing = defacingMessage(&d)
+			}
+		}
+	}
+	return nil
+}
+
+// defacingMessage is the contract's Defacing for a series' record, nil for
+// none.
+func defacingMessage(d *tenant.SeriesDefacing) *v1.Defacing {
+	if d == nil {
+		return nil
+	}
+	return &v1.Defacing{Defaced: d.Defaced, Reason: d.Reason, Method: d.Method, HeadOverlap: d.HeadOverlap,
+		MaskInView: d.MaskInView, VoxelsChanged: d.VoxelsChanged}
+}

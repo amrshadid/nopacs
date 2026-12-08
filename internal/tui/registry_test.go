@@ -33,6 +33,7 @@ var placeSamples = map[string]placeArgs{
 	"reception":  {name: "rc-1"},
 	"job":        {name: "job-1"},
 	"correction": {name: "cor-1"},
+	"rejection":  {name: "rej-1"},
 	"hold":       {name: "hold-1"},
 	"rule":       {name: "review"},
 	"transfer":   {name: "xfer-1"},
@@ -51,6 +52,11 @@ func placeFixture(f *fakeserver.Server) {
 	f.AddReception("lab1", &v1.Reception{Id: "rc-1", Receiver: "scanner1", Step: v1.ReceptionStep_RECEPTION_STEP_DONE, StartTime: timestamp(-1)})
 	f.AddJob("lab1", &v1.Job{Id: "job-1", State: v1.JobState_JOB_STATE_DONE, CreateTime: timestamp(-1)})
 	f.AddCorrection("lab1", &v1.Correction{Id: "cor-1", Kind: v1.CorrectionKind_CORRECTION_KIND_RELABEL, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED})
+	f.AddRejection("lab1", &v1.Rejection{Id: "rej-1", Title: v1.RejectionTitle_REJECTION_TITLE_QUALITY, State: v1.RejectionState_REJECTION_STATE_APPLIED,
+		Receiver: "scanner1", CallerAeTitle: "CT1", Received: timestamp(-1), CorrectionIds: []string{"cor-1"},
+		Counts: []*v1.RejectionOutcomeCount{{Outcome: v1.RejectionOutcome_REJECTION_OUTCOME_APPLIED, Count: 1}}},
+		&v1.RejectionTarget{Level: "series", Uid: "2.25.1", PatientLabel: "pat-u7ltdkd4", StudyLabel: "stu-k9w0p4ra", SeriesLabel: "ser-d1abc",
+			Outcome: v1.RejectionOutcome_REJECTION_OUTCOME_APPLIED, CorrectionId: "cor-1"})
 	f.AddRetentionRule("lab1", &v1.RetentionRule{Name: "review", Action: v1.RetentionAction_RETENTION_ACTION_REVIEW, DisposeAfter: &v1.RetentionPeriod{Days: 1}})
 	f.AddPixelTemplate("lab1", &v1.PixelTemplate{Manufacturer: "ACME Imaging", Model: "Scan One", Rows: 480, Columns: 640,
 		Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 40}}})

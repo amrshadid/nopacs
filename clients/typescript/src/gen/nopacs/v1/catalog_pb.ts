@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/catalog.proto.
  */
 export const file_nopacs_v1_catalog: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvY2F0YWxvZy5wcm90bxIJbm9wYWNzLnYxItgBCgdQYXRpZW50Eg0KBWxhYmVsGAEgASgJEhMKC3N0dWR5X2NvdW50GAIgASgDEhYKDmluc3RhbmNlX2NvdW50GAMgASgDEhIKCnNpemVfYnl0ZXMYBCABKAMSMAoMYXJjaGl2ZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCgoCaWQYByABKAkSDgoGdG9waWNzGAggAygJIq0DCgVTdHVkeRIVCg1wYXRpZW50X2xhYmVsGAEgASgJEg0KBWxhYmVsGAIgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgDIAEoCRISCgpzdHVkeV9kYXRlGAQgASgJEhIKCm1vZGFsaXRpZXMYBSADKAkSFAoMc2VyaWVzX2NvdW50GAYgASgDEhYKDmluc3RhbmNlX2NvdW50GAcgASgDEhIKCnNpemVfYnl0ZXMYCCABKAMSDwoHc3RvcmFnZRgJIAEoCRIQCghyZWNlaXZlchgKIAEoCRIwCgxhcmNoaXZlX3RpbWUYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg92YWx1ZXNfd2l0aGhlbGQYDSABKAgSCgoCaWQYDiABKAkSEgoKcGF0aWVudF9pZBgPIAEoCRIUCgx2aXNpdF9udW1iZXIYECABKAMSEwoLdmlzaXRfaW5kZXgYESABKAMSDgoGdG9waWNzGBIgAygJIvYDCgZTZXJpZXMSFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRINCgVsYWJlbBgDIAEoCRIbChNzZXJpZXNfaW5zdGFuY2VfdWlkGAQgASgJEhAKCG1vZGFsaXR5GAUgASgJEhoKEnNlcmllc19kZXNjcmlwdGlvbhgGIAEoCRIaCg1zZXJpZXNfbnVtYmVyGAcgASgFSACIAQESFgoOaW5zdGFuY2VfY291bnQYCCABKAMSEgoKc2l6ZV9ieXRlcxgJIAEoAxIPCgdzdG9yYWdlGAogASgJEhcKD21hbmlmZXN0X3NoYTI1NhgLIAEoCRIQCghyZWNlaXZlchgMIAEoCRIwCgxhcmNoaXZlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg92YWx1ZXNfd2l0aGhlbGQYDyABKAgSCgoCaWQYECABKAkSEAoIc3R1ZHlfaWQYESABKAkSEgoKcGF0aWVudF9pZBgSIAEoCRISCgpydW5fbnVtYmVyGBMgASgDEg4KBnRvcGljcxgUIAMoCUIQCg5fc2VyaWVzX251bWJlciLRAgoOU2VhcmNoSW5zdGFuY2USFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRIUCgxzZXJpZXNfbGFiZWwYAyABKAkSGwoTc2VyaWVzX2luc3RhbmNlX3VpZBgEIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAUgASgJEhUKDXNvcF9jbGFzc191aWQYBiABKAkSHAoPaW5zdGFuY2VfbnVtYmVyGAcgASgDSACIAQESEgoKc2l6ZV9ieXRlcxgIIAEoAxIwCgxhcmNoaXZlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXNlcmllc19pZBgKIAEoCRIQCghzdHVkeV9pZBgLIAEoCRISCgpwYXRpZW50X2lkGAwgASgJQhIKEF9pbnN0YW5jZV9udW1iZXIi6AEKE0xpc3RQYXRpZW50c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhQKDGxhYmVsX3ByZWZpeBgCIAEoCRIuCgpzdGFydF90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYBSABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJIn8KFExpc3RQYXRpZW50c1Jlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50IkYKEUdldFBhdGllbnRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1wYXRpZW50X2xhYmVsGAIgASgJEgoKAmlkGAMgASgJIjkKEkdldFBhdGllbnRSZXNwb25zZRIjCgdwYXRpZW50GAEgASgLMhIubm9wYWNzLnYxLlBhdGllbnQimwMKEkxpc3RTdHVkaWVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRISCgpwYXRpZW50X2lkGA0gASgJEhQKDGxhYmVsX3ByZWZpeBgDIAEoCRIYChBzdHVkeV9kYXRlX3N0YXJ0GAQgASgJEhYKDnN0dWR5X2RhdGVfZW5kGAUgASgJEhAKCG1vZGFsaXR5GAYgASgJEhAKCHJlY2VpdmVyGAcgASgJEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgVvcmRlchgKIAEoDjIXLm5vcGFjcy52MS5DYXRhbG9nT3JkZXISEQoJcGFnZV9zaXplGAsgASgFEhIKCnBhZ2VfdG9rZW4YDCABKAkSMQoNY2hhbmdlZF9zaW5jZRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiewoTTGlzdFN0dWRpZXNSZXNwb25zZRIhCgdzdHVkaWVzGAEgAygLMhAubm9wYWNzLnYxLlN0dWR5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIYCgt0b3RhbF9jb3VudBgDIAEoA0gAiAEBQg4KDF90b3RhbF9jb3VudCJZCg9HZXRTdHVkeVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSCgoCaWQYBCABKAkiMwoQR2V0U3R1ZHlSZXNwb25zZRIfCgVzdHVkeRgBIAEoCzIQLm5vcGFjcy52MS5TdHVkeSL/AgoRTGlzdFNlcmllc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSEgoKcGF0aWVudF9pZBgNIAEoCRIQCghzdHVkeV9pZBgOIAEoCRIUCgxsYWJlbF9wcmVmaXgYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSIQoZc2VyaWVzX2Rlc2NyaXB0aW9uX3ByZWZpeBgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJInoKEkxpc3RTZXJpZXNSZXNwb25zZRIhCgZzZXJpZXMYASADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIYCgt0b3RhbF9jb3VudBgDIAEoA0gAiAEBQg4KDF90b3RhbF9jb3VudCJwChBHZXRTZXJpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1wYXRpZW50X2xhYmVsGAIgASgJEhMKC3N0dWR5X2xhYmVsGAMgASgJEhQKDHNlcmllc19sYWJlbBgEIAEoCRIKCgJpZBgFIAEoCSI2ChFHZXRTZXJpZXNSZXNwb25zZRIhCgZzZXJpZXMYASABKAsyES5ub3BhY3MudjEuU2VyaWVzKr0BCgxDYXRhbG9nT3JkZXISHQoZQ0FUQUxPR19PUkRFUl9VTlNQRUNJRklFRBAAEhgKFENBVEFMT0dfT1JERVJfTkVXRVNUEAESFwoTQ0FUQUxPR19PUkRFUl9MQUJFTBACEhwKGENBVEFMT0dfT1JERVJfU1RVRFlfREFURRADEiQKIENBVEFMT0dfT1JERVJfU0VSSUVTX0RFU0NSSVBUSU9OEAQSFwoTQ0FUQUxPR19PUkRFUl9WSVNJVBAFMvADCg5DYXRhbG9nU2VydmljZRJUCgxMaXN0UGF0aWVudHMSHi5ub3BhY3MudjEuTGlzdFBhdGllbnRzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0UGF0aWVudHNSZXNwb25zZSIDkAIBEk4KCkdldFBhdGllbnQSHC5ub3BhY3MudjEuR2V0UGF0aWVudFJlcXVlc3QaHS5ub3BhY3MudjEuR2V0UGF0aWVudFJlc3BvbnNlIgOQAgESUQoLTGlzdFN0dWRpZXMSHS5ub3BhY3MudjEuTGlzdFN0dWRpZXNSZXF1ZXN0Gh4ubm9wYWNzLnYxLkxpc3RTdHVkaWVzUmVzcG9uc2UiA5ACARJICghHZXRTdHVkeRIaLm5vcGFjcy52MS5HZXRTdHVkeVJlcXVlc3QaGy5ub3BhY3MudjEuR2V0U3R1ZHlSZXNwb25zZSIDkAIBEk4KCkxpc3RTZXJpZXMSHC5ub3BhY3MudjEuTGlzdFNlcmllc1JlcXVlc3QaHS5ub3BhY3MudjEuTGlzdFNlcmllc1Jlc3BvbnNlIgOQAgESSwoJR2V0U2VyaWVzEhsubm9wYWNzLnYxLkdldFNlcmllc1JlcXVlc3QaHC5ub3BhY3MudjEuR2V0U2VyaWVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chdub3BhY3MvdjEvY2F0YWxvZy5wcm90bxIJbm9wYWNzLnYxItgBCgdQYXRpZW50Eg0KBWxhYmVsGAEgASgJEhMKC3N0dWR5X2NvdW50GAIgASgDEhYKDmluc3RhbmNlX2NvdW50GAMgASgDEhIKCnNpemVfYnl0ZXMYBCABKAMSMAoMYXJjaGl2ZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCgoCaWQYByABKAkSDgoGdG9waWNzGAggAygJIq0DCgVTdHVkeRIVCg1wYXRpZW50X2xhYmVsGAEgASgJEg0KBWxhYmVsGAIgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgDIAEoCRISCgpzdHVkeV9kYXRlGAQgASgJEhIKCm1vZGFsaXRpZXMYBSADKAkSFAoMc2VyaWVzX2NvdW50GAYgASgDEhYKDmluc3RhbmNlX2NvdW50GAcgASgDEhIKCnNpemVfYnl0ZXMYCCABKAMSDwoHc3RvcmFnZRgJIAEoCRIQCghyZWNlaXZlchgKIAEoCRIwCgxhcmNoaXZlX3RpbWUYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg92YWx1ZXNfd2l0aGhlbGQYDSABKAgSCgoCaWQYDiABKAkSEgoKcGF0aWVudF9pZBgPIAEoCRIUCgx2aXNpdF9udW1iZXIYECABKAMSEwoLdmlzaXRfaW5kZXgYESABKAMSDgoGdG9waWNzGBIgAygJIn8KCERlZmFjaW5nEg8KB2RlZmFjZWQYASABKAgSDgoGcmVhc29uGAIgASgJEg4KBm1ldGhvZBgDIAEoCRIUCgxoZWFkX292ZXJsYXAYBCABKAESFAoMbWFza19pbl92aWV3GAUgASgBEhYKDnZveGVsc19jaGFuZ2VkGAYgASgDIp0ECgZTZXJpZXMSFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRINCgVsYWJlbBgDIAEoCRIbChNzZXJpZXNfaW5zdGFuY2VfdWlkGAQgASgJEhAKCG1vZGFsaXR5GAUgASgJEhoKEnNlcmllc19kZXNjcmlwdGlvbhgGIAEoCRIaCg1zZXJpZXNfbnVtYmVyGAcgASgFSACIAQESFgoOaW5zdGFuY2VfY291bnQYCCABKAMSEgoKc2l6ZV9ieXRlcxgJIAEoAxIPCgdzdG9yYWdlGAogASgJEhcKD21hbmlmZXN0X3NoYTI1NhgLIAEoCRIQCghyZWNlaXZlchgMIAEoCRIwCgxhcmNoaXZlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg92YWx1ZXNfd2l0aGhlbGQYDyABKAgSCgoCaWQYECABKAkSEAoIc3R1ZHlfaWQYESABKAkSEgoKcGF0aWVudF9pZBgSIAEoCRISCgpydW5fbnVtYmVyGBMgASgDEg4KBnRvcGljcxgUIAMoCRIlCghkZWZhY2luZxgVIAEoCzITLm5vcGFjcy52MS5EZWZhY2luZ0IQCg5fc2VyaWVzX251bWJlciLRAgoOU2VhcmNoSW5zdGFuY2USFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRIUCgxzZXJpZXNfbGFiZWwYAyABKAkSGwoTc2VyaWVzX2luc3RhbmNlX3VpZBgEIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAUgASgJEhUKDXNvcF9jbGFzc191aWQYBiABKAkSHAoPaW5zdGFuY2VfbnVtYmVyGAcgASgDSACIAQESEgoKc2l6ZV9ieXRlcxgIIAEoAxIwCgxhcmNoaXZlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXNlcmllc19pZBgKIAEoCRIQCghzdHVkeV9pZBgLIAEoCRISCgpwYXRpZW50X2lkGAwgASgJQhIKEF9pbnN0YW5jZV9udW1iZXIi6AEKE0xpc3RQYXRpZW50c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhQKDGxhYmVsX3ByZWZpeBgCIAEoCRIuCgpzdGFydF90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYBSABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJIn8KFExpc3RQYXRpZW50c1Jlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50IkYKEUdldFBhdGllbnRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1wYXRpZW50X2xhYmVsGAIgASgJEgoKAmlkGAMgASgJIjkKEkdldFBhdGllbnRSZXNwb25zZRIjCgdwYXRpZW50GAEgASgLMhIubm9wYWNzLnYxLlBhdGllbnQimwMKEkxpc3RTdHVkaWVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRISCgpwYXRpZW50X2lkGA0gASgJEhQKDGxhYmVsX3ByZWZpeBgDIAEoCRIYChBzdHVkeV9kYXRlX3N0YXJ0GAQgASgJEhYKDnN0dWR5X2RhdGVfZW5kGAUgASgJEhAKCG1vZGFsaXR5GAYgASgJEhAKCHJlY2VpdmVyGAcgASgJEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgVvcmRlchgKIAEoDjIXLm5vcGFjcy52MS5DYXRhbG9nT3JkZXISEQoJcGFnZV9zaXplGAsgASgFEhIKCnBhZ2VfdG9rZW4YDCABKAkSMQoNY2hhbmdlZF9zaW5jZRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiewoTTGlzdFN0dWRpZXNSZXNwb25zZRIhCgdzdHVkaWVzGAEgAygLMhAubm9wYWNzLnYxLlN0dWR5EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIYCgt0b3RhbF9jb3VudBgDIAEoA0gAiAEBQg4KDF90b3RhbF9jb3VudCJZCg9HZXRTdHVkeVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSCgoCaWQYBCABKAkiMwoQR2V0U3R1ZHlSZXNwb25zZRIfCgVzdHVkeRgBIAEoCzIQLm5vcGFjcy52MS5TdHVkeSL/AgoRTGlzdFNlcmllc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSEgoKcGF0aWVudF9pZBgNIAEoCRIQCghzdHVkeV9pZBgOIAEoCRIUCgxsYWJlbF9wcmVmaXgYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSIQoZc2VyaWVzX2Rlc2NyaXB0aW9uX3ByZWZpeBgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJInoKEkxpc3RTZXJpZXNSZXNwb25zZRIhCgZzZXJpZXMYASADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIYCgt0b3RhbF9jb3VudBgDIAEoA0gAiAEBQg4KDF90b3RhbF9jb3VudCJwChBHZXRTZXJpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1wYXRpZW50X2xhYmVsGAIgASgJEhMKC3N0dWR5X2xhYmVsGAMgASgJEhQKDHNlcmllc19sYWJlbBgEIAEoCRIKCgJpZBgFIAEoCSI2ChFHZXRTZXJpZXNSZXNwb25zZRIhCgZzZXJpZXMYASABKAsyES5ub3BhY3MudjEuU2VyaWVzKr0BCgxDYXRhbG9nT3JkZXISHQoZQ0FUQUxPR19PUkRFUl9VTlNQRUNJRklFRBAAEhgKFENBVEFMT0dfT1JERVJfTkVXRVNUEAESFwoTQ0FUQUxPR19PUkRFUl9MQUJFTBACEhwKGENBVEFMT0dfT1JERVJfU1RVRFlfREFURRADEiQKIENBVEFMT0dfT1JERVJfU0VSSUVTX0RFU0NSSVBUSU9OEAQSFwoTQ0FUQUxPR19PUkRFUl9WSVNJVBAFMvADCg5DYXRhbG9nU2VydmljZRJUCgxMaXN0UGF0aWVudHMSHi5ub3BhY3MudjEuTGlzdFBhdGllbnRzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0UGF0aWVudHNSZXNwb25zZSIDkAIBEk4KCkdldFBhdGllbnQSHC5ub3BhY3MudjEuR2V0UGF0aWVudFJlcXVlc3QaHS5ub3BhY3MudjEuR2V0UGF0aWVudFJlc3BvbnNlIgOQAgESUQoLTGlzdFN0dWRpZXMSHS5ub3BhY3MudjEuTGlzdFN0dWRpZXNSZXF1ZXN0Gh4ubm9wYWNzLnYxLkxpc3RTdHVkaWVzUmVzcG9uc2UiA5ACARJICghHZXRTdHVkeRIaLm5vcGFjcy52MS5HZXRTdHVkeVJlcXVlc3QaGy5ub3BhY3MudjEuR2V0U3R1ZHlSZXNwb25zZSIDkAIBEk4KCkxpc3RTZXJpZXMSHC5ub3BhY3MudjEuTGlzdFNlcmllc1JlcXVlc3QaHS5ub3BhY3MudjEuTGlzdFNlcmllc1Jlc3BvbnNlIgOQAgESSwoJR2V0U2VyaWVzEhsubm9wYWNzLnYxLkdldFNlcmllc1JlcXVlc3QaHC5ub3BhY3MudjEuR2V0U2VyaWVzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * Patient is a person or an animal studied, as the catalog holds it.
@@ -264,6 +264,64 @@ export const StudySchema: GenMessage<Study> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 1);
 
 /**
+ * Defacing is what removing the face did to one series, recorded with
+ * its archiving. The measures come from the fit of the head template.
+ *
+ * @generated from message nopacs.v1.Defacing
+ */
+export type Defacing = Message<"nopacs.v1.Defacing"> & {
+  /**
+   * Whether the face was removed.
+   *
+   * @generated from field: bool defaced = 1;
+   */
+  defaced: boolean;
+
+  /**
+   * Why not, a fixed word; empty when defaced.
+   *
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * The method and its version, as the method record names it.
+   *
+   * @generated from field: string method = 3;
+   */
+  method: string;
+
+  /**
+   * The share of the volume's head outline the fitted template covers,
+   * 0 to 1.
+   *
+   * @generated from field: double head_overlap = 4;
+   */
+  headOverlap: number;
+
+  /**
+   * The share of the template's face region that fell inside the volume.
+   *
+   * @generated from field: double mask_in_view = 5;
+   */
+  maskInView: number;
+
+  /**
+   * Voxels set to the background.
+   *
+   * @generated from field: int64 voxels_changed = 6;
+   */
+  voxelsChanged: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.Defacing.
+ * Use `create(DefacingSchema)` to create a new message.
+ */
+export const DefacingSchema: GenMessage<Defacing> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_catalog, 2);
+
+/**
  * Series is one series of a study, as the catalog holds it.
  *
  * @generated from message nopacs.v1.Series
@@ -430,6 +488,14 @@ export type Series = Message<"nopacs.v1.Series"> & {
    * @generated from field: repeated string topics = 20;
    */
   topics: string[];
+
+  /**
+   * What defacing did to the series; absent when defacing did not apply
+   * (off, or not a head volume).
+   *
+   * @generated from field: nopacs.v1.Defacing defacing = 21;
+   */
+  defacing?: Defacing | undefined;
 };
 
 /**
@@ -437,7 +503,7 @@ export type Series = Message<"nopacs.v1.Series"> & {
  * Use `create(SeriesSchema)` to create a new message.
  */
 export const SeriesSchema: GenMessage<Series> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 2);
+  messageDesc(file_nopacs_v1_catalog, 3);
 
 /**
  * SearchInstance is one instance as a search of instances answers it
@@ -541,7 +607,7 @@ export type SearchInstance = Message<"nopacs.v1.SearchInstance"> & {
  * Use `create(SearchInstanceSchema)` to create a new message.
  */
 export const SearchInstanceSchema: GenMessage<SearchInstance> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 3);
+  messageDesc(file_nopacs_v1_catalog, 4);
 
 /**
  * ListPatientsRequest asks for a page of a tenant's patients. The
@@ -618,7 +684,7 @@ export type ListPatientsRequest = Message<"nopacs.v1.ListPatientsRequest"> & {
  * Use `create(ListPatientsRequestSchema)` to create a new message.
  */
 export const ListPatientsRequestSchema: GenMessage<ListPatientsRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 4);
+  messageDesc(file_nopacs_v1_catalog, 5);
 
 /**
  * ListPatientsResponse is a page of patients.
@@ -656,7 +722,7 @@ export type ListPatientsResponse = Message<"nopacs.v1.ListPatientsResponse"> & {
  * Use `create(ListPatientsResponseSchema)` to create a new message.
  */
 export const ListPatientsResponseSchema: GenMessage<ListPatientsResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 5);
+  messageDesc(file_nopacs_v1_catalog, 6);
 
 /**
  * GetPatientRequest names a patient.
@@ -693,7 +759,7 @@ export type GetPatientRequest = Message<"nopacs.v1.GetPatientRequest"> & {
  * Use `create(GetPatientRequestSchema)` to create a new message.
  */
 export const GetPatientRequestSchema: GenMessage<GetPatientRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 6);
+  messageDesc(file_nopacs_v1_catalog, 7);
 
 /**
  * GetPatientResponse is the patient named.
@@ -714,7 +780,7 @@ export type GetPatientResponse = Message<"nopacs.v1.GetPatientResponse"> & {
  * Use `create(GetPatientResponseSchema)` to create a new message.
  */
 export const GetPatientResponseSchema: GenMessage<GetPatientResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 7);
+  messageDesc(file_nopacs_v1_catalog, 8);
 
 /**
  * ListStudiesRequest asks for a page of a tenant's studies. The
@@ -871,7 +937,7 @@ export type ListStudiesRequest = Message<"nopacs.v1.ListStudiesRequest"> & {
  * Use `create(ListStudiesRequestSchema)` to create a new message.
  */
 export const ListStudiesRequestSchema: GenMessage<ListStudiesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 8);
+  messageDesc(file_nopacs_v1_catalog, 9);
 
 /**
  * ListStudiesResponse is a page of studies.
@@ -910,7 +976,7 @@ export type ListStudiesResponse = Message<"nopacs.v1.ListStudiesResponse"> & {
  * Use `create(ListStudiesResponseSchema)` to create a new message.
  */
 export const ListStudiesResponseSchema: GenMessage<ListStudiesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 9);
+  messageDesc(file_nopacs_v1_catalog, 10);
 
 /**
  * GetStudyRequest names a study.
@@ -953,7 +1019,7 @@ export type GetStudyRequest = Message<"nopacs.v1.GetStudyRequest"> & {
  * Use `create(GetStudyRequestSchema)` to create a new message.
  */
 export const GetStudyRequestSchema: GenMessage<GetStudyRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 10);
+  messageDesc(file_nopacs_v1_catalog, 11);
 
 /**
  * GetStudyResponse is the study named.
@@ -974,7 +1040,7 @@ export type GetStudyResponse = Message<"nopacs.v1.GetStudyResponse"> & {
  * Use `create(GetStudyResponseSchema)` to create a new message.
  */
 export const GetStudyResponseSchema: GenMessage<GetStudyResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 11);
+  messageDesc(file_nopacs_v1_catalog, 12);
 
 /**
  * ListSeriesRequest asks for a page of a tenant's series. The combinations
@@ -1118,7 +1184,7 @@ export type ListSeriesRequest = Message<"nopacs.v1.ListSeriesRequest"> & {
  * Use `create(ListSeriesRequestSchema)` to create a new message.
  */
 export const ListSeriesRequestSchema: GenMessage<ListSeriesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 12);
+  messageDesc(file_nopacs_v1_catalog, 13);
 
 /**
  * ListSeriesResponse is a page of series.
@@ -1157,7 +1223,7 @@ export type ListSeriesResponse = Message<"nopacs.v1.ListSeriesResponse"> & {
  * Use `create(ListSeriesResponseSchema)` to create a new message.
  */
 export const ListSeriesResponseSchema: GenMessage<ListSeriesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 13);
+  messageDesc(file_nopacs_v1_catalog, 14);
 
 /**
  * GetSeriesRequest names a series.
@@ -1207,7 +1273,7 @@ export type GetSeriesRequest = Message<"nopacs.v1.GetSeriesRequest"> & {
  * Use `create(GetSeriesRequestSchema)` to create a new message.
  */
 export const GetSeriesRequestSchema: GenMessage<GetSeriesRequest> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 14);
+  messageDesc(file_nopacs_v1_catalog, 15);
 
 /**
  * GetSeriesResponse is the series named.
@@ -1228,7 +1294,7 @@ export type GetSeriesResponse = Message<"nopacs.v1.GetSeriesResponse"> & {
  * Use `create(GetSeriesResponseSchema)` to create a new message.
  */
 export const GetSeriesResponseSchema: GenMessage<GetSeriesResponse> = /*@__PURE__*/
-  messageDesc(file_nopacs_v1_catalog, 15);
+  messageDesc(file_nopacs_v1_catalog, 16);
 
 /**
  * CatalogOrder is the order a catalog list answers in. Each order ends

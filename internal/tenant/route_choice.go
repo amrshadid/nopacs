@@ -60,6 +60,12 @@ type ReceptionRoute struct {
 	// Profile, when not zero, is the profile version its files are
 	// de-identified with in place of the receiver's.
 	Profile ProfileRef
+	// Deface is the archive rule's defacing choice (ArchiveRule.Deface),
+	// DefaceFollow when it named none.
+	Deface DefaceMode
+	// DefaceByInstallation says an admin of the installation set Deface
+	// (ArchiveRule.DefaceByInstallation).
+	DefaceByInstallation bool
 	// ForwardRuleSet is the version the forward choices were made by; zero
 	// when none was evaluated.
 	ForwardRuleSet int32
@@ -76,7 +82,7 @@ type ReceptionRoute struct {
 // IsZero reports whether the reception's routing chose nothing of its own.
 func (r ReceptionRoute) IsZero() bool {
 	return r.ReleasedStorage == "" && r.ReleasedProfile.IsZero() && r.RuleSet == 0 && r.Route == "" && r.Profile.IsZero() &&
-		r.ForwardRuleSet == 0 && len(r.Forwards) == 0 && r.CallingAE == "" && r.CalledAE == ""
+		r.Deface == DefaceFollow && !r.DefaceByInstallation && r.ForwardRuleSet == 0 && len(r.Forwards) == 0 && r.CallingAE == "" && r.CalledAE == ""
 }
 
 // Archived returns the choice a later arrival of the study takes: the
@@ -84,7 +90,8 @@ func (r ReceptionRoute) IsZero() bool {
 // profile (which were the first reception's alone) and without the
 // forwards (each reception's own).
 func (r ReceptionRoute) Archived() ReceptionRoute {
-	return ReceptionRoute{RuleSet: r.RuleSet, Route: r.Route, Profile: r.Profile, CallingAE: r.CallingAE, CalledAE: r.CalledAE}
+	return ReceptionRoute{RuleSet: r.RuleSet, Route: r.Route, Profile: r.Profile, Deface: r.Deface, DefaceByInstallation: r.DefaceByInstallation,
+		CallingAE: r.CallingAE, CalledAE: r.CalledAE}
 }
 
 // Validate returns an Invalid error unless r can be stored.
@@ -105,6 +112,9 @@ func (r ReceptionRoute) Validate() error {
 		if err := ValidateName("rule", r.Route); err != nil {
 			return err
 		}
+	}
+	if err := validateDeface("route", r.Deface); err != nil {
+		return err
 	}
 	if r.RuleSet < 0 || r.RuleSet > MaxRuleSetVersion || r.ForwardRuleSet < 0 || r.ForwardRuleSet > MaxRuleSetVersion {
 		return invalid("a rule set's version is from 1 to " + strconv.Itoa(MaxRuleSetVersion))
@@ -155,7 +165,7 @@ func (r ReceptionRoute) Validate() error {
 // ChosenBy returns what archive rule a of rule set version chose, as a
 // reception keeps it.
 func ChosenBy(version int32, a ArchiveRule) ReceptionRoute {
-	return ReceptionRoute{RuleSet: version, Route: a.Name, Profile: a.Profile}
+	return ReceptionRoute{RuleSet: version, Route: a.Name, Profile: a.Profile, Deface: a.Deface, DefaceByInstallation: a.DefaceByInstallation}
 }
 
 // ProfileFor returns the profile version a reception's files are

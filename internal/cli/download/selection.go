@@ -31,7 +31,7 @@ const maxSelectionBytes = 1 << 30
 type selectionDoc struct {
 	Format string `json:"format"`
 	Tenant string `json:"tenant"`
-	// Layout is "" for the plain layout or "bagit".
+	// Layout is "" for the plain layout, "bagit", "media" or "bagit,media".
 	Layout string `json:"layout,omitempty"`
 	// Refs are the references the set was chosen by, as
 	// patient[/study[/series[/instance]]].
@@ -43,6 +43,9 @@ type selectionDoc struct {
 	// announced. Both are absent from a set chosen by references.
 	Search *SearchRecord `json:"search,omitempty"`
 	Frozen []FrozenFile  `json:"frozen,omitempty"`
+	// Media gives each instance of a file-set its File ID, kept so a run
+	// continued after the catalog changed names every file as the first did.
+	Media []mediaEntry `json:"media,omitempty"`
 	// Files are the files known to be whole and checked, in path order.
 	Files []selFile `json:"files"`
 }
@@ -84,6 +87,22 @@ type selFile struct {
 	// a file whose size and time are as recorded is taken as unchanged
 	// without being read again.
 	ModTime string `json:"modTime,omitempty"`
+	// LocalBytes and LocalSHA256, when set, are the length and checksum of
+	// the copy on disk, which is not the archived bytes: the server converted
+	// it to Explicit VR Little Endian for a file-set. Bytes and SHA256 stay
+	// what the archive announced, so the record still says which version of
+	// the instance the copy is of.
+	LocalBytes  int64  `json:"localBytes,omitempty"`
+	LocalSHA256 string `json:"localSha256,omitempty"`
+}
+
+// stored returns the length and checksum of what is on disk for e: the copy
+// the server converted when there is one, the archived bytes otherwise.
+func (e selFile) stored() (string, int64) {
+	if e.LocalBytes > 0 {
+		return e.LocalSHA256, e.LocalBytes
+	}
+	return e.SHA256, e.Bytes
 }
 
 // selection is the record of what a download has finished. It is kept in
@@ -98,6 +117,8 @@ type selection struct {
 	// search and frozen are the frozen set the file holds, when it holds one.
 	search *SearchRecord
 	frozen []FrozenFile
+	// media numbers the files of a file-set; nil for any other layout.
+	media *mediaIDs
 
 	mu    sync.Mutex
 	files map[string]selFile
@@ -117,6 +138,9 @@ const saveEvery = 5 * time.Second
 // not a selection file, is an error, never replaced: the person decides.
 func loadSelection(path, tenant, layout string, refs, excludes []string) (*selection, error) {
 	s := &selection{path: path, tenant: tenant, layout: layout, refs: refs, excludes: excludes, files: map[string]selFile{}}
+	if _, media, _ := layoutOf(layout); media {
+		s.media = newMediaIDs()
+	}
 	if path == "" {
 		return s, nil
 	}
@@ -140,6 +164,11 @@ func loadSelection(path, tenant, layout string, refs, excludes []string) (*selec
 		s.files[e.Path] = e
 	}
 	s.search, s.frozen = doc.Search, doc.Frozen
+	if s.media != nil {
+		if err := s.media.restore(doc.Media); err != nil {
+			return nil, fmt.Errorf("%s: %w: move it away, or name another with --selection", path, err)
+		}
+	}
 	// A set chosen otherwise than the file says is written back at the next
 	// save, so the file always names the set its files belong to.
 	if !slices.Equal(doc.Refs, refs) || !slices.Equal(doc.Exclude, excludes) {
@@ -199,7 +228,49 @@ func (s *selection) vouches(rel, sha string, length int64, st fs.FileInfo) bool 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, ok := s.files[rel]
-	return ok && e.SHA256 == sha && e.Bytes == length && st.Size() == length && e.ModTime != "" && e.ModTime == stamp(st)
+	_, stored := e.stored()
+	return ok && e.SHA256 == sha && e.Bytes == length && st.Size() == stored && e.ModTime != "" && e.ModTime == stamp(st)
+}
+
+// storedSize returns how long the file at rel is on disk when the selection
+// file records it as a converted copy of the archived file with checksum sha,
+// and length otherwise.
+func (s *selection) storedSize(rel, sha string, length int64) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.files[rel]; ok && e.SHA256 == sha && e.LocalBytes > 0 {
+		return e.LocalBytes
+	}
+	return length
+}
+
+// recordLocal notes that the file at rel, recorded as whole, was replaced by
+// a copy of bytes bytes and checksum sha that the server converted.
+func (s *selection) recordLocal(rel string, bytes int64, sha string, st fs.FileInfo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.files[rel]
+	if !ok {
+		return
+	}
+	e.LocalBytes, e.LocalSHA256 = bytes, sha
+	if st != nil {
+		e.ModTime = stamp(st)
+	}
+	s.files[rel] = e
+	s.dirty = true
+}
+
+// fileID returns the File ID of the instance ref, in a file-set, giving it
+// one when it has none.
+func (s *selection) fileID(ref [4]string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, fresh := s.media.assign(ref)
+	if fresh {
+		s.dirty = true
+	}
+	return id
 }
 
 // stamp is a file's modification time as recorded.
@@ -212,6 +283,10 @@ func (s *selection) record(rel, sha string, length int64, st fs.FileInfo) {
 		e.ModTime = stamp(st)
 	}
 	s.mu.Lock()
+	if old, ok := s.files[rel]; ok && st != nil && old.SHA256 == sha && old.LocalBytes > 0 && st.Size() == old.LocalBytes {
+		// The copy the server converted is still what is on disk.
+		e.LocalBytes, e.LocalSHA256 = old.LocalBytes, old.LocalSHA256
+	}
 	if old, ok := s.files[rel]; !ok || old != e {
 		s.files[rel] = e
 		s.dirty = true
@@ -296,6 +371,11 @@ func (s *selection) save() error {
 	s.mu.Unlock()
 	began := time.Now()
 	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Search: s.search, Frozen: s.frozen, Files: s.entries()}
+	if s.media != nil {
+		s.mu.Lock()
+		doc.Media = s.media.list()
+		s.mu.Unlock()
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	if err := enc.Encode(&doc); err != nil {

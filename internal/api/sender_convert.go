@@ -4,6 +4,7 @@ package api
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,6 +32,7 @@ var senderMask = maskRules{
 		string(tenant.FieldSTOWHeaderName), string(tenant.FieldSTOWCredential), string(tenant.FieldSTOWTLS),
 		string(tenant.FieldSTOWTLSCAFile), string(tenant.FieldSTOWTLSCertFile), string(tenant.FieldSTOWTLSKeyFile),
 		string(tenant.FieldSTOWTLSServerName), string(tenant.FieldSTOWMaxInstances), string(tenant.FieldSTOWMaxRequestBytes),
+		string(tenant.FieldDIMSETranscode), string(tenant.FieldSTOWTranscode), string(tenant.FieldSTOWAcceptedSyntaxes),
 	},
 	refused: map[string]string{
 		"dimse":               "names a type's whole message: name its fields one by one",
@@ -63,6 +65,7 @@ func senderValues(field string, m *v1.Sender, stated bool) (s tenant.Sender, cre
 		s.DIMSE = tenant.DIMSESender{
 			Host: dm.GetHost(), Port: int(dm.GetPort()), CalledAETitle: trimAE(dm.GetCalledAeTitle()),
 			CallingAETitle: trimAE(dm.GetCallingAeTitle()), TLS: senderTLS(dm.GetTls()),
+			TranscodeNever: dm.GetTranscode() == v1.Transcode_TRANSCODE_NEVER,
 		}
 	}
 	if sm := m.GetStow(); sm != nil {
@@ -74,7 +77,8 @@ func senderValues(field string, m *v1.Sender, stated bool) (s tenant.Sender, cre
 		s.STOW = tenant.STOWSender{
 			URL: sm.GetUrl(), Authentication: auth, Username: sm.GetUsername(), HeaderName: sm.GetHeaderName(),
 			TLS: senderTLS(sm.GetTls()), MaxInstancesPerRequest: int(sm.GetMaxInstancesPerRequest()),
-			MaxRequestBytes: sm.GetMaxRequestBytes(),
+			MaxRequestBytes: sm.GetMaxRequestBytes(), AcceptedSyntaxes: slices.Clone(sm.GetAcceptedSyntaxes()),
+			TranscodeNever: sm.GetTranscode() == v1.Transcode_TRANSCODE_NEVER,
 		}
 		credential = sm.GetCredential()
 	}
@@ -292,6 +296,7 @@ func senderMessage(s tenant.Sender, h SenderHealth) *v1.Sender {
 		m.Type = &v1.Sender_Dimse{Dimse: &v1.DimseSender{
 			Host: s.DIMSE.Host, Port: int32(s.DIMSE.Port), CalledAeTitle: s.DIMSE.CalledAETitle, //nolint:gosec // G115: a port, 1 to 65535.
 			CallingAeTitle: s.DIMSE.CallingAETitle, Tls: senderTLSMessage(s.DIMSE.TLS),
+			Transcode: transcodeMessage(s.DIMSE.TranscodeNever),
 		}}
 	case tenant.SenderSTOW:
 		auth := enumOf[v1.StowAuthentication](v1.StowAuthentication_value, "STOW_AUTHENTICATION_", string(s.STOW.Authentication))
@@ -300,9 +305,19 @@ func senderMessage(s tenant.Sender, h SenderHealth) *v1.Sender {
 			CredentialSet: s.STOW.CredentialSet, Tls: senderTLSMessage(s.STOW.TLS),
 			MaxInstancesPerRequest: int32(s.STOW.MaxInstancesPerRequest), //nolint:gosec // G115: 1 to 1000.
 			MaxRequestBytes:        s.STOW.MaxRequestBytes,
+			AcceptedSyntaxes:       slices.Clone(s.STOW.AcceptedSyntaxes), Transcode: transcodeMessage(s.STOW.TranscodeNever),
 		}}
 	}
 	return m
+}
+
+// transcodeMessage returns a sender's or a receiver's transcode policy as
+// the contract writes it: always stated, never unspecified.
+func transcodeMessage(never bool) v1.Transcode {
+	if never {
+		return v1.Transcode_TRANSCODE_NEVER
+	}
+	return v1.Transcode_TRANSCODE_LOSSLESS
 }
 
 // testResultMessage returns one step of a test as the contract writes it:

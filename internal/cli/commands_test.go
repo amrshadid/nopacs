@@ -509,6 +509,7 @@ func TestSettingCommands(t *testing.T) {
 			"backup.max-duration             6h               built-in default\n"+
 			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
+			"deface                          off              built-in default\n"+
 			"deid.base-profile                                built-in default\n"+
 			"deid.change-trial-studies       20               built-in default\n"+
 			"deid.list-cache-bytes           256MiB           built-in default\n"+
@@ -539,7 +540,6 @@ func TestSettingCommands(t *testing.T) {
 			"qr.caller-finds-per-minute      600              built-in default\n"+
 			"qr.max-matches                  10000            built-in default\n"+
 			"qr.max-retrieves                4                built-in default\n"+
-			"qr.transcode-max-bytes          1GiB             built-in default\n"+
 			"quarantine.warn-age             30d              built-in default\n"+
 			"quarantine.warn-bytes           0                built-in default\n"+
 			"quota.bytes                                      built-in default\n"+
@@ -553,6 +553,7 @@ func TestSettingCommands(t *testing.T) {
 			"receiver.header-limit           256MiB           built-in default\n"+
 			"receiver.ports                                   built-in default\n"+
 			"receiver.start-limit            15m              built-in default\n"+
+			"rejection.max-targets           10000            built-in default\n"+
 			"replica.lag-alert               1h               built-in default\n"+
 			"replica.rate                    0                built-in default\n"+
 			"replica.repair                  manual           built-in default\n"+
@@ -575,6 +576,8 @@ func TestSettingCommands(t *testing.T) {
 			"storage.reserve                 10%,10GiB        built-in default\n"+
 			"storage.s3-endpoints                             built-in default\n"+
 			"test.retention                  400d             installation\n"+
+			"transcode.max-bytes             1GiB             built-in default\n"+
+			"transcode.max-concurrent                         built-in default\n"+
 			"transfer.wait                   24h              built-in default\n"+
 			"webhook.allow-plain-http        false            built-in default\n"+
 			"webhook.destinations                             built-in default\n"+
@@ -593,7 +596,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 88 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 91 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

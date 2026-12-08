@@ -203,6 +203,9 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender, extra ...output.Pair) err
 			output.Pair{Label: "Called AE title", Value: d.GetCalledAeTitle()},
 			output.Pair{Label: "Calling AE title", Value: d.GetCallingAeTitle()},
 			output.Pair{Label: "TLS", Value: tlsText(d.GetTls(), "none (plain TCP)")})
+		if d.GetTranscode() == v1.Transcode_TRANSCODE_NEVER {
+			pairs = append(pairs, output.Pair{Label: "Transcoding", Value: transcodeText(d.GetTranscode())})
+		}
 	}
 	if st := s.GetStow(); st != nil {
 		auth := enumWordAuth(st.GetAuthentication())
@@ -224,6 +227,12 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender, extra ...output.Pair) err
 		pairs = append(pairs,
 			output.Pair{Label: "Max instances per request", Value: strconv.Itoa(int(st.GetMaxInstancesPerRequest()))},
 			output.Pair{Label: "Max request size", Value: output.Bytes(st.GetMaxRequestBytes())})
+		if len(st.GetAcceptedSyntaxes()) > 0 {
+			pairs = append(pairs, output.Pair{Label: "Accepted syntaxes", Value: strings.Join(st.GetAcceptedSyntaxes(), ", ")})
+		}
+		if st.GetTranscode() == v1.Transcode_TRANSCODE_NEVER {
+			pairs = append(pairs, output.Pair{Label: "Transcoding", Value: transcodeText(st.GetTranscode())})
+		}
 	}
 	rate := "no bound of its own"
 	if s.GetMaxBytesPerSecond() > 0 {
@@ -238,6 +247,14 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender, extra ...output.Pair) err
 		output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
 	pairs = append(pairs, a.verboseOnly("Etag", s.GetEtag())...)
 	return output.Details(w, a.style(), append(pairs, extra...))
+}
+
+// transcodeText is a sender's transcoding mode in words.
+func transcodeText(t v1.Transcode) string {
+	if t == v1.Transcode_TRANSCODE_NEVER {
+		return "never (stored bytes only)"
+	}
+	return "lossless, when the peer does not take the stored syntax"
 }
 
 // enumWordAuth is a stow authentication as the word the flag takes.

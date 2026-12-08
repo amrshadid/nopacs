@@ -9,10 +9,12 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/auditmsg"
 	"github.com/amrshadid/nopacs/internal/cli/auditexport"
 	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
@@ -313,11 +315,11 @@ make one.`,
 // newAuditExport builds "audit export"; the file and its lines are written
 // by auditexport, which the interactive program writes through too.
 func (a *app) newAuditExport() *cobra.Command {
-	var tenant, out string
+	var tenant, out, format, split string
 	var from, to int64
 	cmd := &cobra.Command{
-		Use:   "export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--out FILE]",
-		Short: "Export an audit log's sealed entries and checkpoints as JSON lines",
+		Use:   "export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--format jsonl|dicom] [--out FILE | --split DIR]",
+		Short: "Export an audit log's sealed entries and checkpoints as JSON lines, or as DICOM audit messages",
 		Long: `Export the sealed entries of the installation's audit log, or with --tenant of
 that tenant's, with what checks them without the server: first a header (the
 installation, the log, the public keys, the anchors and the chain value before
@@ -337,13 +339,37 @@ FILE when the export is whole; an existing FILE is never replaced, one that
 appears while the export is written included, and the command says what it
 exported. Without --out the lines go to standard output.
 
-Export before setting audit.retention: what retention prunes is gone.`,
+Export before setting audit.retention: what retention prunes is gone.
+
+--format dicom writes each exported entry that has one as an AuditMessage of
+DICOM PS3.15 A.5 (XML), one message a line, for a system that reads DICOM audit
+messages; --split DIR writes each message to a file of its own in the new or
+empty directory DIR, named for its entry's seq. Each message carries its entry's
+seq and the digest of the checkpoint that seals it, so it is traced to the
+sealed log; the JSON lines stay the evidence. The patient and the study are
+named by their labels in the archive, and the study by its Study Instance UID
+when the key may read it; a key by its id and, when it may be read, its holder;
+a query by its keys, never its values. An entry with no DICOM message (a hold,
+a webhook delivery, an event watch, ...) is counted by its method in what the
+command says, and is only in the JSON lines.`,
 		Example: `  nopacs audit export --out audit.jsonl
   nopacs audit export --tenant lab1 --from-seq 120001 --out lab1-audit.jsonl
-  nopacs audit export --to-seq 5000`,
+  nopacs audit export --to-seq 5000
+  nopacs audit export --format dicom --out audit-messages.xml
+  nopacs audit export --format dicom --split audit-messages`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
-			toStdout := out == "" || out == "-"
+			f, err := auditexport.ParseFormat(format)
+			if err != nil {
+				return err
+			}
+			if split != "" && f != auditexport.FormatDICOM {
+				return fault.New(fault.Invalid, "--split writes DICOM audit messages: it goes with --format dicom")
+			}
+			if split != "" && out != "" {
+				return fault.New(fault.Invalid, "--split writes a file for each message into a directory: give it or --out, not both")
+			}
+			toStdout := (out == "" || out == "-") && split == ""
 			if toStdout && a.opts.json {
 				return fault.New(fault.Invalid, "--json describes the file --out wrote; the export itself is JSON lines on standard output")
 			}
@@ -355,7 +381,7 @@ Export before setting audit.retention: what retention prunes is gone.`,
 			if cmd.Flags().Changed("to-seq") {
 				req.ToSeq = &to
 			}
-			if !toStdout {
+			if !toStdout && split == "" {
 				// Before the server is reached: a file that is there is
 				// refused at once, not after the client is made.
 				if err := newfile.Absent(out, "export"); err != nil {
@@ -367,11 +393,21 @@ Export before setting audit.retention: what retention prunes is gone.`,
 				return err
 			}
 			defer closeClient()
-			if toStdout {
-				_, err := auditexport.Stream(ctx, c, req, a.env.Stdout)
+			var sum auditexport.Summary
+			switch {
+			case toStdout && f == auditexport.FormatDICOM:
+				_, err = auditexport.DICOM(ctx, c, req, a.env.Stdout)
 				return err
+			case toStdout:
+				_, err = auditexport.Stream(ctx, c, req, a.env.Stdout)
+				return err
+			case split != "":
+				sum, err = auditexport.DICOMSplit(ctx, c, req, split)
+			case f == auditexport.FormatDICOM:
+				sum, err = auditexport.DICOMFile(ctx, c, req, out)
+			default:
+				sum, err = auditexport.ToFile(ctx, c, req, out)
 			}
-			sum, err := auditexport.ToFile(ctx, c, req, out)
 			if err != nil {
 				return err
 			}
@@ -383,14 +419,20 @@ Export before setting audit.retention: what retention prunes is gone.`,
 			if sum.LastDigest != "" {
 				last = sum.LastDigest + " (keep it outside the installation, for audit verify --expect-digest)"
 			}
-			return a.write(func(w io.Writer) error {
-				return output.Details(w, a.style(), []output.Pair{
-					{Label: "File", Value: out},
-					{Label: "Log", Value: logText(tenant) + " (" + sum.Log + "), installation " + sum.InstallationID},
-					{Label: "Exported", Value: fmt.Sprintf("seq %d to %d: %d entries, %d checkpoints (%d pruned)", sum.FromSeq, sum.ToSeq, sum.Entries, sum.Checkpoints, sum.Pruned)},
-					{Label: "Last digest", Value: last},
-				})
-			})
+			where := output.Pair{Label: "File", Value: out}
+			if split != "" {
+				where = output.Pair{Label: "Directory", Value: split}
+			}
+			pairs := []output.Pair{
+				where,
+				{Label: "Log", Value: logText(tenant) + " (" + sum.Log + "), installation " + sum.InstallationID},
+				{Label: "Exported", Value: fmt.Sprintf("seq %d to %d: %d entries, %d checkpoints (%d pruned)", sum.FromSeq, sum.ToSeq, sum.Entries, sum.Checkpoints, sum.Pruned)},
+			}
+			if f == auditexport.FormatDICOM {
+				pairs = append(pairs, dicomPairs(sum)...)
+			}
+			pairs = append(pairs, output.Pair{Label: "Last digest", Value: last})
+			return a.write(func(w io.Writer) error { return output.Details(w, a.style(), pairs) })
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "export this tenant's log (default: the installation's log)")
@@ -399,6 +441,48 @@ Export before setting audit.retention: what retention prunes is gone.`,
 	cmd.Flags().Int64Var(&to, "to-seq", 0, "the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry)")
 	cmd.Flags().StringVar(&out, "out", "", "write the export to this file, never replacing one (default: standard output)")
 	_ = cmd.MarkFlagFilename("out")
+	cmd.Flags().StringVar(&format, "format", string(auditexport.FormatJSONL), "jsonl: the sealed entries as JSON lines (the evidence); dicom: DICOM audit messages (PS3.15 A.5), XML, one a line")
+	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"jsonl", "dicom"}, cobra.ShellCompDirectiveNoFileComp))
+	cmd.Flags().StringVar(&split, "split", "", "with --format dicom, write each message to a file of its own in this new or empty directory")
+	_ = cmd.MarkFlagDirname("split")
 	a.renameFlags(cmd, "from", "from-seq", "to", "to-seq")
 	return cmd
+}
+
+// dicomPairs say what an export in DICOM's audit message format made of the
+// entries: how many messages, the entries each kind of method gave, and those
+// that have no message, counted by method, which are only in the JSON lines.
+func dicomPairs(s auditexport.Summary) []output.Pair {
+	out := []output.Pair{{Label: "Messages", Value: fmt.Sprintf("%d written, for %d of %d entries", s.Messages, sumCounts(s.Mapped), s.Entries)}}
+	if len(s.Mapped) > 0 {
+		out = append(out, output.Pair{Label: "By method", Value: countsText(s.Mapped)})
+	}
+	if len(s.Unmapped) > 0 {
+		out = append(out, output.Pair{Label: "No message", Value: countsText(s.Unmapped) + " (only in the JSON lines)"})
+	}
+	if s.StudyFallbacks > 0 {
+		out = append(out, output.Pair{Label: "Study labels", Value: fmt.Sprintf("%d messages name a study by its label: its Study Instance UID could not be read with this key", s.StudyFallbacks)})
+	}
+	if s.HolderFallbacks > 0 {
+		out = append(out, output.Pair{Label: "Key holders", Value: fmt.Sprintf("%d messages name a key by its id only: its holder could not be read with this key", s.HolderFallbacks)})
+	}
+	return out
+}
+
+// sumCounts adds the counts of a map.
+func sumCounts(m map[string]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
+}
+
+// countsText lists a count map by method, in order: "Method 3, Other 1".
+func countsText(m map[string]int) string {
+	parts := make([]string, 0, len(m))
+	for _, k := range auditmsg.Methods(m) {
+		parts = append(parts, fmt.Sprintf("%s %d", output.Clean(k), m[k]))
+	}
+	return strings.Join(parts, ", ")
 }

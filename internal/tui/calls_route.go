@@ -231,7 +231,7 @@ func ruleSetLines(c *ctx, ref any) []pair {
 	}
 	for i, r := range rs.GetArchiveRules() {
 		ps = append(ps, pair{"Archive rule " + strconv.Itoa(i+1), r.GetName() + ": when " + whenOr(r.GetWhen(), "every study") + ", to " + r.GetStorage() +
-			", profile " + profileRefText(r.GetProfile(), "receiver's")})
+			", profile " + profileRefText(r.GetProfile(), "receiver's") + ", deface " + defaceChoiceOf(r.GetDeface())})
 	}
 	otherwise := "the receiver's storage and profile"
 	if rs.GetQuarantineUnmatched() {

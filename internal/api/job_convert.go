@@ -93,6 +93,10 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 		// Its search and names are the job's own row, which a view reads
 		// (topicsBatchJobMessage).
 		m.Kind = &v1.Job_TopicsBatch{TopicsBatch: &v1.TopicsBatchJob{}}
+	case tenant.JobRejection:
+		// A rejection's job takes the rejection's id; its title is the
+		// rejection's own row, which RejectionService answers.
+		m.Kind = &v1.Job_Rejection{Rejection: &v1.RejectionJob{RejectionId: j.ID}}
 	case tenant.JobDeidCoverage:
 		// Its counts are the job's own row, which a view reads.
 		m.Kind = &v1.Job_DeidCoverage{DeidCoverage: &v1.DeidCoverageJob{}}

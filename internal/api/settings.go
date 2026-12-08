@@ -259,6 +259,17 @@ func (s settingsService) SetSetting(ctx context.Context, req *v1.SetSettingReque
 		return nil, c.failWith(d, st, facts, err)
 	}
 	facts.Details = settingChangeDetails(scope, def, was, wasSet, value, true)
+	if name == settings.Deface && value == settings.DefaceRequired && st != nil {
+		p, err := c.pipeline(st)
+		var gives access.DetailList
+		if err == nil {
+			gives, err = defaceGivesWay(ctx, p)
+		}
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		facts.Details = access.WithLists(facts.Details, gives)
+	}
 	entry := d.Entry(master.OutcomeDone, "", facts)
 	if st == nil {
 		if err := c.master.SetSetting(ctx, name, value, entry, d.Actor(master.Installation, master.RoleAdmin)); err != nil {

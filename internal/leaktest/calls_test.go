@@ -118,6 +118,9 @@ func apiCalls(w *world) []apiCall {
 		{method: "GetReceiver", variant: "stow", body: `{` + tn + `,"name":"web-deid"}`},
 		{method: "ListReceivers", body: `{` + tn + `}`},
 		{method: "UpdateReceiver", body: `{` + tn + `,"receiver":{"name":"ser-deid","enabled":true},"updateMask":"enabled"}`},
+		// A masked key is refused a defacing choice; the refusal names
+		// the receiver and the mode, never a file's identifier.
+		{method: "UpdateReceiver", variant: "deface", body: `{` + tn + `,"receiver":{"name":"ser-deid","deface":"DEFACE_MODE_OFF"},"updateMask":"deface"}`, last: true},
 		{method: "DeleteReceiver", body: `{` + tn + `,"name":"no-such-receiver"}`},
 		{method: "TryReceiverProfile", body: `{` + tn + `,"receiver":"ser-deid","profile":"research","profileVersion":1}`},
 		{method: "ListReceptions", body: `{` + tn + `}`},
@@ -235,6 +238,9 @@ func apiCalls(w *world) []apiCall {
 		{method: "ListCorrections", body: `{` + tn + `}`},
 		{method: "GetCorrection", variant: "no-such-correction", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "UndoCorrection", body: `{` + tn + `,"id":` + ulid + `,"reason":"x"}`},
+		{method: "ListRejections", body: `{` + tn + `}`},
+		{method: "GetRejection", variant: "no-such-rejection", body: `{` + tn + `,"id":` + ulid + `}`},
+		{method: "UndoRejection", body: `{` + tn + `,"id":` + ulid + `,"reason":"x"}`},
 		{method: "PurgeCorrection", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "AllowArrivals", body: `{` + tn + `,"id":` + ulid + `,"reason":"x","value":{"kind":"HELD_VALUE_KIND_PATIENT","value":"pat-nosuchsubject"}}`},
 		{method: "ListScrubFindings", body: `{` + tn + `}`},

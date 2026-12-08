@@ -28,6 +28,21 @@ linters:
         # thing on every server and in every test, and no rule can become a
         # way out for the values it removes. It touches no file, network,
         # database or random source; what it needs is passed in.
+        deface:
+          files:
+            - "**/internal/deface/**"
+            - "!$test"
+          deny:
+            - pkg: os$
+              desc: defacing touches no file; the pipeline hands it the data sets
+            - pkg: net
+              desc: defacing reaches no address
+            - pkg: database/sql
+              desc: defacing reads no database
+            - pkg: math/rand
+              desc: defacing is deterministic; nothing is drawn at random
+            - pkg: crypto/rand
+              desc: defacing is deterministic; nothing is drawn at random
         deid:
           files:
             - "**/internal/deid/**"
@@ -317,6 +332,10 @@ linters:
             - "!**/internal/remote/**"
             - "!**/internal/api/node_test.go"
             - "!**/internal/deid/engine/unknown.go"
+            # The lossless transcoder calls the library's one stream
+            # transcoder (network.TranscodeStream) and its file reader; it
+            # opens no association.
+            - "!**/internal/transcode/**"
           deny:
             - pkg: github.com/amrshadid/go-dicom/network
               desc: only internal/receive/dimse, internal/send and internal/remote speak DICOM on the network

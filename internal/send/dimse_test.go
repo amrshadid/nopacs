@@ -14,6 +14,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/network"
 
+	"github.com/amrshadid/nopacs/internal/jobmeet"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/version"
 )
@@ -253,17 +254,18 @@ func sortStrings(s []string) {
 }
 
 // TestDIMSERefusesWhatThePeerDoesNotAccept guards the negotiation's
-// outcome per instance (PS3.8 9.3.3.2): a peer that takes CT only in
-// Explicit VR Little Endian and no MR has the CT instance stored in RLE
-// refused as syntax_not_accepted and the MR one as class_not_accepted, never
-// sent in another syntax, while the CT instance in its own syntax is sent.
+// outcome per instance (PS3.8 9.3.3.2) for a sender that never transcodes: a
+// peer that takes CT and secondary capture only in Explicit VR Little Endian
+// and no MR has the secondary capture instance stored in RLE refused as
+// syntax_not_accepted and the MR one as class_not_accepted, never sent in
+// another syntax, while the CT instance in its own syntax is sent.
 func TestDIMSERefusesWhatThePeerDoesNotAccept(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{classes: []string{"1.2.840.10008.5.1.4.1.1.2", "1.2.840.10008.5.1.4.1.1.7"},
 		syntaxes: []string{"1.2.840.10008.1.2.1"}}
 	addr := startPeer(t, peer)
 	f.archive("stu-1", seriesFiles{"a", [][]byte{corpus(t, "ct2n-6293.dcm"), corpus(t, "MR_small_RLE.dcm"), corpus(t, "SC_rgb_rle_2frame.dcm")}})
-	f.addDIMSE("peer", addr)
+	f.addDIMSE("peer", addr, func(s *tenant.Sender) { s.DIMSE.TranscodeNever = true })
 	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
@@ -279,6 +281,45 @@ func TestDIMSERefusesWhatThePeerDoesNotAccept(t *testing.T) {
 	}
 	if peer.arrivals() != 1 {
 		t.Errorf("the peer received %d data sets, want only the CT one", peer.arrivals())
+	}
+}
+
+// TestDIMSETranscodesForAPeerThatTakesOnlyUncompressed guards lossless
+// transcoding on a C-STORE sender: for the same peer, which takes CT and
+// secondary capture only in Explicit VR Little Endian, the RLE secondary
+// capture instance is decoded and sent on the context the peer accepted, so
+// it arrives in Explicit VR Little Endian, its job counts it as transcoded to
+// that syntax, and the MR instance, a class the peer does not take, is still
+// refused for its class.
+func TestDIMSETranscodesForAPeerThatTakesOnlyUncompressed(t *testing.T) {
+	f := newFixture(t)
+	peer := &dimsePeer{classes: []string{"1.2.840.10008.5.1.4.1.1.2", "1.2.840.10008.5.1.4.1.1.7"},
+		syntaxes: []string{"1.2.840.10008.1.2.1"}}
+	addr := startPeer(t, peer)
+	files := [][]byte{corpus(t, "ct2n-6293.dcm"), corpus(t, "MR_small_RLE.dcm"), corpus(t, "SC_rgb_rle_2frame.dcm")}
+	f.archive("stu-1", seriesFiles{"a", files})
+	f.addDIMSE("peer", addr)
+	job := f.createJob("peer", "stu-1")
+	s := f.start(f.config())
+	j := f.waitJob(s, job.ID, 30*time.Second, ended)
+	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 2 || j.Counts.InstancesRefused != 1 {
+		t.Fatalf("job %s %+v, want partial with 2 sent and 1 refused", j.State, j.Counts)
+	}
+	tallies, err := f.p.JobTallies(f.ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tallies) != 1 || tallies[0].Key != jobmeet.TallyTranscodedPrefix+"1.2.840.10008.1.2.1" || tallies[0].Count != 1 {
+		t.Errorf("tallies %+v, want one instance transcoded to Explicit VR Little Endian", tallies)
+	}
+	peer.mu.Lock()
+	defer peer.mu.Unlock()
+	uid := uidOf(t, files[2])
+	if peer.syntax[uid] != "1.2.840.10008.1.2.1" {
+		t.Errorf("the RLE instance arrived in %q, want Explicit VR Little Endian", peer.syntax[uid])
+	}
+	if len(peer.data[uid]) == 0 {
+		t.Error("the converted instance's data set was not kept")
 	}
 }
 

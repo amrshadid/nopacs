@@ -144,7 +144,8 @@ func licensesCommand(env Env) *cobra.Command {
 		Use:   "licenses",
 		Short: "Print the third-party licenses of this program",
 		Long: `Print the license of Go and of every module this program is built from, in
-full, as their terms require to accompany the program. NoPACs itself is under
+full, as their terms require to accompany the program, and the notice of the
+head template the defacing of head MR and CT series uses. NoPACs itself is under
 the Apache License, Version 2.0. It is the same text the nopacs command line
 prints.`,
 		Example: `  nopacs-server licenses`,

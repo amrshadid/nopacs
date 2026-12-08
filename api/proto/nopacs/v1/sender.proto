@@ -420,6 +420,15 @@ message DimseSender {
   // the network unencrypted, which is fit only for a network the site
   // trusts. With TLS a DIMSE sender's ca_file is required.
   SenderTls tls = 5;
+
+  // Whether an instance stored in a transfer syntax the peer does not accept
+  // is sent re-encoded: TRANSCODE_LOSSLESS (the default; unspecified in
+  // CreateSender is stored as it) decodes it, or re-encodes it losslessly
+  // into a syntax the peer accepted, and counts it transcoded in the job;
+  // TRANSCODE_NEVER sends the stored bytes only, and such an instance fails
+  // as JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED. A lossy instance is never made
+  // (PS3.3 C.7.6.1.1.5: a lossy copy is a new instance).
+  Transcode transcode = 6;
 }
 
 // StowSender is a DICOMweb service the server stores instances into by
@@ -519,6 +528,34 @@ message StowSender {
   // admin on the installation or the tenant whose key is not masked, who is answered it
   // whole. Answered by the server; ignored in a request.
   bool url_withheld = 10;
+
+  // Whether an instance is sent re-encoded when its stored syntax is not
+  // among accepted_syntaxes; as DimseSender.transcode.
+  Transcode transcode = 11;
+
+  // The transfer syntax UIDs the peer takes, in the order to prefer. Empty
+  // (the default) sends every instance as stored. An instance in another
+  // syntax is re-encoded into the first one it can reach losslessly, or
+  // fails as JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED when none can be reached
+  // (or transcode is TRANSCODE_NEVER). At most 32, each a UID (PS3.5 9.1).
+  repeated string accepted_syntaxes = 12;
+}
+
+// Transcode is whether an instance is re-encoded for a peer that does not
+// accept its stored transfer syntax. Only lossless re-encoding is ever done.
+enum Transcode {
+  // Unspecified in a request: the default, TRANSCODE_LOSSLESS. Never
+  // answered.
+  TRANSCODE_UNSPECIFIED = 0;
+
+  // Decoded, or re-encoded losslessly, into a syntax the peer accepts; the
+  // same instance (UID and samples), other bytes, counted transcoded with
+  // the syntax sent.
+  TRANSCODE_LOSSLESS = 1;
+
+  // The archived bytes only: an instance whose syntax the peer does not
+  // accept is not sent.
+  TRANSCODE_NEVER = 2;
 }
 
 // StowAuthentication is how a stow sender's requests prove who sends them.

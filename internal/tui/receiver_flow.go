@@ -139,11 +139,11 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	case kindImport:
 		fields = append(fields,
 			choiceOr(lblRoot, set.importRoots, 0, "the name of a root allotted to the tenant"),
-			formField{label: lblLayout, choices: layoutChoices},
+			formField{label: lblLayout, choices: layoutChoices, hint: "plain: every DICOM file under the root; pattern: labels read from the path; dicomdir: the root holds a DICOM file-set, and only the files its DICOMDIR names are read"},
 			formField{label: lblPattern, hint: "pattern only: a regular expression with named parts, such as ^(?P<study>[^/]+)/.+$"},
 			formField{label: lblDepth, hint: "pattern only: how many folders from the root make a unit, 1 to 16"})
 	}
-	return append(fields, sampleField(), formField{label: lblEnabled, choices: []string{"no", "yes"}, sel: 1, hint: "yes: it listens as soon as it is added"})
+	return append(fields, defaceField(v1.DefaceMode_DEFACE_MODE_UNSPECIFIED), sampleField(), formField{label: lblEnabled, choices: []string{"no", "yes"}, sel: 1, hint: "yes: it listens as soon as it is added"})
 }
 
 // sampleField is the optional file the profile version is tried on in the
@@ -176,7 +176,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 	}
 	fields = append(fields, sampleField())
 	if person {
-		fields = append(fields, forwardField(set.senders, rc.GetForwardTo()))
+		fields = append(fields, forwardField(set.senders, rc.GetForwardTo()), defaceField(rc.GetDeface()))
 	}
 	switch {
 	case rc.GetDimse() != nil:
@@ -300,6 +300,7 @@ func receiverFlags(rc *v1.Receiver) []string {
 	if p := rc.GetNaming().GetPreset(); p != "" {
 		w = append(w, "--naming-preset", shellArg(p))
 	}
+	w = append(w, defaceFlags(rc.GetDeface())...)
 	if rc.GetEnabled() {
 		w = append(w, "--enabled")
 	}
@@ -409,6 +410,8 @@ func changeFlags(paths []string, next *v1.Receiver) []string {
 			for _, f := range next.GetForwardTo() {
 				w = append(w, "--forward-to", shellArg(f))
 			}
+		case "deface":
+			w = append(w, "--deface", defaceChoices[next.GetDeface()])
 		case "dimse.ae_title":
 			w = append(w, "--aet", shellArg(dm.GetAeTitle()))
 		case "dimse.port":

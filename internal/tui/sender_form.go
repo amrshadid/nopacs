@@ -4,16 +4,20 @@ package tui
 
 import (
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/amrshadid/go-dicom/uid"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	private "github.com/amrshadid/nopacs/internal/secret"
+	tenantrules "github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // This file holds the forms that add a DICOMweb (STOW-RS) sender and that
@@ -44,7 +48,56 @@ const (
 	lblSTLSCert = "TLS certificate file"
 	lblSTLSKey  = "TLS private key file"
 	lblSTLSName = "TLS server name"
+
+	lblSTranscode = "Transcoding"
+	lblSSyntaxes  = "Accepted syntaxes"
 )
+
+// transcodeChoices are the modes of a sender's or a Query/Retrieve block's
+// transcoding, by the contract's own words, and transcodeModes their enum
+// values in the same order: lossless re-encodes an instance without loss when
+// the peer does not take its stored syntax; never sends stored bytes only.
+var (
+	transcodeChoices = []string{"lossless", "never"}
+	transcodeModes   = []v1.Transcode{v1.Transcode_TRANSCODE_LOSSLESS, v1.Transcode_TRANSCODE_NEVER}
+)
+
+// transcodeIndex is the position of a mode among the choices; an unspecified
+// mode is lossless, as the server reads it.
+func transcodeIndex(t v1.Transcode) int {
+	if t == v1.Transcode_TRANSCODE_NEVER {
+		return 1
+	}
+	return 0
+}
+
+// transcodeField is the choice of a transcoding mode.
+func transcodeField(label string, held v1.Transcode, who string) formField {
+	return formField{label: label, choices: transcodeChoices, sel: transcodeIndex(held),
+		hint: "lossless: an instance in a syntax " + who + " does not take is converted without loss; never: stored bytes only, any other fails with syntax_not_accepted"}
+}
+
+// syntaxField is the list of transfer syntaxes a DICOMweb peer takes, drawn
+// from go-dicom's UID registry: space marks the ones it takes. The ones held
+// come first in their order, since the first a coder reaches is the one an
+// instance is converted into; the rest follow in the registry's order.
+func syntaxField(held []string) formField {
+	words := append([]string{}, held...)
+	labels := map[string]string{}
+	for _, u := range uid.GetByType("TransferSyntax") {
+		info := uid.GetUIDInfo(u.String())
+		if info == nil || (info.IsRetired && !slices.Contains(held, u.String())) {
+			continue
+		}
+		labels[u.String()] = info.Name
+		if !slices.Contains(words, u.String()) {
+			words = append(words, u.String())
+		}
+	}
+	f := multiOf(lblSSyntaxes, "space marks the transfer syntaxes the peer takes, up to 32, the first listed that a coder reaches being the one an instance is converted into; none marked sends every instance as stored", words, labels, held)
+	f.noneText = "none chosen: every instance is sent as stored"
+	return f
+}
 
 // maxStowCredential is the contract's limit on a credential, 4096 bytes; a file
 // is read one byte past it so a longer one is refused, not cut.
@@ -245,7 +298,26 @@ func senderEditFields(s *v1.Sender) []formField {
 		withKind(kindSize, filled(lblSRate, "the most bytes a second, such as 10MiB; 0 for no bound of its own", rate)),
 		withKind(kindDuration, filled(lblSConnect, "how long to wait for a connection, such as 30s", spanText(s.GetConnectTimeout()))),
 		withKind(kindDuration, filled(lblSAnswer, "how long to wait for the peer's answer, such as 5m", spanText(s.GetResponseTimeout()))))
-	return append(fields, tlsFields(tls, "peer")...)
+	return append(fields, append(transcodeFields(s.GetStow() != nil, transcodeOf(s), s.GetStow().GetAcceptedSyntaxes()), tlsFields(tls, "peer")...)...)
+}
+
+// transcodeOf is the transcoding mode a sender holds, of either type.
+func transcodeOf(s *v1.Sender) v1.Transcode {
+	if s.GetStow() != nil {
+		return s.GetStow().GetTranscode()
+	}
+	return s.GetDimse().GetTranscode()
+}
+
+// transcodeFields are the fields of a sender's form that say what it does with
+// an instance in a syntax the peer does not take: the mode, and for DICOMweb
+// the syntaxes the peer takes.
+func transcodeFields(stow bool, mode v1.Transcode, syntaxes []string) []formField {
+	fields := []formField{transcodeField(lblSTranscode, mode, "the peer")}
+	if stow {
+		fields = append(fields, syntaxField(syntaxes))
+	}
+	return fields
 }
 
 // tlsFields are the TLS fields of a sender's or a node's form, with what it
@@ -302,6 +374,7 @@ func senderChanges(f, start formScreen, s *v1.Sender) (next *v1.Sender, paths []
 	}
 	prefix := "dimse"
 	var setTLS func(*v1.SenderTls)
+	var setTranscode func(v1.Transcode)
 	if st := s.GetStow(); st != nil {
 		prefix = "stow"
 		ch, p, file, tp, err := stowChanges(f, changed)
@@ -311,6 +384,14 @@ func senderChanges(f, start formScreen, s *v1.Sender) (next *v1.Sender, paths []
 		next.Type, credFile, typed = &v1.Sender_Stow{Stow: ch}, file, tp
 		paths = append(paths, p...)
 		setTLS = func(t *v1.SenderTls) { ch.Tls = t }
+		setTranscode = func(t v1.Transcode) { ch.Transcode = t }
+		if changed(lblSSyntaxes) {
+			ch.AcceptedSyntaxes = commaList(f.valueOf(lblSSyntaxes))
+			if len(ch.AcceptedSyntaxes) > tenantrules.MaxAcceptedSyntaxes {
+				return nil, nil, "", "", fault.New(fault.Invalid, "a sender names at most 32 transfer syntaxes")
+			}
+			add("stow.accepted_syntaxes")
+		}
 	} else {
 		d := &v1.DimseSender{}
 		next.Type = &v1.Sender_Dimse{Dimse: d}
@@ -342,6 +423,11 @@ func senderChanges(f, start formScreen, s *v1.Sender) (next *v1.Sender, paths []
 			add("dimse.calling_ae_title")
 		}
 		setTLS = func(t *v1.SenderTls) { d.Tls = t }
+		setTranscode = func(t v1.Transcode) { d.Transcode = t }
+	}
+	if changed(lblSTranscode) {
+		setTranscode(transcodeModes[f.fields[f.index(lblSTranscode)].sel])
+		add(prefix + ".transcode")
 	}
 	tp, err := tlsEdit(f, changed, prefix, setTLS)
 	if err != nil {

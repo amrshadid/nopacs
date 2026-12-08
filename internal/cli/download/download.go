@@ -94,11 +94,25 @@ type Options struct {
 	// with the same file skips what it records without reading it again,
 	// as long as the file on disk is as it was when recorded.
 	SelectionPath string
-	// Layout is "" for <Dir>/<patient>/<study>/<series>/<id>.dcm, or
-	// LayoutBagIt for a bag (RFC 8493) in Dir, with the files under data/.
-	// The bag's manifest and tag files are written when every file of the
-	// set is whole and none failed.
+	// Layout is "" for <Dir>/<patient>/<study>/<series>/<id>.dcm,
+	// LayoutBagIt for a bag (RFC 8493) in Dir, with the files under data/,
+	// LayoutMedia for a DICOM file-set (PS3.10) with its DICOMDIR, or
+	// LayoutBagItMedia for the file-set inside the bag's data/. The bag's
+	// manifest and tag files and the DICOMDIR are written when every file of
+	// the set is whole and none failed.
 	Layout string
+	// FileSetID is the File-set ID of a file-set (FileSetID makes one from a
+	// name); NOPACS when empty.
+	FileSetID string
+	// MediaExplicit asks the server, for a file-set, for each instance in
+	// Explicit VR Little Endian (a lossless copy, WADO-RS transfer-syntax)
+	// when it is stored in another syntax, so the set meets the profile of
+	// PS3.11 Annex D. An instance the server cannot convert stays as stored.
+	MediaExplicit bool
+	// MaxMedia is the most instances a file-set may hold: DefaultMaxMedia when
+	// zero. A larger set is refused before any byte, since the DICOMDIR is
+	// built whole in memory.
+	MaxMedia int
 	// OnProgress, when set, is told how far the whole download is, at most
 	// ten times a second and at each phase's end. It is never called by two
 	// goroutines at once and must not block.
@@ -134,6 +148,9 @@ type Result struct {
 	Bag string
 	// Plan is what the set held when it was listed.
 	Plan Plan
+	// Media is what a file-set is, once its DICOMDIR is written; nil for any
+	// other layout, or when a file failed.
+	Media *MediaReport
 	// Removed names each file of a frozen set that the archive no longer holds
 	// under its place, as patient/study/series/instance.
 	Removed []string
@@ -229,8 +246,12 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 	if o.Search != nil && o.SelectionPath == "" && !o.PlanOnly {
 		return nil, fault.New(fault.Invalid, "a set made by a search is frozen in a selection file: name one")
 	}
-	if o.Layout != "" && o.Layout != LayoutBagIt {
-		return nil, fault.New(fault.Invalid, fmt.Sprintf("the layout %q is not one this program writes: use %q or none", output.Clean(o.Layout), LayoutBagIt))
+	bag, media, err := layoutOf(o.Layout)
+	if err != nil {
+		return nil, err
+	}
+	if o.MediaExplicit && !media {
+		return nil, fault.New(fault.Invalid, "a conversion to Explicit VR Little Endian is for a file-set: use the media layout")
 	}
 	parallel := o.Parallel
 	switch {
@@ -240,7 +261,7 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 		return nil, fault.New(fault.Invalid, fmt.Sprintf("parallel must be from 1 to %d", MaxParallel))
 	}
 	root := o.Dir
-	if o.Layout == LayoutBagIt {
+	if bag {
 		root = filepath.Join(o.Dir, bagPayloadDir)
 	}
 	// A plan only looks: it makes no directory and writes no selection file,
@@ -264,7 +285,7 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 		sel.path = ""
 	}
 	r := &run{o: o, c: o.Client, tenant: o.Tenant, root: root, clk: clk, sel: sel, phase: PhaseListing,
-		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now(), count: newCount(excludes)}
+		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now(), count: newCount(excludes), media: media}
 	if o.Search != nil {
 		sel.search, sel.frozen = o.Search, o.Frozen
 		if o.Frozen == nil {
@@ -282,6 +303,9 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 		return nil, r.interrupted(ctx, err)
 	}
 	plan := r.plan()
+	if media && plan.Files > int64(cmp.Or(o.MaxMedia, DefaultMaxMedia)) {
+		return nil, fault.New(fault.Invalid, fmt.Sprintf("the set holds %d instances, more than the %d a file-set takes (the DICOMDIR is built whole in memory); nothing was fetched: split the set, or raise --media-max-instances", plan.Files, cmp.Or(o.MaxMedia, DefaultMaxMedia)))
+	}
 	if o.Search != nil {
 		at := o.Search.At
 		if r.freezing {
@@ -318,6 +342,10 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 		res.Plan = plan
 		return res, nil
 	}
+	if media {
+		// An index from an earlier run names a set this run may change.
+		r.removeIndex()
+	}
 	r.setPhase(PhaseDownloading)
 	r.report(true)
 	err = r.work(ctx, lanes, parallel)
@@ -331,7 +359,15 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 	}
 	res := r.result()
 	res.Plan = plan
-	if o.Layout == LayoutBagIt && len(res.Failures) == 0 {
+	if media && len(res.Failures) == 0 {
+		if res.Media, err = r.mediaFinish(ctx); err != nil {
+			return nil, err
+		}
+		if err := r.sel.save(); err != nil {
+			return nil, fault.Wrap(fault.Internal, err, err.Error())
+		}
+	}
+	if bag && len(res.Failures) == 0 {
 		if err := r.bag(); err != nil {
 			return nil, fault.Wrap(fault.Internal, err, err.Error())
 		}
@@ -351,6 +387,10 @@ type run struct {
 	gate    *gate
 	sel     *selection
 	started time.Time
+	// media says the set is laid out as a file-set; index is the DICOMDIR
+	// written, for a bag's manifest.
+	media bool
+	index *BagFile
 
 	mu                      sync.Mutex
 	phase                   string
@@ -472,6 +512,11 @@ func (r *run) target(f *v1.ArchivedFile) (final string, err error) {
 	if f.GetLength() < 0 || len(f.GetSha256()) != 64 {
 		return "", fault.New(fault.Internal, "the server announced a file with no usable length or SHA-256: "+output.Clean(id))
 	}
+	if r.media {
+		// The files of a file-set are named by File IDs, which the selection
+		// keeps so a rerun puts each where the first run did (PS3.10 8.2).
+		return filepath.Join(r.root, filepath.FromSlash(r.sel.fileID(parts(f)))), nil
+	}
 	return filepath.Join(r.root, f.GetPatientLabel(), f.GetStudyLabel(), f.GetSeriesLabel(), id+".dcm"), nil
 }
 
@@ -508,7 +553,11 @@ func (r *run) passed(final string, f *v1.ArchivedFile, st os.FileInfo) {
 func (r *run) bag() error {
 	var files []BagFile
 	for _, e := range r.sel.entries() {
-		files = append(files, BagFile{Path: bagPayloadDir + "/" + e.Path, SHA256: e.SHA256, Bytes: e.Bytes})
+		sum, n := e.stored()
+		files = append(files, BagFile{Path: bagPayloadDir + "/" + e.Path, SHA256: sum, Bytes: n})
+	}
+	if r.index != nil {
+		files = append(files, *r.index)
 	}
 	return writeBag(filepath.Dir(r.root), files, bagInfo{date: r.clk.now(), description: "DICOM files of tenant " + r.tenant + " from a NoPACs archive, each checked against the SHA-256 the archive announced"})
 }

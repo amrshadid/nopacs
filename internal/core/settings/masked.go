@@ -68,6 +68,7 @@ var maskedRefusals = map[string]MaskedReason{
 	QuotaBytes:              MaskedQuota,
 	QuotaInstances:          MaskedQuota,
 	DeidBaseProfile:         MaskedBaseProfile,
+	Deface:                  MaskedBaseProfile,
 	WorklistKeep:            MaskedWorklist,
 	WorklistExpire:          MaskedWorklist,
 	ReceiverAllowAsReceived: MaskedIdentified,

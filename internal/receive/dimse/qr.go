@@ -419,7 +419,7 @@ func outcomeOf(o network.RetrieveOutcome) qr.Outcome {
 
 // memoryStall multiplies the stall bound while the library sends an
 // instance from memory, its reader closed: ten minutes, by default, for an
-// instance of qr.transcode-max-bytes' default on a link of 2 MB/s.
+// instance of transcode.max-bytes' default on a link of 2 MB/s.
 const memoryStall = 10
 
 // stallBound is how long a Query/Retrieve operation waits for the DICOM

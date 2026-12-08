@@ -318,6 +318,16 @@ ReceptionService reads a tenant's receptions, and settles those that failed.
 | `RetryReception` | `/nopacs.v1.ReceptionService/RetryReception` | no | operator on the tenant | RetryReception runs a failed reception's files again, once its cause is mended (a storage that answers again, say). |
 | `DiscardReception` | `/nopacs.v1.ReceptionService/DiscardReception` | no | operator on the tenant | DiscardReception removes a failed reception's files that were not archived from the server's incoming area, for good, with a reason that must be given. |
 
+### RejectionService
+
+RejectionService reads the rejection notes a tenant applied and undoes them.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `ListRejections` | `/nopacs.v1.RejectionService/ListRejections` | no | reader on the tenant | ListRejections answers the tenant's rejections, newest first. |
+| `GetRejection` | `/nopacs.v1.RejectionService/GetRejection` | no | reader on the tenant | GetRejection answers one rejection with its targets. |
+| `UndoRejection` | `/nopacs.v1.RejectionService/UndoRejection` | no | writer on the tenant | UndoRejection undoes every correction the rejection made that is still undoable, with the reason given; FailedPrecondition when none is (all purged). |
+
 ### ReplicaService
 
 ReplicaService keeps second copies of a tenant's archive.
@@ -485,4 +495,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 28 services and 190 methods.
+The contract has 29 services and 193 methods.

@@ -467,6 +467,7 @@ func TestGrammar(t *testing.T) {
 		"quarantine list": true, "quarantine show": true, "quarantine release": true, "quarantine reject": true,
 		"correction delete": true, "correction relabel": true, "correction replace": true, "correction edit": true, "correction list": true,
 		"correction show": true, "correction undo": true, "correction purge": true, "correction allow": true,
+		"rejection list": true, "rejection show": true, "rejection undo": true,
 		"correction delete-batch": true, "correction batch-targets": true, "job pause": true, "job resume": true,
 		"correction move": true, "correction merge": true,
 		"transfer create": true, "transfer show": true, "transfer list": true,

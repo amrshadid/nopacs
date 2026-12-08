@@ -11,6 +11,8 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "nopacs/v1/profile.proto";
+import "nopacs/v1/rejection.proto";
+import "nopacs/v1/sender.proto";
 
 // ReceiverService adds, reads, changes and removes a tenant's receivers. A
 // receiver is a way for data to arrive at a tenant: it admits the senders
@@ -535,6 +537,38 @@ message Receiver {
   // of the version it runs names cannot be removed. Answered by the
   // server; ignored in a request: it changes only through RouteService.
   int32 rule_set_version = 19;
+
+  // Whether the receiver removes the face and ears of head MR and CT
+  // series it archives, overriding the tenant's `deface` setting.
+  // Unspecified follows the tenant. Setting DEFACE_MODE_OFF where the
+  // tenant's setting is `required` needs an admin of the installation.
+  DefaceMode deface = 23;
+}
+
+// DefaceMode is whether head MR and CT series have their face and ears
+// removed at reception: the face is matched by registering a head template
+// to the volume and the voxels of its face-and-ears region are set to the
+// background (MR 0, CT -1000 HU). Only 3D head volumes qualify; other
+// series are archived as they are. No defacing prevents recognition
+// everywhere; the series' Defacing says what was done.
+enum DefaceMode {
+  // Unspecified: follow the level above (route, receiver, tenant). Never
+  // answered for the tenant's own setting.
+  DEFACE_MODE_UNSPECIFIED = 0;
+
+  // Not defaced.
+  DEFACE_MODE_OFF = 1;
+
+  // Qualifying series are defaced; one that cannot be (the fit too poor,
+  // the volume refused) is archived as received in that respect, with the
+  // reason on its Defacing.
+  DEFACE_MODE_ON = 2;
+
+  // Qualifying series are defaced; one that cannot be is held in
+  // quarantine (QUARANTINE_REASON_DEFACE_FAILED), never archived with a
+  // face, and so is an RT Structure Set whose contours reference a
+  // defaced series, since its outline draws the face.
+  DEFACE_MODE_REQUIRED = 3;
 }
 
 // ReceiverRouting is a receiver's routes, in order, and what happens to a
@@ -636,6 +670,11 @@ message Route {
   // most 16, each once; a sender the tenant does not have is a
   // precondition failure, and a sender a route names cannot be removed.
   RouteForwardTo forward_to = 5;
+
+  // Whether series this route takes are defaced, overriding the
+  // receiver's and the tenant's choice; unspecified follows them. OFF
+  // where the tenant says `required` needs an admin of the installation.
+  DefaceMode deface = 6;
 }
 
 // RouteForwardTo names the senders a route forwards to.
@@ -754,6 +793,10 @@ message DimseReceiver {
   // Annexes K and F). Absent for none: neither SOP class is negotiated.
   // Changed whole, by the path "dimse.worklist".
   ModalityWorklist worklist = 11;
+
+  // The rule for rejection notes this receiver applies (RejectionService);
+  // absent, a note is archived as an ordinary document.
+  RejectionPolicy rejections = 12;
 }
 
 // ModalityWorklist is the worklist of a DIMSE receiver: a modality asks for
@@ -969,6 +1012,12 @@ message QueryRetrieve {
   // Refuse Query/Retrieve to a caller on plain TCP. It needs the receiver's
   // tls; a refused attempt is reported as QR_REFUSAL_TLS_REQUIRED.
   bool require_tls = 9;
+
+  // Whether a C-MOVE or C-GET sub-operation re-encodes an instance whose
+  // stored syntax the destination did not accept (lossless only; unspecified
+  // is TRANSCODE_LOSSLESS), within the server's transcode.max-bytes bound:
+  // an instance past it fails alone. TRANSCODE_NEVER sends stored bytes only.
+  Transcode transcode = 10;
 }
 
 // StowReceiver takes the instances stored over HTTP into the tenant's
@@ -1074,6 +1123,10 @@ message StowReceiver {
   // CreateReceiver means the default, 2^34 (16 GiB), which is stored as the
   // receiver's value.
   int64 max_request_bytes = 2;
+
+  // The rule for rejection notes stored through this receiver, as
+  // DimseReceiver.rejections; callers here are key ids or "@CIDR".
+  RejectionPolicy rejections = 3;
 }
 
 // ImportLayout is how an import receiver reads a file's path for labels.
@@ -1096,6 +1149,13 @@ enum ImportLayout {
 
   // The receiver's own pattern (path_pattern) and unit depth (unit_depth).
   IMPORT_LAYOUT_PATTERN = 3;
+  // A DICOM file-set (PS3.10 8, 9): the DICOMDIR at the job's path is read
+  // and the files its in-use leaf records name are handed in, in record
+  // order, each File ID checked against PS3.10 8.2 before any open (matched
+  // case-insensitively, an ISO 9660 ";1" suffix tolerated). Labels come from
+  // the receiver's naming rule; a unit is a study record. Files the DICOMDIR
+  // does not name are counted, not handed in.
+  IMPORT_LAYOUT_DICOMDIR = 4;
 }
 
 // ImportReceiver is a receiver that never listens: import jobs

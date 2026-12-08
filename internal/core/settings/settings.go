@@ -321,7 +321,7 @@ func builtin() []Definition {
 		Validate:       func(v string) error { _, err := ParseRetention(v); return err },
 	}}, append(append(append(append(accessDefinitions(), senderDefinitions()...), auditDefinitions()...), append(readDefinitions(), publicURLDefinitions()...)...),
 		append(append(append(append(scrubDefinitions(), importDefinitions()...), correctionDefinitions()...), backupDefinitions()...),
-			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), downloadDefinitions()...)...)...)...)...)...)...)...)...)...)...)
+			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(transcodeDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), append(downloadDefinitions(), append(rejectionDefinitions(), defaceDefinitions()...)...)...)...)...)...)...)...)...)...)...)...)...)...)
 }
 
 // New returns a table of defs. It refuses a name that is not valid or given

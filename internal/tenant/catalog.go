@@ -104,6 +104,15 @@ type SeriesCommit struct {
 	Search search.Row
 	// Instances are the instances confirmed, at most MaxSeriesCommit.
 	Instances []ConfirmedInstance
+	// Notes are the rejection notes among Instances (RejectionNote): each
+	// is recorded (Rejections) in the commit's transaction when the commit
+	// confirms its instance, with its event, so a note and its rejection
+	// are archived together or not at all.
+	Notes []RejectionNote
+	// Defacing, when not nil, is what defacing did to the series, kept in
+	// the commit's transaction in place of what the series had (a later
+	// part of it defaced again); nil leaves the series' record as it is.
+	Defacing *SeriesDefacing
 	// At is when the commit is made.
 	At time.Time
 	// Fence, when not nil, is the lease of the worker committing: the
@@ -167,6 +176,19 @@ func (c SeriesCommit) Validate() error {
 		}
 		if in.ArchivedSHA256.IsZero() {
 			return invalid("a confirmed instance has its archived checksum")
+		}
+	}
+	for _, n := range c.Notes {
+		if err := n.Validate(); err != nil {
+			return err
+		}
+		if !seen[n.SOPInstanceUID] {
+			return invalid("a rejection note is one of the instances its commit confirms")
+		}
+	}
+	if c.Defacing != nil {
+		if err := c.Defacing.Validate(); err != nil {
+			return err
 		}
 	}
 	if err := master.ValidateTime("commit time", c.At); err != nil {

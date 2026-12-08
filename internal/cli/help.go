@@ -114,7 +114,7 @@ var commandGroups = []struct {
 	{groupFind, "Find and read:", []string{"catalog", "search", "topic", "patient", "study", "series"}},
 	{groupMove, "Move data in and out:", []string{"dataset", "upload", "sender", "job", "node", "transfer"}},
 	{groupWatch, "Watch arrivals:", []string{"reception", "quarantine"}},
-	{groupKeep, "Change and keep:", []string{"correction", "hold", "retention", "replica", "deid"}},
+	{groupKeep, "Change and keep:", []string{"correction", "rejection", "hold", "retention", "replica", "deid"}},
 	{groupAccess, "Access:", []string{"key", "grant", "whoami", "context"}},
 	{groupConnect, "Connect other systems:", []string{"webhook", "worklist", "mcp"}},
 	{groupInstall, "The installation:", []string{"audit", "backup", "health", "version"}},

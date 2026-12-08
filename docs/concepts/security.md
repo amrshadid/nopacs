@@ -210,7 +210,11 @@ sets no naming rule with a plain placeholder (`{PatientID}`; a hashed one,
 `{#PatientID}`, is allowed), since labels are never withheld, and sets,
 changes or clears no TLS, since what arrives on a receiver's wire is the
 sender's original. It lets no value a delete holds arrive again
-(`correction allow`). A STOW-RS sender's URL and a DICOMweb node's, like a
+(`correction allow`), and sets or changes no rejection policy
+(`--rejection-caller`): which caller may take data back is a person's
+decision. A rejection note's record (`nopacs rejection`) does not exist for a
+masked key, nor does its job or its events: the instances a sender took back
+are named by their original UIDs. A STOW-RS sender's URL and a DICOMweb node's, like a
 webhook's, are answered whole only to an admin whose key is not masked, and
 audited by origin and keyed digest.
 
@@ -303,6 +307,30 @@ says whether a signed checkpoint covers an entry yet. **Sealing** makes it tampe
 installation's key file and never stored. `nopacs audit verify` recomputes the chain
 and checks each signature; `nopacs audit export` writes the log as JSON lines that
 standard tools can check without the server.
+
+**DICOM audit messages.** `nopacs audit export --format dicom` turns the
+entries that have a counterpart in the standard's Audit Trail Message Format
+(PS3.15 A.5.3) into XML messages, for a system that already collects them (an
+IHE ATNA record repository, a SIEM that reads them). A read or an edit of
+instances is DICOM Instances Accessed; a search is Query; a retrieve or a job's
+transfer is DICOM Instances Transferred or Begin Transferring; an import and an
+export are Data Import and Data Export; a deletion is DICOM Study Deleted or
+Patient Record; a worklist step is Procedure Record; a change of keys, grants,
+networks, storage or settings, and a refusal, is Security Alert (the access
+control is the one that failed); a read of the audit log is Audit Log Used; the
+server's start and stop are Application Activity. Two entries exist for this:
+`reception.ended`, written once when a reception ends (receiver, caller AE
+titles and address or key, study labels, and the counts of files archived, held
+and duplicate), and `server/started` and `server/stopped`. A message carries
+the identifiers of the archive and nothing taken from a file: never an original
+patient name or identifier, a secret, a disk path or a query's values. What
+differs from a deployment that audits at the node: the Query participant holds
+the keys the search used as text, not the encoded query data set, which the
+audit does not keep; a retrieve by DICOM names no study; a reception has no
+network address when the files came through a key. Each message names its
+sealed entry and checkpoint, so it traces back to a log `verify` checked. The
+messages are checked against the schema printed in A.5.1.1 with jing and
+`xmllint --relaxng` (`make check-audit-dicom`).
 
 **Finding who touched a patient.** An entry about catalog data names it by its
 labels in the archive (`patient`, `patient/study`, `patient/study/series`),

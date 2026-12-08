@@ -9,6 +9,7 @@ package nopacs.v1;
 
 import "google/protobuf/timestamp.proto";
 import "nopacs/v1/quarantine.proto";
+import "nopacs/v1/rejection.proto";
 
 // JobService makes, reads, cancels and retries a tenant's jobs. A job is a
 // piece of work a person or a rule asks for, kept in the tenant's database
@@ -1779,6 +1780,22 @@ enum ImportSkipCode {
   // be DICOM the archive lacks; renaming the entry and making a job again
   // imports it.
   IMPORT_SKIP_CODE_BAD_NAME = 10;
+
+  // A DICOMDIR record names a File ID that breaks PS3.10 8.2 (a component
+  // longer than 8 characters, a character outside A-Z, 0-9 and "_", more
+  // than 8 components, or ".."): nothing is opened for it.
+  IMPORT_SKIP_CODE_BAD_FILE_ID = 11;
+
+  // A DICOMDIR record names a file that is not under the job's path.
+  IMPORT_SKIP_CODE_MISSING_FILE = 12;
+
+  // A file under the job's path that no DICOMDIR record names; counted,
+  // not listed, and not handed in.
+  IMPORT_SKIP_CODE_NOT_IN_DICOMDIR = 13;
+
+  // The DICOMDIR could not be read (not a DICOMDIR, cut, past the bound of
+  // records, or a cycle of records): the job fails before any file.
+  IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE = 14;
 }
 
 // ImportSkipCount is how many files an import job skipped for one reason.
@@ -1971,6 +1988,10 @@ message Job {
     // Topics added to or removed from every row a search finds
     // (TopicService.ChangeTopicsBySearch).
     TopicsBatchJob topics_batch = 30;
+
+    // A rejection note's targets made into delete corrections
+    // (RejectionService).
+    RejectionJob rejection = 31;
   }
 
   // Where it is.
@@ -2140,6 +2161,12 @@ enum JobFailureCode {
   // its pixels show was not removed, and the sender's allow_identified is
   // not set. Never read.
   JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED = 17;
+
+  // The instance would have to be re-encoded for the peer, and its decoded
+  // size (Rows x Columns x Samples per Pixel x Bits Allocated x Number of
+  // Frames, read from its header) is past the server's transcode.max-bytes
+  // bound. It fails alone; the job's other instances are sent.
+  JOB_FAILURE_CODE_TOO_LARGE_TO_TRANSCODE = 18;
 }
 
 // JobFailure is one instance of a job that was refused, or sent with a

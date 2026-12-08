@@ -360,6 +360,19 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		if err != nil {
 			return err
 		}
+		// The rejection notes archived by this commit, with it, so a note
+		// archived is never one the runner does not know of.
+		notes, err := importInTx(tx, func(k sqlkit.Sending, x sqlkit.SendingTx) ([]tenant.EventRecord, error) {
+			return k.RecordRejectionNotes(ctx, x, c, receiver)
+		})
+		if err != nil {
+			return err
+		}
+		importEvents = append(importEvents, notes...)
+		// What defacing did to the series, with the instances it did it to.
+		if err := (sqlkit.Sending{D: sendingDialect}).KeepSeriesDefacingInTx(ctx, sendingTx{tx: tx}, c); err != nil {
+			return err
+		}
 		if newInstances > 0 {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO reception_series (reception_id, series_id, instances, bytes) VALUES (?, ?, ?, ?)
 				ON CONFLICT (reception_id, series_id) DO UPDATE SET instances = instances + excluded.instances, bytes = bytes + excluded.bytes`,

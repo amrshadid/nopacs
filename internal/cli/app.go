@@ -431,6 +431,7 @@ func (a *app) newRoot() *cobra.Command {
 		a.newProfile(),
 		a.newQuarantine(),
 		a.newCorrection(),
+		a.newRejection(),
 		a.newTransfer(),
 		a.newNode(),
 		a.newWorklist(),

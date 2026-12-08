@@ -117,7 +117,8 @@ func TestBuiltin(t *testing.T) {
 		QRMaxRetrieves:         {SetByInstallation, "4", false},
 		QRCallerAssociations:   {SetByInstallation, "8", false},
 		QRCallerFindsPerMinute: {SetByInstallation, "600", false},
-		QRTranscodeMaxBytes:    {InstallationOnly, "1GiB", false},
+		TranscodeMaxBytes:      {InstallationOnly, "1GiB", false},
+		TranscodeMaxConcurrent: {InstallationOnly, "", false},
 		CommitmentTimeout:      {Ordinary, "1h", false},
 		DownloadLinkLifetime:   {Ordinary, "15m", false},
 		DownloadDirect:         {SetByInstallation, "false", false},
@@ -126,6 +127,8 @@ func TestBuiltin(t *testing.T) {
 		WorklistMaxMatches:     {Ordinary, "500", false},
 		WorklistCharset:        {Ordinary, "ISO_IR 192", false},
 		MPPSKeep:               {Ordinary, "30d", false},
+		RejectionMaxTargets:    {Ordinary, "10000", false},
+		Deface:                 {SetByInstallation, "off", false},
 	}
 	if got := tab.Names(); len(got) != len(want) {
 		t.Errorf("names %v, want the %d this test knows", got, len(want))

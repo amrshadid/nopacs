@@ -420,10 +420,13 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 	if err != nil {
 		return nil, nil, err
 	}
+	// Last, so it starts when everything serves and stops first, while the
+	// databases are open: the log shows when the server was up.
+	life := lifecycleAudit{m: m, log: log, listen: f.listen}
 	if built.Reception == nil {
-		return srv, notices, nil
+		return srv, runners{notices, life}, nil
 	}
-	return srv, runners{notices, built.Reception}, nil
+	return srv, runners{notices, built.Reception, life}, nil
 }
 
 // serveUntilStopped starts the server and waits for a stop signal or a

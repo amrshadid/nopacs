@@ -95,14 +95,17 @@ func TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := scrubs.Start(r.ctx); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = scrubs.Stop(context.Background()) })
+	// The replica's scrub is queued before the scrubs start: a storage never
+	// scrubbed is due at once, so a start first would race its scheduled
+	// scrub against this one, and the one second is refused.
 	if _, err := r.db.CreateJob(r.ctx, tenant.NewJob{ID: "scrub-copy-1", Kind: tenant.JobScrub, Storage: "copy", Created: time.Now()},
 		r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
+	if err := scrubs.Start(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = scrubs.Stop(context.Background()) })
 	r.waitJob("the replica's scrub", "scrub-copy-1", func() { scrubs.Poke("lab") })
 	verified, _, err := r.db.SeriesVerifications(r.ctx, "copy", "", tenant.MaxVerificationPage)
 	if err != nil {

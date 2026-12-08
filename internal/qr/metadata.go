@@ -7,14 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 
+	"github.com/amrshadid/nopacs/internal/blob/readat"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -114,35 +115,8 @@ func lineOf(in sidecar.Instance) instanceLine {
 	}
 	l.sopClass = firstText(members["00080016"].Value)
 	l.instanceNumber = firstText(members["00200013"].Value)
-	number := func(key string, absent int64) int64 {
-		n, err := strconv.ParseInt(firstText(members[key].Value), 10, 64)
-		if err != nil {
-			return absent
-		}
-		return n
-	}
-	l.decoded = decodedSize(number("00280010", 0), number("00280011", 0), number("00280008", 1),
-		number("00280002", 1), number("00280100", 0))
+	l.decoded = in.DecodedBytes()
 	return l
-}
-
-// decodedSize returns the bytes of pixels of the given rows, columns,
-// frames, samples per pixel and bits allocated, decoded: zero when one is
-// not positive, and the largest int64 when the product passes it, so a
-// header that claims too much is taken at its word, never wrapped.
-func decodedSize(rows, columns, frames, samples, bits int64) int64 {
-	factors := []int64{rows, columns, frames, samples, (bits + 7) / 8}
-	n := int64(1)
-	for _, f := range factors {
-		if f <= 0 {
-			return 0
-		}
-		if n > math.MaxInt64/f {
-			return math.MaxInt64
-		}
-		n *= f
-	}
-	return n
 }
 
 // personNames reads the first line of a series' metadata file and returns
@@ -225,4 +199,41 @@ func firstText(vs []json.RawMessage) string {
 		return n.String()
 	}
 	return ""
+}
+
+// decodedOf returns the size the pixels of the instance in take decoded,
+// read from its stored file's header (Rows, Columns, Number of Frames,
+// Samples per Pixel and Bits Allocated, PS3.3 C.7.6.3), for a line that
+// does not say it: the bound on what a C-GET or C-MOVE holds decoded
+// (transcode.max-bytes) must not take an unknown size for a small one. A
+// header that cannot be read answers 0, unknown; the library's own read of
+// the file then fails as it would.
+func (s *Service) decodedOf(ctx context.Context, stores *checkedread.Stores, in tenant.SeriesInstance) int64 {
+	release, err := s.cfg.Reads.Take(s.owner())
+	if err != nil {
+		return 0
+	}
+	defer release()
+	store, err := stores.Get(ctx, in.Storage)
+	if err != nil {
+		return 0
+	}
+	return decodedOfFile(io.NewSectionReader(readat.New(ctx, store, in.Key, in.Offset+in.Length), in.Offset, in.Length), in.Length)
+}
+
+// decodedOfFile is decodedOf for the Part 10 file in ra, size bytes long.
+func decodedOfFile(ra io.ReaderAt, size int64) int64 {
+	h, err := header.Read(ra, size)
+	if err != nil {
+		return 0
+	}
+	ds, err := h.Values()
+	if err != nil {
+		return 0
+	}
+	px, err := ds.GetPixelDataInfo()
+	if err != nil {
+		return 0
+	}
+	return sidecar.DecodedSize(int64(px.Rows), int64(px.Columns), int64(max(px.NumberOfFrames, 1)), int64(px.SamplesPerPixel), int64(px.BitsAllocated))
 }

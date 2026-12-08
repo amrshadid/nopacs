@@ -105,7 +105,10 @@ import (
 //
 // A correction is refused (precondition) while another not yet ended
 // covers any of the series its target covers, under the old labels or a
-// relabel's new ones, compared case folded (label.Fold); and a delete or
+// relabel's new ones, compared case folded (label.Fold), but a delete of
+// one instance alongside a published delete of another instance of the
+// same series (as a rejection note that names some instances of a series
+// makes, whose deletes wait for a person's purge); and a delete or
 // relabel while a reception of any of its studies, or of its patient, has
 // not ended.
 //
@@ -175,7 +178,8 @@ type Corrections interface {
 	UndoCorrection(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
 	// StartPurge moves a committed correction to purging. With audit nil it
 	// is the server's, and only a correction whose PurgeAfter has come and
-	// that is not unresolved moves; with an audit entry it is an admin's,
+	// that is not unresolved moves (never one with ManualPurge, whose
+	// PurgeAfter never comes); with an audit entry it is an admin's,
 	// and moves now (confirming an unresolved one). Both are refused while
 	// the clock reads earlier than a time recorded; the server's is also
 	// refused while the clock jumped (CheckPurgeClock). Moving to purging
@@ -319,7 +323,10 @@ type Corrections interface {
 	AllowArrivals(ctx context.Context, id string, value HeldValue, reason string, now time.Time, audit master.AuditEntry,
 		guard Guard) (Correction, error)
 	// DeletedMatches answers which of what p names a delete not undone,
-	// abandoned or allowed names.
+	// abandoned or allowed names, and which of those deletes a rejection note
+	// made (DeletedMatch.Rejected). A rejection's delete that purges by
+	// itself (a retention-expired note's) stops matching once purged: such
+	// instances may be stored again (IHE RAD TF-2 4.66.4.4.3).
 	DeletedMatches(ctx context.Context, p DeletedProbe) (DeletedMatch, error)
 	// HeldByCorrection answers the correction not ended, and the level,
 	// that holds the series path p or its study or series for arrivals, or
@@ -528,6 +535,12 @@ type CorrectionPrepare struct {
 	// target was met already, and records the delete on the target in its
 	// transaction (DeleteBatches). Nil for any other delete.
 	Batch *BatchOrigin
+	// Rejection, for a delete a rejection note makes, is the rejection and
+	// the targets it covers: the prepare records the delete on them in its
+	// transaction (Rejections), keeps the rejection's id on the delete
+	// (Correction.RejectionID), and, with ManualPurge, the publish gives it
+	// ManualPurgeAfter as its PurgeAfter. Nil for any other delete.
+	Rejection *RejectionOrigin
 	// PurgeVersions maps a storage's name to its purge_versions setting at
 	// the preview the person confirmed; the store records it on each series
 	// the correction touches there (CorrectionSeries.PurgeVersions). A
@@ -814,6 +827,13 @@ type Correction struct {
 	// move's id (CorrectionPrepare.IdentityMove); empty for every other
 	// correction.
 	IdentityMove string
+	// RejectionID is, for a delete a rejection note made, the rejection's
+	// id (Rejections); empty for every other correction.
+	RejectionID string
+	// ManualPurge says it is published with ManualPurgeAfter as its
+	// PurgeAfter: no automatic purge ends it, only a person's (StartPurge
+	// with an audit entry) or an undo.
+	ManualPurge bool
 }
 
 // HasEnded reports whether the correction reached an end.
@@ -848,6 +868,9 @@ type DeletedMatch struct {
 	Patient, Study string
 	// Series and Instances are, by UID, the delete that names each.
 	Series, Instances map[string]string
+	// Rejected names, by id, the deletes among those that a rejection note
+	// made: a file they match is held as was_rejected, not was_deleted.
+	Rejected map[string]bool
 }
 
 // Of returns the id of a delete that matches a file of that series and

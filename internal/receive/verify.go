@@ -68,6 +68,9 @@ func (p *Pipeline) verify(ctx context.Context, w tenant.Work) error {
 	case reception.Verified:
 	default:
 		if r.State.Ended() {
+			if err := p.recordEnded(ctx, r); err != nil {
+				return err
+			}
 			return p.complete(ctx, w, nil)
 		}
 		return fault.New(fault.Internal, "a verify unit names a reception that is not archived")

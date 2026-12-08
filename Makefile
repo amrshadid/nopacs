@@ -308,7 +308,7 @@ check-seal:
 # scripts/check/backup-cipher.py derives the keys with hmac and hashlib,
 # opens a backup Go wrote with the cryptography package, refuses it cut,
 # reordered, changed and extended, and writes one that Go then opens.
-.PHONY: check-backup-cipher check-auditchain check-record-mac check-webhook-signature check-edit
+.PHONY: check-audit-dicom check-backup-cipher check-auditchain check-record-mac check-webhook-signature check-edit
 check-backup-cipher:
 	@test -n "$(PYTHON)" || { echo "check-backup-cipher: PYTHON is empty; name an interpreter that has the cryptography package" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-backup-cipher: no interpreter $(PYTHON)" >&2; exit 1; }
@@ -352,6 +352,22 @@ check-auditchain:
 	@command -v "$(OPENSSL)" > /dev/null || { echo "check-auditchain: no openssl $(OPENSSL)" >&2; exit 1; }
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestChainChecksInPython$$' ./internal/core/auditchain
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestSealChecksOutside$$' ./internal/auditseal
+
+# The audit export in DICOM's format, checked outside NoPACs: every Audit
+# Trail Message the converter writes is validated with jing and with xmllint
+# against the RELAX NG schema of PS3.15 A.5.1.1 (fetched from
+# dicom.nema.org and cached), and searched for the original values planted
+# in the entries. JING and TRANG are the commands of the jingtrang package.
+JING ?= pyjing
+TRANG ?= pytrang
+XMLLINT ?= xmllint
+check-audit-dicom:
+	@test -n "$(PYTHON)" || { echo "check-audit-dicom: PYTHON is empty; name a Python interpreter" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-audit-dicom: no interpreter $(PYTHON)" >&2; exit 1; }
+	@command -v "$(JING)" > /dev/null || { echo "check-audit-dicom: no jing $(JING) (pip install jingtrang: pyjing)" >&2; exit 1; }
+	@command -v "$(TRANG)" > /dev/null || { echo "check-audit-dicom: no trang $(TRANG) (pip install jingtrang: pytrang)" >&2; exit 1; }
+	@command -v "$(XMLLINT)" > /dev/null || { echo "check-audit-dicom: no xmllint $(XMLLINT)" >&2; exit 1; }
+	NOPACS_CHECK_AUDIT_DICOM_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDIT_DICOM_JING="$(JING)" NOPACS_CHECK_AUDIT_DICOM_TRANG="$(TRANG)" NOPACS_CHECK_AUDIT_DICOM_XMLLINT="$(XMLLINT)" $(GO) test -count=1 -v -run '^TestMessagesValidateAgainstTheStandard$$' ./internal/auditmsg
 
 # The outside checks of reading the archive, each the Go test that runs a
 # script of scripts/check against what the server answers: the Metadata
@@ -414,6 +430,35 @@ check-search-dicomweb:
 # by movescu and every study got by pynetdicom must come back byte for byte;
 # refusals, a cancel, the jobs and the audit are checked (PYTHON needs pynetdicom
 # and pydicom; DCMTK=dir names dcmtk's programs).
+.PHONY: check-transcode
+# Lossless transcoding checked outside NoPACs: pynetdicom peers that accept
+# only Explicit VR Little Endian, a STOW-RS peer that takes only JPEG-LS
+# lossless, and dcmtk getscu with its defaults receive every corpus
+# instance with samples equal to pydicom's decoding of the stored file; with
+# transcode never each is refused; dicomweb-client reads decoded, stored and
+# refused (406) answers. PYTHON needs the prove-kinds requirements (pydicom,
+# pynetdicom, dicomweb-client and the pylibjpeg, pyjpegls decoders).
+check-transcode:
+	@test -n "$(PYTHON)" || { echo "check-transcode: PYTHON is empty; name an interpreter with the prove-kinds requirements" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-transcode: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodingWithOutsideTools$$' ./internal/servecmd
+	NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodedReadsWithDicomwebClient$$' ./internal/api
+
+.PHONY: check-media
+# DICOM media checked outside NoPACs: a file-set that "download --layout
+# media" writes is read by pydicom's FileSet and dcmtk's dcmdump, appended to
+# by dcmmkdir +A, and, with --media-syntax explicit, indexed whole by
+# dcmmkdir -Pgp (the same files as stored claim no profile and dcmmkdir
+# refuses them); file-sets made by dcmmkdir and pydicom's dicomdirtests (the
+# index and its variants without offsets, reordered, implicit, big-endian and
+# with invalid patient records) import through the dicomdir layout. PYTHON
+# needs pydicom.
+check-media:
+	@test -n "$(PYTHON)" || { echo "check-media: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-media: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_CHECK_MEDIA_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestMediaSetsWithOutsideTools|TestExplicitMediaSetIsAcceptedByTheGeneralPurposeProfile)$$' ./internal/cli/download
+	NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestFileSetsMadeByOutsideToolsImport$$' ./internal/dirimport
+
 .PHONY: check-qr
 check-qr:
 	@test -n "$(PYTHON)" || { echo "check-qr: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
@@ -517,6 +562,49 @@ check-commitment:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-commitment: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
+
+# Defacing at reception on real public head scans (scripts/check/deface.py):
+# the real program built, served and given each series by dcmtk's storescu at
+# three tenants (deface off, on, required); what it archived is compared with
+# pydeface's result on the same volume, a brain mask from HD-BET, and the skin
+# surface rendered before and after and given to deepface's face detector. The
+# scans are public downloads the caller makes (docs/develop/testing.md, "Head
+# scans for the defacing check"): IXI_DIR, CQ500_DIR and OPENNEURO_DIR name
+# them (IXI_DIR may be a parent holding both T1 and T2 folders);
+# DEFACE_TOOLS is the bin directory of the environment that has pydeface,
+# hd-bet and deepface, DEFACE_FSL a directory with flirt in its bin, and
+# DEFACE_CACHE where each series' results and rendered views are kept (outside
+# the repository). DEFACE_ARGS passes more, such as --only NAME,NAME,
+# --table-only or --hdbet-device mps. A run takes a few hours on an Apple
+# silicon laptop.
+IXI_DIR       ?=
+CQ500_DIR     ?=
+OPENNEURO_DIR ?=
+DEFACE_TOOLS  ?=
+DEFACE_FSL    ?=
+DEFACE_CACHE  ?=
+DEFACE_ARGS   ?=
+.PHONY: check-deface
+check-deface:
+	@test -n "$(DEFACE_TOOLS)" || { echo "check-deface: DEFACE_TOOLS is empty; name the bin directory of the environment that has pydeface, hd-bet and deepface" >&2; exit 1; }
+	@test -x "$(DEFACE_TOOLS)/python" || { echo "check-deface: no $(DEFACE_TOOLS)/python" >&2; exit 1; }
+	@test -n "$(DEFACE_FSL)" || { echo "check-deface: DEFACE_FSL is empty; name a directory that has flirt in its bin" >&2; exit 1; }
+	@test -n "$(DEFACE_CACHE)" || { echo "check-deface: DEFACE_CACHE is empty; name a directory outside the repository for the results" >&2; exit 1; }
+	@test -n "$(IXI_DIR)$(CQ500_DIR)$(OPENNEURO_DIR)" || { echo "check-deface: name at least one of IXI_DIR, CQ500_DIR and OPENNEURO_DIR" >&2; exit 1; }
+	@set -e; bin=$$(mktemp -d /tmp/nopacs-deface.XXXXXX); trap 'rm -rf "$${bin:?}"' EXIT; \
+		$(GO) build -o "$$bin/nopacs" ./cmd/nopacs; $(GO) build -o "$$bin/nopacs-server" ./cmd/nopacs-server; \
+		"$(DEFACE_TOOLS)/python" -I scripts/check/deface.py --server "$$bin/nopacs-server" --nopacs "$$bin/nopacs" \
+			--dcmtk "$(DCMTK)" --tools "$(DEFACE_TOOLS)" --fsl "$(DEFACE_FSL)" --cache "$(DEFACE_CACHE)" \
+			$(if $(IXI_DIR),--ixi "$(IXI_DIR)") $(if $(CQ500_DIR),--cq500 "$(CQ500_DIR)") $(if $(OPENNEURO_DIR),--openneuro "$(OPENNEURO_DIR)") $(DEFACE_ARGS)
+
+# Rejection notes (IHE IOCM) against highdicom, pynetdicom, dicomweb-client and
+# dcmtk's findscu on a real server process (scripts/check/rejections.py).
+.PHONY: check-rejections
+check-rejections:
+	@test -n "$(PYTHON)" || { echo "check-rejections: PYTHON is empty; name an interpreter that has highdicom, pynetdicom, pydicom and dicomweb-client" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-rejections: no interpreter $(PYTHON)" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-rejections: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
 
 # Pulling studies from other nodes, against Orthanc in a container made for the
 # run and removed after: Orthanc is loaded with the public corpus (PYDICOM_CORPUS)

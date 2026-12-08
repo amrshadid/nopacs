@@ -325,6 +325,7 @@ var contractFiles = []protoreflect.FileDescriptor{
 	nopacsv1.File_nopacs_v1_node_proto,
 	nopacsv1.File_nopacs_v1_worklist_proto,
 	nopacsv1.File_nopacs_v1_topic_proto,
+	nopacsv1.File_nopacs_v1_rejection_proto,
 }
 
 // keylessRoles are the methods the server judges without a key, by the Role

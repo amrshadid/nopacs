@@ -202,7 +202,8 @@ func APIServices(d Deps) (Built, error) {
 	tenantJobs.Store(work)
 	// The senders, the receivers' retrieves and the API read archived bytes
 	// under one count of reads open, so one bound covers them all.
-	reads := &checkedread.Slots{Limits: readLimits(settingvalue.Reader{Master: d.Master}, time.Now)}
+	reads := &checkedread.Slots{Limits: readLimits(settingvalue.Reader{Master: d.Master}, time.Now),
+		Decodes: transcodeLimits(settingvalue.Reader{Master: d.Master}, time.Now)}
 	// The reads a replica served because a primary could not, for the
 	// metrics, counted by the API, the senders and the deid jobs alike, and
 	// warned of in the server's log at most once a minute a primary storage.

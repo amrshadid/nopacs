@@ -242,6 +242,8 @@ func JobCountWords(j *v1.Job) (sent, refused string) {
 		return "deleted", "skipped"
 	case *v1.Job_TopicsBatch:
 		return "changed", "left full"
+	case *v1.Job_Rejection:
+		return "hidden", "not applied"
 	case *v1.Job_ImportJob:
 		// Files archived (new or already held) and files refused (skipped,
 		// quarantined, lost, failed or discarded), as the job's counts mean them.

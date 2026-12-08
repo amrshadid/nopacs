@@ -26,6 +26,7 @@ SERVICE_ATTRIBUTES = {
     "NodeService": "nodes",
     "ProfileService": "profiles",
     "QuarantineService": "quarantine",
+    "RejectionService": "rejections",
     "ReceiverService": "receivers",
     "ReceptionService": "receptions",
     "ReplicaService": "replicas",

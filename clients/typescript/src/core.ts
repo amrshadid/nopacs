@@ -16,6 +16,7 @@ import { MonitorService } from "./gen/nopacs/v1/monitor_pb.js";
 import { NodeService } from "./gen/nopacs/v1/node_pb.js";
 import { ProfileService } from "./gen/nopacs/v1/profile_pb.js";
 import { QuarantineService } from "./gen/nopacs/v1/quarantine_pb.js";
+import { RejectionService } from "./gen/nopacs/v1/rejection_pb.js";
 import { ReceiverService } from "./gen/nopacs/v1/receiver_pb.js";
 import { ReceptionService } from "./gen/nopacs/v1/reception_pb.js";
 import { ReplicaService } from "./gen/nopacs/v1/replica_pb.js";
@@ -121,6 +122,8 @@ export interface NopacsClients {
   readonly profiles: Client<typeof ProfileService>;
   /** Files set aside with a reason. */
   readonly quarantine: Client<typeof QuarantineService>;
+  /** Rejection notes (IHE IOCM) a tenant's receivers applied, and their undo. */
+  readonly rejections: Client<typeof RejectionService>;
   /** The receivers of a tenant. */
   readonly receivers: Client<typeof ReceiverService>;
   /** Receptions in progress or finished. */
@@ -327,6 +330,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     nodes: make(NodeService),
     profiles: make(ProfileService),
     quarantine: make(QuarantineService),
+    rejections: make(RejectionService),
     receivers: make(ReceiverService),
     receptions: make(ReceptionService),
     replicas: make(ReplicaService),

@@ -223,6 +223,9 @@ func withDefaults(asked proto.Message) proto.Message {
 		if s := x.GetStow(); s != nil && s.MaxRequestBytes == 0 {
 			s.MaxRequestBytes = tenant.DefaultMaxRequestBytes
 		}
+		if q := x.GetDimse().GetQueryRetrieve(); q != nil && q.Transcode == v1.Transcode_TRANSCODE_UNSPECIFIED {
+			q.Transcode = v1.Transcode_TRANSCODE_LOSSLESS
+		}
 	case *v1.Sender:
 		if x.MaxAssociations == 0 {
 			x.MaxAssociations = tenant.DefaultSenderAssociations
@@ -233,8 +236,14 @@ func withDefaults(asked proto.Message) proto.Message {
 			d.Host = strings.ToLower(d.Host)
 			d.CalledAeTitle = strings.Trim(d.CalledAeTitle, " ")
 			d.CallingAeTitle = strings.Trim(d.CallingAeTitle, " ")
+			if d.Transcode == v1.Transcode_TRANSCODE_UNSPECIFIED {
+				d.Transcode = v1.Transcode_TRANSCODE_LOSSLESS
+			}
 		}
 		if s := x.GetStow(); s != nil {
+			if s.Transcode == v1.Transcode_TRANSCODE_UNSPECIFIED {
+				s.Transcode = v1.Transcode_TRANSCODE_LOSSLESS
+			}
 			if s.MaxInstancesPerRequest == 0 {
 				s.MaxInstancesPerRequest = tenant.DefaultStowInstances
 			}

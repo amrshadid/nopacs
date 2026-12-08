@@ -838,6 +838,8 @@ var textFields = []string{
 	"nopacs.v1.StowSender.username",
 	"nopacs.v1.StowSender.header_name",
 	"nopacs.v1.StowSender.credential",
+	// Transfer syntax UIDs, checked as UIDs: no secret.
+	"nopacs.v1.StowSender.accepted_syntaxes",
 	"nopacs.v1.SenderTls.ca_file",
 	"nopacs.v1.SenderTls.certificate_file",
 	"nopacs.v1.SenderTls.private_key_file",
@@ -1633,6 +1635,45 @@ var textFields = []string{
 	"nopacs.v1.RetentionDue.patient_label",
 	"nopacs.v1.RetentionDue.study_label",
 	"nopacs.v1.RetentionDue.rule",
+	// catalog.proto Defacing: a fixed reason word and the method's name and
+	// version: no secret, no file value.
+	"nopacs.v1.Defacing.reason",
+	"nopacs.v1.Defacing.method",
+	// rejection.proto: the tenant, ids the server makes, the archive's labels
+	// and UIDs (mapped at a de-identifying receiver), a caller's AE title,
+	// key id, address or certificate digest, a person's undo reason and fixed
+	// phrases: no secret, no original value.
+	"nopacs.v1.Correction.rejection_id",
+	"nopacs.v1.GetRejectionRequest.id",
+	"nopacs.v1.GetRejectionRequest.page_token",
+	"nopacs.v1.GetRejectionRequest.tenant",
+	"nopacs.v1.GetRejectionResponse.next_page_token",
+	"nopacs.v1.ListRejectionsRequest.page_token",
+	"nopacs.v1.ListRejectionsRequest.tenant",
+	"nopacs.v1.ListRejectionsResponse.next_page_token",
+	"nopacs.v1.Rejection.caller_address",
+	"nopacs.v1.Rejection.caller_ae_title",
+	"nopacs.v1.Rejection.caller_key_id",
+	"nopacs.v1.Rejection.correction_ids",
+	"nopacs.v1.Rejection.id",
+	"nopacs.v1.Rejection.ignored_reason",
+	"nopacs.v1.Rejection.note_instance_uid",
+	"nopacs.v1.Rejection.receiver",
+	"nopacs.v1.RejectionChanged.ignored_reason",
+	"nopacs.v1.RejectionChanged.receiver",
+	"nopacs.v1.RejectionChanged.rejection_id",
+	"nopacs.v1.RejectionChanged.study_label",
+	"nopacs.v1.RejectionJob.rejection_id",
+	"nopacs.v1.RejectionPolicy.callers",
+	"nopacs.v1.RejectionTarget.correction_id",
+	"nopacs.v1.RejectionTarget.level",
+	"nopacs.v1.RejectionTarget.patient_label",
+	"nopacs.v1.RejectionTarget.series_label",
+	"nopacs.v1.RejectionTarget.study_label",
+	"nopacs.v1.RejectionTarget.uid",
+	"nopacs.v1.UndoRejectionRequest.id",
+	"nopacs.v1.UndoRejectionRequest.reason",
+	"nopacs.v1.UndoRejectionRequest.tenant",
 	// topic.proto: the tenant, a row's labels and stable ids, topic names
 	// (1 to 64 of a-z, 0-9, ".", "_" and "-", so no free text), the key id
 	// that added one, and page tokens; the topics_changed event carries the

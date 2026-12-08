@@ -38,8 +38,10 @@ func TestQuarantineNextCoversEveryReason(t *testing.T) {
 		"UNROUTED":               {"route create lab1 rcv", "--storage NAME"},
 		"BURNED_IN_RISK":         {"redactByTemplate", "deid template create lab1", "release lab1 q1 --profile NAME@VERSION"},
 		"WAS_DELETED":            {"cannot be released", "correction allow lab1", "reject lab1 q1"},
+		"WAS_REJECTED":           {"cannot be released", "rejection undo lab1", "reject lab1 q1"},
 		"REPAIRS_DAMAGED":        {"correction replace lab1 q1", "reject lab1 q1"},
 		"RECORD_REFUSED":         {"refused", "release lab1 q1"},
+		"DEFACE_FAILED":          {"face removed", "receiver update lab1 rcv --deface on", "release lab1 q1", "reject lab1 q1"},
 	}
 	details := map[string]string{
 		"sop_class_uid": "1.2.3", "limit": "1024", "offset": "132", "attribute": "StudyInstanceUID", "storage": "main",
@@ -83,7 +85,7 @@ func TestQuarantineNextNeverPromisesAReleaseThatFails(t *testing.T) {
 	held := v1.QuarantineState_QUARANTINE_STATE_HELD
 	for _, r := range []v1.QuarantineReason{
 		v1.QuarantineReason_QUARANTINE_REASON_TOO_LARGE, v1.QuarantineReason_QUARANTINE_REASON_INCOMING_LOST,
-		v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED, v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM,
+		v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED, v1.QuarantineReason_QUARANTINE_REASON_WAS_REJECTED, v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM,
 		v1.QuarantineReason_QUARANTINE_REASON_BAD_UID, v1.QuarantineReason_QUARANTINE_REASON_UID_ELSEWHERE,
 		v1.QuarantineReason_QUARANTINE_REASON_DIFFERENT_FILE, v1.QuarantineReason_QUARANTINE_REASON_REPAIRS_DAMAGED,
 	} {

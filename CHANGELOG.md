@@ -8,6 +8,81 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- Defacing at reception: the tenant setting `deface` (`off`, `on`,
+  `required`; set by an admin of the installation), `--deface
+  follow|off|on|required` on a receiver and a route's choice fill the face
+  and ears of head MR and CT series with the background after
+  de-identification and before archiving, record the method in
+  De-identification Method (0012,0063) with code 113102 (Clean
+  Recognizable Visual Features), and keep a per-series record answered as
+  `defacing` on Series (`nopacs series show`, a DEFACED column in `nopacs
+  catalog series`, the program's series page, the MCP view summary); the
+  archived reception's event counts the series defaced. Under `required` a
+  series that cannot be defaced, and an RT Structure Set drawn on a
+  defaced series, are held as `deface_failed`; under `on` it is archived
+  as it came with the reason. A series is decided as a whole even when it
+  arrives in more than one reception: a part too short to be a volume is
+  held (`awaiting_series`) and joined to the reception that brings the
+  rest; a series some of whose instances keep their face is recorded
+  `partly_defaced` (held under `required`). The tenant's `required` is a
+  floor: a receiver's or rule's `off` or `on` below it counts only when an
+  admin of the installation set it, and setting `required` lists in its
+  audit entry the choices that give way; a masked key cannot change it.
+  The method and code are written only into instances a profile
+  de-identified. The MNI ICBM152 2009c template's notice is printed by `licenses`.
+- Rejection notes (IHE IOCM): a DIMSE or STOW-RS receiver with a rejection
+  policy (`--rejection-caller TITLE@CIDR|@CIDR|KEY`, `--rejection-title`,
+  `--rejection-scope`, `--rejection-before-storage`) applies a Key Object
+  Selection document of a CID 7010 title from a listed caller: 113001,
+  113037 and 113038 hide the instances it names in its study by delete
+  corrections a person purges or undoes; 113039 deletes them, and the note,
+  after `delete.grace`. Each instance gets a delete of its own (that of a
+  series' last shown instance hides the series), so notes naming parts of
+  one series all apply; an instance another correction covers waits within
+  the before-storage time, then is recorded `blocked`, naming that
+  correction, and a held-up note never keeps the tenant's rejection job
+  from the next. 131360 undoes only the deletes of the instances it names,
+  of rejections of its own study received through the same receiver (scope
+  receiver); a rejection partly withdrawn stays applied. A policy revoked
+  after a note was applied stops it. A note from any other caller or of a
+  title not enabled is archived as a document and audited refused. A re-sent rejected instance is quarantined
+  `was_rejected`. `nopacs rejection list|show|undo`, the RejectionService,
+  the program's rejection screens, read-only MCP tools, the setting
+  `rejection.max-targets` (10,000) and five event types.
+- `nopacs audit export --format dicom` writes the audit entries that have
+  a DICOM audit message as Audit Trail Messages (PS3.15 A.5), one XML
+  message per line, or a file each with `--split DIR`; entries with no
+  message are counted by method in the summary. The default `--format
+  jsonl` is unchanged. The interactive program's audit export screen
+  offers the format.
+- Lossless transcoding: senders (DIMSE and STOW-RS), C-GET and DICOMweb
+  reads decode, or re-encode without loss, an instance for a peer that does
+  not take its stored transfer syntax; never lossy. `transcode never` opts
+  out per sender or Query/Retrieve block, and a STOW-RS sender can list the
+  syntaxes its peer takes. `transcode.max-bytes` and
+  `transcode.max-concurrent` bound the memory; an instance past the bound
+  fails alone as too large to transcode; a C-MOVE takes no place. A
+  DICOMweb retrieve leaves out, and answers 206 without, an instance whose
+  header alone refuses its conversion (lossy flag, decoded size), 413 or
+  406 when every one is left out, and 503 with Retry-After when no place
+  frees within 30 seconds. A copy decoded from a lossy syntax carries Lossy
+  Image Compression 01 and its method. Rendered and
+  thumbnail answers take `quality`, `window` and `viewport`; a WSI
+  series' thumbnail comes from its smallest level.
+- A download can be a DICOM file-set: `nopacs dataset download --layout
+  media` (or `bagit,media`) writes the instances at File IDs under `DICOM/`
+  with a `DICOMDIR`, and `--media-syntax explicit` asks the server for
+  Explicit VR Little Endian copies, so a set of compressed images meets the
+  uncompressed media profile where every image converts without loss. An
+  import receiver with `--layout dicomdir` reads such a set (a disc, a USB
+  stick or a download) by its index, skipping files the index does not
+  list (`not_in_dicomdir`), listed files the disc lacks (`missing_file`) and
+  unsafe File IDs (`bad_file_id`); an unreadable `DICOMDIR` fails the job
+  before any file is read. The program's sender and Query/Retrieve forms
+  set the transcoding mode and a DICOMweb sender's accepted syntaxes.
+- The audit log records when a reception ends (receiver, caller AE titles,
+  address or key, study labels and the counts of files archived, held and
+  duplicate) and when the server starts and stops.
 - Ordered search: `nopacs search --order` and `nopacs search export --order`
   (and `order` in `Search`, the export and both clients) sort rows by up to
   three fields, each `asc` or `desc` in any case, a row without a value

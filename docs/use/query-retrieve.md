@@ -343,15 +343,19 @@ then another uncompressed syntax, then a lossless compressed one. Lossy
 encoding is never chosen. The archive's copy is never changed; the
 retrieve's audit entry counts, by syntax, the instances that went out in
 another syntax than their stored one (its `transcoded` detail).
+`--qr-transcode never` on the receiver turns this off: an instance the peer
+does not take fails `syntax_not_accepted`.
 
-- **Memory.** An instance sent decoded is read whole into memory first, one
-  at a time per retrieve, where one sent as stored streams. An instance
-  larger than `qr.transcode-max-bytes` (1 GiB by default, set on the
+- **Memory.** An instance sent decoded is read whole into memory first, where
+  one sent as stored streams, and, for a C-GET or a DICOMweb read, holds one
+  of the server's `transcode.max-concurrent` places (a C-MOVE takes none: it
+  converts one instance at a time).
+  An instance larger than `transcode.max-bytes` (1 GiB by default, set on the
   installation), counted as the larger of its stored bytes and its pixels
-  decoded, is not decoded: for a C-GET it fails, listed with that reason; a
-  C-MOVE holding one sends every instance of that move as stored, or fails
-  it, since which contexts its destination takes is not known before the
-  instances are read.
+  decoded, is not decoded: for a C-GET it fails alone, `too_large_to_transcode`,
+  listed with that reason; a C-MOVE holding one sends every instance of that move
+  as stored, or fails it, since which contexts its destination takes is not known
+  before the instances are read.
 - **What cannot be decoded.** The video syntaxes (MPEG-2, MPEG-4 AVC/H.264,
   HEVC/H.265), and a JPEG XL image that uses a coding feature the library refuses
   (splines, blended or cropped frames, floating-point samples, the HLG transfer

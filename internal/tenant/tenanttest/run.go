@@ -88,6 +88,9 @@ func Run(t *testing.T, d Driver) {
 	t.Run("Corrections", func(t *testing.T) {
 		runCorrections(t, func(tb testing.TB, id string) EventStore { return d.Open(tb, id) })
 	})
+	t.Run("Rejections", func(t *testing.T) {
+		runRejections(t, func(tb testing.TB, id string) EventStore { return d.Open(tb, id) })
+	})
 	t.Run("Restoring", func(t *testing.T) {
 		runRestoring(t, func(tb testing.TB, id string) EventStore { return d.Open(tb, id) }, d.Scratch)
 	})

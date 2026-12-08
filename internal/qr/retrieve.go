@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/go-dicom/compress"
 	"github.com/amrshadid/go-dicom/matching"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -124,7 +125,7 @@ type Retrieval struct {
 	// (RetrievePlan.Transcode); the archive's copy is never changed. Set
 	// for every C-GET, whose instance too large for it is refused as it
 	// is opened, from the requestor's accepted contexts; and for a C-MOVE
-	// only when no instance is past qr.transcode-max-bytes, since which
+	// only when no instance is past transcode.max-bytes, since which
 	// context its destination accepts is not seen before an instance is
 	// read.
 	Transcode bool
@@ -135,7 +136,7 @@ type Retrieval struct {
 	level matching.Level
 	items []planned
 	bytes int64
-	// transcodeMax is qr.transcode-max-bytes as the plan read it.
+	// transcodeMax is transcode.max-bytes as the plan read it.
 	transcodeMax int64
 }
 
@@ -249,9 +250,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 			}
 		}
 	}
-	if rv.transcodeMax, err = s.cfg.TranscodeMaxBytes(ctx); err != nil {
-		return rv, err
-	}
+	rv.transcodeMax, _ = s.cfg.Reads.DecodeBounds()
 	stores := s.cfg.Stores(p)
 	defer stores.Close()
 	seen := map[Context]bool{}
@@ -278,6 +277,12 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 					return err
 				}
 			}
+			if it.decoded == 0 && compress.IsEncapsulated(it.syntax) {
+				// A compressed instance's stored size says nothing of its
+				// pixels decoded, which a line written without its data set
+				// does not record: its header says.
+				it.decoded = s.decodedOf(ctx, stores, in)
+			}
 			c := Context{SOPClassUID: it.class, TransferSyntaxUID: it.syntax}
 			if c.SOPClassUID != "" && !seen[c] {
 				seen[c] = true
@@ -291,7 +296,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 			return rv, err
 		}
 	}
-	rv.Transcode = transcodes(r.Get, rv.items, rv.transcodeMax)
+	rv.Transcode = !q.TranscodeNever && transcodes(r.Get, rv.items, rv.transcodeMax)
 	return rv, nil
 }
 
