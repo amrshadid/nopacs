@@ -1,6 +1,6 @@
 # Defacing: removing the face from head scans
 
-<!-- description: Remove the face and ears of head MR and CT series at reception: the deface setting, receiver modes, what is recorded, what is held, and what defacing cannot promise. -->
+<!-- description: Remove the face and ears of head MR and CT series at reception: the deface setting, receiver modes, what is recorded, what is held, and its limits. -->
 
 [Documentation index](../README.md) · [De-identification](../concepts/deidentification.md) · [A reception, end to end](receiving.md) · [Settings](../operate/settings.md)
 

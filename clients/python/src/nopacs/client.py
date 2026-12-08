@@ -26,6 +26,7 @@ from nopacs.v1 import (
     quarantine_pb2_grpc,
     receiver_pb2_grpc,
     reception_pb2_grpc,
+    rejection_pb2_grpc,
     replica_pb2_grpc,
     retention_pb2_grpc,
     route_pb2_grpc,
@@ -300,6 +301,7 @@ class Client:
         self.quarantine = stub(quarantine_pb2_grpc, "QuarantineServiceStub")
         self.receivers = stub(receiver_pb2_grpc, "ReceiverServiceStub")
         self.receptions = stub(reception_pb2_grpc, "ReceptionServiceStub")
+        self.rejections = stub(rejection_pb2_grpc, "RejectionServiceStub")
         self.replicas = stub(replica_pb2_grpc, "ReplicaServiceStub")
         self.retention = stub(retention_pb2_grpc, "RetentionServiceStub")
         self.routes = stub(route_pb2_grpc, "RouteServiceStub")

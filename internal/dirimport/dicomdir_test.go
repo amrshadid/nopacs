@@ -113,7 +113,7 @@ func TestADicomdirImportHandsInTheNamedFilesAndNothingElse(t *testing.T) {
 		{id: []string{"DICOM", "P0000001", "S0000001", "R0000001", "I0000001"}, corpus: "ct2n-6293.dcm", onDisc: "dicom/p0000001/s0000001/r0000001/i0000001"},
 		{id: []string{"DICOM", "P0000001", "S0000001", "R0000001", "I0000002"}, corpus: "ct2n-6924.dcm", onDisc: "dicom/p0000001/s0000001/r0000001/i0000002;1"},
 		{id: []string{"DICOM", "P0000001", "S0000002", "R0000001", "I0000001"}, corpus: "MR_small.dcm", onDisc: "dicom/p0000001/s0000002/r0000001/I0000001."},
-		{id: []string{"DICOM", "P0000001", "S0000002", "R0000002", "I0000001"}, corpus: "SC_rgb_rle_2frame.dcm", onDisc: "DICOM/P0000001/S0000002/R0000002/I0000001"},
+		{id: []string{"DICOM", "P0000001", "S0000002", "R0000002", "I0000001"}, corpus: "SC_rgb_rle_2frame.dcm", onDisc: "dicom/p0000001/s0000002/R0000002/I0000001"},
 		{id: []string{"DICOM", "P0000001", "S0000002", "R0000002", "I0000099"}, corpus: "rtplan.dcm"},
 		{id: []string{"toolongcomponent", "x"}, corpus: "CT_small.dcm"},
 	}, "dicomdir")
