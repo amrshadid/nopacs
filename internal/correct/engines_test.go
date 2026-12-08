@@ -90,6 +90,12 @@ func TestEnginesPassPurgesWhatIsDue(t *testing.T) {
 	if done.Counts.ObjectsRemoved == 0 || done.Counts.ObjectsOwned != done.Counts.ObjectsRemoved+done.Counts.ObjectsKept {
 		t.Fatalf("the pass's purge counts %+v", done.Counts)
 	}
+	// The pass is stopped before the storage is read: it may still be
+	// writing the correction's record, which Windows will not let another
+	// handle open while it is replaced.
+	if err := es.Stop(r.ctx); err != nil {
+		t.Fatal(err)
+	}
 	after := r.objects()
 	for k, sum := range before {
 		if got, ok := after[k]; ok && got != sum {
@@ -98,9 +104,6 @@ func TestEnginesPassPurgesWhatIsDue(t *testing.T) {
 	}
 	if len(under(after, "data/"+patient+"/")) != 0 {
 		t.Error("the purged patient's objects are still stored")
-	}
-	if err := es.Stop(r.ctx); err != nil {
-		t.Fatal(err)
 	}
 	if _, _, err := es.Use(r.ctx, "lab", r.p.(tenant.Store)); fault.KindOf(err) != fault.Unavailable {
 		t.Errorf("a request after Stop: %v, want unavailable", err)
