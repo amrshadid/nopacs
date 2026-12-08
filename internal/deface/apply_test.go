@@ -16,13 +16,19 @@ import (
 // the mask's edge is a voxel of the series.
 const faceMargin = 4.0
 
+// filledFace is the part of the synthetic face mask the engine fills in an
+// MR: the mask less what lies within the MR clearance of the brain.
+func filledFace(p [3]float64) bool {
+	return phantomFace(p) && !phBrain.grown(brainClearanceMR).contains(p)
+}
+
 // faceDepth is whether p, in the synthetic head's coordinates, lies at least
-// margin inside the face mask (true) or at least margin outside it (false),
-// and false for known when it is near the edge.
+// margin inside the filled face (true) or at least margin outside it
+// (false), and false for known when it is near the edge.
 func faceDepth(p [3]float64, margin float64) (inside, known bool) {
-	in := phantomFace(p)
+	in := filledFace(p)
 	for _, d := range [6][3]float64{{margin, 0, 0}, {-margin, 0, 0}, {0, margin, 0}, {0, -margin, 0}, {0, 0, margin}, {0, 0, -margin}} {
-		if phantomFace([3]float64{p[0] + d[0], p[1] + d[1], p[2] + d[2]}) != in {
+		if filledFace([3]float64{p[0] + d[0], p[1] + d[1], p[2] + d[2]}) != in {
 			return false, false
 		}
 	}
@@ -93,6 +99,122 @@ func TestFaceIsFilledAndBrainUntouched(t *testing.T) {
 	}
 }
 
+// changedWithin counts the voxels of a series inside the ellipsoid e (in the
+// synthetic head's coordinates) and those of them that differ after Apply.
+func changedWithin(t *testing.T, s seriesSpec, before, after []*dataset.Dataset, e ellipsoid) (inside, changed int) {
+	t.Helper()
+	toHead, _ := s.place.affine().inverse()
+	for k := range s.slices {
+		was, _ := before[k].DecodedPixelData()
+		is, err := after[k].DecodedPixelData()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j := range s.rows {
+			for i := range s.cols {
+				if !e.contains(toHead.Apply(s.stackPoint(i, j, k))) {
+					continue
+				}
+				inside++
+				at := 2 * (j*s.cols + i)
+				if was[at] != is[at] || was[at+1] != is[at+1] {
+					changed++
+				}
+			}
+		}
+	}
+	return inside, changed
+}
+
+// TestBrainBeyondTheTemplateIsUntouched guards the clearance kept from the
+// template's brain: in a head whose brain reaches 8 mm farther than the
+// template's on every side (past the 6 mm the mask is drawn clear of it,
+// as a real brain does at the frontal pole and above the ears once an
+// average template is fitted), the face is still filled and no voxel of
+// that larger brain changes.
+func TestBrainBeyondTheTemplateIsUntouched(t *testing.T) {
+	t.Parallel()
+	s := defaultSpec()
+	s.phantom.brainGrow = 8
+	series := buildSeries(t, s)
+	plan := decide(t, series, nil)
+	if plan.Outcome != Defaced {
+		t.Fatalf("the plan is %s (%+v)", plan, plan.Measures)
+	}
+	out, err := Apply(series, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brain, changed := changedWithin(t, s, series, out, phBrain.grown(s.phantom.brainGrow))
+	t.Logf("%s; brain %d voxels, %d changed", plan, brain, changed)
+	if brain == 0 || changed != 0 {
+		t.Fatalf("%d of the %d voxels of the brain changed", changed, brain)
+	}
+	if plan.Measures.VoxelsChanged == 0 {
+		t.Fatal("nothing of the face was filled")
+	}
+}
+
+// TestThickSlicesKeepTheirClearance guards the clearance from the brain on
+// thick slices: a voxel of a CT 6 mm thick holds what lies 3 mm above and
+// below its center, so in a head whose brain reaches 10 mm past the
+// template's, no voxel any part of which lies in that brain is filled.
+func TestThickSlicesKeepTheirClearance(t *testing.T) {
+	t.Parallel()
+	s := defaultSpec()
+	s.modality, s.ctIntercept = "CT", -1024
+	s.slices, s.spacing = 42, 6
+	s.phantom.brainGrow = 10
+	series := buildSeries(t, s)
+	plan := decide(t, series, nil)
+	if plan.Outcome != Defaced {
+		t.Fatalf("the plan is %s (%+v)", plan, plan.Measures)
+	}
+	out, err := Apply(series, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brain := phBrain.grown(s.phantom.brainGrow)
+	toHead, _ := s.place.affine().inverse()
+	var touching, changed int
+	for k := range s.slices {
+		was, _ := series[k].DecodedPixelData()
+		is, err := out[k].DecodedPixelData()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j := range s.rows {
+			for i := range s.cols {
+				p := s.stackPoint(i, j, k)
+				in := false
+				for _, d := range [9][3]float64{{0, 0, -1}, {0, 0, 1}, {0, 0, 0}, {-1, -1, -1}, {1, 1, -1},
+					{-1, 1, 1}, {1, -1, 1}, {-1, -1, 1}, {1, 1, 1}} {
+					c := [3]float64{p[0] + d[0]*s.pixel/2, p[1] + d[1]*s.pixel/2, p[2] + d[2]*s.spacing/2}
+					if brain.contains(toHead.Apply(c)) {
+						in = true
+						break
+					}
+				}
+				if !in {
+					continue
+				}
+				touching++
+				at := 2 * (j*s.cols + i)
+				if was[at] != is[at] || was[at+1] != is[at+1] {
+					changed++
+				}
+			}
+		}
+	}
+	t.Logf("%s; %d voxels reach into the brain, %d of them changed", plan, touching, changed)
+	if touching == 0 || changed != 0 {
+		t.Fatalf("%d of the %d voxels that reach into the brain changed", changed, touching)
+	}
+	if plan.Measures.VoxelsChanged == 0 {
+		t.Fatal("nothing of the face was filled")
+	}
+}
+
 // TestCTIsFilledWithAir guards the CT fill: -1000 HU through the data set's
 // Rescale Intercept, here -1024 on unsigned samples, is the stored value 24,
 // and the plan says so for every data set it edits.
@@ -125,6 +247,22 @@ func TestCTIsFilledWithAir(t *testing.T) {
 	}
 	if after := storedOf(t, out[k], s.cols, i, j); after != 24 {
 		t.Fatalf("the nose's tip holds %d after defacing; air is 24", after)
+	}
+}
+
+// TestCTPaddingIsNotHead guards the head outline of a CT whose corners,
+// outside the reconstructed circle, hold padding far below air (-3024 HU
+// here, the stored 0 under an intercept of -3024): the outline is the head,
+// not the circle, so the template's head overlaps it closely and the
+// series is defaced.
+func TestCTPaddingIsNotHead(t *testing.T) {
+	t.Parallel()
+	s := defaultSpec()
+	s.modality, s.ctIntercept, s.padRadius = "CT", -3024, 118
+	plan := decide(t, buildSeries(t, s), nil)
+	t.Logf("%s; %+v", plan, plan.Measures)
+	if plan.Outcome != Defaced || plan.Measures.HeadOverlap < 0.95 {
+		t.Fatalf("the plan is %s, the head outlines overlap by %.3f", plan, plan.Measures.HeadOverlap)
 	}
 }
 

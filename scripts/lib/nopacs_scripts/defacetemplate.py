@@ -39,8 +39,10 @@ patient's left is negative, y anterior, z superior):
 - Nothing within BRAIN_MARGIN (6 mm) of the template's brain mask is face or
   ear, whatever the planes say. The margin is what an affine fit may be off by
   at the brain's front and sides, where the plane and the ear box come
-  closest to it; the engine checks again after mapping that no face voxel lies
-  in the brain.
+  closest to it; the engine keeps a wider clearance when it places the mask
+  (9 mm for MR, 12 mm for CT, from each voxel's nearest point;
+  internal/deface/clearance.go) and checks again that no face voxel lies in
+  the brain.
 
 The output, little endian, compressed with gzip (with no file name and no
 time, so a rebuild gives the same bytes):

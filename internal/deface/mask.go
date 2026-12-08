@@ -31,6 +31,7 @@ func (t *Template) headOutline() []bool {
 func overlaps(h *head, seriesHead []bool, tpl *Template, m Affine, out *Measures) {
 	tplHead := tpl.headOutline()
 	toTemplate := h.working.toPatient.then(m).then(tpl.intensity.toIndex)
+	clearance := brainClearance(h.modality)
 	var both, series, template int
 	var faceBoth, faceSeries, faceTemplate int
 	n := h.working.n
@@ -42,7 +43,6 @@ func overlaps(h *head, seriesHead []bool, tpl *Template, m Affine, out *Measures
 			continue
 		}
 		inTemplate := nearest(tpl.intensity, tplHead, q)
-		face, _ := tpl.face.read(q)
 		if inSeries && inTemplate {
 			both++
 		}
@@ -52,7 +52,7 @@ func overlaps(h *head, seriesHead []bool, tpl *Template, m Affine, out *Measures
 		if inTemplate {
 			template++
 		}
-		if face >= faceShare {
+		if tpl.faceAt(q, clearance) {
 			if inSeries && inTemplate {
 				faceBoth++
 			}
@@ -92,12 +92,14 @@ func dice(both, a, b int) float64 {
 // series' stack pixels.
 func maskInView(h *head, tpl *Template, inverse Affine) float64 {
 	tplHead := tpl.headOutline()
+	distance := tpl.clearance().data
+	clearance := brainClearance(h.modality)
 	toStack := tpl.face.toPatient.then(inverse)
 	var face, inView int
 	n := tpl.face.n
 	cols, rows, slices := float64(h.volume.Columns), float64(h.volume.Rows), float64(len(h.volume.Frames))
 	for at, share := range tpl.face.data {
-		if float64(share) < faceShare || !tplHead[at] {
+		if float64(share) < faceShare || float64(distance[at]) < clearance || !tplHead[at] {
 			continue
 		}
 		face++
@@ -112,21 +114,21 @@ func maskInView(h *head, tpl *Template, inverse Affine) float64 {
 	return float64(inView) / float64(face)
 }
 
-// frameMask is the runs of one frame's pixels that the face mask covers,
-// and the counts of masked pixels, of those that held another value than
-// fill, and of those in the template's brain. toTemplate maps a pixel of the
-// stack to the template's voxel indexes; stored is the frame's stored values
-// (nil when the counts of changed pixels are not wanted).
-func frameMask(tpl *Template, toTemplate Affine, slice, rows, cols int, stored []int64, fill int64) (
+// frameMask is the runs of one frame's pixels that the face mask covers (the
+// drawn mask less what lies within clearance millimeters of the template's
+// brain, Template.faceAt), and the counts of masked pixels, of those that
+// held another value than fill, and of those in the template's brain.
+// toTemplate maps a pixel of the stack to the template's voxel indexes;
+// stored is the frame's stored values (nil when the counts of changed pixels
+// are not wanted).
+func frameMask(tpl *Template, toTemplate Affine, clearance float64, slice, rows, cols int, stored []int64, fill int64) (
 	runs []dataset.PixelRun, masked, changed, inBrain int64) {
 	step := [3]float64{toTemplate[0][0], toTemplate[1][0], toTemplate[2][0]}
 	for j := range rows {
 		q := toTemplate.Apply([3]float64{0, float64(j), float64(slice)})
 		start := -1
 		for i := range cols {
-			face, _ := tpl.face.read(q)
-			on := face >= faceShare
-			if on {
+			if tpl.faceAt(q, clearance) {
 				masked++
 				if stored != nil && stored[j*cols+i] != fill {
 					changed++

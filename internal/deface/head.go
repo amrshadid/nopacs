@@ -8,7 +8,12 @@ import "math"
 // so the two can be compared whatever the modality: tissue is what lies
 // above tissueThreshold, thin things (a CT table, a head holder's straps,
 // noise) are cut off by an opening, the largest piece is kept, and the holes
-// inside it (the skull and sinuses, dark in T1) are filled.
+// inside it (the skull and sinuses, dark in T1) are filled, in each slice
+// along each axis and then whole (fillPlaneHoles says why).
+//
+// CT is the exception to the threshold, not to the rest: its values are
+// Hounsfield units (PS3.3 C.8.2.1.1.4), so air and tissue are known without
+// looking at the volume (ctTissueHU).
 const (
 	// openingVoxels is how far the opening erodes and grows back, in voxels
 	// of the 2 mm grid: 4 mm cuts a table or a strap from the head and keeps
@@ -28,15 +33,32 @@ const (
 	anchorSlab = 80.0
 	// tissueShare is how far up the robust range tissue begins.
 	tissueShare = 0.1
+	// ctTissueHU is the CT value, in Hounsfield units, above which a voxel
+	// is tissue: halfway between air (-1000) and fat (about -100). A
+	// threshold taken from the volume's own range fails on CT: the pixels
+	// outside the reconstructed circle hold a padding value far below air
+	// (-2000 stored, -3024 HU, in common scanners), which becomes the low
+	// end of the range and puts the threshold below air, so the whole
+	// circle reads as head.
+	ctTissueHU = -500.0
 )
+
+// seriesThreshold is the value above which a series of the modality given,
+// on the grid g, holds tissue.
+func seriesThreshold(modality string, g *grid) float64 {
+	if modality == "CT" {
+		return ctTissueHU
+	}
+	return tissueThreshold(g)
+}
 
 // tissueThreshold is the value above which g holds tissue: a tenth of the
 // way from its 2nd to its 98th percentile (the robust range of Smith's brain
 // extraction method, Hum. Brain Mapp. 17, 2002). Background
 // fills much of a field of view and the brightest tissue little, so the two
-// percentiles are air and bright tissue whatever the modality: the
+// percentiles are air and bright tissue whatever the MR contrast: the
 // threshold sits just above air in T1, where Otsu's split falls between
-// gray and white matter, and in CT between air and fat.
+// gray and white matter.
 func tissueThreshold(g *grid) float64 {
 	lo, hi := percentiles(g, 0.02, 0.98)
 	return lo + tissueShare*(hi-lo)
@@ -64,7 +86,7 @@ func headMask(g *grid, threshold float64) []bool {
 	// The largest piece again: growing back can reach tissue the opening
 	// had cut away only where it touches the head.
 	head := largestPiece(g.n, opened)
-	return fillHoles(g.n, head)
+	return fillHoles(g.n, fillPlaneHoles(g.n, head))
 }
 
 // neighbors calls f with each of the six face neighbors of voxel at.
@@ -195,6 +217,60 @@ func fillHoles(n [3]int, in []bool) []bool {
 	out := make([]bool, len(in))
 	for at := range out {
 		out[at] = !outside[at]
+	}
+	return out
+}
+
+// fillPlaneHoles sets every voxel that, in a plane across one of the
+// grid's axes, cannot be reached from that plane's edge without crossing a
+// set one: the holes of each slice, along all three axes. In three
+// dimensions the skull and the space around the brain, both dark in MR, are
+// joined to the air outside through the sinuses and the nose, so fillHoles
+// alone leaves them out and the outline holds the scalp and the brain with
+// a gap between them; within a slice above the face the scalp closes around
+// them.
+func fillPlaneHoles(n [3]int, in []bool) []bool {
+	out := append([]bool(nil), in...)
+	stride := [3]int{1, n[0], n[0] * n[1]}
+	for normal := range 3 {
+		a, b := (normal+1)%3, (normal+2)%3
+		outside := make([]bool, n[a]*n[b])
+		queue := make([]int, 0, 1024)
+		for s := range n[normal] {
+			clear(outside)
+			queue = queue[:0]
+			at := func(u, v int) int { return s*stride[normal] + u*stride[a] + v*stride[b] }
+			for u := range n[a] {
+				for v := range n[b] {
+					if (u == 0 || v == 0 || u == n[a]-1 || v == n[b]-1) && !in[at(u, v)] {
+						outside[u+n[a]*v] = true
+						queue = append(queue, u+n[a]*v)
+					}
+				}
+			}
+			for len(queue) > 0 {
+				c := queue[len(queue)-1]
+				queue = queue[:len(queue)-1]
+				u, v := c%n[a], c/n[a]
+				for _, d := range [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+					uu, vv := u+d[0], v+d[1]
+					if uu < 0 || vv < 0 || uu >= n[a] || vv >= n[b] {
+						continue
+					}
+					if c2 := uu + n[a]*vv; !outside[c2] && !in[at(uu, vv)] {
+						outside[c2] = true
+						queue = append(queue, c2)
+					}
+				}
+			}
+			for u := range n[a] {
+				for v := range n[b] {
+					if !outside[u+n[a]*v] {
+						out[at(u, v)] = true
+					}
+				}
+			}
+		}
 	}
 	return out
 }

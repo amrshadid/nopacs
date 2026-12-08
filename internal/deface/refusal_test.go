@@ -138,7 +138,7 @@ func TestTooLargeIsRefusedUnread(t *testing.T) {
 // TestRefusalsAfterTheFit guards the gate: a ball is no head (the fit has
 // to shrink the template past any head), a head with no face where the
 // template has one leaves the mask on air, and a template whose mask covers
-// its brain is caught once the mask is placed.
+// its brain has that part cut away before the mask is placed.
 func TestRefusalsAfterTheFit(t *testing.T) {
 	t.Run("a ball", func(t *testing.T) {
 		t.Parallel()
@@ -154,8 +154,14 @@ func TestRefusalsAfterTheFit(t *testing.T) {
 	})
 	t.Run("a mask over the brain", func(t *testing.T) {
 		t.Parallel()
+		// The clearance from the brain cuts such a mask back before it is
+		// placed: no masked voxel is the template's brain, and the series
+		// is defaced with what is left.
 		bad := buildPhantomTemplate(func(p [3]float64) bool { return phantomFace(p) || phBrain.contains(p) })
-		wantRefused(t, decide(t, buildSeries(t, smallSpec()), bad), ReasonMaskInBrain)
+		plan := decide(t, buildSeries(t, smallSpec()), bad)
+		if plan.Outcome != Defaced || plan.Measures.VoxelsInBrain != 0 {
+			t.Fatalf("the plan is %s (%+v)", plan, plan.Measures)
+		}
 	})
 }
 

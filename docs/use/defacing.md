@@ -92,6 +92,11 @@ archived as it came.
 A head stack is fitted to a template head (the MNI ICBM152 2009c head at 2 mm)
 by an affine map that maximizes the mutual information of the two. A mask of
 the face and ears drawn on the template is carried onto every slice and filled.
+Nothing within 9 mm (MR) or 12 mm (CT) of where the fit places the template's
+brain is filled, measured from the nearest edge of each voxel, so a real brain
+that lies beyond the template's is left as it was. The head outlines are found
+the same way in both heads; for CT, tissue is everything above −500 HU, so the
+padding outside a scanner's reconstructed circle is not taken for the head.
 The fit is refused when the outlines of the two heads overlap too little, when
 the map stretches the template beyond any adult head, or when the mask would
 fall on air or reach into the template's brain. The fit draws nothing at random,
@@ -204,6 +209,8 @@ face's surface where an affine fit of an adult template places it:
   before relying on it.
 - The ears and the back of the head keep their shape where the mask does not
   reach, and the brain's own surface stays as it was.
+- The brow and the upper rims of the orbits and the ears next to the brain keep
+  some of their shape: the fill stops short of the brain.
 - A part that comes after its series was archived is fitted with the other
   held parts of its series, never with the instances already archived. Under
   `required`, a few slices added to a series archived defaced are held

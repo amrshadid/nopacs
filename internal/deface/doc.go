@@ -26,13 +26,19 @@
 //   - The mask. The face-and-ears mask drawn on the template (by
 //     scripts/tools/deface-template.py, which explains its geometry) is
 //     carried through the map to every pixel of every frame, as runs of
-//     pixels in the shape dataset.RedactOptions.Masks takes. The fill is the
-//     background: 0 for MR and air, -1000 HU, for CT, each turned into the
-//     stored value through the data set's own rescale.
-//   - The gate. A fit whose head outline does not match the series', that
-//     scales or stretches the template beyond any adult head, or whose mask
-//     lies on air or reaches into the template's brain, is Refused with a
-//     Reason; every measure is in the Plan either way.
+//     pixels in the shape dataset.RedactOptions.Masks takes, less every voxel
+//     that reaches within 9 mm (MR) or 12 mm (CT) of the template's brain: an
+//     affine fit leaves a real brain up to about 7 mm (MR) or 11 mm (CT) from
+//     where it puts the template's. The fill is the background: 0 for MR and air, -1000 HU, for CT, each
+//     turned into the stored value through the data set's own rescale.
+//   - The gate. The head outline is found the same way in the series and
+//     the template (tissue above a threshold, -500 HU for CT; thin things
+//     opened away; the holes of each slice filled), so the overlap of the
+//     two measures the fit and not the scanner. A fit whose head outline
+//     does not match the series', that scales or stretches the template
+//     beyond any adult head, or whose mask lies on air or reaches into the
+//     template's brain, is Refused with a Reason; every measure is in the
+//     Plan either way.
 //
 // Apply then fills the pixels through go-dicom's redaction, a frame at a
 // time, and leaves them native.

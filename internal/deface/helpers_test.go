@@ -63,6 +63,10 @@ type phantomOptions struct {
 	noFace bool
 	// sphere is a ball of this radius in place of the head.
 	sphere float64
+	// brainGrow makes the brain larger by this many millimeters along each
+	// semi-axis, over the skull: a real brain that reaches beyond where an
+	// affine fit of the template puts the template's brain.
+	brainGrow float64
 }
 
 // phantomMR is the synthetic head's MR value at p: 0 is air.
@@ -81,7 +85,7 @@ func phantomMR(p [3]float64, o phantomOptions) float64 {
 		return 1.0
 	case phVentricleL.contains(p) || phVentricleR.contains(p):
 		return 0.25
-	case phBrain.contains(p):
+	case phBrain.grown(o.brainGrow).contains(p):
 		return 0.8
 	case phSkull.contains(p):
 		return 0.12
@@ -216,6 +220,10 @@ type seriesSpec struct {
 	phantom        phantomOptions
 	// ctUnsigned stores CT as unsigned values with this intercept.
 	ctIntercept float64
+	// padRadius, for CT, is the radius in millimeters of the reconstructed
+	// circle about the middle of each slice: the pixels beyond it hold the
+	// stored value 0, as a scanner's padding outside the circle does.
+	padRadius float64
 	// edit changes slice k's data set after it is built.
 	edit func(k int, ds *dataset.Dataset)
 }
@@ -249,7 +257,10 @@ func buildSeries(t testing.TB, s seriesSpec) []*dataset.Dataset {
 			for i := range s.cols {
 				q := toHead.Apply(s.stackPoint(i, j, k))
 				var v int
-				if s.modality == "CT" {
+				dx, dy := (float64(i)-float64(s.cols-1)/2)*s.pixel, (float64(j)-float64(s.rows-1)/2)*s.pixel
+				if s.modality == "CT" && s.padRadius > 0 && dx*dx+dy*dy > s.padRadius*s.padRadius {
+					v = 0
+				} else if s.modality == "CT" {
 					v = int(math.Round(phantomCT(q, s.phantom) - s.ctIntercept))
 				} else {
 					v = int(math.Round(1000 * phantomMR(q, s.phantom)))

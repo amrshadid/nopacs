@@ -48,6 +48,10 @@ type Template struct {
 	// head is the template's head outline, found once (headOutline).
 	head     []bool
 	headOnce sync.Once
+	// clear is how far each voxel lies from the template's brain, in
+	// millimeters, found once (clearance).
+	clear     *grid
+	clearOnce sync.Once
 }
 
 var (

@@ -77,14 +77,15 @@ func (r Reason) Applies() bool {
 }
 
 // The gate's thresholds. They are set from what an affine fit of an adult
-// head to the template gives; the proof on public head MR and CT data with
-// faces sets them anew.
+// head to the template gives, and checked on public head MR (T1 and T2)
+// and CT with faces.
 const (
 	// minHeadOverlap is the least Dice overlap of the series' head outline
 	// and the template's, once placed, over where the template is known. A
-	// fit that found the head overlaps it by about 0.95 (the outlines differ
-	// by the scalp's thickness and the template's blur); at 0.85 the
-	// outlines are off by a centimeter at the face, and the mask by as much.
+	// fit that found the head overlaps it by 0.88 to 0.97 on those scans
+	// (the outlines differ by the scalp's thickness and the template's
+	// blur); at 0.85 the outlines are off by a centimeter at the face, and
+	// the mask by as much.
 	minHeadOverlap = 0.85
 	// minFaceOverlap is the least Dice overlap of the series' tissue and the
 	// template's within the face mask: below it the mask lies on air or on

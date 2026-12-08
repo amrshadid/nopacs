@@ -123,7 +123,7 @@ func Decide(ctx context.Context, series []*dataset.Dataset, options Options) (*P
 	if !(hi > lo) {
 		return refused(refuse(ReasonNoHead, "the volume holds one value; nothing stands out from the background"))
 	}
-	seriesHead := headMask(h.working, tissueThreshold(h.working))
+	seriesHead := headMask(h.working, seriesThreshold(h.modality, h.working))
 	voxels := 0
 	for _, set := range seriesHead {
 		if set {
@@ -205,6 +205,9 @@ func masks(ctx context.Context, h *head, series []*dataset.Dataset, tpl *Templat
 	stored := make([]int64, v.Rows*v.Columns)
 	bySource := map[int]*Edit{}
 	var order []int
+	// The clearance from the brain is kept from each voxel's nearest point:
+	// its center is what is tested, and a thick slice reaches farther.
+	clearance := brainClearance(h.modality) + voxelReach(toTemplate, tpl.face.spacing())
 	for k, frame := range v.Frames {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -216,7 +219,7 @@ func masks(ctx context.Context, h *head, series []*dataset.Dataset, tpl *Templat
 		if err := reader.physical(frame.Source, frame.Index, plane, stored); err != nil {
 			return nil, err
 		}
-		runs, masked, changed, inBrain := frameMask(tpl, toTemplate, k, v.Rows, v.Columns, stored, edit.Fill)
+		runs, masked, changed, inBrain := frameMask(tpl, toTemplate, clearance, k, v.Rows, v.Columns, stored, edit.Fill)
 		m.VoxelsMasked += masked
 		m.VoxelsChanged += changed
 		m.VoxelsInBrain += inBrain
