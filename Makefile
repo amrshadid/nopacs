@@ -563,6 +563,40 @@ check-commitment:
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
 
+# Defacing at reception on real public head scans (scripts/check/deface.py):
+# the real program built, served and given each series by dcmtk's storescu at
+# three tenants (deface off, on, required); what it archived is compared with
+# pydeface's result on the same volume, a brain mask from HD-BET, and the skin
+# surface rendered before and after and given to deepface's face detector. The
+# scans are public downloads the caller makes (docs/develop/testing.md, "Head
+# scans for the defacing check"): IXI_DIR, CQ500_DIR and OPENNEURO_DIR name
+# them (IXI_DIR may be a parent holding both T1 and T2 folders);
+# DEFACE_TOOLS is the bin directory of the environment that has pydeface,
+# hd-bet and deepface, DEFACE_FSL a directory with flirt in its bin, and
+# DEFACE_CACHE where each series' results and rendered views are kept (outside
+# the repository). DEFACE_ARGS passes more, such as --only NAME,NAME,
+# --table-only or --hdbet-device mps. A run takes a few hours on an Apple
+# silicon laptop.
+IXI_DIR       ?=
+CQ500_DIR     ?=
+OPENNEURO_DIR ?=
+DEFACE_TOOLS  ?=
+DEFACE_FSL    ?=
+DEFACE_CACHE  ?=
+DEFACE_ARGS   ?=
+.PHONY: check-deface
+check-deface:
+	@test -n "$(DEFACE_TOOLS)" || { echo "check-deface: DEFACE_TOOLS is empty; name the bin directory of the environment that has pydeface, hd-bet and deepface" >&2; exit 1; }
+	@test -x "$(DEFACE_TOOLS)/python" || { echo "check-deface: no $(DEFACE_TOOLS)/python" >&2; exit 1; }
+	@test -n "$(DEFACE_FSL)" || { echo "check-deface: DEFACE_FSL is empty; name a directory that has flirt in its bin" >&2; exit 1; }
+	@test -n "$(DEFACE_CACHE)" || { echo "check-deface: DEFACE_CACHE is empty; name a directory outside the repository for the results" >&2; exit 1; }
+	@test -n "$(IXI_DIR)$(CQ500_DIR)$(OPENNEURO_DIR)" || { echo "check-deface: name at least one of IXI_DIR, CQ500_DIR and OPENNEURO_DIR" >&2; exit 1; }
+	@set -e; bin=$$(mktemp -d /tmp/nopacs-deface.XXXXXX); trap 'rm -rf "$${bin:?}"' EXIT; \
+		$(GO) build -o "$$bin/nopacs" ./cmd/nopacs; $(GO) build -o "$$bin/nopacs-server" ./cmd/nopacs-server; \
+		"$(DEFACE_TOOLS)/python" -I scripts/check/deface.py --server "$$bin/nopacs-server" --nopacs "$$bin/nopacs" \
+			--dcmtk "$(DCMTK)" --tools "$(DEFACE_TOOLS)" --fsl "$(DEFACE_FSL)" --cache "$(DEFACE_CACHE)" \
+			$(if $(IXI_DIR),--ixi "$(IXI_DIR)") $(if $(CQ500_DIR),--cq500 "$(CQ500_DIR)") $(if $(OPENNEURO_DIR),--openneuro "$(OPENNEURO_DIR)") $(DEFACE_ARGS)
+
 # Rejection notes (IHE IOCM) against highdicom, pynetdicom, dicomweb-client and
 # dcmtk's findscu on a real server process (scripts/check/rejections.py).
 .PHONY: check-rejections

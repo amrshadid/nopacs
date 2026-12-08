@@ -43,9 +43,57 @@ says how each is run and what it needs:
 | `make check-completion` | The shell completion script |
 | `make check-tui` | The interactive program on a real pseudo-terminal, driven from Python, against a fake server (about 20 seconds on an Apple silicon laptop; the program's own Go tests, `go test -count=1 ./internal/tui`, take about 70 seconds on the same Mac) |
 | `make check-tui-real` | The interactive program on a real pseudo-terminal against a real server holding public corpus files: the catalog walked, a series downloaded and read back with pydicom, a receiver answered by dcmtk, quit and the terminal restored (`scripts/check/tui-real.py`; one module `scenario_*.py` per scenario under `scripts/lib/nopacs_scripts/checks/tui_real/`; about 5.5 minutes for the twelve scenarios on an Apple silicon laptop, where the storage scenario alone takes about 90 seconds; `scripts/check/tui-real.py --only NAME` runs one). The scenarios: `access` (an operator key made by arrows and used, a webhook tried before it is saved, a delivery whose signature the Standard Webhooks library verifies), `catalog` (the catalog walked down to a series' instances and compared with the files sent), `download` (a selection with an exclusion, its plan, and the files read back with pydicom), `grant` (a role granted by picking the key, checked by curl with that key), `nodes` (a DICOM peer added as a node and as a sender, each tried before it is saved, against a pynetdicom peer), `open` (the home screen at 80x24 and larger sizes, and a receiver that answers), `profile` (a rule added in the rules editor, stored, put in force and tried, checked with pydicom), `quit` (the terminal restored on any screen), `replica` (a tenant's files moved to a second directory by attach, backfill and the switch after its preview, the files under the new root hashed with hashlib, a file sent by dcmtk routed to the new storage, then all undone), `retention` (a review rule's check shows the server's count before anything is saved), `storage` (a directory storage and a receiver added by arrows, each tested first, then reached by dcmtk's echoscu and storescu) and `templates` (a pixel template made from a held file, previewed, saved and released, the archived image read with pydicom and numpy). Needs dcmtk and a Python with pydicom and pynetdicom; set `DCMTK` and `PYDICOM_CORPUS` as for the other checks. A failed expectation prints the screen as the program drew it. |
+| `make check-deface` | Defacing at reception on real public head scans (IXI and OpenNeuro MR, CQ500 CT), judged by pydeface, HD-BET and deepface: the voxels changed against pydeface's, none changed inside the brain, the skin's front view through a face detector before and after, the gate under `on` and `required`, time and memory (`scripts/check/deface.py`; needs the data below, about an hour on an Apple silicon laptop) |
 | `make prove` | The proof script: checks made from outside the binary |
 | `make outside` | Every outside check that needs a tool that is not Go |
 | `make ci` | Every job of the CI workflow on one machine |
+
+## Head scans for the defacing check
+
+`make check-deface` reads three directories of public head scans and never
+downloads anything itself. Put each download in a new, empty directory
+outside the repository (the check writes its results and its rendered views
+to a cache directory of your own, never into the repository), and check
+the licenses before use.
+
+- **IXI** (CC BY-SA 3.0, https://brain-development.org/ixi-dataset/): the T1
+  and T2 archives, `IXI-T1.tar` (4.8 GB) and `IXI-T2.tar` (3.9 GB) at
+  `https://biomedic.doc.ic.ac.uk/brain-development/downloads/IXI/`. The
+  server answers range requests, so a few subjects can be read from the
+  start of the stream with Python's `tarfile` (`mode="r|"`) and the rest left
+  unread; the files are named `IXI002-Guys-0828-T1.nii.gz`. Take subjects from
+  at least two of the sites (Guys, HH, IOP) and the T2 of a few of them. The
+  check turns each volume into a DICOM MR series (the geometry from the NIfTI
+  affine, new UIDs, made-up identifiers).
+- **CQ500** (CC BY-NC-SA 4.0: non-commercial test use only, never committed
+  or shared; https://headctstudy.qure.ai, also published as a torrent by
+  Academic Torrents, hash `47e9d8aab761e75fd0a81982fa62bddf3a173831`, one zip
+  per scan, with a web seed). Fetch the zips of a few scans (thin and thick
+  slices, and some with a gantry tilt: `CQ500-CT-104` has 19.5 degrees) and
+  unzip each into a folder of its own below one directory.
+- **OpenNeuro** (CC0 or public domain, as each dataset says), as a negative
+  control: T1 scans defaced before upload, such as `ds000030`
+  (`sub-10159/anat/sub-10159_T1w.nii.gz`, defaced with FreeSurfer's
+  `mri_deface`) and `ds000221` (pydeface), from
+  `https://s3.amazonaws.com/openneuro.org/<dataset>/<path>`.
+
+The outside tools live in one virtual environment (`pydeface`, `hd-bet`,
+`deepface` with `tf-keras`, `nibabel`, `scikit-image`, `scipy`, `pydicom`,
+`pylibjpeg` with `pylibjpeg-libjpeg` and `pylibjpeg-openjpeg` for the
+compressed CT series, `Pillow`), and pydeface needs FSL's `flirt`, which
+FSL's own conda channel installs without the rest of the suite:
+
+```sh
+python3 -m venv ~/nopacs-venvs/deface
+~/nopacs-venvs/deface/bin/pip install pydeface hd-bet deepface tf-keras nibabel scikit-image scipy pydicom pylibjpeg pylibjpeg-libjpeg pylibjpeg-openjpeg Pillow
+conda create -p ~/nopacs-venvs/fsl --override-channels \
+    -c https://fsl.fmrib.ox.ac.uk/fsldownloads/fslconda/public/ -c conda-forge fsl-flirt
+```
+
+HD-BET and deepface download their model weights on first use. HD-BET runs
+on the CPU, a few minutes a volume. A long run is made in parts: `--only NAME,...`
+runs some series, each series' results are kept in the cache, and
+`--table-only` prints the table of what the cache holds.
 
 ## The scripts
 
