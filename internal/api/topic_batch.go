@@ -100,6 +100,11 @@ func topicBatches(st tenant.Store) (tenant.TopicBatches, error) {
 // exist. A job whose own part cannot be read is hidden: the rule fails
 // closed.
 func jobHidden(ctx context.Context, d access.Decision, p tenant.Pipeline, j tenant.Job) bool {
+	if d.Masked() && j.Kind == tenant.JobRejection {
+		// A rejection's job is never a masked key's: the rejection itself
+		// does not exist for it (RejectionService).
+		return true
+	}
 	if !d.Masked() || j.Kind != tenant.JobTopicsBatch {
 		return false
 	}

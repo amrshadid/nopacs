@@ -59,6 +59,11 @@ const (
 	evStudyMoved          = v1.EventType_EVENT_TYPE_STUDY_MOVED
 	evPatientMerged       = v1.EventType_EVENT_TYPE_PATIENT_MERGED
 	evTopicsChanged       = v1.EventType_EVENT_TYPE_TOPICS_CHANGED
+	evRejectionReceived   = v1.EventType_EVENT_TYPE_REJECTION_RECEIVED
+	evRejectionApplied    = v1.EventType_EVENT_TYPE_REJECTION_APPLIED
+	evRejectionIgnored    = v1.EventType_EVENT_TYPE_REJECTION_IGNORED
+	evRejectionWithdrawn  = v1.EventType_EVENT_TYPE_REJECTION_WITHDRAWN
+	evRejectionExpired    = v1.EventType_EVENT_TYPE_REJECTION_EXPIRED
 	evStudySettled        = v1.EventType_EVENT_TYPE_STUDY_SETTLED
 	evWebhookHealth       = v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH
 	evQRRefused           = v1.EventType_EVENT_TYPE_QR_REFUSED
@@ -92,6 +97,7 @@ var tenantEventGroups = []eventGroup{
 	{"Jobs", []v1.EventType{evJobStep, evJobProgress}},
 	{"Sending and Q/R", []v1.EventType{evSenderHealth, evSenderIdentified, evCommitmentRequested, evCommitmentAnswered}},
 	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged, evTopicsChanged}},
+	{"Rejection notes", []v1.EventType{evRejectionReceived, evRejectionApplied, evRejectionIgnored, evRejectionWithdrawn, evRejectionExpired}},
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
@@ -146,6 +152,11 @@ var eventMeaning = map[v1.EventType]string{
 	evStudyMoved:          "a study was filed under another patient",
 	evPatientMerged:       "a patient was merged into another",
 	evTopicsChanged:       "topics were added to or removed from a patient, study or series",
+	evRejectionReceived:   "a sender's rejection note (IHE IOCM) arrived from a listed caller and waits to be applied",
+	evRejectionApplied:    "a rejection note was applied: the instances it named are hidden by deletes",
+	evRejectionIgnored:    "a rejection note came from a caller or with a title the receiver's policy does not list, and was archived as a document",
+	evRejectionWithdrawn:  "a rejection note's deletes were undone, by a person or by a later withdrawal note",
+	evRejectionExpired:    "a rejection note's instances not archived yet stopped being waited for",
 	evStudySettled:        "a reception reached an end: what the arrival brought, once per arrival",
 	evWebhookHealth:       "a webhook was paused, expired, disabled or active again",
 	evQRRefused:           "a receiver refused Query/Retrieve attempts of a caller",
@@ -178,6 +189,7 @@ var groupAbout = map[string]string{
 	"Jobs":                      "These fire when a background job is made or changes state, and, when named, with its running counts.",
 	"Sending and Q/R":           "These fire when a sender goes up or down, its allow-identified mark changes, or a storage commitment is asked for or answered.",
 	"Corrections":               "These fire when a correction changes what the catalog shows: a study filed under another patient, or patients merged; and when topics are added to or removed from a row.",
+	"Rejection notes":           "These fire when a sender's rejection note (IHE IOCM) arrives, is applied, ignored or undone, or stops waiting for instances not archived yet. They name the note and its study's label, never a UID.",
 	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",

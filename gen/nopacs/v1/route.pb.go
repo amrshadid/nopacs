@@ -358,7 +358,12 @@ type ArchiveRule struct {
 	// named by the version that routed it. Optional; checked as the
 	// receiver's own rule is, and a receiver that de-identifies may run only
 	// one that puts no value into a label unhashed.
-	Naming        *NamingRule `protobuf:"bytes,5,opt,name=naming,proto3" json:"naming,omitempty"`
+	Naming *NamingRule `protobuf:"bytes,5,opt,name=naming,proto3" json:"naming,omitempty"`
+	// Whether the series the rule chooses are defaced, over the receiver's
+	// choice (Receiver.deface) and the tenant's setting `deface`;
+	// unspecified follows them. OFF or ON where the tenant says required
+	// needs an admin of the installation.
+	Deface        DefaceMode `protobuf:"varint,6,opt,name=deface,proto3,enum=nopacs.v1.DefaceMode" json:"deface,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -426,6 +431,13 @@ func (x *ArchiveRule) GetNaming() *NamingRule {
 		return x.Naming
 	}
 	return nil
+}
+
+func (x *ArchiveRule) GetDeface() DefaceMode {
+	if x != nil {
+		return x.Deface
+	}
+	return DefaceMode_DEFACE_MODE_UNSPECIFIED
 }
 
 // ForwardRule is one rule of a rule set's forward phase.
@@ -2146,13 +2158,14 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\vcreate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12$\n" +
 	"\x0ecreated_by_key\x18\b \x01(\tR\fcreatedByKey\x12\x16\n" +
-	"\x06active\x18\t \x01(\bR\x06active\"\xb6\x01\n" +
+	"\x06active\x18\t \x01(\bR\x06active\"\xe5\x01\n" +
 	"\vArchiveRule\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04when\x18\x02 \x01(\tR\x04when\x12\x18\n" +
 	"\astorage\x18\x03 \x01(\tR\astorage\x126\n" +
 	"\aprofile\x18\x04 \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\aprofile\x12-\n" +
-	"\x06naming\x18\x05 \x01(\v2\x15.nopacs.v1.NamingRuleR\x06naming\"\xb6\x01\n" +
+	"\x06naming\x18\x05 \x01(\v2\x15.nopacs.v1.NamingRuleR\x06naming\x12-\n" +
+	"\x06deface\x18\x06 \x01(\x0e2\x15.nopacs.v1.DefaceModeR\x06deface\"\xb6\x01\n" +
 	"\vForwardRule\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04when\x18\x02 \x01(\tR\x04when\x12\x16\n" +
@@ -2356,6 +2369,7 @@ var file_nopacs_v1_route_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),   // 26: google.protobuf.Timestamp
 	(*ProfileVersionRef)(nil),       // 27: nopacs.v1.ProfileVersionRef
 	(*NamingRule)(nil),              // 28: nopacs.v1.NamingRule
+	(DefaceMode)(0),                 // 29: nopacs.v1.DefaceMode
 }
 var file_nopacs_v1_route_proto_depIdxs = []int32{
 	4,  // 0: nopacs.v1.RuleSet.archive_rules:type_name -> nopacs.v1.ArchiveRule
@@ -2363,44 +2377,45 @@ var file_nopacs_v1_route_proto_depIdxs = []int32{
 	26, // 2: nopacs.v1.RuleSet.create_time:type_name -> google.protobuf.Timestamp
 	27, // 3: nopacs.v1.ArchiveRule.profile:type_name -> nopacs.v1.ProfileVersionRef
 	28, // 4: nopacs.v1.ArchiveRule.naming:type_name -> nopacs.v1.NamingRule
-	27, // 5: nopacs.v1.ForwardRule.destination_profile:type_name -> nopacs.v1.ProfileVersionRef
-	3,  // 6: nopacs.v1.CreateRuleSetRequest.rule_set:type_name -> nopacs.v1.RuleSet
-	3,  // 7: nopacs.v1.CreateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
-	3,  // 8: nopacs.v1.GetRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
-	3,  // 9: nopacs.v1.ListRuleSetsResponse.rule_sets:type_name -> nopacs.v1.RuleSet
-	3,  // 10: nopacs.v1.ActivateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
-	15, // 11: nopacs.v1.ExplainRouteRequest.instance:type_name -> nopacs.v1.RouteInstance
-	17, // 12: nopacs.v1.ExplainRouteResponse.decision:type_name -> nopacs.v1.RouteDecision
-	18, // 13: nopacs.v1.ExplainRouteResponse.rules:type_name -> nopacs.v1.RuleResult
-	27, // 14: nopacs.v1.RouteDecision.profile:type_name -> nopacs.v1.ProfileVersionRef
-	0,  // 15: nopacs.v1.RuleResult.phase:type_name -> nopacs.v1.RulePhase
-	1,  // 16: nopacs.v1.RuleResult.truth:type_name -> nopacs.v1.RouteTruth
-	19, // 17: nopacs.v1.RuleResult.decided_by:type_name -> nopacs.v1.DecidingComparison
-	1,  // 18: nopacs.v1.DecidingComparison.truth:type_name -> nopacs.v1.RouteTruth
-	22, // 19: nopacs.v1.DryRunRoutesResponse.studies:type_name -> nopacs.v1.DryRunStudy
-	2,  // 20: nopacs.v1.DryRunStudy.outcome:type_name -> nopacs.v1.DryRunOutcome
-	25, // 21: nopacs.v1.GetRouteHitsResponse.hits:type_name -> nopacs.v1.RouteHit
-	0,  // 22: nopacs.v1.RouteHit.phase:type_name -> nopacs.v1.RulePhase
-	26, // 23: nopacs.v1.RouteHit.last_time:type_name -> google.protobuf.Timestamp
-	6,  // 24: nopacs.v1.RouteService.CreateRuleSet:input_type -> nopacs.v1.CreateRuleSetRequest
-	8,  // 25: nopacs.v1.RouteService.GetRuleSet:input_type -> nopacs.v1.GetRuleSetRequest
-	10, // 26: nopacs.v1.RouteService.ListRuleSets:input_type -> nopacs.v1.ListRuleSetsRequest
-	12, // 27: nopacs.v1.RouteService.ActivateRuleSet:input_type -> nopacs.v1.ActivateRuleSetRequest
-	14, // 28: nopacs.v1.RouteService.ExplainRoute:input_type -> nopacs.v1.ExplainRouteRequest
-	20, // 29: nopacs.v1.RouteService.DryRunRoutes:input_type -> nopacs.v1.DryRunRoutesRequest
-	23, // 30: nopacs.v1.RouteService.GetRouteHits:input_type -> nopacs.v1.GetRouteHitsRequest
-	7,  // 31: nopacs.v1.RouteService.CreateRuleSet:output_type -> nopacs.v1.CreateRuleSetResponse
-	9,  // 32: nopacs.v1.RouteService.GetRuleSet:output_type -> nopacs.v1.GetRuleSetResponse
-	11, // 33: nopacs.v1.RouteService.ListRuleSets:output_type -> nopacs.v1.ListRuleSetsResponse
-	13, // 34: nopacs.v1.RouteService.ActivateRuleSet:output_type -> nopacs.v1.ActivateRuleSetResponse
-	16, // 35: nopacs.v1.RouteService.ExplainRoute:output_type -> nopacs.v1.ExplainRouteResponse
-	21, // 36: nopacs.v1.RouteService.DryRunRoutes:output_type -> nopacs.v1.DryRunRoutesResponse
-	24, // 37: nopacs.v1.RouteService.GetRouteHits:output_type -> nopacs.v1.GetRouteHitsResponse
-	31, // [31:38] is the sub-list for method output_type
-	24, // [24:31] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	29, // 5: nopacs.v1.ArchiveRule.deface:type_name -> nopacs.v1.DefaceMode
+	27, // 6: nopacs.v1.ForwardRule.destination_profile:type_name -> nopacs.v1.ProfileVersionRef
+	3,  // 7: nopacs.v1.CreateRuleSetRequest.rule_set:type_name -> nopacs.v1.RuleSet
+	3,  // 8: nopacs.v1.CreateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
+	3,  // 9: nopacs.v1.GetRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
+	3,  // 10: nopacs.v1.ListRuleSetsResponse.rule_sets:type_name -> nopacs.v1.RuleSet
+	3,  // 11: nopacs.v1.ActivateRuleSetResponse.rule_set:type_name -> nopacs.v1.RuleSet
+	15, // 12: nopacs.v1.ExplainRouteRequest.instance:type_name -> nopacs.v1.RouteInstance
+	17, // 13: nopacs.v1.ExplainRouteResponse.decision:type_name -> nopacs.v1.RouteDecision
+	18, // 14: nopacs.v1.ExplainRouteResponse.rules:type_name -> nopacs.v1.RuleResult
+	27, // 15: nopacs.v1.RouteDecision.profile:type_name -> nopacs.v1.ProfileVersionRef
+	0,  // 16: nopacs.v1.RuleResult.phase:type_name -> nopacs.v1.RulePhase
+	1,  // 17: nopacs.v1.RuleResult.truth:type_name -> nopacs.v1.RouteTruth
+	19, // 18: nopacs.v1.RuleResult.decided_by:type_name -> nopacs.v1.DecidingComparison
+	1,  // 19: nopacs.v1.DecidingComparison.truth:type_name -> nopacs.v1.RouteTruth
+	22, // 20: nopacs.v1.DryRunRoutesResponse.studies:type_name -> nopacs.v1.DryRunStudy
+	2,  // 21: nopacs.v1.DryRunStudy.outcome:type_name -> nopacs.v1.DryRunOutcome
+	25, // 22: nopacs.v1.GetRouteHitsResponse.hits:type_name -> nopacs.v1.RouteHit
+	0,  // 23: nopacs.v1.RouteHit.phase:type_name -> nopacs.v1.RulePhase
+	26, // 24: nopacs.v1.RouteHit.last_time:type_name -> google.protobuf.Timestamp
+	6,  // 25: nopacs.v1.RouteService.CreateRuleSet:input_type -> nopacs.v1.CreateRuleSetRequest
+	8,  // 26: nopacs.v1.RouteService.GetRuleSet:input_type -> nopacs.v1.GetRuleSetRequest
+	10, // 27: nopacs.v1.RouteService.ListRuleSets:input_type -> nopacs.v1.ListRuleSetsRequest
+	12, // 28: nopacs.v1.RouteService.ActivateRuleSet:input_type -> nopacs.v1.ActivateRuleSetRequest
+	14, // 29: nopacs.v1.RouteService.ExplainRoute:input_type -> nopacs.v1.ExplainRouteRequest
+	20, // 30: nopacs.v1.RouteService.DryRunRoutes:input_type -> nopacs.v1.DryRunRoutesRequest
+	23, // 31: nopacs.v1.RouteService.GetRouteHits:input_type -> nopacs.v1.GetRouteHitsRequest
+	7,  // 32: nopacs.v1.RouteService.CreateRuleSet:output_type -> nopacs.v1.CreateRuleSetResponse
+	9,  // 33: nopacs.v1.RouteService.GetRuleSet:output_type -> nopacs.v1.GetRuleSetResponse
+	11, // 34: nopacs.v1.RouteService.ListRuleSets:output_type -> nopacs.v1.ListRuleSetsResponse
+	13, // 35: nopacs.v1.RouteService.ActivateRuleSet:output_type -> nopacs.v1.ActivateRuleSetResponse
+	16, // 36: nopacs.v1.RouteService.ExplainRoute:output_type -> nopacs.v1.ExplainRouteResponse
+	21, // 37: nopacs.v1.RouteService.DryRunRoutes:output_type -> nopacs.v1.DryRunRoutesResponse
+	24, // 38: nopacs.v1.RouteService.GetRouteHits:output_type -> nopacs.v1.GetRouteHitsResponse
+	32, // [32:39] is the sub-list for method output_type
+	25, // [25:32] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_route_proto_init() }

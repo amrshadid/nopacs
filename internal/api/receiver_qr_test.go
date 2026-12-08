@@ -46,20 +46,27 @@ func TestReceiverQueryRetrieveBlock(t *testing.T) {
 	// The fixture's receivers archive as received: a block without
 	// allow_identified is taken all the same, and leaves that data out of
 	// every answer.
+	// A block is answered with its transcoding mode, lossless when none
+	// was given.
+	answered := func(q *v1.QueryRetrieve) *v1.QueryRetrieve {
+		c := proto.Clone(q).(*v1.QueryRetrieve)
+		c.Transcode = v1.Transcode_TRANSCODE_LOSSLESS
+		return c
+	}
 	got := mustCall[*v1.CreateReceiverResponse](t, "add with a block", createReceiver("lab1", with(block))(f.as(local)))
-	if !proto.Equal(got.GetReceiver().GetDimse().GetQueryRetrieve(), block) {
-		t.Errorf("the block answered %v, want %v", got.GetReceiver().GetDimse().GetQueryRetrieve(), block)
+	if !proto.Equal(got.GetReceiver().GetDimse().GetQueryRetrieve(), answered(block)) {
+		t.Errorf("the block answered %v, want %v", got.GetReceiver().GetDimse().GetQueryRetrieve(), answered(block))
 	}
 	set := func(q *v1.QueryRetrieve) outcome {
 		return call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{QueryRetrieve: q}}}, UpdateMask: mask("dimse.query_retrieve")})
 	}
 	block.AllowIdentified = true
-	if o := set(block); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), block) {
+	if o := set(block); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), answered(block)) {
 		t.Errorf("the block changed to allow data archived as received: %v", o.err)
 	}
 	changed := &v1.QueryRetrieve{Get: true, PatientRoot: true, AllowIdentified: true}
-	if o := set(changed); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), changed) {
+	if o := set(changed); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), answered(changed)) {
 		t.Errorf("a change of the block: %v", o.err)
 	}
 	if o := set(nil); o.err != nil || o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve() != nil {

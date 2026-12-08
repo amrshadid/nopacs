@@ -639,7 +639,7 @@ class AssociationFailed(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., failure: _Optional[_Union[AssociationFailure, str]] = ..., count: _Optional[int] = ..., hosts: _Optional[int] = ...) -> None: ...
 
 class ReceptionStepReached(_message.Message):
-    __slots__ = ("reception", "receiver", "arrival", "step", "previous_step", "counts", "patient_label", "study_label", "retry_of", "patient_id", "study_id")
+    __slots__ = ("reception", "receiver", "arrival", "step", "previous_step", "counts", "patient_label", "study_label", "retry_of", "patient_id", "study_id", "series_defaced")
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     ARRIVAL_FIELD_NUMBER: _ClassVar[int]
@@ -651,6 +651,7 @@ class ReceptionStepReached(_message.Message):
     RETRY_OF_FIELD_NUMBER: _ClassVar[int]
     PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    SERIES_DEFACED_FIELD_NUMBER: _ClassVar[int]
     reception: str
     receiver: str
     arrival: int
@@ -662,7 +663,8 @@ class ReceptionStepReached(_message.Message):
     retry_of: str
     patient_id: str
     study_id: str
-    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., previous_step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., retry_of: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
+    series_defaced: int
+    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., previous_step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., retry_of: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., series_defaced: _Optional[int] = ...) -> None: ...
 
 class ReceptionProgressed(_message.Message):
     __slots__ = ("reception", "receiver", "arrival", "step", "counts")

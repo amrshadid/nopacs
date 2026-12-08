@@ -217,7 +217,8 @@ type ImportWork interface {
 	// files are. A walk ended already is answered as it stands.
 	EndImportWalk(ctx context.Context, fence WorkFence, now time.Time) (Job, error)
 	// FailImportUnit ends the unit's walk failed with reason (one of the
-	// fixed phrases: ImportReasonRootUnavailable) and completes its unit of
+	// fixed phrases: ImportReasonRootUnavailable or
+	// ImportReasonDICOMDIRUnreadable) and completes its unit of
 	// work; what it handed in still goes on to its outcome. The job ends
 	// failed once every walk has ended.
 	FailImportUnit(ctx context.Context, fence WorkFence, reason string, now time.Time) (Job, error)

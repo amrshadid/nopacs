@@ -55,6 +55,9 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 			if err := dropPurgedDevices(ctx, tx, c.ID); err != nil {
 				return err
 			}
+			if err := dropPurgedDefacing(ctx, tx, c.ID); err != nil {
+				return err
+			}
 			if err := dropPurgedCounters(ctx, tx, c.ID); err != nil {
 				return err
 			}

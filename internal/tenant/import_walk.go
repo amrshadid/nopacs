@@ -97,8 +97,9 @@ type ImportSkip struct {
 	// no link): longer than importpath.MaxPathLength, up to
 	// importpath.MaxEntryPathLength (importpath.CheckEntry), exactly when
 	// Code is SkipPathTooLong; a name in a folder that follows the rule,
-	// the name breaking it, exactly when Code is SkipBadName. The unit's
-	// cursor moves to it; the row is kept under RowPath.
+	// the name breaking it, exactly when Code is SkipBadName or
+	// SkipBadFileID (whose name is the server's own, not the DICOMDIR's).
+	// The unit's cursor moves to it; the row is kept under RowPath.
 	Path string
 	// Code is why it was skipped.
 	Code ImportSkipCode
@@ -118,9 +119,9 @@ func (s ImportSkip) Validate() error {
 		return err
 	}
 	if !s.Code.Valid() {
-		return invalid("a skip's code is one of not_part10, outside_layout, unmapped_study, directory_too_wide, unreadable, not_regular, too_large, path_too_long, bad_name")
+		return invalid("a skip's code is one of not_part10, outside_layout, unmapped_study, directory_too_wide, unreadable, not_regular, too_large, path_too_long, bad_name, bad_file_id, missing_file, not_in_dicomdir, dicomdir_unreadable")
 	}
-	if s.Code == SkipBadName {
+	if s.Code == SkipBadName || s.Code == SkipBadFileID {
 		if err := validateBadName(s.Path); err != nil {
 			return err
 		}
@@ -149,12 +150,14 @@ func (s ImportSkip) Validate() error {
 // characters rather than bytes (APFS, NTFS) holds.
 const MaxBadNameLength = 4 * importpath.MaxSegmentLength
 
-// RowPath returns the path the row of s is kept under: for SkipBadName the
-// folder holding the entry, since the name follows no rule a row can keep
-// ("" for the root); otherwise the deepest of Path and its ancestors that
+// RowPath returns the path the row of s is kept under: for SkipBadName and
+// SkipBadFileID the folder holding the entry, since the name follows no rule
+// a row can keep, and for SkipNotInDICOMDIR too, since a disc may hold
+// thousands of files no DICOMDIR names and one row per folder says it ("" for
+// the root); otherwise the deepest of Path and its ancestors that
 // fits a store's index (importpath.Fitting).
 func (s ImportSkip) RowPath() string {
-	if s.Code == SkipBadName {
+	if s.Code == SkipBadName || s.Code == SkipBadFileID || s.Code == SkipNotInDICOMDIR {
 		dir, _ := splitImportName(s.Path)
 		return dir
 	}

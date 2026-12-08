@@ -53,6 +53,13 @@ changes. Esc asks before it drops typed values. After the save the program says
 what the sender must set. See [the interactive
 program](command-line.md#the-interactive-program).
 
+Admitting a caller lets it send; it does not let it take back what it sent.
+A rejection note (IHE IOCM) is applied only from the callers a receiver's
+rejection policy lists, a narrower list than the one that admits (`TITLE@CIDR`
+or `@CIDR`, never a title alone; key ids for STOW-RS). From anyone else the
+note is archived as an ordinary document. See [Rejection notes from a
+sender](correcting.md#rejection-notes-from-a-sender).
+
 ## The flow
 
 ```mermaid
@@ -95,7 +102,10 @@ or its disk is low, the tenant is at its quota, or the database cannot be reache
 Identify also routes a study at its first reception (the receiver's routes pick
 the storage and may pick a profile), and the archive step claims each instance
 before it puts it; the verify step removes the incoming copies once the catalog
-holds each file with its checksum.
+holds each file with its checksum. Where the tenant or the receiver asks for
+it (`deface`, `--deface`, or an archive rule's `deface`), the archive step also fills the face of each head
+MR or CT series after de-identification and before the put, and holds one it
+cannot deface under `required` ([defacing](defacing.md)).
 
 Every step after the first is a leased unit of work held in the tenant's database,
 so a step can be run again after a crash and changes nothing more. Once a

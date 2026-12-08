@@ -3,6 +3,7 @@
 package send
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/jobmeet"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/transcode"
 )
 
 // maxContexts is the most presentation contexts one association proposes:
@@ -28,19 +30,25 @@ type pair struct{ class, syntax string }
 
 // dimseAssociation is the association a DIMSE series unit sends on, opened at its
 // first instance and again when an instance of a kind not yet proposed
-// comes, proposing every kind the unit has met, each in the one syntax it is
-// stored in (PS3.8 9.3.2.2), so nothing is ever sent in another syntax.
+// comes, proposing every kind the unit has met in the syntax it is stored in
+// (PS3.8 9.3.2.2) and, unless the sender never transcodes, each class also
+// in Explicit and Implicit VR Little Endian, which every peer takes
+// (PS3.5 10.1): an instance goes as stored when the peer accepted its
+// syntax, and otherwise is converted losslessly to one it accepted.
 type dimseAssociation struct {
 	u        *unitRun
 	scu      *network.SCU
 	pairs    []pair
 	proposed map[pair]bool
+	// never says the sender sends only the stored bytes (tenant.
+	// DIMSESender.TranscodeNever).
+	never bool
 }
 
 // sendDIMSE sends a series' instances after its cursor by C-STORE, one at a
 // time, recording the peer's answers in batches.
 func (u *unitRun) sendDIMSE(series tenant.JobSeries, rec *recorder) outcome {
-	sess := &dimseAssociation{u: u, proposed: map[pair]bool{}}
+	sess := &dimseAssociation{u: u, proposed: map[pair]bool{}, never: u.row.DIMSE.TranscodeNever}
 	defer sess.close()
 	it := newInstances(u, series.Cursor)
 	for {
@@ -152,8 +160,24 @@ func (s *dimseAssociation) send(in tenant.SeriesInstance) (result, *outcome) {
 		}
 		return result{}, out
 	}
-	if refusal, ok := s.notAccepted(p); ok {
-		return refusal, nil
+	target, refusal := s.route(p)
+	if refusal != nil {
+		return *refusal, nil
+	}
+	sentSyntax := ""
+	if target != p.syntax {
+		// The peer accepted the class in another syntax only: the instance
+		// is read whole, converted without loss, and sent in that one.
+		cds, release, res, out := s.convert(st, m, ds, size, target)
+		if res != nil || out != nil {
+			if res == nil {
+				return result{}, out
+			}
+			res.sopClass, res.syntax = p.class, p.syntax
+			return *res, nil
+		}
+		defer release()
+		ds, sentSyntax = cds, target
 	}
 	// Every PDU of the instance is written within the response timeout of
 	// the last fragment the peer took (stallCtx), so a peer that stops
@@ -161,7 +185,7 @@ func (s *dimseAssociation) send(in tenant.SeriesInstance) (result, *outcome) {
 	// is slow but steady is never cut.
 	ictx := newStallCtx(u.ctx, u.row.ResponseTimeout)
 	status, err := s.scu.StoreStream(ictx, network.StoreStreamRequest{
-		SOPClassUID: m.sopClass, SOPInstanceUID: sopInstance, TransferSyntaxUID: m.syntax,
+		SOPClassUID: m.sopClass, SOPInstanceUID: sopInstance, TransferSyntaxUID: target,
 		DataSet: &progressReader{r: &paced{ctx: u.ctx, r: ds, rate: &u.sr.rate}, ctx: ictx},
 	})
 	if err != nil {
@@ -192,6 +216,9 @@ func (s *dimseAssociation) send(in tenant.SeriesInstance) (result, *outcome) {
 		return result{}, &outcome{temporary: true, reason: reasonResources}
 	}
 	res2.sopClass, res2.syntax = p.class, p.syntax
+	if res2.kind == resultSent || res2.kind == resultWarned {
+		res2.transcodedTo = sentSyntax
+	}
 	return res2, nil
 }
 
@@ -273,13 +300,92 @@ func (s *dimseAssociation) ensure(p pair) (*result, *outcome) {
 	return nil, nil
 }
 
-// storeContexts returns the presentation contexts of every kind met.
+// storeContexts returns the presentation contexts of every kind met: one
+// for each in its stored syntax, so the peer accepts or refuses the syntax
+// the bytes are in, and, unless the sender never transcodes, one for each
+// class in Explicit and Implicit VR Little Endian, after every kind, for
+// the instances the peer takes in no other syntax. A syntax a kind already
+// proposes is not proposed again, and the fallbacks go only as far as the
+// association's contexts (maxContexts) leave room.
 func (s *dimseAssociation) storeContexts() []network.PresentationContextItem {
-	out := make([]network.PresentationContextItem, len(s.pairs))
-	for i, p := range s.pairs {
-		out[i] = network.PresentationContextItem{ID: byte(2*i + 1), AbstractSyntax: p.class, TransferSyntaxes: []string{p.syntax}} // #nosec G115 -- at most maxContexts.
+	out := make([]network.PresentationContextItem, 0, len(s.pairs))
+	proposed := map[string]map[string]bool{}
+	var classes []string
+	for _, p := range s.pairs {
+		out = append(out, network.PresentationContextItem{ID: byte(2*len(out) + 1), AbstractSyntax: p.class, TransferSyntaxes: []string{p.syntax}}) // #nosec G115 -- at most maxContexts.
+		if proposed[p.class] == nil {
+			proposed[p.class] = map[string]bool{}
+			classes = append(classes, p.class)
+		}
+		proposed[p.class][p.syntax] = true
+	}
+	if s.never {
+		return out
+	}
+	for _, class := range classes {
+		if len(out) >= maxContexts {
+			break
+		}
+		var syntaxes []string
+		for _, ts := range []string{network.ExplicitVRLittleEndianUID, network.ImplicitVRLittleEndianUID} {
+			if !proposed[class][ts] {
+				syntaxes = append(syntaxes, ts)
+			}
+		}
+		if len(syntaxes) > 0 {
+			out = append(out, network.PresentationContextItem{ID: byte(2*len(out) + 1), AbstractSyntax: class, TransferSyntaxes: syntaxes}) // #nosec G115 -- at most maxContexts.
+		}
 	}
 	return out
+}
+
+// route returns the syntax an instance of kind p is sent in: its stored one
+// when the peer accepted a context of exactly that class and syntax, and
+// otherwise, unless the sender never transcodes, the uncompressed syntax of
+// the class the peer accepted (Explicit VR Little Endian first). With none
+// it returns the refusal notAccepted gives.
+func (s *dimseAssociation) route(p pair) (string, *result) {
+	if s.scu == nil || s.scu.Association() == nil {
+		r := refused(tenant.FailureSyntaxNotAccepted, 0, detailSyntax)
+		r.sopClass, r.syntax = p.class, p.syntax
+		return "", &r
+	}
+	accepted := map[string]bool{}
+	for _, pc := range s.scu.Association().AcceptedContexts() {
+		if pc.AbstractSyntax == p.class {
+			accepted[pc.TransferSyntax] = true
+		}
+	}
+	switch {
+	case accepted[p.syntax]:
+		return p.syntax, nil
+	case s.never:
+	case accepted[network.ExplicitVRLittleEndianUID]:
+		return network.ExplicitVRLittleEndianUID, nil
+	case accepted[network.ImplicitVRLittleEndianUID]:
+		return network.ImplicitVRLittleEndianUID, nil
+	}
+	r, _ := s.notAccepted(p)
+	return "", &r
+}
+
+// convert returns the reader of the data set of the instance st, whose
+// data set ds is stored in m's syntax, converted without loss into target,
+// with the function that gives back the place it holds (wholeFile); the
+// refusal an instance gets alone, or the outcome that ends the unit, when it
+// cannot be.
+func (s *dimseAssociation) convert(st *stream, m meta, ds io.Reader, size int64, target string) (io.Reader, func(), *result, *outcome) {
+	file, _, give, res, out := s.u.wholeFile(st, s.u.prefix[:m.start], ds, size)
+	if res != nil || out != nil {
+		return nil, nil, res, out
+	}
+	conv, err := transcode.Convert(file[m.start:], m.syntax, target)
+	if err != nil {
+		give()
+		r := notConverted(err)
+		return nil, nil, &r, nil
+	}
+	return bytes.NewReader(conv), give, nil, nil
 }
 
 // notAccepted returns the refusal of an instance of kind p when the peer

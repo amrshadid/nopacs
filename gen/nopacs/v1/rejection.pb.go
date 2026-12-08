@@ -237,6 +237,9 @@ const (
 	RejectionOutcome_REJECTION_OUTCOME_RETENTION_MINIMUM RejectionOutcome = 7
 	// Its correction was undone.
 	RejectionOutcome_REJECTION_OUTCOME_UNDONE RejectionOutcome = 8
+	// Not hidden: another correction a person made on the same instances
+	// still stood when the note's before-storage time ran out.
+	RejectionOutcome_REJECTION_OUTCOME_BLOCKED RejectionOutcome = 9
 )
 
 // Enum value maps for RejectionOutcome.
@@ -251,6 +254,7 @@ var (
 		6: "REJECTION_OUTCOME_HELD",
 		7: "REJECTION_OUTCOME_RETENTION_MINIMUM",
 		8: "REJECTION_OUTCOME_UNDONE",
+		9: "REJECTION_OUTCOME_BLOCKED",
 	}
 	RejectionOutcome_value = map[string]int32{
 		"REJECTION_OUTCOME_UNSPECIFIED":       0,
@@ -262,6 +266,7 @@ var (
 		"REJECTION_OUTCOME_HELD":              6,
 		"REJECTION_OUTCOME_RETENTION_MINIMUM": 7,
 		"REJECTION_OUTCOME_UNDONE":            8,
+		"REJECTION_OUTCOME_BLOCKED":           9,
 	}
 )
 
@@ -596,7 +601,8 @@ type RejectionTarget struct {
 	SeriesLabel string `protobuf:"bytes,5,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// What became of it.
 	Outcome RejectionOutcome `protobuf:"varint,6,opt,name=outcome,proto3,enum=nopacs.v1.RejectionOutcome" json:"outcome,omitempty"`
-	// The correction that hid it, when one did.
+	// The delete that hid this instance; for a target blocked, the
+	// correction that blocked it.
 	CorrectionId  string `protobuf:"bytes,7,opt,name=correction_id,json=correctionId,proto3" json:"correction_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1301,7 +1307,7 @@ const file_nopacs_v1_rejection_proto_rawDesc = "" +
 	"\x18REJECTION_STATE_APPLYING\x10\x01\x12\x1b\n" +
 	"\x17REJECTION_STATE_APPLIED\x10\x02\x12\x1a\n" +
 	"\x16REJECTION_STATE_UNDONE\x10\x03\x12\x1b\n" +
-	"\x17REJECTION_STATE_IGNORED\x10\x04*\xc0\x02\n" +
+	"\x17REJECTION_STATE_IGNORED\x10\x04*\xdf\x02\n" +
 	"\x10RejectionOutcome\x12!\n" +
 	"\x1dREJECTION_OUTCOME_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19REJECTION_OUTCOME_PENDING\x10\x01\x12\x1d\n" +
@@ -1311,7 +1317,8 @@ const file_nopacs_v1_rejection_proto_rawDesc = "" +
 	" REJECTION_OUTCOME_OTHER_RECEIVER\x10\x05\x12\x1a\n" +
 	"\x16REJECTION_OUTCOME_HELD\x10\x06\x12'\n" +
 	"#REJECTION_OUTCOME_RETENTION_MINIMUM\x10\a\x12\x1c\n" +
-	"\x18REJECTION_OUTCOME_UNDONE\x10\b2\x9d\x02\n" +
+	"\x18REJECTION_OUTCOME_UNDONE\x10\b\x12\x1d\n" +
+	"\x19REJECTION_OUTCOME_BLOCKED\x10\t2\x9d\x02\n" +
 	"\x10RejectionService\x12Z\n" +
 	"\x0eListRejections\x12 .nopacs.v1.ListRejectionsRequest\x1a!.nopacs.v1.ListRejectionsResponse\"\x03\x90\x02\x01\x12T\n" +
 	"\fGetRejection\x12\x1e.nopacs.v1.GetRejectionRequest\x1a\x1f.nopacs.v1.GetRejectionResponse\"\x03\x90\x02\x01\x12W\n" +

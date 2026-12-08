@@ -424,6 +424,7 @@ func seriesPanels(c *ctx, s *v1.Series) []panelSpec {
 		rowsPanel(c, "Size", []pair{{"Instances", num(s.GetInstanceCount())}, {"Size", output.Human(s.GetSizeBytes())}}),
 		rowsPanel(c, "Kept", []pair{{"Storage", s.GetStorage()}, {"Receiver", s.GetReceiver()}}),
 		rowsPanel(c, "Dates", madePairsAs(c, "Archived", s.GetArchiveTime(), s.GetUpdateTime())),
+		rowsPanel(c, "Defacing", defacingPairs(s.GetDefacing())),
 		ids,
 	}
 }

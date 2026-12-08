@@ -265,6 +265,27 @@ func testImportUnitFails(e *ienv) {
 	}
 }
 
+// testImportUnitFailsOnAnUnreadableIndex guards the second reason
+// FailImportUnit takes: a DICOMDIR import whose index cannot be read ends
+// its unit and the job failed with "dicomdir unreadable", the reason a
+// person is shown; a phrase near it is still Invalid.
+func testImportUnitFailsOnAnUnreadableIndex(e *ienv) {
+	e.setupImport()
+	w := e.listingOnly("j", "p")
+	_, err := e.p.AddImportUnits(e.ctx, w.Fence(), []string{"p/s1"}, at(11))
+	e.ok("AddImportUnits", err)
+	e.endWalk(w, at(12))
+	u := e.claimImport("w", at(13))
+	e.start(u, at(13))
+	_, err = e.p.FailImportUnit(e.ctx, u.Fence(), "dicomdir missing", at(14))
+	e.wantKind("a phrase near the reason", err, fault.Invalid)
+	j, err := e.p.FailImportUnit(e.ctx, u.Fence(), tenant.ImportReasonDICOMDIRUnreadable, at(14))
+	e.ok("FailImportUnit", err)
+	if j.State != tenant.JobFailed || j.Reason != tenant.ImportReasonDICOMDIRUnreadable {
+		e.Errorf("the job is %s %q, want failed, dicomdir unreadable", j.State, j.Reason)
+	}
+}
+
 // testImportUnitGivesUp guards a unit whose attempts run out: held as
 // failed by the queue, its walk ends failed in that transaction, and the
 // job ends failed with "attempts ran out".

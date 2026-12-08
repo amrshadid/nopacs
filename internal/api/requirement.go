@@ -588,6 +588,18 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Details: topicsBatchDetails(r)}
 	}),
 
+	// RejectionService: a reader lists and reads, a writer undoes; the
+	// object is the rejection.
+	nopacsv1connect.RejectionServiceListRejectionsProcedure: byMessage(func(r *v1.ListRejectionsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.RejectionServiceGetRejectionProcedure: byMessage(func(r *v1.GetRejectionRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.RejectionServiceUndoRejectionProcedure: byMessage(func(r *v1.UndoRejectionRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: jobObject(r.GetId())}
+	}),
+
 	// DataService: reader on the tenant. The object is the path of labels
 	// the request names; an instance id and a position are recorded only
 	// as present.

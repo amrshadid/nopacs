@@ -295,17 +295,19 @@ func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 	// The MR study holds Explicit VR Little Endian, RLE and JPEG 2000
 	// instances of one series.
 	mr := uidsOfFile(t, corpusFile(t, "MR_small.dcm"))
+	// Every instance is converted without loss into the syntax asked, the
+	// default Explicit VR Little Endian included, so none is left out.
 	def := w.get(t, "studies/"+mr.studyUID, "Accept", `multipart/related; type="application/dicom"`)
-	if def.status != http.StatusPartialContent {
-		t.Errorf("Explicit VR Little Endian of a mixed study: %d, want 206", def.status)
+	if def.status != http.StatusOK {
+		t.Errorf("Explicit VR Little Endian of a mixed study: %d, want 200", def.status)
 	}
 	for _, p := range partsOf(t, def, "application/dicom") {
 		if p.contentType != "application/dicom; transfer-syntax=1.2.840.10008.1.2.1" {
 			t.Errorf("a part of another syntax: %q", p.contentType)
 		}
 	}
-	if a := w.get(t, "studies/"+mr.studyUID, "Accept", `multipart/related; type="application/dicom"; transfer-syntax=1.2.840.10008.1.2.4.80`); a.status != http.StatusNotAcceptable {
-		t.Errorf("a syntax none is held in: %d, want 406", a.status)
+	if a := w.get(t, "studies/"+mr.studyUID, "Accept", `multipart/related; type="application/dicom"; transfer-syntax=1.2.840.10008.1.2.4.50`); a.status != http.StatusNotAcceptable {
+		t.Errorf("a lossy syntax, never a target: %d, want 406", a.status)
 	}
 	if a := w.get(t, "studies/"+mr.studyUID, "Accept", "application/dicom"); a.status != http.StatusNotAcceptable {
 		t.Errorf("a bare study: %d, want 406", a.status)

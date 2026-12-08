@@ -383,15 +383,19 @@ func TestDICOMwebPicturesAndDecodedFramesNegotiate(t *testing.T) {
 	if len(stored) != 1 || bytes.Equal(stored[0].body, samples) {
 		t.Error("a frame asked with no type is not its stored JPEG 2000 bytes")
 	}
-	if a := get(j+"/frames/1", "Accept", `multipart/related; type="image/jls"`); a.status != http.StatusNotAcceptable {
-		t.Errorf("a JPEG 2000 frame asked as JPEG-LS: %d %q, want 406", a.status, clipBody(a.body))
+	// A lossless frame asked in another compressed type is encoded in that
+	// type's lossless syntax: the answer is a JPEG-LS stream (its SOI and
+	// SOF55 markers) named by its type and syntax.
+	jls := partsOf(t, get(j+"/frames/1", "Accept", `multipart/related; type="image/jls"`), "image/jls")
+	if len(jls) != 1 || jls[0].contentType != "image/jls; transfer-syntax=1.2.840.10008.1.2.4.80" || !bytes.HasPrefix(jls[0].body, []byte{0xFF, 0xD8, 0xFF, 0xF7}) {
+		t.Errorf("a JPEG 2000 frame asked as JPEG-LS: %d parts, %q", len(jls), clipBody(jls[0].body))
 	}
-	for _, first := range []string{"image/jxl", "image/jpx"} {
-		accept := `multipart/related; type="` + first + `", multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
-		later := partsOf(t, get(j+"/frames/1", "Accept", accept), "application/octet-stream")
-		if len(later) != 1 || !bytes.Equal(later[0].body, samples) {
-			t.Errorf("%s listed before octet-stream: the frame is not answered decoded", first)
-		}
+	// A frame asked in a type no coder writes (a video), listed before octet-stream,
+	// is answered in the form the client also accepts.
+	accept := `multipart/related; type="video/mp4", multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
+	later := partsOf(t, get(j+"/frames/1", "Accept", accept), "application/octet-stream")
+	if len(later) != 1 || !bytes.Equal(later[0].body, samples) {
+		t.Error("video/mp4 listed before octet-stream: the frame is not answered decoded")
 	}
 }
 

@@ -274,6 +274,9 @@ var auditMethods = map[string]methodWords{
 	"dimse.NAction":      {"took a storage commitment request (N-ACTION)", false},
 	"dimse.NEventReport": {"reported a storage commitment (N-EVENT-REPORT)", false},
 	"dimse.Associate":    {"asked for a DICOM association", true},
+	// A rejection note (IHE IOCM) a receiver took, applied or ignored.
+	"dimse.Rejection": {"took a rejection note by DICOM", false},
+	"stow.Rejection":  {"took a rejection note by DICOMweb", false},
 
 	// Steps the server takes by itself.
 	"scrub.schedule":                         {"scheduled a scrub", false},
@@ -283,6 +286,8 @@ var auditMethods = map[string]methodWords{
 	"scrub.request":                          {"asked for a scrub", false},
 	"correction.profile_rerun":               {"re-ran a profile", false},
 	"correction.delete_batch":                {"deleted data in a batch", false},
+	"correction.rejection":                   {"deleted data a rejection note named", false},
+	"correction.rejection_withdrawn":         {"undid a delete of a withdrawn rejection note", false},
 	"transfer.delete_source":                 {"deleted a transfer's source", false},
 	"retention.dispose":                      {"disposed of a study (retention)", false},
 	"hold.adopt":                             {"adopted a hold", false},

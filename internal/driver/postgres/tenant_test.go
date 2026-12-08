@@ -109,6 +109,8 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 		"0006_search_extra.sql e06393851821bfe9fac0f51c5677a12c9a8ec3b81a1a9968e10ee4f9f3afedb5",
 		"0007_saved_search_instance.sql 56c154bb86224e30c037d23ecb8dbfd8db195a6471b858bdc0818d94c3b0c9af",
 		"0008_topics_batch.sql 910d7de5b40326fe02352ef5441e021de23a64f8b3ed5e4cd8e54ba74c1b6ea0",
+		"0009_rejections.sql e87b70ff0c8f8306bfaebf4775b498be3cc56400546effa57be2dff7fc5b3a42",
+		"0010_defacing.sql f18cc68e4d6b6e490010c0229d8246d31d9122b1ca7aa9b172c48e31dd1e4ff0",
 	}
 	if tenantMigrationsErr != nil {
 		t.Fatal(tenantMigrationsErr)

@@ -3101,7 +3101,11 @@ type ReceptionStepReached struct {
 	// by them. Empty when the catalog held none when the event was written.
 	PatientId string `protobuf:"bytes,10,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	// The study's stable id.
-	StudyId       string `protobuf:"bytes,11,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	StudyId string `protobuf:"bytes,11,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// On RECEPTION_STEP_ARCHIVED, how many of the reception's series were
+	// defaced (Series.defacing); 0 on every other step and where defacing is
+	// off.
+	SeriesDefaced int64 `protobuf:"varint,12,opt,name=series_defaced,json=seriesDefaced,proto3" json:"series_defaced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3211,6 +3215,13 @@ func (x *ReceptionStepReached) GetStudyId() string {
 		return x.StudyId
 	}
 	return ""
+}
+
+func (x *ReceptionStepReached) GetSeriesDefaced() int64 {
+	if x != nil {
+		return x.SeriesDefaced
+	}
+	return 0
 }
 
 // ReceptionProgressed is a reception's counts while it is receiving, or
@@ -8402,7 +8413,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x127\n" +
 	"\afailure\x18\x03 \x01(\x0e2\x1d.nopacs.v1.AssociationFailureR\afailure\x12\x14\n" +
 	"\x05count\x18\x04 \x01(\x03R\x05count\x12\x14\n" +
-	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\"\xa6\x03\n" +
+	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\"\xcd\x03\n" +
 	"\x14ReceptionStepReached\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
@@ -8417,7 +8428,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"patient_id\x18\n" +
 	" \x01(\tR\tpatientId\x12\x19\n" +
-	"\bstudy_id\x18\v \x01(\tR\astudyId\"\xcb\x01\n" +
+	"\bstudy_id\x18\v \x01(\tR\astudyId\x12%\n" +
+	"\x0eseries_defaced\x18\f \x01(\x03R\rseriesDefaced\"\xcb\x01\n" +
 	"\x13ReceptionProgressed\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +

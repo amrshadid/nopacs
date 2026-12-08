@@ -281,10 +281,15 @@ func syntaxOf(ctx context.Context, sl *seriesLines, held tenant.SeriesInstance) 
 }
 
 // retrieve answers a retrieve of instances (PS3.18 10.4.1.1.1): each as it
-// is stored, byte for byte, checked against its SHA-256 as it is sent.
-// A request that accepts only some transfer syntaxes is given the
-// instances stored in them, 206 when others were left out, and 406 when
-// none is (PS3.18 10.4.3.1); nothing is transcoded.
+// is stored, byte for byte, checked against its SHA-256 as it is sent, when
+// the request accepts its transfer syntax. One it does not accept is
+// converted without loss into the first syntax the request names that a
+// coder reaches (decoded to Explicit VR Little Endian, or re-encoded in
+// another lossless syntax): read whole, within transcode.max-bytes and a
+// place among the server's transcodes. A syntax that loses detail is never
+// a target; an instance with no target, or too large, is left out, 206 when
+// others were kept (PS3.18 10.4.3.1), 406 when none is, and 413 when the
+// only cause is size.
 func (x *webRequest) retrieve(ctx context.Context) error {
 	want, perr := dicomweb.AcceptInstances(x.r)
 	if perr != nil {
@@ -307,11 +312,14 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 	// byte: one a scrub marked damaged is data loss for the whole answer,
 	// said while a status can still be given, never a multipart body cut
 	// at that instance after the others were sent.
-	kept, left, err := x.countAccepted(ctx, t, want, ls)
+	kept, left, large, err := x.countAccepted(ctx, t, want, ls)
 	if err != nil {
 		return x.fail(err)
 	}
 	if !want.Any && kept == 0 {
+		if large > 0 && large == left {
+			return x.refuse(&dicomweb.Error{Status: http.StatusRequestEntityTooLarge, Message: messageTooLargeToTranscode})
+		}
 		return x.refuse(&dicomweb.Error{Status: http.StatusNotAcceptable, Message: messageServedMediaType})
 	}
 	if left > 0 {
@@ -321,7 +329,7 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 		return x.fail(err)
 	}
 	if want.Bare {
-		return x.retrieveBare(ctx, *t.instance, t.series, ls)
+		return x.retrieveBare(ctx, *t.instance, t.series, ls, want)
 	}
 	var mp *dicomweb.Multipart
 	stream, stop, err := x.openStream(ctx, func() {
@@ -339,6 +347,13 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 	ctx = stream.ctx
 	it := x.instancesOf(t)
 	sent := 0
+	// refused keeps why instances converted were left out for what only
+	// their header says, or for want of a place among the transcodes: the
+	// answer is then partial (206, while its status is not yet written),
+	// and when it holds nothing, it is refused as a single instance would
+	// be (413 when every one was too large, 406 otherwise, 503 when none
+	// found a place).
+	var refused []*dicomweb.Error
 	for {
 		row, ok, err := it.next(ctx)
 		if err != nil {
@@ -351,11 +366,11 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 		if err != nil {
 			return stream.end(err, sent)
 		}
-		ts, err := syntaxOf(ctx, sl, row.held)
+		kind, target, ts, err := x.answerFor(ctx, sl, row, want)
 		if err != nil {
 			return stream.end(err, sent)
 		}
-		if !want.Accepts(ts) {
+		if kind == answerLeft || kind == answerTooLarge {
 			continue
 		}
 		in, sum := row.held, row.held.ArchivedSHA256
@@ -363,12 +378,42 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 			// Before the instance's part begins: none of its bytes is sent.
 			return stream.end(err, sent)
 		}
+		if kind == answerConverted {
+			err := x.sendConverted(ctx, mp, sl, row, ts, target)
+			switch {
+			case err == nil:
+				sent++
+			case errors.Is(err, errNoDecodePlace) && !stream.begun:
+				// Before the answer begins, the client is told to come
+				// back rather than sent less than it asked for.
+				return stream.end(err, sent)
+			case leftOut(err):
+				// Nothing of the instance's part was written: the part
+				// is skipped (PS3.18 10.4.3.1).
+				var perr *dicomweb.Error
+				errors.As(err, &perr)
+				refused = append(refused, perr)
+				if !stream.begun {
+					status = http.StatusPartialContent
+				}
+			default:
+				return stream.end(err, sent)
+			}
+			continue
+		}
 		if _, err := x.copyRange(ctx, sl, in, in.Offset, in.Length, &sum, func() (io.Writer, error) {
 			return mp.Part(dicomweb.MediaDICOM, ts)
 		}); err != nil {
 			return stream.end(instanceFailure(err, pathOf(row.series)), sent)
 		}
 		sent++
+	}
+	if sent == 0 && len(refused) > 0 {
+		if left > large {
+			// One left out before the answer had no syntax to be made in.
+			refused = append(refused, &dicomweb.Error{Status: http.StatusNotAcceptable})
+		}
+		return stream.end(refusedAll(refused), 0)
 	}
 	if sent == 0 {
 		// Everything was removed between the look and the answer.
@@ -380,34 +425,78 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 	return stream.end(nil, sent)
 }
 
+// refusedAll is the refusal of a retrieve every instance of which was left
+// out converting it: 413 when each was too large, 503 when one found no
+// place among the transcodes (asking again may serve it), 406 otherwise.
+func refusedAll(refused []*dicomweb.Error) *dicomweb.Error {
+	large := 0
+	for _, r := range refused {
+		if r.Status == http.StatusServiceUnavailable {
+			return r
+		}
+		if r.Status == http.StatusRequestEntityTooLarge {
+			large++
+		}
+	}
+	if large == len(refused) {
+		return &dicomweb.Error{Status: http.StatusRequestEntityTooLarge, Message: messageTooLargeToTranscode}
+	}
+	return &dicomweb.Error{Status: http.StatusNotAcceptable, Message: messageLossyNotWritten}
+}
+
+// sendConverted writes the instance row as one part, converted into target.
+func (x *webRequest) sendConverted(ctx context.Context, mp *dicomweb.Multipart, sl *seriesLines, row instanceRow, ts, target string) error {
+	conv, give, err := x.convertedInstance(ctx, sl, row, ts, target)
+	if err != nil {
+		return err
+	}
+	defer give()
+	w, err := mp.Part(dicomweb.MediaDICOM, target)
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(conv); err != nil {
+		return err
+	}
+	if x.transcoded == nil {
+		x.transcoded = map[string]int{}
+	}
+	x.transcoded[target]++
+	return nil
+}
+
 // countAccepted counts the instances of the target the answer will hold
-// (those stored in a transfer syntax the request accepts) and those left
-// out, and returns the data loss of the first instance it holds that a scrub
-// marked and no replica in step serves. A request that accepts any syntax
-// reads no instance's syntax.
-func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.InstanceWant, ls *lines) (kept, left int, err error) {
+// (those stored in a transfer syntax the request accepts, or that can be
+// converted into one), those left out, and of those the ones left out for
+// their size, and returns the data loss of the first instance it holds that
+// a scrub marked and no replica in step serves. A request that accepts any
+// syntax reads no instance's syntax.
+func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.InstanceWant, ls *lines) (kept, left, large int, err error) {
 	it := x.instancesOf(t)
 	for {
 		row, ok, err := it.next(ctx)
 		if err != nil || !ok {
-			return kept, left, err
+			return kept, left, large, err
 		}
 		if !want.Any {
 			sl, err := ls.of(ctx, row.series)
 			if err != nil {
-				return 0, 0, err
+				return 0, 0, 0, err
 			}
-			ts, err := syntaxOf(ctx, sl, row.held)
+			kind, _, _, err := x.answerFor(ctx, sl, row, want)
 			if err != nil {
-				return 0, 0, err
+				return 0, 0, 0, err
 			}
-			if !want.Accepts(ts) {
+			if kind == answerLeft || kind == answerTooLarge {
 				left++
+				if kind == answerTooLarge {
+					large++
+				}
 				continue
 			}
 		}
 		if err := x.readable(ctx, row.series, row.held); err != nil {
-			return 0, 0, err
+			return 0, 0, 0, err
 		}
 		kept++
 	}
@@ -415,14 +504,17 @@ func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.
 
 // retrieveBare answers one instance as application/dicom with no multipart
 // body around it, which a request that accepts only that form asks for.
-func (x *webRequest) retrieveBare(ctx context.Context, in tenant.SeriesInstance, s tenant.CatalogSeries, ls *lines) error {
+func (x *webRequest) retrieveBare(ctx context.Context, in tenant.SeriesInstance, s tenant.CatalogSeries, ls *lines, want dicomweb.InstanceWant) error {
 	sl, err := ls.of(ctx, s)
 	if err != nil {
 		return x.fail(err)
 	}
-	ts, err := syntaxOf(ctx, sl, in)
+	kind, target, ts, err := x.answerFor(ctx, sl, instanceRow{series: s, held: in}, want)
 	if err != nil {
 		return x.fail(err)
+	}
+	if kind == answerConverted {
+		return x.retrieveBareConverted(ctx, in, s, sl, ts, target)
 	}
 	stream, stop, err := x.openStream(ctx, func() {
 		h := x.w.Header()
@@ -440,6 +532,40 @@ func (x *webRequest) retrieveBare(ctx context.Context, in tenant.SeriesInstance,
 	sum := in.ArchivedSHA256
 	if _, err := x.copyRange(stream.ctx, sl, in, in.Offset, in.Length, &sum, func() (io.Writer, error) { return stream, nil }); err != nil {
 		return stream.end(instanceFailure(err, pathOf(s)), 0)
+	}
+	return stream.end(nil, 1)
+}
+
+// retrieveBareConverted is retrieveBare for an instance converted into
+// target: the converted file is made before the head, so its length is known
+// and a refusal is still a status.
+func (x *webRequest) retrieveBareConverted(ctx context.Context, in tenant.SeriesInstance, s tenant.CatalogSeries, sl *seriesLines, ts, target string) error {
+	stream, stop, err := x.openStream(ctx, func() {})
+	if err != nil {
+		return x.fail(err)
+	}
+	defer stop()
+	if x.r.Method == http.MethodHead {
+		stream.head = func() {
+			x.w.Header().Set("Content-Type", dicomweb.MediaDICOM+"; transfer-syntax="+target)
+			x.w.WriteHeader(http.StatusOK)
+		}
+		return stream.end(nil, 0)
+	}
+	conv, give, err := x.convertedInstance(stream.ctx, sl, instanceRow{series: s, held: in}, ts, target)
+	if err != nil {
+		return stream.end(err, 0)
+	}
+	defer give()
+	stream.head = func() {
+		h := x.w.Header()
+		h.Set("Content-Type", dicomweb.MediaDICOM+"; transfer-syntax="+target)
+		h.Set("Content-Length", strconv.Itoa(len(conv)))
+		x.w.WriteHeader(http.StatusOK)
+	}
+	x.transcoded = map[string]int{target: 1}
+	if _, err := stream.Write(conv); err != nil {
+		return stream.end(err, 0)
 	}
 	return stream.end(nil, 1)
 }

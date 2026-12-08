@@ -86,6 +86,13 @@ const (
 	// withdrawn is not undone by the next send; "correction" names the
 	// delete it matched.
 	QuarantineWasDeleted QuarantineReason = "was_deleted"
+	// QuarantineWasRejected is a file of data a rejection note hid
+	// (Rejections), sent again: matched as was_deleted is, by a delete a
+	// rejection made. It is held, its bytes not kept (IHE RAD TF-2
+	// 4.66.4.2.3: instances hidden are not accepted again); "correction"
+	// names the delete it matched. A retention-expired rejection's delete
+	// stops matching once purged.
+	QuarantineWasRejected QuarantineReason = "was_rejected"
 	// QuarantineRecordRefused is a file whose received row the database
 	// refused as not valid, which no retry changes: it is held, its bytes
 	// kept, rather than tried again every retry interval for ever. A
@@ -243,7 +250,9 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 	QuarantineUnrouted:         {"cause": oneOf(UnroutedCauses...), "route": isName},
 	QuarantineRepairsDamaged:   {"finding": func(v string) bool { return master.ValidateID("finding id", v) == nil }},
 	QuarantineWasDeleted:       {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
+	QuarantineWasRejected:      {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
 	QuarantineRecordRefused:    {},
+	QuarantineDefaceFailed:     {"cause": oneOf(DefaceCauses...)},
 }
 
 // rawPlaces are where outside any element a residual value can be found,

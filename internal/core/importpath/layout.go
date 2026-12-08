@@ -23,6 +23,10 @@ const (
 	// Pattern reads the path by a person's own pattern, with its own unit
 	// depth.
 	Pattern
+	// DICOMDIR reads no labels from the path either, but takes the files a
+	// DICOMDIR names (PS3.10 8, 9) rather than every file under the job's
+	// path. The listing unit does all the work: it has no unit depth.
+	DICOMDIR
 )
 
 // String returns the kind's name, as a person writes it.
@@ -32,6 +36,8 @@ func (k Kind) String() string {
 		return "plain"
 	case Pattern:
 		return "pattern"
+	case DICOMDIR:
+		return "dicomdir"
 	}
 	return "Kind(" + strconv.Itoa(int(k)) + ")"
 }
@@ -70,7 +76,7 @@ type Layout struct {
 // with at least one named part, each named by a lower case letter followed
 // by lower case letters, digits and "_", used once, which must match a
 // whole path (the anchors are added), and a unit depth from 1 to
-// MaxUnitDepth. Plain takes neither.
+// MaxUnitDepth. Plain and DICOMDIR take neither.
 func New(kind Kind, pattern string, unitDepth int) (*Layout, error) {
 	switch kind {
 	case Plain:
@@ -97,8 +103,16 @@ func New(kind Kind, pattern string, unitDepth int) (*Layout, error) {
 			return nil, &ConfigError{Field: "pattern", Msg: err.Error()}
 		}
 		return &Layout{kind: Pattern, re: re, parts: parts, depth: unitDepth}, nil
+	case DICOMDIR:
+		switch {
+		case pattern != "":
+			return nil, &ConfigError{Field: "pattern", Msg: "is given, and a dicomdir layout takes none"}
+		case unitDepth != 0:
+			return nil, &ConfigError{Field: "unit depth", Msg: "is given, and a dicomdir layout has none"}
+		}
+		return &Layout{kind: DICOMDIR}, nil
 	}
-	return nil, &ConfigError{Field: "kind", Msg: "is not plain or pattern"}
+	return nil, &ConfigError{Field: "kind", Msg: "is not plain, pattern or dicomdir"}
 }
 
 // Kind returns the layout's kind.
@@ -115,6 +129,9 @@ func (l *Layout) Parts() []string { return l.parts }
 // first UnitDepth segments, and true; or "" and false for a file no deeper
 // than that, which the listing unit meets on its way down.
 func (l *Layout) Unit(p string) (string, bool) {
+	if l.depth == 0 {
+		return "", false
+	}
 	i := 0
 	for range l.depth {
 		j := strings.IndexByte(p[i:], '/')

@@ -44,7 +44,7 @@
 //     syntaxes), the library decodes or re-encodes the instance, losslessly,
 //     on the best context the peer accepted for its class; the archive's
 //     copy is never changed. Such an instance is read whole into memory,
-//     one at a time, so one past qr.transcode-max-bytes is not sent; one in
+//     one at a time, so one past transcode.max-bytes is not sent; one in
 //     a syntax the library does not decode (a video syntax, or JPEG XL
 //     using a coding feature it refuses) fails alone, as does one its peer took no context of its class for.
 //   - Counted as the peer answered. An instance counts sent when the peer

@@ -448,15 +448,17 @@ Usage: `nopacs dataset check <tenant> <manifest>`
 
 Download chosen patients, studies, series or instances, checked as they arrive
 
-Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters | --search COND [--level L] [--refresh]] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
+Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters | --search COND [--level L] [--refresh]] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit|media|bagit,media] [--media-syntax explicit] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
 | `--exclude` | stringArray |  | take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more) |
-| `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out |
+| `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out; media: a DICOM file-set with a DICOMDIR (PS3.10); bagit,media: the file-set inside the bag |
 | `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each row is downloaded whole, an instance row being one file |
 | `--limit-rate` | string |  | the most bytes per second all streams receive together, such as 10MiB (default: no bound) |
+| `--media-max-instances` | int | `100000` | with --layout media: the most instances a file-set may hold; a larger set is refused before any byte |
+| `--media-syntax` | string | `stored` | with --layout media: stored (the archived bytes) or explicit (a lossless copy in Explicit VR Little Endian of each instance stored in another syntax, which the server makes) |
 | `--modality` | string |  | download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference) |
 | `--out` | string |  | the directory to download into (made when missing) |
 | `--parallel` | int | `4` | how many streams to hold open at once, from 1 to 16; lowered by itself when the server refuses one |
@@ -1549,7 +1551,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
+| `--layout` | string |  | import: how a file's path is read for labels: plain (not read), pattern (--pattern and --unit-depth) or dicomdir (the root holds a DICOM file-set: the DICOMDIR names the files, and a file it does not list is skipped as not_in_dicomdir) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
 | `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
 | `--map-key-column` | stringArray |  | import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8 |
@@ -1564,6 +1566,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
+| `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-extract` | stringArray |  | read named parts the templates use out of an attribute, written ATTRIBUTE=PATTERN with an RE2 pattern that matches the whole value, such as 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)'; ATTRIBUTE?=PATTERN gives empty parts when the attribute is missing or does not match; repeat for up to 8 |
@@ -1586,6 +1589,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
+| `--qr-transcode` | string |  | whether a C-MOVE or C-GET converts an instance without loss for a destination or caller that does not take its stored syntax (lossless, the default) or sends stored bytes only, an instance of another syntax failing with syntax_not_accepted (never) |
 
 **Worklist and MPPS**
 
@@ -1605,6 +1609,15 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--commit-protected` | bool |  | commit an instance only once every replica of its storage holds it too |
 | `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
 | `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
+
+**Rejection notes (IHE IOCM)**
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
+| `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
 **TLS**
 
@@ -1736,7 +1749,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
+| `--layout` | string |  | import: how a file's path is read for labels: plain (not read), pattern (--pattern and --unit-depth) or dicomdir (the root holds a DICOM file-set: the DICOMDIR names the files, and a file it does not list is skipped as not_in_dicomdir) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
 | `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
 | `--map-key-column` | stringArray |  | import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8 |
@@ -1751,6 +1764,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
+| `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--default-naming` | bool |  | return to the default naming rule, which carries no value the sender gave |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
@@ -1774,6 +1788,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
+| `--qr-transcode` | string |  | whether a C-MOVE or C-GET converts an instance without loss for a destination or caller that does not take its stored syntax (lossless, the default) or sends stored bytes only, an instance of another syntax failing with syntax_not_accepted (never) |
 
 **Worklist and MPPS**
 
@@ -1793,6 +1808,16 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--commit-protected` | bool |  | commit an instance only once every replica of its storage holds it too |
 | `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
 | `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
+
+**Rejection notes (IHE IOCM)**
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--no-rejections` | bool |  | remove the rejection policy: every rejection note is then archived as a document |
+| `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
+| `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
 **TLS**
 
@@ -1873,6 +1898,39 @@ Usage: `nopacs reception retry <tenant> <id> [--receiver NAME] [--wait] [flags]`
 Show one reception, the series it archived and the other arrivals of its study
 
 Usage: `nopacs reception show <tenant> <id>`
+
+### `nopacs rejection`
+
+Follow the rejection notes a sender sent, and undo one
+
+Usage: `nopacs rejection`
+
+#### `nopacs rejection list`
+
+List a tenant's rejection notes, newest first
+
+Usage: `nopacs rejection list <tenant> [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs rejection show`
+
+Show one rejection note, with what it did to each instance it names
+
+Usage: `nopacs rejection show <tenant> <id>`
+
+#### `nopacs rejection undo`
+
+Show again what a rejection note hid, during the grace period
+
+Usage: `nopacs rejection undo <tenant> <id> --reason TEXT [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--reason` | string |  | why it is undone, kept with each correction (required) |
 
 ### `nopacs replica`
 
@@ -2376,9 +2434,11 @@ Usage: `nopacs sender create <tenant> <name> --host H --port N --called-aet T [-
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accepted-syntaxes` | stringSlice |  | stow: the transfer syntaxes the peer takes, as UIDs separated by commas, most wanted first (up to 32); an instance in one of them is sent as stored, any other is converted without loss into the first of them a coder reaches; empty, the default, sends every instance as stored |
 | `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the credential, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--test-only` | bool |  | check everything the change checks and try the peer as "sender test" does (a DICOM echo, or a stow sender's search of its studies), and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
+| `--transcode` | string |  | whether an instance in a transfer syntax the peer does not take is converted without loss (lossless, the default) or fails with syntax_not_accepted and is never converted (never) |
 
 #### `nopacs sender delete`
 
@@ -2473,9 +2533,11 @@ Usage: `nopacs sender update <tenant> <name> [flags of the fields to change] [fl
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accepted-syntaxes` | stringSlice |  | stow: the transfer syntaxes the peer takes, as UIDs separated by commas, most wanted first (up to 32); an instance in one of them is sent as stored, any other is converted without loss into the first of them a coder reaches; empty, the default, sends every instance as stored |
 | `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--no-tls` | bool |  | turn TLS off |
 | `--test-only` | bool |  | check everything the change checks and try the peer as the change would leave it, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
+| `--transcode` | string |  | whether an instance in a transfer syntax the peer does not take is converted without loss (lossless, the default) or fails with syntax_not_accepted and is never converted (never) |
 
 ### `nopacs series`
 

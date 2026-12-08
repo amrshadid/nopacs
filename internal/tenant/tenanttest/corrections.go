@@ -35,6 +35,7 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"DeleteLastInstanceIsTheSeries", testDeleteLastInstance},
 		{"StudyIdentityGoesWithThePurge", testStudyIdentityGoesWithThePurge},
 		{"SeriesDeviceGoesWithThePurge", testSeriesDeviceGoesWithThePurge},
+		{"SeriesDefacingGoesWithThePurge", testSeriesDefacingGoesWithThePurge},
 		{"UndoAfterItsIDsWereTaken", testUndoAfterIDsTaken},
 		{"PurgeRecordsObjects", testPurgeRecordsObjects},
 		{"CountersGoWithThePurge", testCountersGoWithThePurge},

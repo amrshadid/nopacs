@@ -103,6 +103,28 @@ A receiver's *layout* says whether and how a file's path is read.
   `unit_depth` (1 to 16) says how many segments from the root make a *unit's
   folder*.
 
+- **`dicomdir`**: the job's path holds a DICOM file-set, the layout of a disc, a
+  USB stick or a `nopacs dataset download --layout media` directory (PS3.10
+  8 and 9). The server reads the `DICOMDIR` in that folder first and hands in
+  only the files its records name, in the order of their paths. It takes no
+  pattern and no unit depth, and a naming rule can use no part of the path (the
+  file names of a file-set, such as `DICOM/IM000001`, carry no label): labels
+  come from the headers, as with `plain`.
+
+  The index is read before any file, and a File ID is checked against the
+  standard's rule (at most 8 components of at most 8 characters, from `A` to
+  `Z`, `0` to `9` and `_`) before anything is opened. A name on the disc is found
+  whatever its case (`dicom/im000001` is `DICOM\IM000001`) and with or without
+  the `;1` version suffix and the trailing dot that ISO 9660 writers add. A File
+  ID that climbs out of the root (`..`), names an absolute path or breaks the
+  rule is skipped as `bad_file_id` and nothing outside the root is opened. If the
+  `DICOMDIR` is absent, is not a DICOM Part 10 file or cannot be parsed, the job
+  fails with the reason `dicomdir unreadable` before any file is read; nothing is
+  guessed from the files. A file the `DICOMDIR` does not list (an autorun file,
+  a viewer, `README`) is skipped as `not_in_dicomdir`, and a listed file the disc
+  does not hold as `missing_file`. A `DICOMDIR` of more than 500,000 directory
+  records is refused.
+
 The naming rule uses a pattern's parts like any other part: `{project}`,
 `{study}`, `{series}`. A file whose path the pattern does not match is skipped as
 `outside_layout`.
@@ -305,6 +327,9 @@ tree again after a correction does not bring an old version back.
 | `too_large` | Larger than the receiver's largest file; not copied |
 | `path_too_long` | Its path from the root is longer than 2048 bytes; a directory is not entered. Each such entry counts once, and they are listed in one row under the deepest folder above them whose path fits. Shorten the tree's paths (move or rename it) and make a job again to import them |
 | `bad_name` | Its own name holds `\` or `:`, is not UTF-8, or is longer than 255 bytes; a directory is not entered. Each such entry counts once, and they are listed in one row under the folder that holds them, the name never kept. Rename them and make a job again to import them |
+| `bad_file_id` | A `dicomdir` layout only: the File ID a record gives breaks the standard's rule or climbs out of the root (`..`, an absolute path); the row is kept under its folder, the ID never opened |
+| `missing_file` | A `dicomdir` layout only: a record names a file the folder does not hold (case and `;1` aside); listed under the path the record names, so a disc missing a file is visible, not silent |
+| `not_in_dicomdir` | A `dicomdir` layout only: the file is not named by any record, and so not part of the file-set; listed once for each folder that holds such files |
 
 ### Settling, and partial
 
@@ -324,7 +349,7 @@ The final state is:
 
 - **done**: every file found has an outcome and none was quarantined, lost, failed
   or discarded, or skipped as `unreadable`, `too_large`, `directory_too_wide`,
-  `path_too_long` or `bad_name`. Files skipped by design (`not_part10`, `outside_layout`, `unmapped_study`,
+  `path_too_long`, `bad_name`, `bad_file_id` or `missing_file`. Files skipped by design (`not_part10`, `outside_layout`, `unmapped_study`,
   `not_regular`) leave it done.
 - **partial**: otherwise.
 - **failed**: a unit's attempts ran out, or its root was unavailable. What it had
@@ -363,7 +388,7 @@ nopacs setting set import.allowed-roots old --tenant lab1
 ```
 
 A tenant's admin adds an import receiver over it (`--layout plain`, or
-`--layout pattern` with `--pattern` and `--unit-depth`; the four `--map-*` flags
+`--layout pattern` with `--pattern` and `--unit-depth`; `--layout dicomdir` for a file-set (no other flag of the layout); the four `--map-*` flags
 and `--map-file` together describe a map):
 
 ```sh

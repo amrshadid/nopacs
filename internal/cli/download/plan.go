@@ -300,7 +300,7 @@ func (r *run) cut(files []*v1.ArchivedFile, seen map[string]bool, instances map[
 // it the file is read and hashed.
 func (r *run) alreadyWhole(final string, f *v1.ArchivedFile) bool {
 	st, err := os.Stat(final)
-	if err != nil || !st.Mode().IsRegular() || st.Size() != f.GetLength() {
+	if err != nil || !st.Mode().IsRegular() || st.Size() != r.sel.storedSize(r.rel(final), f.GetSha256(), f.GetLength()) {
 		return false
 	}
 	if !r.sel.vouches(r.rel(final), f.GetSha256(), f.GetLength(), st) && !complete(final, f) {

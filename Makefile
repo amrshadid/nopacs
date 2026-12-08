@@ -430,6 +430,35 @@ check-search-dicomweb:
 # by movescu and every study got by pynetdicom must come back byte for byte;
 # refusals, a cancel, the jobs and the audit are checked (PYTHON needs pynetdicom
 # and pydicom; DCMTK=dir names dcmtk's programs).
+.PHONY: check-transcode
+# Lossless transcoding checked outside NoPACs: pynetdicom peers that accept
+# only Explicit VR Little Endian, a STOW-RS peer that takes only JPEG-LS
+# lossless, and dcmtk getscu with its defaults receive every corpus
+# instance with samples equal to pydicom's decoding of the stored file; with
+# transcode never each is refused; dicomweb-client reads decoded, stored and
+# refused (406) answers. PYTHON needs the prove-kinds requirements (pydicom,
+# pynetdicom, dicomweb-client and the pylibjpeg, pyjpegls decoders).
+check-transcode:
+	@test -n "$(PYTHON)" || { echo "check-transcode: PYTHON is empty; name an interpreter with the prove-kinds requirements" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-transcode: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodingWithOutsideTools$$' ./internal/servecmd
+	NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodedReadsWithDicomwebClient$$' ./internal/api
+
+.PHONY: check-media
+# DICOM media checked outside NoPACs: a file-set that "download --layout
+# media" writes is read by pydicom's FileSet and dcmtk's dcmdump, appended to
+# by dcmmkdir +A, and, with --media-syntax explicit, indexed whole by
+# dcmmkdir -Pgp (the same files as stored claim no profile and dcmmkdir
+# refuses them); file-sets made by dcmmkdir and pydicom's dicomdirtests (the
+# index and its variants without offsets, reordered, implicit, big-endian and
+# with invalid patient records) import through the dicomdir layout. PYTHON
+# needs pydicom.
+check-media:
+	@test -n "$(PYTHON)" || { echo "check-media: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-media: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_CHECK_MEDIA_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestMediaSetsWithOutsideTools|TestExplicitMediaSetIsAcceptedByTheGeneralPurposeProfile)$$' ./internal/cli/download
+	NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestFileSetsMadeByOutsideToolsImport$$' ./internal/dirimport
+
 .PHONY: check-qr
 check-qr:
 	@test -n "$(PYTHON)" || { echo "check-qr: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
@@ -533,6 +562,15 @@ check-commitment:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-commitment: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
+
+# Rejection notes (IHE IOCM) against highdicom, pynetdicom, dicomweb-client and
+# dcmtk's findscu on a real server process (scripts/check/rejections.py).
+.PHONY: check-rejections
+check-rejections:
+	@test -n "$(PYTHON)" || { echo "check-rejections: PYTHON is empty; name an interpreter that has highdicom, pynetdicom, pydicom and dicomweb-client" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-rejections: no interpreter $(PYTHON)" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-rejections: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
 
 # Pulling studies from other nodes, against Orthanc in a container made for the
 # run and removed after: Orthanc is loaded with the public corpus (PYDICOM_CORPUS)

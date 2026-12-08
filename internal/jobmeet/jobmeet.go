@@ -27,6 +27,12 @@ import (
 // undone, and a later send sends the new revision.
 const TallySupersededDuringSend = "superseded_during_send"
 
+// TallyTranscodedPrefix begins the tally of a send job's instances that went
+// in another transfer syntax than the one they are stored in, converted
+// without loss for the peer: the key is the prefix and the UID of the syntax
+// sent, so a job says which syntax each went in.
+const TallyTranscodedPrefix = "transcoded:"
+
 // Archive is what a unit asks of its tenant's database: tenant.Pipeline
 // holds all three.
 type Archive interface {

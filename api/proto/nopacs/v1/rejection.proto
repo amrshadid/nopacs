@@ -175,6 +175,10 @@ enum RejectionOutcome {
 
   // Its correction was undone.
   REJECTION_OUTCOME_UNDONE = 8;
+
+  // Not hidden: another correction a person made on the same instances
+  // still stood when the note's before-storage time ran out.
+  REJECTION_OUTCOME_BLOCKED = 9;
 }
 
 // Rejection is one rejection note a tenant received under a policy.
@@ -244,7 +248,8 @@ message RejectionTarget {
   // What became of it.
   RejectionOutcome outcome = 6;
 
-  // The correction that hid it, when one did.
+  // The delete that hid this instance; for a target blocked, the
+  // correction that blocked it.
   string correction_id = 7;
 }
 

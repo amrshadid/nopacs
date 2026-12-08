@@ -416,6 +416,7 @@ type PipelineParts interface {
 	Sending
 	Routing
 	Deidentification
+	SeriesDefacings
 	Importing
 	Scrubbing
 	Rebuilding

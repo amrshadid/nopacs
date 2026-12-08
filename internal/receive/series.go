@@ -71,6 +71,23 @@ type written struct {
 	// profile ran, which its series keeps sealed (keepSeriesDevice); nil
 	// for a file archived as it is, or one whose header named none.
 	device *engine.Device
+	// note is the rejection note the file holds, its UIDs the archive's,
+	// committed with it (tenant.SeriesCommit.Notes); nil for none.
+	note *tenant.RejectionNote
+	// recheck is what the check after was given for a file profile
+	// de-identified, kept so a copy made again from the checked one (its
+	// face removed, deface.go) is checked as the first was; nil for a file
+	// archived as it is.
+	recheck *recheck
+}
+
+// recheck is the check after's input for one de-identified file.
+type recheck struct {
+	needles engine.Needles
+	written engine.Written
+	charset *string
+	// bound is the most bytes the check reads of the file.
+	bound int64
 }
 
 // archiveSeries archives the files of one series into its series. A file is
@@ -153,7 +170,7 @@ type written struct {
 // study is the Study Instance UID's study as the archive step read it before its
 // first series, nil when the catalog had none.
 func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Reception, store blob.Store, path label.Path, g seriesUID, kept map[string]bool,
-	study *tenant.StudyLabels) (seriesResult, error) {
+	study *tenant.StudyLabels, run *defaceRun) (seriesResult, error) {
 	var res seriesResult
 	fence := w.Fence()
 	var toWrite []tenant.ReceivedFile
@@ -294,9 +311,28 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	if err != nil {
 		return res, err
 	}
-	defer p.dropMade(puts)
+	// prepared shares its entries with puts: defacing changes them in
+	// place when it writes a copy, so every copy made is removed.
+	prepared := puts
+	defer func() { p.dropMade(prepared) }()
 	if err := p.hold(ctx, w, unready); err != nil {
 		return res, err
+	}
+	// The series is whole in its reception and its files ready: its face
+	// is removed now, before any is put, when its mode says so.
+	var defacing *tenant.SeriesDefacing
+	if len(puts) > 0 {
+		rcv, err := p.receiverFor(ctx, r)
+		if err != nil {
+			return res, err
+		}
+		var defaceHeld []tenant.QuarantinedFile
+		if puts, defaceHeld, defacing, err = p.defaceSeries(ctx, r, rcv, g.uid, puts, run); err != nil {
+			return res, err
+		}
+		if err := p.hold(ctx, w, defaceHeld); err != nil {
+			return res, err
+		}
 	}
 	if len(puts) == 0 {
 		return res, nil
@@ -454,11 +490,17 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series, IDs: ids,
 			Storage: r.Storage, ManifestSHA256: manifestSum, SidecarSHA256: sidecarSum, Values: values, Search: searched, At: at, Fence: &fence,
 		}
+		if start == 0 {
+			c.Defacing = defacing
+		}
 		for i, wr := range part {
 			c.Instances = append(c.Instances, tenant.ConfirmedInstance{
 				SOPInstanceUID: wr.f.SOPInstanceUID, Key: wr.key, Length: wr.size, Size: wr.size, ArchivedSHA256: wr.sum,
 				Profile: wr.profile, PixelRiskAccepted: wr.pixelRiskAccepted && !wr.profile.IsZero(), Search: instanceRows[start+i],
 			})
+			if wr.note != nil {
+				c.Notes = append(c.Notes, *wr.note)
+			}
 		}
 		p.at("archive.before-commit")
 		_, err := p.store.CommitSeries(ctx, c)
@@ -499,6 +541,16 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			return res, err
 		}
 		p.wake()
+		p.arrivedForRejections()
+		if len(c.Notes) > 0 {
+			rcv, err := p.receiverFor(ctx, r)
+			if err == nil {
+				p.auditIgnoredNotes(ctx, rcv, c.Notes)
+			}
+			if p.cfg.Rejections != nil {
+				p.cfg.Rejections()
+			}
+		}
 		var bytes int64
 		for _, wr := range part {
 			bytes += wr.size

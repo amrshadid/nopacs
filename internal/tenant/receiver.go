@@ -115,6 +115,15 @@ type Receiver struct {
 	// It is set only by a rule set's creation or activation (Routing,
 	// the store's), never by UpdateReceiver.
 	Routing RuleSet
+	// Deface is whether the head MR and CT series it archives have their
+	// face and ears removed (deface.go); DefaceFollow follows the tenant's
+	// setting.
+	Deface DefaceMode
+	// DefaceByInstallation says an admin of the installation set Deface:
+	// only then does an off or on below the tenant's required count
+	// (EffectiveDeface). The API sets it with each change of the mode,
+	// cleared when the caller is anyone else.
+	DefaceByInstallation bool
 	// Created is when it was added; Updated when it last changed.
 	Created, Updated time.Time
 	// IfUpdated, in a change given to ApplyReceiver, when not zero, is the
@@ -158,6 +167,10 @@ type DIMSEReceiver struct {
 	// (receiver_worklist.go), nil for none: without it neither SOP class is
 	// negotiated.
 	Worklist *Worklist
+	// Rejections is the rule for rejection notes it applies
+	// (receiver_rejection.go), nil for none: a note is then archived as an
+	// ordinary document.
+	Rejections *RejectionPolicy
 }
 
 // STOWReceiver is the configuration of a receiver that takes instances
@@ -175,6 +188,9 @@ type STOWReceiver struct {
 	// MaxRequestBytes is the largest request body it reads, from 1024 to
 	// 2^40; each part is also bounded by the receiver's MaxFileBytes.
 	MaxRequestBytes int64
+	// Rejections is the rule for rejection notes stored through it, as
+	// DIMSEReceiver.Rejections; its callers are key ids or "@CIDR".
+	Rejections *RejectionPolicy
 }
 
 // Accepts reports whether the receiver takes a request made with the key
@@ -185,7 +201,9 @@ func (s STOWReceiver) Accepts(keyID string) bool {
 
 // isZero reports whether s holds nothing, as a receiver of another type
 // keeps it.
-func (s STOWReceiver) isZero() bool { return len(s.Keys) == 0 && s.MaxRequestBytes == 0 }
+func (s STOWReceiver) isZero() bool {
+	return len(s.Keys) == 0 && s.MaxRequestBytes == 0 && s.Rejections == nil
+}
 
 func (s STOWReceiver) validate() error {
 	if len(s.Keys) > MaxSTOWKeys {
@@ -203,6 +221,9 @@ func (s STOWReceiver) validate() error {
 	}
 	if s.MaxRequestBytes < MinMaxRequestBytes || s.MaxRequestBytes > MaxMaxRequestBytes {
 		return invalid("a largest request is 1024 to 2^40 bytes")
+	}
+	if s.Rejections != nil {
+		return s.Rejections.validate(ReceiverSTOW)
 	}
 	return nil
 }
@@ -312,8 +333,8 @@ const (
 )
 
 // maxReceiverFieldCount is how many fields a receiver has that a change
-// can name (FieldImporter among them).
-const maxReceiverFieldCount = 26
+// can name (FieldImporter and FieldDeface among them).
+const maxReceiverFieldCount = 29
 
 // NamespaceChanges reports whether a change from stored to next moves the
 // receiver to another namespace. A store refuses such a change, with
@@ -405,6 +426,9 @@ func (r Receiver) Validate() error {
 	if err := r.CheckRuleSet(r.Routing); err != nil {
 		return err
 	}
+	if err := validateDeface("receiver.deface", r.Deface); err != nil {
+		return err
+	}
 	if r.Naming != nil {
 		// An import receiver's rule may also use the parts its layout
 		// and map give (GivenParts); a part neither the rule's pattern nor
@@ -462,7 +486,7 @@ func (r Receiver) Validate() error {
 func (d DIMSEReceiver) isZero() bool {
 	return d.Port == 0 && d.BindAddress == "" && d.AETitle == "" && !d.AnyCaller && len(d.Callers) == 0 &&
 		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0 && d.QueryRetrieve == nil &&
-		d.Commitment == nil && d.Worklist == nil
+		d.Commitment == nil && d.Worklist == nil && d.Rejections == nil
 }
 
 func (d DIMSEReceiver) validate() error {
@@ -521,6 +545,11 @@ func (d DIMSEReceiver) validate() error {
 			return err
 		}
 		if err := w.validateOn(d.TLS); err != nil {
+			return err
+		}
+	}
+	if p := d.Rejections; p != nil {
+		if err := p.validate(ReceiverDIMSE); err != nil {
 			return err
 		}
 	}
@@ -614,7 +643,9 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 	out.DIMSE.QueryRetrieve = stored.DIMSE.QueryRetrieve.Clone()
 	out.DIMSE.Commitment = stored.DIMSE.Commitment.Clone()
 	out.DIMSE.Worklist = stored.DIMSE.Worklist.Clone()
+	out.DIMSE.Rejections = stored.DIMSE.Rejections.Clone()
 	out.STOW.Keys = slices.Clone(stored.STOW.Keys)
+	out.STOW.Rejections = stored.STOW.Rejections.Clone()
 	out.ForwardTo = slices.Clone(stored.ForwardTo)
 	out.Routing = stored.Routing.Clone()
 	out.Import = cloneImport(stored.Import)
@@ -703,6 +734,10 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.DIMSE.Commitment = change.DIMSE.Commitment.Clone()
 		case FieldDIMSEWorklist:
 			out.DIMSE.Worklist = change.DIMSE.Worklist.Clone()
+		case FieldDIMSERejections:
+			out.DIMSE.Rejections = change.DIMSE.Rejections.Clone()
+		case FieldSTOWRejections:
+			out.STOW.Rejections = change.STOW.Rejections.Clone()
 		case FieldSTOWKeys:
 			out.STOW.Keys = slices.Clone(change.STOW.Keys)
 		case FieldSTOWMaxRequest:
@@ -711,6 +746,8 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.ForwardTo = slices.Clone(change.ForwardTo)
 		case FieldDeidentification:
 			out.Profile = change.Profile
+		case FieldDeface:
+			out.Deface, out.DefaceByInstallation = change.Deface, change.DefaceByInstallation
 		case FieldImporter:
 			if stored.Type != ReceiverImport {
 				return stored, invalid("a change of a " + string(stored.Type) + " receiver names a field of another type: " + strconv.Quote(string(f)))

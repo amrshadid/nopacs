@@ -66,6 +66,9 @@ type walker struct {
 	// pending are the folders found and not yet queued, in walk order.
 	pending []string
 	buf     [part10Header]byte
+	// set is what a dicomdir layout's walk knows of the media: nil for any
+	// other layout (dicomdir.go).
+	set *mediaSet
 }
 
 // descent is a directory the walk enters next: opened, its names read.
@@ -112,6 +115,12 @@ func (w *walker) walk() outcome {
 	}
 	if out, stop := w.visit(dir, w.folder, names, depthOf(w.folder)); stop {
 		return out
+	}
+	if w.set != nil {
+		// The records no entry of the walk stood before.
+		if out, stop := w.flushBefore(""); stop {
+			return out
+		}
 	}
 	if out, stop := w.flush(); stop {
 		return out
@@ -223,6 +232,14 @@ func (w *walker) judge(dir *os.Root, dirPath string, names []string, depth int) 
 		if !w.fresh(p) && !tenant.ImportPathUnder(p, w.cursor) {
 			continue
 		}
+		if w.set != nil {
+			// The records that name nothing on the disc are recorded where
+			// their paths stand among the entries, so the cursor only moves
+			// forward.
+			if out, stop := w.flushBefore(p); stop {
+				return nil, nil, out, true
+			}
+		}
 		fits, err := importpath.CheckEntry(p)
 		if err != nil {
 			// A name the rule of a segment refuses ("\", ":", not UTF-8,
@@ -323,6 +340,15 @@ func (w *walker) dir(parent *os.Root, name, p string, info fs.FileInfo, depth in
 // file judges the regular file name of dir, at p, and hands it in unless
 // it is skipped.
 func (w *walker) file(dir *os.Root, name, p string, info fs.FileInfo) (outcome, bool) {
+	if w.set != nil {
+		switch w.set.classify(p) {
+		case mediaIndex:
+			w.judged(p)
+			return outcome{}, false
+		case mediaUnnamed:
+			return w.unnamed(p, info.Size())
+		}
+	}
 	parts, why := w.resolver.Resolve(p)
 	switch why {
 	case importpath.OutsideLayout:

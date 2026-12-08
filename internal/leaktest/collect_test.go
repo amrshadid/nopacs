@@ -63,6 +63,40 @@ func readDatabases(t *testing.T, s *site, rec *recorder) {
 		audit("audit-db", name, func(p master.Page) ([]master.AuditEntry, string, error) {
 			return st.ListAudit(ctx, master.AuditFilter{}, p)
 		})
+		// The rejection tables: each rejection and each of its targets, as
+		// the port reads them, so the UIDs a note names are searched where
+		// they are kept.
+		if rj, ok := st.(tenant.Rejections); ok {
+			page := master.Page{Limit: master.MaxPageLimit}
+			for {
+				list, next, err := rj.ListRejections(ctx, page)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, r := range list {
+					b, _ := json.Marshal(r)
+					rec.add("rejections-db", name, string(b))
+					for after := 0; ; {
+						targets, err := rj.RejectionTargets(ctx, r.ID, after, tenant.MaxRejectionTargetPage)
+						if err != nil {
+							t.Fatal(err)
+						}
+						for _, tg := range targets {
+							tb, _ := json.Marshal(tg)
+							rec.add("rejections-db targets", name, string(tb))
+							after = tg.Ord
+						}
+						if len(targets) < tenant.MaxRejectionTargetPage {
+							break
+						}
+					}
+				}
+				if next == "" {
+					break
+				}
+				page.Cursor = next
+			}
+		}
 		feed, ok := st.(tenant.Events)
 		if !ok {
 			t.Fatal("the tenant's store keeps no event feed")
@@ -113,6 +147,11 @@ func checkReached(t *testing.T, items []surface) {
 		{"events-feed", "installation-admin", `"type"`},
 		{"audit-db", "", `GetSeries`},
 		{"events-db", "", `reception_step`},
+		{"events-db", "lab1", `rejection_received`},
+		{"events-db", "lab1", `rejection_applied`},
+		{"rejections-db", "lab1", `"State":"applied"`},
+		{"rejections-db targets", "lab1", `"Outcome":"other_study"`},
+		{"api/rejection answer", "local-operator", `REJECTION_OUTCOME_OTHER_STUDY`},
 		{"cli/catalog series", "tenant-reader", "pat-"},
 		{"cli/quarantine list --json", "tenant-operator", `"schemaVersion"`},
 		{"http/canceled-GetSeries", "tenant-reader", `context deadline exceeded`},

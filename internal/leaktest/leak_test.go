@@ -154,12 +154,18 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	for i := range all {
 		writeSeed(t, dir, &all[i])
 	}
+	note := noteSeed()
+	writeNote(t, dir, &note, all[0])
+	all = append(all, note)
 	s := newSite(t, bin)
 	w := s.setUp(t, all)
 	needles := needlesOf(all)
 	needles = s.checkArchive(t, w, all, needles)
 
 	rec := &recorder{}
+	for _, a := range w.answers {
+		rec.add("api/rejection answer", "local-operator", a)
+	}
 	keysFrom := len(s.log.String())
 	known := contract()
 	start := time.Now()

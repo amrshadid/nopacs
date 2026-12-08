@@ -417,6 +417,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		if err != nil {
 			return err
 		}
+		// The rejection notes archived by this commit, with it, so a note
+		// archived is never one the runner does not know of.
+		notes, err := importSending().RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
+		if err != nil {
+			return err
+		}
+		importEvents = append(importEvents, notes...)
+		// What defacing did to the series, with the instances it did it to.
+		if err := importSending().KeepSeriesDefacingInTx(ctx, sendingTx{tx: tx}, c); err != nil {
+			return err
+		}
 		if err := addToCatalog(ctx, tx, c, study, seriesID, newSeries, newInstances, newBytes, newPlain); err != nil {
 			return err
 		}

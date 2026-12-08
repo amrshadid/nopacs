@@ -62,6 +62,7 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.CorrectionService/Merge":                  "a correction of data (patient_merged)",
 	"/nopacs.v1.CorrectionService/UndoCorrection":         "a correction of data (catalog_changed)",
 	"/nopacs.v1.CorrectionService/PurgeCorrection":        "a correction of data (catalog_changed)",
+	"/nopacs.v1.RejectionService/UndoRejection":           "a correction of data (catalog_changed, rejection_withdrawn)",
 	"/nopacs.v1.CorrectionService/AllowArrivals":          "a decision about arrivals of data",
 	"/nopacs.v1.DataService/MakeLinks":                    "download links of data, changing nothing stored",
 	"/nopacs.v1.DeidService/Code":                         "a lookup of codes, changing nothing",

@@ -1103,6 +1103,11 @@ message ReceptionStepReached {
   string patient_id = 10;
   // The study's stable id.
   string study_id = 11;
+
+  // On RECEPTION_STEP_ARCHIVED, how many of the reception's series were
+  // defaced (Series.defacing); 0 on every other step and where defacing is
+  // off.
+  int64 series_defaced = 12;
 }
 
 // ReceptionProgressed is a reception's counts while it is receiving, or

@@ -250,6 +250,62 @@ matches the file, so a whole patient arrives again once each of its values is
 allowed. Files quarantined as `was_deleted` before kept no bytes: the sender
 sends them again.
 
+## Rejection notes from a sender
+
+A modality or a PACS that sent instances by mistake takes them back with a
+rejection note (IHE Imaging Object Change Management, IOCM): a Key Object
+Selection document whose title is one of DICOM CID 7010 and whose evidence
+lists the instances it rejects. A receiver applies such a note only when its
+rejection policy lists the caller and the note's title; any other note,
+however titled, is archived as an ordinary document and changes nothing.
+
+```
+nopacs receiver set lab1 scanner --rejection-caller CT1@10.0.0.0/24 \
+  --rejection-title quality --rejection-title patient-safety --rejection-title withdrawn
+nopacs receiver set lab1 web --rejection-caller key_7h2k4m   # a STOW-RS receiver lists key ids
+nopacs receiver set lab1 scanner --no-rejections             # notes are documents again
+```
+
+A caller is written `TITLE@CIDR` or `@CIDR` (for a DIMSE receiver; an AE title
+alone is never enough) or as a key id (for STOW-RS). `--rejection-scope receiver`
+(the default) lets a note hide only instances that arrived through the same
+receiver; `tenant` lets it hide any instance of the tenant. Either way a note
+reaches only its own study: an instance it names in another study is left as
+it is and reported `other_study`.
+
+| Title (code) | What the archive does |
+|---|---|
+| quality (113001), patient-safety (113037), worklist (113038) | Hides each named instance by a delete correction with the note as its origin: one delete per instance (the last instance a series shows takes the series with it), so notes naming parts of one series all apply. Nothing purges these by itself: they stay hidden until a person runs `correction purge`, or `correction undo` or `rejection undo` shows the data again. A named instance sent again is quarantined as `was_rejected`, its bytes not kept |
+| retention (113039) | The same deletes, purged after the tenant's grace period (`delete.grace`). The note's own instance is deleted with them. A named instance sent again is quarantined as `was_rejected` while hidden, and archived normally once purged |
+| withdrawn (131360) | Undoes the deletes of the instances it names, made by earlier rejections of its own study (and, by default, received through the same receiver), while none has started to purge; a rejection partly withdrawn stays applied, the instances undone marked `undone` |
+
+An instance another correction covers waits for the before-storage time, then
+is reported `blocked`, naming that correction. A receiver's policy changed after
+a note was applied stops it: an instance that arrives afterwards is not hidden
+(`not_found`). To purge a note's deletes by hand, purge the delete of the series
+first: the deletes of the instances beside it are refused, naming it, until then
+(the background purge orders this itself).
+
+The note's own instance is archived as evidence (but for 113039), whatever
+the outcome. A named instance that has not arrived yet waits for it (`pending`)
+for `--rejection-before-storage` (1h by default, at most 24h) and is hidden
+when it arrives; one held or kept by a retention minimum is left and reported
+so. A note may name at most `rejection.max-targets` instances (10,000 by
+default); a longer one is archived as a document and its rejection is ignored.
+Each tenant runs one rejection at a time, as a job of kind `rejection`.
+
+```
+nopacs rejection list lab1
+nopacs rejection show lab1 <id>       # every instance it named, its outcome and correction
+nopacs rejection undo lab1 <id> --reason "the modality rejected the wrong series"
+```
+
+A note from a caller the policy does not list, or with a title it does not
+name, is recorded as `ignored` with an audit entry that names the receiver,
+the caller's address and AE title or key, never a UID. A masked key sees no
+rejection (`NOT_FOUND`): which instances a sender took back is a trail of
+the original data.
+
 ## Relabel
 
 ```

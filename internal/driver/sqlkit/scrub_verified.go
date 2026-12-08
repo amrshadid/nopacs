@@ -56,7 +56,7 @@ func dropHiddenSeriesRowsInTx(ctx context.Context, tx SendingTx, id string) erro
 // live nor hidden by a correction: what a rebuild that replaces the
 // catalog leaves of series it did not find again.
 func DropGoneSeriesRowsInTx(ctx context.Context, tx SendingTx) error {
-	for _, table := range []string{"series_sidecars", "scrub_verified"} {
+	for _, table := range []string{"series_sidecars", "scrub_verified", "series_defacing"} {
 		// #nosec G202 -- table is a constant.
 		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = `+table+
 			`.series_uid) AND NOT EXISTS (SELECT 1 FROM hidden_series AS h WHERE h.series_uid = `+table+`.series_uid)`); err != nil {

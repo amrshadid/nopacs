@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	tenantrules "github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // This file is the flow that adds and changes a sender: a DICOM peer reached
@@ -101,6 +102,7 @@ func (sf *senderFlow) addFields(typ string) []formField {
 			formField{label: lblSCalled, hint: "the peer's AE title", kind: kindAE},
 			aePicker(lblSCalling, "the title this server calls with, which the peer commonly admits by; offered: a receiver's", receiverAETItems(sf.set), sf.ourAET()))
 	}
+	fs = append(fs, transcodeFields(typ == senderStow, v1.Transcode_TRANSCODE_LOSSLESS, nil)...)
 	fs = append(fs, tlsFields(nil, "peer")...)
 	return append(fs, formField{label: lblEnabled, choices: []string{"no", "yes"}, hint: "yes: its queued jobs start sending as soon as it is added"})
 }
@@ -143,6 +145,7 @@ var senderFlagOf = map[string]string{
 	lblSAssoc: "--max-associations", lblSRate: "--max-bytes-per-second", lblSConnect: "--connect-timeout", lblSAnswer: "--response-timeout",
 	lblSTLSCA: "--tls-ca-file", lblSTLSCert: "--tls-certificate-file", lblSTLSKey: "--tls-private-key-file", lblSTLSName: "--tls-server-name",
 	lblSFile: "--credential-file", lblSCred: "--credential-file", lblEnabled: "--enabled",
+	lblSTranscode: "--transcode", lblSSyntaxes: "--accepted-syntaxes",
 }
 
 // flagWords writes a form's values as the flags of the command line, by the
@@ -176,7 +179,7 @@ func flagWords(v trialValues, flags map[string]string, add bool) []string {
 			}
 			continue
 		}
-		if val == "" || (add && len(fld.choices) > 0 && fld.pick == nil && fld.sel == 0 && fld.label != lblSAuth) {
+		if val == "" || (add && len(fld.choices) > 0 && !fld.multi && fld.pick == nil && fld.sel == 0 && fld.label != lblSAuth) {
 			continue
 		}
 		if fld.label == lblNModel {
@@ -277,6 +280,15 @@ func (sf *senderFlow) fromAdd(v trialValues) (sd *v1.Sender, credFile, typed str
 	}
 	if _, err := tlsEdit(f, given, prefix, setTLS); err != nil {
 		return nil, "", "", err
+	}
+	mode := transcodeModes[f.fields[f.index(lblSTranscode)].sel]
+	if st := sd.GetStow(); st != nil {
+		st.Transcode = mode
+		if st.AcceptedSyntaxes = commaList(f.valueOf(lblSSyntaxes)); len(st.AcceptedSyntaxes) > tenantrules.MaxAcceptedSyntaxes {
+			return nil, "", "", fault.New(fault.Invalid, "a sender names at most 32 transfer syntaxes")
+		}
+	} else {
+		sd.GetDimse().Transcode = mode
 	}
 	return sd, credFile, typed, nil
 }

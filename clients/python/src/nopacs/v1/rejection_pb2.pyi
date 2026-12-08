@@ -45,6 +45,7 @@ class RejectionOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     REJECTION_OUTCOME_HELD: _ClassVar[RejectionOutcome]
     REJECTION_OUTCOME_RETENTION_MINIMUM: _ClassVar[RejectionOutcome]
     REJECTION_OUTCOME_UNDONE: _ClassVar[RejectionOutcome]
+    REJECTION_OUTCOME_BLOCKED: _ClassVar[RejectionOutcome]
 REJECTION_TITLE_UNSPECIFIED: RejectionTitle
 REJECTION_TITLE_QUALITY: RejectionTitle
 REJECTION_TITLE_PATIENT_SAFETY: RejectionTitle
@@ -68,6 +69,7 @@ REJECTION_OUTCOME_OTHER_RECEIVER: RejectionOutcome
 REJECTION_OUTCOME_HELD: RejectionOutcome
 REJECTION_OUTCOME_RETENTION_MINIMUM: RejectionOutcome
 REJECTION_OUTCOME_UNDONE: RejectionOutcome
+REJECTION_OUTCOME_BLOCKED: RejectionOutcome
 
 class RejectionPolicy(_message.Message):
     __slots__ = ("callers", "titles", "scope", "before_storage")

@@ -222,6 +222,8 @@ func countLabels(j *v1.Job) (sent, refused string) {
 		return "Filled", "Unreadable"
 	case *v1.Job_TopicsBatch:
 		return "Changed", "Left full"
+	case *v1.Job_Rejection:
+		return "Hidden", "Not applied"
 	case *v1.Job_DeidCoverage:
 		return "Read", "Unreadable"
 	case *v1.Job_QrMove, *v1.Job_QrGet:

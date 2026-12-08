@@ -474,7 +474,13 @@ func (k Sending) prepareDelete(ctx context.Context, tx SendingTx, p tenant.Corre
 			return err
 		}
 	}
-	if err := checkOverlap(ctx, tx, p.Target.Path(), p.ID); err != nil {
+	overlap := checkOverlap
+	if p.Target.Instance != "" {
+		overlap = func(ctx context.Context, tx SendingTx, path label.Path, except string) error {
+			return checkInstanceOverlap(ctx, tx, path, except, p.Target.Instance)
+		}
+	}
+	if err := overlap(ctx, tx, p.Target.Path(), p.ID); err != nil {
 		return err
 	}
 	preview, err := k.previewIn(ctx, tx, p.Target, issued)
@@ -487,6 +493,19 @@ func (k Sending) prepareDelete(ctx context.Context, tx SendingTx, p tenant.Corre
 	r, err := resolveTarget(ctx, tx, p.Target, true)
 	if err != nil {
 		return err
+	}
+	// An instance that is its series' last is a delete of the series, which
+	// no other correction of the series may stand beside: but for a
+	// rejection's, the committed deletes of the other instances rejections
+	// made (checkLastInstanceOverlap).
+	if p.Target.Instance != "" && r.level != corr.LevelInstance {
+		check := checkOverlap
+		if p.Rejection != nil {
+			check = checkLastInstanceOverlap
+		}
+		if err := check(ctx, tx, p.Target.Path(), p.ID); err != nil {
+			return err
+		}
 	}
 	if err := k.checkReceptions(ctx, tx, r, p.Target.Patient); err != nil {
 		return err
@@ -515,6 +534,11 @@ func (k Sending) prepareDelete(ctx context.Context, tx SendingTx, p tenant.Corre
 	}
 	if p.Batch != nil {
 		if err := recordBatchDelete(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	if p.Rejection != nil {
+		if err := k.recordRejectionDelete(ctx, tx, p); err != nil {
 			return err
 		}
 	}

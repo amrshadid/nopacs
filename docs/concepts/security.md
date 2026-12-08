@@ -210,7 +210,11 @@ sets no naming rule with a plain placeholder (`{PatientID}`; a hashed one,
 `{#PatientID}`, is allowed), since labels are never withheld, and sets,
 changes or clears no TLS, since what arrives on a receiver's wire is the
 sender's original. It lets no value a delete holds arrive again
-(`correction allow`). A STOW-RS sender's URL and a DICOMweb node's, like a
+(`correction allow`), and sets or changes no rejection policy
+(`--rejection-caller`): which caller may take data back is a person's
+decision. A rejection note's record (`nopacs rejection`) does not exist for a
+masked key, nor does its job or its events: the instances a sender took back
+are named by their original UIDs. A STOW-RS sender's URL and a DICOMweb node's, like a
 webhook's, are answered whole only to an admin whose key is not masked, and
 audited by origin and keyed digest.
 

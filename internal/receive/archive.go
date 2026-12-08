@@ -108,6 +108,11 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 		return err
 	}
 	var total seriesResult
+	// Series of contours go after the images they may be drawn on, so one
+	// that references a series this step defaces finds it defaced
+	// (defaceSeries).
+	groups = contoursLast(groups)
+	run := newDefaceRun(catalog)
 	for _, g := range groups {
 		series, ok := catalog.Series[g.uid]
 		if !ok {
@@ -127,7 +132,7 @@ func (p *Pipeline) archive(ctx context.Context, w tenant.Work) error {
 			}
 			series = path.Series
 		}
-		res, err := p.archiveSeries(ctx, w, r, store, label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: series}, g, kept, catalog.Study)
+		res, err := p.archiveSeries(ctx, w, r, store, label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: series}, g, kept, catalog.Study, run)
 		if err != nil {
 			return err
 		}

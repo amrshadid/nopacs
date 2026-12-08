@@ -103,6 +103,8 @@ func jobRow(j *v1.Job, when string) row {
 		by, what = "topics "+k.TopicsBatch.GetLevel(), itoa(j.GetCounts().GetSeries())+" rows of a search"
 	case *v1.Job_Retrieve:
 		by, what = "retrieve "+k.Retrieve.GetNode(), studiesWords(int(k.Retrieve.GetStudies()))
+	case *v1.Job_Rejection:
+		by, what = "rejection", "note "+k.Rejection.GetRejectionId()
 	}
 	return row{cells: []string{j.GetId(), by, what, output.JobState(j.GetState()),
 		output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%", itoa(cn.GetInstancesSent() + cn.GetInstancesWarned()), itoa(cn.GetInstancesRefused()), when}, ref: j}

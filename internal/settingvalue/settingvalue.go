@@ -298,6 +298,12 @@ func (t Tenant) PixelLimit(ctx context.Context) (int64, error) {
 	return typed(settings.DeidPixelLimit, v, err, settings.ParsePixelLimit)
 }
 
+// Deface returns deface as it applies on the tenant: off, on or required.
+func (t Tenant) Deface(ctx context.Context) (string, error) {
+	v, err := t.r.Tenant(ctx, t.st, settings.Deface)
+	return typed(settings.Deface, v, err, settings.ParseDeface)
+}
+
 // StartLimit returns receiver.start-limit as it applies on the tenant: the
 // longest its reception pipeline may take to start.
 func (t Tenant) StartLimit(ctx context.Context) (time.Duration, error) {

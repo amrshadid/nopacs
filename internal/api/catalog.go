@@ -297,6 +297,9 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	for _, it := range got.Items {
 		out.Series = append(out.Series, seriesMessageFor(d.Masked(), it))
 	}
+	if err := withDefacing(ctx, p, got.Items, out.Series); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
 	return out, nil
 }
@@ -323,6 +326,10 @@ func (s catalogService) GetSeries(ctx context.Context, req *v1.GetSeriesRequest)
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
+	m := seriesMessageFor(d.Masked(), got)
+	if err := withDefacing(ctx, p, []tenant.CatalogSeries{got}, []*v1.Series{m}); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
-	return &v1.GetSeriesResponse{Series: seriesMessageFor(d.Masked(), got)}, nil
+	return &v1.GetSeriesResponse{Series: m}, nil
 }

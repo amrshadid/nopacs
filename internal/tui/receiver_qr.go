@@ -31,6 +31,7 @@ const (
 	lblQRDest    = "Q/R destinations"
 	lblQROver    = "Q/R over"
 	lblQRIdent   = "Q/R as received"
+	lblQRTrans   = "Q/R transcoding"
 )
 
 // The words of the Query/Retrieve choices.
@@ -68,6 +69,7 @@ func qrPanel(c *ctx, dm *v1.DimseReceiver, adds string) panelSpec {
 		{"Models", strings.Join(qrModels(q), ", ")},
 		{"C-MOVE to", orWords(strings.Join(q.GetDestinations(), ", "), "no sender: a C-MOVE is answered A801")},
 		{"Over", over},
+		{"Transcoding", transcodeWords(q.GetTranscode())},
 		{"As received", ident},
 	}
 	p := rowsPanel(c, "Query/Retrieve", ps, func(inner int) []string {
@@ -352,7 +354,8 @@ func qrFields(c *ctx, set choiceSet, q *v1.QueryRetrieve) []formField {
 	} else {
 		fields = append(fields, multiOf(lblQRDest, "space marks the DICOM senders a C-MOVE may send to, found by their called AE title", set.dimseSenders, nil, q.GetDestinations()))
 	}
-	fields = append(fields, formField{label: lblQROver, choices: qrOverWords, sel: over, hint: "TLS only needs the receiver's TLS"})
+	fields = append(fields, formField{label: lblQROver, choices: qrOverWords, sel: over, hint: "TLS only needs the receiver's TLS"},
+		transcodeField(lblQRTrans, q.GetTranscode(), "the destination or caller"))
 	if mayMark(c) {
 		ident := 0
 		if q.GetAllowIdentified() {
@@ -371,7 +374,7 @@ func mayMark(c *ctx) bool {
 }
 
 // qrLabels are the labels of the fields qrChange reads.
-var qrLabels = []string{lblQRAnswers, lblQRModels, lblQRCallers, lblQRDest, lblQROver, lblQRIdent}
+var qrLabels = []string{lblQRAnswers, lblQRModels, lblQRCallers, lblQRDest, lblQROver, lblQRIdent, lblQRTrans}
 
 // qrChange reads the block the form describes when one of its fields
 // changed, and says whether it differs from the block held: the block is
@@ -398,6 +401,9 @@ func qrChange(f formScreen, changed func(string) bool, held *v1.QueryRetrieve) (
 		PatientRoot: has(lblQRModels, "patient root"), StudyRoot: has(lblQRModels, "study root"),
 		Destinations: commaList(f.valueOf(lblQRDest)), RequireTls: f.valueOf(lblQROver) == qrOverWords[1],
 		AllowIdentified: held.GetAllowIdentified()}
+	if i := f.index(lblQRTrans); i >= 0 {
+		q.Transcode = transcodeModes[f.fields[i].sel]
+	}
 	if !q.PatientRoot && !q.StudyRoot {
 		q.PatientRoot, q.StudyRoot = true, true
 	}

@@ -68,7 +68,7 @@ func (a *app) seriesDetails(s *v1.Series) []output.Pair {
 	pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
 	pairs = append(pairs, a.verboseOnly("Study id (archive)", s.GetStudyId())...)
 	pairs = append(pairs, a.verboseOnly("Patient id (archive)", s.GetPatientId())...)
-	return append(pairs, []output.Pair{
+	return append(append(pairs, []output.Pair{
 		{Label: "Series UID", Value: output.Value(s.GetValuesWithheld(), s.GetSeriesInstanceUid())},
 		{Label: "Modality", Value: output.Value(s.GetValuesWithheld(), s.GetModality())},
 		{Label: "Series number", Value: seriesNumber(s)},
@@ -80,7 +80,7 @@ func (a *app) seriesDetails(s *v1.Series) []output.Pair {
 		{Label: "Receiver", Value: output.Dash(s.GetReceiver())},
 		{Label: "Archived", Value: a.when(s.GetArchiveTime())},
 		{Label: "Updated", Value: a.when(s.GetUpdateTime())},
-	}...)
+	}...), defacingPairs(s.GetDefacing())...)
 }
 
 // instanceJSON is one instance of "series show --metadata --json": its DICOM

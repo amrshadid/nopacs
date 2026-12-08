@@ -25,10 +25,12 @@ import (
 // one: a frame whose bytes do not match is cut before its last piece, as a
 // whole instance is. The table is found once for the request, under the
 // caller's open read, however many frames it names; a list of more frames
-// than the instance has is refused. A request that accepts compressed
-// frames only decoded (application/octet-stream in Explicit VR Little
-// Endian) is answered decoded (decodedFrames); one that asks for them
-// encoded into another compressed syntax is 406. Frames that are not byte
+// than the instance has is refused. A request that accepts none of the
+// forms they are stored in is answered with the frames decoded
+// (application/octet-stream in Explicit VR Little Endian) or encoded into the
+// compressed type it names, without loss unless it names a lossy syntax and
+// the frames are not already lossy (convertedFrames); 406 when no such form
+// can be made, 413 when a decoded frame passes transcode.max-bytes. Frames that are not byte
 // ranges of the file (a deflated data set, 1-bit pixels that start inside
 // a byte) are 406. An instance without pixel data, or a frame number past
 // its frames, is 404.
@@ -66,10 +68,7 @@ func (x *webRequest) frames(ctx context.Context) error {
 	}
 	media, syntax, perr := dicomweb.AcceptFrames(x.r, ts)
 	if perr != nil {
-		if decodable(x.r, ts) {
-			return x.decodedFrames(ctx, t, sl, len(plan))
-		}
-		return x.refuse(perr)
+		return x.convertedFrames(ctx, t, sl, len(plan), ts, perr)
 	}
 	var mp *dicomweb.Multipart
 	stream, stop, err := x.openStream(ctx, func() {

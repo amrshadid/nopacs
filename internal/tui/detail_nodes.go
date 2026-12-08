@@ -149,7 +149,7 @@ func intoPairs(rc *v1.Receiver) []pair {
 		rules = "version " + itoa(int64(v)) + " (choose versions to list them)"
 	}
 	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Namespace", rc.GetNamespace()},
-		{"De-identify", deid}, {"Rule set", rules}}
+		{"De-identify", deid}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
 }
 
 // receiverLimits are a receiver's bounds: how long a study stays open, the
@@ -246,11 +246,21 @@ func destinationPairs(s *v1.Sender) []pair {
 		return []pair{{"Type", "DICOMweb (STOW-RS)"}, {"URL", output.PeerURL(st.GetUrl(), st.GetUrlWithheld())},
 			{"Sign-in", strings.ToLower(strings.TrimPrefix(st.GetAuthentication().String(), "STOW_AUTHENTICATION_"))},
 			{"User", st.GetUsername()}, {"Header", st.GetHeaderName()}, {"Credential", held}, {"TLS", tlsWords(st.GetTls())},
-			{"Per request", per}, {"Max request", size}}
+			{"Per request", per}, {"Max request", size}, {"Transcoding", transcodeWords(st.GetTranscode())},
+			{"Takes", orWords(strings.Join(st.GetAcceptedSyntaxes(), ", "), "every syntax, as stored")}}
 	}
 	d := s.GetDimse()
 	return []pair{{"Type", "DICOM (DIMSE)"}, {"Host", d.GetHost()}, {"Port", itoa(int64(d.GetPort()))},
-		{"Called AE", d.GetCalledAeTitle()}, {"Calling AE", orWords(d.GetCallingAeTitle(), serverDefault)}, {"TLS", tlsWords(d.GetTls())}}
+		{"Called AE", d.GetCalledAeTitle()}, {"Calling AE", orWords(d.GetCallingAeTitle(), serverDefault)}, {"TLS", tlsWords(d.GetTls())},
+		{"Transcoding", transcodeWords(d.GetTranscode())}}
+}
+
+// transcodeWords is a sender's transcoding mode in words.
+func transcodeWords(t v1.Transcode) string {
+	if t == v1.Transcode_TRANSCODE_NEVER {
+		return "never: stored bytes only"
+	}
+	return "lossless, when the peer needs another syntax"
 }
 
 // senderLimits are how hard a sender may push its peer: associations at once,

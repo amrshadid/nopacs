@@ -30,6 +30,7 @@ each include the ones before them:
 | look at a series' DICOM headers | reader | `nopacs series show lab1 PATIENT/STUDY/SERIES --metadata` |
 | download a series, a study, a set | reader | `nopacs dataset download lab1 PATIENT/STUDY --out DIR` |
 | download as a BagIt bag for preservation | reader | `nopacs dataset download lab1 PATIENT --out DIR --layout bagit` |
+| download as a DICOM file-set (a DICOMDIR and DICOM/ files, for a disc or a viewer) | reader | `nopacs dataset download lab1 PATIENT --out DIR --layout media` |
 | hand a tool a link that works for ten minutes | reader | `nopacs series link lab1 PATIENT/STUDY/SERIES` |
 | read from a viewer or a script | reader | DICOMweb under `/tenants/lab1/dicom-web` ([DICOMweb](../api/dicomweb.md)) |
 | upload a folder of DICOM files from my computer, and see what became of each | writer | `nopacs upload lab1 ./scans` ([uploading](uploading.md)) |

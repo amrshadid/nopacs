@@ -282,6 +282,9 @@ func ruleLine(r *v1.ArchiveRule) string {
 	if p := r.GetProfile(); p != nil {
 		s += ", profile " + clean(profileRefText(p, ""))
 	}
+	if m := r.GetDeface(); m != v1.DefaceMode_DEFACE_MODE_UNSPECIFIED {
+		s += ", deface " + defaceChoiceOf(m)
+	}
 	return s
 }
 

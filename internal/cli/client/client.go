@@ -73,6 +73,8 @@ type Client struct {
 	AuditSeal nopacsv1connect.AuditSealServiceClient
 	// Corrections is the CorrectionService.
 	Corrections nopacsv1connect.CorrectionServiceClient
+	// Rejections is the RejectionService.
+	Rejections nopacsv1connect.RejectionServiceClient
 	// Replicas is the ReplicaService.
 	Replicas nopacsv1connect.ReplicaServiceClient
 	// Retention is the RetentionService.
@@ -216,6 +218,7 @@ func New(cfg Config) (*Client, error) {
 		// The correction service's client.
 		Corrections: nopacsv1connect.NewCorrectionServiceClient(c),
 		Backups:     nopacsv1connect.NewBackupServiceClient(c),
+		Rejections:  nopacsv1connect.NewRejectionServiceClient(c),
 		Replicas:    nopacsv1connect.NewReplicaServiceClient(c),
 		Retention:   nopacsv1connect.NewRetentionServiceClient(c),
 		Routes:      nopacsv1connect.NewRouteServiceClient(c),

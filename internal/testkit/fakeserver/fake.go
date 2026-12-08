@@ -114,6 +114,7 @@ type Server struct {
 	xfers    transfers
 	srch     searchData
 	tpc      topicData
+	rej      rejectionData
 	hooks    webhooks
 	nds      nodes
 	wl       worklist
@@ -300,6 +301,7 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerTransfers(srv)
 	s.registerSearch(srv)
 	s.registerTopics(srv)
+	s.registerRejections(srv)
 	s.registerWebhooks(srv)
 	s.registerNodes(srv)
 	s.registerWorklist(srv)

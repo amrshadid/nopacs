@@ -62,6 +62,16 @@ type dimseConfig struct {
 	// every row written before the block existed reads and writes back as
 	// before.
 	Worklist *worklistConfig `json:"worklist,omitempty"`
+	// Rejections is a DIMSE or stow receiver's rejection policy; absent
+	// for none, so every row written before the block existed reads and
+	// writes back as before.
+	Rejections *rejectionConfig `json:"rejections,omitempty"`
+	// Deface is the receiver's defacing choice; absent follows the
+	// tenant's, so every row written before defacing reads as before.
+	Deface string `json:"deface,omitempty"`
+	// DefaceByInstallation says an admin of the installation set Deface;
+	// absent for anyone else, and for every row written before the mark.
+	DefaceByInstallation bool `json:"deface_by_installation,omitempty"`
 }
 
 // qrConfig is a DIMSE receiver's Query/Retrieve block
@@ -76,6 +86,7 @@ type qrConfig struct {
 	Destinations    []string           `json:"destinations,omitempty"`
 	RequireTLS      bool               `json:"require_tls,omitempty"`
 	AllowIdentified bool               `json:"allow_identified,omitempty"`
+	TranscodeNever  bool               `json:"transcode_never,omitempty"`
 }
 
 // qrConfigOf returns q as the config column keeps it; nil for none.
@@ -84,7 +95,7 @@ func qrConfigOf(q *tenant.QueryRetrieve) *qrConfig {
 		return nil
 	}
 	c := &qrConfig{Find: q.Find, Move: q.Move, Get: q.Get, PatientRoot: q.PatientRoot, StudyRoot: q.StudyRoot,
-		Destinations: slices.Clone(q.Destinations), RequireTLS: q.RequireTLS, AllowIdentified: q.AllowIdentified}
+		Destinations: slices.Clone(q.Destinations), RequireTLS: q.RequireTLS, AllowIdentified: q.AllowIdentified, TranscodeNever: q.TranscodeNever}
 	for _, cr := range q.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -97,7 +108,7 @@ func queryRetrieveOf(c *qrConfig) *tenant.QueryRetrieve {
 		return nil
 	}
 	q := &tenant.QueryRetrieve{Find: c.Find, Move: c.Move, Get: c.Get, PatientRoot: c.PatientRoot, StudyRoot: c.StudyRoot,
-		Destinations: slices.Clone(c.Destinations), RequireTLS: c.RequireTLS, AllowIdentified: c.AllowIdentified}
+		Destinations: slices.Clone(c.Destinations), RequireTLS: c.RequireTLS, AllowIdentified: c.AllowIdentified, TranscodeNever: c.TranscodeNever}
 	for _, cr := range c.Callers {
 		q.Callers = append(q.Callers, tenant.CallerRule(cr))
 	}
@@ -132,6 +143,8 @@ func importReceiverOf(c *importConfig) tenant.ImportReceiver {
 		kind = importpath.Plain
 	case importpath.Pattern.String():
 		kind = importpath.Pattern
+	case importpath.DICOMDIR.String():
+		kind = importpath.DICOMDIR
 	}
 	return tenant.ImportReceiver{Root: c.Root, Layout: kind, Pattern: c.Pattern, UnitDepth: c.UnitDepth, MapFile: c.MapFile,
 		Map: tenant.ImportMap{KeyColumns: c.MapKeyColumns, ValueColumn: c.MapValueColumn, KeyParts: c.MapKeyParts, Gives: c.MapGives}}
@@ -154,6 +167,9 @@ type archiveRuleConfig struct {
 	Storage string        `json:"storage"`
 	Profile string        `json:"profile,omitempty"`
 	Naming  *namingConfig `json:"naming,omitempty"`
+	Deface  string        `json:"deface,omitempty"`
+	// DefaceByInstallation says an admin of the installation set Deface.
+	DefaceByInstallation bool `json:"deface_by_installation,omitempty"`
 }
 
 // forwardRuleConfig is one forward rule of a rule set.
@@ -173,7 +189,8 @@ func ruleSetConfigOf(rs tenant.RuleSet) *ruleSetConfig {
 	}
 	c := &ruleSetConfig{Version: rs.Version, QuarantineUnmatched: rs.QuarantineUnmatched, Comment: rs.Comment}
 	for _, a := range rs.Archive {
-		ac := archiveRuleConfig{Name: a.Name, When: a.When, Storage: a.Storage, Profile: ProfileRefText(a.Profile)}
+		ac := archiveRuleConfig{Name: a.Name, When: a.When, Storage: a.Storage, Profile: ProfileRefText(a.Profile), Deface: string(a.Deface),
+			DefaceByInstallation: a.DefaceByInstallation}
 		if a.Naming != nil {
 			n := namingConfigOf(*a.Naming)
 			ac.Naming = &n
@@ -199,7 +216,8 @@ func ruleSetOf(receiver string, c *ruleSetConfig) (tenant.RuleSet, error) {
 		if err != nil {
 			return out, err
 		}
-		rule := tenant.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: p}
+		rule := tenant.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: p, Deface: tenant.DefaceMode(a.Deface),
+			DefaceByInstallation: a.DefaceByInstallation}
 		if a.Naming != nil {
 			spec := a.Naming.spec()
 			rule.Naming = &spec
@@ -245,6 +263,8 @@ type receptionRouteConfig struct {
 	Route           string                `json:"route,omitempty"`
 	Profile         string                `json:"profile,omitempty"`
 	Version         int32                 `json:"version,omitempty"`
+	Deface          string                `json:"deface,omitempty"`
+	DefaceByInst    bool                  `json:"deface_by_installation,omitempty"`
 	ForwardRuleSet  int32                 `json:"forward_rule_set,omitempty"`
 	Forwards        []forwardChoiceConfig `json:"forwards,omitempty"`
 	CallingAE       string                `json:"calling_ae,omitempty"`
@@ -268,7 +288,8 @@ func ReceptionRouteText(r tenant.ReceptionRoute) (string, error) {
 	}
 	c := receptionRouteConfig{ReleasedStorage: r.ReleasedStorage, ReleasedProfile: r.ReleasedProfile.Name,
 		ReleasedVersion: r.ReleasedProfile.Version, RuleSet: r.RuleSet, Route: r.Route, Profile: r.Profile.Name,
-		Version: r.Profile.Version, ForwardRuleSet: r.ForwardRuleSet, CallingAE: r.CallingAE, CalledAE: r.CalledAE}
+		Version: r.Profile.Version, Deface: string(r.Deface), DefaceByInst: r.DefaceByInstallation, ForwardRuleSet: r.ForwardRuleSet,
+		CallingAE: r.CallingAE, CalledAE: r.CalledAE}
 	for _, f := range r.Forwards {
 		c.Forwards = append(c.Forwards, forwardChoiceConfig{Rule: f.Rule, Senders: f.Senders, Filtered: f.Filtered, Series: f.Series,
 			Profile: ProfileRefText(f.Profile)})
@@ -288,8 +309,8 @@ func ReadReceptionRoute(text string) (tenant.ReceptionRoute, error) {
 	}
 	out := tenant.ReceptionRoute{ReleasedStorage: c.ReleasedStorage,
 		ReleasedProfile: tenant.ProfileRef{Name: c.ReleasedProfile, Version: c.ReleasedVersion}, RuleSet: c.RuleSet, Route: c.Route,
-		Profile: tenant.ProfileRef{Name: c.Profile, Version: c.Version}, ForwardRuleSet: c.ForwardRuleSet,
-		CallingAE: c.CallingAE, CalledAE: c.CalledAE}
+		Profile: tenant.ProfileRef{Name: c.Profile, Version: c.Version}, Deface: tenant.DefaceMode(c.Deface), DefaceByInstallation: c.DefaceByInst,
+		ForwardRuleSet: c.ForwardRuleSet, CallingAE: c.CallingAE, CalledAE: c.CalledAE}
 	for _, f := range c.Forwards {
 		p, err := ReadProfileRef(f.Profile)
 		if err != nil {
@@ -432,7 +453,8 @@ func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error
 		STOWKeys: r.STOW.Keys, MaxRequestBytes: r.STOW.MaxRequestBytes, ForwardTo: r.ForwardTo,
 		DeidProfile: r.Profile.Name, DeidVersion: r.Profile.Version,
 		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve),
-		Commitment: commitmentConfigOf(r.DIMSE.Commitment), Worklist: worklistConfigOf(r.DIMSE.Worklist)}
+		Commitment: commitmentConfigOf(r.DIMSE.Commitment), Worklist: worklistConfigOf(r.DIMSE.Worklist),
+		Rejections: rejectionConfigOf(r), Deface: string(r.Deface), DefaceByInstallation: r.DefaceByInstallation}
 	for _, cr := range r.DIMSE.Callers {
 		c.Callers = append(c.Callers, callerRuleConfig(cr))
 	}
@@ -484,6 +506,8 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 	r.DIMSE.QueryRetrieve = queryRetrieveOf(c.QueryRetrieve)
 	r.DIMSE.Commitment = commitmentOf(c.Commitment)
 	r.DIMSE.Worklist = worklistOf(c.Worklist)
+	setRejections(r, c.Rejections)
+	r.Deface, r.DefaceByInstallation = tenant.DefaceMode(c.Deface), c.DefaceByInstallation
 	r.Import = tenant.ImportReceiver{}
 	if c.Import != nil {
 		r.Import = importReceiverOf(c.Import)

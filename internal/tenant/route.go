@@ -68,6 +68,14 @@ type ArchiveRule struct {
 	// set's version, so a study is named, and its later series too, by the
 	// version that routed it.
 	Naming *naming.Spec
+	// Deface, when not DefaceFollow, is whether the series of the studies
+	// it chooses are defaced, in place of the receiver's and the tenant's
+	// choice; kept with the study as its profile is (ReceptionRoute).
+	Deface DefaceMode
+	// DefaceByInstallation says an admin of the installation set Deface:
+	// only then does an off or on below the tenant's required count
+	// (EffectiveDeface). Cleared when anyone else changes the mode.
+	DefaceByInstallation bool
 }
 
 // ForwardRule is one rule of a rule set's forward phase. Every forward rule
@@ -240,6 +248,9 @@ func (r RuleSet) Validate() error {
 			if err := a.Profile.Validate(); err != nil {
 				return invalid(at + ": " + fault.Message(err))
 			}
+		}
+		if err := validateDeface(at, a.Deface); err != nil {
+			return err
 		}
 		// A rule's naming rule is parsed by the receiver that runs it
 		// (Receiver.CheckRuleSet), with the parts its files' paths give.

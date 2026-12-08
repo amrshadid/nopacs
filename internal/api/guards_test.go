@@ -405,6 +405,15 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"UndoCorrection": func(c clients) outcome {
 			return call(c.corrections.UndoCorrection, &v1.UndoCorrectionRequest{Tenant: name, Id: correctionULID, Reason: "x"})
 		},
+		"ListRejections": func(c clients) outcome {
+			return call(c.rejections.ListRejections, &v1.ListRejectionsRequest{Tenant: name})
+		},
+		"GetRejection": func(c clients) outcome {
+			return call(c.rejections.GetRejection, &v1.GetRejectionRequest{Tenant: name, Id: correctionULID})
+		},
+		"UndoRejection": func(c clients) outcome {
+			return call(c.rejections.UndoRejection, &v1.UndoRejectionRequest{Tenant: name, Id: correctionULID, Reason: "x"})
+		},
 		"PurgeCorrection": func(c clients) outcome {
 			return call(c.corrections.PurgeCorrection, &v1.PurgeCorrectionRequest{Tenant: name, Id: correctionULID})
 		},

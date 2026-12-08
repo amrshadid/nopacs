@@ -80,6 +80,27 @@
 // is never owed: a step run again writes the same bytes, and Recover
 // removes one a crash left.
 //
+// Defacing (defaceSeries) runs on the series' copies after the check after
+// and before the lock, under the mode its archive rule, receiver or tenant
+// names (tenant.EffectiveDeface, the tenant's required a floor). A head MR
+// or CT volume the engine takes has its face filled with the background,
+// and is written again as a copy; a copy the profile de-identified records
+// Clean Recognizable Visual Features (113102) and the method (PS3.16 CID
+// 7050, PS3.15 E.1.1) and is checked again. The series' record
+// (tenant.SeriesDefacing) is committed with its first chunk, and says
+// defaced only while no instance of the series is archived with its face. A
+// volume the engine turns down is held as deface_failed under required,
+// and archived as it came with the reason under on; a part too short to be
+// a volume is held awaiting_series under required, and the quiet step of a
+// later reception of its series releases the series' held parts into it
+// (gatherDefaceParts), so the series is decided whole; a series the engine
+// does not take for good (not CT or MR, a localizer) has no record.
+// An RT Structure Set referencing a series defaced in the same reception,
+// or one the catalog records defaced, is held under required
+// (contours_reference_defaced): its body contour draws the face. The
+// engine draws nothing at random, so a step run again writes the same
+// bytes; its memory is reserved from the same bound as the check after's.
+//
 // # What makes a crash safe
 //
 // Every state the pipeline must not lose is in the tenant's database or in

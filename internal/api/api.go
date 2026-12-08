@@ -239,6 +239,8 @@ type Handlers struct {
 	Worklist nopacsv1connect.WorklistServiceHandler
 	// Topics is TopicService.
 	Topics nopacsv1connect.TopicServiceHandler
+	// Rejections is RejectionService.
+	Rejections nopacsv1connect.RejectionServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -340,6 +342,7 @@ func New(cfg Config) (Handlers, error) {
 		Nodes:       nodeService{c},
 		Worklist:    worklistService{c},
 		Topics:      topicService{c},
+		Rejections:  rejectionService{c},
 		c:           c,
 	}, nil
 }
@@ -374,6 +377,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterNodeServiceHandler(srv, h.Nodes)
 	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
 	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
+	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -554,6 +558,10 @@ type core struct {
 		// is made, before it is written, so a test counts how many a
 		// search has made while its client waits.
 		resultMade func()
+		// decodeWait, when positive, stands for decodeWait, so a test
+		// meets the bound of a DICOMweb read's wait for a place among the
+		// server's transcodes without waiting it out.
+		decodeWait time.Duration
 	}
 }
 

@@ -350,6 +350,12 @@ func Contract() Table {
 			return &nopacsv1.ChangeTopicsBySearchRequest{}
 		}, master.RoleWriter),
 
+		// RejectionService: reader on the tenant to list and read, writer to
+		// undo.
+		nopacsv1connect.RejectionServiceListRejectionsProcedure: onTenant(func() *nopacsv1.ListRejectionsRequest { return &nopacsv1.ListRejectionsRequest{} }, master.RoleReader),
+		nopacsv1connect.RejectionServiceGetRejectionProcedure:   onTenant(func() *nopacsv1.GetRejectionRequest { return &nopacsv1.GetRejectionRequest{} }, master.RoleReader),
+		nopacsv1connect.RejectionServiceUndoRejectionProcedure:  onTenant(func() *nopacsv1.UndoRejectionRequest { return &nopacsv1.UndoRejectionRequest{} }, master.RoleWriter),
+
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),
 		nopacsv1connect.DataServiceMakeLinksProcedure: onTenant(func() *nopacsv1.MakeLinksRequest { return &nopacsv1.MakeLinksRequest{} }, master.RoleReader),
@@ -590,7 +596,8 @@ var installationSet = map[string]bool{"receiver.ports": true, "incoming.limit": 
 	"import.allowed-roots": true, "import.max-units": true,
 	"retention.shorten-notice": true, "retention.max-per-pass": true,
 	"correction.batch-max": true, "quota.bytes": true, "quota.instances": true,
-	"receiver.start-limit": true, "qr.max-retrieves": true, "qr.caller-associations": true, "qr.caller-finds-per-minute": true}
+	"receiver.start-limit": true, "qr.max-retrieves": true, "qr.caller-associations": true, "qr.caller-finds-per-minute": true,
+	"deface": true}
 
 // settingChange is the requirement of a change of the setting named name
 // on scope.

@@ -180,6 +180,8 @@ var placePurposes = map[string]string{
 	"tenant/hold":             "One hold: what it covers, why it was placed and whether it is active. Releasing it records a reason too.",
 	"tenant/corrections":      "A correction is a recorded change to what is archived: delete, relabel, replace, edit or move. Each is previewed and can be undone.",
 	"tenant/correction":       "One correction: what it changed, why, and whether the originals are still kept. Undo it, or purge the originals for good.",
+	"tenant/rejections":       "A rejection note is a sender's word that instances it sent are wrong. Each applied note hides them through ordinary deletes, undone together.",
+	"tenant/rejection":        "One rejection note: who sent it, each instance it named with its outcome, and the correction that hid it. Undo it during the grace period.",
 
 	// De-identification and care.
 	"tenant/findings":         "What a scrub found that does not match the catalog: missing, damaged or unknown objects. Nothing changes until you repair.",

@@ -17,7 +17,6 @@ import (
 	"github.com/amrshadid/go-dicom/matching"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
-	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -107,10 +106,6 @@ type Config struct {
 	// Stopping reports whether the receiver's listener is stopping, so a
 	// retrieve cut short then is recorded as stopped, not canceled.
 	Stopping func() bool
-	// TranscodeMaxBytes reads qr.transcode-max-bytes, the installation's:
-	// the largest instance a retrieve lets the DICOM library decode or
-	// re-encode for its peer. Nil is the setting's default.
-	TranscodeMaxBytes func(ctx context.Context) (int64, error)
 	// Logger receives fixed phrases only; nil discards.
 	Logger *slog.Logger
 }
@@ -140,6 +135,9 @@ type seams struct {
 	// closeWait bounds how long a retrieve waits after its last item for
 	// the library's outcome of each item it took; zero is closeWait.
 	closeWait time.Duration
+	// decodeWait bounds the wait for a place among the server's transcodes;
+	// zero is decodeWait.
+	decodeWait time.Duration
 	// sweepEvery, when not zero, is how often refusals waiting are swept.
 	sweepEvery time.Duration
 }
@@ -161,9 +159,6 @@ func New(cfg Config) (*Service, error) {
 	}
 	if cfg.Reads == nil {
 		cfg.Reads = &checkedread.Slots{}
-	}
-	if cfg.TranscodeMaxBytes == nil {
-		cfg.TranscodeMaxBytes = func(context.Context) (int64, error) { return settings.DefaultQRTranscodeMaxBytes, nil }
 	}
 	log := cfg.Logger
 	if log == nil {

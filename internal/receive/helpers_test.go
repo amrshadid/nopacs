@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -129,6 +130,10 @@ type envOptions struct {
 	// keys, when set, are the installation keys the pipeline seals each
 	// series' manifest under, for the tenant sealTenant.
 	keys record.Keyring
+	// deface, when set, is the tenant's setting deface the pipeline reads
+	// (Config.Deface), and defaceMemory its Config.DefaceMemory.
+	deface       tenant.DefaceMode
+	defaceMemory check.Memory
 }
 
 // sealTenant is the tenant id a pipeline given envOptions.keys seals for.
@@ -226,6 +231,11 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 	if opts.keys != nil {
 		e.cfg.TenantID, e.cfg.Keys = sealTenant, opts.keys
 	}
+	if opts.deface != tenant.DefaceFollow {
+		mode := opts.deface
+		e.cfg.Deface = func(context.Context) (tenant.DefaceMode, error) { return mode, nil }
+	}
+	e.cfg.DefaceMemory = opts.defaceMemory
 	if opts.deid != nil {
 		e.setUpDeid(opts.deid)
 	}

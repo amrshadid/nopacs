@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/checkedread"
@@ -35,6 +36,9 @@ const (
 	// detailResults counts the results a search answered, or the
 	// instances, frames or bulk values a retrieve sent.
 	detailResults = "results"
+	// detailTranscodedTo lists the transfer syntaxes the instances of an
+	// answer were converted into, with how many.
+	detailTranscodedTo = "transcoded_to"
 )
 
 // The messages of what a DICOMweb request finds missing.
@@ -96,6 +100,9 @@ type webRequest struct {
 	// stores opens the storages the request reads, each once, and names
 	// those that served (a replica's when a primary could not).
 	stores *checkedread.Stores
+	// transcoded counts the instances the answer converted, by the
+	// transfer syntax they were converted into.
+	transcoded map[string]int
 }
 
 // holdRead takes one of the caller's open reads for the rest of the
@@ -164,7 +171,11 @@ func (c *core) dicomweb(ctx context.Context, w http.ResponseWriter, r *http.Requ
 // facts returns the audit facts of the request with more details added,
 // and the storages that served its reads.
 func (x *webRequest) facts(more map[string]string) access.Facts {
-	return access.Facts{Object: x.object, Details: withDetails(withDetails(x.details, more), servedDetails(x.stores))}
+	details := withDetails(withDetails(x.details, more), servedDetails(x.stores))
+	if len(x.transcoded) > 0 {
+		details = withDetails(details, map[string]string{detailTranscodedTo: transcodedDetail(x.transcoded)})
+	}
+	return access.Facts{Object: x.object, Details: details}
 }
 
 // refuse answers a request the protocol refuses with its status and
@@ -176,6 +187,10 @@ func (x *webRequest) refuse(e *dicomweb.Error) error {
 	h := x.w.Header()
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	h.Set("Content-Length", strconv.Itoa(len(e.Message)+1))
+	if e.RetryAfter > 0 {
+		// RFC 9110 10.2.3: whole seconds, rounded up.
+		h.Set("Retry-After", strconv.FormatInt(int64((e.RetryAfter+time.Second-1)/time.Second), 10))
+	}
 	x.w.WriteHeader(e.Status)
 	_, _ = x.w.Write([]byte(e.Message + "\n")) // #nosec G705 -- plain text with nosniff, never HTML.
 	outcome := master.OutcomeFailed

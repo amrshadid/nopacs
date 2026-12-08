@@ -44,6 +44,10 @@ import (
 //     moves that time, the step is refused with ErrStateChanged, and the
 //     decision is made again. A batch written after the step is refused by
 //     the store as closed, and its files open the next arrival.
+//     Before the step, the files its receiver holds deface_failed for a
+//     series the reception holds files of are released into it
+//     (gatherDefaceParts), so the series is defaced whole; a crash between
+//     two releases leaves the rest for the next run.
 //  4. Complete the unit with the identify unit, in one transaction. A crash
 //     between 3 and 4 leaves the unit leased; when its lease ends it is
 //     claimed again and 1 completes it.
@@ -105,6 +109,18 @@ func (p *Pipeline) quiet(ctx context.Context, w tenant.Work) error {
 			waiting = timedOut
 			next := unitFor(kindQuiet, r.ID, now.Add(p.cfg.BatchInterval))
 			return p.complete(ctx, w, &next)
+		}
+		// The parts of its series held for defacing are taken in now, while
+		// the reception still receives, so its archive step decides on the
+		// series whole (gatherDefaceParts). The releases move the last file
+		// time; they are this step's own, so the step is guarded by the time
+		// they left rather than decided again.
+		if n, err := p.gatherDefaceParts(ctx, r); err != nil {
+			return err
+		} else if n > 0 {
+			if r, _, err = p.store.Reception(ctx, r.ID); err != nil {
+				return err
+			}
 		}
 		p.at("quiet.before-step")
 		_, err = p.step(ctx, w, tenant.ReceptionStep{ID: r.ID, From: reception.Receiving, Event: reception.Quiet, LastFile: r.LastFile})

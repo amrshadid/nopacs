@@ -49,12 +49,28 @@ const (
 	// than importpath.MaxSegmentLength): not handed in, not entered, and
 	// recorded under the folder that holds it, the name never kept in a row.
 	SkipBadName ImportSkipCode = "bad_name"
+	// SkipBadFileID is a DICOMDIR record whose File ID breaks PS3.10 8.2:
+	// nothing is opened for it. Its ID is hostile text, so the row is kept
+	// under the folder holding the DICOMDIR, as a bad name's is, and the
+	// ID is never stored.
+	SkipBadFileID ImportSkipCode = "bad_file_id"
+	// SkipMissingFile is a DICOMDIR record naming a file that is not under
+	// the job's path, as a media's own File ID reads it.
+	SkipMissingFile ImportSkipCode = "missing_file"
+	// SkipNotInDICOMDIR is a file under the job's path that no in-use leaf
+	// record of the DICOMDIR names; each is counted, and the entries of one
+	// folder share one listed row.
+	SkipNotInDICOMDIR ImportSkipCode = "not_in_dicomdir"
+	// SkipDICOMDIRUnreadable is a DICOMDIR that is absent, not a DICOMDIR,
+	// cut, past the bound of its records: the job fails before any file.
+	SkipDICOMDIRUnreadable ImportSkipCode = "dicomdir_unreadable"
 )
 
 // ImportSkipCodes returns every skip code, in the contract's order.
 func ImportSkipCodes() []ImportSkipCode {
 	return []ImportSkipCode{SkipNotPart10, SkipOutsideLayout, SkipUnmappedStudy, SkipDirectoryTooWide, SkipUnreadable,
-		SkipNotRegular, SkipTooLarge, SkipPathTooLong, SkipBadName}
+		SkipNotRegular, SkipTooLarge, SkipPathTooLong, SkipBadName, SkipBadFileID, SkipMissingFile, SkipNotInDICOMDIR,
+		SkipDICOMDIRUnreadable}
 }
 
 // Valid reports whether c is one of ImportSkipCodes.
@@ -65,7 +81,8 @@ func (c ImportSkipCode) Valid() bool { return slices.Contains(ImportSkipCodes(),
 // path too long), so its job ends partial; the others are skipped by
 // design.
 func (c ImportSkipCode) MayHideDICOM() bool {
-	return c == SkipUnreadable || c == SkipTooLarge || c == SkipDirectoryTooWide || c == SkipPathTooLong || c == SkipBadName
+	return c == SkipUnreadable || c == SkipTooLarge || c == SkipDirectoryTooWide || c == SkipPathTooLong || c == SkipBadName ||
+		c == SkipBadFileID || c == SkipMissingFile || c == SkipDICOMDIRUnreadable
 }
 
 // The details a skipped file's record may carry, a closed set: a phrase of
@@ -140,6 +157,9 @@ const (
 	// ImportReasonRootUnavailable is a unit whose root no longer resolves
 	// where it did, or cannot be opened.
 	ImportReasonRootUnavailable = "root unavailable"
+	// ImportReasonDICOMDIRUnreadable is a unit of a dicomdir layout whose
+	// DICOMDIR could not be read: it ends before any file is handed in.
+	ImportReasonDICOMDIRUnreadable = "dicomdir unreadable"
 )
 
 // The bounds of imports.
