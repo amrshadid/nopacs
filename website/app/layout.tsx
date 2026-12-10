@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     template: '%s · nopacs',
   },
   description: siteDescription,
-  icons: { icon: `${basePath}/logo.svg` },
+  icons: { icon: `${basePath}/logo.png` },
   applicationName: 'nopacs',
   keywords: [
     'DICOM',

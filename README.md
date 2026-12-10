@@ -1,4 +1,9 @@
-<h1 align="center"><img src="docs/images/nopacs.png" width="470" alt="nopacs"></h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/nopacs-dark.png">
+    <img src="docs/images/nopacs.png" width="470" alt="nopacs">
+  </picture>
+</h1>
 
 <p align="center"><strong>A DICOM archive for imaging applications.</strong><br>
 Build viewers, research pipelines and agent tools on a shared archive of studies, metadata and events.</p>
