@@ -1,171 +1,146 @@
-<p align="center">
-  <img src="website/public/logo.svg" alt="NoPACs logo" width="128">
-</p>
+<h1 align="center">NoPACS</h1>
 
-<h1 align="center">NoPACs</h1>
-
-<p align="center">
-  A medical imaging archive: receive DICOM, de-identify it, keep it whole, serve it through an API with keys.
-</p>
+<p align="center"><strong>A DICOM backend for imaging applications.</strong><br>
+Build viewers, research pipelines and agent tools on a shared archive of studies, metadata and events.</p>
 
 <p align="center">
-  <a href="https://github.com/amrshadid/nopacs/releases"><img alt="Release" src="https://img.shields.io/github/v/release/amrshadid/nopacs?include_prereleases&sort=semver&label=release"></a>
-  <a href="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop"><img alt="Checks" src="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml/badge.svg?branch=develop"></a>
-  <a href="https://github.com/amrshadid/nopacs/actions/workflows/release.yml"><img alt="Release build" src="https://github.com/amrshadid/nopacs/actions/workflows/release.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/amrshadid/nopacs/actions/workflows/docs-site.yml"><img alt="Documentation site" src="https://github.com/amrshadid/nopacs/actions/workflows/docs-site.yml/badge.svg?branch=main"></a>
-  <br>
-  <a href="https://github.com/amrshadid/nopacs/pkgs/container/nopacs"><img alt="Container image" src="https://img.shields.io/badge/container-ghcr.io%2Famrshadid%2Fnopacs-2496ED?logo=docker&logoColor=white"></a>
-  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/amrshadid/nopacs/develop?logo=go"></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/amrshadid/nopacs"></a>
-  <a href="https://nopacs.shadid.dev/"><img alt="Documentation" src="https://img.shields.io/badge/docs-nopacs.shadid.dev-0A7EA4"></a>
+  <a href="https://github.com/amrshadid/nopacs/releases"><img src="https://img.shields.io/github/v/release/amrshadid/nopacs?include_prereleases&amp;sort=semver" alt="Latest release, including prereleases"></a>
+  <a href="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop"><img src="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml/badge.svg?branch=develop" alt="Tests and checks on develop"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-DCO-246758" alt="Contributor guide and DCO sign-off"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3c5974" alt="Apache License 2.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://nopacs.shadid.dev/">Documentation</a> ·
-  <a href="docs/start/install.md">Install</a> ·
-  <a href="https://github.com/amrshadid/nopacs/releases">Releases</a> ·
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="CONFORMANCE.md">DICOM Conformance</a>
+  <a href="https://nopacs.shadid.dev/docs/start/first-archive">First archive</a> ·
+  <a href="https://nopacs.shadid.dev/docs/api/overview">API guide</a> ·
+  <a href="https://nopacs.shadid.dev/docs/use/mcp">MCP guide</a> ·
+  <a href="https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1">Download</a>
 </p>
 
-NoPACs is a medical imaging archive in one Go module, built as two static
-binaries: the server, `nopacs-server`, and the command line, `nopacs`. It
-receives DICOM, de-identifies it, routes it to a storage, catalogs it as
-patient / study / series, and serves it to other systems through an API with
-keys.
+![Modalities send studies to NoPACS. Viewers and services use DICOMweb or the application API. Assistants use MCP. The server keeps the catalog in SQLite or PostgreSQL and stores DICOM objects in a directory or S3.](docs/images/backend.drawio.png)
 
-It is for teams that want the images and not the DICOM plumbing: people who run
-an archive for a research network, a hospital or a company, and developers who
-build AI services, research platforms or viewers on top of one.
+`nopacs-server` handles DICOM reception, de-identification profiles, storage, access grants and audit. Your application chooses how users see a study or what runs when one arrives. It uses the same public API as the `nopacs` command-line and terminal client. [Integration guide](docs/api/integration.md) · [Backend architecture](docs/develop/architecture.md)
 
-**Not a cleared medical device.** NoPACs has no regulatory clearance as a
-medical device. A site that uses it in clinical care is responsible for its own
-validation and for the regulatory obligations where it operates. This statement
-is outside the license.
+**Release candidate · v0.1.0-rc.1.** Try it with synthetic or public test data that you can import again. This release has no guaranteed upgrade path or medical-device clearance. Read the known limits before evaluating data handling, restore, or assistant access. [Release notes](https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1)
 
-**Try it.** The first pre-release, v0.1.0-rc.1, is on the
-[releases page](https://github.com/amrshadid/nopacs/releases). Download the two
-programs for your system and check them against `SHA256SUMS`, or pull the
-container image `ghcr.io/amrshadid/nopacs:0.1.0-rc.1`
-([install](docs/start/install.md)); you can also build from source
-([Build](#build)). Then follow
-[a first archive](docs/start/first-archive.md): about ten minutes, one machine,
-one synthetic test file.
+## What can you build?
 
-**Read more.** The documentation site is
-<https://nopacs.shadid.dev/>. Its machine-readable index, for AI
-assistants, is <https://nopacs.shadid.dev/llms.txt>. The same pages are
-in [docs/](docs/README.md).
+| Application | What NoPACS provides |
+| --- | --- |
+| A study browser or viewer | Search studies and series with QIDO-RS, retrieve metadata and instances with WADO-RS, and upload with STOW-RS. [DICOMweb guide](https://nopacs.shadid.dev/docs/api/dicomweb) |
+| A processing pipeline | Subscribe to a signed webhook when an arrival settles. Inspect its outcome and counts before starting a job. A later arrival can add images to the same study. [Study events](https://nopacs.shadid.dev/docs/use/study-complete) · [Webhooks](https://nopacs.shadid.dev/docs/use/webhooks) |
+| An archive operations tool | Use the generated Python or TypeScript client to follow jobs, inspect quarantined receptions, or export search results. Both clients install from the source checkout. [Client guide](https://nopacs.shadid.dev/docs/api/clients) |
+| An assistant for the imaging team | Connect an MCP host to a masked key with a reader grant. Ask which receptions failed or which studies arrived. Operator grants also support previewing changes. Configure the host to request human approval for each change. [MCP setup and limits](https://nopacs.shadid.dev/docs/use/mcp) |
 
-**State: early development; v0.1.0-rc.1 is a pre-release.** It promises no upgrade
-path between builds yet ([upgrading](docs/operate/upgrading.md)). What runs today:
+### Start a job when a study arrives
 
-- an installation made with `nopacs-server init` and served with
-  `nopacs-server serve`, over TLS and a local socket;
-- tenants, each with its own database on SQLite or Postgres; keys, grants and
-  an audit log of every request;
-- DICOM receivers per tenant, closed to callers they do not list, and a STOW-RS
-  receiver for keys it lists, that archive each study to a directory or an S3
-  bucket as patient / study / series, with a manifest and checksums, verified
-  against what was sent; a quarantine for what cannot be archived, with its
-  reason; a crash at any step loses no file a sender was told was received;
-- the archive read back: a catalog of patients, studies and series, each
-  instance's DICOM header as JSON, the files checked against their manifest as
-  they stream, and DICOMweb (QIDO-RS, WADO-RS, STOW-RS) under
-  `/tenants/<name>/dicom-web`;
-- a status and a live event stream per tenant;
-- de-identification by profile (a receiver de-identifies what it receives, or
-  keeps it as received when told so), checked again after, with jobs that check
-  or dry-run archived data against a profile;
-- sending archived studies on to other systems (DIMSE and STOW-RS), importing a
-  directory, corrections (delete, relabel, replace) with a record, a backup and
-  restore, and moving a tenant to another installation;
-- a command line and an interactive program for all of it, and generated
-  clients for Python (`clients/python`) and TypeScript (`clients/typescript`);
-- DICOM query and retrieve in both directions: a receiver answers C-FIND,
-  C-MOVE and C-GET for viewers and workstations
-  ([Query/Retrieve](docs/use/query-retrieve.md)), and a tenant queries other
-  archives and pulls studies in ([pulling](docs/use/pulling.md));
-- what scanners and modalities expect of an archive: Storage Commitment
-  ([commitment](docs/use/commitment.md)) and a modality worklist with MPPS
-  ([worklist](docs/use/worklist.md));
-- telling other systems what happened: webhooks, signed, for a tenant or for
-  the whole installation ([webhooks](docs/use/webhooks.md), the feed in
-  [events](docs/reference/events.md)), FHIR ImagingStudy notifications
-  ([FHIR](docs/use/fhir.md)), and a note when a study has settled
-  ([study complete](docs/use/study-complete.md));
-- getting data out: search ([searching](docs/use/searching.md)), export of the
-  rows of a search ([export](docs/use/export.md)), and download links that
-  need no key for a short time ([links](docs/use/links.md));
-- an MCP server, `nopacs mcp`, so an AI assistant can read the archive and
-  help configure it, each change previewed first and bound to its preview, a
-  person approving it through the assistant host's own prompt
-  ([MCP](docs/use/mcp.md)).
+![NoPACS receives a study, finishes the reception and sends a signed study_settled webhook. An application verifies the delivery, fetches study data and runs its processing code.](docs/images/study-events.drawio.png)
 
-Not yet built: face removal for head MR and CT. Until you have checked a
-profile on test data with `nopacs profile try`, send only synthetic or public
-test data.
+A configured webhook reports how an arrival ended. Verify the signature, deduplicate retries by `webhook-id`, and check the outcome before fetching images. A later series can trigger another arrival for the same study. [Webhook contract](docs/use/webhooks.md) · [Arrival semantics](docs/use/study-complete.md)
 
-## Build
+## Try a local archive
 
-NoPACs needs Go 1.26 or later and nothing else: it is pure Go and builds with
-`CGO_ENABLED=0` into static binaries.
+Download the server and CLI for your platform, verify both against the release checksums, and put them on your path as `nopacs-server` and `nopacs`. A container image and a pure-Go source build are also available. [Install guide](https://nopacs.shadid.dev/docs/start/install) · [Release binaries and checksums](https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1)
+
+On macOS or Linux, start in a fresh local directory. The server runs in the foreground.
+
+```sh
+nopacs-server init --data-dir ./trial
+nopacs-server serve --data-dir ./trial
+```
+
+In a second terminal, open the same directory and create a tenant. A tenant is an archive with its own database and access grants.
+
+```sh
+export NOPACS_DATA_DIR="$PWD/trial"
+nopacs tenant create lab1
+nopacs tenant status lab1
+```
+
+The status shows an empty catalog. To see what happens when a study arrives, send the public CT fixture below.
+
+<details>
+<summary><strong>Receive one test CT and find it in the archive</strong></summary>
+
+In the second terminal, with DCMTK's `storescu` on your path and local port 11112 free, give the tenant some storage and configure a receiver that admits the named sender from loopback.
+
+```sh
+mkdir -p "$PWD/objects"
+nopacs setting set storage.directory-roots "trial=$PWD/objects"
+nopacs setting set receiver.ports 11112 --tenant lab1
+nopacs profile create lab1 basic --base annex-e/basic:2026d
+nopacs storage create lab1 main --type dir --root trial --path main
+nopacs receiver create lab1 demo --storage main --port 11112 --aet NOPACS \
+  --allow-aet-from SCANNER@127.0.0.1/32 --profile basic@1 --quiet-period 5s --enabled
+```
+
+Download pydicom's public test image and send it to the receiver.
+
+```sh
+curl --fail --location --output CT_small.dcm \
+  https://raw.githubusercontent.com/pydicom/pydicom/v3.0.1/src/pydicom/data/test_files/CT_small.dcm
+storescu -aet SCANNER -aec NOPACS 127.0.0.1 11112 CT_small.dcm
+```
+
+After the five-second quiet period, check the reception and list the series.
+
+```sh
+nopacs reception list lab1
+nopacs catalog series lab1
+```
+
+For this fixture the reception should reach `done` with one archived instance. The catalog should show one CT series. The first-archive guide also shows how to read the metadata and download the result. [First archive walkthrough](https://nopacs.shadid.dev/docs/start/first-archive)
+
+</details>
+
+<details>
+<summary>Inspect the catalog with the terminal client</summary>
+
+<p align="center">
+  <img src="docs/images/screens/catalog-studies.svg" width="800" alt="The NoPACS terminal client listing a patient's archived studies, with modality, series count, instance count and archive size."><br>
+  <em>The terminal client reads the study catalog through the same API available to your application.</em>
+</p>
+
+</details>
+
+### Make your first API call
+
+With the local server still running, call it from the same directory. The local socket identifies the operating-system user who runs the server. Remote clients use TLS and a key.
+
+```sh
+curl --fail --unix-socket ./trial/run/nopacs.sock \
+  -H 'Content-Type: application/json' -d '{}' \
+  http://local/nopacs.v1.AccessService/WhoAmI
+```
+
+The response identifies the local operator and returns the server version and commit. The same contract supports gRPC, Connect, gRPC-web and JSON over HTTP. [API guide](https://nopacs.shadid.dev/docs/api/overview) · [Protobuf definitions](https://github.com/amrshadid/nopacs/tree/v0.1.0-rc.1/api/proto/nopacs/v1)
+
+## Operating the archive
+
+- **Receive and exchange.** Configure DICOM receivers per tenant, query and retrieve studies, send to another archive, and connect modalities using worklist, MPPS and Storage Commitment. The conformance statement lists the supported services, SOP classes and transfer syntaxes. [DICOM conformance](https://github.com/amrshadid/nopacs/blob/v0.1.0-rc.1/CONFORMANCE.md)
+- **Control how studies are stored.** Use SQLite or PostgreSQL for the catalog and a directory or S3 for image files. The archive records manifests and checksums. Failed arrivals can be inspected in quarantine. [Archive concepts](https://nopacs.shadid.dev/docs/concepts/archive) · [Reception lifecycle](https://nopacs.shadid.dev/docs/use/receiving)
+- **Review what leaves the system.** Configure and test a de-identification profile, scope access by tenant and role, and inspect the audit trail. Stored pixels can still contain identifying text. A masked key also leaves the assistant host's own filesystem permissions in effect. [Profiles](https://nopacs.shadid.dev/docs/use/profiles) · [Security model](https://nopacs.shadid.dev/docs/concepts/security) · [Release limitations](https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1)
+- **Rehearse recovery.** Follow the restore procedure on copies of storage, with the originals out of reach. A restore that reaches live storage can take over its ownership records. [Backup and restore](https://nopacs.shadid.dev/docs/operate/backup)
+
+## Inspect the evidence
+
+The repository includes reproducible checks that send studies with DCMTK and pynetdicom, inspect the stored files with independent tools, and exercise transfers against Orthanc. The test guide lists the programs, datasets and commands needed to repeat each check. [Test procedures](https://nopacs.shadid.dev/docs/develop/gates) · [CI runs on develop](https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop)
+
+For a DICOM parser, pixel tools or network services inside your own Go program, use the library NoPACS itself depends on. [go-dicom](https://github.com/amrshadid/go-dicom)
+
+## Build from source
+
+With Go 1.26 or later, build both binaries from the repository root.
 
 ```sh
 CGO_ENABLED=0 go build -o bin/ ./cmd/nopacs ./cmd/nopacs-server
 bin/nopacs version
-bin/nopacs-server version
 ```
 
-`nopacs` is the command line, a client of the API that links no database or
-storage driver, so it can sit on an analyst's laptop. `nopacs-server` runs the
-installation and holds the commands that must touch the data directory while
-the server is stopped (`init`, `serve`, `backup`, `tenant import`). Both print
-the same version.
+The documentation index includes guides for running the server, writing clients and extending the backend. A plain-text index is available for coding assistants. [Documentation](docs/README.md) · [Agent index](https://nopacs.shadid.dev/llms.txt) · [Changelog](CHANGELOG.md)
 
-`make build VERSION=v0.1.0` builds both for every target in `bin/` with the
-version stamped in. Put `bin/` on your `PATH` for the commands below.
+## Contributing
 
-## Run
+Development happens on `develop`. Releases land on `main`. The contributor guide covers sign-off and local checks. Please use the private reporting route for security issues. [Contributor guide](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md)
 
-```sh
-nopacs-server init --data-dir ./data     # key file, master database; prints where the key file is
-nopacs-server serve --data-dir ./data    # the server, on the local socket in ./data/run
-nopacs tenant create lab1 --data-dir ./data   # a client: any other terminal
-```
-
-With no key, the `nopacs` commands reach the server on its local socket as the user that
-runs it; over the network (`--listen`, `--tls-cert`, `--tls-key`, and a key on
-the client) they need a key. [A first archive](docs/start/first-archive.md) goes on from here
-to a first study archived and read back, [Running NoPACs](docs/operate/running.md)
-to the storages, receivers and keys, and [the command line](docs/use/command-line.md)
-lists every command.
-
-## Documentation
-
-[docs/README.md](docs/README.md) is the index. In short:
-
-| If you | Start with |
-|---|---|
-| run NoPACs | [Install](docs/start/install.md), [in a container](docs/operate/containerization.md), [a first archive](docs/start/first-archive.md), [Running NoPACs](docs/operate/running.md), [the command line](docs/use/command-line.md), [settings](docs/operate/settings.md) |
-| build on its API | [The API overview](docs/api/overview.md), [receiving data through the API](docs/api/reception-walkthrough.md), [reading the archive](docs/use/reading.md); the contract is in `api/proto/nopacs/v1` |
-| extend the code | [Architecture](docs/develop/architecture.md), [the guides](docs/README.md#by-reader), [testing](docs/develop/testing.md), [gates and outside checks](docs/develop/gates.md) |
-| connect a modality, a viewer or another archive | [the DICOM Conformance Statement](CONFORMANCE.md): the SOP classes, transfer syntaxes and statuses the server supports |
-
-Each package's own documentation is its `doc.go` (`go doc ./internal/receive`);
-the pages in `docs/` hold what no single package can say.
-
-## Branches
-
-`develop` is where work goes, pushed once the gates pass; `main` holds releases
-and takes changes from `develop` only.
-
-## Contributing, security and conduct
-
-- [Contributing](CONTRIBUTING.md): the sign-off, the checks, the rules for the code.
-- [Security](SECURITY.md): report a vulnerability privately, never in an issue.
-- [Code of conduct](CODE_OF_CONDUCT.md).
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Licensed under Apache 2.0. [License](LICENSE) · [Notices](NOTICE)
