@@ -1,4 +1,4 @@
-export const appName = 'NoPACs';
+export const appName = 'nopacs';
 export const docsRoute = '/docs';
 
 export const gitConfig = {
@@ -15,11 +15,11 @@ export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 export const siteOrigin = 'https://nopacs.shadid.dev';
 export const siteUrl = `${siteOrigin}${basePath}`;
 export const siteDescription =
-  'NoPACs: a medical imaging archive in Go. It receives DICOM, de-identifies it, routes it to a storage, catalogs it as patient, study and series, keeps it whole, and serves it through an API with keys. Two static binaries, no CGO. Not a cleared medical device.';
+  'A DICOM archive for imaging applications. Receive, de-identify and store studies with nopacs, then connect a viewer, pipeline or agent through its APIs. Two static binaries, no CGO. Not a cleared medical device.';
 
 // The docs are written for the release being prepared, ahead of it. While
 // that is so, every page carries a notice; when the first release is out, set
 // prerelease to undefined and the notice goes.
 export const prerelease: { notice: string } | undefined = {
-  notice: 'NoPACs is in early development and has no release yet. These pages describe the development line.',
+  notice: 'Development documentation · v0.1.0-rc.1 is available for evaluation.',
 };
