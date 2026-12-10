@@ -109,7 +109,7 @@ const groups = [
   },
   {
     title: 'API and integration',
-    blurb: 'Build on NoPACs: the gRPC and Connect API and every method in it, the Python and TypeScript clients, DICOMweb, FHIR, webhooks and the MCP server.',
+    blurb: 'Build on nopacs: the gRPC and Connect API and every method in it, the Python and TypeScript clients, DICOMweb, FHIR, webhooks and the MCP server.',
     pages: [
       'api/overview',
       'api/integration',
@@ -138,6 +138,7 @@ const groups = [
     blurb: 'Every command, setting, variable, error, event and metric.',
     pages: [
       'reference/commands',
+      'reference/screens',
       'reference/settings',
       'reference/environment',
       'reference/errors',
@@ -147,7 +148,7 @@ const groups = [
   },
   {
     title: 'Source and contributing',
-    blurb: 'A tour of the source, how to send a change, the architecture and databases, testing and the gates, and guides to extending NoPACs.',
+    blurb: 'A tour of the source, how to send a change, the architecture and databases, testing and the gates, and guides to extending nopacs.',
     pages: [
       'develop/source',
       'develop/contributing',
@@ -249,6 +250,9 @@ function sentences(text, limit) {
 // toPage turns a markdown file into a Fumadocs page: front matter from its
 // heading and lead paragraph, links rewritten.
 function toPage(text, repoPath, pages) {
+  // Publish the lowercase name in prose while preserving literal commands and output.
+  text = text.replace(/^`{3}[^\n]*\n[\s\S]*?^`{3}[ \t]*$|^~{3}[^\n]*\n[\s\S]*?^~{3}[ \t]*$|`[^`\n]+`|\bNoPAC[sS]\b/gm,
+    (part) => /^NoPAC[sS]$/.test(part) ? 'nopacs' : part);
   const heading = text.match(/^# (.+)$/m);
   if (!heading) throw new Error(`${repoPath} has no "# " heading for its title`);
   // The summary a search engine shows under the page's link: an HTML comment
@@ -345,7 +349,7 @@ if (problems.length) {
 const index = [
   '---',
   'title: "Documentation"',
-  'description: "Guides and reference for building on the NoPACS imaging backend and operating an archive."',
+  'description: "Guides and reference for building on the nopacs imaging backend and operating an archive."',
   '---',
   '',
   '## Start here',
@@ -357,7 +361,7 @@ const index = [
   '- [Set up a DICOMweb viewer](/docs/api/dicomweb)',
   '- [Receive a signed webhook](/docs/use/webhooks)',
   '',
-  '**Not a cleared medical device.** NoPACs has no regulatory clearance as a medical device. A site that uses it in',
+  '**Not a cleared medical device.** nopacs has no regulatory clearance as a medical device. A site that uses it in',
   'clinical care is responsible for its own validation and for the regulatory obligations where it operates.',
   '',
   ...navigation.flatMap((group) => [
@@ -375,7 +379,7 @@ await writeFile(
   join(out, 'meta.json'),
   `${JSON.stringify(
     {
-      title: 'NoPACs',
+      title: 'nopacs',
       pages: ['index', ...navigation.flatMap((group) => [`---${group.title}---`, ...group.pages.map((p) => `./${p}`)])],
     },
     null,

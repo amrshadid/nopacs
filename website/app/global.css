@@ -3,47 +3,48 @@
 @import 'fumadocs-ui/css/preset.css';
 
 @theme {
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: var(--font-sans);
   --color-fd-background: #ffffff;
-  --color-fd-foreground: #162942;
-  --color-fd-muted: #f2f6fb;
-  --color-fd-muted-foreground: #52647c;
+  --color-fd-foreground: #202823;
+  --color-fd-muted: #f2f5f2;
+  --color-fd-muted-foreground: #525f57;
   --color-fd-card: #ffffff;
-  --color-fd-card-foreground: #162942;
+  --color-fd-card-foreground: #202823;
   --color-fd-popover: #ffffff;
-  --color-fd-popover-foreground: #162942;
-  --color-fd-border: #d9e2ee;
-  --color-fd-primary: #245dc1;
+  --color-fd-popover-foreground: #202823;
+  --color-fd-border: #d9dfda;
+  --color-fd-primary: #395f49;
   --color-fd-primary-foreground: #ffffff;
-  --color-fd-accent: #eaf2ff;
-  --color-fd-accent-foreground: #17499c;
-  --color-fd-secondary: #f1f5fa;
-  --color-fd-secondary-foreground: #253e5b;
-  --color-fd-ring: #3775d3;
+  --color-fd-accent: #eaf1eb;
+  --color-fd-accent-foreground: #345641;
+  --color-fd-secondary: #f1f4f2;
+  --color-fd-secondary-foreground: #33473b;
+  --color-fd-ring: #548064;
 }
 
 .dark {
-  --color-fd-background: #101a2b;
-  --color-fd-foreground: #e7efff;
-  --color-fd-muted: #19283c;
-  --color-fd-muted-foreground: #b0c0d6;
-  --color-fd-card: #142136;
-  --color-fd-card-foreground: #e7efff;
-  --color-fd-popover: #162337;
-  --color-fd-popover-foreground: #e7efff;
-  --color-fd-border: #31435c;
-  --color-fd-primary: #90baff;
-  --color-fd-primary-foreground: #102448;
-  --color-fd-accent: #203758;
-  --color-fd-accent-foreground: #bdd6ff;
-  --color-fd-secondary: #203049;
-  --color-fd-secondary-foreground: #d4e3f8;
-  --color-fd-ring: #89baff;
+  --color-fd-background: #111315;
+  --color-fd-foreground: #f3f4f6;
+  --color-fd-muted: #202623;
+  --color-fd-muted-foreground: #adb7b1;
+  --color-fd-card: #191d1b;
+  --color-fd-card-foreground: #f3f4f6;
+  --color-fd-popover: #1d221f;
+  --color-fd-popover-foreground: #f3f4f6;
+  --color-fd-border: #353c38;
+  --color-fd-primary: #a1b99e;
+  --color-fd-primary-foreground: #132017;
+  --color-fd-accent: #273b2d;
+  --color-fd-accent-foreground: #c9d9c7;
+  --color-fd-secondary: #262e29;
+  --color-fd-secondary-foreground: #dde6de;
+  --color-fd-ring: #99b79a;
 }
 
 body { font-family: var(--font-sans); }
 :focus-visible { outline: 2px solid var(--color-fd-ring); outline-offset: 3px; }
+.brand-name { color: var(--color-fd-primary); font-weight: 740; letter-spacing: -.045em; }
 .brand-docs { border-left: 1px solid var(--color-fd-border); padding-left: .6rem; color: var(--color-fd-muted-foreground); font-weight: 450; }
 .prerelease-banner { background: var(--color-fd-accent) !important; color: var(--color-fd-accent-foreground) !important; text-align: center; font-size: .8rem; }
 #nd-sidebar { background: var(--color-fd-background); }
@@ -69,19 +70,19 @@ figure.shiki .fd-scroll-container { max-height: none; }
 .docs-home { width: min(100% - 3rem, 72rem); margin: 0 auto; padding-bottom: 3rem; }
 .docs-home h1, .docs-home h2, .docs-home h3 { font-weight: 610; }
 .docs-hero { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: clamp(2rem, 6vw, 6rem); padding: clamp(3rem, 6vw, 6rem) 0; }
-.docs-hero h1 { font-size: clamp(2.65rem, 5vw, 4.6rem); line-height: 1.03; letter-spacing: -.065em; text-wrap: balance; }
+.docs-hero h1 { font-size: clamp(2.65rem, 5vw, 4.6rem); line-height: 1.03; letter-spacing: -.052em; text-wrap: balance; }
 .docs-hero > div > p { margin: 1.15rem 0 1.6rem; color: var(--color-fd-muted-foreground); max-width: 47ch; font-size: 1.15rem; line-height: 1.65; }
 .hero-links, .section-heading, .docs-home-footer { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
 .hero-links a, .section-heading a, .reference-links a, .install-example > a { display: inline-flex; gap: .45rem; align-items: center; color: var(--color-fd-primary); font-size: .9rem; font-weight: 560; }
 .hero-links .primary-link { border-radius: .55rem; padding: .75rem 1rem; background: var(--color-fd-primary); color: var(--color-fd-primary-foreground); }
 .docs-home a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.install-example { overflow: hidden; border: 1px solid var(--color-fd-border); border-radius: .85rem; min-width: 0; box-shadow: 0 10px 36px rgb(38 72 129 / 8%); }
+.install-example { overflow: hidden; border: 1px solid var(--color-fd-border); border-radius: .85rem; min-width: 0; box-shadow: 0 10px 36px rgb(34 57 41 / 8%); }
 .example-title { display: flex; align-items: center; gap: .5rem; padding: .9rem 1.15rem; font-size: .88rem; font-weight: 620; }
 .install-example [role='tablist'] { padding-inline: .6rem; }
-.install-example [role='tabpanel'] { background: #102744; color: #d9eaff; border-radius: 0; }
+.install-example [role='tabpanel'] { background: #181e1c; color: #e2ebe3; border-radius: 0; }
 .install-example pre { overflow-x: auto; min-height: 7.3rem; font: .82rem/1.75 var(--font-mono); }
-.install-example .shiki button { color: #d9eaff; }
-.install-example .shiki button:hover { background: #274565; }
+.install-example .shiki button { color: #e2ebe3; }
+.install-example .shiki button:hover { background: #34443a; }
 .install-example > a { padding: .85rem 1.15rem; }
 .docs-home > section + section { margin-bottom: 3.5rem; }
 .docs-home h2 { font-size: 1.65rem; letter-spacing: -.045em; }

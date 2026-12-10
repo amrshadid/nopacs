@@ -1,4 +1,4 @@
-// The notice on every page while NoPACS is in prerelease.
+// The notice on every page while nopacs is in prerelease.
 import { Banner } from 'fumadocs-ui/components/banner';
 import { prerelease } from '@/lib/shared';
 

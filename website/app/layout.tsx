@@ -1,23 +1,24 @@
-import { GeistSans } from 'geist/font/sans';
-import { GeistMono } from 'geist/font/mono';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/inter/wght-italic.css';
 import type { Metadata, Viewport } from 'next';
 import { Provider } from '@/components/provider';
-import { siteDescription, siteOrigin, siteUrl } from '@/lib/shared';
+import { basePath, siteDescription, siteOrigin, siteUrl } from '@/lib/shared';
 import './global.css';
 import { PrereleaseBanner } from '@/components/prerelease-banner';
 
 // The picture a link preview shows (1200 by 630, the size Open Graph and X
 // expect), made from the logo; every page shares it.
-const ogImage = { url: `${siteUrl}/og.png`, width: 1200, height: 630, alt: 'NoPACs: a medical imaging archive in Go' };
+const ogImage = { url: `${siteUrl}/og.png`, width: 1200, height: 630, alt: 'nopacs: a medical imaging archive in Go' };
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
   title: {
-    default: 'NoPACs: a medical imaging archive',
-    template: '%s · NoPACs',
+    default: 'nopacs: a medical imaging archive',
+    template: '%s · nopacs',
   },
   description: siteDescription,
-  applicationName: 'NoPACs',
+  icons: { icon: `${basePath}/logo.svg` },
+  applicationName: 'nopacs',
   keywords: [
     'DICOM',
     'medical imaging',
@@ -30,20 +31,20 @@ export const metadata: Metadata = {
     'Golang',
     'FHIR',
   ],
-  authors: [{ name: 'NoPACs contributors', url: 'https://github.com/amrshadid/nopacs' }],
+  authors: [{ name: 'nopacs contributors', url: 'https://github.com/amrshadid/nopacs' }],
   alternates: { canonical: `${siteUrl}/` },
   openGraph: {
     type: 'website',
-    siteName: 'NoPACs',
+    siteName: 'nopacs',
     url: `${siteUrl}/`,
-    title: 'NoPACs: a medical imaging archive',
+    title: 'nopacs: a medical imaging archive',
     description: siteDescription,
     images: [ogImage],
   },
   twitter: {
     card: 'summary_large_image',
     images: [ogImage.url],
-    title: 'NoPACs: a medical imaging archive',
+    title: 'nopacs: a medical imaging archive',
     description: siteDescription,
   },
   robots: { index: true, follow: true },
@@ -52,13 +53,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#101a2b' },
+    { media: '(prefers-color-scheme: dark)', color: '#111315' },
   ],
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
         <Provider>
           <PrereleaseBanner />

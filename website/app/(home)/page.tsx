@@ -3,13 +3,13 @@ import { ArrowRight, BookOpen, Braces, Database, Monitor, Radio, Workflow } from
 import { InstallTabs } from '@/components/install-tabs';
 import { basePath, siteDescription, siteUrl } from '@/lib/shared';
 
-// Structured data: what search engines read to describe NoPACs as software.
+// Structured data: what search engines read to describe nopacs as software.
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
       '@type': 'SoftwareSourceCode',
-      name: 'NoPACs',
+      name: 'nopacs',
       description: siteDescription,
       url: `${siteUrl}/`,
       codeRepository: 'https://github.com/amrshadid/nopacs',
@@ -19,7 +19,7 @@ const jsonLd = {
     },
     {
       '@type': 'SoftwareApplication',
-      name: 'NoPACs',
+      name: 'nopacs',
       applicationCategory: 'HealthApplication',
       operatingSystem: 'macOS, Linux, Windows',
       description: siteDescription,
@@ -45,8 +45,8 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <section className="docs-hero">
         <div>
-          <h1>Build with NoPACS</h1>
-          <p>Receive DICOM studies, query the archive and connect your viewer, pipeline or agent to one imaging backend.</p>
+          <h1>Build with <span className="brand-name">nopacs</span></h1>
+          <p>A DICOM archive for imaging applications. Receive a study, query its metadata and connect your viewer, pipeline or agent.</p>
           <div className="hero-links">
             <Link className="primary-link" href="/docs/start/first-archive">Create your first archive <ArrowRight size={16} /></Link>
             <Link href="/docs/api/overview">Explore the API <ArrowRight size={15} /></Link>
@@ -84,7 +84,7 @@ export default function HomePage() {
       <details className="architecture-detail">
         <summary>How the backend fits together</summary>
         <img src={`${basePath}/images/backend.drawio.png`} width={1490} height={634}
-          alt="Viewers, modalities and MCP clients connect to the NoPACS server, which writes catalog records to SQLite or PostgreSQL and image files to a directory or S3." />
+          alt="Viewers, modalities and MCP clients connect to the nopacs server, which writes catalog records to SQLite or PostgreSQL and image files to a directory or S3." />
         <Link href="/docs/develop/architecture">Explore the architecture →</Link>
       </details>
 

@@ -12,8 +12,8 @@ const examples = {
 
 export function InstallTabs() {
   return (
-    <section className="install-example" aria-label="Install NoPACS">
-      <div className="example-title"><Terminal size={16} /> Install NoPACS</div>
+    <section className="install-example" aria-label="Install nopacs">
+      <div className="example-title"><Terminal size={16} /> Install nopacs</div>
       <Tabs items={Object.keys(examples)} className="m-0 rounded-none border-x-0 shadow-none">
         {Object.entries(examples).map(([name, command]) => (
           <Tab key={name} value={name}>

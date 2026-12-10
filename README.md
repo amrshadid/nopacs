@@ -1,12 +1,7 @@
-<h1 align="center">NoPACS</h1>
+<h1 align="center"><img src="docs/images/nopacs.png" width="470" alt="nopacs"></h1>
 
-<p align="center"><strong>A DICOM backend for imaging applications.</strong><br>
+<p align="center"><strong>A DICOM archive for imaging applications.</strong><br>
 Build viewers, research pipelines and agent tools on a shared archive of studies, metadata and events.</p>
-
-<p align="center">
-  <img src="docs/images/screens/catalog-studies.svg" width="760" alt="Terminal client listing archived studies, modalities and instance counts."><br>
-  <img src="docs/images/screens/api-curl.svg" width="760" alt="Terminal showing a JSON API request and the caller's tenant grant.">
-</p>
 
 <p align="center">
   <a href="https://github.com/amrshadid/nopacs/releases"><img src="https://img.shields.io/github/v/release/amrshadid/nopacs?include_prereleases&amp;sort=semver" alt="Latest release, including prereleases"></a>
@@ -22,7 +17,14 @@ Build viewers, research pipelines and agent tools on a shared archive of studies
   <a href="https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1">Download</a>
 </p>
 
-![Modalities send studies to NoPACS. Viewers and services use DICOMweb or the application API. Assistants use MCP. The server keeps the catalog in SQLite or PostgreSQL and stores DICOM objects in a directory or S3.](docs/images/backend.drawio.png)
+<p align="center">
+  <img src="docs/images/screens/catalog-studies.svg" width="760" alt="Terminal client listing archived studies, modalities and instance counts."><br>
+  <img src="docs/images/screens/api-curl.svg" width="760" alt="Terminal showing a JSON API request and the caller's tenant grant.">
+</p>
+
+## Architecture
+
+![Modalities send studies to nopacs. Viewers and services use DICOMweb or the application API. Assistants use MCP. The server keeps the catalog in SQLite or PostgreSQL and stores DICOM objects in a directory or S3.](docs/images/backend.drawio.png)
 
 `nopacs-server` handles DICOM reception, de-identification profiles, storage, access grants and audit. Your application chooses how users see a study or what runs when one arrives. It uses the same public API as the `nopacs` command-line and terminal client. [Integration guide](docs/api/integration.md) · [Backend architecture](docs/develop/architecture.md)
 
@@ -30,7 +32,7 @@ Build viewers, research pipelines and agent tools on a shared archive of studies
 
 ## What can you build?
 
-| Application | What NoPACS provides |
+| Application | What nopacs provides |
 | --- | --- |
 | A study browser or viewer | Search studies and series with QIDO-RS, retrieve metadata and instances with WADO-RS, and upload with STOW-RS. [DICOMweb guide](https://nopacs.shadid.dev/docs/api/dicomweb) |
 | A processing pipeline | Subscribe to a signed webhook when an arrival settles. Inspect its outcome and counts before starting a job. A later arrival can add images to the same study. [Study events](https://nopacs.shadid.dev/docs/use/study-complete) · [Webhooks](https://nopacs.shadid.dev/docs/use/webhooks) |
@@ -39,7 +41,7 @@ Build viewers, research pipelines and agent tools on a shared archive of studies
 
 ### Start a job when a study arrives
 
-![NoPACS receives a study, finishes the reception and sends a signed study_settled webhook. An application verifies the delivery, fetches study data and runs its processing code.](docs/images/study-events.drawio.png)
+![nopacs receives a study, finishes the reception and sends a signed study_settled webhook. An application verifies the delivery, fetches study data and runs its processing code.](docs/images/study-events.drawio.png)
 
 A configured webhook reports how an arrival ended. Verify the signature, deduplicate retries by `webhook-id`, and check the outcome before fetching images. A later series can trigger another arrival for the same study. [Webhook contract](docs/use/webhooks.md) · [Arrival semantics](docs/use/study-complete.md)
 
@@ -121,7 +123,7 @@ The response identifies the local operator and returns the server version and co
 
 The repository includes reproducible checks that send studies with DCMTK and pynetdicom, inspect the stored files with independent tools, and exercise transfers against Orthanc. The test guide lists the programs, datasets and commands needed to repeat each check. [Test procedures](https://nopacs.shadid.dev/docs/develop/gates) · [CI runs on develop](https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop)
 
-For a DICOM parser, pixel tools or network services inside your own Go program, use the library NoPACS itself depends on. [go-dicom](https://github.com/amrshadid/go-dicom)
+For a DICOM parser, pixel tools or network services inside your own Go program, use the library nopacs itself depends on. [go-dicom](https://github.com/amrshadid/go-dicom)
 
 ## Build from source
 

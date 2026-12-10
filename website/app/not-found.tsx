@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 };
 
 const ways = [
-  { title: 'Home', href: '/', note: 'what NoPACs is, and how to install it' },
-  { title: 'Why NoPACs', href: '/docs/start/why', note: 'what it takes off your hands, and what to build on it' },
+  { title: 'Home', href: '/', note: 'what nopacs is, and how to install it' },
+  { title: 'Why nopacs', href: '/docs/start/why', note: 'what it takes off your hands, and what to build on it' },
   { title: 'Install', href: '/docs/start/install', note: 'the two programs, from source or as a container' },
   { title: 'By role', href: '/docs/use/by-role', note: 'what an administrator, operator, writer or reader does' },
   { title: 'Command line', href: '/docs/use/command-line', note: 'every command and option' },

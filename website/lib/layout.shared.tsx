@@ -8,8 +8,8 @@ export function baseOptions(): BaseLayoutProps {
       title: (
         <span className="inline-flex items-center gap-2 text-base font-semibold tracking-tight">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`${basePath}/logo.svg`} alt="" width={22} height={22} />
-          {appName}<span className="brand-docs">Docs</span>
+          <img src={`${basePath}/logo.svg`} alt="" width={28} height={28} />
+          <span className="brand-name">{appName}</span><span className="brand-docs">Docs</span>
         </span>
       ),
     },
