@@ -61,6 +61,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
   return (
     <DocsPage
+      className={page.url === '/docs' ? 'docs-index' : undefined}
       toc={page.data.toc}
       full={page.data.full}
       // A still marker on the one section being read (the top one in view, or
@@ -74,9 +75,9 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replaceAll('<', '\\u003c') }}
       />
-      <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
-      <div className="flex flex-row gap-2 items-center border-b pb-6">
+      <DocsTitle className="article-title">{page.data.title}</DocsTitle>
+      <DocsDescription className="article-intro">{page.data.description}</DocsDescription>
+      <div className="article-tools flex flex-wrap items-center gap-2">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover
           markdownUrl={markdownUrl}

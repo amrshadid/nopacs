@@ -1,31 +1,10 @@
-import { Archivo, IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
+import { GeistSans } from 'geist/font/sans';
+import { GeistMono } from 'geist/font/mono';
 import type { Metadata, Viewport } from 'next';
 import { Provider } from '@/components/provider';
 import { siteDescription, siteOrigin, siteUrl } from '@/lib/shared';
 import './global.css';
 import { PrereleaseBanner } from '@/components/prerelease-banner';
-
-// The faces of shadid.dev and its games: Archivo (with its width axis, for
-// the wide headings) and IBM Plex Mono for labels and code. Running text is
-// IBM Plex Sans: Archivo is a display face and tires the eye in paragraphs.
-const archivo = Archivo({
-  subsets: ['latin'],
-  axes: ['wdth'],
-  variable: '--font-archivo',
-});
-
-const plexSans = IBM_Plex_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
-  variable: '--font-plex-sans',
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-plex-mono',
-});
 
 // The picture a link preview shows (1200 by 630, the size Open Graph and X
 // expect), made from the logo; every page shares it.
@@ -72,14 +51,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fafaf7' },
-    { media: '(prefers-color-scheme: dark)', color: '#1c1e1d' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#101a2b' },
   ],
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${archivo.variable} ${plexSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <body className="flex flex-col min-h-screen">
         <Provider>
           <PrereleaseBanner />

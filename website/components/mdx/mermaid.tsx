@@ -31,80 +31,80 @@ function subscribeTheme(onChange: () => void) {
 }
 
 const sheetLight = {
-  background: '#fafaf7',
-  primaryColor: '#fafaf7',
-  primaryTextColor: '#141414',
-  primaryBorderColor: '#141414',
-  secondaryColor: '#f3e9e6',
-  secondaryBorderColor: '#c8201a',
-  secondaryTextColor: '#141414',
-  tertiaryColor: '#eeeee9',
-  tertiaryBorderColor: '#55554f',
-  tertiaryTextColor: '#141414',
-  lineColor: '#141414',
-  textColor: '#141414',
-  edgeLabelBackground: '#fafaf7',
-  clusterBkg: '#eeeee9',
-  clusterBorder: '#55554f',
-  noteBkgColor: '#f3e9e6',
-  noteBorderColor: '#c8201a',
-  noteTextColor: '#141414',
-  actorBkg: '#fafaf7',
-  actorBorder: '#141414',
-  actorTextColor: '#141414',
-  actorLineColor: '#55554f',
-  signalColor: '#141414',
-  signalTextColor: '#141414',
-  labelBoxBkgColor: '#fafaf7',
-  labelBoxBorderColor: '#141414',
-  labelTextColor: '#141414',
-  loopTextColor: '#141414',
-  activationBkgColor: '#e5e5df',
-  activationBorderColor: '#141414',
-  sequenceNumberColor: '#fafaf7',
+  background: '#ffffff',
+  primaryColor: '#ffffff',
+  primaryTextColor: '#19324c',
+  primaryBorderColor: '#19324c',
+  secondaryColor: '#e9f1ff',
+  secondaryBorderColor: '#3566b4',
+  secondaryTextColor: '#19324c',
+  tertiaryColor: '#f2f6fb',
+  tertiaryBorderColor: '#556e89',
+  tertiaryTextColor: '#19324c',
+  lineColor: '#19324c',
+  textColor: '#19324c',
+  edgeLabelBackground: '#ffffff',
+  clusterBkg: '#f2f6fb',
+  clusterBorder: '#556e89',
+  noteBkgColor: '#e9f1ff',
+  noteBorderColor: '#3566b4',
+  noteTextColor: '#19324c',
+  actorBkg: '#ffffff',
+  actorBorder: '#19324c',
+  actorTextColor: '#19324c',
+  actorLineColor: '#556e89',
+  signalColor: '#19324c',
+  signalTextColor: '#19324c',
+  labelBoxBkgColor: '#ffffff',
+  labelBoxBorderColor: '#19324c',
+  labelTextColor: '#19324c',
+  loopTextColor: '#19324c',
+  activationBkgColor: '#dce8f6',
+  activationBorderColor: '#19324c',
+  sequenceNumberColor: '#ffffff',
   // Table rows of an entity-relationship diagram.
-  rowOdd: '#fafaf7',
-  rowEven: '#eeeee9',
-  attributeBackgroundColorOdd: '#fafaf7',
-  attributeBackgroundColorEven: '#eeeee9',
+  rowOdd: '#ffffff',
+  rowEven: '#f2f6fb',
+  attributeBackgroundColorOdd: '#ffffff',
+  attributeBackgroundColorEven: '#f2f6fb',
 };
 
 const sheetDark = {
-  background: '#1c1e1d',
-  primaryColor: '#1c1e1d',
-  primaryTextColor: '#eaeae4',
-  primaryBorderColor: '#eaeae4',
-  secondaryColor: '#3a2421',
-  secondaryBorderColor: '#ff6a5c',
-  secondaryTextColor: '#eaeae4',
+  background: '#152237',
+  primaryColor: '#152237',
+  primaryTextColor: '#e7efff',
+  primaryBorderColor: '#e7efff',
+  secondaryColor: '#203758',
+  secondaryBorderColor: '#90baff',
+  secondaryTextColor: '#e7efff',
   tertiaryColor: '#141514',
-  tertiaryBorderColor: '#a3a39b',
-  tertiaryTextColor: '#eaeae4',
-  lineColor: '#eaeae4',
-  textColor: '#eaeae4',
-  edgeLabelBackground: '#1c1e1d',
+  tertiaryBorderColor: '#b0c0d6',
+  tertiaryTextColor: '#e7efff',
+  lineColor: '#e7efff',
+  textColor: '#e7efff',
+  edgeLabelBackground: '#152237',
   clusterBkg: '#141514',
-  clusterBorder: '#a3a39b',
-  noteBkgColor: '#3a2421',
-  noteBorderColor: '#ff6a5c',
-  noteTextColor: '#eaeae4',
-  actorBkg: '#1c1e1d',
-  actorBorder: '#eaeae4',
-  actorTextColor: '#eaeae4',
-  actorLineColor: '#a3a39b',
-  signalColor: '#eaeae4',
-  signalTextColor: '#eaeae4',
-  labelBoxBkgColor: '#1c1e1d',
-  labelBoxBorderColor: '#eaeae4',
-  labelTextColor: '#eaeae4',
-  loopTextColor: '#eaeae4',
-  activationBkgColor: '#262928',
-  activationBorderColor: '#eaeae4',
-  sequenceNumberColor: '#141414',
-  rowOdd: '#1c1e1d',
-  rowEven: '#262928',
-  attributeBackgroundColorOdd: '#1c1e1d',
-  attributeBackgroundColorEven: '#262928',
+  clusterBorder: '#b0c0d6',
+  noteBkgColor: '#203758',
+  noteBorderColor: '#90baff',
+  noteTextColor: '#e7efff',
+  actorBkg: '#152237',
+  actorBorder: '#e7efff',
+  actorTextColor: '#e7efff',
+  actorLineColor: '#b0c0d6',
+  signalColor: '#e7efff',
+  signalTextColor: '#e7efff',
+  labelBoxBkgColor: '#152237',
+  labelBoxBorderColor: '#e7efff',
+  labelTextColor: '#e7efff',
+  loopTextColor: '#e7efff',
+  activationBkgColor: '#203049',
+  activationBorderColor: '#e7efff',
+  sequenceNumberColor: '#19324c',
+  rowOdd: '#152237',
+  rowEven: '#203049',
+  attributeBackgroundColorOdd: '#152237',
+  attributeBackgroundColorEven: '#203049',
 };
 
 // The widest a diagram may be drawn before it would shrink to fit the page's
@@ -255,16 +255,15 @@ async function renderReadable(mermaid: Mermaid, id: string, chart: string): Prom
   return out;
 }
 
-// The docs' classDef lines are written in the light sheet's colours, which
-// Mermaid puts inline as !important; in the dark theme they become the dark
-// sheet's, so a highlighted box is not a light patch with dark text.
-const lightToDark: [RegExp, string][] = [
-  [/#f3e9e6/gi, sheetDark.secondaryColor],
-  [/#c8201a/gi, sheetDark.secondaryBorderColor],
-  [/color:\s*(?:#141414|rgb\(20, 20, 20\))/gi, `color: ${sheetDark.textColor}`],
-];
-const forTheme = (svg: string, theme: 'dark' | 'default') =>
-  theme === 'dark' ? lightToDark.reduce((s, [from, to]) => s.replace(from, to), svg) : svg;
+// Some source diagrams include explicit emphasis colours. Map them along
+// with the renderer palette so those labels remain readable in either theme.
+function forTheme(svg: string, theme: 'dark' | 'default') {
+  const colors = theme === 'dark' ? sheetDark : sheetLight;
+  return svg
+    .replace(/#f3e9e6/gi, colors.secondaryColor)
+    .replace(/#c8201a/gi, colors.secondaryBorderColor)
+    .replace(/color:\s*(?:#141414|rgb\(20, 20, 20\))/gi, `color: ${colors.textColor}`);
+}
 
 function MermaidContent({ chart }: { chart: string }) {
   const id = useId();
@@ -279,8 +278,6 @@ function MermaidContent({ chart }: { chart: string }) {
     securityLevel: 'strict',
     fontFamily: 'inherit',
     themeCSS: baseCSS,
-    // Drawn as the sheets are: ink lines on paper, square boxes, red for
-    // what is highlighted.
     theme: 'base',
     // The flat look: Mermaid 12's default 'neo' adds drop shadows and tinted edges.
     look: 'classic',
@@ -297,7 +294,7 @@ function MermaidContent({ chart }: { chart: string }) {
   );
   if (!rendered) {
     return (
-      <pre className="my-6 overflow-x-auto border-2 border-[var(--red)] bg-[var(--ground)] p-3 font-mono text-[0.8125rem]">
+      <pre className="my-6 overflow-x-auto rounded-lg border border-fd-border bg-fd-muted p-3 font-mono text-[0.8125rem]">
         <code>{chart}</code>
       </pre>
     );

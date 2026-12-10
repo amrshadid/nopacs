@@ -4,9 +4,14 @@
 Build viewers, research pipelines and agent tools on a shared archive of studies, metadata and events.</p>
 
 <p align="center">
+  <img src="docs/images/screens/catalog-studies.svg" width="760" alt="Terminal client listing archived studies, modalities and instance counts."><br>
+  <img src="docs/images/screens/api-curl.svg" width="760" alt="Terminal showing a JSON API request and the caller's tenant grant.">
+</p>
+
+<p align="center">
   <a href="https://github.com/amrshadid/nopacs/releases"><img src="https://img.shields.io/github/v/release/amrshadid/nopacs?include_prereleases&amp;sort=semver" alt="Latest release, including prereleases"></a>
   <a href="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml?query=branch%3Adevelop"><img src="https://github.com/amrshadid/nopacs/actions/workflows/checks.yml/badge.svg?branch=develop" alt="Tests and checks on develop"></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-DCO-246758" alt="Contributor guide and DCO sign-off"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-DCO-315ba2" alt="Contributor guide and DCO sign-off"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3c5974" alt="Apache License 2.0"></a>
 </p>
 
@@ -90,16 +95,6 @@ nopacs catalog series lab1
 ```
 
 For this fixture the reception should reach `done` with one archived instance. The catalog should show one CT series. The first-archive guide also shows how to read the metadata and download the result. [First archive walkthrough](https://nopacs.shadid.dev/docs/start/first-archive)
-
-</details>
-
-<details>
-<summary>Inspect the catalog with the terminal client</summary>
-
-<p align="center">
-  <img src="docs/images/screens/catalog-studies.svg" width="800" alt="The NoPACS terminal client listing a patient's archived studies, with modality, series count, instance count and archive size."><br>
-  <em>The terminal client reads the study catalog through the same API available to your application.</em>
-</p>
 
 </details>
 

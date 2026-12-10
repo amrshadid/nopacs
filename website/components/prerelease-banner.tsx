@@ -1,4 +1,4 @@
-// The notice on every page while NoPACs has no release.
+// The notice on every page while NoPACS is in prerelease.
 import { Banner } from 'fumadocs-ui/components/banner';
 import { prerelease } from '@/lib/shared';
 
@@ -7,9 +7,9 @@ export function PrereleaseBanner() {
   return (
     <Banner height="2.5rem" className="prerelease-banner">
       <span className="hidden xl:inline">
-        {prerelease.notice} Not a cleared medical device: send only synthetic or public test data.
+        {prerelease.notice} For synthetic or public test data. No medical device clearance.
       </span>
-      <span className="xl:hidden">Early development · not a cleared medical device</span>
+      <span className="xl:hidden">Development docs · Use synthetic or public test data</span>
     </Banner>
   );
 }

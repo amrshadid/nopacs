@@ -181,7 +181,8 @@ function pageURL(page) {
   return page === 'index' ? '/docs' : `/docs/${page}`;
 }
 
-const imageFiles = new Set(); // paths under docs/images, to copy
+// The landing page also uses the backend diagram from the repository README.
+const imageFiles = new Set(['backend.drawio.png']);
 
 // rewriteLinks resolves the relative links and images of a file at repoPath
 // (a path from the repository root, posix style). Fenced code is left alone.
@@ -344,8 +345,17 @@ if (problems.length) {
 const index = [
   '---',
   'title: "Documentation"',
-  'description: "NoPACs, a medical imaging archive: pages for people who use it, deploy it, administer it, and build on it."',
+  'description: "Guides and reference for building on the NoPACS imaging backend and operating an archive."',
   '---',
+  '',
+  '## Start here',
+  '',
+  'Choose the workflow you want to try with public or synthetic data.',
+  '',
+  '- [Create your first archive](/docs/start/first-archive)',
+  '- [Connect your application](/docs/api/integration)',
+  '- [Set up a DICOMweb viewer](/docs/api/dicomweb)',
+  '- [Receive a signed webhook](/docs/use/webhooks)',
   '',
   '**Not a cleared medical device.** NoPACs has no regulatory clearance as a medical device. A site that uses it in',
   'clinical care is responsible for its own validation and for the regulatory obligations where it operates.',

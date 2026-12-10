@@ -1,4 +1,4 @@
-export const appName = 'NoPACs';
+export const appName = 'NoPACS';
 export const docsRoute = '/docs';
 
 export const gitConfig = {
@@ -21,5 +21,5 @@ export const siteDescription =
 // that is so, every page carries a notice; when the first release is out, set
 // prerelease to undefined and the notice goes.
 export const prerelease: { notice: string } | undefined = {
-  notice: 'NoPACs is in early development and has no release yet. These pages describe the development line.',
+  notice: 'Development documentation · v0.1.0-rc.1 is available for evaluation.',
 };
