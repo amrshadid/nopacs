@@ -437,7 +437,7 @@ func TestEveryCommandHasHelp(t *testing.T) {
 // noun more, none less.
 func TestGrammar(t *testing.T) {
 	want := map[string]bool{
-		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp": true, "upload": true,
+		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp config": true, "upload": true,
 		"context add": true, "context list": true, "context show": true, "context use": true, "context remove": true,
 		"tenant create": true, "tenant list": true, "tenant show": true, "tenant status": true, "tenant delete": true,
 		"tenant export": true, "tenant reclaim": true, "tenant restore": true,

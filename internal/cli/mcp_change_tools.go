@@ -256,10 +256,18 @@ func (t *mcpTools) changeTools() []mcp.Tool {
 		Description: "The full help of a command a manage_ tool runs: its usage, what it does, its examples and every flag with what it means, and the flags the tools do not take. Read it before a first call of a command.",
 		InputSchema: schema([]string{"command"},
 			`"command": {"type": "string", "description": "The command, as an action of a manage_ tool names it. Example: \"receiver update\"."}`),
-		Call: t.commandHelp,
+		Static: true,
+		Call:   t.commandHelp,
 	})
 	return out
 }
+
+// mcpOwnMembers are the members of a change's answer that are this program's
+// own words (the command line, the token, the next step, the document's
+// size): the person approves what they show, so they are never cut. The
+// members that hold what the archive or a command answered (current, answer,
+// serverPreview, notes) keep the cut.
+var mcpOwnMembers = []string{"commandLine", "next", "document", "confirmToken", "expiresAt", "action", "preview"}
 
 // changeTool builds one tool from its spec and the commands it runs.
 func (t *mcpTools) changeTool(spec mcpChangeTool) mcp.Tool {
@@ -309,6 +317,7 @@ func (t *mcpTools) changeTool(spec mcpChangeTool) mcp.Tool {
 	return mcp.Tool{
 		Name: spec.name, Title: spec.title, Description: b.String(),
 		InputSchema: schema([]string{"action"}, props...),
+		OwnMembers:  mcpOwnMembers,
 		Changes:     changes, Destructive: changes && spec.destructive, Idempotent: !changes || spec.idempotent,
 		Call: func(ctx context.Context, args mcp.Args) (string, error) {
 			return t.callChange(ctx, spec.name, args)

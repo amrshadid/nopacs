@@ -182,6 +182,11 @@ var relations = map[string]relation{
 		usedBy:  "nopacs-server backup verify and restore, run on the server's machine",
 		example: `  nopacs backup create --out /backups/nopacs-2026-11-24.backup`,
 	},
+	"mcp": {
+		needs:   "a masked key (nopacs key create --masked) with a grant on the tenants the assistant may read, saved in a context or a key file",
+		usedBy:  "an AI assistant's host, which starts nopacs mcp (nopacs mcp config prints how) or reaches its HTTPS gateway",
+		example: `  nopacs mcp config --format servers-json --context lab-agent`,
+	},
 	"context": {
 		needs:   "a server's address and, for the network, a key file",
 		usedBy:  "every command: --context NAME, NOPACS_CONTEXT or the current context finds the server",

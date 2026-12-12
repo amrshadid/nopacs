@@ -188,6 +188,7 @@ func (t *mcpTools) readTools() []mcp.Tool {
 			Name: "agent_guide", Title: "Agent guide",
 			Description: "The NoPACs agent guide: every command of the nopacs command line with its flags, the shape of its JSON, the exit codes and what a masked key is refused. Useful to suggest a command a person can run.",
 			InputSchema: schema(nil),
+			Static:      true,
 			Call:        t.agentGuide,
 		},
 	}

@@ -87,6 +87,18 @@ func (s *Server) safeAnswer(ctx context.Context, t *toolEntry, args Args) (parts
 // answer cut in part would show the model a series it did not see whole
 // without saying so.
 func (s *Server) contentResult(t *toolEntry, parts []Content) map[string]any {
+	if !t.Static {
+		// The one place text read from the archive is made safe to hand to a
+		// model; see cleanText. Pictures pass as they are.
+		clean := make([]Content, len(parts))
+		for i, p := range parts {
+			if !p.isImage() {
+				p.Text = cleanText(p.Text, s.MaxValue, t.OwnMembers)
+			}
+			clean[i] = p
+		}
+		parts = clean
+	}
 	textBytes, imageBytes := 0, 0
 	for _, p := range parts {
 		if !p.isImage() {
@@ -113,7 +125,11 @@ func (s *Server) contentResult(t *toolEntry, parts []Content) map[string]any {
 		if p.isImage() {
 			content = append(content, map[string]any{"type": "image", "mimeType": p.MIMEType, "data": base64.StdEncoding.EncodeToString(p.Data)})
 		} else {
-			content = append(content, map[string]any{"type": "text", "text": p.Text})
+			part := map[string]any{"type": "text", "text": p.Text}
+			if !t.Static {
+				part["_meta"] = map[string]any{untrustedKey: untrustedLabel}
+			}
+			content = append(content, part)
 		}
 	}
 	return map[string]any{"content": content, "isError": false}

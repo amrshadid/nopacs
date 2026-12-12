@@ -1097,6 +1097,16 @@ Usage: `nopacs mcp [flags]`
 | `--tls-cert` | string |  | path of the PEM certificate (with its chain) the gateway serves HTTPS with; needs --tls-key |
 | `--tls-key` | string |  | path of the PEM private key of --tls-cert |
 
+#### `nopacs mcp config`
+
+Print the text that tells an assistant's host to start this program with a context
+
+Usage: `nopacs mcp config --format FORMAT --context NAME [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--format` | string |  | the shape to print: servers-json, entry-json, toml, command |
+
 ### `nopacs node`
 
 Add, list, show, change, remove, try, query and retrieve from the archives a tenant pulls studies in from

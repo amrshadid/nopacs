@@ -54,6 +54,10 @@ type Env struct {
 	// gives (5 seconds), widened when it says to slow down. A test sets it
 	// short.
 	KeyPollPause time.Duration
+	// Executable returns the path of the running program, for the snippets
+	// "mcp config" prints; os.Executable when nil. A test sets it to a fixed
+	// path.
+	Executable func() (string, error)
 }
 
 // withDefaults fills what a caller left unset.
