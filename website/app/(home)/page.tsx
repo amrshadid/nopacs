@@ -245,11 +245,11 @@ export default function HomePage() {
                 <p className="text-[var(--ink-2)]">
                   What the assistant reads goes to its model&apos;s vendor. Masking keeps that to the de-identified
                   archive; whether the vendor may see even that is your decision. De-identified data can still point to
-                  a person, and faces are removed only where{' '}
+                  a person. A head scan is drawn for it only once{' '}
                   <Link href="/docs/use/defacing" className="underline decoration-[var(--red)] decoration-2 underline-offset-2">
                     defacing
                   </Link>{' '}
-                  is on.{' '}
+                  removed the face, unless an administrator allows it.{' '}
                   <Link
                     href="/docs/use/mcp#what-masking-protects-and-what-it-does-not"
                     className="font-semibold text-[var(--ink)] underline decoration-[var(--red)] decoration-2 underline-offset-2"

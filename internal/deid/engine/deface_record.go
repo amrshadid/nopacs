@@ -78,6 +78,18 @@ func RecordDefacing(ds *dataset.Dataset, method string, written *Written) error 
 	return nil
 }
 
+// Defaced reports whether ds's record of how it was de-identified says its
+// face and ears were removed: De-identification Method Code Sequence
+// (0012,0064) holds the code of the Clean Recognizable Visual Features
+// Option (113102, PS3.15 E.3.2), as RecordDefacing writes it.
+func Defaced(ds *dataset.Dataset) bool {
+	if ds == nil {
+		return false
+	}
+	defaced := anonymize.MethodCleanRecognizableVisualFeatures.Code()
+	return slices.ContainsFunc(readCodes(ds), func(c anonymize.MethodCode) bool { return c.Value == defaced.Value })
+}
+
 // readCodes returns the codes ds's De-identification Method Code Sequence
 // holds, in order, as writtenCodes reads them; none when it holds none.
 func readCodes(ds *dataset.Dataset) []anonymize.MethodCode {

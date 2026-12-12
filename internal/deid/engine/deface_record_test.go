@@ -77,3 +77,27 @@ func TestRecordDefacingAddsToTheRecord(t *testing.T) {
 		}
 	}
 }
+
+// TestDefacedReadsTheRecord guards the reading a masked key's pictures of a
+// head are judged by: a data set is defaced only when its code sequence
+// holds 113102, as RecordDefacing writes it; none, a nil one, and one a
+// profile de-identified without defacing are not.
+func TestDefacedReadsTheRecord(t *testing.T) {
+	if Defaced(nil) || Defaced(dataset.NewDataset()) {
+		t.Error("a data set with no record is read as defaced")
+	}
+	ds := dataset.NewDataset()
+	if err := anonymize.RecordDeidentificationMethod(ds, []anonymize.MethodCode{anonymize.MethodBasicProfile.Code()},
+		anonymize.MethodRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if Defaced(ds) {
+		t.Error("a data set de-identified without defacing is read as defaced")
+	}
+	if err := RecordDefacing(ds, "a defacing method", nil); err != nil {
+		t.Fatal(err)
+	}
+	if !Defaced(ds) {
+		t.Error("a data set RecordDefacing recorded is not read as defaced")
+	}
+}

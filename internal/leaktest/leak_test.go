@@ -185,7 +185,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	codes, edits := runCLICases(t, bin, s.listen, w, f, keys, rec)
 	checkProfileEdit(t, s, bin, w, f, edits)
 	t.Logf("the command line: %v", time.Since(start).Round(time.Second))
-	leaves := guideLeaves(t, bin)
+	leaves, listed := guideLeaves(t, bin)
 	covered := map[string]bool{}
 	for n := range cliCases(w, f, "x") {
 		covered[n] = true
@@ -196,7 +196,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 		}
 	}
 	for n := range covered {
-		if !contains(leaves, n) {
+		if !contains(listed, n) {
 			t.Errorf("a case for %q, which the program's guide does not list", n)
 		}
 	}

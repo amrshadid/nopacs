@@ -158,6 +158,32 @@ defaced before, leaves the series recorded as not defaced, with the reason
 The defaced slices are written uncompressed, so a series received compressed
 takes more room once archived.
 
+## Pictures for masked keys
+
+A masked key, the kind given to an AI assistant
+([masked keys](mcp.md#what-masking-protects-and-what-it-does-not)), is drawn
+no picture of an image that may show a face and whose record holds no code
+`113102`: an MR or CT image whose Body Part Examined (0018,0015) names the
+head or the neck, or names no part at all, and a rendering of the head saved
+with no Modality or as OT or SC. The rule covers the pictures the server
+draws (the rendered and thumbnail resources, and so the MCP image tools); a
+masked key with a read grant can still retrieve the instance itself. The request is refused 403, naming why
+and what changes it, and the refusal is in the audit. A series whose body
+part names another part (CHEST, KNEE) is drawn as before, and a key that is
+not masked is drawn every picture.
+
+Turning defacing on removes the face from head series as they arrive, and
+their pictures are drawn from then on; series archived before keep their
+face and stay refused. An administrator of the installation who has decided
+a tenant's heads may leave the site with their face, for instance under a
+consent that covers it, sets the tenant's switch:
+
+```sh
+nopacs setting set deface.masked-pictures true --tenant lab1
+```
+
+Neither the tenant's own admin nor a masked key can set it.
+
 ## Radiotherapy structures
 
 An RT Structure Set draws its body contour around the skin, face included,

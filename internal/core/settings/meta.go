@@ -92,6 +92,7 @@ var metas = map[string]meta{
 	"backup.max-duration":            {form: FormDuration, min: "1m", max: "7d", meaning: "the longest a backup over the API may run"},
 	"correction.batch-max":           {form: FormCount, min: "1", max: "10000", meaning: "the most patients, studies or series one batch delete names"},
 	"deface":                         {form: FormChoice, choices: DefaceModes, meaning: "whether the face and ears of head MR and CT series are removed at reception, and whether a series that cannot be is held"},
+	"deface.masked-pictures":         {form: FormBool, meaning: "whether a masked key may be drawn pictures of head MR and CT images not recorded as defaced"},
 	"deid.base-profile":              {form: FormText, off: "", offMeans: "no base", meaning: "the profile every receiver and route must be at least as strict as"},
 	"deid.change-trial-studies":      {form: FormCount, min: "1", max: "200", meaning: "how many recent studies a new profile version is tried over"},
 	"deid.list-cache-bytes":          {form: FormSize, min: "64MiB", max: "16GiB", meaning: "the memory the compiled text lists of profiles are kept in"},

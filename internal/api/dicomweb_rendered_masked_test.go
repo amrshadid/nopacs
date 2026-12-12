@@ -18,7 +18,7 @@ import (
 
 // TestDICOMwebPicturesShowAMaskedKeyOnlyCleanPixels guards the pictures a
 // masked key may see, each rendered and thumbnail resource of an instance
-// and of its series: an MR image archived de-identified (Image Type
+// and of its series: an MR image of a knee archived de-identified (Image Type
 // DERIVED\SECONDARY, of its scanner's SOP class) is drawn; an ultrasound
 // image whose archived header leaves it at risk of burned-in text (its
 // modality, Burned In Annotation not NO) and a CT image a pixel rule
@@ -28,7 +28,7 @@ import (
 func TestDICOMwebPicturesShowAMaskedKeyOnlyCleanPixels(t *testing.T) {
 	t.Parallel()
 	f := newPlaceFixture(t)
-	mr, us, ct := corpusFile(t, "MR_small.dcm"), corpusFile(t, testkit.PixelTemplateImage), corpusFile(t, "CT_small.dcm")
+	mr, us, ct := withBodyPart(t, corpusFile(t, "MR_small.dcm"), "KNEE"), corpusFile(t, testkit.PixelTemplateImage), corpusFile(t, "CT_small.dcm")
 	a := receiveArchive(t, f, [][]byte{mr, us, ct})
 	a.settle(t)
 	u := map[string]uids{"mr": uidsOfFile(t, mr), "us": uidsOfFile(t, us), "ct": uidsOfFile(t, ct)}
@@ -103,6 +103,24 @@ func withImageType(t *testing.T, file []byte, value string) []byte {
 	return append(out, file[at+8+old:]...)
 }
 
+// withBodyPart returns MR_small or CT_small with Body Part Examined
+// (0018,0015) written as part, after Contrast/Bolus Agent (0018,0010), the
+// element before its place in both.
+func withBodyPart(t *testing.T, file []byte, part string) []byte {
+	t.Helper()
+	at := bytes.Index(file, []byte{0x18, 0x00, 0x10, 0x00, 'L', 'O'})
+	if at < 0 {
+		t.Fatal("the file has no Contrast/Bolus Agent in explicit VR")
+	}
+	end := at + 8 + int(binary.LittleEndian.Uint16(file[at+6:]))
+	if len(part)%2 == 1 {
+		part += " "
+	}
+	out := append([]byte{}, file[:end]...)
+	out = append(out, explicitShort(0x0018, 0x0015, "CS", []byte(part))...)
+	return append(out, file[end:]...)
+}
+
 // withBurnedInNo returns CT_small with Burned In Annotation (0028,0301) NO
 // written in its place, before Rescale Intercept (0028,1052).
 func withBurnedInNo(t *testing.T, file []byte) []byte {
@@ -126,7 +144,7 @@ func withBurnedInNo(t *testing.T, file []byte) []byte {
 func TestDICOMwebPicturesRefuseAMaskedKeyAScreenSave(t *testing.T) {
 	t.Parallel()
 	f := newPlaceFixture(t)
-	screen := withImageType(t, corpusFile(t, "CT_small.dcm"), `DERIVED\SECONDARY\SCREEN SAVE`)
+	screen := withImageType(t, withBodyPart(t, corpusFile(t, "CT_small.dcm"), "CHEST"), `DERIVED\SECONDARY\SCREEN SAVE`)
 	cleared := reUID(t, withBurnedInNo(t, screen), '7')
 	a := receiveArchive(t, f, [][]byte{screen, cleared})
 	a.settle(t)

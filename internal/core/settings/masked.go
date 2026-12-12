@@ -56,6 +56,9 @@ const (
 	// disposal, a profile change after a trial), so it must not also
 	// weaken the guard.
 	MaskedSafeguard
+	// MaskedFace is whether pictures of heads not defaced may be drawn for
+	// a masked key: the face they show leaves the site with them.
+	MaskedFace
 )
 
 // maskedRefusals are the settings a masked key may never change, with why.
@@ -120,6 +123,8 @@ var maskedRefusals = map[string]MaskedReason{
 	ScrubArchiveSample:     MaskedSafeguard,
 	ReplicaRepair:          MaskedSafeguard,
 	StorageReserve:         MaskedSafeguard,
+
+	DefaceMaskedPictures: MaskedFace,
 }
 
 // MaskedRefusal says why a masked key may never set or unset the setting
