@@ -360,8 +360,8 @@ func TestCostIsTheSameOnAnyProcessorCount(t *testing.T) {
 }
 
 // TestApplyKeepsTheSeries guards Apply's contract: the series given is not
-// changed, an unedited data set is passed through, a compressed series is
-// written native with the same pixels as the native one, and a plan that
+// changed, an unedited data set is passed through, a series in a lossless
+// syntax keeps it with the same pixels as the native one, and a plan that
 // does not deface is refused.
 func TestApplyKeepsTheSeries(t *testing.T) {
 	t.Parallel()
@@ -412,8 +412,8 @@ func TestApplyKeepsTheSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range plan.Edits {
-		if ts := out2[e.Source].TransferSyntaxUID(); ts != "1.2.840.10008.1.2.1" {
-			t.Fatalf("an edited compressed data set is written as %s, not native", ts)
+		if ts := out2[e.Source].TransferSyntaxUID(); ts != "1.2.840.10008.1.2.5" {
+			t.Fatalf("an edited RLE data set is written as %s, not in RLE", ts)
 		}
 		p1, _ := out[e.Source].DecodedPixelData()
 		p2, _ := out2[e.Source].DecodedPixelData()

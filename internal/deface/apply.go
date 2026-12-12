@@ -11,9 +11,13 @@ import (
 
 // Apply carries out a plan Decide made for series: each data set the plan
 // edits is copied and its masked pixels filled, through go-dicom's
-// redaction a frame at a time (dataset.DecompressRedactingRegionsWith): a
-// compressed image is decoded frame by frame and left native, a native one
-// filled in place of the copy. The result has the series' length and order;
+// redaction a frame at a time (dataset.RecompressRedactingRegionsWith): an
+// image in a lossless syntax is decoded, filled and coded again in that
+// syntax a frame at a time, so a defaced file does not grow; one in a lossy
+// syntax is left native, since coding it again would lose more (PS3.3
+// C.7.6.1.1.5), with its transfer syntax changed to match, which the writer
+// takes; a native one is filled in place of the copy. The result has the
+// series' length and order;
 // a data set with no edit is the one given, unchanged and not copied. The
 // series given is never changed.
 //
@@ -30,7 +34,7 @@ func Apply(series []*dataset.Dataset, plan *Plan) ([]*dataset.Dataset, error) {
 		}
 		copied := series[edit.Source].Clone()
 		fill := edit.Fill
-		if err := copied.DecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &fill, Masks: edit.Masks}); err != nil {
+		if _, err := copied.RecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &fill, Masks: edit.Masks}); err != nil {
 			return nil, fmt.Errorf("deface: data set %d: %w", edit.Source, err)
 		}
 		out[edit.Source] = copied
