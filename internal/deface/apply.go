@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/tag"
+	"github.com/amrshadid/go-dicom/uid"
 )
 
 // Apply carries out a plan Decide made for series: each data set the plan
@@ -34,10 +37,46 @@ func Apply(series []*dataset.Dataset, plan *Plan) ([]*dataset.Dataset, error) {
 		}
 		copied := series[edit.Source].Clone()
 		fill := edit.Fill
-		if _, err := copied.RecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &fill, Masks: edit.Masks}); err != nil {
+		stored := copied.TransferSyntaxUID()
+		kept, err := copied.RecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &fill, Masks: edit.Masks})
+		if err != nil {
 			return nil, fmt.Errorf("deface: data set %d: %w", edit.Source, err)
+		}
+		if !kept {
+			if err := markLossy(copied, stored); err != nil {
+				return nil, fmt.Errorf("deface: data set %d: %w", edit.Source, err)
+			}
 		}
 		out[edit.Source] = copied
 	}
 	return out, nil
+}
+
+// The attributes that record a loss of image quality (PS3.3 C.7.6.1.1.5).
+var (
+	tagLossyCompression = tag.New(0x0028, 0x2110)
+	tagLossyMethod      = tag.New(0x0028, 0x2114)
+)
+
+// markLossy records, in a data set written decoded from the lossy syntax
+// stored, that its pixels went through a lossy compression: Lossy Image
+// Compression 01 and, when absent, its method by the syntax (PS3.3
+// C.7.6.1.1.5). A syntax that is not lossy marks nothing.
+func markLossy(ds *dataset.Dataset, stored string) error {
+	facts, ok := uid.GetTransferSyntaxFacts(stored)
+	if !ok || facts.LossyMethod == "" {
+		return nil
+	}
+	ds.Remove(tagLossyCompression)
+	if err := ds.Add(dataelem.NewDataElement(tagLossyCompression, dataelem.CS, "01")); err != nil {
+		return err
+	}
+	if _, has := ds.Get(tagLossyMethod); has {
+		return nil
+	}
+	method := facts.LossyMethod
+	if len(method)%2 == 1 {
+		method += " "
+	}
+	return ds.Add(dataelem.NewDataElement(tagLossyMethod, dataelem.CS, method))
 }
