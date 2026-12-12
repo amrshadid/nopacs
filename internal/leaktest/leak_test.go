@@ -204,6 +204,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	drainAudit(t, s, w, rec)
 	s.stop()
 	addLog(rec, s.log.String(), keysFrom)
+	checkLogCopies(t, s)
 	readDatabases(t, s, rec)
 
 	rec.mu.Lock()

@@ -112,7 +112,7 @@ func (r *replayStream) Receive(msg any) error {
 		proto.Reset(dst)
 		proto.Merge(dst, r.peeked)
 		r.peeked = nil
-		r.logMessage("message received", dst)
+		r.logMessage(false, dst)
 		return nil
 	}
 	r.s.at(r.ctx, pointReceive)
@@ -124,7 +124,7 @@ func (r *replayStream) Receive(msg any) error {
 		}
 		return err
 	}
-	r.logMessage("message received", msg)
+	r.logMessage(false, msg)
 	return nil
 }
 
@@ -151,7 +151,7 @@ func (r *replayStream) Send(msg any) error {
 			return connect.NewError(connect.CodeResourceExhausted, "the answer is larger than the 4 MiB limit")
 		}
 	}
-	r.logMessage("message sent", msg)
+	r.logMessage(true, msg)
 	return r.ServerStream.Send(msg)
 }
 
@@ -161,16 +161,24 @@ func (r *replayStream) Send(msg any) error {
 // written before it is reduced for a masked key), and a log is read by
 // people and shipped to systems that no key guards. The request's own
 // outcome is the "request" line, which has the code and the duration.
-func (r *replayStream) logMessage(what string, msg any) {
+func (r *replayStream) logMessage(sent bool, msg any) {
 	m, ok := msg.(proto.Message)
 	if !ok || !r.s.log.Enabled(r.ctx, slog.LevelDebug) {
 		return
 	}
 	id, _ := requestIDFrom(r.ctx)
-	r.s.log.LogAttrs(r.ctx, slog.LevelDebug, what,
+	attrs := []slog.Attr{
 		slog.String("request_id", id),
 		slog.String("method", r.method),
-		slog.Int("bytes", proto.Size(m)))
+		slog.Int("bytes", proto.Size(m)),
+	}
+	// Two constant messages, one per direction, so a search for either finds
+	// it by its text.
+	if sent {
+		r.s.log.LogAttrs(r.ctx, slog.LevelDebug, "message sent", attrs...)
+		return
+	}
+	r.s.log.LogAttrs(r.ctx, slog.LevelDebug, "message received", attrs...)
 }
 
 // HTTPHandler serves a plain HTTP route once the request path has checked

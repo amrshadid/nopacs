@@ -3297,8 +3297,16 @@ Usage: `nopacs-server serve [flags]`
 |---|---|---|---|
 | `--drain` | duration | `15s` | how long requests in flight may run after a stop signal |
 | `--listen` | string |  | the network address to serve, HOST:PORT; none unless given |
-| `--log-format` | string | `json` | json or text |
-| `--log-level` | string | `info` | debug, info, warn or error |
+| `--log-file` | string |  | the log file, with file in --log-output; default <data-dir>/logs/nopacs-server.log (NOPACS_LOG_FILE) |
+| `--log-file-keep` | int | `8` | how many rotated log files are kept, named .1 to .N (NOPACS_LOG_FILE_KEEP) |
+| `--log-file-max-size` | int | `64` | the size in MiB at which the log file is rotated (NOPACS_LOG_FILE_MAX_SIZE) |
+| `--log-format` | string | `json` | json or text (NOPACS_LOG_FORMAT) |
+| `--log-level` | string | `info` | debug, info, warn or error (NOPACS_LOG_LEVEL) |
+| `--log-output` | string | `stderr` | where the log goes, a comma list of stderr, file and syslog (NOPACS_LOG_OUTPUT) |
+| `--log-syslog-address` | string |  | the syslog server, HOST:PORT, with syslog in --log-output; the port is 6514 for tls, 514 otherwise (NOPACS_LOG_SYSLOG_ADDRESS) |
+| `--log-syslog-ca` | string |  | the PEM file of the authorities that signed the syslog server's certificate, instead of the system's (NOPACS_LOG_SYSLOG_CA) |
+| `--log-syslog-facility` | string | `local0` | the syslog facility: kern, user, daemon, auth, authpriv, local0 to local7 and the others of RFC 5424 (NOPACS_LOG_SYSLOG_FACILITY) |
+| `--log-syslog-transport` | string | `tls` | tls, tcp or udp (NOPACS_LOG_SYSLOG_TRANSPORT) |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 | `--tls-cert` | string |  | the PEM file of the network listener's certificate |
 | `--tls-key` | string |  | the PEM file of the certificate's private key |

@@ -38,9 +38,11 @@ nopacs-server serve --data-dir /var/lib/nopacs --listen 0.0.0.0:8443 --tls-cert 
 Without `--listen` the server answers only on the local socket. Its flags are
 `--listen`, `--tls-cert` and `--tls-key` (a renewed certificate in the same files
 is picked up without a restart), `--master-env`, `--log-format json|text`,
-`--log-level`, and `--drain` (how long requests in flight may run after a stop
-signal, 15 seconds by default). Logs and metrics (`/metrics`) are described in
-[obs](../../internal/obs/doc.go). Which changes need a restart is in
+`--log-level`, the `--log-*` flags of [where the log goes](logging.md) (standard
+error, a rotated file, syslog), and `--drain` (how long requests in flight may
+run after a stop signal, 15 seconds by default). Every field and event of the
+log is in the [log reference](../reference/log.md); metrics (`/metrics`) are
+described in [obs](../../internal/obs/doc.go). Which changes need a restart is in
 [Settings](settings.md#which-changes-take-effect-without-a-restart).
 
 To keep it running, run it as a service: [a systemd unit](../start/install.md#run-it-as-a-service-on-linux) is in the install page, and

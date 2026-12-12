@@ -5,6 +5,7 @@ package servecmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -102,12 +103,26 @@ type serveFlags struct {
 	listen, tlsCert, tlsKey, masterEnv string
 	logFormat, logLevel                string
 	drain, deadline                    time.Duration
+
+	// The log's destinations (logflags.go). logGiven names the log flags the
+	// command line or a variable set.
+	logOutput, logFile                                string
+	logFileMaxSize, logFileKeep                       int
+	logSyslogAddress, logSyslogTransport, logSyslogCA string
+	logSyslogFacility                                 string
+	logGiven                                          map[string]string
 }
 
 // Serve returns the "serve" command.
 func Serve(opts Options) *cobra.Command {
-	opts = opts.withDefaults()
 	var f serveFlags
+	return serveCommand(opts, &f)
+}
+
+// serveCommand is Serve with the flags' storage given, so a test reads what
+// the command line and the variables set.
+func serveCommand(opts Options, f *serveFlags) *cobra.Command {
+	opts = opts.withDefaults()
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the installation's server",
@@ -122,9 +137,18 @@ The first stop signal (Ctrl-C, SIGTERM) refuses new requests, lets those in
 flight finish, writes the audit entries held in memory and exits 0. A second
 signal exits at once.
 
-The data directory is --data-dir, or NOPACS_DATA_DIR.`,
+The data directory is --data-dir, or NOPACS_DATA_DIR.
+
+The log goes to standard error as JSON lines. --log-output adds a rotated file
+(file, mode 0600 in a folder of mode 0700) and a syslog server (syslog, RFC 5424
+messages over TLS by default). A destination that cannot take lines drops them
+and counts them in nopacs_log_lines_dropped_total; it never slows the server.
+Each --log-* flag has a variable of the same name in capitals, such as
+NOPACS_LOG_OUTPUT; a flag given wins.`,
 		Example: `  nopacs-server serve --data-dir /var/lib/nopacs
-  nopacs-server serve --data-dir /var/lib/nopacs --listen 0.0.0.0:8443 --tls-cert cert.pem --tls-key key.pem`,
+  nopacs-server serve --data-dir /var/lib/nopacs --listen 0.0.0.0:8443 --tls-cert cert.pem --tls-key key.pem
+  nopacs-server serve --data-dir /var/lib/nopacs --log-output stderr,file
+  nopacs-server serve --data-dir /var/lib/nopacs --log-output syslog --log-syslog-address logs.example.org:6514`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dir, err := dataDir(cmd, opts.Getenv)
@@ -132,7 +156,10 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 				return err
 			}
 			f.dataDir = dir
-			return runServe(cmd.Context(), opts, f)
+			if err := applyLogEnv(cmd, opts.Getenv, f); err != nil {
+				return err
+			}
+			return runServe(cmd.Context(), opts, *f)
 		},
 	}
 	fl := cmd.Flags()
@@ -140,8 +167,7 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	fl.StringVar(&f.tlsCert, "tls-cert", "", "the PEM file of the network listener's certificate")
 	fl.StringVar(&f.tlsKey, "tls-key", "", "the PEM file of the certificate's private key")
 	fl.StringVar(&f.masterEnv, "master-env", "", "the name of an environment variable holding the master database's address, when it is not SQLite in the data directory")
-	fl.StringVar(&f.logFormat, "log-format", string(obs.JSON), "json or text")
-	fl.StringVar(&f.logLevel, "log-level", "info", "debug, info, warn or error")
+	addLogFlags(fl, f)
 	fl.DurationVar(&f.drain, "drain", server.DefaultDrain, "how long requests in flight may run after a stop signal")
 	fl.DurationVar(&f.deadline, "default-deadline", server.DefaultDeadline, "the deadline of a call whose client sent none")
 	// The default deadline is the contract's 30 seconds; changing it is for
@@ -167,9 +193,11 @@ func runServe(ctx context.Context, opts Options, f serveFlags) error {
 	if f.deadline <= 0 {
 		return fault.New(fault.Invalid, "--default-deadline is a positive duration, such as 30s")
 	}
-	log := obs.NewLogger(opts.Stderr, obs.LogOptions{Format: obs.Format(f.logFormat), Level: level})
-
 	dir := f.dataDir
+	outCfg, err := logConfig(f, dir, level, opts.Stderr)
+	if err != nil {
+		return err
+	}
 	keyPath := filepath.Join(dir, KeyFileName)
 	if err := checkMade(dir, f.masterEnv); err != nil {
 		return err
@@ -187,12 +215,38 @@ func runServe(ctx context.Context, opts Options, f serveFlags) error {
 		_ = lock.Release()
 		return err
 	}
-	srv, reception, err := open(ctx, opts, f, dir, keyPath, lock, log)
+	// Opened under the lock, so two servers never rotate one file.
+	outputs, err := obs.NewOutputs(outCfg)
+	if err != nil {
+		_ = lock.Release()
+		return fault.Wrap(fault.Invalid, err, "the log cannot be opened: "+err.Error())
+	}
+	// Last to run, so the lines of the stop are written too; what could not
+	// be written is said on standard error, which is never queued.
+	defer func() {
+		if cerr := outputs.Close(); cerr != nil {
+			_, _ = fmt.Fprintln(opts.Stderr, "log: "+cerr.Error())
+		}
+	}()
+	log := outputs.Logger
+	srv, reception, err := open(ctx, opts, f, dir, keyPath, lock, log, outputs)
 	if err != nil {
 		_ = lock.Release()
 		return err
 	}
 	return serveUntilStopped(srv, reception, opts, log)
+}
+
+// withLogCounters adds the log destinations' dropped-line counters to the
+// services' counters.
+func withLogCounters(base func() []obs.Counter, outputs *obs.Outputs) func() []obs.Counter {
+	return func() []obs.Counter {
+		var out []obs.Counter
+		if base != nil {
+			out = base()
+		}
+		return append(out, outputs.Counters()...)
+	}
 }
 
 // exists reports whether path exists.
@@ -298,7 +352,7 @@ func checkKeyFile(ctx context.Context, m master.Store, dir string, keys *secret.
 // open loads the key file, opens and migrates the master database, starts
 // the access package and builds the server. On failure it closes what it
 // opened, except the lock, which its caller releases.
-func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, lock *server.Lock, log *slog.Logger) (srv *server.Server, reception Runner, err error) {
+func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, lock *server.Lock, log *slog.Logger, outputs *obs.Outputs) (srv *server.Server, reception Runner, err error) {
 	keys, err := secret.LoadKeyFile(keyPath)
 	if err != nil {
 		return nil, nil, err
@@ -403,7 +457,7 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 		TenantsByState:  built.TenantsByState,
 		Master:          m,
 		AfterDrain:      built.AfterDrain,
-		Counters:        built.Counters,
+		Counters:        withLogCounters(built.Counters, outputs),
 		Gauges:          built.Gauges,
 		Log:             log,
 		Register:        built.Register,

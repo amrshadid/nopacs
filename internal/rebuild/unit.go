@@ -489,7 +489,7 @@ func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides
 	}
 	if r.unreadable != "" {
 		u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
-			"why", r.unreadable)
+			"reason", r.unreadable)
 		return leaveOut(tenant.TallyLeftOutUnreadable, r.files, r.bytes)
 	}
 	key := hideKey(k.path, r.series.SeriesUID)
@@ -534,7 +534,7 @@ func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides
 				tally = tenant.TallySeriesOnTwoStorages
 			}
 			u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
-				"why", tally)
+				"reason", tally)
 			return leaveOut(tally, r.files, r.bytes)
 		}
 	}
@@ -556,7 +556,7 @@ func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides
 		if err != nil {
 			if tally := refusedTally(err); tally != "" && first {
 				u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
-					"why", tally)
+					"reason", tally)
 				return leaveOut(tally, r.files, r.bytes)
 			}
 			return prog, err

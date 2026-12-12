@@ -28,6 +28,7 @@ number of series stays bounded whatever callers send.
 | `nopacs_audit_seal_failures_rolled_back_total` | counter | - | Anchors a sealing pass kept because the log they name no longer descends from them. |
 | `nopacs_audit_seal_failures_unencodable_total` | counter | - | Sealing passes held back by an unsealed audit entry that cannot be encoded. |
 | `nopacs_audit_seal_failures_other_total` | counter | - | Audit logs a sealing pass could not seal, anchor or check for another reason, mostly a database that did not answer. |
+| `nopacs_log_lines_dropped_total` | counter | `destination` | Log lines a destination dropped instead of blocking the server, by destination. |
 | `nopacs_audit_unsealed_oldest_age_seconds` | gauge | - | Age of the oldest audit entry the last sealing pass left unsealed, 0 for none. |
 | `nopacs_replica_lag_seconds` | gauge | `replica`, `tenant` | How long the oldest series not in step on a replica has waited, by tenant and replica, 0 when every series is in step. |
 | `nopacs_replica_series_behind` | gauge | `replica`, `tenant` | Series not in step on a replica (pending, copying or damaged), by tenant and replica. |

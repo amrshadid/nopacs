@@ -177,7 +177,7 @@ func (e *Engine) RunBatch(ctx context.Context, r BatchRun) (BatchResult, error) 
 			case errors.As(err, &refused):
 				_, serr := r.Store.StopDeleteBatchJob(ctx, r.JobID, "stopped: the key that made the batch may no longer delete ("+refused.Why+")", e.now())
 				e.cfg.Log.Warn("corrections: a batch delete stopped: the key that made it may no longer delete", "job", r.JobID,
-					"key", bj.Job.CreatedByKeyID, "reason", refused.Why)
+					"key_id", bj.Job.CreatedByKeyID, "reason", refused.Why)
 				res.Stopped = true
 				return res, serr
 			case errors.Is(err, tenant.ErrBatchStopped):

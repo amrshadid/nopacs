@@ -106,7 +106,7 @@ func newKeyNotices(log *slog.Logger, m master.Store) *keyNotices {
 // drop counts a notice not told and logs why.
 func (k *keyNotices) drop(keyID, why string) {
 	n := k.dropped.Add(1)
-	k.log.Warn("events: a key's notice was not told to the installation's feed: "+why, "key_id", keyID, "dropped", n)
+	k.log.Warn("events: a key's notice was not told to the installation's feed", "key_id", keyID, "reason", why, "dropped", n)
 }
 
 // Events returns the access check's events sink: each event logged

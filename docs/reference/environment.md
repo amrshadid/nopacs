@@ -15,6 +15,16 @@ Every variable beginning `NOPACS_` that the source names. A flag always beats it
 | `NOPACS_CONTEXT` | `nopacs`: the name of the saved context to use. Default of `--context`. |
 | `NOPACS_DATA_DIR` | both programs: the installation's data directory. Default of `--data-dir`. |
 | `NOPACS_KEY` | `nopacs`: the API key to send with `--server`. A command that uses a saved context is refused while it is set, so an exported key never travels to whichever context is current. The alternative is `--key-file`; a key is never an argument. |
+| `NOPACS_LOG_FILE` | `nopacs-server serve`: the log file, used with `file` in `--log-output`. Default of `--log-file`; without it `<data-dir>/logs/nopacs-server.log`. |
+| `NOPACS_LOG_FILE_KEEP` | `nopacs-server serve`: how many rotated log files to keep, named `.1` to `.N`. Default of `--log-file-keep` (8). |
+| `NOPACS_LOG_FILE_MAX_SIZE` | `nopacs-server serve`: the size in MiB at which the log file is rotated. Default of `--log-file-max-size` (64). |
+| `NOPACS_LOG_FORMAT` | `nopacs-server serve`: `json` or `text`. Default of `--log-format`. |
+| `NOPACS_LOG_LEVEL` | `nopacs-server serve`: `debug`, `info`, `warn` or `error`. Default of `--log-level`. |
+| `NOPACS_LOG_OUTPUT` | `nopacs-server serve`: where the log goes, a comma list of `stderr`, `file` and `syslog`. Default of `--log-output` (`stderr`). |
+| `NOPACS_LOG_SYSLOG_ADDRESS` | `nopacs-server serve`: the syslog server, `HOST:PORT`, used with `syslog` in `--log-output`. Default of `--log-syslog-address`. |
+| `NOPACS_LOG_SYSLOG_CA` | `nopacs-server serve`: the PEM file of the authorities that signed the syslog server's certificate, instead of the system's. Default of `--log-syslog-ca`. |
+| `NOPACS_LOG_SYSLOG_FACILITY` | `nopacs-server serve`: the syslog facility of every message. Default of `--log-syslog-facility` (`local0`). |
+| `NOPACS_LOG_SYSLOG_TRANSPORT` | `nopacs-server serve`: `tls`, `tcp` or `udp`. Default of `--log-syslog-transport` (`tls`). |
 | `NOPACS_SERVER` | `nopacs`: the address of a server on the network, `https://host:port`. Default of `--server`. |
 | `NOPACS_TLS_CLIENT_CERT` | `nopacs`: the PEM file of the TLS client certificate to present to `--server`. Default of `--tls-client-cert`. |
 | `NOPACS_TLS_CLIENT_KEY` | `nopacs`: the PEM file of that certificate's private key. Default of `--tls-client-key`. |

@@ -58,6 +58,7 @@ func pages() []page {
 		{"metrics.md", "Metrics", "the metrics a running server exposes at /metrics", "Every Prometheus metric a running NoPACs server exposes at /metrics, with its type, labels and what it counts.", renderMetrics},
 		{"screens.md", "Screens of the interactive program", "the places of the interactive program", "Every screen of the NoPACs interactive program: its purpose, who may open it, its keys, the API methods it calls, its command and what can be undone.", renderScreens},
 		{"environment.md", "Environment variables", "the variables the programs, tests and scripts read", "Every environment variable the NoPACs programs, tests and scripts read, with what each one changes.", renderEnvironment},
+		{"log.md", "Server log", "the log calls of the server and the registry of log fields", "What a line of the NoPACs server's log holds, how it maps to OpenTelemetry, every event the server writes and every field a line can carry.", renderLog},
 	}
 }
 

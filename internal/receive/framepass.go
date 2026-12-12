@@ -79,11 +79,11 @@ func (p *Pipeline) frameTables(ctx context.Context) {
 			p.markPass(ctx, tenant.PassFrames)
 		}
 		if rep.SeriesDone > 0 {
-			p.log.Info("frame tables were added to series archived before them", "series", rep.SeriesDone,
+			p.log.Info("frame tables were added to series archived before them", "series_done", rep.SeriesDone,
 				"instances", rep.InstancesDone, "checked", rep.SeriesChecked)
 		}
 		if rep.SeriesFilled > 0 {
-			p.log.Info("the catalog's header values were filled in for series archived before it kept them", "series", rep.SeriesFilled)
+			p.log.Info("the catalog's header values were filled in for series archived before it kept them", "series_filled", rep.SeriesFilled)
 		}
 		if err == nil {
 			return
@@ -182,10 +182,10 @@ func (p *Pipeline) upgradePass(ctx context.Context) {
 		}
 		if rep.SeriesDone > 0 {
 			p.log.Info("series archived before the catalog's values were kept in their metadata were rewritten with them",
-				"series", rep.SeriesDone, "instances", rep.InstancesDone, "checked", rep.SeriesChecked)
+				"series_done", rep.SeriesDone, "instances", rep.InstancesDone, "checked", rep.SeriesChecked)
 		}
 		if rep.SeriesLeft > 0 || rep.SeriesWaiting > 0 {
-			p.log.Warn("some series' metadata was left as it is", "disagreeing", rep.SeriesLeft, "waiting for frame tables", rep.SeriesWaiting)
+			p.log.Warn("some series' metadata was left as it is", "disagreeing", rep.SeriesLeft, "waiting_for_frame_tables", rep.SeriesWaiting)
 		}
 		if err == nil {
 			return

@@ -90,6 +90,7 @@ const groups = [
       'operate/database',
       'operate/running',
       'operate/health',
+      'operate/logging',
     ],
   },
   {
@@ -144,6 +145,7 @@ const groups = [
       'reference/errors',
       'reference/events',
       'reference/metrics',
+      'reference/log',
     ],
   },
   {

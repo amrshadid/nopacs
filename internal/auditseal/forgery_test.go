@@ -296,7 +296,7 @@ func TestStalledSealingReported(t *testing.T) {
 		t.Fatalf("%d unsealed after the pass, want the bad row and the 2 after it", n)
 	}
 	text := logs.String()
-	if !strings.Contains(text, "level=ERROR") || !strings.Contains(text, "entry_id=bad-row") {
+	if !strings.Contains(text, "level=ERROR") || !strings.Contains(text, "audit_id=bad-row") {
 		t.Errorf("the pass's log does not name the entry at error level:\n%s", text)
 	}
 	st := s.Stats()

@@ -20,10 +20,10 @@ The pages are grouped by what you came to do:
 |---|---|---|
 | [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; [connect to an archive someone runs for you](start/connect.md); a first archive end to end; the command line on another machine |
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification |
-| [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
+| [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
 | [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients |
-| [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, environment variables, the [screens of the interactive program](reference/screens.md), all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
+| [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, the [log's fields and events](reference/log.md), environment variables, the [screens of the interactive program](reference/screens.md), all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
 | [develop](develop/architecture.md) | change the code | architecture; the databases; testing; gates; guides |
 
 ## By reader
@@ -98,9 +98,10 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | let a tenant's admin give keys access | [What a tenant admin may grant](concepts/security.md#what-a-tenant-admin-may-grant) |
 | read a refusal's reason and retry delay in code | [Reasons and retry delays](api/errors.md) |
 | check that the audit log was not changed | [Running NoPACs](operate/running.md#check-that-the-audit-log-was-not-changed) |
+| choose where the server's log goes | [Where the server's log goes](operate/logging.md) |
 | pick SQLite or Postgres | [Choosing a database](operate/database.md) |
 | find out why something fails | [Troubleshooting](operate/troubleshooting.md), [error kinds and codes](reference/errors.md) |
-| look up a setting, a flag, a metric | [settings](reference/settings.md), [commands](reference/commands.md), [API methods](reference/api.md), [metrics](reference/metrics.md), [events](reference/events.md), [environment](reference/environment.md), [screens](reference/screens.md) |
+| look up a setting, a flag, a metric, a log field | [settings](reference/settings.md), [commands](reference/commands.md), [API methods](reference/api.md), [metrics](reference/metrics.md), [log](reference/log.md), [events](reference/events.md), [environment](reference/environment.md), [screens](reference/screens.md) |
 | know which SOP classes, transfer syntaxes and DIMSE statuses the archive supports | [DICOM Conformance Statement](../CONFORMANCE.md) |
 | call the API from code | [The API overview](api/overview.md), [the clients](api/clients.md) |
 | look up a method's path, role and streaming | [API reference](reference/api.md) |

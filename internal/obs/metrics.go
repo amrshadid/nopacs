@@ -228,6 +228,19 @@ func sample(b *bufio.Writer, name string, labels []string, value string) {
 	_, _ = b.WriteString(" " + value + "\n")
 }
 
+// LinesDroppedCounter is the counter of the log lines a destination dropped
+// (a full queue, a write error, an unreachable server), labeled with the
+// destination's name. The set of destinations is fixed, so the series stay
+// bounded.
+func LinesDroppedCounter(destination string, n uint64) Counter {
+	return Counter{
+		Name:   "nopacs_log_lines_dropped_total",
+		Help:   "Log lines a destination dropped instead of blocking the server, by destination.",
+		Value:  n,
+		Labels: []string{"destination", destination},
+	}
+}
+
 // escapeLabel escapes a label value as the text format requires: backslash,
 // double quote and line feed.
 func escapeLabel(s string) string {

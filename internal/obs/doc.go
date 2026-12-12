@@ -20,6 +20,17 @@
 // These are guards behind the rule, not the rule: the server never logs a
 // header, and logs a message only through redact.
 //
+// The same handler, with the same guards, writes every destination: standard
+// error, synchronous; a file the server rotates itself, kept readable by its
+// owner only; and a syslog server, each line an RFC 5424 message over TLS,
+// TCP or UDP. The file and syslog take lines through a bounded queue, so a
+// full disk or an unreachable server drops lines, counted, and never slows
+// the caller.
+//
+// Every key a line may carry is registered, with its kind and meaning, in
+// the registry of log fields (Fields); a test holds every log call of the
+// tree to it, and the published reference of the log is generated from it.
+//
 // # Metrics
 //
 // Metrics keeps request counts and durations and writes them, with gauges
