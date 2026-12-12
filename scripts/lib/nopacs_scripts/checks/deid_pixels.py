@@ -34,7 +34,14 @@ LOSSY_TOLERANCE = 4
 
 
 def frames(ds):
-    """The decoded samples, as frames by rows by columns by samples."""
+    """The decoded samples, as frames by rows by columns by samples.
+
+    The samples are read as the file holds them, never converted: the
+    archive fills a YBR image in YBR, and pydicom 3 converts YBR to RGB by
+    default (pydicom 2.4 did not, and has no option for it).
+    """
+    if hasattr(ds, "pixel_array_options"):
+        ds.pixel_array_options(as_rgb=False)
     a = ds.pixel_array
     n = int(getattr(ds, "NumberOfFrames", 1) or 1)
     spp = int(ds.SamplesPerPixel)
@@ -86,8 +93,8 @@ def check(pair):
     wrong = record(arch)
     if wrong:
         return wrong
-    # pydicom 2.4's JPEG decoders give a YBR image's samples as the
-    # codestream holds them, unconverted, as the archive holds them.
+    # Both are read unconverted (frames): a YBR image's samples as the
+    # codestream holds them, as the archive holds them.
     b, a = frames(orig).astype(np.int64), frames(arch).astype(np.int64)
     fill = black(arch)
     if a.shape != b.shape:
