@@ -125,7 +125,7 @@ check-quick: check-comments fmt vet lint
 # go vet on 64 bits, linux/386 and windows, lint, and the race tests of every
 # package. The scale variables are emptied, so a value left in the shell does
 # not turn a scale test on.
-gates: check-comments check-docs check-doc-links check-licenses check-spdx fmt vet lint
+gates: check-comments check-docs check-doc-links check-doc-wording check-licenses check-spdx fmt vet lint
 	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m ./...
 
 # The reference pages of docs/reference are written from the code that defines
@@ -138,12 +138,12 @@ gates: check-comments check-docs check-doc-links check-licenses check-spdx fmt v
 # itself fails on a page without a summary for search engines.
 .PHONY: site site-check
 site:
-	cd website && npm ci --no-audit --no-fund && NEXT_PUBLIC_BASE_PATH=/nopacs npm run build
+	cd website && npm ci --no-audit --no-fund && npm run build
 
 site-check: site
 	cd website && npm run types:check && node scripts/check-llms.mjs
 
-.PHONY: docs check-docs check-doc-links
+.PHONY: docs check-docs check-doc-links check-doc-wording
 docs:
 	$(GO) run ./internal/testkit/cmd/refdocs
 
@@ -156,6 +156,14 @@ check-doc-links:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-doc-links: no interpreter $(PYTHON)" >&2; exit 1; }
 	$(PYTHON) -I scripts/check/doc-links.py --self-test
 	$(PYTHON) -I scripts/check/doc-links.py
+
+# No public page, the README or the site claims more than NoPACs does
+# ("HIPAA-compliant", "anonymized", "never leaves your site" and the like);
+# the checker is tried first on a tree of its own with planted phrases.
+check-doc-wording:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-doc-wording: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/doc-wording.py --self-test
+	$(PYTHON) -I scripts/check/doc-wording.py
 
 # Every comment, document and script message says its reason itself; one that
 # points at a note a reader of the repository cannot see explains nothing. The
@@ -1269,6 +1277,17 @@ docs-screens:
 check-docs-screens:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-docs-screens: no interpreter $(PYTHON)" >&2; exit 1; }
 	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --check --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+# The pictures and the session transcript of the AI assistant features alone
+# (masked keys beside plain ones, the audit of a masked key, nopacs mcp
+# refusing a plain key, an assistant's session): fetches the public chest CT
+# series they show, then fails when one differs from what the program does.
+SHOWCASE_SCENES := masked-catalog,masked-study,masked-refused,masked-audit,mcp-plain-key,mcp-session
+.PHONY: check-docs-showcase
+check-docs-showcase:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-docs-showcase: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" -I scripts/tools/fetch-corpus.py --kind chest-ct
+	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --check --only $(SHOWCASE_SCENES) --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 check-tui-real:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-tui-real: no interpreter $(PYTHON)" >&2; exit 1; }

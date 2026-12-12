@@ -41,7 +41,7 @@ def main(argv):
     args = ap.parse_args(argv)
     if bool(args.binary) != bool(args.server_binary):
         raise Failure("--binary and --server-binary go together")
-    failures = docscreens.run(args, None if args.check else args.out)
+    failures = docscreens.run(args, None if args.check else args.out, args.out)
     if failures:
         raise Failure("\n\n".join(failures))
     return 0
