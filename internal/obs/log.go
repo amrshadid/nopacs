@@ -46,11 +46,17 @@ func NewLogger(w io.Writer, opts LogOptions) *slog.Logger {
 // The binary always has it on; a test turns it off to show that the test of
 // the redaction fails without it.
 func newLogger(w io.Writer, opts LogOptions, redactMessages bool) *slog.Logger {
+	return slog.New(newHandler(w, opts, redactMessages))
+}
+
+// newHandler is the handler newLogger wraps: the guard sits inside it, so
+// every destination that has its own handler is guarded the same way.
+func newHandler(w io.Writer, opts LogOptions, redactMessages bool) slog.Handler {
 	hopts := &slog.HandlerOptions{Level: opts.Level, ReplaceAttr: guard(redactMessages)}
 	if opts.Format == Text {
-		return slog.New(slog.NewTextHandler(w, hopts))
+		return slog.NewTextHandler(w, hopts)
 	}
-	return slog.New(slog.NewJSONHandler(w, hopts))
+	return slog.NewJSONHandler(w, hopts)
 }
 
 // ParseLevel reads a level's name: debug, info, warn or error, in any case.

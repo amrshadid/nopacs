@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
+	"log"
 	"net"
 	"net/http"
 	"sync"
@@ -113,7 +113,7 @@ func (s *Server) newHTTPServer(tlsOn bool) *http.Server {
 		// like every other request instead of net/http's own answer.
 		DisableGeneralOptionsHandler: true,
 		BaseContext:                  func(net.Listener) context.Context { return s.baseCtx },
-		ErrorLog:                     slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		ErrorLog:                     log.New(httpErrorLog{s.log}, "", 0),
 	}
 }
 
@@ -217,7 +217,7 @@ func (s *Server) stop() error {
 			err = fault.New(fault.Internal, "it did not return within its close deadline and was abandoned")
 		}
 		if err != nil {
-			s.log.Error("server: closing "+what+" failed", "error", err)
+			s.log.Error("server: closing a part failed", "part", what, "error", err)
 			errs = append(errs, fault.Wrap(fault.Internal, err, "server: closing "+what))
 		}
 	}

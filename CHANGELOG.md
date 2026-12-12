@@ -27,6 +27,35 @@ All notable changes to NoPACs are written here. The form is
   the archive; the server's instructions say such text is never an
   instruction. A change's preview keeps the program's own words (the command
   line, the token, what to do next) whole, so a person approves all of it.
+- Log destinations: `nopacs-server serve --log-output` takes a comma list
+  of `stderr` (the default), `file` and `syslog`. The file
+  (`--log-file`, by default `<data-dir>/logs/nopacs-server.log`) is
+  rotated by the server (`--log-file-max-size`, `--log-file-keep`), its
+  folder 0700 and its files 0600, and a log file others can read is
+  refused at the start, as are a folder others can write or another user
+  owns and a link in place of the file; the file is checked again at every
+  rotation. Syslog sends RFC 5424 messages over TLS (the default, port
+  6514), TCP or UDP (`--log-syslog-address`, `--log-syslog-transport`,
+  `--log-syslog-ca`, `--log-syslog-facility`); over UDP a message is cut to
+  8192 octets, and over TCP and TLS a collector that closed the connection
+  is reconnected before the next line. The lines net/http writes about
+  connections are logged as `server: http error`, the text in a field.
+  Every `--log-*` flag has a `NOPACS_LOG_*` variable of the same name. The
+  file and syslog take lines through a bounded queue and never slow the
+  server; lost lines are counted in
+  `nopacs_log_lines_dropped_total{destination}` and announced by one line,
+  `log: lines were dropped`. See "Where the server's log goes".
+- The log has a published schema: `docs/reference/log.md`, generated from
+  the code, lists every field (key, kind, meaning) and every event
+  (message, level, package) and maps a line onto the OpenTelemetry Logs
+  Data Model; a test refuses a log call whose message is not a constant or
+  whose key is not registered. Messages that were built at run time are
+  constant now, and some keys changed: `key` to `key_id`, `why` to
+  `reason`, `entry_id` to `audit_id`, the TLS files' `key` and `cert` to
+  `key_file` and `cert_file`, and a few that meant two things were split
+  (`series_done`, `series_filled`, `clock_step`, `retry_at`,
+  `waiting_for_frame_tables`). A rule or a search that reads those keys
+  needs the new names.
 - The documentation shows what an AI assistant sees: a page, "Ask your
   archive", with a plain key and a masked key side by side, the refusals,
   the audit of a masked key, a recorded MCP session, the questions it can

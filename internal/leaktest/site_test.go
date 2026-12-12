@@ -89,6 +89,9 @@ type site struct {
 	roots   string
 	listen  string
 	log     *syncBuffer
+	// syslog receives the copy of the log the server sends to a syslog
+	// server; the server also keeps a copy in its log file.
+	syslog  *syslogSink
 	cmd     *exec.Cmd
 	done    chan error
 	local   *http.Client
@@ -113,7 +116,12 @@ func newSite(t *testing.T, bin string) *site {
 		t.Fatal(err)
 	}
 	s.listen = "127.0.0.1:" + strconv.Itoa(freePort(t))
-	s.cmd = exec.Command(filepath.Join(bin, "nopacs-server"), "serve", "--data-dir", s.dataDir, "--listen", s.listen, "--log-level", "debug", "--drain", "20s") // #nosec G204 -- the test's own binary.
+	s.syslog = startSyslog(t)
+	// Every destination at once, the file large enough not to rotate
+	// mid-run: checkLogCopies holds the file and syslog to what standard
+	// error shows.
+	s.cmd = exec.Command(filepath.Join(bin, "nopacs-server"), "serve", "--data-dir", s.dataDir, "--listen", s.listen, "--log-level", "debug", "--drain", "20s", // #nosec G204 -- the test's own binary.
+		"--log-output", "stderr,file,syslog", "--log-file-max-size", "1024", "--log-syslog-transport", "tcp", "--log-syslog-address", s.syslog.ln.Addr().String())
 	s.cmd.Stdout, s.cmd.Stderr = s.log, s.log
 	if err := s.cmd.Start(); err != nil {
 		t.Fatal(err)

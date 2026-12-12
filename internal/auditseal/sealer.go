@@ -357,7 +357,7 @@ func (s *Sealer) seal(ctx context.Context, st master.AuditSeals, name, tenantNam
 	case errors.As(err, &bad):
 		s.stats.unencodable.Add(1)
 		log.Error("auditseal: an unsealed entry cannot be encoded; the log is not sealed past it until it is put right",
-			"entry_id", bad.ID)
+			"audit_id", bad.ID)
 	default:
 		s.stats.failed.Add(1)
 		log.Warn("auditseal: the log could not be sealed; it is tried again next pass", "reason", fault.Message(err))

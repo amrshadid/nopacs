@@ -151,7 +151,7 @@ func (r *Runner) admit(ctx context.Context, tj tenant.TransferJob) (bool, error)
 	if len(reason) > tenant.MaxFailureLength {
 		reason = reason[:tenant.MaxFailureLength]
 	}
-	r.log.Warn("transfer: a job stopped: the key that made it may no longer run it", "job", tj.Job.ID, "key", tj.Job.CreatedByKeyID,
+	r.log.Warn("transfer: a job stopped: the key that made it may no longer run it", "job", tj.Job.ID, "key_id", tj.Job.CreatedByKeyID,
 		"reason", refused.Why)
 	_, err = r.cfg.Source.EndTransfer(ctx, tj.Job.ID, tenant.JobFailed, reason, r.now())
 	return true, err
