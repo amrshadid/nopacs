@@ -16,6 +16,15 @@ import "errors"
 // installation's admin too.
 const Deface = "deface"
 
+// DefaceMaskedPictures is "true" when a masked key, a key held by a
+// service outside the site (an AI assistant among them), may be drawn
+// pictures of MR and CT images that may show a head and are not recorded
+// as defaced (ParseBool). Such a picture shows the face's shape, which a
+// person can be recognized by, to the service and to whoever runs its
+// model, so it is "false" by default and set on a tenant by the
+// installation's admin only.
+const DefaceMaskedPictures = "deface.masked-pictures"
+
 // The values of deface.
 const (
 	DefaceOff      = "off"
@@ -47,5 +56,13 @@ func defaceDefinitions() []Definition {
 		TenantOverride:          true,
 		TenantSetByInstallation: true,
 		Validate:                func(v string) error { _, err := ParseDeface(v); return err },
+	}, {
+		// Off: a head's picture leaves the site only when a person of the
+		// installation decided it may, for a tenant whose consent covers it.
+		Name:                    DefaceMaskedPictures,
+		Default:                 "false",
+		TenantOverride:          true,
+		TenantSetByInstallation: true,
+		Validate:                func(v string) error { _, err := ParseBool(v); return err },
 	}}
 }

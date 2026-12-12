@@ -260,6 +260,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"job report":         {c("job", "report", T, w.jobID)},
 		"series link":        {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
 		"mcp":                {c("mcp")},
+		"mcp config":         {c("mcp", "config"), c("mcp", "config", "--format", "toml"), c("mcp", "config", "--context", "nosuch")},
 		"profile bases":      {c("profile", "bases")},
 		"node query":         {c("node", "query", T, "peer", "PatientName = X")},
 		"node retrieve":      {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
@@ -337,8 +338,10 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 var seedAccession = func() string { _, _, _, acc, _, _, _, _, _ := seedValues(1); return acc }()
 
 // guideLeaves returns the commands the program's own guide lists that have no
-// command under them: what an agent could run.
-func guideLeaves(t *testing.T, bin string) []string {
+// command under them, each of which a case must run, and every command it
+// lists: a command with commands under it may run too ("mcp" serves, "mcp
+// config" prints), so a case may name it.
+func guideLeaves(t *testing.T, bin string) (leaves, paths []string) {
 	t.Helper()
 	out, err := exec.CommandContext(t.Context(), filepath.Join(bin, "nopacs"), "agent-guide", "--json").Output() // #nosec G204 -- the test's own binary.
 	if err != nil {
@@ -350,11 +353,9 @@ func guideLeaves(t *testing.T, bin string) []string {
 	if err := json.Unmarshal(out, &g); err != nil {
 		t.Fatal(err)
 	}
-	var paths []string
 	for _, c := range g.Commands {
 		paths = append(paths, strings.TrimPrefix(c.Path, "nopacs "))
 	}
-	var leaves []string
 	for _, p := range paths {
 		leaf := true
 		for _, q := range paths {
@@ -367,7 +368,7 @@ func guideLeaves(t *testing.T, bin string) []string {
 		}
 	}
 	sort.Strings(leaves)
-	return leaves
+	return leaves, paths
 }
 
 // runCLI runs the command line with args as a caller of the server at addr

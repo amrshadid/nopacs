@@ -13,6 +13,7 @@ import (
 
 	gdweb "github.com/amrshadid/go-dicom/dicomweb"
 
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -212,7 +213,7 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		if err != nil {
 			return nil, err
 		}
-		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+		if perr := x.maskedPictureRefusal(ctx, src); perr != nil {
 			return nil, perr
 		}
 		numbers := x.res.FrameNumbers
@@ -272,7 +273,7 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		}
 		// Refused, not passed over, even for a thumbnail: the request ends
 		// with the reason a person can act on.
-		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+		if perr := x.maskedPictureRefusal(ctx, src); perr != nil {
 			return nil, perr
 		}
 		n := src.count()
@@ -324,16 +325,40 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 //     Image Type names a screen save or capture, a dose page or a report
 //     (engine.ScreenImageRisk) is stored under its scanner's SOP class and
 //     drawn with the person's name on it, so it is refused unless Burned In
-//     Annotation says NO.
+//     Annotation says NO;
+//   - its face: an MR or CT image that may be a slice of a head, or a
+//     rendering of one (deface.MayShowFace), not recorded as defaced
+//     (engine.Defaced)
+//     is refused unless the tenant's deface.masked-pictures allows it,
+//     since a slice through the head, or a sheet of them stacked again,
+//     shows the shape of the face a person can be recognized by.
 //
-// Anything else (an MR or CT image of its scanner, a reconstruction typed
-// DERIVED\SECONDARY) is shown. A header without Pixel Data, which the
+// Anything else (an MR or CT image of its scanner of another part of the
+// body, or of a head defaced, a reconstruction typed DERIVED\SECONDARY of
+// either) is shown. A header without Pixel Data, which the
 // judgment would read as no risk, is refused: openPixels found pixels, so
 // the header read is not the image's.
-func maskedPictureRefusal(masked bool, src *pixelSource) *dicomweb.Error {
-	if !masked {
+func (x *webRequest) maskedPictureRefusal(ctx context.Context, src *pixelSource) error {
+	if !x.d.Masked() {
 		return nil
 	}
+	if x.headPictures == nil {
+		on, err := x.c.values().OnTenant(x.st).DefaceMaskedPictures(ctx)
+		if err != nil {
+			return err
+		}
+		x.headPictures = &on
+	}
+	if perr := maskedPictureFault(src, *x.headPictures); perr != nil {
+		return perr
+	}
+	return nil
+}
+
+// maskedPictureFault is the judgment of maskedPictureRefusal for a masked
+// key, heads saying whether the tenant allows pictures of heads not
+// defaced.
+func maskedPictureFault(src *pixelSource, heads bool) *dicomweb.Error {
 	refuse := func(why, fix string) *dicomweb.Error {
 		return &dicomweb.Error{Status: http.StatusForbidden, Message: why + ", so its pixels are not known free of burned-in text and no picture of it is drawn for a masked key; " + fix}
 	}
@@ -369,8 +394,15 @@ func maskedPictureRefusal(masked bool, src *pixelSource) *dicomweb.Error {
 	if value, risk := engine.ScreenImageRisk(src.attrs); risk {
 		return refuse("the instance's archived Image Type (0008,0008) says "+value+", a picture of a screen or a page, which is drawn with the person's details"+unsaid, fix)
 	}
+	if !heads && deface.MayShowFace(src.attrs) && !engine.Defaced(src.attrs) {
+		return &dicomweb.Error{Status: http.StatusForbidden, Message: messageHeadNotDefaced}
+	}
 	return nil
 }
+
+// messageHeadNotDefaced refuses a masked key the picture of an MR or CT
+// image that may show a face, and says what changes it.
+const messageHeadNotDefaced = "the instance is an MR or CT image whose Body Part Examined (0018,0015) names the head or neck, or no other part, or a rendering of the head, and its record holds no defacing (code 113102 in De-identification Method Code Sequence (0012,0064)), so a picture of it can show the face and none is drawn for a masked key; an administrator of the installation can turn on defacing for the tenant (setting deface), which removes the face from head series received from then on (series already archived keep it and stay refused), or allow such pictures for masked keys of the tenant (setting deface.masked-pictures true)"
 
 // fixAbsent is what an administrator can do for an image at risk whose
 // header lost Burned In Annotation (0028,0301).
@@ -459,7 +491,7 @@ func (x *webRequest) planThumbnail(ctx context.Context, t target, ls *lines, bud
 		if err != nil {
 			return nil, false, err
 		}
-		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+		if perr := x.maskedPictureRefusal(ctx, src); perr != nil {
 			return nil, false, perr
 		}
 		frame := 1

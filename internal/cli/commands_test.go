@@ -510,6 +510,7 @@ func TestSettingCommands(t *testing.T) {
 			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
 			"deface                          off              built-in default\n"+
+			"deface.masked-pictures          false            built-in default\n"+
 			"deid.base-profile                                built-in default\n"+
 			"deid.change-trial-studies       20               built-in default\n"+
 			"deid.list-cache-bytes           256MiB           built-in default\n"+
@@ -596,7 +597,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 91 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 92 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

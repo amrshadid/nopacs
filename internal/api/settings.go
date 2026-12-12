@@ -342,7 +342,12 @@ var maskedSettingMessages = map[settings.MaskedReason]string{
 	settings.MaskedDestination: access.MessageMaskedDestination,
 	settings.MaskedRecord:      messageRecordMasked,
 	settings.MaskedSafeguard:   messageSafeguardMasked,
+	settings.MaskedFace:        messageFaceMasked,
 }
+
+// messageFaceMasked refuses a masked key the setting that would let it be
+// drawn pictures of heads not defaced.
+const messageFaceMasked = "whether pictures of heads not defaced may be drawn for a masked key is decided by a person, never by a masked key"
 
 // messageSafeguardMasked refuses a masked key a setting that stands between
 // a change and its effect, or between damage and its discovery.

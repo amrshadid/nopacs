@@ -63,6 +63,14 @@ All notable changes to NoPACs are written here. The form is
   audit entry the choices that give way; a masked key cannot change it.
   The method and code are written only into instances a profile
   de-identified. The MNI ICBM152 2009c template's notice is printed by `licenses`.
+- A masked key is drawn no picture (WADO-RS rendered and thumbnail
+  resources, and so the MCP image tools) of an MR or CT image whose Body
+  Part Examined names the head or neck, or no part, or of a rendering of
+  the head (no Modality, OT or SC), unless its record holds
+  code 113102: the refusal is 403 and says why, and the tenant setting
+  `deface.masked-pictures` (`false`; set by an admin of the installation,
+  never by a masked key) allows such pictures where a person decided they
+  may leave the site.
 - Rejection notes (IHE IOCM): a DIMSE or STOW-RS receiver with a rejection
   policy (`--rejection-caller TITLE@CIDR|@CIDR|KEY`, `--rejection-title`,
   `--rejection-scope`, `--rejection-before-storage`) applies a Key Object
