@@ -1,6 +1,6 @@
 # Where the server's log goes
 
-<!-- description: Choose where nopacs-server writes its operational log: standard error, a rotated file with owner-only permissions, or a syslog server over TLS. Flags, variables, bounds and what happens when a destination fails. -->
+<!-- description: Where nopacs-server writes its log: standard error, a rotated owner-only file, or syslog over TLS. Flags, variables, bounds and failures. -->
 
 [Documentation index](../README.md) · [Running NoPACs](running.md) · [Is the server up](health.md) · [Troubleshooting](troubleshooting.md) · [Environment variables](../reference/environment.md)
 

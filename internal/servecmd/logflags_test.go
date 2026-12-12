@@ -167,7 +167,12 @@ func TestLogConfigDefaultsAndPaths(t *testing.T) {
 	if cfg.Stderr != nil {
 		t.Error("standard error was not asked for")
 	}
-	if want := filepath.Join("/data", "logs", "nopacs-server.log"); cfg.File == nil || cfg.File.Path != want || cfg.File.MaxBytes != 64<<20 || cfg.File.Keep != 8 {
+	// The data directory is made absolute, which on Windows adds the drive.
+	want, err := filepath.Abs(filepath.Join("/data", "logs", "nopacs-server.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.File == nil || cfg.File.Path != want || cfg.File.MaxBytes != 64<<20 || cfg.File.Keep != 8 {
 		t.Errorf("file = %+v, want %s, 64 MiB, 8", cfg.File, want)
 	}
 	if cfg.Syslog == nil || cfg.Syslog.Address != "logs.example.org" || cfg.Syslog.Transport != "tls" || cfg.Syslog.Facility != 3 {

@@ -145,6 +145,7 @@ const groups = [
       'reference/errors',
       'reference/events',
       'reference/metrics',
+      'reference/log',
     ],
   },
   {
