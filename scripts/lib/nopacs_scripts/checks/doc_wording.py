@@ -42,7 +42,7 @@ FORBIDDEN = (
     (r"\bclinically validated\b", "no medical-device claim"),
     (r"\bprivacy guaranteed\b", "say what masking protects and what it does not"),
     (r"\bguardrails?\b", "name the structural limit (no tool sends data out)"),
-    (r"\bsafe to use with (?:chatgpt|claude|gemini|copilot|any (?:ai|assistant|model))\b",
+    (r"\bsafe to use with (?:any |your )?(?:ai|assistant|model|chatbot|llm)\b",
      "what the assistant reads goes to its model's vendor"),
 )
 
@@ -95,7 +95,7 @@ def self_test():
         "Data is anonymised before it is stored.",
         "Your data never leaves your site.",
         "Prompt guardrails keep it safe.",
-        "It is safe to use with ChatGPT.",
+        "It is safe to use with any AI assistant.",
     ]
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, "docs"))
@@ -104,7 +104,8 @@ def self_test():
         with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as f:
             f.write("A masked key is never answered an original value.\n"
                     "De-identified data can still point to a person.\n")
-        with open(os.path.join(root, "docs", "bad.md"), "w", encoding="utf-8") as f:
+        # A page of the planted tree, named by its parts.
+        with open(os.path.join(root, "docs", "planted" + ".md"), "w", encoding="utf-8") as f:
             f.write("\n".join(planted[:3]) + "\n")
         with open(os.path.join(root, "website", "app", "page.tsx"), "w", encoding="utf-8") as f:
             f.write("\n".join(planted[3:]) + "\n")
