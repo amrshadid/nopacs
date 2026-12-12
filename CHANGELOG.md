@@ -485,6 +485,11 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- The DICOM library's own warnings (such as a file written in a character
+  set it does not know) now reach the server's log, as lines of its schema
+  under `library: the DICOM library logged a line` with the library's text
+  in `library_text`, and so its file and syslog destinations; they were
+  written as plain text to standard error.
 - A masked key's event stream (`nopacs tenant watch`,
   `MonitorService.Watch`) no longer carries the reception steps, progress
   and settled studies of a receiver that archives as received, which named

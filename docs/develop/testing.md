@@ -341,5 +341,5 @@ nothing when it is run alone.
 | `NOPACS_MIGRATE_HELPER` | Turns the test binary into one of the processes that migrate one database at once | `internal/driver/sqlite`, `internal/driver/postgres` |
 | `NOPACS_OTHER_USER_DIAL` | The path of the socket the helper dials as the other user | `internal/server` |
 | `NOPACS_RECEIVE_CRASH_DIR`, `NOPACS_RECEIVE_CRASH_POINT`, `NOPACS_RECEIVE_CRASH_HIT`, `NOPACS_RECEIVE_CRASH_RUN`, `NOPACS_RECEIVE_CRASH_RESEND` | The data directory, the crash point, the hit, the run and the files to send again of the pipeline's crash child | `internal/receive` |
-| `NOPACS_SERVECMD_CHILD_ARGS`, `NOPACS_SERVECMD_CHILD_REAL` | The arguments of the command the child runs, and whether it serves the real handlers | `internal/servecmd` |
+| `NOPACS_SERVECMD_CHILD_ARGS`, `NOPACS_SERVECMD_CHILD_REAL`, `NOPACS_SERVECMD_CHILD_LIBRARY_LINE` | The arguments of the command the child runs, whether it serves the real handlers, and whether the DICOM library writes one warning through its global logger once serve is up | `internal/servecmd` |
 | `NOPACS_STANDIN_DELAY` | How long the stand-in server holds a listing whose page token is `wait`, as a Go duration (default `200ms`) | `internal/testkit/cmd/standin`, driven by `scripts/check/server.sh` |
