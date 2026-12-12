@@ -569,7 +569,7 @@
 <text x="656.4" y="763" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"instanceCount":</text>
 <text x="799.2" y="763" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"65",</text>
 <text x="849.6" y="763" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">"sizeBytes":</text>
-<text x="958.8" y="763" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">"34185000",</text>
+<text x="958.8" y="763" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">"34180736",</text>
 <text x="1059.6" y="763" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">"archiveTime":</text>
 <text x="18" y="781" textLength="252" lengthAdjust="spacing" fill="#d4d4d4">"2026-12-04T09:00:00.000000Z",</text>
 <text x="278.4" y="781" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"updateTime":</text>
@@ -631,7 +631,7 @@
 <text x="933.6" y="907" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"instanceCount":</text>
 <text x="1076.4" y="907" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"65",</text>
 <text x="18" y="925" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">"sizeBytes":</text>
-<text x="127.2" y="925" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">"34185000",</text>
+<text x="127.2" y="925" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">"34180736",</text>
 <text x="228" y="925" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">"storage":</text>
 <text x="320.4" y="925" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"main",</text>
 <text x="387.6" y="925" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4">"manifestSha256":</text>
@@ -723,7 +723,7 @@
 <text x="933.6" y="1123" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"instanceCount":</text>
 <text x="1076.4" y="1123" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"65",</text>
 <text x="18" y="1141" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">"sizeBytes":</text>
-<text x="127.2" y="1141" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">"34185000",</text>
+<text x="127.2" y="1141" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">"34180736",</text>
 <text x="228" y="1141" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">"storage":</text>
 <text x="320.4" y="1141" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"main",</text>
 <text x="387.6" y="1141" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4">"manifestSha256":</text>

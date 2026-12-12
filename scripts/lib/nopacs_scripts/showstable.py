@@ -103,7 +103,8 @@ class Stable:
         text = re.sub(r"(?<=\"id\": \")[a-z2-7]{26}(?=\")", lambda m: self._seq("entry", m.group(0), lambda n: hashlib.sha256(("entry%d" % n).encode()).hexdigest()[:26].translate(
             str.maketrans("0189", "abcd"))), text)
         # A de-identified file's size moves by a few bytes from run to run (its new UIDs are random, and
-        # their length varies), so a size past a megabyte is shown to the thousand.
-        text = re.sub(r"(?<=\"sizeBytes\": \")\d{7,}(?=\")", lambda m: str(round(int(m.group(0)), -3)), text)
+        # their length varies), and any rounding of it can fall either side of a step; so each size past a
+        # megabyte is shown as a fixed stand-in, the same size the same stand-in, in the order first seen.
+        text = re.sub(r"(?<=\"sizeBytes\": \")\d{7,}(?=\")", lambda m: self._seq("size", m.group(0), lambda n: str(34184832 + 4096 * (n - 1))), text)
         text = re.sub(r"(?<=confirm_token\": \")[^\"]+|(?<=confirmToken\": \")[^\"]+", lambda m: self._seq("token", m.group(0), lambda n: ("ct_" + hashlib.sha256(("tok%d" % n).encode()).hexdigest()).ljust(len(m.group(0)), "0")[:len(m.group(0))]), text)
         return text
