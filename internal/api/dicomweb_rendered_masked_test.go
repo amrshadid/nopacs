@@ -192,3 +192,74 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAScreenSave(t *testing.T) {
 		t.Errorf("annotation=patient, plain reader: %d %q, want 200", got.status, clipBody(got.body))
 	}
 }
+
+// withOverlay returns the explicit-VR file with an overlay plane in group
+// 6000 covering every pixel (PS3.3 C.9.2: rows and columns of the image,
+// type G, origin 1\1, one bit, Overlay Data all ones), written before
+// Pixel Data. The file's image is rows by columns.
+func withOverlay(t *testing.T, file []byte, rows, columns uint16) []byte {
+	t.Helper()
+	at := bytes.Index(file, []byte{0xE0, 0x7F, 0x10, 0x00})
+	if at < 0 {
+		t.Fatal("the file has no Pixel Data")
+	}
+	us := func(v uint16) []byte { return binary.LittleEndian.AppendUint16(nil, v) }
+	data := bytes.Repeat([]byte{0xFF}, int(rows)*int(columns)/8)
+	var group []byte
+	group = append(group, explicitShort(0x6000, 0x0010, "US", us(rows))...)
+	group = append(group, explicitShort(0x6000, 0x0011, "US", us(columns))...)
+	group = append(group, explicitShort(0x6000, 0x0040, "CS", []byte("G "))...)
+	group = append(group, explicitShort(0x6000, 0x0050, "SS", append(us(1), us(1)...))...)
+	group = append(group, explicitShort(0x6000, 0x0100, "US", us(1))...)
+	group = append(group, explicitShort(0x6000, 0x0102, "US", us(0))...)
+	group = append(group, 0x00, 0x60, 0x00, 0x30, 'O', 'W', 0, 0)
+	group = binary.LittleEndian.AppendUint32(group, uint32(len(data))) //nolint:gosec // G115: a test's few hundred bytes.
+	group = append(group, data...)
+	out := append([]byte{}, file[:at]...)
+	out = append(out, group...)
+	return append(out, file[at:]...)
+}
+
+// TestDICOMwebPicturesDrawNoOverlayForAMaskedKey guards that overlay planes,
+// which can hold text drawn by a device and are not judged by the reading of
+// burned-in text, are left out of a masked key's pictures: an image with an
+// overlay over every pixel is drawn for a masked key exactly as the same
+// image without one, while a key that is not masked sees the overlay.
+func TestDICOMwebPicturesDrawNoOverlayForAMaskedKey(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	base := withBodyPart(t, corpusFile(t, "MR_small.dcm"), "KNEE")
+	over := reUID(t, withOverlay(t, base, 64, 64), '8')
+	a := receiveArchive(t, f, [][]byte{base, over})
+	a.settle(t)
+	db, err := sql.Open("sqlite", filepath.Join(f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, q := range []string{
+		`INSERT INTO profile_versions (id, name, version, checksum, note, created_by_key, created, source, expanded) VALUES (1, 'plain', 1, '` + strings.Repeat("0", 64) + `', 'n', 'k', 0, x'01', x'01')`,
+		`UPDATE instances SET profile_version_id = 1`,
+		`UPDATE series SET as_received = 0`,
+		`UPDATE studies SET as_received = 0`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
+	web := serveWeb(t, f.env)
+	picture := func(file []byte, key caller) []byte {
+		got := web.get(t, http.MethodGet, webPath(instancePath(uidsOfFile(t, file))+"/rendered?accept=image/png"), key)
+		if got.status != http.StatusOK {
+			t.Fatalf("rendered: %d %q", got.status, clipBody(got.body))
+		}
+		return got.body
+	}
+	if bytes.Equal(picture(over, f.lab1Reader), picture(base, f.lab1Reader)) {
+		t.Error("the plain reader's picture shows no overlay")
+	}
+	if !bytes.Equal(picture(over, masked), picture(base, masked)) {
+		t.Error("the masked key's picture shows the overlay")
+	}
+}

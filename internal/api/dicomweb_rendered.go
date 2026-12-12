@@ -73,6 +73,13 @@ func (x *webRequest) pictures(ctx context.Context) error {
 	if x.d.Masked() && want.Annotation() != 0 {
 		return x.refuse(&dicomweb.Error{Status: http.StatusForbidden, Message: messageAnnotationMasked})
 	}
+	// Overlay planes (PS3.3 C.9.2) are drawn by default, and a device may
+	// write text into one, or into the unused high bits of the samples,
+	// which the judgment of burned-in text does not read. A masked key's
+	// pictures leave every overlay out.
+	if x.d.Masked() {
+		want.SetOverlays(false)
+	}
 	if !thumbnail && len(x.res.FrameNumbers) > MaxPictureFrames {
 		return x.refuse(pictureTooLarge("the request names more than " + strconv.Itoa(MaxPictureFrames) + " frames"))
 	}
