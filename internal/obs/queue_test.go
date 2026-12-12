@@ -158,8 +158,8 @@ func TestCloseFlushesWithinTheBound(t *testing.T) {
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("close took %v with a stuck destination, want about 100ms", d)
 	}
-	if unwritten != 5 {
-		t.Errorf("unwritten = %d, want the 5 lines still queued", unwritten)
+	if unwritten != 6 {
+		t.Errorf("unwritten = %d, want the 5 lines still queued and the one the sink is stuck on", unwritten)
 	}
 }
 

@@ -110,7 +110,7 @@ type serveFlags struct {
 	logFileMaxSize, logFileKeep                       int
 	logSyslogAddress, logSyslogTransport, logSyslogCA string
 	logSyslogFacility                                 string
-	logGiven                                          map[string]bool
+	logGiven                                          map[string]string
 }
 
 // Serve returns the "serve" command.

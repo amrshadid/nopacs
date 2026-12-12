@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -22,8 +23,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // syslogMessage is one message read back from a test listener.
@@ -321,52 +324,100 @@ func TestSyslogUnreachableDropsAndBacksOff(t *testing.T) {
 	}
 }
 
-// TestSyslogReconnectsAfterTheServerRestarts guards the reconnect: a server
-// that closes the connection is found again once the backoff has passed.
-func TestSyslogReconnectsAfterTheServerRestarts(t *testing.T) {
+// TestSyslogReconnectsWhenTheServerClosesTheConnection guards a collector
+// that ends the connection (a restart, an idle limit): the next line is not
+// written into the dead connection and lost, it goes to a new one at once.
+func TestSyslogReconnectsWhenTheServerClosesTheConnection(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	accepted := make(chan net.Conn, 2)
+	got := make(chan string, 4)
 	go func() {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			accepted <- c
+			go func() {
+				defer c.Close()
+				// One frame, then the server closes.
+				r := bufio.NewReader(c)
+				if m := readFramed(t, r); m != "" {
+					got <- m
+				}
+			}()
 		}
 	}()
-	now := time.Now()
 	s := newSyslogSink(SyslogConfig{Address: ln.Addr().String(), Transport: SyslogTCP})
-	s.now = func() time.Time { return now }
-	it := item{level: slog.LevelInfo, time: now, line: []byte("{}\n")}
-	if err := s.write(it); err != nil {
+	defer s.close()
+	for i := 1; i <= 3; i++ {
+		it := item{level: slog.LevelInfo, time: time.Now(), line: []byte(fmt.Sprintf("{\"n\":%d}\n", i))}
+		if err := s.write(it); err != nil {
+			t.Fatalf("line %d: %v", i, err)
+		}
+		select {
+		case m := <-got:
+			if !strings.HasSuffix(m, fmt.Sprintf(`{"n":%d}`, i)) {
+				t.Errorf("line %d arrived as %q", i, m)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("line %d never arrived", i)
+		}
+		time.Sleep(50 * time.Millisecond) // the server's close reaches the client
+	}
+	if s.backoff != 0 {
+		t.Errorf("backoff = %v after a server that only closed connections", s.backoff)
+	}
+}
+
+// TestSyslogUDPTruncatesALongMessage guards the datagram size: a message over
+// the bound is cut on a character boundary and still sent, never refused.
+func TestSyslogUDPTruncatesALongMessage(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	first := <-accepted
-	_ = first.Close()
-	// A closed peer shows on a write or two; keep writing until one fails.
-	failed := false
-	for range 50 {
-		if err := s.write(it); err != nil {
-			failed = true
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	defer pc.Close()
+	s := newSyslogSink(SyslogConfig{Address: pc.LocalAddr().String(), Transport: SyslogUDP})
+	defer s.close()
+	// Three-octet characters, so the bound falls inside one.
+	body := strings.Repeat("\u20ac", 6000)
+	if err := s.write(item{level: slog.LevelInfo, time: time.Now(), line: []byte(body + "\n")}); err != nil {
+		t.Fatal(err)
 	}
-	if !failed {
-		t.Fatal("no write failed after the server closed the connection")
+	buf := make([]byte, 65536)
+	_ = pc.SetReadDeadline(time.Now().Add(5 * time.Second))
+	n, _, err := pc.ReadFrom(buf)
+	if err != nil {
+		t.Fatal(err)
 	}
-	now = now.Add(syslogBackoffMin + time.Millisecond)
-	if err := s.write(it); err != nil {
-		t.Fatalf("write after the backoff: %v", err)
+	if n > maxUDPMessage || n < maxUDPMessage-3 || !utf8.Valid(buf[:n]) {
+		t.Errorf("datagram of %d octets, valid UTF-8 %v; want at most %d, cut on a character", n, utf8.Valid(buf[:n]), maxUDPMessage)
 	}
-	second := <-accepted
-	defer second.Close()
-	_ = s.close()
+}
+
+// refusingConn is a connection whose writes the host refuses as too large.
+type refusingConn struct{ net.Conn }
+
+func (refusingConn) Write([]byte) (int, error)        { return 0, syscall.EMSGSIZE }
+func (refusingConn) SetWriteDeadline(time.Time) error { return nil }
+func (refusingConn) Close() error                     { return nil }
+
+// TestSyslogDatagramTooLargeDropsOnlyThatLine guards the host's size limit:
+// a refused datagram is that line's loss, not the server's failure, so the
+// connection stays and no backoff starts.
+func TestSyslogDatagramTooLargeDropsOnlyThatLine(t *testing.T) {
+	s := newSyslogSink(SyslogConfig{Address: "127.0.0.1:1", Transport: SyslogUDP})
+	s.conn = refusingConn{}
+	err := s.write(item{level: slog.LevelInfo, time: time.Now(), line: []byte("{}\n")})
+	if !errors.Is(err, syscall.EMSGSIZE) {
+		t.Fatalf("error = %v, want the refusal", err)
+	}
+	if s.conn == nil || s.backoff != 0 {
+		t.Errorf("the connection was dropped (conn %v) or a backoff set (%v)", s.conn, s.backoff)
+	}
 }
 
 // TestSyslogFacilityAndPort guards the names and the defaults.

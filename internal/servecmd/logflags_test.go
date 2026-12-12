@@ -78,7 +78,7 @@ func TestLogFlagBeatsItsVariable(t *testing.T) {
 	if f.logSyslogAddress != "logs.example.org" {
 		t.Errorf("address = %q", f.logSyslogAddress)
 	}
-	if !f.logGiven["log-output"] || !f.logGiven["log-file-max-size"] || f.logGiven["log-file"] {
+	if f.logGiven["log-output"] != "NOPACS_LOG_OUTPUT" || f.logGiven["log-file-max-size"] != "--log-file-max-size" || f.logGiven["log-file"] != "" {
 		t.Errorf("given = %v", f.logGiven)
 	}
 	// Nothing set: the defaults.
@@ -88,6 +88,15 @@ func TestLogFlagBeatsItsVariable(t *testing.T) {
 	}
 	if f.logOutput != "stderr" || f.logFileMaxSize != 64 || f.logFileKeep != 8 || f.logSyslogTransport != "tls" || f.logSyslogFacility != "local0" || f.logFormat != "json" || f.logLevel != "info" {
 		t.Errorf("defaults = %+v", f)
+	}
+}
+
+// TestUnusedSettingNamesWhatWasGiven guards the refusal of a setting no
+// destination uses: it names the variable when the value came from one.
+func TestUnusedSettingNamesWhatWasGiven(t *testing.T) {
+	_, err := logConfigFor(t, map[string]string{"NOPACS_LOG_FILE": "/tmp/x.log"})
+	if err == nil || !strings.Contains(err.Error(), "NOPACS_LOG_FILE is given but --log-output") {
+		t.Errorf("error = %v, want the variable named", err)
 	}
 }
 

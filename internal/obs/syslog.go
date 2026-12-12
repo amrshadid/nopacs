@@ -13,7 +13,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 // Syslog transports.
@@ -204,14 +206,57 @@ func (s *syslogSink) frame(msg []byte) []byte {
 	return append([]byte(strconv.Itoa(len(msg))+" "), msg...)
 }
 
-// maxDatagram is the largest UDP payload; a longer message cannot be sent.
-const maxDatagram = 65507
+// maxUDPMessage bounds a message sent over UDP. Hosts refuse datagrams
+// larger than their own limit (9216 octets by default on macOS) with
+// EMSGSIZE, and RFC 5426 3.2 and RFC 5424 6.1 let a sender truncate a message
+// it cannot fit; a receiver is only required to take 480 octets (RFC 5424
+// 6.1), and a datagram this size crosses ordinary networks in a few
+// fragments.
+const maxUDPMessage = 8192
 
-// write sends one line, connecting first when there is no connection.
+// truncate cuts msg to at most limit octets without splitting a UTF-8
+// character.
+func truncate(msg []byte, limit int) []byte {
+	if len(msg) <= limit {
+		return msg
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(msg[cut]) {
+		cut--
+	}
+	return msg[:cut]
+}
+
+// alive reports whether a connection that carries messages one way still
+// has its peer. A syslog server never sends, so a read that returns anything
+// but a timeout (end of file, a reset) means it closed the connection; a
+// write on it would still succeed into the kernel's buffer and the line
+// would be lost without an error. The read waits a fraction of a
+// millisecond for the answer.
+func (s *syslogSink) alive() bool {
+	if s.cfg.Transport == SyslogUDP || s.conn == nil {
+		return true
+	}
+	_ = s.conn.SetReadDeadline(time.Now().Add(200 * time.Microsecond))
+	var one [1]byte
+	_, err := s.conn.Read(one[:])
+	_ = s.conn.SetReadDeadline(time.Time{})
+	var ne net.Error
+	return err == nil || (errors.As(err, &ne) && ne.Timeout())
+}
+
+// write sends one line, connecting first when there is no connection. A
+// connection the peer has closed is replaced at once, with no backoff: the
+// server is there, it only ended this connection.
 func (s *syslogSink) write(it item) error {
-	out := s.frame(s.message(it))
-	if s.cfg.Transport == SyslogUDP && len(out) > maxDatagram {
-		return errors.New("a log line is longer than a UDP datagram")
+	msg := s.message(it)
+	if s.cfg.Transport == SyslogUDP {
+		msg = truncate(msg, maxUDPMessage)
+	}
+	out := s.frame(msg)
+	if s.conn != nil && !s.alive() {
+		_ = s.conn.Close()
+		s.conn = nil
 	}
 	if s.conn == nil {
 		if err := s.connect(); err != nil {
@@ -220,6 +265,10 @@ func (s *syslogSink) write(it item) error {
 	}
 	_ = s.conn.SetWriteDeadline(s.now().Add(syslogIOTimeout))
 	if _, err := s.conn.Write(out); err != nil {
+		if errors.Is(err, syscall.EMSGSIZE) {
+			// The host refused this one datagram; the server is fine.
+			return fmt.Errorf("send to the syslog server: %w", err)
+		}
 		s.fail()
 		return fmt.Errorf("send to the syslog server: %w", err)
 	}

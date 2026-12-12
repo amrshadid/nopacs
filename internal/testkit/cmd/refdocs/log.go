@@ -90,7 +90,8 @@ func renderLog(root string) (string, error) {
 
 	var b strings.Builder
 	b.WriteString("What a line of the server's log holds, every event it can write and every field a line can carry. The server writes\n" +
-		"the log to standard error as one JSON object per line (`--log-format json`, the default) or as `key=value` pairs\n" +
+		"the log to standard error, and when asked to a rotated file and a syslog server ([Where the server's log goes](../operate/logging.md)),\n" +
+		"as one JSON object per line (`--log-format json`, the default) or as `key=value` pairs\n" +
 		"(`--log-format text`). A line is the time, the level, the message, then its fields:\n\n" +
 		"```json\n" +
 		"{\"time\":\"2026-12-12T10:15:00.123456+01:00\",\"level\":\"INFO\",\"msg\":\"server: listening on the network\",\"address\":\"[::]:8443\",\"tls\":true,\"max_connections\":1024}\n" +

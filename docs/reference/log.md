@@ -5,7 +5,8 @@
 <!-- description: What a line of the NoPACs server's log holds, how it maps to OpenTelemetry, every event the server writes and every field a line can carry. -->
 
 What a line of the server's log holds, every event it can write and every field a line can carry. The server writes
-the log to standard error as one JSON object per line (`--log-format json`, the default) or as `key=value` pairs
+the log to standard error, and when asked to a rotated file and a syslog server ([Where the server's log goes](../operate/logging.md)),
+as one JSON object per line (`--log-format json`, the default) or as `key=value` pairs
 (`--log-format text`). A line is the time, the level, the message, then its fields:
 
 ```json
@@ -230,7 +231,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 558 events.
+Every line the server can write, by message, with its level and the package that writes it. 559 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -699,6 +700,7 @@ Every line the server can write, by message, with its level and the package that
 | `server: a listener failed; stopping` | error | `internal/servecmd` |
 | `server: a local socket connection from another user was closed` | warn | `internal/server` |
 | `server: closing a part failed` | error | `internal/server` |
+| `server: http error` | warn | `internal/server` |
 | `server: listening on the local socket` | info | `internal/server` |
 | `server: listening on the network` | info | `internal/server` |
 | `server: requests did not end after the drain and the grace and were abandoned` | error | `internal/server` |

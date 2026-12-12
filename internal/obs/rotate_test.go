@@ -187,3 +187,107 @@ func TestRotatingFileRefusesBadBounds(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusesAFolderOthersCanWrite guards the folder: where another user can
+// write they could replace the log with a file or a link of their own, so an
+// existing folder open to group or others is refused, with the fix.
+func TestRefusesAFolderOthersCanWrite(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits to check")
+	}
+	dir := filepath.Join(t.TempDir(), "logs")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil { //nolint:gosec // G302: the test needs a writable folder to see it refused.
+		t.Fatal(err)
+	}
+	_, err := openRotating(FileConfig{Path: filepath.Join(dir, "server.log"), MaxBytes: 100, Keep: 1})
+	if err == nil || !strings.Contains(err.Error(), "chmod 700 "+dir) || !strings.Contains(err.Error(), "0777") {
+		t.Errorf("error = %v, want a refusal with the mode and the chmod command", err)
+	}
+}
+
+// TestOpenRefusesALinkAtThePath guards the open itself: a link put at the
+// path after the first look is not followed (O_NOFOLLOW), so the file it names
+// is never written to.
+func TestOpenRefusesALinkAtThePath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need privileges on Windows")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "elsewhere")
+	if err := os.WriteFile(target, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "server.log")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	r := &rotatingFile{cfg: FileConfig{Path: link, MaxBytes: 100, Keep: 1}}
+	if err := r.open(); err == nil {
+		t.Fatal("a link at the path was opened")
+	}
+	if b, _ := os.ReadFile(target); len(b) != 0 {
+		t.Errorf("the link's target was written: %q", b)
+	}
+}
+
+// TestRotatedFileOthersCanReadIsRefusedAtStart guards the old files: a
+// rotated file with a loose mode is refused like the current one.
+func TestRotatedFileOthersCanReadIsRefusedAtStart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits to check")
+	}
+	path := filepath.Join(t.TempDir(), "server.log")
+	if err := os.WriteFile(path+".2", []byte("old\n"), 0o644); err != nil { //nolint:gosec // G306: the test needs a readable file to see it refused.
+		t.Fatal(err)
+	}
+	_, err := openRotating(FileConfig{Path: path, MaxBytes: 100, Keep: 3})
+	if err == nil || !strings.Contains(err.Error(), "chmod 600 "+path+".2") {
+		t.Errorf("error = %v, want a refusal of file .2", err)
+	}
+}
+
+// TestFilePlantedAfterRotationIsNotWritten guards the reopen: a file another
+// user put in place of the one just rotated, readable by others, is refused;
+// the line is lost (the queue counts it) and the next one is written once the
+// file is fixed.
+func TestFilePlantedAfterRotationIsNotWritten(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits to check")
+	}
+	path := filepath.Join(t.TempDir(), "server.log")
+	r, err := openRotating(FileConfig{Path: path, MaxBytes: 40, Keep: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.close()
+	r.seams.beforeReopen = func() {
+		if err := os.WriteFile(path, nil, 0o666); err != nil { //nolint:gosec // G306: the planted file the test expects to be refused.
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o666); err != nil { //nolint:gosec // G302: as above, regardless of the umask.
+			t.Fatal(err)
+		}
+	}
+	for i := range 2 {
+		if err := r.write(lineOf(i, 20)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = r.write(lineOf(2, 20)) // 60 bytes would pass 40: rotates
+	if err == nil || !strings.Contains(err.Error(), "can be read by other users") {
+		t.Fatalf("error = %v, want the planted file refused", err)
+	}
+	if b, _ := os.ReadFile(path); len(b) != 0 {
+		t.Errorf("the planted file was written: %q", b)
+	}
+	r.seams.beforeReopen = nil
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.write(lineOf(3, 20)); err != nil {
+		t.Fatalf("after the fix: %v", err)
+	}
+}

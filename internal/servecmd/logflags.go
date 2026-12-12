@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -64,14 +65,14 @@ func addLogFlags(fl *pflag.FlagSet, f *serveFlags) {
 // variable, and records in f which flags were given either way, so a setting
 // that no destination uses can be refused.
 func applyLogEnv(cmd *cobra.Command, getenv func(string) string, f *serveFlags) error {
-	f.logGiven = map[string]bool{}
+	f.logGiven = map[string]string{}
 	for name, env := range logEnv {
 		fl := cmd.Flags().Lookup(name)
 		if fl == nil {
 			continue
 		}
 		if fl.Changed {
-			f.logGiven[name] = true
+			f.logGiven[name] = "--" + name
 			continue
 		}
 		v := getenv(env)
@@ -81,7 +82,7 @@ func applyLogEnv(cmd *cobra.Command, getenv func(string) string, f *serveFlags) 
 		if err := cmd.Flags().Set(name, v); err != nil {
 			return fault.New(fault.Invalid, fmt.Sprintf("%s=%q: %s", env, v, flagError(err)))
 		}
-		f.logGiven[name] = true
+		f.logGiven[name] = env
 	}
 	return nil
 }
@@ -133,9 +134,9 @@ func logConfig(f serveFlags, dir string, level slog.Level, stderr io.Writer) (ob
 		if use(g.dest) {
 			continue
 		}
-		for _, flag := range slices.Sorted(mapKeys(f.logGiven)) {
+		for _, flag := range slices.Sorted(maps.Keys(f.logGiven)) {
 			if strings.HasPrefix(flag, g.prefix) {
-				return cfg, fault.New(fault.Invalid, fmt.Sprintf("--%s is given but --log-output (%q) does not include %s", flag, f.logOutput, g.dest))
+				return cfg, fault.New(fault.Invalid, fmt.Sprintf("%s is given but --log-output (%q) does not include %s", f.logGiven[flag], f.logOutput, g.dest))
 			}
 		}
 	}
@@ -157,17 +158,6 @@ func logConfig(f serveFlags, dir string, level slog.Level, stderr io.Writer) (ob
 		cfg.Syslog = &sc
 	}
 	return cfg, nil
-}
-
-// mapKeys returns the keys of m as a sequence for slices.Sorted.
-func mapKeys(m map[string]bool) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
 }
 
 // fileConfig checks the file's settings.

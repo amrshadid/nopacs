@@ -130,8 +130,8 @@ func TestOutputsCloseReportsWhatItCouldNotWrite(t *testing.T) {
 	o.Logger.Info("a: third")
 	start := time.Now()
 	err = o.closeWithin(100 * time.Millisecond)
-	if err == nil || !strings.Contains(err.Error(), "file: 2 lines were not written") {
-		t.Errorf("error = %v, want the two queued lines named", err)
+	if err == nil || !strings.Contains(err.Error(), "file: 3 lines were not written") {
+		t.Errorf("error = %v, want the two queued lines and the stuck one named", err)
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("the stop took %v", d)

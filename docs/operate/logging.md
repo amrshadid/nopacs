@@ -69,7 +69,12 @@ command that fixes it:
 nopacs-server: serve: the log cannot be opened: the log file /srv/logs/nopacs-server.log can be read by other users (mode 0644); restrict it first with: chmod 600 /srv/logs/nopacs-server.log
 ```
 
-A link or a device in place of the file is refused too. When the next line
+A link or a device in place of the file is refused too, and so is a folder
+that group or others can write or that another user owns (the message gives
+the `chmod 700` or `chown` that fixes it), and a rotated file that others can
+read. The file is opened without following a link and checked again after
+every rotation, so a file another user plants in the folder is never written
+to; the line is counted as dropped. When the next line
 would take the file past `--log-file-max-size`, the file is renamed `.1`, the
 earlier `.1` becomes `.2`, and so on; the file after the last of
 `--log-file-keep` is removed. Rotated files keep mode `0600`. A restart appends
@@ -81,10 +86,10 @@ Here is the folder after two runs of a server that started with a nearly full
 file (`--log-file-max-size 1 --log-file-keep 2`); each run rotated it once:
 
 ```
-drwx------  5 amrshadid  wheel      160 Dec 12 18:50 logs
--rw-------  1 amrshadid  wheel      854 Dec 12 18:50 nopacs-server.log
--rw-------  1 amrshadid  wheel  1048376 Dec 12 18:50 nopacs-server.log.1
--rw-------  1 amrshadid  wheel  1048376 Dec 12 18:49 nopacs-server.log.2
+drwx------  5 nopacs     nopacs      160 Dec 12 18:50 logs
+-rw-------  1 nopacs     nopacs      854 Dec 12 18:50 nopacs-server.log
+-rw-------  1 nopacs     nopacs  1048376 Dec 12 18:50 nopacs-server.log.1
+-rw-------  1 nopacs     nopacs  1048376 Dec 12 18:49 nopacs-server.log.2
 ```
 
 ## Syslog
@@ -95,7 +100,10 @@ JSON line. The priority is the facility times 8 plus a severity from the level:
 `debug` 7, `info` 6, `warn` 4, `error` 3. Over TLS and TCP each message is
 preceded by its length in octets and a space (RFC 5425 4.3, RFC 6587 3.4.1), so
 a message that holds a line feed stays whole; over UDP each message is one
-datagram (RFC 5426). The default port is 6514 for TLS (RFC 5425 4.1) and 514
+datagram (RFC 5426), cut to 8192 octets when it is longer (RFC 5426 3.2), so
+one long line does not stop the others. Over TCP and TLS the server notices a
+collector that closed the connection before it writes the next line, and
+connects again, so no line is lost to a closed connection. The default port is 6514 for TLS (RFC 5425 4.1) and 514
 for TCP and UDP.
 
 ```

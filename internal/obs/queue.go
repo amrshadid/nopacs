@@ -161,7 +161,8 @@ func (q *queue) close(timeout time.Duration) (unwritten uint64, err error) {
 		return unwritten, q.sink.close()
 	case <-t.C:
 		q.abandon.Store(true)
-		unwritten = uint64(len(q.ch)) + q.dropped.Load() - q.reported.Load()
+		// The line the sink is stuck on counts too: it has not been written.
+		unwritten = uint64(len(q.ch)) + 1 + q.dropped.Load() - q.reported.Load()
 		return unwritten, nil
 	}
 }

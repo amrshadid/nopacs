@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
+	"log"
 	"net"
 	"net/http"
 	"sync"
@@ -113,7 +113,7 @@ func (s *Server) newHTTPServer(tlsOn bool) *http.Server {
 		// like every other request instead of net/http's own answer.
 		DisableGeneralOptionsHandler: true,
 		BaseContext:                  func(net.Listener) context.Context { return s.baseCtx },
-		ErrorLog:                     slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		ErrorLog:                     log.New(httpErrorLog{s.log}, "", 0),
 	}
 }
 

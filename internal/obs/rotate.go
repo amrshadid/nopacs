@@ -32,6 +32,13 @@ type rotatingFile struct {
 	cfg  FileConfig
 	f    *os.File
 	size int64
+
+	// seams holds what a test replaces.
+	seams struct {
+		// beforeReopen runs after the renames of a rotation, before the new
+		// file is opened.
+		beforeReopen func()
+	}
 }
 
 // logFileMode is the mode of the log and of every rotated file: a log may
@@ -57,8 +64,17 @@ func openRotating(cfg FileConfig) (*rotatingFile, error) {
 	if err := checkLogFile(cfg.Path); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(cfg.Path), logDirMode); err != nil {
+	dir := filepath.Dir(cfg.Path)
+	if err := os.MkdirAll(dir, logDirMode); err != nil {
 		return nil, fmt.Errorf("make the log file's folder: %w", err)
+	}
+	if err := checkLogDir(dir); err != nil {
+		return nil, err
+	}
+	for i := 1; i <= cfg.Keep; i++ {
+		if err := checkLogFile(numbered(cfg.Path, i)); err != nil {
+			return nil, err
+		}
 	}
 	r := &rotatingFile{cfg: cfg}
 	if err := r.open(); err != nil {
@@ -67,9 +83,33 @@ func openRotating(cfg FileConfig) (*rotatingFile, error) {
 	return r, nil
 }
 
+// checkLogDir refuses a folder that group or others can write, where one
+// could replace the log with a file or a link of their own, or that another
+// user owns, saying how to fix it. Windows has neither mode bits nor user
+// ids in this form, so nothing is checked there.
+func checkLogDir(dir string) error {
+	st, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Errorf("look at the log file's folder %s: %w", dir, err)
+	}
+	if !st.IsDir() {
+		return fmt.Errorf("the log file's folder %s is not a folder", dir)
+	}
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	if st.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("the log file's folder %s can be written by other users (mode %04o); restrict it first with: chmod 700 %s", dir, st.Mode().Perm(), dir)
+	}
+	if uid, other := ownedByAnother(st); other {
+		return fmt.Errorf("the log file's folder %s is owned by another user (id %d); give it to the user that runs the server with: chown $(id -un) %s", dir, uid, dir)
+	}
+	return nil
+}
+
 // checkLogFile refuses an existing log file that is not a plain file or that
-// group or others can read, saying how to fix it. Windows has no such mode
-// bits, so only the kind of file is checked there.
+// group or others can read or write, or that another user owns, saying how
+// to fix it. A file that does not exist passes.
 func checkLogFile(path string) error {
 	st, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -78,25 +118,45 @@ func checkLogFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("look at the log file %s: %w", path, err)
 	}
+	return checkLogInfo(path, st)
+}
+
+// checkLogInfo applies the rules of checkLogFile to what a file's status
+// says; it is also applied to the opened file, so a file swapped in between
+// the look and the open is caught.
+func checkLogInfo(path string, st fs.FileInfo) error {
 	if !st.Mode().IsRegular() {
 		return fmt.Errorf("the log file %s is not a plain file (a link or a device is never written to)", path)
 	}
-	if runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	if st.Mode().Perm()&0o077 != 0 {
 		return fmt.Errorf("the log file %s can be read by other users (mode %04o); restrict it first with: chmod 600 %s", path, st.Mode().Perm(), path)
+	}
+	if uid, other := ownedByAnother(st); other {
+		return fmt.Errorf("the log file %s is owned by another user (id %d); give it to the user that runs the server with: chown $(id -un) %s", path, uid, path)
 	}
 	return nil
 }
 
-// open opens the file and reads its size.
+// open opens the file, refusing it when it is not as checkLogInfo requires,
+// and reads its size. It runs again after each rotation, so a file another
+// user planted in the place of the one just renamed is never written to; the
+// line is then lost and counted, and the next line tries again. O_NOFOLLOW
+// refuses a link at the path.
 func (r *rotatingFile) open() error {
-	f, err := os.OpenFile(r.cfg.Path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, logFileMode) //nolint:gosec // G304: the path is the operator's own setting.
+	f, err := os.OpenFile(r.cfg.Path, os.O_WRONLY|os.O_CREATE|os.O_APPEND|noFollow, logFileMode) //nolint:gosec // G304: the path is the operator's own setting.
 	if err != nil {
 		return fmt.Errorf("open the log file: %w", err)
 	}
 	st, err := f.Stat()
+	if err == nil {
+		err = checkLogInfo(r.cfg.Path, st)
+	}
 	if err != nil {
 		_ = f.Close()
-		return fmt.Errorf("look at the log file: %w", err)
+		return err
 	}
 	r.f, r.size = f, st.Size()
 	return nil
@@ -148,6 +208,9 @@ func (r *rotatingFile) rotate() error {
 	}
 	if err := os.Rename(path, numbered(path, 1)); err != nil {
 		return fmt.Errorf("rotate the log file: %w", err)
+	}
+	if r.seams.beforeReopen != nil {
+		r.seams.beforeReopen()
 	}
 	return r.open()
 }
