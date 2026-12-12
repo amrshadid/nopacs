@@ -10,12 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/amrshadid/nopacs/internal/blob/readat"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -23,13 +21,9 @@ import (
 // instanceLine is what an instance's line of its series' metadata file says
 // that the catalog's row does not: its SOP class and Instance Number, as
 // its archived header holds them, the transfer syntax its file is stored
-// in, and the size of its pixels decoded.
+// in.
 type instanceLine struct {
 	sopClass, instanceNumber, syntax string
-	// decoded is Rows × Columns × Number of Frames × Samples per Pixel ×
-	// the bytes of Bits Allocated (PS3.3 C.7.6.3, C.7.6.6), the bytes its
-	// pixels take decoded; zero for a line without them.
-	decoded int64
 }
 
 // errNoMetadata is a series whose metadata file is missing or not in its
@@ -115,7 +109,6 @@ func lineOf(in sidecar.Instance) instanceLine {
 	}
 	l.sopClass = firstText(members["00080016"].Value)
 	l.instanceNumber = firstText(members["00200013"].Value)
-	l.decoded = in.DecodedBytes()
 	return l
 }
 
@@ -199,41 +192,4 @@ func firstText(vs []json.RawMessage) string {
 		return n.String()
 	}
 	return ""
-}
-
-// decodedOf returns the size the pixels of the instance in take decoded,
-// read from its stored file's header (Rows, Columns, Number of Frames,
-// Samples per Pixel and Bits Allocated, PS3.3 C.7.6.3), for a line that
-// does not say it: the bound on what a C-GET or C-MOVE holds decoded
-// (transcode.max-bytes) must not take an unknown size for a small one. A
-// header that cannot be read answers 0, unknown; the library's own read of
-// the file then fails as it would.
-func (s *Service) decodedOf(ctx context.Context, stores *checkedread.Stores, in tenant.SeriesInstance) int64 {
-	release, err := s.cfg.Reads.Take(s.owner())
-	if err != nil {
-		return 0
-	}
-	defer release()
-	store, err := stores.Get(ctx, in.Storage)
-	if err != nil {
-		return 0
-	}
-	return decodedOfFile(io.NewSectionReader(readat.New(ctx, store, in.Key, in.Offset+in.Length), in.Offset, in.Length), in.Length)
-}
-
-// decodedOfFile is decodedOf for the Part 10 file in ra, size bytes long.
-func decodedOfFile(ra io.ReaderAt, size int64) int64 {
-	h, err := header.Read(ra, size)
-	if err != nil {
-		return 0
-	}
-	ds, err := h.Values()
-	if err != nil {
-		return 0
-	}
-	px, err := ds.GetPixelDataInfo()
-	if err != nil {
-		return 0
-	}
-	return sidecar.DecodedSize(int64(px.Rows), int64(px.Columns), int64(max(px.NumberOfFrames, 1)), int64(px.SamplesPerPixel), int64(px.BitsAllocated))
 }

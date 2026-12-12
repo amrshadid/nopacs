@@ -29,6 +29,7 @@ func TestARetrieveOutcomeIsReadByItsKind(t *testing.T) {
 			qr.Outcome{NotSent: qr.Answered, Status: 0xB000, TransferSyntaxUID: network.ExplicitVRLittleEndianUID}},
 		{network.RetrieveOutcome{Err: fmt.Errorf("%w: for a class in a syntax", network.ErrRetrieveNoContext)}, qr.Outcome{NotSent: qr.NoContext}},
 		{network.RetrieveOutcome{Err: fmt.Errorf("re-encoding: %w", dataset.ErrUndecodedSyntax)}, qr.Outcome{NotSent: qr.Undecodable}},
+		{network.RetrieveOutcome{Err: fmt.Errorf("re-encoding: %w", network.ErrStoreStreamTooLarge)}, qr.Outcome{NotSent: qr.TooLarge}},
 		{network.RetrieveOutcome{Err: network.ErrRetrieveDestinationUnavailable}, qr.Outcome{NotSent: qr.DestinationUnreachable}},
 		{network.RetrieveOutcome{Err: network.ErrRetrieveCanceled}, qr.Outcome{NotSent: qr.Canceled}},
 		{network.RetrieveOutcome{Err: network.ErrRetrieveAssociationEnded}, qr.Outcome{NotSent: qr.RequestorGone}},

@@ -47,11 +47,6 @@ var errNotPlanned = errors.New("qr: the instance's SOP class or transfer syntax 
 // it was planned on is not the one its bytes need.
 var errDisagrees = errors.New("qr: the instance's file meta information disagrees with its series' metadata")
 
-// errTooLargeToTranscode is an instance the peer accepted no context of its
-// stored syntax for, too large to be decoded or re-encoded for it: the
-// library would read it whole into memory (transcode.max-bytes).
-var errTooLargeToTranscode = errors.New("qr: the instance is larger than transcode.max-bytes and cannot be sent in its stored syntax")
-
 // The fixed phrases a retrieve's job failure says why with: never a value
 // of the instance, nor an error's own text.
 const (
@@ -128,8 +123,8 @@ func (s *Service) Run(ctx context.Context, rv *Retrieval, emit func(Item) error)
 	// converted, are seen by the DICOM library alone, so a place held for
 	// the whole run would be held by every move, converting or not, and
 	// starve the C-GETs and DICOMweb retrieves that convert. A move converts
-	// one instance at a time, each no larger than transcode.max-bytes
-	// (transcodes), and qr.max-retrieves bounds how many run.
+	// one instance at a time, each held to transcode.max-bytes by the
+	// library (Item.MaxBytes), and qr.max-retrieves bounds how many run.
 	stores := s.cfg.Stores(rv.p)
 	defer stores.Close()
 	tr := &tracker{s: s, p: rv.p, job: job.ID, kept: kept, last: s.cfg.Now(), items: make([]itemState, rv.Count()),
@@ -327,7 +322,11 @@ func (t *tracker) wait(bound time.Duration) {
 // item returns the Item of the i-th planned instance.
 func (t *tracker) item(ctx context.Context, stores *checkedread.Stores, items []planned, i int) Item {
 	pl := items[i]
-	return Item{SOPClassUID: pl.class, SOPInstanceUID: pl.in.SOPInstanceUID, TransferSyntaxUID: pl.syntax,
+	maxBytes := int64(0)
+	if t.transcode {
+		maxBytes = t.transcodeMax
+	}
+	return Item{SOPClassUID: pl.class, SOPInstanceUID: pl.in.SOPInstanceUID, TransferSyntaxUID: pl.syntax, MaxBytes: maxBytes,
 		Open: func(octx context.Context, asStored bool) (io.ReadCloser, error) {
 			fail := func(code tenant.JobFailureCode, detail string, err error) (io.ReadCloser, error) {
 				t.mark(i, code, detail)
@@ -335,11 +334,6 @@ func (t *tracker) item(ctx context.Context, stores *checkedread.Stores, items []
 			}
 			if pl.class == "" || pl.syntax == "" {
 				return fail(tenant.FailureMetaUnreadable, whyNotPlanned, errNotPlanned)
-			}
-			if t.get && t.transcode && pl.held() > t.transcodeMax && !asStored {
-				// The library would read it whole to decode or re-encode it;
-				// it is refused before anything is read.
-				return fail(tenant.FailureTooLargeToTranscode, whyTooLarge, errTooLargeToTranscode)
 			}
 			if t.get && t.transcode && !asStored {
 				// The library holds the instance whole, decoded, until its
@@ -493,6 +487,8 @@ func (t *tracker) reason(why NotSent) (tenant.JobFailureCode, string) {
 		return tenant.FailureSyntaxNotAccepted, whyNoSyntaxContext
 	case why == Undecodable:
 		return tenant.FailureSyntaxNotAccepted, whyUndecoded
+	case why == TooLarge:
+		return tenant.FailureTooLargeToTranscode, whyTooLarge
 	case why == DestinationUnreachable:
 		return tenant.FailurePeerUnaccounted, whyDestination
 	case why == Canceled:

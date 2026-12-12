@@ -334,25 +334,7 @@ func (l *Listener) sendItems(ctx context.Context, rv *qr.Retrieval, out chan<- n
 	touch := func() { last.Store(time.Now().UnixNano()) }
 	touch()
 	return l.qr.Run(ctx, rv, func(it qr.Item) error {
-		open, done := it.Open, it.Done
-		item := network.RetrieveItem{
-			Request: network.StoreStreamRequest{SOPClassUID: it.SOPClassUID, SOPInstanceUID: it.SOPInstanceUID, TransferSyntaxUID: it.TransferSyntaxUID},
-			Open: func(ctx context.Context) (io.ReadCloser, error) {
-				rc, err := open(ctx, acceptedAsStored(ctx, it.SOPClassUID, it.TransferSyntaxUID))
-				if err != nil {
-					return nil, err
-				}
-				touch()
-				return progressReader{ReadCloser: rc, touch: touch, closed: func() { fromMemory.Store(true) }}, nil
-			},
-			Done: func(o network.RetrieveOutcome) {
-				fromMemory.Store(false)
-				touch()
-				if done != nil {
-					done(outcomeOf(o))
-				}
-			},
-		}
+		item := retrieveItem(it, touch, &fromMemory)
 		tick := time.NewTicker(max(l.stall()/4, time.Millisecond))
 		defer tick.Stop()
 		for {
@@ -373,6 +355,35 @@ func (l *Listener) sendItems(ctx context.Context, rv *qr.Retrieval, out chan<- n
 			}
 		}
 	})
+}
+
+// retrieveItem is the library's item for one instance of a retrieve: its
+// identity and the bound the library holds its re-encoding to (PS3.4
+// C.4.2.1.5: an instance past it fails alone, and the move or get goes on),
+// its bytes opened as stored with each read counted as progress by touch,
+// and its outcome read as package qr counts it. fromMemory is set while the
+// library sends the instance from memory, its reader closed.
+func retrieveItem(it qr.Item, touch func(), fromMemory *atomic.Bool) network.RetrieveItem {
+	open, done := it.Open, it.Done
+	return network.RetrieveItem{
+		Request: network.StoreStreamRequest{SOPClassUID: it.SOPClassUID, SOPInstanceUID: it.SOPInstanceUID,
+			TransferSyntaxUID: it.TransferSyntaxUID, MaxBytes: it.MaxBytes},
+		Open: func(ctx context.Context) (io.ReadCloser, error) {
+			rc, err := open(ctx, acceptedAsStored(ctx, it.SOPClassUID, it.TransferSyntaxUID))
+			if err != nil {
+				return nil, err
+			}
+			touch()
+			return progressReader{ReadCloser: rc, touch: touch, closed: func() { fromMemory.Store(true) }}, nil
+		},
+		Done: func(o network.RetrieveOutcome) {
+			fromMemory.Store(false)
+			touch()
+			if done != nil {
+				done(outcomeOf(o))
+			}
+		},
+	}
 }
 
 // acceptedAsStored reports whether the association ctx carries accepted a
@@ -405,6 +416,8 @@ func outcomeOf(o network.RetrieveOutcome) qr.Outcome {
 		out.NotSent = qr.NoContext
 	case errors.Is(o.Err, dataset.ErrUndecodedSyntax):
 		out.NotSent = qr.Undecodable
+	case errors.Is(o.Err, network.ErrStoreStreamTooLarge):
+		out.NotSent = qr.TooLarge
 	case errors.Is(o.Err, network.ErrRetrieveDestinationUnavailable):
 		out.NotSent = qr.DestinationUnreachable
 	case errors.Is(o.Err, network.ErrRetrieveCanceled):

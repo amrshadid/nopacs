@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/amrshadid/go-dicom/network"
@@ -93,6 +94,12 @@ func CallerOn(l *Listener, info *network.AssociationInfo) qr.Caller { return l.c
 // OutcomeOf exposes the reading of the library's report of a retrieve's
 // sub-operation.
 func OutcomeOf(o network.RetrieveOutcome) qr.Outcome { return outcomeOf(o) }
+
+// RetrieveItemOf exposes the library's item for one instance of a retrieve.
+func RetrieveItemOf(it qr.Item) network.RetrieveItem {
+	var fromMemory atomic.Bool
+	return retrieveItem(it, func() {}, &fromMemory)
+}
 
 // AcceptedAsStored exposes whether an association accepted a context of
 // exactly a class and syntax.
