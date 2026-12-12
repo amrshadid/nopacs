@@ -491,6 +491,10 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- De-identification clears an overlay embedded in the unused high bits of
+  uncompressed pixels when the profile removes its group's Overlay Data, as
+  the basic profile does; such an overlay (a retired form with no Overlay
+  Data) kept its bit, and the text it drew, in the archived image.
 - A C-MOVE holding an instance past `transcode.max-bytes` no longer sends the
   whole move as stored: the instance fails alone, listed
   `too_large_to_transcode`, the others are re-encoded for the destination,

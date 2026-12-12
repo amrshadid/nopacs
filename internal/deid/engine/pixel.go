@@ -107,6 +107,10 @@ type PixelWork struct {
 	// (anonymize.JPEGSegment.Name), and "COM", "CPF" or "CRG" for a
 	// JPEG 2000 segment, once for each segment.
 	SegmentsRemoved []string
+	// OverlayBits are the bits of every sample cleared because they held
+	// an overlay embedded in native pixels that the profile removes; nil
+	// when none.
+	OverlayBits []int
 
 	// pixel is the Pixel Data element as the work leaves it, with the
 	// elements of group 0028 it rewrote and the transfer syntax it
@@ -155,6 +159,9 @@ type pixelRules interface {
 //     segments of JPEG 2000 and High-Throughput JPEG 2000 (removeJ2KText);
 //     a syntax whose segments are not searched is refused when the profile
 //     says so.
+//  4. An overlay embedded in the unused bits of native pixels has its bit
+//     cleared when the profile removes its group's Overlay Data
+//     (embeddedOverlays), after a fill when there is one.
 func (r *run) planPixels(img Image) error {
 	ds := r.top
 	elem, ok := ds.Get(tag.Tag(tagPixelData))
@@ -188,8 +195,18 @@ func (r *run) planPixels(img Image) error {
 			return err
 		}
 	}
+	var bits []int
+	if infoErr == nil {
+		var err error
+		if bits, err = r.embeddedOverlays(info); err != nil {
+			return err
+		}
+	}
 	if len(w.Regions) > 0 {
-		return r.fill(w, elem)
+		return r.fill(w, elem, bits)
+	}
+	if len(bits) > 0 {
+		return r.clearOverlays(w, bits)
 	}
 	return r.planSegments(w, elem, img)
 }
@@ -352,7 +369,7 @@ func (r *run) withinLimit(w *PixelWork, img Image, rule string) error {
 // Extended Offset Table, which only encapsulated Pixel Data has (PS3.5
 // A.4), is removed, and Lossy Image Compression written when the syntax
 // says the image was compressed with loss and the file did not.
-func (r *run) fill(w *PixelWork, elem *dataelem.DataElement) error {
+func (r *run) fill(w *PixelWork, elem *dataelem.DataElement, overlayBits []int) error {
 	scratch := imageScratch(r.top)
 	before := scratch.TransferSyntaxUID()
 	_, inFile := elem.GetValue().(dataelem.ValueInFile)
@@ -364,6 +381,15 @@ func (r *run) fill(w *PixelWork, elem *dataelem.DataElement) error {
 			cause = CausePixelsUndecodable
 		}
 		return &Failure{Cause: cause, Path: formatTag(tagPixelData), Rule: w.Rule}
+	}
+	if len(overlayBits) > 0 {
+		// Only native pixels hold an embedded overlay, and a fill of native
+		// pixels leaves them native: the bits are cleared after the fill,
+		// in the same pass as the file is written.
+		if err := scratch.ClearPixelBits(overlayBits...); err != nil {
+			return &Failure{Cause: CausePixelsUnsupported, Path: formatTag(tagPixelData), Rule: w.Rule}
+		}
+		w.OverlayBits = overlayBits
 	}
 	filled, _ := scratch.Get(tag.Tag(tagPixelData))
 	if sv, ok := filled.GetValue().(*dataelem.StreamedValue); ok {
