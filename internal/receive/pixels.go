@@ -106,9 +106,11 @@ func writtenSyntax(received string, ds *dataset.Dataset, rec *engine.Record) str
 
 // grown is how much larger than its received bound a de-identified file
 // may be, for the check after to read it whole: the image decoded, when
-// its pixels were.
+// its pixels were decoded or coded again (a lossless coding of the filled
+// image may be larger than the one received, and its size is known only
+// once written).
 func grown(rec *engine.Record) int64 {
-	if rec != nil && rec.Pixels != nil && rec.Pixels.Decoded {
+	if rec != nil && rec.Pixels != nil && (rec.Pixels.Decoded || rec.Pixels.Reencoded) {
 		return rec.Pixels.DecodedBytes
 	}
 	return 0

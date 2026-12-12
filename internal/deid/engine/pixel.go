@@ -99,6 +99,11 @@ type PixelWork struct {
 	DecodedBytes int64
 	// Decoded reports that compressed pixels are written native.
 	Decoded bool
+	// Reencoded reports that compressed pixels were filled and coded
+	// again in their own syntax: the file's new size is known only once
+	// it is written, and is bounded by the image decoded, not by the file
+	// received.
+	Reencoded bool
 	// DecodedWhy says why, when Decoded: DecodedLossySyntax (the stored
 	// syntax loses detail, and coding the filled image again would lose
 	// more) or DecodedNoCoder (no coder writes the syntax); empty otherwise.
@@ -397,6 +402,7 @@ func (r *run) fill(w *PixelWork, elem *dataelem.DataElement, overlayBits []int) 
 	}
 	w.pixel, w.syntax = filled, scratch.TransferSyntaxUID()
 	w.Decoded = w.syntax != before
+	w.Reencoded = !w.Decoded && compress.IsEncapsulated(w.syntax)
 	// A coder may describe the samples it wrote differently from how they
 	// were stored (a color JPEG 2000 image becomes YBR_RCT, Planar
 	// Configuration 0), also when the syntax is kept.
