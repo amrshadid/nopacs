@@ -121,6 +121,7 @@ const groups = [
       'use/fhir',
       'use/webhooks',
       'use/mcp',
+      'use/ask-your-archive',
     ],
   },
   {

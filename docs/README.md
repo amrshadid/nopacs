@@ -36,7 +36,7 @@ The pages are grouped by what you came to do:
 
 **You work with the data.**
 [The archive by role](use/by-role.md) (what a reader, writer, operator or admin does with a key), [the command line](use/command-line.md) (with contexts for many installations, and the
-interactive program), [receiving](use/receiving.md), [uploading files from your computer](use/uploading.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md),
+interactive program), [receiving](use/receiving.md), [uploading files from your computer](use/uploading.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md) (and [what an assistant sees](use/ask-your-archive.md)),
 [sending on](use/sending.md), [pixel templates for burned-in text](use/pixel-templates.md), [defacing head scans](use/defacing.md), [importing](use/importing.md), [copying and moving between tenants](use/transferring.md), [correcting](use/correcting.md) and
 [retention rules and holds](use/retention.md). Recipes: [NoPACs in front of XNAT](use/recipes/xnat-in-front.md).
 

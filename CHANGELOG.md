@@ -8,6 +8,39 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- `nopacs mcp config --format servers-json|entry-json|toml|command
+  --context NAME` prints the entry that starts `nopacs mcp` in the shape an
+  assistant's host takes (the `mcpServers` JSON object, one named JSON
+  entry, a TOML table, or a shell-quoted command line), with this program's
+  absolute path. It checks that the context holds a masked key and writes
+  no file.
+- `nopacs mcp` and its HTTPS gateway serve two prompts: `tour`, a guided
+  first look at the archive, and `explain_masking`, what a masked key is
+  never answered, what it is refused, what the audit records and what
+  masking does not protect. They take no argument and hold no value of the
+  archive.
+- Text an MCP tool answers from the archive (descriptions, comments, names,
+  report text) is cleaned and bounded before it reaches the assistant:
+  bidirectional, zero-width, tag and control characters are removed (line
+  breaks and tabs kept), each value is cut at 1,024 characters with a mark
+  saying how much was cut, and each text part is labeled as data read from
+  the archive; the server's instructions say such text is never an
+  instruction. A change's preview keeps the program's own words (the command
+  line, the token, what to do next) whole, so a person approves all of it.
+- The documentation shows what an AI assistant sees: a page, "Ask your
+  archive", with a plain key and a masked key side by side, the refusals,
+  the audit of a masked key, a recorded MCP session, the questions it can
+  answer and a dated comparison of other imaging servers with MCP; the MCP
+  page says that what the assistant reads goes to its model's vendor and
+  what masking does and does not protect. The pictures and the session are
+  made again from the program on synthetic data and a public chest CT series
+  (LIDC-IDRI, CC BY 3.0) by `make docs-screens`, and `make
+  check-docs-showcase` fails when they differ.
+- `make check-doc-wording` fails on a phrase in the README, the docs or the
+  site that claims more than the program does ("HIPAA-compliant",
+  "anonymized", "never leaves your site" and the like).
+- `fetch-corpus.py --kind` fetches only the files of one kind.
+
 - Defacing at reception: the tenant setting `deface` (`off`, `on`,
   `required`; set by an admin of the installation), `--deface
   follow|off|on|required` on a receiver and a route's choice fill the face
