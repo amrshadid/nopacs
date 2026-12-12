@@ -459,6 +459,12 @@ All notable changes to NoPACs are written here. The form is
 
 ### Changed
 
+- The checksums of the Annex E bases `basic`, `clean-descriptors`,
+  `retain-longitudinal-full-dates` and `retain-longitudinal-modified-dates`
+  change once: the attribute names in their rules' reasons are read without
+  the invisible zero-width spaces the standard's table holds in some names.
+  No action changes. A stored profile version keeps its expansion and
+  checksum; creating the same document again makes a new version.
 - `nopacs audit verify` and the program's audit panel state the verdict on
   a Status line with three outcomes: "verified: N entries, M checkpoints",
   "nothing verified yet: no entry is sealed" (with the entries waiting for
