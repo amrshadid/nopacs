@@ -361,9 +361,10 @@ a person can find it in the audit log.
   since the assistant gets the token with the preview and can make the second
   call alone. A person's approval comes from the host's own tool-approval
   prompt ([preview, then confirm](#preview-then-confirm)).
-- **Show pixels that may carry a name.** A picture is drawn only of an
-  instance whose pixels the archive knows free of burned-in text
-  ([below](#what-the-assistant-is-shown)).
+- **Show pixels that may carry a name or a face.** A picture is drawn only
+  of an instance whose pixels the archive knows free of burned-in text, and
+  of a head only once defaced, unless an administrator of the installation
+  allowed it ([below](#what-the-assistant-is-shown)).
 - **Flood the assistant.** One answer is at most 256 KiB of text and 8 MiB of
   pictures (as sent, base64); a longer page of rows is cut, says so, and asks
   for a smaller limit, and an answer of pictures past its bound is refused
@@ -403,6 +404,11 @@ It protects against:
   changes to keys, administrator grants.
 - **Names burned into pictures**: an image is drawn only when the archive
   knows its pixels clean ([what the assistant is shown](#what-the-assistant-is-shown)).
+- **Faces in the pictures the server draws** (the image tools, and the
+  rendered and thumbnail resources of DICOMweb): a head MR or CT, or a
+  rendering of a head, is drawn only once its face was removed by
+  [defacing](defacing.md), unless an administrator of the installation set
+  `deface.masked-pictures` for the tenant.
 - **Use nobody sees**: every call is in the audit under the key, marked
   masked, and revoking the key stops it.
 
@@ -413,9 +419,18 @@ It does not protect against:
 - **Re-identification of de-identified data.** Dates, rare findings and free
   text a profile keeps can point to a person. The assistant sees what the
   profile left.
-- **Faces.** A head MR or CT holds the shape of a face. The face is removed
-  only where [defacing](defacing.md) is on for the tenant (it is off unless
-  asked for), and the image tools show head series either way.
+- **The pixels themselves, outside the image tools.** No MCP tool
+  retrieves files, but a masked key that holds a read grant can, through
+  DICOMweb, retrieve an instance or its frames, from which a head's face (or
+  burned-in text) can be drawn by the caller. The rules above apply to the
+  pictures the server draws; keep the assistant's key inside the MCP server
+  and give it to nothing else.
+- **Faces where a person allowed them.** With `deface.masked-pictures` set,
+  the image tools draw head series that keep their face. Defacing also leaves
+  the ears' and the brain's shape where its mask does not reach
+  ([what defacing cannot promise](defacing.md#what-defacing-cannot-promise)).
+  `image_attributes` answers a head's archived header either way: it holds
+  no picture.
 - **Instructions hidden in the data.** A study description, a report's text
   or an encapsulated document is text from outside, and a model may obey it
   as if it were an instruction (prompt injection). NoPACs answers such text
@@ -495,20 +510,35 @@ knows the pixels clean, by the rules it already keeps:
   without Burned In Annotation NO, or a slide's label or overview. An image a
   redact rule or a pixel template filled records Burned In Annotation NO and is
   shown; one a detector filled keeps its header as received, since a detector
-  can miss, and is not.
-
+  can miss, and is not;
 - its Image Type (0008,0008) does not name a picture of a screen or a page
   (SCREEN SAVE, SCREEN CAPTURE, DOSE INFO, DOSE REPORT or REPORT) without
   Burned In Annotation NO. A scanner stores its screen saves and dose pages
   under its own SOP class, with the person's name on them, so this rule is
   stricter than a reception's: such images are still archived and sent as
-  before, and only their pictures are refused to a masked key.
+  before, and only their pictures are refused to a masked key;
+- it is not an image that may show a face and was never defaced. An MR or
+  CT image whose Body Part Examined (0018,0015) names the head or the neck,
+  or names no part at all, and a rendering of the head (no Modality, or OT
+  or SC, with Body Part Examined naming the head or the neck), is drawn
+  only when its record says the
+  face was removed (code 113102 in De-identification Method Code Sequence
+  (0012,0064), which [defacing](defacing.md) writes), or when an
+  administrator of the installation set `deface.masked-pictures` to `true`
+  for the tenant. A slice through a head shows a profile, and a sheet of
+  slices can be stacked again into the face's shape, which a person can be
+  recognized by. A series whose body part names another part (CHEST, KNEE)
+  is drawn as before. The record is believed as it is archived: a file that
+  arrives already carrying code 113102, kept by a profile that keeps that
+  sequence, is drawn, as a device's Burned In Annotation NO is believed.
 
-An MR or CT image of its scanner is shown, a reconstruction typed
-`DERIVED\SECONDARY` (an MPR, a MIP) too. Anything else is refused, the tool
+An MR or CT image of another part of the body, or of a head defaced, is
+shown, a reconstruction typed `DERIVED\SECONDARY` (an MPR, a MIP) too.
+Anything else is refused, the tool
 error naming the reason and what an administrator can do (fill the text with
 a redact rule or a pixel template for the device and run de-identification
-of the pixels again, `nopacs deid rerun --pixels`), and no picture. When the
+of the pixels again, `nopacs deid rerun --pixels`; for a head, turn on
+defacing or allow its pictures), and no picture. When the
 archived header holds no Burned In Annotation at all, because a profile that
 keeps only the attributes it names dropped it, the refusal says so and
 suggests keeping (0028,0301) in the profile, where the device records NO.

@@ -592,7 +592,7 @@ func tenantRole(name string, role master.Role, operator bool) access.Requirement
 // the installation, whatever the scope. Restated from the server's list of
 // settings, so the table stays test data and its test compares the two.
 var installationSet = map[string]bool{"receiver.ports": true, "incoming.limit": true, "sender.tenant-max-associations": true, "job.send-batch-max": true,
-	"receiver.allow-as-received": true, "deid.pixel-limit": true, "download.direct": true,
+	"receiver.allow-as-received": true, "deid.pixel-limit": true, "download.direct": true, "deface.masked-pictures": true,
 	"import.allowed-roots": true, "import.max-units": true,
 	"retention.shorten-notice": true, "retention.max-per-pass": true,
 	"correction.batch-max": true, "quota.bytes": true, "quota.instances": true,

@@ -288,7 +288,7 @@ func testListSettings(t *testing.T) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
 					"access.failure-window=1m@/BUILT_IN,access.forwarded-header=x-forwarded-for@/BUILT_IN,access.tenant-networks=@/BUILT_IN,access.trusted-proxies=@/BUILT_IN," +
 					"api.cors-origins=@/BUILT_IN,audit.reads=counted@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
-					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deface=off@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
+					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
 					"deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN," +
 					"download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN," +
 					"import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
@@ -320,10 +320,9 @@ func testListSettings(t *testing.T) {
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deface=off@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deface=off@/BUILT_IN,deface.masked-pictures=false@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
 					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,"+
-					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,"+
-					"import.server-max-units=8@/BUILT_IN" || next == "" {
+					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN" || next == "" {
 					t.Errorf("got %q, token %q", got, next)
 				}
 			}},

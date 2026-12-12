@@ -103,6 +103,9 @@ type webRequest struct {
 	// transcoded counts the instances the answer converted, by the
 	// transfer syntax they were converted into.
 	transcoded map[string]int
+	// headPictures is the tenant's deface.masked-pictures, read when a
+	// masked key's picture is first judged; nil before.
+	headPictures *bool
 }
 
 // holdRead takes one of the caller's open reads for the rest of the
