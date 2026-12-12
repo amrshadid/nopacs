@@ -5,6 +5,8 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -34,10 +36,17 @@ func TestMCPConfigFormats(t *testing.T) {
 	r := maskedRig(t)
 	env, _ := ctxEnv(t)
 	addContext(t, env, r, "lab-agent")
-	const exe = "/opt/nopacs/bin/nopacs"
+	// An absolute path on this system: on Windows one with a drive letter,
+	// which a JSON or TOML string writes with each backslash escaped and a
+	// shell line quotes.
+	exe, shown := "/opt/nopacs/bin/nopacs", "/opt/nopacs/bin/nopacs"
+	if runtime.GOOS == "windows" {
+		exe, shown = `C:\opt\nopacs\bin\nopacs`, `'C:\opt\nopacs\bin\nopacs'`
+	}
+	q, _ := json.Marshal(exe)
 	golden := map[string]string{
-		"command":    "/opt/nopacs/bin/nopacs mcp --context lab-agent\n",
-		"entry-json": `{"args":["mcp","--context","lab-agent"],"command":"/opt/nopacs/bin/nopacs","name":"nopacs","type":"stdio"}` + "\n",
+		"command":    shown + " mcp --context lab-agent\n",
+		"entry-json": `{"args":["mcp","--context","lab-agent"],"command":` + string(q) + `,"name":"nopacs","type":"stdio"}` + "\n",
 		"servers-json": `{
   "mcpServers": {
     "nopacs": {
@@ -46,13 +55,13 @@ func TestMCPConfigFormats(t *testing.T) {
         "--context",
         "lab-agent"
       ],
-      "command": "/opt/nopacs/bin/nopacs",
+      "command": ` + string(q) + `,
       "type": "stdio"
     }
   }
 }
 `,
-		"toml": "[mcp_servers.nopacs]\ncommand = \"/opt/nopacs/bin/nopacs\"\nargs = [\"mcp\",\"--context\",\"lab-agent\"]\n",
+		"toml": "[mcp_servers.nopacs]\ncommand = " + string(q) + "\nargs = [\"mcp\",\"--context\",\"lab-agent\"]\n",
 	}
 	for format, want := range golden {
 		res := runConfig(env, exe, "--format", format, "--context", "lab-agent")
@@ -63,8 +72,12 @@ func TestMCPConfigFormats(t *testing.T) {
 			t.Errorf("%s: the key is in the output", format)
 		}
 	}
-	res := runConfig(env, "/Users/a b/nopacs", "--format", "command", "--context", "lab-agent")
-	if want := "'/Users/a b/nopacs' mcp --context lab-agent\n"; res.stdout != want {
+	spaced, want := "/Users/a b/nopacs", "'/Users/a b/nopacs' mcp --context lab-agent\n"
+	if runtime.GOOS == "windows" {
+		spaced, want = `C:\Users\a b\nopacs`, `'C:\Users\a b\nopacs' mcp --context lab-agent`+"\n"
+	}
+	res := runConfig(env, spaced, "--format", "command", "--context", "lab-agent")
+	if res.stdout != want {
 		t.Errorf("a path with a space: %q, want %q", res.stdout, want)
 	}
 }

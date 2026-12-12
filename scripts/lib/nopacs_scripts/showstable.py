@@ -29,9 +29,15 @@ FIXED = {
 
 
 def shown_time(m):
-    """The fixed moment, written in the form of the time it replaces (its separator, its fraction of a second and its zone), so a column keeps its width."""
+    """The fixed moment, written in the form of the time it replaces (its separator, whether it has a fraction of a second, and its zone).
+
+    A fraction is shown at six digits whatever the clock gave: Linux gives nanoseconds and macOS microseconds,
+    so its length is the machine's, not the program's."""
     t = m.group(0)
-    return "2026-12-04" + t[10] + "09:00:00" + re.sub(r"[0-9]", "0", t[19:])
+    rest = t[19:]
+    if rest.startswith("."):
+        rest = ".000000" + re.sub(r"^\.\d+", "", rest)
+    return "2026-12-04" + t[10] + "09:00:00" + rest
 
 
 def _digits(seed, n):
