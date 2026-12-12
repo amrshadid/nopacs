@@ -29,6 +29,8 @@ var metricLabels = map[string][]string{
 	"nopacs_requests_total":           {"method", "code"},
 	"nopacs_request_duration_seconds": {"method"},
 	"nopacs_tenants":                  {"state"},
+	// The log destinations are a fixed set of the server.
+	"nopacs_log_lines_dropped_total": {"destination"},
 	// Tenants and storages are named by an admin, never by a request.
 	"nopacs_replica_lag_seconds":             {"tenant", "replica"},
 	"nopacs_replica_series_behind":           {"tenant", "replica"},

@@ -90,6 +90,7 @@ const groups = [
       'operate/database',
       'operate/running',
       'operate/health',
+      'operate/logging',
     ],
   },
   {
