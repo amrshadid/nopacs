@@ -176,20 +176,20 @@ func TestDecodeReaderReadsAsTheDecoderDoes(t *testing.T) {
 	if byteTableFor(ctx, "ISO-8859-7") == nil || byteTableFor(ctx, "GB18030") != nil || byteTableFor(ctx, "ISO-2022-JP") != nil {
 		t.Error("a single-byte set has no table, or a multi-byte set has one")
 	}
-	// An encoding whose characters' widths are not known here (HZ, read
-	// by the library for GB2312): a chunk with no byte to end at grows to
+	// An encoding whose characters' widths the library does not give (HZ,
+	// which no DICOM character set names): a chunk with no byte to end at grows to
 	// the next space, at 100 KB, and then to looseMax, past which it is
 	// cut at its end; the text is the decoder's all the same.
 	hz := []byte(strings.Repeat("~{<V~}", 100_000/6) + " " + strings.Repeat("ab", 200_000))
-	r := newDecodeReader(ctx, bytes.NewReader(hz), []string{"GB2312"})
+	r := newDecodeReader(ctx, bytes.NewReader(hz), []string{"HZ-GB-2312"})
 	space := false
-	want := string(foldString(nil, profile.NFC(attributes.DecodeTextWithContext(ctx, "LO", hz, []string{"GB2312"})), &space))
+	want := string(foldString(nil, profile.NFC(attributes.DecodeTextWithContext(ctx, "LO", hz, []string{"HZ-GB-2312"})), &space))
 	if got, err := io.ReadAll(r); err != nil || string(got) != want || len(r.raw) != looseMax {
 		t.Errorf("an encoding of unknown widths: %d bytes (%v), want %d; room %d", len(got), err, len(want), len(r.raw))
 	}
 	// Every encoding the library reads a DICOM character set in has known
 	// widths, so no chunk grows and the reservation holds no room for one.
-	if chunksGrow() || widthsKnown("GB2312") || !widthsKnown("ISO-8859-11") || !widthsKnown("ISO-2022-JP") {
+	if chunksGrow() || !widthsKnown("GB2312") || widthsKnown("HZ-GB-2312") || !widthsKnown("ISO-8859-11") || !widthsKnown("ISO-2022-JP") {
 		t.Errorf("chunks grow for a DICOM character set: %v", chunksGrow())
 	}
 	b := mixed
