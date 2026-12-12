@@ -245,13 +245,31 @@ func CachedTenantNetworks(read TenantNetworks, every time.Duration, now func() t
 func LogEvents(log *slog.Logger) Events {
 	return func(e Event) {
 		attrs := []slog.Attr{slog.String("event", string(e.Kind))}
-		for _, f := range []struct{ k, v string }{
-			{"rule", e.Rule}, {"key_id", e.KeyID}, {"remote", e.Address}, {"tenant", e.Tenant},
-			{"method", e.Method}, {"detail", e.Detail}, {"audit_id", e.AuditEntry}, {"role", string(e.Role)},
-		} {
-			if f.v != "" {
-				attrs = append(attrs, slog.String(f.k, f.v))
-			}
+		// Each key is written out where it is used, so a search of the source
+		// for a log key finds every line that carries it.
+		if e.Rule != "" {
+			attrs = append(attrs, slog.String("rule", e.Rule))
+		}
+		if e.KeyID != "" {
+			attrs = append(attrs, slog.String("key_id", e.KeyID))
+		}
+		if e.Address != "" {
+			attrs = append(attrs, slog.String("remote", e.Address))
+		}
+		if e.Tenant != "" {
+			attrs = append(attrs, slog.String("tenant", e.Tenant))
+		}
+		if e.Method != "" {
+			attrs = append(attrs, slog.String("method", e.Method))
+		}
+		if e.Detail != "" {
+			attrs = append(attrs, slog.String("detail", e.Detail))
+		}
+		if e.AuditEntry != "" {
+			attrs = append(attrs, slog.String("audit_id", e.AuditEntry))
+		}
+		if e.Role != "" {
+			attrs = append(attrs, slog.String("role", string(e.Role)))
 		}
 		if e.Kind == EventKeyRequested {
 			attrs = append(attrs, slog.Bool("masked", e.Masked))

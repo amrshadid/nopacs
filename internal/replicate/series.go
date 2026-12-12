@@ -548,7 +548,7 @@ func (s *seriesCopy) finish(ctx context.Context, err error) outcome {
 		retry = w.retryAfter(c.Fence.Replica, now)
 	}
 	log.Warn("replicas: a series' copy failed; it is tried again", "fault", ce.fault, "reason", ce.reason,
-		"kind", fault.KindOf(ce.err).String(), "retry", retry)
+		"kind", fault.KindOf(ce.err).String(), "retry_at", retry)
 	cctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
 	ferr := w.cfg.Queue.FailReplicaSeries(cctx, tenant.ReplicaFailure{Fence: c.Fence, Fault: ce.fault, Reason: clip(ce.reason),

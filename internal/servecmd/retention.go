@@ -153,7 +153,7 @@ func (r *tenantRetention) once(ctx context.Context) error {
 	}
 	if rc.JustPaused {
 		r.log.Error("retention: the server's clock jumped forward past retention.max-clock-step; retention and the purges started by "+
-			"time are paused until an admin confirms the time", "step", rc.Step.String(), "paused_at", rc.PausedAt)
+			"time are paused until an admin confirms the time", "clock_step", rc.Step.String(), "paused_at", rc.PausedAt)
 	}
 	if rc.Paused {
 		// After a confirmation the drift is measured afresh, from the time
@@ -344,7 +344,7 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 			_, err := r.st.StopDisposeJob(ctx, id, gone.reason(), r.w.now())
 			if err == nil {
 				r.log.Warn("retention: a person's disposal stopped: the key that confirmed it may no longer delete", "job", id,
-					"key", dj.Job.CreatedByKeyID, "reason", gone.why)
+					"key_id", dj.Job.CreatedByKeyID, "reason", gone.why)
 			}
 			return errors.Join(append(errs, err)...)
 		}

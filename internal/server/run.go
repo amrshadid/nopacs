@@ -217,7 +217,7 @@ func (s *Server) stop() error {
 			err = fault.New(fault.Internal, "it did not return within its close deadline and was abandoned")
 		}
 		if err != nil {
-			s.log.Error("server: closing "+what+" failed", "error", err)
+			s.log.Error("server: closing a part failed", "part", what, "error", err)
 			errs = append(errs, fault.Wrap(fault.Internal, err, "server: closing "+what))
 		}
 	}
