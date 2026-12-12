@@ -117,6 +117,7 @@ down before a line can carry it. The kinds are below the table.
 | `kind` | state | The kind of what the line is about: the kind of an error, a finding or a step. |
 | `lease` | duration | A configured lease length. |
 | `left_out` | count | Instances left out of a rebuilt catalog. |
+| `library_text` | error text | A line the DICOM library logged: its own message and attributes, as text. It may quote a value read from a file. |
 | `limit` | count | A limit that was reached or is too low. |
 | `log` | label | The audit log a checkpoint pass works on. |
 | `lookups` | count | Lookups a request answered. |
@@ -231,7 +232,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 559 events.
+Every line the server can write, by message, with its level and the package that writes it. 560 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -489,6 +490,7 @@ Every line the server can write, by message, with its level and the package that
 | `imports: the unit's walk made no progress; it fails for now and is tried again later` | warn | `internal/dirimport` |
 | `imports: the units a stopped process held could not be taken back; their leases run out` | warn | `internal/dirimport` |
 | `imports: units a stopped process held were taken back` | info | `internal/dirimport` |
+| `library: the DICOM library logged a line` | varies | `internal/obs` |
 | `log: lines were dropped` | warn | `internal/obs` |
 | `message received` | debug | `internal/server` |
 | `message sent` | debug | `internal/server` |

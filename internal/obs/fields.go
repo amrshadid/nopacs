@@ -134,6 +134,7 @@ var fields = []Field{
 	{"kind", KindState, "The kind of what the line is about: the kind of an error, a finding or a step."},
 	{"lease", KindDuration, "A configured lease length."},
 	{"left_out", KindCount, "Instances left out of a rebuilt catalog."},
+	{"library_text", KindErrorText, "A line the DICOM library logged: its own message and attributes, as text. It may quote a value read from a file."},
 	{"limit", KindCount, "A limit that was reached or is too low."},
 	{"log", KindLabel, "The audit log a checkpoint pass works on."},
 	{"lookups", KindCount, "Lookups a request answered."},

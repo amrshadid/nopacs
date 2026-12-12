@@ -40,6 +40,10 @@ const childArgsEnv = "NOPACS_SERVECMD_CHILD_ARGS"
 // registry instead of the stand-ins.
 const childRealEnv = "NOPACS_SERVECMD_CHILD_REAL"
 
+// childLibraryLineEnv, when set, makes the child have the DICOM library
+// write one warning through its global logger once serve has set it up.
+const childLibraryLineEnv = "NOPACS_SERVECMD_CHILD_LIBRARY_LINE"
+
 // TestMain runs the tests, or the commands as a child process.
 func TestMain(m *testing.M) {
 	if raw := os.Getenv(childArgsEnv); raw != "" {
@@ -62,6 +66,9 @@ func runChild(args []string) int {
 		Services: func(d servecmd.Deps) (servecmd.Built, error) {
 			return servecmd.Built{Register: (&servertest.Standins{Access: d.Access, Delay: delay}).Register, Methods: servertest.Contract()}, nil
 		},
+	}
+	if os.Getenv(childLibraryLineEnv) != "" {
+		go libraryLine()
 	}
 	if os.Getenv(childRealEnv) != "" {
 		// The real handlers and tenant registry, as the binary serves them.

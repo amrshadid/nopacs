@@ -32,7 +32,8 @@ const DroppedMessage = "log: lines were dropped"
 type OwnEvent struct {
 	// Message is the line's constant message.
 	Message string
-	// Level is DEBUG, INFO, WARN or ERROR.
+	// Level is DEBUG, INFO, WARN or ERROR, or varies when the line takes
+	// the level of what it reports.
 	Level string
 	// Keys are the fields the line carries, each in the registry of log
 	// fields.
@@ -41,7 +42,10 @@ type OwnEvent struct {
 
 // OwnEvents returns the lines the log writes of itself.
 func OwnEvents() []OwnEvent {
-	return []OwnEvent{{Message: DroppedMessage, Level: "WARN", Keys: []string{"destination", "dropped"}}}
+	return []OwnEvent{
+		{Message: DroppedMessage, Level: "WARN", Keys: []string{"destination", "dropped"}},
+		{Message: LibraryMessage, Level: "varies", Keys: []string{LibraryTextKey}},
+	}
 }
 
 // item is one log line on its way to a destination.
