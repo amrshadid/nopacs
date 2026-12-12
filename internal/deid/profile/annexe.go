@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/amrshadid/go-dicom/anonymize"
 
@@ -192,9 +193,24 @@ func annexERows(col anonymize.ProfileColumn) []annexERow {
 		if e.Pattern == "" && pipelineOwned(t) {
 			continue
 		}
-		out = append(out, annexERow{tag: t, pattern: e.Pattern, name: e.Name, code: e.Code(col)})
+		out = append(out, annexERow{tag: t, pattern: e.Pattern, name: visibleName(e.Name), code: e.Code(col)})
 	}
 	return out
+}
+
+// visibleName is an attribute's name from the table without its format
+// characters (Unicode category Cf, such as the zero-width spaces the
+// standard's tables carry inside some names): the name goes into each
+// rule's reason, so into the checksum of every base, and a character no
+// reader sees must not make one meaning two checksums when the library
+// drops it from its copy of the same edition.
+func visibleName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, name)
 }
 
 // safePrivateDocument returns the rules of PS3.15 Table E.3.10-1, the

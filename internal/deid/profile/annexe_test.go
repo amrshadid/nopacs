@@ -241,15 +241,18 @@ func TestSafePrivateBaseIsTheTable(t *testing.T) {
 // expands to the same text in every build: the checksum of each, expanded
 // alone, is the one written here. A DICOM library whose table changes
 // under the same edition fails here, since a base's name promises one
-// meaning; a new edition is a new name.
+// meaning; a new edition is a new name. The names in the rules' reasons
+// are read without format characters (visibleName), so the zero-width
+// spaces one copy of the table carries and another drops give one
+// checksum.
 func TestAnnexEBasesAreFrozen(t *testing.T) {
 	want := map[string]string{
-		"basic":                              "333d65347d6742c42df6addbb4e585583cb389dae4e91d08343d5ff92b4badab",
+		"basic":                              "d2cf19222f6f2aae4548aa1ab2988bc6092a9933db8d61a5cc7eaddd6cd8d93c",
 		"clean-graphics":                     "488105a6b472678f9c2e0b4b67f917ac0832d16ff282e31a6f0f261e5fb4585c",
 		"clean-structured-content":           "ba3cefd1c61854a8d2c896b246d2204f649d05dc9064d0d4b4b63389d26ebc49",
-		"clean-descriptors":                  "61f7415601c74b4ad254bbfed19300bb9e3c56b095e28ecedeb66d2857bdb1ef",
-		"retain-longitudinal-full-dates":     "ce0cd59e2ca1a0585776995aafd56f732e61e2d3b1ceea1f10637bcdbbd6dc3b",
-		"retain-longitudinal-modified-dates": "8278834845438d36832a3a50dae785a263181c1370ad72c4370f22cf338c95df",
+		"clean-descriptors":                  "d31278d50a86c0fd73ff6402ff0112b432891e5815f7c2bbadcf2deb64a4e263",
+		"retain-longitudinal-full-dates":     "cada0459a770d1c16fba13bc0e4b97fab68580e36c23a513d53259a510017667",
+		"retain-longitudinal-modified-dates": "3a8cf28942290239e05a1a94b275d5a6ea3c84b1b29d0441ebdcac84d6179761",
 		"retain-patient-characteristics":     "9c0c5488dac3c793addd57ab5b9eaa8ab9487c32cae500e455ed19e9933e561b",
 		"retain-device-identity":             "6640e59bf8c6e072cd2a1b58155357e59e2996bf9eb703fd7b74568bdfb284c0",
 		"retain-uids":                        "6132497d1183b78c1d6a2305e0f155350fd05b47c56622ffb497cfcf80fc3022",
@@ -284,5 +287,22 @@ func TestMethodCodesFollowTheStoredNames(t *testing.T) {
 	}
 	if _, _, ok := AnnexEName("nopacs/strict:1"); ok {
 		t.Error("a composite read as an Annex E base")
+	}
+}
+
+// TestVisibleNameDropsFormatCharacters guards that an attribute's name
+// reaches a rule's reason without the zero-width spaces and other format
+// characters the standard's tables hold inside some names, and otherwise
+// unchanged.
+func TestVisibleNameDropsFormatCharacters(t *testing.T) {
+	for in, want := range map[string]string{
+		"GPS Latitude\u200b Ref": "GPS Latitude Ref",
+		"GPS Dest \u200bBearing": "GPS Dest Bearing",
+		"\ufeffPatient's Name":   "Patient's Name",
+		"Patient's Name":         "Patient's Name",
+	} {
+		if got := visibleName(in); got != want {
+			t.Errorf("visibleName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
