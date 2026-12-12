@@ -22,7 +22,7 @@ import time
 
 from pydicom import dcmread
 
-from nopacs_scripts import doccalls, screensvg
+from nopacs_scripts import doccalls, docshowcase, screensvg
 from nopacs_scripts.checks.tui_real.scene import Scene
 from nopacs_scripts.docscenes import SCENES, TRANSCRIPTS
 from nopacs_scripts.ptyterm import Study
@@ -198,16 +198,29 @@ def run_scene(inst, scene):
             pass
 
 
-def run(args, out_dir):
-    """Makes the installation and runs every scene and transcript (or those named in args.only); writes each as out_dir/NAME.svg unless out_dir is None.
+def run(args, out_dir, compare_dir=None):
+    """Makes the installations and runs every scene and transcript (or those named in args.only); writes each as out_dir/NAME.svg unless out_dir is None.
 
     Returns the list of failures: each names the scene and the words missing.
     A transcript whose tool is not on this machine is skipped, with the reason printed, and is not a failure.
+    The pictures of the AI features (nopacs_scripts.docshowcase) are made on an installation of their own, after the program's
+    screens; without out_dir each is compared byte for byte with the file of the same name in compare_dir.
     """
     only = [n for n in args.only.split(",") if n]
-    known = {sc["name"] for sc in SCENES} | {sc["name"] for sc in TRANSCRIPTS}
+    program = {sc["name"] for sc in SCENES} | {sc["name"] for sc in TRANSCRIPTS}
+    known = program | set(docshowcase.names())
     if set(only) - known:
         raise Failure("no scene %s; scenes are %s" % (sorted(set(only) - known), ", ".join(sorted(known))))
+    failures = []
+    if not only or set(only) & program:
+        failures += run_program(args, out_dir, only)
+    if not only or set(only) & set(docshowcase.names()):
+        failures += docshowcase.run(args, out_dir, compare_dir, only)
+    return failures
+
+
+def run_program(args, out_dir, only):
+    """The program's screens and the API transcripts, on one installation; returns the failures."""
     inst = Installation(args)
     failures = []
 

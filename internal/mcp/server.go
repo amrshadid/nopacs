@@ -69,6 +69,16 @@ type Tool struct {
 	// Idempotent marks a changing tool whose call made twice with the same
 	// arguments has no effect beyond the first.
 	Idempotent bool
+	// Static marks a tool whose answer is the program's own text and holds
+	// nothing read from the archive (the agent guide, a command's help): its text
+	// is sent as written, with no label and no cut. Every other tool's text
+	// is cleaned and labeled as text from the archive (see cleanText).
+	Static bool
+	// OwnMembers names members of the top-level JSON object of the tool's
+	// answer whose string values are the program's own words, not text read
+	// from the archive (a change's preview): they are cleaned of invisible
+	// and control characters but never cut.
+	OwnMembers []string
 	// Call answers a call with the text the assistant reads. An error is
 	// answered as a tool error (isError) with its text, so the assistant can
 	// correct the call; its text must hold nothing the assistant may not see.
@@ -137,6 +147,12 @@ type Server struct {
 	// MaxImageResult bounds the pictures of a tool's answer, in bytes as
 	// sent, base64 encoded (DefaultMaxImageResult).
 	MaxImageResult int
+	// MaxValue bounds each string value of a tool's text answer, in
+	// characters (DefaultMaxValue); a longer one is cut and says so.
+	MaxValue int
+	// Prompts are the prompts offered, in the order they are listed; none
+	// lists none and the server does not claim the capability.
+	Prompts []Prompt
 	// Timeout bounds one request (DefaultTimeout).
 	Timeout time.Duration
 
@@ -249,8 +265,14 @@ func (s *Server) prepare() error {
 	if s.MaxImageResult <= 0 {
 		s.MaxImageResult = DefaultMaxImageResult
 	}
+	if s.MaxValue <= 0 {
+		s.MaxValue = DefaultMaxValue
+	}
 	if s.Timeout <= 0 {
 		s.Timeout = DefaultTimeout
+	}
+	if err := s.checkPrompts(); err != nil {
+		return err
 	}
 	s.slots = make(chan struct{}, s.MaxInFlight)
 	s.queue = make(chan struct{}, s.MaxQueued)
@@ -303,10 +325,10 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 		return
 	}
 	switch m.Method {
-	case "initialize", "ping", "server/discover", "tools/list", "resources/templates/list":
+	case "initialize", "ping", "server/discover", "tools/list", "resources/templates/list", "prompts/list", "prompts/get":
 		start := time.Now()
 		res, rerr := s.answerNow(m, era)
-		s.reply(m, era, res, rerr, start, "")
+		s.reply(m, era, res, rerr, start, s.knownPrompt(m))
 		return
 	case "tools/call", "resources/read", "resources/list":
 	default:
@@ -493,10 +515,14 @@ func (s *Server) info() map[string]string {
 	return map[string]string{"name": s.Name, "version": s.Version}
 }
 
-// capabilities are the server's: tools and resources, without change
-// notifications or subscriptions, which it never sends.
-func capabilities() map[string]any {
-	return map[string]any{"tools": map[string]any{}, "resources": map[string]any{}}
+// capabilities are the server's: tools and resources, and prompts when it has
+// any, without change notifications or subscriptions, which it never sends.
+func (s *Server) capabilities() map[string]any {
+	c := map[string]any{"tools": map[string]any{}, "resources": map[string]any{}}
+	if len(s.Prompts) > 0 {
+		c["prompts"] = map[string]any{}
+	}
+	return c
 }
 
 // log writes one line to Log.

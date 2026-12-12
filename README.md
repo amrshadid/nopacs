@@ -38,6 +38,22 @@ It is for teams that want the images and not the DICOM plumbing: people who run
 an archive for a research network, a hospital or a company, and developers who
 build AI services, research platforms or viewers on top of one.
 
+## AI assistants, with masked keys
+
+`nopacs mcp` lets an AI assistant browse the catalog, search, look at a
+series' images and, previewing each change, help run the archive. It runs
+only with a **masked key**: the server answers it de-identified values alone
+and refuses whatever chooses where data goes, whatever the client asks. Every
+call it makes is in the audit under its key, marked masked. A test seeds
+identifiers and searches every surface a masked key can reach.
+
+![The same catalog listing twice: a plain key sees the modality and description of a study kept as received; the masked key sees withheld](docs/images/screens/masked-catalog.svg)
+
+What the assistant reads goes to its model's vendor. Masking keeps that to
+the de-identified archive; whether the vendor may see even that is your
+decision. See [what an assistant sees](docs/use/ask-your-archive.md) and
+[AI assistants over MCP](docs/use/mcp.md).
+
 **Not a cleared medical device.** NoPACs has no regulatory clearance as a
 medical device. A site that uses it in clinical care is responsible for its own
 validation and for the regulatory obligations where it operates. This statement
@@ -98,13 +114,14 @@ path between builds yet ([upgrading](docs/operate/upgrading.md)). What runs toda
   rows of a search ([export](docs/use/export.md)), and download links that
   need no key for a short time ([links](docs/use/links.md));
 - an MCP server, `nopacs mcp`, so an AI assistant can read the archive and
-  help configure it, each change previewed first and bound to its preview, a
-  person approving it through the assistant host's own prompt
-  ([MCP](docs/use/mcp.md)).
+  help configure it with a masked key, each change previewed first and bound
+  to its preview, a person approving it through the assistant host's own
+  prompt ([MCP](docs/use/mcp.md));
+- face removal for head MR and CT at reception, off unless a tenant asks for
+  it ([defacing](docs/use/defacing.md)).
 
-Not yet built: face removal for head MR and CT. Until you have checked a
-profile on test data with `nopacs profile try`, send only synthetic or public
-test data.
+Until you have checked a profile on test data with `nopacs profile try`, send
+only synthetic or public test data.
 
 ## Build
 

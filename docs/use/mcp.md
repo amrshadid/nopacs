@@ -27,6 +27,14 @@ of the assistant's computer, or makes a key. The assistant has exactly the
 key's grants, and every call it makes is in the server's audit log under the
 key.
 
+**What the assistant reads goes to its model's vendor.** An assistant sends
+what a tool answers to the model that writes its replies, and that model
+usually runs at an outside company. A masked key keeps what it can read to
+the de-identified archive; whether that vendor may see even de-identified
+data is your site's decision and your agreement with the vendor, not
+NoPACs'. De-identified data can still point to a person
+([what masking protects, and what it does not](#what-masking-protects-and-what-it-does-not)).
+
 ## 1. Make a masked key with a grant
 
 On a machine that reaches the server as an administrator:
@@ -62,28 +70,33 @@ nopacs --context lab1-assistant whoami
 an administrator, says it is masked). The key stays in its file; the context
 holds only the file's path ([contexts](command-line.md#contexts)).
 
-Then tell the host to start it. Most hosts take a
-JSON file that names each MCP server by the command that starts it. For
-`nopacs`:
+Then tell the host to start it. `nopacs mcp config` prints the entry in the
+shape your host takes, with the full path of the `nopacs` you ran and the
+context's name. It asks the server first and refuses a context whose key is not
+masked, saying how to make one. It writes no file; you paste or run what it
+prints:
+
+| `--format` | What it prints | Where it usually goes |
+|---|---|---|
+| `servers-json` | `{"mcpServers": {"nopacs": {"type": "stdio", "command": ..., "args": [...]}}}` | the `mcpServers` object of a host's JSON settings file |
+| `entry-json` | one server as an object with its `name`, `type`, `command` and `args` | a host's add-server command that takes the server as JSON |
+| `toml` | a `[mcp_servers.nopacs]` table with `command` and `args` | a host's TOML settings file |
+| `command` | the path and `mcp --context NAME`, shell-quoted | after a host's own add-server command, after its `--` |
+
+```sh
+nopacs mcp config --format servers-json --context lab1-assistant
+```
 
 ```json
 {
   "mcpServers": {
     "nopacs": {
+      "args": ["mcp", "--context", "lab1-assistant"],
       "command": "/usr/local/bin/nopacs",
-      "args": ["mcp", "--context", "lab1-assistant"]
+      "type": "stdio"
     }
   }
 }
-```
-
-A host that reads a TOML file instead (such as `~/.codex/config.toml`) takes
-the same command and arguments:
-
-```toml
-[mcp_servers.nopacs]
-command = "/usr/local/bin/nopacs"
-args = ["mcp", "--context", "lab1-assistant"]
 ```
 
 On Windows, write the path as `C:\\Program Files\\nopacs\\nopacs.exe` in JSON
@@ -369,6 +382,52 @@ Standard output carries only the protocol. Standard error gets one line per
 request (its method, the tool, the outcome and the time it took), never an
 argument, a value or a confirm token; most hosts keep it in their log of the
 server.
+
+## What masking protects, and what it does not
+
+Masking is enforced by the server for every client, not by the assistant,
+and `internal/leaktest` checks it: the test seeds unmistakable identifiers,
+drives every surface a masked key can reach (the API, DICOMweb, downloads,
+the command line, the server's log, the audit, events) and fails if any of
+them shows an original value, as it was or changed.
+
+It protects against:
+
+- **An original value reaching the assistant through NoPACs**, and so its
+  host and its model's vendor.
+- **A confused or manipulated assistant moving data.** No tool sends,
+  retrieves, downloads or links, and the server refuses a masked key
+  everything that chooses a destination. Data cannot be sent out through
+  NoPACs, whatever the assistant is told.
+- **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
+  changes to keys, administrator grants.
+- **Names burned into pictures**: an image is drawn only when the archive
+  knows its pixels clean ([what the assistant is shown](#what-the-assistant-is-shown)).
+- **Use nobody sees**: every call is in the audit under the key, marked
+  masked, and revoking the key stops it.
+
+It does not protect against:
+
+- **What the vendor does with de-identified data.** That is the site's
+  choice and agreement.
+- **Re-identification of de-identified data.** Dates, rare findings and free
+  text a profile keeps can point to a person. The assistant sees what the
+  profile left.
+- **Faces.** A head MR or CT holds the shape of a face. The face is removed
+  only where [defacing](defacing.md) is on for the tenant (it is off unless
+  asked for), and the image tools show head series either way.
+- **Instructions hidden in the data.** A study description, a report's text
+  or an encapsulated document is text from outside, and a model may obey it
+  as if it were an instruction (prompt injection). NoPACs answers such text
+  marked as data and cut to a bound, and moves no data whatever it says; but
+  if the same assistant also has a web, mail or shell tool, injected text
+  can make it send what it read elsewhere. Give the assistant no tool that
+  sends data out in the same session, and keep the host's approval of each
+  tool call on.
+- **Other keys on the same computer**, through shell or file access (above).
+- **A key that may both send files in and read**: it can test a guess by
+  sending a file that holds the guessed value and reading what the archive
+  made of it. Give an assistant's key no grant to send files in.
 
 ## Looking at images
 

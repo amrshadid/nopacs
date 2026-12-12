@@ -60,6 +60,33 @@ SCENES = [
     {"name": "settings", "title": "nopacs: settings", "keys": ["3"], "words": ["Settings of the installation", "receiver.allow-as-received", "enter change"]},
 ]
 
+# The commands of the AI features' pictures, run by nopacs_scripts.docshowcase on its own installation. Each scene is a name, a
+# title, and steps: "as" is the saved context that runs the command (none: the person at the server's machine), "args" its
+# arguments with {NAME} for what this run named (see Showcase.values), "exit" the status it must end with, "head" the number of
+# lines of its output to show, "wait" and "until" to repeat it up to that many seconds until its output matches (the audit log
+# writes a read a moment after it is answered), "hidden" to run it without showing it. "words" must all be in the picture.
+SHOWCASE = [
+    {"name": "masked-catalog", "title": "nopacs: one listing, a plain key and a masked key",
+     "steps": [{"as": "reviewer", "args": ["catalog", "series", "demo"]}, {"as": "assistant", "args": ["catalog", "series", "demo"]}],
+     "words": ["Seeded sagittal series", "withheld", "--context reviewer", "--context assistant"]},
+    {"name": "masked-study", "title": "nopacs: one study, a plain key and a masked key",
+     "steps": [{"as": "reviewer", "args": ["study", "show", "demo", "{RAW_STUDY_PATH}"]},
+               {"as": "assistant", "args": ["study", "show", "demo", "{RAW_STUDY_PATH}"]}],
+     "words": ["Study date: 20160229", "Study date: withheld"]},
+    {"name": "masked-refused", "title": "nopacs: a held file's header, a plain key and a masked key",
+     "steps": [{"as": "reviewer", "args": ["quarantine", "show", "demo", "{QID}", "--header", "--show-values"], "head": 14},
+               {"as": "assistant", "args": ["quarantine", "show", "demo", "{QID}", "--header", "--show-values"], "exit": 3}],
+     "words": ["more lines)", "a masked key is never answered an original value", "[exit status 3]"]},
+    {"name": "masked-audit", "title": "nopacs: what the audit log holds of a masked key",
+     "steps": [{"args": ["audit", "list", "--tenant", "demo", "--key-id", "{MASKED_ID}", "--method", "CatalogService/GetStudy", "--json"],
+                "wait": 60, "until": "GetStudy"},
+               {"args": ["audit", "list", "--key-id", "{MASKED_ID}", "--outcome", "refused", "--json"], "wait": 60, "until": "AUDIT_OUTCOME_REFUSED"}],
+     "words": ['"masked": "true"', "AUDIT_OUTCOME_REFUSED", "a masked key asked for original values"]},
+    {"name": "mcp-plain-key", "title": "nopacs mcp: a plain key is refused",
+     "steps": [{"as": "reviewer", "args": ["mcp"], "exit": 3}],
+     "words": ["mcp serves an AI assistant only with a masked key", "[exit status 3]"]},
+]
+
 # Calls of the API, shown as transcripts: the command as the documentation prints it and what it answered, with the
 # key of the role named in "as" (default reader). "kind" says which call (see nopacs_scripts.doccalls).
 TRANSCRIPTS = [

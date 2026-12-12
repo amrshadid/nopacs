@@ -95,8 +95,9 @@ func (s *Server) ServeHTTPMessage(ctx context.Context, r HTTPRequest) HTTPAnswer
 	switch m.Method {
 	case "initialize":
 		res = s.initialized(negotiate(m))
-	case "ping", "server/discover", "tools/list", "resources/templates/list":
+	case "ping", "server/discover", "tools/list", "resources/templates/list", "prompts/list", "prompts/get":
 		res, rerr = s.answerNow(m, era)
+		tool = s.knownPrompt(m)
 	case "tools/call", "resources/read", "resources/list":
 		rctx, cancel := context.WithTimeout(ctx, s.Timeout)
 		res, rerr, tool = s.answerLater(rctx, m, era)

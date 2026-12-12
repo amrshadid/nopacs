@@ -29,7 +29,7 @@ func (s *Server) answerNow(m message, era string) (map[string]any, *rpcError) {
 		if era != ModernVersion {
 			return nil, &rpcError{Code: codeMethodNotFound, Message: "server/discover belongs to " + ModernVersion + "; this client opened with initialize"}
 		}
-		return cacheable(map[string]any{"supportedVersions": supported(), "capabilities": capabilities(), "instructions": s.Instructions}, era), nil
+		return cacheable(map[string]any{"supportedVersions": supported(), "capabilities": s.capabilities(), "instructions": s.Instructions}, era), nil
 	case "tools/list":
 		tools := make([]map[string]any, 0, len(s.Tools))
 		for _, t := range s.Tools {
@@ -39,6 +39,10 @@ func (s *Server) answerNow(m message, era string) (map[string]any, *rpcError) {
 			})
 		}
 		return cacheable(map[string]any{"tools": tools}, era), nil
+	case "prompts/list":
+		return s.listPrompts(era)
+	case "prompts/get":
+		return s.getPrompt(m)
 	case "resources/templates/list":
 		ts := make([]map[string]any, 0, len(s.Templates))
 		for _, t := range s.Templates {
@@ -84,7 +88,7 @@ func negotiate(m message) string {
 
 // initialized is the result of an initialize answered with version.
 func (s *Server) initialized(version string) map[string]any {
-	return map[string]any{"protocolVersion": version, "capabilities": capabilities(), "serverInfo": s.info(), "instructions": s.Instructions}
+	return map[string]any{"protocolVersion": version, "capabilities": s.capabilities(), "serverInfo": s.info(), "instructions": s.Instructions}
 }
 
 // annotations are a tool's hints (MCP 2025-03-26, ToolAnnotations). A tool
@@ -222,5 +226,9 @@ func quoteName(name string) string {
 
 // toolText is a tool's answer of one text block.
 func toolText(text string, isError bool) map[string]any {
+	if isError {
+		// A refusal may name a label or a value the archive holds.
+		text = cleanLines(text, DefaultMaxValue*4)
+	}
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isError}
 }

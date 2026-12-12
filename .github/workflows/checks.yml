@@ -93,6 +93,9 @@ jobs:
       - name: Links and anchors in README.md and docs/
         run: make check-doc-links PYTHON=python3
 
+      - name: No overclaiming phrase in README.md, docs/ or the site
+        run: make check-doc-wording PYTHON=python3
+
       - name: The generated reference pages match the code
         run: make check-docs
 
@@ -582,6 +585,49 @@ jobs:
             sed -n '/^| Check |/,$p' "$RUNNER_TEMP/proof.log" 2> /dev/null || echo "no summary: the proof did not reach its end"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The pictures and the transcript of the AI assistant features, made again
+  # from the binary this change builds on a public chest CT series and
+  # synthetic studies, and compared byte for byte with the committed ones
+  # (make check-docs-showcase): a change to what a masked key or nopacs mcp
+  # answers fails here until the documentation shows it.
+  docs-showcase:
+    name: 'Docs: the AI assistant pictures match the program'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+
+      - name: Python tools
+        id: python
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: scripts/requirements/prove-reading.txt
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends dcmtk > /dev/null
+          /usr/bin/storescu --version | head -1
+
+      # pydicom's own wheel holds the small test files the synthetic studies
+      # are made from.
+      - name: The pictures
+        env:
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+        run: |
+          corpus="$("$VENV_PYTHON" -c 'import os, pydicom; print(os.path.join(os.path.dirname(pydicom.__file__), "data", "test_files"))')"
+          make check-docs-showcase PYTHON="$VENV_PYTHON" DCMTK=/usr/bin PYDICOM_CORPUS="$corpus"
+
   # The proof of reception (make prove-reception): the real program receives
   # public studies from dcmtk and pynetdicom, and dcmdump, pydicom, hashlib
   # and sqlite3 check what it archived, quarantined and counted, through
@@ -929,6 +975,7 @@ jobs:
     needs:
       - changes
       - docs
+      - docs-showcase
       - linux
       - race
       - builds

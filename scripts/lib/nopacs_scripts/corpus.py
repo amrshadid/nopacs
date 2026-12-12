@@ -96,14 +96,16 @@ def download(url, dest, timeout=300):
     os.replace(tmp, dest)
 
 
-def fetch(cache=None, optional=False, log=print):
+def fetch(cache=None, optional=False, log=print, kinds=()):
     """Downloads every manifest file the cache lacks or has changed (the
-    optional ones only when optional is set) and checks each against its
-    pin. Returns the list of problems, empty when every file is there and
-    whole."""
+    optional ones only when optional is set; only those of the kinds named,
+    when kinds is not empty) and checks each against its pin. Returns the
+    list of problems, empty when every file is there and whole."""
     problems = []
     for e in manifest():
         if e["optional"] and not optional:
+            continue
+        if kinds and e["kind"] not in kinds:
             continue
         bad = check(e, cache)
         if bad is None:

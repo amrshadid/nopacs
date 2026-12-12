@@ -59,7 +59,7 @@ func TestHTTPModernRequests(t *testing.T) {
 		{"no version header", HTTPRequest{Body: []byte(call), Method: "tools/call", Name: "echo"}, codeHeaderMismatch, StatusBadRequest},
 		{"an older version header", HTTPRequest{Body: []byte(call), ProtocolVersion: "2025-11-25", Method: "tools/call", Name: "echo"}, codeHeaderMismatch, StatusBadRequest},
 		{"a version not served", HTTPRequest{Body: []byte(strings.ReplaceAll(call, "2026-07-28", "2099-01-01")), ProtocolVersion: "2099-01-01", Method: "tools/call", Name: "echo"}, codeUnsupportedVersion, StatusBadRequest},
-		{"a method not served", HTTPRequest{Body: []byte(`{"jsonrpc":"2.0","id":2,"method":"prompts/list","params":{` + modernMeta + `}}`), ProtocolVersion: ModernVersion, Method: "prompts/list"}, codeMethodNotFound, StatusNotFound},
+		{"a method not served", HTTPRequest{Body: []byte(`{"jsonrpc":"2.0","id":2,"method":"logging/setLevel","params":{` + modernMeta + `}}`), ProtocolVersion: ModernVersion, Method: "logging/setLevel"}, codeMethodNotFound, StatusNotFound},
 		{"a batch", HTTPRequest{Body: []byte(`[` + call + `]`), ProtocolVersion: ModernVersion, Method: "tools/call", Name: "echo"}, codeInvalidRequest, StatusBadRequest},
 		{"not JSON", HTTPRequest{Body: []byte(`{`), ProtocolVersion: ModernVersion}, codeParse, StatusBadRequest},
 	}
@@ -141,4 +141,28 @@ func TestHTTPCallBounds(t *testing.T) {
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// TestHTTPPrompts guards prompts over the HTTP transport: the list and a get
+// are answered, the Mcp-Name header of a modern get must match the prompt's
+// name in the body, and a server without prompts answers 404.
+func TestHTTPPrompts(t *testing.T) {
+	s := &Server{Name: "t", Version: "1", Tools: []Tool{echoTool()}, Prompts: testPrompts()}
+	get := `{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"tour",` + modernMeta + `}}`
+	status, m := post(t, s, HTTPRequest{Body: []byte(get), ProtocolVersion: ModernVersion, Method: "prompts/get", Name: "tour"})
+	if status != StatusOK || !strings.Contains(string(mustJSON(m)), "Show me around.") {
+		t.Errorf("a matching get: %d %v", status, m)
+	}
+	status, m = post(t, s, HTTPRequest{Body: []byte(get), ProtocolVersion: ModernVersion, Method: "prompts/get", Name: "other"})
+	if status != StatusBadRequest || errCode(m) != codeHeaderMismatch {
+		t.Errorf("another Mcp-Name: %d %v", status, m)
+	}
+	list := `{"jsonrpc":"2.0","id":2,"method":"prompts/list","params":{` + modernMeta + `}}`
+	if status, m = post(t, s, HTTPRequest{Body: []byte(list), ProtocolVersion: ModernVersion, Method: "prompts/list"}); status != StatusOK || !strings.Contains(string(mustJSON(m)), `"name":"tour"`) {
+		t.Errorf("list: %d %v", status, m)
+	}
+	none := &Server{Name: "t", Version: "1", Tools: []Tool{echoTool()}}
+	if status, _ = post(t, none, HTTPRequest{Body: []byte(list), ProtocolVersion: ModernVersion, Method: "prompts/list"}); status != StatusNotFound {
+		t.Errorf("a server without prompts: %d", status)
+	}
 }

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1212" height="134" viewBox="0 0 1212 134" role="img" aria-label="nopacs mcp: a plain key is refused">
+<title>nopacs mcp: a plain key is refused</title>
+<rect x=".5" y=".5" width="1211" height="133" fill="#1e1e1e" stroke="#3c3c3c"/>
+<path d="M.5 34H1211.5" stroke="#3c3c3c"/>
+<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs mcp: a plain key is refused</text>
+<g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+<text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
+<text x="34.8" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs</text>
+<text x="93.6" y="61" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">--context</text>
+<text x="177.6" y="61" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">reviewer</text>
+<text x="253.2" y="61" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">mcp</text>
+<text x="18" y="79" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">nopacs:</text>
+<text x="85.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">mcp</text>
+<text x="118.8" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">serves</text>
+<text x="177.6" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">an</text>
+<text x="202.8" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">AI</text>
+<text x="228" y="79" textLength="75.6" lengthAdjust="spacing" fill="#d4d4d4">assistant</text>
+<text x="312" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">only</text>
+<text x="354" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">with</text>
+<text x="396" y="79" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="412.8" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">masked</text>
+<text x="471.6" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">key,</text>
+<text x="513.6" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">and</text>
+<text x="547.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="580.8" y="79" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">r6Ty3GnBq2Xf</text>
+<text x="690" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">is</text>
+<text x="715.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">not</text>
+<text x="748.8" y="79" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">masked;</text>
+<text x="816" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">make</text>
+<text x="858" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">one</text>
+<text x="891.6" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">with</text>
+<text x="933.6" y="79" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"nopacs</text>
+<text x="1000.8" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="1034.4" y="79" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">create</text>
+<text x="1093.2" y="79" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">--masked</text>
+<text x="18" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">--holder</text>
+<text x="93.6" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">NAME",</text>
+<text x="152.4" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">grant</text>
+<text x="202.8" y="97" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">it</text>
+<text x="228" y="97" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">the</text>
+<text x="261.6" y="97" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">reader</text>
+<text x="320.4" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">role</text>
+<text x="362.4" y="97" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">on</text>
+<text x="387.6" y="97" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
+<text x="404.4" y="97" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">tenant,</text>
+<text x="471.6" y="97" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">and</text>
+<text x="505.2" y="97" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">start</text>
+<text x="555.6" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">this</text>
+<text x="597.6" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">with</text>
+<text x="639.6" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">that</text>
+<text x="681.6" y="97" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">key</text>
+<text x="715.2" y="97" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">(--context,</text>
+<text x="816" y="97" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">or</text>
+<text x="841.2" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">--server</text>
+<text x="916.8" y="97" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">with</text>
+<text x="958.8" y="97" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">--key-file)</text>
+<text x="18" y="115" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">[exit</text>
+<text x="68.4" y="115" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">status</text>
+<text x="127.2" y="115" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">3]</text>
+</g></svg>

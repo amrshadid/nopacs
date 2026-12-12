@@ -312,6 +312,7 @@ var mcpCommands = map[string]mcpCover{
 	"licenses":                 {why: whyLocal},
 	"agent-guide":              {why: whyReads},
 	"mcp":                      {why: whyLocal, note: "this server itself"},
+	"mcp config":               {why: whyLocal, note: "prints the entry that starts this program, with its path"},
 	"context add":              {why: whyLocal},
 	"context list":             {why: whyLocal},
 	"context show":             {why: whyLocal},
