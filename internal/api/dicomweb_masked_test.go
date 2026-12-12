@@ -70,7 +70,7 @@ func TestMaskedKeyQIDOAnswersHoldNoOriginalValue(t *testing.T) {
 		"studies?PatientID=" + path.Patient, "series?Modality=CT", "series?SeriesNumber=1",
 	} {
 		plain := web.get(t, http.MethodGet, webPath(q), f.lab1Reader, "Accept", "application/dicom+json")
-		if plain.status != http.StatusOK && plain.status != http.StatusNoContent {
+		if plain.status != http.StatusOK {
 			t.Errorf("%s, plain reader: %d %q", q, plain.status, clipBody(plain.body))
 		}
 		got := web.get(t, http.MethodGet, webPath(q), masked, "Accept", "application/dicom+json")
@@ -86,7 +86,7 @@ func TestMaskedKeyQIDOAnswersHoldNoOriginalValue(t *testing.T) {
 // studies, series and instances over a series that holds one instance
 // archived de-identified, the first in the order of UIDs, and one archived as
 // received, beside a series de-identified whole: a masked key is answered 200
-// or 204 with the whole series only, no value of the other series, its study
+// with the whole series only (or []), no value of the other series, its study
 // or its instances, whatever the search names (the catalog's study and series
 // values may be the sender's), never a refusal of the whole search; the plain
 // reader is answered both.
@@ -137,8 +137,8 @@ func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
 		{seriesUID + "/instances?SOPInstanceUID=" + mixed[2], ""},
 	} {
 		got := web.get(t, http.MethodGet, webPath(q.path), masked, "Accept", "application/dicom+json")
-		if got.status != http.StatusOK && got.status != http.StatusNoContent {
-			t.Errorf("%s, masked: %d %q, want 200 or 204", q.path, got.status, clipBody(got.body))
+		if got.status != http.StatusOK {
+			t.Errorf("%s, masked: %d %q, want 200", q.path, got.status, clipBody(got.body))
 		}
 		for _, u := range mixed {
 			if bytes.Contains(got.body, []byte(u)) {
@@ -232,7 +232,7 @@ func TestMaskedReadFilesIsRefusedBeforeItsFirstMessage(t *testing.T) {
 
 // TestMaskedKeyQIDOAnswersAHiddenSeriesAsAnAbsentOne guards a masked key's
 // search of instances that names a series or study archived as received:
-// it is answered as one of a UID the tenant does not hold (204), never as a
+// it is answered as one of a UID the tenant does not hold (200 and []), never as a
 // search too broad (413), even when the rows it would pass over are past
 // the bound, so the answer does not tell the key the original UID exists.
 // The bound still holds for rows a key turns down: the plain reader is
@@ -261,8 +261,8 @@ func TestMaskedKeyQIDOAnswersAHiddenSeriesAsAnAbsentOne(t *testing.T) {
 	} {
 		hidden := web.get(t, http.MethodGet, webPath(q[0]), masked, "Accept", "application/dicom+json")
 		absent := web.get(t, http.MethodGet, webPath(q[1]), masked, "Accept", "application/dicom+json")
-		if hidden.status != absent.status || hidden.status != http.StatusNoContent {
-			t.Errorf("%s, masked: %d %q; a UID not held: %d %q; want both 204", q[0], hidden.status, clipBody(hidden.body), absent.status, clipBody(absent.body))
+		if hidden.status != absent.status || hidden.status != http.StatusOK || string(hidden.body) != "[]" || string(absent.body) != "[]" {
+			t.Errorf("%s, masked: %d %q; a UID not held: %d %q; want both 200 and []", q[0], hidden.status, clipBody(hidden.body), absent.status, clipBody(absent.body))
 		}
 	}
 	broad := web.get(t, http.MethodGet, webPath("instances?SeriesInstanceUID="+sc.SeriesUID+"&InstanceNumber=99999"), f.lab1Reader, "Accept", "application/dicom+json")

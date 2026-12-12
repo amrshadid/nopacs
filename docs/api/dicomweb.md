@@ -86,8 +86,10 @@ window, then color converted to RGB):
   `linear-exact` or `sigmoid`), `viewport=vw,vh` (and `sx,sy,sw,sh` for a rendered
   region; at most 8192 pixels a side), `quality` (1 to 100, JPEG only, 90 when not
   given), `iccprofile` (`no`, `yes`, `srgb`, `adobergb`, `rommrgb`, `displayp3`) and
-  `annotation` (understood and not drawn: the answer carries a `Warning` header). A
-  value not well formed is `400`.
+  `annotation` (`patient`, `technique` or both, burned into the picture: the
+  patient's name, identifier, birth date and sex; the modality, study date,
+  series and image numbers, window and slice; a masked key is refused it with
+  `403`). A value not well formed is `400`.
 - **Decoded frames**: a compressed frame asked as
   `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
   (or with no transfer syntax) is sent decoded, its samples pixel after pixel, little

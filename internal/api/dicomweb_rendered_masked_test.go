@@ -177,4 +177,18 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAScreenSave(t *testing.T) {
 	if got := web.get(t, http.MethodGet, webPath(instancePath(uidsOfFile(t, cleared))+"/rendered"), masked); got.status != http.StatusOK {
 		t.Errorf("the screen save with Burned In Annotation NO, masked: %d %q, want 200", got.status, clipBody(got.body))
 	}
+
+	// The annotation parameter burns the header's patient and study text
+	// into the picture: a masked key is refused it on a picture it may
+	// otherwise see, and a key that is not masked is drawn it.
+	drawn := instancePath(uidsOfFile(t, cleared)) + "/rendered"
+	for _, q := range []string{"?annotation=patient", "?annotation=technique", "?annotation=patient,technique"} {
+		got := web.get(t, http.MethodGet, webPath(drawn+q), masked)
+		if got.status != http.StatusForbidden || !strings.Contains(string(got.body), "masked key is never shown") {
+			t.Errorf("%s, masked: %d %q, want 403 naming the masking", q, got.status, clipBody(got.body))
+		}
+	}
+	if got := web.get(t, http.MethodGet, webPath(drawn+"?annotation=patient"), f.lab1Reader); got.status != http.StatusOK {
+		t.Errorf("annotation=patient, plain reader: %d %q, want 200", got.status, clipBody(got.body))
+	}
 }
