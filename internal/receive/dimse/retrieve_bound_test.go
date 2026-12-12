@@ -168,8 +168,12 @@ type retrieved struct {
 
 // retrieve runs a C-MOVE (to a destination) or a C-GET (the requestor itself)
 // of items from an archive built as the listener builds its items, the peer
-// taking Explicit VR Little Endian alone.
-func retrieve(t *testing.T, get bool, items []qr.Item) retrieved {
+// taking the transfer syntaxes peer names, Explicit VR Little Endian alone
+// when it names none.
+func retrieve(t *testing.T, get bool, items []qr.Item, peer ...string) retrieved {
+	if len(peer) == 0 {
+		peer = []string{network.ExplicitVRLittleEndianUID}
+	}
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -191,8 +195,8 @@ func retrieve(t *testing.T, get bool, items []qr.Item) retrieved {
 		scuCfg.OnCStore = onStore
 		contexts = []network.PresentationContextItem{
 			{ID: 1, AbstractSyntax: network.StudyRootQueryRetrieveGet, TransferSyntaxes: []string{network.ExplicitVRLittleEndianUID}},
-			{ID: 3, AbstractSyntax: network.CTImageStorageUID, TransferSyntaxes: []string{network.ExplicitVRLittleEndianUID}},
-			{ID: 5, AbstractSyntax: network.SecondaryCaptureImageStorageUID, TransferSyntaxes: []string{network.ExplicitVRLittleEndianUID}},
+			{ID: 3, AbstractSyntax: network.CTImageStorageUID, TransferSyntaxes: peer},
+			{ID: 5, AbstractSyntax: network.SecondaryCaptureImageStorageUID, TransferSyntaxes: peer},
 		}
 	} else {
 		dest, err := network.StartServer(ctx, network.SCPConfig{AETitle: "DEST", Port: 0, BindAddress: "127.0.0.1",
@@ -201,7 +205,7 @@ func retrieve(t *testing.T, get bool, items []qr.Item) retrieved {
 			t.Fatal(err)
 		}
 		defer dest.Stop()
-		dest.SetSupportedTransferSyntaxes([]string{network.ExplicitVRLittleEndianUID})
+		dest.SetSupportedTransferSyntaxes(peer)
 		cfg.MoveDestinations = map[string]string{"DEST": dest.Addr()}
 		contexts = []network.PresentationContextItem{
 			{ID: 1, AbstractSyntax: network.StudyRootQueryRetrieveMove, TransferSyntaxes: []string{network.ExplicitVRLittleEndianUID}}}
@@ -275,6 +279,30 @@ func TestAnInstancePastTheTranscodeBoundFailsAloneInAMoveAndAGet(t *testing.T) {
 			}
 			if o := r.done["1.7.2"]; o.NotSent != qr.TooLarge {
 				t.Errorf("the large instance ended %+v, want too large", o)
+			}
+		})
+	}
+}
+
+// TestAnInstancePastTheTranscodeBoundGoesAsStoredToAPeerThatTakesIt guards
+// that transcode.max-bytes bounds only a conversion: an RLE instance past it,
+// retrieved by a peer that accepts RLE, is sent as stored and completes, by
+// C-MOVE and by C-GET.
+func TestAnInstancePastTheTranscodeBoundGoesAsStoredToAPeerThatTakesIt(t *testing.T) {
+	const bound = 64 << 10
+	big := flatCT(t, "1.7.2", 256, 256)
+	for _, get := range []bool{false, true} {
+		name := map[bool]string{false: "C-MOVE", true: "C-GET"}[get]
+		t.Run(name, func(t *testing.T) {
+			r := retrieve(t, get, []qr.Item{big.item(bound)}, network.RLELosslessUID)
+			if r.result.Completed != 1 || r.result.Failed != 0 {
+				t.Fatalf("final answer %+v, want 1 completed", r.result)
+			}
+			if r.got["1.7.2"] == nil {
+				t.Error("the instance did not arrive")
+			}
+			if o := r.done["1.7.2"]; o.NotSent != qr.Answered || o.TransferSyntaxUID != network.RLELosslessUID {
+				t.Errorf("the instance ended %+v, want answered as stored in RLE", o)
 			}
 		})
 	}

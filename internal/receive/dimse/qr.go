@@ -439,11 +439,10 @@ const memoryStall = 10
 // library to take its next answer or instance while its peer takes
 // nothing. A peer gone (an A-ABORT, a reset, a FIN) ends the operation's
 // context in the library; a peer still connected that stops reading does
-// not: the library's write to it waits as long as the peer's buffers are
-// full (it bounds a write only with NetworkConfig.WriteTimeout, which a
-// listener does not set, since a C-STORE response is small and a slow
-// sender is no fault), holding the association, the caller's count and
-// its connection. Sixty seconds is far past a live viewer's pause between
+// not: the library's write to it waits while the peer's buffers are full,
+// up to NetworkConfig.WriteTimeout, which a listener sets to this bound's
+// longest wait (stallBound times memoryStall), holding the association,
+// the caller's count and its connection meanwhile. Sixty seconds is far past a live viewer's pause between
 // reads of answers, and a retrieve counts each byte its peer takes as
 // progress.
 const stallBound = 60 * time.Second

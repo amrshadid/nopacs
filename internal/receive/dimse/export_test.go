@@ -118,3 +118,6 @@ func CommitmentSyntaxes(d tenant.DIMSEReceiver, abstract []string) []string {
 func HandleStorageCommitment(l *Listener, ctx context.Context, req *network.StorageCommitmentRequest) (*network.StorageCommitmentResult, error) { //nolint:revive // the listener first, as the other exposures take it.
 	return (&handler{l: l}).HandleStorageCommitment(ctx, req)
 }
+
+// ListenerNetwork exposes listenerNetwork.
+func ListenerNetwork(maxFileBytes int64) network.NetworkConfig { return listenerNetwork(maxFileBytes) }
