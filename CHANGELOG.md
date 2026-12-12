@@ -485,6 +485,27 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A C-MOVE holding an instance past `transcode.max-bytes` no longer sends the
+  whole move as stored: the instance fails alone, listed
+  `too_large_to_transcode`, the others are re-encoded for the destination,
+  and the final answer is B000 with the completed and failed counts, as a
+  C-GET already answered. A C-GET or C-MOVE that decodes an instance from a
+  lossy syntax now writes Lossy Image Compression 01 and its method into
+  what it sends.
+- An image whose pixels are filled (a redact rule, a pixel template, the
+  text detector, a pixels rerun) or defaced keeps a lossless compressed
+  syntax (RLE, JPEG-LS, JPEG Lossless, JPEG 2000 or HTJ2K lossless, JPEG XL
+  lossless, deflated frames), where it was written uncompressed and grew; an
+  image in a lossy syntax is still written uncompressed, since coding it
+  again would lose more, and its record now says so and why.
+- A DICOMweb search that matches nothing answers 200 with an empty list, as
+  PS3.18 10.6.3 and CP-2473 say, instead of 204.
+- `dataset download --layout media` indexes each instance under the
+  directory record type of its SOP class (PS3.3 F.5); a class outside the
+  DICOM root is a PRIVATE record with its Private Record UID.
+- A masked key is refused a rendered picture with `annotation`, which burns
+  the patient's identifiers and the study date into it; other keys have the
+  annotation drawn, where it was answered with a Warning and not drawn.
 - A masked key's event stream (`nopacs tenant watch`,
   `MonitorService.Watch`) no longer carries the reception steps, progress
   and settled studies of a receiver that archives as received, which named
