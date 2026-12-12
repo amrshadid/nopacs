@@ -188,6 +188,13 @@ func (s *dimseAssociation) send(in tenant.SeriesInstance) (result, *outcome) {
 		SOPClassUID: m.sopClass, SOPInstanceUID: sopInstance, TransferSyntaxUID: target,
 		DataSet: &progressReader{r: &paced{ctx: u.ctx, r: ds, rate: &u.sr.rate}, ctx: ictx},
 	})
+	// A peer that answers a Failure (PS3.4 B.2.3) has answered: the library
+	// returns its status with a *DIMSEError, which is not a lost
+	// association. The status is classified like any other and the
+	// association stays open for the next instance.
+	if err != nil && !network.IsTransportError(err) {
+		err = nil
+	}
 	if err != nil {
 		// The association is over: aborted for a read that failed, or
 		// lost. The next instance opens another.
@@ -258,7 +265,11 @@ func classifyStatus(status uint16) (result, bool) {
 	switch {
 	case status == 0x0000:
 		return sent(), false
-	case status == 0xB000 || status == 0xB006 || status == 0xB007:
+	case status == 0xB000 || status == 0xB006 || status == 0xB007,
+		// The general warnings of PS3.7 Annex C (C.4: 0001 optional
+		// attributes not supported, 0107 attribute list error, 0116
+		// attribute value out of range): the peer stored the instance.
+		status == 0x0001 || status == 0x0107 || status == 0x0116:
 		return warned(int32(status)), false
 	case status&0xFF00 == 0xA700:
 		return result{}, true
