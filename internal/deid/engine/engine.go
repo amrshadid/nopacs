@@ -387,8 +387,10 @@ func (en *Engine) Apply(ctx context.Context, ds *dataset.Dataset, rec Reception)
 // code; a detected one "Burned-in text redacted where detected,
 // unverified" in De-identification Method (PS3.15 E.3.1). Record.Pixels
 // says what was done. Pixel Data left in the file is filled, and decoded,
-// as a writer copies it (dataset.Dataset.DecompressRedactingRegions), a
-// frame at a time, so memory does not grow with the image; a frame that
+// as a writer copies it (dataset.Dataset.RecompressRedactingRegionsWith),
+// coded again in its own syntax when that is lossless and written native
+// otherwise (PixelWork.DecodedWhy), a frame at a time, so memory does not
+// grow with the image; a frame that
 // will not decode is then the writer's error, wrapping
 // ErrPixelsUndecodable.
 func (en *Engine) ApplyImage(ctx context.Context, ds *dataset.Dataset, rec Reception, img Image) (*Record, error) {

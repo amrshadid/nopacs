@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 // PS3.5 A.4).
 const (
 	tagPixelData            = 0x7FE00010
+	tagTransferSyntax       = 0x00020010
 	tagNumberOfFrames       = 0x00280008
 	tagFloatPixelData       = 0x7FE00008
 	tagDoubleFloatPixelData = 0x7FE00009
@@ -97,6 +99,10 @@ type PixelWork struct {
 	DecodedBytes int64
 	// Decoded reports that compressed pixels are written native.
 	Decoded bool
+	// DecodedWhy says why, when Decoded: DecodedLossySyntax (the stored
+	// syntax loses detail, and coding the filled image again would lose
+	// more) or DecodedNoCoder (no coder writes the syntax); empty otherwise.
+	DecodedWhy string
 	// SegmentsRemoved are the names of the JPEG segments removed
 	// (anonymize.JPEGSegment.Name), and "COM", "CPF" or "CRG" for a
 	// JPEG 2000 segment, once for each segment.
@@ -334,17 +340,23 @@ func (r *run) withinLimit(w *PixelWork, img Image, rule string) error {
 }
 
 // fill fills w's regions in every frame of a scratch copy of the image
-// (dataset.Dataset.DecompressRedactingRegions): Pixel Data left in the file
-// becomes a value that decodes and fills each frame as it is written, and
-// Pixel Data in memory is filled now. A compressed image comes out native;
-// its Extended Offset Table, which only encapsulated Pixel Data has (PS3.5
+// (dataset.Dataset.RecompressRedactingRegionsWith): Pixel Data left in the
+// file becomes a value that decodes, fills and codes each frame again as it
+// is written, and Pixel Data in memory is filled now. An image in a
+// syntax with a lossless coder (RLE, JPEG-LS, JPEG Lossless, JPEG 2000,
+// HTJ2K, JPEG XL) keeps its transfer syntax: filling it never grows the
+// archive into uncompressed pixels. An image in a lossy syntax, which coding
+// again would lose more from (PS3.3 C.7.6.1.1.5), or in one no coder writes,
+// comes out native with the syntax changed to match, and the record says
+// so (PixelWork.DecodedWhy, and an entry for Transfer Syntax UID). The
+// Extended Offset Table, which only encapsulated Pixel Data has (PS3.5
 // A.4), is removed, and Lossy Image Compression written when the syntax
 // says the image was compressed with loss and the file did not.
 func (r *run) fill(w *PixelWork, elem *dataelem.DataElement) error {
 	scratch := imageScratch(r.top)
 	before := scratch.TransferSyntaxUID()
 	_, inFile := elem.GetValue().(dataelem.ValueInFile)
-	if err := scratch.DecompressRedactingRegions(w.Regions...); err != nil {
+	if _, err := scratch.RecompressRedactingRegionsWith(dataset.RedactOptions{}, w.Regions...); err != nil {
 		cause := CausePixelsUnsupported
 		if !inFile && compress.IsEncapsulated(before) {
 			// Pixel Data in memory is decoded here, so a frame that does
@@ -359,14 +371,25 @@ func (r *run) fill(w *PixelWork, elem *dataelem.DataElement) error {
 	}
 	w.pixel, w.syntax = filled, scratch.TransferSyntaxUID()
 	w.Decoded = w.syntax != before
-	if !w.Decoded {
-		return nil
-	}
+	// A coder may describe the samples it wrote differently from how they
+	// were stored (a color JPEG 2000 image becomes YBR_RCT, Planar
+	// Configuration 0), also when the syntax is kept.
 	for _, t := range []uint32{tagPhotometric, tagPlanarConfiguration} {
-		if e, ok := scratch.Get(tag.Tag(t)); ok {
+		if e, ok := scratch.Get(tag.Tag(t)); ok && elementChanged(r.top, t, e) {
 			w.rewritten = append(w.rewritten, e)
 		}
 	}
+	if !w.Decoded {
+		return nil
+	}
+	w.DecodedWhy = nativeBecause(before)
+	why := "no coder here writes its transfer syntax " + before
+	if w.DecodedWhy == DecodedLossySyntax {
+		why = "its transfer syntax " + before + " is lossy, and coding the filled image in it again would lose more (PS3.3 C.7.6.1.1.5)"
+	}
+	r.record.Entries = append(r.record.Entries, Entry{Path: formatTag(tagTransferSyntax), Tag: tagTransferSyntax, VR: "UI",
+		Action: "set", Rule: -1, Changed: true,
+		Reason: "the image is written uncompressed (" + w.syntax + ") because " + why})
 	if lossy := lossyMethod(before); lossy != "" {
 		if v, _ := topText(r.top, tagLossyCompression); v != "01" {
 			r.put(tagLossyCompression, "CS", "01", "the image was compressed with loss, as its transfer syntax says, and is written decoded, so this records the loss (PS3.3 C.7.6.1.1.5)")
@@ -376,6 +399,36 @@ func (r *run) fill(w *PixelWork, elem *dataelem.DataElement) error {
 		}
 	}
 	return nil
+}
+
+// The reasons an image is written uncompressed to be filled
+// (PixelWork.DecodedWhy).
+const (
+	// DecodedLossySyntax is a stored syntax that loses detail.
+	DecodedLossySyntax = "lossy_syntax"
+	// DecodedNoCoder is a stored syntax no coder here writes.
+	DecodedNoCoder = "no_coder"
+)
+
+// nativeBecause says why an image in syntax is written uncompressed to be
+// filled: its syntax is lossy, or no coder writes it.
+func nativeBecause(syntax string) string {
+	if enc, ok := dataset.PixelEncoderFor(syntax); ok && enc.Loses(dataset.EncoderParams{}) || lossyMethod(syntax) != "" {
+		return DecodedLossySyntax
+	}
+	return DecodedNoCoder
+}
+
+// elementChanged reports whether e differs from the element of ds with tag
+// t, in its bytes or in being absent from ds.
+func elementChanged(ds *dataset.Dataset, t uint32, e *dataelem.DataElement) bool {
+	old, ok := ds.Get(tag.Tag(t))
+	if !ok {
+		return true
+	}
+	a, _ := old.Bytes()
+	b, _ := e.Bytes()
+	return !bytes.Equal(a, b)
 }
 
 // planSegments removes the comment and application segments of pixels left
@@ -394,14 +447,20 @@ func (r *run) planSegments(w *PixelWork, elem *dataelem.DataElement, img Image) 
 		return nil
 	}
 	j2k := j2kSyntax(syntax)
+	// The engine walks the segments of the JPEG family and of JPEG 2000
+	// Part 1 and HTJ2K itself (onlyDefinedSegments, removeJ2KText); any
+	// other syntax is unsearched, whatever the library can read of it, and
+	// the profile says whether it is held. Chosen by syntax, not by the
+	// library's answer, so a library that comes to search more syntaxes
+	// never sends one into a walk that does not know its markers.
+	if !j2k && !jpegSyntax(syntax) {
+		return r.unsearched()
+	}
 	if !j2k {
 		_, err := anonymize.JPEGSegmentText(imageScratch(r.top))
 		switch {
 		case errors.Is(err, anonymize.ErrJPEGSegmentsNotSearched):
-			if r.en.pixels == nil || r.en.pixels.HoldsUnsearchedSegments() {
-				return &Failure{Cause: CausePixelTextUnsearched, Path: formatTag(tagPixelData)}
-			}
-			return nil
+			return r.unsearched()
 		case err != nil && !inFile:
 			return &Failure{Cause: CausePixelsUndecodable, Path: formatTag(tagPixelData)}
 		}
@@ -467,6 +526,27 @@ func (r *run) planSegments(w *PixelWork, elem *dataelem.DataElement, img Image) 
 	return nil
 }
 
+// unsearched is the answer for compressed pixels whose segments are not
+// searched: a Failure (CausePixelTextUnsearched) when the profile holds
+// them, as it does unless it says keep.
+func (r *run) unsearched() error {
+	if r.en.pixels == nil || r.en.pixels.HoldsUnsearchedSegments() {
+		return &Failure{Cause: CausePixelTextUnsearched, Path: formatTag(tagPixelData)}
+	}
+	return nil
+}
+
+// jpegSyntax reports whether ts is of the JPEG family whose markers
+// onlyDefinedSegments walks (ISO/IEC 10918-1, ISO/IEC 14495-1).
+func jpegSyntax(ts string) bool {
+	switch ts {
+	case compress.JPEGBaseline, compress.JPEGExtended, compress.JPEGLosslessNonHierarch,
+		compress.JPEGLossless, compress.JPEGLSLossless, compress.JPEGLSNearLossless:
+		return true
+	}
+	return false
+}
+
 // rewritten reports whether the library replaced a Pixel Data value with
 // another: it sets a new byte slice only when it changed a frame, and leaves
 // the value it was given otherwise.
@@ -528,7 +608,10 @@ func imageScratch(ds *dataset.Dataset) *dataset.Dataset {
 // step tried again for the second.
 func undecodable(sv *dataelem.StreamedValue) *dataelem.StreamedValue {
 	write := sv.WriteValue
-	return &dataelem.StreamedValue{Length: sv.Length, Origin: sv.Origin, WriteValue: func(src io.ReaderAt, littleEndian bool, w io.Writer) error {
+	// Encapsulated stays: Pixel Data coded again in the stored syntax is
+	// written as fragments of unknown length, which a writer takes only
+	// from a value that says so.
+	return &dataelem.StreamedValue{Length: sv.Length, Origin: sv.Origin, Encapsulated: sv.Encapsulated, WriteValue: func(src io.ReaderAt, littleEndian bool, w io.Writer) error {
 		out := &outputErr{w: w}
 		if err := write(src, littleEndian, out); err != nil {
 			if out.err != nil {

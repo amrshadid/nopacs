@@ -37,6 +37,8 @@ type pixelPair struct {
 	Archived string   `json:"archived"`
 	Regions  [][4]int `json:"regions"`
 	Lossy    bool     `json:"lossy"`
+	// Syntax is the transfer syntax the archived file is in.
+	Syntax string `json:"syntax"`
 }
 
 // decoded reads a file whole and returns its data set with its pixels
@@ -232,10 +234,14 @@ func fillAtReception(t *testing.T, dir string, body []byte, syntax, lossy string
 		t.Fatalf("reception %s %+v, held %v", r.State, r.Counts, e.held())
 	}
 	out := archivedOne(t, e, r)
-	after, before := decoded(t, out), decoded(t, body)
-	if got := after.TransferSyntaxUID(); got != syntax {
+	stored, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(bytes.NewReader(out)), filereader.ReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.GetDataset().TransferSyntaxUID(); got != syntax {
 		t.Errorf("archived in %s, want %s", got, syntax)
 	}
+	after, before := decoded(t, out), decoded(t, body)
 	info, _ := after.GetPixelDataInfo()
 	regions := placed(rects, info.Columns, info.Rows)
 	comparePixels(t, before, after, regions)
@@ -251,7 +257,7 @@ func fillAtReception(t *testing.T, dir string, body []byte, syntax, lossy string
 	if _, ok := after.Get(tag.New(0x7FE0, 0x0001)); ok {
 		t.Error("an Extended Offset Table beside native pixels")
 	}
-	dir, err := os.MkdirTemp(dir, "pair")
+	dir, err = os.MkdirTemp(dir, "pair")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +268,7 @@ func fillAtReception(t *testing.T, dir string, body []byte, syntax, lossy string
 	if err := os.WriteFile(arch, out, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p := pixelPair{Original: orig, Archived: arch, Lossy: lossy == "01"}
+	p := pixelPair{Original: orig, Archived: arch, Lossy: lossy == "01", Syntax: syntax}
 	for _, g := range regions {
 		p.Regions = append(p.Regions, [4]int{g.X, g.Y, g.Width, g.Height})
 	}
