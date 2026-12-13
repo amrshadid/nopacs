@@ -302,7 +302,7 @@ func waitArchived(t *testing.T, hc *http.Client, tenantName string, n int, c *ch
 // checkQRRecords guards what the check left in the tenant: its moves and
 // gets are jobs of their kinds, ended, with what they sent; and its audit
 // holds an entry of each operation, with the caller's AE title and the key
-// tags, and no Patient ID the check asked by.
+// tags, and no Patient ID the check asked by in any of those entries.
 func checkQRRecords(t *testing.T, hc *http.Client, tenantName string, labels map[string]string) {
 	t.Helper()
 	var jobs struct {
@@ -344,9 +344,34 @@ func checkQRRecords(t *testing.T, hc *http.Client, tenantName string, labels map
 			t.Errorf("the audit holds no %s", m)
 		}
 	}
-	for _, label := range labels {
-		if bytes.Contains(body, []byte(label)) {
-			t.Errorf("the audit holds a value a query asked by: %s", label)
+	// A query's entry names its keys, never their values. Other entries
+	// (a reception's end) name the study by the archive's own label as their
+	// object, which is what such an entry is for.
+	var audit struct {
+		Entries []json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(body, &audit); err != nil {
+		t.Fatalf("the audit's answer: %v", err)
+	}
+	queries := 0
+	for _, e := range audit.Entries {
+		var head struct {
+			Method string `json:"method"`
 		}
+		if err := json.Unmarshal(e, &head); err != nil {
+			t.Fatalf("an audit entry: %v", err)
+		}
+		if !strings.HasPrefix(head.Method, "dimse.C") {
+			continue
+		}
+		queries++
+		for _, label := range labels {
+			if bytes.Contains(e, []byte(label)) {
+				t.Errorf("the audit entry of %s holds a value a query asked by: %s", head.Method, label)
+			}
+		}
+	}
+	if queries == 0 {
+		t.Error("the audit holds no entry of a query or retrieve")
 	}
 }
