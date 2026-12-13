@@ -115,7 +115,7 @@ func fillHeld(b *testing.B, path string) {
 		 SELECT i, i, '2.25.2.' || i, 'ser-' || i, 'ser-' || i, 1000, 524288000, NULL, 0, 0, 'store', '2.25.1.' || i,
 		   printf('ser_%016d', i), printf('stu_%016d', i), 'pat_aaaaaaaaaaaaaaaa' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 999999)
-		 INSERT INTO instances SELECT i / 1000 + 1, '2.25.3.' || (i + 1), 'held' || (i / 1000), randomblob(32), NULL, '', 0, 524288, 524288, 0, NULL, 0
+		 INSERT INTO instances SELECT i / 1000 + 1, '2.25.3.' || (i + 1), 'held' || (i / 1000), randomblob(32), NULL, '', 0, 524288, 524288, 0, NULL, 0, NULL
 		 FROM n`,
 		`UPDATE catalog_totals SET patients = 1, studies = 1000, series = 1000, instances = 1000000`,
 		`INSERT INTO receptions SELECT 'claimer', 'dimse', '2.25.1.5000', 1, 'identified', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

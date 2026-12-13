@@ -58,7 +58,7 @@ func fillPipeline(tb testing.TB, path string) {
 		 SELECT i, i % 5000 + 1, '2.25.2.' || i, 'ser-' || i, 'ser-' || i, 5, 5000, NULL, 0, 0, 'store' || (i % 200 + 1),
 		   '2.25.1.' || (i % 5000 + 1), printf('ser_%016d', i), printf('stu_%016d', i % 5000 + 1), printf('pat_%016d', 1) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO instances SELECT i % 20000 + 1, '2.25.3.' || i, 'rc' || (i % 10000 + 1), randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0
+		 INSERT INTO instances SELECT i % 20000 + 1, '2.25.3.' || i, 'rc' || (i % 10000 + 1), randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0, NULL
 		 FROM n WHERE i % 100 <> 0`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO instance_claims SELECT '2.25.3.' || i, 'rc' || (i % 10000 + 1), '2.25.1.' || (i % 5000 + 1),
