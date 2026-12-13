@@ -68,9 +68,15 @@ func topicsOn(evs []*v1.Event) []string {
 	return out
 }
 
+// asReceivedReceiver is the receiver of these tests that archives as
+// received: the receptions through it are the ones a masked key's stream
+// leaves out, while those of a receiver that de-identifies are carried.
+const asReceivedReceiver = "scanner1"
+
 // streamFacts sums up what a stream carried for the test: the patients its
-// changes of topics name, how many events of the batch job, of studies
-// settled and of reception steps it carried.
+// changes of topics name, how many events of the batch job, and of studies
+// settled and of reception steps of receptions through the receiver that
+// archives as received, it carried.
 type streamFacts struct {
 	topicPatients map[string]bool
 	batchJob      int
@@ -88,9 +94,17 @@ func factsOf(evs []*v1.Event, job string) streamFacts {
 		case e.GetJobStep().GetJob() == job, e.GetJobProgress().GetJob() == job:
 			f.batchJob++
 		case e.GetStudySettled() != nil:
-			f.settled++
-		case e.GetReceptionStep() != nil, e.GetReceptionProgress() != nil:
-			f.receptions++
+			if e.GetStudySettled().GetReceiver() == asReceivedReceiver {
+				f.settled++
+			}
+		case e.GetReceptionStep() != nil:
+			if e.GetReceptionStep().GetReceiver() == asReceivedReceiver {
+				f.receptions++
+			}
+		case e.GetReceptionProgress() != nil:
+			if e.GetReceptionProgress().GetReceiver() == asReceivedReceiver {
+				f.receptions++
+			}
 		}
 	}
 	return f
