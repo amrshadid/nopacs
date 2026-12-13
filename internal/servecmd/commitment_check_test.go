@@ -56,7 +56,8 @@ type commitAnswer struct {
 // NoPACs', on a real server process: public corpus files stored by
 // pynetdicom and archived are all reported committed, by an N-EVENT-REPORT
 // of event type 1 on a new association to the listed sender of the
-// requestor's AE title; a request naming one more UID the archive never
+// requestor's AE title; a held instance asked about under another SOP
+// class is reported failed with 0119H; a request naming one more UID the archive never
 // received is reported after commitment.timeout with that UID failed
 // (0112H) and the others committed (event type 2); a receiver that
 // de-identifies answers on the request's own association within its wait,
@@ -171,10 +172,11 @@ func checkCommitment(t *testing.T, python, corpus, tenantFields string, grep boo
 	}
 	missing := "2.25.987654321987654321987654321"
 	plainSpec := specFor("plain", plainPort, plainFiles, map[string]any{
-		"all":      map[string]any{"calling": "MODALITY", "on": "new", "report_port": reportPort, "references": commitPlain, "wait": 60},
-		"missing":  map[string]any{"calling": "MODALITY", "on": "new", "report_port": reportPort, "references": commitPlain[:1], "missing": []string{missing}, "wait": 150},
-		"stranger": map[string]any{"calling": "STRANGER", "on": "association", "references": commitPlain[:1], "wait": 5},
-		"storer":   map[string]any{"calling": "STORESCU", "on": "association", "references": commitPlain[:1], "wait": 5},
+		"all":        map[string]any{"calling": "MODALITY", "on": "new", "report_port": reportPort, "references": commitPlain, "wait": 60},
+		"missing":    map[string]any{"calling": "MODALITY", "on": "new", "report_port": reportPort, "references": commitPlain[:1], "missing": []string{missing}, "wait": 150},
+		"otherclass": map[string]any{"calling": "MODALITY", "on": "new", "report_port": reportPort, "references": commitPlain[:1], "other_class": commitPlain[1:2], "wait": 60},
+		"stranger":   map[string]any{"calling": "STRANGER", "on": "association", "references": commitPlain[:1], "wait": 5},
+		"storer":     map[string]any{"calling": "STORESCU", "on": "association", "references": commitPlain[:1], "wait": 5},
 	})
 	deidSpec := specFor("deid", deidPort, deidFiles, map[string]any{
 		"own":  map[string]any{"calling": "SCANNER2", "on": "association", "references": commitDeid, "wait": 45},
@@ -219,6 +221,20 @@ func checkCommitment(t *testing.T, python, corpus, tenantFields string, grep boo
 			all.Report.Came, all.Report.EventType, all.Report.TransactionMatches, len(all.Report.Failed))
 	case !reflect.DeepEqual(refs(all.Report.Committed), all.References):
 		t.Errorf("committed %v, want every reference asked %v", all.Report.Committed, all.References)
+	}
+
+	// A held instance asked about under another SOP class than the one it
+	// was stored with is a Class / Instance conflict (PS3.4 J.3.3): failed
+	// 0119H, reported with the class the request named, the rest committed.
+	other := ask(plainSpec, "otherclass")
+	switch {
+	case other.Status == nil || *other.Status != 0 || other.Report == nil:
+		t.Fatalf("the request naming another class was not acknowledged and reported: %+v", other)
+	case other.Report.EventType != 2 || len(other.Report.Failed) != 1 || len(other.Report.Committed) != 1:
+		t.Errorf("the report naming another class: event type %d, failed %v, committed %v; want 2, one failed, one committed",
+			other.Report.EventType, other.Report.Failed, other.Report.Committed)
+	case other.Report.Failed[0][0] != other.References[1][0] || other.Report.Failed[0][1] != other.References[1][1] || other.Report.Failed[0][2] != float64(0x0119):
+		t.Errorf("failed %v, want %v failed 0119H", other.Report.Failed[0], other.References[1])
 	}
 
 	own := ask(deidSpec, "own")
@@ -337,7 +353,7 @@ func checkCommitmentAudit(t *testing.T, hc *http.Client, tenantName string) {
 			}
 		}
 	}
-	if counts["dimse.NAction AUDIT_OUTCOME_DONE"] != 4 || counts["dimse.NEventReport AUDIT_OUTCOME_DONE"] != 4 {
-		t.Errorf("audit entries of requests and reports: %v; want four of each done", counts)
+	if counts["dimse.NAction AUDIT_OUTCOME_DONE"] != 5 || counts["dimse.NEventReport AUDIT_OUTCOME_DONE"] != 5 {
+		t.Errorf("audit entries of requests and reports: %v; want five of each done (all, otherclass, missing, own, late)", counts)
 	}
 }
