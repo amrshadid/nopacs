@@ -405,7 +405,7 @@ func TestZipMoreThan65535Entries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := io.Copy(io.Discard, rc)
+		got, err := io.Copy(io.Discard, rc) //nolint:gosec // G110: stored entries of sizes the test chose.
 		if err != nil || got != files[i].size || zf.Name != files[i].path {
 			t.Fatalf("entry %d %q: %d bytes, %v", i, zf.Name, got, err)
 		}
