@@ -26,6 +26,9 @@ const mcpInstructions = `Access to a NoPACs medical imaging archive through a ma
 	`To look at a series: contact_sheet shows many of its images tiled and labeled, view_series pages through every image in order ` +
 	`(call again with start set to nextStart until complete), view_instance shows one image at up to 1024 pixels, and image_attributes ` +
 	`answers every archived attribute of an instance and of its frames. Only images whose pixels the archive knows free of burned-in text are shown. ` +
+	`To bring a disc of this computer into a tenant (only when the person started the server with a folder): dicomdir_tree shows its patients, studies and series ` +
+	`by handle (P1, P1.ST2), UID, date and modality with counts, never a name, ID or description; ask the person what to bring in, then upload_selection ` +
+	`answers the plan (nothing is sent), and only once they approve, call it again with its confirm_token. ` +
 	`The manage_ tools run the nopacs command line's configuration commands (settings, receivers, profiles, retention, quarantine, jobs, ...); ` +
 	`read command_help for a command first. A change takes two calls: the first answers a preview with a confirm_token, ` +
 	`which binds the change to that preview; show the preview to the person, and make the second call with the token, ` +
@@ -38,7 +41,7 @@ const mcpInstructions = `Access to a NoPACs medical imaging archive through a ma
 // newMCP builds "nopacs mcp".
 func (a *app) newMCP() *cobra.Command {
 	f := &mcpListenFlags{}
-	var linksDir string
+	var linksDir, folder string
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Serve the archive to an AI assistant over the Model Context Protocol (stdio, or HTTPS with --listen), with a masked key",
@@ -71,7 +74,10 @@ preview. A person approves each change only through the assistant host's own
 tool-approval prompt: set the host to ask before every call of a manage_ tool.
 A token is single-use, expires after 5 minutes and is refused for any other
 arguments. No tool reads a file
-of this computer, sends or downloads data, or makes a key. A download
+of this computer, downloads data, or makes a key; with --folder, two tools
+read a disc inside that one folder (dicomdir_tree) and upload all of it or
+chosen records (upload_selection, previewed and confirmed), answering no name,
+ID, description or path from the disc. A download
 package's link is a secret that fetches the archive, so making a package
 writes the link to a new file private to you in --links-dir and answers
 only where that file is: the link never enters the conversation.
@@ -108,6 +114,10 @@ the assistant off.`,
 		Args: noArgs,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
 			a.linksDir = linksDir
+			a.mcpFolder = folder
+			if f.listen != "" && folder != "" {
+				return fault.New(fault.Invalid, "--folder is for the stdio server, started by the assistant's host on the person's own computer; a gateway serves assistants from other machines and reads no folder")
+			}
 			if f.listen != "" {
 				return a.serveMCPHTTP(ctx, cmd, f)
 			}
@@ -137,6 +147,7 @@ the assistant off.`,
 	}
 	addListenFlags(cmd, f)
 	cmd.Flags().StringVar(&linksDir, "links-dir", "", "the folder the links of download packages made through the assistant are written to, one new private file each, never answered into the conversation (default: "+packageLinksName+" beside the contexts file)")
+	cmd.Flags().StringVar(&folder, "folder", "", "the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection); nothing outside it is read, no link out of it is followed, and no name, ID, description or path on the disc is answered; without it those two tools answer that no folder was named")
 	cmd.AddCommand(a.newMCPConfig())
 	return cmd
 }

@@ -297,7 +297,7 @@ var mcpCommands = map[string]mcpCover{
 	"dataset package revoke":   {tool: toolPackages, show: "dataset package show", showArgs: 2},
 	"dataset package show":     {tool: toolPackages, reads: true},
 	"dataset package list":     {tool: toolPackages, reads: true},
-	"upload":                   {why: whyData, note: "it reads files on this computer and chooses what enters the archive: a person's decision"},
+	"upload":                   {why: whyData, note: "it reads files on this computer and chooses what enters the archive: a person's decision, but for a disc inside the folder the person started the server with, which dicomdir_tree and upload_selection read and upload by selection"},
 	"series link":              {why: whyData, note: "a link hands archived data to whoever holds it"},
 	"search export":            {why: whyData, note: "export_search answers the same rows"},
 	"dataset check":            {why: whyLocal, note: "reads a manifest on this computer"},

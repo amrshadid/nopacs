@@ -316,6 +316,7 @@ reachable from the internet. So:
 | `view_instance` | One image at up to 1,024 pixels, by its number or by instance and frame |
 | `image_attributes` | Every archived attribute of an instance, with the functional groups of the frames asked |
 | `list_jobs`, `get_job`, `job_report` | A tenant's jobs, one job, and a job's report |
+| `dicomdir_tree`, `upload_selection` | A disc's DICOMDIR tree, and the upload of a disc or of chosen records of it, inside the folder the server was started with ([below](#bringing-in-a-disc)) |
 | `export_search` | The rows of a search as a table ([export](export.md)), at any level (instances too), in an order if one is given, at most 1,000, without writing a file |
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run |
 | `manage_...`, `verify_audit`, `command_help` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)) |
@@ -567,6 +568,41 @@ the series is then never called complete, with the reason. Pictures are asked
 for in batches no larger than a page can deliver, so the server draws, and
 records as viewed, only what the assistant is shown; an answer of the server
 past 32 MiB is refused with how to ask for less.
+
+## Bringing in a disc
+
+A person with a disc (a CD copied to disk, a USB stick, a folder
+`nopacs download --layout media` made) can ask the assistant to bring all of it, or
+only some patients, studies or series, into a tenant. The server is started with
+the one folder the assistant may read a disc from:
+
+```sh
+nopacs mcp --context lab1-assistant --folder /home/you/discs
+```
+
+Nothing outside that folder is read: a `path` with `..`, an absolute path and a
+link that points out are refused, and the refusals name no path of the computer.
+The gateway (`--listen`) refuses `--folder`, since it serves assistants from other
+machines.
+
+Two tools do it:
+
+| Tool | What it does |
+|---|---|
+| `dicomdir_tree` | Reads the DICOMDIR of the folder named by `path` (relative to `--folder`) and answers its patients, studies and series: each with its handle (`P1`, `P1.ST2`, `P1.ST2.SE3`), UID, study date and modality, how many image records, files and bytes it covers, and counts of what is wrong: files the disc lacks, File IDs PS3.10 8.5 does not allow, links, records not in use, DICOM files the index does not name. Reads only. |
+| `upload_selection` | Uploads the disc, or the records `select` names (handles or UIDs), through a STOW-RS receiver of the tenant that lists the key and de-identifies. The first call answers the plan and a token and sends nothing; the second call, with `confirm_token`, sends and answers how many files the server took and each study's UID. At most 2,000 files and 1 GiB a call: more is the person's to run with `nopacs upload`. |
+
+Neither tool answers a patient name, a patient ID, a description or a path on the
+disc: the disc's index holds the patient's own values, and what an assistant reads
+goes to its model's provider. They answer UIDs, dates, modalities, handles, counts
+and sizes, and the person, who has the disc, sees the same tree with
+`nopacs upload TENANT PATH --tree`. A masked key may upload only through a receiver
+that de-identifies, as on the command line ([uploading](uploading.md#a-disc-and-its-dicomdir)).
+
+The flow an assistant is told: `dicomdir_tree`, ask the person which records to
+bring in, `upload_selection` for the plan, show it, call again with the token only
+after the person approves, then find the study with `search` and read its
+arrivals with `study_completion`.
 
 ## Changing things through the assistant
 

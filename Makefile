@@ -568,6 +568,15 @@ check-download-package:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownload(Packages|PreparedPackages)WithOutsideTools$$' ./internal/servecmd
 
+# A disc uploaded from its DICOMDIR, whole and by a selection, against dcmtk's
+# dcmmkdir and dcmdump, pydicom and shasum, on a real server process
+# (scripts/check/disc-instances.py).
+.PHONY: check-disc-upload
+check-disc-upload:
+	@test -n "$(PYTHON)" || { echo "check-disc-upload: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-disc-upload: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_DISC_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestUploadADiscWithOutsideTools$$' ./internal/servecmd
+
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
 # failed after commitment.timeout, a receiver that de-identifies answered on

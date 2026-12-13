@@ -1148,6 +1148,7 @@ Usage: `nopacs mcp [flags]`
 |---|---|---|---|
 | `--allow-origin` | stringArray |  | an Origin a browser-based client may send, such as https://app.example.org; repeat for more (requests without an Origin, as from a provider's servers, are not checked) |
 | `--allow-unmasked` | bool |  | also accept a key that is not masked, which can read original values and would hand them to the assistant's provider; refused by default |
+| `--folder` | string |  | the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection); nothing outside it is read, no link out of it is followed, and no name, ID, description or path on the disc is answered; without it those two tools answer that no folder was named |
 | `--gateway-key-file` | string |  | path of the gateway's own key, which seals its tokens (not a key of the archive); made, private to you, on first start (default: mcp-gateway.key beside the contexts file); a new file signs every assistant out |
 | `--links-dir` | string |  | the folder the links of download packages made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
 | `--listen` | string |  | serve MCP over HTTP at this HOST:PORT instead of standard input and output, for an assistant that connects from its provider's cloud; without --tls-cert only a loopback address such as 127.0.0.1:8765 |
@@ -3062,16 +3063,19 @@ Usage: `nopacs transfer show <tenant> <id>`
 
 Upload DICOM files from this computer to a tenant, and see what became of each
 
-Usage: `nopacs upload <tenant> PATH... [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
+Usage: `nopacs upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--dicomdir` | string |  | the DICOMDIR of a disc, or the folder that holds it: read as a file-set, its folder uploaded (a folder that holds one among the PATHs is recognized without this) |
 | `--dry-run` | bool |  | scan the files and show the plan: what would be sent and what is left out; nothing is sent |
 | `--no-wait` | bool |  | end once every file is sent, without following the receptions to the end |
 | `--parallel` | int | `2` | how many requests are in flight at once, from 1 to 8 |
 | `--quiet` | bool |  | show neither the plan nor the progress on standard error; the report is still written |
 | `--receiver` | string |  | the STOW-RS receiver to upload through, when more than one lists your key |
 | `--report` | string |  | also write the report as a JSON document to this new file, readable by you alone; it never replaces a file |
+| `--select` | stringSlice |  | upload only these records of the disc: ordinals of --tree (P1, P1.ST2, P1.ST2.SE3), Study or Series Instance UIDs, comma separated or repeated, or @FILE with one per line |
+| `--tree` | bool |  | show the DICOMDIR's patients, studies and series with the ordinal to select each by, their UIDs, dates, modalities, counts and sizes, and send nothing; no tenant or key is used |
 
 ### `nopacs version`
 

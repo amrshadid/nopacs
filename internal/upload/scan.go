@@ -81,6 +81,15 @@ const (
 	// archive keeps one file per instance and would hold the second in
 	// quarantine.
 	SkipConflicting SkipReason = "conflicting"
+	// SkipMissingFile is a file a DICOMDIR record names that the disc does
+	// not hold.
+	SkipMissingFile SkipReason = "missing_file"
+	// SkipBadFileID is a DICOMDIR record whose File ID PS3.10 8.5 does not
+	// allow, so it names no file.
+	SkipBadFileID SkipReason = "bad_file_id"
+	// SkipNotInDICOMDIR is a DICOM file of a disc that no record of its
+	// DICOMDIR names, left out because only chosen records are uploaded.
+	SkipNotInDICOMDIR SkipReason = "not_in_dicomdir"
 )
 
 // Words says the reason in plain words, for a person.
@@ -110,6 +119,12 @@ func (r SkipReason) Words() string {
 		return "a copy of another file here (sent once)"
 	case SkipConflicting:
 		return "same instance as another file here, other bytes"
+	case SkipMissingFile:
+		return "named by the DICOMDIR, not on the disc"
+	case SkipBadFileID:
+		return "a DICOMDIR record whose File ID is not allowed (PS3.10 8.5)"
+	case SkipNotInDICOMDIR:
+		return "a DICOM file the DICOMDIR does not name (not selected)"
 	}
 	return string(r)
 }
@@ -161,6 +176,9 @@ type Skip struct {
 type Plan struct {
 	Studies []Study `json:"studies"`
 	Skipped []Skip  `json:"skipped"`
+	// Disc says what the DICOMDIRs among the paths held, set by ScanDiscs
+	// when the paths hold one.
+	Disc *DiscSummary `json:"disc,omitempty"`
 }
 
 // Files counts the files the plan sends.
@@ -194,7 +212,7 @@ func (p *Plan) SkippedBy() map[SkipReason]int {
 // the scan made it: a front-end that lets a person choose another receiver
 // fits a copy for each choice.
 func (p *Plan) Clone() *Plan {
-	c := &Plan{Studies: make([]Study, len(p.Studies)), Skipped: append([]Skip(nil), p.Skipped...)}
+	c := &Plan{Studies: make([]Study, len(p.Studies)), Skipped: append([]Skip(nil), p.Skipped...), Disc: p.Disc}
 	for i, s := range p.Studies {
 		s.Files = append([]File(nil), s.Files...)
 		s.Modalities = append([]string(nil), s.Modalities...)

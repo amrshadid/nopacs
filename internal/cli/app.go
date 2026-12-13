@@ -101,6 +101,9 @@ type app struct {
 	// packages it makes for an assistant, "" for the default beside the
 	// contexts file.
 	linksDir string
+	// mcpFolder is the one folder "nopacs mcp --folder" lets the assistant
+	// read a disc from; empty when none was named.
+	mcpFolder string
 	// flagRenames holds, per command's flag set, the earlier names of its
 	// flags that renameFlags recorded (renamed.go).
 	flagRenames map[*pflag.FlagSet]map[string]string
