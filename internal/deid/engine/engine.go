@@ -273,7 +273,7 @@ func New(e *v1.ExpandedProfile, keys Keys, opts Options) (*Engine, error) {
 	if !weakened {
 		en.codes = profile.MethodCodes(bases)
 	}
-	en.safeVRs = slices.Contains(bases, profile.AnnexE("retain-safe-private")) && anonymize.SafePrivateEdition == profile.AnnexEEdition
+	en.safeVRs = slices.Contains(bases, profile.AnnexE("retain-safe-private")) && profile.HoldsAnnexERows(anonymize.SafePrivateEdition)
 	// PS3.15 E.3.6: under the Retain Longitudinal Temporal Information
 	// with Full Dates option, Longitudinal Temporal Information Modified
 	// (0028,0303) "shall be added ... with a Value of UNMODIFIED"; under

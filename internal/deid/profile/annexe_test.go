@@ -121,14 +121,15 @@ func shippedDocument(t *testing.T, name string) *v1.ProfileDocument {
 }
 
 // TestAnnexEBasesFollowTheTable guards that each shipped Annex E base is
-// the DICOM library's Table E.1-1 (edition 2026d), row for row: every row
-// whose column has a code is a rule, in the table's order, a repeating
-// group's row its sixteen tags or its group, and the rows of elements the
-// pipeline handles in every file none; and that a sample of rows, the
+// the DICOM library's Table E.1-1 (edition 2026d, or a later edition
+// holding its rows), row for row: every row whose column has a code is a
+// rule, in the table's order, a repeating group's row its sixteen tags or
+// its group, and the rows of elements the pipeline handles in every file
+// none; and that a sample of rows, the
 // combined codes among them, became the action PS3.15 E.1.1 gives each,
 // as written here from the standard rather than from the adapter.
 func TestAnnexEBasesFollowTheTable(t *testing.T) {
-	if anonymize.ProfileTableEdition != "2026d" || AnnexEEdition != "2026d" {
+	if !HoldsAnnexERows(anonymize.ProfileTableEdition) || AnnexEEdition != "2026d" {
 		t.Fatalf("the table is edition %s, the bases %s", anonymize.ProfileTableEdition, AnnexEEdition)
 	}
 	for _, b := range annexE {
