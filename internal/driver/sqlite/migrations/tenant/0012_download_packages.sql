@@ -15,7 +15,7 @@ CREATE TABLE packages (
     state             TEXT    NOT NULL CHECK (state IN ('ready', 'preparing', 'gone')),
     gone_reason       TEXT,
     format            TEXT    NOT NULL CHECK (format IN ('tar', 'zip')),
-    layout            TEXT    NOT NULL CHECK (layout IN ('plain', 'bagit')),
+    layout            TEXT    NOT NULL CHECK (layout IN ('plain', 'bagit', 'media')),
     path_template     TEXT    NOT NULL,
     transfer_syntax   TEXT    NOT NULL,
     part_bytes        INTEGER NOT NULL CHECK (part_bytes >= 0),
@@ -28,6 +28,7 @@ CREATE TABLE packages (
     parts             INTEGER NOT NULL CHECK (parts >= 1),
     masked            INTEGER NOT NULL CHECK (masked IN (0, 1)),
     description       TEXT    NOT NULL,
+    metadata          TEXT    NOT NULL CHECK (metadata IN ('', 'csv', 'jsonl')),
     CHECK ((state = 'gone') = (gone_reason IS NOT NULL))
 ) STRICT, WITHOUT ROWID;
 
@@ -65,4 +66,16 @@ CREATE TABLE package_left_out (
     ref        TEXT    NOT NULL,
     reason     TEXT    NOT NULL,
     PRIMARY KEY (package_id, ord)
+) STRICT, WITHOUT ROWID;
+
+-- The files the archive writes itself when its bytes are fixed: a file-set's DICOMDIR, the table of
+-- instances (metadata.csv or metadata.jsonl) and the list of what was left out, by the part they are
+-- in. Their bytes are kept, not made again at each request, so a resumed range reads the bytes the
+-- first request did and the archive's length is known before any is sent.
+CREATE TABLE package_files (
+    package_id TEXT    NOT NULL,
+    part       INTEGER NOT NULL CHECK (part >= 0),
+    name       TEXT    NOT NULL CHECK (name IN ('DICOMDIR', 'metadata.csv', 'metadata.jsonl', 'left-out.txt')),
+    content    BLOB    NOT NULL CHECK (length(content) > 0),
+    PRIMARY KEY (package_id, part, name)
 ) STRICT, WITHOUT ROWID;

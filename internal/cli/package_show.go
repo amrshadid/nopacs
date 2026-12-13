@@ -57,17 +57,17 @@ func (a *app) newPackageList() *cobra.Command {
 	var expired bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "list <tenant> [--key KEY_ID] [--state ready|preparing|gone] [--expired]",
+		Use:   "list <tenant> [--key-id KEY_ID] [--state ready|preparing|gone] [--expired]",
 		Short: "List a tenant's download packages, newest first",
 		Long: `List the download packages the caller may see, newest first: a key sees the
-packages it made, an admin on the tenant every package (--key narrows to one
+packages it made, an admin on the tenant every package (--key-id narrows to one
 key's). A package past its end is left out unless --expired is given. Each row
 says where the package stands: ready, preparing (its bytes are being written
 and its link answers 503), gone (a member changed or was deleted; its link
 answers 410), revoked or ended. Needs the reader role on the tenant.`,
 		Example: `  nopacs dataset package list lab1
   nopacs dataset package list lab1 --state preparing
-  nopacs dataset package list lab1 --expired --key k_4f8a21`,
+  nopacs dataset package list lab1 --expired --key-id k_4f8a21`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
@@ -120,7 +120,7 @@ answers 410), revoked or ended. Needs the reader role on the tenant.`,
 			})
 		}),
 	}
-	cmd.Flags().StringVar(&key, "key", "", "only the packages this key (its id) made; an admin may name any key, another caller only its own")
+	cmd.Flags().StringVar(&key, "key-id", "", "only the packages this key (its id) made; an admin may name any key, another caller only its own")
 	cmd.Flags().StringVar(&state, "state", "", "only packages in this state: ready, preparing or gone")
 	cmd.Flags().BoolVar(&expired, "expired", false, "list packages past their end too")
 	_ = cmd.RegisterFlagCompletionFunc("state", cobra.FixedCompletions([]string{"ready", "preparing", "gone"}, cobra.ShellCompDirectiveNoFileComp))

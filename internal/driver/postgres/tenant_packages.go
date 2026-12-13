@@ -41,6 +41,11 @@ func (t *Tenant) PackageMembers(ctx context.Context, id string, part int, page m
 	return t.sending().PackageMembers(ctx, id, part, page)
 }
 
+// PackageFiles implements tenant.Packages.
+func (t *Tenant) PackageFiles(ctx context.Context, id string, part int) ([]tenant.PackageFile, error) {
+	return t.sending().PackageFiles(ctx, id, part)
+}
+
 // PackageLeftOut implements tenant.Packages.
 func (t *Tenant) PackageLeftOut(ctx context.Context, id string) ([]tenant.PackageLeftOut, error) {
 	return t.sending().PackageLeftOut(ctx, id)

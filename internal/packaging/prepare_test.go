@@ -102,6 +102,18 @@ func (d *fakeDB) InstanceSeriesPaths(_ context.Context, uids []string) (map[stri
 	return out, nil
 }
 
+func (d *fakeDB) PackageLeftOut(context.Context, string) ([]tenant.PackageLeftOut, error) {
+	return append([]tenant.PackageLeftOut(nil), d.left...), nil
+}
+
+func (d *fakeDB) CatalogSeries(context.Context, label.Path) (tenant.CatalogSeries, error) {
+	return tenant.CatalogSeries{}, nil
+}
+
+func (d *fakeDB) Search(context.Context, tenant.SearchQuery) (tenant.SearchResult, error) {
+	return tenant.SearchResult{}, nil
+}
+
 func (d *fakeDB) HeldInstance(_ context.Context, _ label.Path, uid string) (tenant.SeriesInstance, error) {
 	return d.instances[uid], nil
 }
@@ -161,7 +173,7 @@ func newPrepFixture(t *testing.T, target string, names ...string) *prepFixture {
 func (f *prepFixture) preparer(t *testing.T, maxDecode, maxPackage int64) *packaging.Preparer {
 	t.Helper()
 	p, err := packaging.NewPreparer(packaging.PrepareConfig{
-		DB: f.db, Source: f.src, Decode: fakeDecode{maxDecode},
+		DB: f.db, Source: f.src, Catalog: f.db, Decode: fakeDecode{maxDecode},
 		Open:     func(context.Context, string) (blob.Store, error) { return keepOpenStore{f.store}, nil },
 		MaxBytes: func(context.Context) (int64, error) { return maxPackage, nil },
 		Now:      func() time.Time { return time.Unix(1_700_000_100, 0).UTC() },
@@ -227,8 +239,8 @@ func TestPreparerWritesEachMemberOnceAndResumesWhereItStopped(t *testing.T) {
 	if err := old.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil {
 		t.Fatal(err)
 	}
-	want := packaging.Shape{ID: "pk", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: old.db.pk.FixedTime, SafePathVersion: 1}.ETag(old.db.members, 1)
-	current := packaging.Shape{ID: "pk", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: old.db.pk.FixedTime}.ETag(old.db.members, 1)
+	want := packaging.Shape{ID: "pk", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: old.db.pk.FixedTime, SafePathVersion: 1}.ETag(old.db.members, 1, nil)
+	current := packaging.Shape{ID: "pk", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: old.db.pk.FixedTime}.ETag(old.db.members, 1, nil)
 	if old.db.pk.ETag != want || want == current {
 		t.Errorf("a package stored with path-safety version 1 has tag %s, want %s (the current version's is %s)", old.db.pk.ETag, want, current)
 	}
@@ -312,6 +324,47 @@ func TestPreparerRefusesAnInstanceThatIsNotWhatWasArchived(t *testing.T) {
 	g.db.instances["uida"] = in
 	if err := g.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); fault.KindOf(err) != fault.DataLoss {
 		t.Errorf("a catalog line that no longer matches: %v", err)
+	}
+}
+
+// recordingStore records which removal call a store was given.
+type recordingStore struct {
+	blob.Store
+	purged, deleted []string
+}
+
+func (r *recordingStore) Purge(ctx context.Context, key string) ([]blob.Removal, error) {
+	r.purged = append(r.purged, key)
+	return r.Store.Purge(ctx, key)
+}
+
+func (r *recordingStore) Delete(ctx context.Context, key string) error {
+	r.deleted = append(r.deleted, key)
+	return r.Store.Delete(ctx, key)
+}
+
+// TestRemovePreparedPurges guards that a package's converted copies of patient
+// files are removed with Purge, which reaches the noncurrent versions of a
+// versioned bucket, and never with Delete, which leaves them.
+func TestRemovePreparedPurges(t *testing.T) {
+	t.Parallel()
+	inner, err := dir.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer inner.Close()
+	ctx := context.Background()
+	store := &recordingStore{Store: inner}
+	for _, k := range []string{tenant.PreparedKey("pk", 0), tenant.PreparedKey("pk", 1)} {
+		if _, err := inner.Put(ctx, k, strings.NewReader("bytes")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := packaging.RemovePrepared(ctx, store, "pk"); err != nil || n != 2 {
+		t.Fatalf("removed %d (%v), want 2", n, err)
+	}
+	if len(store.purged) != 2 || len(store.deleted) != 0 {
+		t.Errorf("purged %v, deleted %v: want two purges and no delete", store.purged, store.deleted)
 	}
 }
 

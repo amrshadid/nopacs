@@ -22,6 +22,13 @@ type BagOptions struct {
 	// They are written when Count is above zero.
 	GroupID      string
 	Index, Count int
+	// Tags are further tag files at the bag's top level: files that describe
+	// the payload without being part of it (RFC 8493 2.2.4, 2.2.1). They are
+	// archived after the tag manifest and listed in it, so a validator checks
+	// them as it checks the other tag files. Their paths are relative to the
+	// bag and have no directory; a tag file may not be named as one of the
+	// bag's own.
+	Tags []Member
 }
 
 // BagMembers returns the members of a bag whose payload is the given
@@ -76,9 +83,26 @@ func BagMembers(payload []Member, o BagOptions) ([]Member, error) {
 	for _, t := range []Member{bagit, infoM, manM} {
 		fmt.Fprintf(&tag, "%x  %s\n", t.SHA256, bagPath(strings.TrimPrefix(t.Path, root)))
 	}
+	extra := make([]Member, len(o.Tags))
+	for i, t := range o.Tags {
+		if err := t.validate(); err != nil {
+			return nil, err
+		}
+		switch t.Path {
+		case "bagit.txt", "bag-info.txt", "manifest-sha256.txt", "tagmanifest-sha256.txt":
+			return nil, fmt.Errorf("pack: tag file %q is one of the bag's own", t.Path)
+		}
+		if strings.Contains(t.Path, "/") {
+			return nil, fmt.Errorf("pack: tag file %q is not at the bag's top level", t.Path)
+		}
+		fmt.Fprintf(&tag, "%x  %s\n", t.SHA256, bagPath(t.Path))
+		extra[i] = t
+		extra[i].Path = root + t.Path
+	}
 	tagM := BytesMember(root+"tagmanifest-sha256.txt", []byte(tag.String()))
 
-	out := append([]Member{bagit, infoM, manM, tagM}, data...)
+	out := append([]Member{bagit, infoM, manM, tagM}, extra...)
+	out = append(out, data...)
 	return out, nil
 }
 

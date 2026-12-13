@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/download.proto.
  */
 export const file_nopacs_v1_download: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvZG93bmxvYWQucHJvdG8SCW5vcGFjcy52MSK1AgoUQ3JlYXRlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhIKCnJlZmVyZW5jZXMYAiADKAkSDwoHZXhjbHVkZRgDIAMoCRIOCgZzZWFyY2gYBCABKAkSKAoGZm9ybWF0GAUgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VGb3JtYXQSKAoGbGF5b3V0GAYgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VMYXlvdXQSFQoNcGF0aF90ZW1wbGF0ZRgHIAEoCRISCgpwYXJ0X2J5dGVzGAggASgDEisKCGxpZmV0aW1lGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC2Rlc2NyaXB0aW9uGAogASgJEhcKD3RyYW5zZmVyX3N5bnRheBgLIAEoCSKzAgoSUGxhblBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRISCgpyZWZlcmVuY2VzGAIgAygJEg8KB2V4Y2x1ZGUYAyADKAkSDgoGc2VhcmNoGAQgASgJEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlRm9ybWF0EigKBmxheW91dBgGIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlTGF5b3V0EhUKDXBhdGhfdGVtcGxhdGUYByABKAkSEgoKcGFydF9ieXRlcxgIIAEoAxIrCghsaWZldGltZRgJIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhITCgtkZXNjcmlwdGlvbhgKIAEoCRIXCg90cmFuc2Zlcl9zeW50YXgYCyABKAkiMwoOUGFja2FnZUxlZnRPdXQSEQoJcmVmZXJlbmNlGAEgASgJEg4KBnJlYXNvbhgCIAEoCSL7AwoPRG93bmxvYWRQYWNrYWdlEgoKAmlkGAEgASgJEiYKBXN0YXRlGAIgASgOMhcubm9wYWNzLnYxLlBhY2thZ2VTdGF0ZRIvCgtjcmVhdGVfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZXhwaXJlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3Jldm9rZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZmb3JtYXQYBiABKA4yGC5ub3BhY3MudjEuUGFja2FnZUZvcm1hdBIoCgZsYXlvdXQYByABKA4yGC5ub3BhY3MudjEuUGFja2FnZUxheW91dBIVCg1wYXRoX3RlbXBsYXRlGAggASgJEhIKCnBhcnRfYnl0ZXMYCSABKAMSDQoFZmlsZXMYCiABKAMSDQoFYnl0ZXMYCyABKAMSDQoFcGFydHMYDCABKAUSEwoLZGVzY3JpcHRpb24YDSABKAkSEwoLZ29uZV9yZWFzb24YDiABKAkSDgoGa2V5X2lkGA8gASgJEg4KBm1hc2tlZBgQIAEoCBIrCghsZWZ0X291dBgRIAMoCzIZLm5vcGFjcy52MS5QYWNrYWdlTGVmdE91dCJVCgtQYWNrYWdlUGFydBIOCgZudW1iZXIYASABKAUSEAoDdXJsGAIgASgJQgOAAQESDQoFZmlsZXMYAyABKAMSFQoNYXJjaGl2ZV9ieXRlcxgEIAEoAyJ/ChVDcmVhdGVQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2USEgoFdG9rZW4YAiABKAlCA4ABARIlCgVwYXJ0cxgDIAMoCzIWLm5vcGFjcy52MS5QYWNrYWdlUGFydCJpChNQbGFuUGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlEiUKBXBhcnRzGAIgAygLMhYubm9wYWNzLnYxLlBhY2thZ2VQYXJ0Ii8KEUdldFBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJBChJHZXRQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2UinQEKE0xpc3RQYWNrYWdlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg4KBmtleV9pZBgCIAEoCRImCgVzdGF0ZRgDIAEoDjIXLm5vcGFjcy52MS5QYWNrYWdlU3RhdGUSFwoPaW5jbHVkZV9leHBpcmVkGAQgASgIEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIl0KFExpc3RQYWNrYWdlc1Jlc3BvbnNlEiwKCHBhY2thZ2VzGAEgAygLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiMgoUUmV2b2tlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIkQKFVJldm9rZVBhY2thZ2VSZXNwb25zZRIrCgdwYWNrYWdlGAEgASgLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZSJSCg9Eb3dubG9hZENoYW5nZWQSEgoKcGFja2FnZV9pZBgBIAEoCRINCgVmaWxlcxgCIAEoAxINCgVieXRlcxgDIAEoAxINCgVwYXJ0cxgEIAEoAypfCg1QYWNrYWdlRm9ybWF0Eh4KGlBBQ0tBR0VfRk9STUFUX1VOU1BFQ0lGSUVEEAASFgoSUEFDS0FHRV9GT1JNQVRfVEFSEAESFgoSUEFDS0FHRV9GT1JNQVRfWklQEAIqYwoNUGFja2FnZUxheW91dBIeChpQQUNLQUdFX0xBWU9VVF9VTlNQRUNJRklFRBAAEhgKFFBBQ0tBR0VfTEFZT1VUX1BMQUlOEAESGAoUUEFDS0FHRV9MQVlPVVRfQkFHSVQQAip7CgxQYWNrYWdlU3RhdGUSHQoZUEFDS0FHRV9TVEFURV9VTlNQRUNJRklFRBAAEhcKE1BBQ0tBR0VfU1RBVEVfUkVBRFkQARIbChdQQUNLQUdFX1NUQVRFX1BSRVBBUklORxACEhYKElBBQ0tBR0VfU1RBVEVfR09ORRADMrIDCg9Eb3dubG9hZFNlcnZpY2USUgoNQ3JlYXRlUGFja2FnZRIfLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVzcG9uc2USUQoLUGxhblBhY2thZ2USHS5ub3BhY3MudjEuUGxhblBhY2thZ2VSZXF1ZXN0Gh4ubm9wYWNzLnYxLlBsYW5QYWNrYWdlUmVzcG9uc2UiA5ACARJOCgpHZXRQYWNrYWdlEhwubm9wYWNzLnYxLkdldFBhY2thZ2VSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFBhY2thZ2VSZXNwb25zZSIDkAIBElQKDExpc3RQYWNrYWdlcxIeLm5vcGFjcy52MS5MaXN0UGFja2FnZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RQYWNrYWdlc1Jlc3BvbnNlIgOQAgESUgoNUmV2b2tlUGFja2FnZRIfLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("Chhub3BhY3MvdjEvZG93bmxvYWQucHJvdG8SCW5vcGFjcy52MSLjAgoUQ3JlYXRlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhIKCnJlZmVyZW5jZXMYAiADKAkSDwoHZXhjbHVkZRgDIAMoCRIOCgZzZWFyY2gYBCABKAkSKAoGZm9ybWF0GAUgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VGb3JtYXQSKAoGbGF5b3V0GAYgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VMYXlvdXQSFQoNcGF0aF90ZW1wbGF0ZRgHIAEoCRISCgpwYXJ0X2J5dGVzGAggASgDEisKCGxpZmV0aW1lGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC2Rlc2NyaXB0aW9uGAogASgJEhcKD3RyYW5zZmVyX3N5bnRheBgLIAEoCRIsCghtZXRhZGF0YRgMIAEoDjIaLm5vcGFjcy52MS5QYWNrYWdlTWV0YWRhdGEi4QIKElBsYW5QYWNrYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEgoKcmVmZXJlbmNlcxgCIAMoCRIPCgdleGNsdWRlGAMgAygJEg4KBnNlYXJjaBgEIAEoCRIoCgZmb3JtYXQYBSABKA4yGC5ub3BhY3MudjEuUGFja2FnZUZvcm1hdBIoCgZsYXlvdXQYBiABKA4yGC5ub3BhY3MudjEuUGFja2FnZUxheW91dBIVCg1wYXRoX3RlbXBsYXRlGAcgASgJEhIKCnBhcnRfYnl0ZXMYCCABKAMSKwoIbGlmZXRpbWUYCSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEwoLZGVzY3JpcHRpb24YCiABKAkSFwoPdHJhbnNmZXJfc3ludGF4GAsgASgJEiwKCG1ldGFkYXRhGAwgASgOMhoubm9wYWNzLnYxLlBhY2thZ2VNZXRhZGF0YSIzCg5QYWNrYWdlTGVmdE91dBIRCglyZWZlcmVuY2UYASABKAkSDgoGcmVhc29uGAIgASgJIqkECg9Eb3dubG9hZFBhY2thZ2USCgoCaWQYASABKAkSJgoFc3RhdGUYAiABKA4yFy5ub3BhY3MudjEuUGFja2FnZVN0YXRlEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtleHBpcmVfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcmV2b2tlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEigKBmZvcm1hdBgGIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlRm9ybWF0EigKBmxheW91dBgHIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlTGF5b3V0EhUKDXBhdGhfdGVtcGxhdGUYCCABKAkSEgoKcGFydF9ieXRlcxgJIAEoAxINCgVmaWxlcxgKIAEoAxINCgVieXRlcxgLIAEoAxINCgVwYXJ0cxgMIAEoBRITCgtkZXNjcmlwdGlvbhgNIAEoCRITCgtnb25lX3JlYXNvbhgOIAEoCRIOCgZrZXlfaWQYDyABKAkSDgoGbWFza2VkGBAgASgIEisKCGxlZnRfb3V0GBEgAygLMhkubm9wYWNzLnYxLlBhY2thZ2VMZWZ0T3V0EiwKCG1ldGFkYXRhGBIgASgOMhoubm9wYWNzLnYxLlBhY2thZ2VNZXRhZGF0YSJVCgtQYWNrYWdlUGFydBIOCgZudW1iZXIYASABKAUSEAoDdXJsGAIgASgJQgOAAQESDQoFZmlsZXMYAyABKAMSFQoNYXJjaGl2ZV9ieXRlcxgEIAEoAyJ/ChVDcmVhdGVQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2USEgoFdG9rZW4YAiABKAlCA4ABARIlCgVwYXJ0cxgDIAMoCzIWLm5vcGFjcy52MS5QYWNrYWdlUGFydCJpChNQbGFuUGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlEiUKBXBhcnRzGAIgAygLMhYubm9wYWNzLnYxLlBhY2thZ2VQYXJ0Ii8KEUdldFBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJBChJHZXRQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2UinQEKE0xpc3RQYWNrYWdlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg4KBmtleV9pZBgCIAEoCRImCgVzdGF0ZRgDIAEoDjIXLm5vcGFjcy52MS5QYWNrYWdlU3RhdGUSFwoPaW5jbHVkZV9leHBpcmVkGAQgASgIEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIl0KFExpc3RQYWNrYWdlc1Jlc3BvbnNlEiwKCHBhY2thZ2VzGAEgAygLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiMgoUUmV2b2tlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIkQKFVJldm9rZVBhY2thZ2VSZXNwb25zZRIrCgdwYWNrYWdlGAEgASgLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZSJSCg9Eb3dubG9hZENoYW5nZWQSEgoKcGFja2FnZV9pZBgBIAEoCRINCgVmaWxlcxgCIAEoAxINCgVieXRlcxgDIAEoAxINCgVwYXJ0cxgEIAEoAypfCg1QYWNrYWdlRm9ybWF0Eh4KGlBBQ0tBR0VfRk9STUFUX1VOU1BFQ0lGSUVEEAASFgoSUEFDS0FHRV9GT1JNQVRfVEFSEAESFgoSUEFDS0FHRV9GT1JNQVRfWklQEAIqfQoNUGFja2FnZUxheW91dBIeChpQQUNLQUdFX0xBWU9VVF9VTlNQRUNJRklFRBAAEhgKFFBBQ0tBR0VfTEFZT1VUX1BMQUlOEAESGAoUUEFDS0FHRV9MQVlPVVRfQkFHSVQQAhIYChRQQUNLQUdFX0xBWU9VVF9NRURJQRADKoQBCg9QYWNrYWdlTWV0YWRhdGESIAocUEFDS0FHRV9NRVRBREFUQV9VTlNQRUNJRklFRBAAEhkKFVBBQ0tBR0VfTUVUQURBVEFfTk9ORRABEhgKFFBBQ0tBR0VfTUVUQURBVEFfQ1NWEAISGgoWUEFDS0FHRV9NRVRBREFUQV9KU09OTBADKnsKDFBhY2thZ2VTdGF0ZRIdChlQQUNLQUdFX1NUQVRFX1VOU1BFQ0lGSUVEEAASFwoTUEFDS0FHRV9TVEFURV9SRUFEWRABEhsKF1BBQ0tBR0VfU1RBVEVfUFJFUEFSSU5HEAISFgoSUEFDS0FHRV9TVEFURV9HT05FEAMysgMKD0Rvd25sb2FkU2VydmljZRJSCg1DcmVhdGVQYWNrYWdlEh8ubm9wYWNzLnYxLkNyZWF0ZVBhY2thZ2VSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVBhY2thZ2VSZXNwb25zZRJRCgtQbGFuUGFja2FnZRIdLm5vcGFjcy52MS5QbGFuUGFja2FnZVJlcXVlc3QaHi5ub3BhY3MudjEuUGxhblBhY2thZ2VSZXNwb25zZSIDkAIBEk4KCkdldFBhY2thZ2USHC5ub3BhY3MudjEuR2V0UGFja2FnZVJlcXVlc3QaHS5ub3BhY3MudjEuR2V0UGFja2FnZVJlc3BvbnNlIgOQAgESVAoMTGlzdFBhY2thZ2VzEh4ubm9wYWNzLnYxLkxpc3RQYWNrYWdlc1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFBhY2thZ2VzUmVzcG9uc2UiA5ACARJSCg1SZXZva2VQYWNrYWdlEh8ubm9wYWNzLnYxLlJldm9rZVBhY2thZ2VSZXF1ZXN0GiAubm9wYWNzLnYxLlJldm9rZVBhY2thZ2VSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * CreatePackageRequest names the set of a package and its shape.
@@ -120,6 +120,17 @@ export type CreatePackageRequest = Message<"nopacs.v1.CreatePackageRequest"> & {
    * @generated from field: string transfer_syntax = 11;
    */
   transferSyntax: string;
+
+  /**
+   * A table of the instances beside the files, as metadata.csv or
+   * metadata.jsonl in each part, listed in its manifest (in a BagIt bag, as a
+   * tag file listed in tagmanifest-sha256.txt, so a bag's payload is only the
+   * instances). It holds archive values only: labels, ids and UIDs, never a
+   * patient's name or an original identifier. At most 100,000 instances.
+   *
+   * @generated from field: nopacs.v1.PackageMetadata metadata = 12;
+   */
+  metadata: PackageMetadata;
 };
 
 /**
@@ -212,6 +223,13 @@ export type PlanPackageRequest = Message<"nopacs.v1.PlanPackageRequest"> & {
    * @generated from field: string transfer_syntax = 11;
    */
   transferSyntax: string;
+
+  /**
+   * As in CreatePackageRequest.
+   *
+   * @generated from field: nopacs.v1.PackageMetadata metadata = 12;
+   */
+  metadata: PackageMetadata;
 };
 
 /**
@@ -376,6 +394,14 @@ export type DownloadPackage = Message<"nopacs.v1.DownloadPackage"> & {
    * @generated from field: repeated nopacs.v1.PackageLeftOut left_out = 17;
    */
   leftOut: PackageLeftOut[];
+
+  /**
+   * The table of instances the package carries, as resolved (never
+   * unspecified).
+   *
+   * @generated from field: nopacs.v1.PackageMetadata metadata = 18;
+   */
+  metadata: PackageMetadata;
 };
 
 /**
@@ -789,6 +815,21 @@ export enum PackageLayout {
    * @generated from enum value: PACKAGE_LAYOUT_BAGIT = 2;
    */
   BAGIT = 2,
+
+  /**
+   * A DICOM file-set (PS3.10 8 and 9): the members at File IDs of the form
+   * DICOM/P0000001/S0000001/R0000001/I0000001 and a DICOMDIR at the root
+   * that indexes them, as the Portable Data for Imaging profile expects on
+   * a disc or a drive; a manifest-sha256.txt lists the DICOMDIR too. The
+   * File IDs are the paths, so a path_template is refused with it. The
+   * DICOMDIR is made when the package's bytes are fixed, from the headers the
+   * series' metadata files hold; a package whose instances cannot all be
+   * indexed (a header too long to be kept, no SOP class) is refused. With a
+   * transfer syntax every record names it. At most 100,000 instances.
+   *
+   * @generated from enum value: PACKAGE_LAYOUT_MEDIA = 3;
+   */
+  MEDIA = 3,
 }
 
 /**
@@ -796,6 +837,53 @@ export enum PackageLayout {
  */
 export const PackageLayoutSchema: GenEnum<PackageLayout> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_download, 1);
+
+/**
+ * PackageMetadata says whether a package carries a table of its instances
+ * beside the files.
+ *
+ * @generated from enum nopacs.v1.PackageMetadata
+ */
+export enum PackageMetadata {
+  /**
+   * The default: none.
+   *
+   * @generated from enum value: PACKAGE_METADATA_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No table.
+   *
+   * @generated from enum value: PACKAGE_METADATA_NONE = 1;
+   */
+  NONE = 1,
+
+  /**
+   * metadata.csv: one row for each instance, in the columns of an instance
+   * export (labels, the archive's ids, series and instance UIDs, SOP class,
+   * instance number, bytes, archived time) and the fields Modality,
+   * SeriesNumber and SeriesDescription, then the member's path in the
+   * archive. CSV as RFC 4180 writes it, a cell that starts like a formula
+   * written with a leading apostrophe (OWASP, CSV injection).
+   *
+   * @generated from enum value: PACKAGE_METADATA_CSV = 2;
+   */
+  CSV = 2,
+
+  /**
+   * metadata.jsonl: the same rows as JSON Lines.
+   *
+   * @generated from enum value: PACKAGE_METADATA_JSONL = 3;
+   */
+  JSONL = 3,
+}
+
+/**
+ * Describes the enum nopacs.v1.PackageMetadata.
+ */
+export const PackageMetadataSchema: GenEnum<PackageMetadata> = /*@__PURE__*/
+  enumDesc(file_nopacs_v1_download, 2);
 
 /**
  * PackageState is where a package is in its life.
@@ -837,7 +925,7 @@ export enum PackageState {
  * Describes the enum nopacs.v1.PackageState.
  */
 export const PackageStateSchema: GenEnum<PackageState> = /*@__PURE__*/
-  enumDesc(file_nopacs_v1_download, 2);
+  enumDesc(file_nopacs_v1_download, 3);
 
 /**
  * DownloadService makes download packages: a set of instances (a patient, a
@@ -882,7 +970,16 @@ export const PackageStateSchema: GenEnum<PackageState> = /*@__PURE__*/
  * boundaries into archives of at most that many bytes, each its own tar or
  * ZIP (and, for BagIt, its own bag with a Bag-Group-Identifier and a
  * Bag-Count, RFC 8493 2.2.2), each with its own URL. A member larger than
- * part_bytes is a part of its own.
+ * part_bytes is a part of its own. The bound counts the instances and the
+ * layout's tag files; the DICOMDIR, the metadata table and the list of what
+ * was left out are made after the cut and add to a part.
+ *
+ * Beside the files. Besides the instances an archive may hold files the
+ * archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
+ * media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
+ * names each reference that was asked for and is not in the package, with the
+ * reason, when there is any. Each is listed in the manifest (a BagIt bag lists
+ * the last two as tag files), so the receiver checks them as the instances.
  *
  * The link. CreatePackage answers a token once, and a URL path for each
  * part,

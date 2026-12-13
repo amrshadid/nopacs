@@ -255,7 +255,7 @@ func testPackageRefusals(e *cenv) {
 			p.State = tenant.PackageGone
 		}, "ready or preparing"},
 		{"a format rar", func(p *tenant.NewPackage, _ *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) { p.Format = "rar" }, "tar or zip"},
-		{"a layout tree", func(p *tenant.NewPackage, _ *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) { p.Layout = "tree" }, "plain or bagit"},
+		{"a layout tree", func(p *tenant.NewPackage, _ *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) { p.Layout = "tree" }, "plain, bagit or media"},
 		{"a transfer syntax that is no UID", func(p *tenant.NewPackage, _ *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) {
 			p.TransferSyntax = "jpeg"
 		}, "UID"},

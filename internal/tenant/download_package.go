@@ -130,7 +130,57 @@ const (
 	PackagePlain PackageLayout = "plain"
 	// PackageBagIt wraps the members as a BagIt bag (RFC 8493).
 	PackageBagIt PackageLayout = "bagit"
+	// PackageMedia lays the members out as a DICOM file-set (PS3.10 8 and 9)
+	// with a DICOMDIR at its root.
+	PackageMedia PackageLayout = "media"
 )
+
+// PackageMetadata is the table of instances a package carries beside its
+// files.
+type PackageMetadata string
+
+// The tables a package may carry.
+const (
+	// PackageMetaNone is no table.
+	PackageMetaNone PackageMetadata = ""
+	// PackageMetaCSV is metadata.csv (RFC 4180).
+	PackageMetaCSV PackageMetadata = "csv"
+	// PackageMetaJSONL is metadata.jsonl (JSON Lines).
+	PackageMetaJSONL PackageMetadata = "jsonl"
+)
+
+// Valid reports whether m is one of the three.
+func (m PackageMetadata) Valid() bool {
+	return m == PackageMetaNone || m == PackageMetaCSV || m == PackageMetaJSONL
+}
+
+// The names of the files a package computes when its bytes are fixed, and the
+// bound of one.
+const (
+	// PackageFileDICOMDIR is the file-set's index (layout media).
+	PackageFileDICOMDIR = "DICOMDIR"
+	// PackageFileMetadataCSV and PackageFileMetadataJSONL are the table of
+	// instances.
+	PackageFileMetadataCSV   = "metadata.csv"
+	PackageFileMetadataJSONL = "metadata.jsonl"
+	// PackageFileLeftOut lists what was asked for and is not in the package.
+	PackageFileLeftOut = "left-out.txt"
+	// MaxPackageFileBytes is the longest a computed file may be: a DICOMDIR
+	// or a table of MaxPartMembers instances is far below it.
+	MaxPackageFileBytes = 256 << 20
+)
+
+// PackageFile is a file the archive writes itself, made when the package's
+// bytes are fixed and kept so they are the same on every request.
+type PackageFile struct {
+	// Part is the part the file is in, from 0.
+	Part int
+	// Name is the file's name at the archive's root: one of the
+	// PackageFile names.
+	Name string
+	// Content is its bytes.
+	Content []byte
+}
 
 // NewPackage is a package as its maker gives it: what the caller decides,
 // before the port adds the totals, the time and the member rows.
@@ -179,6 +229,12 @@ type NewPackage struct {
 	// empty, since only a package served in another transfer syntax has
 	// bytes of its own.
 	PreparedStorage string
+	// Metadata is the table of instances the package carries beside its files.
+	Metadata PackageMetadata
+	// Files are the files the archive writes itself (PackageFile), when the
+	// package is ready as it is made; a preparing package's are given when it
+	// is made ready (PackageStateChange).
+	Files []PackageFile
 	// MaxPerOwner, when positive, is the most packages the owner may hold
 	// live (not revoked, not gone, not expired) once this one is made; the
 	// port counts them in the transaction that makes it, so two requests
@@ -214,6 +270,7 @@ type Package struct {
 	Masked                       bool
 	Description                  string
 	PreparedStorage              string
+	Metadata                     PackageMetadata
 	// Created is when it was made.
 	Created time.Time
 	// Revoked is when it was revoked, the zero time while it is not.
@@ -325,6 +382,11 @@ type PackageStateChange struct {
 	// ETag is the etag of the prepared package, required to make a
 	// preparing package ready; refused otherwise.
 	ETag string
+	// Files are the files the archive writes itself, made now that its
+	// members are as they will be served (ValidatePackageFiles); they
+	// replace any the package holds. Only a package becoming ready takes
+	// them.
+	Files []PackageFile
 	// Bytes, when positive, replaces the package's total with the size its
 	// prepared bytes came to; only a preparing package becoming ready takes
 	// it.
@@ -359,6 +421,9 @@ type Packages interface {
 	// of Ord, and the cursor of the next page. part is the part to list, or
 	// -1 for every part. NotFound when there is no such package.
 	PackageMembers(ctx context.Context, id string, part int, page master.Page) ([]PackageMember, string, error)
+	// PackageFiles returns the files the archive of part (from 0) writes
+	// itself, in order of name. NotFound when there is no such package.
+	PackageFiles(ctx context.Context, id string, part int) ([]PackageFile, error)
 	// PackageLeftOut returns the references a package left out, in the
 	// order they were given. NotFound when there is no such package.
 	PackageLeftOut(ctx context.Context, id string) ([]PackageLeftOut, error)
@@ -491,8 +556,14 @@ func ValidateNewPackage(p NewPackage, now time.Time) error {
 	if p.Format != PackageTar && p.Format != PackageZip {
 		return invalid("a package's format is tar or zip")
 	}
-	if p.Layout != PackagePlain && p.Layout != PackageBagIt {
-		return invalid("a package's layout is plain or bagit")
+	if p.Layout != PackagePlain && p.Layout != PackageBagIt && p.Layout != PackageMedia {
+		return invalid("a package's layout is plain, bagit or media")
+	}
+	if !p.Metadata.Valid() {
+		return invalid("a package's metadata table is csv, jsonl or none")
+	}
+	if p.Layout == PackageMedia && p.PathTemplate != "" {
+		return invalid("a package laid out as a file-set has no path template: the File IDs are its paths")
 	}
 	if err := validatePackageText("package path template", p.PathTemplate, 0, MaxPackagePathTemplate); err != nil {
 		return err
@@ -608,6 +679,32 @@ func ValidatePackageLeftOut(rows []PackageLeftOut) error {
 	return nil
 }
 
+// ValidatePackageFiles returns an Invalid error unless files can be the
+// computed files of a package of parts parts: a known name, a part of the
+// package, not empty, within MaxPackageFileBytes, each name once in a part.
+func ValidatePackageFiles(files []PackageFile, parts int) error {
+	seen := map[string]struct{}{}
+	for _, f := range files {
+		switch f.Name {
+		case PackageFileDICOMDIR, PackageFileMetadataCSV, PackageFileMetadataJSONL, PackageFileLeftOut:
+		default:
+			return invalid("a package's computed file is a DICOMDIR, metadata.csv, metadata.jsonl or left-out.txt")
+		}
+		if f.Part < 0 || f.Part >= parts {
+			return invalid("a package's computed file is in one of its parts")
+		}
+		if len(f.Content) == 0 || len(f.Content) > MaxPackageFileBytes {
+			return invalid("a package's computed file is 1 to " + strconv.Itoa(MaxPackageFileBytes) + " bytes")
+		}
+		k := strconv.Itoa(f.Part) + "/" + f.Name
+		if _, dup := seen[k]; dup {
+			return invalid("a package's computed file is in a part once: " + f.Name)
+		}
+		seen[k] = struct{}{}
+	}
+	return nil
+}
+
 // ValidatePackage returns an Invalid error unless p, its members and its
 // left-out rows, made at now, can be stored.
 func ValidatePackage(p NewPackage, members []PackageMember, leftOut []PackageLeftOut, now time.Time) error {
@@ -615,6 +712,9 @@ func ValidatePackage(p NewPackage, members []PackageMember, leftOut []PackageLef
 		return err
 	}
 	if err := ValidatePackageMembers(members, p.PartBytes); err != nil {
+		return err
+	}
+	if err := ValidatePackageFiles(p.Files, members[len(members)-1].Part+1); err != nil {
 		return err
 	}
 	return ValidatePackageLeftOut(leftOut)
@@ -645,8 +745,8 @@ func (c PackageStateChange) Validate() error {
 			return invalid("a package made ready has its etag")
 		}
 	case PackageGone:
-		if c.ETag != "" || c.Bytes != 0 {
-			return invalid("a package that is gone takes no etag or size")
+		if c.ETag != "" || c.Bytes != 0 || len(c.Files) != 0 {
+			return invalid("a package that is gone takes no etag, size or files")
 		}
 		if err := validatePackageText("reason a package is gone", c.Reason, 1, MaxPackageReason); err != nil {
 			return err

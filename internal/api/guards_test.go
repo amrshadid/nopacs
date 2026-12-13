@@ -93,6 +93,21 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 			return outcome{err: x.err, requestID: x.requestID}
 		},
 		"CreateBackup": func(c clients) outcome { return createBackup(c).outcome() },
+		"CreatePackage": func(c clients) outcome {
+			return call(c.downloads.CreatePackage, &v1.CreatePackageRequest{Tenant: "lab1", References: []string{"nothere"}})
+		},
+		"PlanPackage": func(c clients) outcome {
+			return call(c.downloads.PlanPackage, &v1.PlanPackageRequest{Tenant: "lab1", References: []string{"nothere"}})
+		},
+		"GetPackage": func(c clients) outcome {
+			return call(c.downloads.GetPackage, &v1.GetPackageRequest{Tenant: "lab1", Id: "nopackage"})
+		},
+		"ListPackages": func(c clients) outcome {
+			return call(c.downloads.ListPackages, &v1.ListPackagesRequest{Tenant: "lab1"})
+		},
+		"RevokePackage": func(c clients) outcome {
+			return call(c.downloads.RevokePackage, &v1.RevokePackageRequest{Tenant: "lab1", Id: "nopackage"})
+		},
 		"ReclaimTenant": func(c clients) outcome {
 			return call(c.tenants.ReclaimTenant, &v1.ReclaimTenantRequest{Name: "lab1"})
 		},

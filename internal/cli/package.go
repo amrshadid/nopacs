@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -43,9 +45,9 @@ the reader role on the tenant: a key sees the packages it made, an admin all.`,
 // packageFlags are the flags that say what a package is: they are the fields
 // of the request that makes it and of the request that plans it.
 type packageFlags struct {
-	exclude                                       []string
-	search, format, layout, template, description string
-	partBytes, lifetime, syntax                   string
+	exclude                                         []string
+	search, format, layout, template, description   string
+	partBytes, lifetime, syntax, linkFile, metadata string
 	confirmFlags
 }
 
@@ -55,14 +57,16 @@ func (f *packageFlags) add(cmd *cobra.Command) {
 	fl.StringArrayVar(&f.exclude, "exclude", nil, "take a patient, study, series or instance out of the set (repeatable)")
 	fl.StringVar(&f.search, "search", "", "add the series a search finds, in the language of the search command, read at the series level")
 	fl.StringVar(&f.format, "format", "tar", "the archive: tar, or zip of stored (uncompressed) files, which needs every member's CRC-32")
-	fl.StringVar(&f.layout, "layout", "plain", "plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/")
+	fl.StringVar(&f.layout, "layout", "plain", "plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/; media: a DICOM file-set with a DICOMDIR (PS3.10), which takes no --path-template")
+	fl.StringVar(&f.metadata, "metadata", "none", "a table of the files beside them, the rows of an export: none, csv (metadata.csv) or jsonl (metadata.jsonl); never an identifying attribute")
 	fl.StringVar(&f.template, "path-template", "", "where each file sits, from {patient} {study} {series} {modality} {series_number} {series_description} {instance_number} {instance} (default {patient}/{study}/{series}/{instance}.dcm)")
 	fl.StringVar(&f.partBytes, "part-bytes", "", "cut the set at file boundaries into archives of at most this size, each with its own link, such as 4GiB (at least 64MiB; default one archive)")
 	fl.StringVar(&f.lifetime, "lifetime", "", "how long the package lives, such as 12h or 7d (at most the tenant's download.package-lifetime; default that setting)")
 	fl.StringVar(&f.description, "description", "", "what the package is for, in words that hold no patient's name (at most 256 bytes)")
 	fl.StringVar(&f.syntax, "transfer-syntax", "", "the transfer syntax UID the files are served in (not served yet: leave empty for the files as archived)")
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"tar", "zip"}, cobra.ShellCompDirectiveNoFileComp))
-	_ = cmd.RegisterFlagCompletionFunc("layout", cobra.FixedCompletions([]string{"plain", "bagit"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("metadata", cobra.FixedCompletions([]string{"none", "csv", "jsonl"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("layout", cobra.FixedCompletions([]string{"plain", "bagit", "media"}, cobra.ShellCompDirectiveNoFileComp))
 }
 
 // request reads the flags and references into the plan request, which the
@@ -82,8 +86,19 @@ func (f *packageFlags) request(tenant string, refs []string) (*v1.PlanPackageReq
 		req.Layout = v1.PackageLayout_PACKAGE_LAYOUT_PLAIN
 	case "bagit":
 		req.Layout = v1.PackageLayout_PACKAGE_LAYOUT_BAGIT
+	case "media":
+		req.Layout = v1.PackageLayout_PACKAGE_LAYOUT_MEDIA
 	default:
-		return nil, fault.New(fault.Invalid, fmt.Sprintf("--layout %q is not one of: plain, bagit", output.Clean(f.layout)))
+		return nil, fault.New(fault.Invalid, fmt.Sprintf("--layout %q is not one of: plain, bagit, media", output.Clean(f.layout)))
+	}
+	switch f.metadata {
+	case "", "none":
+	case "csv":
+		req.Metadata = v1.PackageMetadata_PACKAGE_METADATA_CSV
+	case "jsonl":
+		req.Metadata = v1.PackageMetadata_PACKAGE_METADATA_JSONL
+	default:
+		return nil, fault.New(fault.Invalid, fmt.Sprintf("--metadata %q is not one of: none, csv, jsonl", output.Clean(f.metadata)))
 	}
 	var err error
 	if f.partBytes != "" {
@@ -106,7 +121,7 @@ func (f *packageFlags) request(tenant string, refs []string) (*v1.PlanPackageReq
 func createRequest(p *v1.PlanPackageRequest) *v1.CreatePackageRequest {
 	return &v1.CreatePackageRequest{Tenant: p.GetTenant(), References: p.GetReferences(), Exclude: p.GetExclude(), Search: p.GetSearch(),
 		Format: p.GetFormat(), Layout: p.GetLayout(), PathTemplate: p.GetPathTemplate(), PartBytes: p.GetPartBytes(), Lifetime: p.GetLifetime(),
-		Description: p.GetDescription(), TransferSyntax: p.GetTransferSyntax()}
+		Description: p.GetDescription(), TransferSyntax: p.GetTransferSyntax(), Metadata: p.GetMetadata()}
 }
 
 // planSentence is what a plan holds, in one line: the files and bytes, the
@@ -217,16 +232,30 @@ written is "preparing" and its link answers 503 until it is ready.`,
 			if _, err := a.gate(f.confirmFlags, "the name of tenant", args[0], "made", "make a download package of "+sentence); err != nil {
 				return err
 			}
+			// The file is made before the package, so a path that cannot be
+			// written is found while nothing exists that a link could be
+			// lost from.
+			var lf *os.File
+			if f.linkFile != "" {
+				if lf, err = newPrivateFile(f.linkFile); err != nil {
+					return err
+				}
+			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreatePackageResponse, error) {
 				return c.Downloads.CreatePackage(ctx, createRequest(req))
 			})
 			if err != nil {
+				if lf != nil {
+					_ = lf.Close()
+					_ = os.Remove(f.linkFile)
+				}
 				return err
 			}
-			return a.writeCreated(c.Base(), args[0], res)
+			return a.writeCreated(c.Base(), args[0], f.linkFile, lf, res)
 		}),
 	}
 	f.add(cmd)
+	cmd.Flags().StringVar(&f.linkFile, "link-file", "", "write each part's link to this new file (private to you, never overwritten) and print only where it is, so a link need not pass through a terminal log or an assistant's conversation")
 	f.confirmFlags.add(cmd)
 	return cmd
 }
@@ -269,6 +298,8 @@ type createdJSON struct {
 	State      string        `json:"state"`
 	Format     string        `json:"format"`
 	Layout     string        `json:"layout"`
+	Metadata   string        `json:"metadata"`
+	LinkFile   string        `json:"linkFile,omitempty"`
 	Files      int64         `json:"files"`
 	Bytes      int64         `json:"bytes"`
 	ExpireTime string        `json:"expireTime"`
@@ -284,12 +315,28 @@ type leftOutJSON struct {
 
 // writeCreated writes the package made, with each part's whole link: the one
 // time they are shown.
-func (a *app) writeCreated(base, tenant string, res *v1.CreatePackageResponse) error {
+func (a *app) writeCreated(base, tenant, linkFile string, lf *os.File, res *v1.CreatePackageResponse) error {
 	p := res.GetPackage()
 	doc := createdJSON{Tenant: tenant, ID: p.GetId(), State: output.PackageState(p.GetState()), Format: output.PackageFormat(p.GetFormat()), Layout: output.PackageLayout(p.GetLayout()),
-		Files: p.GetFiles(), Bytes: p.GetBytes(), ExpireTime: a.when(p.GetExpireTime()), Parts: []createdPart{}, LeftOut: []leftOutJSON{}}
+		Metadata: output.PackageMetadata(p.GetMetadata()), Files: p.GetFiles(), Bytes: p.GetBytes(), ExpireTime: a.when(p.GetExpireTime()), Parts: []createdPart{}, LeftOut: []leftOutJSON{}}
+	var links strings.Builder
 	for _, part := range res.GetParts() {
-		doc.Parts = append(doc.Parts, createdPart{Number: part.GetNumber(), URL: base + part.GetUrl(), Files: part.GetFiles(), ArchiveBytes: part.GetArchiveBytes()})
+		url := base + part.GetUrl()
+		fmt.Fprintf(&links, "part %d %s\n", part.GetNumber(), url)
+		if linkFile != "" {
+			url = ""
+		}
+		doc.Parts = append(doc.Parts, createdPart{Number: part.GetNumber(), URL: url, Files: part.GetFiles(), ArchiveBytes: part.GetArchiveBytes()})
+	}
+	if lf != nil {
+		_, err := io.WriteString(lf, links.String())
+		if cerr := lf.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return fault.Wrap(fault.Internal, err, "the package "+output.Clean(doc.ID)+" is made, but its link could not be written to "+output.Clean(linkFile)+": "+err.Error())
+		}
+		doc.LinkFile = linkFile
 	}
 	for _, l := range p.GetLeftOut() {
 		doc.LeftOut = append(doc.LeftOut, leftOutJSON{Reference: l.GetReference(), Reason: l.GetReason()})
@@ -309,7 +356,11 @@ func (a *app) writeCreated(base, tenant string, res *v1.CreatePackageResponse) e
 		}
 		rows := make([][]string, 0, len(doc.Parts))
 		for _, part := range doc.Parts {
-			rows = append(rows, []string{fmt.Sprint(part.Number), fmt.Sprint(part.Files), output.Human(part.ArchiveBytes), part.URL})
+			where := part.URL
+			if doc.LinkFile != "" {
+				where = "in " + output.Clean(doc.LinkFile)
+			}
+			rows = append(rows, []string{fmt.Sprint(part.Number), fmt.Sprint(part.Files), output.Human(part.ArchiveBytes), where})
 		}
 		if err := output.Table(w, a.style(), []string{"PART", "FILES", "ARCHIVE", "LINK"}, rows); err != nil {
 			return err
@@ -328,10 +379,14 @@ func (a *app) packageDetails(p *v1.DownloadPackage) []output.Pair {
 	if note := output.PackageStateNote(p.GetState()); note != "" && status == output.PackageState(p.GetState()) {
 		status += ": " + note
 	}
+	layout := output.PackageLayout(p.GetLayout()) + " layout"
+	if p.GetMetadata() != v1.PackageMetadata_PACKAGE_METADATA_UNSPECIFIED && p.GetMetadata() != v1.PackageMetadata_PACKAGE_METADATA_NONE {
+		layout += ", " + output.PackageMetadata(p.GetMetadata()) + " metadata table"
+	}
 	pairs := []output.Pair{
 		{Label: "ID", Value: output.Clean(p.GetId())},
 		{Label: "Status", Value: status},
-		{Label: "Archive", Value: output.PackageFormat(p.GetFormat()) + ", " + output.PackageLayout(p.GetLayout()) + " layout"},
+		{Label: "Archive", Value: output.PackageFormat(p.GetFormat()) + ", " + layout},
 		{Label: "Files", Value: fmt.Sprintf("%d (%s)", p.GetFiles(), output.Human(p.GetBytes()))},
 		{Label: "Parts", Value: fmt.Sprint(p.GetParts())},
 		{Label: "Path template", Value: output.Clean(p.GetPathTemplate())},
@@ -353,4 +408,15 @@ func (a *app) packageDetails(p *v1.DownloadPackage) []output.Pair {
 		pairs = append(pairs, output.Pair{Label: "Gone because", Value: output.Clean(p.GetGoneReason())})
 	}
 	return pairs
+}
+
+// newPrivateFile makes a file that does not exist yet, readable by its owner
+// alone: a link is a secret, and a file that was there before may be another
+// person's or a link to somewhere else.
+func newPrivateFile(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the person names the file on their own computer
+	if err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, "cannot make --link-file "+output.Clean(path)+": "+err.Error()+" (it must not exist yet)")
+	}
+	return f, nil
 }

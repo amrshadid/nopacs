@@ -50,11 +50,12 @@ be shown again: make another package.
 | Field | Meaning |
 |---|---|
 | `format` | `TAR` (the default) or `ZIP`. A ZIP carries each member's CRC-32, which the archive records when it receives a file; one it does not hold yet is read once from its storage, within 5,000 instances and 8 GiB, past which the request is refused and a tar is asked for. |
-| `layout` | `PLAIN` (the default): a `manifest-sha256.txt` that `sha256sum -c` reads, then the files. `BAGIT`: a BagIt bag (RFC 8493), the files under `data/`, with `bagit.txt`, `bag-info.txt` and both manifests. Both sit in one folder named for the package. |
+| `layout` | `PLAIN` (the default): a `manifest-sha256.txt` that `sha256sum -c` reads, then the files. `BAGIT`: a BagIt bag (RFC 8493), the files under `data/`, with `bagit.txt`, `bag-info.txt` and both manifests. `MEDIA`: a DICOM file-set ([below](#a-dicom-file-set)). Plain and BagIt sit in one folder named for the package. |
+| `metadata` | `NONE` (the default), `CSV` or `JSONL`: a table of the files beside them ([below](#a-table-and-a-list-beside-the-files)). |
 | `path_template` | Where each file sits. Names in braces from a closed list: `{patient}`, `{study}`, `{series}` (the archive's labels), `{modality}`, `{series_number}`, `{series_description}`, `{instance_number}`, `{instance}`. The default is `{patient}/{study}/{series}/{instance}.dcm`. Anything else in braces is refused, and no original identifier is ever available. Every value is made safe as a path component on Linux, macOS and Windows; a collision gets a fixed suffix. `{instance_number}` is read from the search rows, so it is empty (written `_`) for an instance whose rows are not filled yet. |
-| `part_bytes` | 0 for no byte bound. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). Whatever the bound, a part holds at most 50,000 files, so a larger set is several parts. |
+| `part_bytes` | 0 for no byte bound. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). Whatever the bound, a part holds at most 50,000 files, so a larger set is several parts. The bound counts the instances (and a bag's tag files); the DICOMDIR, the table and the list of what was left out are written after the cut and add to a part. |
 | `lifetime` | From a minute to the tenant's `download.package-lifetime` (7 days by default, 30 at most). |
-| `transfer_syntax` | Not served yet: leave it empty for the instances as archived. |
+| `transfer_syntax` | The transfer syntax the instances are served in; empty for the instances as archived ([below](#in-another-transfer-syntax)). |
 
 A package holds at most 1,000,000 instances and the tenant's
 `download.package-bytes`; a key holds at most `download.packages-per-key`
@@ -65,6 +66,62 @@ SOP Instance UID.
 A key made masked (the keys an AI assistant runs with) makes a package of the
 instances archived de-identified only: an instance archived as received is left
 out, and `left_out` names it with the reason, never its identifier.
+
+## A DICOM file-set
+
+`layout` `MEDIA` makes the package a DICOM file-set (PS3.10 chapters 8 and 9),
+the form a viewer or a burning program reads from a disc or a drive: a
+`DICOMDIR` at the root and the instances under `DICOM/`, each with a File ID of
+at most eight components of at most eight characters of `A` to `Z`, `0` to `9`
+and `_` (`DICOM/P0000001/S0000001/R0000001/I0000001`), numbered in the order of
+the package. The `DICOMDIR` holds a Patient, Study, Series and image record for
+each instance (PS3.3 F.5; the record's type follows the instance's SOP class),
+with its Referenced File ID, SOP Class UID, SOP Instance UID and Transfer
+Syntax UID.
+
+- The records are made from each series' metadata file, which keeps every
+  instance's header as DICOM JSON, so the archive does not read each file. The
+  `DICOMDIR` is made once, when the package's bytes are fixed (at creation, or
+  when the converted instances are ready for a package in another transfer
+  syntax, whose records then name that syntax), and the same bytes are served
+  to every request and every resumed range.
+- A package whose records cannot be made is refused at creation with the
+  reason, never given a `DICOMDIR` that omits an instance: an instance whose
+  header was too long to keep, whose line names no transfer syntax, or whose
+  header lacks a UID a record needs. Ask for another layout for such a set.
+- A file-set takes no `path_template` (the File IDs are the paths), and a
+  package of this layout or with a table holds at most 100,000 instances.
+- It is a plain layout otherwise: `manifest-sha256.txt` lists every file,
+  the `DICOMDIR` included, and `sha256sum -c` checks them.
+
+Read it with another tool: `dcmdump DICOMDIR` lists the records, and pydicom's
+`FileSet(dcmread("DICOMDIR"))` walks the instances.
+
+## A table and a list beside the files
+
+Besides the instances an archive may hold files it writes itself, fixed with
+the package's bytes (so a resumed download reads the same ones) and listed in
+the manifest, so a receiver checks them as the instances:
+
+- `metadata` `CSV` or `JSONL` adds `metadata.csv` or `metadata.jsonl`: a row for
+  each instance, with the columns and rules of the search export (RFC 4180 CSV
+  with a leading apostrophe on a cell a spreadsheet would read as a formula;
+  JSON Lines with a closing `_end` line), its patient, study and series labels,
+  stable ids, modality, series number and description, and the `path` of the
+  file in the archive. The values are those archived, never an identifying
+  attribute: a masked key or a de-identified tenant gets the same de-identified
+  values the path template may name. In a package made in another transfer
+  syntax the `bytes` of a row are the converted file's.
+- `left-out.txt` names each reference that was asked for and is not in the
+  package, with the reason (a tab between), when there is any: the same list
+  `left_out` answers, so the archive says what it leaves out.
+
+In a plain or file-set package they sit at the root and in `manifest-sha256.txt`.
+In a BagIt bag they are tag files at the bag's top level, listed in
+`tagmanifest-sha256.txt` and not in the payload manifest: they describe the
+payload rather than being part of it, so `Payload-Oxum` and the payload
+manifest stay the instances' (RFC 8493 2.2.1 and 2.2.4), and `bagit.py
+--validate` still checks them.
 
 ## What the link serves
 
@@ -177,12 +234,16 @@ nopacs dataset package revoke lab1 pkg_0001
 ```
 
 `create` takes every field of the request as a flag (`--exclude`, `--search`,
-`--format`, `--layout`, `--path-template`, `--part-bytes`, `--lifetime`,
-`--description`). It first asks the server what the package would be (the plan:
+`--format`, `--layout` (`plain`, `bagit` or `media`), `--metadata` (`none`,
+`csv` or `jsonl`), `--path-template`, `--part-bytes`, `--lifetime`,
+`--description`, `--transfer-syntax`). It first asks the server what the package would be (the plan:
 files, bytes, the length of each archive, what is left out) and shows it, then
 asks for the tenant's name to be typed again; `--yes` skips the question and
 `--dry-run` shows the plan and makes nothing. The link is printed once, whole:
-copy it then, because the archive cannot show it again.
+copy it then, because the archive cannot show it again. `--link-file PATH`
+writes the links to a new file instead (readable by you alone, never
+overwriting one that is there, made before the package so a bad path stops the
+command first) and prints only where it is.
 
 How it differs from the other ways out: `dataset download` fetches files to a
 directory on the machine that runs it, with the key; a [download
@@ -190,7 +251,7 @@ link](links.md) hands one file to a holder without a key for minutes; a package
 hands a whole set as one archive to a holder without a key for days. `show`
 and `list` say where each package stands (ready, preparing, gone, revoked or
 ended; a preparing package's link answers 503 until its bytes are written, a
-gone one answers 410) and never print a token. `list` takes `--key`, `--state`
+gone one answers 410) and never print a token. `list` takes `--key-id`, `--state`
 and `--expired`. `revoke` asks for the id to be typed; `--yes` skips it.
 
 ## Through the assistant
@@ -200,10 +261,14 @@ The tool `manage_packages` runs these commands for an assistant started with
 assistant](mcp.md#changing-things-through-the-assistant)): `create` is
 previewed (the plan, as `--dry-run` shows it) and made only after the person
 approves; `show` and `list` run at once; `revoke` is previewed and confirmed.
-A masked key makes a package of de-identified instances only. The one place
-this differs from a key's creation: the confirmed answer of `create` holds the
-link, because the link is the point of the call and the conversation is where
-the person asked for it; hand it on with care, as it is the credential.
+A masked key makes a package of de-identified instances only. The link is a
+credential, so it never enters the conversation: the confirmed call of `create`
+writes it to a new private file (mode 0600) in the folder `nopacs mcp
+--links-dir` names, by default `package-links` beside the contexts file, and
+answers the file's path, the package's id and what to do next. The assistant
+tells the person where the file is; the person reads the link there. The
+assistant cannot choose the file (`--link-file` is refused to it). Behind
+`nopacs mcp --listen` the folder is on the gateway's computer.
 
 ## In the interactive program
 
@@ -213,15 +278,20 @@ arrow keys move, Enter opens one. A preparing package shows "preparing: the link
 answers 503 until the bytes are written". The new-package form picks the
 reference from the catalog (arrows, no typing of an identifier), and asks for
 the exclusions, a search, the archive and layout, a path template, the part
-size and the lifetime; then it shows the plan, and the package is made only
+size, the metadata table and the lifetime; then it shows the plan, and the package is made only
 after the summary is confirmed. The link is drawn once and copied to the
 clipboard; leaving the screen forgets it. Revoking asks for the id to be typed.
 The local operator holds no key and is offered none of these.
 
 ## Limits
 
-- A package is of the instances as archived; a transfer syntax is not asked for
-  yet.
+- A bag and a file-set cannot be combined in one package; the layout is one of
+  the three.
+- A package with a `DICOMDIR` or a table holds at most 100,000 instances, and
+  the `DICOMDIR`, the table and the list are kept in the tenant's database, so
+  a part's computed files stay within tens of megabytes.
+- A table's row for an instance the search tables do not hold yet has its
+  archived labels and an empty rest.
 - Making a ZIP of instances whose CRC-32 the archive does not hold reads them
   once, so it is slower the first time.
 - A path is made safe by version 2 of the rules: a file whose path is another

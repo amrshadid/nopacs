@@ -187,3 +187,25 @@ func TestLocalOperatorIsOfferedNoPackageKeys(t *testing.T) {
 	r.key("a")
 	r.refuse("Make a download package in t000")
 }
+
+// TestPackageFormOffersTheFileSetAndTheMetadataTable guards the form's two
+// newer choices: a file-set layout and a metadata table reach the command
+// shown and the plan's request.
+func TestPackageFormOffersTheFileSetAndTheMetadataTable(t *testing.T) {
+	r := packagesRig(t, 120, 40)
+	openPackages(r)
+	r.key("a", "enter")
+	r.expect("Pick a patient of t000", "pat-a")
+	r.key("right")
+	r.expect("Pick a study of t000", "stu-1")
+	r.key("enter")
+	r.pick("Layout", "media")
+	r.pick("Metadata table", "csv")
+	r.submit()
+	r.expect("Package: what it would hold")
+	r.expect("--layout media --metadata csv")
+	req, _ := r.fake.LastRequest("/nopacs.v1.DownloadService/PlanPackage").(*v1.PlanPackageRequest)
+	if req.GetLayout() != v1.PackageLayout_PACKAGE_LAYOUT_MEDIA || req.GetMetadata() != v1.PackageMetadata_PACKAGE_METADATA_CSV {
+		t.Fatalf("the plan asked for: %v", req)
+	}
+}

@@ -44,7 +44,7 @@ func (s archiveSource) Open(ctx context.Context, obj checkedread.Object, offset,
 func (f *packageFixture) preparer(t *testing.T, maxBytes int64) *packaging.Preparer {
 	t.Helper()
 	p, err := packaging.NewPreparer(packaging.PrepareConfig{
-		DB: f.a.p, Source: archiveSource{f.a.store}, Decode: &checkedread.Slots{},
+		DB: f.a.p, Source: archiveSource{f.a.store}, Catalog: f.a.p, Decode: &checkedread.Slots{},
 		Open:     func(context.Context, string) (blob.Store, error) { return keepOpen{f.a.store}, nil },
 		MaxBytes: func(context.Context) (int64, error) { return maxBytes, nil },
 		Now:      f.now,

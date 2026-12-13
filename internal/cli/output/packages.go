@@ -20,10 +20,25 @@ func PackageFormat(f v1.PackageFormat) string {
 // PackageLayout is a download package's layout as a word: plain or bagit. An
 // unspecified one is the default, plain.
 func PackageLayout(l v1.PackageLayout) string {
-	if l == v1.PackageLayout_PACKAGE_LAYOUT_BAGIT {
+	switch l {
+	case v1.PackageLayout_PACKAGE_LAYOUT_BAGIT:
 		return "bagit"
+	case v1.PackageLayout_PACKAGE_LAYOUT_MEDIA:
+		return "media"
 	}
 	return "plain"
+}
+
+// PackageMetadata is a download package's metadata table as a word: none,
+// csv or jsonl.
+func PackageMetadata(m v1.PackageMetadata) string {
+	switch m {
+	case v1.PackageMetadata_PACKAGE_METADATA_CSV:
+		return "csv"
+	case v1.PackageMetadata_PACKAGE_METADATA_JSONL:
+		return "jsonl"
+	}
+	return "none"
 }
 
 // PackageState is a download package's state as a word.

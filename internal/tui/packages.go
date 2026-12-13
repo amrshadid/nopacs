@@ -155,6 +155,7 @@ const (
 	lblPackageSearch   = "Search"
 	lblPackageArchive  = "Archive"
 	lblPackageLayout   = "Layout"
+	lblPackageMeta     = "Metadata table"
 	lblPackageTemplate = "Path template"
 	lblPackageParts    = "Part size"
 	lblPackageLife     = "Lifetime"
@@ -167,6 +168,7 @@ const (
 	archiveZip  = "zip"
 	layoutPlain = "plain"
 	layoutBagIt = "bagit"
+	layoutMedia = "media"
 )
 
 // newPackageForm is the first step of a package: what it holds and its shape.
@@ -184,7 +186,8 @@ func newPackageForm(c *ctx, tenant, target string) screen {
 		formField{label: lblPackageExclude, hint: "references to take out, separated by commas; empty for none"},
 		formField{label: lblPackageSearch, hint: "a search condition adds the series it finds; empty for none"},
 		formField{label: lblPackageArchive, choices: []string{archiveTar, archiveZip}, hint: "a tar, or a ZIP of stored files"},
-		formField{label: lblPackageLayout, choices: []string{layoutPlain, layoutBagIt}, hint: "plain: the files and a manifest; bagit: a BagIt bag (RFC 8493)"},
+		formField{label: lblPackageLayout, choices: []string{layoutPlain, layoutBagIt, layoutMedia}, hint: "plain: the files and a manifest; bagit: a BagIt bag (RFC 8493); media: a DICOM file-set with a DICOMDIR, which takes no path template"},
+		formField{label: lblPackageMeta, choices: []string{"none", "csv", "jsonl"}, hint: "a table of the files beside them (metadata.csv or metadata.jsonl): labels and technical attributes, never an identifying one"},
 		formField{label: lblPackageTemplate, hint: "empty for {patient}/{study}/{series}/{instance}.dcm"},
 		withKind(kindSize, formField{label: lblPackageParts, hint: "cut into archives of at most this size, from 64MiB, such as 4GiB; empty for one"}),
 		withKind(kindDuration, formField{label: lblPackageLife, hint: "such as 12h or 7d, up to the tenant's limit; empty for the tenant's default"}),
@@ -224,13 +227,14 @@ func newPackageForm(c *ctx, tenant, target string) screen {
 type packageSpecs struct {
 	exclude                          []string
 	search, archive, layout, tmpl    string
+	metadata                         string
 	partBytes, lifetime, description string
 }
 
 // packageSpec reads the shape fields of the form.
 func packageSpec(f formScreen) packageSpecs {
 	return packageSpecs{exclude: commaList(f.valueOf(lblPackageExclude)), search: f.valueOf(lblPackageSearch), archive: f.valueOf(lblPackageArchive),
-		layout: f.valueOf(lblPackageLayout), tmpl: f.valueOf(lblPackageTemplate), partBytes: f.valueOf(lblPackageParts), lifetime: f.valueOf(lblPackageLife),
+		layout: f.valueOf(lblPackageLayout), metadata: f.valueOf(lblPackageMeta), tmpl: f.valueOf(lblPackageTemplate), partBytes: f.valueOf(lblPackageParts), lifetime: f.valueOf(lblPackageLife),
 		description: f.valueOf(lblPackageWhy)}
 }
 
@@ -282,8 +286,11 @@ func packageCommand(tenant string, refs []string, s packageSpecs) string {
 	if s.archive == archiveZip {
 		cmd += " --format zip"
 	}
-	if s.layout == layoutBagIt {
-		cmd += " --layout bagit"
+	if s.layout == layoutBagIt || s.layout == layoutMedia {
+		cmd += " --layout " + s.layout
+	}
+	if s.metadata == "csv" || s.metadata == "jsonl" {
+		cmd += " --metadata " + s.metadata
 	}
 	for _, o := range []struct{ flag, val string }{{"--path-template", s.tmpl}, {"--part-bytes", s.partBytes}, {"--lifetime", s.lifetime}, {"--description", s.description}} {
 		if o.val != "" {
@@ -302,6 +309,15 @@ func planRequest(tenant string, refs []string, s packageSpecs) (*v1.PlanPackageR
 	}
 	if s.layout == layoutBagIt {
 		req.Layout = v1.PackageLayout_PACKAGE_LAYOUT_BAGIT
+	}
+	if s.layout == layoutMedia {
+		req.Layout = v1.PackageLayout_PACKAGE_LAYOUT_MEDIA
+	}
+	switch s.metadata {
+	case "csv":
+		req.Metadata = v1.PackageMetadata_PACKAGE_METADATA_CSV
+	case "jsonl":
+		req.Metadata = v1.PackageMetadata_PACKAGE_METADATA_JSONL
 	}
 	if s.partBytes != "" {
 		n, err := settings.ParseSize(s.partBytes)
@@ -357,7 +373,7 @@ type packageMadeMsg struct {
 func makePackage(c *ctx, owner int, m packagePlanMsg) tea.Cmd {
 	cl := c.client
 	req := &v1.CreatePackageRequest{Tenant: m.tenant, References: m.req.GetReferences(), Exclude: m.req.GetExclude(), Search: m.req.GetSearch(), Format: m.req.GetFormat(),
-		Layout: m.req.GetLayout(), PathTemplate: m.req.GetPathTemplate(), PartBytes: m.req.GetPartBytes(), Lifetime: m.req.GetLifetime(), Description: m.req.GetDescription()}
+		Layout: m.req.GetLayout(), PathTemplate: m.req.GetPathTemplate(), PartBytes: m.req.GetPartBytes(), Lifetime: m.req.GetLifetime(), Description: m.req.GetDescription(), Metadata: m.req.GetMetadata()}
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "dataset package create", func(ctx context.Context) (*v1.CreatePackageResponse, error) {
 			return cl.Downloads.CreatePackage(ctx, req)

@@ -95,6 +95,16 @@ const (
 	// A BagIt bag (RFC 8493): bagit.txt, bag-info.txt, manifest-sha256.txt and
 	// tagmanifest-sha256.txt, the members under data/.
 	PackageLayout_PACKAGE_LAYOUT_BAGIT PackageLayout = 2
+	// A DICOM file-set (PS3.10 8 and 9): the members at File IDs of the form
+	// DICOM/P0000001/S0000001/R0000001/I0000001 and a DICOMDIR at the root
+	// that indexes them, as the Portable Data for Imaging profile expects on
+	// a disc or a drive; a manifest-sha256.txt lists the DICOMDIR too. The
+	// File IDs are the paths, so a path_template is refused with it. The
+	// DICOMDIR is made when the package's bytes are fixed, from the headers the
+	// series' metadata files hold; a package whose instances cannot all be
+	// indexed (a header too long to be kept, no SOP class) is refused. With a
+	// transfer syntax every record names it. At most 100,000 instances.
+	PackageLayout_PACKAGE_LAYOUT_MEDIA PackageLayout = 3
 )
 
 // Enum value maps for PackageLayout.
@@ -103,11 +113,13 @@ var (
 		0: "PACKAGE_LAYOUT_UNSPECIFIED",
 		1: "PACKAGE_LAYOUT_PLAIN",
 		2: "PACKAGE_LAYOUT_BAGIT",
+		3: "PACKAGE_LAYOUT_MEDIA",
 	}
 	PackageLayout_value = map[string]int32{
 		"PACKAGE_LAYOUT_UNSPECIFIED": 0,
 		"PACKAGE_LAYOUT_PLAIN":       1,
 		"PACKAGE_LAYOUT_BAGIT":       2,
+		"PACKAGE_LAYOUT_MEDIA":       3,
 	}
 )
 
@@ -136,6 +148,69 @@ func (x PackageLayout) Number() protoreflect.EnumNumber {
 // Deprecated: Use PackageLayout.Descriptor instead.
 func (PackageLayout) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_download_proto_rawDescGZIP(), []int{1}
+}
+
+// PackageMetadata says whether a package carries a table of its instances
+// beside the files.
+type PackageMetadata int32
+
+const (
+	// The default: none.
+	PackageMetadata_PACKAGE_METADATA_UNSPECIFIED PackageMetadata = 0
+	// No table.
+	PackageMetadata_PACKAGE_METADATA_NONE PackageMetadata = 1
+	// metadata.csv: one row for each instance, in the columns of an instance
+	// export (labels, the archive's ids, series and instance UIDs, SOP class,
+	// instance number, bytes, archived time) and the fields Modality,
+	// SeriesNumber and SeriesDescription, then the member's path in the
+	// archive. CSV as RFC 4180 writes it, a cell that starts like a formula
+	// written with a leading apostrophe (OWASP, CSV injection).
+	PackageMetadata_PACKAGE_METADATA_CSV PackageMetadata = 2
+	// metadata.jsonl: the same rows as JSON Lines.
+	PackageMetadata_PACKAGE_METADATA_JSONL PackageMetadata = 3
+)
+
+// Enum value maps for PackageMetadata.
+var (
+	PackageMetadata_name = map[int32]string{
+		0: "PACKAGE_METADATA_UNSPECIFIED",
+		1: "PACKAGE_METADATA_NONE",
+		2: "PACKAGE_METADATA_CSV",
+		3: "PACKAGE_METADATA_JSONL",
+	}
+	PackageMetadata_value = map[string]int32{
+		"PACKAGE_METADATA_UNSPECIFIED": 0,
+		"PACKAGE_METADATA_NONE":        1,
+		"PACKAGE_METADATA_CSV":         2,
+		"PACKAGE_METADATA_JSONL":       3,
+	}
+)
+
+func (x PackageMetadata) Enum() *PackageMetadata {
+	p := new(PackageMetadata)
+	*p = x
+	return p
+}
+
+func (x PackageMetadata) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PackageMetadata) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_download_proto_enumTypes[2].Descriptor()
+}
+
+func (PackageMetadata) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_download_proto_enumTypes[2]
+}
+
+func (x PackageMetadata) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PackageMetadata.Descriptor instead.
+func (PackageMetadata) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_download_proto_rawDescGZIP(), []int{2}
 }
 
 // PackageState is where a package is in its life.
@@ -180,11 +255,11 @@ func (x PackageState) String() string {
 }
 
 func (PackageState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_download_proto_enumTypes[2].Descriptor()
+	return file_nopacs_v1_download_proto_enumTypes[3].Descriptor()
 }
 
 func (PackageState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_download_proto_enumTypes[2]
+	return &file_nopacs_v1_download_proto_enumTypes[3]
 }
 
 func (x PackageState) Number() protoreflect.EnumNumber {
@@ -193,7 +268,7 @@ func (x PackageState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PackageState.Descriptor instead.
 func (PackageState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_download_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_download_proto_rawDescGZIP(), []int{3}
 }
 
 // CreatePackageRequest names the set of a package and its shape.
@@ -239,8 +314,14 @@ type CreatePackageRequest struct {
 	// lossless coder for its pixels) is left out and named in left_out. The
 	// converted bytes are removed from the storage when the package ends.
 	TransferSyntax string `protobuf:"bytes,11,opt,name=transfer_syntax,json=transferSyntax,proto3" json:"transfer_syntax,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// A table of the instances beside the files, as metadata.csv or
+	// metadata.jsonl in each part, listed in its manifest (in a BagIt bag, as a
+	// tag file listed in tagmanifest-sha256.txt, so a bag's payload is only the
+	// instances). It holds archive values only: labels, ids and UIDs, never a
+	// patient's name or an original identifier. At most 100,000 instances.
+	Metadata      PackageMetadata `protobuf:"varint,12,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreatePackageRequest) Reset() {
@@ -350,6 +431,13 @@ func (x *CreatePackageRequest) GetTransferSyntax() string {
 	return ""
 }
 
+func (x *CreatePackageRequest) GetMetadata() PackageMetadata {
+	if x != nil {
+		return x.Metadata
+	}
+	return PackageMetadata_PACKAGE_METADATA_UNSPECIFIED
+}
+
 // PlanPackageRequest asks what a package would be: the fields of CreatePackageRequest, with
 // the same meaning.
 type PlanPackageRequest struct {
@@ -376,8 +464,10 @@ type PlanPackageRequest struct {
 	Description string `protobuf:"bytes,10,opt,name=description,proto3" json:"description,omitempty"`
 	// As in CreatePackageRequest.
 	TransferSyntax string `protobuf:"bytes,11,opt,name=transfer_syntax,json=transferSyntax,proto3" json:"transfer_syntax,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// As in CreatePackageRequest.
+	Metadata      PackageMetadata `protobuf:"varint,12,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlanPackageRequest) Reset() {
@@ -487,6 +577,13 @@ func (x *PlanPackageRequest) GetTransferSyntax() string {
 	return ""
 }
 
+func (x *PlanPackageRequest) GetMetadata() PackageMetadata {
+	if x != nil {
+		return x.Metadata
+	}
+	return PackageMetadata_PACKAGE_METADATA_UNSPECIFIED
+}
+
 // PackageLeftOut is a reference a package does not hold, and why.
 type PackageLeftOut struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -581,7 +678,10 @@ type DownloadPackage struct {
 	Masked bool `protobuf:"varint,16,opt,name=masked,proto3" json:"masked,omitempty"`
 	// The references it does not hold, with the reason, in the order given
 	// (at most 100,000).
-	LeftOut       []*PackageLeftOut `protobuf:"bytes,17,rep,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`
+	LeftOut []*PackageLeftOut `protobuf:"bytes,17,rep,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`
+	// The table of instances the package carries, as resolved (never
+	// unspecified).
+	Metadata      PackageMetadata `protobuf:"varint,18,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -733,6 +833,13 @@ func (x *DownloadPackage) GetLeftOut() []*PackageLeftOut {
 		return x.LeftOut
 	}
 	return nil
+}
+
+func (x *DownloadPackage) GetMetadata() PackageMetadata {
+	if x != nil {
+		return x.Metadata
+	}
+	return PackageMetadata_PACKAGE_METADATA_UNSPECIFIED
 }
 
 // PackagePart is one part of a package's archive.
@@ -1364,7 +1471,7 @@ var File_nopacs_v1_download_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/download.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaa\x03\n" +
+	"\x18nopacs/v1/download.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe2\x03\n" +
 	"\x14CreatePackageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1e\n" +
 	"\n" +
@@ -1380,7 +1487,8 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\blifetime\x18\t \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12 \n" +
 	"\vdescription\x18\n" +
 	" \x01(\tR\vdescription\x12'\n" +
-	"\x0ftransfer_syntax\x18\v \x01(\tR\x0etransferSyntax\"\xa8\x03\n" +
+	"\x0ftransfer_syntax\x18\v \x01(\tR\x0etransferSyntax\x126\n" +
+	"\bmetadata\x18\f \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\"\xe0\x03\n" +
 	"\x12PlanPackageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1e\n" +
 	"\n" +
@@ -1396,10 +1504,11 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\blifetime\x18\t \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12 \n" +
 	"\vdescription\x18\n" +
 	" \x01(\tR\vdescription\x12'\n" +
-	"\x0ftransfer_syntax\x18\v \x01(\tR\x0etransferSyntax\"F\n" +
+	"\x0ftransfer_syntax\x18\v \x01(\tR\x0etransferSyntax\x126\n" +
+	"\bmetadata\x18\f \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\"F\n" +
 	"\x0ePackageLeftOut\x12\x1c\n" +
 	"\treference\x18\x01 \x01(\tR\treference\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x99\x05\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xd1\x05\n" +
 	"\x0fDownloadPackage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x17.nopacs.v1.PackageStateR\x05state\x12;\n" +
@@ -1423,7 +1532,8 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"goneReason\x12\x15\n" +
 	"\x06key_id\x18\x0f \x01(\tR\x05keyId\x12\x16\n" +
 	"\x06masked\x18\x10 \x01(\bR\x06masked\x124\n" +
-	"\bleft_out\x18\x11 \x03(\v2\x19.nopacs.v1.PackageLeftOutR\aleftOut\"w\n" +
+	"\bleft_out\x18\x11 \x03(\v2\x19.nopacs.v1.PackageLeftOutR\aleftOut\x126\n" +
+	"\bmetadata\x18\x12 \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\"w\n" +
 	"\vPackagePart\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x15\n" +
 	"\x03url\x18\x02 \x01(\tB\x03\x80\x01\x01R\x03url\x12\x14\n" +
@@ -1466,11 +1576,17 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\rPackageFormat\x12\x1e\n" +
 	"\x1aPACKAGE_FORMAT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PACKAGE_FORMAT_TAR\x10\x01\x12\x16\n" +
-	"\x12PACKAGE_FORMAT_ZIP\x10\x02*c\n" +
+	"\x12PACKAGE_FORMAT_ZIP\x10\x02*}\n" +
 	"\rPackageLayout\x12\x1e\n" +
 	"\x1aPACKAGE_LAYOUT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14PACKAGE_LAYOUT_PLAIN\x10\x01\x12\x18\n" +
-	"\x14PACKAGE_LAYOUT_BAGIT\x10\x02*{\n" +
+	"\x14PACKAGE_LAYOUT_BAGIT\x10\x02\x12\x18\n" +
+	"\x14PACKAGE_LAYOUT_MEDIA\x10\x03*\x84\x01\n" +
+	"\x0fPackageMetadata\x12 \n" +
+	"\x1cPACKAGE_METADATA_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15PACKAGE_METADATA_NONE\x10\x01\x12\x18\n" +
+	"\x14PACKAGE_METADATA_CSV\x10\x02\x12\x1a\n" +
+	"\x16PACKAGE_METADATA_JSONL\x10\x03*{\n" +
 	"\fPackageState\x12\x1d\n" +
 	"\x19PACKAGE_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13PACKAGE_STATE_READY\x10\x01\x12\x1b\n" +
@@ -1498,66 +1614,70 @@ func file_nopacs_v1_download_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_download_proto_rawDescData
 }
 
-var file_nopacs_v1_download_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_nopacs_v1_download_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_nopacs_v1_download_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_nopacs_v1_download_proto_goTypes = []any{
 	(PackageFormat)(0),            // 0: nopacs.v1.PackageFormat
 	(PackageLayout)(0),            // 1: nopacs.v1.PackageLayout
-	(PackageState)(0),             // 2: nopacs.v1.PackageState
-	(*CreatePackageRequest)(nil),  // 3: nopacs.v1.CreatePackageRequest
-	(*PlanPackageRequest)(nil),    // 4: nopacs.v1.PlanPackageRequest
-	(*PackageLeftOut)(nil),        // 5: nopacs.v1.PackageLeftOut
-	(*DownloadPackage)(nil),       // 6: nopacs.v1.DownloadPackage
-	(*PackagePart)(nil),           // 7: nopacs.v1.PackagePart
-	(*CreatePackageResponse)(nil), // 8: nopacs.v1.CreatePackageResponse
-	(*PlanPackageResponse)(nil),   // 9: nopacs.v1.PlanPackageResponse
-	(*GetPackageRequest)(nil),     // 10: nopacs.v1.GetPackageRequest
-	(*GetPackageResponse)(nil),    // 11: nopacs.v1.GetPackageResponse
-	(*ListPackagesRequest)(nil),   // 12: nopacs.v1.ListPackagesRequest
-	(*ListPackagesResponse)(nil),  // 13: nopacs.v1.ListPackagesResponse
-	(*RevokePackageRequest)(nil),  // 14: nopacs.v1.RevokePackageRequest
-	(*RevokePackageResponse)(nil), // 15: nopacs.v1.RevokePackageResponse
-	(*DownloadChanged)(nil),       // 16: nopacs.v1.DownloadChanged
-	(*durationpb.Duration)(nil),   // 17: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
+	(PackageMetadata)(0),          // 2: nopacs.v1.PackageMetadata
+	(PackageState)(0),             // 3: nopacs.v1.PackageState
+	(*CreatePackageRequest)(nil),  // 4: nopacs.v1.CreatePackageRequest
+	(*PlanPackageRequest)(nil),    // 5: nopacs.v1.PlanPackageRequest
+	(*PackageLeftOut)(nil),        // 6: nopacs.v1.PackageLeftOut
+	(*DownloadPackage)(nil),       // 7: nopacs.v1.DownloadPackage
+	(*PackagePart)(nil),           // 8: nopacs.v1.PackagePart
+	(*CreatePackageResponse)(nil), // 9: nopacs.v1.CreatePackageResponse
+	(*PlanPackageResponse)(nil),   // 10: nopacs.v1.PlanPackageResponse
+	(*GetPackageRequest)(nil),     // 11: nopacs.v1.GetPackageRequest
+	(*GetPackageResponse)(nil),    // 12: nopacs.v1.GetPackageResponse
+	(*ListPackagesRequest)(nil),   // 13: nopacs.v1.ListPackagesRequest
+	(*ListPackagesResponse)(nil),  // 14: nopacs.v1.ListPackagesResponse
+	(*RevokePackageRequest)(nil),  // 15: nopacs.v1.RevokePackageRequest
+	(*RevokePackageResponse)(nil), // 16: nopacs.v1.RevokePackageResponse
+	(*DownloadChanged)(nil),       // 17: nopacs.v1.DownloadChanged
+	(*durationpb.Duration)(nil),   // 18: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_nopacs_v1_download_proto_depIdxs = []int32{
 	0,  // 0: nopacs.v1.CreatePackageRequest.format:type_name -> nopacs.v1.PackageFormat
 	1,  // 1: nopacs.v1.CreatePackageRequest.layout:type_name -> nopacs.v1.PackageLayout
-	17, // 2: nopacs.v1.CreatePackageRequest.lifetime:type_name -> google.protobuf.Duration
-	0,  // 3: nopacs.v1.PlanPackageRequest.format:type_name -> nopacs.v1.PackageFormat
-	1,  // 4: nopacs.v1.PlanPackageRequest.layout:type_name -> nopacs.v1.PackageLayout
-	17, // 5: nopacs.v1.PlanPackageRequest.lifetime:type_name -> google.protobuf.Duration
-	2,  // 6: nopacs.v1.DownloadPackage.state:type_name -> nopacs.v1.PackageState
-	18, // 7: nopacs.v1.DownloadPackage.create_time:type_name -> google.protobuf.Timestamp
-	18, // 8: nopacs.v1.DownloadPackage.expire_time:type_name -> google.protobuf.Timestamp
-	18, // 9: nopacs.v1.DownloadPackage.revoke_time:type_name -> google.protobuf.Timestamp
-	0,  // 10: nopacs.v1.DownloadPackage.format:type_name -> nopacs.v1.PackageFormat
-	1,  // 11: nopacs.v1.DownloadPackage.layout:type_name -> nopacs.v1.PackageLayout
-	5,  // 12: nopacs.v1.DownloadPackage.left_out:type_name -> nopacs.v1.PackageLeftOut
-	6,  // 13: nopacs.v1.CreatePackageResponse.package:type_name -> nopacs.v1.DownloadPackage
-	7,  // 14: nopacs.v1.CreatePackageResponse.parts:type_name -> nopacs.v1.PackagePart
-	6,  // 15: nopacs.v1.PlanPackageResponse.package:type_name -> nopacs.v1.DownloadPackage
-	7,  // 16: nopacs.v1.PlanPackageResponse.parts:type_name -> nopacs.v1.PackagePart
-	6,  // 17: nopacs.v1.GetPackageResponse.package:type_name -> nopacs.v1.DownloadPackage
-	2,  // 18: nopacs.v1.ListPackagesRequest.state:type_name -> nopacs.v1.PackageState
-	6,  // 19: nopacs.v1.ListPackagesResponse.packages:type_name -> nopacs.v1.DownloadPackage
-	6,  // 20: nopacs.v1.RevokePackageResponse.package:type_name -> nopacs.v1.DownloadPackage
-	3,  // 21: nopacs.v1.DownloadService.CreatePackage:input_type -> nopacs.v1.CreatePackageRequest
-	4,  // 22: nopacs.v1.DownloadService.PlanPackage:input_type -> nopacs.v1.PlanPackageRequest
-	10, // 23: nopacs.v1.DownloadService.GetPackage:input_type -> nopacs.v1.GetPackageRequest
-	12, // 24: nopacs.v1.DownloadService.ListPackages:input_type -> nopacs.v1.ListPackagesRequest
-	14, // 25: nopacs.v1.DownloadService.RevokePackage:input_type -> nopacs.v1.RevokePackageRequest
-	8,  // 26: nopacs.v1.DownloadService.CreatePackage:output_type -> nopacs.v1.CreatePackageResponse
-	9,  // 27: nopacs.v1.DownloadService.PlanPackage:output_type -> nopacs.v1.PlanPackageResponse
-	11, // 28: nopacs.v1.DownloadService.GetPackage:output_type -> nopacs.v1.GetPackageResponse
-	13, // 29: nopacs.v1.DownloadService.ListPackages:output_type -> nopacs.v1.ListPackagesResponse
-	15, // 30: nopacs.v1.DownloadService.RevokePackage:output_type -> nopacs.v1.RevokePackageResponse
-	26, // [26:31] is the sub-list for method output_type
-	21, // [21:26] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	18, // 2: nopacs.v1.CreatePackageRequest.lifetime:type_name -> google.protobuf.Duration
+	2,  // 3: nopacs.v1.CreatePackageRequest.metadata:type_name -> nopacs.v1.PackageMetadata
+	0,  // 4: nopacs.v1.PlanPackageRequest.format:type_name -> nopacs.v1.PackageFormat
+	1,  // 5: nopacs.v1.PlanPackageRequest.layout:type_name -> nopacs.v1.PackageLayout
+	18, // 6: nopacs.v1.PlanPackageRequest.lifetime:type_name -> google.protobuf.Duration
+	2,  // 7: nopacs.v1.PlanPackageRequest.metadata:type_name -> nopacs.v1.PackageMetadata
+	3,  // 8: nopacs.v1.DownloadPackage.state:type_name -> nopacs.v1.PackageState
+	19, // 9: nopacs.v1.DownloadPackage.create_time:type_name -> google.protobuf.Timestamp
+	19, // 10: nopacs.v1.DownloadPackage.expire_time:type_name -> google.protobuf.Timestamp
+	19, // 11: nopacs.v1.DownloadPackage.revoke_time:type_name -> google.protobuf.Timestamp
+	0,  // 12: nopacs.v1.DownloadPackage.format:type_name -> nopacs.v1.PackageFormat
+	1,  // 13: nopacs.v1.DownloadPackage.layout:type_name -> nopacs.v1.PackageLayout
+	6,  // 14: nopacs.v1.DownloadPackage.left_out:type_name -> nopacs.v1.PackageLeftOut
+	2,  // 15: nopacs.v1.DownloadPackage.metadata:type_name -> nopacs.v1.PackageMetadata
+	7,  // 16: nopacs.v1.CreatePackageResponse.package:type_name -> nopacs.v1.DownloadPackage
+	8,  // 17: nopacs.v1.CreatePackageResponse.parts:type_name -> nopacs.v1.PackagePart
+	7,  // 18: nopacs.v1.PlanPackageResponse.package:type_name -> nopacs.v1.DownloadPackage
+	8,  // 19: nopacs.v1.PlanPackageResponse.parts:type_name -> nopacs.v1.PackagePart
+	7,  // 20: nopacs.v1.GetPackageResponse.package:type_name -> nopacs.v1.DownloadPackage
+	3,  // 21: nopacs.v1.ListPackagesRequest.state:type_name -> nopacs.v1.PackageState
+	7,  // 22: nopacs.v1.ListPackagesResponse.packages:type_name -> nopacs.v1.DownloadPackage
+	7,  // 23: nopacs.v1.RevokePackageResponse.package:type_name -> nopacs.v1.DownloadPackage
+	4,  // 24: nopacs.v1.DownloadService.CreatePackage:input_type -> nopacs.v1.CreatePackageRequest
+	5,  // 25: nopacs.v1.DownloadService.PlanPackage:input_type -> nopacs.v1.PlanPackageRequest
+	11, // 26: nopacs.v1.DownloadService.GetPackage:input_type -> nopacs.v1.GetPackageRequest
+	13, // 27: nopacs.v1.DownloadService.ListPackages:input_type -> nopacs.v1.ListPackagesRequest
+	15, // 28: nopacs.v1.DownloadService.RevokePackage:input_type -> nopacs.v1.RevokePackageRequest
+	9,  // 29: nopacs.v1.DownloadService.CreatePackage:output_type -> nopacs.v1.CreatePackageResponse
+	10, // 30: nopacs.v1.DownloadService.PlanPackage:output_type -> nopacs.v1.PlanPackageResponse
+	12, // 31: nopacs.v1.DownloadService.GetPackage:output_type -> nopacs.v1.GetPackageResponse
+	14, // 32: nopacs.v1.DownloadService.ListPackages:output_type -> nopacs.v1.ListPackagesResponse
+	16, // 33: nopacs.v1.DownloadService.RevokePackage:output_type -> nopacs.v1.RevokePackageResponse
+	29, // [29:34] is the sub-list for method output_type
+	24, // [24:29] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_download_proto_init() }
@@ -1570,7 +1690,7 @@ func file_nopacs_v1_download_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_download_proto_rawDesc), len(file_nopacs_v1_download_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      4,
 			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,

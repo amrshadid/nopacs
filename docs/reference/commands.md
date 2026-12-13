@@ -491,8 +491,10 @@ Usage: `nopacs dataset package create <tenant> [<patient>[/<study>[/<series>[/<i
 | `--dry-run` | bool |  | say what the command would do and send nothing |
 | `--exclude` | stringArray |  | take a patient, study, series or instance out of the set (repeatable) |
 | `--format` | string | `tar` | the archive: tar, or zip of stored (uncompressed) files, which needs every member's CRC-32 |
-| `--layout` | string | `plain` | plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/ |
+| `--layout` | string | `plain` | plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/; media: a DICOM file-set with a DICOMDIR (PS3.10), which takes no --path-template |
 | `--lifetime` | string |  | how long the package lives, such as 12h or 7d (at most the tenant's download.package-lifetime; default that setting) |
+| `--link-file` | string |  | write each part's link to this new file (private to you, never overwritten) and print only where it is, so a link need not pass through a terminal log or an assistant's conversation |
+| `--metadata` | string | `none` | a table of the files beside them, the rows of an export: none, csv (metadata.csv) or jsonl (metadata.jsonl); never an identifying attribute |
 | `--part-bytes` | string |  | cut the set at file boundaries into archives of at most this size, each with its own link, such as 4GiB (at least 64MiB; default one archive) |
 | `--path-template` | string |  | where each file sits, from {patient} {study} {series} {modality} {series_number} {series_description} {instance_number} {instance} (default {patient}/{study}/{series}/{instance}.dcm) |
 | `--search` | string |  | add the series a search finds, in the language of the search command, read at the series level |
@@ -503,13 +505,13 @@ Usage: `nopacs dataset package create <tenant> [<patient>[/<study>[/<series>[/<i
 
 List a tenant's download packages, newest first
 
-Usage: `nopacs dataset package list <tenant> [--key KEY_ID] [--state ready|preparing|gone] [--expired] [flags]`
+Usage: `nopacs dataset package list <tenant> [--key-id KEY_ID] [--state ready|preparing|gone] [--expired] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--expired` | bool |  | list packages past their end too |
-| `--key` | string |  | only the packages this key (its id) made; an admin may name any key, another caller only its own |
+| `--key-id` | string |  | only the packages this key (its id) made; an admin may name any key, another caller only its own |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--state` | string |  | only packages in this state: ready, preparing or gone |
 
@@ -1147,6 +1149,7 @@ Usage: `nopacs mcp [flags]`
 | `--allow-origin` | stringArray |  | an Origin a browser-based client may send, such as https://app.example.org; repeat for more (requests without an Origin, as from a provider's servers, are not checked) |
 | `--allow-unmasked` | bool |  | also accept a key that is not masked, which can read original values and would hand them to the assistant's provider; refused by default |
 | `--gateway-key-file` | string |  | path of the gateway's own key, which seals its tokens (not a key of the archive); made, private to you, on first start (default: mcp-gateway.key beside the contexts file); a new file signs every assistant out |
+| `--links-dir` | string |  | the folder the links of download packages made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
 | `--listen` | string |  | serve MCP over HTTP at this HOST:PORT instead of standard input and output, for an assistant that connects from its provider's cloud; without --tls-cert only a loopback address such as 127.0.0.1:8765 |
 | `--lookup-budget` | int | `8` | how many keys the archive may refuse in a minute before the gateway stops asking it and answers 429, half for keys it knows and half for new ones (2 to 1000); keep it below the archive's access.failure-limit, which blocks the gateway's address for everyone at twice that |
 | `--public-url` | string |  | the address the assistants' providers reach the gateway at, such as https://mcp.example.org:8765, named in its sign-in documents (default: the --listen address, for a loopback one) |

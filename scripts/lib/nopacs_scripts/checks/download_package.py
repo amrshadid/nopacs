@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' download packages with tools that are not NoPACs: curl, tar,
-unzip, shasum, bagit.py and dcmtk's dcmdump.
+unzip, shasum, bagit.py and dcmtk's dcmdump (and pydicom's FileSet when it is installed).
 
 Input: the path of a JSON file
   {"base": <the server's URL, http://host:port>,
@@ -23,6 +23,9 @@ layout, a ZIP of the plain layout and a tar bag, the check
     of the ZIP) and verifies the plain layouts with `shasum -a 256 -c
     manifest-sha256.txt` and the bag with `python -m bagit --validate` (never
     --fast, which would not read the payload);
+  * for a file-set, reads the DICOMDIR with dcmdump and checks that every
+    member has a record with its Referenced File ID and SOP Instance UID,
+    and, with the metadata table, that it has a row for each member;
   * finds every original among the extracted members by the SOP Instance UID
     dcmdump reads from it;
 
@@ -83,7 +86,7 @@ def fetch(cfg, work, name, path, *args):
     return int(out.stdout.strip() or 0), fields, body
 
 
-def check_shape(cfg, work, problems, label, fmt, layout, template=""):
+def check_shape(cfg, work, problems, label, fmt, layout, template="", metadata=""):
     """Make, fetch, resume, extract and verify one package."""
 
     def expect(what, cond):
@@ -92,7 +95,8 @@ def check_shape(cfg, work, problems, label, fmt, layout, template=""):
         return cond
 
     made = api(cfg, "DownloadService/CreatePackage", {"tenant": cfg["tenant"], "references": cfg["references"], "format": fmt,
-                                                      "layout": layout, "pathTemplate": template, "description": label})
+                                                      "layout": layout, "pathTemplate": template, "description": label,
+                                                      "metadata": metadata or "PACKAGE_METADATA_NONE"})
     part = made["parts"][0]
     path, planned = part["url"], int(part["archiveBytes"])
     expect("the token is 43 characters of base64url: %r" % len(made["token"]), len(made["token"]) == 43)
@@ -161,13 +165,65 @@ def check_shape(cfg, work, problems, label, fmt, layout, template=""):
     found = []
     for base, _, names in os.walk(payload):
         for n in names:
-            if n.endswith(".dcm"):
+            # A file-set's instances have no extension (PS3.10 8.2).
+            if n.endswith(".dcm") or (layout == "PACKAGE_LAYOUT_MEDIA" and os.path.relpath(base, root).startswith("DICOM")):
                 found.append(uid_of(os.path.join(base, n)))
+    if layout == "PACKAGE_LAYOUT_MEDIA":
+        check_dicomdir(cfg, root, expect, uid_of)
+    if metadata:
+        check_table(root, metadata, len(found), expect)
     want = [uid_of(p) for p in cfg["originals"]]
     expect("the %d members have the SOP Instance UIDs of the %d originals: missing %d, extra %d" % (
         len(found), len(want), len(set(want) - set(found)), len(set(found) - set(want))),
         sorted(found, key=str) == sorted(want, key=str) and None not in found)
     return made
+
+
+def check_dicomdir(cfg, root, expect, uid_of):
+    """Read the DICOMDIR with dcmdump: every member is named by a record with
+    its Referenced File ID and its SOP Instance UID (PS3.3 F.5)."""
+    code, out = run([cfg["dcmdump"], os.path.join(root, "DICOMDIR")])
+    if not expect("dcmdump of the DICOMDIR: %s" % out[:120], code == 0):
+        return
+    ids, uids = [], []
+    for line in out.splitlines():
+        if "(0004,1500)" in line and "[" in line:  # Referenced File ID
+            ids.append(line.split("[", 1)[1].split("]", 1)[0].replace("\\", "/"))
+        if "(0004,1511)" in line and "[" in line:  # Referenced SOP Instance UID in File
+            uids.append(line.split("[", 1)[1].split("]", 1)[0])
+    members = {}
+    for base, _, names in os.walk(os.path.join(root, "DICOM")):
+        for n in names:
+            path = os.path.join(base, n)
+            members[os.path.relpath(path, root).replace(os.sep, "/")] = uid_of(path)
+    expect("the DICOMDIR names %d files, the file-set holds %d" % (len(ids), len(members)), sorted(ids) == sorted(members))
+    expect("each record's SOP Instance UID is its file's", all(members.get(i) == u for i, u in zip(ids, uids)) and len(ids) == len(uids))
+    for i in ids:
+        parts = i.split("/")
+        expect("File ID %r: 5 components of at most 8 characters of A-Z, 0-9 and _ (PS3.10 8.2)" % i,
+               len(parts) == 5 and all(len(c) <= 8 and c.replace("_", "").isalnum() and c == c.upper() for c in parts))
+    try:
+        import pydicom
+        from pydicom.fileset import FileSet
+        fs = FileSet(pydicom.dcmread(os.path.join(root, "DICOMDIR")))
+        got = sorted(str(inst.SOPInstanceUID) for inst in fs)
+        expect("pydicom's FileSet walks %d instances, not the file-set's %d" % (len(got), len(members)),
+               got == sorted(u for u in members.values() if u))
+    except ImportError:
+        pass
+
+
+def check_table(root, metadata, count, expect):
+    """Read the metadata table as the format's own readers do."""
+    if metadata == "PACKAGE_METADATA_CSV":
+        import csv
+        with open(os.path.join(root, "metadata.csv"), newline="", encoding="utf-8") as f:
+            rows = list(csv.reader(f))
+        expect("metadata.csv: %d rows for %d files" % (len(rows) - 1, count), len(rows) - 1 == count and "path" in rows[0])
+    else:
+        with open(os.path.join(root, "metadata.jsonl"), encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f if line.strip()]
+        expect("metadata.jsonl: %d rows for %d files" % (len(rows) - 1, count), len(rows) - 1 == count and rows[-1].get("_end") is True)
 
 
 def main(argv):
@@ -178,7 +234,9 @@ def main(argv):
     try:
         made = check_shape(cfg, work, problems, "tar-plain", "PACKAGE_FORMAT_TAR", "PACKAGE_LAYOUT_PLAIN")
         check_shape(cfg, work, problems, "zip-plain", "PACKAGE_FORMAT_ZIP", "PACKAGE_LAYOUT_PLAIN", "{series}/{instance}.dcm")
-        check_shape(cfg, work, problems, "tar-bagit", "PACKAGE_FORMAT_TAR", "PACKAGE_LAYOUT_BAGIT")
+        check_shape(cfg, work, problems, "tar-bagit", "PACKAGE_FORMAT_TAR", "PACKAGE_LAYOUT_BAGIT", metadata="PACKAGE_METADATA_JSONL")
+        check_shape(cfg, work, problems, "tar-media", "PACKAGE_FORMAT_TAR", "PACKAGE_LAYOUT_MEDIA", metadata="PACKAGE_METADATA_CSV")
+        check_shape(cfg, work, problems, "zip-media", "PACKAGE_FORMAT_ZIP", "PACKAGE_LAYOUT_MEDIA")
 
         url = made["parts"][0]["url"]
         status, h, _ = fetch(cfg, work, "ended.before", url, "-H", "Range: bytes=0-9")

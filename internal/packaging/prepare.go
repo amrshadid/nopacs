@@ -50,6 +50,7 @@ type PrepareDB interface {
 	Package(ctx context.Context, id string) (tenant.Package, error)
 	PackageMembers(ctx context.Context, id string, part int, page master.Page) ([]tenant.PackageMember, string, error)
 	PackageMembersToPrepare(ctx context.Context, id string, limit int) ([]tenant.PackageMember, error)
+	PackageLeftOut(ctx context.Context, id string) ([]tenant.PackageLeftOut, error)
 	RecordPreparedMember(ctx context.Context, id string, ord int, m tenant.PreparedMember) error
 	LeavePreparedMemberOut(ctx context.Context, id string, ord int, left tenant.PackageLeftOut) (tenant.Package, error)
 	SetPackageState(ctx context.Context, id string, c tenant.PackageStateChange) (tenant.Package, error)
@@ -74,8 +75,11 @@ type Decoder interface {
 type PrepareConfig struct {
 	// DB is the tenant's database; its writes may be fenced.
 	DB PrepareDB
-	// Source reads the archived instances.
+	// Source reads the archived instances and the series' metadata files.
 	Source Source
+	// Catalog is what the files the archive writes itself are made from
+	// (Computed).
+	Catalog CatalogReads
 	// Decode bounds the transcodes.
 	Decode Decoder
 	// Open opens the storage a package's converted bytes are written to,
@@ -101,8 +105,8 @@ type Preparer struct{ cfg PrepareConfig }
 // NewPreparer returns a Preparer over cfg, or an Invalid error when a part
 // of cfg is missing.
 func NewPreparer(cfg PrepareConfig) (*Preparer, error) {
-	if cfg.DB == nil || cfg.Source == nil || cfg.Decode == nil || cfg.Open == nil || cfg.MaxBytes == nil {
-		return nil, fault.New(fault.Invalid, "a preparer needs a database, a source, the decode bounds, a storage opener and the package size bound")
+	if cfg.DB == nil || cfg.Source == nil || cfg.Catalog == nil || cfg.Decode == nil || cfg.Open == nil || cfg.MaxBytes == nil {
+		return nil, fault.New(fault.Invalid, "a preparer needs a database, a source, the catalog, the decode bounds, a storage opener and the package size bound")
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -305,9 +309,22 @@ func (p *Preparer) finish(ctx context.Context, pk tenant.Package) error {
 	if total > limit {
 		return p.end(ctx, cur, goneTooLarge)
 	}
-	shape := Shape{ID: cur.ID, Format: cur.Format, Layout: cur.Layout, PartBytes: cur.PartBytes, FixedTime: cur.FixedTime, SafePathVersion: cur.SafePathVersion}
+	left, err := p.cfg.DB.PackageLeftOut(ctx, cur.ID)
+	if err != nil {
+		return err
+	}
+	files, err := Computed{DB: p.cfg.Catalog, Source: p.cfg.Source}.Files(ctx, cur, members, left)
+	switch {
+	case fault.KindOf(err) == fault.Precondition || fault.KindOf(err) == fault.Invalid:
+		// An instance that cannot be indexed stays so: the package ends with
+		// the reason, and its maker asks for another layout.
+		return p.end(ctx, cur, fault.Message(err))
+	case err != nil:
+		return err
+	}
+	shape := Shape{ID: cur.ID, Format: cur.Format, Layout: cur.Layout, Metadata: cur.Metadata, PartBytes: cur.PartBytes, FixedTime: cur.FixedTime, SafePathVersion: cur.SafePathVersion}
 	_, err = p.cfg.DB.SetPackageState(ctx, cur.ID, tenant.PackageStateChange{
-		State: tenant.PackageReady, ETag: shape.ETag(members, cur.Parts), Bytes: total, At: p.cfg.Now()})
+		State: tenant.PackageReady, ETag: shape.ETag(members, cur.Parts, files), Bytes: total, Files: files, At: p.cfg.Now()})
 	return err
 }
 
@@ -332,7 +349,13 @@ func RemovePrepared(ctx context.Context, store blob.Store, id string) (int, erro
 			return removed, err
 		}
 		for _, k := range page.Keys {
-			if err := store.Delete(ctx, k); err != nil {
+			if !strings.HasPrefix(k, prefix) {
+				return removed, fault.New(fault.Internal, "a listing under a package's prefix returned a key outside it")
+			}
+			// Purge, not Delete: a converted instance is a copy of a patient's
+			// file, and on a versioned bucket a delete leaves the bytes behind
+			// as a noncurrent version.
+			if _, err := store.Purge(ctx, k); err != nil {
 				return removed, err
 			}
 			removed++

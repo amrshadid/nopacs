@@ -80,18 +80,18 @@ func TestShapeETagFollowsTheBytes(t *testing.T) {
 	members := func() []tenant.PackageMember {
 		return []tenant.PackageMember{{Ord: 0, Path: "a/b.dcm", Size: 10, SHA256: tenant.SHA256{1}}, {Ord: 1, Path: "a/c.dcm", Size: 20, SHA256: tenant.SHA256{2}}}
 	}
-	base := shape.ETag(members(), 1)
-	if base != shape.ETag(members(), 1) || len(base) != 32 {
+	base := shape.ETag(members(), 1, nil)
+	if base != shape.ETag(members(), 1, nil) || len(base) != 32 {
 		t.Fatalf("the tag is not stable or not 32 characters: %q", base)
 	}
 	changed := map[string]string{}
 	m := members()
 	m[1].SHA256 = tenant.SHA256{3}
-	changed["a checksum"] = shape.ETag(m, 1)
+	changed["a checksum"] = shape.ETag(m, 1, nil)
 	m = members()
 	m[0].Path = "a/z.dcm"
-	changed["a path"] = shape.ETag(m, 1)
-	changed["the part count"] = shape.ETag(members(), 2)
+	changed["a path"] = shape.ETag(m, 1, nil)
+	changed["the part count"] = shape.ETag(members(), 2, nil)
 	for name, mod := range map[string]func(*packaging.Shape){
 		"the format": func(s *packaging.Shape) { s.Format = tenant.PackageZip },
 		"the layout": func(s *packaging.Shape) { s.Layout = tenant.PackageBagIt },
@@ -101,7 +101,7 @@ func TestShapeETagFollowsTheBytes(t *testing.T) {
 	} {
 		s := shape
 		mod(&s)
-		changed[name] = s.ETag(members(), 1)
+		changed[name] = s.ETag(members(), 1, nil)
 	}
 	seen := map[string]string{base: "the original"}
 	for name, tag := range changed {
@@ -150,7 +150,7 @@ func TestPartsHoldAtMostMaxPartMembers(t *testing.T) {
 			t.Errorf("bound %d: the parts hold %d members, want %d", bound, next, total)
 		}
 		// Each part is named after its place, as a package cut by bytes is.
-		c, err := shape.Container(parts[2], 3, 3)
+		c, err := shape.Container(parts[2], 3, 3, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,7 +225,7 @@ func TestShapeCutsPartsAtMemberBounds(t *testing.T) {
 	}
 	var count int
 	for i, part := range parts {
-		c, err := shape.Container(part, i+1, len(parts))
+		c, err := shape.Container(part, i+1, len(parts), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

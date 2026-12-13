@@ -367,8 +367,14 @@ func (s *packageSource) layout(ctx context.Context, part int) (*pack.Container, 
 				return rc, nil
 			}}
 	}
-	shape := packaging.Shape{ID: s.pk.ID, Format: s.pk.Format, Layout: s.pk.Layout, PartBytes: s.pk.PartBytes, FixedTime: s.pk.FixedTime, SafePathVersion: s.pk.SafePathVersion}
-	cont, err := shape.Container(payload, part, s.pk.Parts)
+	// The files the archive writes itself were made when its bytes were fixed
+	// and are read as they were kept, never made again.
+	files, err := s.p.PackageFiles(ctx, s.pk.ID, part-1)
+	if err != nil {
+		return nil, err
+	}
+	shape := packaging.Shape{ID: s.pk.ID, Format: s.pk.Format, Layout: s.pk.Layout, Metadata: s.pk.Metadata, PartBytes: s.pk.PartBytes, FixedTime: s.pk.FixedTime, SafePathVersion: s.pk.SafePathVersion}
+	cont, err := shape.Container(payload, part, s.pk.Parts, packaging.ExtraMembers(files, part-1))
 	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "api: a package's part cannot be laid out")
 	}

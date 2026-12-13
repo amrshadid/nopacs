@@ -165,7 +165,7 @@ func loadSelection(path, tenant, layout string, refs, excludes []string) (*selec
 	}
 	s.search, s.frozen = doc.Search, doc.Frozen
 	if s.media != nil {
-		if err := s.media.restore(doc.Media); err != nil {
+		if err := restoreMediaIDs(s.media, doc.Media); err != nil {
 			return nil, fmt.Errorf("%s: %w: move it away, or name another with --selection", path, err)
 		}
 	}
@@ -266,7 +266,7 @@ func (s *selection) recordLocal(rel string, bytes int64, sha string, st fs.FileI
 func (s *selection) fileID(ref [4]string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id, fresh := s.media.assign(ref)
+	id, fresh := s.media.Assign(ref)
 	if fresh {
 		s.dirty = true
 	}
@@ -373,7 +373,7 @@ func (s *selection) save() error {
 	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Search: s.search, Frozen: s.frozen, Files: s.entries()}
 	if s.media != nil {
 		s.mu.Lock()
-		doc.Media = s.media.list()
+		doc.Media = s.media.List()
 		s.mu.Unlock()
 	}
 	var buf bytes.Buffer

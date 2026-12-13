@@ -4,6 +4,8 @@ package cli_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,6 +25,8 @@ func TestMCPPackagesPreviewThePlanThenMakeTheLink(t *testing.T) {
 	r.fake.StrictPackages()
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-01", StudyLabel: "stu-01", Label: "ser-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)},
 		inst("1.2.3.9.1", 100), inst("1.2.3.9.2", 200))
+	config := filepath.Join(t.TempDir(), "contexts.json")
+	r.env["NOPACS_CONFIG"] = config
 	m := startMCP(t, r.env)
 
 	create := `{"action":"dataset package create","args":["lab1","pat-01/stu-01/ser-1"],"flags":{"layout":"bagit","description":"for the viewer"}}`
@@ -41,8 +45,24 @@ func TestMCPPackagesPreviewThePlanThenMakeTheLink(t *testing.T) {
 
 	done := m.toolDoc("manage_packages", withToken(create, token))
 	answer := fmt.Sprint(done["answer"])
-	if done["done"] != true || !strings.Contains(answer, "/packages/lab1/faketoken0001/1") || !strings.Contains(answer, "pkg_0001") {
-		t.Fatalf("create confirmed: %v", done)
+	if done["done"] != true || !strings.Contains(answer, "pkg_0001") || strings.Contains(fmt.Sprint(done), "faketoken") || strings.Contains(fmt.Sprint(done), "/packages/lab1/") {
+		t.Fatalf("create confirmed holds the link or lacks the package: %v", done)
+	}
+	// The link is in a private file beside the contexts file, which the
+	// answer names, and nowhere in the conversation.
+	made, _ := done["answer"].(map[string]any)
+	path, _ := made["linkFile"].(string)
+	if path == "" || filepath.Dir(path) != filepath.Join(filepath.Dir(config), "package-links") || !strings.Contains(fmt.Sprint(done["next"]), "linkFile") {
+		t.Fatalf("the answer does not name the link file: %v", done)
+	}
+	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("link file: %v %v", st, err)
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "/packages/lab1/faketoken0001/1") {
+		t.Errorf("the link file holds %q", b)
+	}
+	if text, isErr := m.tool("manage_packages", `{"action":"dataset package create","args":["lab1","pat-01"],"flags":{"link-file":"x"}}`); !isErr || strings.Contains(text, "faketoken") {
+		t.Errorf("a flag that would choose the link's file: %s", text)
 	}
 	req, _ := r.fake.LastRequest("/nopacs.v1.DownloadService/CreatePackage").(*v1.CreatePackageRequest)
 	if req.GetLayout() != v1.PackageLayout_PACKAGE_LAYOUT_BAGIT || req.GetDescription() != "for the viewer" {

@@ -31,7 +31,7 @@ All notable changes to NoPACs are written here. The form is
   converted once and written to the package's own place on the tenant's
   storage), answers 503 with Retry-After until it is ready, names the
   instances that cannot be converted without loss as left out, and has its
-  converted bytes removed when it ends. The events `download_ready`,
+  converted bytes purged when it ends. The events `download_ready`,
   `download_expired`, `download_revoked` and `download_gone` tell a
   platform when a package is ready or has ended.
 - Download packages from the command line (`nopacs dataset package
@@ -42,6 +42,21 @@ All notable changes to NoPACs are written here. The form is
   which holds packages to curl, tar, unzip, Python, 7-Zip and bagit.py. A
   file whose path is another member's folder is given a fixed suffix (path
   rules version 2), so the same set always makes the same paths.
+  The `manage_packages` tool never answers a package's link into the
+  conversation: it writes the link to a new private file in the folder
+  `nopacs mcp --links-dir` names (by default beside the contexts file) and
+  answers the file's path.
+- Download packages as a DICOM file-set and with a table beside the files:
+  the layout `MEDIA` makes the package a DICOM file-set (PS3.10), with File
+  IDs and a `DICOMDIR` built from the series' metadata files and fixed with
+  the package's bytes (a set whose records cannot be built is refused when
+  it is made, with the reason); `metadata` `CSV` or `JSONL` adds
+  `metadata.csv` or `metadata.jsonl`, the rows of a search export of
+  archived values that name no person. A package that left references out
+  says so in the archive (`left-out.txt`; a tag file in a bag). Each is in
+  the manifest and fixed with the package's bytes. `nopacs dataset package
+  create` takes `--layout media`, `--metadata` and `--link-file`, and the
+  interactive program offers both choices.
 - `nopacs mcp config --format servers-json|entry-json|toml|command
   --context NAME` prints the entry that starts `nopacs mcp` in the shape an
   assistant's host takes (the `mcpServers` JSON object, one named JSON

@@ -96,6 +96,7 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"JobsHideUnmaskedTopics", testJobsHideUnmaskedTopics},
 		{"PackagesStored", testPackagesStored},
 		{"PackageRefusals", testPackageRefusals},
+		{"PackageFiles", testPackageFiles},
 		{"PackageLists", testPackageLists},
 		{"PackageLife", testPackageLife},
 		{"PackagesPerOwnerBound", testPackagesPerOwnerBound},

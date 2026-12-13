@@ -48,9 +48,22 @@ type builtPackage struct {
 	// storage is where a prepared package's converted bytes are written: the
 	// storage of its first instance. Empty for a package served as archived.
 	storage string
+	// stored are the files the archive writes itself, as they are kept with
+	// a package that is ready as it is made; none for one that is prepared,
+	// whose are made when it is ready.
+	stored []tenant.PackageFile
 	// partFiles and partSizes are each part's instance count and the exact
 	// length of its archive.
 	partFiles, partSizes []int64
+}
+
+// templateText is the path template the package records: the one its paths
+// were made from, none for a file-set, whose File IDs are its paths.
+func (b builtPackage) templateText() string {
+	if b.shape.Layout == tenant.PackageMedia {
+		return ""
+	}
+	return b.template.String()
 }
 
 // details are what the request's entry keeps of the package made: counts,
@@ -86,9 +99,17 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		return builtPackage{}, invalid("format", "is a format the contract defines")
 	}
 	switch ask.layout {
-	case v1.PackageLayout_PACKAGE_LAYOUT_UNSPECIFIED, v1.PackageLayout_PACKAGE_LAYOUT_PLAIN, v1.PackageLayout_PACKAGE_LAYOUT_BAGIT:
+	case v1.PackageLayout_PACKAGE_LAYOUT_UNSPECIFIED, v1.PackageLayout_PACKAGE_LAYOUT_PLAIN, v1.PackageLayout_PACKAGE_LAYOUT_BAGIT, v1.PackageLayout_PACKAGE_LAYOUT_MEDIA:
 	default:
 		return builtPackage{}, invalid("layout", "is a layout the contract defines")
+	}
+	switch ask.metadata {
+	case v1.PackageMetadata_PACKAGE_METADATA_UNSPECIFIED, v1.PackageMetadata_PACKAGE_METADATA_NONE, v1.PackageMetadata_PACKAGE_METADATA_CSV, v1.PackageMetadata_PACKAGE_METADATA_JSONL:
+	default:
+		return builtPackage{}, invalid("metadata", "is a table the contract defines")
+	}
+	if ask.layout == v1.PackageLayout_PACKAGE_LAYOUT_MEDIA && ask.template != "" {
+		return builtPackage{}, invalid("path_template", "is empty with the media layout: the File IDs of a DICOM file-set are its paths")
 	}
 	if ask.transferSyntax != "" {
 		// A lossy syntax is never a target: a lossy copy is a new instance
@@ -147,9 +168,13 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	if ask.format == v1.PackageFormat_PACKAGE_FORMAT_ZIP {
 		shape.Format = tenant.PackageZip
 	}
-	if ask.layout == v1.PackageLayout_PACKAGE_LAYOUT_BAGIT {
+	switch ask.layout {
+	case v1.PackageLayout_PACKAGE_LAYOUT_BAGIT:
 		shape.Layout = tenant.PackageBagIt
+	case v1.PackageLayout_PACKAGE_LAYOUT_MEDIA:
+		shape.Layout = tenant.PackageMedia
 	}
+	shape.Metadata = metadataName(ask.metadata)
 	var crcs map[string]tenant.CRC32
 	prepared := ask.transferSyntax != ""
 	// A prepared package's CRC-32s are those of the converted bytes, known
@@ -164,6 +189,13 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		return builtPackage{}, invalid("path_template", err.Error())
 	}
 	b := builtPackage{shape: shape, template: tmpl, now: now, expires: now.Add(life).Truncate(time.Second), rows: rows, left: res.LeftOut, bytes: res.Bytes}
+	if prepared {
+		b.storage = res.Items[0].Instance.Storage
+	}
+	files, err := c.packageFiles(ctx, d, p, ask, shape, id, rows, res.LeftOut)
+	if err != nil {
+		return builtPackage{}, err
+	}
 	for i, part := range parts {
 		b.partFiles = append(b.partFiles, int64(len(part)))
 		if prepared {
@@ -171,18 +203,47 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 			b.partSizes = append(b.partSizes, 0)
 			continue
 		}
-		cont, err := shape.Container(part, i+1, len(parts))
+		cont, err := shape.Container(part, i+1, len(parts), packaging.ExtraMembers(files, i))
 		if err != nil {
 			return builtPackage{}, err
 		}
 		b.partSizes = append(b.partSizes, cont.Size())
 	}
 	if prepared {
-		b.storage = res.Items[0].Instance.Storage
 		return b, nil
 	}
-	b.etag = shape.ETag(rows, len(parts))
+	b.stored = files
+	b.etag = shape.ETag(rows, len(parts), files)
 	return b, nil
+}
+
+// packageFiles makes the files the archive writes itself, from the rows as
+// they are: the DICOMDIR of a file-set, the table of instances, and the list
+// of what was left out. A package that asks for none of the first two and
+// leaves nothing out has none, and reads nothing. The members' headers and
+// rows are read here, once: a request for a plan reads them as the request
+// for the package does, so the sizes it answers are the real ones. A
+// prepared package's are made again when it is ready, from the converted
+// sizes; they are made now only to refuse what cannot be indexed at the
+// request.
+func (c *core) packageFiles(ctx context.Context, d access.Decision, p tenant.Pipeline, ask packageAsk, shape packaging.Shape, id string,
+	rows []tenant.PackageMember, left []tenant.PackageLeftOut) ([]tenant.PackageFile, error) {
+	if shape.Layout != tenant.PackageMedia && shape.Metadata == tenant.PackageMetaNone && len(left) == 0 {
+		return nil, nil
+	}
+	release, err := c.reads.Take(ownerOf(d))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	stores := c.newReadStores(p, ask.tenant)
+	defer stores.Close()
+	pk := tenant.Package{ID: id, Layout: shape.Layout, Metadata: shape.Metadata, TransferSyntax: ask.transferSyntax}
+	files, err := packaging.Computed{DB: p, Source: stores}.Files(ctx, pk, rows, left)
+	if err != nil {
+		return nil, err
+	}
+	return files, nil
 }
 
 // searchSeries returns the series a search's condition finds, read at the

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/mediaset"
 	"github.com/amrshadid/nopacs/internal/pack"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -30,6 +31,8 @@ type Shape struct {
 	// Format and Layout are the container and how the members sit in it.
 	Format tenant.PackageFormat
 	Layout tenant.PackageLayout
+	// Metadata is the table of instances the archive carries beside the files.
+	Metadata tenant.PackageMetadata
 	// PartBytes is the bound of a part; zero for one part.
 	PartBytes int64
 	// FixedTime is the time every header carries.
@@ -50,10 +53,19 @@ func (s Shape) packFormat() pack.Format {
 }
 
 // Wrap returns what turns one part's payload into the members of its
-// archive. A package cut into parts names each part's folder after the
-// package and the part, and each bag carries the package's id as its group
-// (RFC 8493 2.2.2); a package of one part has neither.
-func (s Shape) Wrap() pack.Wrap {
+// archive, as it is cut: the layout's own files, and none of the computed
+// files (WrapWith), whose sizes follow from the part once it is cut. A
+// package cut into parts names each part's folder after the package and the
+// part, and each bag carries the package's id as its group (RFC 8493 2.2.2);
+// a package of one part has neither.
+func (s Shape) Wrap() pack.Wrap { return s.WrapWith(nil) }
+
+// WrapWith is Wrap with extra files in every part: the files the archive
+// writes itself (the DICOMDIR, the table of instances, the list of what was
+// left out). A bag carries them as tag files, listed in its tag manifest, so
+// its payload stays the instances; every other layout archives them at the
+// folder's top and lists them in its manifest.
+func (s Shape) WrapWith(extras []pack.Member) pack.Wrap {
 	return func(part []pack.Member, index, count int) ([]pack.Member, error) {
 		root := s.ID
 		o := pack.BagOptions{Root: root, Time: s.FixedTime}
@@ -62,19 +74,37 @@ func (s Shape) Wrap() pack.Wrap {
 			o = pack.BagOptions{Root: root, Time: s.FixedTime, GroupID: s.ID, Index: index, Count: count}
 		}
 		if s.Layout == tenant.PackageBagIt {
+			o.Tags = extras
 			return pack.BagMembers(part, o)
 		}
-		return pack.PlainLayout(part, root)
+		payload := part
+		if len(extras) > 0 {
+			payload = append(append(make([]pack.Member, 0, len(extras)+len(part)), extras...), part...)
+		}
+		return pack.PlainLayout(payload, root)
 	}
 }
 
-// Container lays out one part, numbered from 1 of count, from its payload.
-func (s Shape) Container(payload []pack.Member, index, count int) (*pack.Container, error) {
-	ms, err := s.Wrap()(payload, index, count)
+// Container lays out one part, numbered from 1 of count, from its payload and
+// the files the archive writes itself.
+func (s Shape) Container(payload []pack.Member, index, count int, extras []pack.Member) (*pack.Container, error) {
+	ms, err := s.WrapWith(extras)(payload, index, count)
 	if err != nil {
 		return nil, err
 	}
 	return pack.NewContainer(s.packFormat(), ms, s.FixedTime)
+}
+
+// ExtraMembers returns the files the archive writes itself that belong to
+// part (from 0), as members whose bytes are held in memory.
+func ExtraMembers(files []tenant.PackageFile, part int) []pack.Member {
+	var out []pack.Member
+	for _, f := range files {
+		if f.Part == part {
+			out = append(out, pack.BytesMember(f.Name, f.Content))
+		}
+	}
+	return out
 }
 
 // Cut returns the payload members cut into parts, in order: one part when
@@ -103,11 +133,16 @@ func (s Shape) Cut(payload []pack.Member) ([][]pack.Member, error) {
 // could differ carries another. A client that resumes a download with curl
 // -C - or wget -c does not compare bytes, so the tag must change whenever
 // the bytes could (RFC 9110 13.1.5).
-func (s Shape) ETag(members []tenant.PackageMember, parts int) string {
+func (s Shape) ETag(members []tenant.PackageMember, parts int, files []tenant.PackageFile) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "nopacs-package-v1\n%s\n%s\n%s\n%d\n%d\n%d\n%d\n%d\n", s.ID, s.Format, s.Layout, s.PartBytes, s.FixedTime.Unix(), s.safePathVersion(), parts, len(members))
+	fmt.Fprintf(h, "nopacs-package-v2\n%s\n%s\n%s\n%s\n%d\n%d\n%d\n%d\n%d\n", s.ID, s.Format, s.Layout, s.Metadata, s.PartBytes, s.FixedTime.Unix(), s.safePathVersion(), parts, len(members))
 	for _, m := range members {
 		fmt.Fprintf(h, "%d %d %s %d %x\n", m.Ord, m.Part, m.Path, m.Size, m.SHA256)
+	}
+	// The computed files are part of the bytes: a different DICOMDIR or table
+	// is another entity (RFC 9110 8.8.1).
+	for _, f := range files {
+		fmt.Fprintf(h, "file %d %s %x\n", f.Part, f.Name, sha256.Sum256(f.Content))
 	}
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
@@ -122,19 +157,32 @@ func PartTag(etag string, n int) string { return `"` + etag + "-" + strconv.Itoa
 // UID; absent is unknown). The rows are numbered into parts by Cut over the
 // same members.
 func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32) ([]tenant.PackageMember, [][]pack.Member, error) {
-	paths := make([]string, len(items))
-	for i, it := range items {
-		p, err := t.Path(it.Values())
-		if err != nil {
-			return nil, nil, err
+	var paths []string
+	if s.Layout == tenant.PackageMedia {
+		// The File IDs are the paths (PS3.10 8.2, 8.5): numbered in archive
+		// order, each from 1 under its parent.
+		ids := mediaset.NewIDs()
+		paths = make([]string, len(items))
+		for i, it := range items {
+			paths[i], _ = ids.Assign([4]string{it.Path.Patient, it.Path.Study, it.Path.Series, it.Instance.SOPInstanceUID})
 		}
-		paths[i] = p
+	} else {
+		paths = make([]string, len(items))
+		for i, it := range items {
+			p, err := t.Path(it.Values())
+			if err != nil {
+				return nil, nil, err
+			}
+			paths[i] = p
+		}
+		var reserved []string
+		if s.Layout != tenant.PackageBagIt {
+			// The manifest and the files the archive writes itself sit at the
+			// folder's top, where a member's own path could land.
+			reserved = []string{pack.PlainManifest, tenant.PackageFileLeftOut, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL}
+		}
+		paths = pack.UniquePathsAvoiding(reserved, paths)
 	}
-	var reserved []string
-	if s.Layout != tenant.PackageBagIt {
-		reserved = []string{pack.PlainManifest}
-	}
-	paths = pack.UniquePathsAvoiding(reserved, paths)
 	payload := make([]pack.Member, len(items))
 	for i, it := range items {
 		crc := crcs[it.Instance.SOPInstanceUID]

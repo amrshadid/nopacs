@@ -68,7 +68,16 @@ class DownloadServiceStub:
     boundaries into archives of at most that many bytes, each its own tar or
     ZIP (and, for BagIt, its own bag with a Bag-Group-Identifier and a
     Bag-Count, RFC 8493 2.2.2), each with its own URL. A member larger than
-    part_bytes is a part of its own.
+    part_bytes is a part of its own. The bound counts the instances and the
+    layout's tag files; the DICOMDIR, the metadata table and the list of what
+    was left out are made after the cut and add to a part.
+
+    Beside the files. Besides the instances an archive may hold files the
+    archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
+    media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
+    names each reference that was asked for and is not in the package, with the
+    reason, when there is any. Each is listed in the manifest (a BagIt bag lists
+    the last two as tag files), so the receiver checks them as the instances.
 
     The link. CreatePackage answers a token once, and a URL path for each
     part,
@@ -197,7 +206,16 @@ class DownloadServiceServicer:
     boundaries into archives of at most that many bytes, each its own tar or
     ZIP (and, for BagIt, its own bag with a Bag-Group-Identifier and a
     Bag-Count, RFC 8493 2.2.2), each with its own URL. A member larger than
-    part_bytes is a part of its own.
+    part_bytes is a part of its own. The bound counts the instances and the
+    layout's tag files; the DICOMDIR, the metadata table and the list of what
+    was left out are made after the cut and add to a part.
+
+    Beside the files. Besides the instances an archive may hold files the
+    archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
+    media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
+    names each reference that was asked for and is not in the package, with the
+    reason, when there is any. Each is listed in the manifest (a BagIt bag lists
+    the last two as tag files), so the receiver checks them as the instances.
 
     The link. CreatePackage answers a token once, and a URL path for each
     part,
@@ -441,7 +459,16 @@ class DownloadService:
     boundaries into archives of at most that many bytes, each its own tar or
     ZIP (and, for BagIt, its own bag with a Bag-Group-Identifier and a
     Bag-Count, RFC 8493 2.2.2), each with its own URL. A member larger than
-    part_bytes is a part of its own.
+    part_bytes is a part of its own. The bound counts the instances and the
+    layout's tag files; the DICOMDIR, the metadata table and the list of what
+    was left out are made after the cut and add to a part.
+
+    Beside the files. Besides the instances an archive may hold files the
+    archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
+    media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
+    names each reference that was asked for and is not in the package, with the
+    reason, when there is any. Each is listed in the manifest (a BagIt bag lists
+    the last two as tag files), so the receiver checks them as the instances.
 
     The link. CreatePackage answers a token once, and a URL path for each
     part,

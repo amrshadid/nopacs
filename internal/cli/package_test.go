@@ -3,10 +3,13 @@
 package cli_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -80,7 +83,7 @@ func TestPackageCreateShowsThePlanAsksAndPrintsTheLinkOnce(t *testing.T) {
 	for _, bad := range [][]string{
 		{"lab1"}, // nothing named
 		{"lab1", "pat-l", "--format", "rar"},
-		{"lab1", "pat-l", "--layout", "media"},
+		{"lab1", "pat-l", "--layout", "dvd"},
 		{"lab1", "pat-l", "--lifetime", "soon"},
 		{"lab1", "pat-l", "--part-bytes", "lots"},
 	} {
@@ -164,5 +167,54 @@ func TestPackageShowListRevoke(t *testing.T) {
 	}
 	if res := r.run("dataset", "package", "revoke", "lab1", "pkg_0001", "--yes"); res.code != 0 {
 		t.Errorf("revoking a revoked package: %+v", res)
+	}
+}
+
+// TestPackageCreateMediaMetadataAndLinkFile guards the file-set layout, the
+// metadata table and --link-file: the layout and the table reach the request;
+// a file-set with a path template, or an unknown table, is refused before
+// anything is made; --link-file writes each part's link to a new file private
+// to its owner, never overwrites a file, and the output names the file
+// without the link; a file that cannot be made stops the command before the
+// package exists.
+func TestPackageCreateMediaMetadataAndLinkFile(t *testing.T) {
+	r := packageRig(t)
+	if res := r.run("dataset", "package", "create", "lab1", "pat-l", "--layout", "media", "--metadata", "jsonl", "--yes"); res.code != 0 {
+		t.Fatalf("media: %+v", res)
+	}
+	req, _ := r.fake.LastRequest("/nopacs.v1.DownloadService/CreatePackage").(*v1.CreatePackageRequest)
+	if req.GetLayout() != v1.PackageLayout_PACKAGE_LAYOUT_MEDIA || req.GetMetadata() != v1.PackageMetadata_PACKAGE_METADATA_JSONL {
+		t.Errorf("the request: %v", req)
+	}
+	if res := r.run("dataset", "package", "create", "lab1", "pat-l", "--metadata", "xml", "--yes"); res.code == 0 || !strings.Contains(res.stderr, "none, csv, jsonl") {
+		t.Errorf("an unknown table: %+v", res)
+	}
+
+	file := filepath.Join(t.TempDir(), "links.txt")
+	res := r.run("dataset", "package", "create", "lab1", "pat-l/stu-1/ser-1", "--yes", "--link-file", file)
+	if res.code != 0 || strings.Contains(res.stdout, "faketoken") || !strings.Contains(res.stdout, file) {
+		t.Fatalf("--link-file output: %+v", res)
+	}
+	b, err := os.ReadFile(file)
+	st, _ := os.Stat(file)
+	if err != nil || !strings.Contains(string(b), r.env["NOPACS_SERVER"]+"/packages/lab1/faketoken0002/1") || st.Mode().Perm() != 0o600 {
+		t.Errorf("the link file: %q %v %v", b, st, err)
+	}
+	j := document(t, r.run("dataset", "package", "create", "lab1", "pat-l/stu-1/ser-1", "--yes", "--json", "--link-file", filepath.Join(t.TempDir(), "again.txt")))
+	if parts, _ := j["parts"].([]any); len(parts) != 1 || parts[0].(map[string]any)["url"] != "" || j["linkFile"] == nil {
+		t.Errorf("--json with --link-file: %v", j)
+	}
+
+	// A file that is there is never overwritten, and nothing is made.
+	before, _ := r.fake.LastRequest("/nopacs.v1.DownloadService/CreatePackage").(*v1.CreatePackageRequest)
+	last := func() *v1.CreatePackageRequest {
+		req, _ := r.fake.LastRequest("/nopacs.v1.DownloadService/CreatePackage").(*v1.CreatePackageRequest)
+		return req
+	}
+	if res := r.run("dataset", "package", "create", "lab1", "pat-l", "--yes", "--link-file", file); res.code == 0 || !proto.Equal(last(), before) {
+		t.Errorf("an existing link file: %+v", res)
+	}
+	if after, _ := os.ReadFile(file); string(after) != string(b) {
+		t.Errorf("the existing file was changed: %q", after)
 	}
 }

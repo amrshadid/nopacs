@@ -293,7 +293,7 @@ var mcpCommands = map[string]mcpCover{
 	"worklist list":            {why: whyReads},
 	"worklist show":            {why: whyReads},
 	"dataset download":         {why: whyData},
-	"dataset package create":   {tool: toolPackages, note: "the answer holds the link, shown once: a masked key's package holds only instances archived de-identified, and a path template naming an identifying attribute is refused"},
+	"dataset package create":   {tool: toolPackages, note: "the link is written to a private file and the answer names it, never the link: a masked key's package holds only instances archived de-identified, and a path template naming an identifying attribute is refused"},
 	"dataset package revoke":   {tool: toolPackages, show: "dataset package show", showArgs: 2},
 	"dataset package show":     {tool: toolPackages, reads: true},
 	"dataset package list":     {tool: toolPackages, reads: true},

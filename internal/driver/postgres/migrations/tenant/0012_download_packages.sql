@@ -28,11 +28,13 @@ CREATE TABLE packages (
     parts             integer     NOT NULL,
     masked            boolean     NOT NULL,
     description       text        NOT NULL,
+    metadata          text        COLLATE "C" NOT NULL,
     CONSTRAINT packages_pkey PRIMARY KEY (id),
     CONSTRAINT packages_expires_check CHECK (expires > created),
     CONSTRAINT packages_state_check CHECK (state IN ('ready', 'preparing', 'gone')),
     CONSTRAINT packages_format_check CHECK (format IN ('tar', 'zip')),
-    CONSTRAINT packages_layout_check CHECK (layout IN ('plain', 'bagit')),
+    CONSTRAINT packages_layout_check CHECK (layout IN ('plain', 'bagit', 'media')),
+    CONSTRAINT packages_metadata_check CHECK (metadata IN ('', 'csv', 'jsonl')),
     CONSTRAINT packages_part_bytes_check CHECK (part_bytes >= 0),
     CONSTRAINT packages_safe_path_check CHECK (safe_path_version >= 1),
     CONSTRAINT packages_token_check CHECK (length(token_sha256) = 32),
@@ -83,4 +85,19 @@ CREATE TABLE package_left_out (
     reason     text    NOT NULL,
     CONSTRAINT package_left_out_pkey PRIMARY KEY (package_id, ord),
     CONSTRAINT package_left_out_ord_check CHECK (ord >= 0)
+);
+
+-- The files the archive writes itself when its bytes are fixed: a file-set's DICOMDIR, the table of
+-- instances (metadata.csv or metadata.jsonl) and the list of what was left out, by the part they are
+-- in. Their bytes are kept, not made again at each request, so a resumed range reads the bytes the
+-- first request did and the archive's length is known before any is sent.
+CREATE TABLE package_files (
+    package_id text    COLLATE "C" NOT NULL,
+    part       integer NOT NULL,
+    name       text    COLLATE "C" NOT NULL,
+    content    bytea   NOT NULL,
+    CONSTRAINT package_files_pkey PRIMARY KEY (package_id, part, name),
+    CONSTRAINT package_files_part_check CHECK (part >= 0),
+    CONSTRAINT package_files_name_check CHECK (name IN ('DICOMDIR', 'metadata.csv', 'metadata.jsonl', 'left-out.txt')),
+    CONSTRAINT package_files_content_check CHECK (length(content) > 0)
 );

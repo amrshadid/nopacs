@@ -43,6 +43,7 @@ const (
 	detailPlan           = "plan"
 	detailPart           = "part"
 	detailTransferSyntax = "transfer_syntax"
+	detailMetadata       = "metadata"
 )
 
 // The bounds of what one request names.
@@ -71,12 +72,13 @@ type packageAsk struct {
 	hasLife        bool
 	description    string
 	transferSyntax string
+	metadata       v1.PackageMetadata
 }
 
 // askOfCreate reads a CreatePackageRequest.
 func askOfCreate(r *v1.CreatePackageRequest) packageAsk {
 	a := packageAsk{tenant: r.GetTenant(), references: r.GetReferences(), exclude: r.GetExclude(), search: r.GetSearch(), format: r.GetFormat(),
-		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax()}
+		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax(), metadata: r.GetMetadata()}
 	if r.GetLifetime() != nil {
 		a.hasLife = true
 		a.life = r.GetLifetime().AsDuration()
@@ -87,7 +89,7 @@ func askOfCreate(r *v1.CreatePackageRequest) packageAsk {
 // askOfPlan reads a PlanPackageRequest.
 func askOfPlan(r *v1.PlanPackageRequest) packageAsk {
 	a := packageAsk{tenant: r.GetTenant(), references: r.GetReferences(), exclude: r.GetExclude(), search: r.GetSearch(), format: r.GetFormat(),
-		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax()}
+		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax(), metadata: r.GetMetadata()}
 	if r.GetLifetime() != nil {
 		a.hasLife = true
 		a.life = r.GetLifetime().AsDuration()
@@ -110,6 +112,9 @@ func askDetails(a packageAsk, plan bool) map[string]string {
 	if a.transferSyntax != "" {
 		d[detailTransferSyntax] = a.transferSyntax
 	}
+	if m := metadataName(a.metadata); m != "" {
+		d[detailMetadata] = string(m)
+	}
 	if plan {
 		d[detailPlan] = "true"
 	}
@@ -126,10 +131,35 @@ func formatName(f v1.PackageFormat) string {
 }
 
 func layoutName(l v1.PackageLayout) string {
-	if l == v1.PackageLayout_PACKAGE_LAYOUT_BAGIT {
+	switch l {
+	case v1.PackageLayout_PACKAGE_LAYOUT_BAGIT:
 		return string(tenant.PackageBagIt)
+	case v1.PackageLayout_PACKAGE_LAYOUT_MEDIA:
+		return string(tenant.PackageMedia)
 	}
 	return string(tenant.PackagePlain)
+}
+
+// metadataName is the port's table of a request's, none for unspecified.
+func metadataName(m v1.PackageMetadata) tenant.PackageMetadata {
+	switch m {
+	case v1.PackageMetadata_PACKAGE_METADATA_CSV:
+		return tenant.PackageMetaCSV
+	case v1.PackageMetadata_PACKAGE_METADATA_JSONL:
+		return tenant.PackageMetaJSONL
+	}
+	return tenant.PackageMetaNone
+}
+
+// metadataOf is the contract's table of the port's, never unspecified.
+func metadataOf(m tenant.PackageMetadata) v1.PackageMetadata {
+	switch m {
+	case tenant.PackageMetaCSV:
+		return v1.PackageMetadata_PACKAGE_METADATA_CSV
+	case tenant.PackageMetaJSONL:
+		return v1.PackageMetadata_PACKAGE_METADATA_JSONL
+	}
+	return v1.PackageMetadata_PACKAGE_METADATA_NONE
 }
 
 // formatOf and layoutOf are the contract's values of the port's.
@@ -141,8 +171,11 @@ func formatOf(f tenant.PackageFormat) v1.PackageFormat {
 }
 
 func layoutOf(l tenant.PackageLayout) v1.PackageLayout {
-	if l == tenant.PackageBagIt {
+	switch l {
+	case tenant.PackageBagIt:
 		return v1.PackageLayout_PACKAGE_LAYOUT_BAGIT
+	case tenant.PackageMedia:
+		return v1.PackageLayout_PACKAGE_LAYOUT_MEDIA
 	}
 	return v1.PackageLayout_PACKAGE_LAYOUT_PLAIN
 }
@@ -164,7 +197,7 @@ func packageStateOf(s tenant.PackageState) v1.PackageState {
 func packageMessage(p tenant.Package, left []tenant.PackageLeftOut) *v1.DownloadPackage {
 	m := &v1.DownloadPackage{Id: p.ID, State: packageStateOf(p.State), CreateTime: timestamp(p.Created), ExpireTime: timestamp(p.Expires),
 		RevokeTime: timestamp(p.Revoked), Format: formatOf(p.Format), Layout: layoutOf(p.Layout), PathTemplate: p.PathTemplate, PartBytes: p.PartBytes,
-		Files: p.Files, Bytes: p.Bytes, Parts: int32(p.Parts), Description: p.Description, GoneReason: p.GoneReason, KeyId: p.OwnerKey, Masked: p.Masked} //nolint:gosec // G115: bounded by the part count.
+		Files: p.Files, Bytes: p.Bytes, Parts: int32(p.Parts), Description: p.Description, GoneReason: p.GoneReason, KeyId: p.OwnerKey, Masked: p.Masked, Metadata: metadataOf(p.Metadata)} //nolint:gosec // G115: bounded by the part count.
 	for _, l := range left {
 		m.LeftOut = append(m.LeftOut, &v1.PackageLeftOut{Reference: l.Ref, Reason: l.Reason})
 	}
@@ -268,8 +301,8 @@ func (s downloadService) CreatePackage(ctx context.Context, req *v1.CreatePackag
 	}
 	token, hash := newToken()
 	np := tenant.NewPackage{ID: plan.shape.ID, OwnerKey: d.Principal().KeyID(), Expires: plan.expires, State: tenant.PackageReady, Format: plan.shape.Format,
-		Layout: plan.shape.Layout, PathTemplate: plan.template.String(), PartBytes: plan.shape.PartBytes, FixedTime: plan.shape.FixedTime,
-		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per}
+		Layout: plan.shape.Layout, PathTemplate: plan.templateText(), PartBytes: plan.shape.PartBytes, FixedTime: plan.shape.FixedTime,
+		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Metadata: plan.shape.Metadata, Files: plan.stored, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per}
 	if ask.transferSyntax != "" {
 		// The bytes are written after the answer, once, by the server's
 		// background work; the package is served when they are all there.
@@ -303,9 +336,9 @@ func (s downloadService) PlanPackage(ctx context.Context, req *v1.PlanPackageReq
 		return nil, c.failIn(d, st, err)
 	}
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: withDetails(askDetails(ask, true), plan.details())})
-	pk := tenant.Package{Expires: plan.expires, Format: plan.shape.Format, Layout: plan.shape.Layout, PathTemplate: plan.template.String(),
+	pk := tenant.Package{Expires: plan.expires, Format: plan.shape.Format, Layout: plan.shape.Layout, PathTemplate: plan.templateText(),
 		PartBytes: plan.shape.PartBytes, Files: int64(len(plan.rows)), Bytes: plan.bytes, Parts: len(plan.partSizes), Description: ask.description,
-		OwnerKey: d.Principal().KeyID(), Masked: d.Masked()}
+		OwnerKey: d.Principal().KeyID(), Masked: d.Masked(), Metadata: plan.shape.Metadata}
 	return &v1.PlanPackageResponse{Package: packageMessage(pk, plan.left), Parts: partsOf(ask.tenant, "", plan.partFiles, plan.partSizes)}, nil
 }
 

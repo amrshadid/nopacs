@@ -52,7 +52,16 @@ import "google/protobuf/timestamp.proto";
 // boundaries into archives of at most that many bytes, each its own tar or
 // ZIP (and, for BagIt, its own bag with a Bag-Group-Identifier and a
 // Bag-Count, RFC 8493 2.2.2), each with its own URL. A member larger than
-// part_bytes is a part of its own.
+// part_bytes is a part of its own. The bound counts the instances and the
+// layout's tag files; the DICOMDIR, the metadata table and the list of what
+// was left out are made after the cut and add to a part.
+//
+// Beside the files. Besides the instances an archive may hold files the
+// archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
+// media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
+// names each reference that was asked for and is not in the package, with the
+// reason, when there is any. Each is listed in the manifest (a BagIt bag lists
+// the last two as tag files), so the receiver checks them as the instances.
 //
 // The link. CreatePackage answers a token once, and a URL path for each
 // part,
@@ -224,6 +233,34 @@ enum PackageLayout {
   // A BagIt bag (RFC 8493): bagit.txt, bag-info.txt, manifest-sha256.txt and
   // tagmanifest-sha256.txt, the members under data/.
   PACKAGE_LAYOUT_BAGIT = 2;
+  // A DICOM file-set (PS3.10 8 and 9): the members at File IDs of the form
+  // DICOM/P0000001/S0000001/R0000001/I0000001 and a DICOMDIR at the root
+  // that indexes them, as the Portable Data for Imaging profile expects on
+  // a disc or a drive; a manifest-sha256.txt lists the DICOMDIR too. The
+  // File IDs are the paths, so a path_template is refused with it. The
+  // DICOMDIR is made when the package's bytes are fixed, from the headers the
+  // series' metadata files hold; a package whose instances cannot all be
+  // indexed (a header too long to be kept, no SOP class) is refused. With a
+  // transfer syntax every record names it. At most 100,000 instances.
+  PACKAGE_LAYOUT_MEDIA = 3;
+}
+
+// PackageMetadata says whether a package carries a table of its instances
+// beside the files.
+enum PackageMetadata {
+  // The default: none.
+  PACKAGE_METADATA_UNSPECIFIED = 0;
+  // No table.
+  PACKAGE_METADATA_NONE = 1;
+  // metadata.csv: one row for each instance, in the columns of an instance
+  // export (labels, the archive's ids, series and instance UIDs, SOP class,
+  // instance number, bytes, archived time) and the fields Modality,
+  // SeriesNumber and SeriesDescription, then the member's path in the
+  // archive. CSV as RFC 4180 writes it, a cell that starts like a formula
+  // written with a leading apostrophe (OWASP, CSV injection).
+  PACKAGE_METADATA_CSV = 2;
+  // metadata.jsonl: the same rows as JSON Lines.
+  PACKAGE_METADATA_JSONL = 3;
 }
 
 // PackageState is where a package is in its life.
@@ -291,6 +328,13 @@ message CreatePackageRequest {
   // lossless coder for its pixels) is left out and named in left_out. The
   // converted bytes are removed from the storage when the package ends.
   string transfer_syntax = 11;
+
+  // A table of the instances beside the files, as metadata.csv or
+  // metadata.jsonl in each part, listed in its manifest (in a BagIt bag, as a
+  // tag file listed in tagmanifest-sha256.txt, so a bag's payload is only the
+  // instances). It holds archive values only: labels, ids and UIDs, never a
+  // patient's name or an original identifier. At most 100,000 instances.
+  PackageMetadata metadata = 12;
 }
 
 // PlanPackageRequest asks what a package would be: the fields of CreatePackageRequest, with
@@ -328,6 +372,9 @@ message PlanPackageRequest {
 
   // As in CreatePackageRequest.
   string transfer_syntax = 11;
+
+  // As in CreatePackageRequest.
+  PackageMetadata metadata = 12;
 }
 
 // PackageLeftOut is a reference a package does not hold, and why.
@@ -394,6 +441,10 @@ message DownloadPackage {
   // The references it does not hold, with the reason, in the order given
   // (at most 100,000).
   repeated PackageLeftOut left_out = 17;
+
+  // The table of instances the package carries, as resolved (never
+  // unspecified).
+  PackageMetadata metadata = 18;
 }
 
 // PackagePart is one part of a package's archive.

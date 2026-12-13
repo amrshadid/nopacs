@@ -65,6 +65,8 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.RejectionService/UndoRejection":           "a correction of data (catalog_changed, rejection_withdrawn)",
 	"/nopacs.v1.CorrectionService/AllowArrivals":          "a decision about arrivals of data",
 	"/nopacs.v1.DataService/MakeLinks":                    "download links of data, changing nothing stored",
+	"/nopacs.v1.DownloadService/CreatePackage":            "a download package of data (download_ready when prepared)",
+	"/nopacs.v1.DownloadService/RevokePackage":            "the end of a download package (download_revoked)",
 	"/nopacs.v1.DeidService/Code":                         "a lookup of codes, changing nothing",
 	"/nopacs.v1.DeidService/ImportLookupCodes":            "data of a lookup table",
 	"/nopacs.v1.DeidService/RefreshCoverage":              "a job (job_step)",

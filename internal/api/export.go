@@ -14,6 +14,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/exportrows"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
@@ -442,7 +443,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		abortAnswer(err, reason)
 		return nil
 	}
-	if err := out.begin(); err != nil {
+	if err := out.Begin(); err != nil {
 		return cut(err)
 	}
 	more := false
@@ -451,7 +452,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		if req.limit > 0 {
 			most = req.limit - rows
 		}
-		n, err := out.page(page, req.level, most)
+		n, err := out.Page(page, req.level, most)
 		rows += n
 		if err == nil {
 			err = flush()
@@ -461,7 +462,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		}
 		if req.limit > 0 && rows >= req.limit {
 			// The page held the extra row asked for, or a cursor past it.
-			more = exportRows(req.level, page) > n || page.Next != ""
+			more = exportrows.Rows(req.level, page) > n || page.Next != ""
 			break
 		}
 		if page.Next == "" {
@@ -476,7 +477,7 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 			return cut(listError(err, q.Page.Cursor))
 		}
 	}
-	if err := out.end(rows, more); err != nil {
+	if err := out.End(rows, more); err != nil {
 		return cut(err)
 	}
 	if err := flush(); err != nil {

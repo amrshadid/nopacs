@@ -22,6 +22,14 @@ class PackageLayout(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     PACKAGE_LAYOUT_UNSPECIFIED: _ClassVar[PackageLayout]
     PACKAGE_LAYOUT_PLAIN: _ClassVar[PackageLayout]
     PACKAGE_LAYOUT_BAGIT: _ClassVar[PackageLayout]
+    PACKAGE_LAYOUT_MEDIA: _ClassVar[PackageLayout]
+
+class PackageMetadata(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    PACKAGE_METADATA_UNSPECIFIED: _ClassVar[PackageMetadata]
+    PACKAGE_METADATA_NONE: _ClassVar[PackageMetadata]
+    PACKAGE_METADATA_CSV: _ClassVar[PackageMetadata]
+    PACKAGE_METADATA_JSONL: _ClassVar[PackageMetadata]
 
 class PackageState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -35,13 +43,18 @@ PACKAGE_FORMAT_ZIP: PackageFormat
 PACKAGE_LAYOUT_UNSPECIFIED: PackageLayout
 PACKAGE_LAYOUT_PLAIN: PackageLayout
 PACKAGE_LAYOUT_BAGIT: PackageLayout
+PACKAGE_LAYOUT_MEDIA: PackageLayout
+PACKAGE_METADATA_UNSPECIFIED: PackageMetadata
+PACKAGE_METADATA_NONE: PackageMetadata
+PACKAGE_METADATA_CSV: PackageMetadata
+PACKAGE_METADATA_JSONL: PackageMetadata
 PACKAGE_STATE_UNSPECIFIED: PackageState
 PACKAGE_STATE_READY: PackageState
 PACKAGE_STATE_PREPARING: PackageState
 PACKAGE_STATE_GONE: PackageState
 
 class CreatePackageRequest(_message.Message):
-    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax")
+    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax", "metadata")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     REFERENCES_FIELD_NUMBER: _ClassVar[int]
     EXCLUDE_FIELD_NUMBER: _ClassVar[int]
@@ -53,6 +66,7 @@ class CreatePackageRequest(_message.Message):
     LIFETIME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     TRANSFER_SYNTAX_FIELD_NUMBER: _ClassVar[int]
+    METADATA_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     references: _containers.RepeatedScalarFieldContainer[str]
     exclude: _containers.RepeatedScalarFieldContainer[str]
@@ -64,10 +78,11 @@ class CreatePackageRequest(_message.Message):
     lifetime: _duration_pb2.Duration
     description: str
     transfer_syntax: str
-    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ...) -> None: ...
+    metadata: PackageMetadata
+    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ...) -> None: ...
 
 class PlanPackageRequest(_message.Message):
-    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax")
+    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax", "metadata")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     REFERENCES_FIELD_NUMBER: _ClassVar[int]
     EXCLUDE_FIELD_NUMBER: _ClassVar[int]
@@ -79,6 +94,7 @@ class PlanPackageRequest(_message.Message):
     LIFETIME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     TRANSFER_SYNTAX_FIELD_NUMBER: _ClassVar[int]
+    METADATA_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     references: _containers.RepeatedScalarFieldContainer[str]
     exclude: _containers.RepeatedScalarFieldContainer[str]
@@ -90,7 +106,8 @@ class PlanPackageRequest(_message.Message):
     lifetime: _duration_pb2.Duration
     description: str
     transfer_syntax: str
-    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ...) -> None: ...
+    metadata: PackageMetadata
+    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ...) -> None: ...
 
 class PackageLeftOut(_message.Message):
     __slots__ = ("reference", "reason")
@@ -101,7 +118,7 @@ class PackageLeftOut(_message.Message):
     def __init__(self, reference: _Optional[str] = ..., reason: _Optional[str] = ...) -> None: ...
 
 class DownloadPackage(_message.Message):
-    __slots__ = ("id", "state", "create_time", "expire_time", "revoke_time", "format", "layout", "path_template", "part_bytes", "files", "bytes", "parts", "description", "gone_reason", "key_id", "masked", "left_out")
+    __slots__ = ("id", "state", "create_time", "expire_time", "revoke_time", "format", "layout", "path_template", "part_bytes", "files", "bytes", "parts", "description", "gone_reason", "key_id", "masked", "left_out", "metadata")
     ID_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
     CREATE_TIME_FIELD_NUMBER: _ClassVar[int]
@@ -119,6 +136,7 @@ class DownloadPackage(_message.Message):
     KEY_ID_FIELD_NUMBER: _ClassVar[int]
     MASKED_FIELD_NUMBER: _ClassVar[int]
     LEFT_OUT_FIELD_NUMBER: _ClassVar[int]
+    METADATA_FIELD_NUMBER: _ClassVar[int]
     id: str
     state: PackageState
     create_time: _timestamp_pb2.Timestamp
@@ -136,7 +154,8 @@ class DownloadPackage(_message.Message):
     key_id: str
     masked: bool
     left_out: _containers.RepeatedCompositeFieldContainer[PackageLeftOut]
-    def __init__(self, id: _Optional[str] = ..., state: _Optional[_Union[PackageState, str]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., revoke_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., files: _Optional[int] = ..., bytes: _Optional[int] = ..., parts: _Optional[int] = ..., description: _Optional[str] = ..., gone_reason: _Optional[str] = ..., key_id: _Optional[str] = ..., masked: _Optional[bool] = ..., left_out: _Optional[_Iterable[_Union[PackageLeftOut, _Mapping]]] = ...) -> None: ...
+    metadata: PackageMetadata
+    def __init__(self, id: _Optional[str] = ..., state: _Optional[_Union[PackageState, str]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., revoke_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., files: _Optional[int] = ..., bytes: _Optional[int] = ..., parts: _Optional[int] = ..., description: _Optional[str] = ..., gone_reason: _Optional[str] = ..., key_id: _Optional[str] = ..., masked: _Optional[bool] = ..., left_out: _Optional[_Iterable[_Union[PackageLeftOut, _Mapping]]] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ...) -> None: ...
 
 class PackagePart(_message.Message):
     __slots__ = ("number", "url", "files", "archive_bytes")

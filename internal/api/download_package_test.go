@@ -201,7 +201,7 @@ func testCreatePackage(t *testing.T) {
 		{"a series that is not there", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.References = []string{f.path.Patient + "/nothere"} }, connect.CodeNotFound, ""},
 		{"a template field no one knows", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.PathTemplate = "{patient}/{patient_name}/{instance}.dcm" }, connect.CodeInvalidArgument, "patient_name"},
 		{"a template with an empty segment", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.PathTemplate = "{patient}//{instance}.dcm" }, connect.CodeInvalidArgument, "path_template"},
-		{"a transfer syntax", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.TransferSyntax = "1.2.840.10008.1.2.1" }, connect.CodeFailedPrecondition, "transfer"},
+		{"a lossy transfer syntax", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.TransferSyntax = "1.2.840.10008.1.2.4.50" }, connect.CodeInvalidArgument, "transfer_syntax"},
 		{"a lifetime under a minute", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.Lifetime = durationpb.New(time.Second) }, connect.CodeInvalidArgument, "lifetime"},
 		{"a lifetime over the setting", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.Lifetime = durationpb.New(40 * 24 * time.Hour) }, connect.CodeInvalidArgument, "lifetime"},
 		{"a part size under 64 MiB", f.lab1Reader, func(r *v1.CreatePackageRequest) { r.PartBytes = 1 << 20 }, connect.CodeInvalidArgument, "part_bytes"},
@@ -700,9 +700,18 @@ func TestMaskedKeyPackageLeavesOutWhatWasArchivedAsReceived(t *testing.T) {
 	}
 	web := servePackages(t, f.env)
 	body := web.get(t, http.MethodGet, res.GetParts()[0].GetUrl(), caller{})
-	names, _ := tarEntries(t, body.body)
-	if body.status != http.StatusOK || len(names) != 2 {
-		t.Errorf("the masked link: %d with %d entries, want the manifest and one instance", body.status, len(names))
+	names, contents := tarEntries(t, body.body)
+	if body.status != http.StatusOK || len(names) != 3 {
+		t.Errorf("the masked link: %d with %d entries, want the manifest, the list of what was left out and one instance", body.status, len(names))
+	}
+	// The archive names what it left out, as the package's own answer does,
+	// and the manifest lists that file so a receiver checks it.
+	leftOut := contents[res.GetPackage().GetId()+"/left-out.txt"]
+	if !strings.Contains(string(leftOut), "as received") {
+		t.Errorf("the archive's left-out.txt is %q, want the reason the instance was left out", leftOut)
+	}
+	if _, ok := sumLines(t, contents[res.GetPackage().GetId()+"/manifest-sha256.txt"])["left-out.txt"]; !ok {
+		t.Error("the manifest does not list left-out.txt")
 	}
 	// A series archived as received only holds nothing a masked key may read.
 	g := newPlaceFixture(t)

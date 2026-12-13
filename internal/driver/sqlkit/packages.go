@@ -30,19 +30,20 @@ const packageBatch = 500
 
 // packageColumns are the columns scanPackage reads, in its order.
 const packageColumns = `id, owner_key, created, expires, revoked, state, gone_reason, format, layout, path_template, transfer_syntax,
-	part_bytes, fixed_time, safe_path_version, token_sha256, etag, files, bytes, parts, masked, description, prepared_storage`
+	part_bytes, fixed_time, safe_path_version, token_sha256, etag, files, bytes, parts, masked, description, prepared_storage, metadata`
 
 // scanPackage reads one row of packageColumns.
 func scanPackage(r Row) (tenant.Package, error) {
 	var p tenant.Package
 	var created, expires, revoked, fixed DBTime
 	var gone sql.NullString
-	var state, format, layout string
+	var state, format, layout, metadata string
 	var token []byte
 	err := r.Scan(&p.ID, &p.OwnerKey, &created, &expires, &revoked, &state, &gone, &format, &layout, &p.PathTemplate, &p.TransferSyntax,
-		&p.PartBytes, &fixed, &p.SafePathVersion, &token, &p.ETag, &p.Files, &p.Bytes, &p.Parts, &p.Masked, &p.Description, &p.PreparedStorage)
+		&p.PartBytes, &fixed, &p.SafePathVersion, &token, &p.ETag, &p.Files, &p.Bytes, &p.Parts, &p.Masked, &p.Description, &p.PreparedStorage, &metadata)
 	p.Created, p.Expires, p.Revoked, p.FixedTime = created.T, expires.T, revoked.T, fixed.T
 	p.State, p.Format, p.Layout = tenant.PackageState(state), tenant.PackageFormat(format), tenant.PackageLayout(layout)
+	p.Metadata = tenant.PackageMetadata(metadata)
 	p.GoneReason = gone.String
 	p.TokenSHA256 = ToSHA256(token)
 	return p, err
@@ -96,7 +97,7 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 	out := tenant.Package{ID: p.ID, OwnerKey: p.OwnerKey, Created: now.UTC(), Expires: p.Expires.UTC(), State: p.State, Format: p.Format,
 		Layout: p.Layout, PathTemplate: p.PathTemplate, TransferSyntax: p.TransferSyntax, PartBytes: p.PartBytes, FixedTime: p.FixedTime.UTC(),
 		SafePathVersion: p.SafePathVersion, TokenSHA256: p.TokenSHA256, ETag: p.ETag, Masked: p.Masked, Description: p.Description,
-		PreparedStorage: p.PreparedStorage, Files: int64(len(members)), Parts: members[len(members)-1].Part + 1}
+		PreparedStorage: p.PreparedStorage, Metadata: p.Metadata, Files: int64(len(members)), Parts: members[len(members)-1].Part + 1}
 	for _, m := range members {
 		out.Bytes += m.Size
 	}
@@ -122,16 +123,19 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 		if err := k.checkPackageMembersHeld(ctx, tx, p, members); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO packages (`+packageColumns+`) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO packages (`+packageColumns+`) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			out.ID, out.OwnerKey, k.D.Time(out.Created), k.D.Time(out.Expires), string(out.State), string(out.Format), string(out.Layout),
 			out.PathTemplate, out.TransferSyntax, out.PartBytes, k.D.Time(out.FixedTime), out.SafePathVersion, out.TokenSHA256[:], out.ETag,
-			out.Files, out.Bytes, out.Parts, k.D.Bool(out.Masked), out.Description, out.PreparedStorage); err != nil {
+			out.Files, out.Bytes, out.Parts, k.D.Bool(out.Masked), out.Description, out.PreparedStorage, string(out.Metadata)); err != nil {
 			return err
 		}
 		if err := insertPackageMembers(ctx, tx, p.ID, members); err != nil {
 			return err
 		}
 		if err := insertPackageLeftOut(ctx, tx, p.ID, leftOut); err != nil {
+			return err
+		}
+		if err := insertPackageFiles(ctx, tx, p.ID, p.Files); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit, nil)
@@ -218,6 +222,42 @@ func insertPackageLeftOut(ctx context.Context, tx SendingTx, id string, rows []t
 		}
 	}
 	return nil
+}
+
+// insertPackageFiles writes the files the archive writes itself, one row each.
+func insertPackageFiles(ctx context.Context, tx SendingTx, id string, files []tenant.PackageFile) error {
+	for _, f := range files {
+		if _, err := tx.Exec(ctx, `INSERT INTO package_files (package_id, part, name, content) VALUES (?, ?, ?, ?)`, id, f.Part, f.Name, f.Content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PackageFiles implements tenant.Packages.
+func (k Sending) PackageFiles(ctx context.Context, id string, part int) ([]tenant.PackageFile, error) {
+	if err := tenant.ValidatePackageID(id); err != nil {
+		return nil, err
+	}
+	if part < 0 {
+		return nil, fault.New(fault.Invalid, "a package's part is its number from 0")
+	}
+	var out []tenant.PackageFile
+	err := k.Host.Read(ctx, "the files of the download package cannot be read", func(tx SendingTx) error {
+		out = nil
+		if found, err := exists(ctx, tx, `SELECT 1 FROM packages WHERE id = ?`, id); err != nil {
+			return err
+		} else if !found {
+			return tenant.PackageNotFound()
+		}
+		return tx.Query(ctx, `SELECT name, content FROM package_files WHERE package_id = ? AND part = ? ORDER BY name`, []any{id, part}, func(r Row) error {
+			f := tenant.PackageFile{Part: part}
+			err := r.Scan(&f.Name, &f.Content)
+			out = append(out, f)
+			return err
+		})
+	})
+	return out, err
 }
 
 // Package implements tenant.Packages.
@@ -478,8 +518,19 @@ func (k Sending) SetPackageState(ctx context.Context, id string, c tenant.Packag
 		if c.Bytes > 0 {
 			bytes = c.Bytes
 		}
+		if err := tenant.ValidatePackageFiles(c.Files, out.Parts); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE packages SET state = 'ready', etag = ?, bytes = ? WHERE id = ?`, c.ETag, bytes, id); err != nil {
 			return err
+		}
+		if len(c.Files) > 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM package_files WHERE package_id = ?`, id); err != nil {
+				return err
+			}
+			if err := insertPackageFiles(ctx, tx, id, c.Files); err != nil {
+				return err
+			}
 		}
 		out.State, out.ETag, out.Bytes = tenant.PackageReady, c.ETag, bytes
 		return writeDownloadEvent(ctx, tx, tenant.EventDownloadReady, out, at)
@@ -520,7 +571,7 @@ func (k Sending) DeletePackagesEndedBefore(ctx context.Context, before time.Time
 			return nil
 		}
 		// #nosec G202 -- the statements are constants and mark only placeholders; values are parameters.
-		for _, table := range []string{"package_members", "package_left_out"} {
+		for _, table := range []string{"package_members", "package_left_out", "package_files"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE package_id IN (`+marks(n)+`)`, ids...); err != nil {
 				return err
 			}
