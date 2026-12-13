@@ -481,6 +481,7 @@ erDiagram
         text reception_id
         blob sha256
         blob archived_sha256
+        int crc32
         text storage_key
         int byte_offset
         int byte_length
@@ -523,6 +524,13 @@ each level, compared in its folded form: `patients.folded`, `(patient_id, folded
 studies, and unique indexes on `(patient_folded, folded)` and
 `(patient_folded, study_folded, folded)` so a study or series is found by its labels. A
 SOP Instance UID is unique across the whole tenant (the unique index `instances_by_uid`).
+`instances.crc32` is the CRC-32 (ISO 3309, as ZIP records it) of the object's archived
+bytes, an unsigned 32-bit value held in a SQLite INTEGER or a Postgres bigint; NULL means
+unknown. Reception records it in the pass that reads the object back. A rebuild from the
+storages, which hold no copy of it, and a correction that replaces an instance's bytes
+leave it NULL; a read that needs it computes it and records it with `FillInstanceCRC32`,
+only where it is NULL and only against the archived checksum the caller read. A rebuild's
+comparison does not count it.
 The counts on a patient, study and series are columns, and `catalog_totals` is a single-row
 total. `as_received` on a series is set when an instance it holds records no profile version
 (it was archived as received), and on a study when one of its series is: the commit that adds

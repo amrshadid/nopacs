@@ -346,8 +346,9 @@ func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow
 	if sum != row.received {
 		archived = sum[:]
 	}
-	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?
-		WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
+	// The CRC-32 is of the bytes replaced: unknown until a read fills it.
+	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?,
+		crc32 = NULL WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
 		return err
 	}
 	delta := size - row.size

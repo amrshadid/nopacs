@@ -45,6 +45,9 @@ type written struct {
 	// received, or its de-identified copy when made.
 	size int64
 	sum  tenant.SHA256
+	// crc is the CRC-32 of the same bytes, known once they are read back from
+	// the storage (the pass that checks sum), so it is the stored bytes'.
+	crc tenant.CRC32
 	// made says the bytes put are the de-identified copy beside the
 	// received file in the incoming area (incoming.Area.Derive), which
 	// profile made; false, the file as received.
@@ -375,10 +378,11 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	}
 
 	sums := make([]tenant.SHA256, len(puts))
+	crcs := make([]uint32, len(puts))
 	errs := make([]error, len(puts))
 	if err := parallel(ctx, len(puts), func(ctx context.Context, i int) error {
 		p.at("archive.before-readback")
-		sums[i], errs[i] = readSum(ctx, store, puts[i].key)
+		sums[i], crcs[i], errs[i] = readSum(ctx, store, puts[i].key)
 		if errs[i] != nil && fault.KindOf(errs[i]) != fault.NotFound {
 			return errs[i]
 		}
@@ -401,6 +405,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 			p.log.Warn("an archived file read back with another checksum; it is held, not committed, and its incoming copy kept",
 				"reception", r.ID, "storage", r.Storage)
 		default:
+			wr.crc = tenant.KnownCRC32(crcs[i])
 			good = append(good, wr)
 		}
 	}
@@ -495,7 +500,7 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		for i, wr := range part {
 			c.Instances = append(c.Instances, tenant.ConfirmedInstance{
-				SOPInstanceUID: wr.f.SOPInstanceUID, Key: wr.key, Length: wr.size, Size: wr.size, ArchivedSHA256: wr.sum,
+				SOPInstanceUID: wr.f.SOPInstanceUID, Key: wr.key, Length: wr.size, Size: wr.size, ArchivedSHA256: wr.sum, CRC32: wr.crc,
 				Profile: wr.profile, PixelRiskAccepted: wr.pixelRiskAccepted && !wr.profile.IsZero(), Search: instanceRows[start+i],
 			})
 			if wr.note != nil {

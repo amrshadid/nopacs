@@ -407,6 +407,7 @@ type PipelineParts interface {
 	WorkReclaim
 	SeriesContents
 	CatalogReads
+	InstanceCRCs
 	StorageSeriesReads
 	Searching
 	SeriesValueFill

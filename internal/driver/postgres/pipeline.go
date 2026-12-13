@@ -272,6 +272,15 @@ func sumBytes(s tenant.SHA256) []byte {
 	return b
 }
 
+// crcColumn returns a CRC-32 as the commit's array of them carries it: the
+// unsigned sum, or -1 for an unknown one, which no sum is.
+func crcColumn(c tenant.CRC32) int64 {
+	if !c.Known {
+		return -1
+	}
+	return int64(c.Sum)
+}
+
 // rowsChanged returns how many rows a statement changed, or its error.
 func rowsChanged(tag pgconn.CommandTag, err error) (int64, error) {
 	if err != nil {
