@@ -103,6 +103,8 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_MEASURE` | When set, runs the measurement of the gap between the two denial paths; it is a measurement, not a check. Run it without the race detector. |
 | `NOPACS_MIGRATE_HELPER` | Turns the test binary into one of the processes that migrate one database at once |
 | `NOPACS_OTHER_USER_DIAL` | The path of the socket the helper dials as the other user |
+| `NOPACS_PACK_BAGIT_PYTHON` | A Python with `bagit` (bagit-python) installed, which validates a bag extracted from a download archive (`python -m bagit --validate`, never `--fast`). |
+| `NOPACS_PACK_PYTHON` | The Python whose `tarfile` and `zipfile` read the download archives back. |
 | `NOPACS_PROVE_BUILD` | `host` builds only this machine's binary, for a quicker run; the check of the static build for every target is then skipped. |
 | `NOPACS_PROVE_CRASHES` | How many times the crash check kills the server while it creates a tenant. |
 | `NOPACS_PROVE_ONLY` | `reading` runs the builds and the sections that read the archive (13 to 19: an installation of their own built by sending public studies with dcmtk's `storescu`, then the catalog, metadata, downloads, DICOMweb and STOW-RS, the Python client and the refusals) alone, without Docker; their tenant on Postgres is then skipped. They need dcmtk (`DCMTK=` its directory) and a `PYTHON` with `scripts/requirements/check-server.txt` and `scripts/requirements/prove-reading.txt`. |
