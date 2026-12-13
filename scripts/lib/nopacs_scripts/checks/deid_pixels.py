@@ -88,8 +88,9 @@ def record(arch):
 def check(pair):
     orig = pydicom.dcmread(pair["original"])
     arch = pydicom.dcmread(pair["archived"])
-    if arch.file_meta.TransferSyntaxUID.is_compressed:
-        return "the archived image is still compressed"
+    # A lossless syntax is kept, a lossy one is written native.
+    if str(arch.file_meta.TransferSyntaxUID) != pair["syntax"]:
+        return f"the archived image is in {arch.file_meta.TransferSyntaxUID}, not {pair['syntax']}"
     wrong = record(arch)
     if wrong:
         return wrong

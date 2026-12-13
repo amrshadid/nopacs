@@ -75,9 +75,14 @@ label and overview images, or a slide declared `YES`, are.
 Radiographs (DX, CR) are not held by kind: their markers are rarely the person,
 and a profile writes a pixel rule for a device known to stamp identity. An image
 with only Float or Double Float Pixel Data is not judged by the gate. Pixel data
-inside a sequence item, and the Icon Image Sequence, are always removed. A pixel
+inside a sequence item, and the Icon Image Sequence, are always removed. An
+overlay embedded in the unused high bits of uncompressed pixels (a retired form
+with no Overlay Data of its own) follows the profile's rule for its group's
+Overlay Data: the basic profile removes Overlay Data, so the overlay's bit is
+cleared in every sample and the record says which bit. A pixel
 rule: `redact` fills rectangles in every frame
-(the image is then written uncompressed), `detect` fills what the text detector
+(an image stored in a lossless syntax keeps it; one in a lossy syntax is written
+uncompressed, and its record says so), `detect` fills what the text detector
 finds (opt-in, and slow: every frame is decoded and searched), `redact_by_template`
 fills the rectangles the tenant keeps for the device and image size
 ([pixel templates](../use/pixel-templates.md); an image at risk with no template

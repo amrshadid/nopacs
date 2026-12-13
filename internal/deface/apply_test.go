@@ -6,9 +6,12 @@ import (
 	"bytes"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/tag"
 )
 
 // faceMargin is how far inside the face, or outside it, a voxel has to lie
@@ -360,8 +363,8 @@ func TestCostIsTheSameOnAnyProcessorCount(t *testing.T) {
 }
 
 // TestApplyKeepsTheSeries guards Apply's contract: the series given is not
-// changed, an unedited data set is passed through, a compressed series is
-// written native with the same pixels as the native one, and a plan that
+// changed, an unedited data set is passed through, a series in a lossless
+// syntax keeps it with the same pixels as the native one, and a plan that
 // does not deface is refused.
 func TestApplyKeepsTheSeries(t *testing.T) {
 	t.Parallel()
@@ -412,8 +415,8 @@ func TestApplyKeepsTheSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range plan.Edits {
-		if ts := out2[e.Source].TransferSyntaxUID(); ts != "1.2.840.10008.1.2.1" {
-			t.Fatalf("an edited compressed data set is written as %s, not native", ts)
+		if ts := out2[e.Source].TransferSyntaxUID(); ts != "1.2.840.10008.1.2.5" {
+			t.Fatalf("an edited RLE data set is written as %s, not in RLE", ts)
 		}
 		p1, _ := out[e.Source].DecodedPixelData()
 		p2, _ := out2[e.Source].DecodedPixelData()
@@ -427,5 +430,40 @@ func TestApplyKeepsTheSeries(t *testing.T) {
 	}
 	if _, err := Apply(series, &Plan{Outcome: Defaced, Edits: []Edit{{Source: len(series)}}}); err == nil {
 		t.Error("Apply edited a data set the series does not have")
+	}
+}
+
+// TestMarkLossyRecordsTheLoss guards what a defaced image written decoded
+// from a lossy syntax records (PS3.3 C.7.6.1.1.5): Lossy Image Compression 01
+// and the method of its syntax, a method already present kept; an image of a
+// lossless syntax is not marked.
+func TestMarkLossyRecordsTheLoss(t *testing.T) {
+	text := func(ds *dataset.Dataset, g, e uint16) string {
+		v, _ := ds.GetTextValue(tag.New(g, e))
+		return strings.TrimSpace(v)
+	}
+	ds := dataset.NewDataset()
+	if err := markLossy(ds, "1.2.840.10008.1.2.4.50"); err != nil {
+		t.Fatal(err)
+	}
+	if text(ds, 0x0028, 0x2110) != "01" || text(ds, 0x0028, 0x2114) != "ISO_10918_1" {
+		t.Errorf("JPEG Baseline: %q %q, want 01 ISO_10918_1", text(ds, 0x0028, 0x2110), text(ds, 0x0028, 0x2114))
+	}
+	kept := dataset.NewDataset()
+	if err := kept.Add(dataelem.NewDataElement(tag.New(0x0028, 0x2114), dataelem.CS, "ISO_15444_1 ")); err != nil {
+		t.Fatal(err)
+	}
+	if err := markLossy(kept, "1.2.840.10008.1.2.4.50"); err != nil {
+		t.Fatal(err)
+	}
+	if text(kept, 0x0028, 0x2114) != "ISO_15444_1" {
+		t.Errorf("a method present was replaced: %q", text(kept, 0x0028, 0x2114))
+	}
+	lossless := dataset.NewDataset()
+	if err := markLossy(lossless, "1.2.840.10008.1.2.5"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := lossless.Get(tag.New(0x0028, 0x2110)); ok {
+		t.Error("an RLE image was marked lossy")
 	}
 }

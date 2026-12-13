@@ -76,11 +76,11 @@ func TestBlankStoredFillsNativePixels(t *testing.T) {
 }
 
 // TestBlankStoredKeepsAnImageNoCoderWrites guards syntaxes the library
-// cannot write: JPEG XL lossy (.112) and MPEG-2 video (.100) are left
+// cannot write: JPEG XL JPEG Recompression (.111) and MPEG-2 video (.100) are left
 // untouched and reported as kept, and a real coding failure (a lossy syntax asked with no
 // quality) is an error with the data set as it was.
 func TestBlankStoredKeepsAnImageNoCoderWrites(t *testing.T) {
-	for _, syntax := range []string{"1.2.840.10008.1.2.4.112", "1.2.840.10008.1.2.4.100"} {
+	for _, syntax := range []string{"1.2.840.10008.1.2.4.111", "1.2.840.10008.1.2.4.100"} {
 		if _, ok := dataset.PixelEncoderFor(syntax); ok {
 			t.Fatalf("%s has a coder now: the test needs another syntax", syntax)
 		}

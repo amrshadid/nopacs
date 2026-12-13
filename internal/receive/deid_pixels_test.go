@@ -49,19 +49,21 @@ type pixelCase struct {
 // pixelCases are the images, one of each encoding the receiver fills.
 var pixelCases = []pixelCase{
 	{"native", "MR_small.dcm", "1.2.840.10008.1.2.1", ""},
-	{"RLE", "MR_small_RLE.dcm", "1.2.840.10008.1.2.1", ""},
-	{"RLE color, two frames", "SC_rgb_rle_2frame.dcm", "1.2.840.10008.1.2.1", ""},
-	{"JPEG-LS", "MR_small_jpeg_ls_lossless.dcm", "1.2.840.10008.1.2.1", ""},
+	{"RLE", "MR_small_RLE.dcm", "1.2.840.10008.1.2.5", ""},
+	{"RLE color, two frames", "SC_rgb_rle_2frame.dcm", "1.2.840.10008.1.2.5", ""},
+	{"JPEG-LS", "MR_small_jpeg_ls_lossless.dcm", "1.2.840.10008.1.2.4.80", ""},
 	{"JPEG baseline, three frames", "jpeg_3frame_nobot.dcm", "1.2.840.10008.1.2.1", "01"},
 }
 
 // TestPixelRulesFillAtReception guards a redact rule at a receiver that
 // de-identifies, over a native, two RLE, a JPEG-LS and a JPEG baseline
-// public image: each is archived, native, with every sample of the rule's
-// rectangles black in every frame and every other sample what the DICOM
-// library decodes from the original; Burned In Annotation is NO, the
-// Clean Pixel Data code recorded, Lossy Image Compression 01 for the JPEG
-// baseline image that did not say, and no Extended Offset Table. With
+// public image: each is archived in the syntax it came in when that is
+// lossless (RLE, JPEG-LS), native when it is lossy (JPEG baseline), with
+// every sample of the rule's rectangles black in every frame and every
+// other sample what the DICOM library decodes from the original; Burned In
+// Annotation is NO, the Clean Pixel Data code recorded, Lossy Image
+// Compression 01 for the JPEG baseline image that did not say, and no
+// Extended Offset Table. With
 // NOPACS_CHECK_DEID_PYTHON set, pydicom reads every archived image and
 // compares it with the original the same way (scripts/check/deid-pixels.py).
 func TestPixelRulesFillAtReception(t *testing.T) {

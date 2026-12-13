@@ -158,8 +158,11 @@ func (c *Catalog) Proto() []*v1.ProfileBase {
 // tables is a new base name beside this one. Should the library's tables
 // be of another edition than AnnexEEdition, every Annex E base is refused
 // as unavailable rather than built from tables that are not the edition
-// its name says; the package's tests hold each base's checksum, so a
-// change of the library's table under the same edition fails the build.
+// its name says, unless that edition is listed in rowsOfAnnexEEdition: a
+// later edition whose two tables are row for row those of AnnexEEdition
+// (the standard reissues a table it did not change). The package's tests
+// hold each base's checksum, so a change of the library's table, under
+// the same edition or a listed one, fails the build.
 //
 // A name of an earlier edition (2026c) is not in the catalog and is
 // refused as unknown: no build that could store a version naming one was
@@ -172,6 +175,21 @@ const (
 	// which this build does not do.
 	reasonVisualFeatures = "it removes recognizable visual features such as faces from the pixels, which this build does not do"
 )
+
+// rowsOfAnnexEEdition lists the later editions of PS3.15 whose Tables
+// E.1-1 and E.3.10-1 are row for row those of AnnexEEdition. 2026e
+// reissued both tables unchanged (every row compared with the library's
+// 2026d tables), so a library holding the 2026e tables builds the 2026d
+// bases; the bases' checksums in the tests fail the build should a listed
+// edition ever differ.
+var rowsOfAnnexEEdition = []string{"2026e"}
+
+// HoldsAnnexERows reports whether a table of the DICOM library, of the
+// given edition, holds the rows of AnnexEEdition: that edition itself or
+// one listed in rowsOfAnnexEEdition.
+func HoldsAnnexERows(edition string) bool {
+	return edition == AnnexEEdition || slices.Contains(rowsOfAnnexEEdition, edition)
+}
 
 // annexEKind is where an Annex E base's rules come from.
 type annexEKind int
@@ -294,10 +312,10 @@ func annexEBase(name, description string, kind annexEKind, column anonymize.Prof
 	case kind == annexECleanPixels:
 		b.Document = &v1.ProfileDocument{}
 		return b
-	case anonymize.ProfileTableEdition != AnnexEEdition:
+	case !HoldsAnnexERows(anonymize.ProfileTableEdition):
 		b.Unavailable = fmt.Sprintf("the DICOM library's Table E.1-1 is of edition %s, not %s", anonymize.ProfileTableEdition, AnnexEEdition)
 		return b
-	case kind == annexESafePrivate && anonymize.SafePrivateEdition != AnnexEEdition:
+	case kind == annexESafePrivate && !HoldsAnnexERows(anonymize.SafePrivateEdition):
 		b.Unavailable = fmt.Sprintf("the DICOM library's Table E.3.10-1 is of edition %s, not %s", anonymize.SafePrivateEdition, AnnexEEdition)
 		return b
 	}

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/amrshadid/go-dicom/compress"
 	"github.com/amrshadid/go-dicom/matching"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -51,6 +50,12 @@ type Item struct {
 	// decodes or re-encodes it, reading it whole. It is read for a C-GET
 	// only: a C-MOVE's destination is seen by the library alone.
 	Open func(ctx context.Context, asStored bool) (io.ReadCloser, error)
+	// MaxBytes is transcode.max-bytes, to be handed to the library as the
+	// bound of the instance's re-encoding (StoreStreamRequest.MaxBytes): an
+	// instance past it, by its stored bytes or its pixels decoded, fails
+	// alone with the outcome TooLarge and the rest of the retrieve goes on
+	// (PS3.4 C.4.2.1.5).
+	MaxBytes int64
 	// Done records the outcome of the instance's sub-operation, as the DICOM
 	// library reports it once for every item it took (RetrieveItem.Done).
 	Done func(Outcome)
@@ -83,6 +88,10 @@ const (
 	// (a video syntax, or JPEG XL using a coding feature it refuses), and
 	// the peer accepted no context of it.
 	Undecodable
+	// TooLarge: the peer accepted no context of its stored syntax, and its
+	// stored bytes or its pixels decoded are past transcode.max-bytes, so the
+	// library would not hold it whole to re-encode it.
+	TooLarge
 	// DestinationUnreachable: a C-MOVE's destination could not be
 	// associated with.
 	DestinationUnreachable
@@ -123,11 +132,11 @@ type Retrieval struct {
 	// Transcode lets the DICOM library decode or re-encode an instance for
 	// a peer that accepted no context of its stored syntax
 	// (RetrievePlan.Transcode); the archive's copy is never changed. Set
-	// for every C-GET, whose instance too large for it is refused as it
-	// is opened, from the requestor's accepted contexts; and for a C-MOVE
-	// only when no instance is past transcode.max-bytes, since which
-	// context its destination accepts is not seen before an instance is
-	// read.
+	// unless the receiver's block says never. An instance past
+	// transcode.max-bytes (its stored bytes, or its pixels decoded as its
+	// header sizes them) is bounded by the library per instance, through
+	// Item.MaxBytes: it fails alone for a peer that accepted no context of
+	// its stored syntax, and the others are sent (PS3.4 C.4.2.1.5).
 	Transcode bool
 
 	s     *Service
@@ -136,7 +145,8 @@ type Retrieval struct {
 	level matching.Level
 	items []planned
 	bytes int64
-	// transcodeMax is transcode.max-bytes as the plan read it.
+	// transcodeMax is transcode.max-bytes as the plan read it, handed to the
+	// library with each item (Item.MaxBytes).
 	transcodeMax int64
 }
 
@@ -149,15 +159,7 @@ type planned struct {
 	seriesUID     string
 	in            tenant.SeriesInstance
 	class, syntax string
-	// decoded is the size of its pixels decoded, as its metadata line's
-	// image attributes give it; zero when they do not.
-	decoded int64
 }
-
-// held is the memory the instance takes when the library reads it whole
-// to decode or re-encode it: the larger of its stored bytes and its pixels
-// decoded.
-func (pl planned) held() int64 { return max(pl.in.Size, pl.decoded) }
 
 // Plan plans a C-MOVE or C-GET: the instances the identifier names, at the
 // level it names, each with the SOP class and transfer syntax it is stored
@@ -268,7 +270,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 				return tooMany
 			}
 			line := lines[in.SOPInstanceUID]
-			it := planned{path: path, seriesUID: sc.series.SeriesUID, in: in, class: line.sopClass, syntax: line.syntax, decoded: line.decoded}
+			it := planned{path: path, seriesUID: sc.series.SeriesUID, in: in, class: line.sopClass, syntax: line.syntax}
 			if it.class == "" || it.syntax == "" {
 				// A line written without its data set, or before the
 				// transfer syntax was recorded: the file's own meta
@@ -276,12 +278,6 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 				if it.class, it.syntax, err = s.metaOf(ctx, stores, it); err != nil {
 					return err
 				}
-			}
-			if it.decoded == 0 && compress.IsEncapsulated(it.syntax) {
-				// A compressed instance's stored size says nothing of its
-				// pixels decoded, which a line written without its data set
-				// does not record: its header says.
-				it.decoded = s.decodedOf(ctx, stores, in)
 			}
 			c := Context{SOPClassUID: it.class, TransferSyntaxUID: it.syntax}
 			if c.SOPClassUID != "" && !seen[c] {
@@ -296,27 +292,8 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 			return rv, err
 		}
 	}
-	rv.Transcode = !q.TranscodeNever && transcodes(r.Get, rv.items, rv.transcodeMax)
+	rv.Transcode = !q.TranscodeNever
 	return rv, nil
-}
-
-// transcodes reports whether a retrieve may have the library decode or
-// re-encode its instances: a C-GET always, each instance too large for it
-// refused as it is opened (Item.Open); a C-MOVE only when none is larger
-// than most, since the destination's accepted contexts are the library's
-// alone and an instance's open cannot tell whether it will be read whole.
-// A move with a larger instance sends each as stored, or fails it, as
-// before transcoding was possible.
-func transcodes(get bool, items []planned, most int64) bool {
-	if get {
-		return true
-	}
-	for _, it := range items {
-		if it.held() > most {
-			return false
-		}
-	}
-	return true
 }
 
 // retrieveKeys refuses a retrieve identifier whose unique keys do not each

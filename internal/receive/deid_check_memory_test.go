@@ -108,7 +108,8 @@ const trialSlack = 4 << 20
 // TestATrialsPeakIsWithinWhatItTakes guards the estimate a trial takes
 // from the server's bound (trialBytes) against the heap it really uses: a
 // public MR file, a 512 by 512 slice of two frames, a 20 MiB native cine
-// and an RLE cine of 6 MiB decoded to 20 MiB by a pixel rule, each tried
+// and an RLE cine of 6 MiB (20 MiB decoded) a pixel rule fills and codes
+// again in RLE, each tried
 // with its values and without, peak at or below the estimate (and a fixed
 // slack of a few MiB for the header's data sets). The factor of each over
 // the file's size is logged.
@@ -135,7 +136,7 @@ func TestATrialsPeakIsWithinWhatItTakes(t *testing.T) {
 		{"MR_small", corpus(t, "MR_small.dcm"), trialEngine(t)},
 		{"a slice of 512 KiB", read(cine(t, 512, 512, 2, false)), pixelTestEngine(t, rule)},
 		{"a 20 MiB cine", read(cine(t, 512, 512, 80, false)), pixelTestEngine(t, rule)},
-		{"an RLE cine decoded to 20 MiB", read(cine(t, 512, 512, 80, true)), pixelTestEngine(t, rule)},
+		{"an RLE cine of 20 MiB decoded", read(cine(t, 512, 512, 80, true)), pixelTestEngine(t, rule)},
 	} {
 		for _, noValues := range []bool{false, true} {
 			o := TrialOptions{Keys: testDeidKeys, HeaderLimit: header.MaxHeader, NoValues: noValues,

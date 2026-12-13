@@ -389,8 +389,9 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 	// key, answered as a series the tenant does not hold, so the answer does
 	// not say the series exists.
 	search := webPath(seriesUID + "/instances")
-	if got := s.get(t, http.MethodGet, search, masked, "Accept", "application/dicom+json"); got.status != http.StatusNoContent || len(got.body) != 0 {
-		t.Errorf("%s, masked: %d %q, want 204 with no byte", search, got.status, clipBody(got.body))
+	if got := s.get(t, http.MethodGet, search, masked, "Accept", "application/dicom+json"); got.status != http.StatusOK ||
+		strings.TrimSpace(string(got.body)) != "[]" || got.header.Get("Content-Type") != "application/dicom+json" {
+		t.Errorf("%s, masked: %d %q, want 200 with an empty list", search, got.status, clipBody(got.body))
 	}
 	if plain := s.get(t, http.MethodGet, search, f.lab1Reader, "Accept", "application/dicom+json"); plain.status != http.StatusOK || !strings.Contains(string(plain.body), in.SOPInstanceUID) {
 		t.Errorf("%s, plain reader: %d %q", search, plain.status, clipBody(plain.body))

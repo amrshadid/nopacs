@@ -152,10 +152,10 @@ These are known, and stated plainly:
   it ends. A listed caller may give another listed sender's AE title and
   have the report go there.
 - **Query/Retrieve.** Instances after a C-CANCEL, or after the requestor is
-  gone, are counted refused in the job. A C-MOVE holding one instance past
-  `transcode.max-bytes` sends that whole move as stored, so compressed
-  instances fail to an uncompressed-only destination (a C-GET fails that
-  instance alone). A connected peer that
+  gone, are counted refused in the job. A C-MOVE or C-GET instance past
+  `transcode.max-bytes` fails alone, and the rest of the retrieve is sent;
+  the final answer is B000 with the completed and failed counts (PS3.4
+  C.4.2.1.5). A connected peer that
   stops reading is ended only after 60 seconds without progress. A C-GET
   from a viewer that sends no role selection is served, but has been shown
   only against pynetdicom.
@@ -1210,8 +1210,9 @@ Little Endian when the request accepts only that; never encoded into
 another compressed syntax (406). Rendered resources of a study, a series,
 an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
 10.4.1.1.6) are image/jpeg or image/png, with the query parameters window,
-viewport, quality and iccprofile of PS3.18 8.3.5.1; annotation is answered
-with a Warning and not drawn; image/gif is 406. A request turns at most 256
+viewport, quality, iccprofile and annotation of PS3.18 8.3.5.1 (annotation
+burned in; refused 403 to a masked key, as it draws the patient's
+identifiers and the study date); image/gif is 406. A request turns at most 256
 frames into pixels, at most 128 MiB decoded a frame and 1 GiB in all (413
 past them). A key made for an AI agent or another outside service (a masked key) is
 answered 403, with the reason and what an administrator can do, and the

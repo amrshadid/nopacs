@@ -459,6 +459,12 @@ All notable changes to NoPACs are written here. The form is
 
 ### Changed
 
+- The checksums of the Annex E bases `basic`, `clean-descriptors`,
+  `retain-longitudinal-full-dates` and `retain-longitudinal-modified-dates`
+  change once: the attribute names in their rules' reasons are read without
+  the invisible zero-width spaces the standard's table holds in some names.
+  No action changes. A stored profile version keeps its expansion and
+  checksum; creating the same document again makes a new version.
 - `nopacs audit verify` and the program's audit panel state the verdict on
   a Status line with three outcomes: "verified: N entries, M checkpoints",
   "nothing verified yet: no entry is sealed" (with the entries waiting for
@@ -485,6 +491,31 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- De-identification clears an overlay embedded in the unused high bits of
+  uncompressed pixels when the profile removes its group's Overlay Data, as
+  the basic profile does; such an overlay (a retired form with no Overlay
+  Data) kept its bit, and the text it drew, in the archived image.
+- A C-MOVE holding an instance past `transcode.max-bytes` no longer sends the
+  whole move as stored: the instance fails alone, listed
+  `too_large_to_transcode`, the others are re-encoded for the destination,
+  and the final answer is B000 with the completed and failed counts, as a
+  C-GET already answered. A C-GET or C-MOVE that decodes an instance from a
+  lossy syntax now writes Lossy Image Compression 01 and its method into
+  what it sends.
+- An image whose pixels are filled (a redact rule, a pixel template, the
+  text detector, a pixels rerun) or defaced keeps a lossless compressed
+  syntax (RLE, JPEG-LS, JPEG Lossless, JPEG 2000 or HTJ2K lossless, JPEG XL
+  lossless, deflated frames), where it was written uncompressed and grew; an
+  image in a lossy syntax is still written uncompressed, since coding it
+  again would lose more, and its record now says so and why.
+- A DICOMweb search that matches nothing answers 200 with an empty list, as
+  PS3.18 10.6.3 and CP-2473 say, instead of 204.
+- `dataset download --layout media` indexes each instance under the
+  directory record type of its SOP class (PS3.3 F.5); a class outside the
+  DICOM root is a PRIVATE record with its Private Record UID.
+- A masked key is refused a rendered picture with `annotation`, which burns
+  the patient's identifiers and the study date into it; other keys have the
+  annotation drawn, where it was answered with a Warning and not drawn.
 - The DICOM library's own warnings (such as a file written in a character
   set it does not know) now reach the server's log, as lines of its schema
   under `library: the DICOM library logged a line` with the library's text

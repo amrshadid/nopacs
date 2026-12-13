@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/filewriter"
 
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -50,11 +49,11 @@ func TestBoundsRefuseNeverPass(t *testing.T) {
 		refusal(t, Options{MaxNeedleBytes: 8}, p, CauseTooManyNeedles, n)
 	})
 	t.Run("depth", func(t *testing.T) {
-		inner := build(t, el{0x00081030, "LO", "deep"})
-		for range maxDepth + 2 {
-			inner = build(t, el{0x00081115, "SQ", []*dataset.Dataset{inner}})
-		}
-		deep := writeDS(t, build(t, append(base(), el{0x00081110, "SQ", []*dataset.Dataset{inner}})...), filewriter.FileMetaInfo{})
+		// The DICOM library's writer refuses to nest deeper than its reader
+		// reads, so the nested sequences are appended to a written file
+		// as bytes, as a hostile sender would send them.
+		deep := writeDS(t, build(t, base()...), filewriter.FileMetaInfo{})
+		appendDeepSequence(t, deep, maxDepth+2)
 		// The reader stops at its deepest nesting and keeps the rest
 		// unread, so the file was not read to its end.
 		refusal(t, Options{}, deep, CauseUnreadable, n)
@@ -125,5 +124,39 @@ func TestCancelStops(t *testing.T) {
 	p := writeFile(t)
 	if _, err := New(Options{}).checkPath(t, ctx, p, engine.Needles{needle(engine.NeedleText, "MRN-778812")}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// appendDeepSequence appends to the Explicit VR Little Endian file at path
+// a Content Sequence (0040,A730) nested depth times, each sequence and item
+// of undefined length (PS3.5 7.5.1, 7.5.2) and the innermost item holding
+// Study Description (0008,1030) "deep". The tag sorts after every element
+// base() holds, so the file stays in tag order (PS3.5 7.1).
+func appendDeepSequence(t *testing.T, path string, depth int) {
+	t.Helper()
+	sq := []byte{0x40, 0x00, 0x30, 0xA7, 'S', 'Q', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF}
+	item := []byte{0xFE, 0xFF, 0x00, 0xE0, 0xFF, 0xFF, 0xFF, 0xFF}
+	itemEnd := []byte{0xFE, 0xFF, 0x0D, 0xE0, 0, 0, 0, 0}
+	sqEnd := []byte{0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0}
+	leaf := []byte{0x08, 0x00, 0x30, 0x10, 'L', 'O', 4, 0, 'd', 'e', 'e', 'p'}
+	var b []byte
+	for range depth {
+		b = append(b, sq...)
+		b = append(b, item...)
+	}
+	b = append(b, leaf...)
+	for range depth {
+		b = append(b, itemEnd...)
+		b = append(b, sqEnd...)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // G304: the test's own temporary file.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

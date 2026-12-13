@@ -3,12 +3,9 @@
 package qr
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"math"
-	"os"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -16,7 +13,6 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
-	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -134,40 +130,48 @@ func TestRunWaitsForTheLastOutcome(t *testing.T) {
 	}
 }
 
-// TestATranscodeTooLargeIsRefused guards transcode.max-bytes: a C-GET's
-// instance larger than it (by its stored bytes or its pixels decoded) for
-// which the requestor accepted no context of its stored syntax is refused
-// as it is opened, before the library could read it whole, with its own
-// phrase; and a C-MOVE holding a larger instance is planned without
-// transcoding, since its destination's contexts are not seen before an
-// instance is read.
-func TestATranscodeTooLargeIsRefused(t *testing.T) {
-	st := &fakeStore{}
-	s := runService(t, st, 1)
-	rv := plannedRetrieval(s, st, 1)
-	rv.r.Get, rv.Transcode, rv.transcodeMax, rv.Destination = true, true, 1<<20, tenant.Sender{}
-	rv.items[0].syntax, rv.items[0].decoded = jpeg2000, 64<<20
-	var openErr error
-	if err := s.Run(t.Context(), rv, func(it Item) error {
-		_, openErr = it.Open(t.Context(), false)
-		it.Done(Outcome{NotSent: SendFailed})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if !errors.Is(openErr, errTooLargeToTranscode) {
-		t.Errorf("an instance too large to decode for the requestor opened with %v", openErr)
-	}
-	if len(st.progress) == 0 || len(st.progress[0].Failures) != 1 {
-		t.Fatalf("progress %+v", st.progress)
-	}
-	if f := st.progress[0].Failures[0]; f.Code != tenant.FailureTooLargeToTranscode || f.Detail != whyTooLarge {
-		t.Errorf("the refusal is listed %+v", f)
-	}
-	small := planned{in: tenant.SeriesInstance{Size: 10}}
-	big := planned{in: tenant.SeriesInstance{Size: 10}, decoded: 2 << 20}
-	if !transcodes(false, []planned{small}, 1<<20) || transcodes(false, []planned{small, big}, 1<<20) || !transcodes(true, []planned{big}, 1<<20) {
-		t.Error("a move transcodes with an instance past the bound, or a get does not")
+// TestAMoveOrGetPutsTheTranscodeBoundOnEachItem guards transcode.max-bytes
+// as the library is told it: a C-MOVE and a C-GET that may convert each
+// hand every item the bound, so the library fails an instance past it alone
+// (PS3.4 C.4.2.1.5), and a retrieve that may not convert hands none; and an
+// instance the library reports too large is listed failed with its own
+// phrase, not sent as stored in its place.
+func TestAMoveOrGetPutsTheTranscodeBoundOnEachItem(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		get, tr   bool
+		wantBound int64
+	}{
+		{"move", false, true, 1 << 20},
+		{"get", true, true, 1 << 20},
+		{"move never converting", false, false, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := &fakeStore{}
+			s := runService(t, st, 1)
+			rv := plannedRetrieval(s, st, 1)
+			rv.r.Get, rv.Transcode, rv.transcodeMax = c.get, c.tr, 1<<20
+			if c.get {
+				rv.Destination = tenant.Sender{}
+			}
+			var bound int64 = -1
+			if err := s.Run(t.Context(), rv, func(it Item) error {
+				bound = it.MaxBytes
+				it.Done(Outcome{NotSent: TooLarge})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if bound != c.wantBound {
+				t.Errorf("the item carries bound %d, want %d", bound, c.wantBound)
+			}
+			if len(st.progress) == 0 || len(st.progress[0].Failures) != 1 {
+				t.Fatalf("progress %+v", st.progress)
+			}
+			if f := st.progress[0].Failures[0]; f.Code != tenant.FailureTooLargeToTranscode || f.Detail != whyTooLarge {
+				t.Errorf("the failure is listed %+v", f)
+			}
+		})
 	}
 }
 
@@ -189,42 +193,6 @@ func TestDecodedSizeFromTheHeader(t *testing.T) {
 		if got := sidecar.DecodedSize(c.rows, c.columns, c.frames, c.samples, c.bits); got != c.want {
 			t.Errorf("DecodedSize%v = %d, want %d", []int64{c.rows, c.columns, c.frames, c.samples, c.bits}, got, c.want)
 		}
-	}
-}
-
-// TestDecodedSizeOfACompressedFile guards the size read from a stored
-// file's header for a line that does not record it: a three-frame JPEG
-// image decodes to rows x columns x samples x frames bytes, far more than
-// it is stored in, so a move past transcode.max-bytes by that size sends
-// as stored; a file whose header cannot be read is unknown (0).
-func TestDecodedSizeOfACompressedFile(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "receive", "testdata", "jpeg_3frame_nobot.dcm"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := decodedOfFile(bytes.NewReader(b), int64(len(b)))
-	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ds, err := h.Values()
-	if err != nil {
-		t.Fatal(err)
-	}
-	px, err := ds.GetPixelDataInfo()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := int64(px.Rows) * int64(px.Columns) * int64(px.SamplesPerPixel) * int64(max(px.NumberOfFrames, 1)) * int64((px.BitsAllocated+7)/8)
-	if got != want || got <= int64(len(b)) {
-		t.Fatalf("the decoded size read from the header is %d, want %d (stored in %d)", got, want, len(b))
-	}
-	if n := decodedOfFile(bytes.NewReader(b[:200]), 200); n != 0 {
-		t.Errorf("a file cut short reads %d decoded, want 0", n)
-	}
-	it := planned{in: tenant.SeriesInstance{Size: int64(len(b))}, decoded: got}
-	if transcodes(false, []planned{it}, got-1) {
-		t.Error("a move whose compressed instance decodes past the bound may convert")
 	}
 }
 

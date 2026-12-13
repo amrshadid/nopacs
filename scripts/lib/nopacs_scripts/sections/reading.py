@@ -319,7 +319,7 @@ def cmd_metadata(work, args):
         work.result("15.1 every series' metadata in %s (%s) equals pydicom's to_json_dict of its files, but for bulk data" % (name, t["db"]),
                     rc == 0 and not problems,
                     "%d instances over %d pages of two, each with its transfer syntax; metadata-pydicom.py (each BulkDataURI's "
-                    "offset and length read back from the file; Specific Character Set as ISO_IR 192): %s" % (
+                    "offset and length read back from the file; Specific Character Set as the file has it): %s" % (
                         len(entries), n_pages, rk.last_line(out)), problems + full.splitlines()[-20:])
     return 0
 

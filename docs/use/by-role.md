@@ -199,7 +199,7 @@ curl -s https://archive.example.org:8443/tenants/lab1/dicom-web/studies \
   -H 'Accept: application/dicom+json'
 ```
 
-An empty tenant answers `204`. [DICOMweb](../api/dicomweb.md) lists what is served.
+A search that matches nothing, as on an empty tenant, answers `200` with an empty list (`[]`). [DICOMweb](../api/dicomweb.md) lists what is served.
 
 ## Writer
 

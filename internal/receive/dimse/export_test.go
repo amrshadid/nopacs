@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/amrshadid/go-dicom/network"
@@ -94,6 +95,12 @@ func CallerOn(l *Listener, info *network.AssociationInfo) qr.Caller { return l.c
 // sub-operation.
 func OutcomeOf(o network.RetrieveOutcome) qr.Outcome { return outcomeOf(o) }
 
+// RetrieveItemOf exposes the library's item for one instance of a retrieve.
+func RetrieveItemOf(it qr.Item) network.RetrieveItem {
+	var fromMemory atomic.Bool
+	return retrieveItem(it, func() {}, &fromMemory)
+}
+
 // AcceptedAsStored exposes whether an association accepted a context of
 // exactly a class and syntax.
 func AcceptedAsStored(ctx context.Context, class, syntax string) bool {
@@ -111,3 +118,6 @@ func CommitmentSyntaxes(d tenant.DIMSEReceiver, abstract []string) []string {
 func HandleStorageCommitment(l *Listener, ctx context.Context, req *network.StorageCommitmentRequest) (*network.StorageCommitmentResult, error) { //nolint:revive // the listener first, as the other exposures take it.
 	return (&handler{l: l}).HandleStorageCommitment(ctx, req)
 }
+
+// ListenerNetwork exposes listenerNetwork.
+func ListenerNetwork(maxFileBytes int64) network.NetworkConfig { return listenerNetwork(maxFileBytes) }
