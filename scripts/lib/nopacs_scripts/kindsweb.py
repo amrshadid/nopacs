@@ -89,10 +89,6 @@ def metadata_differences(served, ds):
     for tag in sorted(set(a) | set(b)):
         if tag in SERVER_ONLY and tag not in b:
             continue
-        if tag == "00080005" and a.get(tag) == ("CS", ["ISO_IR 192"]) and tag in b:
-            # DICOM JSON is UTF-8 whatever the file's character set (PS3.18
-            # F.2.1.1), so the answer says so; the values are compared.
-            continue
         if tag not in a:
             out.append("%s is in the file, not in the answer" % tag)
         elif tag not in b:
