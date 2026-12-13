@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -151,17 +152,30 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 	stores := c.newReadStores(p, name)
 	defer stores.Close()
 	src := &packageSource{c: c, d: d, p: p, stores: stores, name: name, pk: pk}
-	payload, err := src.members(ctx, part-1)
+	key := layoutKey{id: pk.ID, part: part, etag: pk.ETag}
+	cont, err := c.layouts.get(key, func() (*pack.Container, error) { return src.layout(ctx, part) })
 	if err != nil {
 		return c.failIn(d, st, err)
 	}
-	shape := packaging.Shape{ID: pk.ID, Format: pk.Format, Layout: pk.Layout, PartBytes: pk.PartBytes, FixedTime: pk.FixedTime}
-	cont, err := shape.Container(payload, part, pk.Parts)
-	if err != nil {
-		return c.failIn(d, st, fault.Wrap(fault.Internal, err, "api: a package's part cannot be laid out"))
-	}
-	ctx, stop := c.watchKey(ctx, d)
+	// What ends this transfer is judged while it runs, not only before it
+	// starts: a key or grant that no longer reads, and a package that is
+	// revoked, ended or past its expiry, cut the connection as a revoked key
+	// does.
+	ctx, stop := c.watchKey(ctx, d, func(ctx context.Context) error {
+		cur, err := p.Package(ctx, pk.ID)
+		if err != nil {
+			if fault.KindOf(err) == fault.NotFound {
+				return fault.New(fault.NotFound, "this package is gone")
+			}
+			return err
+		}
+		if reason, status := packageEnded(cur, c.now()); status != 0 {
+			return fault.New(fault.Unavailable, reason)
+		}
+		return nil
+	})
 	defer stop()
+	ctx = context.WithValue(ctx, packageSourceKey{}, src)
 	rd := cont.NewReader(ctx)
 	defer func() { _ = rd.Close() }() // Only read from.
 
@@ -178,7 +192,7 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Accept-Ranges", "bytes")
 	cw := &countingWriter{ResponseWriter: w, rc: http.NewResponseController(w)}
-	http.ServeContent(cw, r.WithContext(ctx), "", pk.FixedTime, rd)
+	http.ServeContent(cw, onePackageRange(r.WithContext(ctx)), "", pk.FixedTime, rd)
 
 	sent := func() access.Facts {
 		return access.Facts{Details: withDetails(details, map[string]string{
@@ -309,12 +323,23 @@ func (s *packageSource) fail(err error) error {
 	return err
 }
 
-// members returns the payload of part (from 0): every member of it, in
-// order, each opening its bytes from the storage when read.
-func (s *packageSource) members(ctx context.Context, part int) ([]pack.Member, error) {
+// packageSourceKey is the context value that carries a request's source to
+// the members of a layout shared between requests: a member's Open is made
+// once with the layout, and reads through the source of the request that
+// reads it, so one request's storages, decision and failure never reach
+// another's.
+type packageSourceKey struct{}
+
+// layout lays out part (from 1) of the package: every member of it, in
+// order, each opening its bytes from the storage of the request that reads
+// it. A part holds at most tenant.MaxPartMembers members.
+func (s *packageSource) layout(ctx context.Context, part int) (*pack.Container, error) {
+	if f := s.c.seams.layoutBuilt; f != nil {
+		f()
+	}
 	var rows []tenant.PackageMember
 	for cursor := ""; ; {
-		page, next, err := s.p.PackageMembers(ctx, s.pk.ID, part, master.Page{Cursor: cursor, Limit: master.MaxPageLimit})
+		page, next, err := s.p.PackageMembers(ctx, s.pk.ID, part-1, master.Page{Cursor: cursor, Limit: master.MaxPageLimit})
 		if err != nil {
 			return nil, err
 		}
@@ -327,33 +352,41 @@ func (s *packageSource) members(ctx context.Context, part int) ([]pack.Member, e
 	if len(rows) == 0 {
 		return nil, fault.New(fault.NotFound, "not found")
 	}
-	s.paths = make(map[string]label.Path, len(rows))
-	s.held = make(map[string]tenant.SeriesInstance, len(rows))
-	for i := 0; i < len(rows); i += tenant.MaxCRCLookup {
-		uids := make([]string, 0, tenant.MaxCRCLookup)
-		for _, m := range rows[i:min(i+tenant.MaxCRCLookup, len(rows))] {
-			uids = append(uids, m.SOPInstanceUID)
-		}
-		got, err := s.p.InstanceSeriesPaths(ctx, uids)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range got {
-			s.paths[k] = v
-		}
-	}
-	out := make([]pack.Member, len(rows))
+	payload := make([]pack.Member, len(rows))
 	for i, m := range rows {
-		out[i] = pack.Member{Path: m.Path, Size: m.Size, SHA256: m.SHA256, CRC32: m.CRC32.Sum, HasCRC32: m.CRC32.Known,
+		payload[i] = pack.Member{Path: m.Path, Size: m.Size, SHA256: m.SHA256, CRC32: m.CRC32.Sum, HasCRC32: m.CRC32.Known,
 			Open: func(ctx context.Context, offset, length int64) (io.ReadCloser, error) {
-				rc, err := s.open(ctx, m, offset, length)
+				src, ok := ctx.Value(packageSourceKey{}).(*packageSource)
+				if !ok {
+					return nil, fault.New(fault.Internal, "api: a package member was opened without its request")
+				}
+				rc, err := src.open(ctx, m, offset, length)
 				if err != nil {
-					return nil, s.fail(err)
+					return nil, src.fail(err)
 				}
 				return rc, nil
 			}}
 	}
-	return out, nil
+	shape := packaging.Shape{ID: s.pk.ID, Format: s.pk.Format, Layout: s.pk.Layout, PartBytes: s.pk.PartBytes, FixedTime: s.pk.FixedTime}
+	cont, err := shape.Container(payload, part, s.pk.Parts)
+	if err != nil {
+		return nil, fault.Wrap(fault.Internal, err, "api: a package's part cannot be laid out")
+	}
+	return cont, nil
+}
+
+// onePackageRange returns r without its Range header when it names more than
+// one range: a server may ignore Range (RFC 9110 14.2) and answer the whole
+// part, and a resumed download asks one range. Each range of a multi-range
+// request would reopen a member in the storage, so a few hundred tiny ranges
+// in one request would cost the storage far more than the request's bytes
+// (OWASP API4:2023).
+func onePackageRange(r *http.Request) *http.Request {
+	if strings.Contains(r.Header.Get("Range"), ",") {
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
+	}
+	return r
 }
 
 // instance returns the instance of a member as the catalog holds it now,
@@ -366,7 +399,19 @@ func (s *packageSource) instance(ctx context.Context, m tenant.PackageMember) (t
 	in, held := s.held[m.SOPInstanceUID]
 	s.mu.Unlock()
 	if !known {
-		return in, path, fault.New(fault.DataLoss, "an instance of the package is no longer in the catalog")
+		got, err := s.p.InstanceSeriesPaths(ctx, []string{m.SOPInstanceUID})
+		if err != nil {
+			return in, path, err
+		}
+		if path, known = got[m.SOPInstanceUID]; !known {
+			return in, path, fault.New(fault.DataLoss, "an instance of the package is no longer in the catalog")
+		}
+		s.mu.Lock()
+		if s.paths == nil {
+			s.paths = map[string]label.Path{}
+		}
+		s.paths[m.SOPInstanceUID] = path
+		s.mu.Unlock()
 	}
 	if !held {
 		var err error
@@ -380,6 +425,9 @@ func (s *packageSource) instance(ctx context.Context, m tenant.PackageMember) (t
 			return in, path, err
 		}
 		s.mu.Lock()
+		if s.held == nil {
+			s.held = map[string]tenant.SeriesInstance{}
+		}
 		s.held[m.SOPInstanceUID] = in
 		s.mu.Unlock()
 	}
@@ -388,8 +436,9 @@ func (s *packageSource) instance(ctx context.Context, m tenant.PackageMember) (t
 
 // open reads length bytes of a member from offset, from the storage that
 // serves the instance. A read of the whole member is checked against its
-// SHA-256 as it is sent; a window is checked for its length, and the client
-// checks what it assembles against the manifest.
+// SHA-256 as it is sent (the reader opens a member entered in order whole);
+// a range that starts inside a member is checked for its length only, and
+// the client checks what it assembles against the manifest.
 func (s *packageSource) open(ctx context.Context, m tenant.PackageMember, offset, length int64) (io.ReadCloser, error) {
 	in, path, err := s.instance(ctx, m)
 	if err != nil {
@@ -400,7 +449,7 @@ func (s *packageSource) open(ctx context.Context, m tenant.PackageMember, offset
 	if err != nil {
 		return nil, instanceFailure(err, path)
 	}
-	rc := &checkedBody{src: s, opened: opened, want: length, path: path}
+	rc := &checkedBody{src: s, ctx: ctx, opened: opened, want: length, path: path}
 	if offset == 0 && length == m.Size {
 		rc.sum, rc.hash = m.SHA256, sha256.New()
 	}
@@ -413,6 +462,7 @@ func (s *packageSource) open(ctx context.Context, m tenant.PackageMember, offset
 // whole member.
 type checkedBody struct {
 	src    *packageSource
+	ctx    context.Context
 	opened checkedread.Opened
 	path   label.Path
 	want   int64
@@ -426,6 +476,9 @@ type checkedBody struct {
 
 // Read passes the storage's bytes and judges them at the end.
 func (b *checkedBody) Read(p []byte) (int, error) {
+	if f := b.src.c.seams.packageRead; f != nil {
+		f(b.ctx)
+	}
 	n, err := b.opened.Body.Read(p)
 	if b.hash != nil {
 		_, _ = b.hash.Write(p[:n])
@@ -434,13 +487,18 @@ func (b *checkedBody) Read(p []byte) (int, error) {
 	switch {
 	case b.got > b.want:
 		err = checkedread.ErrLong
-	case errors.Is(err, io.EOF):
-		switch {
-		case b.got < b.want:
-			err = checkedread.ErrShort
-		case b.hash != nil && string(b.hash.Sum(nil)) != string(b.sum[:]):
-			err = checkedread.ErrChecksum
+	case errors.Is(err, io.EOF) && b.got < b.want:
+		err = checkedread.ErrShort
+	case (err == nil || errors.Is(err, io.EOF)) && b.got == b.want && b.hash != nil:
+		// The pack reader asks for exactly the bytes a member holds and
+		// closes the stream at the last one, never reading on to the end of
+		// the stream, so the bytes are judged when the last arrives.
+		if string(b.hash.Sum(nil)) != string(b.sum[:]) {
+			// The last bytes are not passed on: a member whose bytes are not
+			// the archived ones never ends as if it were whole.
+			n, err = 0, checkedread.ErrChecksum
 		}
+		b.hash = nil
 	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		s := b.src

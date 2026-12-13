@@ -441,6 +441,8 @@ type core struct {
 	// bounds holds the buckets that bound forward lookups and lookup
 	// imports (DeidService).
 	bounds rateBuckets
+	// layouts holds the layouts of the package parts being served.
+	layouts layoutCache
 	// trials holds a place for each trial run or explanation running, at
 	// most MaxTrialsAtOnce, since each holds its files in memory.
 	trials chan struct{}
@@ -542,6 +544,16 @@ type core struct {
 		backupLimit time.Duration
 		// recheck, when not zero, stands for RecheckInterval in watchKey.
 		recheck time.Duration
+		// layoutBuilt, when set, is told each time a package part's layout
+		// is built, so a test sees a cached layout reused.
+		layoutBuilt func()
+		// packageRead, when set, runs before each read of a package member's
+		// bytes from the storage, with the request's context, so a test can
+		// hold a transfer open while it changes the package.
+		packageRead func(ctx context.Context)
+		// crcFilled, when set, is told each time a ZIP's plan reads an
+		// instance for its CRC-32.
+		crcFilled func()
 		// seriesFromCatalog, when set, serves a search of series by the
 		// keys the catalog also holds (modality, description, number) from
 		// the catalog's lists, as the search tables did not exist, so a test

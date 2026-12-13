@@ -225,6 +225,72 @@ func TestRangesAskTheStorageOnlyForTheRange(t *testing.T) {
 	}
 }
 
+// TestSeekedReadsAskOnlyForTheirBytes guards against amplification: a client
+// that asks for many tiny ranges, each a seek then a one-byte read, must cost
+// the storage about one byte per range, not a read-ahead window each (OWASP
+// API4:2023).
+func TestSeekedReadsAskOnlyForTheirBytes(t *testing.T) {
+	files := []*testFile{{path: "a", size: 3 << 20, seed: 1}, {path: "b", size: 5 << 20, seed: 2}}
+	for _, f := range []Format{Tar, Zip} {
+		c := newContainer(t, f, members(files))
+		for _, x := range files {
+			x.asked.Store(0)
+		}
+		r := c.NewReader(context.Background())
+		const ranges = 200
+		one := make([]byte, 1)
+		for i := int64(0); i < ranges; i++ {
+			off := (i*7919 + 1500) % (c.Size() - 1)
+			if off < 1000 {
+				off += 1000
+			}
+			_, _ = r.Seek(off, io.SeekStart)
+			if _, err := r.Read(one); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_ = r.Close()
+		var total int64
+		for _, x := range files {
+			total += x.asked.Load()
+		}
+		if total > ranges {
+			t.Fatalf("%v: %d one-byte ranges made Open ask for %d bytes", f, ranges, total)
+		}
+	}
+}
+
+// TestReadEndsWhenItsContextIsCanceled guards a transfer cut from outside: a
+// reader whose context is canceled reads no more bytes, even where a member's
+// storage ignores the context.
+func TestReadEndsWhenItsContextIsCanceled(t *testing.T) {
+	c := newContainer(t, Tar, members([]*testFile{{path: "a", size: 3 << 20, seed: 1}}))
+	ctx, cancel := context.WithCancel(context.Background())
+	r := c.NewReader(ctx)
+	buf := make([]byte, 4096)
+	if _, err := r.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if n, err := r.Read(buf); n != 0 || !errors.Is(err, context.Canceled) {
+		t.Errorf("a read after the cancel gave %d bytes and %v", n, err)
+	}
+}
+
+// TestSequentialReadOpensEachMemberWhole guards the check of a member as it is
+// sent: a member entered in order is opened once for all its bytes, so one
+// stream can be held to its checksum.
+func TestSequentialReadOpensEachMemberWhole(t *testing.T) {
+	files := []*testFile{{path: "a", size: 3 << 20, seed: 1}, {path: "b", size: 2<<20 + 5, seed: 2}}
+	c := newContainer(t, Tar, members(files))
+	readAll(t, c.NewReader(context.Background()))
+	for _, x := range files {
+		if x.opens.Load() != 1 || x.asked.Load() != x.size {
+			t.Errorf("%s: %d opens asking %d bytes, want one open of %d", x.path, x.opens.Load(), x.asked.Load(), x.size)
+		}
+	}
+}
+
 // TestBuildsAreIdentical guards reproducibility: the same input gives the same
 // bytes on two builds, and a different time gives different ones.
 func TestBuildsAreIdentical(t *testing.T) {

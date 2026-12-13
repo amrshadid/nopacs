@@ -13,6 +13,10 @@ import (
 // one version must be made again under the same version to give the same
 // bytes: any change to what these functions return for any input needs a new
 // value here, and the value is stored with the package.
+//
+// Version 1 reserves, at the root of a plain archive, PlainManifest: a payload
+// path equal to it is renamed as a collision is. A bag reserves nothing, since
+// every payload path of a bag sits under "data/".
 const SafePathVersion = 1
 
 const (
@@ -165,9 +169,20 @@ func noTrailingDot(s string) string {
 //
 // The first of a set of colliding paths is unchanged, so the same input gives
 // the same output on every run. The rules are those of SafePathVersion.
-func UniquePaths(paths []string) []string {
+func UniquePaths(paths []string) []string { return UniquePathsAvoiding(nil, paths) }
+
+// UniquePathsAvoiding is UniquePaths for a set that shares its folder with
+// files the layout adds: each reserved path is taken before the first of
+// paths, so a path equal to one (in any case) gets the suffix and never
+// shadows the layout's own file. Version 1 reserves PlainManifest for the
+// plain layout; the bag's tag files cannot collide, as its payload sits under
+// data/.
+func UniquePathsAvoiding(reserved, paths []string) []string {
 	dirs := make(map[string]string) // folded directory path -> first spelling
 	taken := make(map[string]bool)  // folded full path
+	for _, r := range reserved {
+		taken[strings.ToLower(r)] = true
+	}
 	out := make([]string, len(paths))
 	for i, p := range paths {
 		comps := strings.Split(p, "/")

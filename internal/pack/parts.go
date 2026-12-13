@@ -27,6 +27,12 @@ type Wrap func(part []Member, index, count int) ([]Member, error)
 // numbers is larger than what was measured. wrap may be nil for a layout that
 // adds nothing.
 func SplitParts(format Format, payload []Member, modTime time.Time, maxBytes int64, wrap Wrap) ([][]Member, error) {
+	return SplitPartsMax(format, payload, modTime, maxBytes, 0, wrap)
+}
+
+// SplitPartsMax is SplitParts with a bound on the members of a part as well
+// (zero: none), so reading one part never lays out an unbounded set.
+func SplitPartsMax(format Format, payload []Member, modTime time.Time, maxBytes int64, maxMembers int, wrap Wrap) ([][]Member, error) {
 	if maxBytes <= 0 {
 		return nil, errors.New("pack: part bound must be positive")
 	}
@@ -47,7 +53,11 @@ func SplitParts(format Format, payload []Member, modTime time.Time, maxBytes int
 	}
 
 	var parts [][]Member
-	for rest := payload; len(rest) > 0; {
+	for remaining := payload; len(remaining) > 0; {
+		rest := remaining
+		if maxMembers > 0 && len(rest) > maxMembers {
+			rest = rest[:maxMembers]
+		}
 		index := len(parts) + 1
 		// The largest k with rest[:k] within the bound, found by doubling
 		// then bisection: the size grows with every member added.
@@ -83,7 +93,7 @@ func SplitParts(format Format, payload []Member, modTime time.Time, maxBytes int
 			}
 		}
 		parts = append(parts, rest[:lo:lo])
-		rest = rest[lo:]
+		remaining = remaining[lo:]
 	}
 	return parts, nil
 }

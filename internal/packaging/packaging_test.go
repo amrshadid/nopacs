@@ -3,6 +3,10 @@
 package packaging_test
 
 import (
+	"context"
+	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +112,96 @@ func TestShapeETagFollowsTheBytes(t *testing.T) {
 	}
 	if got := packaging.PartTag(base, 3); got != `"`+base+`-3"` {
 		t.Errorf("the part's tag is %q", got)
+	}
+}
+
+// TestPartsHoldAtMostMaxPartMembers guards the memory of one request: with no
+// byte bound, and with one, a package of more than MaxPartMembers small
+// members is cut into parts of at most that many, in order, with none lost.
+func TestPartsHoldAtMostMaxPartMembers(t *testing.T) {
+	t.Parallel()
+	total := 2*packaging.MaxPartMembers + 7
+	payload := make([]pack.Member, total)
+	for i := range payload {
+		payload[i] = pack.Member{Path: "m/" + strconv.Itoa(i) + ".dcm", Size: 10, SHA256: [32]byte{1}}
+	}
+	for _, bound := range []int64{0, 1 << 40} {
+		shape := packaging.Shape{ID: "pkg1", Format: tenant.PackageTar, Layout: tenant.PackagePlain, PartBytes: bound, FixedTime: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}
+		parts, err := shape.Cut(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(parts) != 3 {
+			t.Fatalf("bound %d: %d parts, want 3", bound, len(parts))
+		}
+		next := 0
+		for i, part := range parts {
+			if len(part) > packaging.MaxPartMembers {
+				t.Errorf("bound %d: part %d holds %d members", bound, i+1, len(part))
+			}
+			for _, m := range part {
+				if m.Path != payload[next].Path {
+					t.Fatalf("bound %d: member %d is %q, want %q", bound, next, m.Path, payload[next].Path)
+				}
+				next++
+			}
+		}
+		if next != total {
+			t.Errorf("bound %d: the parts hold %d members, want %d", bound, next, total)
+		}
+		// Each part is named after its place, as a package cut by bytes is.
+		c, err := shape.Container(parts[2], 3, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Size() == 0 {
+			t.Error("an empty container")
+		}
+	}
+}
+
+// TestReservedManifestNameIsNotAPayloadPath guards the plain archive's
+// manifest: a payload path equal to its name is renamed as a collision is, so
+// the manifest is never shadowed and it lists the renamed member.
+func TestReservedManifestNameIsNotAPayloadPath(t *testing.T) {
+	t.Parallel()
+	tmpl, err := packaging.ParseTemplate("manifest-sha256.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []packaging.Item{
+		{Instance: tenant.SeriesInstance{SOPInstanceUID: "1.2.3", Length: 3, ArchivedSHA256: tenant.SHA256{1}}},
+	}
+	shape := packaging.Shape{ID: "pkg1", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}
+	rows, parts, err := shape.Rows(items, tmpl, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows[0].Path == pack.PlainManifest {
+		t.Fatalf("the payload member took the manifest's name %q", rows[0].Path)
+	}
+	laid, err := shape.Wrap()(parts[0], 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(laid) != 2 || laid[0].Path != "pkg1/"+pack.PlainManifest || laid[1].Path != "pkg1/"+rows[0].Path {
+		t.Fatalf("the archive holds %+v", laid)
+	}
+	// The manifest is generated, so reading its bytes needs no storage.
+	rc, err := laid[0].Open(context.Background(), 0, laid[0].Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(rc)
+	if want := fmt.Sprintf("%x  %s\n", [32]byte{1}, rows[0].Path); string(b) != want {
+		t.Errorf("the manifest is %q, want %q", b, want)
+	}
+	// A bag keeps its payload under data/, so nothing is reserved there.
+	bag := shape
+	bag.Layout = tenant.PackageBagIt
+	brows, _, err := bag.Rows(items, tmpl, nil)
+	if err != nil || brows[0].Path != pack.PlainManifest {
+		t.Errorf("a bag renamed its payload %q (%v)", brows[0].Path, err)
 	}
 }
 

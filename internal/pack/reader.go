@@ -26,6 +26,9 @@ type Reader struct {
 	ctx       context.Context
 	pos       int64
 	readAhead int64
+	// stands is the archive offset where the last Read ended: a Read that
+	// starts anywhere else follows a seek.
+	stands int64
 
 	cur    io.ReadCloser // the open stretch of a member, if any
 	curPos int64         // archive offset the next byte of cur lands on
@@ -86,8 +89,14 @@ func (r *Reader) Read(p []byte) (int, error) {
 	if r.pos >= r.c.size {
 		return 0, io.EOF
 	}
+	// A read of a canceled transfer ends, whether or not a storage honors the
+	// context: a transfer whose link was revoked must not run on.
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
 	n, err := r.c.fill(r.ctx, p, r.pos, r, r.readAhead)
 	r.pos += int64(n)
+	r.stands = r.pos
 	if err != nil {
 		_ = r.drop()
 		return n, err
@@ -120,7 +129,14 @@ func (r *Reader) ReadAt(p []byte, off int64) (int, error) {
 // the bytes needed and closed.
 func (c *Container) fill(ctx context.Context, p []byte, pos int64, rd *Reader, readAhead int64) (int, error) {
 	total := 0
+	// A read that starts where the last one ended continues a sequential
+	// transfer; one that starts elsewhere follows a seek, such as a range
+	// request, and must cost the storage no more than the bytes it asks for.
+	seq := rd == nil || pos == rd.stands
 	for len(p) > 0 && pos < c.size {
+		if err := ctx.Err(); err != nil {
+			return total, err
+		}
 		si := sort.Search(len(c.segs), func(i int) bool { return c.segs[i].off+c.segs[i].n > pos })
 		seg := c.segs[si]
 		within := pos - seg.off
@@ -132,7 +148,7 @@ func (c *Container) fill(ctx context.Context, p []byte, pos int64, rd *Reader, r
 		var err error
 		switch seg.kind {
 		case segData:
-			n, err = c.fillData(ctx, p[:want], pos, seg, rd, int64(len(p)), readAhead)
+			n, err = c.fillData(ctx, p[:want], pos, seg, rd, int64(len(p)), readAhead, seq)
 		case segZeros:
 			clear(p[:want])
 			n = int(want)
@@ -145,6 +161,7 @@ func (c *Container) fill(ctx context.Context, p []byte, pos int64, rd *Reader, r
 		total += n
 		pos += int64(n)
 		p = p[n:]
+		seq = true
 		if err != nil {
 			return total, err
 		}
@@ -171,8 +188,9 @@ func (c *Container) generated(seg segment) ([]byte, error) {
 
 // fillData reads member bytes into dst, which lies at archive offset pos
 // inside seg. spanLeft is how many bytes the caller still wants in all, which
-// bounds what an exact request asks for.
-func (c *Container) fillData(ctx context.Context, dst []byte, pos int64, seg segment, rd *Reader, spanLeft, readAhead int64) (int, error) {
+// bounds what an exact request asks for. seq says the read continues a
+// sequential transfer.
+func (c *Container) fillData(ctx context.Context, dst []byte, pos int64, seg segment, rd *Reader, spanLeft, readAhead int64, seq bool) (int, error) {
 	m := c.members[seg.idx]
 	if m.Open == nil {
 		return 0, fmt.Errorf("pack: member %q has no Open", m.Path)
@@ -186,6 +204,18 @@ func (c *Container) fillData(ctx context.Context, dst []byte, pos int64, seg seg
 			return 0, err
 		}
 		length := min(max(spanLeft, readAhead), seg.off+seg.n-pos)
+		switch {
+		case readAhead <= 1:
+		case !seq:
+			// After a seek the next read may be the only one: a client that
+			// asks for many tiny ranges must not make the storage serve a
+			// window each time (OWASP API4:2023).
+			length = min(spanLeft, seg.off+seg.n-pos)
+		case pos == seg.off:
+			// A member entered in order is opened whole, so the one stream
+			// can be held to the member's SHA-256 as it is sent.
+			length = seg.n
+		}
 		s, err := m.Open(ctx, pos-seg.off, length)
 		if err != nil {
 			return 0, fmt.Errorf("pack: open %q at %d: %w", m.Path, pos-seg.off, err)

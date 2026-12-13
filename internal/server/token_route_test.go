@@ -146,3 +146,102 @@ func mapValues(m map[string]string) []string {
 	}
 	return out
 }
+
+// TestAMalformedPathUnderARouteNamesNoTokenInTheMethod guards the method a
+// request is audited and logged under: a path under a pattern route's first
+// segment that no route serves (the tenant and part missing, so the token
+// sits where a method's name would) is recorded as no method at all, never
+// with the token in it.
+func TestAMalformedPathUnderARouteNamesNoTokenInTheMethod(t *testing.T) {
+	const tok = "TOKENSHAPEDTOKENSHAPEDTOKENSHAPEDTOKENSHAP"
+	e := newEnv(t, options{patterns: []server.PatternRoute{{
+		Pattern: tokenPattern,
+		Need: func(r *http.Request) (access.Requirement, access.Request) {
+			return access.OnTenant(r.PathValue("tenant"), master.RoleReader), access.Request{}
+		},
+		Handler: func(_ context.Context, _ http.ResponseWriter, _ *http.Request) error { return nil },
+		Token: func(context.Context, *http.Request) (access.Credential, bool, error) {
+			return access.Credential{}, false, nil
+		},
+	}}, level: slog.LevelDebug})
+	e.makeTenants("lab")
+	reader := e.makeKey(nopacsv1.Role_ROLE_READER, &nopacsv1.Scope{Kind: &nopacsv1.Scope_Tenant{Tenant: "lab"}})
+	hc := e.tlsClient(false)
+	for _, auth := range []string{"", "Bearer " + reader} {
+		rawGet(t, hc, e.netURL, "GET", "/packages/"+tok, auth)
+	}
+	if err := e.access.FlushAudit(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err := e.master.ListAudit(e.ctx, master.AuditFilter{}, master.Page{Limit: master.MaxPageLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen int
+	for _, en := range entries {
+		if strings.Contains(en.Method, "packages") || strings.Contains(en.Method, tok) || strings.Contains(fmtEntry(en), tok) {
+			t.Errorf("an audit entry names the path: %+v", en)
+		}
+		if en.Method == "/" {
+			seen++
+		}
+	}
+	if seen == 0 {
+		t.Error("no audit entry was written for the requests, so the check proves nothing")
+	}
+	if strings.Contains(e.log.String(), tok) {
+		t.Error("the log holds the token-shaped path")
+	}
+}
+
+// fmtEntry is an audit entry as text, for a search of every field.
+func fmtEntry(en master.AuditEntry) string {
+	return en.Method + " " + en.Object + " " + en.Reason + " " + en.RemoteAddress + " " + en.RequestID + " " + strings.Join(mapValues(en.Details), " ")
+}
+
+// TestAnErrorAnswerAHandlerWritesIsLoggedWithItsStatus guards the request log
+// of a route whose handler answers an error itself and returns none (a link
+// whose package was revoked answers 410): the line's code is the status
+// written, never "ok", as the audit entry already says failed.
+func TestAnErrorAnswerAHandlerWritesIsLoggedWithItsStatus(t *testing.T) {
+	const tok = "GOODTOKENGOODTOKENGOODTOKENGOODTOKENGOODTOKEN"
+	var owner string
+	e := newEnv(t, options{patterns: []server.PatternRoute{{
+		Pattern: tokenPattern,
+		Need: func(r *http.Request) (access.Requirement, access.Request) {
+			return access.OnTenant(r.PathValue("tenant"), master.RoleReader), access.Request{}
+		},
+		Handler: func(_ context.Context, w http.ResponseWriter, r *http.Request) error {
+			status := http.StatusGone
+			if r.PathValue("part") == "2" {
+				status = http.StatusServiceUnavailable
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte("this link was revoked\n"))
+			return nil
+		},
+		Token: func(context.Context, *http.Request) (access.Credential, bool, error) {
+			return access.ForKey(owner), true, nil
+		},
+	}}, level: slog.LevelDebug})
+	e.makeTenants("lab")
+	reader := e.makeKey(nopacsv1.Role_ROLE_READER, &nopacsv1.Scope{Kind: &nopacsv1.Scope_Tenant{Tenant: "lab"}})
+	owner, _, _ = secret.ParseAPIKey(reader)
+	hc := e.tlsClient(false)
+	for part, want := range map[string]int{"1": http.StatusGone, "2": http.StatusServiceUnavailable} {
+		if status, _, _ := rawGet(t, hc, e.netURL, "GET", "/packages/lab/"+tok+"/"+part, ""); status != want {
+			t.Fatalf("part %s: %d, want %d", part, status, want)
+		}
+	}
+	logs := e.log.String()
+	for _, code := range []string{`"code":"http_410"`, `"code":"http_503"`} {
+		if !strings.Contains(logs, code) {
+			t.Errorf("the log holds no line with %s: %s", code, logs)
+		}
+	}
+	for _, line := range strings.Split(logs, "\n") {
+		if strings.Contains(line, tokenPattern) && strings.Contains(line, `"code":"ok"`) {
+			t.Errorf("a failed answer is logged as ok: %s", line)
+		}
+	}
+}

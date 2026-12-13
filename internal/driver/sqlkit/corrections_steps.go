@@ -161,6 +161,11 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		if err != nil {
 			return err
 		}
+		if c.Kind == corr.KindRelabel || c.Kind == corr.KindMove {
+			if err := markPackagesGoneRelabeled(ctx, tx, c.ID); err != nil {
+				return err
+			}
+		}
 		// Each metadata file written with a new manifest keeps its digest
 		// beside it; one not told keeps none.
 		for seriesUID, m := range cc.Manifests {

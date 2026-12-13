@@ -52,7 +52,7 @@ be shown again: make another package.
 | `format` | `TAR` (the default) or `ZIP`. A ZIP carries each member's CRC-32, which the archive records when it receives a file; one it does not hold yet is read once from its storage, within 5,000 instances and 8 GiB, past which the request is refused and a tar is asked for. |
 | `layout` | `PLAIN` (the default): a `manifest-sha256.txt` that `sha256sum -c` reads, then the files. `BAGIT`: a BagIt bag (RFC 8493), the files under `data/`, with `bagit.txt`, `bag-info.txt` and both manifests. Both sit in one folder named for the package. |
 | `path_template` | Where each file sits. Names in braces from a closed list: `{patient}`, `{study}`, `{series}` (the archive's labels), `{modality}`, `{series_number}`, `{series_description}`, `{instance_number}`, `{instance}`. The default is `{patient}/{study}/{series}/{instance}.dcm`. Anything else in braces is refused, and no original identifier is ever available. Every value is made safe as a path component on Linux, macOS and Windows; a collision gets a fixed suffix. `{instance_number}` is read from the search rows, so it is empty (written `_`) for an instance whose rows are not filled yet. |
-| `part_bytes` | 0 for one archive. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). |
+| `part_bytes` | 0 for no byte bound. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). Whatever the bound, a part holds at most 50,000 files, so a larger set is several parts. |
 | `lifetime` | From a minute to the tenant's `download.package-lifetime` (7 days by default, 30 at most). |
 | `transfer_syntax` | Not served yet: leave it empty for the instances as archived. |
 
@@ -84,14 +84,19 @@ guessed between. The answer:
   `Accept-Ranges: bytes`, `Range`, `If-Range` and `HEAD` (RFC 9110 13 and 14).
   Every byte is fixed when the package is made, so a download cut by a break
   resumes with `curl -C -` or `wget -c`, and a resume against another package's
-  tag is answered whole, never a piece of another file.
+  tag is answered whole, never a piece of another file. One range is served
+  per request: a `Range` header that names several ranges is ignored and the
+  whole part answered with `200` (RFC 9110 14.2), so a client asks one range at
+  a time.
 - `Content-Type: application/x-tar` or `application/zip`,
   `Content-Disposition: attachment; filename="<package id>-part-<n>.tar"` (or
   `.zip`, RFC 6266), `Cache-Control: private, no-store`,
   `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff`.
 - `404` for a token the tenant does not hold, or a part that is not one.
 - `410 Gone` for a package that was revoked, ended, or lost a member (an
-  instance it holds was deleted, replaced by a new revision or edited since):
+  instance it holds was deleted, replaced by a new revision or edited since, or
+  a label of one changed by a relabel or a move, since its paths and manifest
+  carry the old label):
   one member left out would shift every later offset, so a resumed range would
   join two different files. The answer is a line of text that names the reason
   and no identifier; the platform makes a new package.
@@ -100,6 +105,8 @@ guessed between. The answer:
   revoked, suspended or has expired, or its grant on the tenant was removed.
   The key's state, rules and grant are read again at every request, and a
   download in progress ends as a download does when its key is revoked.
+  A download in progress also stops, its connection cut, within seconds of the
+  package being revoked, ended or expiring.
 
 A fetch counts against the key's open reads, checks each file against its
 SHA-256 as the file is sent, serves from a replica in step when the storage
@@ -119,8 +126,8 @@ every byte; `--fast` does not, so do not use it for a check.
 
 ## Revoke and end
 
-`RevokePackage` ends a link now: its next request, and the next range of a
-download in progress, answers 410. A key may revoke the packages it made; an
+`RevokePackage` ends a link now: its next request answers 410, and a download
+in progress is cut within seconds. A key may revoke the packages it made; an
 admin on the tenant, any. `GetPackage` and `ListPackages` show a package
 (never its token): a key sees its own, an admin all. A package that has expired
 or was revoked stays in the tenant's database for a day, so a late client is

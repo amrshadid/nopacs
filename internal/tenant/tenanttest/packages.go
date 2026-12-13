@@ -186,6 +186,39 @@ func testPackagesStored(e *cenv) {
 	}
 }
 
+// testPackagesPerOwnerBound guards the bound the port counts inside the
+// transaction that stores a package: with MaxPerOwner n, the owner's (n+1)th
+// live package is a Precondition failure that stores nothing, a revoked
+// package does not count, and a negative bound is refused.
+func testPackagesPerOwnerBound(e *cenv) {
+	a, _ := e.setupTwo()
+	create := func(id string, n int, expires int) error {
+		p := newPackage(id, n)
+		p.MaxPerOwner = 2
+		p.Expires = at(expires)
+		_, err := e.p.CreatePackage(e.ctx, p, e.membersOf(a.files[0]), nil, at(50), e.audit())
+		return err
+	}
+	e.ok("the first package", create("bound-1", 1, 100000))
+	e.ok("the second package", create("bound-2", 2, 100000))
+	err := create("bound-3", 3, 100000)
+	e.wantKind("a third package past the bound", err, fault.Precondition)
+	if err != nil && !strings.Contains(fault.Message(err), "download.packages-per-key") {
+		e.Errorf("the refusal says %q", fault.Message(err))
+	}
+	if _, err := e.p.Package(e.ctx, "bound-3"); fault.KindOf(err) != fault.NotFound {
+		e.Errorf("a package past the bound was stored: %v", err)
+	}
+	_, err = e.p.RevokePackage(e.ctx, "bound-2", at(60), e.audit())
+	e.ok("RevokePackage", err)
+	e.ok("a package after a revoke", create("bound-4", 4, 100000))
+	e.wantKind("a package past the bound again", create("bound-5", 5, 100000), fault.Precondition)
+	bad := newPackage("bound-neg", 6)
+	bad.MaxPerOwner = -1
+	_, err = e.p.CreatePackage(e.ctx, bad, e.membersOf(a.files[0]), nil, at(50), e.audit())
+	e.wantInvalid("a negative bound", err, "bound")
+}
+
 // packageMembersCount counts the members a package lists.
 func (e *cenv) packageMembersCount(id string) (int, error) {
 	e.Helper()
@@ -246,7 +279,7 @@ func testPackageRefusals(e *cenv) {
 			(*m)[2].Part, (*m)[3].Part = 2, 2
 		}, "run from 0"},
 		{"parts that go back", func(_ *tenant.NewPackage, m *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) { (*m)[3].Part = 0 }, "run from 0"},
-		{"a later part in a package of one part", func(p *tenant.NewPackage, _ *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) { p.PartBytes = 0 }, "one part"},
+		{"a later part in a package with no part bound before a full part", func(p *tenant.NewPackage, _ *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) { p.PartBytes = 0 }, "no part bound"},
 		{"a path that repeats", func(_ *tenant.NewPackage, m *[]tenant.PackageMember, _ *[]tenant.PackageLeftOut) {
 			(*m)[1].Path = (*m)[0].Path
 		}, "once"},

@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strings"
 
@@ -410,9 +411,54 @@ func (s *Server) servePattern(w http.ResponseWriter, r *http.Request, m patternM
 		if !clean {
 			return errNoSuchPath
 		}
-		return route.Handler(ctx, w, r.WithContext(ctx))
+		rec := &answerRecorder{ResponseWriter: w}
+		err := route.Handler(ctx, rec, r.WithContext(ctx))
+		if call, ok := CallFrom(ctx); ok && err == nil && rec.status >= http.StatusBadRequest {
+			call.answered = rec.status
+		}
+		return err
 	})
 	if err != nil {
 		s.writeAnyError(w, r, s.answer(err))
 	}
+}
+
+// answerRecorder is the response a pattern route's handler writes to: it
+// remembers the status the handler wrote, so a handler that answers an error
+// itself and returns none is logged and counted with that status.
+type answerRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+// WriteHeader remembers the first status and writes it.
+func (w *answerRecorder) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Write remembers the implied 200 and writes.
+func (w *answerRecorder) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the connection.
+func (w *answerRecorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// ReadFrom records the implied 200 and copies src through the connection's
+// own ReadFrom when it has one, so a handler's file still reaches the socket
+// by the system's copy.
+func (w *answerRecorder) ReadFrom(src io.Reader) (int64, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(src)
+	}
+	return io.Copy(struct{ io.Writer }{w.ResponseWriter}, src)
 }

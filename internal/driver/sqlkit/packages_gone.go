@@ -18,9 +18,12 @@ import (
 // statement on the row: where the database holds a package's rows steady
 // (CreatePackage reads them FOR SHARE), the change waits for that commit
 // first and so finds the package. A change that moves an object between
-// storage keys, or relabels, leaves the bytes archived as they were and
-// ends nothing. An undo that shows an instance again does not revive a
-// package: it was ended when the instance went.
+// storage keys leaves the bytes and the labels as they were and ends
+// nothing. A relabel or a move, and the undo of a move, changes the labels a
+// package's paths and manifest were made from, and a label may have been
+// changed because it carried an identifier: the packages that hold an
+// instance whose labels changed end too. An undo that shows an instance
+// again does not revive a package: it was ended when the instance went.
 
 // markPackagesGone ends, with the reason, every package not yet gone that
 // has a member where selects. where is a constant of the callers below over
@@ -37,6 +40,15 @@ func markPackagesGone(ctx context.Context, tx SendingTx, reason, where string, a
 func markPackagesGoneHidden(ctx context.Context, tx SendingTx, correction string) error {
 	return markPackagesGone(ctx, tx, tenant.PackageGoneDeleted,
 		`sop_instance_uid IN (SELECT sop_instance_uid FROM hidden_instances WHERE correction_id = ?)`, correction)
+}
+
+// markPackagesGoneRelabeled ends the packages that hold an instance of a
+// series the correction relabeled or moved: the labels its paths and its
+// manifest carry are not the catalog's any more.
+func markPackagesGoneRelabeled(ctx context.Context, tx SendingTx, correction string) error {
+	return markPackagesGone(ctx, tx, tenant.PackageGoneRelabeled,
+		`sop_instance_uid IN (SELECT i.sop_instance_uid FROM instances AS i JOIN series AS s ON s.id = i.series_id
+			WHERE s.series_uid IN (SELECT series_uid FROM correction_series WHERE correction_id = ?))`, correction)
 }
 
 // markPackagesGoneInstance ends the packages that hold the instance, whose

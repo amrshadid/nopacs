@@ -248,21 +248,24 @@ func (s downloadService) CreatePackage(ctx context.Context, req *v1.CreatePackag
 	if d.Principal().KeyID() == "" {
 		return nil, fail(tenant.Precondition("a package's link is made by a key, which revoking ends; the local socket's caller holds none, so it uses a key to make one"))
 	}
-	plan, err := c.planPackage(ctx, d, p, st, ask, randid.ID(), true)
-	if err != nil {
-		return nil, fail(err)
-	}
+	// The per-key bound is judged before the plan, which may read instances
+	// to fill their CRC-32: a key at its bound causes no storage read. The
+	// port counts again inside the transaction that stores the package.
 	per, err := c.values().OnTenant(st).DownloadPackagesPerKey(ctx)
 	if err != nil {
 		return nil, fail(err)
 	}
-	if err := c.checkPackagesPerKey(ctx, p, d.Principal().KeyID(), per, plan.now); err != nil {
+	if err := c.checkPackagesPerKey(ctx, p, d.Principal().KeyID(), per, c.now()); err != nil {
+		return nil, fail(err)
+	}
+	plan, err := c.planPackage(ctx, d, p, st, ask, randid.ID(), true)
+	if err != nil {
 		return nil, fail(err)
 	}
 	token, hash := newToken()
 	np := tenant.NewPackage{ID: plan.shape.ID, OwnerKey: d.Principal().KeyID(), Expires: plan.expires, State: tenant.PackageReady, Format: plan.shape.Format,
 		Layout: plan.shape.Layout, PathTemplate: plan.template.String(), PartBytes: plan.shape.PartBytes, FixedTime: plan.shape.FixedTime,
-		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Masked: d.Masked(), Description: ask.description}
+		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per}
 	facts := access.Facts{Object: np.ID, Details: withDetails(askDetails(ask, false), plan.details())}
 	got, err := p.CreatePackage(ctx, np, plan.rows, plan.left, plan.now, changeEntry(d, facts))
 	if err != nil {
@@ -310,7 +313,7 @@ func (c *core) checkPackagesPerKey(ctx context.Context, p tenant.Packages, keyID
 			}
 		}
 		if live >= limit {
-			return tenant.Precondition("the key holds " + strconv.FormatInt(limit, 10) + " download packages, the most the tenant's download.packages-per-key allows: revoke one or wait for one to end")
+			return tenant.Precondition(tenant.PackagesPerOwnerReason(limit))
 		}
 		if next == "" {
 			return nil

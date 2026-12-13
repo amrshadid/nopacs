@@ -276,6 +276,9 @@ func (c *core) packageCRCs(ctx context.Context, d access.Decision, p tenant.Pipe
 	stores := c.newReadStores(p, name)
 	defer stores.Close()
 	for _, it := range unknown {
+		if f := c.seams.crcFilled; f != nil {
+			f()
+		}
 		sum, err := readCRC(ctx, stores, it)
 		if err != nil {
 			return nil, err

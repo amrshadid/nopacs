@@ -98,10 +98,11 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"PackageRefusals", testPackageRefusals},
 		{"PackageLists", testPackageLists},
 		{"PackageLife", testPackageLife},
+		{"PackagesPerOwnerBound", testPackagesPerOwnerBound},
 		{"PackagesGoneOnDelete", testPackagesGoneOnDelete},
 		{"PackagesGoneOnReplace", testPackagesGoneOnReplace},
 		{"PackagesGoneOnEdit", testPackagesGoneOnEdit},
-		{"PackagesStayOnRelabel", testPackagesStayOnRelabel},
+		{"PackagesGoneOnRelabel", testPackagesGoneOnRelabel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

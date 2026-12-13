@@ -485,6 +485,12 @@ func (s *Server) nameOf(r *http.Request) (method, metric string) {
 	if pattern, ok := s.plain[p]; ok {
 		return pattern, pattern
 	}
+	// A path under a pattern route's first segment that no route served (a
+	// part or a tenant missing) may hold that route's token or a tenant's
+	// label in what looks like a method's name: it is never kept as one.
+	if head, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/"); s.patternHeads[head] {
+		return unnamedMethod, unknownMetric
+	}
 	return methodName(p), unknownMetric
 }
 

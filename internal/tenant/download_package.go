@@ -18,6 +18,12 @@ const (
 	// is of the rows one package writes and of the manifest a platform
 	// reads, not of the bytes.
 	MaxPackageMembers = 1_000_000
+	// MaxPartMembers is the most members one part holds, whatever its bytes:
+	// a request for a part lays out every member of it in memory (about 3 KB
+	// each), so the bound keeps one request, and the several a download
+	// manager makes at once, to a size a server can hold. A package of more
+	// members is several parts even when it has no byte bound.
+	MaxPartMembers = 50000
 	// MaxPackageLeftOut is the most references a package names as left
 	// out: asked for and not included.
 	MaxPackageLeftOut = 100_000
@@ -58,6 +64,10 @@ const (
 	// PackageGoneEditUndone is the reason when an edit of an instance it
 	// holds was undone, which puts back the bytes the edit replaced.
 	PackageGoneEditUndone = "an edit of an instance it holds was undone"
+	// PackageGoneRelabeled is the reason when a label of an instance it
+	// holds changed (a relabel or a move): its paths and manifest carry the
+	// old label, which may have been changed because it named a person.
+	PackageGoneRelabeled = "a label of an instance it holds changed"
 	// PackageGoneRebuilt is the reason when a rebuilt catalog no longer
 	// holds an instance it holds as it was archived.
 	PackageGoneRebuilt = "an instance it holds is not as archived in the rebuilt catalog"
@@ -148,6 +158,17 @@ type NewPackage struct {
 	Masked bool
 	// Description says in a person's words what the package is for.
 	Description string
+	// MaxPerOwner, when positive, is the most packages the owner may hold
+	// live (not revoked, not gone, not expired) once this one is made; the
+	// port counts them in the transaction that makes it, so two requests
+	// racing cannot both pass. Zero is no bound.
+	MaxPerOwner int64
+}
+
+// PackagesPerOwnerReason is the Precondition message of a package refused
+// because its owner holds the most it may.
+func PackagesPerOwnerReason(limit int64) string {
+	return "the key holds " + strconv.FormatInt(limit, 10) + " download packages, the most the tenant's download.packages-per-key allows: revoke one or wait for one to end"
 }
 
 // Package is a download package as the tenant keeps it: a frozen, ordered
@@ -355,6 +376,9 @@ func ValidateNewPackage(p NewPackage, now time.Time) error {
 	if p.State != PackageReady && p.State != PackagePreparing {
 		return invalid("a new package is ready or preparing")
 	}
+	if p.MaxPerOwner < 0 {
+		return invalid("a package's bound per owner is not negative")
+	}
 	if p.Format != PackageTar && p.Format != PackageZip {
 		return invalid("a package's format is tar or zip")
 	}
@@ -393,7 +417,8 @@ func ValidateNewPackage(p NewPackage, now time.Time) error {
 // ValidatePackageMembers returns an Invalid error unless members are the
 // members of a package of the part bound given: one to MaxPackageMembers,
 // Ord dense from 0 in the order given, Part from 0, never going back and
-// never skipping one (and all 0 without a part bound), paths and instances
+// never skipping one, at most MaxPartMembers in a part (and a later part
+// without a part bound only after a full one), paths and instances
 // each once, sizes not negative, a checksum each.
 func ValidatePackageMembers(members []PackageMember, partBytes int64) error {
 	if len(members) == 0 || len(members) > MaxPackageMembers {
@@ -401,7 +426,7 @@ func ValidatePackageMembers(members []PackageMember, partBytes int64) error {
 	}
 	paths := make(map[string]struct{}, len(members))
 	uids := make(map[string]struct{}, len(members))
-	part := 0
+	part, inPart := 0, 0
 	for i, m := range members {
 		if m.Ord != i {
 			return invalid("the members of a package are numbered from 0 in order: member " + strconv.Itoa(i) +
@@ -411,8 +436,15 @@ func ValidatePackageMembers(members []PackageMember, partBytes int64) error {
 			return invalid("the parts of a package run from 0, each after the one before: member " + strconv.Itoa(i) +
 				" is in part " + strconv.Itoa(m.Part))
 		}
-		if m.Part > 0 && partBytes == 0 {
-			return invalid("a package of one part has no member in a later part")
+		if m.Part != part {
+			// Without a byte bound a part ends only when it is full.
+			if partBytes == 0 && inPart != MaxPartMembers {
+				return invalid("a package with no part bound has a later part only after a part of " + strconv.Itoa(MaxPartMembers) + " members")
+			}
+			inPart = 0
+		}
+		if inPart++; inPart > MaxPartMembers {
+			return invalid("a part holds at most " + strconv.Itoa(MaxPartMembers) + " members")
 		}
 		part = m.Part
 		if err := ValidateInstanceUID(m.SOPInstanceUID); err != nil {

@@ -78,7 +78,7 @@ func (f *packageFixture) made(t *testing.T, mod func(*v1.CreatePackageRequest)) 
 // the real access check and the handler run as the server runs them.
 func servePackages(t testing.TB, e *env) *dataServer {
 	t.Helper()
-	h, err := api.New(api.Config{Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now})
+	h, err := api.New(api.Config{ReadCounts: e.readCounts(), Access: e.access, Registry: e.registry, Master: e.faulty, NewID: e.newID, Settings: e.known, Keys: e.keys, Now: e.now})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -118,13 +118,19 @@ func testPackagesGoneOnEdit(e *cenv) {
 	e.wantPackage("other-after", tenant.PackageReady, "")
 }
 
-// testPackagesStayOnRelabel guards that a relabel, which changes where an
-// instance is found and not its bytes, ends no package.
-func testPackagesStayOnRelabel(e *cenv) {
+// testPackagesGoneOnRelabel guards that a relabel, which changes the labels
+// a package's paths and manifest were made from, ends the packages that hold
+// an instance of what it relabels, with the reason, and leaves a package of
+// another series ready; a package of the same instances made afterwards is
+// served under the new labels.
+func testPackagesGoneOnRelabel(e *cenv) {
 	a, _ := e.setupTwo()
+	series0 := "ser-" + uidOf(2, 100)
 	e.makePackage("holds-relabeled", 1, a.files[0], a.files[3])
-	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01"}, "pat-02", 500)
+	e.makePackage("other-series", 2, a.files[4])
+	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: series0}, "ser-renamed", 500)
 	e.ok("PrepareCorrection of a relabel", err)
+	e.wantPackage("holds-relabeled", tenant.PackageReady, "")
 	seriesList, err := e.p.CorrectionSeries(e.ctx, c.ID)
 	e.ok("CorrectionSeries", err)
 	manifests := map[string]tenant.SHA256{}
@@ -132,11 +138,13 @@ func testPackagesStayOnRelabel(e *cenv) {
 		manifests[s.SeriesUID] = sum(900 + i)
 	}
 	e.commit(c.ID, 600, manifests)
-	e.wantPackage("holds-relabeled", tenant.PackageReady, "")
+	e.wantPackage("holds-relabeled", tenant.PackageGone, tenant.PackageGoneRelabeled)
+	e.wantPackage("other-series", tenant.PackageReady, "")
 	// Its members are still held as archived: a package of them is made.
-	if _, err := e.p.CreatePackage(e.ctx, newPackage("after-relabel", 2), e.membersOf(a.files[0]), nil, at(610), e.audit()); err != nil {
+	if _, err := e.p.CreatePackage(e.ctx, newPackage("after-relabel", 3), e.membersOf(a.files[0]), nil, at(610), e.audit()); err != nil {
 		e.Errorf("a package of an instance after a relabel: %v", err)
 	}
+	e.wantPackage("after-relabel", tenant.PackageReady, "")
 }
 
 // testRebuildEndsPackages guards a rebuild's activation: a package whose

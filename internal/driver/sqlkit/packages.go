@@ -95,6 +95,17 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 		if taken {
 			return tenant.PackageTaken()
 		}
+		if p.MaxPerOwner > 0 {
+			var live int64
+			err := tx.Query(ctx, `SELECT COUNT(*) FROM packages WHERE owner_key = ? AND revoked IS NULL AND state <> ? AND expires > ?`,
+				[]any{p.OwnerKey, string(tenant.PackageGone), k.D.Time(now.UTC())}, func(r Row) error { return r.Scan(&live) })
+			if err != nil {
+				return err
+			}
+			if live >= p.MaxPerOwner {
+				return tenant.Precondition(tenant.PackagesPerOwnerReason(p.MaxPerOwner))
+			}
+		}
 		if err := k.checkPackageMembersHeld(ctx, tx, p, members); err != nil {
 			return err
 		}

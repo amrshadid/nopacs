@@ -92,6 +92,9 @@ func bagPath(p string) string {
 	return r.Replace(p)
 }
 
+// PlainManifest is the name of the manifest at the root of a plain archive.
+const PlainManifest = "manifest-sha256.txt"
+
 // PlainLayout returns the members of a plain archive: manifest-sha256.txt
 // first, in the format `sha256sum -c` reads, then the payload, all under
 // Root when it is not empty. The payload is not modified.
@@ -108,7 +111,7 @@ func PlainLayout(payload []Member, root string) ([]Member, error) {
 		m.Path = pre + m.Path
 		out = append(out, m)
 	}
-	out[0] = BytesMember(pre+"manifest-sha256.txt", []byte(man.String()))
+	out[0] = BytesMember(pre+PlainManifest, []byte(man.String()))
 	return out, nil
 }
 

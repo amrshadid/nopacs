@@ -18,6 +18,10 @@ import (
 // archives.
 const MinPartBytes = 64 << 20
 
+// MaxPartMembers is the most members one part holds (tenant.MaxPartMembers,
+// which the port enforces on the rows it stores).
+const MaxPartMembers = tenant.MaxPartMembers
+
 // Shape is what fixes a package's archive besides its members: with the
 // members, the same Shape gives the same bytes on every build.
 type Shape struct {
@@ -69,12 +73,22 @@ func (s Shape) Container(payload []pack.Member, index, count int) (*pack.Contain
 }
 
 // Cut returns the payload members cut into parts, in order: one part when
-// PartBytes is zero.
+// PartBytes is zero and the members are at most MaxPartMembers. A part never
+// holds more than MaxPartMembers members, whatever PartBytes is.
 func (s Shape) Cut(payload []pack.Member) ([][]pack.Member, error) {
 	if s.PartBytes <= 0 {
-		return [][]pack.Member{payload}, nil
+		if len(payload) <= MaxPartMembers {
+			return [][]pack.Member{payload}, nil
+		}
+		var parts [][]pack.Member
+		for rest := payload; len(rest) > 0; {
+			k := min(len(rest), MaxPartMembers)
+			parts = append(parts, rest[:k:k])
+			rest = rest[k:]
+		}
+		return parts, nil
 	}
-	return pack.SplitParts(s.packFormat(), payload, s.FixedTime, s.PartBytes, s.Wrap())
+	return pack.SplitPartsMax(s.packFormat(), payload, s.FixedTime, s.PartBytes, MaxPartMembers, s.Wrap())
 }
 
 // ETag returns the package's entity tag: a hash of everything that fixes its
@@ -111,7 +125,11 @@ func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32) ([]t
 		}
 		paths[i] = p
 	}
-	paths = pack.UniquePaths(paths)
+	var reserved []string
+	if s.Layout != tenant.PackageBagIt {
+		reserved = []string{pack.PlainManifest}
+	}
+	paths = pack.UniquePathsAvoiding(reserved, paths)
 	payload := make([]pack.Member, len(items))
 	for i, it := range items {
 		crc := crcs[it.Instance.SOPInstanceUID]
