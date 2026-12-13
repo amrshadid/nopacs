@@ -204,8 +204,8 @@ func TestMCPSession(t *testing.T) {
 	r := maskedRig(t)
 	m := startMCP(t, r.env)
 	tools := m.request("tools/list", "")["tools"].([]any)
-	if len(tools) != 43 {
-		t.Errorf("%d tools listed, want 43 (17 that read, 4 that show images, 2 that read and upload a disc, 19 that run commands, command_help)", len(tools))
+	if len(tools) != 44 {
+		t.Errorf("%d tools listed, want 44 (17 that read, 4 that show images, 2 that read and upload a disc, download_data, 19 that run commands, command_help)", len(tools))
 	}
 	checks := []struct{ tool, args, want string }{
 		{"list_tenants", `{}`, `"name":"lab1"`},

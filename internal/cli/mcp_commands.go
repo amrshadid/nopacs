@@ -292,7 +292,7 @@ var mcpCommands = map[string]mcpCover{
 	"worklist cancel":          {why: whyValues, note: "acts on an order known by its original values"},
 	"worklist list":            {why: whyReads},
 	"worklist show":            {why: whyReads},
-	"dataset download":         {why: whyData},
+	"dataset download":         {tool: toolDownloadData, note: "into a new subfolder of the folder the person started the server with, through download_data: previewed and confirmed, bounded to 2,000 files and 1 GiB a call, and only what the key may read"},
 	"dataset package create":   {tool: toolPackages, note: "the link is written to a private file and the answer names it, never the link: a masked key's package holds only instances archived de-identified, and a path template naming an identifying attribute is refused"},
 	"dataset package revoke":   {tool: toolPackages, show: "dataset package show", showArgs: 2},
 	"dataset package show":     {tool: toolPackages, reads: true},

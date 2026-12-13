@@ -79,6 +79,12 @@ type Tool struct {
 	// from the archive (a change's preview): they are cleaned of invisible
 	// and control characters but never cut.
 	OwnMembers []string
+	// OutputSchema, when set, is the JSON Schema of the object the tool's text
+	// answer holds (MCP 2026-07-28, "Tool", outputSchema). A tool that sets it
+	// answers its JSON also as structuredContent beside the text, the same
+	// document after the same cleaning, so a client may read either. It is
+	// set only for a tool whose answer is a JSON object.
+	OutputSchema json.RawMessage
 	// Call answers a call with the text the assistant reads. An error is
 	// answered as a tool error (isError) with its text, so the assistant can
 	// correct the call; its text must hold nothing the assistant may not see.

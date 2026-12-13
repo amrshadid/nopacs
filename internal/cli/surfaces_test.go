@@ -113,7 +113,7 @@ var surfaces = map[string]surface{
 	"CorrectionService.ListScrubFindings": {Command: "job findings", Screen: "tenant/findings"},
 	"CorrectionService.ResolveInstances":  {Command: "dataset check", Screen: "tenant/bag"},
 	// DataService.
-	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download"},
+	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download", MCPTool: "download_data"},
 	"DataService.MakeLinks": {Command: "series link", Screen: "tenant/series/links"},
 	// DownloadService.
 	"DownloadService.CreatePackage": {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},

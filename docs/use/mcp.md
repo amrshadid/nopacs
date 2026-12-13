@@ -22,8 +22,10 @@ approves each change only if the host asks before each tool call: set it to.
 It runs only with a **masked key**: a key that is never answered a value
 outside its de-identified form, and that the server refuses whatever chooses
 where data goes ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
-No tool sends, downloads, retrieves or transfers data, reads or writes a file
-of the assistant's computer, or makes a key. The assistant has exactly the
+No tool sends data out, retrieves or transfers it, makes a key, or reads or
+writes a file of the assistant's computer outside the one folder you name with
+`--folder` (inside it a disc is read and uploaded, and chosen data is
+downloaded into a new subfolder, each only after you approve its plan). The assistant has exactly the
 key's grants, and every call it makes is in the server's audit log under the
 key.
 
@@ -299,35 +301,68 @@ reachable from the internet. So:
 
 ## What the assistant can do
 
-| Tool | What it answers |
+Each tool's description says what it does, when to use it, which tool to call
+before it and after it, and the command of the command line it matches, so an
+assistant needs nothing but the tool list to choose. The table is the same
+list.
+
+| Tool | What it answers | Command line |
+|---|---|---|
+| `list_tenants` | The tenants the key can read, with their state | `nopacs tenant list` |
+| `list_patients` | A tenant's patients, with counts and sizes; by label prefix | `nopacs catalog patients` |
+| `list_studies` | Studies of a patient or of the tenant; by label prefix, study dates or modality | `nopacs catalog studies` |
+| `list_series` | Series of a study, a patient or the tenant; by modality or series description | `nopacs catalog series` |
+| `search` | Series, studies, patients or [instances](searching.md#instances) that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering), or a [saved search](searching.md#saved-searches) by name | `nopacs search` |
+| `search_attributes` | The fields a tenant's conditions can name, and which of them sort; the attributes of an instance row and whether the instance rows are built (`instanceAttributes`) | `nopacs search attributes` |
+| `saved_searches` | A tenant's [saved searches](searching.md#saved-searches): list, show, keep and remove (each change previewed and confirmed); `search` runs one with `saved_search` | `nopacs search save`, `search saved`, `search unsave` |
+| `get_topics`, `list_topic_names` | A patient's, study's or series' [topics](searching.md#topics), and the topic names in use with how many rows hold each | `nopacs topic show`, `topic list` |
+| `add_topics`, `remove_topics`, `change_topics_by_search` | Put topics on a row, take them off, or change them on every row a search finds (each change previewed and confirmed) | `nopacs topic add`, `topic remove`, `topic change` |
+| `series_metadata` | A series' DICOM header as archived, cut to the attributes named | `nopacs series show --metadata` |
+| `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) | `nopacs study ingest` |
+| `list_rejections`, `get_rejection` | The rejection notes of a tenant and one note | `nopacs rejection list`, `rejection show` |
+| `contact_sheet` | Many images of a series tiled into one picture, each tile labeled ([below](#looking-at-images)) | none: the program and a viewer show images |
+| `view_series` | Every image of a series in order, a page at a time, each with where it is | none |
+| `view_instance` | One image at up to 1,024 pixels, by its number or by instance and frame | none |
+| `image_attributes` | Every archived attribute of an instance, with the functional groups of the frames asked | none (`nopacs series show --metadata` reads the header) |
+| `list_jobs`, `get_job`, `job_report` | A tenant's jobs, one job, and a job's report | `nopacs job list`, `job show`, `job report` |
+| `dicomdir_tree`, `upload_selection` | A disc's DICOMDIR tree, and the upload of a disc or of chosen records of it, inside the folder the server was started with ([below](#bringing-in-a-disc)) | `nopacs upload TENANT PATH --tree`, `nopacs upload TENANT PATH --select` |
+| `download_data` | The plan of a download, then the files, checked, in a new subfolder of the folder the server was started with ([below](#taking-data-to-this-computer)) | `nopacs dataset download` |
+| `export_search` | The rows of a search as a table ([export](export.md)), at any level (instances too), in an order if one is given, at most 1,000, without writing a file | `nopacs search export` |
+| `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run | `nopacs agent-guide` |
+| `command_help` | The full help of a command a `manage_` tool runs | `nopacs COMMAND --help` |
+| `manage_settings`, `manage_tenants`, `manage_keys`, `manage_grants`, `manage_storages`, `manage_receivers`, `manage_peers`, `manage_profiles`, `manage_routes`, `manage_retention`, `manage_quarantine`, `manage_corrections`, `manage_jobs`, `manage_packages`, `verify_audit` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)); each action is a command, named in the tool's description | the commands of `setting`, `tenant`, `key`, `grant`, `storage`, `replica`, `receiver`, `sender`, `node`, `profile`, `route`, `retention`, `hold`, `quarantine`, `reception`, `correction`, `job`, `dataset package`, `audit verify` |
+
+### Tasks
+
+Four tasks, each end to end, are written once and served three ways: the first
+line of each in the server's instructions, the whole in the `nopacs://guide/agent`
+resource, and one prompt of the same name a host offers a person:
+
+| Prompt | The tools, in order |
 |---|---|
-| `list_tenants` | The tenants the key can read, with their state |
-| `list_patients` | A tenant's patients, with counts and sizes; by label prefix |
-| `list_studies` | Studies of a patient or of the tenant; by label prefix, study dates or modality |
-| `list_series` | Series of a study, a patient or the tenant; by modality or series description |
-| `search` | Series, studies, patients or [instances](searching.md#instances) that meet a [condition](searching.md), with a count, a facet or an [order](searching.md#ordering), or a [saved search](searching.md#saved-searches) by name |
-| `search_attributes` | The fields a tenant's conditions can name, and which of them sort; the attributes of an instance row and whether the instance rows are built (`instanceAttributes`) |
-| `saved_searches` | A tenant's [saved searches](searching.md#saved-searches): list, show, keep and remove (each change previewed and confirmed); `search` runs one with `saved_search` |
-| `get_topics`, `list_topic_names` | A patient's, study's or series' [topics](searching.md#topics), and the topic names in use with how many rows hold each |
-| `series_metadata` | A series' DICOM header as archived, cut to the attributes named |
-| `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
-| `contact_sheet` | Many images of a series tiled into one picture, each tile labeled ([below](#looking-at-images)) |
-| `view_series` | Every image of a series in order, a page at a time, each with where it is |
-| `view_instance` | One image at up to 1,024 pixels, by its number or by instance and frame |
-| `image_attributes` | Every archived attribute of an instance, with the functional groups of the frames asked |
-| `list_jobs`, `get_job`, `job_report` | A tenant's jobs, one job, and a job's report |
-| `dicomdir_tree`, `upload_selection` | A disc's DICOMDIR tree, and the upload of a disc or of chosen records of it, inside the folder the server was started with ([below](#bringing-in-a-disc)) |
-| `export_search` | The rows of a search as a table ([export](export.md)), at any level (instances too), in an order if one is given, at most 1,000, without writing a file |
-| `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run |
-| `manage_...`, `verify_audit`, `command_help` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)) |
+| `find_data` | `list_tenants`, `search_attributes`, `search` (the condition language in `nopacs://guide/conditions`), `series_metadata`, `study_completion` |
+| `take_data_to_this_computer` | `search` or the list tools, `download_data` for the plan, `download_data` again with its token, or `manage_packages` for a link |
+| `bring_data_in` | `dicomdir_tree`, `upload_selection` for the plan, `upload_selection` again with its token, `study_completion`, `list_studies` |
+| `see_what_happened` | `study_completion`, `list_jobs`, `get_job`, `job_report`, `verify_audit` |
+
+`tour` and `explain_masking` are the two older prompts. The program's own test
+fails when a task names a tool that does not exist, or a tool's description
+names no command and no tool to call next.
+
+Tools whose answer is a JSON object declare an `outputSchema` and answer the
+same JSON as `structuredContent` beside the text, so a host can read either;
+the text is cleaned of hidden characters and cut as before, and the structured
+part is made from the cleaned text. The tools that answer text (`agent_guide`,
+`command_help`) or pictures declare none.
 
 A search at the `instance` level answers each file's labels, SOP Instance UID, SOP Class
 UID, Instance Number and size under `instances`; its rows are built first (a search
 before then is refused and says so, and `search_attributes` shows their state). The
-assistant lists and exports what a search found but does not download it: a download
-writes files on the computer, which no tool does, so the person runs
-`nopacs dataset download --search ... --level instance`, or pipes `search --refs`
-into `dataset download --refs-file -`.
+assistant lists and exports what a search found; to copy it to the computer it
+calls `download_data` with the same condition and `level`
+([below](#taking-data-to-this-computer)), and a set past that tool's bound is
+the person's to run with `nopacs dataset download --search ... --level instance`,
+or by piping `search --refs` into `dataset download --refs-file -`.
 
 Every patient, study and series a tool answers carries its [stable id](../concepts/archive.md#stable-ids)
 beside its labels. `list_studies` takes `patient_id`, `list_series` takes `patient_id` or
@@ -354,7 +389,9 @@ a person can find it in the audit log.
   received, and the metadata of such a series is refused. What the assistant
   reads is what the profile left.
 - **Move data or choose where it goes.** There is no send, retrieve, transfer,
-  download, link, header edit or batch delete tool, and the server refuses the
+  link, header edit or batch delete tool (a download goes only into a new
+  subfolder of the folder you started the server with, after you approve its
+  plan), and the server refuses the
   masked key every change that chooses a destination (below).
 - **Change anything other than what its preview showed.** Every change is a
   preview first and acts only on a second call with the preview's token. The
@@ -398,7 +435,8 @@ It protects against:
 - **An original value reaching the assistant through NoPACs**, and so its
   host and its model's vendor.
 - **A confused or manipulated assistant moving data.** No tool sends,
-  retrieves, downloads or links, and the server refuses a masked key
+  retrieves or links, a download writes only inside the folder you named, and
+  the server refuses a masked key
   everything that chooses a destination. Data cannot be sent out through
   NoPACs, whatever the assistant is told.
 - **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
@@ -611,6 +649,39 @@ after the person approves, then follow each reception it answers: once the
 archive has filed it, `study_completion` with its patient and study labels reads
 its arrivals (`list_studies` lists the studies once filed).
 
+## Taking data to this computer
+
+`download_data` copies archived DICOM files, byte for byte, into a new
+subfolder of the same folder `--folder` names (the folder is opened once at
+start, as for a disc). It does what `nopacs dataset download` does for the key
+it runs as: a masked key downloads the instances archived de-identified, and
+every file is checked against the SHA-256 the archive announced as it arrives.
+
+- **The set** is `refs` (`patient`, `patient/study`, `patient/study/series` or an
+  instance, by label), or `search` (a condition, with `level`), never both;
+  `exclude` takes parts out. `layout` is `plain` (the default), `bagit`,
+  `media` (a DICOM file-set with its DICOMDIR) or `bagit,media`.
+- **Two calls.** The first answers the plan (patients, studies, series, files,
+  bytes, the new subfolder's name) and a single-use token, and writes nothing.
+  The second, with `confirm_token`, downloads. The token is bound to the tenant,
+  the subfolder, the layout and the set as the plan saw it, so a set that grew
+  in between asks for a new plan.
+- **Bounds.** At most 2,000 files and 1 GiB a call; more is the person's to run
+  with `nopacs dataset download`, which resumes and shows progress.
+- **Where it writes.** The subfolder is made by the call and must not exist (a
+  symbolic link put at its name is refused, before and after the plan); the
+  files are fetched and checked in a private scratch folder, then written into
+  the subfolder through the open folder, each private to the person. If the
+  copy fails, what it began is removed. A search's frozen-set file is not kept.
+- **What the answer holds.** The subfolder's name inside the folder, the counts,
+  how many files failed their check, and what to tell the person: never a path
+  of the computer, a file name or an instance ID. Without `--folder` the tool
+  answers that it writes no file.
+
+For a link a platform or another person fetches instead of a copy here,
+`manage_packages` makes a [download package](packages.md); its link is written
+to a private file and never answered.
+
 ## Changing things through the assistant
 
 The `manage_` tools run the configuration commands of the
@@ -643,7 +714,7 @@ A call names the command's arguments in `args`, in the order of its usage, and
 its flags in `flags` by name without the dashes (`{"tenant": "lab1",
 "quiet-period": "2m"}`); `command_help` answers a command's whole help. A
 profile document or a routing rule set is given as text in `document`, never as
-a file: no tool reads or writes a file of the assistant's computer, its
+a file: no manage_ tool reads or writes a file of the assistant's computer, its
 environment or its standard input, so the flags that would (`--file`,
 `--credential-file`, `--map-csv`, `--out`, ...) are refused, as are `--yes`
 and `--wait` and the connection's own flags. An argument or a value with a

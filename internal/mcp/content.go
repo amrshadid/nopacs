@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // DefaultMaxImageResult is the default bound of the images of one tool
@@ -132,5 +134,21 @@ func (s *Server) contentResult(t *toolEntry, parts []Content) map[string]any {
 			content = append(content, part)
 		}
 	}
-	return map[string]any{"content": content, "isError": false}
+	res := map[string]any{"content": content, "isError": false}
+	if len(t.OutputSchema) > 0 && len(parts) == 1 && !parts[0].isImage() {
+		// The same document as the text, read back from the cleaned text, so
+		// the two never differ and the structured part carries no value the
+		// cleaning removed (MCP 2026-07-28: a tool with an outputSchema
+		// answers structuredContent and, for older clients, the same JSON as
+		// text).
+		// Numbers are kept as written: a 64-bit count must not pass through a
+		// float.
+		dec := json.NewDecoder(strings.NewReader(parts[0].Text))
+		dec.UseNumber()
+		var doc map[string]any
+		if dec.Decode(&doc) == nil && doc != nil && !dec.More() {
+			res["structuredContent"] = doc
+		}
+	}
+	return res
 }

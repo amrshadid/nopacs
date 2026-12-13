@@ -8,6 +8,18 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- The assistant (`nopacs mcp`) can copy data to the computer:
+  `download_data` downloads chosen patients, studies, series or a search's
+  rows into a new subfolder of the folder named with `--folder`, previewed
+  (counts, size, the subfolder's name) and confirmed with a single-use
+  token, bounded to 2,000 files and 1 GiB a call, and written through the
+  folder opened at start, so a link cannot lead out of it; its files are
+  the ones `nopacs dataset download` writes. Every tool's description says
+  when to use it, which tool comes before and after, and the command it
+  matches; four task flows (find data, take data to this computer, bring a
+  disc in, see what happened) are in the server's instructions, the agent
+  guide and as prompts; tools whose answer is JSON declare an
+  `outputSchema` and answer `structuredContent` beside the text.
 - `nopacs upload` reads a disc's DICOMDIR (PS3.10 8, PS3.3 Annex F):
   `--tree` shows its patients, studies and series by ordinal, UID, date,
   modality (a defined term of PS3.3 C.7.3.1.1.1, else "other"), counts and

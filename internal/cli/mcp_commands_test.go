@@ -47,7 +47,9 @@ func TestMCPCoversEveryCommand(t *testing.T) {
 	if len(leaves) < 150 {
 		t.Fatalf("only %d commands found; the walk is wrong", len(leaves))
 	}
-	tools := map[string]bool{}
+	// The tools of mcpChangeTools run commands by their action; download_data
+	// is a tool of its own that runs one command.
+	tools := map[string]bool{toolDownloadData: true}
 	for _, s := range mcpChangeTools {
 		tools[s.name] = true
 	}
@@ -124,7 +126,9 @@ func TestMCPToolArgumentsNameNoLocalFile(t *testing.T) {
 	}
 	root := Command(Env{})
 	for path, c := range mcpCommands {
-		if c.tool == "" {
+		// download_data takes its own arguments, never a command's flags; its
+		// tests (TestMCPDownload...) guard what it reads and writes.
+		if c.tool == "" || c.tool == toolDownloadData {
 			continue
 		}
 		cmd := commandAt(root, path)
@@ -150,7 +154,9 @@ func TestMCPToolsTakeNoLocalFile(t *testing.T) {
 	root := Command(Env{})
 	local := []string{"this computer", "standard input", "your own computer", "on this machine", "environment variable", "path of a file", "readable only by you"}
 	for path, c := range mcpCommands {
-		if c.tool == "" {
+		// download_data takes its own arguments, never a command's flags; its
+		// tests (TestMCPDownload...) guard what it reads and writes.
+		if c.tool == "" || c.tool == toolDownloadData {
 			continue
 		}
 		cmd := commandAt(root, path)

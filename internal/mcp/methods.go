@@ -33,10 +33,14 @@ func (s *Server) answerNow(m message, era string) (map[string]any, *rpcError) {
 	case "tools/list":
 		tools := make([]map[string]any, 0, len(s.Tools))
 		for _, t := range s.Tools {
-			tools = append(tools, map[string]any{
+			def := map[string]any{
 				"name": t.Name, "title": t.Title, "description": t.Description, "inputSchema": t.InputSchema,
 				"annotations": annotations(t),
-			})
+			}
+			if len(t.OutputSchema) > 0 {
+				def["outputSchema"] = t.OutputSchema
+			}
+			tools = append(tools, def)
 		}
 		return cacheable(map[string]any{"tools": tools}, era), nil
 	case "prompts/list":

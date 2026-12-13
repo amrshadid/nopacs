@@ -69,7 +69,8 @@ func schema(required []string, props ...string) json.RawMessage {
 // the tools that show images, then the tools that run the command line's
 // commands.
 func (t *mcpTools) list() []mcp.Tool {
-	return append(append(append(append(append(t.readTools(), t.rejectionTools()...), t.topicTools()...), t.viewTools()...), t.discTools()...), t.changeTools()...)
+	all := append(append(append(append(append(append(t.readTools(), t.rejectionTools()...), t.topicTools()...), t.viewTools()...), t.discTools()...), t.downloadTools()...), t.changeTools()...)
+	return withOutputs(explained(all))
 }
 
 // readTools are the tools that read the archive.
