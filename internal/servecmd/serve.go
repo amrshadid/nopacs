@@ -238,6 +238,7 @@ func runServe(ctx context.Context, opts Options, f serveFlags) error {
 	previous := config.GetLogger()
 	config.SetLogger(obs.LibraryLogger(log))
 	defer config.SetLogger(previous)
+	defer routeDefaultLog(log)()
 	srv, reception, err := open(ctx, opts, f, dir, keyPath, lock, log, outputs)
 	if err != nil {
 		_ = lock.Release()
