@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -31,6 +32,17 @@ func tool(t *testing.T, candidates ...string) string {
 	}
 	t.Skipf("none of %v is installed", candidates)
 	return ""
+}
+
+// bsdtarTool returns libarchive's tar. On Windows that is the one in
+// System32: the "tar" first on a runner's PATH is often Git's GNU tar,
+// which reads "C:" in a path as a remote host and fails.
+func bsdtarTool(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return tool(t, filepath.Join(os.Getenv("SystemRoot"), "System32", "tar.exe"))
+	}
+	return tool(t, "/usr/bin/bsdtar", "bsdtar", "tar")
 }
 
 // python returns the interpreter that reads the archives with tarfile and
@@ -107,7 +119,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 // TestOutsideReadersTar lists and extracts the tar with bsdtar and Python's
 // tarfile and compares every name, size and content hash with what went in.
 func TestOutsideReadersTar(t *testing.T) {
-	bsdtar := tool(t, "/usr/bin/bsdtar", "bsdtar", "tar")
+	bsdtar := bsdtarTool(t)
 	py := python(t)
 	files := smallFiles()
 	c := newContainer(t, Tar, members(files))
@@ -260,7 +272,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 // with bagit-python (a full validation: --fast checks only the oxum), and
 // extracts a plain layout and checks it with shasum -c.
 func TestOutsideReadersBag(t *testing.T) {
-	bsdtar := tool(t, "/usr/bin/bsdtar", "bsdtar", "tar")
+	bsdtar := bsdtarTool(t)
 	files := payloadFiles(7, 1500)
 	pm := withSHA(files)
 	dir := t.TempDir()

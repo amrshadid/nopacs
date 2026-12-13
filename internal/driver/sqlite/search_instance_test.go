@@ -41,8 +41,8 @@ func TestInstanceSearchMigrationState(t *testing.T) {
 		name, insert, want string
 	}{
 		{"empty", "", "ready"},
-		{"instances", `INSERT INTO instances VALUES (1, '2.25.3.1', 'rc', randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0, NULL)`, "building"},
-		{"hidden instances only", `INSERT INTO hidden_instances VALUES ('c1', 1, '2.25.3.1', 'rc', randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0, NULL)`,
+		{"instances", `INSERT INTO instances VALUES (1, '2.25.3.1', 'rc', randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0)`, "building"},
+		{"hidden instances only", `INSERT INTO hidden_instances VALUES ('c1', 1, '2.25.3.1', 'rc', randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0)`,
 			"building"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
