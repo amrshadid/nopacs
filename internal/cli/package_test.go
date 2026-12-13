@@ -5,6 +5,7 @@ package cli_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -197,7 +198,7 @@ func TestPackageCreateMediaMetadataAndLinkFile(t *testing.T) {
 	}
 	b, err := os.ReadFile(file)
 	st, _ := os.Stat(file)
-	if err != nil || !strings.Contains(string(b), r.env["NOPACS_SERVER"]+"/packages/lab1/faketoken0002/1") || st.Mode().Perm() != 0o600 {
+	if err != nil || !strings.Contains(string(b), r.env["NOPACS_SERVER"]+"/packages/lab1/faketoken0002/1") || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Errorf("the link file: %q %v %v", b, st, err)
 	}
 	j := document(t, r.run("dataset", "package", "create", "lab1", "pat-l/stu-1/ser-1", "--yes", "--json", "--link-file", filepath.Join(t.TempDir(), "again.txt")))
