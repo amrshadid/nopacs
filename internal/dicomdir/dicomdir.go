@@ -128,6 +128,11 @@ func Resolve(id []string, folder string, pick func(dir, component string) (strin
 // when ctx ends, and a file with more directory records than MaxRecords is
 // refused. The caller has checked that r is a regular file of at most MaxBytes.
 func Read(ctx context.Context, r io.ReadSeeker) (*fileset.DICOMDIR, error) {
+	return read(ctx, r, MaxRecords)
+}
+
+// read is Read with the bound on directory records given.
+func read(ctx context.Context, r io.ReadSeeker, maxRecords int) (*fileset.DICOMDIR, error) {
 	df, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(ctxReader{ctx: ctx, r: r}), filereader.ReadOptions{
 		SkipBulkData: true, MaxHeaderBytes: MaxHeaderBytes, MaxValueLength: MaxBytes,
 		Logger: slog.New(slog.DiscardHandler),
@@ -135,42 +140,86 @@ func Read(ctx context.Context, r io.ReadSeeker) (*fileset.DICOMDIR, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a DICOM file within the bounds: %w", err)
 	}
-	dd, err := fileset.ReadDICOMDIRWithOptions(df, fileset.ReadOptions{MaxRecords: MaxRecords})
+	dd, err := fileset.ReadDICOMDIRWithOptions(df, fileset.ReadOptions{MaxRecords: maxRecords})
 	if err != nil {
 		return nil, fmt.Errorf("the file is not a DICOMDIR within the bounds: %w", err)
 	}
 	return dd, nil
 }
 
+// MaxDepth is the deepest a record is placed under the records above it. The
+// hierarchy of PS3.3 F.4 is four levels (patient, study, series, image), and
+// private and other records may add a few; a record deeper than this is
+// named all the same but placed under no patient, study or series. A hostile
+// index can chain every record under the one before it, and a walk that
+// carried the whole chain to each record would cost the square of its
+// length.
+const MaxDepth = 16
+
+// Above is the nearest patient, study and series record above a record, nil
+// where there is none (PS3.3 F.5: PATIENT, STUDY and SERIES records).
+type Above struct {
+	Patient, Study, Series *fileset.Record
+	// TooDeep says the record lies deeper than MaxDepth: Patient, Study and
+	// Series are then nil.
+	TooDeep bool
+}
+
 // Leaves calls fn, in tree order, for each record that names a file and is in
 // use (PS3.10 8.3: a record that is not in use, and everything below it, is
-// ignored), with the record's ancestors from the top, nearest last. Every
-// record the tree reaches is marked, and what is left over is a record the
-// tree failed to link (an index whose patient records are damaged, say): its
-// file is named all the same, with no ancestors, since leaving it out would
-// turn an index error into files that are silently not imported.
-func Leaves(dd *fileset.DICOMDIR, fn func(r *fileset.Record, ancestors []*fileset.Record)) {
-	reached := map[*fileset.Record]bool{}
-	var path []*fileset.Record
-	var visit func(r *fileset.Record, live bool)
-	visit = func(r *fileset.Record, live bool) {
-		reached[r] = true
-		live = live && r.InUse
-		if live && len(r.ReferencedFileID) > 0 {
-			fn(r, path)
-		}
-		path = append(path, r)
-		for _, c := range r.Children {
-			visit(c, live)
-		}
-		path = path[:len(path)-1]
+// ignored), with the nearest patient, study and series records above it.
+// Every record the tree reaches is marked, and a record met a second time
+// (an index whose records loop or share a child) is not walked again; what
+// is left over is a record the tree failed to link (an index whose patient
+// records are damaged, say): its file is named all the same, with nothing
+// above it, since leaving it out would turn an index error into files that
+// are silently not imported. The walk keeps its own stack, so a chain as
+// long as the index allows takes time in proportion to its length.
+func Leaves(dd *fileset.DICOMDIR, fn func(r *fileset.Record, above Above)) {
+	type step struct {
+		r     *fileset.Record
+		depth int
+		live  bool
+		above Above
 	}
-	for _, root := range dd.Roots {
-		visit(root, true)
+	reached := map[*fileset.Record]bool{}
+	stack := make([]step, 0, len(dd.Roots))
+	for i := len(dd.Roots) - 1; i >= 0; i-- {
+		stack = append(stack, step{r: dd.Roots[i], live: true})
+	}
+	for len(stack) > 0 {
+		s := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if s.r == nil || reached[s.r] {
+			continue
+		}
+		reached[s.r] = true
+		live := s.live && s.r.InUse
+		above := s.above
+		if s.depth >= MaxDepth {
+			above = Above{TooDeep: true}
+		}
+		if live && len(s.r.ReferencedFileID) > 0 {
+			fn(s.r, above)
+		}
+		below := above
+		if !below.TooDeep {
+			switch s.r.Type {
+			case fileset.RecordPatient:
+				below = Above{Patient: s.r}
+			case fileset.RecordStudy:
+				below.Study, below.Series = s.r, nil
+			case fileset.RecordSeries:
+				below.Series = s.r
+			}
+		}
+		for i := len(s.r.Children) - 1; i >= 0; i-- {
+			stack = append(stack, step{r: s.r.Children[i], depth: s.depth + 1, live: live, above: below})
+		}
 	}
 	for _, r := range dd.Records {
 		if !reached[r] && r.InUse && len(r.ReferencedFileID) > 0 {
-			fn(r, nil)
+			fn(r, Above{})
 		}
 	}
 }

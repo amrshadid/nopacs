@@ -106,7 +106,7 @@ func (w *walker) prepareMedia() (outcome, bool) {
 	}
 	// A record the tree failed to link is still named: leaving it out would
 	// turn an index error into files that are silently not imported.
-	dicomdir.Leaves(dd, func(r *fileset.Record, _ []*fileset.Record) { name(r) })
+	dicomdir.Leaves(dd, func(r *fileset.Record, _ dicomdir.Above) { name(r) })
 	set.sortEvents()
 	w.set = set
 	return outcome{}, false
@@ -121,12 +121,6 @@ func (w *walker) unreadableIndex() (outcome, bool) {
 	w.u.log.Warn("imports: the DICOMDIR of the job's path cannot be read; the unit fails")
 	return outcome{end: endDICOMDIR, reason: tenant.ImportReasonDICOMDIRUnreadable}, true
 }
-
-// findIndex returns the name in names that is the DICOMDIR (dicomdir.FindIndex).
-func findIndex(names []string) string { return dicomdir.FindIndex(names) }
-
-// normalName is a name as a File ID spells it (dicomdir.NormalName).
-func normalName(n string) string { return dicomdir.NormalName(n) }
 
 // readIndex reads the DICOMDIR named index in dir: opened without blocking
 // and checked to be the regular file that was read, as every file the walk
@@ -169,7 +163,7 @@ func (w *walker) readIndex(dir *os.Root, index string) (*fileset.DICOMDIR, outco
 }
 
 // listedDir is the names of one directory of the disc, read once: byName
-// maps each name's File ID spelling (normalName) to the name on the disc, the
+// maps each name's File ID spelling (dicomdir.NormalName) to the name on the disc, the
 // exact one first when two spell alike. A directory that could not be read,
 // or holds more names than import.max-dir-entries, has none.
 type listedDir struct {

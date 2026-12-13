@@ -10,13 +10,20 @@ All notable changes to NoPACs are written here. The form is
 
 - `nopacs upload` reads a disc's DICOMDIR (PS3.10 8, PS3.3 Annex F):
   `--tree` shows its patients, studies and series by ordinal, UID, date,
-  modality, counts and sizes, without a server and never with a name, ID
-  or description; `--select` uploads the chosen records by ordinal, UID or
-  `@file`; the rest of the folder is still found by the `DICM` prefix at
-  any depth; a File ID the disc lacks or that is not allowed, a link and a
-  DICOM file the index does not name are reported. `nopacs mcp --folder
-  DIR` gives an assistant `dicomdir_tree` and `upload_selection`
-  (previewed, then confirmed), confined to that folder.
+  modality (a defined term of PS3.3 C.7.3.1.1.1, else "other"), counts and
+  sizes, without a server and never with a name, ID or description;
+  `--select` uploads the chosen records of that one disc by ordinal, UID or
+  `@file`; the disc `--dicomdir` names is uploaded with any other paths; the
+  rest of the folder is still found by the `DICM` prefix at any depth; a
+  File ID the disc lacks or that is not allowed, a link and a DICOM file the
+  index does not name are reported, and a folder whose DICOMDIR cannot be
+  read is uploaded as a plain folder unless a disc flag asked for it.
+  `nopacs mcp --folder DIR` gives an assistant `dicomdir_tree` and
+  `upload_selection` (previewed, then confirmed; the token bound to each
+  file's path, size and time of change), reached only through that folder
+  opened once at start; their answers name records by ordinal with defined
+  modalities, counts and sizes, never a name, ID, UID, date or path of the
+  disc, and the confirmed upload answers the receptions it opened.
 - Download packages: a set of instances (a patient, a study, a series, an
   instance or a search's result), frozen when it is made and served as one
   tar or ZIP archive, laid out plain (with a `manifest-sha256.txt` that

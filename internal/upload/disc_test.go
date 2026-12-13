@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
@@ -70,8 +71,10 @@ func TestDiscTreeShowsHandlesUIDsAndCountsNeverNames(t *testing.T) {
 }
 
 // TestTreeValuesAreCheckedNotCopied guards the one place text of a record
-// could reach a tree: a UID, a date or a modality that is not what its
-// attribute holds (a name put there by a hostile index) is left out.
+// could reach a tree: a UID or a date that is not what its attribute holds (a
+// name put there by a hostile index) is left out, and a modality that is not
+// a defined term of PS3.3 C.7.3.1.1.1 is shown only as "other", even one
+// shaped as a code string.
 func TestTreeValuesAreCheckedNotCopied(t *testing.T) {
 	ds := dataset.NewDataset()
 	for _, tg := range []tag.Tag{tag.New(0x0020, 0x000D), tag.New(0x0020, 0x000E)} {
@@ -86,16 +89,29 @@ func TestTreeValuesAreCheckedNotCopied(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &fileset.Record{Dataset: ds}
-	if got := uidValue(r, tagStudyUID) + uidValue(r, tagSeriesUID) + dateValue(r) + modalityValue(r); got != "" {
+	if got := uidValue(r, tagStudyUID) + uidValue(r, tagSeriesUID) + dateValue(r); got != "" {
 		t.Errorf("values %q were taken from a record that holds a name", got)
+	}
+	for _, v := range []string{"seeded^name", "SMITHJOHN", "MRN_0012345", "19700101"} {
+		if got := Modality(v); got != ModalityOther {
+			t.Errorf("Modality(%q) = %q, want %q", v, got, ModalityOther)
+		}
 	}
 	good := dataset.NewDataset()
 	_ = good.SetTextValue(tag.New(0x0020, 0x000D), dataelem.UI, "1.2.840.113619.2.1")
 	_ = good.SetTextValue(tag.New(0x0008, 0x0020), dataelem.DA, "20240131")
 	_ = good.SetTextValue(tag.New(0x0008, 0x0060), dataelem.CS, "CT")
 	gr := &fileset.Record{Dataset: good}
-	if uidValue(gr, tagStudyUID) != "1.2.840.113619.2.1" || dateValue(gr) != "20240131" || modalityValue(gr) != "CT" {
+	if uidValue(gr, tagStudyUID) != "1.2.840.113619.2.1" || dateValue(gr) != "20240131" || Modality(gr.StringValue(tagModality)) != "CT" {
 		t.Errorf("a UID, a date and a modality of a record were not kept")
+	}
+	for _, term := range []string{"CT", "MR", "SEG", "SM", "OT", "RTSTRUCT"} {
+		if Modality(term) != term {
+			t.Errorf("Modality(%q) is not kept: the defined terms were not read from the standard's table", term)
+		}
+	}
+	if Modality("") != "" {
+		t.Errorf("an absent modality was shown")
 	}
 }
 
@@ -287,6 +303,47 @@ func TestAnIndexThatIsALinkOrTooLargeIsRefused(t *testing.T) {
 	}
 	if _, err := OpenDisc(t.Context(), t.TempDir(), ""); err == nil {
 		t.Errorf("a folder with no DICOMDIR was opened as a disc")
+	}
+}
+
+// TestATreeOfADeepChainTakesLinearTime guards the tree against an index that
+// chains every record under the one before it: each record is placed by the
+// nearest patient, study and series carried down to it, so a chain twice as
+// long takes about twice as long (looking up the records above each one
+// along its whole path made 80,000 records take 15 seconds), and the records
+// past the hierarchy's depth are counted as too deep.
+func TestATreeOfADeepChainTakesLinearTime(t *testing.T) {
+	build := func(n int) time.Duration {
+		recs := make([]*fileset.Record, n)
+		for i := n - 1; i >= 0; i-- {
+			recs[i] = &fileset.Record{Type: fileset.RecordImage, InUse: true, ReferencedFileID: []string{"I"}}
+			if i < n-1 {
+				recs[i].Children = []*fileset.Record{recs[i+1]}
+			}
+		}
+		r, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := &Disc{Root: "chain", Index: "DICOMDIR", root: r}
+		defer func() { _ = d.Close() }()
+		start := time.Now()
+		if err := d.place(t.Context(), &fileset.DICOMDIR{Roots: recs[:1], Records: recs}); err != nil {
+			t.Fatal(err)
+		}
+		took := time.Since(start)
+		if d.Tree.Images != n || d.Tree.MissingCount != n || d.Tree.TooDeep != n-dicomdir.MaxDepth {
+			t.Fatalf("a chain of %d: %d images, %d missing, %d too deep", n, d.Tree.Images, d.Tree.MissingCount, d.Tree.TooDeep)
+		}
+		return took
+	}
+	small, large := build(25_000), build(50_000)
+	t.Logf("a chain of 25,000 records: %v; of 50,000: %v", small, large)
+	// Linear work doubles; the square would quadruple. 50,000 records take
+	// about 10 ms here, and took 5 seconds when each record's ancestors were
+	// looked up along its whole path.
+	if large > 3*small+250*time.Millisecond || large > 3*time.Second {
+		t.Errorf("a chain of 50,000 took %v, one of 25,000 %v: not linear", large, small)
 	}
 }
 

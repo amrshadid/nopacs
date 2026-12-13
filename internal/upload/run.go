@@ -4,9 +4,16 @@ package upload
 
 import (
 	"context"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/fault"
+)
+
+// The bounds of a glance at the receptions an upload opened (RunOptions.Glance).
+const (
+	glancePoll    = 500 * time.Millisecond
+	glanceTimeout = 10 * time.Second
 )
 
 // RunOptions are an upload's send and follow, after its plan and receiver
@@ -20,6 +27,12 @@ type RunOptions struct {
 	// NoWait ends the upload once every file is sent, without following
 	// the receptions.
 	NoWait bool
+	// Glance reads the receptions the upload opened right after the send,
+	// until each stored study has one (at most ten seconds, and half of the
+	// context's time left), without waiting for them to settle: the report
+	// names them as they stand (most still receiving), for a caller that
+	// answers at once and lets its reader follow them.
+	Glance bool
 	// Follow are the follow's options; Tenant, Receiver, Since, KeyID,
 	// Studies, MatchUID and Paths are set here.
 	Follow FollowOptions
@@ -64,6 +77,15 @@ func Run(ctx context.Context, cl *client.Client, store Store, plan *Plan, o RunO
 	f.Tenant, f.Receiver, f.Since, f.Studies, f.Paths = o.Tenant, o.Receiver, sent.Since, studies, PathsByUID(plan)
 	f.MatchUID = o.Receiver.AsReceived && !o.Caller.Masked
 	f.KeyID = o.Caller.KeyID
+	if o.Glance {
+		// Until each stored study has a reception, not until they settle,
+		// and within half of what is left of the caller's time.
+		f.UntilFound, f.Poll, f.Timeout = true, glancePoll, glanceTimeout
+		if dl, ok := ctx.Deadline(); ok {
+			f.Timeout = min(f.Timeout, time.Until(dl)/2)
+		}
+		f.Timeout = max(f.Timeout, time.Nanosecond)
+	}
 	follow := Follow
 	if o.test.follow != nil {
 		follow = o.test.follow

@@ -69,10 +69,16 @@ used): its patients, studies and series, each with the ordinal to select it
 by (P1, P1.ST2, P1.ST2.SE3), its UID, study date and modality, and how many
 image records, files found on the disc and bytes it covers. It shows no
 patient name, ID or description: the index holds them, and they are the
-patient's. --select takes ordinals, Study or Series Instance UIDs, comma
-separated or repeated, or @FILE with one per line, and uploads only the files
-of those records; the DICOM files the index does not name are then left out,
-and without --select they are sent with the rest. Reported either way: a file
+patient's; a UID, date or modality is shown only when it is what the
+attribute holds (a modality only as a defined term of PS3.3 C.7.3.1.1.1, any
+other as "other"). --select takes ordinals, Study or Series Instance UIDs,
+comma separated or repeated, or @FILE with one per line, and uploads only the
+files of those records, of that disc alone (no other path beside it); the
+DICOM files the index does not name are then left out, and without --select
+they are sent with the rest. The disc --dicomdir names is uploaded with any
+other paths named. A folder whose DICOMDIR cannot be read is uploaded as a
+plain folder, the reason told, unless --dicomdir, --tree or --select asked
+for the disc. Reported either way: a file
 the index names that the disc lacks, and a record whose File ID PS3.10 8.5
 does not allow (it is never followed; a File ID cannot leave the disc), and a
 file reached through a symbolic link (not followed). The DICOMDIR is read
@@ -145,10 +151,11 @@ type uploadArgs struct {
 // upload runs the steps of an upload (package upload) and writes the plan,
 // the progress and the report.
 func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) error {
-	paths, discs, sel, err := a.openDiscs(ctx, u)
+	discs, sel, err := a.openDiscs(ctx, u)
 	if err != nil {
 		return err
 	}
+	defer closeDiscs(discs)
 	if u.tree {
 		return a.discTree(discs)
 	}
@@ -171,7 +178,7 @@ func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) erro
 	}
 	show := !u.quiet && !a.opts.json
 	prog := &uploadProgress{w: a.env.Stderr, on: show && output.IsTerminal(a.env.Stderr)}
-	plan, err := upload.ScanDiscs(ctx, paths, discs, sel, upload.ScanOptions{OnFile: prog.scanned})
+	plan, err := upload.ScanDiscs(ctx, u.paths, discs, sel, upload.ScanOptions{OnFile: prog.scanned})
 	prog.end()
 	if err != nil {
 		return err

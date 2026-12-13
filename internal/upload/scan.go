@@ -140,6 +140,10 @@ type File struct {
 	SOPInstanceUID string `json:"sopInstanceUid"`
 	SOPClassUID    string `json:"sopClassUid,omitempty"`
 	SeriesUID      string `json:"seriesInstanceUid"`
+
+	// src is where a file of a disc is reached: through the disc's open
+	// folder, never again by its path; nil for a file found by its path.
+	src *source
 }
 
 // Study is the files of one Study Instance UID, with what the plan shows of
@@ -278,58 +282,64 @@ func Scan(ctx context.Context, paths []string, opts ScanOptions) (*Plan, error) 
 	if len(paths) == 0 {
 		return nil, fault.New(fault.Invalid, "name at least one file or folder to upload")
 	}
-	s := &scanner{ctx: ctx, opts: opts, studies: map[string]*Study{}, series: map[string]map[string]bool{},
-		byUID: map[string]File{}, paths: map[string]bool{}}
+	s := newScanner(ctx, opts)
 	for _, p := range paths {
-		info, err := os.Stat(p)
-		if err != nil {
-			return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
-		}
-		if !info.IsDir() {
-			// A file named on its own is read even through a link: the
-			// person chose it.
-			if err := s.file(p, info); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		// A folder named through a link is walked from where the link
-		// points (WalkDir does not follow a link, even the one it starts
-		// at); links inside it are still left out. Each path is shown under
-		// the name the person gave.
-		root, err := filepath.EvalSymlinks(p)
-		if err != nil {
-			return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
-		}
-		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if rel, rerr := filepath.Rel(root, path); rerr == nil {
-				path = filepath.Join(p, rel)
-			}
-			if err != nil {
-				if path == filepath.Join(p, ".") {
-					return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
-				}
-				// A folder inside that cannot be read is one skipped entry,
-				// not the end of the upload.
-				return s.skip(Skip{Path: path, Reason: SkipUnreadable}, d != nil && d.IsDir())
-			}
-			if d.IsDir() {
-				return nil
-			}
-			if d.Type()&fs.ModeSymlink != 0 {
-				return s.skip(Skip{Path: path, Reason: SkipLink}, false)
-			}
-			info, err := d.Info()
-			if err != nil {
-				return s.skip(Skip{Path: path, Reason: SkipUnreadable}, false)
-			}
-			return s.file(path, info)
-		})
-		if err != nil {
+		if err := s.path(p); err != nil {
 			return nil, err
 		}
 	}
 	return s.plan(), nil
+}
+
+// newScanner starts a scan.
+func newScanner(ctx context.Context, opts ScanOptions) *scanner {
+	return &scanner{ctx: ctx, opts: opts, studies: map[string]*Study{}, series: map[string]map[string]bool{},
+		byUID: map[string]File{}, paths: map[string]bool{}}
+}
+
+// path scans one path the person named: a file, or a folder walked whole.
+func (s *scanner) path(p string) error {
+	info, err := os.Stat(p)
+	if err != nil {
+		return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
+	}
+	if !info.IsDir() {
+		// A file named on its own is read even through a link: the
+		// person chose it.
+		return s.file(p, info, nil)
+	}
+	// A folder named through a link is walked from where the link
+	// points (WalkDir does not follow a link, even the one it starts
+	// at); links inside it are still left out. Each path is shown under
+	// the name the person gave.
+	root, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if rel, rerr := filepath.Rel(root, path); rerr == nil {
+			path = filepath.Join(p, rel)
+		}
+		if err != nil {
+			if path == filepath.Join(p, ".") {
+				return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", p, pathError(err)))
+			}
+			// A folder inside that cannot be read is one skipped entry,
+			// not the end of the upload.
+			return s.skip(Skip{Path: path, Reason: SkipUnreadable}, d != nil && d.IsDir())
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return s.skip(Skip{Path: path, Reason: SkipLink}, false)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return s.skip(Skip{Path: path, Reason: SkipUnreadable}, false)
+		}
+		return s.file(path, info, nil)
+	})
 }
 
 // pathError is why a path could not be read, in words that carry no
@@ -373,8 +383,9 @@ func (s *scanner) skip(k Skip, dir bool) error {
 	return nil
 }
 
-// file looks at one file: its kind, its header, and where it goes.
-func (s *scanner) file(path string, info fs.FileInfo) error {
+// file looks at one file: its kind, its header, and where it goes. src is
+// where a file of a disc is reached, nil for a file found by its path.
+func (s *scanner) file(path string, info fs.FileInfo, src *source) error {
 	if abs, err := filepath.Abs(path); err == nil {
 		// A file named twice, as a file and inside a folder named too, is
 		// looked at once.
@@ -391,7 +402,7 @@ func (s *scanner) file(path string, info fs.FileInfo) error {
 	case info.Size() < minPart10:
 		return s.skip(Skip{Path: path, Reason: SkipNotDICOM, Size: info.Size()}, false)
 	}
-	f, reason := readFile(path, info.Size())
+	f, reason := readFile(File{Path: path, Size: info.Size(), src: src})
 	if reason != "" {
 		return s.skip(Skip{Path: path, Reason: reason, Size: info.Size()}, false)
 	}
@@ -400,7 +411,7 @@ func (s *scanner) file(path string, info fs.FileInfo) error {
 	}
 	if first, ok := s.byUID[f.file.SOPInstanceUID]; ok {
 		reason := SkipConflicting
-		if same, err := sameBytes(first.Path, path, first.Size, f.file.Size); err == nil && same {
+		if same, err := sameBytes(first, f.file); err == nil && same {
 			reason = SkipRepeated
 		}
 		s.skipped = append(s.skipped, Skip{Path: path, Reason: reason, Size: f.file.Size, Other: first.Path})
@@ -428,11 +439,13 @@ type scanned struct {
 	study, date, description, modality string
 }
 
-// readFile reads the header of the file at path, size bytes long, with the
-// reception pipeline's reader, within its bound (header.MaxHeader), and
-// returns where the file goes, or why it is skipped.
-func readFile(path string, size int64) (scanned, SkipReason) {
-	fh, err := os.Open(path) // #nosec G304 -- a file under the paths the person named.
+// readFile reads the header of the file at f.Path (through f's disc when it
+// has one), f.Size bytes long, with the reception pipeline's reader, within
+// its bound (header.MaxHeader), and returns where the file goes, or why it
+// is skipped.
+func readFile(f File) (scanned, SkipReason) {
+	path, size := f.Path, f.Size
+	fh, err := f.openRead()
 	if err != nil {
 		return scanned{}, SkipUnreadable
 	}
@@ -464,7 +477,7 @@ func readFile(path string, size int64) (scanned, SkipReason) {
 	date, modality, _, _ := h.CatalogText()
 	description, _ := h.Lookup(tagStudyDescription)
 	return scanned{
-		file:  File{Path: path, Size: size, SOPInstanceUID: sop, SOPClassUID: class, SeriesUID: series},
+		file:  File{Path: path, Size: size, SOPInstanceUID: sop, SOPClassUID: class, SeriesUID: series, src: f.src},
 		study: study, date: date, description: description, modality: modality,
 	}, ""
 }
@@ -472,8 +485,8 @@ func readFile(path string, size int64) (scanned, SkipReason) {
 // sameBytes reports whether the two files hold the same bytes, by length
 // and SHA-256, read as streams: it is asked only for two files of one SOP
 // Instance UID, which is rare.
-func sameBytes(a, b string, sizeA, sizeB int64) (bool, error) {
-	if sizeA != sizeB {
+func sameBytes(a, b File) (bool, error) {
+	if a.Size != b.Size {
 		return false, nil
 	}
 	ha, err := fileSum(a)
@@ -488,9 +501,9 @@ func sameBytes(a, b string, sizeA, sizeB int64) (bool, error) {
 }
 
 // fileSum is the SHA-256 of a file.
-func fileSum(path string) ([sha256.Size]byte, error) {
+func fileSum(file File) ([sha256.Size]byte, error) {
 	var sum [sha256.Size]byte
-	f, err := os.Open(path) // #nosec G304 -- a file under the paths the person named.
+	f, err := file.openRead()
 	if err != nil {
 		return sum, err
 	}

@@ -158,8 +158,12 @@ P1.ST1.SE1  1.3.6.1.4.1.5962.1.1.0.0.0.1196527414.5534.0.10 -           CR      
 Each row has the handle that selects it: `P1` a patient, `P1.ST2` its second
 study, `P1.ST2.SE3` that study's third series. The tree shows no patient name,
 patient ID or description: the index holds them and they are the patient's own,
-as the plan keeps to dates, modalities and counts. `--tree --json` writes the
-same tree as a document.
+as the plan keeps to dates, modalities and counts. A value is shown only when it
+is what its attribute holds: a valid UID, an eight-digit date, and a modality
+that is a defined term of PS3.3 C.7.3.1.1.1 (any other modality shows as
+`other`), so a name written into a record never shows. Records nested deeper
+than patient, study and series go are counted and placed under a patient of
+their own. `--tree --json` writes the same tree as a document.
 
 `--select` uploads only some records: handles of the tree, Study or Series
 Instance UIDs, comma separated or repeated, or `@FILE` with one a line (blank
@@ -173,9 +177,16 @@ nopacs upload lab1 --dicomdir /media/cd-01/DICOMDIR --select @chosen.txt
 
 A token the tree does not hold is refused, so a typo never uploads less than was
 asked. `--dicomdir` names the DICOMDIR (or the folder that holds it) when it is
-not among the paths. Only the files of the chosen records are scanned, planned
-and sent, so duplicates, the receiver's rules and the report are as for any
-upload.
+not among the paths; its disc is uploaded with the other paths named. With
+`--select`, name only the disc's folder (or `--dicomdir` alone): another file or
+folder beside a selection is refused. Only the files of the chosen records are
+scanned, planned and sent, so duplicates, the receiver's rules and the report
+are as for any upload.
+
+A folder named without `--dicomdir`, `--tree` or `--select` whose DICOMDIR
+cannot be read (not a DICOMDIR, a symbolic link, past the bounds) is uploaded as
+a plain folder, with the reason on standard error; with one of those flags the
+reason ends the command.
 
 The rest of the folder is still walked as for any upload: at any depth, each
 file recognized by its `DICM` prefix (PS3.10 7.1) and never by its name, so
@@ -194,6 +205,9 @@ what the index and the disc disagree on:
 - records marked not in use, in `--tree`.
 
 An upload from a disc is bounded as any: a folder holds at most 500,000 files.
+The disc's folder is opened once and every file of it is read through that open
+folder; a file is sent only if it is still the very file the plan looked at, so
+a file swapped since (another file, a link, a pipe) is reported not sent.
 
 ## The report
 

@@ -5,8 +5,8 @@ package upload
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/uid"
@@ -150,84 +150,107 @@ func (d *Disc) problems(sel *Selection) []Skip {
 	return out
 }
 
-// files returns the paths of the found files within the selection.
-func (d *Disc) files(sel *Selection) []string {
-	var out []string
-	for i, l := range d.leaves {
-		if l.state != leafFound || sel != nil && !sel.chosen[i] {
-			continue
+// ErrSelectionBesideOtherPaths refuses a selection named together with a file
+// or folder that is not the disc's own folder: what else to send would be a
+// guess, so nothing is.
+var ErrSelectionBesideOtherPaths = fault.New(fault.Invalid, "with --select, name only the disc's own folder (or --dicomdir alone): a selection uploads chosen records of one disc and nothing else")
+
+// CheckSelectionPaths refuses paths beside a selection of the disc d: each
+// must name the disc's own folder.
+func CheckSelectionPaths(paths []string, d *Disc) error {
+	for _, p := range paths {
+		if !d.Names(p) {
+			return ErrSelectionBesideOtherPaths
 		}
-		out = append(out, filepath.Join(d.Root, filepath.FromSlash(l.rel)))
 	}
-	return out
+	return nil
 }
 
 // ScanDiscs makes the plan of an upload whose paths may hold discs. With no
 // selection the paths are scanned as Scan does, every DICOM file found by its
-// DICM prefix, wherever it lies and whatever its name, and the plan also
-// lists the files the indexes name that the discs lack and the records whose
-// File ID is not allowed. With a selection (one disc only, and only that disc
-// among the paths) just the files of the chosen records are scanned, and the
-// DICOM files the index does not name are listed as left out.
+// DICM prefix, wherever it lies and whatever its name, each disc's folder
+// through the folder the disc holds open (and a disc no path names, one named
+// by its DICOMDIR, as well), and the plan also lists the files the indexes
+// name that the discs lack and the records whose File ID is not allowed. With
+// a selection (one disc only, and no path but that disc's folder) just the
+// files of the chosen records are scanned, and the DICOM files the index does
+// not name are listed as left out.
 func ScanDiscs(ctx context.Context, paths []string, discs []*Disc, sel *Selection, opts ScanOptions) (*Plan, error) {
-	if sel == nil {
-		plan, err := Scan(ctx, paths, opts)
-		if err != nil {
-			return nil, err
-		}
-		if len(discs) == 0 {
-			return plan, nil
-		}
-		plan.Disc = &DiscSummary{Discs: len(discs)}
-		for _, d := range discs {
-			records, files, _ := d.Counts(nil)
-			plan.Disc.Records += records
-			plan.Disc.Found += files
-			plan.Disc.NotNamed += len(d.notNamed)
-			for _, n := range d.notNamed {
-				if len(plan.Disc.NotNamedFiles) < MaxListedProblems {
-					plan.Disc.NotNamedFiles = append(plan.Disc.NotNamedFiles, n)
-				}
+	if len(paths) == 0 && len(discs) == 0 {
+		return nil, fault.New(fault.Invalid, "name at least one file or folder to upload")
+	}
+	s := newScanner(ctx, opts)
+	if sel != nil {
+		return s.selection(paths, discs, sel)
+	}
+	walked := make([]bool, len(discs))
+	for _, p := range paths {
+		i := slices.IndexFunc(discs, func(d *Disc) bool { return d.Names(p) })
+		if i < 0 {
+			if err := s.path(p); err != nil {
+				return nil, err
 			}
-			plan.Skipped = append(plan.Skipped, d.problems(nil)...)
+			continue
 		}
-		sortSkipped(plan.Skipped)
+		if !walked[i] {
+			walked[i] = true
+			if err := s.disc(discs[i]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for i, d := range discs {
+		if !walked[i] {
+			if err := s.disc(d); err != nil {
+				return nil, err
+			}
+		}
+	}
+	plan := s.plan()
+	if len(discs) == 0 {
 		return plan, nil
 	}
-	if len(discs) != 1 {
-		return nil, fault.New(fault.Invalid, "a selection takes one disc: name the folder of one DICOMDIR")
-	}
-	d := discs[0]
-	for _, p := range paths {
-		if same, err := sameFolder(p, d.Root); err != nil || !same {
-			return nil, fault.New(fault.Invalid, "with a selection, upload only the disc's own folder: name no other file or folder")
+	plan.Disc = &DiscSummary{Discs: len(discs)}
+	for _, d := range discs {
+		records, files, _ := d.Counts(nil)
+		plan.Disc.Records += records
+		plan.Disc.Found += files
+		plan.Disc.NotNamed += len(d.notNamed)
+		for _, n := range d.notNamed {
+			if len(plan.Disc.NotNamedFiles) < MaxListedProblems {
+				plan.Disc.NotNamedFiles = append(plan.Disc.NotNamedFiles, n)
+			}
 		}
-	}
-	var plan *Plan
-	chosen := d.files(sel)
-	if len(chosen) == 0 {
-		plan = &Plan{Studies: []Study{}, Skipped: []Skip{}}
-	} else {
-		var err error
-		if plan, err = Scan(ctx, chosen, opts); err != nil {
-			return nil, err
-		}
-	}
-	records, files, _ := d.Counts(sel)
-	plan.Disc = &DiscSummary{Discs: 1, Selected: true, Records: records, Found: files, NotNamed: len(d.notNamed)}
-	plan.Skipped = append(plan.Skipped, d.problems(sel)...)
-	for _, n := range d.notNamed {
-		plan.Skipped = append(plan.Skipped, Skip{Path: filepath.Join(d.Root, filepath.FromSlash(n)), Reason: SkipNotInDICOMDIR})
+		plan.Skipped = append(plan.Skipped, d.problems(nil)...)
 	}
 	sortSkipped(plan.Skipped)
 	return plan, nil
 }
 
-// sameFolder reports whether path names the folder root, links resolved.
-func sameFolder(path, root string) (bool, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return false, err
+// selection plans the chosen records of the one disc.
+func (s *scanner) selection(paths []string, discs []*Disc, sel *Selection) (*Plan, error) {
+	if len(discs) != 1 {
+		return nil, fault.New(fault.Invalid, "a selection takes one disc: name the folder of one DICOMDIR")
 	}
-	return resolved == root, nil
+	d := discs[0]
+	if err := CheckSelectionPaths(paths, d); err != nil {
+		return nil, err
+	}
+	for i, l := range d.leaves {
+		if l.state != leafFound || !sel.chosen[i] {
+			continue
+		}
+		if err := s.discFile(d, l.rel); err != nil {
+			return nil, err
+		}
+	}
+	plan := s.plan()
+	records, files, _ := d.Counts(sel)
+	plan.Disc = &DiscSummary{Discs: 1, Selected: true, Records: records, Found: files, NotNamed: len(d.notNamed)}
+	plan.Skipped = append(plan.Skipped, d.problems(sel)...)
+	for _, n := range d.notNamed {
+		plan.Skipped = append(plan.Skipped, Skip{Path: d.shown(n), Reason: SkipNotInDICOMDIR})
+	}
+	sortSkipped(plan.Skipped)
+	return plan, nil
 }

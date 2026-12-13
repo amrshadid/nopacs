@@ -22,62 +22,93 @@ const maxSelectionFile = 1 << 20
 
 // openDiscs finds the discs among the paths (a folder with a DICOMDIR at its
 // top, or the one --dicomdir names), reads each, and reads the selection. It
-// returns the paths to scan (the paths named, with the disc --dicomdir names),
-// the discs and the selection, nil when none was asked.
-func (a *app) openDiscs(ctx context.Context, u uploadArgs) ([]string, []*upload.Disc, *upload.Selection, error) {
-	paths := append([]string(nil), u.paths...)
-	var discs []*upload.Disc
-	seen := map[string]bool{}
-	open := func(root, index string) error {
-		d, err := upload.OpenDisc(ctx, root, index)
+// returns the discs, each held open until closeDiscs, and the selection, nil
+// when none was asked; the scan walks every disc, so the one --dicomdir names
+// is sent whether or not a path names its folder too. A folder among the
+// paths whose DICOMDIR cannot be read is uploaded as a plain folder, with the
+// reason told on standard error, unless a disc was asked for (--dicomdir,
+// --tree or --select): then the reason ends the command.
+func (a *app) openDiscs(ctx context.Context, u uploadArgs) (discs []*upload.Disc, sel *upload.Selection, err error) {
+	defer func() {
 		if err != nil {
-			return err
+			closeDiscs(discs)
+			discs = nil
 		}
-		if !seen[d.Root] {
-			seen[d.Root] = true
-			discs = append(discs, d)
+	}()
+	asked := u.dicomdir != "" || u.tree || len(u.selection) > 0
+	add := func(d *upload.Disc) {
+		for _, o := range discs {
+			if o.Same(d) {
+				_ = d.Close()
+				return
+			}
 		}
-		return nil
+		discs = append(discs, d)
 	}
 	if u.dicomdir != "" {
 		info, err := os.Stat(u.dicomdir)
 		if err != nil {
-			return nil, nil, nil, fault.Wrap(fault.Invalid, err, "cannot read --dicomdir "+output.Clean(u.dicomdir)+": "+output.Clean(fault.Message(err)))
+			return discs, nil, fault.Wrap(fault.Invalid, err, "cannot read --dicomdir "+output.Clean(u.dicomdir)+": "+output.Clean(fault.Message(err)))
 		}
 		root, index := u.dicomdir, ""
 		if !info.IsDir() {
 			root, index = filepath.Dir(u.dicomdir), filepath.Base(u.dicomdir)
 		}
-		if err := open(root, index); err != nil {
-			return nil, nil, nil, err
+		d, err := upload.OpenDisc(ctx, root, index)
+		if err != nil {
+			return discs, nil, err
 		}
-		if len(paths) == 0 {
-			paths = append(paths, root)
-		}
+		add(d)
 	}
-	for _, root := range upload.FindDiscs(paths) {
-		if err := open(root, ""); err != nil {
-			return nil, nil, nil, err
+	for _, root := range upload.FindDiscs(u.paths) {
+		d, err := upload.OpenDisc(ctx, root, "")
+		if err != nil {
+			if asked {
+				return discs, nil, err
+			}
+			if !u.quiet {
+				_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: %s: its DICOMDIR is not read (%s); the folder is uploaded as a folder, every DICOM file in it found by its DICM prefix\n",
+					output.Clean(root), output.Clean(fault.Message(err)))
+			}
+			continue
 		}
+		add(d)
 	}
-	if (u.tree || len(u.selection) > 0) && len(discs) == 0 {
-		return nil, nil, nil, fault.New(fault.Invalid, "no DICOMDIR: name a folder that holds one, or the file with --dicomdir")
+	if asked && len(discs) == 0 {
+		// A path that is not there is named as such, not as a folder
+		// without a DICOMDIR.
+		for _, p := range u.paths {
+			if _, err := os.Stat(p); err != nil {
+				return discs, nil, fault.Wrap(fault.Invalid, err, "cannot read "+output.Clean(p)+": "+output.Clean(fault.Message(err)))
+			}
+		}
+		return discs, nil, fault.New(fault.Invalid, "no DICOMDIR: name a folder that holds one, or the file with --dicomdir")
 	}
 	if (u.tree || len(u.selection) > 0) && len(discs) > 1 {
-		return nil, nil, nil, fault.New(fault.Invalid, "the paths hold more than one DICOMDIR: --tree and --select take one disc")
+		return discs, nil, fault.New(fault.Invalid, "the paths hold more than one DICOMDIR: --tree and --select take one disc")
 	}
 	if len(u.selection) == 0 {
-		return paths, discs, nil, nil
+		return discs, nil, nil
+	}
+	if err := upload.CheckSelectionPaths(u.paths, discs[0]); err != nil {
+		return discs, nil, err
 	}
 	tokens, err := selectionTokens(u.selection)
 	if err != nil {
-		return nil, nil, nil, err
+		return discs, nil, err
 	}
-	sel, err := discs[0].Select(tokens)
+	sel, err = discs[0].Select(tokens)
 	if err != nil {
-		return nil, nil, nil, err
+		return discs, nil, err
 	}
-	return []string{discs[0].Root}, discs, sel, nil
+	return discs, sel, nil
+}
+
+// closeDiscs releases the discs' folders.
+func closeDiscs(discs []*upload.Disc) {
+	for _, d := range discs {
+		_ = d.Close()
+	}
 }
 
 // selectionTokens reads the --select values: a token as it is, or @FILE for
@@ -166,6 +197,9 @@ func (a *app) treeText(w io.Writer, d *upload.Disc) error {
 	}
 	if t.Links > 0 {
 		notes = append(notes, fmt.Sprintf("%s reached through a symbolic link or not a regular file, not followed", nounCount(int64(t.Links), "file", "files")))
+	}
+	if t.TooDeep > 0 {
+		notes = append(notes, fmt.Sprintf("%s nested deeper than patient, study and series go, placed under a patient of their own", nounCount(int64(t.TooDeep), "record", "records")))
 	}
 	if t.NotInUse > 0 {
 		notes = append(notes, fmt.Sprintf("%s marked not in use (deleted), left out", nounCount(int64(t.NotInUse), "record", "records")))

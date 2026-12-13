@@ -412,8 +412,19 @@ func TestUploadADiscWithOutsideTools(t *testing.T) {
 		t.Fatalf("the preview: %v %s", isErr, preview)
 	}
 	done, isErr := m.call("upload_selection", strings.TrimSuffix(args, "}")+`,"confirm_token":"`+prev.Token+`"}`)
-	if isErr || !strings.Contains(done, fmt.Sprintf(`"stored":%d`, len(wantStudy))) {
+	if isErr || !strings.Contains(done, fmt.Sprintf(`"stored":%d`, len(wantStudy))) || !strings.Contains(done, `"receptions":[{"`) {
 		t.Fatalf("the confirmed upload: %v %s", isErr, done)
+	}
+	// A disc is identified data: no UID of it reaches the assistant, in the
+	// tree, the preview or the confirmed upload's answer.
+	for uid, in := range instB {
+		for _, v := range []string{uid, in.Study} {
+			for name, text := range map[string]string{"tree": text, "preview": preview, "confirmed upload": done} {
+				if v != "" && strings.Contains(text, v) {
+					t.Errorf("the %s an assistant read tells %q", name, v)
+				}
+			}
+		}
 	}
 	m.close()
 	waitWithin(t, "the de-identified instances to be archived", 90*time.Second, func() bool { return s.instancesIn("stow3") == len(wantStudy) })

@@ -580,29 +580,36 @@ the one folder the assistant may read a disc from:
 nopacs mcp --context lab1-assistant --folder /home/you/discs
 ```
 
-Nothing outside that folder is read: a `path` with `..`, an absolute path and a
-link that points out are refused, and the refusals name no path of the computer.
-The gateway (`--listen`) refuses `--folder`, since it serves assistants from other
-machines.
+The folder is opened once, when the server starts, and every disc is read
+through that open folder: a link or a junction put at its path, or inside it,
+later cannot lead out of it. A `path` with `..`, an absolute path, and a `path`
+that passes through a symbolic link or a junction are refused, and the refusals
+name no path of the computer. The gateway (`--listen`) refuses `--folder`, since
+it serves assistants from other machines.
 
 Two tools do it:
 
 | Tool | What it does |
 |---|---|
-| `dicomdir_tree` | Reads the DICOMDIR of the folder named by `path` (relative to `--folder`) and answers its patients, studies and series: each with its handle (`P1`, `P1.ST2`, `P1.ST2.SE3`), UID, study date and modality, how many image records, files and bytes it covers, and counts of what is wrong: files the disc lacks, File IDs PS3.10 8.5 does not allow, links, records not in use, DICOM files the index does not name. Reads only. |
-| `upload_selection` | Uploads the disc, or the records `select` names (handles or UIDs), through a STOW-RS receiver of the tenant that lists the key and de-identifies. The first call answers the plan and a token and sends nothing; the second call, with `confirm_token`, sends and answers how many files the server took and each study's UID. At most 2,000 files and 1 GiB a call: more is the person's to run with `nopacs upload`. |
+| `dicomdir_tree` | Reads the DICOMDIR of the folder named by `path` (relative to `--folder`) and answers its patients, studies and series: each with its handle (`P1`, `P1.ST2`, `P1.ST2.SE3`), its modality (a defined term of PS3.3 C.7.3.1.1.1, or `other`), how many image records, files and bytes it covers, and counts of what is wrong: files the disc lacks, File IDs PS3.10 8.5 does not allow, links, records not in use or nested too deep, DICOM files the index does not name. Reads only. |
+| `upload_selection` | Uploads the disc, or the records `select` names by their handles, through a STOW-RS receiver of the tenant that lists the key and de-identifies. The first call answers the plan (each study by the handles of the disc's studies its files belong to, its modalities, series, files and size, and what is left out, counted by reason) and a token, and sends nothing; the token is bound to each file's path, size and time of change, so a disc changed in between asks for a new preview. The second call, with `confirm_token`, sends and answers how many files the server took and the receptions the upload opened, as they stood just after the send: their ids, steps, counts and, once filed, the patient and study labels. At most 2,000 files and 1 GiB a call: more is the person's to run with `nopacs upload`. |
 
-Neither tool answers a patient name, a patient ID, a description or a path on the
-disc: the disc's index holds the patient's own values, and what an assistant reads
-goes to its model's provider. They answer UIDs, dates, modalities, handles, counts
-and sizes, and the person, who has the disc, sees the same tree with
-`nopacs upload TENANT PATH --tree`. A masked key may upload only through a receiver
-that de-identifies, as on the command line ([uploading](uploading.md#a-disc-and-its-dicomdir)).
+Neither tool answers a patient name, a patient ID, a description, a UID, a date,
+a file name or a path of the disc. A disc is identified data: its index and its
+files hold the patient's own values, its original UIDs and dates are what a
+masked key is never answered elsewhere, and a field that claims to be a date or
+a code can carry a birth date or a record number; what an assistant reads goes
+to its model's provider. They answer handles, defined modalities, counts and
+sizes. The person, who has the disc, sees the tree with its UIDs and study dates
+with `nopacs upload TENANT PATH --tree`. A masked key may upload only through a
+receiver that de-identifies, as on the command line
+([uploading](uploading.md#a-disc-and-its-dicomdir)).
 
 The flow an assistant is told: `dicomdir_tree`, ask the person which records to
 bring in, `upload_selection` for the plan, show it, call again with the token only
-after the person approves, then find the study with `search` and read its
-arrivals with `study_completion`.
+after the person approves, then follow each reception it answers: once the
+archive has filed it, `study_completion` with its patient and study labels reads
+its arrivals (`list_studies` lists the studies once filed).
 
 ## Changing things through the assistant
 

@@ -9,14 +9,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/amrshadid/go-dicom/fileset"
-	"github.com/amrshadid/go-dicom/tag"
 
-	"github.com/amrshadid/nopacs/internal/core/uid"
 	"github.com/amrshadid/nopacs/internal/dicomdir"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -25,16 +25,6 @@ import (
 // of millions of entries cannot take the machine's memory while File IDs are
 // matched to names; past it the directory counts as one the disc lacks.
 const maxDirNames = 200_000
-
-// The attributes a directory record carries that the tree shows (PS3.3
-// F.5): the Study and Series Instance UIDs, the Study Date and the Modality.
-// Names, IDs and descriptions are never read.
-var (
-	tagStudyUID  = tag.New(0x0020, 0x000D)
-	tagSeriesUID = tag.New(0x0020, 0x000E)
-	tagStudyDate = tag.New(0x0008, 0x0020)
-	tagModality  = tag.New(0x0008, 0x0060)
-)
 
 // leafState says what the disc holds for one record that names a file.
 type leafState int
@@ -66,94 +56,23 @@ type leaf struct {
 	state leafState
 }
 
-// TreeSeries is one series of a disc, as its record says it: UIDs, a date,
-// a modality and counts, never a name, an ID or a description.
-type TreeSeries struct {
-	// Ordinal is the handle a selection may name: P1.ST2.SE3.
-	Ordinal string `json:"ordinal"`
-	// UID is the Series Instance UID, empty for images the index places in no
-	// series.
-	UID      string `json:"seriesInstanceUid,omitempty"`
-	Modality string `json:"modality,omitempty"`
-	// Images counts the in-use image records, Files those whose file the disc
-	// holds, Bytes the size of those files.
-	Images int   `json:"images"`
-	Files  int   `json:"files"`
-	Bytes  int64 `json:"bytes"`
-
-	leaves []int
-}
-
-// TreeStudy is one study of a disc.
-type TreeStudy struct {
-	// Ordinal is the handle a selection may name: P1.ST2.
-	Ordinal    string       `json:"ordinal"`
-	UID        string       `json:"studyInstanceUid,omitempty"`
-	Date       string       `json:"studyDate,omitempty"`
-	Modalities []string     `json:"modalities"`
-	Series     []TreeSeries `json:"series"`
-	Images     int          `json:"images"`
-	Files      int          `json:"files"`
-	Bytes      int64        `json:"bytes"`
-
-	leaves []int
-}
-
-// TreePatient is one patient of a disc: only its place and its counts, since
-// a patient's name and ID are the patient's own and are never shown.
-type TreePatient struct {
-	// Ordinal is the handle a selection may name: P1.
-	Ordinal string      `json:"ordinal"`
-	Studies []TreeStudy `json:"studies"`
-	Images  int         `json:"images"`
-	Files   int         `json:"files"`
-	Bytes   int64       `json:"bytes"`
-
-	leaves []int
-}
-
-// Tree is what a disc's DICOMDIR says it holds, with what the disc holds of
-// it, before any byte is sent.
-type Tree struct {
-	// Patients are the disc's patients, in the index's order.
-	Patients []TreePatient `json:"patients"`
-	// Images, Files and Bytes total the tree.
-	Images int   `json:"images"`
-	Files  int   `json:"files"`
-	Bytes  int64 `json:"bytes"`
-	// NotInUse counts records the index marks as deleted (PS3.10 8.3), left
-	// out with everything below them.
-	NotInUse int `json:"recordsNotInUse"`
-	// Missing lists the File IDs the index names and the disc lacks, each as
-	// the index spells it (A to Z, 0 to 9, underscore), at most MaxListedProblems.
-	Missing []string `json:"missing"`
-	// MissingCount counts them all.
-	MissingCount int `json:"missingCount"`
-	// BadFileIDs counts records whose File ID PS3.10 8.5 does not allow;
-	// BadRecords gives their ordinals (the first MaxListedProblems).
-	BadFileIDs int   `json:"badFileIds"`
-	BadRecords []int `json:"badRecords"`
-	// Links counts File IDs that lead through or to a symbolic link or name
-	// something that is not a regular file; none is followed.
-	Links int `json:"links"`
-	// NotNamed counts the DICOM files of the folder (found by the DICM prefix
-	// of PS3.10 7.1, not by name) that no record names.
-	NotNamed int `json:"notInDicomdir"`
-}
-
 // MaxListedProblems bounds the File IDs and record ordinals a tree lists.
 const MaxListedProblems = 100
 
 // Disc is a file-set read from its DICOMDIR: the tree, and what is needed to
-// choose files from it.
+// choose files from it. It holds its folder open: every file of the disc is
+// reached through that one handle, so a link or a folder swapped in after the
+// disc was opened cannot lead outside it. Close releases it.
 type Disc struct {
-	// Root is the folder that holds the index, links resolved.
+	// Root is the folder that holds the index, as it was named.
 	Root string
 	// Index is the DICOMDIR's name in Root.
 	Index string
 	// Tree is what the index says.
 	Tree Tree
 
+	root     *os.Root
+	info     fs.FileInfo
 	leaves   []leaf
 	notNamed []string
 }
@@ -213,43 +132,94 @@ func readNamesBounded(f *os.File) ([]string, error) {
 var errTooWide = errors.New("too many names in one folder")
 
 // OpenDisc reads the DICOMDIR named index (found in the folder when empty) in
-// the folder root, and matches each in-use record that names a file to the
-// disc's files. It reads no file but the index and looks at no file but to
-// learn its kind and size. An index that is a link, larger than the bounds
-// of the import receiver, with more records than it takes, or not a
-// DICOMDIR is refused with the reason.
+// the folder root, a path of this computer the person named (a link at it is
+// followed once, as the person's choice), as OpenDiscRoot does.
 func OpenDisc(ctx context.Context, root, index string) (*Disc, error) {
-	resolved, err := filepath.EvalSymlinks(root)
+	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", root, pathError(err)))
 	}
-	r, err := os.OpenRoot(resolved)
+	return OpenDiscRoot(ctx, r, root, index)
+}
+
+// OpenDiscRoot reads the DICOMDIR named index (found at the top when empty)
+// in the folder r holds, which the disc takes and closes with Close (or at
+// once on an error), and matches each in-use record that names a file to the
+// disc's files. name is how paths under it are shown. It reads no file but
+// the index and looks at no file but to learn its kind and size, and only
+// through r. An index that is a link, larger than the bounds of the import
+// receiver, with more records than it takes, or not a DICOMDIR is refused
+// with the reason.
+func OpenDiscRoot(ctx context.Context, r *os.Root, name, index string) (*Disc, error) {
+	d, err := openDisc(ctx, r, name, index)
 	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", root, pathError(err)))
-	}
-	defer func() { _ = r.Close() }()
-	if index == "" {
-		names, err := topNames(resolved)
-		if err != nil {
-			return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", root, pathError(err)))
-		}
-		if index = dicomdir.FindIndex(names); index == "" {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s holds no DICOMDIR (PS3.10 8.2)", root))
-		}
-	}
-	dd, err := readIndex(ctx, r, index)
-	if err != nil {
-		return nil, err
-	}
-	d := &Disc{Root: resolved, Index: index}
-	if err := d.place(ctx, r, dd); err != nil {
+		_ = r.Close()
 		return nil, err
 	}
 	return d, nil
 }
 
+// openDisc is OpenDiscRoot before the folder is released on an error.
+func openDisc(ctx context.Context, r *os.Root, name, index string) (*Disc, error) {
+	info, err := r.Stat(".")
+	if err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", name, pathError(err)))
+	}
+	if index == "" {
+		names, err := rootNames(r, ".")
+		if err != nil {
+			return nil, fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", name, pathError(err)))
+		}
+		if index = dicomdir.FindIndex(names); index == "" {
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s holds no DICOMDIR (PS3.10 8.2)", name))
+		}
+	}
+	if strings.ContainsAny(index, `/\`) {
+		return nil, fault.New(fault.Invalid, "the DICOMDIR is named by its folder and its own name")
+	}
+	dd, err := readIndex(ctx, r, index)
+	if err != nil {
+		return nil, err
+	}
+	d := &Disc{Root: name, Index: index, root: r, info: info}
+	if err := d.place(ctx, dd); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// Close releases the disc's folder.
+func (d *Disc) Close() error {
+	if d == nil || d.root == nil {
+		return nil
+	}
+	return d.root.Close()
+}
+
+// Names reports whether the path p names the disc's folder: the same folder,
+// whatever link or spelling leads to it.
+func (d *Disc) Names(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && os.SameFile(info, d.info)
+}
+
+// Same reports whether two discs are the same folder.
+func (d *Disc) Same(o *Disc) bool { return os.SameFile(d.info, o.info) }
+
+// rootNames lists the names of the directory dir under r, sorted, at most
+// maxDirNames.
+func rootNames(r *os.Root, dir string) ([]string, error) {
+	f, err := r.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return readNamesBounded(f)
+}
+
 // readIndex opens and parses the DICOMDIR at index under r: a regular file,
-// not a link, within the receiver's bounds.
+// not a link, within the receiver's bounds, opened without blocking and
+// checked to be the file that was looked at.
 func readIndex(ctx context.Context, r *os.Root, index string) (*fileset.DICOMDIR, error) {
 	info, err := r.Lstat(index)
 	switch {
@@ -262,9 +232,9 @@ func readIndex(ctx context.Context, r *os.Root, index string) (*fileset.DICOMDIR
 	case info.Size() > dicomdir.MaxBytes:
 		return nil, fault.New(fault.Invalid, fmt.Sprintf("the DICOMDIR is larger than %d MiB, which is not read", dicomdir.MaxBytes>>20))
 	}
-	f, err := r.Open(index)
+	f, err := openSame(r, index, info)
 	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "cannot read the DICOMDIR: "+pathError(err))
+		return nil, fault.Wrap(fault.Invalid, err, "cannot read the DICOMDIR: it changed while it was opened, or "+pathError(err))
 	}
 	defer func() { _ = f.Close() }()
 	dd, err := dicomdir.Read(ctx, f)
@@ -280,6 +250,28 @@ func readIndex(ctx context.Context, r *os.Root, index string) (*fileset.DICOMDIR
 	return dd, nil
 }
 
+// errChanged says a file is not the one looked at a moment before: a link, a
+// pipe or another file was put in its place.
+var errChanged = errors.New("the file changed since it was looked at")
+
+// openSame opens the file rel under r for reading as the regular file that
+// info, from Lstat, described. O_NONBLOCK keeps the open from waiting on a
+// pipe put in the file's place since (open(2)); the open file is then
+// checked to be that same regular file, so a link or another file swapped in
+// is never read.
+func openSame(r *os.Root, rel string, info fs.FileInfo) (*os.File, error) {
+	f, err := r.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		_ = f.Close()
+		return nil, errChanged
+	}
+	return f, nil
+}
+
 // dirNames is the names of one directory of the disc, as File IDs spell them.
 type dirNames struct {
 	exact  map[string]bool
@@ -288,7 +280,7 @@ type dirNames struct {
 }
 
 // place matches the records to the disc's files and builds the tree.
-func (d *Disc) place(ctx context.Context, r *os.Root, dd *fileset.DICOMDIR) error {
+func (d *Disc) place(ctx context.Context, dd *fileset.DICOMDIR) error {
 	dirs := map[string]*dirNames{}
 	list := func(dir string) *dirNames {
 		if n, ok := dirs[dir]; ok {
@@ -300,16 +292,11 @@ func (d *Disc) place(ctx context.Context, r *os.Root, dd *fileset.DICOMDIR) erro
 		if p == "" {
 			p = "."
 		}
-		if info, err := r.Lstat(p); err != nil || !info.IsDir() {
+		if info, err := d.root.Lstat(p); err != nil || !info.IsDir() {
 			n.link = err == nil && info.Mode()&fs.ModeSymlink != 0
 			return n
 		}
-		f, err := r.Open(p)
-		if err != nil {
-			return n
-		}
-		defer func() { _ = f.Close() }()
-		names, err := readNamesBounded(f)
+		names, err := rootNames(d.root, p)
 		if err != nil {
 			return n
 		}
@@ -317,14 +304,17 @@ func (d *Disc) place(ctx context.Context, r *os.Root, dd *fileset.DICOMDIR) erro
 		return n
 	}
 	tb := &treeBuilder{}
-	dicomdir.Leaves(dd, func(rec *fileset.Record, anc []*fileset.Record) {
+	dicomdir.Leaves(dd, func(rec *fileset.Record, above dicomdir.Above) {
 		if err := ctx.Err(); err != nil {
 			return
 		}
 		l := leaf{ordinal: len(d.leaves) + 1}
-		d.resolve(r, rec, list, &l)
+		d.resolve(rec, list, &l)
 		d.leaves = append(d.leaves, l)
-		tb.add(l.ordinal-1, rec, anc)
+		if above.TooDeep {
+			d.Tree.TooDeep++
+		}
+		tb.add(l.ordinal-1, above)
 	})
 	if err := ctx.Err(); err != nil {
 		return err
@@ -363,7 +353,7 @@ func (d *Disc) place(ctx context.Context, r *os.Root, dd *fileset.DICOMDIR) erro
 // resolve finds the file a record names under the disc's root, and says what
 // it is. A File ID that PS3.10 8.5 does not allow is never matched to a
 // name: its components could be "..", so it cannot leave the root.
-func (d *Disc) resolve(r *os.Root, rec *fileset.Record, list func(string) *dirNames, l *leaf) {
+func (d *Disc) resolve(rec *fileset.Record, list func(string) *dirNames, l *leaf) {
 	if !rec.HasValidFileID() {
 		l.state = leafBad
 		return
@@ -382,7 +372,7 @@ func (d *Disc) resolve(r *os.Root, rec *fileset.Record, list func(string) *dirNa
 		}
 		return
 	}
-	info, err := r.Lstat(rel)
+	info, err := d.root.Lstat(rel)
 	switch {
 	case err != nil:
 		l.state = leafMissing
@@ -397,7 +387,8 @@ func (d *Disc) resolve(r *os.Root, rec *fileset.Record, list func(string) *dirNa
 
 // findNotNamed walks the folder and lists the DICOM files, found by their
 // DICM prefix and not by their name, that no record names; a link is not
-// followed and a file is not read past its first 132 bytes.
+// followed, a file that is not regular is not opened, and a file is not read
+// past its first 132 bytes.
 func (d *Disc) findNotNamed(ctx context.Context) error {
 	named := map[string]bool{d.Index: true}
 	for _, l := range d.leaves {
@@ -406,7 +397,7 @@ func (d *Disc) findNotNamed(ctx context.Context) error {
 		}
 	}
 	seen := 0
-	err := filepath.WalkDir(d.Root, func(path string, e fs.DirEntry, err error) error {
+	err := fs.WalkDir(d.root.FS(), ".", func(rel string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() || e.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
@@ -416,12 +407,11 @@ func (d *Disc) findNotNamed(ctx context.Context) error {
 		if seen++; seen > MaxFiles {
 			return fault.New(fault.Invalid, fmt.Sprintf("the disc holds more than %d files: upload one folder at a time", MaxFiles))
 		}
-		rel, rerr := filepath.Rel(d.Root, path)
-		if rerr != nil || named[filepath.ToSlash(rel)] || !e.Type().IsRegular() {
+		if named[rel] || !e.Type().IsRegular() {
 			return nil
 		}
-		if hasPrefix(path) {
-			d.notNamed = append(d.notNamed, filepath.ToSlash(rel))
+		if d.hasPrefix(rel) {
+			d.notNamed = append(d.notNamed, rel)
 		}
 		return nil
 	})
@@ -429,10 +419,14 @@ func (d *Disc) findNotNamed(ctx context.Context) error {
 	return err
 }
 
-// hasPrefix reports whether the file at path starts as a DICOM Part 10 file:
-// 128 bytes and "DICM" (PS3.10 7.1).
-func hasPrefix(path string) bool {
-	f, err := os.Open(path) // #nosec G304 -- a file under the disc's folder the person named.
+// hasPrefix reports whether the regular file at rel starts as a DICOM Part
+// 10 file: 128 bytes and "DICM" (PS3.10 7.1).
+func (d *Disc) hasPrefix(rel string) bool {
+	info, err := d.root.Lstat(rel)
+	if err != nil || !info.Mode().IsRegular() || info.Size() < minPart10 {
+		return false
+	}
+	f, err := openSame(d.root, rel, info)
 	if err != nil {
 		return false
 	}
@@ -444,174 +438,8 @@ func hasPrefix(path string) bool {
 	return string(b[128:]) == "DICM"
 }
 
-// treeBuilder collects the leaves into patients, studies and series by the
-// records above each, making a stand-in for a level the index leaves out.
-type treeBuilder struct {
-	patients []*patNode
-	byRecord map[*fileset.Record]any
-	loose    *patNode
-}
-
-type patNode struct {
-	rec     *fileset.Record
-	studies []*studyNode
-	byStudy map[*fileset.Record]*studyNode
-	leaves  []int
-}
-
-type studyNode struct {
-	rec      *fileset.Record
-	series   []*seriesNode
-	bySeries map[*fileset.Record]*seriesNode
-	leaves   []int
-}
-
-type seriesNode struct {
-	rec    *fileset.Record
-	leaves []int
-}
-
-// ancestor returns the nearest ancestor of the given record type.
-func ancestor(anc []*fileset.Record, typ string) *fileset.Record {
-	for i := len(anc) - 1; i >= 0; i-- {
-		if anc[i].Type == typ {
-			return anc[i]
-		}
-	}
-	return nil
-}
-
-// add places leaf index i, whose record has ancestors anc.
-func (b *treeBuilder) add(i int, _ *fileset.Record, anc []*fileset.Record) {
-	if b.byRecord == nil {
-		b.byRecord = map[*fileset.Record]any{}
-	}
-	var p *patNode
-	if pr := ancestor(anc, fileset.RecordPatient); pr != nil {
-		if n, ok := b.byRecord[pr].(*patNode); ok {
-			p = n
-		} else {
-			p = &patNode{rec: pr, byStudy: map[*fileset.Record]*studyNode{}}
-			b.byRecord[pr] = p
-			b.patients = append(b.patients, p)
-		}
-	} else {
-		if b.loose == nil {
-			b.loose = &patNode{byStudy: map[*fileset.Record]*studyNode{}}
-		}
-		p = b.loose
-	}
-	sr := ancestor(anc, fileset.RecordStudy)
-	s := p.byStudy[sr]
-	if s == nil {
-		s = &studyNode{rec: sr, bySeries: map[*fileset.Record]*seriesNode{}}
-		p.byStudy[sr] = s
-		p.studies = append(p.studies, s)
-	}
-	er := ancestor(anc, fileset.RecordSeries)
-	e := s.bySeries[er]
-	if e == nil {
-		e = &seriesNode{rec: er}
-		s.bySeries[er] = e
-		s.series = append(s.series, e)
-	}
-	p.leaves, s.leaves, e.leaves = append(p.leaves, i), append(s.leaves, i), append(e.leaves, i)
-}
-
-// finish writes the nodes as the tree, with each ordinal and the counts of
-// its leaves, and every value read from a record checked to be what the
-// attribute holds: a UID, a date, a modality. Anything else is left empty, so
-// a record cannot carry text into the tree.
-func (b *treeBuilder) finish(d *Disc) []TreePatient {
-	nodes := b.patients
-	if b.loose != nil {
-		nodes = append(append([]*patNode(nil), nodes...), b.loose)
-	}
-	out := make([]TreePatient, 0, len(nodes))
-	for pi, p := range nodes {
-		tp := TreePatient{Ordinal: fmt.Sprintf("P%d", pi+1), Studies: []TreeStudy{}, leaves: p.leaves}
-		tp.Images, tp.Files, tp.Bytes = d.count(p.leaves)
-		for si, s := range p.studies {
-			ts := TreeStudy{Ordinal: fmt.Sprintf("%s.ST%d", tp.Ordinal, si+1), Series: []TreeSeries{}, Modalities: []string{}, leaves: s.leaves}
-			if s.rec != nil {
-				ts.UID, ts.Date = uidValue(s.rec, tagStudyUID), dateValue(s.rec)
-			}
-			ts.Images, ts.Files, ts.Bytes = d.count(s.leaves)
-			for ei, e := range s.series {
-				se := TreeSeries{Ordinal: fmt.Sprintf("%s.SE%d", ts.Ordinal, ei+1), leaves: e.leaves}
-				if e.rec != nil {
-					se.UID, se.Modality = uidValue(e.rec, tagSeriesUID), modalityValue(e.rec)
-				}
-				se.Images, se.Files, se.Bytes = d.count(e.leaves)
-				if se.Modality != "" && !contains(ts.Modalities, se.Modality) {
-					ts.Modalities = append(ts.Modalities, se.Modality)
-				}
-				ts.Series = append(ts.Series, se)
-			}
-			sort.Strings(ts.Modalities)
-			tp.Studies = append(tp.Studies, ts)
-		}
-		out = append(out, tp)
-	}
-	return out
-}
-
-// count totals the leaves: the records, the files the disc holds, their size.
-func (d *Disc) count(ids []int) (images, files int, bytes int64) {
-	for _, i := range ids {
-		images++
-		if d.leaves[i].state == leafFound {
-			files++
-			bytes += d.leaves[i].size
-		}
-	}
-	return images, files, bytes
-}
-
-// contains reports whether s is in list.
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
-// uidValue reads a UID of a record: empty unless it is a valid UID (PS3.5 9.1).
-func uidValue(r *fileset.Record, t tag.Tag) string {
-	if v := r.StringValue(t); uid.Valid(v) {
-		return v
-	}
-	return ""
-}
-
-// dateValue reads the Study Date of a record: empty unless eight digits (DA,
-// PS3.5 6.2).
-func dateValue(r *fileset.Record) string {
-	v := r.StringValue(tagStudyDate)
-	if len(v) != 8 {
-		return ""
-	}
-	for _, c := range []byte(v) {
-		if c < '0' || c > '9' {
-			return ""
-		}
-	}
-	return v
-}
-
-// modalityValue reads the Modality of a record: empty unless one to sixteen
-// capital letters and digits (CS, PS3.5 6.2).
-func modalityValue(r *fileset.Record) string {
-	v := r.StringValue(tagModality)
-	if v == "" || len(v) > 16 {
-		return ""
-	}
-	for _, c := range []byte(v) {
-		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' {
-			return ""
-		}
-	}
-	return v
+// shown is how the file rel of the disc is named in a plan: under the
+// folder as it was named.
+func (d *Disc) shown(rel string) string {
+	return filepath.Join(d.Root, filepath.FromSlash(path.Clean(rel)))
 }
