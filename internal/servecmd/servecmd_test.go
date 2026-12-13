@@ -44,6 +44,10 @@ const childRealEnv = "NOPACS_SERVECMD_CHILD_REAL"
 // write one warning through its global logger once serve has set it up.
 const childLibraryLineEnv = "NOPACS_SERVECMD_CHILD_LIBRARY_LINE"
 
+// childDefaultLineEnv, when set, makes the child write one warning through
+// slog's default logger once serve has set it up.
+const childDefaultLineEnv = "NOPACS_SERVECMD_CHILD_DEFAULT_LINE"
+
 // TestMain runs the tests, or the commands as a child process.
 func TestMain(m *testing.M) {
 	if raw := os.Getenv(childArgsEnv); raw != "" {
@@ -69,6 +73,9 @@ func runChild(args []string) int {
 	}
 	if os.Getenv(childLibraryLineEnv) != "" {
 		go libraryLine()
+	}
+	if os.Getenv(childDefaultLineEnv) != "" {
+		go defaultLine()
 	}
 	if os.Getenv(childRealEnv) != "" {
 		// The real handlers and tenant registry, as the binary serves them.
