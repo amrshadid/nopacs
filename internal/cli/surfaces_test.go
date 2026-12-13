@@ -116,11 +116,11 @@ var surfaces = map[string]surface{
 	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download"},
 	"DataService.MakeLinks": {Command: "series link", Screen: "tenant/series/links"},
 	// DownloadService.
-	"DownloadService.CreatePackage": {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
-	"DownloadService.PlanPackage":   {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
-	"DownloadService.GetPackage":    {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
-	"DownloadService.ListPackages":  {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
-	"DownloadService.RevokePackage": {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
+	"DownloadService.CreatePackage": {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},
+	"DownloadService.PlanPackage":   {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},
+	"DownloadService.GetPackage":    {Command: "dataset package show", Screen: "tenant/package", MCPTool: "manage_packages"},
+	"DownloadService.ListPackages":  {Command: "dataset package list", Screen: "tenant/packages", MCPTool: "manage_packages"},
+	"DownloadService.RevokePackage": {Command: "dataset package revoke", Screen: "tenant/package/revoke", MCPTool: "manage_packages"},
 	// DeidService.
 	"DeidService.Code":                 {Command: "deid code", Screen: "tenant/deid/code"},
 	"DeidService.ImportLookupCodes":    {Command: "profile lookup import", Screen: "tenant/lookup/add"},

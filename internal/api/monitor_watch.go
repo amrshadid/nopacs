@@ -423,6 +423,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		worklistEventMessage(m, e.Payload)
 		installationEventMessage(m, e.Payload)
 		rejectionEventMessage(m, e.Payload)
+		downloadEventMessage(m, e.Payload)
 	}
 	return m
 }

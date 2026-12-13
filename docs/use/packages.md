@@ -124,6 +124,25 @@ unzip -t part-1.zip                                                           # 
 `sha256sum -c` (or `shasum -a 256 -c` on macOS) and `bagit.py --validate` read
 every byte; `--fast` does not, so do not use it for a check.
 
+## In another transfer syntax
+
+A package asked in a transfer syntax (`transfer_syntax`, `--transfer-syntax`)
+is made in the state `preparing`: the server converts each instance once and
+writes it to the package's own place on the tenant's storage, and the link
+answers 503 with `Retry-After` until the package is `ready`. Read the package
+with `GetPackage`, or watch the tenant's events for `download_ready`. Only a
+lossless syntax is taken, and `part_bytes` cannot be set, since the sizes are
+known only once the instances are converted; the archive's size is shown once
+it is ready. An instance that cannot be converted without loss (one stored in
+a lossy syntax, asked in a lossless compressed one), or that is past
+`transcode.max-bytes`, is left out and named as such. A package ends gone if
+no instance can be converted, or if the converted bytes pass
+`download.package-bytes`. The converted bytes are removed when the package
+ends, and the removal is written in the tenant's log.
+
+The events `download_ready`, `download_expired`, `download_revoked` and
+`download_gone` carry the package's id and its counts only.
+
 ## Revoke and end
 
 `RevokePackage` ends a link now: its next request answers 410, and a download
@@ -143,12 +162,69 @@ log names the route, never the path. A reverse proxy in front of the server
 that logs each request's URL writes the token into its access log: drop or mask
 the path of `/packages/` in such logs.
 
+## From the command line
+
+`nopacs dataset package` makes and manages packages with a key (it needs
+`--server` and a key: the local socket's caller holds no key to revoke):
+
+```sh
+nopacs dataset package create lab1 pat-3f9a/stu-81c2 --lifetime 2d --description "for the viewer"
+nopacs dataset package create lab1 --search 'Modality == "MR"' --exclude pat-3f9a --layout bagit --yes
+nopacs dataset package create lab1 pat-3f9a --format zip --part-bytes 4GiB --dry-run
+nopacs dataset package list lab1
+nopacs dataset package show lab1 pkg_0001
+nopacs dataset package revoke lab1 pkg_0001
+```
+
+`create` takes every field of the request as a flag (`--exclude`, `--search`,
+`--format`, `--layout`, `--path-template`, `--part-bytes`, `--lifetime`,
+`--description`). It first asks the server what the package would be (the plan:
+files, bytes, the length of each archive, what is left out) and shows it, then
+asks for the tenant's name to be typed again; `--yes` skips the question and
+`--dry-run` shows the plan and makes nothing. The link is printed once, whole:
+copy it then, because the archive cannot show it again.
+
+How it differs from the other ways out: `dataset download` fetches files to a
+directory on the machine that runs it, with the key; a [download
+link](links.md) hands one file to a holder without a key for minutes; a package
+hands a whole set as one archive to a holder without a key for days. `show`
+and `list` say where each package stands (ready, preparing, gone, revoked or
+ended; a preparing package's link answers 503 until its bytes are written, a
+gone one answers 410) and never print a token. `list` takes `--key`, `--state`
+and `--expired`. `revoke` asks for the id to be typed; `--yes` skips it.
+
+## Through the assistant
+
+The tool `manage_packages` runs these commands for an assistant started with
+`nopacs mcp`, as the other `manage_` tools do (see [the
+assistant](mcp.md#changing-things-through-the-assistant)): `create` is
+previewed (the plan, as `--dry-run` shows it) and made only after the person
+approves; `show` and `list` run at once; `revoke` is previewed and confirmed.
+A masked key makes a package of de-identified instances only. The one place
+this differs from a key's creation: the confirmed answer of `create` holds the
+link, because the link is the point of the call and the conversation is where
+the person asked for it; hand it on with care, as it is the credential.
+
+## In the interactive program
+
+Open the bar with `/` and type "download pack" to reach the packages of a tenant.
+The list shows each package with its status, files, size, parts and end; the
+arrow keys move, Enter opens one. A preparing package shows "preparing: the link
+answers 503 until the bytes are written". The new-package form picks the
+reference from the catalog (arrows, no typing of an identifier), and asks for
+the exclusions, a search, the archive and layout, a path template, the part
+size and the lifetime; then it shows the plan, and the package is made only
+after the summary is confirmed. The link is drawn once and copied to the
+clipboard; leaving the screen forgets it. Revoking asks for the id to be typed.
+The local operator holds no key and is offered none of these.
+
 ## Limits
 
 - A package is of the instances as archived; a transfer syntax is not asked for
   yet.
 - Making a ZIP of instances whose CRC-32 the archive does not hold reads them
   once, so it is slower the first time.
-- The command line, the interactive program and the assistant's tools do not
-  make packages yet; a platform's server calls the API, or the clients
-  (`client.downloads` in Python and TypeScript).
+- A path is made safe by version 2 of the rules: a file whose path is another
+  member's folder (`x` beside `x/y`) is renamed with a fixed suffix, so the same
+  set always makes the same paths. A package made before keeps the paths it
+  was made with.

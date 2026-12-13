@@ -566,7 +566,7 @@ prove-restore-rehearsal:
 check-download-package:
 	@test -n "$(PYTHON)" || { echo "check-download-package: PYTHON is empty; name an interpreter that has bagit.py" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
-	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownloadPackagesWithOutsideTools$$' ./internal/servecmd
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownload(Packages|PreparedPackages)WithOutsideTools$$' ./internal/servecmd
 
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
@@ -878,6 +878,21 @@ prove-import:
 .PHONY: prove-search
 prove-search:
 	"$(PYTHON)" scripts/prove/search.py --go "$(GO)" \
+		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+# The proof of download packages (scripts/prove/downloads.py): the real
+# program built, served and set up with its own commands; public-corpus
+# studies imported (two as received, one de-identified); a series, a study and
+# a search result each made into a package, fetched with curl, cut and resumed
+# with curl -C -, extracted with the system's tar readers (the run says which)
+# and checked with sha256sum -c and bagit.py --validate; a ZIP read by unzip,
+# Python's zipfile and 7-Zip when installed; revoked, expired and purged
+# packages refused; masked-key and template refusals. A member over 4 GiB is
+# not made (internal/pack's tests cover it). It waits about a minute for a
+# package to expire. PYTHON needs pydicom; BAGIT_PYTHON needs bagit.
+.PHONY: prove-downloads
+prove-downloads:
+	"$(PYTHON)" scripts/prove/downloads.py --go "$(GO)" --python "$(or $(BAGIT_PYTHON),$(PYTHON))" \
 		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 # The proof that the archive is kept whole (scripts/prove/whole.py): the real

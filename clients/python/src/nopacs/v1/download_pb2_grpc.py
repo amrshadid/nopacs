@@ -107,6 +107,14 @@ class DownloadServiceStub:
     received is left out of it and named in left_out with the reason, as a
     masked key's search finds no such series. Its fetch is that key's.
 
+    Events. A platform waits on the event feed instead of polling:
+    DOWNLOAD_READY when a prepared package became ready, DOWNLOAD_EXPIRED and
+    DOWNLOAD_REVOKED when a package ended so, and DOWNLOAD_GONE when it ended
+    because a member was deleted, replaced, edited or relabeled, or because
+    its preparation could not finish. Each is written with the change it
+    reports and carries the package's id and counts (DownloadChanged), never
+    its token.
+
     Bounds. The tenant's settings download.package-lifetime (7 days by
     default, 30 at most), download.package-bytes (the most bytes of one
     package) and download.packages-per-key (how many live packages one key
@@ -228,6 +236,14 @@ class DownloadServiceServicer:
     received is left out of it and named in left_out with the reason, as a
     masked key's search finds no such series. Its fetch is that key's.
 
+    Events. A platform waits on the event feed instead of polling:
+    DOWNLOAD_READY when a prepared package became ready, DOWNLOAD_EXPIRED and
+    DOWNLOAD_REVOKED when a package ended so, and DOWNLOAD_GONE when it ended
+    because a member was deleted, replaced, edited or relabeled, or because
+    its preparation could not finish. Each is written with the change it
+    reports and carries the package's id and counts (DownloadChanged), never
+    its token.
+
     Bounds. The tenant's settings download.package-lifetime (7 days by
     default, 30 at most), download.package-bytes (the most bytes of one
     package) and download.packages-per-key (how many live packages one key
@@ -262,11 +278,11 @@ class DownloadServiceServicer:
         invalid (a reference or a template that is not well formed, a
         placeholder outside the list, a condition that does not parse, a
         lifetime outside 1 minute to download.package-lifetime, part_bytes
-        above zero and under 64 MiB, a set that holds nothing or more than 1,000,000
-        instances), not found (a reference the tenant holds nothing of; a
+        above zero and under 64 MiB, or above zero with a transfer syntax, a
+        transfer syntax that is no UID or loses detail, a set that holds nothing
+        or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
         tenant that does not exist, for a caller who may list every tenant),
-        failed precondition (a transfer syntax asked: a later version prepares
-        transcoded packages; more bytes than download.package-bytes; the key
+        failed precondition (more bytes than download.package-bytes; the key
         holds download.packages-per-key packages; the CRC-32s of a ZIP too many
         to read at once; the local operator; the tenant is moved or fenced, with
         the reason TENANT_MOVED or TENANT_FENCED), unavailable.
@@ -463,6 +479,14 @@ class DownloadService:
     holds only instances de-identified by a profile: an instance archived as
     received is left out of it and named in left_out with the reason, as a
     masked key's search finds no such series. Its fetch is that key's.
+
+    Events. A platform waits on the event feed instead of polling:
+    DOWNLOAD_READY when a prepared package became ready, DOWNLOAD_EXPIRED and
+    DOWNLOAD_REVOKED when a package ended so, and DOWNLOAD_GONE when it ended
+    because a member was deleted, replaced, edited or relabeled, or because
+    its preparation could not finish. Each is written with the change it
+    reports and carries the package's id and counts (DownloadChanged), never
+    its token.
 
     Bounds. The tenant's settings download.package-lifetime (7 days by
     default, 30 at most), download.package-bytes (the most bytes of one

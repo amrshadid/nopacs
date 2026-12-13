@@ -34,6 +34,11 @@ type Shape struct {
 	PartBytes int64
 	// FixedTime is the time every header carries.
 	FixedTime time.Time
+	// SafePathVersion is the version of the path-safety rules the member
+	// paths were made with: the tag names it, so a package stored under an
+	// older version keeps the tag it was made with after an upgrade. Zero is
+	// the current version (pack.SafePathVersion).
+	SafePathVersion int
 }
 
 // packFormat returns the container's format.
@@ -100,7 +105,7 @@ func (s Shape) Cut(payload []pack.Member) ([][]pack.Member, error) {
 // the bytes could (RFC 9110 13.1.5).
 func (s Shape) ETag(members []tenant.PackageMember, parts int) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "nopacs-package-v1\n%s\n%s\n%s\n%d\n%d\n%d\n%d\n%d\n", s.ID, s.Format, s.Layout, s.PartBytes, s.FixedTime.Unix(), pack.SafePathVersion, parts, len(members))
+	fmt.Fprintf(h, "nopacs-package-v1\n%s\n%s\n%s\n%d\n%d\n%d\n%d\n%d\n", s.ID, s.Format, s.Layout, s.PartBytes, s.FixedTime.Unix(), s.safePathVersion(), parts, len(members))
 	for _, m := range members {
 		fmt.Fprintf(h, "%d %d %s %d %x\n", m.Ord, m.Part, m.Path, m.Size, m.SHA256)
 	}
@@ -148,4 +153,12 @@ func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32) ([]t
 		}
 	}
 	return rows, parts, nil
+}
+
+// safePathVersion returns the version the tag names.
+func (s Shape) safePathVersion() int {
+	if s.SafePathVersion > 0 {
+		return s.SafePathVersion
+	}
+	return pack.SafePathVersion
 }

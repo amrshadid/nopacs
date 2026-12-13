@@ -91,6 +91,14 @@ import "google/protobuf/timestamp.proto";
 // received is left out of it and named in left_out with the reason, as a
 // masked key's search finds no such series. Its fetch is that key's.
 //
+// Events. A platform waits on the event feed instead of polling:
+// DOWNLOAD_READY when a prepared package became ready, DOWNLOAD_EXPIRED and
+// DOWNLOAD_REVOKED when a package ended so, and DOWNLOAD_GONE when it ended
+// because a member was deleted, replaced, edited or relabeled, or because
+// its preparation could not finish. Each is written with the change it
+// reports and carries the package's id and counts (DownloadChanged), never
+// its token.
+//
 // Bounds. The tenant's settings download.package-lifetime (7 days by
 // default, 30 at most), download.package-bytes (the most bytes of one
 // package) and download.packages-per-key (how many live packages one key
@@ -123,11 +131,11 @@ service DownloadService {
   // invalid (a reference or a template that is not well formed, a
   // placeholder outside the list, a condition that does not parse, a
   // lifetime outside 1 minute to download.package-lifetime, part_bytes
-  // above zero and under 64 MiB, a set that holds nothing or more than 1,000,000
-  // instances), not found (a reference the tenant holds nothing of; a
+  // above zero and under 64 MiB, or above zero with a transfer syntax, a
+  // transfer syntax that is no UID or loses detail, a set that holds nothing
+  // or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
   // tenant that does not exist, for a caller who may list every tenant),
-  // failed precondition (a transfer syntax asked: a later version prepares
-  // transcoded packages; more bytes than download.package-bytes; the key
+  // failed precondition (more bytes than download.package-bytes; the key
   // holds download.packages-per-key packages; the CRC-32s of a ZIP too many
   // to read at once; the local operator; the tenant is moved or fenced, with
   // the reason TENANT_MOVED or TENANT_FENCED), unavailable.
@@ -269,8 +277,19 @@ message CreatePackageRequest {
   // shown by GetPackage and ListPackages, so it holds no patient's name.
   string description = 10;
 
-  // The transfer syntax UID the members are served in. It must be empty:
-  // a later version prepares transcoded packages.
+  // The transfer syntax UID the members are served in, converted without
+  // loss (a lossy syntax is refused, as DICOMweb refuses it: a lossy copy is
+  // a new instance). Empty serves the instances as archived, at once. A
+  // syntax makes the package PREPARING: each member is converted once, in the
+  // background, within transcode.max-bytes, and written to a place of the
+  // package on the storage of its first instance, then the package becomes
+  // READY and the DOWNLOAD_READY event is written; its link answers 503 with
+  // Retry-After until then. The archive of such a package is cut into one
+  // part per 50,000 files (part_bytes must be 0), its bytes, ETag and part
+  // lengths are known only when it is ready (a part's archive_bytes is 0 until
+  // then), and an instance that cannot be converted (too large, or no
+  // lossless coder for its pixels) is left out and named in left_out. The
+  // converted bytes are removed from the storage when the package ends.
   string transfer_syntax = 11;
 }
 
@@ -478,4 +497,24 @@ message RevokePackageRequest {
 message RevokePackageResponse {
   // The package, with its revoke_time.
   DownloadPackage package = 1;
+}
+
+// DownloadChanged is what the events of a download package carry: its id
+// and its counts, and nothing of its link, its paths or its labels. A
+// platform that waits on the feed learns that a package became ready or
+// ended, then asks GetPackage for the rest.
+message DownloadChanged {
+  // The package's id.
+  string package_id = 1;
+
+  // How many instances it holds (those left out of a prepared package are
+  // not counted).
+  int64 files = 2;
+
+  // The sum of their bytes: as archived, or as prepared for a package served
+  // in another transfer syntax that is ready.
+  int64 bytes = 3;
+
+  // How many parts its link serves.
+  int64 parts = 4;
 }

@@ -434,7 +434,7 @@ Usage: `nopacs correction undo <tenant> <id> --reason TEXT [flags]`
 
 ### `nopacs dataset`
 
-Download a set of files from the archive, and check one against it
+Download a set of files from the archive, make it a package, and check one against it
 
 Usage: `nopacs dataset`
 
@@ -472,6 +472,63 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json |
 | `--since` | string |  | download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series) |
 | `--until` | string |  | download only series first archived before this time, written like --since (with a series filter) |
+
+#### `nopacs dataset package`
+
+Freeze a set as one archive behind one link, for a platform's users
+
+Usage: `nopacs dataset package`
+
+##### `nopacs dataset package create`
+
+Freeze a set as one archive and print the link that serves it, once
+
+Usage: `nopacs dataset package create <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] [--exclude REF]... [--search COND] [--format tar|zip] [--layout plain|bagit] [--path-template T] [--part-bytes SIZE] [--lifetime 7d] [--description TEXT] [--yes | --dry-run] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the package is for, in words that hold no patient's name (at most 256 bytes) |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--exclude` | stringArray |  | take a patient, study, series or instance out of the set (repeatable) |
+| `--format` | string | `tar` | the archive: tar, or zip of stored (uncompressed) files, which needs every member's CRC-32 |
+| `--layout` | string | `plain` | plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/ |
+| `--lifetime` | string |  | how long the package lives, such as 12h or 7d (at most the tenant's download.package-lifetime; default that setting) |
+| `--part-bytes` | string |  | cut the set at file boundaries into archives of at most this size, each with its own link, such as 4GiB (at least 64MiB; default one archive) |
+| `--path-template` | string |  | where each file sits, from {patient} {study} {series} {modality} {series_number} {series_description} {instance_number} {instance} (default {patient}/{study}/{series}/{instance}.dcm) |
+| `--search` | string |  | add the series a search finds, in the language of the search command, read at the series level |
+| `--transfer-syntax` | string |  | the transfer syntax UID the files are served in (not served yet: leave empty for the files as archived) |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs dataset package list`
+
+List a tenant's download packages, newest first
+
+Usage: `nopacs dataset package list <tenant> [--key KEY_ID] [--state ready|preparing|gone] [--expired] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--expired` | bool |  | list packages past their end too |
+| `--key` | string |  | only the packages this key (its id) made; an admin may name any key, another caller only its own |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--state` | string |  | only packages in this state: ready, preparing or gone |
+
+##### `nopacs dataset package revoke`
+
+End a package's link now
+
+Usage: `nopacs dataset package revoke <tenant> <id> [--yes | --dry-run] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs dataset package show`
+
+Show one download package: where it stands, what it holds and what it left out
+
+Usage: `nopacs dataset package show <tenant> <id>`
 
 ### `nopacs deid`
 

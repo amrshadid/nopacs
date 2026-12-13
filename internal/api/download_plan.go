@@ -17,9 +17,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/pack"
 	"github.com/amrshadid/nopacs/internal/packaging"
 	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/transcode"
 )
 
 // The bounds of the CRC-32s a ZIP package reads before it is made. A ZIP's
@@ -43,6 +45,9 @@ type builtPackage struct {
 	left     []tenant.PackageLeftOut
 	etag     string
 	bytes    int64
+	// storage is where a prepared package's converted bytes are written: the
+	// storage of its first instance. Empty for a package served as archived.
+	storage string
 	// partFiles and partSizes are each part's instance count and the exact
 	// length of its archive.
 	partFiles, partSizes []int64
@@ -86,7 +91,15 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		return builtPackage{}, invalid("layout", "is a layout the contract defines")
 	}
 	if ask.transferSyntax != "" {
-		return builtPackage{}, tenant.Precondition("a transfer syntax is not asked yet: a later version prepares transcoded packages; leave transfer_syntax empty for the instances as archived")
+		// A lossy syntax is never a target: a lossy copy is a new instance
+		// (PS3.3 C.7.6.1.1.5), which the archive does not invent, as a
+		// DICOMweb read or a sender refuses it.
+		if !transcode.Lossless(ask.transferSyntax) {
+			return builtPackage{}, invalid("transfer_syntax", "is a lossless transfer syntax this archive writes, such as 1.2.840.10008.1.2.1 or 1.2.840.10008.1.2.4.90")
+		}
+		if ask.partBytes != 0 {
+			return builtPackage{}, invalid("part_bytes", "is 0 with a transfer syntax: the sizes of converted instances are known only once the package is prepared")
+		}
 	}
 	tmpl, err := packaging.ParseTemplate(ask.template)
 	if err != nil {
@@ -130,7 +143,7 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	}
 
 	now := c.now()
-	shape := packaging.Shape{ID: id, Format: tenant.PackageTar, Layout: tenant.PackagePlain, PartBytes: ask.partBytes, FixedTime: now.Truncate(time.Second).UTC()}
+	shape := packaging.Shape{ID: id, Format: tenant.PackageTar, Layout: tenant.PackagePlain, PartBytes: ask.partBytes, FixedTime: now.Truncate(time.Second).UTC(), SafePathVersion: pack.SafePathVersion}
 	if ask.format == v1.PackageFormat_PACKAGE_FORMAT_ZIP {
 		shape.Format = tenant.PackageZip
 	}
@@ -138,7 +151,10 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		shape.Layout = tenant.PackageBagIt
 	}
 	var crcs map[string]tenant.CRC32
-	if shape.Format == tenant.PackageZip {
+	prepared := ask.transferSyntax != ""
+	// A prepared package's CRC-32s are those of the converted bytes, known
+	// when it is ready, so none is read now.
+	if shape.Format == tenant.PackageZip && !prepared {
 		if crcs, err = c.packageCRCs(ctx, d, p, ask.tenant, res.Items, fill); err != nil {
 			return builtPackage{}, err
 		}
@@ -149,12 +165,21 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	}
 	b := builtPackage{shape: shape, template: tmpl, now: now, expires: now.Add(life).Truncate(time.Second), rows: rows, left: res.LeftOut, bytes: res.Bytes}
 	for i, part := range parts {
+		b.partFiles = append(b.partFiles, int64(len(part)))
+		if prepared {
+			// The archive's length follows from converted sizes not known yet.
+			b.partSizes = append(b.partSizes, 0)
+			continue
+		}
 		cont, err := shape.Container(part, i+1, len(parts))
 		if err != nil {
 			return builtPackage{}, err
 		}
-		b.partFiles = append(b.partFiles, int64(len(part)))
 		b.partSizes = append(b.partSizes, cont.Size())
+	}
+	if prepared {
+		b.storage = res.Items[0].Instance.Storage
+		return b, nil
 	}
 	b.etag = shape.ETag(rows, len(parts))
 	return b, nil

@@ -589,6 +589,7 @@ its `action` is the command's own name:
 | `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `retention dispose`; `hold place`, `release` |
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
+| `manage_packages` | `dataset package create` (previewed with its plan, then made; the link is in the confirmed answer), `revoke`; `show` and `list` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
 | `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |

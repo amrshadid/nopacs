@@ -692,6 +692,7 @@ var textFields = []string{
 	"nopacs.v1.PlanPackageRequest.transfer_syntax",
 	"nopacs.v1.PackageLeftOut.reference",
 	"nopacs.v1.PackageLeftOut.reason",
+	"nopacs.v1.DownloadChanged.package_id",
 	"nopacs.v1.DownloadPackage.id",
 	"nopacs.v1.DownloadPackage.path_template",
 	"nopacs.v1.DownloadPackage.description",

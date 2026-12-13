@@ -31,17 +31,18 @@ var _ nopacsv1connect.DownloadServiceHandler = downloadService{}
 // The details of a package's entries: counts and shapes, never a label, a
 // condition or an identifier of a patient.
 const (
-	detailPackage    = "package"
-	detailRefs       = "references"
-	detailExcluded   = "exclude"
-	detailSearch     = "search"
-	detailPackFormat = "format"
-	detailPackLayout = "layout"
-	detailPackFiles  = "files"
-	detailPackParts  = "parts"
-	detailPackBytes  = "bytes"
-	detailPlan       = "plan"
-	detailPart       = "part"
+	detailPackage        = "package"
+	detailRefs           = "references"
+	detailExcluded       = "exclude"
+	detailSearch         = "search"
+	detailPackFormat     = "format"
+	detailPackLayout     = "layout"
+	detailPackFiles      = "files"
+	detailPackParts      = "parts"
+	detailPackBytes      = "bytes"
+	detailPlan           = "plan"
+	detailPart           = "part"
+	detailTransferSyntax = "transfer_syntax"
 )
 
 // The bounds of what one request names.
@@ -105,6 +106,9 @@ func askDetails(a packageAsk, plan bool) map[string]string {
 	}
 	if a.search != "" {
 		d[detailSearch] = presentValue
+	}
+	if a.transferSyntax != "" {
+		d[detailTransferSyntax] = a.transferSyntax
 	}
 	if plan {
 		d[detailPlan] = "true"
@@ -266,10 +270,18 @@ func (s downloadService) CreatePackage(ctx context.Context, req *v1.CreatePackag
 	np := tenant.NewPackage{ID: plan.shape.ID, OwnerKey: d.Principal().KeyID(), Expires: plan.expires, State: tenant.PackageReady, Format: plan.shape.Format,
 		Layout: plan.shape.Layout, PathTemplate: plan.template.String(), PartBytes: plan.shape.PartBytes, FixedTime: plan.shape.FixedTime,
 		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per}
+	if ask.transferSyntax != "" {
+		// The bytes are written after the answer, once, by the server's
+		// background work; the package is served when they are all there.
+		np.State, np.TransferSyntax, np.PreparedStorage = tenant.PackagePreparing, ask.transferSyntax, plan.storage
+	}
 	facts := access.Facts{Object: np.ID, Details: withDetails(askDetails(ask, false), plan.details())}
 	got, err := p.CreatePackage(ctx, np, plan.rows, plan.left, plan.now, changeEntry(d, facts))
 	if err != nil {
 		return nil, fail(err)
+	}
+	if np.State == tenant.PackagePreparing {
+		c.sendersChanged(ask.tenant)
 	}
 	return &v1.CreatePackageResponse{Package: packageMessage(got, plan.left), Token: token, Parts: partsOf(ask.tenant, token, plan.partFiles, plan.partSizes)}, nil
 }
@@ -449,6 +461,11 @@ func (s downloadService) RevokePackage(ctx context.Context, req *v1.RevokePackag
 	got, err := p.RevokePackage(ctx, pk.ID, c.now(), changeEntry(d, access.Facts{Object: pk.ID}))
 	if err != nil {
 		return nil, fail(err)
+	}
+	if pk.TransferSyntax != "" {
+		// A revoked package's converted bytes are removed by the tenant's
+		// background work, which looks at once.
+		c.sendersChanged(req.GetTenant())
 	}
 	return &v1.RevokePackageResponse{Package: packageMessage(got, nil)}, nil
 }

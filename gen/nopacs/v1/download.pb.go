@@ -225,8 +225,19 @@ type CreatePackageRequest struct {
 	// What the package is for, in a person's words, at most 256 bytes. It is
 	// shown by GetPackage and ListPackages, so it holds no patient's name.
 	Description string `protobuf:"bytes,10,opt,name=description,proto3" json:"description,omitempty"`
-	// The transfer syntax UID the members are served in. It must be empty:
-	// a later version prepares transcoded packages.
+	// The transfer syntax UID the members are served in, converted without
+	// loss (a lossy syntax is refused, as DICOMweb refuses it: a lossy copy is
+	// a new instance). Empty serves the instances as archived, at once. A
+	// syntax makes the package PREPARING: each member is converted once, in the
+	// background, within transcode.max-bytes, and written to a place of the
+	// package on the storage of its first instance, then the package becomes
+	// READY and the DOWNLOAD_READY event is written; its link answers 503 with
+	// Retry-After until then. The archive of such a package is cut into one
+	// part per 50,000 files (part_bytes must be 0), its bytes, ETag and part
+	// lengths are known only when it is ready (a part's archive_bytes is 0 until
+	// then), and an instance that cannot be converted (too large, or no
+	// lossless coder for its pixels) is left out and named in left_out. The
+	// converted bytes are removed from the storage when the package ends.
 	TransferSyntax string `protobuf:"bytes,11,opt,name=transfer_syntax,json=transferSyntax,proto3" json:"transfer_syntax,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -1271,6 +1282,84 @@ func (x *RevokePackageResponse) GetPackage() *DownloadPackage {
 	return nil
 }
 
+// DownloadChanged is what the events of a download package carry: its id
+// and its counts, and nothing of its link, its paths or its labels. A
+// platform that waits on the feed learns that a package became ready or
+// ended, then asks GetPackage for the rest.
+type DownloadChanged struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The package's id.
+	PackageId string `protobuf:"bytes,1,opt,name=package_id,json=packageId,proto3" json:"package_id,omitempty"`
+	// How many instances it holds (those left out of a prepared package are
+	// not counted).
+	Files int64 `protobuf:"varint,2,opt,name=files,proto3" json:"files,omitempty"`
+	// The sum of their bytes: as archived, or as prepared for a package served
+	// in another transfer syntax that is ready.
+	Bytes int64 `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// How many parts its link serves.
+	Parts         int64 `protobuf:"varint,4,opt,name=parts,proto3" json:"parts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DownloadChanged) Reset() {
+	*x = DownloadChanged{}
+	mi := &file_nopacs_v1_download_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DownloadChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DownloadChanged) ProtoMessage() {}
+
+func (x *DownloadChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_nopacs_v1_download_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DownloadChanged.ProtoReflect.Descriptor instead.
+func (*DownloadChanged) Descriptor() ([]byte, []int) {
+	return file_nopacs_v1_download_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DownloadChanged) GetPackageId() string {
+	if x != nil {
+		return x.PackageId
+	}
+	return ""
+}
+
+func (x *DownloadChanged) GetFiles() int64 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *DownloadChanged) GetBytes() int64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
+func (x *DownloadChanged) GetParts() int64 {
+	if x != nil {
+		return x.Parts
+	}
+	return 0
+}
+
 var File_nopacs_v1_download_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_download_proto_rawDesc = "" +
@@ -1367,7 +1456,13 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"M\n" +
 	"\x15RevokePackageResponse\x124\n" +
-	"\apackage\x18\x01 \x01(\v2\x1a.nopacs.v1.DownloadPackageR\apackage*_\n" +
+	"\apackage\x18\x01 \x01(\v2\x1a.nopacs.v1.DownloadPackageR\apackage\"r\n" +
+	"\x0fDownloadChanged\x12\x1d\n" +
+	"\n" +
+	"package_id\x18\x01 \x01(\tR\tpackageId\x12\x14\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files\x12\x14\n" +
+	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\x12\x14\n" +
+	"\x05parts\x18\x04 \x01(\x03R\x05parts*_\n" +
 	"\rPackageFormat\x12\x1e\n" +
 	"\x1aPACKAGE_FORMAT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PACKAGE_FORMAT_TAR\x10\x01\x12\x16\n" +
@@ -1404,7 +1499,7 @@ func file_nopacs_v1_download_proto_rawDescGZIP() []byte {
 }
 
 var file_nopacs_v1_download_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nopacs_v1_download_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_nopacs_v1_download_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_nopacs_v1_download_proto_goTypes = []any{
 	(PackageFormat)(0),            // 0: nopacs.v1.PackageFormat
 	(PackageLayout)(0),            // 1: nopacs.v1.PackageLayout
@@ -1422,20 +1517,21 @@ var file_nopacs_v1_download_proto_goTypes = []any{
 	(*ListPackagesResponse)(nil),  // 13: nopacs.v1.ListPackagesResponse
 	(*RevokePackageRequest)(nil),  // 14: nopacs.v1.RevokePackageRequest
 	(*RevokePackageResponse)(nil), // 15: nopacs.v1.RevokePackageResponse
-	(*durationpb.Duration)(nil),   // 16: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
+	(*DownloadChanged)(nil),       // 16: nopacs.v1.DownloadChanged
+	(*durationpb.Duration)(nil),   // 17: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
 }
 var file_nopacs_v1_download_proto_depIdxs = []int32{
 	0,  // 0: nopacs.v1.CreatePackageRequest.format:type_name -> nopacs.v1.PackageFormat
 	1,  // 1: nopacs.v1.CreatePackageRequest.layout:type_name -> nopacs.v1.PackageLayout
-	16, // 2: nopacs.v1.CreatePackageRequest.lifetime:type_name -> google.protobuf.Duration
+	17, // 2: nopacs.v1.CreatePackageRequest.lifetime:type_name -> google.protobuf.Duration
 	0,  // 3: nopacs.v1.PlanPackageRequest.format:type_name -> nopacs.v1.PackageFormat
 	1,  // 4: nopacs.v1.PlanPackageRequest.layout:type_name -> nopacs.v1.PackageLayout
-	16, // 5: nopacs.v1.PlanPackageRequest.lifetime:type_name -> google.protobuf.Duration
+	17, // 5: nopacs.v1.PlanPackageRequest.lifetime:type_name -> google.protobuf.Duration
 	2,  // 6: nopacs.v1.DownloadPackage.state:type_name -> nopacs.v1.PackageState
-	17, // 7: nopacs.v1.DownloadPackage.create_time:type_name -> google.protobuf.Timestamp
-	17, // 8: nopacs.v1.DownloadPackage.expire_time:type_name -> google.protobuf.Timestamp
-	17, // 9: nopacs.v1.DownloadPackage.revoke_time:type_name -> google.protobuf.Timestamp
+	18, // 7: nopacs.v1.DownloadPackage.create_time:type_name -> google.protobuf.Timestamp
+	18, // 8: nopacs.v1.DownloadPackage.expire_time:type_name -> google.protobuf.Timestamp
+	18, // 9: nopacs.v1.DownloadPackage.revoke_time:type_name -> google.protobuf.Timestamp
 	0,  // 10: nopacs.v1.DownloadPackage.format:type_name -> nopacs.v1.PackageFormat
 	1,  // 11: nopacs.v1.DownloadPackage.layout:type_name -> nopacs.v1.PackageLayout
 	5,  // 12: nopacs.v1.DownloadPackage.left_out:type_name -> nopacs.v1.PackageLeftOut
@@ -1475,7 +1571,7 @@ func file_nopacs_v1_download_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_download_proto_rawDesc), len(file_nopacs_v1_download_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

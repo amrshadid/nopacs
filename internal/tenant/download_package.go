@@ -44,7 +44,23 @@ const (
 	// MaxPackageSweep is the most packages one DeletePackagesEndedBefore
 	// removes: each removal deletes the package's members too.
 	MaxPackageSweep = 1000
+	// MaxPackageWork is the most packages, and the most members of one
+	// package, one read of the work a package's preparation or clean-up has
+	// to do returns.
+	MaxPackageWork = 1000
 )
+
+// PreparedKey returns the key, on the storage a package names, of the
+// prepared bytes of its member number ord: under a prefix of its own, which
+// no series' tree, correction record or hold record shares, so a scrub, a
+// rebuild or a replica never takes one for a file of the archive.
+func PreparedKey(id string, ord int) string {
+	return PreparedPrefix(id) + strconv.Itoa(ord) + ".dcm"
+}
+
+// PreparedPrefix returns the prefix, with its trailing slash, of every key a
+// package's prepared bytes are under.
+func PreparedPrefix(id string) string { return "packages/" + id + "/" }
 
 // Why a package is gone, as GoneReason says it. A package's bytes are fixed
 // before the first is sent: leaving one member out would shift every later
@@ -158,6 +174,11 @@ type NewPackage struct {
 	Masked bool
 	// Description says in a person's words what the package is for.
 	Description string
+	// PreparedStorage names the storage the package's prepared bytes are
+	// written to (PreparedKey); required exactly when TransferSyntax is not
+	// empty, since only a package served in another transfer syntax has
+	// bytes of its own.
+	PreparedStorage string
 	// MaxPerOwner, when positive, is the most packages the owner may hold
 	// live (not revoked, not gone, not expired) once this one is made; the
 	// port counts them in the transaction that makes it, so two requests
@@ -176,8 +197,9 @@ func PackagesPerOwnerReason(limit int64) string {
 type Package struct {
 	// ID, OwnerKey, Expires, State, Format, Layout, PathTemplate,
 	// TransferSyntax, PartBytes, FixedTime, SafePathVersion, TokenSHA256,
-	// ETag, Masked and Description are what NewPackage gave. State moves
-	// from preparing to ready, and to gone, and never back.
+	// ETag, Masked, Description and PreparedStorage are what NewPackage
+	// gave. State moves from preparing to ready, and to gone, and never
+	// back.
 	ID, OwnerKey                 string
 	Expires                      time.Time
 	State                        PackageState
@@ -191,6 +213,7 @@ type Package struct {
 	ETag                         string
 	Masked                       bool
 	Description                  string
+	PreparedStorage              string
 	// Created is when it was made.
 	Created time.Time
 	// Revoked is when it was revoked, the zero time while it is not.
@@ -229,7 +252,44 @@ type PackageMember struct {
 	SHA256 SHA256
 	// CRC32 is the checksum a ZIP header carries, when known.
 	CRC32 CRC32
+	// Prepared says the member's prepared bytes are written and Size,
+	// SHA256 and CRC32 are theirs. It is false for every member of a
+	// package served as archived, and, in a package still preparing, for a
+	// member not yet converted, whose Size and SHA256 are then those of the
+	// archived instance it is converted from.
+	Prepared bool
 }
+
+// PreparedMember is what the prepared bytes of one member came to.
+type PreparedMember struct {
+	// Size and SHA256 are the length and checksum of the bytes written.
+	Size   int64
+	SHA256 SHA256
+	// CRC32 is their CRC-32 (IEEE), which a ZIP's header carries.
+	CRC32 uint32
+}
+
+// PreparedCopy is a package that ended with prepared bytes still on a
+// storage, which its clean-up removes.
+type PreparedCopy struct {
+	// ID is the package, Storage where its bytes are, and Files how many
+	// members it had.
+	ID, Storage string
+	Files       int64
+	// Why says why it ended, as the audit entry of the removal records it:
+	// PreparedEndRevoked, PreparedEndExpired or PreparedEndGone.
+	Why string
+}
+
+// Why a package's prepared bytes are removed: the package ended.
+const (
+	// PreparedEndRevoked is a package whose link was revoked.
+	PreparedEndRevoked = "revoked"
+	// PreparedEndExpired is a package past its expiry.
+	PreparedEndExpired = "expired"
+	// PreparedEndGone is a package that is gone.
+	PreparedEndGone = "gone"
+)
 
 // PackageLeftOut is a reference that was asked for and is not in a package,
 // as the package's manifest names it.
@@ -269,6 +329,8 @@ type PackageStateChange struct {
 	// prepared bytes came to; only a preparing package becoming ready takes
 	// it.
 	Bytes int64
+	// At is when the change happened, the time of its event; zero is now.
+	At time.Time
 }
 
 // Packages keeps a tenant's download packages. A package belongs to the
@@ -309,13 +371,60 @@ type Packages interface {
 	// etag, or a ready or preparing one to gone with a reason. The same
 	// state again changes nothing and returns the package (a gone package
 	// keeps its first reason); any other move, out of gone included, is a
-	// Precondition failure. NotFound when there is none.
+	// Precondition failure. A package served in another transfer syntax is
+	// made ready only when every member is prepared (a Precondition failure
+	// otherwise). Making a package ready writes its download_ready event,
+	// and ending it its download_gone event, in the same transaction.
+	// NotFound when there is none.
 	SetPackageState(ctx context.Context, id string, c PackageStateChange) (Package, error)
 	// DeletePackagesEndedBefore removes, with their members and left-out
 	// rows, at most limit packages (1 to MaxPackageSweep) that expired, or
 	// were revoked, before the time, and returns how many. It writes no
 	// audit entry: it removes nothing a person decided on, only what ended.
+	// A package whose prepared bytes are still on a storage is kept until
+	// RecordPreparedRemoved says they are gone.
 	DeletePackagesEndedBefore(ctx context.Context, before time.Time, limit int) (int, error)
+
+	// PackagesPreparing returns the ids of at most limit (1 to
+	// MaxPackageWork) packages that are preparing and neither revoked nor
+	// expired at now, oldest first: the work the preparing loop takes up
+	// again after a restart.
+	PackagesPreparing(ctx context.Context, now time.Time, limit int) ([]string, error)
+	// PackageMembersToPrepare returns at most limit (1 to MaxPackageWork)
+	// members of the package not yet prepared, in order of Ord, with the
+	// archived Size and SHA256 they are converted from. NotFound when there
+	// is no such package; none when it is not preparing.
+	PackageMembersToPrepare(ctx context.Context, id string, limit int) ([]PackageMember, error)
+	// RecordPreparedMember records what the prepared bytes of member ord
+	// came to: its Size, SHA256 and CRC32 replace the archived ones and the
+	// member is marked prepared. A member already prepared is left as it is
+	// (a pass that went on after a restart records the same bytes twice).
+	// A package that is not preparing is a Precondition failure; NotFound
+	// when the package or the member does not exist.
+	RecordPreparedMember(ctx context.Context, id string, ord int, m PreparedMember) error
+	// LeavePreparedMemberOut takes member ord, which cannot be converted,
+	// out of a preparing package and names it as left out: the later members
+	// are numbered again, the package's files and parts follow, and the
+	// row is added to its left-out rows. The package's last member cannot be
+	// left out (a Precondition failure: the package is ended instead).
+	// Nothing was served of a package that is preparing, so no offset a
+	// client holds moves.
+	LeavePreparedMemberOut(ctx context.Context, id string, ord int, left PackageLeftOut) (Package, error)
+	// EndExpiredPackages tells, once for each, the packages that expired at
+	// or before now without being revoked or gone: it writes their
+	// download_expired events, in the transaction that marks them told, and
+	// returns how many it told, at most limit (1 to MaxPackageWork).
+	EndExpiredPackages(ctx context.Context, now time.Time, limit int) (int, error)
+	// PackagesWithPreparedBytes returns at most limit (1 to MaxPackageWork)
+	// packages that ended (revoked, gone, or expired at or before now) and
+	// whose prepared bytes are still on their storage, oldest first.
+	PackagesWithPreparedBytes(ctx context.Context, now time.Time, limit int) ([]PreparedCopy, error)
+	// RecordPreparedRemoved says the prepared bytes of the package were
+	// removed from its storage, with the audit entry that records why, in
+	// one transaction. A package whose bytes are recorded removed is not
+	// returned again; until then DeletePackagesEndedBefore keeps its row,
+	// which is what names the bytes to remove.
+	RecordPreparedRemoved(ctx context.Context, id string, audit master.AuditEntry) error
 }
 
 // ValidatePackageID returns an Invalid error unless id can name a package.
@@ -392,6 +501,17 @@ func ValidateNewPackage(p NewPackage, now time.Time) error {
 		if err := validateUID("package transfer syntax", p.TransferSyntax); err != nil {
 			return err
 		}
+		if p.State != PackagePreparing {
+			return invalid("a package served in another transfer syntax is made preparing: its bytes are written before it is ready")
+		}
+		if err := ValidateName("package prepared storage", p.PreparedStorage); err != nil {
+			return err
+		}
+		if p.PartBytes != 0 {
+			return invalid("a package served in another transfer syntax is not cut by a part size: its sizes are known only once it is prepared")
+		}
+	} else if p.PreparedStorage != "" {
+		return invalid("a package served as archived has no prepared storage")
 	}
 	if p.PartBytes < 0 {
 		return invalid("a package's part size is not negative; zero is one part")

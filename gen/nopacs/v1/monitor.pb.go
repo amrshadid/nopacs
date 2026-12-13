@@ -256,6 +256,19 @@ const (
 	// A rejection's pending targets were not archived when before_storage
 	// ended (RejectionChanged).
 	EventType_EVENT_TYPE_REJECTION_EXPIRED EventType = 50
+	// A download package that had to be prepared (a transfer syntax was
+	// asked) became ready: its link serves it from now (DownloadChanged).
+	EventType_EVENT_TYPE_DOWNLOAD_READY EventType = 51
+	// A download package reached its expiry without being revoked or gone,
+	// told once (DownloadChanged).
+	EventType_EVENT_TYPE_DOWNLOAD_EXPIRED EventType = 52
+	// A download package's link was revoked, told once (DownloadChanged).
+	EventType_EVENT_TYPE_DOWNLOAD_REVOKED EventType = 53
+	// A download package will never serve: an instance it holds was deleted,
+	// replaced, edited or relabeled, or its preparation could not finish.
+	// A platform waiting for a package to become ready learns here that it
+	// never will (DownloadChanged; the reason is GetPackage's gone_reason).
+	EventType_EVENT_TYPE_DOWNLOAD_GONE EventType = 54
 )
 
 // Enum value maps for EventType.
@@ -312,6 +325,10 @@ var (
 		48: "EVENT_TYPE_REJECTION_IGNORED",
 		49: "EVENT_TYPE_REJECTION_WITHDRAWN",
 		50: "EVENT_TYPE_REJECTION_EXPIRED",
+		51: "EVENT_TYPE_DOWNLOAD_READY",
+		52: "EVENT_TYPE_DOWNLOAD_EXPIRED",
+		53: "EVENT_TYPE_DOWNLOAD_REVOKED",
+		54: "EVENT_TYPE_DOWNLOAD_GONE",
 	}
 	EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":             0,
@@ -365,6 +382,10 @@ var (
 		"EVENT_TYPE_REJECTION_IGNORED":       48,
 		"EVENT_TYPE_REJECTION_WITHDRAWN":     49,
 		"EVENT_TYPE_REJECTION_EXPIRED":       50,
+		"EVENT_TYPE_DOWNLOAD_READY":          51,
+		"EVENT_TYPE_DOWNLOAD_EXPIRED":        52,
+		"EVENT_TYPE_DOWNLOAD_REVOKED":        53,
+		"EVENT_TYPE_DOWNLOAD_GONE":           54,
 	}
 )
 
@@ -5690,6 +5711,10 @@ type Event struct {
 	//	*Event_RejectionIgnored
 	//	*Event_RejectionWithdrawn
 	//	*Event_RejectionExpired
+	//	*Event_DownloadReady
+	//	*Event_DownloadExpired
+	//	*Event_DownloadRevoked
+	//	*Event_DownloadGone
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -6210,6 +6235,42 @@ func (x *Event) GetRejectionExpired() *RejectionChanged {
 	return nil
 }
 
+func (x *Event) GetDownloadReady() *DownloadChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_DownloadReady); ok {
+			return x.DownloadReady
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetDownloadExpired() *DownloadChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_DownloadExpired); ok {
+			return x.DownloadExpired
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetDownloadRevoked() *DownloadChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_DownloadRevoked); ok {
+			return x.DownloadRevoked
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetDownloadGone() *DownloadChanged {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_DownloadGone); ok {
+			return x.DownloadGone
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -6467,6 +6528,26 @@ type Event_RejectionExpired struct {
 	RejectionExpired *RejectionChanged `protobuf:"bytes,54,opt,name=rejection_expired,json=rejectionExpired,proto3,oneof"`
 }
 
+type Event_DownloadReady struct {
+	// A download package became ready.
+	DownloadReady *DownloadChanged `protobuf:"bytes,55,opt,name=download_ready,json=downloadReady,proto3,oneof"`
+}
+
+type Event_DownloadExpired struct {
+	// A download package expired.
+	DownloadExpired *DownloadChanged `protobuf:"bytes,56,opt,name=download_expired,json=downloadExpired,proto3,oneof"`
+}
+
+type Event_DownloadRevoked struct {
+	// A download package was revoked.
+	DownloadRevoked *DownloadChanged `protobuf:"bytes,57,opt,name=download_revoked,json=downloadRevoked,proto3,oneof"`
+}
+
+type Event_DownloadGone struct {
+	// A download package is gone.
+	DownloadGone *DownloadChanged `protobuf:"bytes,58,opt,name=download_gone,json=downloadGone,proto3,oneof"`
+}
+
 func (*Event_AssociationFailed) isEvent_Payload() {}
 
 func (*Event_ReceptionStep) isEvent_Payload() {}
@@ -6566,6 +6647,14 @@ func (*Event_RejectionIgnored) isEvent_Payload() {}
 func (*Event_RejectionWithdrawn) isEvent_Payload() {}
 
 func (*Event_RejectionExpired) isEvent_Payload() {}
+
+func (*Event_DownloadReady) isEvent_Payload() {}
+
+func (*Event_DownloadExpired) isEvent_Payload() {}
+
+func (*Event_DownloadRevoked) isEvent_Payload() {}
+
+func (*Event_DownloadGone) isEvent_Payload() {}
 
 // KeyChanged is a change of a key: its id, never its value or its hash.
 type KeyChanged struct {
@@ -8273,7 +8362,7 @@ var File_nopacs_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
+	"\x17nopacs/v1/monitor.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16nopacs/v1/access.proto\x1a\x1anopacs/v1/audit_seal.proto\x1a\x1anopacs/v1/correction.proto\x1a\x18nopacs/v1/download.proto\x1a\x13nopacs/v1/job.proto\x1a\x1anopacs/v1/quarantine.proto\x1a\x19nopacs/v1/reception.proto\x1a\x18nopacs/v1/receiver.proto\x1a\x19nopacs/v1/rejection.proto\x1a\x19nopacs/v1/retention.proto\x1a\x15nopacs/v1/scope.proto\x1a\x16nopacs/v1/sender.proto\x1a\x17nopacs/v1/storage.proto\x1a\x16nopacs/v1/tenant.proto\x1a\x15nopacs/v1/topic.proto\x1a\x18nopacs/v1/worklist.proto\"b\n" +
 	"\x12ReceptionStepCount\x12,\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12\x1e\n" +
 	"\n" +
@@ -8652,7 +8741,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\x97\x1d\n" +
+	"newHistory\"\xb1\x1f\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -8711,7 +8800,11 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x11rejection_applied\x183 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionApplied\x12J\n" +
 	"\x11rejection_ignored\x184 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionIgnored\x12N\n" +
 	"\x13rejection_withdrawn\x185 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x12rejectionWithdrawn\x12J\n" +
-	"\x11rejection_expired\x186 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionExpiredB\t\n" +
+	"\x11rejection_expired\x186 \x01(\v2\x1b.nopacs.v1.RejectionChangedH\x00R\x10rejectionExpired\x12C\n" +
+	"\x0edownload_ready\x187 \x01(\v2\x1a.nopacs.v1.DownloadChangedH\x00R\rdownloadReady\x12G\n" +
+	"\x10download_expired\x188 \x01(\v2\x1a.nopacs.v1.DownloadChangedH\x00R\x0fdownloadExpired\x12G\n" +
+	"\x10download_revoked\x189 \x01(\v2\x1a.nopacs.v1.DownloadChangedH\x00R\x0fdownloadRevoked\x12A\n" +
+	"\rdownload_gone\x18: \x01(\v2\x1a.nopacs.v1.DownloadChangedH\x00R\fdownloadGoneB\t\n" +
 	"\apayload\"\xaf\x02\n" +
 	"\n" +
 	"KeyChanged\x12\x10\n" +
@@ -8868,7 +8961,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xf3\f\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xf2\r\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEVENT_TYPE_ASSOCIATION_FAILED\x10\x01\x12\x1d\n" +
@@ -8921,7 +9014,11 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x1cEVENT_TYPE_REJECTION_APPLIED\x10/\x12 \n" +
 	"\x1cEVENT_TYPE_REJECTION_IGNORED\x100\x12\"\n" +
 	"\x1eEVENT_TYPE_REJECTION_WITHDRAWN\x101\x12 \n" +
-	"\x1cEVENT_TYPE_REJECTION_EXPIRED\x102*\x93\x01\n" +
+	"\x1cEVENT_TYPE_REJECTION_EXPIRED\x102\x12\x1d\n" +
+	"\x19EVENT_TYPE_DOWNLOAD_READY\x103\x12\x1f\n" +
+	"\x1bEVENT_TYPE_DOWNLOAD_EXPIRED\x104\x12\x1f\n" +
+	"\x1bEVENT_TYPE_DOWNLOAD_REVOKED\x105\x12\x1c\n" +
+	"\x18EVENT_TYPE_DOWNLOAD_GONE\x106*\x93\x01\n" +
 	"\x11WorklistOperation\x12\"\n" +
 	"\x1eWORKLIST_OPERATION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKLIST_OPERATION_ASSOCIATE\x10\x01\x12\x1b\n" +
@@ -9165,9 +9262,10 @@ var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(*IngestSummary)(nil),                // 107: nopacs.v1.IngestSummary
 	(QuotaState)(0),                      // 108: nopacs.v1.QuotaState
 	(*RejectionChanged)(nil),             // 109: nopacs.v1.RejectionChanged
-	(Role)(0),                            // 110: nopacs.v1.Role
-	(WorklistStepStatus)(0),              // 111: nopacs.v1.WorklistStepStatus
-	(*IngestQuarantine)(nil),             // 112: nopacs.v1.IngestQuarantine
+	(*DownloadChanged)(nil),              // 110: nopacs.v1.DownloadChanged
+	(Role)(0),                            // 111: nopacs.v1.Role
+	(WorklistStepStatus)(0),              // 112: nopacs.v1.WorklistStepStatus
+	(*IngestQuarantine)(nil),             // 113: nopacs.v1.IngestQuarantine
 }
 var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	80,  // 0: nopacs.v1.ReceptionStepCount.step:type_name -> nopacs.v1.ReceptionStep
@@ -9294,51 +9392,55 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	109, // 121: nopacs.v1.Event.rejection_ignored:type_name -> nopacs.v1.RejectionChanged
 	109, // 122: nopacs.v1.Event.rejection_withdrawn:type_name -> nopacs.v1.RejectionChanged
 	109, // 123: nopacs.v1.Event.rejection_expired:type_name -> nopacs.v1.RejectionChanged
-	11,  // 124: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
-	84,  // 125: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
-	110, // 126: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
-	12,  // 127: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
-	110, // 128: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
-	110, // 129: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
-	13,  // 130: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
-	88,  // 131: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
-	88,  // 132: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
-	14,  // 133: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
-	15,  // 134: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
-	16,  // 135: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
-	17,  // 136: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
-	96,  // 137: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
-	8,   // 138: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
-	7,   // 139: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
-	96,  // 140: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
-	5,   // 141: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
-	96,  // 142: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
-	6,   // 143: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
-	111, // 144: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
-	111, // 145: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
-	4,   // 146: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
-	96,  // 147: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
-	2,   // 148: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
-	3,   // 149: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
-	96,  // 150: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
-	112, // 151: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
-	84,  // 152: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
-	77,  // 153: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
-	78,  // 154: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
-	94,  // 155: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
-	1,   // 156: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
-	79,  // 157: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
-	59,  // 158: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
-	74,  // 159: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
-	31,  // 160: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
-	75,  // 161: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
-	32,  // 162: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
-	76,  // 163: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
-	162, // [162:164] is the sub-list for method output_type
-	160, // [160:162] is the sub-list for method input_type
-	160, // [160:160] is the sub-list for extension type_name
-	160, // [160:160] is the sub-list for extension extendee
-	0,   // [0:160] is the sub-list for field type_name
+	110, // 124: nopacs.v1.Event.download_ready:type_name -> nopacs.v1.DownloadChanged
+	110, // 125: nopacs.v1.Event.download_expired:type_name -> nopacs.v1.DownloadChanged
+	110, // 126: nopacs.v1.Event.download_revoked:type_name -> nopacs.v1.DownloadChanged
+	110, // 127: nopacs.v1.Event.download_gone:type_name -> nopacs.v1.DownloadChanged
+	11,  // 128: nopacs.v1.KeyChanged.change:type_name -> nopacs.v1.KeyChange
+	84,  // 129: nopacs.v1.KeyChanged.until:type_name -> google.protobuf.Timestamp
+	111, // 130: nopacs.v1.KeyChanged.role:type_name -> nopacs.v1.Role
+	12,  // 131: nopacs.v1.GrantChanged.change:type_name -> nopacs.v1.GrantChange
+	111, // 132: nopacs.v1.GrantChanged.role:type_name -> nopacs.v1.Role
+	111, // 133: nopacs.v1.GrantChanged.previous_role:type_name -> nopacs.v1.Role
+	13,  // 134: nopacs.v1.TenantChanged.change:type_name -> nopacs.v1.TenantChange
+	88,  // 135: nopacs.v1.TenantChanged.state:type_name -> nopacs.v1.TenantState
+	88,  // 136: nopacs.v1.TenantChanged.previous_state:type_name -> nopacs.v1.TenantState
+	14,  // 137: nopacs.v1.ConfigChanged.kind:type_name -> nopacs.v1.ConfigKind
+	15,  // 138: nopacs.v1.ConfigChanged.change:type_name -> nopacs.v1.ConfigChange
+	16,  // 139: nopacs.v1.WebhookHealthChanged.state:type_name -> nopacs.v1.WebhookState
+	17,  // 140: nopacs.v1.WebhookHealthChanged.reason:type_name -> nopacs.v1.WebhookReason
+	96,  // 141: nopacs.v1.QrRefused.caller:type_name -> nopacs.v1.Caller
+	8,   // 142: nopacs.v1.QrRefused.operation:type_name -> nopacs.v1.QrOperation
+	7,   // 143: nopacs.v1.QrRefused.refusal:type_name -> nopacs.v1.QrRefusal
+	96,  // 144: nopacs.v1.CommitmentRequested.caller:type_name -> nopacs.v1.Caller
+	5,   // 145: nopacs.v1.CommitmentAnswered.outcome:type_name -> nopacs.v1.CommitmentOutcome
+	96,  // 146: nopacs.v1.CommitmentRefused.caller:type_name -> nopacs.v1.Caller
+	6,   // 147: nopacs.v1.CommitmentRefused.refusal:type_name -> nopacs.v1.CommitmentRefusal
+	112, // 148: nopacs.v1.WorklistStepChanged.status:type_name -> nopacs.v1.WorklistStepStatus
+	112, // 149: nopacs.v1.WorklistStepRemoved.status:type_name -> nopacs.v1.WorklistStepStatus
+	4,   // 150: nopacs.v1.WorklistStepRemoved.reason:type_name -> nopacs.v1.WorklistRemoval
+	96,  // 151: nopacs.v1.WorklistRefused.caller:type_name -> nopacs.v1.Caller
+	2,   // 152: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
+	3,   // 153: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
+	96,  // 154: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
+	113, // 155: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	84,  // 156: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
+	77,  // 157: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
+	78,  // 158: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
+	94,  // 159: nopacs.v1.WatchRequest.scope:type_name -> nopacs.v1.Scope
+	1,   // 160: nopacs.v1.WatchRequest.types:type_name -> nopacs.v1.EventType
+	79,  // 161: nopacs.v1.WatchRequest.tenant_cursors:type_name -> nopacs.v1.WatchRequest.TenantCursorsEntry
+	59,  // 162: nopacs.v1.WatchResponse.event:type_name -> nopacs.v1.Event
+	74,  // 163: nopacs.v1.WatchResponse.keep_alive:type_name -> nopacs.v1.WatchKeepAlive
+	31,  // 164: nopacs.v1.MonitorService.GetStatus:input_type -> nopacs.v1.GetStatusRequest
+	75,  // 165: nopacs.v1.MonitorService.Watch:input_type -> nopacs.v1.WatchRequest
+	32,  // 166: nopacs.v1.MonitorService.GetStatus:output_type -> nopacs.v1.GetStatusResponse
+	76,  // 167: nopacs.v1.MonitorService.Watch:output_type -> nopacs.v1.WatchResponse
+	166, // [166:168] is the sub-list for method output_type
+	164, // [164:166] is the sub-list for method input_type
+	164, // [164:164] is the sub-list for extension type_name
+	164, // [164:164] is the sub-list for extension extendee
+	0,   // [0:164] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_monitor_proto_init() }
@@ -9349,6 +9451,7 @@ func file_nopacs_v1_monitor_proto_init() {
 	file_nopacs_v1_access_proto_init()
 	file_nopacs_v1_audit_seal_proto_init()
 	file_nopacs_v1_correction_proto_init()
+	file_nopacs_v1_download_proto_init()
 	file_nopacs_v1_job_proto_init()
 	file_nopacs_v1_quarantine_proto_init()
 	file_nopacs_v1_reception_proto_init()
@@ -9414,6 +9517,10 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_RejectionIgnored)(nil),
 		(*Event_RejectionWithdrawn)(nil),
 		(*Event_RejectionExpired)(nil),
+		(*Event_DownloadReady)(nil),
+		(*Event_DownloadExpired)(nil),
+		(*Event_DownloadRevoked)(nil),
+		(*Event_DownloadGone)(nil),
 	}
 	file_nopacs_v1_monitor_proto_msgTypes[58].OneofWrappers = []any{
 		(*WatchResponse_Event)(nil),

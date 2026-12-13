@@ -60,3 +60,39 @@ func (t *Tenant) SetPackageState(ctx context.Context, id string, c tenant.Packag
 func (t *Tenant) DeletePackagesEndedBefore(ctx context.Context, before time.Time, limit int) (int, error) {
 	return t.sending().DeletePackagesEndedBefore(ctx, before, limit)
 }
+
+// PackagesPreparing implements tenant.Packages, on the columns of
+// migrations/tenant/0013_prepared_packages.sql.
+func (t *Tenant) PackagesPreparing(ctx context.Context, now time.Time, limit int) ([]string, error) {
+	return t.sending().PackagesPreparing(ctx, now, limit)
+}
+
+// PackageMembersToPrepare implements tenant.Packages.
+func (t *Tenant) PackageMembersToPrepare(ctx context.Context, id string, limit int) ([]tenant.PackageMember, error) {
+	return t.sending().PackageMembersToPrepare(ctx, id, limit)
+}
+
+// RecordPreparedMember implements tenant.Packages.
+func (t *Tenant) RecordPreparedMember(ctx context.Context, id string, ord int, m tenant.PreparedMember) error {
+	return t.sending().RecordPreparedMember(ctx, id, ord, m)
+}
+
+// LeavePreparedMemberOut implements tenant.Packages.
+func (t *Tenant) LeavePreparedMemberOut(ctx context.Context, id string, ord int, left tenant.PackageLeftOut) (tenant.Package, error) {
+	return t.sending().LeavePreparedMemberOut(ctx, id, ord, left)
+}
+
+// EndExpiredPackages implements tenant.Packages.
+func (t *Tenant) EndExpiredPackages(ctx context.Context, now time.Time, limit int) (int, error) {
+	return t.sending().EndExpiredPackages(ctx, now, limit)
+}
+
+// PackagesWithPreparedBytes implements tenant.Packages.
+func (t *Tenant) PackagesWithPreparedBytes(ctx context.Context, now time.Time, limit int) ([]tenant.PreparedCopy, error) {
+	return t.sending().PackagesWithPreparedBytes(ctx, now, limit)
+}
+
+// RecordPreparedRemoved implements tenant.Packages.
+func (t *Tenant) RecordPreparedRemoved(ctx context.Context, id string, audit master.AuditEntry) error {
+	return t.sending().RecordPreparedRemoved(ctx, id, audit)
+}

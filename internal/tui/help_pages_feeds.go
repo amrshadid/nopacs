@@ -8,6 +8,8 @@ const (
 	topicWorklist   topic = "worklist"
 	topicInstEvents topic = "installationevents"
 	topicLinks      topic = "links"
+	// topicPackages is the page of download packages.
+	topicPackages topic = "packages"
 )
 
 // pagesFeeds are the pages of the screens that schedule a modality's work,
@@ -76,6 +78,25 @@ func pagesFeeds() map[topic]helpPage {
 				cmd("nopacs series link <tenant> <patient>/<study>/<series> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
 			},
 			more: "docs/use/links.md",
+		},
+		topicPackages: {
+			name: "download packages",
+			what: []string{
+				"A download package is a set (a patient, a study, a series, or what a search finds) frozen when it is made and served as one archive, a tar or a ZIP of stored files, behind one link that needs no key. A platform built on the archive hands the link to its user's browser or tool, which fetches straight from the archive and resumes a cut transfer by range.",
+				"A package is made in steps: pick what it holds and its shape, then a plan shows the files, the bytes and the exact length of each archive the server will serve, and what it leaves out; only then is the package made, and its link drawn once on a screen of its own. The server keeps only the link's hash, so a link that is lost cannot be shown again: make another package.",
+				"A package is ready (served), preparing (its bytes are being written; its link answers 503 until it is ready), gone (a member was deleted, replaced or edited since: its link answers 410 and a new package is made), revoked or ended. A key sees the packages it made; an admin on the tenant sees every package. The local socket's operator holds no key, so it makes none.",
+			},
+			keys: []keyHelp{
+				{"a", "make a package: asks what it holds and its shape, then shows the plan before anything is made"},
+				{"enter", "the selected package: where it stands, what it holds, its life and what it left out"},
+				{"r", "revoke the selected package: asks for its id; its link answers 410 Gone at once and a transfer under way is cut"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs dataset package create <tenant> <patient>/<study> --lifetime 2d", "make a package, with its plan first"),
+				cmd("nopacs dataset package list <tenant>", "the packages"),
+				cmd("nopacs dataset package revoke <tenant> <id> --yes", "end a link now"),
+			},
+			more: "docs/use/packages.md",
 		},
 	}
 }

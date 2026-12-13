@@ -14,10 +14,13 @@ import (
 // bytes: any change to what these functions return for any input needs a new
 // value here, and the value is stored with the package.
 //
-// Version 1 reserves, at the root of a plain archive, PlainManifest: a payload
+// Version 2 reserves, at the root of a plain archive, PlainManifest: a payload
 // path equal to it is renamed as a collision is. A bag reserves nothing, since
-// every payload path of a bag sits under "data/".
-const SafePathVersion = 1
+// every payload path of a bag sits under "data/". It also resolves a file whose
+// path is another member's folder ("x" and "x/y"): the later member gets the
+// collision suffix on the conflicting component. Version 1 left such a pair as
+// it was, which no file system can extract.
+const SafePathVersion = 2
 
 const (
 	// MaxComponentLen is the longest path component, in bytes. After mapping
@@ -158,14 +161,19 @@ func noTrailingDot(s string) string {
 
 // UniquePaths resolves, in the order given, every collision among paths made
 // by SafePath, as a case-insensitive file system sees them, and returns the
-// final paths. Two rules:
+// final paths. Three rules:
 //
 //   - a directory is spelled as its first use spells it: "Study/a.dcm" then
 //     "study/b.dcm" becomes "Study/b.dcm" (on APFS and NTFS they are one
 //     folder);
 //   - a path equal to an earlier one ignoring case gets "-2", "-3", ... before
 //     its last extension, the first number whose result is unused, and the
-//     stem is shortened when needed to stay within MaxPathLen.
+//     stem is shortened when needed to stay within MaxPathLen;
+//   - a name that is a file in one path and a folder in another cannot both be
+//     extracted ("x" and "x/y"): the later member's component gets the suffix,
+//     as a collision does, so "x" then "x/y" gives "x" and "x-2/y", and "x/y"
+//     then "x" gives "x/y" and "x-2". Every later member under the renamed
+//     folder follows it.
 //
 // The first of a set of colliding paths is unchanged, so the same input gives
 // the same output on every run. The rules are those of SafePathVersion.
@@ -174,31 +182,46 @@ func UniquePaths(paths []string) []string { return UniquePathsAvoiding(nil, path
 // UniquePathsAvoiding is UniquePaths for a set that shares its folder with
 // files the layout adds: each reserved path is taken before the first of
 // paths, so a path equal to one (in any case) gets the suffix and never
-// shadows the layout's own file. Version 1 reserves PlainManifest for the
+// shadows the layout's own file. Version 2 reserves PlainManifest for the
 // plain layout; the bag's tag files cannot collide, as its payload sits under
 // data/.
 func UniquePathsAvoiding(reserved, paths []string) []string {
-	dirs := make(map[string]string) // folded directory path -> first spelling
-	taken := make(map[string]bool)  // folded full path
+	dirs := make(map[string]string) // folded directory path, "a/b/" -> its spelling
+	taken := make(map[string]bool)  // folded full path of a file
 	for _, r := range reserved {
 		taken[strings.ToLower(r)] = true
 	}
+	// used says a name is a file or a folder already, in any case.
+	used := func(folded string) bool { _, dir := dirs[folded+"/"]; return taken[folded] || dir }
 	out := make([]string, len(paths))
 	for i, p := range paths {
 		comps := strings.Split(p, "/")
 		prefix, foldedPrefix := "", ""
 		for j := 0; j < len(comps)-1; j++ {
-			foldedPrefix += strings.ToLower(comps[j]) + "/"
+			folded := foldedPrefix + strings.ToLower(comps[j])
+			foldedPrefix = folded + "/"
 			spelled, ok := dirs[foldedPrefix]
 			if !ok {
-				spelled = prefix + comps[j] + "/"
+				name := comps[j]
+				// A file of this name came first: the folder takes the suffix.
+				for n := 2; taken[strings.ToLower(prefix+name)]; n++ {
+					name = suffixed(comps[j], "-"+strconv.Itoa(n), MaxPathLen-len(prefix))
+				}
+				spelled = prefix + name + "/"
 				dirs[foldedPrefix] = spelled
+				if name != comps[j] {
+					// The new name is a folder from now on, so a later file of
+					// that name is renamed instead of shadowing it.
+					if _, ok := dirs[strings.ToLower(spelled)]; !ok {
+						dirs[strings.ToLower(spelled)] = spelled
+					}
+				}
 			}
 			prefix = spelled
 		}
 		name := comps[len(comps)-1]
 		cand := prefix + name
-		for n := 2; taken[strings.ToLower(cand)]; n++ {
+		for n := 2; used(strings.ToLower(cand)); n++ {
 			cand = prefix + suffixed(name, "-"+strconv.Itoa(n), MaxPathLen-len(prefix))
 		}
 		taken[strings.ToLower(cand)] = true

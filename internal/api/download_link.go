@@ -367,7 +367,7 @@ func (s *packageSource) layout(ctx context.Context, part int) (*pack.Container, 
 				return rc, nil
 			}}
 	}
-	shape := packaging.Shape{ID: s.pk.ID, Format: s.pk.Format, Layout: s.pk.Layout, PartBytes: s.pk.PartBytes, FixedTime: s.pk.FixedTime}
+	shape := packaging.Shape{ID: s.pk.ID, Format: s.pk.Format, Layout: s.pk.Layout, PartBytes: s.pk.PartBytes, FixedTime: s.pk.FixedTime, SafePathVersion: s.pk.SafePathVersion}
 	cont, err := shape.Container(payload, part, s.pk.Parts)
 	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "api: a package's part cannot be laid out")
@@ -440,6 +440,9 @@ func (s *packageSource) instance(ctx context.Context, m tenant.PackageMember) (t
 // a range that starts inside a member is checked for its length only, and
 // the client checks what it assembles against the manifest.
 func (s *packageSource) open(ctx context.Context, m tenant.PackageMember, offset, length int64) (io.ReadCloser, error) {
+	if s.pk.TransferSyntax != "" {
+		return s.openPrepared(ctx, m, offset, length)
+	}
 	in, path, err := s.instance(ctx, m)
 	if err != nil {
 		return nil, err
@@ -467,7 +470,10 @@ type checkedBody struct {
 	path   label.Path
 	want   int64
 	got    int64
-	hash   interface {
+	// prepared says the bytes are a package's own converted copy, not an
+	// archived instance: a mismatch is not recorded as damage of the catalog.
+	prepared bool
+	hash     interface {
 		io.Writer
 		Sum([]byte) []byte
 	}
@@ -502,8 +508,12 @@ func (b *checkedBody) Read(p []byte) (int, error) {
 	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		s := b.src
-		s.c.mismatched(context.Background(), func(ctx context.Context, e error) error { return s.stores.Mismatch(ctx, b.opened, e) }, err)
-		err = s.fail(instanceFailure(err, b.path))
+		if b.prepared {
+			err = s.fail(preparedFailure(err))
+		} else {
+			s.c.mismatched(context.Background(), func(ctx context.Context, e error) error { return s.stores.Mismatch(ctx, b.opened, e) }, err)
+			err = s.fail(instanceFailure(err, b.path))
+		}
 	}
 	return n, err
 }

@@ -115,11 +115,11 @@ type DownloadServiceClient interface {
 	// invalid (a reference or a template that is not well formed, a
 	// placeholder outside the list, a condition that does not parse, a
 	// lifetime outside 1 minute to download.package-lifetime, part_bytes
-	// above zero and under 64 MiB, a set that holds nothing or more than 1,000,000
-	// instances), not found (a reference the tenant holds nothing of; a
+	// above zero and under 64 MiB, or above zero with a transfer syntax, a
+	// transfer syntax that is no UID or loses detail, a set that holds nothing
+	// or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
 	// tenant that does not exist, for a caller who may list every tenant),
-	// failed precondition (a transfer syntax asked: a later version prepares
-	// transcoded packages; more bytes than download.package-bytes; the key
+	// failed precondition (more bytes than download.package-bytes; the key
 	// holds download.packages-per-key packages; the CRC-32s of a ZIP too many
 	// to read at once; the local operator; the tenant is moved or fenced, with
 	// the reason TENANT_MOVED or TENANT_FENCED), unavailable.
@@ -212,11 +212,11 @@ type DownloadServiceHandler interface {
 	// invalid (a reference or a template that is not well formed, a
 	// placeholder outside the list, a condition that does not parse, a
 	// lifetime outside 1 minute to download.package-lifetime, part_bytes
-	// above zero and under 64 MiB, a set that holds nothing or more than 1,000,000
-	// instances), not found (a reference the tenant holds nothing of; a
+	// above zero and under 64 MiB, or above zero with a transfer syntax, a
+	// transfer syntax that is no UID or loses detail, a set that holds nothing
+	// or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
 	// tenant that does not exist, for a caller who may list every tenant),
-	// failed precondition (a transfer syntax asked: a later version prepares
-	// transcoded packages; more bytes than download.package-bytes; the key
+	// failed precondition (more bytes than download.package-bytes; the key
 	// holds download.packages-per-key packages; the CRC-32s of a ZIP too many
 	// to read at once; the local operator; the tenant is moved or fenced, with
 	// the reason TENANT_MOVED or TENANT_FENCED), unavailable.

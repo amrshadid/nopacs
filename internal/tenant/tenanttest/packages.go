@@ -333,9 +333,10 @@ func testPackageRefusals(e *cenv) {
 	// bytes it serves, which the catalog has not: only that the instance is
 	// held is asked.
 	p, m, l = good()
-	p.TransferSyntax = "1.2.840.10008.1.2.4.90"
+	p.TransferSyntax, p.PreparedStorage, p.PartBytes = "1.2.840.10008.1.2.4.90", "store", 0
 	p.State = tenant.PackagePreparing
 	p.ETag = ""
+	m[2].Part, m[3].Part = 0, 0
 	m[1].SHA256 = sum(31337)
 	if _, err = e.p.CreatePackage(e.ctx, p, m, l, at(50), e.audit()); err != nil {
 		e.Errorf("a package prepared in another transfer syntax is refused for its own checksums: %v", err)
@@ -440,13 +441,14 @@ func testPackageLife(e *cenv) {
 
 	// The state: preparing to ready with its etag and size.
 	prep := newPackage("prep", 2)
-	prep.State, prep.ETag, prep.TransferSyntax = tenant.PackagePreparing, "", "1.2.840.10008.1.2.4.90"
+	prep.State, prep.ETag, prep.TransferSyntax, prep.PreparedStorage = tenant.PackagePreparing, "", "1.2.840.10008.1.2.4.90", "store"
 	pm := e.membersOf(a.files[2])
 	made, err := e.p.CreatePackage(e.ctx, prep, pm, nil, at(50), e.audit())
 	e.ok("CreatePackage of a preparing package", err)
 	if made.State != tenant.PackagePreparing || made.Usable(at(51)) {
 		e.Errorf("a preparing package is %s, usable %v", made.State, made.Usable(at(51)))
 	}
+	e.ok("RecordPreparedMember", e.p.RecordPreparedMember(e.ctx, "prep", 0, tenant.PreparedMember{Size: 555, SHA256: sum(555), CRC32: 5}))
 	_, err = e.p.SetPackageState(e.ctx, "prep", tenant.PackageStateChange{State: tenant.PackageReady})
 	e.wantInvalid("ready with no etag", err, "etag")
 	_, err = e.p.SetPackageState(e.ctx, "prep", tenant.PackageStateChange{State: tenant.PackageGone})

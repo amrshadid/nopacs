@@ -30,7 +30,7 @@ const packageBatch = 500
 
 // packageColumns are the columns scanPackage reads, in its order.
 const packageColumns = `id, owner_key, created, expires, revoked, state, gone_reason, format, layout, path_template, transfer_syntax,
-	part_bytes, fixed_time, safe_path_version, token_sha256, etag, files, bytes, parts, masked, description`
+	part_bytes, fixed_time, safe_path_version, token_sha256, etag, files, bytes, parts, masked, description, prepared_storage`
 
 // scanPackage reads one row of packageColumns.
 func scanPackage(r Row) (tenant.Package, error) {
@@ -40,12 +40,25 @@ func scanPackage(r Row) (tenant.Package, error) {
 	var state, format, layout string
 	var token []byte
 	err := r.Scan(&p.ID, &p.OwnerKey, &created, &expires, &revoked, &state, &gone, &format, &layout, &p.PathTemplate, &p.TransferSyntax,
-		&p.PartBytes, &fixed, &p.SafePathVersion, &token, &p.ETag, &p.Files, &p.Bytes, &p.Parts, &p.Masked, &p.Description)
+		&p.PartBytes, &fixed, &p.SafePathVersion, &token, &p.ETag, &p.Files, &p.Bytes, &p.Parts, &p.Masked, &p.Description, &p.PreparedStorage)
 	p.Created, p.Expires, p.Revoked, p.FixedTime = created.T, expires.T, revoked.T, fixed.T
 	p.State, p.Format, p.Layout = tenant.PackageState(state), tenant.PackageFormat(format), tenant.PackageLayout(layout)
 	p.GoneReason = gone.String
 	p.TokenSHA256 = ToSHA256(token)
 	return p, err
+}
+
+// memberColumns are the columns scanPackageMember reads, in its order.
+const memberColumns = `ord, part, sop_instance_uid, path, size, sha256, crc32, prepared`
+
+// scanPackageMember reads one row of memberColumns.
+func scanPackageMember(r Row) (tenant.PackageMember, error) {
+	var m tenant.PackageMember
+	var sum []byte
+	var crc sql.NullInt64
+	err := r.Scan(&m.Ord, &m.Part, &m.SOPInstanceUID, &m.Path, &m.Size, &sum, &crc, &m.Prepared)
+	m.SHA256, m.CRC32 = ToSHA256(sum), crc32FromColumn(crc)
+	return m, err
 }
 
 // packageInTx reads the package where selects (a constant of this file, with
@@ -83,7 +96,7 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 	out := tenant.Package{ID: p.ID, OwnerKey: p.OwnerKey, Created: now.UTC(), Expires: p.Expires.UTC(), State: p.State, Format: p.Format,
 		Layout: p.Layout, PathTemplate: p.PathTemplate, TransferSyntax: p.TransferSyntax, PartBytes: p.PartBytes, FixedTime: p.FixedTime.UTC(),
 		SafePathVersion: p.SafePathVersion, TokenSHA256: p.TokenSHA256, ETag: p.ETag, Masked: p.Masked, Description: p.Description,
-		Files: int64(len(members)), Parts: members[len(members)-1].Part + 1}
+		PreparedStorage: p.PreparedStorage, Files: int64(len(members)), Parts: members[len(members)-1].Part + 1}
 	for _, m := range members {
 		out.Bytes += m.Size
 	}
@@ -109,10 +122,10 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 		if err := k.checkPackageMembersHeld(ctx, tx, p, members); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO packages (`+packageColumns+`) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO packages (`+packageColumns+`) VALUES (?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			out.ID, out.OwnerKey, k.D.Time(out.Created), k.D.Time(out.Expires), string(out.State), string(out.Format), string(out.Layout),
 			out.PathTemplate, out.TransferSyntax, out.PartBytes, k.D.Time(out.FixedTime), out.SafePathVersion, out.TokenSHA256[:], out.ETag,
-			out.Files, out.Bytes, out.Parts, k.D.Bool(out.Masked), out.Description); err != nil {
+			out.Files, out.Bytes, out.Parts, k.D.Bool(out.Masked), out.Description, out.PreparedStorage); err != nil {
 			return err
 		}
 		if err := insertPackageMembers(ctx, tx, p.ID, members); err != nil {
@@ -332,17 +345,11 @@ func (k Sending) PackageMembers(ctx context.Context, id string, part int, page m
 			return tenant.PackageNotFound()
 		}
 		// #nosec G202 -- where is a constant of this file; values are parameters.
-		return tx.Query(ctx, `SELECT ord, part, sop_instance_uid, path, size, sha256, crc32 FROM package_members WHERE `+where+
+		return tx.Query(ctx, `SELECT `+memberColumns+` FROM package_members WHERE `+where+
 			` ORDER BY ord LIMIT ?`, args, func(r Row) error {
-			var m tenant.PackageMember
-			var sum []byte
-			var crc sql.NullInt64
-			if err := r.Scan(&m.Ord, &m.Part, &m.SOPInstanceUID, &m.Path, &m.Size, &sum, &crc); err != nil {
-				return err
-			}
-			m.SHA256, m.CRC32 = ToSHA256(sum), crc32FromColumn(crc)
+			m, err := scanPackageMember(r)
 			out = append(out, m)
-			return nil
+			return err
 		})
 	})
 	if err != nil {
@@ -407,6 +414,13 @@ func (k Sending) RevokePackage(ctx context.Context, id string, now time.Time, au
 			return err
 		}
 		out.Revoked = now.UTC()
+		e, err := tenant.NewDownloadEvent(tenant.EventDownloadRevoked, out, now.UTC())
+		if err != nil {
+			return err
+		}
+		if err := tx.WriteEvents(ctx, e); err != nil {
+			return err
+		}
 		return tx.Audited(ctx, audit, nil)
 	})
 	if err != nil {
@@ -437,12 +451,28 @@ func (k Sending) SetPackageState(ctx context.Context, id string, c tenant.Packag
 		case c.State == tenant.PackageReady && out.State != tenant.PackagePreparing:
 			return tenant.Precondition("the package is " + string(out.State) + ", not preparing")
 		}
+		at := c.At
+		if at.IsZero() {
+			at = time.Now()
+		}
+		at = at.UTC().Truncate(time.Microsecond)
 		if c.State == tenant.PackageGone {
 			if _, err := tx.Exec(ctx, `UPDATE packages SET state = 'gone', gone_reason = ? WHERE id = ?`, c.Reason, id); err != nil {
 				return err
 			}
 			out.State, out.GoneReason = tenant.PackageGone, c.Reason
-			return nil
+			return writeDownloadEvent(ctx, tx, tenant.EventDownloadGone, out, at)
+		}
+		if out.TransferSyntax != "" {
+			var unprepared int64
+			err := tx.Query(ctx, `SELECT COUNT(*) FROM package_members WHERE package_id = ? AND prepared = ?`,
+				[]any{id, k.D.Bool(false)}, func(r Row) error { return r.Scan(&unprepared) })
+			if err != nil {
+				return err
+			}
+			if unprepared > 0 {
+				return tenant.Precondition("the package is not ready: " + strconv.FormatInt(unprepared, 10) + " of its members are not prepared")
+			}
 		}
 		bytes := out.Bytes
 		if c.Bytes > 0 {
@@ -452,7 +482,7 @@ func (k Sending) SetPackageState(ctx context.Context, id string, c tenant.Packag
 			return err
 		}
 		out.State, out.ETag, out.Bytes = tenant.PackageReady, c.ETag, bytes
-		return nil
+		return writeDownloadEvent(ctx, tx, tenant.EventDownloadReady, out, at)
 	})
 	if err != nil {
 		return tenant.Package{}, err
@@ -472,8 +502,11 @@ func (k Sending) DeletePackagesEndedBefore(ctx context.Context, before time.Time
 	err := k.Host.Write(ctx, "the ended download packages cannot be removed", func(tx SendingTx) error {
 		var ids []any
 		t := k.D.Time(before.UTC())
-		err := tx.Query(ctx, `SELECT id FROM packages WHERE expires < ? OR (revoked IS NOT NULL AND revoked < ?) ORDER BY id LIMIT ?`,
-			[]any{t, t, limit}, func(r Row) error {
+		// A package whose prepared bytes are still on a storage stays: its row is
+		// what names them, and removing them is the clean-up's.
+		err := tx.Query(ctx, `SELECT id FROM packages WHERE (expires < ? OR (revoked IS NOT NULL AND revoked < ?))
+			AND (prepared_storage = '' OR prepared_removed = ?) ORDER BY id LIMIT ?`,
+			[]any{t, t, k.D.Bool(true), limit}, func(r Row) error {
 				var id string
 				err := r.Scan(&id)
 				ids = append(ids, id)

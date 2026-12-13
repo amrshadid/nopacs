@@ -29,6 +29,8 @@ func testPackagesGoneOnDelete(e *cenv) {
 	e.wantPackage("holds-instance", tenant.PackageReady, "")
 	e.commit(c.ID, 600, nil)
 	e.wantPackage("holds-instance", tenant.PackageGone, tenant.PackageGoneDeleted)
+	// The package's end is on the feed, written with the delete.
+	e.wantDownloadEvents(tenant.EventDownloadGone, "holds-instance")
 	for _, id := range []string{"keeps-series0", "holds-series1", "holds-study2", "holds-both"} {
 		e.wantPackage(id, tenant.PackageReady, "")
 	}

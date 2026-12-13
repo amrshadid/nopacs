@@ -219,3 +219,15 @@ class RevokePackageResponse(_message.Message):
     PACKAGE_FIELD_NUMBER: _ClassVar[int]
     package: DownloadPackage
     def __init__(self, package: _Optional[_Union[DownloadPackage, _Mapping]] = ...) -> None: ...
+
+class DownloadChanged(_message.Message):
+    __slots__ = ("package_id", "files", "bytes", "parts")
+    PACKAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    FILES_FIELD_NUMBER: _ClassVar[int]
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    PARTS_FIELD_NUMBER: _ClassVar[int]
+    package_id: str
+    files: int
+    bytes: int
+    parts: int
+    def __init__(self, package_id: _Optional[str] = ..., files: _Optional[int] = ..., bytes: _Optional[int] = ..., parts: _Optional[int] = ...) -> None: ...

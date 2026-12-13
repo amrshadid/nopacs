@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/download.proto.
  */
 export const file_nopacs_v1_download: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvZG93bmxvYWQucHJvdG8SCW5vcGFjcy52MSK1AgoUQ3JlYXRlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhIKCnJlZmVyZW5jZXMYAiADKAkSDwoHZXhjbHVkZRgDIAMoCRIOCgZzZWFyY2gYBCABKAkSKAoGZm9ybWF0GAUgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VGb3JtYXQSKAoGbGF5b3V0GAYgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VMYXlvdXQSFQoNcGF0aF90ZW1wbGF0ZRgHIAEoCRISCgpwYXJ0X2J5dGVzGAggASgDEisKCGxpZmV0aW1lGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC2Rlc2NyaXB0aW9uGAogASgJEhcKD3RyYW5zZmVyX3N5bnRheBgLIAEoCSKzAgoSUGxhblBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRISCgpyZWZlcmVuY2VzGAIgAygJEg8KB2V4Y2x1ZGUYAyADKAkSDgoGc2VhcmNoGAQgASgJEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlRm9ybWF0EigKBmxheW91dBgGIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlTGF5b3V0EhUKDXBhdGhfdGVtcGxhdGUYByABKAkSEgoKcGFydF9ieXRlcxgIIAEoAxIrCghsaWZldGltZRgJIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhITCgtkZXNjcmlwdGlvbhgKIAEoCRIXCg90cmFuc2Zlcl9zeW50YXgYCyABKAkiMwoOUGFja2FnZUxlZnRPdXQSEQoJcmVmZXJlbmNlGAEgASgJEg4KBnJlYXNvbhgCIAEoCSL7AwoPRG93bmxvYWRQYWNrYWdlEgoKAmlkGAEgASgJEiYKBXN0YXRlGAIgASgOMhcubm9wYWNzLnYxLlBhY2thZ2VTdGF0ZRIvCgtjcmVhdGVfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZXhwaXJlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3Jldm9rZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZmb3JtYXQYBiABKA4yGC5ub3BhY3MudjEuUGFja2FnZUZvcm1hdBIoCgZsYXlvdXQYByABKA4yGC5ub3BhY3MudjEuUGFja2FnZUxheW91dBIVCg1wYXRoX3RlbXBsYXRlGAggASgJEhIKCnBhcnRfYnl0ZXMYCSABKAMSDQoFZmlsZXMYCiABKAMSDQoFYnl0ZXMYCyABKAMSDQoFcGFydHMYDCABKAUSEwoLZGVzY3JpcHRpb24YDSABKAkSEwoLZ29uZV9yZWFzb24YDiABKAkSDgoGa2V5X2lkGA8gASgJEg4KBm1hc2tlZBgQIAEoCBIrCghsZWZ0X291dBgRIAMoCzIZLm5vcGFjcy52MS5QYWNrYWdlTGVmdE91dCJVCgtQYWNrYWdlUGFydBIOCgZudW1iZXIYASABKAUSEAoDdXJsGAIgASgJQgOAAQESDQoFZmlsZXMYAyABKAMSFQoNYXJjaGl2ZV9ieXRlcxgEIAEoAyJ/ChVDcmVhdGVQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2USEgoFdG9rZW4YAiABKAlCA4ABARIlCgVwYXJ0cxgDIAMoCzIWLm5vcGFjcy52MS5QYWNrYWdlUGFydCJpChNQbGFuUGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlEiUKBXBhcnRzGAIgAygLMhYubm9wYWNzLnYxLlBhY2thZ2VQYXJ0Ii8KEUdldFBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJBChJHZXRQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2UinQEKE0xpc3RQYWNrYWdlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg4KBmtleV9pZBgCIAEoCRImCgVzdGF0ZRgDIAEoDjIXLm5vcGFjcy52MS5QYWNrYWdlU3RhdGUSFwoPaW5jbHVkZV9leHBpcmVkGAQgASgIEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIl0KFExpc3RQYWNrYWdlc1Jlc3BvbnNlEiwKCHBhY2thZ2VzGAEgAygLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiMgoUUmV2b2tlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIkQKFVJldm9rZVBhY2thZ2VSZXNwb25zZRIrCgdwYWNrYWdlGAEgASgLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZSpfCg1QYWNrYWdlRm9ybWF0Eh4KGlBBQ0tBR0VfRk9STUFUX1VOU1BFQ0lGSUVEEAASFgoSUEFDS0FHRV9GT1JNQVRfVEFSEAESFgoSUEFDS0FHRV9GT1JNQVRfWklQEAIqYwoNUGFja2FnZUxheW91dBIeChpQQUNLQUdFX0xBWU9VVF9VTlNQRUNJRklFRBAAEhgKFFBBQ0tBR0VfTEFZT1VUX1BMQUlOEAESGAoUUEFDS0FHRV9MQVlPVVRfQkFHSVQQAip7CgxQYWNrYWdlU3RhdGUSHQoZUEFDS0FHRV9TVEFURV9VTlNQRUNJRklFRBAAEhcKE1BBQ0tBR0VfU1RBVEVfUkVBRFkQARIbChdQQUNLQUdFX1NUQVRFX1BSRVBBUklORxACEhYKElBBQ0tBR0VfU1RBVEVfR09ORRADMrIDCg9Eb3dubG9hZFNlcnZpY2USUgoNQ3JlYXRlUGFja2FnZRIfLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVzcG9uc2USUQoLUGxhblBhY2thZ2USHS5ub3BhY3MudjEuUGxhblBhY2thZ2VSZXF1ZXN0Gh4ubm9wYWNzLnYxLlBsYW5QYWNrYWdlUmVzcG9uc2UiA5ACARJOCgpHZXRQYWNrYWdlEhwubm9wYWNzLnYxLkdldFBhY2thZ2VSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFBhY2thZ2VSZXNwb25zZSIDkAIBElQKDExpc3RQYWNrYWdlcxIeLm5vcGFjcy52MS5MaXN0UGFja2FnZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RQYWNrYWdlc1Jlc3BvbnNlIgOQAgESUgoNUmV2b2tlUGFja2FnZRIfLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("Chhub3BhY3MvdjEvZG93bmxvYWQucHJvdG8SCW5vcGFjcy52MSK1AgoUQ3JlYXRlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhIKCnJlZmVyZW5jZXMYAiADKAkSDwoHZXhjbHVkZRgDIAMoCRIOCgZzZWFyY2gYBCABKAkSKAoGZm9ybWF0GAUgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VGb3JtYXQSKAoGbGF5b3V0GAYgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VMYXlvdXQSFQoNcGF0aF90ZW1wbGF0ZRgHIAEoCRISCgpwYXJ0X2J5dGVzGAggASgDEisKCGxpZmV0aW1lGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC2Rlc2NyaXB0aW9uGAogASgJEhcKD3RyYW5zZmVyX3N5bnRheBgLIAEoCSKzAgoSUGxhblBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRISCgpyZWZlcmVuY2VzGAIgAygJEg8KB2V4Y2x1ZGUYAyADKAkSDgoGc2VhcmNoGAQgASgJEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlRm9ybWF0EigKBmxheW91dBgGIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlTGF5b3V0EhUKDXBhdGhfdGVtcGxhdGUYByABKAkSEgoKcGFydF9ieXRlcxgIIAEoAxIrCghsaWZldGltZRgJIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhITCgtkZXNjcmlwdGlvbhgKIAEoCRIXCg90cmFuc2Zlcl9zeW50YXgYCyABKAkiMwoOUGFja2FnZUxlZnRPdXQSEQoJcmVmZXJlbmNlGAEgASgJEg4KBnJlYXNvbhgCIAEoCSL7AwoPRG93bmxvYWRQYWNrYWdlEgoKAmlkGAEgASgJEiYKBXN0YXRlGAIgASgOMhcubm9wYWNzLnYxLlBhY2thZ2VTdGF0ZRIvCgtjcmVhdGVfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZXhwaXJlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3Jldm9rZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZmb3JtYXQYBiABKA4yGC5ub3BhY3MudjEuUGFja2FnZUZvcm1hdBIoCgZsYXlvdXQYByABKA4yGC5ub3BhY3MudjEuUGFja2FnZUxheW91dBIVCg1wYXRoX3RlbXBsYXRlGAggASgJEhIKCnBhcnRfYnl0ZXMYCSABKAMSDQoFZmlsZXMYCiABKAMSDQoFYnl0ZXMYCyABKAMSDQoFcGFydHMYDCABKAUSEwoLZGVzY3JpcHRpb24YDSABKAkSEwoLZ29uZV9yZWFzb24YDiABKAkSDgoGa2V5X2lkGA8gASgJEg4KBm1hc2tlZBgQIAEoCBIrCghsZWZ0X291dBgRIAMoCzIZLm5vcGFjcy52MS5QYWNrYWdlTGVmdE91dCJVCgtQYWNrYWdlUGFydBIOCgZudW1iZXIYASABKAUSEAoDdXJsGAIgASgJQgOAAQESDQoFZmlsZXMYAyABKAMSFQoNYXJjaGl2ZV9ieXRlcxgEIAEoAyJ/ChVDcmVhdGVQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2USEgoFdG9rZW4YAiABKAlCA4ABARIlCgVwYXJ0cxgDIAMoCzIWLm5vcGFjcy52MS5QYWNrYWdlUGFydCJpChNQbGFuUGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlEiUKBXBhcnRzGAIgAygLMhYubm9wYWNzLnYxLlBhY2thZ2VQYXJ0Ii8KEUdldFBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJBChJHZXRQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2UinQEKE0xpc3RQYWNrYWdlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg4KBmtleV9pZBgCIAEoCRImCgVzdGF0ZRgDIAEoDjIXLm5vcGFjcy52MS5QYWNrYWdlU3RhdGUSFwoPaW5jbHVkZV9leHBpcmVkGAQgASgIEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIl0KFExpc3RQYWNrYWdlc1Jlc3BvbnNlEiwKCHBhY2thZ2VzGAEgAygLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiMgoUUmV2b2tlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIkQKFVJldm9rZVBhY2thZ2VSZXNwb25zZRIrCgdwYWNrYWdlGAEgASgLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZSJSCg9Eb3dubG9hZENoYW5nZWQSEgoKcGFja2FnZV9pZBgBIAEoCRINCgVmaWxlcxgCIAEoAxINCgVieXRlcxgDIAEoAxINCgVwYXJ0cxgEIAEoAypfCg1QYWNrYWdlRm9ybWF0Eh4KGlBBQ0tBR0VfRk9STUFUX1VOU1BFQ0lGSUVEEAASFgoSUEFDS0FHRV9GT1JNQVRfVEFSEAESFgoSUEFDS0FHRV9GT1JNQVRfWklQEAIqYwoNUGFja2FnZUxheW91dBIeChpQQUNLQUdFX0xBWU9VVF9VTlNQRUNJRklFRBAAEhgKFFBBQ0tBR0VfTEFZT1VUX1BMQUlOEAESGAoUUEFDS0FHRV9MQVlPVVRfQkFHSVQQAip7CgxQYWNrYWdlU3RhdGUSHQoZUEFDS0FHRV9TVEFURV9VTlNQRUNJRklFRBAAEhcKE1BBQ0tBR0VfU1RBVEVfUkVBRFkQARIbChdQQUNLQUdFX1NUQVRFX1BSRVBBUklORxACEhYKElBBQ0tBR0VfU1RBVEVfR09ORRADMrIDCg9Eb3dubG9hZFNlcnZpY2USUgoNQ3JlYXRlUGFja2FnZRIfLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVzcG9uc2USUQoLUGxhblBhY2thZ2USHS5ub3BhY3MudjEuUGxhblBhY2thZ2VSZXF1ZXN0Gh4ubm9wYWNzLnYxLlBsYW5QYWNrYWdlUmVzcG9uc2UiA5ACARJOCgpHZXRQYWNrYWdlEhwubm9wYWNzLnYxLkdldFBhY2thZ2VSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFBhY2thZ2VSZXNwb25zZSIDkAIBElQKDExpc3RQYWNrYWdlcxIeLm5vcGFjcy52MS5MaXN0UGFja2FnZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RQYWNrYWdlc1Jlc3BvbnNlIgOQAgESUgoNUmV2b2tlUGFja2FnZRIfLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * CreatePackageRequest names the set of a package and its shape.
@@ -103,8 +103,19 @@ export type CreatePackageRequest = Message<"nopacs.v1.CreatePackageRequest"> & {
   description: string;
 
   /**
-   * The transfer syntax UID the members are served in. It must be empty:
-   * a later version prepares transcoded packages.
+   * The transfer syntax UID the members are served in, converted without
+   * loss (a lossy syntax is refused, as DICOMweb refuses it: a lossy copy is
+   * a new instance). Empty serves the instances as archived, at once. A
+   * syntax makes the package PREPARING: each member is converted once, in the
+   * background, within transcode.max-bytes, and written to a place of the
+   * package on the storage of its first instance, then the package becomes
+   * READY and the DOWNLOAD_READY event is written; its link answers 503 with
+   * Retry-After until then. The archive of such a package is cut into one
+   * part per 50,000 files (part_bytes must be 0), its bytes, ETag and part
+   * lengths are known only when it is ready (a part's archive_bytes is 0 until
+   * then), and an instance that cannot be converted (too large, or no
+   * lossless coder for its pixels) is left out and named in left_out. The
+   * converted bytes are removed from the storage when the package ends.
    *
    * @generated from field: string transfer_syntax = 11;
    */
@@ -669,6 +680,53 @@ export const RevokePackageResponseSchema: GenMessage<RevokePackageResponse> = /*
   messageDesc(file_nopacs_v1_download, 12);
 
 /**
+ * DownloadChanged is what the events of a download package carry: its id
+ * and its counts, and nothing of its link, its paths or its labels. A
+ * platform that waits on the feed learns that a package became ready or
+ * ended, then asks GetPackage for the rest.
+ *
+ * @generated from message nopacs.v1.DownloadChanged
+ */
+export type DownloadChanged = Message<"nopacs.v1.DownloadChanged"> & {
+  /**
+   * The package's id.
+   *
+   * @generated from field: string package_id = 1;
+   */
+  packageId: string;
+
+  /**
+   * How many instances it holds (those left out of a prepared package are
+   * not counted).
+   *
+   * @generated from field: int64 files = 2;
+   */
+  files: bigint;
+
+  /**
+   * The sum of their bytes: as archived, or as prepared for a package served
+   * in another transfer syntax that is ready.
+   *
+   * @generated from field: int64 bytes = 3;
+   */
+  bytes: bigint;
+
+  /**
+   * How many parts its link serves.
+   *
+   * @generated from field: int64 parts = 4;
+   */
+  parts: bigint;
+};
+
+/**
+ * Describes the message nopacs.v1.DownloadChanged.
+ * Use `create(DownloadChangedSchema)` to create a new message.
+ */
+export const DownloadChangedSchema: GenMessage<DownloadChanged> = /*@__PURE__*/
+  messageDesc(file_nopacs_v1_download, 13);
+
+/**
  * PackageFormat is the archive a package is served as.
  *
  * @generated from enum nopacs.v1.PackageFormat
@@ -863,6 +921,14 @@ export const PackageStateSchema: GenEnum<PackageState> = /*@__PURE__*/
  * received is left out of it and named in left_out with the reason, as a
  * masked key's search finds no such series. Its fetch is that key's.
  *
+ * Events. A platform waits on the event feed instead of polling:
+ * DOWNLOAD_READY when a prepared package became ready, DOWNLOAD_EXPIRED and
+ * DOWNLOAD_REVOKED when a package ended so, and DOWNLOAD_GONE when it ended
+ * because a member was deleted, replaced, edited or relabeled, or because
+ * its preparation could not finish. Each is written with the change it
+ * reports and carries the package's id and counts (DownloadChanged), never
+ * its token.
+ *
  * Bounds. The tenant's settings download.package-lifetime (7 days by
  * default, 30 at most), download.package-bytes (the most bytes of one
  * package) and download.packages-per-key (how many live packages one key
@@ -899,11 +965,11 @@ export const DownloadService: GenService<{
    * invalid (a reference or a template that is not well formed, a
    * placeholder outside the list, a condition that does not parse, a
    * lifetime outside 1 minute to download.package-lifetime, part_bytes
-   * above zero and under 64 MiB, a set that holds nothing or more than 1,000,000
-   * instances), not found (a reference the tenant holds nothing of; a
+   * above zero and under 64 MiB, or above zero with a transfer syntax, a
+   * transfer syntax that is no UID or loses detail, a set that holds nothing
+   * or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
    * tenant that does not exist, for a caller who may list every tenant),
-   * failed precondition (a transfer syntax asked: a later version prepares
-   * transcoded packages; more bytes than download.package-bytes; the key
+   * failed precondition (more bytes than download.package-bytes; the key
    * holds download.packages-per-key packages; the CRC-32s of a ZIP too many
    * to read at once; the local operator; the tenant is moved or fenced, with
    * the reason TENANT_MOVED or TENANT_FENCED), unavailable.

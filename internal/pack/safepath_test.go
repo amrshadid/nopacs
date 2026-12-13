@@ -15,8 +15,8 @@ import (
 // empty, non-ASCII, and the length cut. A change to any expected value needs a
 // new SafePathVersion.
 func TestSafeComponent(t *testing.T) {
-	if SafePathVersion != 1 {
-		t.Fatalf("version %d: the table below is for version 1", SafePathVersion)
+	if SafePathVersion != 2 {
+		t.Fatalf("version %d: the table below is for version 2", SafePathVersion)
 	}
 	tests := []struct{ in, want string }{
 		{"", "_"},
@@ -147,5 +147,55 @@ func TestUniquePaths(t *testing.T) {
 	got := UniquePaths(many)
 	if got[0] != "s/IM.dcm" || got[1] != "s/IM-2.dcm" || got[49] != fmt.Sprintf("s/IM-%d.dcm", 50) {
 		t.Fatalf("numbering: %q %q %q", got[0], got[1], got[49])
+	}
+}
+
+// TestUniquePathsResolvesAFileThatIsAnotherMembersFolder guards the pair no
+// file system can extract: "x" as a file and "x/y" under it. The later member
+// takes the collision suffix on the conflicting component whichever comes
+// first, every later member under a renamed folder follows it, a case
+// difference counts as the same name, and the result is the same on every run
+// and has no name that is both a file and a folder.
+func TestUniquePathsResolvesAFileThatIsAnotherMembersFolder(t *testing.T) {
+	in := []string{
+		"s/x",       // a file first ...
+		"s/x/y.dcm", // ... then its folder: the folder is renamed
+		"s/X/z.dcm", // the same folder in another case follows the rename
+		"s/x-2",     // a file already named like the rename: the folder skips to -3 next time
+		"t/d/a.dcm", // a folder first ...
+		"t/d",       // ... then a file of its name: the file is renamed
+		"t/D",       // and again, in another case
+		"u/q.dcm/k", // a folder named like a file with an extension
+		"u/q.dcm",
+	}
+	want := []string{
+		"s/x",
+		"s/x-2/y.dcm",
+		"s/x-2/z.dcm",
+		"s/x-2-2",
+		"t/d/a.dcm",
+		"t/d-2",
+		"t/D-3",
+		"u/q.dcm/k",
+		"u/q-2.dcm",
+	}
+	for run := 0; run < 3; run++ {
+		got := UniquePaths(in)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("run %d:\n got %q\nwant %q", run, got, want)
+		}
+	}
+	files, dirs := map[string]bool{}, map[string]bool{}
+	for _, p := range UniquePaths(in) {
+		parts := strings.Split(strings.ToLower(p), "/")
+		for i := 1; i < len(parts); i++ {
+			dirs[strings.Join(parts[:i], "/")] = true
+		}
+		files[strings.Join(parts, "/")] = true
+	}
+	for f := range files {
+		if dirs[f] {
+			t.Errorf("%q is both a file and a folder", f)
+		}
 	}
 }

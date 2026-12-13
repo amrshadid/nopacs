@@ -4,6 +4,7 @@ package sqlkit
 
 import (
 	"context"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -24,15 +25,52 @@ import (
 // changed because it carried an identifier: the packages that hold an
 // instance whose labels changed end too. An undo that shows an instance
 // again does not revive a package: it was ended when the instance went.
+// Each package ended writes its download_gone event in the same transaction,
+// so a platform waiting on one learns it ended.
 
-// markPackagesGone ends, with the reason, every package not yet gone that
-// has a member where selects. where is a constant of the callers below over
+// endPackages ends, with the reason, every package not yet gone that cond
+// (a constant of the callers below over packages' columns, its parameters
+// args) selects, and writes each one's download_gone event.
+func endPackages(ctx context.Context, tx SendingTx, reason, cond string, args ...any) error {
+	var ended []tenant.Package
+	// #nosec G202 -- cond is a constant of this file; values are parameters.
+	err := tx.Query(ctx, `SELECT `+packageColumns+` FROM packages WHERE state <> 'gone' AND (`+cond+`)`, args, func(r Row) error {
+		p, err := scanPackage(r)
+		ended = append(ended, p)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	for start := 0; start < len(ended); start += packageBatch {
+		chunk := ended[start:min(start+packageBatch, len(ended))]
+		ids := make([]any, 0, len(chunk)+1)
+		ids = append(ids, reason)
+		events := make([]tenant.EventRecord, len(chunk))
+		for i, p := range chunk {
+			ids = append(ids, p.ID)
+			p.State = tenant.PackageGone
+			if events[i], err = tenant.NewDownloadEvent(tenant.EventDownloadGone, p, at); err != nil {
+				return err
+			}
+		}
+		// #nosec G202 -- the statement is a constant and marks only placeholders; values are parameters.
+		if _, err := tx.Exec(ctx, `UPDATE packages SET state = 'gone', gone_reason = ? WHERE id IN (`+marks(len(chunk))+`)`, ids...); err != nil {
+			return err
+		}
+		if err := tx.WriteEvents(ctx, events...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// markPackagesGone ends, with the reason, every package not yet gone that has
+// a member where selects. where is a constant of the callers below over
 // package_members' columns; its parameters are args.
 func markPackagesGone(ctx context.Context, tx SendingTx, reason, where string, args ...any) error {
-	// #nosec G202 -- where is a constant of this file; values are parameters.
-	_, err := tx.Exec(ctx, `UPDATE packages SET state = 'gone', gone_reason = ? WHERE state <> 'gone'
-		AND id IN (SELECT package_id FROM package_members WHERE `+where+`)`, append([]any{reason}, args...)...)
-	return err
+	return endPackages(ctx, tx, reason, `id IN (SELECT package_id FROM package_members WHERE `+where+`)`, args...)
 }
 
 // markPackagesGoneHidden ends the packages that hold an instance a delete
@@ -63,9 +101,8 @@ func markPackagesGoneInstance(ctx context.Context, tx SendingTx, uid, reason str
 // another transfer syntax holds the checksum of the bytes it serves, so
 // only that its instance is held is asked of it.
 func markPackagesGoneUnheld(ctx context.Context, tx SendingTx) error {
-	_, err := tx.Exec(ctx, `UPDATE packages SET state = 'gone', gone_reason = ? WHERE state <> 'gone' AND EXISTS (
+	return endPackages(ctx, tx, tenant.PackageGoneRebuilt, `EXISTS (
 		SELECT 1 FROM package_members AS m WHERE m.package_id = packages.id AND NOT EXISTS (
 			SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid
-			AND (packages.transfer_syntax <> '' OR coalesce(i.archived_sha256, i.sha256) = m.sha256)))`, tenant.PackageGoneRebuilt)
-	return err
+			AND (packages.transfer_syntax <> '' OR coalesce(i.archived_sha256, i.sha256) = m.sha256)))`)
 }

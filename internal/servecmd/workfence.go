@@ -356,6 +356,19 @@ func (s fencedStore) Purge(ctx context.Context, key string) ([]blob.Removal, err
 	return s.Store.Purge(ctx, key)
 }
 
+// RemoveEmptyDirs asks the fence, then removes the empty directories of a
+// storage that keeps them (blob.DirPruner); a storage that keeps none has
+// nothing to remove, so the fenced store answers for both.
+func (s fencedStore) RemoveEmptyDirs(ctx context.Context, dir string) error {
+	if err := s.fence(); err != nil {
+		return err
+	}
+	if p, ok := s.Store.(blob.DirPruner); ok {
+		return p.RemoveEmptyDirs(ctx, dir)
+	}
+	return nil
+}
+
 // fencedRecaller is a fencedStore of a store that takes recalls.
 type fencedRecaller struct {
 	fencedStore

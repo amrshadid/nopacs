@@ -26,6 +26,22 @@ All notable changes to NoPACs are written here. The form is
   RevokePackage) is in the API and the Python and TypeScript clients. Each
   instance's CRC-32 is now recorded at reception beside its SHA-256 (read
   once from storage for older instances).
+- Download packages in another transfer syntax: a package asked in a
+  lossless transfer syntax is prepared by the server (each instance
+  converted once and written to the package's own place on the tenant's
+  storage), answers 503 with Retry-After until it is ready, names the
+  instances that cannot be converted without loss as left out, and has its
+  converted bytes removed when it ends. The events `download_ready`,
+  `download_expired`, `download_revoked` and `download_gone` tell a
+  platform when a package is ready or has ended.
+- Download packages from the command line (`nopacs dataset package
+  create`, `show`, `list`, `revoke`; create shows the plan and asks before
+  it makes the link), from an assistant (the `manage_packages` tool) and
+  from the interactive program (a packages screen), a runnable
+  platform-flow example for the Python client, and `make prove-downloads`,
+  which holds packages to curl, tar, unzip, Python, 7-Zip and bagit.py. A
+  file whose path is another member's folder is given a fixed suffix (path
+  rules version 2), so the same set always makes the same paths.
 - `nopacs mcp config --format servers-json|entry-json|toml|command
   --context NAME` prints the entry that starts `nopacs mcp` in the shape an
   assistant's host takes (the `mcpServers` JSON object, one named JSON
