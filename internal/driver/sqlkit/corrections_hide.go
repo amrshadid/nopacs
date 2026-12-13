@@ -101,6 +101,9 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	if err != nil {
 		return err
 	}
+	if err := markPackagesGoneHidden(ctx, tx, id); err != nil {
+		return err
+	}
 	if _, err := k.hideRows(ctx, tx, id, "reception_series", in, arg); err != nil {
 		return err
 	}
@@ -203,6 +206,9 @@ func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r ta
 	}
 	if n != 1 {
 		return fault.New(fault.Internal, "the instance a delete names is not held")
+	}
+	if err := markPackagesGoneHidden(ctx, tx, id); err != nil {
+		return err
 	}
 	if err := k.hideInstanceSearch(ctx, tx, id, `series_id = ? AND sop_instance_uid = ?`, in.seriesID, in.uid); err != nil {
 		return err

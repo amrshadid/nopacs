@@ -205,6 +205,11 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 		if err := RelinkTopicsInTx(ctx, tx); err != nil {
 			return err
 		}
+		// A download package is no file's either, and its bytes are fixed:
+		// one whose member the new catalog does not hold as archived ends.
+		if err := markPackagesGoneUnheld(ctx, tx); err != nil {
+			return err
+		}
 		// What corrections own and have not purged is counted again with
 		// the catalog's totals, so a rebuild makes every running total of
 		// a tenant's use (tenant.Quotas) right.

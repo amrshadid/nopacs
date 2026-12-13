@@ -393,6 +393,10 @@ func (k Sending) publishReplace(ctx context.Context, tx SendingTx, c tenant.Corr
 		key, c.ReceivedSHA256[:], archived, c.NewSize, c.NewSize, reception, profile, k.D.Bool(risk), s.id, in.uid); err != nil {
 		return err
 	}
+	// A package made from the bytes replaced cannot be served any more.
+	if err := markPackagesGoneInstance(ctx, tx, in.uid, tenant.PackageGoneReplaced); err != nil {
+		return err
+	}
 	// The instance's search row is the new revision's, as its line says.
 	if err := WriteInstanceSearch(ctx, tx, s.id, []InstanceSearch{{UID: in.uid, Row: cc.ReplacedSearch}}); err != nil {
 		return err

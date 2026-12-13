@@ -21,9 +21,9 @@ func TestInstancesMadeBeforeTheCRC32ColumnReadUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	before := len(tenantMigrations) - 1
-	if tenantMigrations[before].Name != "0011_instance_crc32.sql" {
-		t.Fatalf("migration %d is %s; the test expects the CRC-32 one to be the last", before+1, tenantMigrations[before].Name)
+	before := 10
+	if len(tenantMigrations) <= before || tenantMigrations[before].Name != "0011_instance_crc32.sql" {
+		t.Fatalf("the test expects the CRC-32 migration to be the 11th")
 	}
 	if err := s.MigrateTo(ctx, before); err != nil {
 		t.Fatal(err)

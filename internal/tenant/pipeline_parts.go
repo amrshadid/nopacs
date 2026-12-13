@@ -446,4 +446,5 @@ type PipelineParts interface {
 	Topics
 	TopicBatches
 	MaskedSeen
+	Packages
 }
