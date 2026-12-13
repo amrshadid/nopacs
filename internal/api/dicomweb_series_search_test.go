@@ -3,7 +3,6 @@
 package api_test
 
 import (
-	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -281,11 +280,7 @@ func seriesSearchWhileFilling(t *testing.T, st *seriesTenant) {
 	if len(before) == 0 {
 		t.Fatal("no series has the modality MR")
 	}
-	db, err := sql.Open("sqlite", filepath.Join(st.f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, tenantSQLiteFile(t, st.f.data, "lab1"))
 	set := func(state string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `UPDATE search_attributes SET state = ? WHERE field IN ('Modality', 'ProtocolName')`, state); err != nil {

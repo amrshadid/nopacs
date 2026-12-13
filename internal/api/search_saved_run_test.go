@@ -3,9 +3,7 @@
 package api_test
 
 import (
-	"database/sql"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -116,11 +114,7 @@ func TestSavedSearchRun(t *testing.T) {
 
 	// No entry holds a literal of a condition, or a description, in any
 	// column: read from the database's own table, not through the archive.
-	db, err := sql.Open("sqlite", filepath.Join(d.f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, tenantSQLiteFile(t, d.f.data, "lab1"))
 	d.f.flush()
 	rows, err := db.Query(`SELECT * FROM audit`)
 	if err != nil {

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,8 +18,6 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
-	"github.com/amrshadid/nopacs/internal/blob"
-	"github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
@@ -43,39 +40,8 @@ func codeOf(attribute, value string) func(clients) outcome {
 // wait, for a test that sends more.
 func receiveWithTenantKey(t *testing.T, f *placeFixture, receiver string, files ...[]byte) (*receive.Pipeline, *settle) {
 	t.Helper()
-	store, err := dir.Open(filepath.Join(f.root, "lab1", "mri"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	hasher, err := f.registry.NamingHasher(ctx, "lab1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := f.pipelineOf("lab1")
-	wait := newSettle()
-	pipe, err := receive.New(receive.Config{
-		Tenant: "lab1", Store: p, Hasher: hasher, Clock: wait.clock, Wake: wait.Wake, IncomingRoot: filepath.Join(f.dir, "incoming"),
-		OpenStorage: func(context.Context, string) (blob.Store, error) { return store, nil }, Lease: 10 * time.Minute,
-		DeidKeys: func(ctx context.Context) (engine.Keys, error) { return f.registry.DeidKeys(ctx, "lab1") },
-		Check:    newCheck,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pipe.Start(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = pipe.Stop(context.Background()) })
-	for _, b := range files {
-		out := pipe.Accept(context.Background(), receive.Arrival{Receiver: receiver, Body: bytes.NewReader(b),
-			Caller: tenant.Caller{CallingAETitle: "PRISMA1", Address: "10.20.0.31:50288"}})
-		if out.Status != receive.Received {
-			t.Fatalf("a file was %v (%s), want received", out.Status, out.Reason)
-		}
-	}
-	wait.await(t, pipe, p, len(files))
-	return pipe, wait
+	a := receiveArchiveAt(t, f, receiver, files)
+	return a.pipe, a.wait
 }
 
 // testCode guards the forward lookup: admin on the tenant only; an

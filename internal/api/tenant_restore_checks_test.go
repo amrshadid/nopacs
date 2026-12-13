@@ -4,7 +4,6 @@ package api_test
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"os"
@@ -295,10 +294,7 @@ func TestRestoreRefusals(t *testing.T) {
 
 	// A schema this binary does not know: the baseline's checksum is not
 	// this binary's.
-	db, err := sql.Open("sqlite", f.file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openSQLite(t, f.file)
 	if _, err := db.Exec(`UPDATE schema_migrations SET checksum = x'00' WHERE version = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -461,11 +457,7 @@ func TestRestoreRefusesAnOlderCopyAfterAReception(t *testing.T) {
 // a removal whose database did not answer leaves it.
 func (f restoreFixture) stripHead(t *testing.T) {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(f.data, "master.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, filepath.Join(f.data, "master.db"))
 	args := []any{}
 	for _, k := range []string{registry.DetailChangeMark, registry.DetailAuditEntry, registry.DetailAuditEntryTime, registry.DetailAuditSeq,
 		registry.DetailAuditDigest, registry.DetailAnchorSeq, registry.DetailAnchorDigest} {
@@ -535,10 +527,7 @@ func TestRestoreChecksTheCheckpointSignature(t *testing.T) {
 	f.set(t, "40d")
 	cp := f.seal("lab2")
 	f.remove(t)
-	db, err := sql.Open("sqlite", f.file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openSQLite(t, f.file)
 	res, err := db.ExecContext(ctx, `UPDATE audit_checkpoints SET signature = zeroblob(64) WHERE to_seq = ?`, cp.To)
 	if cerr := db.Close(); err == nil {
 		err = cerr

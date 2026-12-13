@@ -4,12 +4,10 @@ package api_test
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/csv"
 	"encoding/json"
 	"maps"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -226,11 +224,7 @@ func TestSearchInstancesWhileTheirRowsAreBuilt(t *testing.T) {
 		}
 	}
 
-	db, err := sql.Open("sqlite", filepath.Join(d.f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, tenantSQLiteFile(t, d.f.data, "lab1"))
 	if _, err := db.ExecContext(ctx, `UPDATE search_attributes SET state = 'building' WHERE field = ?`, search.InstanceRows); err != nil {
 		t.Fatal(err)
 	}

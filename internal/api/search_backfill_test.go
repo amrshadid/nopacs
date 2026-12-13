@@ -3,8 +3,6 @@
 package api_test
 
 import (
-	"database/sql"
-	"path/filepath"
 	"testing"
 
 	connect "connectrpc.com/connect/v2"
@@ -42,11 +40,7 @@ func testBackfillAttribute(t *testing.T) {
 
 	// An attribute added after series were archived is being filled: put in
 	// that state by the statement a migration that adds a column would make.
-	db, err := sql.Open("sqlite", filepath.Join(d.f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, tenantSQLiteFile(t, d.f.data, "lab1"))
 	if _, err := db.ExecContext(ctx, `UPDATE search_attributes SET state = 'building' WHERE field IN ('EchoTime', 'FlipAngle')`); err != nil {
 		t.Fatal(err)
 	}
