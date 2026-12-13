@@ -50,10 +50,10 @@ be shown again: make another package.
 | Field | Meaning |
 |---|---|
 | `format` | `TAR` (the default) or `ZIP`. A ZIP carries each member's CRC-32, which the archive records when it receives a file; one it does not hold yet is read once from its storage, within 5,000 instances and 8 GiB, past which the request is refused and a tar is asked for. |
-| `layout` | `PLAIN` (the default): a `manifest-sha256.txt` that `sha256sum -c` reads, then the files. `BAGIT`: a BagIt bag (RFC 8493), the files under `data/`, with `bagit.txt`, `bag-info.txt` and both manifests. `MEDIA`: a DICOM file-set ([below](#a-dicom-file-set)). Plain and BagIt sit in one folder named for the package. |
+| `layout` | `PLAIN` (the default): a `manifest-sha256.txt` that `sha256sum -c` reads, then the files. `BAGIT`: a BagIt bag (RFC 8493), the files under `data/`, with `bagit.txt`, `bag-info.txt` and both manifests. `MEDIA`: a DICOM file-set ([below](#a-dicom-file-set)). Every layout sits in one folder named for the package; a package of several parts, or one with `part_bytes`, has a folder `<package id>-part-<n>` in each part, which is whole on its own: its own manifest, its own bag (with `Bag-Group-Identifier` and `Bag-Count`, RFC 8493 2.2.2) or its own file-set with its `DICOMDIR`, so parts extracted side by side never write into one another. |
 | `metadata` | `NONE` (the default), `CSV` or `JSONL`: a table of the files beside them ([below](#a-table-and-a-list-beside-the-files)). |
 | `path_template` | Where each file sits. Names in braces from a closed list: `{patient}`, `{study}`, `{series}` (the archive's labels), `{modality}`, `{series_number}`, `{series_description}`, `{instance_number}`, `{instance}`. The default is `{patient}/{study}/{series}/{instance}.dcm`. Anything else in braces is refused, and no original identifier is ever available. Every value is made safe as a path component on Linux, macOS and Windows; a collision gets a fixed suffix. `{instance_number}` is read from the search rows, so it is empty (written `_`) for an instance whose rows are not filled yet. |
-| `part_bytes` | 0 for no byte bound. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). Whatever the bound, a part holds at most 50,000 files, so a larger set is several parts. The bound counts the instances (and a bag's tag files); the DICOMDIR, the table and the list of what was left out are written after the cut and add to a part. |
+| `part_bytes` | 0 for no byte bound. At least 64 MiB to cut the set at file boundaries into archives of at most that many bytes, each with its own URL (a file larger than the bound is a part of its own). Whatever the bound, a part holds at most 50,000 files, so a larger set is several parts. The bound counts the whole archive of a part: its instances, the layout's own files, and the DICOMDIR, the table and the list of what was left out, which are written after the cut within room each part keeps for them. |
 | `lifetime` | From a minute to the tenant's `download.package-lifetime` (7 days by default, 30 at most). |
 | `transfer_syntax` | The transfer syntax the instances are served in; empty for the instances as archived ([below](#in-another-transfer-syntax)). |
 
@@ -65,7 +65,19 @@ SOP Instance UID.
 
 A key made masked (the keys an AI assistant runs with) makes a package of the
 instances archived de-identified only: an instance archived as received is left
-out, and `left_out` names it with the reason, never its identifier.
+out, and `left_out` names it with the reason, never its identifier. The series
+values the catalog withholds from such a key (modality, series number and
+description, the Series Instance UID of a series that holds an instance
+archived as received) are withheld from its paths and its table as well, and a
+`MEDIA` package leaves out such a series whole, with the reason, since its
+`DICOMDIR` records would copy them; the `PLAIN` and `BAGIT` layouts carry its
+de-identified instances.
+
+Planning a package reads the catalog outside the transaction that stores it;
+a series relabeled or moved in between makes the request fail (`aborted`: the
+data changed while the package was made; ask again). One key plans or makes at
+most two packages at once, and the server eight; a request past that is
+refused (`resource exhausted`) until one ends.
 
 ## A DICOM file-set
 
@@ -193,9 +205,12 @@ known only once the instances are converted; the archive's size is shown once
 it is ready. An instance that cannot be converted without loss (one stored in
 a lossy syntax, asked in a lossless compressed one), or that is past
 `transcode.max-bytes`, is left out and named as such. A package ends gone if
-no instance can be converted, or if the converted bytes pass
-`download.package-bytes`. The converted bytes are removed when the package
-ends, and the removal is written in the tenant's log.
+no instance can be converted, if the converted bytes pass
+`download.package-bytes`, or if the converted copies of all the tenant's
+packages would pass `download.prepared-bytes` (100 GiB by default; 0 refuses
+such a package at once). A conversion waits while the storage it writes to is
+below `storage.reserve`, as reception does. The converted bytes are removed
+when the package ends, and the removal is written in the tenant's log.
 
 The events `download_ready`, `download_expired`, `download_revoked` and
 `download_gone` carry the package's id and its counts only.
@@ -203,7 +218,9 @@ The events `download_ready`, `download_expired`, `download_revoked` and
 ## Revoke and end
 
 `RevokePackage` ends a link now: its next request answers 410, and a download
-in progress is cut within seconds. A key may revoke the packages it made; an
+in progress is cut within seconds, its entry in the tenant's log saying why (the
+link was revoked, expired or its package is gone). A check that cannot reach
+the database leaves the download running and asks again. A key may revoke the packages it made; an
 admin on the tenant, any. `GetPackage` and `ListPackages` show a package
 (never its token): a key sees its own, an admin all. A package that has expired
 or was revoked stays in the tenant's database for a day, so a late client is

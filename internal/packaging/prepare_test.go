@@ -17,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/packaging"
@@ -47,6 +48,19 @@ type fakeDB struct {
 	instances map[string]tenant.SeriesInstance
 	recorded  []int
 	changes   []tenant.PackageStateChange
+	// otherPrepared is what the tenant's other packages' prepared copies
+	// hold.
+	otherPrepared int64
+}
+
+func (d *fakeDB) PreparedBytes(context.Context) (int64, error) {
+	n := d.otherPrepared
+	for _, m := range d.members {
+		if m.Prepared {
+			n += m.Size
+		}
+	}
+	return n, nil
 }
 
 func (d *fakeDB) Package(context.Context, string) (tenant.Package, error) {
@@ -146,6 +160,11 @@ type prepFixture struct {
 	src   *fakeSource
 	store *dir.Store
 	files map[string][]byte
+	// maxPrepared is download.prepared-bytes; reserve is storage.reserve,
+	// and usage, when known, the storage's space as it reports it.
+	maxPrepared int64
+	reserve     settings.Reserve
+	usage       blob.Usage
 }
 
 func newPrepFixture(t *testing.T, target string, names ...string) *prepFixture {
@@ -155,7 +174,8 @@ func newPrepFixture(t *testing.T, target string, names ...string) *prepFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	f := &prepFixture{db: &fakeDB{instances: map[string]tenant.SeriesInstance{}}, src: &fakeSource{files: map[string][]byte{}}, store: store, files: map[string][]byte{}}
+	f := &prepFixture{db: &fakeDB{instances: map[string]tenant.SeriesInstance{}}, src: &fakeSource{files: map[string][]byte{}}, store: store, files: map[string][]byte{},
+		maxPrepared: 1 << 40}
 	f.db.pk = tenant.Package{ID: "pk", State: tenant.PackagePreparing, TransferSyntax: target, PreparedStorage: "main", Format: tenant.PackageTar,
 		Layout: tenant.PackagePlain, FixedTime: time.Unix(1_700_000_000, 0).UTC()}
 	for i, n := range names {
@@ -174,9 +194,11 @@ func (f *prepFixture) preparer(t *testing.T, maxDecode, maxPackage int64) *packa
 	t.Helper()
 	p, err := packaging.NewPreparer(packaging.PrepareConfig{
 		DB: f.db, Source: f.src, Catalog: f.db, Decode: fakeDecode{maxDecode},
-		Open:     func(context.Context, string) (blob.Store, error) { return keepOpenStore{f.store}, nil },
-		MaxBytes: func(context.Context) (int64, error) { return maxPackage, nil },
-		Now:      func() time.Time { return time.Unix(1_700_000_100, 0).UTC() },
+		Open:        func(context.Context, string) (blob.Store, error) { return keepOpenStore{f.store, f.usage}, nil },
+		MaxBytes:    func(context.Context) (int64, error) { return maxPackage, nil },
+		MaxPrepared: func(context.Context) (int64, error) { return f.maxPrepared, nil },
+		Reserve:     func(context.Context) (settings.Reserve, error) { return f.reserve, nil },
+		Now:         func() time.Time { return time.Unix(1_700_000_100, 0).UTC() },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -185,10 +207,20 @@ func (f *prepFixture) preparer(t *testing.T, maxDecode, maxPackage int64) *packa
 }
 
 // keepOpenStore is a store the preparer may close without closing the
-// test's.
-type keepOpenStore struct{ blob.Store }
+// test's, reporting the space given when it is known.
+type keepOpenStore struct {
+	blob.Store
+	usage blob.Usage
+}
 
 func (keepOpenStore) Close() error { return nil }
+
+func (s keepOpenStore) Usage(ctx context.Context) (blob.Usage, error) {
+	if s.usage.Known {
+		return s.usage, nil
+	}
+	return s.Store.Usage(ctx)
+}
 
 func (f *prepFixture) keys(t *testing.T) []string {
 	t.Helper()
@@ -272,7 +304,9 @@ func TestPreparerLeavesOutWhatItCannotConvertAndEndsAnEmptyPackage(t *testing.T)
 	if err := f.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.db.left) != 1 || f.db.left[0].Ref != "uida" || f.db.left[0].Reason != packaging.LeftNotConvertible {
+	// The member left out is named by the archive's labels down to the
+	// instance, as every reference a package left out is.
+	if len(f.db.left) != 1 || f.db.left[0].Ref != "p/s/r/uida" || f.db.left[0].Reason != packaging.LeftNotConvertible {
 		t.Errorf("left out: %+v", f.db.left)
 	}
 	if f.db.pk.State != tenant.PackageReady || len(f.db.members) != 1 || f.db.members[0].SOPInstanceUID != "uidb" || f.db.members[0].Ord != 0 {
@@ -303,6 +337,55 @@ func TestPreparerEndsAPackageWhoseBytesPassTheTenantBound(t *testing.T) {
 	}
 	if f.db.pk.State != tenant.PackageGone || !strings.Contains(f.db.pk.GoneReason, "download.package-bytes") {
 		t.Errorf("the package is %s (%q)", f.db.pk.State, f.db.pk.GoneReason)
+	}
+}
+
+// TestPreparerEndsAPackagePastTheTenantsPreparedBytes guards the tenant's
+// download.prepared-bytes: converted copies that, with those of the tenant's
+// other packages still on its storages, would pass it end the package with
+// the reason, and the member that would pass it is never written.
+func TestPreparerEndsAPackagePastTheTenantsPreparedBytes(t *testing.T) {
+	t.Parallel()
+	f := newPrepFixture(t, explicitLE, "MR_small_RLE.dcm", "ct2n-6293.dcm")
+	f.maxPrepared = 1 << 20
+	f.db.otherPrepared = f.maxPrepared - 100
+	if err := f.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil {
+		t.Fatal(err)
+	}
+	if f.db.pk.State != tenant.PackageGone || !strings.Contains(f.db.pk.GoneReason, "download.prepared-bytes") {
+		t.Errorf("the package is %s (%q)", f.db.pk.State, f.db.pk.GoneReason)
+	}
+	if got := f.keys(t); len(got) != 0 || len(f.db.recorded) != 0 {
+		t.Errorf("written %v, recorded %v: want nothing past the bound", got, f.db.recorded)
+	}
+	// Zero allows no prepared copy at all.
+	g := newPrepFixture(t, explicitLE, "MR_small_RLE.dcm")
+	g.maxPrepared = 0
+	if err := g.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil || g.db.pk.State != tenant.PackageGone {
+		t.Errorf("with none allowed: %v, the package is %s", err, g.db.pk.State)
+	}
+}
+
+// TestPreparerWaitsWhileTheStorageIsBelowItsReserve guards storage.reserve
+// for converted copies, as reception keeps it: a write that would leave the
+// storage below the reserve is not made, the pass ends with an Exhausted
+// error and the package stays preparing for a later pass.
+func TestPreparerWaitsWhileTheStorageIsBelowItsReserve(t *testing.T) {
+	t.Parallel()
+	f := newPrepFixture(t, explicitLE, "MR_small_RLE.dcm")
+	f.reserve = settings.Reserve{Percent: 10, HasPercent: true}
+	f.usage = blob.Usage{Known: true, Total: 1 << 30, Used: 1<<30 - 50<<20, Free: 50 << 20}
+	err := f.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk")
+	if fault.KindOf(err) != fault.Exhausted || !strings.Contains(fault.Message(err), "storage.reserve") {
+		t.Fatalf("below the reserve: %v", err)
+	}
+	if f.db.pk.State != tenant.PackagePreparing || len(f.keys(t)) != 0 {
+		t.Errorf("the package is %s with %v written", f.db.pk.State, f.keys(t))
+	}
+	// Once there is room the next pass prepares it.
+	f.usage.Free, f.usage.Used = 900<<20, 124<<20
+	if err := f.preparer(t, 1<<30, 1<<30).Prepare(context.Background(), "pk"); err != nil || f.db.pk.State != tenant.PackageReady {
+		t.Errorf("with room: %v, the package is %s", err, f.db.pk.State)
 	}
 }
 

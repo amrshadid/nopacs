@@ -522,6 +522,7 @@ func TestSettingCommands(t *testing.T) {
 			"download.package-bytes          1TiB             built-in default\n"+
 			"download.package-lifetime       7d               built-in default\n"+
 			"download.packages-per-key       100              built-in default\n"+
+			"download.prepared-bytes         100GiB           built-in default\n"+
 			"events.retention                90d              built-in default\n"+
 			"import.allowed-roots                             built-in default\n"+
 			"import.max-dir-entries          200000           built-in default\n"+
@@ -600,7 +601,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 95 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 96 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

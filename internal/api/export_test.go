@@ -99,6 +99,11 @@ func SetLayoutBuilt(h Handlers, built func()) { h.c.seams.layoutBuilt = built }
 // by h, with the request's context.
 func SetPackageRead(h Handlers, read func(ctx context.Context)) { h.c.seams.packageRead = read }
 
+// SetPackageLookupFails makes each check of a package during a transfer by
+// h meet the error fails returns, when it returns one, instead of the
+// database's answer.
+func SetPackageLookupFails(h Handlers, fails func() error) { h.c.seams.packageLookupFails = fails }
+
 // SetCRCFilled makes filled run each time h reads an instance to fill its
 // CRC-32 for a ZIP package.
 func SetCRCFilled(h Handlers, filled func()) { h.c.seams.crcFilled = filled }

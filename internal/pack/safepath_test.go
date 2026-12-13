@@ -15,8 +15,8 @@ import (
 // empty, non-ASCII, and the length cut. A change to any expected value needs a
 // new SafePathVersion.
 func TestSafeComponent(t *testing.T) {
-	if SafePathVersion != 2 {
-		t.Fatalf("version %d: the table below is for version 2", SafePathVersion)
+	if SafePathVersion != 3 {
+		t.Fatalf("version %d: the table below is for version 3", SafePathVersion)
 	}
 	tests := []struct{ in, want string }{
 		{"", "_"},
@@ -197,5 +197,49 @@ func TestUniquePathsResolvesAFileThatIsAnotherMembersFolder(t *testing.T) {
 		if dirs[f] {
 			t.Errorf("%q is both a file and a folder", f)
 		}
+	}
+}
+
+// TestUniquePathsKeepsARenamedFolderWithinTheBound guards the whole path
+// when a folder takes the collision suffix: a path already at MaxPathLen
+// whose folder is renamed stays within it, and so does a later member under
+// the renamed folder, whose file name is shortened instead.
+func TestUniquePathsKeepsARenamedFolderWithinTheBound(t *testing.T) {
+	// A folder short enough to grow, under which a folder and a file name
+	// fill the path to 240 bytes.
+	folder, inner := strings.Repeat("f", 50), strings.Repeat("g", 100)
+	file := strings.Repeat("a", MaxPathLen-len("s/"+folder+"/"+inner+"/")-len(".dcm")) + ".dcm"
+	in := []string{
+		"s/" + folder,                                 // a file first ...
+		"s/" + folder + "/" + inner + "/" + file,      // ... then its folder, at the bound
+		"s/" + folder + "/" + inner + "/b" + file[1:], // a later member under it, also at the bound
+	}
+	for _, p := range in {
+		if len(p) > MaxPathLen {
+			t.Fatalf("an input of %d bytes", len(p))
+		}
+	}
+	got := UniquePaths(in)
+	for i, p := range got {
+		if len(p) > MaxPathLen {
+			t.Errorf("path %d is %d bytes, past %d: %q", i, len(p), MaxPathLen, p)
+		}
+	}
+	if got[0] != in[0] || !strings.HasSuffix(strings.Split(got[1], "/")[1], "-2") || strings.Split(got[1], "/")[1] != strings.Split(got[2], "/")[1] {
+		t.Errorf("got %q, want the file unchanged and both members under one renamed folder", got)
+	}
+	if !strings.HasSuffix(got[1], ".dcm") || !strings.HasSuffix(got[2], ".dcm") || got[1] == got[2] {
+		t.Errorf("got %q, want two distinct names that keep their extension", got)
+	}
+
+	// A short path renames the folder with room to spare; a later member
+	// under it, at the bound before the rename, has its file name shortened.
+	in = []string{"s/" + folder, "s/" + folder + "/x.dcm", "s/" + folder + "/" + inner + "/" + file}
+	got = UniquePaths(in)
+	if want := "s/" + folder + "-2/x.dcm"; got[1] != want {
+		t.Errorf("the short path: %q, want %q", got[1], want)
+	}
+	if len(got[2]) > MaxPathLen || !strings.HasPrefix(got[2], "s/"+folder+"-2/"+inner+"/") || !strings.HasSuffix(got[2], ".dcm") {
+		t.Errorf("the later member: %q (%d bytes), want it under the renamed folder, within %d, with its extension", got[2], len(got[2]), MaxPathLen)
 	}
 }

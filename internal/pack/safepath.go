@@ -20,7 +20,12 @@ import (
 // path is another member's folder ("x" and "x/y"): the later member gets the
 // collision suffix on the conflicting component. Version 1 left such a pair as
 // it was, which no file system can extract.
-const SafePathVersion = 2
+//
+// Version 3 keeps a path whose folder took that suffix within MaxPathLen: the
+// folder's name is shortened by what the rest of the path needs, and a later
+// member under the renamed folder has its file name shortened to fit.
+// Version 2 could give such a path a few bytes past the bound.
+const SafePathVersion = 3
 
 const (
 	// MaxComponentLen is the longest path component, in bytes. After mapping
@@ -203,9 +208,12 @@ func UniquePathsAvoiding(reserved, paths []string) []string {
 			spelled, ok := dirs[foldedPrefix]
 			if !ok {
 				name := comps[j]
-				// A file of this name came first: the folder takes the suffix.
+				// A file of this name came first: the folder takes the suffix,
+				// within what the rest of this path leaves of MaxPathLen, so
+				// the longer folder never pushes the whole path past it.
+				rest := len(p) - (len(strings.Join(comps[:j+1], "/")))
 				for n := 2; taken[strings.ToLower(prefix+name)]; n++ {
-					name = suffixed(comps[j], "-"+strconv.Itoa(n), MaxPathLen-len(prefix))
+					name = suffixed(comps[j], "-"+strconv.Itoa(n), MaxPathLen-len(prefix)-rest)
 				}
 				spelled = prefix + name + "/"
 				dirs[foldedPrefix] = spelled
@@ -220,6 +228,11 @@ func UniquePathsAvoiding(reserved, paths []string) []string {
 			prefix = spelled
 		}
 		name := comps[len(comps)-1]
+		if len(prefix)+len(name) > MaxPathLen {
+			// A folder renamed for an earlier member made this path longer:
+			// its file name is shortened to fit, keeping its extension.
+			name = suffixed(name, "", MaxPathLen-len(prefix))
+		}
 		cand := prefix + name
 		for n := 2; used(strings.ToLower(cand)); n++ {
 			cand = prefix + suffixed(name, "-"+strconv.Itoa(n), MaxPathLen-len(prefix))

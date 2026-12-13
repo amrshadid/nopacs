@@ -55,22 +55,34 @@ func (s Shape) packFormat() pack.Format {
 // Wrap returns what turns one part's payload into the members of its
 // archive, as it is cut: the layout's own files, and none of the computed
 // files (WrapWith), whose sizes follow from the part once it is cut. A
-// package cut into parts names each part's folder after the package and the
-// part, and each bag carries the package's id as its group (RFC 8493 2.2.2);
-// a package of one part has neither.
+// package of several parts, or one cut by a byte bound, names each part's
+// folder after the package and the part, and each bag carries the package's
+// id as its group with its place in it (RFC 8493 2.2.2), so the parts of one
+// package extract side by side and a reader tells a bag that is one of
+// several from a whole one; a package of one part that was not cut has
+// neither.
 func (s Shape) Wrap() pack.Wrap { return s.WrapWith(nil) }
+
+// partRoot returns the folder of part index of count.
+func (s Shape) partRoot(index, count int) (string, bool) {
+	if s.PartBytes > 0 || count > 1 {
+		return fmt.Sprintf("%s-part-%d", s.ID, index), true
+	}
+	return s.ID, false
+}
 
 // WrapWith is Wrap with extra files in every part: the files the archive
 // writes itself (the DICOMDIR, the table of instances, the list of what was
 // left out). A bag carries them as tag files, listed in its tag manifest, so
 // its payload stays the instances; every other layout archives them at the
-// folder's top and lists them in its manifest.
+// folder's top and lists them in its manifest. With the media layout each
+// part is so a whole DICOM file-set under its own folder, with its own
+// DICOMDIR (PS3.10 8.1).
 func (s Shape) WrapWith(extras []pack.Member) pack.Wrap {
 	return func(part []pack.Member, index, count int) ([]pack.Member, error) {
-		root := s.ID
+		root, several := s.partRoot(index, count)
 		o := pack.BagOptions{Root: root, Time: s.FixedTime}
-		if s.PartBytes > 0 {
-			root = fmt.Sprintf("%s-part-%d", s.ID, index)
+		if several {
 			o = pack.BagOptions{Root: root, Time: s.FixedTime, GroupID: s.ID, Index: index, Count: count}
 		}
 		if s.Layout == tenant.PackageBagIt {
@@ -107,10 +119,57 @@ func ExtraMembers(files []tenant.PackageFile, part int) []pack.Member {
 	return out
 }
 
+// PartReserve is the room every part keeps for the files the archive writes
+// itself (the DICOMDIR, the table of instances, the list of what was left
+// out), which are made only once the part is cut: Files of them, whose
+// content is at most Fixed bytes plus PerMember bytes for each member of the
+// part. Cut keeps each part's archive within PartBytes with that room
+// counted, so the files added later do not carry a part past its bound. The
+// zero value keeps no room.
+type PartReserve struct {
+	Files            int
+	Fixed, PerMember int64
+}
+
+// room returns the stand-ins of the files a part of n members carries: as
+// many as r.Files, named as long as the longest such file, the first as
+// large as their content may be with the padding each adds.
+func (s Shape) room(r PartReserve, n int) []pack.Member {
+	if r.Files <= 0 {
+		return nil
+	}
+	name := ""
+	for _, f := range []string{tenant.PackageFileDICOMDIR, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL, tenant.PackageFileLeftOut} {
+		if len(f) > len(name) {
+			name = f
+		}
+	}
+	out := make([]pack.Member, r.Files)
+	for i := range out {
+		// Distinct names, as long as the longest real one: a bag refuses
+		// two tag files of one name only by its own names, but a stand-in
+		// must measure as the real file it stands for.
+		out[i] = pack.Member{Path: fmt.Sprintf("%0*d", len(name), i), HasCRC32: true}
+	}
+	out[0].Size = r.Fixed + r.PerMember*int64(n) + int64(r.Files)*pack.PaddingBytes(s.packFormat())
+	return out
+}
+
 // Cut returns the payload members cut into parts, in order: one part when
 // PartBytes is zero and the members are at most MaxPartMembers. A part never
 // holds more than MaxPartMembers members, whatever PartBytes is.
 func (s Shape) Cut(payload []pack.Member) ([][]pack.Member, error) {
+	return s.CutReserving(payload, PartReserve{})
+}
+
+// CutReserving is Cut with room kept in every part for the files the archive
+// writes itself. A part cut by bytes is filled while the sum of what each
+// member adds to its archive (pack.EntryBytes, its manifest line and its
+// share of the room) stays within the bound: one pass over the members, then
+// one layout of each part to confirm it, never a layout of every candidate.
+// A part whose layout passes the bound anyway (a sum that was not an upper
+// bound) is cut again by laying out candidates, which is slow and exact.
+func (s Shape) CutReserving(payload []pack.Member, r PartReserve) ([][]pack.Member, error) {
 	if s.PartBytes <= 0 {
 		if len(payload) <= MaxPartMembers {
 			return [][]pack.Member{payload}, nil
@@ -123,19 +182,102 @@ func (s Shape) Cut(payload []pack.Member) ([][]pack.Member, error) {
 		}
 		return parts, nil
 	}
-	return pack.SplitPartsMax(s.packFormat(), payload, s.FixedTime, s.PartBytes, MaxPartMembers, s.Wrap())
+	if len(payload) == 0 {
+		return nil, nil
+	}
+	parts, err := s.cutBySum(payload, r)
+	if err != nil {
+		return nil, err
+	}
+	for i, part := range parts {
+		if len(part) < 2 {
+			continue
+		}
+		c, err := s.Container(part, i+1, len(parts), s.room(r, len(part)))
+		if err != nil {
+			return nil, err
+		}
+		if c.Size() > s.PartBytes {
+			return pack.SplitPartsMax(s.packFormat(), payload, s.FixedTime, s.PartBytes, MaxPartMembers,
+				func(part []pack.Member, index, count int) ([]pack.Member, error) {
+					return s.WrapWith(s.room(r, len(part)))(part, index, count)
+				})
+		}
+	}
+	return parts, nil
+}
+
+// cutBySum cuts payload by adding up an upper bound of what each member adds
+// to its part's archive, starting from an upper bound of what a part holds
+// besides its members.
+func (s Shape) cutBySum(payload []pack.Member, r PartReserve) ([][]pack.Member, error) {
+	format := s.packFormat()
+	// The widest numbering: a part's folder and bag-info hold its place and
+	// the count, which are never longer than this.
+	upper := len(payload)
+	empty, err := s.Container(nil, upper, upper, s.room(r, 0))
+	if err != nil {
+		return nil, err
+	}
+	layoutFiles := 1 // the plain manifest
+	if s.Layout == tenant.PackageBagIt {
+		layoutFiles = 4 // bagit.txt, bag-info.txt and the two manifests
+	}
+	// What grows with the members besides their own entries: each generated
+	// file's padding, the digits of Payload-Oxum (at most 19 for the bytes
+	// and 7 for the count) and the end records a large ZIP adds.
+	base := empty.Size() + int64(layoutFiles+r.Files)*pack.PaddingBytes(format) + 32 + pack.EndBytes(format)
+	root, _ := s.partRoot(upper, upper)
+	prefix := root + "/"
+	if s.Layout == tenant.PackageBagIt {
+		prefix += "data/"
+	}
+	cost := func(m pack.Member, sum int64) (int64, error) {
+		// An entry may start past 4 GiB, and need ZIP64 extras, only when
+		// what comes before it may reach there.
+		n, err := pack.EntryBytes(format, prefix+m.Path, m.Size, sum >= 1<<32-1, s.FixedTime)
+		if err != nil {
+			return 0, err
+		}
+		if s.Layout == tenant.PackageBagIt {
+			n += pack.BagManifestLine(m.Path)
+		} else {
+			n += pack.PlainManifestLine(m.Path)
+		}
+		return n + r.PerMember, nil
+	}
+	var parts [][]pack.Member
+	start, sum := 0, base
+	for i, m := range payload {
+		c, err := cost(m, sum)
+		if err != nil {
+			return nil, err
+		}
+		if n := i - start; n > 0 && (sum+c > s.PartBytes || n >= MaxPartMembers) {
+			parts = append(parts, payload[start:i:i])
+			start, sum = i, base
+			if c, err = cost(m, sum); err != nil {
+				return nil, err
+			}
+		}
+		sum += c
+	}
+	return append(parts, payload[start:len(payload):len(payload)]), nil
 }
 
 // ETag returns the package's entity tag: a hash of everything that fixes its
-// bytes (the shape, the path-safety version, the fixed time and each member's
-// path, size and SHA-256 in order), so two builds of one package, however
-// far apart or after a restart, carry one tag, and a package whose bytes
-// could differ carries another. A client that resumes a download with curl
-// -C - or wget -c does not compare bytes, so the tag must change whenever
-// the bytes could (RFC 9110 13.1.5).
+// bytes (the shape, the path-safety version, the container encoding, the
+// fixed time and each member's path, size and SHA-256 in order), so two
+// builds of one package, however far apart or after a restart, carry one
+// tag, and a package whose bytes could differ carries another. A client that
+// resumes a download with curl -C - or wget -c does not compare bytes, so the
+// tag must change whenever the bytes could (RFC 9110 13.1.5).
 func (s Shape) ETag(members []tenant.PackageMember, parts int, files []tenant.PackageFile) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "nopacs-package-v2\n%s\n%s\n%s\n%s\n%d\n%d\n%d\n%d\n%d\n", s.ID, s.Format, s.Layout, s.Metadata, s.PartBytes, s.FixedTime.Unix(), s.safePathVersion(), parts, len(members))
+	// v3: a package of several parts names each part's folder and bag, cut
+	// by bytes or not.
+	fmt.Fprintf(h, "nopacs-package-v3\n%s\n%s\n%s\n%s\n%d\n%d\n%d\n%d\n%d\n%d\n", s.ID, s.Format, s.Layout, s.Metadata, s.PartBytes, s.FixedTime.Unix(),
+		s.safePathVersion(), pack.EncodingVersion, parts, len(members))
 	for _, m := range members {
 		fmt.Fprintf(h, "%d %d %s %d %x\n", m.Ord, m.Part, m.Path, m.Size, m.SHA256)
 	}
@@ -154,9 +296,10 @@ func PartTag(etag string, n int) string { return `"` + etag + "-" + strconv.Itoa
 // Rows makes the rows a package stores from the items, in order: each
 // path made from template and the whole set made unique, each size and
 // SHA-256 as archived, and the CRC-32 as given by crcs (by SOP Instance
-// UID; absent is unknown). The rows are numbered into parts by Cut over the
-// same members.
-func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32) ([]tenant.PackageMember, [][]pack.Member, error) {
+// UID; absent is unknown). The rows are numbered into parts by CutReserving
+// over the same members, with room kept for the files the archive writes
+// itself.
+func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32, room PartReserve) ([]tenant.PackageMember, [][]pack.Member, error) {
 	var paths []string
 	if s.Layout == tenant.PackageMedia {
 		// The File IDs are the paths (PS3.10 8.2, 8.5): numbered in archive
@@ -188,7 +331,7 @@ func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32) ([]t
 		crc := crcs[it.Instance.SOPInstanceUID]
 		payload[i] = pack.Member{Path: paths[i], Size: it.Instance.Length, SHA256: it.Instance.ArchivedSHA256, CRC32: crc.Sum, HasCRC32: crc.Known}
 	}
-	parts, err := s.Cut(payload)
+	parts, err := s.CutReserving(payload, room)
 	if err != nil {
 		return nil, nil, err
 	}

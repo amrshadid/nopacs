@@ -272,6 +272,7 @@ func New(cfg Config) (Handlers, error) {
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
 		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
 		nodes: cfg.Nodes, tlsDir: cfg.TLSDir,
+		plans: &checkedread.Slots{Limits: func() (int, int) { return maxPlansPerCaller, maxPlansAtOnce }},
 	}
 	if c.webhooks == nil {
 		c.webhooks = noWebhooks{}
@@ -443,6 +444,9 @@ type core struct {
 	bounds rateBuckets
 	// layouts holds the layouts of the package parts being served.
 	layouts layoutCache
+	// plans counts the download packages being planned or made now, per
+	// caller and in all (maxPlansPerCaller, maxPlansAtOnce).
+	plans *checkedread.Slots
 	// trials holds a place for each trial run or explanation running, at
 	// most MaxTrialsAtOnce, since each holds its files in memory.
 	trials chan struct{}
@@ -551,6 +555,10 @@ type core struct {
 		// bytes from the storage, with the request's context, so a test can
 		// hold a transfer open while it changes the package.
 		packageRead func(ctx context.Context)
+		// packageLookupFails, when set, is the error each check of a
+		// package during its transfer meets instead of the database's
+		// answer, so a test can make the lookup fail as a passing fault.
+		packageLookupFails func() error
 		// crcFilled, when set, is told each time a ZIP's plan reads an
 		// instance for its CRC-32.
 		crcFilled func()

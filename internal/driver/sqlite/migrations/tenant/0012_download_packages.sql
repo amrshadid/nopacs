@@ -71,11 +71,13 @@ CREATE TABLE package_left_out (
 -- The files the archive writes itself when its bytes are fixed: a file-set's DICOMDIR, the table of
 -- instances (metadata.csv or metadata.jsonl) and the list of what was left out, by the part they are
 -- in. Their bytes are kept, not made again at each request, so a resumed range reads the bytes the
--- first request did and the archive's length is known before any is sent.
+-- first request did and the archive's length is known before any is sent. A row holds up to tens of
+-- MiB, so the table keeps its rowid: SQLite advises WITHOUT ROWID only for rows small beside a page,
+-- since such a table keeps each row whole in its key's b-tree.
 CREATE TABLE package_files (
     package_id TEXT    NOT NULL,
     part       INTEGER NOT NULL CHECK (part >= 0),
     name       TEXT    NOT NULL CHECK (name IN ('DICOMDIR', 'metadata.csv', 'metadata.jsonl', 'left-out.txt')),
     content    BLOB    NOT NULL CHECK (length(content) > 0),
     PRIMARY KEY (package_id, part, name)
-) STRICT, WITHOUT ROWID;
+) STRICT;

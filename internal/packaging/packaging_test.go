@@ -173,7 +173,7 @@ func TestReservedManifestNameIsNotAPayloadPath(t *testing.T) {
 		{Instance: tenant.SeriesInstance{SOPInstanceUID: "1.2.3", Length: 3, ArchivedSHA256: tenant.SHA256{1}}},
 	}
 	shape := packaging.Shape{ID: "pkg1", Format: tenant.PackageTar, Layout: tenant.PackagePlain, FixedTime: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)}
-	rows, parts, err := shape.Rows(items, tmpl, nil)
+	rows, parts, err := shape.Rows(items, tmpl, nil, packaging.PartReserve{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestReservedManifestNameIsNotAPayloadPath(t *testing.T) {
 	// A bag keeps its payload under data/, so nothing is reserved there.
 	bag := shape
 	bag.Layout = tenant.PackageBagIt
-	brows, _, err := bag.Rows(items, tmpl, nil)
+	brows, _, err := bag.Rows(items, tmpl, nil, packaging.PartReserve{})
 	if err != nil || brows[0].Path != pack.PlainManifest {
 		t.Errorf("a bag renamed its payload %q (%v)", brows[0].Path, err)
 	}

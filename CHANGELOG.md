@@ -26,26 +26,44 @@ All notable changes to NoPACs are written here. The form is
   RevokePackage) is in the API and the Python and TypeScript clients. Each
   instance's CRC-32 is now recorded at reception beside its SHA-256 (read
   once from storage for older instances).
+  A package of several parts, or one with `part_bytes`, has a folder
+  `<package id>-part-<n>` in each part, whole on its own (its manifest, its
+  bag with `Bag-Group-Identifier` and `Bag-Count`, or its file-set with its
+  `DICOMDIR`); the part bound counts the whole archive, the files the
+  archive adds included. A series relabeled or moved while a package is
+  planned makes the request fail (aborted; ask again), and a key plans or
+  makes at most two packages at once (eight on the server). A masked key's
+  package withholds from its paths and table the series values the catalog
+  withholds from it, and a masked `MEDIA` package leaves such a series out
+  whole, with the reason. A transfer cut because its package was revoked,
+  expired or ended is recorded with that reason, and a passing database
+  fault never cuts one. A file whose folder takes the collision suffix
+  stays within the path bound (path rules version 3).
 - Download packages in another transfer syntax: a package asked in a
   lossless transfer syntax is prepared by the server (each instance
   converted once and written to the package's own place on the tenant's
   storage), answers 503 with Retry-After until it is ready, names the
   instances that cannot be converted without loss as left out, and has its
-  converted bytes purged when it ends. The events `download_ready`,
-  `download_expired`, `download_revoked` and `download_gone` tell a
-  platform when a package is ready or has ended.
+  converted bytes purged when it ends. The converted copies of a tenant's
+  packages are bounded by `download.prepared-bytes` (100 GiB by default; 0
+  allows none): a package that would pass it ends gone and its bytes are
+  purged, and a conversion waits while its storage is below
+  `storage.reserve`. The events `download_ready`, `download_expired`,
+  `download_revoked` and `download_gone` tell a platform when a package is
+  ready or has ended.
 - Download packages from the command line (`nopacs dataset package
   create`, `show`, `list`, `revoke`; create shows the plan and asks before
   it makes the link), from an assistant (the `manage_packages` tool) and
   from the interactive program (a packages screen), a runnable
   platform-flow example for the Python client, and `make prove-downloads`,
   which holds packages to curl, tar, unzip, Python, 7-Zip and bagit.py. A
-  file whose path is another member's folder is given a fixed suffix (path
-  rules version 2), so the same set always makes the same paths.
+  file whose path is another member's folder is given a fixed suffix, so
+  the same set always makes the same paths.
   The `manage_packages` tool never answers a package's link into the
   conversation: it writes the link to a new private file in the folder
   `nopacs mcp --links-dir` names (by default beside the contexts file) and
-  answers the file's path.
+  answers the file's path; it refuses a links folder that the group or
+  others can read or write (`chmod 700`).
 - Download packages as a DICOM file-set and with a table beside the files:
   the layout `MEDIA` makes the package a DICOM file-set (PS3.10), with File
   IDs and a `DICOMDIR` built from the series' metadata files and fixed with

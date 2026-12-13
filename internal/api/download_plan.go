@@ -35,6 +35,27 @@ const (
 	maxCRCFillBytes     = int64(8) << 30
 )
 
+// The bounds of the packages planned at once. A plan holds every instance of
+// its set in memory (up to tenant.MaxPackageMembers), with its path and the
+// files the archive writes itself, and reads the catalog and storages to
+// make them, so a caller that sends many requests at once is held to a few
+// (OWASP API4:2023), and the server to a few more.
+const (
+	maxPlansPerCaller = 2
+	maxPlansAtOnce    = 8
+)
+
+// takePlan holds one of the caller's places to plan or make a package, or
+// answers Exhausted when it holds all of them, or the server does.
+func (c *core) takePlan(d access.Decision) (func(), error) {
+	release, err := c.plans.Take(ownerOf(d))
+	if err != nil {
+		return nil, fault.New(fault.Exhausted, "the caller is planning or making "+strconv.Itoa(maxPlansPerCaller)+
+			" download packages already, or the server as many as it makes at once; try again when one ends")
+	}
+	return release, nil
+}
+
 // builtPackage is a package as it would be made, before anything is stored.
 type builtPackage struct {
 	shape    packaging.Shape
@@ -42,9 +63,12 @@ type builtPackage struct {
 	now      time.Time
 	expires  time.Time
 	rows     []tenant.PackageMember
-	left     []tenant.PackageLeftOut
-	etag     string
-	bytes    int64
+	// series holds, for each row in order, the labels of the series its
+	// path was made from, as they were read.
+	series []label.Path
+	left   []tenant.PackageLeftOut
+	etag   string
+	bytes  int64
 	// storage is where a prepared package's converted bytes are written: the
 	// storage of its first instance. Empty for a package served as archived.
 	storage string
@@ -148,8 +172,18 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	if err != nil {
 		return builtPackage{}, err
 	}
+	if ask.transferSyntax != "" {
+		most, err := values.DownloadPreparedBytes(ctx)
+		if err != nil {
+			return builtPackage{}, err
+		}
+		if most == 0 {
+			return builtPackage{}, tenant.Precondition("the tenant's download.prepared-bytes allows no package in another transfer syntax: ask for the instances as stored")
+		}
+	}
 
-	spec := packaging.Spec{References: refs, Exclude: excl, Masked: d.Masked(), MaxMembers: tenant.MaxPackageMembers, MaxBytes: maxBytes}
+	spec := packaging.Spec{References: refs, Exclude: excl, Masked: d.Masked(), Media: ask.layout == v1.PackageLayout_PACKAGE_LAYOUT_MEDIA,
+		MaxMembers: tenant.MaxPackageMembers, MaxBytes: maxBytes}
 	if node != nil {
 		if spec.Series, err = c.searchSeries(ctx, p, d, node); err != nil {
 			return builtPackage{}, err
@@ -184,18 +218,41 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 			return builtPackage{}, err
 		}
 	}
-	rows, parts, err := shape.Rows(res.Items, tmpl, crcs)
-	if err != nil {
-		return builtPackage{}, invalid("path_template", err.Error())
+	b := builtPackage{shape: shape, template: tmpl, now: now, expires: now.Add(life).Truncate(time.Second), left: res.LeftOut, bytes: res.Bytes}
+	for _, it := range res.Items {
+		b.series = append(b.series, it.Path)
 	}
-	b := builtPackage{shape: shape, template: tmpl, now: now, expires: now.Add(life).Truncate(time.Second), rows: rows, left: res.LeftOut, bytes: res.Bytes}
 	if prepared {
 		b.storage = res.Items[0].Instance.Storage
 	}
-	files, err := c.packageFiles(ctx, d, p, ask, shape, id, rows, res.LeftOut)
-	if err != nil {
-		return builtPackage{}, err
+	// The files the archive writes itself are made from the parts, once they
+	// are cut, so the cut keeps room for them; a part they carry past its
+	// bound all the same is cut again with more room, so a part served is
+	// never larger than part_bytes.
+	room := packaging.RoomFor(shape, res.LeftOut)
+	var parts [][]pack.Member
+	var files []tenant.PackageFile
+	for attempt := 1; ; attempt++ {
+		b.rows, parts, err = shape.Rows(res.Items, tmpl, crcs, room)
+		if err != nil {
+			return builtPackage{}, invalid("path_template", err.Error())
+		}
+		if files, err = c.packageFiles(ctx, d, p, ask, shape, id, b.rows, res.LeftOut); err != nil {
+			return builtPackage{}, err
+		}
+		more, over, err := packaging.RoomNeeded(shape, parts, files, room)
+		if err != nil {
+			return builtPackage{}, err
+		}
+		if !over {
+			break
+		}
+		if attempt == packaging.MaxCuts {
+			return builtPackage{}, fault.New(fault.Internal, "the files a package's parts carry do not fit within part_bytes after "+strconv.Itoa(packaging.MaxCuts)+" cuts")
+		}
+		room = more
 	}
+	rows := b.rows
 	for i, part := range parts {
 		b.partFiles = append(b.partFiles, int64(len(part)))
 		if prepared {
@@ -238,7 +295,7 @@ func (c *core) packageFiles(ctx context.Context, d access.Decision, p tenant.Pip
 	defer release()
 	stores := c.newReadStores(p, ask.tenant)
 	defer stores.Close()
-	pk := tenant.Package{ID: id, Layout: shape.Layout, Metadata: shape.Metadata, TransferSyntax: ask.transferSyntax}
+	pk := tenant.Package{ID: id, Layout: shape.Layout, Metadata: shape.Metadata, TransferSyntax: ask.transferSyntax, Masked: d.Masked()}
 	files, err := packaging.Computed{DB: p, Source: stores}.Files(ctx, pk, rows, left)
 	if err != nil {
 		return nil, err

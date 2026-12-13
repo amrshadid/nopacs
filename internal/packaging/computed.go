@@ -174,6 +174,11 @@ func (c Computed) dicomdir(ctx context.Context, p tenant.Package, members []tena
 		if err != nil {
 			return nil, err
 		}
+		if p.Masked && cs.AsReceived {
+			// The set left such a series out when it was resolved; one that
+			// took an instance archived as received since is refused here.
+			return nil, fault.New(fault.Precondition, MaskedMediaReason)
+		}
 		if err := c.addSeries(ctx, idx, p, cs, path, groups[seriesKey(path)]); err != nil {
 			return nil, err
 		}
@@ -279,17 +284,25 @@ func (c Computed) table(ctx context.Context, p tenant.Package, members []tenant.
 		if err != nil {
 			return nil, err
 		}
-		got, err := c.seriesRows(ctx, cs, path)
+		got, err := c.seriesRows(ctx, path, p.Masked)
 		if err != nil {
 			return nil, err
 		}
+		// The catalog withholds from a masked key the values read from the
+		// files of a series with an instance archived as received (a mixed
+		// one too): its rows carry neither its Series Instance UID nor its
+		// values, as the catalog's own answer to that key does not.
+		withheld := p.Masked && cs.AsReceived
 		for _, m := range groups[seriesKey(path)] {
 			r, ok := got[m.SOPInstanceUID]
-			if !ok {
-				// The search tables hold no row yet: the archive's own values
-				// are written and the rest left empty.
+			if !ok || withheld {
+				// The search tables hold no row yet, or none the key may read:
+				// the archive's own values are written and the rest left empty.
 				r = tenantRow{in: tenant.SearchInstance{SeriesID: cs.ID, StudyID: cs.StudyID, PatientID: cs.PatientID, PatientLabel: path.Patient,
 					StudyLabel: path.Study, SeriesLabel: path.Series, SeriesUID: cs.SeriesUID, SOPInstanceUID: m.SOPInstanceUID}}
+			}
+			if withheld {
+				r.in.SeriesUID = ""
 			}
 			rows[m.SOPInstanceUID] = r
 		}
@@ -333,8 +346,10 @@ type tenantRow struct {
 }
 
 // seriesRows reads the instance rows of one series from the search tables,
-// by SOP Instance UID.
-func (c Computed) seriesRows(ctx context.Context, cs tenant.CatalogSeries, path label.Path) (map[string]tenantRow, error) {
+// by SOP Instance UID, as a masked key's search reads them when masked
+// (tenant.SearchQuery.Hide): none of a series with an instance archived as
+// received, and no series value of a study with one.
+func (c Computed) seriesRows(ctx context.Context, path label.Path, masked bool) (map[string]tenantRow, error) {
 	text := fmt.Sprintf("has patient (patient.label == %q) and has study (study.label == %q) and has series (series.label == %q)", path.Patient, path.Study, path.Series)
 	node, err := query.Parse(text)
 	if err != nil {
@@ -348,7 +363,7 @@ func (c Computed) seriesRows(ctx context.Context, cs tenant.CatalogSeries, path 
 	for i, f := range metadataFields {
 		fields[i] = f.Name
 	}
-	q := tenant.SearchQuery{Level: query.LevelInstance, Condition: node, Fields: fields, Page: master.Page{Limit: master.MaxPageLimit}}
+	q := tenant.SearchQuery{Level: query.LevelInstance, Condition: node, Fields: fields, Hide: masked, Page: master.Page{Limit: master.MaxPageLimit}}
 	out := map[string]tenantRow{}
 	for {
 		got, err := c.DB.Search(ctx, q)

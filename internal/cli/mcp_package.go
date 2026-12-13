@@ -5,8 +5,10 @@ package cli
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/amrshadid/nopacs/internal/cli/contexts"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -39,11 +41,42 @@ func (t *mcpTools) packageLinkFile() (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fault.Wrap(fault.Internal, err, "cannot make the folder "+dir+" for package links: "+err.Error())
 	}
+	if err := privateFolder(dir); err != nil {
+		return "", err
+	}
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fault.Wrap(fault.Internal, err, "cannot name a link file: "+err.Error())
 	}
 	return filepath.Join(dir, "links-"+hex.EncodeToString(b[:])+".txt"), nil
+}
+
+// privateFolder refuses a folder of package links that already existed
+// open to others: MkdirAll keeps the mode of a folder it did not make, and
+// a link file in a folder others can list or write is a link they can find,
+// swap or remove. The folder must be the person's own, a real folder (not a
+// symbolic link that sends the files elsewhere), and closed to the group
+// and to others. Windows keeps no such mode bits, and its folders under the
+// person's profile carry an access list of their own, so the mode is not
+// asked there.
+func privateFolder(dir string) error {
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return fault.Wrap(fault.Internal, err, "cannot read the folder "+dir+" for package links: "+err.Error())
+	}
+	if !st.IsDir() {
+		return fault.New(fault.Precondition, "the folder for package links "+dir+" is not a folder (a symbolic link or a file): make it a folder of your own")
+	}
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	if !ownedByCaller(st) {
+		return fault.New(fault.Precondition, "the folder for package links "+dir+" belongs to another user: links are written only to a folder of your own")
+	}
+	if st.Mode().Perm()&0o077 != 0 {
+		return fault.New(fault.Precondition, fmt.Sprintf("the folder for package links %s can be read or written by others (mode %#o): run chmod 700 %s, then ask again", dir, st.Mode().Perm(), dir))
+	}
+	return nil
 }
 
 // packageLinkNext is what the answer to a made package tells the assistant

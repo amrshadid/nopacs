@@ -3,6 +3,9 @@
 package tenanttest
 
 import (
+	"strings"
+
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -147,6 +150,60 @@ func testPackagesGoneOnRelabel(e *cenv) {
 		e.Errorf("a package of an instance after a relabel: %v", err)
 	}
 	e.wantPackage("after-relabel", tenant.PackageReady, "")
+}
+
+// testPackageRefusedWhenRelabeledWhilePlanned guards the labels a package's
+// paths were made from: a package that names them is stored while they are
+// the catalog's, and refused as Aborted, storing nothing, when a relabel
+// committed between its plan and its storing (a relabel ends only the
+// packages already stored); planned again on the new labels, it is stored.
+func testPackageRefusedWhenRelabeledWhilePlanned(e *cenv) {
+	a, _ := e.setupTwo()
+	files := []tenant.ReceivedFile{a.files[0], a.files[3]}
+	labels := func() []label.Path {
+		e.Helper()
+		got, err := e.p.InstanceSeriesPaths(e.ctx, []string{files[0].SOPInstanceUID, files[1].SOPInstanceUID})
+		e.ok("InstanceSeriesPaths", err)
+		return []label.Path{got[files[0].SOPInstanceUID], got[files[1].SOPInstanceUID]}
+	}
+	planned := func(id string, n int, series []label.Path) tenant.NewPackage {
+		np := newPackage(id, n)
+		np.Series = series
+		return np
+	}
+	beforeLabels := labels()
+	if _, err := e.p.CreatePackage(e.ctx, planned("on-current", 1, beforeLabels), e.membersOf(files...), nil, at(50), e.audit()); err != nil {
+		e.Fatalf("a package on the catalog's labels: %v", err)
+	}
+	before := beforeLabels[0]
+	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: before.Patient, Study: before.Study, Series: before.Series}, "ser-renamed", 500)
+	e.ok("PrepareCorrection of a relabel", err)
+	seriesList, err := e.p.CorrectionSeries(e.ctx, c.ID)
+	e.ok("CorrectionSeries", err)
+	manifests := map[string]tenant.SHA256{}
+	for i, s := range seriesList {
+		manifests[s.SeriesUID] = sum(900 + i)
+	}
+	e.commit(c.ID, 600, manifests)
+	_, err = e.p.CreatePackage(e.ctx, planned("on-old", 2, beforeLabels), e.membersOf(files...), nil, at(610), e.audit())
+	e.wantKind("a package planned on the labels before a relabel", err, fault.Aborted)
+	if err != nil && !strings.Contains(fault.Message(err), "ask again") {
+		e.Errorf("the refusal %q does not say to ask again", fault.Message(err))
+	}
+	if _, err := e.p.Package(e.ctx, "on-old"); fault.KindOf(err) != fault.NotFound {
+		e.Errorf("the refused package was stored: %v", err)
+	}
+	afterLabels := labels()
+	if afterLabels[0].Series != "ser-renamed" {
+		e.Fatalf("the relabeled series is %+v", afterLabels[0])
+	}
+	if _, err := e.p.CreatePackage(e.ctx, planned("on-new", 3, afterLabels), e.membersOf(files...), nil, at(620), e.audit()); err != nil {
+		e.Errorf("a package planned again on the new labels: %v", err)
+	}
+	// The series of every member or of none: a list of another length is
+	// not a plan.
+	_, err = e.p.CreatePackage(e.ctx, planned("short", 4, afterLabels[:1]), e.membersOf(files...), nil, at(630), e.audit())
+	e.wantInvalid("a package naming the series of some members", err, "every member")
 }
 
 // testRebuildEndsPackages guards a rebuild's activation: a package whose

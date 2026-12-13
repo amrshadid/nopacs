@@ -29,6 +29,14 @@ type Reads interface {
 // originals.
 const MaskedReason = "a masked key reads only de-identified instances; these were archived as received"
 
+// MaskedMediaReason is why a masked key's file-set leaves out a series whose
+// values the catalog withholds from such a key: its DICOMDIR's series and
+// study records copy the Series and Study Instance UIDs, the modality and the
+// series number from the instances' headers (PS3.3 F.5), which may be the
+// sender's originals when the series, or its study, holds an instance
+// archived as received.
+const MaskedMediaReason = "a masked key's DICOMDIR would copy identifiers withheld from it: this series, or its study, holds instances archived as received; the plain and bagit layouts carry its de-identified instances"
+
 // Spec is a set to resolve: what the request named, already parsed.
 type Spec struct {
 	// References are patient[/study[/series[/instance]]], by labels, each of
@@ -39,8 +47,14 @@ type Spec struct {
 	// Series are series a search found, taken whole.
 	Series []label.Path
 	// Masked says a masked key asks: instances archived as received are left
-	// out and named.
+	// out and named, and the values of a series the catalog withholds from
+	// such a key (CatalogSeries.AsReceived) are none in its items.
 	Masked bool
+	// Media says the package is a DICOM file-set, whose DICOMDIR copies
+	// identifiers from the instances' headers: with Masked, a series whose
+	// values are withheld, or whose study's are, is left out whole and named
+	// (MaskedMediaReason).
+	Media bool
 	// MaxMembers bounds the instances the set may hold; one more is refused.
 	MaxMembers int
 	// MaxBytes bounds the bytes of the set; more is a failed precondition.
@@ -143,6 +157,7 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 
 	var out Resolved
 	seen := map[string]bool{}
+	studies := map[string]bool{}
 	for _, k := range order {
 		j := jobs[k]
 		if !j.have {
@@ -156,6 +171,29 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 		held, err := expand(ctx, r, j, p)
 		if err != nil {
 			return Resolved{}, err
+		}
+		// The catalog withholds from a masked key the values of a series with
+		// an instance archived as received (a mixed one too): its items carry
+		// none, so no path or table gives them.
+		withheld := s.Masked && j.values.AsReceived
+		if s.Masked && s.Media {
+			hidden, err := withheldStudy(ctx, r, studies, p)
+			if err != nil {
+				return Resolved{}, err
+			}
+			if withheld || hidden {
+				n := 0
+				for _, in := range held {
+					if !excluded([]string{p.Patient, p.Study, p.Series, in.SOPInstanceUID}) {
+						n++
+					}
+				}
+				if n > 0 && len(out.LeftOut) < tenant.MaxPackageLeftOut {
+					out.LeftOut = append(out.LeftOut, tenant.PackageLeftOut{Ref: p.Patient + "/" + p.Study + "/" + p.Series,
+						Reason: strconv.Itoa(n) + " instance(s): " + MaskedMediaReason})
+				}
+				continue
+			}
 		}
 		var numbers map[string]int64
 		if wantNumbers && s.Numbers != nil && len(held) > 0 {
@@ -177,8 +215,11 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 				continue
 			}
 			seen[key] = true
-			it := Item{Path: p, Modality: j.values.Values.Modality, SeriesDescription: j.values.Values.SeriesDescription,
-				SeriesNumber: j.values.Values.SeriesNumber, HasSeriesNumber: j.values.Values.HasSeriesNumber, Instance: in}
+			it := Item{Path: p, Instance: in}
+			if !withheld {
+				it.Modality, it.SeriesDescription = j.values.Values.Modality, j.values.Values.SeriesDescription
+				it.SeriesNumber, it.HasSeriesNumber = j.values.Values.SeriesNumber, j.values.Values.HasSeriesNumber
+			}
 			if n, ok := numbers[in.SOPInstanceUID]; ok {
 				it.InstanceNumber, it.HasInstanceNumber = n, true
 			}
@@ -201,6 +242,22 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 	}
 	sortItems(out.Items)
 	return out, nil
+}
+
+// withheldStudy reports whether the catalog withholds the values of the
+// study of series p from a masked key (CatalogStudy.AsReceived), reading
+// each study once into seen.
+func withheldStudy(ctx context.Context, r Reads, seen map[string]bool, p label.Path) (bool, error) {
+	k := label.Fold(p.Patient) + "/" + label.Fold(p.Study)
+	if v, ok := seen[k]; ok {
+		return v, nil
+	}
+	st, err := r.CatalogStudy(ctx, p.Patient, p.Study)
+	if err != nil {
+		return false, notFoundAs(err, p.Patient+"/"+p.Study)
+	}
+	seen[k] = st.AsReceived
+	return st.AsReceived, nil
 }
 
 // coveredBy reports whether some reference in refs names p or a part above

@@ -92,7 +92,7 @@ func (t *tenantPackages) prepare(ctx context.Context, deps *transferDeps, ids []
 	values := deps.values.OnTenant(t.st)
 	p, err := packaging.NewPreparer(packaging.PrepareConfig{
 		DB: t.st, Source: stores, Catalog: t.st, Decode: deps.reads, Open: t.open,
-		MaxBytes: values.DownloadPackageBytes, Now: t.w.now, Log: t.log,
+		MaxBytes: values.DownloadPackageBytes, MaxPrepared: values.DownloadPreparedBytes, Reserve: deps.values.Reserve, Now: t.w.now, Log: t.log,
 	})
 	if err != nil {
 		return err

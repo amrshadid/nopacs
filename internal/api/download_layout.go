@@ -14,9 +14,14 @@ import (
 // laying the part out costs one pass over its members (up to
 // tenant.MaxPartMembers), so the layout is built once and shared while the
 // requests last, and dropped soon after: memory holds a few parts for a few
-// minutes, never every part of every package.
+// minutes, never every part of every package. The bytes the kept layouts
+// take (Container.MemBytes: the members, their paths and the computed files
+// a part carries, such as a large DICOMDIR or metadata table) are bounded
+// as well as their count, since a part of many members costs far more than
+// a small one; a layout larger than the bound alone is served and not kept.
 const (
 	layoutEntries = 8
+	layoutBytes   = 256 << 20
 	layoutLife    = 2 * time.Minute
 )
 
@@ -30,8 +35,9 @@ type layoutKey struct {
 
 // layoutEntry is a built layout and when it was built.
 type layoutEntry struct {
-	cont *pack.Container
-	at   time.Time
+	cont  *pack.Container
+	at    time.Time
+	bytes int64
 }
 
 // layoutFlight is a layout being built, which a request for the same one
@@ -51,6 +57,11 @@ type layoutCache struct {
 	mu      sync.Mutex
 	entries map[layoutKey]layoutEntry
 	flights map[layoutKey]*layoutFlight
+	// held is the sum of the kept entries' bytes.
+	held int64
+	// maxBytes, when set, replaces layoutBytes, so a test can reach the
+	// bound with small layouts.
+	maxBytes int64
 }
 
 // get returns the layout for k, building it with build when none younger than
@@ -64,7 +75,7 @@ func (l *layoutCache) get(k layoutKey, build func() (*pack.Container, error)) (*
 				l.mu.Unlock()
 				return e.cont, nil
 			}
-			delete(l.entries, k)
+			l.drop(k)
 		}
 		f, building := l.flights[k]
 		if !building {
@@ -95,19 +106,28 @@ func (l *layoutCache) get(k layoutKey, build func() (*pack.Container, error)) (*
 	}
 }
 
-// store keeps a layout and drops the oldest ones past layoutEntries, and
-// those past their life. The caller holds mu.
+// store keeps a layout and drops those past their life, then the oldest
+// until both layoutEntries and the byte bound hold with it. A layout larger
+// than the byte bound alone is not kept. The caller holds mu.
 func (l *layoutCache) store(k layoutKey, c *pack.Container) {
 	if l.entries == nil {
 		l.entries = map[layoutKey]layoutEntry{}
 	}
+	most := int64(layoutBytes)
+	if l.maxBytes > 0 {
+		most = l.maxBytes
+	}
+	size := c.MemBytes()
 	now := time.Now()
 	for old, e := range l.entries {
 		if now.Sub(e.at) >= layoutLife {
-			delete(l.entries, old)
+			l.drop(old)
 		}
 	}
-	for len(l.entries) >= layoutEntries {
+	if size > most {
+		return
+	}
+	for len(l.entries) >= layoutEntries || (len(l.entries) > 0 && l.held+size > most) {
 		var oldest layoutKey
 		var at time.Time
 		for key, e := range l.entries {
@@ -115,7 +135,17 @@ func (l *layoutCache) store(k layoutKey, c *pack.Container) {
 				oldest, at = key, e.at
 			}
 		}
-		delete(l.entries, oldest)
+		l.drop(oldest)
 	}
-	l.entries[k] = layoutEntry{cont: c, at: now}
+	l.entries[k] = layoutEntry{cont: c, at: now, bytes: size}
+	l.held += size
+}
+
+// drop removes the entry of k and its bytes from the sum. The caller holds
+// mu.
+func (l *layoutCache) drop(k layoutKey) {
+	if e, ok := l.entries[k]; ok {
+		l.held -= e.bytes
+		delete(l.entries, k)
+	}
 }

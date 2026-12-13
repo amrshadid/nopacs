@@ -38,6 +38,10 @@ type Member struct {
 	// Open returns the bytes [offset, offset+length) of the content. The
 	// returned reader may deliver fewer bytes only by failing.
 	Open func(ctx context.Context, offset, length int64) (io.ReadCloser, error)
+
+	// held is the bytes of content the member keeps in memory: its whole
+	// size for one BytesMember made, zero for one read from elsewhere.
+	held int64
 }
 
 // BytesMember makes a Member whose content is held in memory, with its
@@ -50,6 +54,7 @@ func BytesMember(path string, content []byte) Member {
 		SHA256:   sha256.Sum256(content),
 		CRC32:    crc32.ChecksumIEEE(content),
 		HasCRC32: true,
+		held:     int64(len(content)),
 		Open: func(_ context.Context, offset, length int64) (io.ReadCloser, error) {
 			if offset < 0 || length < 0 || offset+length > int64(len(content)) {
 				return nil, fmt.Errorf("pack: range %d+%d outside %d bytes of %s", offset, length, len(content), path)

@@ -82,6 +82,11 @@ func (t *Tenant) RecordPreparedMember(ctx context.Context, id string, ord int, m
 	return t.sending().RecordPreparedMember(ctx, id, ord, m)
 }
 
+// PreparedBytes implements tenant.Packages.
+func (t *Tenant) PreparedBytes(ctx context.Context) (int64, error) {
+	return t.sending().PreparedBytes(ctx)
+}
+
 // LeavePreparedMemberOut implements tenant.Packages.
 func (t *Tenant) LeavePreparedMemberOut(ctx context.Context, id string, ord int, left tenant.PackageLeftOut) (tenant.Package, error) {
 	return t.sending().LeavePreparedMemberOut(ctx, id, ord, left)

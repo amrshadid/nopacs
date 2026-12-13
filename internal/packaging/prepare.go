@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
@@ -39,6 +40,9 @@ const (
 const (
 	goneNoMember = "no instance of the package could be converted into the requested transfer syntax"
 	goneTooLarge = "the converted instances hold more bytes than the tenant's download.package-bytes allows"
+	// goneTooManyPrepared: the converted copies of the tenant's packages
+	// would hold more than download.prepared-bytes.
+	goneTooManyPrepared = "the converted copies of the tenant's packages would hold more bytes than its download.prepared-bytes allows"
 )
 
 // prepareBatch is how many members one look at the database takes up.
@@ -52,6 +56,7 @@ type PrepareDB interface {
 	PackageMembersToPrepare(ctx context.Context, id string, limit int) ([]tenant.PackageMember, error)
 	PackageLeftOut(ctx context.Context, id string) ([]tenant.PackageLeftOut, error)
 	RecordPreparedMember(ctx context.Context, id string, ord int, m tenant.PreparedMember) error
+	PreparedBytes(ctx context.Context) (int64, error)
 	LeavePreparedMemberOut(ctx context.Context, id string, ord int, left tenant.PackageLeftOut) (tenant.Package, error)
 	SetPackageState(ctx context.Context, id string, c tenant.PackageStateChange) (tenant.Package, error)
 	InstanceSeriesPaths(ctx context.Context, uids []string) (map[string]label.Path, error)
@@ -87,6 +92,11 @@ type PrepareConfig struct {
 	Open func(ctx context.Context, storage string) (blob.Store, error)
 	// MaxBytes returns the tenant's download.package-bytes.
 	MaxBytes func(ctx context.Context) (int64, error)
+	// MaxPrepared returns the tenant's download.prepared-bytes.
+	MaxPrepared func(ctx context.Context) (int64, error)
+	// Reserve returns the installation's storage.reserve, the free space a
+	// write leaves on a storage, as reception keeps it.
+	Reserve func(ctx context.Context) (settings.Reserve, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Log is where a member left out is said; nil logs nothing.
@@ -105,8 +115,9 @@ type Preparer struct{ cfg PrepareConfig }
 // NewPreparer returns a Preparer over cfg, or an Invalid error when a part
 // of cfg is missing.
 func NewPreparer(cfg PrepareConfig) (*Preparer, error) {
-	if cfg.DB == nil || cfg.Source == nil || cfg.Catalog == nil || cfg.Decode == nil || cfg.Open == nil || cfg.MaxBytes == nil {
-		return nil, fault.New(fault.Invalid, "a preparer needs a database, a source, the catalog, the decode bounds, a storage opener and the package size bound")
+	if cfg.DB == nil || cfg.Source == nil || cfg.Catalog == nil || cfg.Decode == nil || cfg.Open == nil || cfg.MaxBytes == nil ||
+		cfg.MaxPrepared == nil || cfg.Reserve == nil {
+		return nil, fault.New(fault.Invalid, "a preparer needs a database, a source, the catalog, the decode bounds, a storage opener, the package and prepared size bounds and the storage reserve")
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -132,6 +143,18 @@ func (p *Preparer) Prepare(ctx context.Context, id string) error {
 		return err
 	}
 	defer store.Close()
+	// One tenant's packages are prepared one at a time, so the total read
+	// here, with what this pass writes added, is the total at each write.
+	b := budget{}
+	if b.used, err = p.cfg.DB.PreparedBytes(ctx); err != nil {
+		return err
+	}
+	if b.most, err = p.cfg.MaxPrepared(ctx); err != nil {
+		return err
+	}
+	if b.reserve, err = p.cfg.Reserve(ctx); err != nil {
+		return err
+	}
 	for {
 		todo, err := p.cfg.DB.PackageMembersToPrepare(ctx, id, prepareBatch)
 		if err != nil {
@@ -144,7 +167,7 @@ func (p *Preparer) Prepare(ctx context.Context, id string) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			step, err := p.member(ctx, pk, m, store)
+			step, err := p.member(ctx, pk, m, store, &b)
 			if err != nil {
 				return err
 			}
@@ -173,14 +196,41 @@ const (
 	stepEnded
 )
 
+// budget is what a pass may still write: the bytes the tenant's prepared
+// copies hold, the most they may (download.prepared-bytes), and the free
+// space every write leaves on the storage (storage.reserve).
+type budget struct {
+	used, most int64
+	reserve    settings.Reserve
+}
+
+// room refuses a write of n bytes: the reason the package ends when it
+// would carry the prepared copies past their bound, or an Exhausted error,
+// which leaves the package to the next pass, when the storage is below its
+// reserve, as reception refuses a file then. A storage that cannot say its
+// space is not called full, as reception does not call it.
+func (b *budget) room(ctx context.Context, store blob.Store, storage string, n int64) (string, error) {
+	if b.used+n > b.most {
+		return goneTooManyPrepared, nil
+	}
+	u, err := store.Usage(ctx)
+	if err == nil && u.Known && u.Free-n < b.reserve.Of(u.Total) {
+		return "", fault.New(fault.Exhausted, "the storage "+storage+" holds less free space than storage.reserve keeps; the package is prepared once space is freed")
+	}
+	return "", nil
+}
+
 // member prepares one member.
-func (p *Preparer) member(ctx context.Context, pk tenant.Package, m tenant.PackageMember, store blob.Store) (step, error) {
-	out, why, err := p.convert(ctx, pk, m)
+func (p *Preparer) member(ctx context.Context, pk tenant.Package, m tenant.PackageMember, store blob.Store, b *budget) (step, error) {
+	out, why, path, err := p.convert(ctx, pk, m)
 	if err != nil {
 		return stepDone, err
 	}
 	if why != "" {
-		_, err := p.cfg.DB.LeavePreparedMemberOut(ctx, pk.ID, m.Ord, tenant.PackageLeftOut{Ref: m.SOPInstanceUID, Reason: why})
+		// Named as every other reference a package left out is: by the
+		// archive's labels, down to the instance.
+		ref := path.Patient + "/" + path.Study + "/" + path.Series + "/" + m.SOPInstanceUID
+		_, err := p.cfg.DB.LeavePreparedMemberOut(ctx, pk.ID, m.Ord, tenant.PackageLeftOut{Ref: ref, Reason: why})
 		switch {
 		case err == nil:
 			if p.cfg.Log != nil {
@@ -193,27 +243,44 @@ func (p *Preparer) member(ctx context.Context, pk tenant.Package, m tenant.Packa
 		}
 		return stepDone, err
 	}
+	why, err = b.room(ctx, store, pk.PreparedStorage, int64(len(out)))
+	switch {
+	case err != nil:
+		return stepDone, err
+	case why != "":
+		// The bytes this package wrote so far are removed with it, as those
+		// of every package that ends.
+		return stepEnded, p.end(ctx, pk, why)
+	}
 	w, err := store.Put(ctx, tenant.PreparedKey(pk.ID, m.Ord), bytes.NewReader(out))
 	if err != nil {
 		return stepDone, err
 	}
+	b.used += w.Size
 	return stepDone, p.cfg.DB.RecordPreparedMember(ctx, pk.ID, m.Ord, tenant.PreparedMember{
 		Size: w.Size, SHA256: tenant.SHA256(w.SHA256), CRC32: crc32.ChecksumIEEE(out)})
 }
 
 // convert returns the bytes of member m in the package's transfer syntax, or
-// the reason it is left out. It reads the archived instance whole under one
-// of the server's decode places, checks it against what the package recorded,
-// and copies it unchanged when it is stored in the syntax asked for.
-func (p *Preparer) convert(ctx context.Context, pk tenant.Package, m tenant.PackageMember) ([]byte, string, error) {
+// the reason it is left out, with the labels of its series. It reads the
+// archived instance whole under one of the server's decode places, checks it
+// against what the package recorded, and copies it unchanged when it is
+// stored in the syntax asked for.
+func (p *Preparer) convert(ctx context.Context, pk tenant.Package, m tenant.PackageMember) ([]byte, string, label.Path, error) {
 	paths, err := p.cfg.DB.InstanceSeriesPaths(ctx, []string{m.SOPInstanceUID})
 	if err != nil {
-		return nil, "", err
+		return nil, "", label.Path{}, err
 	}
 	path, ok := paths[m.SOPInstanceUID]
 	if !ok {
-		return nil, "", fault.New(fault.DataLoss, "an instance of the package is no longer in the catalog")
+		return nil, "", path, fault.New(fault.DataLoss, "an instance of the package is no longer in the catalog")
 	}
+	out, why, err := p.convertAt(ctx, pk, m, path)
+	return out, why, path, err
+}
+
+// convertAt is convert for an instance of the series at path.
+func (p *Preparer) convertAt(ctx context.Context, pk tenant.Package, m tenant.PackageMember, path label.Path) ([]byte, string, error) {
 	in, err := p.cfg.DB.HeldInstance(ctx, path, m.SOPInstanceUID)
 	if err != nil {
 		return nil, "", err

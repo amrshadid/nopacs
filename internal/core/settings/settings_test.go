@@ -125,6 +125,7 @@ func TestBuiltin(t *testing.T) {
 		DownloadPackageLifetime: {Ordinary, "7d", false},
 		DownloadPackageBytes:    {Ordinary, "1TiB", false},
 		DownloadPackagesPerKey:  {Ordinary, "100", false},
+		DownloadPreparedBytes:   {Ordinary, "100GiB", false},
 		WorklistKeep:            {Ordinary, "3d", false},
 		WorklistExpire:          {Ordinary, "7d", false},
 		WorklistMaxMatches:      {Ordinary, "500", false},

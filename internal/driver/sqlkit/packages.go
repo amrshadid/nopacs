@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -146,12 +147,24 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 	return out, nil
 }
 
+// heldRow is what checkPackageMembersHeld reads of one instance row: its
+// archived checksum and the labels of its series.
+type heldRow struct {
+	sum  tenant.SHA256
+	path label.Path
+}
+
 // checkPackageMembersHeld refuses a package one of whose members' instance
 // is not held, or is archived as other bytes than the member's checksum: a
 // Precondition failure naming the first such member in order. A package
 // served in another transfer syntax holds the checksum of the bytes it will
 // serve, which no catalog row has, so only that its instance is held is
-// asked of it. The rows read are held, so none changes before the commit.
+// asked of it. When the package names the series labels its paths were made
+// from (NewPackage.Series), a member whose series has other labels now (a
+// relabel or a move that committed while the package was planned) refuses
+// it as Aborted: its paths would name labels the catalog no longer holds.
+// The rows read are held, the series' with the instances', so none changes
+// before the commit.
 func (k Sending) checkPackageMembersHeld(ctx context.Context, tx SendingTx, p tenant.NewPackage, members []tenant.PackageMember) error {
 	for start := 0; start < len(members); start += packageBatch {
 		chunk := members[start:min(start+packageBatch, len(members))]
@@ -159,29 +172,48 @@ func (k Sending) checkPackageMembersHeld(ctx context.Context, tx SendingTx, p te
 		for i, m := range chunk {
 			args[i] = m.SOPInstanceUID
 		}
-		held := make(map[string]tenant.SHA256, len(chunk))
+		held := make(map[string][]heldRow, len(chunk))
+		// The labels are read only when the package names them, with the
+		// series rows held as well, so a relabel waits for the commit.
+		q := `SELECT sop_instance_uid, coalesce(archived_sha256, sha256), CAST('' AS TEXT), CAST('' AS TEXT), CAST('' AS TEXT)
+			FROM instances WHERE sop_instance_uid IN (`
+		if len(p.Series) != 0 {
+			q = `SELECT i.sop_instance_uid, coalesce(i.archived_sha256, i.sha256), s.patient_label, s.study_label, s.label
+				FROM instances i JOIN series s ON s.id = i.series_id WHERE i.sop_instance_uid IN (`
+		}
 		// #nosec G202 -- the statement is a constant and marks only placeholders; values are parameters.
-		err := tx.Query(ctx, `SELECT sop_instance_uid, coalesce(archived_sha256, sha256) FROM instances WHERE sop_instance_uid IN (`+
-			marks(len(chunk))+`)`+k.D.ShareAll, args, func(r Row) error {
+		err := tx.Query(ctx, q+marks(len(chunk))+`)`+k.D.ShareAll, args, func(r Row) error {
 			var uid string
 			var sum []byte
-			if err := r.Scan(&uid, &sum); err != nil {
+			var h heldRow
+			if err := r.Scan(&uid, &sum, &h.path.Patient, &h.path.Study, &h.path.Series); err != nil {
 				return err
 			}
-			held[uid] = ToSHA256(sum)
+			h.sum = ToSHA256(sum)
+			held[uid] = append(held[uid], h)
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		for _, m := range chunk {
-			got, ok := held[m.SOPInstanceUID]
-			switch {
-			case !ok:
+		for i, m := range chunk {
+			rows, ok := held[m.SOPInstanceUID]
+			if !ok {
 				return tenant.Precondition("member " + strconv.Itoa(m.Ord) + " is instance " + m.SOPInstanceUID + ", which the tenant does not hold")
-			case p.TransferSyntax == "" && got != m.SHA256:
+			}
+			same, placed := false, false
+			for _, h := range rows {
+				if p.TransferSyntax != "" || h.sum == m.SHA256 {
+					same = true
+					placed = placed || len(p.Series) == 0 || h.path == p.Series[start+i]
+				}
+			}
+			switch {
+			case !same:
 				return tenant.Precondition("member " + strconv.Itoa(m.Ord) + " is instance " + m.SOPInstanceUID +
 					", which is archived with another checksum than the package's")
+			case !placed:
+				return tenant.PackageDataChanged()
 			}
 		}
 	}

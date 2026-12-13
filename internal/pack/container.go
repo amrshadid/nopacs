@@ -102,6 +102,30 @@ func NewContainer(format Format, members []Member, modTime time.Time) (*Containe
 // member.
 func (c *Container) Size() int64 { return c.size }
 
+// MemBytes estimates the memory the layout keeps while it is held: its
+// segments, its members with their paths, the ZIP offsets, and the content
+// of every member made by BytesMember (a bag's or a file-set's computed
+// files), which the layout keeps alive. A cache of layouts bounds itself
+// by this sum, since a part of many members, or one with a large computed
+// file, costs far more than a small one.
+func (c *Container) MemBytes() int64 {
+	const (
+		// The sizes of a segment and of a Member on a 64-bit build, rounded
+		// up, and of the Container's own fields.
+		segmentBytes   = 32
+		memberBytes    = 96
+		containerBytes = 160
+		// What a member's Open closure and the values it holds take, at a
+		// guess: a few pointers to the source that reads it.
+		closureBytes = 64
+	)
+	n := int64(containerBytes) + int64(cap(c.segs))*segmentBytes + int64(cap(c.localOff))*8
+	for _, m := range c.members {
+		n += memberBytes + closureBytes + int64(len(m.Path)) + m.held
+	}
+	return n
+}
+
 // Format returns the container's format.
 func (c *Container) Format() Format { return c.format }
 

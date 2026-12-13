@@ -303,7 +303,8 @@ func testPackageEvents(e *cenv) {
 // its storage is listed with why it ended, a package still live or served as
 // archived is not, recording the removal writes its audit entry once and takes
 // the package off the list, and the sweep keeps the row of an ended package
-// until its bytes are recorded removed.
+// until its bytes are recorded removed. The total the prepared copies hold
+// counts the members written until their removal is recorded.
 func testPackagePreparedBytes(e *cenv) {
 	a, _ := e.setupTwo()
 	mk := func(id string, n int, expires int, f tenant.ReceivedFile) {
@@ -317,8 +318,22 @@ func testPackagePreparedBytes(e *cenv) {
 	mk("gone", 3, 100000, a.files[2])
 	mk("expired", 4, 300, a.files[3])
 	e.makePackage("as-archived", 5, a.files[4])
+	// What the prepared copies hold counts the members written, of a package
+	// that ended too, until their removal is recorded.
+	e.ok("RecordPreparedMember live", e.p.RecordPreparedMember(e.ctx, "live", 0, tenant.PreparedMember{Size: 100, SHA256: sum(100), CRC32: 1}))
+	e.ok("RecordPreparedMember revoked", e.p.RecordPreparedMember(e.ctx, "revoked", 0, tenant.PreparedMember{Size: 20, SHA256: sum(20), CRC32: 2}))
+	held := func(want int64) {
+		e.Helper()
+		got, err := e.p.PreparedBytes(e.ctx)
+		e.ok("PreparedBytes", err)
+		if got != want {
+			e.Errorf("the prepared copies hold %d bytes, want %d", got, want)
+		}
+	}
+	held(120)
 	_, err := e.p.RevokePackage(e.ctx, "revoked", at(60), e.audit())
 	e.ok("RevokePackage", err)
+	held(120)
 	_, err = e.p.SetPackageState(e.ctx, "gone", tenant.PackageStateChange{State: tenant.PackageGone, Reason: "an instance it holds was deleted"})
 	e.ok("SetPackageState", err)
 	_, err = e.p.RevokePackage(e.ctx, "as-archived", at(60), e.audit())
@@ -364,6 +379,7 @@ func testPackagePreparedBytes(e *cenv) {
 	if e.auditIDs()[again.ID] {
 		e.Errorf("a second record of the removal wrote a second audit entry")
 	}
+	held(100)
 	got = why(300)
 	if len(got) != 2 || got["revoked"] != "" {
 		e.Errorf("after the record the packages with bytes to remove are %v, want gone and expired", got)

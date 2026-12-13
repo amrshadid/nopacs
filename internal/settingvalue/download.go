@@ -40,6 +40,14 @@ func (t Tenant) DownloadPackageBytes(ctx context.Context) (int64, error) {
 	return typed(settings.DownloadPackageBytes, v, err, settings.ParseDownloadPackageBytes)
 }
 
+// DownloadPreparedBytes returns download.prepared-bytes as it applies on
+// the tenant: the most bytes the converted copies of its packages hold at
+// once.
+func (t Tenant) DownloadPreparedBytes(ctx context.Context) (int64, error) {
+	v, err := t.r.Tenant(ctx, t.st, settings.DownloadPreparedBytes)
+	return typed(settings.DownloadPreparedBytes, v, err, settings.ParseDownloadPreparedBytes)
+}
+
 // DownloadPackagesPerKey returns download.packages-per-key as it applies on
 // the tenant: the most packages one key holds at once.
 func (t Tenant) DownloadPackagesPerKey(ctx context.Context) (int64, error) {

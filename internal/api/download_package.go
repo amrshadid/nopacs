@@ -295,6 +295,11 @@ func (s downloadService) CreatePackage(ctx context.Context, req *v1.CreatePackag
 	if err := c.checkPackagesPerKey(ctx, p, d.Principal().KeyID(), per, c.now()); err != nil {
 		return nil, fail(err)
 	}
+	release, err := c.takePlan(d)
+	if err != nil {
+		return nil, fail(err)
+	}
+	defer release()
 	plan, err := c.planPackage(ctx, d, p, st, ask, randid.ID(), true)
 	if err != nil {
 		return nil, fail(err)
@@ -302,7 +307,8 @@ func (s downloadService) CreatePackage(ctx context.Context, req *v1.CreatePackag
 	token, hash := newToken()
 	np := tenant.NewPackage{ID: plan.shape.ID, OwnerKey: d.Principal().KeyID(), Expires: plan.expires, State: tenant.PackageReady, Format: plan.shape.Format,
 		Layout: plan.shape.Layout, PathTemplate: plan.templateText(), PartBytes: plan.shape.PartBytes, FixedTime: plan.shape.FixedTime,
-		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Metadata: plan.shape.Metadata, Files: plan.stored, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per}
+		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Metadata: plan.shape.Metadata, Files: plan.stored, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per,
+		Series: plan.series}
 	if ask.transferSyntax != "" {
 		// The bytes are written after the answer, once, by the server's
 		// background work; the package is served when they are all there.
@@ -331,6 +337,11 @@ func (s downloadService) PlanPackage(ctx context.Context, req *v1.PlanPackageReq
 	if err != nil {
 		return nil, err
 	}
+	release, err := c.takePlan(d)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	defer release()
 	plan, err := c.planPackage(ctx, d, p, st, ask, randid.ID(), false)
 	if err != nil {
 		return nil, c.failIn(d, st, err)

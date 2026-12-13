@@ -42,6 +42,11 @@ const (
 	// DownloadPackagesPerKey is the most packages one key may hold at once,
 	// ended ones not counted (ParseDownloadPackagesPerKey).
 	DownloadPackagesPerKey = "download.packages-per-key"
+	// DownloadPreparedBytes is the most bytes the converted copies of the
+	// tenant's packages served in another transfer syntax may hold on its
+	// storages at once, those of ended packages not yet removed counted
+	// (ParseDownloadPreparedBytes); zero allows none.
+	DownloadPreparedBytes = "download.prepared-bytes"
 )
 
 // The bounds of the settings of download packages.
@@ -52,6 +57,7 @@ const (
 	MaxDownloadPackageBytes    = int64(1) << 50
 	MinDownloadPackagesPerKey  = 1
 	MaxDownloadPackagesPerKey  = 10_000
+	MaxDownloadPreparedBytes   = int64(1) << 50
 )
 
 // The bounds of download.link-lifetime: a minute, long enough to paste a
@@ -96,6 +102,19 @@ func ParseDownloadPackageBytes(v string) (int64, error) {
 	}
 	if n < MinDownloadPackageBytes || n > MaxDownloadPackageBytes {
 		return 0, errors.New("is a size from 1MiB to 1PiB")
+	}
+	return n, nil
+}
+
+// ParseDownloadPreparedBytes reads download.prepared-bytes: a size
+// (ParseSize) from 0 to 1PiB.
+func ParseDownloadPreparedBytes(v string) (int64, error) {
+	n, err := ParseSize(v)
+	if err != nil {
+		return 0, err
+	}
+	if n > MaxDownloadPreparedBytes {
+		return 0, errors.New("is a size from 0 to 1PiB")
 	}
 	return n, nil
 }
@@ -145,5 +164,13 @@ func downloadDefinitions() []Definition {
 		Default:        "100",
 		TenantOverride: true,
 		Validate:       func(v string) error { _, err := ParseDownloadPackagesPerKey(v); return err },
+	}, {
+		// Many converted studies at once, and far below what fills the
+		// storage a tenant's archive is on: each copy is a second copy of
+		// its instances, held until the package ends.
+		Name:           DownloadPreparedBytes,
+		Default:        "100GiB",
+		TenantOverride: true,
+		Validate:       func(v string) error { _, err := ParseDownloadPreparedBytes(v); return err },
 	}}
 }

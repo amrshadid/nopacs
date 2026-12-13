@@ -160,17 +160,24 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 	// What ends this transfer is judged while it runs, not only before it
 	// starts: a key or grant that no longer reads, and a package that is
 	// revoked, ended or past its expiry, cut the connection as a revoked key
-	// does.
+	// does. Only a definite end cuts it: a lookup that fails for another
+	// reason (a database briefly unreachable) is asked again at the next
+	// check, so a passing fault never ends a transfer the link still allows.
 	ctx, stop := c.watchKey(ctx, d, func(ctx context.Context) error {
 		cur, err := p.Package(ctx, pk.ID)
+		if f := c.seams.packageLookupFails; f != nil {
+			if ferr := f(); ferr != nil {
+				err = ferr
+			}
+		}
 		if err != nil {
 			if fault.KindOf(err) == fault.NotFound {
-				return fault.New(fault.NotFound, "this package is gone")
+				return errPackageEnded{"this package is gone"}
 			}
-			return err
+			return nil
 		}
 		if reason, status := packageEnded(cur, c.now()); status != 0 {
-			return fault.New(fault.Unavailable, reason)
+			return errPackageEnded{reason}
 		}
 		return nil
 	})
@@ -200,6 +207,19 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 			detailPart:  strconv.Itoa(part),
 		})}
 	}
+	// A transfer cut because its package ended is recorded with that end
+	// (revoked, expired, gone), not with the canceled read it caused; one
+	// cut because the key or grant no longer reads was recorded by Confirm.
+	if refusal, refused := refusedWhileOpen(ctx); refused {
+		var ended errPackageEnded
+		if errors.As(refusal, &ended) {
+			c.record(d, st, master.OutcomeFailed, ended.reason, sent())
+		}
+		if cw.n > 0 || cw.status != 0 {
+			abortAnswer(refusal, fault.Message(refusal))
+		}
+		return refusal
+	}
 	// Whatever ServeContent could not say (a member that could not be read,
 	// bytes that did not match, a client that went away) is told here.
 	if rerr := src.failure(); rerr != nil {
@@ -216,6 +236,14 @@ func (c *core) packageLink(ctx context.Context, w http.ResponseWriter, r *http.R
 	c.record(d, st, master.OutcomeDone, "", sent())
 	return nil
 }
+
+// errPackageEnded ends a transfer whose package stopped being served while
+// it ran, with the reason in words, which the transfer's audit entry
+// records.
+type errPackageEnded struct{ reason string }
+
+// Error returns the reason.
+func (e errPackageEnded) Error() string { return e.reason }
 
 // packageEnded says whether pk is no longer served at now, and why: the
 // status of the answer (410, or 503 for a package still being written) and

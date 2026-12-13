@@ -117,6 +117,17 @@ func (k Sending) RecordPreparedMember(ctx context.Context, id string, ord int, m
 	})
 }
 
+// PreparedBytes implements tenant.Packages.
+func (k Sending) PreparedBytes(ctx context.Context) (int64, error) {
+	var n int64
+	err := k.Host.Read(ctx, "the prepared bytes of the download packages cannot be counted", func(tx SendingTx) error {
+		_, err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(m.size), 0) FROM package_members m JOIN packages p ON p.id = m.package_id
+			WHERE p.prepared_storage <> '' AND p.prepared_removed = ? AND m.prepared = ?`, []any{k.D.Bool(false), k.D.Bool(true)}, &n)
+		return err
+	})
+	return n, err
+}
+
 // renumberShift lifts the later members of a package above every number a
 // member holds (a package has at most tenant.MaxPackageMembers), on the way
 // to being numbered again.

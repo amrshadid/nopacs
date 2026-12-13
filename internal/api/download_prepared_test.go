@@ -18,6 +18,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/packaging"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -47,7 +48,11 @@ func (f *packageFixture) preparer(t *testing.T, maxBytes int64) *packaging.Prepa
 		DB: f.a.p, Source: archiveSource{f.a.store}, Catalog: f.a.p, Decode: &checkedread.Slots{},
 		Open:     func(context.Context, string) (blob.Store, error) { return keepOpen{f.a.store}, nil },
 		MaxBytes: func(context.Context) (int64, error) { return maxBytes, nil },
-		Now:      f.now,
+		// The tenant's bound on converted copies as built in, and no
+		// reserve, so the test's disk never decides the outcome.
+		MaxPrepared: func(context.Context) (int64, error) { return 100 << 30, nil },
+		Reserve:     func(context.Context) (settings.Reserve, error) { return settings.Reserve{}, nil },
+		Now:         f.now,
 	})
 	if err != nil {
 		t.Fatal(err)

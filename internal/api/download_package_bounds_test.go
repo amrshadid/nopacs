@@ -19,6 +19,8 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -154,6 +156,58 @@ func TestRevokeEndsATransferInProgress(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the transfer was not cut after the package was revoked")
 	}
+	// The cut transfer's entry says why it ended: the revoke, not the
+	// canceled read it caused.
+	var cut []master.AuditEntry
+	for _, en := range f.tenantLog("lab1") {
+		if en.Method == api.PackagePattern && en.Outcome == master.OutcomeFailed {
+			cut = append(cut, en)
+		}
+	}
+	if len(cut) != 1 || cut[0].Reason != "this link was revoked" {
+		t.Errorf("the cut transfer's entries: %+v, want one failed with the reason %q", cut, "this link was revoked")
+	}
+}
+
+// TestAFailedPackageLookupDoesNotCutATransfer guards a transfer whose
+// package's checks meet a passing database fault: the fault says nothing
+// about the link, so the transfer runs to its last byte.
+func TestAFailedPackageLookupDoesNotCutATransfer(t *testing.T) {
+	t.Parallel()
+	f := newPackageFixture(t)
+	api.SetRecheck(f.links.h, 20*time.Millisecond)
+	// The seams are set before any transfer and armed after the first, so
+	// no check of a finished transfer reads them while they change.
+	var armed atomic.Bool
+	var checks atomic.Int64
+	api.SetPackageLookupFails(f.links.h, func() error {
+		if !armed.Load() {
+			return nil
+		}
+		checks.Add(1)
+		return fault.New(fault.Unavailable, "the database is briefly unreachable")
+	})
+	// Every read of a member waits until several checks have met the fault.
+	api.SetPackageRead(f.links.h, func(ctx context.Context) {
+		deadline := time.Now().Add(10 * time.Second)
+		for armed.Load() && checks.Load() < 5 && time.Now().Before(deadline) && ctx.Err() == nil {
+			time.Sleep(5 * time.Millisecond)
+		}
+	})
+	made := f.made(t, nil)
+	url := made.GetParts()[0].GetUrl()
+	whole := f.fetch(t, http.MethodGet, url)
+	if whole.status != http.StatusOK {
+		t.Fatalf("the part: %d", whole.status)
+	}
+	armed.Store(true)
+	a := f.fetch(t, http.MethodGet, url)
+	if checks.Load() < 5 {
+		t.Fatalf("%d checks ran during the transfer, want several", checks.Load())
+	}
+	if a.status != http.StatusOK || a.readErr != nil || !bytes.Equal(a.body, whole.body) {
+		t.Errorf("a transfer whose checks met a passing fault: %d, %v, %d of %d bytes", a.status, a.readErr, len(a.body), len(whole.body))
+	}
 }
 
 // bigPackageFixture is a package fixture whose archive also holds an instance
@@ -251,4 +305,51 @@ func TestPackageAtItsBoundReadsNothingForCRC(t *testing.T) {
 	if filled.Load() == 0 {
 		t.Error("no instance was read for its CRC-32 by a ZIP made within the bound: the check above proves nothing")
 	}
+}
+
+// TestPlansPerCallerAreBounded guards the cost one caller can put on the
+// server by planning packages: while two of its plans run, a third is
+// refused as exhausted before it reads anything, and once they end the
+// caller plans again.
+func TestPlansPerCallerAreBounded(t *testing.T) {
+	t.Parallel()
+	f := newPackageFixture(t)
+	// An instance archived before the catalog kept CRC-32s reads unknown, so
+	// a ZIP's plan reads it, where the seam holds the plan open.
+	if _, err := openSQLite(t, tenantSQLiteFile(t, f.data, "lab1")).Exec(`UPDATE instances SET crc32 = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	var entered atomic.Int64
+	held, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var closeRelease sync.Once
+	t.Cleanup(func() { closeRelease.Do(func() { close(release) }) })
+	api.SetCRCFilled(f.handlers, func() {
+		if entered.Add(1) == 2 {
+			once.Do(func() { close(held) })
+		}
+		<-release
+	})
+	zip := func(r *v1.CreatePackageRequest) { r.Format = v1.PackageFormat_PACKAGE_FORMAT_ZIP }
+	done := make(chan outcome, 2)
+	for range 2 {
+		go func() { done <- f.create(f.lab1Reader, zip) }()
+	}
+	// Each plan reads its instances one after another, so two entries of
+	// the seam come from the two plans only once both are inside it.
+	select {
+	case <-held:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the two plans never reached their reads")
+	}
+	if o := f.create(f.lab1Reader, nil); o.code() != connect.CodeResourceExhausted || !strings.Contains(o.message(), "try again") {
+		t.Errorf("a third plan by the same caller: %v, want it refused as exhausted", o.err)
+	}
+	closeRelease.Do(func() { close(release) })
+	for range 2 {
+		if o := <-done; o.err != nil {
+			t.Errorf("a held plan: %v", o.err)
+		}
+	}
+	f.made(t, nil)
 }

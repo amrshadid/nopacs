@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 )
@@ -35,8 +36,10 @@ const (
 	MaxPackagePath = 1024
 	// MaxPackagePathTemplate is the longest path template a package keeps.
 	MaxPackagePathTemplate = 512
-	// MaxPackageRef is the longest reference of a left-out row, in bytes.
-	MaxPackageRef = 256
+	// MaxPackageRef is the longest reference of a left-out row, in bytes:
+	// patient/study/series/instance, three labels of 128 bytes, a SOP
+	// Instance UID of 64 (PS3.5 9.1) and the slashes.
+	MaxPackageRef = 3*128 + 64 + 3
 	// MaxPackageReason is the longest reason of a left-out row, in bytes.
 	MaxPackageReason = 256
 	// MaxPackageETag is the longest etag a package keeps.
@@ -235,6 +238,14 @@ type NewPackage struct {
 	// package is ready as it is made; a preparing package's are given when it
 	// is made ready (PackageStateChange).
 	Files []PackageFile
+	// Series holds, for each member in order, the labels of the series its
+	// path was made from, as they were read when the package was planned;
+	// empty for none. The port compares them with the labels the catalog
+	// holds in the transaction that stores the package, and refuses it
+	// (PackageDataChanged) when one differs: a relabel or a move that
+	// committed meanwhile would leave the paths naming labels that are no
+	// longer the instances'.
+	Series []label.Path
 	// MaxPerOwner, when positive, is the most packages the owner may hold
 	// live (not revoked, not gone, not expired) once this one is made; the
 	// port counts them in the transaction that makes it, so two requests
@@ -467,6 +478,11 @@ type Packages interface {
 	// A package that is not preparing is a Precondition failure; NotFound
 	// when the package or the member does not exist.
 	RecordPreparedMember(ctx context.Context, id string, ord int, m PreparedMember) error
+	// PreparedBytes returns the bytes of every prepared member of the
+	// packages whose prepared bytes are still on a storage (not recorded
+	// removed), whether the package ended or not: what the tenant's prepared
+	// copies hold on its storages now.
+	PreparedBytes(ctx context.Context) (int64, error)
 	// LeavePreparedMemberOut takes member ord, which cannot be converted,
 	// out of a preparing package and names it as left out: the later members
 	// are numbered again, the package's files and parts follow, and the
@@ -714,6 +730,9 @@ func ValidatePackage(p NewPackage, members []PackageMember, leftOut []PackageLef
 	if err := ValidatePackageMembers(members, p.PartBytes); err != nil {
 		return err
 	}
+	if len(p.Series) != 0 && len(p.Series) != len(members) {
+		return invalid("a package names the series of every member, or of none")
+	}
 	if err := ValidatePackageFiles(p.Files, members[len(members)-1].Part+1); err != nil {
 		return err
 	}
@@ -759,6 +778,13 @@ func (c PackageStateChange) Validate() error {
 		return invalid("a package's size is not negative")
 	}
 	return validatePackageText("package etag", c.ETag, 1, MaxPackageETag)
+}
+
+// PackageDataChanged is the answer for a package whose instances' series
+// changed labels between its plan and its storing (NewPackage.Series): an
+// Aborted failure, since asking again plans it on the labels as they are.
+func PackageDataChanged() error {
+	return fault.New(fault.Aborted, "the data changed while the package was made (a series it holds was relabeled or moved); ask again")
 }
 
 // PackageNotFound is the answer for a package the tenant does not hold.
