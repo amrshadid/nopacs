@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/amrshadid/go-dicom/config"
 	"github.com/spf13/cobra"
 
 	"github.com/amrshadid/nopacs/internal/access"
@@ -229,6 +230,15 @@ func runServe(ctx context.Context, opts Options, f serveFlags) error {
 		}
 	}()
 	log := outputs.Logger
+	// The DICOM library writes some lines through its global logger, where
+	// no context carries this server's (a file written in a character set
+	// it does not know): without this they would go to standard error as
+	// plain text, past the log's format, file and syslog. Put back before
+	// the outputs close, as a test may serve again in the same process.
+	previous := config.GetLogger()
+	config.SetLogger(obs.LibraryLogger(log))
+	defer config.SetLogger(previous)
+	defer routeDefaultLog(log)()
 	srv, reception, err := open(ctx, opts, f, dir, keyPath, lock, log, outputs)
 	if err != nil {
 		_ = lock.Release()

@@ -10,7 +10,11 @@ certificate that did not load). It is not the audit log, which records who did
 what and lives in the database; the audit log is never sent to a log
 destination. Each line is one JSON object (or `key=value` text with
 `--log-format text`) and carries identifiers of the archive, never a patient's
-name or an original identifier.
+name or an original identifier. The DICOM library's own warnings join the
+same log, under one message with the library's words in the field
+`library_text` ([the log's reference](../reference/log.md)). A line a part
+of the server writes through Go's default structured logger joins it too, with
+its own message and fields.
 
 By default the log goes to **standard error**, as before: a container runtime
 or a service manager collects it there. Two more destinations need no helper

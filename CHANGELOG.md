@@ -516,6 +516,14 @@ All notable changes to NoPACs are written here. The form is
 - A masked key is refused a rendered picture with `annotation`, which burns
   the patient's identifiers and the study date into it; other keys have the
   annotation drawn, where it was answered with a Warning and not drawn.
+- The DICOM library's own warnings (such as a file written in a character
+  set it does not know) now reach the server's log, as lines of its schema
+  under `library: the DICOM library logged a line` with the library's text
+  in `library_text`, and so its file and syslog destinations; they were
+  written as plain text to standard error. So does a line a part of the
+  server writes through the process's default logger (a stored search
+  attribute an upgrade leaves out of searches), with its own message and
+  fields.
 - A masked key's event stream (`nopacs tenant watch`,
   `MonitorService.Watch`) no longer carries the reception steps, progress
   and settled studies of a receiver that archives as received, which named

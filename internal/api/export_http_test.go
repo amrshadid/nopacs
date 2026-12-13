@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -14,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +25,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/api/codes"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -555,15 +554,18 @@ func generateSeries(t *testing.T, f *placeFixture, n int) {
 // A plain reader's export holds them.
 func TestExportMaskedKeySeriesGetsNoValueOfAStudyArchivedAsReceived(t *testing.T) {
 	t.Parallel()
-	f, _, _, clean := mixedSeries(t)
-	db, err := sql.Open("sqlite", filepath.Join(f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
+	f, a, _, clean := mixedSeries(t)
+	// The study of the de-identified series gains a series archived as
+	// received: a copy of its instance with a series and an instance of its
+	// own, received by a receiver that archives as received.
+	whole := a.held(t, clean)[0]
+	a.send(t, "scanner1", otherUID(t, otherUID(t, a.bytesOf(t, whole), header.SeriesUID), header.SOPInstanceUID))
+	a.settle(t)
+	if st, err := a.p.CatalogStudy(ctx, clean.Patient, clean.Study); err != nil || !st.AsReceived {
+		t.Fatalf("the study of the whole series: %+v, %v; want it flagged as received", st, err)
 	}
-	defer func() { _ = db.Close() }()
-	// The study of the de-identified series gains a series archived as received.
-	if _, err := db.ExecContext(ctx, `UPDATE studies SET as_received = 1 WHERE patient_label = ? AND label = ?`, clean.Patient, clean.Study); err != nil {
-		t.Fatal(err)
+	if se, err := a.p.CatalogSeries(ctx, clean); err != nil || se.AsReceived {
+		t.Fatalf("the whole series: %+v, %v; want it not flagged as received", se, err)
 	}
 	s := serveExport(t, f.env)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))

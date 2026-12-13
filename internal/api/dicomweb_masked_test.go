@@ -5,10 +5,7 @@ package api_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"net/http"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	connect "connectrpc.com/connect/v2"
@@ -16,9 +13,9 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
-	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // TestMaskedKeyQIDOAnswersHoldNoOriginalValue guards every DICOMweb search
@@ -84,9 +81,9 @@ func TestMaskedKeyQIDOAnswersHoldNoOriginalValue(t *testing.T) {
 
 // TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived guards a search of
 // studies, series and instances over a series that holds one instance
-// archived de-identified, the first in the order of UIDs, and one archived as
-// received, beside a series de-identified whole: a masked key is answered 200
-// with the whole series only (or []), no value of the other series, its study
+// archived de-identified and one archived as received, beside a series
+// de-identified whole: a masked key is answered 200 with the whole series
+// only (or []), no value of the other series, its study
 // or its instances, whatever the search names (the catalog's study and series
 // values may be the sender's), never a refusal of the whole search; the plain
 // reader is answered both.
@@ -157,50 +154,28 @@ func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
 	}
 }
 
-// mixedSeries returns lab1 with one series of two instances received as they
-// were sent, the first in the order of UIDs then marked as de-identified by a
-// profile version: a series the catalog flags as received because one of its
-// instances is.
+// mixedSeries returns lab1 with one series of two instances, one archived
+// de-identified by a receiver's profile and one received as it was sent by a
+// receiver that archives as received (a copy of the first with a SOP
+// Instance UID of its own): a series, and a study, the catalog flags as
+// received because one of its instances is. Beside it lab1 holds a series of
+// another study de-identified whole. It returns the fixture, the archive,
+// the mixed series' path and the whole series' path.
 func mixedSeries(t *testing.T) (*placeFixture, *archive, label.Path, label.Path) {
 	t.Helper()
 	f := newPlaceFixture(t)
-	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm"), corpusFile(t, "ct5n-2392.dcm"), corpusFile(t, "MR_small.dcm")})
+	// The profile moves the dates instead of emptying them: the searches by
+	// date need a study date, as the files received as they were sent have.
+	deid := f.deidReceiver(t, "deid1", 11121, &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic"), profile.AnnexE("retain-longitudinal-modified-dates")}})
+	ct, mr := corpusFile(t, "ct5n-2062.dcm"), corpusFile(t, "MR_small.dcm")
+	a := receiveArchiveAt(t, f, deid, [][]byte{ct, mr})
 	a.settle(t)
-	var path, clean label.Path
-	var held, cleanHeld []tenant.SeriesInstance
-	for _, p := range a.seriesList(t) {
-		if h := a.held(t, p); len(h) == 2 {
-			path, held = p, h
-		} else {
-			clean, cleanHeld = p, h
-		}
-	}
-	if len(held) != 2 || len(cleanHeld) != 1 {
-		t.Fatalf("the archive holds series of %d and %d instances, want 2 and 1", len(held), len(cleanHeld))
-	}
-	db, err := sql.Open("sqlite", filepath.Join(f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	if _, err := db.ExecContext(ctx, `INSERT INTO profile_versions (id, name, version, checksum, note, created_by_key, created, source, expanded)
-		VALUES (1, 'plain', 1, ?, 'n', 'k', 0, x'01', x'01')`, strings.Repeat("0", 64)); err != nil {
-		t.Fatal(err)
-	}
-	// held is in order of UID: the first is the one de-identified.
-	if _, err := db.ExecContext(ctx, `UPDATE instances SET profile_version_id = 1 WHERE sop_instance_uid = ?`, held[0].SOPInstanceUID); err != nil {
-		t.Fatal(err)
-	}
-	// The other series is de-identified whole: its instance, its series and its
-	// study are not flagged as received.
-	for _, q := range []string{
-		`UPDATE instances SET profile_version_id = 1 WHERE sop_instance_uid = ?`,
-		`UPDATE series SET as_received = 0 WHERE id = (SELECT series_id FROM instances WHERE sop_instance_uid = ?)`,
-		`UPDATE studies SET as_received = 0 WHERE id = (SELECT study_id FROM series WHERE id = (SELECT series_id FROM instances WHERE sop_instance_uid = ?))`,
-	} {
-		if _, err := db.ExecContext(ctx, q, cleanHeld[0].SOPInstanceUID); err != nil {
-			t.Fatal(err)
-		}
+	path, first := a.heldBySOP(t, f.archivedUIDs(t, ct).sop)
+	clean, _ := a.heldBySOP(t, f.archivedUIDs(t, mr).sop)
+	a.send(t, "scanner1", otherUID(t, a.bytesOf(t, first), header.SOPInstanceUID))
+	a.settle(t)
+	if got, whole := len(a.held(t, path)), len(a.held(t, clean)); got != 2 || whole != 1 {
+		t.Fatalf("the archive holds series of %d and %d instances, want 2 and 1", got, whole)
 	}
 	return f, a, path, clean
 }

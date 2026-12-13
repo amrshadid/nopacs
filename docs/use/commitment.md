@@ -91,7 +91,8 @@ failed:
 | Failure Reason | When |
 |---|---|
 | `0112H` (no such object) | the catalog holds no instance of that UID |
-| `0110H` (processing failure) | the catalog holds it but cannot vouch for it: a scrub marked it damaged, or, with `--commit-protected`, a replica does not yet hold it |
+| `0119H` (class / instance conflict) | the catalog holds the instance, but under another SOP Class UID than the reference names; it is reported failed at once, not after the timeout |
+| `0110H` (processing failure) | the catalog holds it but cannot vouch for it: a scrub marked it damaged, or, with `--commit-protected`, a replica does not yet hold it; or the class it was stored under cannot be read |
 
 A report to a sender that cannot be reached is tried again after 10 seconds,
 30 seconds, a minute, 5, 15 and 30 minutes, then every hour, for a day; then
@@ -201,7 +202,5 @@ searches the server's files and log for the UIDs it sent
   after it answered; when that write keeps failing for two minutes the
   request is let go, and the report may also go to the listed sender, a
   second report of the same result.
-- The SOP Class a reference names is not checked against the class the
-  instance was stored under (Failure Reason `0119H` is never reported).
 - The archive answers requests; it does not ask a destination for
   commitment of what it sends.

@@ -3,10 +3,8 @@
 package api_test
 
 import (
-	"bytes"
-	"database/sql"
-	"encoding/binary"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,15 +15,39 @@ import (
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
+
+// headSeriesFiles renders the synthetic head series spec lays out as the
+// bytes of Part 10 files, slice by slice, as a scanner would send them.
+func headSeriesFiles(t *testing.T, spec testkit.HeadSpec) [][]byte {
+	t.Helper()
+	series, err := testkit.HeadSeries(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out [][]byte
+	for _, ds := range series {
+		path := filepath.Join(t.TempDir(), "slice.dcm")
+		if err := testkit.WriteDataset(path, ds); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path) // #nosec G304 -- a file this test just wrote.
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, b)
+	}
+	return out
+}
 
 // TestDICOMwebPicturesRefuseAMaskedKeyAHeadNotDefaced guards the face rule
 // of a masked key's pictures: an MR image whose Body Part Examined is
 // absent and a CT image of the HEAD, both archived de-identified and
 // recorded as never defaced, are refused 403 by default, the body naming
 // why and the two settings that change it, and audited as refused; an MR
-// image of a KNEE, and the CT of the HEAD whose record holds 113102, are
-// drawn; a plain reader is drawn each. Neither a masked
+// image of a KNEE, and a slice of a head series a receiver defaced, whose
+// record holds 113102, are drawn; a plain reader is drawn each. Neither a masked
 // admin, even of the installation, told why, nor the tenant's own admin may
 // allow such pictures; once the
 // installation's admin sets deface.masked-pictures on the tenant, the masked
@@ -36,30 +58,25 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAHeadNotDefaced(t *testing.T) {
 	unnamed := corpusFile(t, "MR_small.dcm")
 	head := withBodyPart(t, corpusFile(t, "CT_small.dcm"), "HEAD")
 	knee := reUID(t, withBodyPart(t, corpusFile(t, "MR_small.dcm"), "KNEE"), '3')
-	defaced := reUID(t, withDefacedRecord(t, head), '5')
-	a := receiveArchive(t, f, [][]byte{unnamed, head, knee, defaced})
+	// The defaced head is a synthetic head series a receiver set to deface
+	// removes the face of, which records code 113102 in each archived header
+	// (PS3.15 E.3.2); the files of the other receiver are not defaced.
+	spec := testkit.DefaultHead()
+	spec.Slices = 100
+	headSeries := headSeriesFiles(t, spec)
+	defaced := headSeries[0]
+	deid := f.deidReceiver(t, "deid1", 11121, basicDocument())
+	deidFace := f.deidReceiver(t, "deid2", 11122, basicDocument(), func(r *v1.Receiver) { r.Deface = v1.DefaceMode_DEFACE_MODE_ON })
+	a := receiveArchiveAt(t, f, deid, [][]byte{unnamed, head, knee})
+	a.send(t, deidFace, headSeries...)
 	a.settle(t)
-	db, err := sql.Open("sqlite", filepath.Join(f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	for _, q := range []string{
-		`INSERT INTO profile_versions (id, name, version, checksum, note, created_by_key, created, source, expanded) VALUES (1, 'plain', 1, '` + strings.Repeat("0", 64) + `', 'n', 'k', 0, x'01', x'01')`,
-		`UPDATE instances SET profile_version_id = 1`,
-		`UPDATE series SET as_received = 0`,
-		`UPDATE studies SET as_received = 0`,
-	} {
-		if _, err := db.ExecContext(ctx, q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 	web := serveWeb(t, f.env)
+	archivedUnnamed := f.archivedUIDs(t, unnamed)
 	paths := map[string]string{
-		"the MR without a body part": instancePath(uidsOfFile(t, unnamed)) + "/rendered",
-		"the CT of the head":         instancePath(uidsOfFile(t, head)) + "/thumbnail",
-		"the MR's series":            "studies/" + uidsOfFile(t, unnamed).studyUID + "/series/" + uidsOfFile(t, unnamed).seriesUID + "/rendered",
+		"the MR without a body part": instancePath(archivedUnnamed) + "/rendered",
+		"the CT of the head":         instancePath(f.archivedUIDs(t, head)) + "/thumbnail",
+		"the MR's series":            "studies/" + archivedUnnamed.studyUID + "/series/" + archivedUnnamed.seriesUID + "/rendered",
 	}
 	for name, rest := range paths {
 		got := web.get(t, http.MethodGet, webPath(rest), masked)
@@ -80,8 +97,8 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAHeadNotDefaced(t *testing.T) {
 			t.Errorf("%s, plain reader: %d %q", name, plain.status, clipBody(plain.body))
 		}
 	}
-	for name, file := range map[string][]byte{"the MR of the knee": knee, "the CT of the head, defaced": defaced} {
-		if got := web.get(t, http.MethodGet, webPath(instancePath(uidsOfFile(t, file))+"/rendered"), masked); got.status != http.StatusOK {
+	for name, file := range map[string][]byte{"the MR of the knee": knee, "a slice of the head series, defaced": defaced} {
+		if got := web.get(t, http.MethodGet, webPath(instancePath(f.archivedUIDs(t, file))+"/rendered"), masked); got.status != http.StatusOK {
 			t.Errorf("%s, masked: %d %q, want 200", name, got.status, clipBody(got.body))
 		}
 	}
@@ -107,27 +124,4 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAHeadNotDefaced(t *testing.T) {
 			t.Errorf("%s, masked, with %s true: %d %q, want 200", name, settings.DefaceMaskedPictures, got.status, clipBody(got.body))
 		}
 	}
-}
-
-// withDefacedRecord returns MR_small or CT_small with a De-identification
-// Method Code Sequence (0012,0064) of one item, code 113102 of DCM (PS3.16
-// CID 7050), as defacing records it, written before Contrast/Bolus Agent
-// (0018,0010): neither file has an element between them.
-func withDefacedRecord(t *testing.T, file []byte) []byte {
-	t.Helper()
-	at := bytes.Index(file, []byte{0x18, 0x00, 0x10, 0x00, 'L', 'O'})
-	if at < 0 {
-		t.Fatal("the file has no Contrast/Bolus Agent in explicit VR")
-	}
-	var code []byte
-	code = append(code, explicitShort(0x0008, 0x0100, "SH", []byte("113102"))...)
-	code = append(code, explicitShort(0x0008, 0x0102, "SH", []byte("DCM "))...)
-	code = append(code, explicitShort(0x0008, 0x0104, "LO", []byte("Clean Recognizable Visual Features"))...)
-	item := binary.LittleEndian.AppendUint16(nil, 0xFFFE)
-	item = binary.LittleEndian.AppendUint16(item, 0xE000)
-	item = binary.LittleEndian.AppendUint32(item, uint32(len(code))) // #nosec G115 -- a test's small value.
-	item = append(item, code...)
-	out := append([]byte{}, file[:at]...)
-	out = append(out, explicitLong(0x0012, 0x0064, "SQ", item)...)
-	return append(out, file[at:]...)
 }
