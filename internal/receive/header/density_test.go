@@ -5,6 +5,7 @@ package header
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"testing"
 )
 
@@ -92,18 +93,19 @@ func perFrameGroups(n int) []byte {
 }
 
 // TestADenseHeaderIsReadUnderTheDefault guards the default bound against the
-// cost the library charges for a header: a structured report of about 20 MiB
-// of file bytes (a million short elements, charged about five times its
-// size) is read under the default bound, which counts a fixed cost for each
-// element and item beside the values, and an enhanced multi-frame header of
-// 10,000 frames is as well.
+// memory the library charges for a header (a fixed cost for each element and
+// item beside the values): a structured report of 50,000 text items, about
+// 5 MiB of file bytes and 400,000 short elements, is read under the default
+// bound, and an enhanced multi-frame header of 10,000 frames is as well; a
+// report of 190,000 items, about 20 MiB in the file and some 900 MB parsed,
+// is refused under the default and read once the bound is raised to 1 GiB.
 func TestADenseHeaderIsReadUnderTheDefault(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		el   []byte
 		min  int
 	}{
-		{"a structured report of about 20 MiB", srContent(190000), 20 << 20},
+		{"a structured report of 50,000 items", srContent(50000), 5 << 20},
 		{"10,000 frames of functional groups", perFrameGroups(10000), 1 << 20},
 	} {
 		file := withElement(t, c.el)
@@ -117,5 +119,17 @@ func TestADenseHeaderIsReadUnderTheDefault(t *testing.T) {
 		if _, ok := h.UID(SOPInstanceUID); !ok {
 			t.Errorf("%s: no SOP Instance UID", c.name)
 		}
+	}
+	file := withElement(t, srContent(190000))
+	if len(file) < 20<<20 {
+		t.Fatalf("the dense report is %d bytes", len(file))
+	}
+	_, err := Read(bytes.NewReader(file), int64(len(file)))
+	var tl *TooLargeError
+	if !errors.As(err, &tl) || tl.Limit != MaxHeader {
+		t.Fatalf("a report of 190,000 items under the default: %v, want a TooLargeError of the default", err)
+	}
+	if _, err := ReadWithin(bytes.NewReader(file), int64(len(file)), 1<<30); err != nil {
+		t.Fatalf("a report of 190,000 items within 1 GiB: %v", err)
 	}
 }
