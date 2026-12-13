@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -55,7 +56,9 @@ func TestMCPPackagesPreviewThePlanThenMakeTheLink(t *testing.T) {
 	if path == "" || filepath.Dir(path) != filepath.Join(filepath.Dir(config), "package-links") || !strings.Contains(fmt.Sprint(done["next"]), "linkFile") {
 		t.Fatalf("the answer does not name the link file: %v", done)
 	}
-	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+	// Windows keeps no Unix permission bits; the file's privacy there is its
+	// folder's access list, so only the file's presence is checked.
+	if st, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Errorf("link file: %v %v", st, err)
 	}
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "/packages/lab1/faketoken0001/1") {

@@ -1,6 +1,6 @@
 # Download packages
 
-<!-- description: Make a download package, a whole patient, study or series as one tar or ZIP behind one link, for a platform that hands its user a single URL; resume, verify and revoke it. -->
+<!-- description: Make a download package: a patient, study or series as one tar or ZIP behind one link a platform hands its user; resume, verify and revoke it. -->
 
 [Documentation index](../README.md) · [Download links](links.md) · [Reading the archive](reading.md) · [The API](../api/overview.md)
 
