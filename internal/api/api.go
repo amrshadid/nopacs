@@ -241,6 +241,8 @@ type Handlers struct {
 	Topics nopacsv1connect.TopicServiceHandler
 	// Rejections is RejectionService.
 	Rejections nopacsv1connect.RejectionServiceHandler
+	// Downloads is DownloadService.
+	Downloads nopacsv1connect.DownloadServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -343,6 +345,7 @@ func New(cfg Config) (Handlers, error) {
 		Worklist:    worklistService{c},
 		Topics:      topicService{c},
 		Rejections:  rejectionService{c},
+		Downloads:   downloadService{c},
 		c:           c,
 	}, nil
 }
@@ -378,6 +381,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
 	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
 	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
+	nopacsv1connect.RegisterDownloadServiceHandler(srv, h.Downloads)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only

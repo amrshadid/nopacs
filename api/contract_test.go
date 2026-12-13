@@ -43,6 +43,10 @@ var secretFields = []string{
 	"nopacs.v1.CreateWebhookRequest.credential",
 	// A download link fetches an instance with no key until it ends.
 	"nopacs.v1.DownloadLink.url",
+	// A download package's link and its token are shown once, when the
+	// package is made, and fetch the package with no key until it ends.
+	"nopacs.v1.CreatePackageResponse.token",
+	"nopacs.v1.PackagePart.url",
 	// A key request's code ties the request to the person who reads it out
 	// to the admin; it is told only to the asker and typed only by the
 	// admin. The hash of the asker's secret is kept by the server, but no
@@ -667,6 +671,42 @@ var textFields = []string{
 	"nopacs.v1.DownloadLink.url",
 	"nopacs.v1.DownloadLink.sha256",
 	"nopacs.v1.MakeLinksResponse.next_page_token",
+
+	// download.proto: a package's references, its search and its path template
+	// are the caller's own words about data it may read, kept as a request
+	// and shown to it; no field holds a secret but the token and the link,
+	// marked above, and an audit entry keeps their count and shape only.
+	"nopacs.v1.CreatePackageRequest.tenant",
+	"nopacs.v1.CreatePackageRequest.references",
+	"nopacs.v1.CreatePackageRequest.exclude",
+	"nopacs.v1.CreatePackageRequest.search",
+	"nopacs.v1.CreatePackageRequest.path_template",
+	"nopacs.v1.CreatePackageRequest.description",
+	"nopacs.v1.CreatePackageRequest.transfer_syntax",
+	"nopacs.v1.PlanPackageRequest.tenant",
+	"nopacs.v1.PlanPackageRequest.references",
+	"nopacs.v1.PlanPackageRequest.exclude",
+	"nopacs.v1.PlanPackageRequest.search",
+	"nopacs.v1.PlanPackageRequest.path_template",
+	"nopacs.v1.PlanPackageRequest.description",
+	"nopacs.v1.PlanPackageRequest.transfer_syntax",
+	"nopacs.v1.PackageLeftOut.reference",
+	"nopacs.v1.PackageLeftOut.reason",
+	"nopacs.v1.DownloadPackage.id",
+	"nopacs.v1.DownloadPackage.path_template",
+	"nopacs.v1.DownloadPackage.description",
+	"nopacs.v1.DownloadPackage.gone_reason",
+	"nopacs.v1.DownloadPackage.key_id",
+	"nopacs.v1.PackagePart.url",
+	"nopacs.v1.CreatePackageResponse.token",
+	"nopacs.v1.GetPackageRequest.tenant",
+	"nopacs.v1.GetPackageRequest.id",
+	"nopacs.v1.ListPackagesRequest.tenant",
+	"nopacs.v1.ListPackagesRequest.key_id",
+	"nopacs.v1.ListPackagesRequest.page_token",
+	"nopacs.v1.ListPackagesResponse.next_page_token",
+	"nopacs.v1.RevokePackageRequest.tenant",
+	"nopacs.v1.RevokePackageRequest.id",
 
 	// profile.proto: a profile is configuration a person writes; no field
 	// carries a secret or a value read from a file.

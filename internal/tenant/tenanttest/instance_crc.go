@@ -19,12 +19,16 @@ import (
 func testInstanceCRC32(e *penv) {
 	e.catalogTenant()
 	var all, unknown []tenant.SeriesInstance
+	pathOf := map[string]label.Path{}
 	seriesList, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{}, master.Page{Limit: master.MaxPageLimit})
 	e.ok("ListSeries", err)
 	for _, s := range seriesList.Items {
-		ins, _, err := e.p.ListHeldInstances(e.ctx, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label},
-			master.Page{Limit: master.MaxPageLimit})
+		sp := label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
+		ins, _, err := e.p.ListHeldInstances(e.ctx, sp, master.Page{Limit: master.MaxPageLimit})
 		e.ok("ListHeldInstances", err)
+		for _, in := range ins {
+			pathOf[in.SOPInstanceUID] = sp
+		}
 		all = append(all, ins...)
 	}
 	uids := make([]string, 0, len(all)+1)
@@ -59,6 +63,21 @@ func testInstanceCRC32(e *penv) {
 	if _, ok := got["1.2.3.999"]; ok {
 		e.Errorf("InstanceChecksums answered an instance the catalog does not hold")
 	}
+
+	// Each instance is found by its UID alone in the series that holds it, and
+	// a UID not held is not answered.
+	paths, err := e.p.InstanceSeriesPaths(e.ctx, uids)
+	e.ok("InstanceSeriesPaths", err)
+	if len(paths) != len(all) {
+		e.Errorf("InstanceSeriesPaths answered %d instances for %d held and one not held", len(paths), len(all))
+	}
+	for uid, want := range pathOf {
+		if paths[uid] != want {
+			e.Errorf("InstanceSeriesPaths of %s answers %+v, the series is %+v", uid, paths[uid], want)
+		}
+	}
+	_, err = e.p.InstanceSeriesPaths(e.ctx, make([]string, tenant.MaxCRCLookup+1))
+	e.wantKind("InstanceSeriesPaths over the bound", err, fault.Invalid)
 
 	// The whole unsigned range round-trips: the top value and zero.
 	for i, want := range []uint32{math.MaxUint32, 0} {

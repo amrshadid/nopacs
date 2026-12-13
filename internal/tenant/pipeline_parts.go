@@ -408,6 +408,7 @@ type PipelineParts interface {
 	SeriesContents
 	CatalogReads
 	InstanceCRCs
+	InstanceSeriesPaths
 	StorageSeriesReads
 	Searching
 	SeriesValueFill

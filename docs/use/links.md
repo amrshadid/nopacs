@@ -2,7 +2,7 @@
 
 <!-- description: Make a short-lived download link for one archived DICOM file, to fetch it with a browser or curl without holding a key. -->
 
-[Documentation index](../README.md) · [Reading the archive](reading.md) · [The command line](command-line.md) · [The API](../api/overview.md)
+[Documentation index](../README.md) · [Download packages](packages.md) · [Reading the archive](reading.md) · [The command line](command-line.md) · [The API](../api/overview.md)
 
 A download link is a URL that fetches one archived file without a key, for a
 few minutes: to paste into a browser, to hand to `curl`, or to give a node of

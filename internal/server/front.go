@@ -206,6 +206,27 @@ func (s *Server) front(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if m, ok := s.matchPattern(r); ok && m.route.Token != nil {
+			c, miss, err := s.tokenCredential(ctx, r, m)
+			switch {
+			case err != nil:
+				refuse(err)
+				return
+			case miss:
+				// Counted and slowed as a bad key is, and audited as the
+				// refusal of a key that names nothing; the answer is 404
+				// (RFC 9110 15.5.5), as for any link that names nothing.
+				_, authErr := s.access.Authenticate(ctx, access.APIKey(malformedKey), facts)
+				if s.failAddress(o, rules, facts) {
+					s.guard.wait(ctx)
+				}
+				x.metric = m.route.Pattern
+				writeWireError(w, wireOf(r), connect.CodeNotFound, "not found")
+				s.finish(ctx, x, &Call{RequestID: id, Method: method}, start, authErr)
+				return
+			}
+			cred = c
+		}
 		if k, ok := s.keylessOpen(ctx, r); ok {
 			if compressedRequest(r) {
 				// Answered as a call without a key, before any of its body is
@@ -548,4 +569,23 @@ func plainPattern(pattern string) (string, bool) {
 		return "", false
 	}
 	return p, true
+}
+
+// tokenCredential reads the credential of a request for a route that
+// carries its secret in its path (PatternRoute.Token). A request that also
+// presents an Authorization header or a LinkParam, or whose path values are
+// malformed, gets a malformed key, which Authenticate refuses. miss is true
+// for a token that names nothing.
+func (s *Server) tokenCredential(ctx context.Context, r *http.Request, m patternMatch) (cred access.Credential, miss bool, err error) {
+	if !m.values(r) || len(r.Header["Authorization"]) != 0 {
+		return access.APIKey(malformedKey), false, nil
+	}
+	if tokens, bad := linkTokens(r.URL.RawQuery); bad || len(tokens) != 0 {
+		return access.APIKey(malformedKey), false, nil
+	}
+	cred, found, err := m.route.Token(ctx, r.WithContext(ctx))
+	if err != nil {
+		return access.Credential{}, false, err
+	}
+	return cred, !found, nil
 }

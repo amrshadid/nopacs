@@ -5,6 +5,8 @@ package tenant
 import (
 	"context"
 	"strconv"
+
+	"github.com/amrshadid/nopacs/internal/core/label"
 )
 
 // MaxCRCLookup is the most instances one InstanceChecksums call reads.
@@ -83,4 +85,15 @@ func ValidateFillCRC32(sopInstanceUID string, archived SHA256) error {
 		return invalid("a CRC-32 is recorded against the archived checksum it was computed under")
 	}
 	return nil
+}
+
+// InstanceSeriesPaths finds where instances are by their SOP Instance UIDs
+// alone, for a reader that kept the UIDs of a set (a download package) and
+// must reach each instance's bytes later, whatever the labels the series has
+// by then.
+type InstanceSeriesPaths interface {
+	// InstanceSeriesPaths returns the labels of the series that holds each
+	// instance, as they are now, keyed by UID; a UID the catalog does not
+	// hold is not in the map. At most MaxCRCLookup UIDs.
+	InstanceSeriesPaths(ctx context.Context, uids []string) (map[string]label.Path, error)
 }

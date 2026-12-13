@@ -115,6 +115,12 @@ var surfaces = map[string]surface{
 	// DataService.
 	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download"},
 	"DataService.MakeLinks": {Command: "series link", Screen: "tenant/series/links"},
+	// DownloadService.
+	"DownloadService.CreatePackage": {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
+	"DownloadService.PlanPackage":   {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
+	"DownloadService.GetPackage":    {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
+	"DownloadService.ListPackages":  {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
+	"DownloadService.RevokePackage": {Reason: "the command, the screen and the assistant's tool come in the next change; a platform's server calls it through the API now"},
 	// DeidService.
 	"DeidService.Code":                 {Command: "deid code", Screen: "tenant/deid/code"},
 	"DeidService.ImportLookupCodes":    {Command: "profile lookup import", Screen: "tenant/lookup/add"},

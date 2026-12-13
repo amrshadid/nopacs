@@ -22,6 +22,7 @@ import { file_nopacs_v1_profile } from "../src/gen/nopacs/v1/profile_pb.js";
 import { file_nopacs_v1_quarantine } from "../src/gen/nopacs/v1/quarantine_pb.js";
 import { file_nopacs_v1_receiver } from "../src/gen/nopacs/v1/receiver_pb.js";
 import { file_nopacs_v1_rejection } from "../src/gen/nopacs/v1/rejection_pb.js";
+import { file_nopacs_v1_download } from "../src/gen/nopacs/v1/download_pb.js";
 import { file_nopacs_v1_reception } from "../src/gen/nopacs/v1/reception_pb.js";
 import { file_nopacs_v1_replica } from "../src/gen/nopacs/v1/replica_pb.js";
 import { file_nopacs_v1_retention } from "../src/gen/nopacs/v1/retention_pb.js";
@@ -55,6 +56,7 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   ProfileService: "profiles",
   QuarantineService: "quarantine",
   RejectionService: "rejections",
+  DownloadService: "downloads",
   ReceiverService: "receivers",
   ReceptionService: "receptions",
   ReplicaService: "replicas",
@@ -79,7 +81,7 @@ const FILES = [
   file_nopacs_v1_retention, file_nopacs_v1_route, file_nopacs_v1_search, file_nopacs_v1_sender,
   file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant, file_nopacs_v1_transfer,
   file_nopacs_v1_webhook, file_nopacs_v1_node, file_nopacs_v1_worklist, file_nopacs_v1_topic,
-  file_nopacs_v1_rejection,
+  file_nopacs_v1_rejection, file_nopacs_v1_download,
 ];
 const SERVICES = FILES.flatMap((f) => f.services);
 

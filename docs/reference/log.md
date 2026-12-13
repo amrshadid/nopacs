@@ -232,7 +232,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 560 events.
+Every line the server can write, by message, with its level and the package that writes it. 563 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -494,6 +494,9 @@ Every line the server can write, by message, with its level and the package that
 | `log: lines were dropped` | warn | `internal/obs` |
 | `message received` | debug | `internal/server` |
 | `message sent` | debug | `internal/server` |
+| `package sweep: a tenant could not be swept` | warn | `internal/servecmd` |
+| `package sweep: ended packages were removed` | info | `internal/servecmd` |
+| `package sweep: the tenants could not be listed` | warn | `internal/servecmd` |
 | `panic in a handler` | error | `internal/server` |
 | `panic outside a handler` | error | `internal/server` |
 | `qr: a receiver of running retrieves could not be read` | warn | `internal/qr` |

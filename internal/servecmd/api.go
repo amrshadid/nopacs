@@ -340,6 +340,9 @@ func APIServices(d Deps) (Built, error) {
 		PatternRoutes: []server.PatternRoute{
 			// The download also takes a download link in place of a key.
 			{Pattern: api.DownloadPattern, Need: api.DownloadNeed, Handler: h.Download, Links: true},
+			// A download package's link: no key, the token in the path is
+			// looked up at every request and acts for the key that made it.
+			{Pattern: api.PackagePattern, Need: api.PackageNeed, Handler: h.PackageLink, Token: h.PackageToken},
 			// The bulk export of catalog and search values.
 			{Pattern: api.ExportPattern, Need: api.ExportNeed, Handler: h.Export},
 			{Pattern: api.DICOMwebPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb},
@@ -358,7 +361,7 @@ func APIServices(d Deps) (Built, error) {
 		// stream for as long as they take, as their contract says when the
 		// client sends no deadline; a backup's client that stops reading is
 		// cut by the stall bound, which ends the read transactions it held.
-		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.DICOMwebPattern, api.STOWPattern, api.ExportPattern,
+		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.STOWPattern, api.ExportPattern,
 			nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
 			nopacsv1connect.BackupServiceCreateBackupProcedure},
 		// Stopped last first: the event keeper, the webhooks (a delivery in
@@ -378,6 +381,7 @@ func APIServices(d Deps) (Built, error) {
 			&listCacheBound{read: settingvalue.Reader{Master: d.Master}.ListCacheBytes, log: d.Log},
 			// The storage commitment requests no receiver serves, ended.
 			&commitmentSweeper{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, log: d.Log},
+			&packageSweeper{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, log: d.Log},
 			// The installation's own feed: the tenants' changes of
 			// configuration copied in, the keys expired told, and its
 			// retention kept.

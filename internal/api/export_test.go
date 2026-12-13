@@ -12,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/dirimport"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/snapshot"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/trial"
 )
 
@@ -185,3 +186,7 @@ var EncryptionMessage = encryptionMessage
 // catalog also holds (modality, description, number) from the catalog's
 // lists instead of the search tables.
 func SetSeriesFromCatalog(h Handlers, on bool) { h.c.seams.seriesFromCatalog = on }
+
+// PackageEnded is packageEnded, for the test of what each state of a package
+// answers.
+func PackageEnded(pk tenant.Package, now time.Time) (string, int) { return packageEnded(pk, now) }

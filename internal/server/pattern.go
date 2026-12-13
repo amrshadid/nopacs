@@ -48,6 +48,20 @@ type PatternRoute struct {
 	// Authorization header, and the check lets the link do nothing but the
 	// fetch it names. False for every route that is not a download.
 	Links bool
+	// Token makes the route a keyless one whose path carries its own
+	// secret: a link whose token the server looks up in its database on
+	// every request. The front step reads no key for such a route and
+	// refuses a request that presents an Authorization header or a LinkParam
+	// (RFC 6750 2.3: a token in a query is what that section advises
+	// against, and a request with two credentials is malformed). Token
+	// reads the path through r.PathValue, as Need does, and returns the
+	// credential of the key the token acts for (access.ForKey), which the
+	// request then takes the usual way (authentication, the role check, the
+	// audit entry). found is false for a token that names nothing, and the
+	// request is answered 404 and counted against its address as a bad key
+	// is. The credential is returned for a token in any state: what a
+	// revoked, expired or ended one answers is the handler's to say.
+	Token func(ctx context.Context, r *http.Request) (cred access.Credential, found bool, err error)
 }
 
 // LinkParam is the query parameter of a download link's token on a route
@@ -239,7 +253,7 @@ func (a *patternRoute) serves(m string) bool {
 // between two routes by which is more specific, so which route serves a
 // path is plain from the table.
 func (s *Server) handlePattern(r PatternRoute) (err error) {
-	if r.Handler == nil || r.Need == nil {
+	if r.Handler == nil || r.Need == nil || (r.Token != nil && r.Links) {
 		return fault.New(fault.Internal, "server: the route "+r.Pattern+" needs a requirement and a handler")
 	}
 	pr, err := parsePattern(r.Pattern)

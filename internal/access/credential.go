@@ -16,6 +16,9 @@ type Credential struct {
 	local     bool
 	// link is the token of a presented download link (LinkToken).
 	link string
+	// owner is the id of a key whose standing a token the server itself
+	// checked vouches for (ForKey).
+	owner string
 	// accepted is the caller Authenticate found good; nil for a credential
 	// that has not been through it. Only Authenticate sets it, so no other
 	// package can make a credential that skips the reading of its key.
@@ -58,6 +61,8 @@ func (c Credential) String() string {
 		return "access.Credential(key, accepted)"
 	case c.link != "":
 		return "access.Credential(link)"
+	case c.owner != "":
+		return "access.Credential(owner)"
 	case c.local:
 		return "access.LocalOperator(" + strconv.QuoteToASCII(c.localUser) + ")"
 	case c.key == "":
@@ -91,7 +96,7 @@ func (c Credential) GoString() string { return c.String() }
 // out the good keys behind it, while anything else from that address is
 // refused without costing a read.
 func (c Credential) KeyShaped() bool {
-	if c.local || c.link != "" || c.key == "" {
+	if c.local || c.link != "" || c.owner != "" || c.key == "" {
 		return false
 	}
 	_, _, err := secret.ParseAPIKey(c.key)

@@ -8,6 +8,24 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- Download packages: a set of instances (a patient, a study, a series, an
+  instance or a search's result), frozen when it is made and served as one
+  tar or ZIP archive, laid out plain (with a `manifest-sha256.txt` that
+  `sha256sum -c` reads) or as a BagIt bag, by a link that needs no key. The
+  link's token is kept only as its SHA-256 and is looked up on every request
+  and range, so revoking a package, its end, or a change to a member
+  (deleted, replaced or edited: 410 Gone) refuses the link at the next
+  request. The archive's length is exact before the first byte and its
+  bytes are the same each time, so a download resumes by range (strong
+  ETag, If-Range, HEAD). A fetch is audited as a read of the key that made
+  the package, whose state and grant are read again each time; a masked
+  key's package leaves out instances archived as received. A tenant bounds
+  packages with `download.package-lifetime`, `download.package-bytes` and
+  `download.packages-per-key`, and ended packages are swept after a day.
+  `DownloadService` (CreatePackage, PlanPackage, GetPackage, ListPackages,
+  RevokePackage) is in the API and the Python and TypeScript clients. Each
+  instance's CRC-32 is now recorded at reception beside its SHA-256 (read
+  once from storage for older instances).
 - `nopacs mcp config --format servers-json|entry-json|toml|command
   --context NAME` prints the entry that starts `nopacs mcp` in the shape an
   assistant's host takes (the `mcpServers` JSON object, one named JSON

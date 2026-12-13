@@ -560,6 +560,14 @@ prove-restore-rehearsal:
 	DOCKER="$(DOCKER)" IMAGE="$(IMAGE)" S3_IMAGE="$(S3_SILO_IMAGE)" PYTHON="$(PYTHON)" CORPUS="$(PYDICOM_CORPUS)" \
 		$(if $(TEST_RUN),RUN="$(TEST_RUN)") bash scripts/prove/restore-rehearsal.sh
 
+# Download packages against curl, tar, unzip, shasum, bagit.py and dcmdump on a
+# real server process (scripts/check/download-package.py).
+.PHONY: check-download-package
+check-download-package:
+	@test -n "$(PYTHON)" || { echo "check-download-package: PYTHON is empty; name an interpreter that has bagit.py" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownloadPackagesWithOutsideTools$$' ./internal/servecmd
+
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
 # failed after commitment.timeout, a receiver that de-identifies answered on

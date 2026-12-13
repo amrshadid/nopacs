@@ -69,3 +69,34 @@ func TestCredentialOfReadsALinkOneWay(t *testing.T) {
 		t.Errorf("a malformed link prints %s", got)
 	}
 }
+
+// TestLoggedPathNeverHoldsAPackageToken guards the path a log line of the
+// envelope (a preflight, a panic, an answer given before the request path)
+// names for a route whose path carries a secret: its first segment alone,
+// never the token, the tenant or the part.
+func TestLoggedPathNeverHoldsAPackageToken(t *testing.T) {
+	s := &Server{mux: newRouteMux(), plain: map[string]string{}, procs: map[string]http.Handler{}, patternHeads: map[string]bool{}}
+	need := func(*http.Request) (access.Requirement, access.Request) {
+		return access.Requirement{}, access.Request{}
+	}
+	err := s.handlePattern(PatternRoute{Pattern: "GET /packages/{tenant}/{token}/{part}", Need: need,
+		Handler: func(context.Context, http.ResponseWriter, *http.Request) error { return nil },
+		Token: func(context.Context, *http.Request) (access.Credential, bool, error) {
+			return access.Credential{}, false, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/packages/lab/SECRETTOKENSECRETTOKEN/1", nil)
+	if got := s.loggedPath(r); got != "/packages/..." || strings.Contains(got, "SECRET") {
+		t.Errorf("the logged path is %q", got)
+	}
+	// A route that takes a token may not also take a link in the query.
+	if err := s.handlePattern(PatternRoute{Pattern: "GET /other/{tenant}/{token}", Need: need, Links: true,
+		Handler: func(context.Context, http.ResponseWriter, *http.Request) error { return nil },
+		Token: func(context.Context, *http.Request) (access.Credential, bool, error) {
+			return access.Credential{}, false, nil
+		}}); err == nil {
+		t.Error("a route with both a token and links was taken")
+	}
+}

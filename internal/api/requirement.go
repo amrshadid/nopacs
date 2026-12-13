@@ -612,6 +612,26 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId()), Details: makeLinksDetails(r)}
 	}),
 
+	// DownloadService: reader on the tenant, as making a download link is;
+	// a package acts for the key that made it, never beyond that key's reach.
+	// The object is the package's id when it has the form of one; the details
+	// are counts and shapes, never a label or a condition.
+	nopacsv1connect.DownloadServiceCreatePackageProcedure: byMessage(func(r *v1.CreatePackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: askDetails(askOfCreate(r), false)}
+	}),
+	nopacsv1connect.DownloadServicePlanPackageProcedure: byMessage(func(r *v1.PlanPackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: askDetails(askOfPlan(r), true)}
+	}),
+	nopacsv1connect.DownloadServiceGetPackageProcedure: byMessage(func(r *v1.GetPackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DownloadServiceListPackagesProcedure: byMessage(func(r *v1.ListPackagesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.DownloadServiceRevokePackageProcedure: byMessage(func(r *v1.RevokePackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+
 	// SenderService: admin on the tenant to change or test a sender, reader
 	// to read one; the object is the sender's name, recorded only when it
 	// passes the rule of a sender's name. JobService: operator on the tenant

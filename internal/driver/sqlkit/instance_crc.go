@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -103,4 +104,39 @@ func (k Sending) FillInstanceCRC32(ctx context.Context, uid string, archived ten
 		return false, err
 	}
 	return filled, nil
+}
+
+// InstanceSeriesPaths implements tenant.InstanceSeriesPaths: the series row
+// keeps its patient's and study's labels beside its own, so one join of the
+// instance's primary key and the series' answers all three.
+func (k Sending) InstanceSeriesPaths(ctx context.Context, uids []string) (map[string]label.Path, error) {
+	if err := tenant.ValidateCRCLookup(uids); err != nil {
+		return nil, err
+	}
+	out := make(map[string]label.Path, len(uids))
+	if len(uids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(uids))
+	for i, u := range uids {
+		args[i] = u
+	}
+	err := k.Host.Read(ctx, "the series of instances cannot be read", func(tx SendingTx) error {
+		clear(out)
+		// #nosec G202 -- the statement is a constant and marks only placeholders; values are parameters.
+		return tx.Query(ctx, `SELECT i.sop_instance_uid, s.patient_label, s.study_label, s.label FROM instances AS i
+			JOIN series AS s ON s.id = i.series_id WHERE i.sop_instance_uid IN (`+marks(len(uids))+`)`, args, func(r Row) error {
+			var uid string
+			var p label.Path
+			if err := r.Scan(&uid, &p.Patient, &p.Study, &p.Series); err != nil {
+				return err
+			}
+			out[uid] = p
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

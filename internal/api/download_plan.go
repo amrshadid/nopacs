@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"hash/crc32"
+	"io"
+	"strconv"
+	"time"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/packaging"
+	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/tenant"
+)
+
+// The bounds of the CRC-32s a ZIP package reads before it is made. A ZIP's
+// local header carries each member's CRC-32 and comes before the member's
+// bytes, so every one must be known before the first byte; an instance
+// archived before the catalog kept it is read once, synchronously, here, and
+// never again. A set that would need more than these is refused, and its
+// maker asks for a tar, which needs none, or for fewer instances.
+const (
+	maxCRCFillInstances = 5000
+	maxCRCFillBytes     = int64(8) << 30
+)
+
+// builtPackage is a package as it would be made, before anything is stored.
+type builtPackage struct {
+	shape    packaging.Shape
+	template packaging.Template
+	now      time.Time
+	expires  time.Time
+	rows     []tenant.PackageMember
+	left     []tenant.PackageLeftOut
+	etag     string
+	bytes    int64
+	// partFiles and partSizes are each part's instance count and the exact
+	// length of its archive.
+	partFiles, partSizes []int64
+}
+
+// details are what the request's entry keeps of the package made: counts,
+// never a label.
+func (b builtPackage) details() map[string]string {
+	return map[string]string{detailPackFiles: strconv.Itoa(len(b.rows)), detailPackParts: strconv.Itoa(len(b.partSizes)),
+		detailPackBytes: strconv.FormatInt(b.bytes, 10)}
+}
+
+// planPackage resolves what ask names and lays out the package it would
+// make, reading the catalog and, for a ZIP of instances whose CRC-32 is not
+// yet known and when fill is set, their bytes once. Every refusal is an
+// error of the request, for the caller to record.
+func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, ask packageAsk, id string, fill bool) (builtPackage, error) {
+	refs, err := checkRefs("references", ask.references)
+	if err != nil {
+		return builtPackage{}, err
+	}
+	excl, err := checkRefs("exclude", ask.exclude)
+	if err != nil {
+		return builtPackage{}, err
+	}
+	node, err := searchCondition(&v1.SearchRequest{Query: ask.search})
+	if err != nil {
+		return builtPackage{}, err
+	}
+	if len(refs) == 0 && node == nil {
+		return builtPackage{}, invalid("references", "names at least one reference, or a search is given")
+	}
+	switch ask.format {
+	case v1.PackageFormat_PACKAGE_FORMAT_UNSPECIFIED, v1.PackageFormat_PACKAGE_FORMAT_TAR, v1.PackageFormat_PACKAGE_FORMAT_ZIP:
+	default:
+		return builtPackage{}, invalid("format", "is a format the contract defines")
+	}
+	switch ask.layout {
+	case v1.PackageLayout_PACKAGE_LAYOUT_UNSPECIFIED, v1.PackageLayout_PACKAGE_LAYOUT_PLAIN, v1.PackageLayout_PACKAGE_LAYOUT_BAGIT:
+	default:
+		return builtPackage{}, invalid("layout", "is a layout the contract defines")
+	}
+	if ask.transferSyntax != "" {
+		return builtPackage{}, tenant.Precondition("a transfer syntax is not asked yet: a later version prepares transcoded packages; leave transfer_syntax empty for the instances as archived")
+	}
+	tmpl, err := packaging.ParseTemplate(ask.template)
+	if err != nil {
+		return builtPackage{}, invalid("path_template", err.Error())
+	}
+	if ask.partBytes != 0 && ask.partBytes < packaging.MinPartBytes {
+		return builtPackage{}, invalid("part_bytes", "is 0 for one part, or at least 64 MiB")
+	}
+	if err := checkDescription(ask.description); err != nil {
+		return builtPackage{}, err
+	}
+	values := c.values().OnTenant(st)
+	most, err := values.DownloadPackageLifetime(ctx)
+	if err != nil {
+		return builtPackage{}, err
+	}
+	life := most
+	if ask.hasLife {
+		life = ask.life
+		if life < time.Minute || life > most {
+			return builtPackage{}, invalid("lifetime", "is from 1m to the tenant's download.package-lifetime, "+most.String())
+		}
+	}
+	maxBytes, err := values.DownloadPackageBytes(ctx)
+	if err != nil {
+		return builtPackage{}, err
+	}
+
+	spec := packaging.Spec{References: refs, Exclude: excl, Masked: d.Masked(), MaxMembers: tenant.MaxPackageMembers, MaxBytes: maxBytes}
+	if node != nil {
+		if spec.Series, err = c.searchSeries(ctx, p, d, node); err != nil {
+			return builtPackage{}, err
+		}
+	}
+	spec.Numbers = func(ctx context.Context, series label.Path) (map[string]int64, error) {
+		return instanceNumbers(ctx, p, series)
+	}
+	res, err := packaging.Resolve(ctx, p, spec, tmpl.UsesInstanceNumber())
+	if err != nil {
+		return builtPackage{}, err
+	}
+
+	now := c.now()
+	shape := packaging.Shape{ID: id, Format: tenant.PackageTar, Layout: tenant.PackagePlain, PartBytes: ask.partBytes, FixedTime: now.Truncate(time.Second).UTC()}
+	if ask.format == v1.PackageFormat_PACKAGE_FORMAT_ZIP {
+		shape.Format = tenant.PackageZip
+	}
+	if ask.layout == v1.PackageLayout_PACKAGE_LAYOUT_BAGIT {
+		shape.Layout = tenant.PackageBagIt
+	}
+	var crcs map[string]tenant.CRC32
+	if shape.Format == tenant.PackageZip {
+		if crcs, err = c.packageCRCs(ctx, d, p, ask.tenant, res.Items, fill); err != nil {
+			return builtPackage{}, err
+		}
+	}
+	rows, parts, err := shape.Rows(res.Items, tmpl, crcs)
+	if err != nil {
+		return builtPackage{}, invalid("path_template", err.Error())
+	}
+	b := builtPackage{shape: shape, template: tmpl, now: now, expires: now.Add(life).Truncate(time.Second), rows: rows, left: res.LeftOut, bytes: res.Bytes}
+	for i, part := range parts {
+		cont, err := shape.Container(part, i+1, len(parts))
+		if err != nil {
+			return builtPackage{}, err
+		}
+		b.partFiles = append(b.partFiles, int64(len(part)))
+		b.partSizes = append(b.partSizes, cont.Size())
+	}
+	b.etag = shape.ETag(rows, len(parts))
+	return b, nil
+}
+
+// searchSeries returns the series a search's condition finds, read at the
+// series level as SearchService reads it, a masked key's search leaving out
+// every series with a file archived as received.
+func (c *core) searchSeries(ctx context.Context, p tenant.Searching, d access.Decision, node query.Node) ([]label.Path, error) {
+	cond, err := resolveCondition(node, query.LevelSeries)
+	if err != nil {
+		return nil, err
+	}
+	q := tenant.SearchQuery{Level: query.LevelSeries, Condition: cond, Hide: originalsFor(d) == tenant.OriginalsHidden, Now: c.now(),
+		Page: master.Page{Limit: master.MaxPageLimit}}
+	var out []label.Path
+	for {
+		got, err := p.Search(ctx, q)
+		if err != nil {
+			return nil, listError(err, q.Page.Cursor)
+		}
+		for _, s := range got.Series {
+			out = append(out, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
+			if len(out) > tenant.MaxPackageMembers {
+				return nil, fault.New(fault.Invalid, "the search finds more series than a package holds instances: narrow it")
+			}
+		}
+		if got.Next == "" {
+			return out, nil
+		}
+		q.Page.Cursor = got.Next
+	}
+}
+
+// instanceNumbers returns the Instance Numbers the search rows of a series'
+// instances hold, by SOP Instance UID, through the instance level of the
+// search: the catalog's own lists do not carry them.
+func instanceNumbers(ctx context.Context, p tenant.Searching, series label.Path) (map[string]int64, error) {
+	// Labels are held at their own levels, so each is compared inside the
+	// "has" of that level (the search's own rule for a value of an ancestor).
+	text := fmt.Sprintf("has patient (patient.label == %q) and has study (study.label == %q) and has series (series.label == %q)", series.Patient, series.Study, series.Series)
+	node, err := searchCondition(&v1.SearchRequest{Query: text})
+	if err != nil {
+		return nil, err
+	}
+	if node, err = resolveCondition(node, query.LevelInstance); err != nil {
+		return nil, err
+	}
+	q := tenant.SearchQuery{Level: query.LevelInstance, Condition: node, Page: master.Page{Limit: master.MaxPageLimit}}
+	out := map[string]int64{}
+	for {
+		got, err := p.Search(ctx, q)
+		if err != nil {
+			return nil, listError(err, q.Page.Cursor)
+		}
+		for _, in := range got.Instances {
+			if in.HasInstanceNumber {
+				out[in.SOPInstanceUID] = in.InstanceNumber
+			}
+		}
+		if got.Next == "" {
+			return out, nil
+		}
+		q.Page.Cursor = got.Next
+	}
+}
+
+// packageCRCs returns the CRC-32 of every item's archived bytes, by SOP
+// Instance UID. Those the catalog does not hold yet are, when fill is set,
+// computed by reading the instance once (checking the bytes against the
+// archived SHA-256) and recorded, within maxCRCFillInstances and
+// maxCRCFillBytes; without fill they stand as known zeros, which lay a ZIP
+// out as the real values do, for a plan.
+func (c *core) packageCRCs(ctx context.Context, d access.Decision, p tenant.Pipeline, name string, items []packaging.Item, fill bool) (map[string]tenant.CRC32, error) {
+	out := make(map[string]tenant.CRC32, len(items))
+	for start := 0; start < len(items); start += tenant.MaxCRCLookup {
+		end := min(start+tenant.MaxCRCLookup, len(items))
+		uids := make([]string, 0, end-start)
+		for _, it := range items[start:end] {
+			uids = append(uids, it.Instance.SOPInstanceUID)
+		}
+		got, err := p.InstanceChecksums(ctx, uids)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items[start:end] {
+			if g, ok := got[it.Instance.SOPInstanceUID]; ok && g.ArchivedSHA256 == it.Instance.ArchivedSHA256 && g.CRC32.Known {
+				out[it.Instance.SOPInstanceUID] = g.CRC32
+			}
+		}
+	}
+	var unknown []packaging.Item
+	var bytes int64
+	for _, it := range items {
+		if _, ok := out[it.Instance.SOPInstanceUID]; !ok {
+			unknown = append(unknown, it)
+			bytes += it.Instance.Length
+		}
+	}
+	if len(unknown) == 0 {
+		return out, nil
+	}
+	if len(unknown) > maxCRCFillInstances || bytes > maxCRCFillBytes {
+		return nil, tenant.Precondition("a ZIP needs each instance's CRC-32 before its first byte, and " + strconv.Itoa(len(unknown)) +
+			" of the set's instances were archived without one: more than can be read now (at most " + strconv.Itoa(maxCRCFillInstances) +
+			" instances and 8 GiB); ask for a tar, or for fewer instances")
+	}
+	if !fill {
+		for _, it := range unknown {
+			out[it.Instance.SOPInstanceUID] = tenant.KnownCRC32(0)
+		}
+		return out, nil
+	}
+	release, err := c.reads.Take(ownerOf(d))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	stores := c.newReadStores(p, name)
+	defer stores.Close()
+	for _, it := range unknown {
+		sum, err := readCRC(ctx, stores, it)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.FillInstanceCRC32(ctx, it.Instance.SOPInstanceUID, it.Instance.ArchivedSHA256, sum); err != nil {
+			return nil, err
+		}
+		out[it.Instance.SOPInstanceUID] = tenant.KnownCRC32(sum)
+	}
+	return out, nil
+}
+
+// readCRC reads an instance's archived bytes once and returns their CRC-32,
+// after checking their SHA-256 and length against the catalog's, so a CRC-32
+// of other bytes is never recorded.
+func readCRC(ctx context.Context, stores *checkedread.Stores, it packaging.Item) (uint32, error) {
+	in := it.Instance
+	obj := checkedread.InstanceObject(in, "", it.Path)
+	if err := stores.Readable(ctx, obj); err != nil {
+		return 0, instanceFailure(err, it.Path)
+	}
+	opened, err := stores.Open(ctx, obj, in.Offset, in.Length)
+	if err != nil {
+		return 0, instanceFailure(err, it.Path)
+	}
+	defer func() { _ = opened.Body.Close() }() // Only read from.
+	sha, crc := sha256.New(), crc32.NewIEEE()
+	n, err := io.Copy(io.MultiWriter(sha, crc), opened.Body)
+	if err != nil {
+		return 0, instanceFailure(err, it.Path)
+	}
+	var got tenant.SHA256
+	copy(got[:], sha.Sum(nil))
+	if n != in.Length || got != in.ArchivedSHA256 {
+		return 0, fault.New(fault.DataLoss, "an instance of the series "+it.Path.Patient+"/"+it.Path.Study+"/"+it.Path.Series+
+			" does not match its archived checksum on its storage; no package is made of it")
+	}
+	return crc.Sum32(), nil
+}
+
+// PackagePath is the URL path of a package's part, starting "/": the route
+// of the link, the tenant, the token and the part's number from 1.
+func PackagePath(tenantName, token string, part int) string {
+	return "/packages/" + tenantName + "/" + token + "/" + strconv.Itoa(part)
+}
