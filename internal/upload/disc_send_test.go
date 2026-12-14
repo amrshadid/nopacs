@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestSendRefusesADiscFileSwappedSinceTheScan guards the send of a disc's
@@ -40,6 +41,13 @@ func TestSendRefusesADiscFileSwappedSinceTheScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, first, b)
+	// A freed inode number can be handed to the new file (ext4 does), so the
+	// check must not rest on file identity alone: give the new file another
+	// modification time, as a rewrite later than the scan has.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(first, later, later); err != nil {
+		t.Fatal(err)
+	}
 	f := newFakeSTOW(t)
 	sent, err := Send(t.Context(), f.store(t), p, SendOptions{Parallel: 1})
 	if err != nil {
@@ -48,5 +56,44 @@ func TestSendRefusesADiscFileSwappedSinceTheScan(t *testing.T) {
 	got := outcomes(p, sent)
 	if !strings.Contains(got, "I0000001=not_sent") || !strings.Contains(got, "I0000002=stored") {
 		t.Errorf("outcomes %s, want the swapped file not sent and the other stored", got)
+	}
+}
+
+// TestOpenSameRefusesAFileWhoseStampChanged guards the send-time check where
+// file identity alone cannot decide: the very same file (so SameFile is true,
+// as it is for a new file that reuses a freed inode number) rewritten in place
+// with another modification time, or grown, is not the file the scan saw.
+func TestOpenSameRefusesAFileWhoseStampChanged(t *testing.T) {
+	dir := t.TempDir()
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	writeFile(t, filepath.Join(dir, "f"), []byte("abcd"))
+	info, err := r.Lstat("f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := openSame(r, "f", info)
+	if err != nil {
+		t.Fatalf("the unchanged file was refused: %v", err)
+	}
+	_ = f.Close()
+	later := info.ModTime().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "f"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := openSame(r, "f", info); err == nil {
+		_ = f.Close()
+		t.Error("a file with another modification time was opened as the one scanned")
+	}
+	writeFile(t, filepath.Join(dir, "f"), []byte("abcdef"))
+	if err := os.Chtimes(filepath.Join(dir, "f"), info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := openSame(r, "f", info); err == nil {
+		_ = f.Close()
+		t.Error("a file of another size was opened as the one scanned")
 	}
 }

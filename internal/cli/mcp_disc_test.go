@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -215,17 +216,23 @@ func TestMCPDiscFolderIsTheOneOpenedAtStart(t *testing.T) {
 	if text, isErr := m.tool("dicomdir_tree", `{"path":"cd-01"}`); isErr || !strings.Contains(text, `"images":3`) {
 		t.Fatalf("the tree before the swap: %v %s", isErr, text)
 	}
-	moved := folder + "-moved"
-	if err := os.Rename(folder, moved); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(moved) })
-	if err := os.Symlink(outside, folder); err != nil {
-		t.Skipf("no symbolic links here: %v", err)
-	}
-	text, isErr := m.tool("dicomdir_tree", `{"path":"cd-01"}`)
-	if isErr || !strings.Contains(text, `"images":3`) {
-		t.Fatalf("after the folder's path became a link, the tree read another folder: %v %s", isErr, text)
+	moved := folder
+	// Windows refuses to rename a folder a process holds open, which is
+	// itself the guarantee; there the folder stays and only the disc inside
+	// it is swapped below.
+	if runtime.GOOS != "windows" {
+		moved = folder + "-moved"
+		if err := os.Rename(folder, moved); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(moved) })
+		if err := os.Symlink(outside, folder); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		text, isErr := m.tool("dicomdir_tree", `{"path":"cd-01"}`)
+		if isErr || !strings.Contains(text, `"images":3`) {
+			t.Fatalf("after the folder's path became a link, the tree read another folder: %v %s", isErr, text)
+		}
 	}
 	args := `{"tenant":"lab1","path":"cd-01","select":["P1"]}`
 	p := m.toolDoc("upload_selection", args)
@@ -240,7 +247,7 @@ func TestMCPDiscFolderIsTheOneOpenedAtStart(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, "cd-01"), cd); err != nil {
 		t.Fatal(err)
 	}
-	text, isErr = m.tool("upload_selection", strings.TrimSuffix(args, "}")+`,"confirm_token":"`+token+`"}`)
+	text, isErr := m.tool("upload_selection", strings.TrimSuffix(args, "}")+`,"confirm_token":"`+token+`"}`)
 	if !isErr || !strings.Contains(text, "symbolic link") {
 		t.Errorf("a disc folder swapped for a link out was not refused: %v %s", isErr, text)
 	}

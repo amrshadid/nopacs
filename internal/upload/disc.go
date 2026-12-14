@@ -258,18 +258,26 @@ var errChanged = errors.New("the file changed since it was looked at")
 // info, from Lstat, described. O_NONBLOCK keeps the open from waiting on a
 // pipe put in the file's place since (open(2)); the open file is then
 // checked to be that same regular file, so a link or another file swapped in
-// is never read.
+// is never read. The size and modification time must also equal what info
+// recorded: a file deleted and rewritten can be given the freed file's
+// identity again (an inode number reused), which SameFile alone cannot tell.
 func openSame(r *os.Root, rel string, info fs.FileInfo) (*os.File, error) {
 	f, err := r.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	opened, err := f.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) || !sameContentStamp(info, opened) {
 		_ = f.Close()
 		return nil, errChanged
 	}
 	return f, nil
+}
+
+// sameContentStamp reports whether two descriptions of a file agree on its
+// size and modification time.
+func sameContentStamp(a, b fs.FileInfo) bool {
+	return a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
 // dirNames is the names of one directory of the disc, as File IDs spell them.

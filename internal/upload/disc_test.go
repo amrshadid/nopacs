@@ -47,6 +47,7 @@ func TestDiscTreeShowsHandlesUIDsAndCountsNeverNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = d.Close() }) // Windows cannot remove a folder a handle holds open.
 	tr := d.Tree
 	if len(tr.Patients) != 3 || tr.Images != 4 || tr.Files != 4 || tr.Bytes == 0 || tr.MissingCount != 0 || tr.BadFileIDs != 0 || tr.NotNamed != 0 {
 		t.Fatalf("tree = %+v, want 3 patients and 4 records with 4 files and no problem", tr)
@@ -125,6 +126,7 @@ func TestSelectionNamesByOrdinalOrUID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = d.Close() }) // Windows cannot remove a folder a handle holds open.
 	study := d.Tree.Patients[1].Studies[0]
 	for name, tokens := range map[string][]string{
 		"patient ordinal": {"p2"}, "study ordinal": {strings.ToLower(study.Ordinal)}, "series ordinal": {study.Series[0].Ordinal},
@@ -160,6 +162,7 @@ func TestScanDiscsSendsOnlyTheChosenRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = d.Close() }) // Windows cannot remove a folder a handle holds open.
 	if d.Tree.NotNamed != 1 {
 		t.Fatalf("the file with no extension that no record names was counted %d times, want 1", d.Tree.NotNamed)
 	}
@@ -235,6 +238,7 @@ func TestMissingBadAndLinkedFileIDsAreReportedNotFollowed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = d.Close() }) // Windows cannot remove a folder a handle holds open.
 	tr := d.Tree
 	if tr.MissingCount != 1 || tr.BadFileIDs != 1 || tr.Links != 2 || tr.Files != 0 {
 		t.Fatalf("tree: missing %d, bad %d, links %d, files %d; want 1, 1, 2 and no file to take", tr.MissingCount, tr.BadFileIDs, tr.Links, tr.Files)
@@ -363,6 +367,7 @@ func TestFileIDsMatchTheDiscsRealNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = d.Close() }) // Windows cannot remove a folder a handle holds open.
 	if d.Tree.Files != 4 || d.Tree.MissingCount != 0 {
 		t.Errorf("tree = %+v, want all four files matched to the names the disc holds", d.Tree)
 	}

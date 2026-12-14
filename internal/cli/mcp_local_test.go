@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,13 @@ func TestMCPLocalCommandErrorNamesNoPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyFile := filepath.Join(dir, "keys", "secret-place", "pending.key")
-	doc := `{"version":1,"current":"p","contexts":{"p":{"server":"` + r.env["NOPACS_SERVER"] + `","keyFile":"` + keyFile + `","pending":true}}}`
+	// The key file's path goes in as JSON text: a Windows path holds
+	// backslashes, which a bare string would leave as invalid escapes.
+	qKey, err := json.Marshal(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"version":1,"current":"p","contexts":{"p":{"server":"` + r.env["NOPACS_SERVER"] + `","keyFile":` + string(qKey) + `,"pending":true}}}`
 	if err := os.WriteFile(cfg, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
