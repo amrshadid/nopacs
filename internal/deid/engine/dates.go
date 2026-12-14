@@ -85,6 +85,10 @@ func shiftDT(value string, days int) (string, error) {
 	})
 }
 
+// ShiftDate is shiftDate, for a reader that shows a date of a file no
+// profile de-identified moved by the same rule a profile moves it by.
+func ShiftDate(v string, days int) (string, error) { return shiftDate(v, days) }
+
 // shiftDate moves a date of 4, 6 or 8 digits back by days and writes it
 // with the same number of digits.
 //

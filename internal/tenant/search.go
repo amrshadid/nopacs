@@ -104,6 +104,15 @@ type SearchQuery struct {
 	Hide bool
 	// Now is when the search runs: relative dates count back from its day.
 	Now time.Time
+	// PatientFloor, when above zero, asks how many patients the rows a count
+	// or a facet counts belong to, each counted up to it: the matches'
+	// (SearchResult.PatientCount, with Count) and each facet value's
+	// (FacetCount.Patients). A caller that answers a count smaller than a
+	// few patients only as "fewer than" the floor (a masked key's search
+	// through the mask) needs no more than to know whether it is reached,
+	// so no count of distinct patients reads past it but a facet's, which
+	// counts them per value in the facet's one read.
+	PatientFloor int64
 }
 
 // SearchResult is the answer to a search: the rows of the page, of the
@@ -130,6 +139,10 @@ type SearchResult struct {
 	Total   int64
 	Counted bool
 	AtLeast bool
+	// PatientCount is how many patients the matches belong to, counted up
+	// to SearchQuery.PatientFloor, when a count with a floor was asked;
+	// zero otherwise.
+	PatientCount int64
 	// Facet holds, when asked, the distinct values and their counts, the
 	// most frequent first, with the rows that have no value of the field
 	// counted under NoValue (WithNoValue).
@@ -177,6 +190,9 @@ type FacetCount struct {
 	Value string
 	// Count is how many rows have it.
 	Count int64
+	// Patients is how many patients those rows belong to, when the search
+	// asked with SearchQuery.PatientFloor; zero otherwise.
+	Patients int64
 }
 
 // NoValue is the value a facet counts the rows without a value of its field
@@ -191,6 +207,14 @@ const NoValue = ""
 // NoValue, in its place by its count (before the values of the same count),
 // at most MaxFacetValues in all.
 func WithNoValue(facet []FacetCount, missing int64) []FacetCount {
+	return WithNone(facet, FacetCount{Value: NoValue, Count: missing})
+}
+
+// WithNone is WithNoValue for the rows without a value counted as none, its
+// Value set to NoValue and its Patients kept: none.Count of them, none when
+// 0.
+func WithNone(facet []FacetCount, none FacetCount) []FacetCount {
+	missing := none.Count
 	if missing <= 0 {
 		return facet
 	}
@@ -200,7 +224,7 @@ func WithNoValue(facet []FacetCount, missing int64) []FacetCount {
 	}
 	out := make([]FacetCount, 0, len(facet)+1)
 	out = append(out, facet[:i]...)
-	out = append(out, FacetCount{Value: NoValue, Count: missing})
+	out = append(out, FacetCount{Value: NoValue, Count: missing, Patients: none.Patients})
 	out = append(out, facet[i:]...)
 	if len(out) > MaxFacetValues {
 		out = out[:MaxFacetValues]

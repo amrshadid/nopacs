@@ -291,7 +291,10 @@ message Study {
   // a masked key (a key made for an AI agent) reading a study a receiver
   // that keeps files as received archived, where those values are the
   // sender's originals and are in no de-identified form. An empty value
-  // with this false means the files held none.
+  // with this false means the files held none. While the tenant's mask is
+  // on (MaskNotice), the UID stays empty and study_date and modalities are
+  // given as far as the mask shows them: the date kept or shifted, the
+  // modalities kept.
   bool values_withheld = 13;
 
   // Its stable id: "stu_" and 16 characters of a-z and 2-7, kept by every
@@ -406,7 +409,9 @@ message Series {
   // agent) reading a series a receiver that keeps files as received
   // archived, where those values are the sender's originals and are in no
   // de-identified form. An empty value with this false means the files
-  // held none.
+  // held none. While the tenant's mask is on (MaskNotice), the UID stays
+  // empty and modality, series_description and series_number are given as
+  // far as the mask shows them: the description cleaned or left out.
   bool values_withheld = 15;
 
   // Its stable id: "ser_" and 16 characters of a-z and 2-7, kept by every
@@ -434,6 +439,34 @@ message Series {
   // What defacing did to the series; absent when defacing did not apply
   // (off, or not a head volume).
   Defacing defacing = 21;
+}
+
+// MaskNotice says an answer to a masked key went through the tenant's mask
+// (the setting mask on): the values of series a receiver archived as
+// received, which are the sender's originals, are shown only as far as
+// PS3.15 Table E.1-1's Basic Profile and the options the tenant ticked
+// (mask.keep) keep them, so a value missing or changed in the answer was
+// changed on purpose, not lost. It is present on every answer of
+// CatalogService and SearchService to a masked key while the mask is on,
+// and on none to any other caller. A series archived de-identified is
+// answered as its profile left it, never masked twice. The times the archive
+// keeps of such rows (archive_time, update_time) and a study's visit_index
+// are treated as dates: withheld unless a date option is ticked, moved by
+// the key's shift with modified dates; a patient's times likewise.
+message MaskNotice {
+  // One line per kind of change, in plain words, such as "names and IDs
+  // hidden", "dates shifted by whole days per patient, order kept within a
+  // patient", "descriptions cleaned of names and IDs", "UIDs withheld".
+  repeated string changes = 1;
+
+  // The options of PS3.15 E.3 the tenant's mask keeps more by
+  // (mask.keep): "descriptors", "full-dates", "modified-dates",
+  // "patient-characteristics", "device-identity".
+  repeated string kept = 2;
+
+  // The same data read with the person's own key, which is not masked, on
+  // the command line, the program or the API, shows the real values.
+  string text = 3;
 }
 
 // SearchInstance is one instance as a search of instances answers it
@@ -479,6 +512,12 @@ message SearchInstance {
 
   // The archive's stable id of its patient ("pat_...").
   string patient_id = 12;
+
+  // True when this answer leaves out its UIDs: series_instance_uid and
+  // sop_instance_uid are empty. It is set for a masked key reading an
+  // instance of a series a receiver that keeps files as received
+  // archived, through the tenant's mask (MaskNotice).
+  bool values_withheld = 13;
 }
 
 // ListPatientsRequest asks for a page of a tenant's patients. The
@@ -532,6 +571,9 @@ message ListPatientsResponse {
   // patients; absent, meaning not known, when a filter is given, since
   // only a count of the rows could tell.
   optional int64 total_count = 3;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 4;
 }
 
 // GetPatientRequest names a patient.
@@ -552,6 +594,9 @@ message GetPatientRequest {
 message GetPatientResponse {
   // The patient.
   Patient patient = 1;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 2;
 }
 
 // ListStudiesRequest asks for a page of a tenant's studies. The
@@ -658,6 +703,9 @@ message ListStudiesResponse {
   // from the patient's study_count with patient_label. Absent, meaning
   // not known, otherwise.
   optional int64 total_count = 3;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 4;
 }
 
 // GetStudyRequest names a study.
@@ -680,6 +728,9 @@ message GetStudyRequest {
 message GetStudyResponse {
   // The study.
   Study study = 1;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 2;
 }
 
 // ListSeriesRequest asks for a page of a tenant's series. The combinations
@@ -773,6 +824,9 @@ message ListSeriesResponse {
   // series_count. Absent, meaning not known, otherwise, a patient alone
   // included: a patient keeps no count of its series.
   optional int64 total_count = 3;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 4;
 }
 
 // GetSeriesRequest names a series.
@@ -798,4 +852,7 @@ message GetSeriesRequest {
 message GetSeriesResponse {
   // The series.
   Series series = 1;
+
+  // Present when the answer went through the tenant's mask (MaskNotice).
+  MaskNotice mask_notice = 2;
 }

@@ -5,9 +5,11 @@ package testkit
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -243,6 +245,30 @@ func writeSearchFile(tb testing.TB, path string, values map[string]string) []byt
 			} else {
 				b = append(b, ' ')
 			}
+		}
+		if err := ds.Add(dataelem.NewDataElement(t, dataelem.VR(t.GetVR()), b)); err != nil {
+			tb.Fatalf("%s: %v", k, err)
+		}
+	}
+	// A value of an attribute no search table holds (a birth date, an
+	// address) is written too, in place of the public file's own.
+	held := map[string]bool{}
+	for _, k := range searchAttributes {
+		held[k] = true
+	}
+	for _, k := range slices.Sorted(maps.Keys(values)) {
+		if held[k] {
+			continue
+		}
+		f, err := query.ParseField(k)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		t := tag.Tag(f.Path[0].Tag)
+		ds.Remove(t)
+		b := []byte(values[k])
+		if len(b)%2 == 1 {
+			b = append(b, ' ')
 		}
 		if err := ds.Add(dataelem.NewDataElement(t, dataelem.VR(t.GetVR()), b)); err != nil {
 			tb.Fatalf("%s: %v", k, err)

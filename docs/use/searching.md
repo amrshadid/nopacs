@@ -675,6 +675,64 @@ by the UID of a study or series archived as received finds nothing: the answer,
 count and facet included, is byte for byte the one for a UID the tenant never
 held, so it tells the key nothing.
 
+### The tenant's mask
+
+What is said above holds while the tenant's `mask` setting is `off`, the
+default. A person with the tenant's admin role may turn it `on` and tick, in
+`mask.keep`, which options of the de-identification standard's table (PS3.15
+Table E.1-1) a masked key is shown of the series archived as received:
+
+| Box | What the masked key is shown |
+|---|---|
+| (none) | What the Basic Profile keeps that is a code or a number: the modality, the series and instance numbers, the body part, the image type, the acquisition parameters |
+| `full-dates` | Dates and times as received, the times rows were archived and changed, and a study's place among its patient's visits |
+| `modified-dates` | Dates, and the times rows were archived and changed, moved back by a number of days that is the same for every date of a patient, and is the key's own; times of day as received; a study's place among its patient's visits |
+| `patient-characteristics` | The patient's sex, age, size and weight |
+| `device-identity` | The station's name |
+| `descriptors` | Nothing more in this version: descriptions and other free text stay withheld, since only a profile at reception cleans them; a later version may clean them on read |
+
+`full-dates` and `modified-dates` may not be ticked together. Names,
+identifiers, addresses, institutions, physicians, UIDs and free text are never
+shown; nor is an attribute the table does not name, unless it holds a code or a
+number (a person's name, a UID, a date or a text the table leaves out may hold
+what the profile would have removed); rows are named by their labels. A series a
+profile de-identified at reception is answered as it is: the mask is never
+applied twice.
+
+The labels themselves are the tenant's naming. A naming template that writes a
+value of the file as it is, such as `{PatientID}` or `{StudyDate}` without a
+hash, puts that value in the label, and the mask shows labels and lets them be
+searched: a tenant that turns the mask on names with hashed values only.
+
+With the mask on, a masked key's search, the catalog and the export answer the
+rows archived as received, masked, and every answer says so (`maskNotice` in
+the answer, the `Nopacs-Mask-Notice` header of an export, a `Warning` on a
+DICOMweb search, which still leaves those rows out since its results carry
+UIDs). The search reads the true values and answers them masked, so:
+
+- a condition, an order or a facet may name only a field the mask shows; one
+  that names another field is refused, naming the field, why, and the command
+  a key that is not masked runs instead. With `modified-dates`, a condition,
+  an order or a facet on a date or an archive time is refused too. A catalog
+  list may not filter by a range of archive times unless `full-dates` is
+  ticked, and one sorted by a value the mask withholds (a study date, a
+  description, a visit order with no date box) lists the rows archived as
+  received after the rest, in label order. A list newest first, the default,
+  still follows the order in which rows reached the archive, though it shows
+  no time;
+- a count, or a facet's count of a value, of fewer than 5 patients is
+  answered as "fewer than 5" (`totalFewerThan`, `fewerThan`), and such facet
+  values follow the others, in order of value. The floor keeps a count from
+  telling how many patients a small group holds; it does not hide the rows a
+  search answers, which a caller may count on its pages, so a search on shown
+  values still answers whether such rows are held;
+- a masked key may make `mask.searches-per-hour` searches with a condition an
+  hour on the tenant (600 by default); past it, it is refused until the hour
+  turns;
+- with `mask.exact-lookup` set to `true`, a masked key may look a patient up
+  by its whole identifier, `PatientID == "..."` alone; the answer says whether
+  the patient is held, with labels only, and the log records it as such.
+
 ## In the interactive program
 
 The program builds a search by choosing, so no condition is typed. On a tenant's

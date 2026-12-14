@@ -26,6 +26,21 @@ All notable changes to NoPACs are written here. The form is
   disc in, see what happened) are in the server's instructions, the agent
   guide and as prompts; tools whose answer is JSON declare an
   `outputSchema` and answer `structuredContent` beside the text.
+- A tenant's mask for masked keys (`mask`, `mask.keep`,
+  `mask.exact-lookup`, `mask.searches-per-hour`): with it on, a masked
+  key's catalog, search and export answer the series archived as received
+  with what PS3.15 Table E.1-1 keeps (the Basic Profile's kept values that
+  are codes or numbers, and the options ticked: full or modified dates,
+  patient characteristics, device identity), every other value, every UID
+  and free text withheld; dates, archive times and a study's visit place
+  are shown only with a date option, moved by a shift of the key's own
+  with modified dates; a search may name only a field the mask shows, a
+  catalog list sorts or filters by a withheld value only after the other
+  rows, a count or facet value under 5 patients is answered as fewer than
+  5, searches with a condition are bounded per key per hour, an exact
+  lookup by a patient's whole identifier may be allowed, and every masked
+  answer carries a notice (`maskNotice`, the `Nopacs-Mask-Notice` header,
+  a DICOMweb `Warning`).
 - `nopacs upload` reads a disc's DICOMDIR (PS3.10 8, PS3.3 Annex F):
   `--tree` shows its patients, studies and series by ordinal, UID, date,
   modality (a defined term of PS3.3 C.7.3.1.1.1, else "other"), counts and

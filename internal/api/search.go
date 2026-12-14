@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -109,6 +110,23 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 		}
 		q.Facet = &f
 	}
+	m, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, fail(err)
+	}
+	exact := false
+	if m != nil {
+		base := facts.Details
+		if base == nil {
+			base = details
+		}
+		command := "nopacs search " + req.GetTenant() + " '<the same condition>' --level " + string(q.Level)
+		more, ok, merr := c.maskSearch(d, m, &q, command)
+		facts.Details, exact = withDetails(base, more), ok
+		if merr != nil {
+			return nil, fail(merr)
+		}
+	}
 	if req.GetCount() || q.Facet != nil {
 		if q.CountRows, err = c.values().OnTenant(st).SearchFacetRows(ctx); err != nil {
 			return nil, fail(err)
@@ -117,6 +135,11 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	got, err := p.Search(ctx, q)
 	if err != nil {
 		return nil, fail(listError(err, q.Page.Cursor))
+	}
+	if m != nil {
+		if err := m.page(ctx, &asReceived{p: p}, &got, exact); err != nil {
+			return nil, fail(err)
+		}
 	}
 	if sealed {
 		if got.Next, err = c.sealPageToken(got.Next, bound); err != nil {
@@ -128,28 +151,50 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	if got.Counted {
 		n := got.Total
 		out.TotalCount = &n
+		if m != nil && got.PatientCount < maskFloor {
+			out.TotalCount, out.TotalIsLowerBound, out.TotalFewerThan = nil, false, maskFloor
+		}
+	}
+	if m != nil {
+		out.MaskNotice = m.notice()
 	}
 	for i, it := range got.Patients {
-		m := patientMessage(it)
-		m.Topics = rowTopics(got.Topics, i)
-		out.Patients = append(out.Patients, m)
+		pm := patientMessage(it)
+		pm.Topics = rowTopics(got.Topics, i)
+		out.Patients = append(out.Patients, pm)
 	}
 	for i, it := range got.Studies {
-		m := studyMessage(it)
-		m.Topics = rowTopics(got.Topics, i)
-		out.Studies = append(out.Studies, m)
+		sm := studyMessage(it)
+		sm.ValuesWithheld = m != nil && it.AsReceived
+		sm.Topics = rowTopics(got.Topics, i)
+		out.Studies = append(out.Studies, sm)
 	}
 	for i, it := range got.Series {
-		m := seriesMessage(it)
-		m.Topics = rowTopics(got.Topics, i)
-		out.Series = append(out.Series, m)
+		sm := seriesMessage(it)
+		sm.ValuesWithheld = m != nil && it.AsReceived
+		sm.Topics = rowTopics(got.Topics, i)
+		out.Series = append(out.Series, sm)
 	}
 	for _, it := range got.Instances {
-		out.Instances = append(out.Instances, searchInstanceMessage(it))
+		im := searchInstanceMessage(it)
+		// A masked instance is the one whose UIDs the mask withheld.
+		im.ValuesWithheld = m != nil && it.SOPInstanceUID == ""
+		out.Instances = append(out.Instances, im)
 	}
+	var blurred []*v1.FacetValue
 	for _, f := range got.Facet {
-		out.Facet = append(out.Facet, &v1.FacetValue{Value: f.Value, Count: f.Count})
+		fv := &v1.FacetValue{Value: f.Value, Count: f.Count}
+		if m != nil && f.Patients < maskFloor {
+			// A blurred value's place in an order by count would tell
+			// its count: such values follow the rest, by value.
+			fv.Count, fv.FewerThan = 0, maskFloor
+			blurred = append(blurred, fv)
+			continue
+		}
+		out.Facet = append(out.Facet, fv)
 	}
+	slices.SortFunc(blurred, func(a, b *v1.FacetValue) int { return strings.Compare(a.GetValue(), b.GetValue()) })
+	out.Facet = append(out.Facet, blurred...)
 	return out, nil
 }
 

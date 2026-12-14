@@ -12,7 +12,7 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Patient, SearchInstance, Series, Study } from "./catalog_pb.js";
+import type { MaskNotice, Patient, SearchInstance, Series, Study } from "./catalog_pb.js";
 import { file_nopacs_v1_catalog } from "./catalog_pb.js";
 import type { Job } from "./job_pb.js";
 import { file_nopacs_v1_job } from "./job_pb.js";
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIj4KGUFkZFNlYXJjaEF0dHJpYnV0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCWF0dHJpYnV0ZRgCIAEoCSJoChpBZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRItCglhdHRyaWJ1dGUYASABKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlEhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IiQQocUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJYXR0cmlidXRlGAIgASgJIjwKHVJlbW92ZVNlYXJjaEF0dHJpYnV0ZVJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2Ii3AEKDVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkSDQoFY291bnQYBiABKAgSDQoFZmFjZXQYByABKAkSJQoFb3JkZXIYCCADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISFAoMc2F2ZWRfc2VhcmNoGAkgASgJIjAKC1NlYXJjaE9yZGVyEg0KBWZpZWxkGAEgASgJEhIKCmRlc2NlbmRpbmcYAiABKAgisQIKDlNlYXJjaFJlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSIQoHc3R1ZGllcxgCIAMoCzIQLm5vcGFjcy52MS5TdHVkeRIhCgZzZXJpZXMYAyADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgEIAEoCRIYCgt0b3RhbF9jb3VudBgFIAEoA0gAiAEBEhwKFHRvdGFsX2lzX2xvd2VyX2JvdW5kGAYgASgIEiQKBWZhY2V0GAcgAygLMhUubm9wYWNzLnYxLkZhY2V0VmFsdWUSLAoJaW5zdGFuY2VzGAggAygLMhkubm9wYWNzLnYxLlNlYXJjaEluc3RhbmNlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSK+AQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQSNwoTaW5zdGFuY2VfYXR0cmlidXRlcxgDIAMoCzIaLm5vcGFjcy52MS5TZWFyY2hBdHRyaWJ1dGUi4AEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSEAoIc29ydGFibGUYCCABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCRINCgVleHRyYRgLIAEoCBINCgVzdGF0ZRgMIAEoCSKJAQoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCRIQCghzb3J0YWJsZRgGIAEoCBIPCgdhbGlhc2VzGAcgAygJIvECCgtTYXZlZFNlYXJjaBIMCgRuYW1lGAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESFgoOcXVlcnlfd2l0aGhlbGQYBCABKAgSJQoFb3JkZXIYBSADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISGAoLZGVzY3JpcHRpb24YBiABKAlCA4ABARIOCgZzaGFyZWQYByABKAgSFAoMb3duZXJfa2V5X2lkGAggASgJEhQKDG93bmVyX2hvbGRlchgJIAEoCRIrCgdjcmVhdGVkGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgd1cGRhdGVkGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAwgASgJEhwKFGRlc2NyaXB0aW9uX3dpdGhoZWxkGA0gASgIItwBChFTYXZlU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgVsZXZlbBgDIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgEIAEoCUIDgAEBEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEg8KB3JlcGxhY2UYCCABKAgSDAoEZXRhZxgJIAEoCSJCChJTYXZlU2VhcmNoUmVzcG9uc2USLAoMc2F2ZWRfc2VhcmNoGAEgASgLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoIjUKFUdldFNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJGChZHZXRTYXZlZFNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCJRChhMaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJImQKGUxpc3RTYXZlZFNlYXJjaGVzUmVzcG9uc2USLgoOc2F2ZWRfc2VhcmNoZXMYASADKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2gSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkYKGERlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRldGFnGAMgASgJIhsKGURlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UqkQEKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhcKE1NFQVJDSF9MRVZFTF9TRVJJRVMQARIWChJTRUFSQ0hfTEVWRUxfU1RVRFkQAhIYChRTRUFSQ0hfTEVWRUxfUEFUSUVOVBADEhkKFVNFQVJDSF9MRVZFTF9JTlNUQU5DRRAEMuEGCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRJhChJBZGRTZWFyY2hBdHRyaWJ1dGUSJC5ub3BhY3MudjEuQWRkU2VhcmNoQXR0cmlidXRlUmVxdWVzdBolLm5vcGFjcy52MS5BZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJqChVSZW1vdmVTZWFyY2hBdHRyaWJ1dGUSJy5ub3BhY3MudjEuUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBooLm5vcGFjcy52MS5SZW1vdmVTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJJCgpTYXZlU2VhcmNoEhwubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXF1ZXN0Gh0ubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXNwb25zZRJaCg5HZXRTYXZlZFNlYXJjaBIgLm5vcGFjcy52MS5HZXRTYXZlZFNlYXJjaFJlcXVlc3QaIS5ub3BhY3MudjEuR2V0U2F2ZWRTZWFyY2hSZXNwb25zZSIDkAIBEmMKEUxpc3RTYXZlZFNlYXJjaGVzEiMubm9wYWNzLnYxLkxpc3RTYXZlZFNlYXJjaGVzUmVxdWVzdBokLm5vcGFjcy52MS5MaXN0U2F2ZWRTZWFyY2hlc1Jlc3BvbnNlIgOQAgESYwoRRGVsZXRlU2F2ZWRTZWFyY2gSIy5ub3BhY3MudjEuRGVsZXRlU2F2ZWRTZWFyY2hSZXF1ZXN0GiQubm9wYWNzLnYxLkRlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIj4KGUFkZFNlYXJjaEF0dHJpYnV0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCWF0dHJpYnV0ZRgCIAEoCSJoChpBZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRItCglhdHRyaWJ1dGUYASABKAsyGi5ub3BhY3MudjEuU2VhcmNoQXR0cmlidXRlEhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IiQQocUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJYXR0cmlidXRlGAIgASgJIjwKHVJlbW92ZVNlYXJjaEF0dHJpYnV0ZVJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2Ii3AEKDVNlYXJjaFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkSDQoFY291bnQYBiABKAgSDQoFZmFjZXQYByABKAkSJQoFb3JkZXIYCCADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISFAoMc2F2ZWRfc2VhcmNoGAkgASgJIjAKC1NlYXJjaE9yZGVyEg0KBWZpZWxkGAEgASgJEhIKCmRlc2NlbmRpbmcYAiABKAgi9wIKDlNlYXJjaFJlc3BvbnNlEiQKCHBhdGllbnRzGAEgAygLMhIubm9wYWNzLnYxLlBhdGllbnQSIQoHc3R1ZGllcxgCIAMoCzIQLm5vcGFjcy52MS5TdHVkeRIhCgZzZXJpZXMYAyADKAsyES5ub3BhY3MudjEuU2VyaWVzEhcKD25leHRfcGFnZV90b2tlbhgEIAEoCRIYCgt0b3RhbF9jb3VudBgFIAEoA0gAiAEBEhwKFHRvdGFsX2lzX2xvd2VyX2JvdW5kGAYgASgIEiQKBWZhY2V0GAcgAygLMhUubm9wYWNzLnYxLkZhY2V0VmFsdWUSLAoJaW5zdGFuY2VzGAggAygLMhkubm9wYWNzLnYxLlNlYXJjaEluc3RhbmNlEioKC21hc2tfbm90aWNlGAkgASgLMhUubm9wYWNzLnYxLk1hc2tOb3RpY2USGAoQdG90YWxfZmV3ZXJfdGhhbhgKIAEoA0IOCgxfdG90YWxfY291bnQiQwoKRmFjZXRWYWx1ZRISCgV2YWx1ZRgBIAEoCUIDgAEBEg0KBWNvdW50GAIgASgDEhIKCmZld2VyX3RoYW4YAyABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSK+AQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQSNwoTaW5zdGFuY2VfYXR0cmlidXRlcxgDIAMoCzIaLm5vcGFjcy52MS5TZWFyY2hBdHRyaWJ1dGUi4AEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgSEAoIc29ydGFibGUYCCABKAgSDwoHYWxpYXNlcxgJIAMoCRITCgthbGlhc19sZXZlbBgKIAEoCRINCgVleHRyYRgLIAEoCBINCgVzdGF0ZRgMIAEoCSKJAQoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCRIQCghzb3J0YWJsZRgGIAEoCBIPCgdhbGlhc2VzGAcgAygJIvECCgtTYXZlZFNlYXJjaBIMCgRuYW1lGAEgASgJEiUKBWxldmVsGAIgASgOMhYubm9wYWNzLnYxLlNlYXJjaExldmVsEhIKBXF1ZXJ5GAMgASgJQgOAAQESFgoOcXVlcnlfd2l0aGhlbGQYBCABKAgSJQoFb3JkZXIYBSADKAsyFi5ub3BhY3MudjEuU2VhcmNoT3JkZXISGAoLZGVzY3JpcHRpb24YBiABKAlCA4ABARIOCgZzaGFyZWQYByABKAgSFAoMb3duZXJfa2V5X2lkGAggASgJEhQKDG93bmVyX2hvbGRlchgJIAEoCRIrCgdjcmVhdGVkGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgd1cGRhdGVkGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAwgASgJEhwKFGRlc2NyaXB0aW9uX3dpdGhoZWxkGA0gASgIItwBChFTYXZlU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgVsZXZlbBgDIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgEIAEoCUIDgAEBEiUKBW9yZGVyGAUgAygLMhYubm9wYWNzLnYxLlNlYXJjaE9yZGVyEhgKC2Rlc2NyaXB0aW9uGAYgASgJQgOAAQESDgoGc2hhcmVkGAcgASgIEg8KB3JlcGxhY2UYCCABKAgSDAoEZXRhZxgJIAEoCSJCChJTYXZlU2VhcmNoUmVzcG9uc2USLAoMc2F2ZWRfc2VhcmNoGAEgASgLMhYubm9wYWNzLnYxLlNhdmVkU2VhcmNoIjUKFUdldFNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJGChZHZXRTYXZlZFNlYXJjaFJlc3BvbnNlEiwKDHNhdmVkX3NlYXJjaBgBIAEoCzIWLm5vcGFjcy52MS5TYXZlZFNlYXJjaCJRChhMaXN0U2F2ZWRTZWFyY2hlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJImQKGUxpc3RTYXZlZFNlYXJjaGVzUmVzcG9uc2USLgoOc2F2ZWRfc2VhcmNoZXMYASADKAsyFi5ub3BhY3MudjEuU2F2ZWRTZWFyY2gSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIkYKGERlbGV0ZVNhdmVkU2VhcmNoUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRldGFnGAMgASgJIhsKGURlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UqkQEKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhcKE1NFQVJDSF9MRVZFTF9TRVJJRVMQARIWChJTRUFSQ0hfTEVWRUxfU1RVRFkQAhIYChRTRUFSQ0hfTEVWRUxfUEFUSUVOVBADEhkKFVNFQVJDSF9MRVZFTF9JTlNUQU5DRRAEMuEGCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRJhChJBZGRTZWFyY2hBdHRyaWJ1dGUSJC5ub3BhY3MudjEuQWRkU2VhcmNoQXR0cmlidXRlUmVxdWVzdBolLm5vcGFjcy52MS5BZGRTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJqChVSZW1vdmVTZWFyY2hBdHRyaWJ1dGUSJy5ub3BhY3MudjEuUmVtb3ZlU2VhcmNoQXR0cmlidXRlUmVxdWVzdBooLm5vcGFjcy52MS5SZW1vdmVTZWFyY2hBdHRyaWJ1dGVSZXNwb25zZRJJCgpTYXZlU2VhcmNoEhwubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXF1ZXN0Gh0ubm9wYWNzLnYxLlNhdmVTZWFyY2hSZXNwb25zZRJaCg5HZXRTYXZlZFNlYXJjaBIgLm5vcGFjcy52MS5HZXRTYXZlZFNlYXJjaFJlcXVlc3QaIS5ub3BhY3MudjEuR2V0U2F2ZWRTZWFyY2hSZXNwb25zZSIDkAIBEmMKEUxpc3RTYXZlZFNlYXJjaGVzEiMubm9wYWNzLnYxLkxpc3RTYXZlZFNlYXJjaGVzUmVxdWVzdBokLm5vcGFjcy52MS5MaXN0U2F2ZWRTZWFyY2hlc1Jlc3BvbnNlIgOQAgESYwoRRGVsZXRlU2F2ZWRTZWFyY2gSIy5ub3BhY3MudjEuRGVsZXRlU2F2ZWRTZWFyY2hSZXF1ZXN0GiQubm9wYWNzLnYxLkRlbGV0ZVNhdmVkU2VhcmNoUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
@@ -382,6 +382,22 @@ export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
    * @generated from field: repeated nopacs.v1.SearchInstance instances = 8;
    */
   instances: SearchInstance[];
+
+  /**
+   * Present when the answer went through the tenant's mask (MaskNotice).
+   *
+   * @generated from field: nopacs.v1.MaskNotice mask_notice = 9;
+   */
+  maskNotice?: MaskNotice | undefined;
+
+  /**
+   * Set in place of total_count when a count through the mask matched rows
+   * of fewer patients than this (five): the count is not answered, so a
+   * condition that isolates a person tells no more than "fewer than five".
+   *
+   * @generated from field: int64 total_fewer_than = 10;
+   */
+  totalFewerThan: bigint;
 };
 
 /**
@@ -409,11 +425,19 @@ export type FacetValue = Message<"nopacs.v1.FacetValue"> & {
   value: string;
 
   /**
-   * How many rows have it.
+   * How many rows have it; 0 when fewer_than is set.
    *
    * @generated from field: int64 count = 2;
    */
   count: bigint;
+
+  /**
+   * Set, with count 0, when a facet through the mask counted rows of fewer
+   * patients than this (five) under the value (SearchResponse.mask_notice).
+   *
+   * @generated from field: int64 fewer_than = 3;
+   */
+  fewerThan: bigint;
 };
 
 /**
@@ -1171,6 +1195,27 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * holds whatever that row holds, so the answer never tells that such a row
  * exists; below a patient one is always assumed to.
  *
+ * The mask. While a tenant's setting mask is on, a masked key's search
+ * reaches the series archived as received too, through the mask: a
+ * condition, an order, a count or a facet may name a field the mask shows
+ * (one PS3.15 Table E.1-1's Basic Profile keeps, such as Modality, or one
+ * an option ticked in mask.keep keeps or cleans), and is matched against the
+ * true values over every series; one that names a hidden field (a name, an
+ * ID, a birth date, a UID...) is refused as permission denied, naming the
+ * field, why, and the command the person runs with their own key. With
+ * modified-dates a condition, order or facet on a date is refused too
+ * (shifted values cannot be compared across patients), and a facet of a
+ * cleaned description is refused (its values would be the descriptions as
+ * received). The rows answered show only what the mask shows; a count and
+ * each facet value of fewer than five patients is answered as fewer than
+ * five (total_fewer_than, FacetValue.fewer_than); searches with a condition
+ * are bounded per key per hour (mask.searches-per-hour), resource exhausted
+ * past it; and every answer carries mask_notice. With mask.exact-lookup, a
+ * condition that is only `PatientID == "<the whole value>"` is allowed,
+ * audited as an exact lookup, and answered with the labels and ids of the
+ * rows it matches and nothing else (no count, facet or order). A series
+ * archived de-identified is answered as for any search: never masked twice.
+ *
  * An attribute added to the search tables after series were archived is
  * searchable once those series have been read for it (a search job); a search
  * that names it before then is refused as a precondition failure. So is a
@@ -1188,9 +1233,15 @@ export const SearchService: GenService<{
    * Role: reader on the tenant.
    * Audit: one entry in the tenant's log, with the level, the condition's
    * fields and the order's fields and directions (never a value) in details,
-   * and the saved search's name under "saved" for a saved search's run.
+   * and the saved search's name under "saved" for a saved search's run; a
+   * masked key's search through the mask also records "mask": "search",
+   * "exact-lookup" or "hidden-field" (with the field refused under
+   * "mask_field").
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
-   * does not exist, for a caller who may not list every tenant), invalid (a
+   * does not exist, for a caller who may not list every tenant; a masked
+   * key's condition, order or facet naming a field the mask hides),
+   * resource exhausted (a masked key's searches through the mask past
+   * mask.searches-per-hour), invalid (a
    * condition that does not parse, names a field the search tables do not
    * hold, compares a value of another type, or that no index serves; a
    * facet of a field of another level; an order of a field that does not

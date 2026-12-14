@@ -282,7 +282,9 @@ func testListSettings(t *testing.T) {
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: list(installation(), 0, ""), code: connect.CodeUnauthenticated},
 		{name: "installation, just below the role", as: f.noGrant, call: list(installation(), 0, ""), code: connect.CodePermissionDenied},
-		{name: "installation, at the role", as: f.instReader, call: list(installation(), 0, ""),
+		// The whole list is asked for in one page: it holds more settings than
+		// the default page of 100.
+		{name: "installation, at the role", as: f.instReader, call: list(installation(), 1000, ""),
 			audit: &wantAudit{outcome: master.OutcomeDone, details: map[string]string{"scope": "installation"}},
 			check: func(t *testing.T, o outcome) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
@@ -294,7 +296,7 @@ func testListSettings(t *testing.T) {
 					"import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
 					"incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN,job.send-batch-max=10000@/BUILT_IN,key.default-lifetime=90d@/BUILT_IN," +
 					"key.expiry-warning=7d@/BUILT_IN,key.max-lifetime=3650d@/BUILT_IN,key.request.lifetime=8h@/BUILT_IN,key.request.open=100@/BUILT_IN," +
-					"key.request.open-per-tenant=20@/BUILT_IN,key.request.per-address=5@/BUILT_IN,key.request.tenants=@/BUILT_IN,mpps.keep=30d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN," +
+					"key.request.open-per-tenant=20@/BUILT_IN,key.request.per-address=5@/BUILT_IN,key.request.tenants=@/BUILT_IN,mask=off@/BUILT_IN,mask.exact-lookup=false@/BUILT_IN,mask.keep=@/BUILT_IN,mask.searches-per-hour=600@/BUILT_IN,mpps.keep=30d@/BUILT_IN,qr.caller-associations=8@/BUILT_IN," +
 					"qr.caller-finds-per-minute=600@/BUILT_IN,qr.max-matches=10000@/BUILT_IN,qr.max-retrieves=4@/BUILT_IN," +
 					"quarantine.warn-age=30d@/BUILT_IN,quarantine.warn-bytes=0@/BUILT_IN,quota.bytes=@/BUILT_IN,quota.instances=@/BUILT_IN," +
 					"quota.warn=90%@/BUILT_IN,read.per-caller=16@/BUILT_IN,read.per-server=256@/BUILT_IN,recall.wait=48h@/BUILT_IN," +

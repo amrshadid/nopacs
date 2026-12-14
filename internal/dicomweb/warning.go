@@ -19,6 +19,11 @@ const (
 	WarnMore = "There are additional results that can be requested"
 	// WarnCapped says the limit asked for was more than one answer holds.
 	WarnCapped = "The limit is more than the server returns at once; at most " + "1000" + " results are returned"
+	// WarnMasked says the caller's key is masked and the tenant's mask is
+	// on: a series archived as received is not answered, since a result
+	// carries its UIDs (PS3.18 10.6.1.2.2), which the mask withholds.
+	WarnMasked = "This key is masked: series archived as received are left out of the results. " +
+		"The search service shows what the tenant's mask keeps of them; a key that is not masked reads them all."
 )
 
 // Warning returns the value of a Warning header with the text (RFC 7234

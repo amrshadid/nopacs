@@ -631,9 +631,15 @@ type SearchResponse struct {
 	// asked; a row with several values counts under each.
 	Facet []*FacetValue `protobuf:"bytes,7,rep,name=facet,proto3" json:"facet,omitempty"`
 	// The page's instances, when the level is instance.
-	Instances     []*SearchInstance `protobuf:"bytes,8,rep,name=instances,proto3" json:"instances,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Instances []*SearchInstance `protobuf:"bytes,8,rep,name=instances,proto3" json:"instances,omitempty"`
+	// Present when the answer went through the tenant's mask (MaskNotice).
+	MaskNotice *MaskNotice `protobuf:"bytes,9,opt,name=mask_notice,json=maskNotice,proto3" json:"mask_notice,omitempty"`
+	// Set in place of total_count when a count through the mask matched rows
+	// of fewer patients than this (five): the count is not answered, so a
+	// condition that isolates a person tells no more than "fewer than five".
+	TotalFewerThan int64 `protobuf:"varint,10,opt,name=total_fewer_than,json=totalFewerThan,proto3" json:"total_fewer_than,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SearchResponse) Reset() {
@@ -722,6 +728,20 @@ func (x *SearchResponse) GetInstances() []*SearchInstance {
 	return nil
 }
 
+func (x *SearchResponse) GetMaskNotice() *MaskNotice {
+	if x != nil {
+		return x.MaskNotice
+	}
+	return nil
+}
+
+func (x *SearchResponse) GetTotalFewerThan() int64 {
+	if x != nil {
+		return x.TotalFewerThan
+	}
+	return 0
+}
+
 // FacetValue is a value of a facet and how many rows have it.
 type FacetValue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -731,8 +751,11 @@ type FacetValue struct {
 	// of the field. A person's name written in several forms (alphabetic,
 	// ideographic, phonetic) counts under each form.
 	Value string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
-	// How many rows have it.
-	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	// How many rows have it; 0 when fewer_than is set.
+	Count int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	// Set, with count 0, when a facet through the mask counted rows of fewer
+	// patients than this (five) under the value (SearchResponse.mask_notice).
+	FewerThan     int64 `protobuf:"varint,3,opt,name=fewer_than,json=fewerThan,proto3" json:"fewer_than,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -777,6 +800,13 @@ func (x *FacetValue) GetValue() string {
 func (x *FacetValue) GetCount() int64 {
 	if x != nil {
 		return x.Count
+	}
+	return 0
+}
+
+func (x *FacetValue) GetFewerThan() int64 {
+	if x != nil {
+		return x.FewerThan
 	}
 	return 0
 }
@@ -1865,7 +1895,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x1e\n" +
 	"\n" +
 	"descending\x18\x02 \x01(\bR\n" +
-	"descending\"\x8c\x03\n" +
+	"descending\"\xee\x03\n" +
 	"\x0eSearchResponse\x12.\n" +
 	"\bpatients\x18\x01 \x03(\v2\x12.nopacs.v1.PatientR\bpatients\x12*\n" +
 	"\astudies\x18\x02 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12)\n" +
@@ -1875,12 +1905,18 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"totalCount\x88\x01\x01\x12/\n" +
 	"\x14total_is_lower_bound\x18\x06 \x01(\bR\x11totalIsLowerBound\x12+\n" +
 	"\x05facet\x18\a \x03(\v2\x15.nopacs.v1.FacetValueR\x05facet\x127\n" +
-	"\tinstances\x18\b \x03(\v2\x19.nopacs.v1.SearchInstanceR\tinstancesB\x0e\n" +
-	"\f_total_count\"=\n" +
+	"\tinstances\x18\b \x03(\v2\x19.nopacs.v1.SearchInstanceR\tinstances\x126\n" +
+	"\vmask_notice\x18\t \x01(\v2\x15.nopacs.v1.MaskNoticeR\n" +
+	"maskNotice\x12(\n" +
+	"\x10total_fewer_than\x18\n" +
+	" \x01(\x03R\x0etotalFewerThanB\x0e\n" +
+	"\f_total_count\"\\\n" +
 	"\n" +
 	"FacetValue\x12\x19\n" +
 	"\x05value\x18\x01 \x01(\tB\x03\x80\x01\x01R\x05value\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"5\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\x12\x1d\n" +
+	"\n" +
+	"fewer_than\x18\x03 \x01(\x03R\tfewerThan\"5\n" +
 	"\x1bListSearchAttributesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\"\xed\x01\n" +
 	"\x1cListSearchAttributesResponse\x12:\n" +
@@ -2022,7 +2058,8 @@ var file_nopacs_v1_search_proto_goTypes = []any{
 	(*Study)(nil),                         // 26: nopacs.v1.Study
 	(*Series)(nil),                        // 27: nopacs.v1.Series
 	(*SearchInstance)(nil),                // 28: nopacs.v1.SearchInstance
-	(*timestamppb.Timestamp)(nil),         // 29: google.protobuf.Timestamp
+	(*MaskNotice)(nil),                    // 29: nopacs.v1.MaskNotice
+	(*timestamppb.Timestamp)(nil),         // 30: google.protobuf.Timestamp
 }
 var file_nopacs_v1_search_proto_depIdxs = []int32{
 	24, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
@@ -2036,41 +2073,42 @@ var file_nopacs_v1_search_proto_depIdxs = []int32{
 	27, // 8: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
 	10, // 9: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
 	28, // 10: nopacs.v1.SearchResponse.instances:type_name -> nopacs.v1.SearchInstance
-	13, // 11: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
-	14, // 12: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
-	13, // 13: nopacs.v1.ListSearchAttributesResponse.instance_attributes:type_name -> nopacs.v1.SearchAttribute
-	0,  // 14: nopacs.v1.SavedSearch.level:type_name -> nopacs.v1.SearchLevel
-	8,  // 15: nopacs.v1.SavedSearch.order:type_name -> nopacs.v1.SearchOrder
-	29, // 16: nopacs.v1.SavedSearch.created:type_name -> google.protobuf.Timestamp
-	29, // 17: nopacs.v1.SavedSearch.updated:type_name -> google.protobuf.Timestamp
-	0,  // 18: nopacs.v1.SaveSearchRequest.level:type_name -> nopacs.v1.SearchLevel
-	8,  // 19: nopacs.v1.SaveSearchRequest.order:type_name -> nopacs.v1.SearchOrder
-	15, // 20: nopacs.v1.SaveSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
-	15, // 21: nopacs.v1.GetSavedSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
-	15, // 22: nopacs.v1.ListSavedSearchesResponse.saved_searches:type_name -> nopacs.v1.SavedSearch
-	7,  // 23: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
-	11, // 24: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
-	1,  // 25: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
-	3,  // 26: nopacs.v1.SearchService.AddSearchAttribute:input_type -> nopacs.v1.AddSearchAttributeRequest
-	5,  // 27: nopacs.v1.SearchService.RemoveSearchAttribute:input_type -> nopacs.v1.RemoveSearchAttributeRequest
-	16, // 28: nopacs.v1.SearchService.SaveSearch:input_type -> nopacs.v1.SaveSearchRequest
-	18, // 29: nopacs.v1.SearchService.GetSavedSearch:input_type -> nopacs.v1.GetSavedSearchRequest
-	20, // 30: nopacs.v1.SearchService.ListSavedSearches:input_type -> nopacs.v1.ListSavedSearchesRequest
-	22, // 31: nopacs.v1.SearchService.DeleteSavedSearch:input_type -> nopacs.v1.DeleteSavedSearchRequest
-	9,  // 32: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
-	12, // 33: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
-	2,  // 34: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
-	4,  // 35: nopacs.v1.SearchService.AddSearchAttribute:output_type -> nopacs.v1.AddSearchAttributeResponse
-	6,  // 36: nopacs.v1.SearchService.RemoveSearchAttribute:output_type -> nopacs.v1.RemoveSearchAttributeResponse
-	17, // 37: nopacs.v1.SearchService.SaveSearch:output_type -> nopacs.v1.SaveSearchResponse
-	19, // 38: nopacs.v1.SearchService.GetSavedSearch:output_type -> nopacs.v1.GetSavedSearchResponse
-	21, // 39: nopacs.v1.SearchService.ListSavedSearches:output_type -> nopacs.v1.ListSavedSearchesResponse
-	23, // 40: nopacs.v1.SearchService.DeleteSavedSearch:output_type -> nopacs.v1.DeleteSavedSearchResponse
-	32, // [32:41] is the sub-list for method output_type
-	23, // [23:32] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	29, // 11: nopacs.v1.SearchResponse.mask_notice:type_name -> nopacs.v1.MaskNotice
+	13, // 12: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
+	14, // 13: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField
+	13, // 14: nopacs.v1.ListSearchAttributesResponse.instance_attributes:type_name -> nopacs.v1.SearchAttribute
+	0,  // 15: nopacs.v1.SavedSearch.level:type_name -> nopacs.v1.SearchLevel
+	8,  // 16: nopacs.v1.SavedSearch.order:type_name -> nopacs.v1.SearchOrder
+	30, // 17: nopacs.v1.SavedSearch.created:type_name -> google.protobuf.Timestamp
+	30, // 18: nopacs.v1.SavedSearch.updated:type_name -> google.protobuf.Timestamp
+	0,  // 19: nopacs.v1.SaveSearchRequest.level:type_name -> nopacs.v1.SearchLevel
+	8,  // 20: nopacs.v1.SaveSearchRequest.order:type_name -> nopacs.v1.SearchOrder
+	15, // 21: nopacs.v1.SaveSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
+	15, // 22: nopacs.v1.GetSavedSearchResponse.saved_search:type_name -> nopacs.v1.SavedSearch
+	15, // 23: nopacs.v1.ListSavedSearchesResponse.saved_searches:type_name -> nopacs.v1.SavedSearch
+	7,  // 24: nopacs.v1.SearchService.Search:input_type -> nopacs.v1.SearchRequest
+	11, // 25: nopacs.v1.SearchService.ListSearchAttributes:input_type -> nopacs.v1.ListSearchAttributesRequest
+	1,  // 26: nopacs.v1.SearchService.BackfillAttribute:input_type -> nopacs.v1.BackfillAttributeRequest
+	3,  // 27: nopacs.v1.SearchService.AddSearchAttribute:input_type -> nopacs.v1.AddSearchAttributeRequest
+	5,  // 28: nopacs.v1.SearchService.RemoveSearchAttribute:input_type -> nopacs.v1.RemoveSearchAttributeRequest
+	16, // 29: nopacs.v1.SearchService.SaveSearch:input_type -> nopacs.v1.SaveSearchRequest
+	18, // 30: nopacs.v1.SearchService.GetSavedSearch:input_type -> nopacs.v1.GetSavedSearchRequest
+	20, // 31: nopacs.v1.SearchService.ListSavedSearches:input_type -> nopacs.v1.ListSavedSearchesRequest
+	22, // 32: nopacs.v1.SearchService.DeleteSavedSearch:input_type -> nopacs.v1.DeleteSavedSearchRequest
+	9,  // 33: nopacs.v1.SearchService.Search:output_type -> nopacs.v1.SearchResponse
+	12, // 34: nopacs.v1.SearchService.ListSearchAttributes:output_type -> nopacs.v1.ListSearchAttributesResponse
+	2,  // 35: nopacs.v1.SearchService.BackfillAttribute:output_type -> nopacs.v1.BackfillAttributeResponse
+	4,  // 36: nopacs.v1.SearchService.AddSearchAttribute:output_type -> nopacs.v1.AddSearchAttributeResponse
+	6,  // 37: nopacs.v1.SearchService.RemoveSearchAttribute:output_type -> nopacs.v1.RemoveSearchAttributeResponse
+	17, // 38: nopacs.v1.SearchService.SaveSearch:output_type -> nopacs.v1.SaveSearchResponse
+	19, // 39: nopacs.v1.SearchService.GetSavedSearch:output_type -> nopacs.v1.GetSavedSearchResponse
+	21, // 40: nopacs.v1.SearchService.ListSavedSearches:output_type -> nopacs.v1.ListSavedSearchesResponse
+	23, // 41: nopacs.v1.SearchService.DeleteSavedSearch:output_type -> nopacs.v1.DeleteSavedSearchResponse
+	33, // [33:42] is the sub-list for method output_type
+	24, // [24:33] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_search_proto_init() }

@@ -88,6 +88,27 @@ class SearchServiceStub:
     holds whatever that row holds, so the answer never tells that such a row
     exists; below a patient one is always assumed to.
 
+    The mask. While a tenant's setting mask is on, a masked key's search
+    reaches the series archived as received too, through the mask: a
+    condition, an order, a count or a facet may name a field the mask shows
+    (one PS3.15 Table E.1-1's Basic Profile keeps, such as Modality, or one
+    an option ticked in mask.keep keeps or cleans), and is matched against the
+    true values over every series; one that names a hidden field (a name, an
+    ID, a birth date, a UID...) is refused as permission denied, naming the
+    field, why, and the command the person runs with their own key. With
+    modified-dates a condition, order or facet on a date is refused too
+    (shifted values cannot be compared across patients), and a facet of a
+    cleaned description is refused (its values would be the descriptions as
+    received). The rows answered show only what the mask shows; a count and
+    each facet value of fewer than five patients is answered as fewer than
+    five (total_fewer_than, FacetValue.fewer_than); searches with a condition
+    are bounded per key per hour (mask.searches-per-hour), resource exhausted
+    past it; and every answer carries mask_notice. With mask.exact-lookup, a
+    condition that is only `PatientID == "<the whole value>"` is allowed,
+    audited as an exact lookup, and answered with the labels and ids of the
+    rows it matches and nothing else (no count, facet or order). A series
+    archived de-identified is answered as for any search: never masked twice.
+
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
     that names it before then is refused as a precondition failure. So is a
@@ -211,6 +232,27 @@ class SearchServiceServicer:
     holds whatever that row holds, so the answer never tells that such a row
     exists; below a patient one is always assumed to.
 
+    The mask. While a tenant's setting mask is on, a masked key's search
+    reaches the series archived as received too, through the mask: a
+    condition, an order, a count or a facet may name a field the mask shows
+    (one PS3.15 Table E.1-1's Basic Profile keeps, such as Modality, or one
+    an option ticked in mask.keep keeps or cleans), and is matched against the
+    true values over every series; one that names a hidden field (a name, an
+    ID, a birth date, a UID...) is refused as permission denied, naming the
+    field, why, and the command the person runs with their own key. With
+    modified-dates a condition, order or facet on a date is refused too
+    (shifted values cannot be compared across patients), and a facet of a
+    cleaned description is refused (its values would be the descriptions as
+    received). The rows answered show only what the mask shows; a count and
+    each facet value of fewer than five patients is answered as fewer than
+    five (total_fewer_than, FacetValue.fewer_than); searches with a condition
+    are bounded per key per hour (mask.searches-per-hour), resource exhausted
+    past it; and every answer carries mask_notice. With mask.exact-lookup, a
+    condition that is only `PatientID == "<the whole value>"` is allowed,
+    audited as an exact lookup, and answered with the labels and ids of the
+    rows it matches and nothing else (no count, facet or order). A series
+    archived de-identified is answered as for any search: never masked twice.
+
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search
     that names it before then is refused as a precondition failure. So is a
@@ -226,9 +268,15 @@ class SearchServiceServicer:
         Role: reader on the tenant.
         Audit: one entry in the tenant's log, with the level, the condition's
         fields and the order's fields and directions (never a value) in details,
-        and the saved search's name under "saved" for a saved search's run.
+        and the saved search's name under "saved" for a saved search's run; a
+        masked key's search through the mask also records "mask": "search",
+        "exact-lookup" or "hidden-field" (with the field refused under
+        "mask_field").
         Errors: unauthenticated, permission denied (no grant; also a tenant that
-        does not exist, for a caller who may not list every tenant), invalid (a
+        does not exist, for a caller who may not list every tenant; a masked
+        key's condition, order or facet naming a field the mask hides),
+        resource exhausted (a masked key's searches through the mask past
+        mask.searches-per-hour), invalid (a
         condition that does not parse, names a field the search tables do not
         hold, compares a value of another type, or that no index serves; a
         facet of a field of another level; an order of a field that does not
@@ -584,6 +632,27 @@ class SearchService:
     either: a condition about it (not has, every) is answered only where it
     holds whatever that row holds, so the answer never tells that such a row
     exists; below a patient one is always assumed to.
+
+    The mask. While a tenant's setting mask is on, a masked key's search
+    reaches the series archived as received too, through the mask: a
+    condition, an order, a count or a facet may name a field the mask shows
+    (one PS3.15 Table E.1-1's Basic Profile keeps, such as Modality, or one
+    an option ticked in mask.keep keeps or cleans), and is matched against the
+    true values over every series; one that names a hidden field (a name, an
+    ID, a birth date, a UID...) is refused as permission denied, naming the
+    field, why, and the command the person runs with their own key. With
+    modified-dates a condition, order or facet on a date is refused too
+    (shifted values cannot be compared across patients), and a facet of a
+    cleaned description is refused (its values would be the descriptions as
+    received). The rows answered show only what the mask shows; a count and
+    each facet value of fewer than five patients is answered as fewer than
+    five (total_fewer_than, FacetValue.fewer_than); searches with a condition
+    are bounded per key per hour (mask.searches-per-hour), resource exhausted
+    past it; and every answer carries mask_notice. With mask.exact-lookup, a
+    condition that is only `PatientID == "<the whole value>"` is allowed,
+    audited as an exact lookup, and answered with the labels and ids of the
+    rows it matches and nothing else (no count, facet or order). A series
+    archived de-identified is answered as for any search: never masked twice.
 
     An attribute added to the search tables after series were archived is
     searchable once those series have been read for it (a search job); a search

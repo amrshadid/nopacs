@@ -134,6 +134,10 @@ func TestBuiltin(t *testing.T) {
 		RejectionMaxTargets:     {Ordinary, "10000", false},
 		Deface:                  {SetByInstallation, "off", false},
 		DefaceMaskedPictures:    {SetByInstallation, "false", false},
+		Mask:                    {Ordinary, "off", false},
+		MaskKeep:                {Ordinary, "", false},
+		MaskExactLookup:         {Ordinary, "false", false},
+		MaskSearchesPerHour:     {Ordinary, "600", false},
 	}
 	if got := tab.Names(); len(got) != len(want) {
 		t.Errorf("names %v, want the %d this test knows", got, len(want))

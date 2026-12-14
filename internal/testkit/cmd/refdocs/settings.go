@@ -36,6 +36,10 @@ var settingForms = map[string]string{
 	"deid.pixel-limit":               "A size. The most bytes of a decoded image that de-identification works on; a larger image is quarantined with its bytes kept.",
 	"deface":                         "`off`, `on` or `required`. Whether the face and ears of the head MR and CT series a tenant archives are filled with the background at reception: `on` archives a series that cannot be defaced as it came, with the reason; `required` holds it (`deface_failed`). A receiver's `--deface` takes its place; only an admin of the installation sets it, or turns a receiver below `required` ([defacing](../use/defacing.md)).",
 	"deface.masked-pictures":         "`true` or `false`. Whether a masked key may be drawn pictures (rendered and thumbnail resources, the MCP image tools) of MR and CT images whose Body Part Examined names the head or neck, or no part, and of renderings of the head, whose record holds no defacing (code 113102); `false` refuses them, since such a picture shows the face. Only an admin of the installation sets it, never a masked key ([pictures for masked keys](../use/defacing.md#pictures-for-masked-keys)).",
+	"mask":                           "`off` or `on`. Whether a masked key is shown what the tenant's mask keeps of the series archived as received (`on`), and may search them, or is answered as with `off`: those rows left out of its searches and their values withheld in the catalog. A series a profile de-identified at reception is answered as it is either way ([the tenant's mask](../use/searching.md#the-tenants-mask)).",
+	"mask.keep":                      "Boxes separated by commas, each `full-dates`, `modified-dates`, `patient-characteristics`, `device-identity` or `descriptors`: the options of PS3.15 Table E.1-1 whose kept values the mask shows a masked key beside what the Basic Profile keeps. `full-dates` and `modified-dates` exclude each other; `descriptors` shows nothing more in this version: descriptions stay withheld, since only a profile at reception cleans free text. Empty: the Basic Profile's alone.",
+	"mask.exact-lookup":              "`true` or `false`. Whether a masked key may look a patient up by its whole identifier (`PatientID == \"...\"` alone) under the mask, answered with labels only and recorded as such in the tenant's log.",
+	"mask.searches-per-hour":         "A count from 1 to 100000. How many searches with a condition one masked key may make of the tenant in an hour under the mask; past it, a search is refused until the hour turns.",
 	"delete.grace":                   "A period. How long a delete's bytes stay on the storage, unserved and undoable, before the server purges them; fixed for each delete when it is made.",
 	"events.retention":               "A period. How long a tenant's events are kept.",
 	"import.allowed-roots":           "Root names separated by commas, each a name from `import.roots`. The roots a tenant's import receivers may read. Empty: none.",
@@ -119,6 +123,7 @@ var settingForms = map[string]string{
 // setting's own rule, so the page cannot print a bound the program does not
 // hold. An empty first or last value means there is nothing below or above.
 var settingBounds = map[string][4]string{
+	"mask.searches-per-hour":         {"0", "1", "100000", "100001"},
 	"access.block-time":              {"0s", "1s", "7d", "8d"},
 	"access.failure-limit":           {"0", "1", "10000", "10001"},
 	"access.failure-window":          {"0s", "1s", "24h", "25h"},
