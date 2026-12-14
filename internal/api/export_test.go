@@ -207,3 +207,7 @@ func SetSeriesFromCatalog(h Handlers, on bool) { h.c.seams.seriesFromCatalog = o
 // PackageEnded is packageEnded, for the test of what each state of a package
 // answers.
 func PackageEnded(pk tenant.Package, now time.Time) (string, int) { return packageEnded(pk, now) }
+
+// ReadFailsClosed is readFailsClosed, for the test of which callers a failed
+// read of a retried job ends.
+func ReadFailsClosed(masked bool, err error) bool { return readFailsClosed(masked, err) }

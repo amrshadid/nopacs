@@ -31,7 +31,7 @@ func TestMCPAnswersStructuredContentBesideTheText(t *testing.T) {
 	if len(schemas) < 20 {
 		t.Fatalf("only %d tools declare an outputSchema", len(schemas))
 	}
-	for _, name := range []string{"agent_guide", "command_help", "contact_sheet", "view_series", "view_instance"} {
+	for _, name := range []string{"agent_guide", "command_help", "view_images"} {
 		if _, ok := schemas[name]; ok {
 			t.Errorf("%s answers text or pictures and declares an outputSchema", name)
 		}

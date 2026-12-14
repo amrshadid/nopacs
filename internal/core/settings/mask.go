@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/amrshadid/nopacs/internal/core/pathname"
 )
 
 // The settings of the mask: what a masked key (a key held by a service
@@ -35,6 +37,11 @@ const (
 	// key makes through the mask in an hour (ParseMaskSearchesPerHour): a
 	// brake on asking again and again to learn by what is matched.
 	MaskSearchesPerHour = "mask.searches-per-hour"
+	// MaskSendTo is the senders of the tenant a masked key may make a send
+	// job to, their names separated by commas (ParseMaskSendTo); empty, the
+	// default, lets it send nowhere. A tenant's value only, since a sender
+	// exists in one tenant.
+	MaskSendTo = "mask.send-to"
 )
 
 // The values of mask.
@@ -58,6 +65,13 @@ const (
 
 // MaxMaskSearchesPerHour bounds mask.searches-per-hour.
 const MaxMaskSearchesPerHour = 100_000
+
+// MaxMaskSendTo bounds the senders mask.send-to lists.
+const MaxMaskSendTo = 32
+
+// maxSenderName is the longest name a sender has: a tenant's name, which
+// is at most 63 characters, less the "send-" its work is named by.
+const maxSenderName = 57
 
 // MaskBoxes are the boxes mask.keep takes, in the order of their sections of
 // PS3.15 E.3.
@@ -106,6 +120,28 @@ func ParseMaskSearchesPerHour(v string) (int64, error) {
 	return n, nil
 }
 
+// ParseMaskSendTo reads mask.send-to: empty, or at most MaxMaskSendTo
+// sender names separated by commas, each once and each following the rule
+// of a sender's name.
+func ParseMaskSendTo(v string) ([]string, error) {
+	if v == "" {
+		return nil, nil
+	}
+	names := strings.Split(v, ",")
+	if len(names) > MaxMaskSendTo {
+		return nil, errors.New("lists at most " + strconv.Itoa(MaxMaskSendTo) + " senders")
+	}
+	for i, n := range names {
+		if !pathname.ValidName(n) || len(n) > maxSenderName {
+			return nil, errors.New("has a sender's name that does not follow its rule: 1 to 57 of a-z, 0-9 and -, starting with a letter, separated by commas without spaces")
+		}
+		if slices.Contains(names[:i], n) {
+			return nil, errors.New("names the sender " + n + " twice")
+		}
+	}
+	return names, nil
+}
+
 // maskDefinitions are the settings of the mask.
 func maskDefinitions() []Definition {
 	return []Definition{{
@@ -136,5 +172,14 @@ func maskDefinitions() []Definition {
 		Default:        "600",
 		TenantOverride: true,
 		Validate:       func(v string) error { _, err := ParseMaskSearchesPerHour(v); return err },
+	}, {
+		// Empty: a masked key sends nowhere until a person lists a sender
+		// of the tenant. No installation value, since a sender exists in
+		// one tenant's database only.
+		Name:           MaskSendTo,
+		Default:        "",
+		TenantOverride: true,
+		TenantOnly:     true,
+		Validate:       func(v string) error { _, err := ParseMaskSendTo(v); return err },
 	}}
 }

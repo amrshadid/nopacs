@@ -27,6 +27,13 @@ func (t Tenant) MaskExactLookup(ctx context.Context) (bool, error) {
 	return typed(settings.MaskExactLookup, v, err, settings.ParseBool)
 }
 
+// MaskSendTo returns mask.send-to as it applies on the tenant: the senders
+// a masked key may make a send job to.
+func (t Tenant) MaskSendTo(ctx context.Context) ([]string, error) {
+	v, err := t.r.Tenant(ctx, t.st, settings.MaskSendTo)
+	return typed(settings.MaskSendTo, v, err, settings.ParseMaskSendTo)
+}
+
 // MaskSearchesPerHour returns mask.searches-per-hour as it applies on the
 // tenant.
 func (t Tenant) MaskSearchesPerHour(ctx context.Context) (int64, error) {

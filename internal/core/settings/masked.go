@@ -134,6 +134,7 @@ var maskedRefusals = map[string]MaskedReason{
 	MaskKeep:            MaskedMask,
 	MaskExactLookup:     MaskedMask,
 	MaskSearchesPerHour: MaskedMask,
+	MaskSendTo:          MaskedMask,
 }
 
 // MaskedRefusal says why a masked key may never set or unset the setting

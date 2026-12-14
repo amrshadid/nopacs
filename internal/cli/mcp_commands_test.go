@@ -36,22 +36,28 @@ func leafCommands(root *cobra.Command) []string {
 	return out
 }
 
+// mcpClosedReasons is the closed list of reasons a command may have no tool.
+// Reading is not among them: a command that only reads has the tool that
+// serves it. A new reason is added here, in the same change as the command
+// that needs it, so the list never grows unseen.
+var mcpClosedReasons = []mcpWhy{whyStream, whyDestination, whyValues, whySecret, whyBulk, whyMasked, whyData, whyLocal, whyOperator}
+
 // TestMCPCoversEveryCommand guards the one table of what an assistant has
-// for each command: every command of the tree has a tool or a recorded
-// reason why not, never both; no entry names a command the tree lacks; and
-// each entry's tool, read-back command and document form are ones that
-// exist. A new command fails here until it is given one or the other.
+// for each command: every command of the tree has a tool or a reason from the
+// closed list, never both and never "reads"; no entry names a command the
+// tree lacks; and each entry's tool, read-back command and document form are
+// ones that exist. A new command fails here until it is given one or the
+// other; a tool that runs commands serves only the commands that fit it (a
+// read tool only reads).
 func TestMCPCoversEveryCommand(t *testing.T) {
 	root := Command(Env{})
 	leaves := leafCommands(root)
 	if len(leaves) < 150 {
 		t.Fatalf("only %d commands found; the walk is wrong", len(leaves))
 	}
-	// The tools of mcpChangeTools run commands by their action; download_data
-	// is a tool of its own that runs one command.
-	tools := map[string]bool{toolDownloadData: true}
-	for _, s := range mcpChangeTools {
-		tools[s.name] = true
+	tools := map[string]bool{}
+	for _, tool := range (&mcpTools{root: root}).list() {
+		tools[tool.Name] = true
 	}
 	for _, path := range leaves {
 		c, ok := mcpCommands[path]
@@ -61,7 +67,18 @@ func TestMCPCoversEveryCommand(t *testing.T) {
 		case (c.tool == "") == (c.why == ""):
 			t.Errorf("%q: an entry has a tool or a reason, exactly one", path)
 		case c.tool != "" && !tools[c.tool]:
-			t.Errorf("%q: tool %q is not one of mcpChangeTools", path, c.tool)
+			t.Errorf("%q: tool %q is not a tool nopacs mcp lists", path, c.tool)
+		case c.why != "" && !slices.Contains(mcpClosedReasons, c.why):
+			t.Errorf("%q: %q is not a reason from the closed list", path, c.why)
+		case c.why != "" && c.note == "":
+			t.Errorf("%q: a command with no tool needs its note: the assistant tells the person why", path)
+		}
+	}
+	for _, s := range mcpReadTools {
+		for _, path := range mcpActions(s.name) {
+			if !mcpCommands[path].reads {
+				t.Errorf("%q: read tool %s runs a command that does not only read", path, s.name)
+			}
 		}
 	}
 	for path, c := range mcpCommands {

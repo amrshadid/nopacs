@@ -28,7 +28,7 @@ CALLS = [
     # The study archived as received: its header is refused to a masked key.
     ("series_metadata", {"tenant": "demo", "id": "{raw_series_id}", "attributes": ["PatientName", "StudyDescription", "Modality"]},
      ["a masked key is never answered an original value"], True),
-    ("contact_sheet", {"tenant": "demo", "id": "{chest_series_id}", "tiles": 8, "tile_size": 128, "window": "lung"}, ["image"], False),
+    ("view_images", {"tenant": "demo", "mode": "sheet", "id": "{chest_series_id}", "tiles": 8, "tile_size": 128, "window": "lung"}, ["image"], False),
     # A change is a preview first; the token of the preview does not carry over to another change.
     ("manage_settings", {"action": "setting set", "args": ["receiver.allow-as-received", "false"], "flags": {"tenant": "demo"}}, ["confirmToken"], False),
     ("manage_settings", {"action": "setting set", "args": ["receiver.allow-as-received", "true"], "flags": {"tenant": "demo"}, "confirm_token": "{confirm_token}"},

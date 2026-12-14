@@ -41,6 +41,32 @@ All notable changes to NoPACs are written here. The form is
   lookup by a patient's whole identifier may be allowed, and every masked
   answer carries a notice (`maskNotice`, the `Nopacs-Mask-Notice` header,
   a DICOMweb `Warning`).
+- The assistant's server (`nopacs mcp`) reaches every command of the
+  command line: eleven read tools, one per kind of thing with a view,
+  answer what the read commands answer with `--json`; `view_images`
+  replaces the four picture tools, `read_topics` the two topic reads, and
+  `read_held` holds the rejection reads; `contexts` and
+  `key_request_status` work on this computer without ever answering a key
+  or a path; `upload_files` uploads the DICOM files of a plain folder
+  inside the folder named with `--folder`, read only through that folder
+  and previewed with counts only; a command no tool runs is answered with
+  its exact command line and the reason; and the instructions ask the
+  assistant to pass on the mask's notice an answer carries.
+- A tenant's setting `mask.send-to` lists the senders its masked keys may
+  make send jobs to (none by default); a listed sender marked
+  allow-identified stays refused, a batch from a search runs under the
+  mask, and only a person changes the list. The rule holds for as long as
+  a job sends: a sender taken off the list or marked afterwards stops the
+  job within about a second (canceled, "its sender is no longer one a
+  masked key may send to", audited as `send.masked_stopped`), and a retry
+  is held to it whoever asks. The assistant's tool `send_data` makes those
+  sends, previewed and confirmed.
+- Where the assistant's client supports MCP elicitation, every tool that
+  writes a file, sends data or changes the archive also asks the person in
+  the client's own window before it acts, with a yes or no; a decline or a
+  cancel changes nothing and spends the confirm token. The question holds
+  counts, sizes and the names of tenants, receivers and senders, never a
+  path, label or value the mask withholds.
 - `nopacs upload` reads a disc's DICOMDIR (PS3.10 8, PS3.3 Annex F):
   `--tree` shows its patients, studies and series by ordinal, UID, date,
   modality (a defined term of PS3.3 C.7.3.1.1.1, else "other"), counts and

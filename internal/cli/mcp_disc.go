@@ -220,12 +220,14 @@ func (t *mcpTools) uploadSelection(ctx context.Context, args mcp.Args) (string, 
 		return "", fmt.Errorf("RESOURCE_EXHAUSTED: the plan is %d files and %d MiB; one call uploads at most %d files and %d MiB: select less, or the person runs nopacs upload from the command line",
 			plan.Files(), plan.Bytes()>>20, mcpUploadMaxFiles, mcpUploadMaxBytes>>20)
 	}
-	change := uploadChange(tenant, rc.Name, d.Root, tokens, plan)
+	change := uploadChange(toolUploadSelection, tenant, rc.Name, d.Root, tokens, plan)
 	if confirm == "" {
 		return t.uploadPreview(tenant, rc, d, plan, change)
 	}
-	if _, err := t.confirms.Redeem(confirm, change); err != nil {
-		return "", errors.New("FAILED_PRECONDITION: " + err.Error())
+	if _, err := t.redeemApproved(ctx, confirm, change, "FAILED_PRECONDITION", func(string) (string, error) {
+		return uploadMessage(tenant, rc.Name, plan), nil
+	}); err != nil {
+		return "", err
 	}
 	return t.uploadRun(ctx, tenant, rc, who, d, plan)
 }
@@ -239,8 +241,9 @@ func discSelectWhy(err error) string {
 // disc's folder as the assistant named it, the selection, and every file the
 // plan sends by path, size and time of change, so what is uploaded is what
 // the preview showed and a disc that changed in between, even a file
-// rewritten at its old size, asks for a new preview.
-func uploadChange(tenant, receiver, dir string, tokens []string, plan *upload.Plan) string {
+// rewritten at its old size, asks for a new preview. tool names the tool the
+// token is for, so a token of one upload tool is no token of another.
+func uploadChange(tool, tenant, receiver, dir string, tokens []string, plan *upload.Plan) string {
 	h := sha256.New()
 	for _, s := range plan.Studies {
 		for _, f := range s.Files {
@@ -252,7 +255,7 @@ func uploadChange(tenant, receiver, dir string, tokens []string, plan *upload.Pl
 		sorted[i] = strings.ToUpper(strings.TrimSpace(sorted[i]))
 	}
 	sort.Strings(sorted)
-	return fmt.Sprintf("%s\n%s\n%s\n%s\n%s\n%s", toolUploadSelection, tenant, receiver, dir, strings.Join(sorted, ","), hex.EncodeToString(h.Sum(nil)))
+	return fmt.Sprintf("%s\n%s\n%s\n%s\n%s\n%s", tool, tenant, receiver, dir, strings.Join(sorted, ","), hex.EncodeToString(h.Sum(nil)))
 }
 
 // leftOut counts the plan's skipped files by reason: the reasons are fixed
@@ -287,7 +290,8 @@ func (t *mcpTools) uploadPreview(tenant string, rc upload.Receiver, d *upload.Di
 
 // uploadRun sends the plan, looks once at the receptions it opened, and
 // answers what the server took and those receptions. It does not wait for the
-// archive to finish with the files: the assistant follows the receptions.
+// archive to finish with the files: the assistant follows the receptions. d is
+// the disc the plan came from, nil for a plain folder.
 func (t *mcpTools) uploadRun(ctx context.Context, tenant string, rc upload.Receiver, who upload.Caller, d *upload.Disc, plan *upload.Plan) (string, error) {
 	store, err := upload.NewSTOW(t.c, tenant)
 	if err != nil {
@@ -300,7 +304,10 @@ func (t *mcpTools) uploadRun(ctx context.Context, tenant string, rc upload.Recei
 	if rep == nil {
 		return "", t.fail(runErr)
 	}
-	planned := d.PlannedStudies(plan)
+	var planned []upload.PlannedStudy
+	if d != nil {
+		planned = d.PlannedStudies(plan)
+	}
 	studies := make([]map[string]any, 0, len(rep.Studies))
 	for i, s := range rep.Studies {
 		st := map[string]any{"files": s.Files, "stored": s.Stored, "refused": s.Refused, "notConfirmed": s.Unconfirmed + s.NotSent}

@@ -54,31 +54,44 @@ func (f File) openRead() (*os.File, error) {
 // disc scans the whole folder of a disc, through the folder the disc holds
 // open, as path scans a folder: every file at any depth, links left out.
 func (s *scanner) disc(d *Disc) error {
-	return fs.WalkDir(d.root.FS(), ".", func(rel string, e fs.DirEntry, err error) error {
-		shown := d.shown(rel)
-		if err != nil {
-			if rel == "." {
-				return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", d.Root, pathError(err)))
-			}
-			return s.skip(Skip{Path: shown, Reason: SkipUnreadable}, e != nil && e.IsDir())
-		}
-		if e.IsDir() {
-			return nil
-		}
-		return s.discFile(d, rel)
-	})
+	return s.walkRoot(d.root, ".", d.Root, d.shown)
 }
 
 // discFile scans one file of a disc, rel under its folder, looked at with
 // Lstat through the disc's open folder: a link is left out, never followed.
 func (s *scanner) discFile(d *Disc, rel string) error {
-	shown := d.shown(rel)
-	info, err := d.root.Lstat(rel)
+	return s.rootFile(d.root, rel, d.shown)
+}
+
+// walkRoot scans every file under start, a folder inside an open folder, at
+// any depth, through that folder only (so no path string is opened outside
+// it) and with links left out. name is the folder as the plan shows it and
+// shown names a file of it, given its path under root.
+func (s *scanner) walkRoot(root *os.Root, start, name string, shown func(rel string) string) error {
+	return fs.WalkDir(root.FS(), start, func(rel string, e fs.DirEntry, err error) error {
+		if err != nil {
+			if rel == start {
+				return fault.Wrap(fault.Invalid, err, fmt.Sprintf("cannot read %s: %s", name, pathError(err)))
+			}
+			return s.skip(Skip{Path: shown(rel), Reason: SkipUnreadable}, e != nil && e.IsDir())
+		}
+		if e.IsDir() {
+			return nil
+		}
+		return s.rootFile(root, rel, shown)
+	})
+}
+
+// rootFile scans one file, rel under an open folder, looked at with Lstat
+// through that folder: a link is left out, never followed.
+func (s *scanner) rootFile(root *os.Root, rel string, shown func(rel string) string) error {
+	name := shown(rel)
+	info, err := root.Lstat(rel)
 	switch {
 	case err != nil:
-		return s.skip(Skip{Path: shown, Reason: SkipUnreadable}, false)
+		return s.skip(Skip{Path: name, Reason: SkipUnreadable}, false)
 	case info.Mode()&fs.ModeSymlink != 0:
-		return s.skip(Skip{Path: shown, Reason: SkipLink}, false)
+		return s.skip(Skip{Path: name, Reason: SkipLink}, false)
 	}
-	return s.file(shown, info, &source{root: d.root, rel: rel, info: info})
+	return s.file(name, info, &source{root: root, rel: rel, info: info})
 }

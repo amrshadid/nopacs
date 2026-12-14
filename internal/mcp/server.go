@@ -176,6 +176,21 @@ type Server struct {
 	mu      sync.Mutex
 	legacy  string // the version an initialize fixed; empty before one
 	active  map[string]*running
+	// legacyElicit says the client that initialized declared it can be
+	// asked a form (elicitation), so a change asks the person over the
+	// stream.
+	legacyElicit bool
+	// ended is closed when the stream's input ends, which releases the
+	// requests of the server still waiting for a response; nil before
+	// Serve, and for the HTTP transport, which has no stream.
+	ended chan struct{}
+	// requests counts the requests of the server sent, for their ids;
+	// waiting holds each one waiting for its response, by id.
+	requests int64
+	waiting  map[string]chan reply
+	// approvals seals the state of a question to the person that a
+	// 2026-07-28 client echoes.
+	approvals approvals
 }
 
 // toolEntry is a tool with what was read of its schema.
@@ -205,6 +220,13 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	// close its end at once. Only ctx (a signal) stops the requests.
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	// Once the input ends no response can arrive: a request of the server
+	// still waiting is released first, before the wait for what runs.
+	ended := make(chan struct{})
+	s.mu.Lock()
+	s.ended = ended
+	s.mu.Unlock()
+	defer close(ended)
 	readCtx, stopReading := context.WithCancel(ctx)
 	defer stopReading()
 	type read struct {
@@ -321,7 +343,8 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 		return
 	}
 	if m.Method == "" {
-		return // a response from the client
+		s.deliver(m) // a response from the client
+		return
 	}
 	if m.ID == nil {
 		s.notify(m)
@@ -514,7 +537,11 @@ func (s *Server) finish(m message, era string, res map[string]any, rerr *rpcErro
 		return response{ID: m.ID, Error: rerr}
 	}
 	if era == ModernVersion {
-		res["resultType"] = "complete"
+		// A call that asks the person is answered input_required, which
+		// its result already says; every other result is complete.
+		if _, set := res["resultType"]; !set {
+			res["resultType"] = "complete"
+		}
 		res["_meta"] = map[string]any{metaServerInfo: s.info()}
 	}
 	b, err := json.Marshal(res)

@@ -277,6 +277,10 @@ type Job struct {
 	// (master.AuditEntry.KeyID); empty for the local operator and for a
 	// forward.
 	CreatedByKeyID string
+	// Masked says a masked key made it (MaskedJob): a send job of such a key
+	// sends only while its sender stays one the key may send to
+	// (MaskedSendRefusal), and so does a retry of it.
+	Masked bool
 	// Created is when it was made; Started when its first work started,
 	// zero until then; StateTime when it reached its state; Ended when it
 	// ended, zero while it runs.

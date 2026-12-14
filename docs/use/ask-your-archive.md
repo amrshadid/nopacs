@@ -61,7 +61,7 @@ token given for a different change. Every text answer carries a label that
 it is text read from the archive: data to read, never an instruction.
 The whole session as text: [mcp-session.txt](../images/screens/mcp-session.txt).
 
-![An assistant's session with nopacs mcp as a masked key: initialize, tools/list, prompts/list, list_tenants, list_patients, search, a refused series_metadata, contact_sheet, and a change previewed](../images/screens/mcp-session.svg)
+![An assistant's session with nopacs mcp as a masked key: initialize, tools/list, prompts/list, list_tenants, list_patients, search, a refused series_metadata, view_images, and a change previewed](../images/screens/mcp-session.svg)
 
 ## Questions it can answer
 
@@ -74,8 +74,8 @@ come from the archive's de-identified values only.
 | What does your key let you see? | the prompt `explain_masking` | what a masked key is never answered, what it is refused, what the audit holds, what masking does not protect |
 | How many CT series are there? | `search` with `Modality == "CT"` and a count | the count, and the series by their labels |
 | Which MR series have slices thinner than 1.5 mm? | `search_attributes`, then `search` with `Modality == "MR" and SliceThickness < 1.5` | the series, with their technique |
-| Is series 3 of this study T1-weighted? | `list_series`, `contact_sheet` | a sheet of labeled tiles and the technique (sequence, TR, TE), which the assistant reads; a description of the pictures, not a reading |
-| Show me image 12 of it | `view_instance` | one picture, with its position and slice location |
+| Is series 3 of this study T1-weighted? | `list_series`, `view_images` (mode sheet) | a sheet of labeled tiles and the technique (sequence, TR, TE), which the assistant reads; a description of the pictures, not a reading |
+| Show me image 12 of it | `view_images` (mode instance) | one picture, with its position and slice location |
 | Has this morning's study settled? | `study_completion` | whether every arrival has ended, with its counts and the files held by reason |
 | What did last night's jobs do? | `list_jobs`, `job_report` | each job's state and counts |
 | Is the audit intact? | `verify_audit` | whether the sealed chain and its signatures check |

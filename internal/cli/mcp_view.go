@@ -21,56 +21,72 @@ const (
 	schemaViewWindow = `"window": {"type": "string", "enum": ["image", "brain", "subdural", "soft_tissue", "mediastinum", "lung", "liver", "bone"], "description": "A window preset, in Hounsfield units for CT; image (the default) keeps the image's own window."}, ` +
 		`"window_center": {"type": "number", "description": "A window's center instead of a preset, with window_width, in the units of the image's values after its rescale."}, ` +
 		`"window_width": {"type": "number", "minimum": 1, "description": "The window's width, with window_center."}`
-	schemaViewImage = `"image": {"type": "integer", "minimum": 1, "description": "The image by its number in the series' order (as view_series and contact_sheet number them). Or give position and frame."}, ` +
+	schemaViewImage = `"image": {"type": "integer", "minimum": 1, "description": "The image by its number in the series' order (as the series and sheet modes number them). Or give position and frame."}, ` +
 		`"position": {"type": "integer", "minimum": 1, "description": "The instance by its position in the series, ordered by Instance Number; the middle one when not given."}, ` +
 		`"frame": {"type": "integer", "minimum": 1, "description": "The frame of a multi-frame instance; its middle frame when not given."}`
 	schemaViewFormat = `"format": {"type": "string", "enum": ["jpeg", "png"], "description": "The picture's format, jpeg when not given."}`
 )
 
-// viewTools are the tools that show an assistant a series' images and
-// describe them. Every picture is drawn by the server's rendering service,
-// which refuses a masked key the pictures of an instance archived as
-// received or whose pixels are not known free of burned-in text, and
-// records each request in the audit log under the key.
+// The modes of the tool that shows images, each what one tool of its own
+// answered before: a page of every image, one image, a sheet of tiles, and
+// every attribute of one image.
+const (
+	toolViewImages = "view_images"
+	viewModeSeries = "series"
+	viewModeImage  = "instance"
+	viewModeSheet  = "sheet"
+	viewModeHeader = "attributes"
+)
+
+// viewTools is the one tool that shows an assistant a series' images and
+// describes them, with a mode for each way of looking. Every picture is drawn
+// by the server's rendering service, which refuses a masked key the pictures
+// of an instance archived as received or whose pixels are not known free of
+// burned-in text, and records each request in the audit log under the key.
 func (t *mcpTools) viewTools() []mcp.Tool {
-	const refusals = " A picture is drawn only of an instance archived de-identified whose pixels the archive knows free of burned-in text; others are refused with the reason and what an administrator can do."
-	return []mcp.Tool{
-		{
-			Name: "view_series", Title: "Read a series' images, page by page",
-			Description: "Show every image of a series in order, a page at a time: instances by Instance Number, each multi-frame instance's frames in order. Each image comes with where it is (image number, instance position and number, frame, slice location, image position) and the page with the series' technique (modality, sequence, TR, TE, slice thickness, ...). Call again with start set to nextStart until complete is true to see the whole series. For a quick look at a whole volume, use contact_sheet first." + refusals,
-			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaViewSeries,
-				`"start": {"type": "integer", "minimum": 1, "description": "The image number to start the page at, 1 when not given; nextStart of the previous page for the next."}`,
-				`"count": {"type": "integer", "minimum": 1, "maximum": 50, "description": "The most images of the page, 8 when not given; a page also ends before its pictures pass 5 MiB."}`,
-				`"size": {"type": "integer", "minimum": 32, "maximum": 1024, "description": "The longest side of each picture in pixels, 512 when not given; an image is never enlarged."}`,
-				schemaViewWindow, schemaViewFormat),
-			Answer: t.viewSeries,
-		},
-		{
-			Name: "view_instance", Title: "View one image",
-			Description: "Show one image of a series at up to 1024 pixels: by its image number, or by the instance's position in the series and a frame (the middle instance and its middle frame when not given), with where it is and the series' technique." + refusals,
-			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaViewSeries, schemaViewImage,
-				`"size": {"type": "integer", "minimum": 32, "maximum": 1024, "description": "The longest side of the picture in pixels, 512 when not given; an image is never enlarged."}`,
-				schemaViewWindow, schemaViewFormat),
-			Answer: t.viewInstance,
-		},
-		{
-			Name: "contact_sheet", Title: "A contact sheet of a series",
-			Description: "Show many images of a series tiled into one picture, in order, each tile labeled in yellow with its instance number (series of single-frame files), its frame number (one multi-frame file) or both as instance:frame; the text lists each tile's image number and place. A volume of a few hundred slices is seen in a few sheets: call again with start set to nextStart. Then view one image at full size with view_instance and its image number." + refusals,
-			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaViewSeries,
-				`"start": {"type": "integer", "minimum": 1, "description": "The image number of the first tile, 1 when not given; nextStart of the previous sheet for the next."}`,
-				`"tiles": {"type": "integer", "minimum": 1, "maximum": 100, "description": "The most tiles of the sheet, as many as fit when not given (64 at the default tile size)."}`,
-				`"tile_size": {"type": "integer", "minimum": 64, "maximum": 256, "description": "The side of each tile in pixels, 128 when not given; a sheet is at most 1024 pixels a side."}`,
-				schemaViewWindow),
-			Answer: t.contactSheet,
-		},
-		{
-			Name: "image_attributes", Title: "Every attribute of an image",
-			Description: "Read every archived, de-identified attribute of one instance of a series in the DICOM JSON model keyed by tag (bulk data left out), with, for an enhanced multi-frame instance, its Shared Functional Groups and the Per-frame Functional Groups of the frames asked (PS3.3 C.7.6.16: each frame's position, orientation, sequence, timing). Page through the frames with frame and frame_count.",
-			InputSchema: schema([]string{"tenant"}, schemaTenant, schemaViewSeries, schemaViewImage,
-				`"frame_count": {"type": "integer", "minimum": 1, "maximum": 500, "description": "How many frames' Per-frame Functional Groups to answer from frame on, 1 when not given."}`),
-			Call: t.imageAttributes,
-		},
+	return []mcp.Tool{{
+		Name: toolViewImages, Title: "Look at a series' images",
+		Description: "Look at the images of a series, in the mode asked. " +
+			"Mode sheet: many images tiled into one picture, in order, each tile labeled in yellow with its instance number (series of single-frame files), its frame number (one multi-frame file) or both as instance:frame; the text lists each tile's image number and place; a volume of a few hundred slices is seen in a few sheets (call again with start set to nextStart); the quickest look at a whole volume. " +
+			"Mode series: every image of the series in order, a page at a time: instances by Instance Number, each multi-frame instance's frames in order, each with where it is (image number, instance position and number, frame, slice location, image position) and the page with the series' technique (modality, sequence, TR, TE, slice thickness, ...); call again with start set to nextStart until complete is true. " +
+			"Mode instance: one image at up to 1024 pixels, by its image number, or by the instance's position in the series and a frame (the middle instance and its middle frame when not given), with where it is and the series' technique. " +
+			"Mode attributes: every archived, de-identified attribute of one instance in the DICOM JSON model keyed by tag (bulk data left out), with, for an enhanced multi-frame instance, its Shared Functional Groups and the Per-frame Functional Groups of the frames asked (PS3.3 C.7.6.16: each frame's position, orientation, sequence, timing); page through the frames with frame and frame_count; it answers text, no picture. " +
+			"A picture is drawn only of an instance archived de-identified whose pixels the archive knows free of burned-in text; others are refused with the reason and what an administrator can do.",
+		InputSchema: schema([]string{"tenant", "mode"}, schemaTenant,
+			`"mode": {"type": "string", "enum": ["`+viewModeSheet+`", "`+viewModeSeries+`", "`+viewModeImage+`", "`+viewModeHeader+`"], "description": "How to look: sheet (many images tiled in one picture), series (every image, a page at a time), instance (one image) or attributes (every attribute of one image, as text)."}`,
+			schemaViewSeries, schemaViewImage,
+			`"start": {"type": "integer", "minimum": 1, "description": "Modes sheet and series: the image number to start at, 1 when not given; nextStart of the previous answer for the next."}`,
+			`"count": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Mode series: the most images of the page, 8 when not given; a page also ends before its pictures pass 5 MiB."}`,
+			`"tiles": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Mode sheet: the most tiles of the sheet, as many as fit when not given (64 at the default tile size)."}`,
+			`"tile_size": {"type": "integer", "minimum": 64, "maximum": 256, "description": "Mode sheet: the side of each tile in pixels, 128 when not given; a sheet is at most 1024 pixels a side."}`,
+			`"size": {"type": "integer", "minimum": 32, "maximum": 1024, "description": "Modes series and instance: the longest side of each picture in pixels, 512 when not given; an image is never enlarged."}`,
+			`"frame_count": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Mode attributes: how many frames' Per-frame Functional Groups to answer from frame on, 1 when not given."}`,
+			schemaViewWindow, schemaViewFormat),
+		Answer: t.viewImages,
+	}}
+}
+
+// viewImages answers view_images: the mode picks which look it is.
+func (t *mcpTools) viewImages(ctx context.Context, args mcp.Args) ([]mcp.Content, error) {
+	mode, err := mcpText(args, "mode")
+	if err != nil {
+		return nil, err
 	}
+	switch mode {
+	case viewModeSheet:
+		return t.contactSheet(ctx, args)
+	case viewModeSeries:
+		return t.viewSeries(ctx, args)
+	case viewModeImage:
+		return t.viewInstance(ctx, args)
+	case viewModeHeader:
+		text, err := t.imageAttributes(ctx, args)
+		if err != nil {
+			return nil, err
+		}
+		return []mcp.Content{mcp.TextPart(text)}, nil
+	}
+	return nil, mcpInvalid(`"mode" is sheet, series, instance or attributes`)
 }
 
 // viewStart opens a call of a view tool: the rendering service's client,
@@ -188,7 +204,7 @@ func pageOf(s *viewSeries, from, to int) map[string]any {
 	return p
 }
 
-// viewSeries answers view_series.
+// viewSeries answers view_images in mode series.
 func (t *mcpTools) viewSeries(ctx context.Context, args mcp.Args) ([]mcp.Content, error) {
 	o, err := readRenderOptions(args, mcpViewDefaultSize, mcpViewMaxSize)
 	if err != nil {
@@ -229,7 +245,7 @@ func (t *mcpTools) viewSeries(ctx context.Context, args mcp.Args) ([]mcp.Content
 	return parts, nil
 }
 
-// viewInstance answers view_instance.
+// viewInstance answers view_images in mode instance.
 func (t *mcpTools) viewInstance(ctx context.Context, args mcp.Args) ([]mcp.Content, error) {
 	o, err := readRenderOptions(args, mcpViewDefaultSize, mcpViewMaxSize)
 	if err != nil {
@@ -257,7 +273,7 @@ func (t *mcpTools) viewInstance(ctx context.Context, args mcp.Args) ([]mcp.Conte
 	return []mcp.Content{head, mcp.ImagePart(o.media, pics[0])}, nil
 }
 
-// contactSheet answers contact_sheet.
+// contactSheet answers view_images in mode sheet.
 func (t *mcpTools) contactSheet(ctx context.Context, args mcp.Args) ([]mcp.Content, error) {
 	tile, err := args.Int("tile_size", mcpSheetDefaultTile, mcpSheetMinTile, mcpSheetMaxTile)
 	if err != nil {
@@ -315,7 +331,7 @@ func (t *mcpTools) contactSheet(ctx context.Context, args mcp.Args) ([]mcp.Conte
 	return []mcp.Content{head, mcp.ImagePart(mcp.MediaJPEG, sheet)}, nil
 }
 
-// imageAttributes answers image_attributes. The instance's data set is
+// imageAttributes answers view_images in mode attributes. The instance's data set is
 // read whole for this call only and answered without bulk data, at any
 // depth, and without its Per-frame Functional Groups, which come apart for
 // the frames asked; an answer that would pass one answer's bound holds

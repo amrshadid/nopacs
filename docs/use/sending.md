@@ -230,8 +230,53 @@ target, all in one transaction or none, at most the tenant's
 `job.send-batch-max` (10,000 by default; set on a tenant by the installation's
 admin). Their ids are the batch's id followed by `-1`, `-2` and so on. The audit
 entry names the number of targets and their list, or, for a long one, its count
-and SHA-256; a search's fields, never its values. A masked key is refused, as
-for one send.
+and SHA-256; a search's fields, never its values. A masked key may make such
+a batch only to a sender its tenant lists for it, as for one send (below).
+
+## Sending with a masked key
+
+A masked key (an AI assistant's, an outside service's) never chooses where
+archived data goes, but a person may choose it once for every masked key of a
+tenant: the tenant's setting `mask.send-to` lists the senders such a key may
+make a send job to, one job or a batch.
+
+```sh
+nopacs setting set mask.send-to research,registry --tenant lab1
+```
+
+With the setting empty, as it is by default, a masked key may send nowhere. A
+send job to a sender not listed is refused (`PERMISSION_DENIED`, "a masked key
+may not choose where archived data goes; a person does"), and so is one to a
+listed sender marked `--allow-identified`: such a sender also sends what was
+archived as received, and the key would move identified data it may not read
+("a masked key may not send to a sender marked allow-identified ..."). A person
+sends to such a sender, or clears its mark. A listed sender sends what it sends
+for anyone: the instances archived de-identified; any archived as received is
+refused at its transfer and named in `job failures`, never sent.
+
+The rule holds for as long as the job sends, not only when it is made. If a
+person takes the sender off `mask.send-to`, or marks it `--allow-identified`,
+after the job was made, the server stops the job before its next series, or
+within a second (one batch) of a series being sent: the job ends `canceled`
+with the reason "canceled: its sender is no longer one a masked key may send
+to", what the peer had already answered stays counted (so what was being sent in that last second may still go out, and never a series archived as received), and the audit log holds
+the server's entry `send.masked_stopped` with the sender, why (`not_listed` or
+`allow_identified`) and the key that made the job. A retry of such a job,
+whoever asks for it, is held to the same rule, and a masked key's retry is
+refused at once, as its new send job would be.
+
+The key never reads the files it sends. A batch made from a search runs the
+search under the tenant's mask, as `nopacs search` does for the key: a condition
+on a field the mask hides is refused, and the searches count toward
+`mask.searches-per-hour`. What the key is answered about its jobs (`job show`,
+`job list`, `job failures`, `job report`) holds labels, counts and reasons,
+never a value the mask withholds.
+
+Only a person changes the list: a masked key, even an installation admin's, is
+refused `mask.send-to` like the tenant's other mask settings. Each send job a
+masked key makes, and each it is refused, is in the audit log with the details
+`mask=send-to` and the sender. Through MCP the tool `send_data` makes the same
+jobs, previewed and confirmed (see [the MCP page](mcp.md)).
 
 `nopacs job pause lab1 <id>` pauses a send job: its series not started wait,
 spending no attempt, and a series being sent stops at its next record of progress

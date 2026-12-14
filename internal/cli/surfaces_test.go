@@ -107,8 +107,8 @@ var surfaces = map[string]surface{
 	"CorrectionService.PurgeCorrection":        {Command: "correction purge", Screen: "tenant/correction/purge", MCPTool: "manage_corrections"},
 	"CorrectionService.AllowArrivals":          {Command: "correction allow", Screen: "tenant/correction/allow"},
 	// RejectionService.
-	"RejectionService.ListRejections":     {Command: "rejection list", Screen: "tenant/rejections", MCPTool: "list_rejections"},
-	"RejectionService.GetRejection":       {Command: "rejection show", Screen: "tenant/rejection", MCPTool: "get_rejection"},
+	"RejectionService.ListRejections":     {Command: "rejection list", Screen: "tenant/rejections", MCPTool: "read_held"},
+	"RejectionService.GetRejection":       {Command: "rejection show", Screen: "tenant/rejection", MCPTool: "read_held"},
 	"RejectionService.UndoRejection":      {Command: "rejection undo", Screen: "tenant/rejection/undo"},
 	"CorrectionService.ListScrubFindings": {Command: "job findings", Screen: "tenant/findings"},
 	"CorrectionService.ResolveInstances":  {Command: "dataset check", Screen: "tenant/bag"},
@@ -144,7 +144,7 @@ var surfaces = map[string]surface{
 	"JobService.ListImportUnits": {Command: "job units", Screen: "tenant/job/units"},
 	"JobService.GetJobReport":    {Command: "job report", Screen: "tenant/job/report", MCPTool: "job_report"},
 	// MetadataService.
-	"MetadataService.GetSeriesMetadata":   {Command: "series show", Screen: "tenant/series/instances", MCPTool: "series_metadata"},
+	"MetadataService.GetSeriesMetadata":   {Command: "series show --metadata", Screen: "tenant/series/instances", MCPTool: "series_metadata"},
 	"MetadataService.GetInstanceMetadata": {Command: "series show --instance", Screen: "tenant/series/header"},
 	// MonitorService.
 	"MonitorService.GetStatus": {Command: "tenant status", Screen: "tenant/status"},
@@ -233,8 +233,8 @@ var surfaces = map[string]surface{
 	// TopicService.
 	"TopicService.AddTopics":            {Command: "topic add", Screen: "tenant/topic/add", MCPTool: "add_topics"},
 	"TopicService.RemoveTopics":         {Command: "topic remove", Screen: "tenant/topic/remove", MCPTool: "remove_topics"},
-	"TopicService.GetTopics":            {Command: "topic show", Screen: "tenant/topic", MCPTool: "get_topics"},
-	"TopicService.ListTopicNames":       {Command: "topic list", Screen: "tenant/topics", MCPTool: "list_topic_names"},
+	"TopicService.GetTopics":            {Command: "topic show", Screen: "tenant/topic", MCPTool: "read_topics"},
+	"TopicService.ListTopicNames":       {Command: "topic list", Screen: "tenant/topics", MCPTool: "read_topics"},
 	"TopicService.ChangeTopicsBySearch": {Command: "topic change", Screen: "tenant/search/topics", MCPTool: "change_topics_by_search"},
 	// SenderService.
 	"SenderService.CreateSender": {Command: "sender create", Screen: "tenant/sender/add"},
@@ -335,17 +335,18 @@ func TestSurfacesServeEveryMethod(t *testing.T) {
 			if !tools[s.MCPTool] {
 				t.Errorf("%s: the tool %q is not one nopacs mcp lists", m, s.MCPTool)
 			}
-			path, _, _ := strings.Cut(s.Command, " --")
-			if c, ok := mcpCommands[path]; ok && c.tool != "" && c.tool != s.MCPTool {
+			// A command that names a flag may be served by another tool for
+			// that flag (series show reads a series' row, and with --metadata
+			// its header, which series_metadata answers).
+			path, _, hasFlag := strings.Cut(s.Command, " --")
+			if c, ok := mcpCommands[path]; ok && c.tool != "" && c.tool != s.MCPTool && !hasFlag {
 				t.Errorf("%s: names the tool %q, but %q runs under %q", m, s.MCPTool, path, c.tool)
 			}
 		}
-		// A command an assistant runs through a tool names that tool here
-		// too, so the table and the assistant's own table never disagree.
+		// A command an assistant runs through a tool is served by that tool
+		// when the entry names none, so the assistant's own table is the one
+		// place that says which.
 		path, _, _ := strings.Cut(s.Command, " --")
-		if c, ok := mcpCommands[path]; ok && c.tool != "" && s.MCPTool == "" {
-			t.Errorf("%s: %q runs under the tool %q, which the entry does not name", m, path, c.tool)
-		}
 		if s.Screen != "" && strings.TrimSpace(s.Screen) != s.Screen {
 			t.Errorf("%s: the screen %q has spaces around it", m, s.Screen)
 		}
@@ -364,7 +365,7 @@ func TestSurfacesServeEveryMethod(t *testing.T) {
 		// With no tool, the assistant's own table says why none runs the
 		// command, so the reason is stated once, there.
 		if surfacesNeedMCPTool && s.MCPTool == "" && s.Reason == "" {
-			if c, ok := mcpCommands[path]; !ok || c.tool != "" || c.why == "" {
+			if c, ok := mcpCommands[path]; !ok || (c.tool == "") == (c.why == "") {
 				t.Errorf("%s: no tool serves it and no reason says why (the table's, or the why of %q in mcpCommands)", m, path)
 			}
 		}

@@ -644,9 +644,9 @@ see. A patient, study or series archived as received is answered not found to
 it, as a search answers it nothing, and a name held only by such rows is not
 listed to it.
 
-**In an assistant.** `get_topics` and `list_topic_names` of
+**In an assistant.** `read_topics` (views `row` and `names`) of
 [the assistant's server](mcp.md) read at once; `add_topics` and `remove_topics`
-change a row's topics, each previewed and confirmed. Call `list_topic_names`
+change a row's topics, each previewed and confirmed. Call `read_topics` with view `names`
 first, to reuse a name in use rather than invent a second spelling.
 
 **In the program.** In the catalog, `k` opens the topics of the patient, study or

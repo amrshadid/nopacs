@@ -19,7 +19,8 @@ type SendBatches interface {
 	// not have is a precondition failure; a target the catalog does not
 	// hold is NotFound naming its place in the list ("target 3"); an empty
 	// list, jobs of more than one sender or of another kind, and an id
-	// taken twice, are Invalid.
+	// taken twice, are Invalid. Each job is a masked key's when the audit
+	// entry is (MaskedJob, Job.Masked).
 	CreateSendJobs(ctx context.Context, jobs []NewJob, audit master.AuditEntry, guard Guard) ([]Job, error)
 	// PauseSendJob pauses a send job not ended (paused true) or lets it go
 	// on, with its audit entry in the same transaction, and returns it. A

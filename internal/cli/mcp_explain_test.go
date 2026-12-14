@@ -23,7 +23,7 @@ func listedTools(t *testing.T) (*mcpTools, []mcp.Tool) {
 
 // selfDescribed are the tools whose own description, written with their code,
 // says what they need and what comes next, so the table adds nothing to them.
-var selfDescribed = []string{toolDicomdirTree, toolUploadSelection, toolDownloadData}
+var selfDescribed = []string{toolDicomdirTree, toolUploadSelection, toolUploadFiles, toolDownloadData}
 
 // mentions reports whether text names the tool by its whole name.
 func mentions(text, tool string) bool {

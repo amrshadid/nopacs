@@ -41,6 +41,8 @@ var mcpFlows = []mcpFlow{
 		notes: []string{
 			"Tell the person every condition you ran, in the condition language, so they can run it themselves with nopacs search.",
 			"What you read is the archived, de-identified form; the person's own key on the command line shows the original values.",
+			"When an answer carries a maskNotice, pass it on in your reply in its own words: it says what the tenant's mask changed in what you read, so the person never thinks the search went wrong.",
+			"When a tool refuses, give the person the command line the refusal or command_help names and the reason, so they can run it themselves.",
 		},
 	},
 	{
@@ -128,7 +130,8 @@ func flowsInstructions() string {
 // flowsGuide is every flow whole, the first section of the agent resource.
 func flowsGuide() string {
 	var b strings.Builder
-	b.WriteString("TASKS\n\nEach task below is also a prompt of the same name. Every tool's description says what it needs first and what comes next.\n\n")
+	b.WriteString("TASKS\n\nEach task below is also a prompt of the same name. Every tool's description says what it needs first and what comes next. " +
+		"An answer that carries a maskNotice went through the tenant's mask: pass the notice on in your reply, in its own words, so the person never thinks the search went wrong.\n\n")
 	for _, f := range mcpFlows {
 		b.WriteString(flowText(f) + "\n")
 	}

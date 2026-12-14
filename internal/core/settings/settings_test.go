@@ -138,6 +138,7 @@ func TestBuiltin(t *testing.T) {
 		MaskKeep:                {Ordinary, "", false},
 		MaskExactLookup:         {Ordinary, "false", false},
 		MaskSearchesPerHour:     {Ordinary, "600", false},
+		MaskSendTo:              {Ordinary, "", true},
 	}
 	if got := tab.Names(); len(got) != len(want) {
 		t.Errorf("names %v, want the %d this test knows", got, len(want))

@@ -20,7 +20,8 @@ func redeem(c *Confirmations, token, patient string) error {
 }
 
 // TestConfirmationsKeepAValue guards the value kept with a token: given
-// back by the redeem that accepts it, and by no other.
+// back by the redeem that accepts it, and by no other; a look (Peek) gives
+// it back without spending the token, and refuses one already spent.
 func TestConfirmationsKeepAValue(t *testing.T) {
 	c := &Confirmations{}
 	tok, _, err := c.IssueKeeping("a", "server-token-1")
@@ -30,8 +31,19 @@ func TestConfirmationsKeepAValue(t *testing.T) {
 	if _, err := c.Redeem(tok, "b"); !errors.Is(err, ErrTokenMismatch) {
 		t.Errorf("another change: %v", err)
 	}
+	if _, err := c.Peek(tok, "b"); !errors.Is(err, ErrTokenMismatch) {
+		t.Errorf("a look for another change: %v", err)
+	}
+	for range 2 {
+		if kept, err := c.Peek(tok, "a"); err != nil || kept != "server-token-1" {
+			t.Errorf("a look: kept %q, %v", kept, err)
+		}
+	}
 	if kept, err := c.Redeem(tok, "a"); err != nil || kept != "server-token-1" {
 		t.Errorf("kept %q, %v", kept, err)
+	}
+	if _, err := c.Peek(tok, "a"); !errors.Is(err, ErrTokenUsed) {
+		t.Errorf("a look after the token was used: %v", err)
 	}
 }
 

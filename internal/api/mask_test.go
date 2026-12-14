@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,6 +40,11 @@ type maskRig struct {
 	// changed), each as its seconds since 1970 and as RFC 3339 to the
 	// minute, the forms answers write them in.
 	times []string
+	// sender is a masked operator of lab1 that sends to the sender
+	// "research", which lab1 lists for masked keys; both are made once,
+	// by jobAnswers (sendOnce).
+	sender   caller
+	sendOnce sync.Once
 }
 
 // newMaskRig returns the rig with lab1's mask on and boxes ticked.
@@ -188,7 +194,8 @@ func (r *maskRig) answers(t *testing.T, c caller) []answer {
 // TestMaskAnswersHoldNoIdentifyingValue guards the mask for every set of
 // boxes a tenant may tick: no answer a masked key is given (catalog lists
 // and gets, searches of each level with counts and facets, the errors of
-// searches it refuses, exports in CSV and JSON Lines, QIDO-RS) holds a
+// searches it refuses, exports in CSV and JSON Lines, QIDO-RS, and its own
+// send jobs to a sender the tenant lists for it and what it reads of them) holds a
 // name, an identifier, a birth date, an address, an institution's or a
 // physician's name, free text or a UID of a patient archived as received;
 // a date, an age or a station's name only when the box that keeps it is
@@ -230,7 +237,7 @@ func TestMaskAnswersHoldNoIdentifyingValue(t *testing.T) {
 				secrets = append(secrets, r.times...)
 			}
 			all := ""
-			for _, a := range r.answers(t, r.masked) {
+			for _, a := range append(r.answers(t, r.masked), r.jobAnswers(t)...) {
 				for _, s := range secrets {
 					if strings.Contains(a.text, s) {
 						t.Errorf("%s holds %q", a.from, s)

@@ -9,28 +9,45 @@ import (
 	"github.com/amrshadid/nopacs/internal/mcp"
 )
 
-// topicTools are the tools that read topics; adding and removing them are
-// the commands of add_topics and remove_topics.
+// The views of the tool that reads topics: the topics on one row, and the
+// names in use.
+const (
+	toolReadTopics = "read_topics"
+	topicViewRow   = "row"
+	topicViewNames = "names"
+)
+
+// topicTools is the one tool that reads topics, with a view for each way;
+// adding and removing them are the commands of add_topics and remove_topics.
 func (t *mcpTools) topicTools() []mcp.Tool {
-	return []mcp.Tool{
-		{
-			Name: "get_topics", Title: "A row's topics",
-			Description: "Read the topics of a patient, a study or a series by its labels: short names a person or a platform put on it to mark it, each with when it was added and by which key. A topic grants nothing; every key that may read the row sees them. A row this key may not see (archived as received, for a masked key) is answered NOT_FOUND.",
-			InputSchema: schema([]string{"tenant", "patient"}, schemaTenant,
-				`"patient": {"type": "string", "description": "The patient's label. Example: \"pat-01\"."}`,
-				`"study": {"type": "string", "description": "The study's label, for a study's or a series' topics. Leave it out for the patient's own."}`,
-				`"series": {"type": "string", "description": "The series' label, for a series' topics; needs study."}`),
-			Call: t.getTopics,
-		},
-		{
-			Name: "list_topic_names", Title: "Topic names in use",
-			Description: "List the topic names in use in a tenant, each with its level and how many rows of that level hold it, by level and then name. Call it before add_topics to reuse a name rather than invent a second spelling. A masked key is counted only the rows it may see.",
-			InputSchema: schema([]string{"tenant"}, schemaTenant,
-				`"level": {"type": "string", "enum": ["patient", "study", "series"], "description": "Only this level's names. Leave it out for every level."}`,
-				schemaLimit, schemaPage),
-			Call: t.listTopicNames,
-		},
+	return []mcp.Tool{{
+		Name: toolReadTopics, Title: "Read topics",
+		Description: "Read topics, in the view asked. View row: the topics of a patient, a study or a series by its labels: short names a person or a platform put on it to mark it, each with when it was added and by which key; a topic grants nothing, and every key that may read the row sees them; a row this key may not see (archived as received, for a masked key) is answered NOT_FOUND. " +
+			"View names: the topic names in use in a tenant, each with its level and how many rows of that level hold it, by level and then name; call it before add_topics to reuse a name rather than invent a second spelling; a masked key is counted only the rows it may see.",
+		InputSchema: schema([]string{"tenant", "view"}, schemaTenant,
+			`"view": {"type": "string", "enum": ["`+topicViewRow+`", "`+topicViewNames+`"], "description": "row (the topics on one row) or names (the names in use)."}`,
+			`"patient": {"type": "string", "description": "View row: the patient's label. Example: \"pat-01\"."}`,
+			`"study": {"type": "string", "description": "View row: the study's label, for a study's or a series' topics. Leave it out for the patient's own."}`,
+			`"series": {"type": "string", "description": "View row: the series' label, for a series' topics; needs study."}`,
+			`"level": {"type": "string", "enum": ["patient", "study", "series"], "description": "View names: only this level's names. Leave it out for every level."}`,
+			schemaLimit, schemaPage),
+		Call: t.readTopics,
+	}}
+}
+
+// readTopics answers read_topics: the view picks which read it is.
+func (t *mcpTools) readTopics(ctx context.Context, args mcp.Args) (string, error) {
+	view, err := mcpText(args, "view")
+	if err != nil {
+		return "", err
 	}
+	switch view {
+	case topicViewRow:
+		return t.getTopics(ctx, args)
+	case topicViewNames:
+		return t.listTopicNames(ctx, args)
+	}
+	return "", mcpInvalid(`"view" is row or names`)
 }
 
 // getTopics answers get_topics.

@@ -294,6 +294,7 @@ var auditMethods = map[string]methodWords{
 	"correction.rejection":                   {"deleted data a rejection note named", false},
 	"correction.rejection_withdrawn":         {"undid a delete of a withdrawn rejection note", false},
 	"transfer.delete_source":                 {"deleted a transfer's source", false},
+	"send.masked_stopped":                    {"stopped a masked key's send to a sender no longer allowed", false},
 	"retention.dispose":                      {"disposed of a study (retention)", false},
 	"hold.adopt":                             {"adopted a hold", false},
 	"storage.switch":                         {"switched a storage", false},

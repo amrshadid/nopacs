@@ -33,6 +33,8 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"CreateJob", testCreateJob},
 		{"CreateSendJobs", testCreateSendJobs},
 		{"PauseSendJob", testPauseSendJob},
+		{"MaskedJobs", testMaskedJobs},
+		{"StopJobUnit", testStopJobUnit},
 		{"JobList", testJobList},
 		{"JobRun", testJobRun},
 		{"JobAllRefused", testJobAllRefused},

@@ -200,16 +200,19 @@ func (t *mcpTools) downloadData(ctx context.Context, args mcp.Args) (string, err
 	if ask.confirm == "" {
 		return t.downloadPreview(ctx, ask, opts)
 	}
-	kept, err := t.confirms.Redeem(ask.confirm, downloadChange(ask))
-	if err != nil {
-		return "", errors.New("FAILED_PRECONDITION: " + err.Error())
-	}
 	var seen downloadSeen
-	if json.Unmarshal([]byte(kept), &seen) != nil || seen.Name == "" {
-		return "", errors.New("INTERNAL: the preview of this token was not kept; preview the download again")
-	}
-	if seen.Rows != rowsDigest(opts) {
-		return "", errors.New("FAILED_PRECONDITION: the search finds other rows than at the preview; nothing was fetched: preview the download again")
+	_, err = t.redeemApproved(ctx, ask.confirm, downloadChange(ask), "FAILED_PRECONDITION", func(kept string) (string, error) {
+		if json.Unmarshal([]byte(kept), &seen) != nil || seen.Name == "" {
+			return "", errors.New("INTERNAL: the preview of this token was not kept; preview the download again")
+		}
+		if seen.Rows != rowsDigest(opts) {
+			return "", errors.New("FAILED_PRECONDITION: the search finds other rows than at the preview; nothing was fetched: preview the download again")
+		}
+		return fmt.Sprintf("The assistant asks to download, from tenant %s into a new folder on this computer, %d patients, %d studies, %d series: %d files, %d bytes. Approve the download?",
+			ask.tenant, seen.Patients, seen.Studies, seen.Series, seen.Files, seen.Bytes), nil
+	})
+	if err != nil {
+		return "", err
 	}
 	return t.downloadRun(ctx, ask, seen, opts)
 }

@@ -386,7 +386,15 @@ func (s *scanner) skip(k Skip, dir bool) error {
 // file looks at one file: its kind, its header, and where it goes. src is
 // where a file of a disc is reached, nil for a file found by its path.
 func (s *scanner) file(path string, info fs.FileInfo, src *source) error {
-	if abs, err := filepath.Abs(path); err == nil {
+	key := path
+	if src != nil {
+		// A file reached through an open folder is named by where that
+		// folder is, not by the path shown, which is relative to the
+		// folder and would resolve against whatever folder this process
+		// is in.
+		key = filepath.Join(src.root.Name(), src.rel)
+	}
+	if abs, err := filepath.Abs(key); err == nil {
 		// A file named twice, as a file and inside a folder named too, is
 		// looked at once.
 		if s.paths[abs] {

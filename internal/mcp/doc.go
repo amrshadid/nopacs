@@ -27,9 +27,17 @@
 // a JSON Schema for its arguments and a function that answers, with text or
 // with text and pictures (JPEG or PNG image content, base64 in the result),
 // and text resources. It knows nothing of the archive, opens no file and no
-// connection, and holds no secret of anyone's: the one key it has, which
-// signs the confirm tokens of two-step changes (Confirmations), is drawn at
-// random for each process and never written down.
+// connection, and holds no secret of anyone's: the keys it has, which sign
+// the confirm tokens of two-step changes (Confirmations) and the state of a
+// question to the person, are drawn at random for each process and never
+// written down.
+//
+// A tool that makes a change may also ask the person, through the client's
+// own window, to approve it (ApproverFrom), where the client declared it can
+// be asked (elicitation): for a 2026-07-28 client the call is answered an
+// InputRequiredResult and the client calls again with the answer; for an
+// earlier one over stdio the server sends an elicitation/create request of
+// its own and waits for its response. A client that cannot be asked is not.
 //
 // Input is hostile. A line is bounded (Server.MaxLine) and a longer one is
 // refused without being kept; the envelope and a tool's arguments are read

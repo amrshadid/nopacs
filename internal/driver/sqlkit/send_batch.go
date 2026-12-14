@@ -61,7 +61,7 @@ func (k Sending) CreateSendJobs(ctx context.Context, jobs []tenant.NewJob, audit
 				return notFound("target " + strconv.Itoa(i+1) + ": the tenant holds no " + targetLevel(j.Target) + " with these labels")
 			}
 			job, e, err := k.insertJob(ctx, tx, newJob{kind: tenant.JobSend, id: j.ID, sender: j.Sender, keyID: audit.KeyID,
-				target: j.Target, created: j.Created, bound: j.Created, retryListed: true})
+				target: j.Target, created: j.Created, bound: j.Created, retryListed: true, masked: tenant.MaskedJob(audit)})
 			if err != nil {
 				return err
 			}

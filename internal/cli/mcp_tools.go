@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -65,11 +66,15 @@ func schema(required []string, props ...string) json.RawMessage {
 	return json.RawMessage(s + "}")
 }
 
-// list is every tool, in the order an assistant meets them: the read tools,
-// the tools that show images, then the tools that run the command line's
-// commands.
+// list is every tool, in the order an assistant meets them: the tools that
+// read the archive, the one that shows images, the tools of this computer's
+// own files, the disc and download tools, then the tools that change things
+// by running the command line's commands. The order is fixed, so two lists
+// are byte for byte the same.
 func (t *mcpTools) list() []mcp.Tool {
-	all := append(append(append(append(append(append(t.readTools(), t.rejectionTools()...), t.topicTools()...), t.viewTools()...), t.discTools()...), t.downloadTools()...), t.changeTools()...)
+	t.meta = readMeta(t.root)
+	all := slices.Concat(t.readTools(), t.readCommandTools(), t.topicTools(), t.viewTools(), t.localTools(),
+		t.discTools(), t.uploadFilesTools(), t.downloadTools(), t.sendTools(), t.changeTools())
 	return withOutputs(explained(all))
 }
 
