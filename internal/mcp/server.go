@@ -89,6 +89,11 @@ type Tool struct {
 	// answered as a tool error (isError) with its text, so the assistant can
 	// correct the call; its text must hold nothing the assistant may not see.
 	Call func(ctx context.Context, args Args) (string, error)
+	// Timeout, when set, bounds a call of this tool instead of
+	// Server.Timeout: for a tool whose work is long by nature and bounded by
+	// its own limits (a download of a capped set), which a timeout set for
+	// one call to the archive would cut short. A cancellation still ends it.
+	Timeout time.Duration
 	// Answer, instead of Call, answers with parts of text and pictures (MCP
 	// 2025-06-18 and 2026-07-28, "Tool Result": TextContent and
 	// ImageContent; image content exists in every revision this server
@@ -360,10 +365,17 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 		s.out.send(response{ID: m.ID, Error: &rpcError{Code: codeInvalidRequest, Message: "a request with this id is still running"}})
 		return
 	}
-	rctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	limit := s.timeoutOf(m)
+	rctx, cancel := context.WithTimeout(ctx, limit)
 	run := &running{cancel: cancel}
 	s.active[key] = run
 	s.mu.Unlock()
+	// A request that asked for progress gets a sink its tool may report to;
+	// it is closed before the answer is sent, so no notice follows it.
+	sink := s.progressSink(m)
+	if sink != nil {
+		rctx = context.WithValue(rctx, progressKey{}, sink)
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -380,8 +392,9 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 			res, rerr, tool = s.answerLater(rctx, m, era)
 			<-s.slots
 		case <-rctx.Done():
-			rerr = &rpcError{Code: codeInternal, Message: fmt.Sprintf("waited %s for one of the %d running requests to answer; send this again", s.Timeout, s.MaxInFlight)}
+			rerr = &rpcError{Code: codeInternal, Message: fmt.Sprintf("waited %s for one of the %d running requests to answer; send this again", limit, s.MaxInFlight)}
 		}
+		sink.close()
 		s.mu.Lock()
 		delete(s.active, key)
 		canceled := run.canceled

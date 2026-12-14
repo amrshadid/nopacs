@@ -171,7 +171,7 @@ func (a *app) downloadSearch(ctx context.Context, cmd *cobra.Command, c *client.
 			return downloadChoice{excludes: excludes, search: saved.Search, frozen: saved.Frozen}, nil
 		}
 	}
-	rows, err := a.searchRows(ctx, cmd, c, tenant, lv, cond)
+	rows, err := a.searchRows(ctx, cmd, c, tenant, lv, cond, 0)
 	if err != nil {
 		return downloadChoice{}, err
 	}
@@ -187,9 +187,15 @@ func (a *app) resumingLine(r *download.SearchRecord) {
 }
 
 // searchRows lists every row a search finds at a level, a thousand a page, as
-// references. Ordering does not matter: files go in the stream's order.
-func (a *app) searchRows(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, lv v1.SearchLevel, cond string) ([][]string, error) {
-	items, _, err := fetchPages(ctx, listFlags{all: true}, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
+// references, or, when most is above zero, no more than most rows, so a
+// caller with a bound of its own stops paging once the bound is passed.
+// Ordering does not matter: files go in the stream's order.
+func (a *app) searchRows(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, lv v1.SearchLevel, cond string, most int) ([][]string, error) {
+	pages := listFlags{all: true}
+	if most > 0 {
+		pages = listFlags{limit: most}
+	}
+	items, _, err := fetchPages(ctx, pages, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
 		res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.SearchResponse, error) {
 			return c.Search.Search(ctx, &v1.SearchRequest{Tenant: tenant, Level: lv, Query: cond, PageSize: size, PageToken: token})
 		})

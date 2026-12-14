@@ -69,7 +69,9 @@ type HTTPAnswer struct {
 // HTTP", Server Validation). A notification and a response are accepted and
 // not answered; a cancellation has nothing to name, since the client ends a
 // request by closing its connection, which ends ctx. A tool runs within
-// Server.Timeout; the caller bounds how many run at once.
+// Server.Timeout, or its own Tool.Timeout; the caller bounds how many run at
+// once. Progress is not sent here: the answer is one JSON body, with no
+// stream to carry a notice before it.
 func (s *Server) ServeHTTPMessage(ctx context.Context, r HTTPRequest) HTTPAnswer {
 	if err := s.ready(); err != nil {
 		return answer(statusInternal, response{ID: nullID, Error: &rpcError{Code: codeInternal, Message: "the server's tools could not be read"}})
@@ -99,7 +101,7 @@ func (s *Server) ServeHTTPMessage(ctx context.Context, r HTTPRequest) HTTPAnswer
 		res, rerr = s.answerNow(m, era)
 		tool = s.knownPrompt(m)
 	case "tools/call", "resources/read", "resources/list":
-		rctx, cancel := context.WithTimeout(ctx, s.Timeout)
+		rctx, cancel := context.WithTimeout(ctx, s.timeoutOf(m))
 		res, rerr, tool = s.answerLater(rctx, m, era)
 		cancel()
 	default:

@@ -22,9 +22,13 @@ approves each change only if the host asks before each tool call: set it to.
 It runs only with a **masked key**: a key that is never answered a value
 outside its de-identified form, and that the server refuses whatever chooses
 where data goes ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
-No tool sends data out, retrieves or transfers it, makes a key, or reads or
-writes a file of the assistant's computer outside the one folder you name with
-`--folder` (inside it a disc is read and uploaded, and chosen data is
+No tool sends data out, retrieves or transfers it, or makes a key. One tool
+makes a link to data: `manage_packages` makes a [download package](packages.md),
+whose link fetches the chosen data without a key until it expires or is
+revoked; it writes that link to a new file private to you in `--links-dir`
+and never answers it into the conversation. Besides that file, no tool reads
+or writes a file of the assistant's computer outside the one folder you name
+with `--folder` (inside it a disc is read and uploaded, and chosen data is
 downloaded into a new subfolder, each only after you approve its plan). The assistant has exactly the
 key's grants, and every call it makes is in the server's audit log under the
 key.
@@ -389,10 +393,13 @@ a person can find it in the audit log.
   received, and the metadata of such a series is refused. What the assistant
   reads is what the profile left.
 - **Move data or choose where it goes.** There is no send, retrieve, transfer,
-  link, header edit or batch delete tool (a download goes only into a new
+  header edit or batch delete tool (a download goes only into a new
   subfolder of the folder you started the server with, after you approve its
   plan), and the server refuses the
-  masked key every change that chooses a destination (below).
+  masked key every change that chooses a destination (below). A download
+  package's link, which `manage_packages` makes, fetches data without a key;
+  it is written to a private file in `--links-dir` and never reaches the
+  assistant, so whoever you give that file to is who can fetch.
 - **Change anything other than what its preview showed.** Every change is a
   preview first and acts only on a second call with the preview's token. The
   token binds the change to its preview; it does not prove a person saw it,
@@ -407,7 +414,9 @@ a person can find it in the audit log.
   pictures (as sent, base64); a longer page of rows is cut, says so, and asks
   for a smaller limit, and an answer of pictures past its bound is refused
   whole with how to ask for less. At most 4 requests run at once
-  and 32 wait or run; each has `--timeout` (30 seconds unless set).
+  and 32 wait or run; each has `--timeout` (30 seconds unless set), but
+  `download_data` and `upload_selection`, which move at most 2,000 files and
+  1 GiB and run for at most 10 minutes.
 
 **The masking holds only for what goes through `nopacs mcp`.** An assistant
 that can also run commands or read files on the computer (a coding assistant,
@@ -434,11 +443,13 @@ It protects against:
 
 - **An original value reaching the assistant through NoPACs**, and so its
   host and its model's vendor.
-- **A confused or manipulated assistant moving data.** No tool sends,
-  retrieves or links, a download writes only inside the folder you named, and
+- **A confused or manipulated assistant moving data.** No tool sends or
+  retrieves, a download writes only inside the folder you named, a package's
+  link is written to a private file in `--links-dir` and never answered, and
   the server refuses a masked key
   everything that chooses a destination. Data cannot be sent out through
-  NoPACs, whatever the assistant is told.
+  NoPACs, whatever the assistant is told; a package's link leaves your
+  computer only if you pass its file on.
 - **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
   changes to keys, administrator grants.
 - **Names burned into pictures**: an image is drawn only when the archive
@@ -663,20 +674,38 @@ every file is checked against the SHA-256 the archive announced as it arrives.
   `media` (a DICOM file-set with its DICOMDIR) or `bagit,media`.
 - **Two calls.** The first answers the plan (patients, studies, series, files,
   bytes, the new subfolder's name) and a single-use token, and writes nothing.
-  The second, with `confirm_token`, downloads. The token is bound to the tenant,
-  the subfolder, the layout and the set as the plan saw it, so a set that grew
-  in between asks for a new plan.
-- **Bounds.** At most 2,000 files and 1 GiB a call; more is the person's to run
-  with `nopacs dataset download`, which resumes and shows progress.
-- **Where it writes.** The subfolder is made by the call and must not exist (a
-  symbolic link put at its name is refused, before and after the plan); the
-  files are fetched and checked in a private scratch folder, then written into
-  the subfolder through the open folder, each private to the person. If the
-  copy fails, what it began is removed. A search's frozen-set file is not kept.
-- **What the answer holds.** The subfolder's name inside the folder, the counts,
-  how many files failed their check, and what to tell the person: never a path
-  of the computer, a file name or an instance ID. Without `--folder` the tool
-  answers that it writes no file.
+  The second, with `confirm_token` and the same arguments, downloads. The
+  token is bound to the tenant, the subfolder's name, the layout and the set
+  as asked; the plan it showed (each file's place and announced SHA-256, the
+  counts and bytes, and a search's rows) is kept with it, and the second call
+  lists the set once and downloads only if it is that plan again. A set that
+  changed in between is refused before any file is kept, and asks for a new
+  plan. Without `name`, the plan picks one with a random part, so the same
+  set asked for twice gets two names; leave `name` out of the second call too.
+- **Bounds.** At most 2,000 files and 1 GiB a call, in at most 10 minutes
+  (whatever `--timeout` says); a search is read no further than its 2,001st
+  row. When the host asks for progress (MCP's `progressToken`), the call sends
+  `notifications/progress` about once a second, bytes done against the plan's.
+  More is the person's to run with `nopacs dataset download`, which resumes and
+  shows progress.
+- **Where it writes.** The subfolder must not exist (a symbolic link put at its
+  name is refused, before and after the plan). The files are fetched and
+  checked into a hidden folder, `.nopacs-download-` and a random part, made
+  inside the folder through the folder opened at start, then renamed to the
+  subfolder's name only once every file is whole: a subfolder made here is
+  whole or absent, for every layout. On any failure (a file that does not
+  match, a stop, a DICOMDIR that cannot be made) the hidden folder is removed,
+  nothing is kept, and the answer says how many files failed. A hidden folder
+  left by a server that was killed is removed by the next call once it is
+  older than the 10 minutes a call may run. Names are 1 to 64 letters, digits,
+  `.`, `_` and `-`, beginning and ending with a letter or digit, and never a
+  device name of Windows (`CON`, `NUL`, `COM1` and the like, with any
+  extension), on every system. A search's frozen-set file is not kept.
+- **What the answer holds.** The subfolder's name inside the folder, the counts
+  (files, and the files and bytes written), and what to tell the person: never
+  a path of the computer, a file name or an instance ID; a refusal of the
+  file-set's index or a damaged file is said in counts only. Without
+  `--folder` the tool answers that it writes no file.
 
 For a link a platform or another person fetches instead of a copy here,
 `manage_packages` makes a [download package](packages.md); its link is written
@@ -703,7 +732,7 @@ its `action` is the command's own name:
 | `manage_retention` | `retention rule create`, `update`, `delete`; `retention clock`; `retention dispose`; `hold place`, `release` |
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
-| `manage_packages` | `dataset package create` (previewed with its plan, then made; the link is in the confirmed answer), `revoke`; `show` and `list` |
+| `manage_packages` | `dataset package create` (previewed with its plan, then made; the link fetches without a key, and is written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
 | `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |

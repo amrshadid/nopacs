@@ -105,7 +105,9 @@ goes to standard error.
 
 Each answer is bounded: at most 200 rows a list, 1000 rows an export,
 256 KiB of text and 8 MiB of pictures; at most 4 requests run at once and 32 wait or run, each
-within --timeout.
+within --timeout, but for download_data and upload_selection, which move at
+most 2,000 files and 1 GiB and run for at most 10 minutes (download_data
+sends progress notifications when the host asks for them).
 
 With --listen it serves the same tools over HTTPS instead (MCP's Streamable
 HTTP, at /mcp), for an assistant that connects from its provider's cloud

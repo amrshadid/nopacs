@@ -294,3 +294,27 @@ func (w *writer) send(r response) {
 	}
 	_, w.err = w.w.Write(b)
 }
+
+// notification is one JSON-RPC 2.0 notification: a method and its params,
+// with no id, as nothing answers it.
+type notification struct {
+	JSONRPC string `json:"jsonrpc"`
+	Method  string `json:"method"`
+	Params  any    `json:"params"`
+}
+
+// notice writes one notification, on one line as send writes a response;
+// one that cannot be written as JSON is dropped, as nothing awaits it.
+func (w *writer) notice(method string, params any) {
+	b, err := json.Marshal(notification{JSONRPC: "2.0", Method: method, Params: params})
+	if err != nil {
+		return
+	}
+	b = append(b, '\n')
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.err != nil {
+		return
+	}
+	_, w.err = w.w.Write(b)
+}

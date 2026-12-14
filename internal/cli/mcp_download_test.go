@@ -136,9 +136,8 @@ func TestMCPDownloadNeedsItsTokenAndItsFolder(t *testing.T) {
 	if text, isErr := m.tool("download_data", withToken(args, token)); isErr {
 		t.Fatalf("the right token: %s", text)
 	}
-	// With the folder gone a second use is the token's own refusal; with it
-	// there, the name is refused first.
-	if text, isErr := m.tool("download_data", withToken(args, token)); !isErr || !strings.Contains(text, "already exists") {
+	// A second use is the token's own refusal, the folder there or not.
+	if text, isErr := m.tool("download_data", withToken(args, token)); !isErr || !strings.Contains(text, "already used") {
 		t.Errorf("a token twice, the folder there: %v %q", isErr, text)
 	}
 	if err := os.RemoveAll(filepath.Join(folder, "one")); err != nil {

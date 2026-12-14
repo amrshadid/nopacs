@@ -48,10 +48,10 @@ func mcpCall[T any](ctx context.Context, t *mcpTools, what string, fn func(conte
 func (t *mcpTools) fail(err error) error {
 	var ce *client.CallError
 	isCall := errors.As(err, &ce)
-	// The server sends its request id with every answer, refusals included;
-	// a call without one never reached it.
-	_, detailed := client.DetailOf(err)
-	if (isCall && ce.RequestID == "") || (!isCall && !detailed) {
+	// The server sends its request id with every answer to a call, refusals
+	// included; a stream's refusal carries none, and is told by the error
+	// the server sent. Anything else never reached it.
+	if !client.Answered(err) && (!isCall || ce.RequestID == "") {
 		what := "the call"
 		if isCall {
 			what = ce.What
@@ -59,6 +59,13 @@ func (t *mcpTools) fail(err error) error {
 		t.a.line("mcp: " + what + ": " + fault.Message(err))
 		return errors.New("UNAVAILABLE: " + what + ": the archive did not answer; try again")
 	}
+	return mcpRefusal(err)
+}
+
+// mcpRefusal words an answer the server sent, as fail describes.
+func mcpRefusal(err error) error {
+	var ce *client.CallError
+	isCall := errors.As(err, &ce)
 	code := codes.Code(fault.KindOf(err))
 	reason := ""
 	var retry float64

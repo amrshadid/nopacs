@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -201,7 +202,7 @@ func (s *Server) callTool(ctx context.Context, m message) (map[string]any, *rpcE
 	parts, err := s.safeAnswer(ctx, t, args)
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return toolText(fmt.Sprintf("the call took longer than %s and was stopped; ask for less (a smaller limit or a narrower condition)", s.Timeout), true), nil, name
+			return toolText(fmt.Sprintf("the call took longer than %s and was stopped; ask for less (a smaller limit or a narrower condition)", cmp.Or(t.Timeout, s.Timeout)), true), nil, name
 		}
 		return toolText(err.Error(), true), nil, name
 	}

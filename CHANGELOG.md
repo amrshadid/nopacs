@@ -12,9 +12,15 @@ All notable changes to NoPACs are written here. The form is
   `download_data` downloads chosen patients, studies, series or a search's
   rows into a new subfolder of the folder named with `--folder`, previewed
   (counts, size, the subfolder's name) and confirmed with a single-use
-  token, bounded to 2,000 files and 1 GiB a call, and written through the
-  folder opened at start, so a link cannot lead out of it; its files are
-  the ones `nopacs dataset download` writes. Every tool's description says
+  token; the confirmed call downloads only the files the preview listed
+  (each file's place and announced SHA-256) and refuses a set that changed.
+  A call is bounded to 2,000 files and 1 GiB and runs for up to 10 minutes
+  whatever `--timeout` says (as does `upload_selection`), sending MCP
+  progress notifications when the host asks for them. The files are
+  fetched into a hidden folder inside the folder, opened at start so a link
+  cannot lead out of it, and appear under the subfolder's name only when
+  every file is whole: on any failure nothing is kept. Its files are the
+  ones `nopacs dataset download` writes. Every tool's description says
   when to use it, which tool comes before and after, and the command it
   matches; four task flows (find data, take data to this computer, bring a
   disc in, see what happened) are in the server's instructions, the agent

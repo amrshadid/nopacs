@@ -263,7 +263,7 @@ func (r *run) cut(files []*v1.ArchivedFile, seen map[string]bool, instances map[
 		seen[rel] = true
 		if r.freezing {
 			if len(r.frozenList) >= r.maxFrozen {
-				return nil, fault.New(fault.Invalid, fmt.Sprintf("the search finds more than %d files, the most one frozen set holds; nothing was fetched: narrow the condition, or search at a higher level", r.maxFrozen))
+				return nil, fault.Wrap(fault.Invalid, ErrTooManyFrozen, fmt.Sprintf("the search finds more than %d files, the most one frozen set holds; nothing was fetched: narrow the condition, or search at a higher level", r.maxFrozen))
 			}
 			r.frozenList = append(r.frozenList, FrozenFile{Ref: refText(parts4(f)), Bytes: f.GetLength(), SHA256: f.GetSha256()})
 		}
