@@ -414,6 +414,9 @@ func (a *Access) authenticate(ctx context.Context, cred Credential, facts Reques
 	if cred.link != "" {
 		return a.authenticateLink(ctx, cred.link, facts, entry)
 	}
+	if cred.owner != "" {
+		return a.authenticateOwner(ctx, cred.owner, facts, entry)
+	}
 	if cred.key == "" {
 		return Principal{}, reasonNoKey, nil
 	}

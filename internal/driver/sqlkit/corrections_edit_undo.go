@@ -201,7 +201,7 @@ func (k Sending) undoEditRow(ctx context.Context, tx SendingTx, id string, row e
 	if plain, err := layout.InstanceKey(row.Path, row.UID); err == nil && plain == raw {
 		raw = ""
 	}
-	if err := k.setInstanceBytes(ctx, tx, row, row.Storage, raw, row.OldSHA256, row.OldSize); err != nil {
+	if err := k.setInstanceBytes(ctx, tx, row, row.Storage, raw, row.OldSHA256, row.OldSize, tenant.PackageGoneEditUndone); err != nil {
 		return err
 	}
 	if err := setProfileOfLine(ctx, tx, row.seriesID, row.UID, row.RestoreLine); err != nil {

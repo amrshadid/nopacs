@@ -28,6 +28,7 @@ var previewedBy = map[string]string{
 	"tenant/search/attribute/add": "TestAddAndRemoveAnAttributeFromTheList",
 	"tenant/retention/change":     "TestRuleChangeSendsOnlyWhatChangedWithItsEtag",
 	"tenant/retention/remove":     "TestRemovingARuleShowsWhatBecomesDue",
+	"tenant/package/new":          "TestPackageIsMadeAfterThePlanAndItsLinkIsDrawnOnce",
 	"tenant/hold/place":           "TestHoldIsPlacedAfterASummaryCountedFromTheCatalog",
 	"tenant/hold/release":         "TestHoldIsReleasedFromItsOwnScreen",
 	"tenant/jobs/deid":            "TestDeidJobStartsAfterASummaryOfWhatItReads",

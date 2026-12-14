@@ -27,12 +27,13 @@ type datasetDoc struct {
 
 // newDataset builds the dataset noun.
 func (a *app) newDataset() *cobra.Command {
-	return group("dataset", "Download a set of files from the archive, and check one against it",
+	return group("dataset", "Download a set of files from the archive, make it a package, and check one against it",
 		`A dataset is a set of files taken from a tenant. "dataset download" takes
 one, checked as it arrives, into a directory or a bag (--layout bagit);
-"dataset check" asks the tenant what became of each file of a bag since. Both
-need the reader role on the tenant.`,
-		a.newDownload(), a.newDatasetCheck())
+"dataset package" freezes a set as one archive behind one link, for a platform
+to hand its user; "dataset check" asks the tenant what became of each file of a
+bag since. All need the reader role on the tenant.`,
+		a.newDownload(), a.newDatasetCheck(), a.newPackage())
 }
 
 // newDatasetCheck builds "dataset check".

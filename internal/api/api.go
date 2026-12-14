@@ -241,6 +241,8 @@ type Handlers struct {
 	Topics nopacsv1connect.TopicServiceHandler
 	// Rejections is RejectionService.
 	Rejections nopacsv1connect.RejectionServiceHandler
+	// Downloads is DownloadService.
+	Downloads nopacsv1connect.DownloadServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -270,6 +272,7 @@ func New(cfg Config) (Handlers, error) {
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
 		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
 		nodes: cfg.Nodes, tlsDir: cfg.TLSDir,
+		plans: &checkedread.Slots{Limits: func() (int, int) { return maxPlansPerCaller, maxPlansAtOnce }},
 	}
 	if c.webhooks == nil {
 		c.webhooks = noWebhooks{}
@@ -343,6 +346,7 @@ func New(cfg Config) (Handlers, error) {
 		Worklist:    worklistService{c},
 		Topics:      topicService{c},
 		Rejections:  rejectionService{c},
+		Downloads:   downloadService{c},
 		c:           c,
 	}, nil
 }
@@ -378,6 +382,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
 	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
 	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
+	nopacsv1connect.RegisterDownloadServiceHandler(srv, h.Downloads)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -437,6 +442,11 @@ type core struct {
 	// bounds holds the buckets that bound forward lookups and lookup
 	// imports (DeidService).
 	bounds rateBuckets
+	// layouts holds the layouts of the package parts being served.
+	layouts layoutCache
+	// plans counts the download packages being planned or made now, per
+	// caller and in all (maxPlansPerCaller, maxPlansAtOnce).
+	plans *checkedread.Slots
 	// trials holds a place for each trial run or explanation running, at
 	// most MaxTrialsAtOnce, since each holds its files in memory.
 	trials chan struct{}
@@ -538,6 +548,20 @@ type core struct {
 		backupLimit time.Duration
 		// recheck, when not zero, stands for RecheckInterval in watchKey.
 		recheck time.Duration
+		// layoutBuilt, when set, is told each time a package part's layout
+		// is built, so a test sees a cached layout reused.
+		layoutBuilt func()
+		// packageRead, when set, runs before each read of a package member's
+		// bytes from the storage, with the request's context, so a test can
+		// hold a transfer open while it changes the package.
+		packageRead func(ctx context.Context)
+		// packageLookupFails, when set, is the error each check of a
+		// package during its transfer meets instead of the database's
+		// answer, so a test can make the lookup fail as a passing fault.
+		packageLookupFails func() error
+		// crcFilled, when set, is told each time a ZIP's plan reads an
+		// instance for its CRC-32.
+		crcFilled func()
 		// seriesFromCatalog, when set, serves a search of series by the
 		// keys the catalog also holds (modality, description, number) from
 		// the catalog's lists, as the search tables did not exist, so a test

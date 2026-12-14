@@ -97,6 +97,10 @@ type app struct {
 	// the command is checked by the server as a call of the masked key the
 	// server already named, never of another found anew.
 	shared *client.Client
+	// linksDir is where "nopacs mcp" writes the links of the download
+	// packages it makes for an assistant, "" for the default beside the
+	// contexts file.
+	linksDir string
 	// flagRenames holds, per command's flag set, the earlier names of its
 	// flags that renameFlags recorded (renamed.go).
 	flagRenames map[*pflag.FlagSet]map[string]string

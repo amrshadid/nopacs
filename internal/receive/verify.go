@@ -256,21 +256,21 @@ func manifestHeld(files []manifest.File, held map[string]tenant.SeriesInstance) 
 	return nil
 }
 
-// readSum reads an object as a stream through SHA-256.
-func readSum(ctx context.Context, store blob.Store, key string) (tenant.SHA256, error) {
+// readSum reads an object as a stream through SHA-256 and CRC-32 at once.
+func readSum(ctx context.Context, store blob.Store, key string) (tenant.SHA256, uint32, error) {
 	rc, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
 		if fault.KindOf(err) == fault.NotFound {
-			return tenant.SHA256{}, err
+			return tenant.SHA256{}, 0, err
 		}
-		return tenant.SHA256{}, storageError(err, "an archived file cannot be read back")
+		return tenant.SHA256{}, 0, storageError(err, "an archived file cannot be read back")
 	}
 	defer func() { _ = rc.Close() }()
-	sum, err := sumReader(rc)
+	sum, crc, err := sumReaderCRC(rc)
 	if err != nil {
-		return tenant.SHA256{}, storageError(err, "an archived file cannot be read back")
+		return tenant.SHA256{}, 0, storageError(err, "an archived file cannot be read back")
 	}
-	return sum, nil
+	return sum, crc, nil
 }
 
 // removeCopies removes the incoming copies the catalog no longer needs (see

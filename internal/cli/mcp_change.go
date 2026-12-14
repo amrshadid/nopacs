@@ -83,6 +83,13 @@ func (t *mcpTools) callChange(ctx context.Context, tool string, args mcp.Args) (
 		return "", errors.New("INVALID_ARGUMENT: " + err.Error())
 	}
 	extra := cc.runExtra(kept)
+	if cc.path == packageCreate {
+		file, err := t.packageLinkFile()
+		if err != nil {
+			return "", err
+		}
+		extra = append(extra, "--link-file="+file)
+	}
 	run, err := t.runArgv(ctx, cc.path, cc.argv(extra...), cc.stdin())
 	if err != nil {
 		return "", err
@@ -582,6 +589,9 @@ func runAnswer(cc *mcpCommandCall, extra []string, run mcpRun, confirmed bool) (
 	doc := map[string]any{"action": cc.path, "commandLine": commandLine(cc.words("", extra...)), "answer": parsedOutput(run.stdout)}
 	if confirmed {
 		doc["done"] = true
+	}
+	if confirmed && cc.path == packageCreate {
+		doc["next"] = packageLinkNext
 	}
 	if cc.cover.serverConfirm && !cc.has("confirm") {
 		doc["next"] = `This is the server's preview; nothing changed. To make the change, call again with the same arguments and flags.confirm set to the confirm token it shows: that call is previewed and confirmed as any change.`

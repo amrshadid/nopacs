@@ -407,6 +407,8 @@ type PipelineParts interface {
 	WorkReclaim
 	SeriesContents
 	CatalogReads
+	InstanceCRCs
+	InstanceSeriesPaths
 	StorageSeriesReads
 	Searching
 	SeriesValueFill
@@ -445,4 +447,5 @@ type PipelineParts interface {
 	Topics
 	TopicBatches
 	MaskedSeen
+	Packages
 }

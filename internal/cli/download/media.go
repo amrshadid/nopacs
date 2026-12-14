@@ -11,15 +11,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/filebase"
 	"github.com/amrshadid/go-dicom/filereader"
-	"github.com/amrshadid/go-dicom/fileset"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/mediaset"
 )
 
 // LayoutMedia is the layout of a DICOM file-set (PS3.10 8, 9): the files
@@ -37,16 +35,14 @@ const (
 // it is written, so 100,000 instances take about 60 MB.
 const DefaultMaxMedia = 100_000
 
-// mediaRoot is the directory a file-set's files are under (PS3.10 8.2:
-// File IDs of an application profile keep to one root directory).
-const mediaRoot = "DICOM"
-
-// syntaxExplicitLE is the transfer syntax PS3.11's uncompressed profiles
-// allow (PS3.5 A.2).
-const syntaxExplicitLE = "1.2.840.10008.1.2.1"
-
-// dicomdirName is the file-set's index at its root (PS3.10 8.1).
-const dicomdirName = "DICOMDIR"
+// mediaRoot, syntaxExplicitLE and dicomdirName are the file-set's root
+// directory, the transfer syntax PS3.11's uncompressed profiles allow and the
+// index's name (PS3.10 8.1, 8.2), as the server's packages name them.
+const (
+	mediaRoot        = mediaset.Root
+	syntaxExplicitLE = mediaset.SyntaxExplicitLE
+	dicomdirName     = mediaset.DICOMDIRName
+)
 
 // layoutOf reads the layout o names: whether the files go in a bag, and
 // whether they are laid out as a file-set. "bagit,media" and "media,bagit"
@@ -98,143 +94,31 @@ func cleanText(s string) string {
 
 // mediaEntry is one instance's File ID in the selection file: the reference
 // of the instance and its path under the file-set's root.
-type mediaEntry struct {
-	// Ref is the instance as patient/study/series/instance.
-	Ref string `json:"ref"`
-	// FileID is its path from the root: DICOM/P0000001/S0000001/R0000001/I0000001.
-	FileID string `json:"fileId"`
-}
+type mediaEntry = mediaset.Entry
 
-// mediaIDs gives each instance of a file-set its File ID, the first time the
-// instance is met, numbering patients, studies, series and instances in the
-// order the catalog lists them (each from 1, under its parent). The numbers
-// are kept in the selection file, so a run continued after the catalog
-// changed puts each file where the first run put it.
-type mediaIDs struct {
-	ids       map[string]string
-	patients  map[string]int
-	studies   map[string]int
-	series    map[string]int
-	instances map[string]int
-	// next is the last number given at each level, by the parent's key
-	// ("" for the patients).
-	next map[string]int
-}
+// mediaIDs gives each instance of a file-set its File ID (package mediaset),
+// numbering patients, studies, series and instances in the order the catalog
+// lists them; the numbers are kept in the selection file.
+type mediaIDs = mediaset.IDs
 
 // newMediaIDs returns an empty numbering.
-func newMediaIDs() *mediaIDs {
-	return &mediaIDs{ids: map[string]string{}, patients: map[string]int{}, studies: map[string]int{}, series: map[string]int{},
-		instances: map[string]int{}, next: map[string]int{}}
-}
+func newMediaIDs() *mediaIDs { return mediaset.NewIDs() }
 
-// restore takes up the File IDs an earlier run kept, so no number is given
-// twice. An entry that does not read as a File ID of this layout is an error:
-// the selection file is not one this program wrote.
-func (m *mediaIDs) restore(entries []mediaEntry) error {
-	bad := fmt.Errorf("the selection file holds a File ID that is not one of this layout")
+// restoreMediaIDs takes up the File IDs an earlier run kept. An entry whose
+// reference is not four labels is refused as one that is not of this layout.
+func restoreMediaIDs(m *mediaIDs, entries []mediaEntry) error {
 	for _, e := range entries {
-		ref, err := ParseRef(e.Ref)
-		if err != nil || len(ref) != 4 {
-			return bad
-		}
-		parts := strings.Split(e.FileID, "/")
-		if len(parts) != 5 || parts[0] != mediaRoot {
-			return bad
-		}
-		var n [4]int
-		for i, letter := range []string{"P", "S", "R", "I"} {
-			v, ok := strings.CutPrefix(parts[i+1], letter)
-			c, err := strconv.Atoi(v)
-			if !ok || err != nil || c < 1 || len(parts[i+1]) != 8 {
-				return bad
-			}
-			n[i] = c
-		}
-		m.ids[e.Ref] = e.FileID
-		for i, l := range []struct {
-			level          map[string]int
-			parent, letter string
-			key            string
-		}{
-			{m.patients, "", "P", ref[0]},
-			{m.studies, ref[0], "S", ref[0] + "/" + ref[1]},
-			{m.series, ref[0] + "/" + ref[1], "R", ref[0] + "/" + ref[1] + "/" + ref[2]},
-			{m.instances, ref[0] + "/" + ref[1] + "/" + ref[2], "I", e.Ref},
-		} {
-			l.level[l.key] = n[i]
-			if c := l.parent + "\x00" + l.letter; n[i] > m.next[c] {
-				m.next[c] = n[i]
-			}
+		if ref, err := ParseRef(e.Ref); err != nil || len(ref) != 4 {
+			return fmt.Errorf("the selection file holds a File ID that is not one of this layout")
 		}
 	}
-	return nil
+	return m.Restore(entries)
 }
 
-// assign returns the File ID of the instance ref (four labels), giving it
-// one when it has none, and whether it was given now.
-func (m *mediaIDs) assign(ref [4]string) (string, bool) {
-	key := refText(ref[:])
-	if id, ok := m.ids[key]; ok {
-		return id, false
-	}
-	p := m.number(m.patients, "", ref[0], "P")
-	s := m.number(m.studies, ref[0], ref[0]+"/"+ref[1], "S")
-	r := m.number(m.series, ref[0]+"/"+ref[1], ref[0]+"/"+ref[1]+"/"+ref[2], "R")
-	i := m.number(m.instances, ref[0]+"/"+ref[1]+"/"+ref[2], key, "I")
-	id := mediaRoot + "/" + fileIDPart("P", p) + "/" + fileIDPart("S", s) + "/" + fileIDPart("R", r) + "/" + fileIDPart("I", i)
-	m.ids[key] = id
-	return id, true
-}
-
-// number returns the number key has under parent at its level, giving the
-// next one when it has none.
-func (m *mediaIDs) number(level map[string]int, parent, key, letter string) int {
-	if n, ok := level[key]; ok {
-		return n
-	}
-	c := parent + "\x00" + letter
-	m.next[c]++
-	level[key] = m.next[c]
-	return m.next[c]
-}
-
-// fileIDPart is a File ID component: the level's letter and a seven-digit
-// number, 8 characters of A-Z and 0-9 (PS3.10 8.2).
-func fileIDPart(letter string, n int) string {
-	return letter + fmt.Sprintf("%07d", n)
-}
-
-// list returns the File IDs given, in File ID order.
-func (m *mediaIDs) list() []mediaEntry {
-	out := make([]mediaEntry, 0, len(m.ids))
-	for ref, id := range m.ids {
-		out = append(out, mediaEntry{Ref: ref, FileID: id})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].FileID < out[j].FileID })
-	return out
-}
-
-// FileSetID makes the File-set ID of a file-set from a name (PS3.10 8.4:
-// at most 16 characters of A-Z, 0-9 and "_"): the name in upper case, every
-// other character an underscore, cut to 16; NOPACS when nothing is left.
-func FileSetID(name string) string {
-	var b strings.Builder
-	for _, r := range strings.ToUpper(name) {
-		switch {
-		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
-			b.WriteRune(r)
-		case b.Len() > 0:
-			b.WriteByte('_')
-		}
-		if b.Len() == 16 {
-			break
-		}
-	}
-	if id := strings.Trim(b.String(), "_"); id != "" {
-		return id
-	}
-	return "NOPACS"
-}
+// FileSetID makes the File-set ID of a file-set from a name (PS3.10 8.4: at
+// most 16 characters of A-Z, 0-9 and "_"): the name in upper case, every other
+// character an underscore, cut to 16; NOPACS when nothing is left.
+func FileSetID(name string) string { return mediaset.FileSetID(name) }
 
 // MediaReport is what a file-set download says of the set it wrote.
 type MediaReport struct {
@@ -274,7 +158,7 @@ func readHeader(path string) (*filereader.DICOMFile, error) {
 // DICOMDIR, written whole or not at all. It returns what the set is.
 func (r *run) mediaFinish(ctx context.Context) (*MediaReport, error) {
 	rep := &MediaReport{Syntaxes: map[string]int{}}
-	b := fileset.NewBuilder(fileset.DICOMDIROptions{FileSetID: r.o.FileSetID})
+	b := mediaset.NewIndex(r.o.FileSetID, "")
 	var unplaced []string
 	for _, e := range r.sel.entries() {
 		if err := ctx.Err(); err != nil {

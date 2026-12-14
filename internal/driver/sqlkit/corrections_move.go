@@ -485,6 +485,9 @@ func (k Sending) undoMoveIn(ctx context.Context, tx SendingTx, c *tenant.Correct
 	if err := fileStudies(ctx, tx, ids, src); err != nil {
 		return err
 	}
+	if err := markPackagesGoneRelabeled(ctx, tx, c.ID); err != nil {
+		return err
+	}
 	if c.Level == corr.LevelPatient {
 		if err := undoMergeTopicsIn(ctx, tx, c.ID, src); err != nil {
 			return err

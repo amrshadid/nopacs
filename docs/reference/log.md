@@ -133,7 +133,9 @@ down before a line can carry it. The kinds are below the table.
 | `note` | program text | A fixed sentence that explains the line. |
 | `number` | count | The number an extra search attribute holds. |
 | `objects` | count | Objects a step removed or checked. |
+| `ord` | count | The place of a member in a download package. |
 | `outcome` | state | How an audit entry or an object's repair ended. |
+| `package` | id | The identifier of a download package. |
 | `panic` | error text | The value a recovered panic carried. |
 | `panic_type` | program text | The Go type of a recovered panic's value. |
 | `part` | program text | Which part of the server a step closed. |
@@ -232,7 +234,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 560 events.
+Every line the server can write, by message, with its level and the package that writes it. 567 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -494,6 +496,13 @@ Every line the server can write, by message, with its level and the package that
 | `log: lines were dropped` | warn | `internal/obs` |
 | `message received` | debug | `internal/server` |
 | `message sent` | debug | `internal/server` |
+| `package preparation: an instance was left out` | info | `internal/packaging` |
+| `package sweep: a tenant could not be swept` | warn | `internal/servecmd` |
+| `package sweep: ended packages were removed` | info | `internal/servecmd` |
+| `package sweep: the tenants could not be listed` | warn | `internal/servecmd` |
+| `packages: a package could not be prepared; it goes on at the next pass` | warn | `internal/servecmd` |
+| `packages: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
+| `packages: converted bytes could not be removed; they go at the next pass` | warn | `internal/servecmd` |
 | `panic in a handler` | error | `internal/server` |
 | `panic outside a handler` | error | `internal/server` |
 | `qr: a receiver of running retrieves could not be read` | warn | `internal/qr` |

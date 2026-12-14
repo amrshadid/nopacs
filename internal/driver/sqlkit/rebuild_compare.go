@@ -32,6 +32,12 @@ type catalogTable struct {
 	// skip are the columns compared and copied by no one: the integer id,
 	// and catalog_totals' one-row key.
 	skip []string
+	// unrecorded are the columns the storages do not hold (instances'
+	// crc32 is computed at reception, and the series' metadata file and
+	// manifest keep no copy), so a shadow built from them has them unknown:
+	// the comparison does not count that as a difference, and an activation
+	// leaves them unknown, to be filled again by a read.
+	unrecorded []string
 	// merged says the activation keeps the catalog's rows that the shadow
 	// holds, with their ids, and changes their values; the others' rows
 	// are removed and copied whole.
@@ -44,7 +50,8 @@ var catalogTables = []catalogTable{
 	{name: "patients", key: []string{"folded"}, skip: []string{"id"}, merged: true},
 	{name: "studies", key: []string{"study_uid"}, ref: "patient_id", refTable: "patients", refKey: "folded", skip: []string{"id"}, merged: true},
 	{name: "series", key: []string{"series_uid"}, ref: "study_id", refTable: "studies", refKey: "study_uid", skip: []string{"id"}, merged: true},
-	{name: "instances", key: []string{"sop_instance_uid"}, ref: "series_id", refTable: "series", refKey: "series_uid"},
+	{name: "instances", key: []string{"sop_instance_uid"}, ref: "series_id", refTable: "series", refKey: "series_uid",
+		unrecorded: []string{"crc32"}},
 	{name: "study_modalities", key: []string{"modality"}, ref: "study_id", refTable: "studies", refKey: "study_uid", refInKey: true},
 	{name: "reception_series", key: []string{"reception_id"}, ref: "series_id", refTable: "series", refKey: "series_uid", refInKey: true},
 	{name: "storage_totals", key: []string{"storage"}},
@@ -137,6 +144,9 @@ func (c catalogTable) values(all []string) []string {
 func (c catalogTable) same(sp, live string, cols []string) string {
 	var same []string
 	for _, col := range c.values(cols) {
+		if slices.Contains(c.unrecorded, col) {
+			continue
+		}
 		same = append(same, "s."+col+" IS NOT DISTINCT FROM "+live+"."+col)
 	}
 	if c.ref != "" && !c.refInKey {

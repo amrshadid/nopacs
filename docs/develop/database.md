@@ -177,8 +177,8 @@ removed an hour after.
 
 ## A tenant database
 
-A tenant database has 162 tables across the two drivers (160 on SQLite, of which three are
-virtual full-text tables, and 158 on Postgres; see
+A tenant database has 165 tables across the two drivers (163 on SQLite, of which three are
+virtual full-text tables, and 161 on Postgres; see
 [the differences](#where-sqlite-and-postgres-differ)). **No tenant table refers to another
 by a foreign key**: a reception and a quarantine record keep the name of a receiver that
 was removed, a job keeps the name of a sender that was removed, and every other reference
@@ -186,7 +186,7 @@ is checked by the change that makes it, inside its transaction. So every line in
 diagrams below is dotted. The migration runner also keeps a `schema_migrations` table in
 each database; no baseline file creates it, so it is not drawn.
 
-The tenant's tables are drawn in nineteen areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
+The tenant's tables are drawn in twenty areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
 
 | Area | Tables |
 |---|---|
@@ -209,6 +209,7 @@ The tenant's tables are drawn in nineteen areas. Every table is in exactly one. 
 | [Retention, holds and batch deletes](#retention-holds-and-batch-deletes) | 10 |
 | [Search](#search) | 24 |
 | [Topics](#topics) | 7 |
+| [Download packages](#download-packages) | 3 |
 
 ### Identity, settings and audit
 
@@ -481,6 +482,7 @@ erDiagram
         text reception_id
         blob sha256
         blob archived_sha256
+        int crc32
         text storage_key
         int byte_offset
         int byte_length
@@ -523,6 +525,13 @@ each level, compared in its folded form: `patients.folded`, `(patient_id, folded
 studies, and unique indexes on `(patient_folded, folded)` and
 `(patient_folded, study_folded, folded)` so a study or series is found by its labels. A
 SOP Instance UID is unique across the whole tenant (the unique index `instances_by_uid`).
+`instances.crc32` is the CRC-32 (ISO 3309, as ZIP records it) of the object's archived
+bytes, an unsigned 32-bit value held in a SQLite INTEGER or a Postgres bigint; NULL means
+unknown. Reception records it in the pass that reads the object back. A rebuild from the
+storages, which hold no copy of it, and a correction that replaces an instance's bytes
+leave it NULL; a read that needs it computes it and records it with `FillInstanceCRC32`,
+only where it is NULL and only against the archived checksum the caller read. A rebuild's
+comparison does not count it.
 The counts on a patient, study and series are columns, and `catalog_totals` is a single-row
 total. `as_received` on a series is set when an instance it holds records no profile version
 (it was archived as received), and on a study when one of its series is: the commit that adds
@@ -1974,6 +1983,80 @@ removes (comma-joined), who asked, whether the caller was masked, the id of the 
 reached, so a restart goes on after it, and the highest id the search matched when it was queued,
 past which it changes nothing.
 
+## Download packages
+
+```mermaid
+erDiagram
+    packages {
+        text id PK
+        text owner_key "the key that made it"
+        int created
+        int expires
+        int revoked "null until revoked"
+        text state "ready, preparing or gone"
+        text gone_reason "null unless gone"
+        text format "tar or zip"
+        text layout "plain or bagit"
+        text path_template
+        text transfer_syntax "empty for as stored"
+        int part_bytes "0 for one part"
+        int fixed_time "written into every header"
+        int safe_path_version
+        blob token_sha256 "unique; the token itself is never stored"
+        text etag
+        int files
+        int bytes
+        int parts
+        int masked
+        text description
+    }
+    package_members {
+        text package_id PK
+        int ord PK "the place in the archive"
+        int part
+        text sop_instance_uid "indexed"
+        text path "inside the archive, already safe"
+        int size
+        blob sha256
+        int crc32 "null when unknown"
+    }
+    package_left_out {
+        text package_id PK
+        int ord PK
+        text ref "what was asked for"
+        text reason
+    }
+    instances
+    packages ||..o{ package_members : "package_id"
+    packages ||..o{ package_left_out : "package_id"
+    instances ||..o{ package_members : "sop_instance_uid"
+```
+
+A download package is a frozen, ordered set of a tenant's instances that a platform fetches
+later by one link as one archive. `packages` keeps what fixes the archive's bytes (`format`,
+`layout`, `fixed_time`, `safe_path_version`, `part_bytes`) beside who made it, when it ends and
+its state; `package_members` keeps each member's path, size and checksums in the order of the
+archive, and `package_left_out` the references that were asked for and are not in it, which the
+package's manifest names. The link's token is never stored: `token_sha256` is its SHA-256, unique
+in the tenant, the way a key is kept. A package is made with its members and its audit entry in
+one transaction, and refused unless every member's instance is held then with the member's
+archived SHA-256 (a package in another transfer syntax holds the checksum of the bytes it will
+serve, so only that the instance is held is asked of it). `files`, `bytes` and `parts` are the
+members' totals.
+
+A package's bytes are fixed before the first is sent, so a member cannot be left out later
+without shifting every offset after it, nor served after the instance was meant to be gone. A
+package is therefore ended whole: when an instance stops being what it was archived as, the
+change's own transaction sets every package that holds it to `gone`, with `gone_reason`. The
+changes that do are a delete of any kind (an instance, a series, a study or a patient, and so a
+rejection, a batch, a retention rule and a move to another tenant, which all delete), a replace,
+an edit and the undo of an edit, and an activation of a rebuilt catalog that no longer holds a
+member as archived. A relabel and a move of an object between storage keys leave the bytes as
+they were and end nothing; an undo of a delete shows the instance again and does not revive the
+package. A package that is `gone` never serves again; a swept package (expired or revoked before
+a time) is deleted with its members and left-out rows. Like a saved search, a package is in no
+storage, so a rebuild from storage does not bring it back.
+
 ## Where SQLite and Postgres differ
 
 The two drivers have the same tables and columns, with the exceptions below. Both reject a
@@ -1998,8 +2081,8 @@ wrong type, and the contract suite runs unchanged against both.
 | Substring search of series | three `fts5` trigram virtual tables, with three triggers keeping them in step | the `pg_trgm` extension and three GIN indexes |
 | Foreign keys | the master's two, with `foreign_keys` turned on for each connection | the master's two |
 
-So the tenant has 160 tables on SQLite (157 ordinary and the three virtual full-text tables) and 158
-on Postgres, and 162 across both: 156 are in both, and the other six have no counterpart
+So the tenant has 163 tables on SQLite (160 ordinary and the three virtual full-text tables) and 161
+on Postgres, and 165 across both: 159 are in both, and the other six have no counterpart
 (`reception_steps` and the three full-text tables on SQLite, `tenant_identity` and `change_log` on
 Postgres). The master's eighteen tables are the same in both.
 

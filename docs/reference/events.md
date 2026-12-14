@@ -76,3 +76,7 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `REJECTION_IGNORED` | 48 | A rejection note was archived as a document, not applied, with the reason (RejectionChanged). |
 | `REJECTION_WITHDRAWN` | 49 | A rejection was undone, by UndoRejection or a withdrawn note (RejectionChanged). |
 | `REJECTION_EXPIRED` | 50 | A rejection's pending targets were not archived when before_storage ended (RejectionChanged). |
+| `DOWNLOAD_READY` | 51 | A download package that had to be prepared (a transfer syntax was asked) became ready: its link serves it from now (DownloadChanged). |
+| `DOWNLOAD_EXPIRED` | 52 | A download package reached its expiry without being revoked or gone, told once (DownloadChanged). |
+| `DOWNLOAD_REVOKED` | 53 | A download package's link was revoked, told once (DownloadChanged). |
+| `DOWNLOAD_GONE` | 54 | A download package will never serve: an instance it holds was deleted, replaced, edited or relabeled, or its preparation could not finish. A platform waiting for a package to become ready learns here that it never will (DownloadChanged; the reason is GetPackage's gone_reason). |

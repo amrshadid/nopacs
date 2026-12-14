@@ -19,11 +19,11 @@ explain_masking start a guided first look and an account of what a masked key do
 {"name": "nopacs", "version": "v0.0.0-dev"}}
   -> notifications/initialized
   -> tools/list
-<- 40 tools: list_tenants, list_patients, list_studies, list_series, search, search_attributes, series_metadata, study_completion,
+<- 41 tools: list_tenants, list_patients, list_studies, list_series, search, search_attributes, series_metadata, study_completion,
 list_jobs, get_job, job_report, export_search, agent_guide, list_rejections, get_rejection, get_topics, list_topic_names, view_series,
 view_instance, contact_sheet, image_attributes, manage_settings, manage_tenants, manage_keys, manage_grants, manage_storages,
 manage_receivers, manage_peers, manage_profiles, manage_routes, manage_retention, manage_quarantine, manage_corrections, manage_jobs,
-saved_searches, add_topics, remove_topics, change_topics_by_search, verify_audit, command_help
+saved_searches, add_topics, remove_topics, change_topics_by_search, manage_packages, verify_audit, command_help
    (23 of them only read; the rest are the manage_ tools that change settings, each in two calls: a preview, then the change)
   -> prompts/list
 <- {"prompts": [{"arguments": [], "description": "Five steps with the tools of this server: the tenants, the patients and counts, a search,

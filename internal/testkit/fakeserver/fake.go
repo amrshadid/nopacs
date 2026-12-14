@@ -110,6 +110,7 @@ type Server struct {
 	backup   backupScript
 	repl     replicas
 	ret      retention
+	dl       downloads
 	rts      routes
 	xfers    transfers
 	srch     searchData
@@ -297,6 +298,7 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerCorrections(srv)
 	s.registerReplicas(srv)
 	s.registerRetention(srv)
+	s.registerDownloads(srv)
 	s.registerRoutes(srv)
 	s.registerTransfers(srv)
 	s.registerSearch(srv)

@@ -360,6 +360,14 @@ func Contract() Table {
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),
 		nopacsv1connect.DataServiceMakeLinksProcedure: onTenant(func() *nopacsv1.MakeLinksRequest { return &nopacsv1.MakeLinksRequest{} }, master.RoleReader),
 
+		// DownloadService: reader on the tenant; a key sees and revokes the
+		// packages it made, an admin all of them.
+		nopacsv1connect.DownloadServiceCreatePackageProcedure: onTenant(func() *nopacsv1.CreatePackageRequest { return &nopacsv1.CreatePackageRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServicePlanPackageProcedure:   onTenant(func() *nopacsv1.PlanPackageRequest { return &nopacsv1.PlanPackageRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServiceGetPackageProcedure:    onTenant(func() *nopacsv1.GetPackageRequest { return &nopacsv1.GetPackageRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServiceListPackagesProcedure:  onTenant(func() *nopacsv1.ListPackagesRequest { return &nopacsv1.ListPackagesRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServiceRevokePackageProcedure: onTenant(func() *nopacsv1.RevokePackageRequest { return &nopacsv1.RevokePackageRequest{} }, master.RoleReader),
+
 		// WebhookService: "admin on the tenant." to make, change, control or
 		// test a webhook, "reader on the tenant." to read one.
 		nopacsv1connect.WebhookServiceCreateWebhookProcedure:       onTenant(func() *nopacsv1.CreateWebhookRequest { return &nopacsv1.CreateWebhookRequest{} }, master.RoleAdmin),

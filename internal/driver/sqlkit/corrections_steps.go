@@ -161,6 +161,11 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		if err != nil {
 			return err
 		}
+		if c.Kind == corr.KindRelabel || c.Kind == corr.KindMove {
+			if err := markPackagesGoneRelabeled(ctx, tx, c.ID); err != nil {
+				return err
+			}
+		}
 		// Each metadata file written with a new manifest keeps its digest
 		// beside it; one not told keeps none.
 		for seriesUID, m := range cc.Manifests {
@@ -386,10 +391,15 @@ func (k Sending) publishReplace(ctx context.Context, tx SendingTx, c tenant.Corr
 	}
 	// The row takes the new revision's provenance with its bytes: what a
 	// sender may send is judged by the bytes the row points to, never by the
-	// revision they replace (tenant.SendRefusal).
+	// revision they replace (tenant.SendRefusal). The CRC-32 of the bytes
+	// replaced is no longer theirs: it is unknown until a read fills it.
 	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, sha256 = ?, archived_sha256 = ?, size = ?, byte_offset = 0,
-		byte_length = ?, reception_id = ?, profile_version_id = ?, pixel_risk_accepted = ? WHERE series_id = ? AND sop_instance_uid = ?`,
+		byte_length = ?, reception_id = ?, profile_version_id = ?, pixel_risk_accepted = ?, crc32 = NULL WHERE series_id = ? AND sop_instance_uid = ?`,
 		key, c.ReceivedSHA256[:], archived, c.NewSize, c.NewSize, reception, profile, k.D.Bool(risk), s.id, in.uid); err != nil {
+		return err
+	}
+	// A package made from the bytes replaced cannot be served any more.
+	if err := markPackagesGoneInstance(ctx, tx, in.uid, tenant.PackageGoneReplaced); err != nil {
 		return err
 	}
 	// The instance's search row is the new revision's, as its line says.

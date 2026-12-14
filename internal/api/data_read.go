@@ -47,8 +47,11 @@ const httpChunk = ChunkSize / 4
 // RecheckInterval, and the function that ends the checks. A long read is
 // then ended with the answer a new request would get, which Confirm
 // records. The function returns once the checking goroutine has, so no
-// check of a request runs after its handler returned.
-func (c *core) watchKey(ctx context.Context, d access.Decision) (context.Context, func()) {
+// check of a request runs after its handler returned. Each also is run at
+// every check as well, and an error it returns ends the read the same way: a
+// read that depends on more than the key (a package's link, which a
+// revoke ends) says so there.
+func (c *core) watchKey(ctx context.Context, d access.Decision, also ...func(context.Context) error) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	ended := make(chan struct{})
 	go func() {
@@ -67,6 +70,12 @@ func (c *core) watchKey(ctx context.Context, d access.Decision) (context.Context
 				if _, err := c.access.Confirm(ctx, d); err != nil {
 					cancel(errRefusedWhileOpen{err})
 					return
+				}
+				for _, f := range also {
+					if err := f(ctx); err != nil {
+						cancel(errRefusedWhileOpen{err})
+						return
+					}
 				}
 			}
 		}

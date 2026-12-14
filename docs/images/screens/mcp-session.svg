@@ -366,7 +366,7 @@
 <text x="34.8" y="421" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">-&gt;</text>
 <text x="60" y="421" textLength="84" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">tools/list</text>
 <text x="18" y="439" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">&lt;-</text>
-<text x="43.2" y="439" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">40</text>
+<text x="43.2" y="439" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">41</text>
 <text x="68.4" y="439" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tools:</text>
 <text x="127.2" y="439" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">list_tenants,</text>
 <text x="244.8" y="439" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">list_patients,</text>
@@ -406,8 +406,9 @@
 <text x="152.4" y="511" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4">add_topics,</text>
 <text x="253.2" y="511" textLength="117.6" lengthAdjust="spacing" fill="#d4d4d4">remove_topics,</text>
 <text x="379.2" y="511" textLength="201.6" lengthAdjust="spacing" fill="#d4d4d4">change_topics_by_search,</text>
-<text x="589.2" y="511" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">verify_audit,</text>
-<text x="706.8" y="511" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">command_help</text>
+<text x="589.2" y="511" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">manage_packages,</text>
+<text x="732" y="511" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">verify_audit,</text>
+<text x="849.6" y="511" textLength="100.8" lengthAdjust="spacing" fill="#d4d4d4">command_help</text>
 <text x="43.2" y="529" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">(23</text>
 <text x="76.8" y="529" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">of</text>
 <text x="102" y="529" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">them</text>

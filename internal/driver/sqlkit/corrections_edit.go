@@ -340,14 +340,20 @@ func editRowsIn(ctx context.Context, tx SendingTx, id string) ([]editRow, error)
 // setInstanceBytes points an instance's row at a revision: its key (raw,
 // "" for the layout's), its archived checksum (none kept when it is the
 // received one) and size, and moves its reception's, series' and storage's
-// bytes by the change.
-func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow, storage, raw string, sum tenant.SHA256, size int64) error {
+// bytes by the change. The packages that hold the instance end with the
+// reason, since it is no longer what they were made from.
+func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow, storage, raw string, sum tenant.SHA256, size int64,
+	packageReason string) error {
 	var archived any
 	if sum != row.received {
 		archived = sum[:]
 	}
-	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?
-		WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
+	// The CRC-32 is of the bytes replaced: unknown until a read fills it.
+	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?,
+		crc32 = NULL WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
+		return err
+	}
+	if err := markPackagesGoneInstance(ctx, tx, row.UID, packageReason); err != nil {
 		return err
 	}
 	delta := size - row.size
@@ -395,7 +401,7 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 			row.OldRevision); err != nil {
 			return err
 		}
-		if err := k.setInstanceBytes(ctx, tx, row, row.Storage, key, w.SHA256, w.Size); err != nil {
+		if err := k.setInstanceBytes(ctx, tx, row, row.Storage, key, w.SHA256, w.Size, tenant.PackageGoneEdited); err != nil {
 			return err
 		}
 		if err := setProfileOfLine(ctx, tx, row.seriesID, row.UID, w.Line); err != nil {

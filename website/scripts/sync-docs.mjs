@@ -62,6 +62,7 @@ const groups = [
       'use/reading',
       'use/export',
       'use/links',
+      'use/packages',
       'use/sending',
       'use/importing',
       'use/transferring',
@@ -141,6 +142,7 @@ const groups = [
     pages: [
       'reference/commands',
       'reference/settings',
+      'reference/screens',
       'reference/environment',
       'reference/errors',
       'reference/events',

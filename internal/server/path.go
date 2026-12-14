@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -50,6 +51,10 @@ type Call struct {
 	// is http.ErrAbortHandler with its cause), so the request's log line
 	// names that failure: pass returns no error when the abort unwinds it.
 	cut error
+	// answered is the status of an error answer the handler wrote itself and
+	// returned no error for (a link's 410 or 503), so the request's log line
+	// and metric carry that status, not "ok".
+	answered int
 }
 
 // callKey is the context key of a request's Call.
@@ -411,6 +416,9 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 	}
 	took := time.Since(start)
 	code := codeName(s.code(err))
+	if err == nil && call.answered >= http.StatusBadRequest {
+		code = "http_" + strconv.Itoa(call.answered)
+	}
 	s.metrics.Observe(x.metric, code, took)
 
 	attrs := []slog.Attr{

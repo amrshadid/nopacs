@@ -18,6 +18,7 @@ from nopacs.v1 import (
     correction_pb2_grpc,
     data_pb2_grpc,
     deid_pb2_grpc,
+    download_pb2_grpc,
     job_pb2_grpc,
     metadata_pb2_grpc,
     monitor_pb2_grpc,
@@ -302,6 +303,7 @@ class Client:
         self.receivers = stub(receiver_pb2_grpc, "ReceiverServiceStub")
         self.receptions = stub(reception_pb2_grpc, "ReceptionServiceStub")
         self.rejections = stub(rejection_pb2_grpc, "RejectionServiceStub")
+        self.downloads = stub(download_pb2_grpc, "DownloadServiceStub")
         self.replicas = stub(replica_pb2_grpc, "ReplicaServiceStub")
         self.retention = stub(retention_pb2_grpc, "RetentionServiceStub")
         self.routes = stub(route_pb2_grpc, "RouteServiceStub")

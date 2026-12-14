@@ -131,6 +131,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"CatalogTotals", testCatalogTotals},
 		{"CatalogChangedSince", testCatalogChangedSince},
 		{"CatalogLargest", testCatalogLargest},
+		{"InstanceCRC32", testInstanceCRC32},
 		{"StorageSeriesCount", testStorageSeriesCount},
 		{"CatalogOriginals", testCatalogOriginals},
 		{"CatalogOriginalsOmitted", testCatalogOriginalsOmitted},

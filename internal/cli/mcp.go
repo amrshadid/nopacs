@@ -38,6 +38,7 @@ const mcpInstructions = `Access to a NoPACs medical imaging archive through a ma
 // newMCP builds "nopacs mcp".
 func (a *app) newMCP() *cobra.Command {
 	f := &mcpListenFlags{}
+	var linksDir string
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Serve the archive to an AI assistant over the Model Context Protocol (stdio, or HTTPS with --listen), with a masked key",
@@ -69,8 +70,11 @@ make a person approve, since the assistant receives the token with the
 preview. A person approves each change only through the assistant host's own
 tool-approval prompt: set the host to ask before every call of a manage_ tool.
 A token is single-use, expires after 5 minutes and is refused for any other
-arguments. No tool reads or writes a
-file of this computer, sends or downloads data, or makes a key.
+arguments. No tool reads a file
+of this computer, sends or downloads data, or makes a key. A download
+package's link is a secret that fetches the archive, so making a package
+writes the link to a new file private to you in --links-dir and answers
+only where that file is: the link never enters the conversation.
 
 It refuses to start unless the key in use is masked (nopacs key create
 --masked): a masked key is never answered a value outside its de-identified
@@ -103,6 +107,7 @@ the assistant off.`,
   nopacs mcp --server https://nopacs.internal:8443 --listen 0.0.0.0:8765 --tls-cert mcp.pem --tls-key mcp-key.pem --public-url https://mcp.example.org:8765`,
 		Args: noArgs,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
+			a.linksDir = linksDir
 			if f.listen != "" {
 				return a.serveMCPHTTP(ctx, cmd, f)
 			}
@@ -131,6 +136,7 @@ the assistant off.`,
 		}),
 	}
 	addListenFlags(cmd, f)
+	cmd.Flags().StringVar(&linksDir, "links-dir", "", "the folder the links of download packages made through the assistant are written to, one new private file each, never answered into the conversation (default: "+packageLinksName+" beside the contexts file)")
 	cmd.AddCommand(a.newMCPConfig())
 	return cmd
 }

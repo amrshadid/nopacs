@@ -94,6 +94,21 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"TopicsBatchMasked", testTopicsBatchMasked},
 		{"TopicsBatchSearchMoves", testTopicsBatchSearchMoves},
 		{"JobsHideUnmaskedTopics", testJobsHideUnmaskedTopics},
+		{"PackagesStored", testPackagesStored},
+		{"PackageRefusals", testPackageRefusals},
+		{"PackageFiles", testPackageFiles},
+		{"PackageLists", testPackageLists},
+		{"PackageLife", testPackageLife},
+		{"PackagesPerOwnerBound", testPackagesPerOwnerBound},
+		{"PackagesPrepared", testPackagesPrepared},
+		{"PackagesLeaveOut", testPackagesLeaveOut},
+		{"PackageEvents", testPackageEvents},
+		{"PackagePreparedBytes", testPackagePreparedBytes},
+		{"PackagesGoneOnDelete", testPackagesGoneOnDelete},
+		{"PackagesGoneOnReplace", testPackagesGoneOnReplace},
+		{"PackagesGoneOnEdit", testPackagesGoneOnEdit},
+		{"PackagesGoneOnRelabel", testPackagesGoneOnRelabel},
+		{"PackageRefusedWhenRelabeledWhilePlanned", testPackageRefusedWhenRelabeledWhilePlanned},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -90,7 +90,7 @@ console.log(await nopacs.access.whoAmI({}));
 
 **Not on this page.** DICOMweb (`/tenants/<tenant>/dicom-web`, [DICOMweb](../api/dicomweb.md)), the FHIR
 ImagingStudy feed ([FHIR](../use/fhir.md)), the MCP server ([AI assistants over MCP](../use/mcp.md)), the download
-links ([links](../use/links.md)) and the health service ([Is the server up](../operate/health.md)) are served
+links ([links](../use/links.md)), the download package links ([packages](../use/packages.md)) and the health service ([Is the server up](../operate/health.md)) are served
 beside this API and are not methods of the contract.
 
 ## Services and methods
@@ -210,6 +210,18 @@ DeidService reaches what a tenant's de-identification keeps that is keyed by an 
 | `UpdatePixelTemplate` | `/nopacs.v1.DeidService/UpdatePixelTemplate` | no | admin on the tenant | UpdatePixelTemplate replaces a template the tenant holds with the one given, of the same device, size, SOP class and station (its key), in one step. |
 | `DeletePixelTemplate` | `/nopacs.v1.DeidService/DeletePixelTemplate` | no | admin on the tenant | DeletePixelTemplate removes the template of one device, size and SOP class. |
 | `ListPixelTemplates` | `/nopacs.v1.DeidService/ListPixelTemplates` | no | operator on the tenant | ListPixelTemplates answers a page of the tenant's pixel templates, in order of manufacturer, model, rows, columns, SOP class and station, each as it was written. |
+
+### DownloadService
+
+DownloadService makes download packages.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreatePackage` | `/nopacs.v1.DownloadService/CreatePackage` | no | reader on the tenant | CreatePackage resolves a set to its instances, freezes it as a package and answers the package, its token (once) and the URL path of each part. |
+| `PlanPackage` | `/nopacs.v1.DownloadService/PlanPackage` | no | reader on the tenant | PlanPackage answers what CreatePackage would make from the same request, and writes nothing. |
+| `GetPackage` | `/nopacs.v1.DownloadService/GetPackage` | no | reader on the tenant | GetPackage answers a package: its state, its totals and what it left out. |
+| `ListPackages` | `/nopacs.v1.DownloadService/ListPackages` | no | reader on the tenant | ListPackages answers a page of the packages the caller may see, newest first. |
+| `RevokePackage` | `/nopacs.v1.DownloadService/RevokePackage` | no | reader on the tenant | RevokePackage ends a package's link now: its next request, and the next range of a download in progress, is answered 410 Gone. |
 
 ### JobService
 
@@ -495,4 +507,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 29 services and 193 methods.
+The contract has 30 services and 198 methods.

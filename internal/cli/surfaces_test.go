@@ -115,6 +115,12 @@ var surfaces = map[string]surface{
 	// DataService.
 	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download"},
 	"DataService.MakeLinks": {Command: "series link", Screen: "tenant/series/links"},
+	// DownloadService.
+	"DownloadService.CreatePackage": {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},
+	"DownloadService.PlanPackage":   {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},
+	"DownloadService.GetPackage":    {Command: "dataset package show", Screen: "tenant/package", MCPTool: "manage_packages"},
+	"DownloadService.ListPackages":  {Command: "dataset package list", Screen: "tenant/packages", MCPTool: "manage_packages"},
+	"DownloadService.RevokePackage": {Command: "dataset package revoke", Screen: "tenant/package/revoke", MCPTool: "manage_packages"},
 	// DeidService.
 	"DeidService.Code":                 {Command: "deid code", Screen: "tenant/deid/code"},
 	"DeidService.ImportLookupCodes":    {Command: "profile lookup import", Screen: "tenant/lookup/add"},

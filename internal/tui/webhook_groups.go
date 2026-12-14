@@ -85,6 +85,10 @@ const (
 	evGrantChanged        = v1.EventType_EVENT_TYPE_GRANT_CHANGED
 	evTenantChanged       = v1.EventType_EVENT_TYPE_TENANT_CHANGED
 	evConfigChanged       = v1.EventType_EVENT_TYPE_CONFIG_CHANGED
+	evDownloadReady       = v1.EventType_EVENT_TYPE_DOWNLOAD_READY
+	evDownloadExpired     = v1.EventType_EVENT_TYPE_DOWNLOAD_EXPIRED
+	evDownloadRevoked     = v1.EventType_EVENT_TYPE_DOWNLOAD_REVOKED
+	evDownloadGone        = v1.EventType_EVENT_TYPE_DOWNLOAD_GONE
 )
 
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
@@ -100,6 +104,7 @@ var tenantEventGroups = []eventGroup{
 	{"Rejection notes", []v1.EventType{evRejectionReceived, evRejectionApplied, evRejectionIgnored, evRejectionWithdrawn, evRejectionExpired}},
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
+	{"Download packages", []v1.EventType{evDownloadReady, evDownloadExpired, evDownloadRevoked, evDownloadGone}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
 	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
 }
@@ -178,6 +183,10 @@ var eventMeaning = map[v1.EventType]string{
 	evGrantChanged:        "a grant was set or removed",
 	evTenantChanged:       "a tenant was made, changed or removed",
 	evConfigChanged:       "a setting, receiver, storage or webhook changed",
+	evDownloadReady:       "a download package that had to be prepared became ready",
+	evDownloadExpired:     "a download package reached its end without being revoked",
+	evDownloadRevoked:     "a download package's link was revoked",
+	evDownloadGone:        "a download package will never serve: a member was deleted, replaced or edited, or its preparation failed",
 }
 
 // groupAbout says, by group name, when its types fire and what a platform does
@@ -192,6 +201,7 @@ var groupAbout = map[string]string{
 	"Rejection notes":           "These fire when a sender's rejection note (IHE IOCM) arrives, is applied, ignored or undone, or stops waiting for instances not archived yet. They name the note and its study's label, never a UID.",
 	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
+	"Download packages":         "These fire for a download package a platform asked for: ready when a prepared one can be fetched, then expired, revoked, or gone when it can never serve, so a platform waits for an event instead of asking again.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
 	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",
 	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, or the configuration changes.",

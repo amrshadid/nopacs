@@ -735,6 +735,8 @@ type clients struct {
 	topics nopacsv1connect.TopicServiceClient
 	// rejections is RejectionService's client.
 	rejections nopacsv1connect.RejectionServiceClient
+	// downloads is DownloadService's client.
+	downloads nopacsv1connect.DownloadServiceClient
 }
 
 // as returns clients that call as c.
@@ -784,6 +786,7 @@ func (e *env) as(c caller) clients {
 		worklist:    nopacsv1connect.NewWorklistServiceClient(cl),
 		topics:      nopacsv1connect.NewTopicServiceClient(cl),
 		rejections:  nopacsv1connect.NewRejectionServiceClient(cl),
+		downloads:   nopacsv1connect.NewDownloadServiceClient(cl),
 	}
 }
 

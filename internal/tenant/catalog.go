@@ -46,6 +46,10 @@ type ConfirmedInstance struct {
 	Size int64
 	// ArchivedSHA256 is the checksum of what was written and read back.
 	ArchivedSHA256 SHA256
+	// CRC32 is the CRC-32 of the same bytes, computed in the pass that read
+	// them back; unknown when the committer did not read them (it is
+	// then filled later, FillInstanceCRC32).
+	CRC32 CRC32
 	// Profile is the profile version that de-identified the file, which
 	// the tenant must have; the zero ref for a file archived as received.
 	Profile ProfileRef

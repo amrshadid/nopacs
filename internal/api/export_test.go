@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"strconv"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/dirimport"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/snapshot"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/trial"
 )
 
@@ -89,6 +91,22 @@ func SetWebMaxPassed(h Handlers, n int) { h.c.seams.maxPassed = n }
 // SetRecheck makes every stream by h check its caller's key again each
 // every, in place of RecheckInterval.
 func SetRecheck(h Handlers, every time.Duration) { h.c.seams.recheck = every }
+
+// SetLayoutBuilt makes built run each time h lays out a package part.
+func SetLayoutBuilt(h Handlers, built func()) { h.c.seams.layoutBuilt = built }
+
+// SetPackageRead makes read run before each read of a package member's bytes
+// by h, with the request's context.
+func SetPackageRead(h Handlers, read func(ctx context.Context)) { h.c.seams.packageRead = read }
+
+// SetPackageLookupFails makes each check of a package during a transfer by
+// h meet the error fails returns, when it returns one, instead of the
+// database's answer.
+func SetPackageLookupFails(h Handlers, fails func() error) { h.c.seams.packageLookupFails = fails }
+
+// SetCRCFilled makes filled run each time h reads an instance to fill its
+// CRC-32 for a ZIP package.
+func SetCRCFilled(h Handlers, filled func()) { h.c.seams.crcFilled = filled }
 
 // SetGuarding makes the guard of every delete by h that lifts retention,
 // and of every clock's confirmation on the installation, run fn first,
@@ -185,3 +203,7 @@ var EncryptionMessage = encryptionMessage
 // catalog also holds (modality, description, number) from the catalog's
 // lists instead of the search tables.
 func SetSeriesFromCatalog(h Handlers, on bool) { h.c.seams.seriesFromCatalog = on }
+
+// PackageEnded is packageEnded, for the test of what each state of a package
+// answers.
+func PackageEnded(pk tenant.Package, now time.Time) (string, int) { return packageEnded(pk, now) }

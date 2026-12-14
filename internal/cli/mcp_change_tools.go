@@ -35,6 +35,7 @@ const (
 	toolQuarantine  = "manage_quarantine"
 	toolCorrections = "manage_corrections"
 	toolJobs        = "manage_jobs"
+	toolPackages    = "manage_packages"
 	toolAudit       = "verify_audit"
 	// toolSavedSearches runs the commands that keep, list and remove a
 	// tenant's saved searches; a saved search is run with search's saved_search.
@@ -93,6 +94,8 @@ var mcpChangeTools = []mcpChangeTool{
 		nil, true, true},
 	{toolChangeTopicsBySearch, "Change topics by search", "Add or remove topics on every patient, study or series a search finds, as a job. Give action \"topic change\", args [tenant], and flags: level (patient, study or series), query (the search, as the search tool reads it; empty for every row of the level), add and remove (topic names, 1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\"). The first call answers a preview: how many rows the search finds (at most 100000) and the first 20 by their labels, with a confirm token; show it to the person, and only if they approve call again with the token. The job then changes each row as add_topics and remove_topics do: a name a row holds already is left, a row that would hold more than 32 is left as it is. One runs at a time in a tenant; follow it with the jobs tool. A masked key changes only the rows it may see. A topic grants nothing and changes no file, route, retention or hold.",
 		nil, true, true},
+	{toolPackages, "Download packages", "Make, show, list and revoke download packages: a set (references, an exclusion, a search) frozen as one tar or ZIP behind one link that needs no key and resumes by range, for a platform to hand its user. Making one first answers the server's plan (files, bytes, each archive's exact length, what is left out) with a confirm token; show it to the person, and only if they approve call again with the token. The link is a secret that fetches the archive until the package ends or is revoked, so it is never answered here: the confirmed call writes it to a new private file on the computer that runs this server and answers that file's path, the package's id and what to do next; tell the person where the file is, and never ask for its content. A masked key makes a package of the instances archived de-identified only, and a path template naming anything but the archive's labels and technical attributes is refused. The local operator makes none.",
+		[]string{"dataset"}, true, false},
 	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
 		[]string{"audit"}, false, true},
 }
@@ -122,6 +125,7 @@ var mcpDeniedFlags = map[string]string{ //nolint:gosec // G101: flag names and w
 	"db-file":          "it reads a file of this computer, where a database's address and password are",
 	"out":              "it writes a file of this computer",
 	"key-out":          "it writes a file of this computer",
+	"link-file":        "the tools choose where a package's link is written, and never answer it",
 	"local":            "it reads files of this computer",
 	"document":         `give the document in the "document" argument`,
 }
