@@ -33,9 +33,9 @@ a test image of that device, and look at it.
 ## The profile's side
 
 A pixel rule with the action `redact_by_template` fills the template's
-rectangles in every frame, exactly as `redact` fills its own (the image is then
-written uncompressed, Burned In Annotation is written `NO`, and the Clean Pixel
-Data code is recorded):
+rectangles in every frame, exactly as `redact` fills its own (an image in a
+lossless syntax keeps it and one in a lossy syntax is written uncompressed;
+Burned In Annotation is written `NO`, and the Clean Pixel Data code is recorded):
 
 ```json
 {

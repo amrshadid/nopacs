@@ -131,9 +131,19 @@ func (x *webRequest) search(ctx context.Context) error {
 		}
 	}
 	if ans.n == 0 {
-		// No match is a success with nothing in it (PS3.18 10.6.3.2).
+		// No match is a success with nothing in it: 200 with an empty
+		// array, not 204 (PS3.18 10.6.3, as CP-2473 corrects it). A client
+		// reads the body as the list it asked for; a 204 is a status some
+		// of them take for a failure.
 		warn()
-		x.w.WriteHeader(http.StatusNoContent)
+		h.Set("Content-Type", media)
+		x.w.WriteHeader(http.StatusOK)
+		if x.r.Method != http.MethodHead {
+			if _, err := io.WriteString(x.w, "[]"); err != nil {
+				x.c.record(x.d, x.st, master.OutcomeFailed, "the answer ended before its last byte", x.facts(map[string]string{detailResults: "0"}))
+				return nil
+			}
+		}
 		x.done(0)
 		return nil
 	}

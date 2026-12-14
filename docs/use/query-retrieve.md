@@ -352,10 +352,14 @@ does not take fails `syntax_not_accepted`.
   converts one instance at a time).
   An instance larger than `transcode.max-bytes` (1 GiB by default, set on the
   installation), counted as the larger of its stored bytes and its pixels
-  decoded, is not decoded: for a C-GET it fails alone, `too_large_to_transcode`,
-  listed with that reason; a C-MOVE holding one sends every instance of that move
-  as stored, or fails it, since which contexts its destination takes is not known
-  before the instances are read.
+  decoded, is not decoded: for a C-GET or a C-MOVE it fails alone,
+  `too_large_to_transcode`, listed with that reason, and the rest of the
+  retrieve is sent; the final answer is B000 with the completed and failed
+  counts. It is never sent as stored in its place.
+- **Lossy images.** An instance decoded from a lossy syntax (JPEG baseline,
+  lossy JPEG 2000 and the like) is sent with Lossy Image Compression
+  (0028,2110) `01` and its method (0028,2114), whether its header had them
+  or not (PS3.3 C.7.6.1.1.5).
 - **What cannot be decoded.** The video syntaxes (MPEG-2, MPEG-4 AVC/H.264,
   HEVC/H.265), and a JPEG XL image that uses a coding feature the library refuses
   (splines, blended or cropped frames, floating-point samples, the HLG transfer

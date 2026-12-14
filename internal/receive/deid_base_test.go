@@ -16,7 +16,7 @@ import (
 
 // sliceThickness is Slice Thickness (0018,0050), an element the basic profile
 // does not name and a CT file carries.
-const sliceThickness = "0050"
+var sliceThickness = tag.New(0x0018, 0x0050)
 
 // baseDoc is basicProfile with the rules given added: a tenant's base.
 func baseDoc(rules ...*v1.ProfileRule) *v1.ProfileDocument {
@@ -71,7 +71,7 @@ func TestBaseRemovesWhatTheReceiverDoesNotName(t *testing.T) {
 	plain := newEnv(t, envOptions{deid: &deidOptions{}})
 	plain.send(file)
 	without, _ := archivedInstance(t, plain, plain.settle(1)[0])
-	if !decoded(t, without).HasTag("0018", sliceThickness) {
+	if !decoded(t, without).Contains(sliceThickness) {
 		t.Fatalf("the control file has no Slice Thickness: the test proves nothing")
 	}
 
@@ -80,7 +80,7 @@ func TestBaseRemovesWhatTheReceiverDoesNotName(t *testing.T) {
 	setBase(t, based, floor, baseDoc(removeKeyword("thickness", "SliceThickness")))
 	based.send(file)
 	got, side := archivedInstance(t, based, based.settle(1)[0])
-	if decoded(t, got).HasTag("0018", sliceThickness) {
+	if decoded(t, got).Contains(sliceThickness) {
 		t.Errorf("the archived file still holds Slice Thickness, which the tenant's base removes")
 	}
 	_, lines := sidecarOf(t, based, seriesPaths(t, based, based.receptions())[0])
@@ -108,7 +108,7 @@ func TestBaseChangeTakesEffectForTheNextReception(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
 	has := func(r tenant.Reception) bool {
 		obj, _ := archivedInstance(t, e, r)
-		return decoded(t, obj).HasTag("0018", sliceThickness)
+		return decoded(t, obj).Contains(sliceThickness)
 	}
 	seen := map[string]bool{}
 	// next returns the reception that ended since the last call.

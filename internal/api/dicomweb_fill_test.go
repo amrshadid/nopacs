@@ -52,9 +52,6 @@ func TestQIDOFindsAnUpgradedArchiveOnceFilled(t *testing.T) {
 	studyUIDs := func(query string) []string {
 		t.Helper()
 		ans := s.get(t, http.MethodGet, webPath("studies?"+query), f.lab1Reader)
-		if ans.status == http.StatusNoContent {
-			return nil
-		}
 		var out []string
 		for _, r := range results(t, ans) {
 			out = append(out, value(r, "0020000D"))

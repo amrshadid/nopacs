@@ -264,8 +264,8 @@ func TestStudyAndInstanceKeysMatchAsCFind(t *testing.T) {
 		if found := valuesOf(t, st.get(t, reader, "studies?limit=1000&PatientName="+url.QueryEscape(name)), "0020000D"); len(found) == 0 {
 			t.Fatalf("PatientName=%s finds no study for the reader", name)
 		}
-		if a := st.get(t, masked, "studies?limit=1000&PatientName="+url.QueryEscape(name)); a.status != http.StatusNoContent {
-			t.Errorf("a masked key's search of studies by name answers %d, want 204: every study was archived as received", a.status)
+		if a := st.get(t, masked, "studies?limit=1000&PatientName="+url.QueryEscape(name)); a.status != http.StatusOK || strings.TrimSpace(string(a.body)) != "[]" {
+			t.Errorf("a masked key's search of studies by name answers %d %q, want 200 and []: every study was archived as received", a.status, clipBody(a.body))
 		}
 	})
 }

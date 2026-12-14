@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/dataset"
@@ -150,11 +151,20 @@ func scope(series []*dataset.Dataset) (string, *refusal) {
 	return modality, nil
 }
 
-// assembled maps go-dicom's refusal of a stack to a Reason.
+// tagGantryTilt is Gantry/Detector Tilt (PS3.3 C.8.2.1, CT Image).
+var tagGantryTilt = tag.New(0x0018, 0x1120)
+
+// assembled maps go-dicom's refusal of a stack to a Reason, and turns down
+// the stacks the library takes as a volume but the fit does not: slices
+// stacked off their normal, a tilt declared on any slice, and slices at
+// unequal distances. The fit places the stack by one step along the normal
+// (stackAffine); a sheared or irregular stack would put the mask beside the
+// face. Each stays refused until a series of its kind is defaced and proven
+// as the others are (brain clear, no face found after).
 func assembled(series []*dataset.Dataset) (*volume.Volume, *refusal) {
 	v, err := volume.Assemble(series, volume.Options{})
 	if err == nil {
-		return v, nil
+		return v, unfitted(series, v)
 	}
 	var refused *volume.Error
 	if !errors.As(err, &refused) {
@@ -174,6 +184,40 @@ func assembled(series []*dataset.Dataset) (*volume.Volume, *refusal) {
 		reason = ReasonMissingGeometry
 	}
 	return nil, refuse(reason, "%s", refused.Error())
+}
+
+// unfitted is why an assembled stack cannot be fitted, or nil. A stack with
+// a slice missing has its distances at whole multiples of the smallest; any
+// other unequal distances are uneven.
+func unfitted(series []*dataset.Dataset, v *volume.Volume) *refusal {
+	if v.Sheared {
+		return refuse(ReasonTilt, "the slices are stacked %.1f degrees off their normal", v.Tilt)
+	}
+	for i, ds := range series {
+		if tilt := textOf(ds, tagGantryTilt); tilt != "" && strings.Trim(tilt, "+-0.") != "" {
+			return refuse(ReasonTilt, "data set %d has Gantry/Detector Tilt %s", i, tilt)
+		}
+	}
+	if v.Regular || len(v.Intervals) == 0 {
+		return nil
+	}
+	smallest := v.Intervals[0]
+	for _, d := range v.Intervals {
+		smallest = min(smallest, d)
+	}
+	gap := false
+	for k, d := range v.Intervals {
+		ratio := d / smallest
+		whole := math.Round(ratio)
+		if math.Abs(d-whole*smallest) > volume.DefaultSpacingTolerance*whole {
+			return refuse(ReasonUnevenSpacing, "slices %d and %d are %.3f mm apart where the closest are %.3f mm", k, k+1, d, smallest)
+		}
+		gap = gap || whole > 1
+	}
+	if gap {
+		return refuse(ReasonGap, "a slice or more is missing: the distances between slices are multiples of %.3f mm", smallest)
+	}
+	return refuse(ReasonUnevenSpacing, "the distances between slices differ by more than %.2f mm", volume.DefaultSpacingTolerance)
 }
 
 // stackAffine maps a pixel of the stack, (column, row, slice), to patient

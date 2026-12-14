@@ -315,10 +315,11 @@ func TestScalePipelinePlans(t *testing.T) {
 	check("a claim's check against what was held meanwhile", tx, "instances_pkey", heldAfterClaimSQL, false, newUIDs)
 	check("the claims dropped for what was held meanwhile", tx, "instance_claims_pkey", dropClaimsSQL, false, newUIDs, "claimer")
 	offs, lens := make([]int64, 1000), make([]int64, 1000)
+	crcs := make([]int64, 1000) // a CRC-32 of 0 for each, as a reception that computed them
 	check("a commit's confirmation", tx, "instance_claims_pkey", confirmSQL, false, int64(1), when, uids, offs, lens, lens, sums,
-		"claimer", "2.25.1.900000000", "2.25.2.900000000")
+		"claimer", "2.25.1.900000000", "2.25.2.900000000", crcs)
 	check("a commit's confirmation of de-identified instances", tx, "instance_claims_pkey", confirmDeidentifiedSQL, false, int64(1), when,
-		uids, offs, lens, lens, sums, "claimer", "2.25.1.900000000", "2.25.2.900000000", lens, make([]bool, 1000))
+		uids, offs, lens, lens, sums, "claimer", "2.25.1.900000000", "2.25.2.900000000", crcs, lens, make([]bool, 1000))
 	began := time.Now()
 	check("the release of 100,000 claims", tx, "instance_claims_by_reception", releaseClaimedSQL, false, "claimer")
 	t.Logf("released 100,000 claims in %v", time.Since(began))

@@ -346,8 +346,8 @@ func TestDICOMwebPicturesAndDecodedFramesNegotiate(t *testing.T) {
 	}
 	annotated := get(m + "/frames/1/rendered?annotation=patient")
 	decodedImage(t, annotated, "image/jpeg")
-	if w := annotated.header.Get("Warning"); !strings.HasPrefix(w, "299 ") || !strings.Contains(w, "annotation") {
-		t.Errorf("annotation, which is not drawn: Warning %q", w)
+	if plain := get(m + "/frames/1/rendered"); bytes.Equal(annotated.body, plain.body) {
+		t.Error("annotation=patient drew the same picture as none: the text is not burned in")
 	}
 	head := web.get(t, http.MethodHead, webPath(m+"/frames/1/rendered"), f.lab1Reader)
 	if head.status != http.StatusOK || head.header.Get("Content-Type") != "image/jpeg" || len(head.body) != 0 {

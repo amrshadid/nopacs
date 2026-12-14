@@ -296,27 +296,7 @@ func (l *Listener) Start(ctx context.Context) error {
 		AETitle:     r.DIMSE.AETitle,
 		Port:        r.DIMSE.Port,
 		BindAddress: bindHost(l.cfg.BindAddress),
-		Network: network.NetworkConfig{
-			MaxPDUSize: version.MaxPDULength,
-			// The library aborts an association whose data set passes this,
-			// counted as its bytes arrive. Twice the receiver's largest file,
-			// so a file somewhat past the bound is answered out of resources,
-			// which tells the sender to keep it (receiver.proto,
-			// max_file_bytes), while the bytes the library reads and drops
-			// for a refused store stay bounded.
-			MaxDataSetSize: 2 * r.MaxFileBytes,
-			// Every request other than a store is read whole into memory
-			// before its handler sees it, so the store bound above would
-			// let one query of gigabytes take that much of the server's
-			// memory (maxNonStoreDataSet).
-			MaxNonStoreDataSetSize: maxNonStoreDataSet,
-			// The archive's own identity (PS3.7 D.3.3.2) in every
-			// A-ASSOCIATE-AC, and in the associations the library opens
-			// for the listener (C-MOVE sub-operations, commitment
-			// reports) whose sender names none.
-			ImplementationClassUID:    version.ImplementationClassUID,
-			ImplementationVersionName: version.ImplementationVersionName(),
-		},
+		Network:     listenerNetwork(r.MaxFileBytes),
 		// How long a commitment's association waits for its report after
 		// the N-ACTION's answer (reportWait).
 		StorageCommitmentReportWait: reportWait(r.DIMSE),
@@ -556,4 +536,37 @@ func withFirst(first string, list []string) []string {
 		}
 	}
 	return out
+}
+
+// listenerNetwork is the network configuration of a receiver's listener,
+// whose largest file is maxFileBytes.
+func listenerNetwork(maxFileBytes int64) network.NetworkConfig {
+	return network.NetworkConfig{
+		MaxPDUSize: version.MaxPDULength,
+		// The library aborts an association whose data set passes this,
+		// counted as its bytes arrive. Twice the receiver's largest file,
+		// so a file somewhat past the bound is answered out of resources,
+		// which tells the sender to keep it (receiver.proto,
+		// max_file_bytes), while the bytes the library reads and drops
+		// for a refused store stay bounded.
+		MaxDataSetSize: 2 * maxFileBytes,
+		// Every request other than a store is read whole into memory
+		// before its handler sees it, so the store bound above would
+		// let one query of gigabytes take that much of the server's
+		// memory (maxNonStoreDataSet).
+		MaxNonStoreDataSetSize: maxNonStoreDataSet,
+		// Each PDU written waits at most this for a peer that stops
+		// reading: the longest a Query/Retrieve operation waits for its
+		// peer by its own watch (stallBound, memoryStall times over for
+		// an instance sent from memory), so the library never ends an
+		// association before that watch would, and no write holds one
+		// forever. The library's own default for a listener is 60 seconds.
+		WriteTimeout: stallBound * memoryStall,
+		// The archive's own identity (PS3.7 D.3.3.2) in every
+		// A-ASSOCIATE-AC, and in the associations the library opens
+		// for the listener (C-MOVE sub-operations, commitment
+		// reports) whose sender names none.
+		ImplementationClassUID:    version.ImplementationClassUID,
+		ImplementationVersionName: version.ImplementationVersionName(),
+	}
 }

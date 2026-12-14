@@ -66,6 +66,20 @@ func (x *webRequest) pictures(ctx context.Context) error {
 	if err != nil {
 		return x.refuse(pictureRefusal(err))
 	}
+	// The annotation parameter (PS3.18 8.3.5.1.1) burns text read from the
+	// archived header into the picture: patient draws Patient's Name, ID,
+	// Birth Date and Sex, technique the Study Date. A masked key is never
+	// shown those, so it is refused any annotation, never drawn one.
+	if x.d.Masked() && want.Annotation() != 0 {
+		return x.refuse(&dicomweb.Error{Status: http.StatusForbidden, Message: messageAnnotationMasked})
+	}
+	// Overlay planes (PS3.3 C.9.2) are drawn by default, and a device may
+	// write text into one, or into the unused high bits of the samples,
+	// which the judgment of burned-in text does not read. A masked key's
+	// pictures leave every overlay out.
+	if x.d.Masked() {
+		want.SetOverlays(false)
+	}
 	if !thumbnail && len(x.res.FrameNumbers) > MaxPictureFrames {
 		return x.refuse(pictureTooLarge("the request names more than " + strconv.Itoa(MaxPictureFrames) + " frames"))
 	}
@@ -399,6 +413,9 @@ func maskedPictureFault(src *pixelSource, heads bool) *dicomweb.Error {
 	}
 	return nil
 }
+
+// messageAnnotationMasked refuses a masked key a picture with text burned in.
+const messageAnnotationMasked = "the annotation parameter draws the patient's name, identifier, birth date and sex, or the study date, into the picture, which a masked key is never shown; ask for the picture without annotation"
 
 // messageHeadNotDefaced refuses a masked key the picture of an MR or CT
 // image that may show a face, and says what changes it.

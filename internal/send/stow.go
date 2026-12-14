@@ -171,7 +171,8 @@ func (s *Supervisor) probeStow(ctx context.Context, tenantName string, p tenant.
 // its HTTP status: GET <url>/studies?limit=1 with Accept
 // application/dicom+json, a search for studies (PS3.18 10.6, the
 // SearchForStudies transaction), which a DICOMweb service answers 200 with
-// at most one match or 204 with none. Unlike an OPTIONS request, which a
+// at most one match, or with none 200 and an empty list (PS3.18 10.6.3 after
+// CP-2473) or 204 from a service older than that. Unlike an OPTIONS request, which a
 // service need not serve (Orthanc answers it 404), it tells a URL that
 // names a DICOMweb service from one that names nothing (404). It reads no
 // more than 64 KiB of the answer.

@@ -44,8 +44,11 @@
 //     syntaxes), the library decodes or re-encodes the instance, losslessly,
 //     on the best context the peer accepted for its class; the archive's
 //     copy is never changed. Such an instance is read whole into memory,
-//     one at a time, so one past transcode.max-bytes is not sent; one in
-//     a syntax the library does not decode (a video syntax, or JPEG XL
+//     one at a time, each held to transcode.max-bytes (its stored bytes and
+//     its pixels decoded): one past it fails alone, in a C-MOVE as in a
+//     C-GET, and the rest are sent (PS3.4 C.4.2.1.5). The library marks an
+//     instance it decoded from a lossy syntax as lossy (PS3.3 C.7.6.1.1.5).
+//     One in a syntax the library does not decode (a video syntax, or JPEG XL
 //     using a coding feature it refuses) fails alone, as does one its peer took no context of its class for.
 //   - Counted as the peer answered. An instance counts sent when the peer
 //     answered its C-STORE Success, warned on a warning, refused otherwise,

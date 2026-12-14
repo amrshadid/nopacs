@@ -131,8 +131,9 @@ func TestABoundRaisedReadsALargerHeader(t *testing.T) {
 // TestManySmallItemsAreBoundedByTheWholeHeader guards the bound on the
 // header as a whole: a sequence of 60,000 empty items (480 KB in the file,
 // each item far below any value limit) is refused within a bound of 1 MiB
-// because the library counts a fixed cost for each item it holds, where a
-// bound on the file's bytes alone read it, and it is read within one of 8 MiB.
+// because the library counts a fixed cost for each item it holds (320 bytes,
+// about 19 MB for these), where a bound on the file's bytes alone read it,
+// and it is read within one of 32 MiB.
 func TestManySmallItemsAreBoundedByTheWholeHeader(t *testing.T) {
 	b, ds, _ := mrSmall(t)
 	const items = 60000
@@ -149,8 +150,8 @@ func TestManySmallItemsAreBoundedByTheWholeHeader(t *testing.T) {
 	if !errors.As(err, &tl) || tl.Limit != 1<<20 {
 		t.Fatalf("within 1 MiB: %v, want a TooLargeError of that bound", err)
 	}
-	if _, err := ReadWithin(bytes.NewReader(file), int64(len(file)), 8<<20); err != nil {
-		t.Fatalf("within 8 MiB: %v", err)
+	if _, err := ReadWithin(bytes.NewReader(file), int64(len(file)), 32<<20); err != nil {
+		t.Fatalf("within 32 MiB: %v", err)
 	}
 }
 

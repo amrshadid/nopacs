@@ -260,13 +260,12 @@ func builtin() []Definition {
 	}, {
 		// The bound is the memory the parsed header may take, which the
 		// DICOM library counts as a fixed cost for each element and item
-		// beside the values: a header of many short elements costs about
-		// four to five times its bytes. 256 MiB holds the largest honest
-		// headers known, the per-frame functional groups of an enhanced
-		// multi-frame object (PS3.3 C.7.6.16) at about 4 KB a frame, 40 MiB
-		// in the file and about 160 MiB charged for 10,000 frames, and keeps
-		// the envelope of the 64 MiB of file bytes the bound once was. An
-		// installation that receives larger ones raises it without a new
+		// beside the values (512 and 320 bytes, the memory each takes): a
+		// header of many short elements costs many times its bytes. 256 MiB
+		// is about half a million elements: the per-frame functional groups
+		// of an enhanced multi-frame object of 10,000 frames (PS3.3
+		// C.7.6.16), or a structured report of some fifty thousand items.
+		// An installation that receives larger ones raises it without a new
 		// release.
 		Name:     ReceiverHeaderLimit,
 		Default:  "256MiB",

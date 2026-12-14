@@ -76,7 +76,7 @@ func (w *webFixture) studyUIDs() map[string]map[string][]string {
 // its series, their instances; the counts, Patient ID as the patient's
 // label, attributes from the metadata files; each key the catalog matches
 // by index, and a key at the instance level matched from the metadata
-// files; real paging with the Warning of more results; 204 for no match;
+// files; real paging with the Warning of more results; 200 and [] for no match;
 // 400 for a key not served; the Warning of fuzzy matching.
 func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	t.Parallel()
@@ -229,13 +229,13 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 		t.Errorf("paged one by one: %v, want %v", paged, studyUIDs)
 	}
 	last := w.get(t, "studies?offset="+strconv.Itoa(len(want)))
-	if last.status != http.StatusNoContent || len(last.body) != 0 {
-		t.Errorf("past the last study: %d %q", last.status, last.body)
+	if last.status != http.StatusOK || strings.TrimSpace(string(last.body)) != "[]" {
+		t.Errorf("past the last study: %d %q, want 200 and []", last.status, last.body)
 	}
 
 	// No match, a key not served, fuzzy matching.
-	if a := w.get(t, "studies?StudyInstanceUID=1.2.3.999"); a.status != http.StatusNoContent {
-		t.Errorf("no match: %d", a.status)
+	if a := w.get(t, "studies?StudyInstanceUID=1.2.3.999"); a.status != http.StatusOK || strings.TrimSpace(string(a.body)) != "[]" || a.header.Get("Content-Type") != "application/dicom+json" {
+		t.Errorf("no match: %d %q %q, want 200, application/dicom+json and []", a.status, a.header.Get("Content-Type"), a.body)
 	}
 	if a := w.get(t, "studies?SeriesDescription=A1"); a.status != http.StatusBadRequest || !strings.Contains(string(a.body), "SeriesDescription") ||
 		!strings.Contains(string(a.body), "AccessionNumber") {
@@ -246,6 +246,43 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	}
 	if a := w.get(t, "studies", "Accept", "application/dicom+xml"); a.status != http.StatusNotAcceptable {
 		t.Errorf("an XML search: %d", a.status)
+	}
+}
+
+// TestDICOMwebSearchWithNoMatchIsAnEmptyList guards the answer of a QIDO-RS
+// search that matches nothing, at each level, by a UID the tenant does not
+// hold and by a UID of a study it does (PS3.18 10.6.3, as CP-2473 corrects
+// it): 200, application/dicom+json and the empty array, never 204, which a
+// client may read as a failure or as no body to parse; a HEAD request gets
+// the same head and no body. A masked key's empty answers are guarded where
+// the masked key is (TestMaskedKeyQIDOAnswersAHiddenSeriesAsAnAbsentOne).
+func TestDICOMwebSearchWithNoMatchIsAnEmptyList(t *testing.T) {
+	w := newWebFixture(t)
+	var studyUID, seriesUID string
+	for s, series := range w.studyUIDs() {
+		for ser := range series {
+			studyUID, seriesUID = s, ser
+		}
+	}
+	const absent = "1.2.826.0.1.3680043.2.1125.999999999"
+	for _, q := range []string{
+		"studies?StudyInstanceUID=" + absent,
+		"series?SeriesInstanceUID=" + absent,
+		"instances?SOPInstanceUID=" + absent,
+		"studies/" + absent + "/series",
+		"studies/" + studyUID + "/series?SeriesInstanceUID=" + absent,
+		"studies/" + studyUID + "/series/" + absent + "/instances",
+		"studies/" + studyUID + "/instances?SOPInstanceUID=" + absent,
+		"studies/" + studyUID + "/series/" + seriesUID + "/instances?SOPInstanceUID=" + absent,
+	} {
+		a := w.get(t, q)
+		if a.status != http.StatusOK || a.header.Get("Content-Type") != "application/dicom+json" || strings.TrimSpace(string(a.body)) != "[]" {
+			t.Errorf("%s: %d %q %q, want 200, application/dicom+json and []", q, a.status, a.header.Get("Content-Type"), clipBody(a.body))
+		}
+		h := w.s.get(t, http.MethodHead, webPath(q), w.f.lab1Reader)
+		if h.status != http.StatusOK || h.header.Get("Content-Type") != "application/dicom+json" || len(h.body) != 0 {
+			t.Errorf("HEAD %s: %d %q with %d bytes, want 200 and the same head with no body", q, h.status, h.header.Get("Content-Type"), len(h.body))
+		}
 	}
 }
 

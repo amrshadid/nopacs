@@ -336,10 +336,11 @@ func TestTarOver8GiB(t *testing.T) {
 	}
 }
 
-// TestZipOver4GiB guards ZIP64 for entries of 4 GiB or more: the layout is
-// archive/zip's plus the ZIP64 extra in each such local header, Go's reader
-// reads every entry back (CRC-32 checked), and a seek into the second big
-// entry works.
+// TestZipOver4GiB guards ZIP64 for entries of 4 GiB or more: Go's reader
+// reads every entry back (CRC-32 checked), a seek into the second big entry
+// works, and the length read equals Size. The bytes themselves are pinned by
+// TestEncodingIsPinned, not compared with archive/zip's writer, whose layout
+// changed between Go releases (Go 1.27 writes its ZIP64 extras differently).
 func TestZipOver4GiB(t *testing.T) {
 	files := []*testFile{
 		{path: "small.dcm", size: 100, seed: 1},
@@ -349,13 +350,6 @@ func TestZipOver4GiB(t *testing.T) {
 	}
 	ms := members(files)
 	c := newContainer(t, Zip, ms)
-	var want sink
-	if err := refZip(&want, files, ms); err != nil {
-		t.Fatal(err)
-	}
-	if c.Size() != want.n+2*zip64LocalEx {
-		t.Fatalf("Size %d, writer %d plus two local extras", c.Size(), want.n)
-	}
 	r := c.NewReader(context.Background())
 	zr, err := zip.NewReader(r, c.Size())
 	if err != nil {
@@ -394,18 +388,27 @@ func TestZipMoreThan65535Entries(t *testing.T) {
 	if !c.zip64End {
 		t.Fatal("no ZIP64 end records for 70000 entries")
 	}
-	var want sink
-	if err := refZip(&want, files, ms); err != nil {
-		t.Fatal(err)
-	}
-	var got sink
-	m, err := io.Copy(&got, c.NewReader(context.Background()))
-	if err != nil || c.Size() != want.n || m != want.n || got.crc != want.crc {
-		t.Fatalf("Size %d read %d crc %08x err %v; writer %d crc %08x", c.Size(), m, got.crc, err, want.n, want.crc)
+	// The length read equals Size; the layout is pinned by
+	// TestEncodingIsPinned rather than compared with archive/zip's writer,
+	// whose bytes changed between Go releases.
+	m, err := io.Copy(io.Discard, c.NewReader(context.Background()))
+	if err != nil || m != c.Size() {
+		t.Fatalf("read %d bytes, %v; Size %d", m, err, c.Size())
 	}
 	zr, err := zip.NewReader(c.NewReader(context.Background()), c.Size())
 	if err != nil || len(zr.File) != n {
 		t.Fatalf("Go reader: %d entries, %v", len(zr.File), err)
+	}
+	// Every entry reads back whole, its CRC-32 checked by the reader.
+	for i, zf := range zr.File {
+		rc, err := zf.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.Copy(io.Discard, rc) //nolint:gosec // G110: stored entries of sizes the test chose.
+		if err != nil || got != files[i].size || zf.Name != files[i].path {
+			t.Fatalf("entry %d %q: %d bytes, %v", i, zf.Name, got, err)
+		}
 	}
 	// 65534 entries stay in the plain end record.
 	c2 := newContainer(t, Zip, ms[:65534])

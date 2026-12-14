@@ -111,9 +111,12 @@ them too. All are read at each request. See [Query/Retrieve](../use/query-retrie
   past it, built again when next needed.
 - `receiver.header-limit` bounds the header a file may have before it is quarantined
   (256 MiB by default). It is the memory the parsed header may take, not the bytes of the
-  file: each element and each sequence item is counted with a fixed cost beside its value,
-  so a header of many short elements (a structured report, the per-frame groups of an
-  enhanced multi-frame image) is counted about four to five times its size in the file.
+  file: each element and each sequence item is counted with a fixed cost beside its value
+  (512 and 320 bytes, the memory each takes), so a header of many short elements is
+  counted many times its size in the file. The default holds about half a million
+  elements: the per-frame groups of ten thousand frames of an enhanced multi-frame image,
+  or a structured report of some fifty thousand items (about 5 MiB in the file); a denser
+  header needs the setting raised.
   A large binary value before the pixel data (an Overlay Data of 100 MiB, say) stays in
   the file and is counted for its element only, so such a file is read; a large text
   value is held in memory and is refused past the bound. A header past it whose outline

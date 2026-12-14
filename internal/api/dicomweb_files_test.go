@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -75,8 +76,8 @@ func TestDICOMwebSearchHoldsOneSeriesOpen(t *testing.T) {
 	a := s.get(t, http.MethodGet, webPath("instances?PatientName=nobody"), f.lab1Reader)
 	close(stop)
 	<-done
-	if a.status != http.StatusNoContent {
-		t.Fatalf("a search that matches nothing: %d %s", a.status, clipBody(a.body))
+	if a.status != http.StatusOK || strings.TrimSpace(string(a.body)) != "[]" {
+		t.Fatalf("a search that matches nothing: %d %s, want 200 and []", a.status, clipBody(a.body))
 	}
 	if rise := int(peak.Load()) - before; rise > 20 {
 		t.Errorf("a search over %d series held %d more files open at its peak, want a few", n, rise)

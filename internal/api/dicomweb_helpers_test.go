@@ -141,9 +141,6 @@ func clipBody(b []byte) string {
 // results decodes a search's or a metadata answer's DICOM JSON array.
 func results(t testing.TB, a httpAnswer) []map[string]map[string]any {
 	t.Helper()
-	if a.status == http.StatusNoContent {
-		return nil
-	}
 	if a.status != http.StatusOK || a.header.Get("Content-Type") != "application/dicom+json" {
 		t.Fatalf("status %d, Content-Type %q, body %q", a.status, a.header.Get("Content-Type"), clipBody(a.body))
 	}

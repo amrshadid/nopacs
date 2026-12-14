@@ -194,12 +194,15 @@ func TestItemsInheritTheirCharacterSet(t *testing.T) {
 // know, a value of VR UN, and forms its received character set cannot
 // write would each log a line per file otherwise.
 func TestChecksQuietly(t *testing.T) {
+	// The file is written before the logger is caught: writing a file whose
+	// character set the library does not know logs a line of its own, which
+	// is the writer's, not the check's.
+	p := writeFile(t, el{0x00080005, "CS", "ISO_IR 999"}, el{0x00090010, "LO", "ACME 1.0"},
+		el{0x00091002, "UN", []byte("pt \xcd\xf5 x ")}, el{0x00204000, "LT", "Müller"})
 	var logged bytes.Buffer
 	prev := config.GetLogger()
 	config.SetLogger(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { config.SetLogger(prev) })
-	p := writeFile(t, el{0x00080005, "CS", "ISO_IR 999"}, el{0x00090010, "LO", "ACME 1.0"},
-		el{0x00091002, "UN", []byte("pt \xcd\xf5 x ")}, el{0x00204000, "LT", "Müller"})
 	if _, err := checkCS(t, p, "ISO_IR 100", needle(engine.NeedleName, "王^小明"), needle(engine.NeedleName, "MÜLLER^HANS")); err == nil {
 		t.Fatal("the name passed")
 	}
