@@ -3,7 +3,7 @@
 admin key, spoken to as an assistant's host speaks: one JSON-RPC message a
 line on the program's standard input and output.
 
-Usage: mcp-changes.py GO DCMTK_DIR
+Usage: mcp-changes.py GO DCMTK_DIR [PYDICOM_TEST_FILES]
 
 It builds both programs, starts a server of its own on loopback, and as the
 local operator makes a tenant with a directory storage, a DIMSE receiver, a
@@ -23,6 +23,12 @@ that is admin on the tenant. Then, through "nopacs mcp" with that key:
   - a profile version stored from the document argument;
   - the held file rejected, previewed with its record.
 
+Then, through a second "nopacs mcp --folder" of the same key, the reading and
+file tools (search, download_data, upload_files, dicomdir_tree,
+upload_selection, command_help) are compared with the command line and with
+pydicom and dcmtk, as nopacs_scripts.checks.mcp_flows says; they need
+PYDICOM_TEST_FILES (or NOPACS_PYDICOM_CORPUS), pydicom's test_files directory.
+
 Last, as the local operator, the audit log must hold each change as the
 masked key's, marked masked, and the refused forward as refused. A token
 past its five minutes is refused too; that is proved by the command line's
@@ -38,6 +44,7 @@ import subprocess
 import tempfile
 import time
 
+from nopacs_scripts.checks import mcp_flows
 from nopacs_scripts.net import free_ports
 from nopacs_scripts.proc import build_binaries
 from nopacs_scripts.report import failing
@@ -269,9 +276,12 @@ def check_audit(cli, data, tenant, key_id):
 
 
 def main(argv):
-    if len(argv) != 2:
-        fail("usage: mcp-changes.py GO DCMTK_DIR")
-    go, dcmtk = argv
+    if len(argv) not in (2, 3):
+        fail("usage: mcp-changes.py GO DCMTK_DIR [PYDICOM_TEST_FILES]")
+    go, dcmtk = argv[:2]
+    corpus = argv[2] if len(argv) == 3 and argv[2] else os.environ.get("NOPACS_PYDICOM_CORPUS", "")
+    if not corpus or not os.path.isfile(os.path.join(corpus, "CT_small.dcm")):
+        fail("name pydicom's test_files directory (the third argument, or NOPACS_PYDICOM_CORPUS): %r holds no CT_small.dcm" % corpus)
     work = tempfile.mkdtemp(prefix="nopacs-mcp-")
     server = None
     try:
@@ -306,6 +316,10 @@ def main(argv):
         operator(cli, data, "profile", "create", tenant, "basic", "--document", basic)
         operator(cli, data, "receiver", "add", tenant, "scanner1", "--storage", "main", "--port", str(dimse), "--aet", "NOPACS",
                  "--any-caller", "--enabled", "--profile", "basic@1", "--quiet-period", "5s")
+        searchable = os.path.join(work, "searchable.json")
+        with open(searchable, "w") as f:
+            f.write(mcp_flows.SEARCHABLE)
+        operator(cli, data, "profile", "create", tenant, "searchable", "--document", searchable)
         operator(cli, data, "sender", "add", tenant, "pacs1", "--type", "dimse", "--host", "127.0.0.1", "--port", "4242", "--called-aet", "PACS", "--calling-aet", "NOPACS")
         made = operator(cli, data, "key", "create", "--masked", "--holder", "mcp check")
         key_id = made["key"]["id"]
@@ -313,6 +327,9 @@ def main(argv):
         with open(os.open(key_file, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
             f.write(made["secret"] + "\n")
         operator(cli, data, "grant", "set", key_id, "--role", "admin", "--tenant", tenant)
+        # The receiver the masked key uploads through: one that de-identifies, keeping dates and descriptions searchable.
+        operator(cli, data, "receiver", "add", tenant, "upload", "--type", "stow", "--storage", "main", "--allow-key", key_id,
+                 "--profile", "searchable@1", "--enabled", "--quiet-period", "5s")
         ok("tenant %s: storage main, receiver scanner1 on port %d, sender pacs1; masked key %s admin on it" % (tenant, dimse, key_id))
 
         dcm = os.path.join(work, "nosubject.dcm")
@@ -340,6 +357,17 @@ def main(argv):
         if leaked or "tools/call manage_settings: done" not in stderr:
             fail("nopacs mcp's standard error holds %s, or no request line:\n%s" % (leaked, stderr))
         ok("nopacs mcp ended with exit 0; its standard error holds one line a request, no value and no token")
+
+        folder = os.path.join(work, "folder")
+        os.makedirs(folder)
+        flows = Study([cli, "mcp", "--server", "http://127.0.0.1:%d" % port, "--key-file", key_file, "--folder", folder])
+        flow = mcp_flows.Flow(cli, "http://127.0.0.1:%d" % port, key_file, tenant, folder, corpus, dcmtk, flows, work)
+        mcp_flows.run(flow)
+        code, stderr = flows.close()
+        leaked = [v for v in flow.said + [made["secret"], folder] if v in stderr]
+        if code != 0 or leaked or "tools/call download_data: done" not in stderr:
+            fail("nopacs mcp --folder: exit %d; its standard error holds %s, or no request line:\n%s" % (code, leaked, stderr[-1500:]))
+        ok("nopacs mcp --folder ended with exit 0; its standard error holds one line a request, no token and no path")
 
         check_audit(cli, data, tenant, key_id)
     finally:
