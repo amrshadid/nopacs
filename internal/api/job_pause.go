@@ -60,6 +60,15 @@ func (s jobService) pause(ctx context.Context, procedure, tenantName, id string,
 	case err != nil:
 		return nil, c.failIn(d, st, err)
 	case j.Kind == tenant.JobSend:
+		if !paused {
+			// A resume lets data go again, so a masked key's is judged as a
+			// new send job to the job's sender is. The check refuses every
+			// masked key's resume first (a resume may delete in bulk); this
+			// holds the send's own rule should that ever be narrowed.
+			if err := c.refuseMaskedSendOf(ctx, d, p, st, tenantName, j); err != nil {
+				return nil, err
+			}
+		}
 		sb, ok := st.(tenant.SendBatches)
 		if !ok {
 			return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the tenant's store does not pause send jobs"))

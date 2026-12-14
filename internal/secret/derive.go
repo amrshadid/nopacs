@@ -93,6 +93,13 @@ const (
 	// sort values of a row, read from its files, and tokens end up in logs
 	// and URLs, so it is sealed, both unreadable and tamper-proof.
 	SearchCursor
+	// MaskDateShift derives the HMAC-SHA-256 key (RFC 2104) of each masked
+	// key's own secret, from which the shift of a patient's dates that key
+	// is shown is made (see MaskShiftSecret): one secret per key, so two
+	// keys are never shown the same shift and cannot learn a date by
+	// comparing what each was shown, and none from the tenant's own date
+	// key, so a mask's shift never tells a reception's.
+	MaskDateShift
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
@@ -110,6 +117,7 @@ var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info string
 	KeyRequestCode:     "nopacs/key-request-code/v1",
 	KeyRequestDigest:   "nopacs/key-request-digest/v1",
 	SearchCursor:       "nopacs/search-cursor/v1",
+	MaskDateShift:      "nopacs/mask-date-shift/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the
@@ -390,6 +398,26 @@ func (k *Keys) RequestCodeMAC(version uint32, message []byte) ([]byte, error) {
 // and compares. A version the key file does not hold is NotFound.
 func (k *Keys) RequestDigestMAC(version uint32, message []byte) ([]byte, error) {
 	return k.purposeMAC(KeyRequestDigest, version, message)
+}
+
+// MaskShiftSecret returns the HMAC-SHA-256 (RFC 2104) of message under the
+// key derived for MaskDateShift from the lowest version of the installation
+// key the file holds: a masked key's own secret, its shift of a patient's
+// dates made from it, the same after a new version is added, so a key is
+// shown the same dates before and after a rotation. A file with no key is an
+// Internal error.
+func (k *Keys) MaskShiftSecret(message []byte) ([]byte, error) {
+	r := k.ring()
+	if r == nil || len(r.prks) == 0 {
+		return nil, fault.New(fault.Internal, "secret: no key is loaded")
+	}
+	low, first := uint32(0), true
+	for v := range r.prks {
+		if first || v < low {
+			low, first = v, false
+		}
+	}
+	return k.purposeMAC(MaskDateShift, low, message)
 }
 
 // purposeMAC returns the HMAC-SHA-256 of message under the key derived for

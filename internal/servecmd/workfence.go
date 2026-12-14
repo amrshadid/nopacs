@@ -165,6 +165,14 @@ func (d fencedDB) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now 
 	return d.tenantDB.StartJobUnit(ctx, fence, now)
 }
 
+// StopJobUnit asks the fence, then stops the unit's job.
+func (d fencedDB) StopJobUnit(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time, audit master.AuditEntry) (tenant.Job, error) {
+	if err := d.fence(); err != nil {
+		return tenant.Job{}, err
+	}
+	return d.tenantDB.StopJobUnit(ctx, fence, reason, now, audit)
+}
+
 // CreateJob asks the fence, then makes the job.
 func (d fencedDB) CreateJob(ctx context.Context, j tenant.NewJob, audit master.AuditEntry, guard tenant.Guard) (tenant.Job, error) {
 	if err := d.fence(); err != nil {

@@ -109,6 +109,10 @@ func (x *webRequest) search(ctx context.Context) error {
 	if err != nil {
 		return x.fail(err)
 	}
+	masked, err := x.c.maskApplies(ctx, x.d, x.st)
+	if err != nil {
+		return x.fail(err)
+	}
 	h := x.w.Header()
 	// The Warnings are of a success: set with its status, so an answer
 	// that fails before it begins carries none.
@@ -121,6 +125,9 @@ func (x *webRequest) search(ctx context.Context) error {
 		}
 		if ans.more {
 			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnMore))
+		}
+		if masked {
+			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnMasked))
 		}
 	}
 	if ans.n == 0 {

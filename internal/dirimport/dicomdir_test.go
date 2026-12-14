@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/go-dicom/fileset"
 
 	"github.com/amrshadid/nopacs/internal/core/importpath"
+	"github.com/amrshadid/nopacs/internal/dicomdir"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -247,15 +248,15 @@ func TestAFileIDThatClimbsOutOfTheRootIsRefusedAndNothingOutsideIsOpened(t *test
 // version suffix or trailing dot, and a File ID component matches a name
 // without regard to case, the exact name winning when two spell alike.
 func TestFindingTheIndexAndReadingFileIDs(t *testing.T) {
-	if got := findIndex([]string{"AUTORUN.INF", "dicomdir;1"}); got != "dicomdir;1" {
-		t.Errorf("findIndex = %q, want dicomdir;1", got)
+	if got := dicomdir.FindIndex([]string{"AUTORUN.INF", "dicomdir;1"}); got != "dicomdir;1" {
+		t.Errorf("dicomdir.FindIndex = %q, want dicomdir;1", got)
 	}
-	if got := findIndex([]string{"DICOM", "readme"}); got != "" {
-		t.Errorf("findIndex = %q, want none", got)
+	if got := dicomdir.FindIndex([]string{"DICOM", "readme"}); got != "" {
+		t.Errorf("dicomdir.FindIndex = %q, want none", got)
 	}
 	for in, want := range map[string]string{"i0000001;1": "I0000001", "I0000001.": "I0000001", "x.dcm;12": "X.DCM", "a;b": "A;B", ";1": ";1"} {
-		if got := normalName(in); got != want {
-			t.Errorf("normalName(%q) = %q, want %q", in, got, want)
+		if got := dicomdir.NormalName(in); got != want {
+			t.Errorf("dicomdir.NormalName(%q) = %q, want %q", in, got, want)
 		}
 	}
 	d := &listedDir{byName: map[string]string{"I1": "i1;1", "I2": "I2"}, exact: map[string]bool{"i1;1": true, "I2": true, "i2": true}}

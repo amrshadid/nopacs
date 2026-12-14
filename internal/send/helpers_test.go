@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -103,8 +104,35 @@ func (i *installation) MaxAssociations(context.Context) (int, error) {
 	return i.max, nil
 }
 
-// tenantSettings is a tenant's settings a test gives.
-type tenantSettings struct{ max, kept int }
+// tenantSettings is a tenant's settings a test gives; sendTo, when set,
+// holds mask.send-to, which a test may change while a unit sends.
+type tenantSettings struct {
+	max, kept int
+	sendTo    *maskList
+}
+
+// maskList is a value of mask.send-to a test changes.
+type maskList struct {
+	mu    sync.Mutex
+	names []string
+}
+
+// set replaces the senders listed.
+func (l *maskList) set(names ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.names = names
+}
+
+// MaskSendTo answers mask.send-to: none listed when the test gives none.
+func (s tenantSettings) MaskSendTo(context.Context) ([]string, error) {
+	if s.sendTo == nil {
+		return nil, nil
+	}
+	s.sendTo.mu.Lock()
+	defer s.sendTo.mu.Unlock()
+	return slices.Clone(s.sendTo.names), nil
+}
 
 // MaxAssociations answers sender.tenant-max-associations.
 func (s tenantSettings) MaxAssociations(context.Context) (int, error) { return s.max, nil }
@@ -183,6 +211,9 @@ type fixture struct {
 	// nil records every one de-identified by the fixture's profile version,
 	// with no pixel risk accepted, the default rule lets out.
 	provenance func(uid string) tenant.InstanceProvenance
+	// sendTo is the tenant's mask.send-to the supervisor reads: empty
+	// lists none.
+	sendTo *maskList
 }
 
 // fixtureProfile is the profile version newFixture stores and archive
@@ -194,7 +225,8 @@ func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{t: t, ctx: context.Background(), dir: t.TempDir(), clock: &clock{},
 		inst: &installation{max: 32, dests: mustDestinations(t, "127.0.0.0/8\n::1/128")}, reads: &checkedread.Slots{},
-		files: map[string][]byte{}, keys: map[string]string{}, seriesUID: map[string]string{}, seriesOf: map[string]string{}}
+		files: map[string][]byte{}, keys: map[string]string{}, seriesUID: map[string]string{}, seriesOf: map[string]string{},
+		sendTo: &maskList{}}
 	s, err := (driver.SQLiteTenants{DataDir: f.dir}).Open(f.ctx, "T0000000000001", "lab", "")
 	if err != nil {
 		t.Fatal(err)
@@ -404,8 +436,10 @@ func (f *fixture) createJob(sender, study string) tenant.Job {
 func (f *fixture) config() Config {
 	return Config{
 		Tenants: f.ten, Installation: f.inst,
-		TenantSettings: func(tenant.Store) TenantSettings { return tenantSettings{max: 8, kept: tenant.DefaultFailuresKept} },
-		OpenStorages:   func(string, tenant.Pipeline) Storages { return storages{s: f.store} },
+		TenantSettings: func(tenant.Store) TenantSettings {
+			return tenantSettings{max: 8, kept: tenant.DefaultFailuresKept, sendTo: f.sendTo}
+		},
+		OpenStorages: func(string, tenant.Pipeline) Storages { return storages{s: f.store} },
 		Credential: func(_ context.Context, _, _ string, sealed []byte) (string, error) {
 			return string(sealed), nil
 		},

@@ -3,10 +3,8 @@
 package dirimport
 
 import (
-	"context"
 	"errors"
 	"io/fs"
-	"log/slog"
 	"os"
 	"slices"
 	"sort"
@@ -14,27 +12,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/amrshadid/go-dicom/filebase"
-	"github.com/amrshadid/go-dicom/filereader"
 	"github.com/amrshadid/go-dicom/fileset"
 
 	"github.com/amrshadid/nopacs/internal/core/importpath"
+	"github.com/amrshadid/nopacs/internal/dicomdir"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
-
-// The bounds of a DICOMDIR that is read. A disc's index is never large: a
-// dual-layer Blu-ray holds about 100,000 files, so 500,000 directory records
-// leaves room, and the parsed tree is charged against maxDICOMDIRHeader
-// before any value is held (the DICOM library's own bound), so a hostile
-// file cannot take the memory of the machine.
-const (
-	maxDICOMDIRBytes  = 256 << 20
-	maxDICOMDIRHeader = 256 << 20
-	maxDICOMDIRRecord = 500_000
-)
-
-// dicomdirName is the File ID of a file-set's index (PS3.10 8.2).
-const dicomdirName = "DICOMDIR"
 
 // mediaEvent is a directory record the walk cannot hand in: it is recorded
 // as a skip at the place its path takes in the walk's order, so the unit's
@@ -80,7 +63,7 @@ func (w *walker) prepareMedia() (outcome, bool) {
 	case wide:
 		return w.tooWide(), true
 	}
-	index := findIndex(names)
+	index := dicomdir.FindIndex(names)
 	if index == "" {
 		return w.unreadableIndex()
 	}
@@ -108,7 +91,7 @@ func (w *walker) prepareMedia() (outcome, bool) {
 			set.events = append(set.events, mediaEvent{path: join(w.folder, `\`+strconv.Itoa(ordinal)), code: tenant.SkipBadFileID})
 			return
 		}
-		actual, ok := resolveFileID(r.ReferencedFileID, w.folder, listed)
+		actual, ok := dicomdir.Resolve(r.ReferencedFileID, w.folder, func(dir, c string) (string, bool) { return listed(dir).pick(c) })
 		if ok {
 			set.named[actual] = true
 			return
@@ -121,32 +104,9 @@ func (w *walker) prepareMedia() (outcome, bool) {
 		}
 		set.events = append(set.events, mediaEvent{path: claimed, code: tenant.SkipMissingFile})
 	}
-	// A record that is not in use, and everything below it, is ignored
-	// (PS3.10 8.3). Every record the tree reaches is marked, so that what is
-	// left over is a record the tree failed to link (an index whose patient
-	// records are damaged, say): its file is named all the same, since
-	// leaving it out would turn an index error into files that are silently
-	// not imported.
-	reached := map[*fileset.Record]bool{}
-	var visit func(r *fileset.Record, live bool)
-	visit = func(r *fileset.Record, live bool) {
-		reached[r] = true
-		live = live && r.InUse
-		if live && len(r.ReferencedFileID) > 0 {
-			name(r)
-		}
-		for _, c := range r.Children {
-			visit(c, live)
-		}
-	}
-	for _, root := range dd.Roots {
-		visit(root, true)
-	}
-	for _, r := range dd.Records {
-		if !reached[r] && r.InUse && len(r.ReferencedFileID) > 0 {
-			name(r)
-		}
-	}
+	// A record the tree failed to link is still named: leaving it out would
+	// turn an index error into files that are silently not imported.
+	dicomdir.Leaves(dd, func(r *fileset.Record, _ dicomdir.Above) { name(r) })
 	set.sortEvents()
 	w.set = set
 	return outcome{}, false
@@ -155,47 +115,11 @@ func (w *walker) prepareMedia() (outcome, bool) {
 // unreadableIndex records that the DICOMDIR cannot be read and ends the unit
 // failed, before any file is handed in.
 func (w *walker) unreadableIndex() (outcome, bool) {
-	if out, stop := w.skip(join(w.folder, dicomdirName), tenant.SkipDICOMDIRUnreadable, 0, ""); stop {
+	if out, stop := w.skip(join(w.folder, dicomdir.Name), tenant.SkipDICOMDIRUnreadable, 0, ""); stop {
 		return out, true
 	}
 	w.u.log.Warn("imports: the DICOMDIR of the job's path cannot be read; the unit fails")
 	return outcome{end: endDICOMDIR, reason: tenant.ImportReasonDICOMDIRUnreadable}, true
-}
-
-// findIndex returns the name in names (sorted) that is the DICOMDIR, as a
-// disc writes it: any case, with an ISO 9660 version suffix or a trailing
-// dot; "" when there is none.
-func findIndex(names []string) string {
-	for _, n := range names {
-		if normalName(n) == dicomdirName {
-			return n
-		}
-	}
-	return ""
-}
-
-// normalName is a name as a File ID spells it: upper case, without an ISO
-// 9660 version suffix (";1") or the dot Level 1 names end in when they have
-// no extension.
-func normalName(n string) string {
-	n = strings.ToUpper(n)
-	if i := strings.LastIndexByte(n, ';'); i > 0 && allDigits(n[i+1:]) {
-		n = n[:i]
-	}
-	return strings.TrimSuffix(n, ".")
-}
-
-// allDigits reports whether s is one or more decimal digits.
-func allDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range []byte(s) {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 // readIndex reads the DICOMDIR named index in dir: opened without blocking
@@ -210,7 +134,7 @@ func (w *walker) readIndex(dir *os.Root, index string) (*fileset.DICOMDIR, outco
 		return nil, outcome{}, false
 	case err != nil:
 		return nil, outcome{end: endTemporary, reason: reasonUnreadable}, true
-	case !info.Mode().IsRegular() || info.Size() > maxDICOMDIRBytes || info.Size() > w.rcv.MaxFileBytes:
+	case !info.Mode().IsRegular() || info.Size() > dicomdir.MaxBytes || info.Size() > w.rcv.MaxFileBytes:
 		return nil, outcome{}, false
 	}
 	f, err := dir.OpenFile(index, os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -228,25 +152,18 @@ func (w *walker) readIndex(dir *os.Root, index string) (*fileset.DICOMDIR, outco
 	if n, ok := linkCount(opened); ok && n > 1 {
 		return nil, outcome{}, false
 	}
-	df, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(ctxFile{ctx: w.u.ctx, f: f}), filereader.ReadOptions{
-		SkipBulkData: true, MaxHeaderBytes: maxDICOMDIRHeader, MaxValueLength: maxDICOMDIRBytes,
-		Logger: slog.New(slog.DiscardHandler),
-	})
+	dd, err := dicomdir.Read(w.u.ctx, f)
 	if err != nil {
 		if w.u.ctx.Err() != nil {
 			return nil, w.u.canceled(), true
 		}
 		return nil, outcome{}, false
 	}
-	dd, err := fileset.ReadDICOMDIRWithOptions(df, fileset.ReadOptions{MaxRecords: maxDICOMDIRRecord})
-	if err != nil {
-		return nil, outcome{}, false
-	}
 	return dd, outcome{}, false
 }
 
 // listedDir is the names of one directory of the disc, read once: byName
-// maps each name's File ID spelling (normalName) to the name on the disc, the
+// maps each name's File ID spelling (dicomdir.NormalName) to the name on the disc, the
 // exact one first when two spell alike. A directory that could not be read,
 // or holds more names than import.max-dir-entries, has none.
 type listedDir struct {
@@ -268,38 +185,13 @@ func (w *walker) listDir(p string) *listedDir {
 	if err != nil || wide {
 		return d
 	}
-	for _, n := range names {
-		d.exact[n] = true
-		if _, ok := d.byName[normalName(n)]; !ok {
-			d.byName[normalName(n)] = n
-		}
-	}
+	d.exact, d.byName = dicomdir.Spell(names)
 	return d
 }
 
 // pick returns the name on the disc that stands for the File ID component c.
 func (d *listedDir) pick(c string) (string, bool) {
-	if d.exact[c] {
-		return c, true
-	}
-	n, ok := d.byName[c]
-	return n, ok
-}
-
-// resolveFileID finds the path, relative to the root, of the file a valid
-// File ID names under folder, each component matched without regard to case
-// and the last one with its ISO 9660 version suffix tolerated. It reports
-// false when some component is not on the disc.
-func resolveFileID(id []string, folder string, listed func(string) *listedDir) (string, bool) {
-	cur := folder
-	for _, c := range id {
-		name, ok := listed(cur).pick(c)
-		if !ok {
-			return "", false
-		}
-		cur = join(cur, name)
-	}
-	return cur, true
+	return dicomdir.Pick(d.exact, d.byName, c)
 }
 
 // sortEvents puts the events in the walk's order, one for each path.
@@ -358,22 +250,3 @@ const (
 func (w *walker) unnamed(p string, size int64) (outcome, bool) {
 	return w.skip(p, tenant.SkipNotInDICOMDIR, size, "")
 }
-
-// ctxFile is a file read under a context: a read after the context ended
-// fails with its error, so a DICOMDIR on a slow disc does not hold a unit
-// that is stopping.
-type ctxFile struct {
-	ctx context.Context
-	f   *os.File
-}
-
-// Read reads from the file unless the context has ended.
-func (c ctxFile) Read(b []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return c.f.Read(b)
-}
-
-// Seek moves the file's offset.
-func (c ctxFile) Seek(offset int64, whence int) (int64, error) { return c.f.Seek(offset, whence) }

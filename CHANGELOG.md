@@ -8,6 +8,81 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- The assistant (`nopacs mcp`) can copy data to the computer:
+  `download_data` downloads chosen patients, studies, series or a search's
+  rows into a new subfolder of the folder named with `--folder`, previewed
+  (counts, size, the subfolder's name) and confirmed with a single-use
+  token; the confirmed call downloads only the files the preview listed
+  (each file's place and announced SHA-256) and refuses a set that changed.
+  A call is bounded to 2,000 files and 1 GiB and runs for up to 10 minutes
+  whatever `--timeout` says (as does `upload_selection`), sending MCP
+  progress notifications when the host asks for them. The files are
+  fetched into a hidden folder inside the folder, opened at start so a link
+  cannot lead out of it, and appear under the subfolder's name only when
+  every file is whole: on any failure nothing is kept. Its files are the
+  ones `nopacs dataset download` writes. Every tool's description says
+  when to use it, which tool comes before and after, and the command it
+  matches; four task flows (find data, take data to this computer, bring a
+  disc in, see what happened) are in the server's instructions, the agent
+  guide and as prompts; tools whose answer is JSON declare an
+  `outputSchema` and answer `structuredContent` beside the text.
+- A tenant's mask for masked keys (`mask`, `mask.keep`,
+  `mask.exact-lookup`, `mask.searches-per-hour`): with it on, a masked
+  key's catalog, search and export answer the series archived as received
+  with what PS3.15 Table E.1-1 keeps (the Basic Profile's kept values that
+  are codes or numbers, and the options ticked: full or modified dates,
+  patient characteristics, device identity), every other value, every UID
+  and free text withheld; dates, archive times and a study's visit place
+  are shown only with a date option, moved by a shift of the key's own
+  with modified dates; a search may name only a field the mask shows, a
+  catalog list sorts or filters by a withheld value only after the other
+  rows, a count or facet value under 5 patients is answered as fewer than
+  5, searches with a condition are bounded per key per hour, an exact
+  lookup by a patient's whole identifier may be allowed, and every masked
+  answer carries a notice (`maskNotice`, the `Nopacs-Mask-Notice` header,
+  a DICOMweb `Warning`).
+- The assistant's server (`nopacs mcp`) reaches every command of the
+  command line: eleven read tools, one per kind of thing with a view,
+  answer what the read commands answer with `--json`; `view_images`
+  replaces the four picture tools, `read_topics` the two topic reads, and
+  `read_held` holds the rejection reads; `contexts` and
+  `key_request_status` work on this computer without ever answering a key
+  or a path; `upload_files` uploads the DICOM files of a plain folder
+  inside the folder named with `--folder`, read only through that folder
+  and previewed with counts only; a command no tool runs is answered with
+  its exact command line and the reason; and the instructions ask the
+  assistant to pass on the mask's notice an answer carries.
+- A tenant's setting `mask.send-to` lists the senders its masked keys may
+  make send jobs to (none by default); a listed sender marked
+  allow-identified stays refused, a batch from a search runs under the
+  mask, and only a person changes the list. The rule holds for as long as
+  a job sends: a sender taken off the list or marked afterwards stops the
+  job within about a second (canceled, "its sender is no longer one a
+  masked key may send to", audited as `send.masked_stopped`), and a retry
+  is held to it whoever asks. The assistant's tool `send_data` makes those
+  sends, previewed and confirmed.
+- Where the assistant's client supports MCP elicitation, every tool that
+  writes a file, sends data or changes the archive also asks the person in
+  the client's own window before it acts, with a yes or no; a decline or a
+  cancel changes nothing and spends the confirm token. The question holds
+  counts, sizes and the names of tenants, receivers and senders, never a
+  path, label or value the mask withholds.
+- `nopacs upload` reads a disc's DICOMDIR (PS3.10 8, PS3.3 Annex F):
+  `--tree` shows its patients, studies and series by ordinal, UID, date,
+  modality (a defined term of PS3.3 C.7.3.1.1.1, else "other"), counts and
+  sizes, without a server and never with a name, ID or description;
+  `--select` uploads the chosen records of that one disc by ordinal, UID or
+  `@file`; the disc `--dicomdir` names is uploaded with any other paths; the
+  rest of the folder is still found by the `DICM` prefix at any depth; a
+  File ID the disc lacks or that is not allowed, a link and a DICOM file the
+  index does not name are reported, and a folder whose DICOMDIR cannot be
+  read is uploaded as a plain folder unless a disc flag asked for it.
+  `nopacs mcp --folder DIR` gives an assistant `dicomdir_tree` and
+  `upload_selection` (previewed, then confirmed; the token bound to each
+  file's path, size and time of change), reached only through that folder
+  opened once at start; their answers name records by ordinal with defined
+  modalities, counts and sizes, never a name, ID, UID, date or path of the
+  disc, and the confirmed upload answers the receptions it opened.
 - Download packages: a set of instances (a patient, a study, a series, an
   instance or a search's result), frozen when it is made and served as one
   tar or ZIP archive, laid out plain (with a `manifest-sha256.txt` that

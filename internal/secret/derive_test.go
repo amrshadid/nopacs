@@ -50,6 +50,35 @@ var knownDerived = []struct {
 	{2, RetrieveStudy, "cc206aa1efa90bb7825980901b64155e1c54bfcd1e84332534c95b421710faee", ""},
 	{1, SearchCursor, "caa10a14ca64c84ecc137d022447eb8a715073e23a5f0552633682cba421a466", ""},
 	{2, SearchCursor, "c15d5f2348c91ee6bbf8ab1fc7c48c1b85e5a4cd976c1b431e12c1891ccb540f", ""},
+	{1, MaskDateShift, "1f4933c38d743c67132f575f6d562d678e745e92a84853208166a9dc205b66c0", ""},
+	{2, MaskDateShift, "97e3b260ddb1946b91abcd87d79be71b32bc77af29040612d0801713989d537a", ""},
+}
+
+// TestMaskShiftSecretKnownAnswer guards that MaskShiftSecret is
+// HMAC-SHA-256 under the key derived for MaskDateShift from the lowest
+// version the file holds: Python's hmac.new(okm, message, hashlib.sha256)
+// with okm computed as above from version 1, whether the file holds version
+// 1 alone or versions 1 and 2, so a key's shift survives a rotation.
+func TestMaskShiftSecretKnownAnswer(t *testing.T) {
+	const want = "26ac21b70dcdfb53a769bccbff4e485abf8434e074cd44c411f55f8cd65ec019"
+	msg := []byte("tenant-1\x00K1234567890a")
+	for _, file := range []string{keyLine(1, 1), keyLine(1, 1) + keyLine(2, 2)} {
+		got, err := mustKeys(t, file).MaskShiftSecret(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hex.EncodeToString(got) != want {
+			t.Errorf("MaskShiftSecret = %x, want %s", got, want)
+		}
+	}
+	only2, err := mustKeys(t, keyLine(2, 2)).MaskShiftSecret(msg)
+	if err != nil || hex.EncodeToString(only2) != "49e83195b05bf52b94651806fd5cd8f786db8d4c075eb5279d0b5b0565fa6722" {
+		t.Errorf("a file of version 2 alone gives %x (%v)", only2, err)
+	}
+	var none *Keys
+	if _, err := none.MaskShiftSecret(msg); fault.KindOf(err) != fault.Internal {
+		t.Errorf("no key: %v, want Internal", err)
+	}
 }
 
 // TestFingerprintMACKnownAnswer guards that FingerprintMAC is HMAC-SHA-256
@@ -346,7 +375,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, SearchCursor + 1, 255} {
+	for _, p := range []Purpose{0, MaskDateShift + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}

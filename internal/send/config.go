@@ -45,6 +45,9 @@ type TenantSettings interface {
 	MaxAssociations(ctx context.Context) (int, error)
 	// FailuresKept returns job.failures-kept as it applies on the tenant.
 	FailuresKept(ctx context.Context) (int, error)
+	// MaskSendTo returns mask.send-to as it applies on the tenant: the
+	// senders a masked key's send job may send to (tenant.MaskedSendRefusal).
+	MaskSendTo(ctx context.Context) ([]string, error)
 }
 
 // Storages opens the storages a unit reads from, each once, and closes

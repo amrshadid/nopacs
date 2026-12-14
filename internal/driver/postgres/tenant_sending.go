@@ -239,6 +239,11 @@ func (t *Tenant) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due
 	return t.sending().ReleaseJobUnit(ctx, fence, due, reason, now)
 }
 
+// StopJobUnit implements tenant.JobWork.
+func (t *Tenant) StopJobUnit(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time, audit master.AuditEntry) (tenant.Job, error) {
+	return t.sending().StopJobUnit(ctx, fence, reason, now, audit)
+}
+
 // giveUpJobUnit ends what a unit held as failed carried for a job, in the
 // transaction that holds it, and returns the events, which the caller
 // writes last.

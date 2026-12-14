@@ -158,7 +158,11 @@ A masked key also never chooses where archived data goes: a send job, attaching 
 filling a replica, adding or changing a storage or a sender, and a receiver made to
 forward (`forward_to` or a route's senders) are refused to it (`PERMISSION_DENIED`,
 "a masked key may not choose where archived data goes; a person does"), each refusal
-in the audit log. Where data goes is a person's choice. Nor does it delete in
+in the audit log. Where data goes is a person's choice. The one exception is
+a choice a person made beforehand: a tenant's setting `mask.send-to` lists the
+senders its masked keys may make a send job to (empty by default, so none), a
+listed sender marked `--allow-identified` is still refused, and only a person
+changes the list ([Sending](../use/sending.md#sending-with-a-masked-key)). Nor does it delete in
 bulk: a batch delete, its preview and the resume of one are refused to it
 (`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
 much of the archive goes at once is a person's choice too.

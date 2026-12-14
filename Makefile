@@ -474,12 +474,15 @@ check-qr:
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-qr: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_QR_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestQueryRetrieveWithDcmtk$$' ./internal/servecmd
 
-# The changing tools of "nopacs mcp" against a real server with a masked
-# admin key: previews, confirm tokens, a refused forward, a held file
-# rejected, and the audit log (PYTHON with pydicom; DCMTK names dcmtk's programs).
+# The tools of "nopacs mcp" against a real server with a masked admin key:
+# previews, confirm tokens, a refused forward, a held file rejected, the
+# audit log, and the reading and file tools (search, download, upload of a
+# folder and of a disc) against the command line, pydicom and dcmtk (PYTHON
+# with pydicom; DCMTK names dcmtk's programs; PYDICOM_CORPUS names pydicom's
+# test_files).
 .PHONY: check-mcp
 check-mcp:
-	$(PYTHON) scripts/check/mcp-changes.py "$(GO)" "$(DCMTK)"
+	$(PYTHON) scripts/check/mcp-changes.py "$(GO)" "$(DCMTK)" "$(PYDICOM_CORPUS)"
 
 # The FHIR ImagingStudy webhook against HAPI FHIR in a container made for the
 # run and removed after: a CT study sent by dcmtk's storescu through a
@@ -567,6 +570,15 @@ check-download-package:
 	@test -n "$(PYTHON)" || { echo "check-download-package: PYTHON is empty; name an interpreter that has bagit.py" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownload(Packages|PreparedPackages)WithOutsideTools$$' ./internal/servecmd
+
+# A disc uploaded from its DICOMDIR, whole and by a selection, against dcmtk's
+# dcmmkdir and dcmdump, pydicom and shasum, on a real server process
+# (scripts/check/disc-instances.py).
+.PHONY: check-disc-upload
+check-disc-upload:
+	@test -n "$(PYTHON)" || { echo "check-disc-upload: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-disc-upload: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_DISC_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestUploadADiscWithOutsideTools$$' ./internal/servecmd
 
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received

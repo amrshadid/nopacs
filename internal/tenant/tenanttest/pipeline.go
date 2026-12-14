@@ -141,6 +141,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"SearchRefusals", testSearchRefusals},
 		{"SearchCountsAndFacets", testSearchCountsAndFacets},
 		{"SearchHidesOriginals", testSearchHidesOriginals},
+		{"SearchPatientFloor", testSearchPatientFloor},
 		{"SearchHidesWhatASubjectTotals", testSearchHidesWhatASubjectTotals},
 		{"SearchPagesHoldWhileArchiving", testSearchPagesHoldWhileArchiving},
 		{"SearchStudyScope", testSearchStudyScope},

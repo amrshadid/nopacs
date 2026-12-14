@@ -220,5 +220,30 @@ type Request struct {
 const MaxRequestDetails = master.MaxAuditDetails - 4
 
 // DetailMasked is the detail every audit entry a masked key makes carries,
-// "true", so the log shows what an outside service read and was refused.
-const DetailMasked = "masked"
+// "true", so the log shows what an outside service read and was refused,
+// and a store tells a masked key's work by it (master.AuditEntry.MaskedCaller).
+const DetailMasked = master.DetailMaskedCaller
+
+// The details a masked key's search of a tenant whose mask is on carries
+// (DetailMask), so the log tells a search the mask answered from the one
+// lookup of a patient's whole identifier it allows and from a search it
+// refused for naming a field it withholds (DetailMaskField names it).
+const (
+	// DetailMask says what the mask did with the search: MaskSearch,
+	// MaskExactLookup or MaskHiddenField; or, on a send job, MaskSendTo.
+	DetailMask = "mask"
+	// DetailMaskField names the field a refused search named.
+	DetailMaskField = "mask_field"
+	// MaskSearch is a search the mask answered, its rows masked.
+	MaskSearch = "search"
+	// MaskExactLookup is the lookup of one patient by its whole identifier,
+	// answered with labels only.
+	MaskExactLookup = "exact-lookup"
+	// MaskHiddenField is a search refused for naming a field the mask
+	// withholds.
+	MaskHiddenField = "hidden-field"
+	// MaskSendTo is a send job a masked key made to a sender the tenant
+	// lists for it (the setting mask.send-to), or was refused for naming
+	// one it does not list; the entry's sender detail names which.
+	MaskSendTo = "send-to"
+)

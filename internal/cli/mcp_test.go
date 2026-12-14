@@ -21,6 +21,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
+// mcpToolCount is how many tools "nopacs mcp" lists, and mcpToolCountParts
+// says of what: the one count every test of the list shares.
+const (
+	mcpToolCount      = 53
+	mcpToolCountParts = "13 that read the archive by rows, 11 read tools that run commands, read_topics, view_images, 2 of this computer's files, 2 that read and upload a disc, upload_files, download_data, send_data, 19 that run commands, command_help"
+)
+
 // lockedBuffer is a buffer two goroutines may use.
 type lockedBuffer struct {
 	mu sync.Mutex
@@ -61,12 +68,18 @@ func startMCP(t *testing.T, env map[string]string) *mcpClient {
 // startMCPAt is startMCP with the clock now.
 func startMCPAt(t *testing.T, env map[string]string, now func() time.Time) *mcpClient {
 	t.Helper()
+	return startMCPArgs(t, env, now)
+}
+
+// startMCPArgs is startMCPAt with more flags of "nopacs mcp".
+func startMCPArgs(t *testing.T, env map[string]string, now func() time.Time, flags ...string) *mcpClient {
+	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	stderr := &lockedBuffer{}
 	code := make(chan int, 1)
 	go func() {
-		code <- cli.Run(context.Background(), []string{"mcp"}, cli.Env{
+		code <- cli.Run(context.Background(), append([]string{"mcp"}, flags...), cli.Env{
 			Stdin: inR, Stdout: outW, Stderr: stderr,
 			Getenv: func(k string) string { return env[k] },
 			Now:    now, Location: zone,
@@ -198,8 +211,8 @@ func TestMCPSession(t *testing.T) {
 	r := maskedRig(t)
 	m := startMCP(t, r.env)
 	tools := m.request("tools/list", "")["tools"].([]any)
-	if len(tools) != 41 {
-		t.Errorf("%d tools listed, want 41 (17 that read, 4 that show images, 19 that run commands, command_help)", len(tools))
+	if len(tools) != mcpToolCount {
+		t.Errorf("%d tools listed, want %d (%s)", len(tools), mcpToolCount, mcpToolCountParts)
 	}
 	checks := []struct{ tool, args, want string }{
 		{"list_tenants", `{}`, `"name":"lab1"`},
@@ -246,7 +259,7 @@ func TestMCPSession(t *testing.T) {
 	}
 	for uri, want := range map[string]string{
 		"nopacs://guide/conditions":               "has series (",
-		"nopacs://guide/agent":                    "Exit codes|contact_sheet: A contact sheet of a series",
+		"nopacs://guide/agent":                    "Exit codes|view_images: Look at a series' images|COMMANDS NO TOOL OF THIS SERVER RUNS|nopacs storage create",
 		"nopacs://tenants/lab1/search-attributes": `"field":"Modality"`,
 	} {
 		c := m.request("resources/read", fmt.Sprintf(`"uri":%q`, uri))["contents"].([]any)[0].(map[string]any)

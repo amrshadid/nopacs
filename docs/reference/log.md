@@ -234,7 +234,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 567 events.
+Every line the server can write, by message, with its level and the package that writes it. 570 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -677,6 +677,7 @@ Every line the server can write, by message, with its level and the package that
 | `search backfill: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
 | `sender: a STOW-RS request got no answer` | info | `internal/send` |
 | `sender: a connection to the peer failed` | info | `internal/send` |
+| `sender: a masked key's send job was stopped: its sender is no longer one the key may send to` | info | `internal/send` |
 | `sender: a read for the unit failed` | warn | `internal/send` |
 | `sender: a write of the unit failed` | warn | `internal/send` |
 | `sender: an instance is not sent: its file meta information and its data set disagree` | info | `internal/send` |
@@ -686,9 +687,11 @@ Every line the server can write, by message, with its level and the package that
 | `sender: bytes found wrong could not be recorded as damage` | warn | `internal/send` |
 | `sender: health changed` | info | `internal/send` |
 | `sender: looking for work failed` | warn | `internal/send` |
+| `sender: mask.send-to could not be read; a masked key's unit is given back` | warn | `internal/send` |
 | `sender: the association ended during a C-STORE` | info | `internal/send` |
 | `sender: the job ended while the unit sent; the unit ends` | info | `internal/send` |
 | `sender: the job was paused while the unit sent; the unit is given back` | info | `internal/send` |
+| `sender: the sender could not be read; a masked key's unit is given back` | warn | `internal/send` |
 | `sender: the series of an ended job could not be ended; its lease runs out` | info | `internal/send` |
 | `sender: the state of an instance could not be read` | warn | `internal/send` |
 | `sender: the store refused a write of the unit as malformed; the unit's series is ended without it, never sent again in a loop` | error | `internal/send` |

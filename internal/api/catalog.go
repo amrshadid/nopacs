@@ -11,6 +11,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -122,6 +123,13 @@ func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRe
 	if f.Range, err = rangeOf(req.GetStartTime(), req.GetEndTime()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	m, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := m.timeFilter(!f.Range.IsZero()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if err := f.Validate(); err != nil {
 		return nil, c.failIn(d, st, withFilter(err))
 	}
@@ -135,8 +143,11 @@ func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRe
 	}
 	c.done(d, st)
 	out := &v1.ListPatientsResponse{Patients: make([]*v1.Patient, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
+	if m != nil {
+		out.MaskNotice = m.notice()
+	}
 	for _, it := range got.Items {
-		out.Patients = append(out.Patients, patientMessage(it))
+		out.Patients = append(out.Patients, patientMessageFor(m, it))
 	}
 	return out, nil
 }
@@ -163,8 +174,16 @@ func (s catalogService) GetPatient(ctx context.Context, req *v1.GetPatientReques
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
+	m, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
-	return &v1.GetPatientResponse{Patient: patientMessage(got)}, nil
+	out := &v1.GetPatientResponse{Patient: patientMessageFor(m, got)}
+	if m != nil {
+		out.MaskNotice = m.notice()
+	}
+	return out, nil
 }
 
 // ListStudies answers a page of a tenant's studies.
@@ -187,14 +206,32 @@ func (s catalogService) ListStudies(ctx context.Context, req *v1.ListStudiesRequ
 		StudyDateStart: req.GetStudyDateStart(), StudyDateEnd: req.GetStudyDateEnd(),
 		Modality: req.GetModality(), Receiver: req.GetReceiver(),
 	}
-	f.Originals = originalsFor(d)
+	m, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	if f.Order, err = orderOf(req.GetOrder()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A list by study date, or with a range of them, sorts and keeps rows
+	// by their true dates: under the mask only when it shows them as they
+	// are. A patient's visit order is the order of its dates, which a date
+	// moved by the patient's one shift keeps.
+	shown := true
+	switch {
+	case f.StudyDateStart != "" || f.StudyDateEnd != "" || f.Order == tenant.OrderStudyDate:
+		shown = m.keeps(tagStudyDate)
+	case f.Order == tenant.OrderVisit:
+		shown = m != nil && m.dates() != profile.MaskHidden
+	}
+	f.Originals = listOriginals(d, m, shown)
 	if f.Range, err = rangeOf(req.GetStartTime(), req.GetEndTime()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if f.ChangedSince, err = filterTime("changed_since", req.GetChangedSince()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := m.timeFilter(!f.Range.IsZero() || !f.ChangedSince.IsZero()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if err := f.Validate(); err != nil {
@@ -210,7 +247,10 @@ func (s catalogService) ListStudies(ctx context.Context, req *v1.ListStudiesRequ
 	}
 	out := &v1.ListStudiesResponse{Studies: make([]*v1.Study, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for _, it := range got.Items {
-		out.Studies = append(out.Studies, studyMessageFor(d.Masked(), it))
+		out.Studies = append(out.Studies, studyMessageFor(d.Masked(), m, it))
+	}
+	if m != nil {
+		out.MaskNotice = m.notice()
 	}
 	c.done(d, st)
 	return out, nil
@@ -241,8 +281,16 @@ func (s catalogService) GetStudy(ctx context.Context, req *v1.GetStudyRequest) (
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
+	m, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
-	return &v1.GetStudyResponse{Study: studyMessageFor(d.Masked(), got)}, nil
+	out := &v1.GetStudyResponse{Study: studyMessageFor(d.Masked(), m, got)}
+	if m != nil {
+		out.MaskNotice = m.notice()
+	}
+	return out, nil
 }
 
 // ListSeries answers a page of a tenant's series.
@@ -274,12 +322,26 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	f := tenant.SeriesFilter{
 		PatientLabel: parent.Patient, StudyLabel: parent.Study, LabelPrefix: req.GetLabelPrefix(),
 		Modality: req.GetModality(), DescriptionPrefix: tenant.FoldDescriptionPrefix(req.GetSeriesDescriptionPrefix()),
-		Receiver: req.GetReceiver(), Originals: originalsFor(d),
+		Receiver: req.GetReceiver(),
+	}
+	m, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
 	}
 	if f.Order, err = orderOf(req.GetOrder()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A prefix of descriptions, or an order by them, keeps and sorts rows
+	// by their true descriptions.
+	shown := true
+	if f.DescriptionPrefix != "" || f.Order == tenant.OrderSeriesDescription {
+		shown = m.keeps(tagSeriesDescription)
+	}
+	f.Originals = listOriginals(d, m, shown)
 	if f.Range, err = rangeOf(req.GetStartTime(), req.GetEndTime()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := m.timeFilter(!f.Range.IsZero()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if err := f.Validate(); err != nil {
@@ -295,7 +357,10 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	}
 	out := &v1.ListSeriesResponse{Series: make([]*v1.Series, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for _, it := range got.Items {
-		out.Series = append(out.Series, seriesMessageFor(d.Masked(), it))
+		out.Series = append(out.Series, seriesMessageFor(d.Masked(), m, it))
+	}
+	if m != nil {
+		out.MaskNotice = m.notice()
 	}
 	if err := withDefacing(ctx, p, got.Items, out.Series); err != nil {
 		return nil, c.failIn(d, st, err)
@@ -326,10 +391,18 @@ func (s catalogService) GetSeries(ctx context.Context, req *v1.GetSeriesRequest)
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
-	m := seriesMessageFor(d.Masked(), got)
+	mask, err := c.maskFor(ctx, d, st, req.GetTenant())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	m := seriesMessageFor(d.Masked(), mask, got)
 	if err := withDefacing(ctx, p, []tenant.CatalogSeries{got}, []*v1.Series{m}); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	return &v1.GetSeriesResponse{Series: m}, nil
+	out := &v1.GetSeriesResponse{Series: m}
+	if mask != nil {
+		out.MaskNotice = mask.notice()
+	}
+	return out, nil
 }

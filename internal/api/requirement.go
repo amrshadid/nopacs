@@ -705,10 +705,12 @@ var rules = map[string]rule{
 	}),
 
 	nopacsv1connect.JobServiceCreateJobProcedure: byMessage(func(r *v1.CreateJobRequest) (access.Requirement, access.Request) {
+		// A send chooses where data goes, which a masked key may do only
+		// to a sender its tenant lists for it (mask.send-to): the list
+		// lives in the tenant's database, so the handler judges it
+		// (maskedSend) before anything else, and refuses every other
+		// sender as the check would.
 		need := onTenantNamed(r.GetTenant(), master.RoleOperator)
-		if r.GetSend() != nil || r.GetSendBatch() != nil {
-			need = need.ChoosesDestination()
-		}
 		// A profile or pixel re-run rewrites what the archive's files say,
 		// by a rule or a template a person chose, in bulk: admin on the
 		// tenant, never a masked key (a preview counts what the files hold,

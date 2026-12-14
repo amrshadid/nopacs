@@ -492,7 +492,9 @@ func TestSettingCommands(t *testing.T) {
 		"Name:  test.retention\nValue: 400d\nFrom:  installation\n", "")
 	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0,
 		"NAME            VALUE  FROM\ntest.retention  90d    tenant lab1 (override)\n", "")
-	expect(t, r.run("setting", "list"), 0,
+	// More settings exist than one page of a list holds by default, so the
+	// whole list is asked for.
+	expect(t, r.run("setting", "list", "--all"), 0,
 		"NAME                            VALUE            FROM\n"+
 			"access.allowed-networks                          built-in default\n"+
 			"access.block-time               15m              built-in default\n"+
@@ -540,6 +542,11 @@ func TestSettingCommands(t *testing.T) {
 			"key.request.open-per-tenant     20               built-in default\n"+
 			"key.request.per-address         5                built-in default\n"+
 			"key.request.tenants                              built-in default\n"+
+			"mask                            off              built-in default\n"+
+			"mask.exact-lookup               false            built-in default\n"+
+			"mask.keep                                        built-in default\n"+
+			"mask.searches-per-hour          600              built-in default\n"+
+			"mask.send-to                                     built-in default\n"+
 			"mpps.keep                       30d              built-in default\n"+
 			"qr.caller-associations          8                built-in default\n"+
 			"qr.caller-finds-per-minute      600              built-in default\n"+
@@ -601,7 +608,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 96 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 100 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

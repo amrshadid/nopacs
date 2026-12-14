@@ -256,10 +256,9 @@ var destinationWhen = map[string]func(proto.Message) bool{
 	nopacsv1connect.CorrectionServiceMoveProcedure:         nil,
 	nopacsv1connect.CorrectionServiceMergeProcedure:        nil,
 	nopacsv1connect.TransferServiceCreateTransferProcedure: nil,
-	nopacsv1connect.JobServiceCreateJobProcedure: func(m proto.Message) bool {
-		r, _ := m.(*v1.CreateJobRequest)
-		return r.GetSend() != nil
-	},
+	// A send job is not here: a masked key may make one to a sender its
+	// tenant lists for it, which the handler judges, so the requirement
+	// lets it through (TestMaskedKeySendsOnlyToListedSenders).
 	nopacsv1connect.ReceiverServiceCreateReceiverProcedure: func(m proto.Message) bool {
 		r, _ := m.(*v1.CreateReceiverRequest)
 		return forwards(r.GetReceiver()) || r.GetReceiver().GetDimse().GetQueryRetrieve() != nil ||

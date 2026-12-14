@@ -23,7 +23,7 @@ const (
 	// read a slice of a 1024-matrix CT at its own resolution.
 	mcpViewMaxSize     = 1024
 	mcpViewDefaultSize = 512
-	// mcpViewPageBytes bounds the pictures of one page of view_series, raw:
+	// mcpViewPageBytes bounds the pictures of one page of view_images in mode series, raw:
 	// a page stops before the picture that would pass it, and says where
 	// the next starts. Encoded as base64 it stays below the server's bound
 	// on an answer's pictures.

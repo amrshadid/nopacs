@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestMCPTopics guards the topic tools for a masked key: get_topics and
-// list_topic_names read at once and answer the server's rows; add_topics and
+// TestMCPTopics guards the topic tools for a masked key: read_topics reads at
+// once, in its two views, and answers the server's rows; add_topics and
 // remove_topics each answer a preview with what the row holds now and change
 // nothing until the token comes back; each tool's description says a topic
 // grants nothing, and the hints say a removal changes data; a name that
@@ -27,18 +27,23 @@ func TestMCPTopics(t *testing.T) {
 		hints[name], _ = tl["annotations"].(map[string]any)
 		descs[name], _ = tl["description"].(string)
 	}
-	for _, name := range []string{"add_topics", "remove_topics", "get_topics", "list_topic_names"} {
+	for _, name := range []string{"add_topics", "remove_topics", "read_topics"} {
 		if descs[name] == "" {
 			t.Fatalf("nopacs mcp lists no tool %s", name)
 		}
 	}
-	for _, name := range []string{"add_topics", "remove_topics", "get_topics"} {
-		if d := descs[name]; !strings.Contains(d, "grants nothing") && name != "get_topics" || !strings.Contains(d, "patient") {
+	for _, name := range []string{"get_topics", "list_topic_names"} {
+		if descs[name] != "" {
+			t.Errorf("nopacs mcp still lists %s, which read_topics answers", name)
+		}
+	}
+	for _, name := range []string{"add_topics", "remove_topics", "read_topics"} {
+		if d := descs[name]; !strings.Contains(d, "grants nothing") || !strings.Contains(d, "patient") {
 			t.Errorf("the description of %s is %q, want it to say what a topic is and how a row is named", name, d)
 		}
 	}
-	if h := hints["get_topics"]; h["readOnlyHint"] != true {
-		t.Errorf("get_topics hints %v, want read only", h)
+	if h := hints["read_topics"]; h["readOnlyHint"] != true {
+		t.Errorf("read_topics hints %v, want read only", h)
 	}
 	if h := hints["add_topics"]; h["readOnlyHint"] != false || h["destructiveHint"] != false || h["idempotentHint"] != true {
 		t.Errorf("add_topics hints %v, want a change that is not destructive and is idempotent", h)
@@ -63,15 +68,15 @@ func TestMCPTopics(t *testing.T) {
 		t.Fatalf("the server holds %v, want batch-3 and to-check", got)
 	}
 
-	got := m.toolDoc("get_topics", `{"tenant":"lab1","patient":"pat-01","study":"stu-01"}`)
+	got := m.toolDoc("read_topics", `{"view":"row","tenant":"lab1","patient":"pat-01","study":"stu-01"}`)
 	topics, _ := got["row"].(map[string]any)["topics"].([]any)
 	if len(topics) != 2 || topics[0].(map[string]any)["topic"] != "batch-3" || topics[1].(map[string]any)["topic"] != "to-check" {
-		t.Errorf("get_topics answered %v, want the two topics in order of name", got)
+		t.Errorf("read_topics (row) answered %v, want the two topics in order of name", got)
 	}
-	names := m.toolDoc("list_topic_names", `{"tenant":"lab1","level":"study"}`)
+	names := m.toolDoc("read_topics", `{"view":"names","tenant":"lab1","level":"study"}`)
 	rows, _ := names["names"].([]any)
 	if len(rows) != 2 || rows[0].(map[string]any)["topic"] != "batch-3" || rows[0].(map[string]any)["rows"] != "1" {
-		t.Errorf("list_topic_names answered %v, want the two names with one row each", names)
+		t.Errorf("read_topics (names) answered %v, want the two names with one row each", names)
 	}
 
 	remove := `{"action":"topic remove","args":["lab1","pat-01/stu-01","batch-3"]}`
@@ -103,16 +108,16 @@ func TestMCPTopics(t *testing.T) {
 	if !isErr || !strings.Contains(text, "not an action of remove_topics") {
 		t.Errorf("another tool's action: error %v, %q; want it refused naming the tool", isErr, text)
 	}
-	text, isErr = m.tool("get_topics", `{"tenant":"lab1","patient":"pat-01","series":"ser-01"}`)
+	text, isErr = m.tool("read_topics", `{"view":"row","tenant":"lab1","patient":"pat-01","series":"ser-01"}`)
 	if !isErr || !strings.Contains(text, `"series" needs "study"`) {
 		t.Errorf("a series without its study: error %v, %q; want INVALID_ARGUMENT naming it", isErr, text)
 	}
 
 	// A row the masked key may not see is not found, and so is every change.
 	r.fake.HideTopicRow("lab1", "pat-hidden")
-	text, isErr = m.tool("get_topics", `{"tenant":"lab1","patient":"pat-hidden"}`)
+	text, isErr = m.tool("read_topics", `{"view":"row","tenant":"lab1","patient":"pat-hidden"}`)
 	if !isErr || !strings.Contains(text, "NOT_FOUND") {
-		t.Errorf("get_topics on a hidden row: error %v, %q; want NOT_FOUND", isErr, text)
+		t.Errorf("read_topics on a hidden row: error %v, %q; want NOT_FOUND", isErr, text)
 	}
 	hidden := `{"action":"topic add","args":["lab1","pat-hidden","a"]}`
 	p = m.toolDoc("add_topics", hidden)

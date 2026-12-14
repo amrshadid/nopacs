@@ -100,7 +100,7 @@ class SearchOrder(_message.Message):
     def __init__(self, field: _Optional[str] = ..., descending: _Optional[bool] = ...) -> None: ...
 
 class SearchResponse(_message.Message):
-    __slots__ = ("patients", "studies", "series", "next_page_token", "total_count", "total_is_lower_bound", "facet", "instances")
+    __slots__ = ("patients", "studies", "series", "next_page_token", "total_count", "total_is_lower_bound", "facet", "instances", "mask_notice", "total_fewer_than")
     PATIENTS_FIELD_NUMBER: _ClassVar[int]
     STUDIES_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
@@ -109,6 +109,8 @@ class SearchResponse(_message.Message):
     TOTAL_IS_LOWER_BOUND_FIELD_NUMBER: _ClassVar[int]
     FACET_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    MASK_NOTICE_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_FEWER_THAN_FIELD_NUMBER: _ClassVar[int]
     patients: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Patient]
     studies: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Study]
     series: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.Series]
@@ -117,15 +119,19 @@ class SearchResponse(_message.Message):
     total_is_lower_bound: bool
     facet: _containers.RepeatedCompositeFieldContainer[FacetValue]
     instances: _containers.RepeatedCompositeFieldContainer[_catalog_pb2.SearchInstance]
-    def __init__(self, patients: _Optional[_Iterable[_Union[_catalog_pb2.Patient, _Mapping]]] = ..., studies: _Optional[_Iterable[_Union[_catalog_pb2.Study, _Mapping]]] = ..., series: _Optional[_Iterable[_Union[_catalog_pb2.Series, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ..., total_is_lower_bound: _Optional[bool] = ..., facet: _Optional[_Iterable[_Union[FacetValue, _Mapping]]] = ..., instances: _Optional[_Iterable[_Union[_catalog_pb2.SearchInstance, _Mapping]]] = ...) -> None: ...
+    mask_notice: _catalog_pb2.MaskNotice
+    total_fewer_than: int
+    def __init__(self, patients: _Optional[_Iterable[_Union[_catalog_pb2.Patient, _Mapping]]] = ..., studies: _Optional[_Iterable[_Union[_catalog_pb2.Study, _Mapping]]] = ..., series: _Optional[_Iterable[_Union[_catalog_pb2.Series, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ..., total_is_lower_bound: _Optional[bool] = ..., facet: _Optional[_Iterable[_Union[FacetValue, _Mapping]]] = ..., instances: _Optional[_Iterable[_Union[_catalog_pb2.SearchInstance, _Mapping]]] = ..., mask_notice: _Optional[_Union[_catalog_pb2.MaskNotice, _Mapping]] = ..., total_fewer_than: _Optional[int] = ...) -> None: ...
 
 class FacetValue(_message.Message):
-    __slots__ = ("value", "count")
+    __slots__ = ("value", "count", "fewer_than")
     VALUE_FIELD_NUMBER: _ClassVar[int]
     COUNT_FIELD_NUMBER: _ClassVar[int]
+    FEWER_THAN_FIELD_NUMBER: _ClassVar[int]
     value: str
     count: int
-    def __init__(self, value: _Optional[str] = ..., count: _Optional[int] = ...) -> None: ...
+    fewer_than: int
+    def __init__(self, value: _Optional[str] = ..., count: _Optional[int] = ..., fewer_than: _Optional[int] = ...) -> None: ...
 
 class ListSearchAttributesRequest(_message.Message):
     __slots__ = ("tenant",)

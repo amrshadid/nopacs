@@ -152,7 +152,8 @@ type Jobs interface {
 	// returns it. A sender the tenant does not have is a precondition
 	// failure; a target the catalog does not hold is NotFound; a rebuild
 	// while a switch of a storage runs (Switching) is a precondition
-	// failure. The key that makes it is its audit entry's.
+	// failure. The key that makes it is its audit entry's, and so is
+	// whether a masked key made it (MaskedJob, Job.Masked).
 	CreateJob(ctx context.Context, j NewJob, audit master.AuditEntry, guard Guard) (Job, error)
 	// Job returns the job of that id with its counts now, or NotFound.
 	Job(ctx context.Context, id string) (Job, error)
@@ -173,8 +174,11 @@ type Jobs interface {
 	// again, and one whose sender was removed, are precondition failures.
 	// A series whose refused instances were not all listed (past
 	// job.failures-kept) is sent again whole, since the store no longer
-	// knows which of its instances were refused. The store adds the
-	// detail DetailRetryJob to the audit entry.
+	// knows which of its instances were refused. The retry is a masked
+	// key's (Job.Masked) when the ended job was, whoever retries it, or when
+	// a masked key retries it (MaskedJob): a person's retry does not lift
+	// the rule a masked key's job sends under. The store adds the detail
+	// DetailRetryJob to the audit entry.
 	RetryJob(ctx context.Context, id, newID string, now time.Time, audit master.AuditEntry, guard Guard) (ended, retry Job, err error)
 	// ListJobFailures returns a page of a job's failures, those refused
 	// and, with includeWarnings, those sent with a warning, in byte order
@@ -260,6 +264,15 @@ type JobWork interface {
 	// it sent) is not queued again: it is completed and its series ended,
 	// counted in the job's series done, in the same transaction.
 	ReleaseJobUnit(ctx context.Context, fence WorkFence, due time.Time, reason string, now time.Time) error
+	// StopJobUnit ends the leased unit's job as canceled with reason, as
+	// CancelJob does (its queued units ended with it, its event written),
+	// with audit, the server's entry, in the same transaction: for a job the
+	// server itself finds it may no longer run (JobReasonMaskedSender). The
+	// unit stays leased; its worker ends it as for any canceled job
+	// (EndJobSeries, or CompleteWork for a listing), and what it records
+	// meanwhile is kept. A job ended already is answered as it stands,
+	// writing nothing; a lease lost is ErrLeaseLost.
+	StopJobUnit(ctx context.Context, fence WorkFence, reason string, now time.Time, audit master.AuditEntry) (Job, error)
 	// SeenUIDs looks up UIDs among the catalog's Study Instance UIDs of
 	// studies, Series Instance UIDs of series and SOP Instance UIDs of
 	// instances, at most MaxSeenUIDs of each list, each answered once: which

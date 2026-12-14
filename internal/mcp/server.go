@@ -79,10 +79,21 @@ type Tool struct {
 	// from the archive (a change's preview): they are cleaned of invisible
 	// and control characters but never cut.
 	OwnMembers []string
+	// OutputSchema, when set, is the JSON Schema of the object the tool's text
+	// answer holds (MCP 2026-07-28, "Tool", outputSchema). A tool that sets it
+	// answers its JSON also as structuredContent beside the text, the same
+	// document after the same cleaning, so a client may read either. It is
+	// set only for a tool whose answer is a JSON object.
+	OutputSchema json.RawMessage
 	// Call answers a call with the text the assistant reads. An error is
 	// answered as a tool error (isError) with its text, so the assistant can
 	// correct the call; its text must hold nothing the assistant may not see.
 	Call func(ctx context.Context, args Args) (string, error)
+	// Timeout, when set, bounds a call of this tool instead of
+	// Server.Timeout: for a tool whose work is long by nature and bounded by
+	// its own limits (a download of a capped set), which a timeout set for
+	// one call to the archive would cut short. A cancellation still ends it.
+	Timeout time.Duration
 	// Answer, instead of Call, answers with parts of text and pictures (MCP
 	// 2025-06-18 and 2026-07-28, "Tool Result": TextContent and
 	// ImageContent; image content exists in every revision this server
@@ -165,6 +176,21 @@ type Server struct {
 	mu      sync.Mutex
 	legacy  string // the version an initialize fixed; empty before one
 	active  map[string]*running
+	// legacyElicit says the client that initialized declared it can be
+	// asked a form (elicitation), so a change asks the person over the
+	// stream.
+	legacyElicit bool
+	// ended is closed when the stream's input ends, which releases the
+	// requests of the server still waiting for a response; nil before
+	// Serve, and for the HTTP transport, which has no stream.
+	ended chan struct{}
+	// requests counts the requests of the server sent, for their ids;
+	// waiting holds each one waiting for its response, by id.
+	requests int64
+	waiting  map[string]chan reply
+	// approvals seals the state of a question to the person that a
+	// 2026-07-28 client echoes.
+	approvals approvals
 }
 
 // toolEntry is a tool with what was read of its schema.
@@ -194,6 +220,13 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	// close its end at once. Only ctx (a signal) stops the requests.
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	// Once the input ends no response can arrive: a request of the server
+	// still waiting is released first, before the wait for what runs.
+	ended := make(chan struct{})
+	s.mu.Lock()
+	s.ended = ended
+	s.mu.Unlock()
+	defer close(ended)
 	readCtx, stopReading := context.WithCancel(ctx)
 	defer stopReading()
 	type read struct {
@@ -310,7 +343,8 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 		return
 	}
 	if m.Method == "" {
-		return // a response from the client
+		s.deliver(m) // a response from the client
+		return
 	}
 	if m.ID == nil {
 		s.notify(m)
@@ -354,10 +388,17 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 		s.out.send(response{ID: m.ID, Error: &rpcError{Code: codeInvalidRequest, Message: "a request with this id is still running"}})
 		return
 	}
-	rctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	limit := s.timeoutOf(m)
+	rctx, cancel := context.WithTimeout(ctx, limit)
 	run := &running{cancel: cancel}
 	s.active[key] = run
 	s.mu.Unlock()
+	// A request that asked for progress gets a sink its tool may report to;
+	// it is closed before the answer is sent, so no notice follows it.
+	sink := s.progressSink(m)
+	if sink != nil {
+		rctx = context.WithValue(rctx, progressKey{}, sink)
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -374,8 +415,9 @@ func (s *Server) handle(ctx context.Context, line []byte, wg *sync.WaitGroup) {
 			res, rerr, tool = s.answerLater(rctx, m, era)
 			<-s.slots
 		case <-rctx.Done():
-			rerr = &rpcError{Code: codeInternal, Message: fmt.Sprintf("waited %s for one of the %d running requests to answer; send this again", s.Timeout, s.MaxInFlight)}
+			rerr = &rpcError{Code: codeInternal, Message: fmt.Sprintf("waited %s for one of the %d running requests to answer; send this again", limit, s.MaxInFlight)}
 		}
+		sink.close()
 		s.mu.Lock()
 		delete(s.active, key)
 		canceled := run.canceled
@@ -495,7 +537,11 @@ func (s *Server) finish(m message, era string, res map[string]any, rerr *rpcErro
 		return response{ID: m.ID, Error: rerr}
 	}
 	if era == ModernVersion {
-		res["resultType"] = "complete"
+		// A call that asks the person is answered input_required, which
+		// its result already says; every other result is complete.
+		if _, set := res["resultType"]; !set {
+			res["resultType"] = "complete"
+		}
 		res["_meta"] = map[string]any{metaServerInfo: s.info()}
 	}
 	b, err := json.Marshal(res)

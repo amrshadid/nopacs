@@ -343,7 +343,12 @@ var maskedSettingMessages = map[settings.MaskedReason]string{
 	settings.MaskedRecord:      messageRecordMasked,
 	settings.MaskedSafeguard:   messageSafeguardMasked,
 	settings.MaskedFace:        messageFaceMasked,
+	settings.MaskedMask:        messageMaskMasked,
 }
+
+// messageMaskMasked refuses a masked key the settings of the mask that
+// holds it.
+const messageMaskMasked = "what the mask shows a masked key of data archived as received, and how it may search it, is decided by a person, never by a masked key"
 
 // messageFaceMasked refuses a masked key the setting that would let it be
 // drawn pictures of heads not defaced.

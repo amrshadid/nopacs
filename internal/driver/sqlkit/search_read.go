@@ -178,6 +178,11 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		}
 		if q.Count {
 			out.Total, out.Counted, out.AtLeast = min(n, bound), true, n > bound
+			if q.PatientFloor > 0 {
+				if out.PatientCount, err = r.patientsUpTo(ctx, q.Level, sq, q.PatientFloor); err != nil {
+					return out, err
+				}
+			}
 		}
 		if q.Facet != nil {
 			if n > bound {
@@ -305,6 +310,28 @@ func (r SearchReader[T]) countUpTo(ctx context.Context, sq query.SQL, bound int6
 	return n, err
 }
 
+// patientColumn returns the column of a level's search table that holds the
+// id of a row's patient: the patient's own id at the patient level.
+func patientColumn(level query.Level) string {
+	t, _ := search.Registry().Table(level)
+	if level == query.LevelPatient {
+		return t.Key
+	}
+	return t.Parents[query.LevelPatient]
+}
+
+// patientsUpTo counts the patients the rows a compiled search matches
+// belong to, reading at most floor of them: a caller needs to know only
+// whether the floor is reached.
+func (r SearchReader[T]) patientsUpTo(ctx context.Context, level query.Level, sq query.SQL, floor int64) (int64, error) {
+	pc := sq.Alias + "." + patientColumn(level)
+	text := "SELECT count(*) FROM (SELECT DISTINCT " + pc + " FROM " + sq.From + " WHERE " + sq.Where + " LIMIT " + // #nosec G202 -- as in Search.
+		strconv.FormatInt(floor, 10) + ") AS counted"
+	var n int64
+	err := r.Run.One(ctx, "the search", "the search's patients cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error { return row.Scan(&n) })
+	return n, err
+}
+
 // facet counts the rows of a compiled search by the values of one field.
 func (r SearchReader[T]) facet(ctx context.Context, fields *query.Registry, q tenant.SearchQuery, sq query.SQL) ([]tenant.FacetCount, error) {
 	// A field held at several levels counts the values of the level
@@ -339,20 +366,31 @@ func (r SearchReader[T]) facet(ctx context.Context, fields *query.Registry, q te
 		held = value + " IS NOT NULL"
 		none = "NOT EXISTS (SELECT 1 FROM " + col.Values + " nv WHERE " + col.PickWhere("nv") + "nv." + vk + " = " + sq.Alias + "." + reg.Key + ")"
 	}
-	text := "SELECT " + value + ", " + count + " FROM " + from + " WHERE (" + sq.Where + ") AND " + held + " GROUP BY " + value + // #nosec G202 -- as in Search.
+	// With a floor, each value's rows are also counted by their patients,
+	// in the same read (SearchQuery.PatientFloor).
+	patients, nonePatients := "", ""
+	if q.PatientFloor > 0 {
+		patients = ", count(DISTINCT " + sq.Alias + "." + patientColumn(q.Level) + ")"
+		nonePatients = patients
+	}
+	text := "SELECT " + value + ", " + count + patients + " FROM " + from + " WHERE (" + sq.Where + ") AND " + held + " GROUP BY " + value + // #nosec G202 -- as in Search.
 		" ORDER BY " + count + " DESC, " + value + " LIMIT " + strconv.Itoa(tenant.MaxFacetValues)
 	var out []tenant.FacetCount
 	err := r.Run.Rows(ctx, "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error {
 		var f tenant.FacetCount
+		counts := []any{&f.Count}
+		if patients != "" {
+			counts = append(counts, &f.Patients)
+		}
 		if col.Type == query.TypeNumber {
 			var v sql.NullFloat64
-			if err := row.Scan(&v, &f.Count); err != nil {
+			if err := row.Scan(append([]any{&v}, counts...)...); err != nil {
 				return err
 			}
 			f.Value = strconv.FormatFloat(v.Float64, 'g', -1, 64)
 		} else {
 			var v sql.NullString
-			if err := row.Scan(&v, &f.Count); err != nil {
+			if err := row.Scan(append([]any{&v}, counts...)...); err != nil {
 				return err
 			}
 			f.Value = v.String
@@ -363,12 +401,18 @@ func (r SearchReader[T]) facet(ctx context.Context, fields *query.Registry, q te
 	if err != nil {
 		return nil, err
 	}
-	var missing int64
-	text = "SELECT count(*) FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + none // #nosec G202 -- as in Search.
-	if err := r.Run.One(ctx, "the facet", "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error { return row.Scan(&missing) }); err != nil {
+	var missing tenant.FacetCount
+	text = "SELECT count(*)" + nonePatients + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + none // #nosec G202 -- as in Search.
+	err = r.Run.One(ctx, "the facet", "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error {
+		if nonePatients != "" {
+			return row.Scan(&missing.Count, &missing.Patients)
+		}
+		return row.Scan(&missing.Count)
+	})
+	if err != nil {
 		return nil, err
 	}
-	return tenant.WithNoValue(out, missing), nil
+	return tenant.WithNone(out, missing), nil
 }
 
 // load reads the rows of the ids from the catalog's tables, in the order

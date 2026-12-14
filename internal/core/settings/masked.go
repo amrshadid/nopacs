@@ -59,6 +59,10 @@ const (
 	// MaskedFace is whether pictures of heads not defaced may be drawn for
 	// a masked key: the face they show leaves the site with them.
 	MaskedFace
+	// MaskedMask is what the mask shows a masked key of data archived as
+	// received, how it may search it and how often: the key the mask holds
+	// to it may never loosen it.
+	MaskedMask
 )
 
 // maskedRefusals are the settings a masked key may never change, with why.
@@ -125,6 +129,12 @@ var maskedRefusals = map[string]MaskedReason{
 	StorageReserve:         MaskedSafeguard,
 
 	DefaceMaskedPictures: MaskedFace,
+
+	Mask:                MaskedMask,
+	MaskKeep:            MaskedMask,
+	MaskExactLookup:     MaskedMask,
+	MaskSearchesPerHour: MaskedMask,
+	MaskSendTo:          MaskedMask,
 }
 
 // MaskedRefusal says why a masked key may never set or unset the setting

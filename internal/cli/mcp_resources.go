@@ -106,7 +106,7 @@ func (t *mcpTools) read(ctx context.Context, uri string) (mcp.Contents, error) {
 		if err != nil {
 			return mcp.Contents{}, fmt.Errorf("INTERNAL: the agent guide could not be written: %w", err)
 		}
-		return mcp.Contents{MIMEType: "text/plain", Text: t.imageToolsGuide() + "\n" + text}, nil
+		return mcp.Contents{MIMEType: "text/plain", Text: flowsGuide() + t.imageToolsGuide() + "\n" + text + "\n" + mcpHandOverGuide(t.root)}, nil
 	case mcpConditionsURI:
 		return mcp.Contents{MIMEType: "text/markdown", Text: mcpConditions}, nil
 	}

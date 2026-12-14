@@ -43,6 +43,10 @@ const (
 	// ExportMoreTrailer says whether rows that match were left out because
 	// the request's limit was reached: "true" or "false".
 	ExportMoreTrailer = "Nopacs-More"
+	// ExportMaskHeader is the header of an export a masked key makes of a
+	// tenant whose mask is on: what the mask changed in the rows, in one
+	// line.
+	ExportMaskHeader = "Nopacs-Mask-Notice"
 )
 
 // exportPage is how many rows one page of an export reads: one search page,
@@ -381,6 +385,25 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		Level: req.level, Condition: req.node, Order: req.order, Fields: req.exportNames(), Hide: originalsFor(d) == tenant.OriginalsHidden,
 		Page: master.Page{Limit: exportPage}, Now: c.now(),
 	}
+	m, err := c.maskFor(ctx, d, st, r.PathValue("tenant"))
+	if err != nil {
+		return c.failIn(d, st, err)
+	}
+	// An exact lookup is answered labels only, as a search answers it.
+	exact := false
+	if m != nil {
+		// An export is a search written out: the mask checks it as one.
+		// Its columns are not checked: a column the mask withholds is
+		// answered empty, as the notice in ExportMaskHeader says.
+		command := "nopacs search " + r.PathValue("tenant") + " '<the same condition>' --level " + string(q.Level) + " --all"
+		more, ok, merr := c.maskSearch(d, m, &q, command)
+		exact = ok
+		details = withDetails(details, more)
+		if merr != nil {
+			return c.failWith(d, st, access.Facts{Details: details}, merr)
+		}
+	}
+	received := &asReceived{p: p}
 	if err := c.sortRows(ctx, st, &q); err != nil {
 		return c.failIn(d, st, err)
 	}
@@ -407,8 +430,16 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return c.failIn(d, st, listError(err, q.Page.Cursor))
 	}
+	if m != nil {
+		if err := m.page(ctx, received, &page, exact); err != nil {
+			return c.failIn(d, st, err)
+		}
+	}
 
 	h := w.Header()
+	if m != nil {
+		h.Set(ExportMaskHeader, m.noticeText())
+	}
 	h.Set("Content-Type", exportCSVType)
 	if !req.csv {
 		h.Set("Content-Type", exportJSONLType)
@@ -475,6 +506,11 @@ func (c *core) export(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		sized(rows)
 		if page, err = p.Search(ctx, q); err != nil {
 			return cut(listError(err, q.Page.Cursor))
+		}
+		if m != nil {
+			if err := m.page(ctx, received, &page, exact); err != nil {
+				return cut(err)
+			}
 		}
 	}
 	if err := out.End(rows, more); err != nil {

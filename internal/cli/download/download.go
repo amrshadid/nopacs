@@ -5,6 +5,7 @@ package download
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,9 @@ type Options struct {
 	// OnPlan, when set, is told what the set holds once the listing is done,
 	// before the first byte is fetched. It is serialized with OnProgress.
 	OnPlan func(Plan)
+	// Digest asks for Plan.Digest, so a caller can tell that a later run
+	// names the very files an earlier plan showed.
+	Digest bool
 	// Search, when set, says the set is a search's: Refs are the rows the
 	// search found. The run freezes the set before the first byte, lists
 	// every file with the length and SHA-256 announced and records them with
@@ -165,6 +169,11 @@ type Result struct {
 // DefaultMaxFrozen is the most files a frozen set holds: it keeps the memory
 // of the plan and the size of the selection file bounded.
 const DefaultMaxFrozen = 1_000_000
+
+// ErrTooManyFrozen is in the chain of the error of a search that finds more
+// files than Options.MaxFrozen, so a caller with a bound of its own can say
+// it in its own words.
+var ErrTooManyFrozen = errors.New("the search finds more files than one frozen set holds")
 
 // frozenRefs returns the references of a frozen set's files, each checked as
 // ParseRef checks one.
@@ -285,7 +294,7 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 		sel.path = ""
 	}
 	r := &run{o: o, c: o.Client, tenant: o.Tenant, root: root, clk: clk, sel: sel, phase: PhaseListing,
-		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now(), count: newCount(excludes), media: media}
+		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now(), count: newCount(excludes, o.Digest), media: media}
 	if o.Search != nil {
 		sel.search, sel.frozen = o.Search, o.Frozen
 		if o.Frozen == nil {

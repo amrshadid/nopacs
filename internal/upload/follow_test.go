@@ -99,6 +99,32 @@ func TestFollowGivesUpOnAReceptionStillBeingHandled(t *testing.T) {
 	}
 }
 
+// TestFollowUntilFoundEndsOnceEachStudyHasAReception guards the glance an
+// assistant's upload takes: it reads again while no reception is listed yet
+// (the server opens one a moment after answering), and ends as soon as each
+// study has one, still receiving, without waiting for it to settle or for
+// its timeout.
+func TestFollowUntilFoundEndsOnceEachStudyHasAReception(t *testing.T) {
+	fake, cl := followRig(t)
+	since := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	o := FollowOptions{Tenant: "lab1", Receiver: Receiver{Name: "web"}, Since: since, Studies: []string{ctSmallStudy},
+		Timeout: time.Hour, UntilFound: true}
+	waited := 0
+	o.test.wait = func(ctx context.Context, _ time.Duration) error {
+		waited++
+		fake.AddReception("lab1", &v1.Reception{Id: "rc-1", Receiver: "web", StudyInstanceUid: "2.25.1",
+			Step: v1.ReceptionStep_RECEPTION_STEP_RECEIVING, StartTime: timestamppb.New(since.Add(time.Second))})
+		return ctx.Err()
+	}
+	f, err := Follow(t.Context(), cl, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waited != 1 || f.TimedOut || len(f.Receptions) != 1 || f.Receptions[0].ID != "rc-1" || f.Receptions[0].Ended {
+		t.Fatalf("after %d waits, followed %+v; want the one reception, still receiving, after one wait", waited, f)
+	}
+}
+
 // TestFollowTakesOnlyItsKeysReceptionsAndThoseStillOpen guards the follow
 // at a receiver that de-identifies, where UIDs cannot match: a reception
 // another key's upload made at the same time is never taken; a reception

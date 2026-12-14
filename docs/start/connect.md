@@ -660,9 +660,9 @@ another user of the computer or in a sandbox, or keep only the assistant's
 masked context on that computer. A chat application that only starts `nopacs
 mcp` has no such access.
 
-The image tools are `contact_sheet` (many images of a series tiled into one
-picture), `view_series`, `view_instance` and `image_attributes`; an assistant
-that can see pictures uses them to look at a series. Every call the assistant
+The image tool is `view_images`, with a mode: `sheet` (many images of a series
+tiled into one picture), `series`, `instance` and `attributes`; an assistant
+that can see pictures uses it to look at a series. Every call the assistant
 makes is in the server's audit log under its key.
 
 Save the masked key and a context for it, as in step 3, under another name

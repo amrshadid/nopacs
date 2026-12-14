@@ -136,9 +136,15 @@ type SearchServiceClient interface {
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the level, the condition's
 	// fields and the order's fields and directions (never a value) in details,
-	// and the saved search's name under "saved" for a saved search's run.
+	// and the saved search's name under "saved" for a saved search's run; a
+	// masked key's search through the mask also records "mask": "search",
+	// "exact-lookup" or "hidden-field" (with the field refused under
+	// "mask_field").
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid (a
+	// does not exist, for a caller who may not list every tenant; a masked
+	// key's condition, order or facet naming a field the mask hides),
+	// resource exhausted (a masked key's searches through the mask past
+	// mask.searches-per-hour), invalid (a
 	// condition that does not parse, names a field the search tables do not
 	// hold, compares a value of another type, or that no index serves; a
 	// facet of a field of another level; an order of a field that does not
@@ -349,9 +355,15 @@ type SearchServiceHandler interface {
 	// Role: reader on the tenant.
 	// Audit: one entry in the tenant's log, with the level, the condition's
 	// fields and the order's fields and directions (never a value) in details,
-	// and the saved search's name under "saved" for a saved search's run.
+	// and the saved search's name under "saved" for a saved search's run; a
+	// masked key's search through the mask also records "mask": "search",
+	// "exact-lookup" or "hidden-field" (with the field refused under
+	// "mask_field").
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
-	// does not exist, for a caller who may not list every tenant), invalid (a
+	// does not exist, for a caller who may not list every tenant; a masked
+	// key's condition, order or facet naming a field the mask hides),
+	// resource exhausted (a masked key's searches through the mask past
+	// mask.searches-per-hour), invalid (a
 	// condition that does not parse, names a field the search tables do not
 	// hold, compares a value of another type, or that no index serves; a
 	// facet of a field of another level; an order of a field that does not

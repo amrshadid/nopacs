@@ -134,7 +134,7 @@ const session = [
   { dir: '←', line: '1 series · CT · 65 instances · labels, no names' },
   { dir: '→', line: 'series_metadata  PatientName, of a study kept as received' },
   { dir: '←', line: 'PERMISSION_DENIED: a masked key is never answered an original value', red: true },
-  { dir: '→', line: 'contact_sheet  the CT, window lung' },
+  { dir: '→', line: 'view_images  the CT, window lung' },
   { dir: '←', line: '8 labeled tiles: drawn only because the pixels are known clean' },
   { dir: '→', line: 'manage_settings  a change' },
   { dir: '←', line: 'a preview and a confirm token: nothing changes until a second call' },

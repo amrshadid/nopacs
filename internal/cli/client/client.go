@@ -620,6 +620,16 @@ type Detail struct {
 	Naming *v1.NamingFault
 }
 
+// Answered reports whether the chain of err holds an error the server sent
+// (a refusal, with its code and details), as opposed to a call that got no
+// answer: a connection refused or cut, a certificate, a deadline. A stream's
+// error carries no request id, so this is how its refusal is told from
+// silence.
+func Answered(err error) bool {
+	var ce *connect.Error
+	return errors.As(err, &ce) && ce.IsRemote()
+}
+
 // DetailOf returns the Detail of the API error found anywhere in the chain
 // of err, and false when err holds no API error (a failure before an
 // answer came: a connection, a certificate, a deadline of this program).

@@ -121,6 +121,11 @@ type FollowOptions struct {
 	Timeout time.Duration
 	// OnUpdate, when set, is told the receptions after each reading.
 	OnUpdate func([]Reception)
+	// UntilFound ends the follow once every study has a reception, ended or
+	// not: the server opens a reception as it handles a request, a moment
+	// after answering it, so a caller that answers at once waits this long
+	// to name them.
+	UntilFound bool
 
 	// test holds what a test changes.
 	test followSeams
@@ -191,7 +196,7 @@ func Follow(ctx context.Context, cl *client.Client, o FollowOptions) (*Followed,
 				complete = complete && seen[u]
 			}
 		}
-		if complete && allEnded {
+		if complete && (allEnded || o.UntilFound) {
 			out.Receptions = taken
 			break
 		}
