@@ -67,19 +67,29 @@ class StudyLinkServiceStub:
     a deleted study is answered as not found. To hand over a set that never
     changes, make a download package (DownloadService).
 
+    Off until turned on. A tenant makes and serves no study link until an admin
+    of the tenant sets study-link.enabled to true: to let people outside read is
+    a choice a person makes. Set back to false, it stops every open link at its
+    next request and cuts the answers in progress within seconds; no link is
+    revoked by it, so those that have not expired open again when it is turned
+    on. A masked key cannot change it.
+
     When it ends. A link is refused once it expires, is revoked
     (RevokeStudyLink), or the key that made it is revoked, suspended, expired
     or loses its grant on the tenant: the link and the key are read again at
-    every request, and an answer in progress is cut within seconds. A token
-    that is unknown, expired or revoked gets one and the same answer (401
-    Unauthorized), so it tells its holder nothing; who made the link sees its
-    state in GetStudyLink and ListStudyLinks.
+    every request, and an answer in progress is cut within seconds. A link of a
+    tenant handed to another installation is refused too, as no one could
+    revoke it, and restoring a backup revokes every open link. A token that is
+    unknown, expired or revoked, or that cannot be looked up now, gets one and
+    the same answer (401 Unauthorized), so it tells its holder nothing; who
+    made the link sees its state in GetStudyLink and ListStudyLinks.
 
     What the key decides. A link reads as the key that made it and never more:
-    the key's network rules are asked of the viewer's address, its bound on
-    open reads is shared by its links, and a masked key's link (access.proto,
-    masked keys) shows only what that key may see, so a series archived as
-    received stays refused.
+    the key's network rules are asked of the viewer's address, and a masked
+    key's link (access.proto, masked keys) shows only what that key may see, so
+    a series archived as received stays refused. The reads a link holds open at
+    once are counted apart from the key's own and bounded below them, so no
+    viewer keeps the platform from reading.
 
     A browser. A viewer served from another address is another origin: that
     origin must be listed in the installation's setting api.cors-origins, for
@@ -89,9 +99,9 @@ class StudyLinkServiceStub:
     platform that a link began or ended, with the link's id alone
     (StudyLinkChanged).
 
-    Bounds. The tenant's settings study-link.lifetime (7 days by default, 30 at
-    most) and study-link.per-key (how many open links one key holds) bound a
-    link.
+    Settings. The tenant's study-link.enabled (false by default) turns links on.
+    Its settings study-link.lifetime (7 days by default, 30 at most) and
+    study-link.per-key (how many open links one key holds) bound a link.
     """
 
     def __init__(self, channel):
@@ -164,19 +174,29 @@ class StudyLinkServiceServicer:
     a deleted study is answered as not found. To hand over a set that never
     changes, make a download package (DownloadService).
 
+    Off until turned on. A tenant makes and serves no study link until an admin
+    of the tenant sets study-link.enabled to true: to let people outside read is
+    a choice a person makes. Set back to false, it stops every open link at its
+    next request and cuts the answers in progress within seconds; no link is
+    revoked by it, so those that have not expired open again when it is turned
+    on. A masked key cannot change it.
+
     When it ends. A link is refused once it expires, is revoked
     (RevokeStudyLink), or the key that made it is revoked, suspended, expired
     or loses its grant on the tenant: the link and the key are read again at
-    every request, and an answer in progress is cut within seconds. A token
-    that is unknown, expired or revoked gets one and the same answer (401
-    Unauthorized), so it tells its holder nothing; who made the link sees its
-    state in GetStudyLink and ListStudyLinks.
+    every request, and an answer in progress is cut within seconds. A link of a
+    tenant handed to another installation is refused too, as no one could
+    revoke it, and restoring a backup revokes every open link. A token that is
+    unknown, expired or revoked, or that cannot be looked up now, gets one and
+    the same answer (401 Unauthorized), so it tells its holder nothing; who
+    made the link sees its state in GetStudyLink and ListStudyLinks.
 
     What the key decides. A link reads as the key that made it and never more:
-    the key's network rules are asked of the viewer's address, its bound on
-    open reads is shared by its links, and a masked key's link (access.proto,
-    masked keys) shows only what that key may see, so a series archived as
-    received stays refused.
+    the key's network rules are asked of the viewer's address, and a masked
+    key's link (access.proto, masked keys) shows only what that key may see, so
+    a series archived as received stays refused. The reads a link holds open at
+    once are counted apart from the key's own and bounded below them, so no
+    viewer keeps the platform from reading.
 
     A browser. A viewer served from another address is another origin: that
     origin must be listed in the installation's setting api.cors-origins, for
@@ -186,9 +206,9 @@ class StudyLinkServiceServicer:
     platform that a link began or ended, with the link's id alone
     (StudyLinkChanged).
 
-    Bounds. The tenant's settings study-link.lifetime (7 days by default, 30 at
-    most) and study-link.per-key (how many open links one key holds) bound a
-    link.
+    Settings. The tenant's study-link.enabled (false by default) turns links on.
+    Its settings study-link.lifetime (7 days by default, 30 at most) and
+    study-link.per-key (how many open links one key holds) bound a link.
     """
 
     def CreateStudyLink(self, request, context):
@@ -207,9 +227,10 @@ class StudyLinkServiceServicer:
         outside 1 minute to study-link.lifetime, a description too long), not
         found (no such study, or one a masked key may not see; a tenant that
         does not exist, for a caller who may list every tenant), failed
-        precondition (the key holds study-link.per-key open links; the local
-        operator; the tenant is moved or fenced, with the reason TENANT_MOVED or
-        TENANT_FENCED), unavailable.
+        precondition (study links are off for the tenant: study-link.enabled; the
+        key holds study-link.per-key open links; the local operator; the tenant
+        is moved or fenced, with the reason TENANT_MOVED or TENANT_FENCED),
+        unavailable.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -266,7 +287,7 @@ class StudyLinkServiceServicer:
         invalid (an id that is not one), not found (no such link, or one the
         caller may not see; a tenant that does not exist, for a caller who may
         list every tenant), failed precondition (the tenant is moved or fenced,
-        with the reason TENANT_MOVED or TENANT_FENCED: revoke the key instead),
+        with the reason TENANT_MOVED or TENANT_FENCED: its links open nothing),
         unavailable.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -346,19 +367,29 @@ class StudyLinkService:
     a deleted study is answered as not found. To hand over a set that never
     changes, make a download package (DownloadService).
 
+    Off until turned on. A tenant makes and serves no study link until an admin
+    of the tenant sets study-link.enabled to true: to let people outside read is
+    a choice a person makes. Set back to false, it stops every open link at its
+    next request and cuts the answers in progress within seconds; no link is
+    revoked by it, so those that have not expired open again when it is turned
+    on. A masked key cannot change it.
+
     When it ends. A link is refused once it expires, is revoked
     (RevokeStudyLink), or the key that made it is revoked, suspended, expired
     or loses its grant on the tenant: the link and the key are read again at
-    every request, and an answer in progress is cut within seconds. A token
-    that is unknown, expired or revoked gets one and the same answer (401
-    Unauthorized), so it tells its holder nothing; who made the link sees its
-    state in GetStudyLink and ListStudyLinks.
+    every request, and an answer in progress is cut within seconds. A link of a
+    tenant handed to another installation is refused too, as no one could
+    revoke it, and restoring a backup revokes every open link. A token that is
+    unknown, expired or revoked, or that cannot be looked up now, gets one and
+    the same answer (401 Unauthorized), so it tells its holder nothing; who
+    made the link sees its state in GetStudyLink and ListStudyLinks.
 
     What the key decides. A link reads as the key that made it and never more:
-    the key's network rules are asked of the viewer's address, its bound on
-    open reads is shared by its links, and a masked key's link (access.proto,
-    masked keys) shows only what that key may see, so a series archived as
-    received stays refused.
+    the key's network rules are asked of the viewer's address, and a masked
+    key's link (access.proto, masked keys) shows only what that key may see, so
+    a series archived as received stays refused. The reads a link holds open at
+    once are counted apart from the key's own and bounded below them, so no
+    viewer keeps the platform from reading.
 
     A browser. A viewer served from another address is another origin: that
     origin must be listed in the installation's setting api.cors-origins, for
@@ -368,9 +399,9 @@ class StudyLinkService:
     platform that a link began or ended, with the link's id alone
     (StudyLinkChanged).
 
-    Bounds. The tenant's settings study-link.lifetime (7 days by default, 30 at
-    most) and study-link.per-key (how many open links one key holds) bound a
-    link.
+    Settings. The tenant's study-link.enabled (false by default) turns links on.
+    Its settings study-link.lifetime (7 days by default, 30 at most) and
+    study-link.per-key (how many open links one key holds) bound a link.
     """
 
     @staticmethod

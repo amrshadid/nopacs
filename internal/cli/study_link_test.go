@@ -96,7 +96,12 @@ func TestStudyLinkFileKeepsTheLinkOffTheTerminal(t *testing.T) {
 	for _, more := range [][]string{nil, {"--json"}} {
 		file := path + strings.Join(more, "")
 		res := r.run(append([]string{"study", "link", "create", "lab1", "pat-01/stu-01", "--yes", "--link-file", file}, more...)...)
-		if res.code != 0 || strings.Contains(res.stdout+res.stderr, "nopacslink_") || !strings.Contains(res.stdout, file) {
+		named := strings.Contains(res.stdout, file)
+		if more != nil {
+			// Read as JSON, which writes a Windows path's separators escaped.
+			named = document(t, res)["linkFile"] == file
+		}
+		if res.code != 0 || strings.Contains(res.stdout+res.stderr, "nopacslink_") || !named {
 			t.Errorf("create --link-file %v: %+v", more, res)
 		}
 		b, err := os.ReadFile(file) //nolint:gosec // G304: the file this test named.

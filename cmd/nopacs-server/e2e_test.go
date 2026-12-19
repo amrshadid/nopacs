@@ -387,7 +387,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 			t.Errorf("%v: %+v, want exit 4 and the answer of an unknown name", args, r)
 		}
 	}
-	if out := s.ok(s.local, "setting", "list"); strings.Contains(out, "system.") {
+	if out := s.ok(s.local, "setting", "list", "--all"); strings.Contains(out, "system.") {
 		t.Errorf("setting list shows a reserved setting:\n%s", out)
 	}
 	s.ok(s.local, "tenant", "create", "lab2")
@@ -425,7 +425,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 	// --json on each list.
 	s.listDoc(s.ok(s.local, "key", "list", "--json"), "keys")
 	s.listDoc(s.ok(s.local, "grant", "list", "--key-id", keyID, "--json"), "grants")
-	s.listDoc(s.ok(s.local, "setting", "list", "--json"), "settings")
+	s.listDoc(s.ok(s.local, "setting", "list", "--all", "--json"), "settings")
 	s.listDoc(s.ok(s.local, "audit", "list", "--json"), "entries")
 
 	// A revoked key is refused on its next request.
