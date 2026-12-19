@@ -90,7 +90,7 @@ console.log(await nopacs.access.whoAmI({}));
 
 **Not on this page.** DICOMweb (`/tenants/<tenant>/dicom-web`, [DICOMweb](../api/dicomweb.md)), the FHIR
 ImagingStudy feed ([FHIR](../use/fhir.md)), the MCP server ([AI assistants over MCP](../use/mcp.md)), the download
-links ([links](../use/links.md)), the download package links ([packages](../use/packages.md)) and the health service ([Is the server up](../operate/health.md)) are served
+links ([links](../use/links.md)), the download package links ([packages](../use/packages.md)), the DICOMweb root of a study link ([study links](../use/study-links.md)) and the health service ([Is the server up](../operate/health.md)) are served
 beside this API and are not methods of the contract.
 
 ## Services and methods
@@ -442,6 +442,17 @@ StorageService adds, reads, changes, removes and tests a tenant's storages.
 | `DeleteStorage` | `/nopacs.v1.StorageService/DeleteStorage` | no | admin on the tenant | DeleteStorage removes a storage's configuration from a tenant. |
 | `TestStorage` | `/nopacs.v1.StorageService/TestStorage` | no | admin on the tenant | TestStorage writes one small object of random bytes to the storage, reads it back, compares its SHA-256 with what was written, and removes it, and reports each step. |
 
+### StudyLinkService
+
+StudyLinkService makes study links: a link lets its holder's DICOMweb viewer read one study of a tenant, read-only, until the link expires or is revoked.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreateStudyLink` | `/nopacs.v1.StudyLinkService/CreateStudyLink` | no | reader on the tenant | CreateStudyLink makes a link to one study and answers it with its token, once, and the DICOMweb root that holds the token. |
+| `GetStudyLink` | `/nopacs.v1.StudyLinkService/GetStudyLink` | no | reader on the tenant | GetStudyLink answers a link: the study it opens as the tenant holds it now, its state and its times. |
+| `ListStudyLinks` | `/nopacs.v1.StudyLinkService/ListStudyLinks` | no | reader on the tenant | ListStudyLinks answers a page of the links the caller may see, newest first. |
+| `RevokeStudyLink` | `/nopacs.v1.StudyLinkService/RevokeStudyLink` | no | reader on the tenant | RevokeStudyLink ends a link now: its next request is refused, and an answer in progress is cut within seconds. |
+
 ### TenantService
 
 TenantService creates, reads, lists and removes tenants: the independent archives of an installation, each with its own database.
@@ -507,4 +518,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 30 services and 198 methods.
+The contract has 31 services and 202 methods.

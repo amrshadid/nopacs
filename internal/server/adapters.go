@@ -19,6 +19,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api/codes"
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // errNoSuchMethod answers a procedure the table does not know, after the
@@ -350,9 +351,10 @@ const unnamedMethod = "/"
 // letters, digits and "_" not starting with a digit, and is at most
 // maxMethodName bytes; unnamedMethod for anything else. The path is
 // whatever a stranger sent, so nothing else of it is kept: no control
-// character, no unbounded length.
+// character, no unbounded length, and no path that holds a key or a link's
+// token, which has the shape of a method's name.
 func methodName(p string) string {
-	if len(p) > maxMethodName || len(p) < 4 || p[0] != '/' {
+	if len(p) > maxMethodName || len(p) < 4 || p[0] != '/' || secret.MayHoldCredential(p) {
 		return unnamedMethod
 	}
 	slash := strings.LastIndexByte(p, '/')

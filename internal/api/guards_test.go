@@ -108,6 +108,18 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"RevokePackage": func(c clients) outcome {
 			return call(c.downloads.RevokePackage, &v1.RevokePackageRequest{Tenant: "lab1", Id: "nopackage"})
 		},
+		"CreateStudyLink": func(c clients) outcome {
+			return call(c.studyLinks.CreateStudyLink, &v1.CreateStudyLinkRequest{Tenant: "lab1", Study: "not/here"})
+		},
+		"GetStudyLink": func(c clients) outcome {
+			return call(c.studyLinks.GetStudyLink, &v1.GetStudyLinkRequest{Tenant: "lab1", Id: "nolink"})
+		},
+		"ListStudyLinks": func(c clients) outcome {
+			return call(c.studyLinks.ListStudyLinks, &v1.ListStudyLinksRequest{Tenant: "lab1"})
+		},
+		"RevokeStudyLink": func(c clients) outcome {
+			return call(c.studyLinks.RevokeStudyLink, &v1.RevokeStudyLinkRequest{Tenant: "lab1", Id: "nolink"})
+		},
 		"ReclaimTenant": func(c clients) outcome {
 			return call(c.tenants.ReclaimTenant, &v1.ReclaimTenantRequest{Name: "lab1"})
 		},

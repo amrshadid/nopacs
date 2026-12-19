@@ -67,7 +67,7 @@ func (a *Access) KeyRequestStatus(ctx context.Context, cred Credential, facts Re
 	if s, err := a.askSettingsNow(ctx); err != nil || !s.on() {
 		return KeyAskStatus{}, a.uniform(ctx, entry, reasonRequestsOff)
 	}
-	if cred.local || cred.link != "" || cred.accepted != nil || cred.key == "" {
+	if cred.local || cred.link != "" || cred.study != nil || cred.accepted != nil || cred.key == "" {
 		return KeyAskStatus{}, a.uniform(ctx, entry, reasonNoKey)
 	}
 	id, sec, err := secret.ParseAPIKey(cred.key)

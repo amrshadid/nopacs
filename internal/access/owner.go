@@ -45,5 +45,5 @@ func (a *Access) authenticateOwner(ctx context.Context, keyID string, facts Requ
 		return Principal{}, reason, nil
 	}
 	k.Hash = nil
-	return Principal{key: k, isKey: true}, "", nil
+	return Principal{key: k, isKey: true, vouched: true}, "", nil
 }

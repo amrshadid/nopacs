@@ -1318,7 +1318,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this comp
 | `--allow-unmasked` | bool |  | also accept a key that is not masked, which can read original values and would hand them to the assistant's provider; refused by default |
 | `--folder` | string |  | the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection) and download into (a new subfolder, through download_data), opened once at start; nothing outside it is read or written, no link is followed, and no name, ID, description, UID, date or path on the disc is answered; without it those three tools answer that no folder was named |
 | `--gateway-key-file` | string |  | path of the gateway's own key, which seals its tokens (not a key of the archive); made, private to you, on first start (default: mcp-gateway.key beside the contexts file); a new file signs every assistant out |
-| `--links-dir` | string |  | the folder the links of download packages made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
+| `--links-dir` | string |  | the folder the links of download packages and the study links made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
 | `--listen` | string |  | serve MCP over HTTP at this HOST:PORT instead of standard input and output, for an assistant that connects from its provider's cloud; without --tls-cert only a loopback address such as 127.0.0.1:8765 |
 | `--lookup-budget` | int | `8` | how many keys the archive may refuse in a minute before the gateway stops asking it and answers 429, half for keys it knows and half for new ones (2 to 1000); keep it below the archive's access.failure-limit, which blocks the gateway's address for everyone at twice that |
 | `--public-url` | string |  | the address the assistants' providers reach the gateway at, such as https://mcp.example.org:8765, named in its sign-in documents (default: the --listen address, for a loopback one) |
@@ -3215,7 +3215,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 
 ### `nopacs study`
 
-Show a study, and how it arrived
+Show a study, how it arrived, and open it in an outside viewer
 
 Usage: `nopacs study`
 
@@ -3226,6 +3226,65 @@ List every arrival of a study, with its step and what it brought
 Usage: `nopacs study ingest <tenant> <patient>/<study>`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `study_completion`.
+
+#### `nopacs study link`
+
+Open one study in an outside DICOMweb viewer, until the link ends
+
+Usage: `nopacs study link`
+
+##### `nopacs study link create`
+
+Make a link that opens one study in a DICOMweb viewer, and print it, once
+
+Usage: `nopacs study link create <tenant> (<patient>/<study> | --study-uid UID) [--lifetime 2d] [--description TEXT] [--link-file FILE] [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the link is for, in words that hold no patient's name (at most 256 bytes) |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--lifetime` | string |  | how long the link lives, such as 12h or 7d (from 1m to the tenant's study-link.lifetime; default that setting) |
+| `--link-file` | string |  | write the link and its token to this new file (private to you, never overwritten) and print only where it is |
+| `--study-uid` | string |  | the study by its Study Instance UID as the archive holds it, instead of <patient>/<study> |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs study link list`
+
+List a tenant's study links, newest first
+
+Usage: `nopacs study link list <tenant> [<patient>/<study>] [--key-id KEY_ID] [--ended] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--ended` | bool |  | list links revoked or expired too |
+| `--key-id` | string |  | only the links this key (its id) made; an admin may name any key, another caller only its own |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+##### `nopacs study link revoke`
+
+End a study link now
+
+Usage: `nopacs study link revoke <tenant> <id> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs study link show`
+
+Show one study link: the study it opens now, where it stands and when it ends
+
+Usage: `nopacs study link show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
 
 #### `nopacs study show`
 
@@ -3761,7 +3820,7 @@ Usage: `nopacs-server backup restore FILE | --reconcile-only [flags]`
 | `--s3-endpoint` | stringArray |  | URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable) |
 | `--scratch-schema` | string |  | the Postgres schema the catalog of a tenant on Postgres is rebuilt in |
 | `--skip-object-check` | bool |  | do not ask each object the rebuilt catalog names for its size on its storage; run a scrub instead |
-| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, or a later generation than the backup's (or the restored database's); for another installation's, only when its claim is known to be stale |
+| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale |
 
 #### `nopacs-server backup verify`
 
@@ -3831,7 +3890,7 @@ Usage: `nopacs-server tenant import FILE --transfer-key FILE [flags]`
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 | `--scratch-schema` | string |  | the Postgres schema a tenant on Postgres has its catalog rebuilt in |
 | `--source-audit-key` | string |  | the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source) |
-| `--take-over` | bool |  | take a storage over even when its owner record names another installation than the exporting one, or a later generation |
+| `--take-over` | bool |  | take a storage over even when its owner record names another installation than the exporting one, a later generation, or a record the exporting database did not write there, or when it holds none where that database wrote one |
 | `--transfer-key` | string |  | the file holding the export's transfer key |
 | `--unverified-source` | bool |  | import without --source-audit-key: the file is checked only against itself, which proves nothing of who made it; the import's audit entry records it |
 

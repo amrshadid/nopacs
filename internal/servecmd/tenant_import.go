@@ -203,6 +203,7 @@ func printImport(w io.Writer, dir string, rep backup.ImportReport) error {
 	if rep.Result.QuarantineMarked > 0 {
 		fmt.Fprintf(&b, "  %d quarantined files' bytes stayed in the other installation's incoming area; their records say so\n", rep.Result.QuarantineMarked)
 	}
+	b.WriteString(rep.Result.LinksText())
 	for _, name := range rep.DroppedSettings {
 		if _, known := settings.MustBuiltin().Lookup(name); !known {
 			fmt.Fprintf(&b, "  setting %s dropped: this version does not know it (a later version's, from installation %s); "+

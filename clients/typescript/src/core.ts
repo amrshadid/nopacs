@@ -27,6 +27,7 @@ import { SearchService } from "./gen/nopacs/v1/search_pb.js";
 import { SenderService } from "./gen/nopacs/v1/sender_pb.js";
 import { SettingsService } from "./gen/nopacs/v1/settings_pb.js";
 import { StorageService } from "./gen/nopacs/v1/storage_pb.js";
+import { StudyLinkService } from "./gen/nopacs/v1/study_link_pb.js";
 import { TenantService } from "./gen/nopacs/v1/tenant_pb.js";
 import { TopicService } from "./gen/nopacs/v1/topic_pb.js";
 import { TransferService } from "./gen/nopacs/v1/transfer_pb.js";
@@ -145,6 +146,8 @@ export interface NopacsClients {
   readonly settings: Client<typeof SettingsService>;
   /** The storages of a tenant. */
   readonly storages: Client<typeof StorageService>;
+  /** Study links: one study opened read-only in an outside DICOMweb viewer, until the link ends. */
+  readonly studyLinks: Client<typeof StudyLinkService>;
   /** Tenants. */
   readonly tenants: Client<typeof TenantService>;
   /** Topics: short names people attach to patients, studies and series. */
@@ -344,6 +347,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     senders: make(SenderService),
     settings: make(SettingsService),
     storages: make(StorageService),
+    studyLinks: make(StudyLinkService),
     tenants: make(TenantService),
     topics: make(TopicService),
     transfers: make(TransferService),

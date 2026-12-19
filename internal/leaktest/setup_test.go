@@ -205,6 +205,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	}
 	setting("receiver.ports", `{"tenant":"lab1"}`, fmt.Sprintf("%d,%d", w.deidPort, w.rawPort))
 	setting("receiver.allow-as-received", `{"tenant":"lab1"}`, "true")
+	setting("study-link.enabled", `{"tenant":"lab1"}`, "true")
 	for _, name := range []string{"main", "raw", "spare"} {
 		s.post("/nopacs.v1.StorageService/CreateStorage", fmt.Sprintf(`{"tenant":"lab1","storage":{"name":%q,"directory":{"root":"fast","path":%q}}}`, name, name))
 	}

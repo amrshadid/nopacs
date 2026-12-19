@@ -57,7 +57,7 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
 - One attribute per service: `access`, `audit`, `audit_seal`, `backups`,
   `catalog`, `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`,
   `nodes`, `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
-  `routes`, `search`, `senders`, `settings`, `storages`, `tenants`,
+  `routes`, `search`, `senders`, `settings`, `storages`, `study_links`, `tenants`,
   `transfers`, `webhooks`, `worklist`. Each method takes the request message and returns
   the response message; a server-streaming method returns an iterator of
   messages. A test compares these with every `service` in `api/proto`, so a

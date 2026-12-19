@@ -87,6 +87,7 @@ var changeWithoutPreview = map[string]string{
 	"tenant/webhook/remove":          "kept: the webhook's name typed confirms it, after the screen says what stops with it; the server has no preview of a removal",
 	"tenant/worklist/add":            "kept: the fields of the order are the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"tenant/worklist/json":           "kept: the document typed is the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
+	"tenant/study-link/new":          "kept: the study picked and the lifetime are the preview, shown in the command under a form that says what holding the link means; nothing archived changes, and the link's own screen revokes it",
 	"backup":                         "kept: the file named is new and the form says so before it asks; nothing in the installation changes",
 	"tenant/receiver/route/file":     "kept: a version made from a file is stored and not running, and the screen it lands on offers its dry run on the latest studies, from which running it is chosen with the receiver's name typed",
 	"tenant/findings/scrub":          "kept: a scrub only reads and the form says so; the job is canceled while it runs",

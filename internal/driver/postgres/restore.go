@@ -165,3 +165,8 @@ func (t *Tenant) HoldEarlierPatientLabels(ctx context.Context) (int64, error) {
 func (t *Tenant) EndRebuilds(ctx context.Context, now time.Time) ([]string, error) {
 	return t.sending().EndRebuilds(ctx, now)
 }
+
+// EndOpenLinks implements tenant.Restoring.
+func (t *Tenant) EndOpenLinks(ctx context.Context, now time.Time) (studyLinks, packages int64, err error) {
+	return t.sending().EndOpenLinks(ctx, now)
+}

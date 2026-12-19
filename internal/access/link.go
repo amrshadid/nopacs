@@ -114,7 +114,7 @@ func (a *Access) MintLink(d Decision, target LinkTarget, expires time.Time) (str
 	}
 	p := d.principal
 	switch {
-	case p.link != nil:
+	case p.link != nil || p.study != nil:
 		return "", fault.New(fault.Denied, MessageDenied)
 	case !p.isKey:
 		return "", fault.New(fault.Precondition, "a download link is made by a key, which revoking ends; the local socket's caller holds none, so it uses a key to make one")

@@ -34,10 +34,35 @@ const (
 	maxTrackedKeys      = 1 << 16
 )
 
-// failureCount is one caller's failed calls in its current window.
+// failureCount is one caller's failed calls in its current window: those that
+// count toward a block, and, apart, every one a refusal is slowed by, which a
+// token that could not be judged is too (failUnread).
 type failureCount struct {
+	blocks, slows failureWindow
+}
+
+// failureWindow counts calls from start.
+type failureWindow struct {
 	start time.Time
 	count int
+}
+
+// add counts one call at now and reports whether it is past limit within
+// window, and whether it reached twice limit, which starts the count again.
+func (w *failureWindow) add(now time.Time, limit int, window time.Duration) (past, twice bool) {
+	if now.Sub(w.start) > window {
+		w.start, w.count = now, 0
+	}
+	w.count++
+	// Twice the limit, written so it cannot overflow an int on a 32-bit
+	// build whatever limit a caller passes (the setting is bounded far
+	// below, but a limit near the int's top would make 2*limit negative and
+	// block at the first refusal).
+	if w.count > limit && w.count-limit >= limit {
+		w.start, w.count = now, 0
+		return true, true
+	}
+	return w.count > limit, false
 }
 
 // verdict is what a failure leads to.
@@ -106,7 +131,7 @@ func (t *failureTable) blocked(who string, now time.Time) (bool, time.Time) {
 // it leads to: past limit failures within window, a refusal is slowed; at
 // twice limit, who is blocked for block and its count starts again.
 func (t *failureTable) fail(who string, now time.Time, limit int, window, block time.Duration) verdict {
-	slow, blocks := t.count(who, now, limit, window)
+	slow, blocks := t.count(who, now, limit, window, true)
 	if !blocks {
 		return verdict{slow: slow}
 	}
@@ -118,10 +143,20 @@ func (t *failureTable) fail(who string, now time.Time, limit int, window, block 
 	return verdict{slow: true, blocked: true, until: until}
 }
 
+// failUnread counts one call of who whose token could not be judged, and
+// reports whether its refusal is slowed: at the same call as if it had been
+// forged, so the pace of the answers tells the two apart no more than the
+// answers do, and never with a block, since the caller may hold a good link
+// of a database that is away.
+func (t *failureTable) failUnread(who string, now time.Time, limit int, window time.Duration) bool {
+	slow, _ := t.count(who, now, limit, window, false)
+	return slow
+}
+
 // count counts one failure of who and reports whether it is past limit
-// within window (slow), and whether it reached twice limit (blocks), which
-// starts its count again.
-func (t *failureTable) count(who string, now time.Time, limit int, window time.Duration) (slow, blocks bool) {
+// within window (slow), and, when it counts toward a block (judged), whether
+// it reached twice limit (blocks), which starts its count again.
+func (t *failureTable) count(who string, now time.Time, limit int, window time.Duration, judged bool) (slow, blocks bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	c, ok := t.counts[who]
@@ -129,23 +164,15 @@ func (t *failureTable) count(who string, now time.Time, limit int, window time.D
 		if len(t.counts) >= t.max {
 			delete(t.counts, t.countOrder.pop())
 		}
-		c = &failureCount{start: now}
+		c = &failureCount{blocks: failureWindow{start: now}, slows: failureWindow{start: now}}
 		t.counts[who] = c
 		t.countOrder.push(who)
 	}
-	if now.Sub(c.start) > window {
-		c.start, c.count = now, 0
+	slow, _ = c.slows.add(now, limit, window)
+	if judged {
+		_, blocks = c.blocks.add(now, limit, window)
 	}
-	c.count++
-	// Twice the limit, written so it cannot overflow an int on a 32-bit
-	// build whatever limit a caller passes (the setting is bounded far
-	// below, but a limit near the int's top would make 2*limit negative and
-	// block at the first refusal).
-	if c.count > limit && c.count-limit >= limit {
-		c.start, c.count = now, 0
-		return true, true
-	}
-	return c.count > limit, false
+	return slow || blocks, blocks
 }
 
 // block starts a block of who that ends at until, and reports whether it

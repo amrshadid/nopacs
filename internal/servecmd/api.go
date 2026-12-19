@@ -342,10 +342,16 @@ func APIServices(d Deps) (Built, error) {
 			{Pattern: api.DownloadPattern, Need: api.DownloadNeed, Handler: h.Download, Links: true},
 			// A download package's link: no key, the token in the path is
 			// looked up at every request and acts for the key that made it.
-			{Pattern: api.PackagePattern, Need: api.PackageNeed, Handler: h.PackageLink, Token: h.PackageToken},
+			// A download resumed while the tenant is briefly away is told so.
+			{Pattern: api.PackagePattern, Need: api.PackageNeed, Handler: h.PackageLink, Token: h.PackageToken, Shaped: api.PackageLinkShaped, RetryLookup: true},
 			// The bulk export of catalog and search values.
 			{Pattern: api.ExportPattern, Need: api.ExportNeed, Handler: h.Export},
-			{Pattern: api.DICOMwebPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb},
+			// The DICOMweb reads also take a study link's token as the
+			// bearer token, and, for a viewer that can send no header, in
+			// the path of a root of the link's own: both answer the link's
+			// one study. A store, on the next line, takes keys alone.
+			{Pattern: api.DICOMwebPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb, Bearer: h.StudyLinkBearer, Shaped: api.StudyLinkShaped},
+			{Pattern: api.StudyLinkPattern, Need: api.DICOMwebNeed, Handler: h.DICOMweb, Token: h.StudyLinkToken, Shaped: api.StudyLinkShaped},
 			// STOW-RS, a POST on the same subtree, served by the tenant's
 			// stow receiver that lists the caller's key.
 			{Pattern: api.STOWPattern, Need: api.STOWNeed, Handler: h.STOW},
@@ -361,7 +367,7 @@ func APIServices(d Deps) (Built, error) {
 		// stream for as long as they take, as their contract says when the
 		// client sends no deadline; a backup's client that stops reading is
 		// cut by the stall bound, which ends the read transactions it held.
-		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.STOWPattern, api.ExportPattern,
+		LongMethods: []string{nopacsv1connect.DataServiceReadFilesProcedure, api.DownloadPattern, api.PackagePattern, api.DICOMwebPattern, api.StudyLinkPattern, api.STOWPattern, api.ExportPattern,
 			nopacsv1connect.AuditSealServiceExportAuditProcedure, nopacsv1connect.BackupServiceExportTenantProcedure,
 			nopacsv1connect.BackupServiceCreateBackupProcedure},
 		// Stopped last first: the event keeper, the webhooks (a delivery in

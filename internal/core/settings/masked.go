@@ -27,10 +27,11 @@ const (
 	// forwarded address is believed, the limits on failed calls and on what
 	// one Query/Retrieve caller may ask, the addresses and ports receivers
 	// may listen on, the browser origins that may read answers, the life of
-	// a key or a download link, who may ask for a key without one and how
-	// often, and the server's directories an import may read. With
-	// any of them a key could lock people out, defeat their keys' network
-	// rules, or outlive the review a person gave it.
+	// a key, a download link or a study link, how many study links a key may
+	// hold open, who may ask for a key without one and how often, and the
+	// server's directories an import may read.
+	// With any of them a key could lock people out, defeat their keys'
+	// network rules, or outlive the review a person gave it.
 	MaskedTrust
 	// MaskedDestination is where data and events may go and how they
 	// travel: the destinations senders and webhooks may reach, plain HTTP
@@ -92,6 +93,9 @@ var maskedRefusals = map[string]MaskedReason{
 	ServerPublicURL:         MaskedTrust,
 	KeyMaxLifetime:          MaskedTrust,
 	DownloadLinkLifetime:    MaskedTrust,
+	StudyLinkEnabled:        MaskedTrust,
+	StudyLinkLifetime:       MaskedTrust,
+	StudyLinksPerKey:        MaskedTrust,
 	ImportRoots:             MaskedTrust,
 	ImportAllowedRoots:      MaskedTrust,
 	KeyDefaultLifetime:      MaskedTrust,

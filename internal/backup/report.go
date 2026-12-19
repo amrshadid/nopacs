@@ -56,6 +56,10 @@ type TenantResult struct {
 	// QuarantineMarked counts the quarantined files held whose bytes were
 	// kept, marked incoming lost (tenant.Restoring.MarkQuarantineLost).
 	QuarantineMarked int64
+	// StudyLinksEnded and PackageLinksEnded count the open links revoked,
+	// since one revoked after the recovery point would open again
+	// (tenant.Restoring.EndOpenLinks).
+	StudyLinksEnded, PackageLinksEnded int64
 	// Owners are the owner generations taken, by storage.
 	Owners []Owner
 	// Added, Moved, Disagreed and Series count the correction records
@@ -257,6 +261,7 @@ func (r Report) Print(w io.Writer) error {
 			}
 			b.WriteString("\n")
 		}
+		b.WriteString(t.LinksText())
 		b.WriteString(objectsText(t.Tenant, t.Objects))
 		b.WriteString("  lost:\n")
 		b.WriteString("    configuration changed after its recovery point (the storages show only what corrections did)\n")
@@ -291,6 +296,16 @@ func (r Report) Print(w io.Writer) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// LinksText returns the line that says which open links were ended, "" when
+// none was open.
+func (t TenantResult) LinksText() string {
+	if t.StudyLinksEnded == 0 && t.PackageLinksEnded == 0 {
+		return ""
+	}
+	return fmt.Sprintf("  links to outsiders: %d study links and %d download package links were open and are revoked, since one revoked\n"+
+		"    after the recovery point would open again: make again those that are needed\n", t.StudyLinksEnded, t.PackageLinksEnded)
 }
 
 // objectsText returns the lines that say what the check of the tenant's

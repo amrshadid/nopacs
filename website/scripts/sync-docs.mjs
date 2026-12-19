@@ -63,6 +63,7 @@ const groups = [
       'use/export',
       'use/links',
       'use/packages',
+      'use/study-links',
       'use/sending',
       'use/importing',
       'use/transferring',

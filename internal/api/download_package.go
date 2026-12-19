@@ -19,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/pack"
 	"github.com/amrshadid/nopacs/internal/randid"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -243,12 +244,13 @@ func checkDescription(s string) error {
 }
 
 // newToken returns a link's token and the SHA-256 the tenant keeps of it:
-// 32 random bytes in base64url without padding (43 characters), a word a
-// path carries as it is.
-func newToken() (string, tenant.SHA256) {
+// the prefix of its kind, which tells what it is wherever it is found, and 32
+// random bytes in base64url without padding (secret.LinkTokenLength
+// characters), a word a path carries as it is.
+func newToken(prefix string) (string, tenant.SHA256) {
 	b := make([]byte, tokenBytes)
 	_, _ = rand.Read(b)
-	tok := base64.RawURLEncoding.EncodeToString(b)
+	tok := prefix + base64.RawURLEncoding.EncodeToString(b)
 	return tok, tokenHash(tok)
 }
 
@@ -304,7 +306,7 @@ func (s downloadService) CreatePackage(ctx context.Context, req *v1.CreatePackag
 	if err != nil {
 		return nil, fail(err)
 	}
-	token, hash := newToken()
+	token, hash := newToken(secret.PackageLinkPrefix)
 	np := tenant.NewPackage{ID: plan.shape.ID, OwnerKey: d.Principal().KeyID(), Expires: plan.expires, State: tenant.PackageReady, Format: plan.shape.Format,
 		Layout: plan.shape.Layout, PathTemplate: plan.templateText(), PartBytes: plan.shape.PartBytes, FixedTime: plan.shape.FixedTime,
 		SafePathVersion: pack.SafePathVersion, TokenSHA256: hash, ETag: plan.etag, Metadata: plan.shape.Metadata, Files: plan.stored, Masked: d.Masked(), Description: ask.description, MaxPerOwner: per,

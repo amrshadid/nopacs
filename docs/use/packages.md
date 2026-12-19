@@ -39,13 +39,15 @@ each part:
 
 ```json
 {"package": {"id": "…", "state": "PACKAGE_STATE_READY", "files": "7", "bytes": "…", "parts": 1, "expireTime": "…"},
- "token": "…43 characters…",
+ "token": "nopacspkg_…43 characters…",
  "parts": [{"number": 1, "url": "/packages/lab1/<token>/1", "files": "7", "archiveBytes": "…"}]}
 ```
 
 The platform puts the NoPACs server's address in front of the path. The token
-is 32 random bytes; the archive keeps only its SHA-256, so a lost token cannot
-be shown again: make another package.
+is 32 random bytes after the fixed `nopacspkg_`, which lets a secret scanner know
+it; a token made before it had that start works until its package ends. The archive
+keeps only the token's SHA-256, so a lost one cannot be shown again: make another
+package.
 
 | Field | Meaning |
 |---|---|
@@ -225,6 +227,10 @@ admin on the tenant, any. `GetPackage` and `ListPackages` show a package
 (never its token): a key sees its own, an admin all. A package that has expired
 or was revoked stays in the tenant's database for a day, so a late client is
 told why and not that the link was wrong; the archive then removes it.
+
+A [restore](../operate/backup.md#open-links-are-ended) and a move to another
+installation revoke every open package of the tenant, since one revoked after the
+backup would otherwise open again.
 
 ## What is recorded
 

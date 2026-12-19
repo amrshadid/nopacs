@@ -92,6 +92,15 @@ func SetWebMaxPassed(h Handlers, n int) { h.c.seams.maxPassed = n }
 // every, in place of RecheckInterval.
 func SetRecheck(h Handlers, every time.Duration) { h.c.seams.recheck = every }
 
+// SetBeforeLinkCheck makes run run just before h judges an answer by a study
+// link for its first byte, when the answer is planned and nothing of it sent.
+func SetBeforeLinkCheck(h Handlers, run func()) { h.c.seams.beforeLinkCheck = run }
+
+// SetLinkLookupFails makes each check of a study link by h after the one its
+// request arrives with meet the error fails returns, when it returns one,
+// instead of the database's answer.
+func SetLinkLookupFails(h Handlers, fails func() error) { h.c.seams.linkLookupFails = fails }
+
 // SetLayoutBuilt makes built run each time h lays out a package part.
 func SetLayoutBuilt(h Handlers, built func()) { h.c.seams.layoutBuilt = built }
 

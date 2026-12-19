@@ -527,6 +527,11 @@ func reconcileImport(ctx context.Context, cfg ImportConfig, row master.Tenant, s
 	if res.QuarantineMarked, err = rs.MarkQuarantineLost(ctx, nil); err != nil {
 		return res, 0, err
 	}
+	// The keys that made its links stay with the other installation, which
+	// may have revoked one since the export.
+	if res.StudyLinksEnded, res.PackageLinksEnded, err = rs.EndOpenLinks(ctx, now); err != nil {
+		return res, 0, err
+	}
 	opener := place.Opener{Values: settingvalue.Reader{Master: cfg.Master}, Keys: cfg.Keys, StaleUploadAge: -1}
 	pt := place.TenantOf(row.ID, row.Name, st)
 	held, err := rs.StorageOwners(ctx)

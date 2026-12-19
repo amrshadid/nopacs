@@ -48,6 +48,10 @@ type SendingTx interface {
 	CheckFence(ctx context.Context, f tenant.WorkFence) error
 	// LockConfig serializes the tenant's changes of configuration.
 	LockConfig(ctx context.Context) error
+	// LockOwner serializes what owner (a key's id) makes of kind until the
+	// transaction ends, so a bound per owner counts every one made before:
+	// taken first in the change, before any row, and by such changes alone.
+	LockOwner(ctx context.Context, kind, owner string) error
 	// WriteEvents writes the events of the change, last but for its audit
 	// entry.
 	WriteEvents(ctx context.Context, events ...tenant.EventRecord) error

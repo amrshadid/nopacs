@@ -27,6 +27,12 @@ type Principal struct {
 	// link is the download link the caller presented in place of its key,
 	// nil for a caller that presented the key itself.
 	link *Link
+	// study is the study link the caller presented in place of its key, nil
+	// for any other caller.
+	study *StudyLink
+	// vouched is set for a caller that presented a token the server looked up
+	// in place of the key (ForKey).
+	vouched bool
 }
 
 // IsLocalOperator reports whether the caller is the local operator.
@@ -54,11 +60,15 @@ func (p Principal) Masked() bool { return p.isKey && p.key.Masked }
 // Role returns the role the caller holds on scope, or "" for none or for a
 // tenant the check did not read. The local operator holds admin on every
 // scope. A grant on the installation is not a role on a tenant. A caller
-// that presented a download link holds at most reader, whatever its key
-// holds: the link lets it fetch, never change.
+// that presented a download link or a study link holds at most reader,
+// whatever its key holds, and a study link's nothing on the installation: the
+// link lets it read, never change nor list.
 func (p Principal) Role(scope master.Scope) master.Role {
 	r := p.role(scope)
-	if p.link != nil && r.Includes(master.RoleReader) {
+	if p.study != nil && scope.IsInstallation() {
+		return ""
+	}
+	if (p.link != nil || p.study != nil) && r.Includes(master.RoleReader) {
 		return master.RoleReader
 	}
 	return r
@@ -256,9 +266,11 @@ func (d Decision) Entry(outcome master.Outcome, reason string, facts Facts) mast
 
 // markMasked returns e with DetailMasked set when p is a masked key, so
 // every entry such a key makes says so, whatever details a handler gave in
-// place of the check's: the log then shows what an outside service read.
+// place of the check's: the log then shows what an outside service read. An
+// entry of a request by a study link names the link the same way
+// (DetailStudyLink).
 func (p Principal) markMasked(e master.AuditEntry) master.AuditEntry {
-	return markMaskedKey(e, p.Masked())
+	return markStudyLink(markMaskedKey(e, p.Masked()), p.study)
 }
 
 // markMaskedKey returns e with DetailMasked set when masked, on a copy of

@@ -84,6 +84,34 @@ func TestFailureTable(t *testing.T) {
 	}
 }
 
+// TestAnUnreadTokenIsSlowedAsAForgedOneAndNeverBlocks guards a token that could
+// not be looked up: up to the call that would block a forger, its refusals are
+// slowed from the same call on, so a watcher cannot tell the two by their
+// pace; it never blocks; and it takes nothing from the count of the failures
+// that do, in either order.
+func TestAnUnreadTokenIsSlowedAsAForgedOneAndNeverBlocks(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	const limit = 3
+	tab := newFailureTable(8)
+	for i := range 2 * limit {
+		forged, unread := tab.fail("forger", now, limit, time.Minute, time.Hour), tab.failUnread("viewer", now, limit, time.Minute)
+		if forged.slow != unread {
+			t.Errorf("call %d: a forged token is slowed %v, one not looked up %v", i+1, forged.slow, unread)
+		}
+	}
+	for range 100 {
+		tab.failUnread("viewer", now, limit, time.Minute)
+	}
+	if b, _ := tab.blocked("viewer", now); b {
+		t.Error("an address is blocked for tokens that could not be looked up")
+	}
+	for i := range 2 * limit {
+		if v := tab.fail("viewer", now, limit, time.Minute, time.Hour); v.blocked != (i == 2*limit-1) {
+			t.Errorf("forged token %d after them: %+v", i+1, v)
+		}
+	}
+}
+
 // TestBlockedNeverWaitsOnAFlood guards that the check every request makes,
 // whether its caller is blocked, does not wait on the failures of a flood:
 // with the counts' lock held, as a flood holds it, blocked still answers.

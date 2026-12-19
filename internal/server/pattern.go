@@ -14,6 +14,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // PatternRoute is a plain HTTP route inside one tenant, whose path names
@@ -61,9 +62,37 @@ type PatternRoute struct {
 	// audit entry). found is false for a token that names nothing, and the
 	// request is answered 404 and counted against its address as a bad key
 	// is. The credential is returned for a token in any state: what a
-	// revoked, expired or ended one answers is the handler's to say.
+	// revoked, expired or ended one answers is the handler's to say. An error
+	// is a token that could not be looked up, from Bearer too: the reason goes
+	// to the operational log, and the request is refused and audited as one
+	// with a forged token, and slowed as one, but its address is never blocked
+	// for it.
 	Token func(ctx context.Context, r *http.Request) (cred access.Credential, found bool, err error)
+	// RetryLookup says a token that could not be looked up is answered with
+	// the error Token gave instead, so a client that resumes a download asks
+	// again later and does not take a database briefly away for a link that is
+	// gone. It is audited and slowed all the same.
+	RetryLookup bool
+	// Bearer lets a request present, as the bearer token of its Authorization
+	// header, a link's token in place of a key: a token of the form Shaped
+	// names is given to Bearer, which looks it up and returns the credential
+	// it stands for; any other bearer token is a key, as on every route. Nil
+	// for a route that takes keys alone: there a link's token is a malformed
+	// key, so a route added later is closed to links until it says otherwise.
+	Bearer func(ctx context.Context, r *http.Request, token string) (access.Credential, error)
+	// Shaped reports whether a token has the exact form of the tokens the
+	// route's Bearer or Token looks up, judged on its characters alone. Such a
+	// token is looked up from an address blocked for failed calls too, as a
+	// value of a key's form is, so a flood of junk from a shared address cannot
+	// close the good links behind it; a forged one counts against the address
+	// as a forged key does. Required with Bearer. A Token route without it is
+	// refused from a blocked address whatever its path holds.
+	Shaped func(token string) bool
 }
+
+// tokenWildcard is the wildcard a route's pattern names its token by, which
+// Shaped is asked about.
+const tokenWildcard = "token"
 
 // LinkParam is the query parameter of a download link's token on a route
 // that takes links (PatternRoute.Links).
@@ -254,7 +283,7 @@ func (a *patternRoute) serves(m string) bool {
 // between two routes by which is more specific, so which route serves a
 // path is plain from the table.
 func (s *Server) handlePattern(r PatternRoute) (err error) {
-	if r.Handler == nil || r.Need == nil || (r.Token != nil && r.Links) {
+	if r.Handler == nil || r.Need == nil || (r.Token != nil && r.Links) || (r.Bearer != nil && (r.Shaped == nil || r.Token != nil || r.Links)) {
 		return fault.New(fault.Internal, "server: the route "+r.Pattern+" needs a requirement and a handler")
 	}
 	pr, err := parsePattern(r.Pattern)
@@ -292,6 +321,12 @@ func (s *Server) handlePattern(r PatternRoute) (err error) {
 	s.mux.Handle(r.Pattern, http.HandlerFunc(s.route))
 	s.patterns = append(s.patterns, pr)
 	s.patternHeads[pr.segs[0].lit] = true
+	if r.Token != nil {
+		if s.tokenHeads == nil {
+			s.tokenHeads = make(map[string]bool)
+		}
+		s.tokenHeads[pr.segs[0].lit] = true
+	}
 	return nil
 }
 
@@ -310,11 +345,28 @@ func (a *patternRoute) match(segs []string) bool {
 	return true
 }
 
+// holdsToken reports whether r's path is under the first segment of a route
+// whose path carries a link's token (PatternRoute.Token), served or not, in
+// whatever encoding.
+func (s *Server) holdsToken(r *http.Request) bool {
+	head, _, _ := strings.Cut(strings.TrimLeft(r.URL.Path, "/"), "/")
+	return s.tokenHeads[head]
+}
+
+// tokenPathHeaders sets what every answer under a path that holds a token
+// carries, a refusal and a preflight's too: no cache keeps it, and a page
+// opened at it names it to no other site (RFC 6750 5.3, W3C Referrer Policy).
+func tokenPathHeaders(h http.Header) {
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+}
+
 // loggedPath is a request's path as a log line the envelope writes holds
 // it (a preflight, an answer given before the request path ran, a panic
 // outside a handler): under a pattern route's first segment, that segment
 // alone, since the rest names a tenant's labels and ids, which no log
-// keeps (data.proto, "Logs"); any other path cut to maxLoggedPath.
+// keeps (data.proto, "Logs"); "/..." for a path that holds a key or a
+// link's token wherever it stands; any other path cut to maxLoggedPath.
 func (s *Server) loggedPath(r *http.Request) string {
 	p := r.URL.EscapedPath()
 	if len(p) > 1 && p[0] == '/' {
@@ -322,6 +374,9 @@ func (s *Server) loggedPath(r *http.Request) string {
 		if found && s.patternHeads[head] {
 			return "/" + head + "/..."
 		}
+	}
+	if secret.MayHoldCredential(r.URL.Path) {
+		return "/..."
 	}
 	return cut(r.URL.Path, maxLoggedPath)
 }

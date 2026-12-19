@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -146,6 +147,7 @@ func (s *Server) front(next http.Handler) http.Handler {
 		id, _ := requestIDFrom(ctx)
 		method, metric := s.nameOf(r)
 		x := exchange{method: method, metric: metric}
+		m, matched := s.matchPattern(r)
 		refuse := func(err error) {
 			ce := s.answer(err)
 			writeWireError(w, wireOf(r), ce.Code(), ce.Message())
@@ -193,25 +195,49 @@ func (s *Server) front(next http.Handler) http.Handler {
 			return
 		}
 		cred := s.credentialOf(r, local, isLocal)
+		linkToken, shaped := "", false
+		if matched {
+			linkToken, shaped = m.linkToken(r)
+		}
 		if !o.local && o.addr.IsValid() {
 			// A blocked address is often shared (a NAT, a proxy): a block
 			// that refused every request from it would let anyone behind it
 			// lock the others out with a stream of junk values. So a value
 			// of a key's exact form is still checked, and a good key with
 			// its grant is served; a refused one counts against the address
-			// again below. Anything else is refused here, on its characters
-			// alone, without a read of the master.
-			if blocked, _ := s.guard.addresses.blocked(addressKey(o.addr), s.guard.now()); blocked && !cred.KeyShaped() {
+			// again below. So is a value of the exact form of a link's token
+			// on a route that says it (PatternRoute.Shaped). Anything else is
+			// refused here, on its characters alone, without a read of a
+			// database.
+			if blocked, _ := s.guard.addresses.blocked(addressKey(o.addr), s.guard.now()); blocked && !cred.KeyShaped() && !shaped {
 				refuse(s.access.RecordRefusal(facts, "", access.RuleAddressBlocked, false, time.Time{}))
 				return
 			}
 		}
-		if m, ok := s.matchPattern(r); ok && m.route.Token != nil {
+		switch {
+		case matched && shaped && m.route.Bearer != nil:
+			m.values(r)
+			c, err := m.route.Bearer(ctx, r.WithContext(ctx), linkToken)
+			if err != nil {
+				s.lookupFailed(ctx, facts, err)
+				c = access.UnreadLink()
+			}
+			cred = c
+		case matched && m.route.Token != nil:
 			c, miss, err := s.tokenCredential(ctx, r, m)
 			switch {
 			case err != nil:
-				refuse(err)
-				return
+				s.lookupFailed(ctx, facts, err)
+				if m.route.RetryLookup {
+					// Audited and slowed as below, and answered as what it is.
+					_, _ = s.access.Authenticate(ctx, access.UnreadLink(), facts)
+					if s.failUnread(o, rules) {
+						s.guard.wait(ctx)
+					}
+					refuse(err)
+					return
+				}
+				c = access.UnreadLink()
 			case miss:
 				// Counted and slowed as a bad key is, and audited as the
 				// refusal of a key that names nothing; the answer is 404
@@ -244,7 +270,14 @@ func (s *Server) front(next http.Handler) http.Handler {
 		}
 		accepted, err := s.access.Authenticate(ctx, cred, facts)
 		if err != nil {
-			if fault.KindOf(err) == fault.Unauthenticated && s.failAddress(o, rules, facts) {
+			slow := false
+			switch {
+			case cred.Unread():
+				slow = s.failUnread(o, rules)
+			case fault.KindOf(err) == fault.Unauthenticated:
+				slow = s.failAddress(o, rules, facts)
+			}
+			if slow {
 				s.guard.wait(ctx)
 			}
 			refuse(err)
@@ -278,6 +311,15 @@ func (s *Server) front(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// lookupFailed writes to the operational log why a link's token could not be
+// looked up, which neither the answer nor the audit entry says: whoever sent
+// it has shown nothing yet, and a tenant's state is not theirs to learn.
+func (s *Server) lookupFailed(ctx context.Context, facts access.Request, err error) {
+	s.log.LogAttrs(ctx, slog.LevelWarn, "a link's token could not be looked up; the request is refused as one with a forged token",
+		slog.String("request_id", facts.RequestID), slog.String("method", facts.Method),
+		slog.String("kind", s.kindOf(err)), slog.String("error", err.Error()))
 }
 
 // KeylessBodyBytes bounds the message of a keyless call, both as sent and
@@ -580,10 +622,14 @@ func plainPattern(pattern string) (string, bool) {
 // tokenCredential reads the credential of a request for a route that
 // carries its secret in its path (PatternRoute.Token). A request that also
 // presents an Authorization header or a LinkParam, or whose path values are
-// malformed, gets a malformed key, which Authenticate refuses. miss is true
-// for a token that names nothing.
+// malformed, gets a malformed key, which Authenticate refuses. On a route
+// that knows its token's form (PatternRoute.Shaped) a malformed value beside
+// the token does not: the token is judged first, and a good one's holder is
+// told the path names nothing (servePattern), so a viewer that asks for a
+// path with a trailing slash is not counted as a bad key. miss is true for a
+// token that names nothing.
 func (s *Server) tokenCredential(ctx context.Context, r *http.Request, m patternMatch) (cred access.Credential, miss bool, err error) {
-	if !m.values(r) || len(r.Header["Authorization"]) != 0 {
+	if clean := m.values(r); (!clean && m.route.Shaped == nil) || len(r.Header["Authorization"]) != 0 {
 		return access.APIKey(malformedKey), false, nil
 	}
 	if tokens, bad := linkTokens(r.URL.RawQuery); bad || len(tokens) != 0 {
@@ -594,4 +640,32 @@ func (s *Server) tokenCredential(ctx context.Context, r *http.Request, m pattern
 		return access.Credential{}, false, err
 	}
 	return cred, !found, nil
+}
+
+// linkToken returns the token r presents that has the exact form of the
+// route's (PatternRoute.Shaped): the one bearer token of its header on a
+// Bearer route, the path's {token} on a Token one. Nothing is decoded and no
+// database read.
+func (m patternMatch) linkToken(r *http.Request) (string, bool) {
+	if m.route.Shaped == nil {
+		return "", false
+	}
+	token := ""
+	if m.route.Bearer != nil {
+		h := r.Header["Authorization"]
+		if len(h) != 1 {
+			return "", false
+		}
+		token, _ = bearerOf(h[0])
+	} else {
+		for i, p := range m.route.segs {
+			if p.name == tokenWildcard {
+				token = m.segs[i]
+			}
+		}
+	}
+	if token == "" || !m.route.Shaped(token) {
+		return "", false
+	}
+	return token, true
 }

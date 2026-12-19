@@ -108,6 +108,12 @@ type Restoring interface {
 	// it found there, with their recorded checksum. It answers how many it
 	// marked.
 	MarkQuarantineLost(ctx context.Context, keep []string) (int64, error)
+	// EndOpenLinks revokes, at now and with the event of a revocation, every
+	// study link and every link of a download package that is open, and
+	// answers how many of each. A link revoked after a copy was made is open
+	// in the copy, and no one is left who knows it must not be: a restore
+	// ends them all, and the platform makes again those it needs.
+	EndOpenLinks(ctx context.Context, now time.Time) (studyLinks, packages int64, err error)
 }
 
 // JobReasonEndedByRestore is the reason of a rebuild job EndRebuilds ended.

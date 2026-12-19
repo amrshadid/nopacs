@@ -77,25 +77,40 @@ func (o *Slots) Take(owner string) (func(), error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.total >= perServer {
-		return nil, fault.New(fault.Exhausted, "the server holds as many streams and downloads open as it serves at once; try again later")
+		return nil, serverFull()
 	}
 	if o.byOwner[owner] >= perCaller {
 		return nil, fault.New(fault.Exhausted, "the caller holds "+strconv.Itoa(perCaller)+" streams and downloads open already; end one first")
 	}
+	return o.hold(owner), nil
+}
+
+// serverFull is the refusal of a read past the server's bound.
+func serverFull() error {
+	return fault.New(fault.Exhausted, "the server holds as many streams and downloads open as it serves at once; try again later")
+}
+
+// hold counts one read of the server under each of the names and returns the
+// function that ends it. The caller holds o.mu.
+func (o *Slots) hold(names ...string) func() {
 	if o.byOwner == nil {
 		o.byOwner = map[string]int{}
 	}
-	o.byOwner[owner]++
+	for _, name := range names {
+		o.byOwner[name]++
+	}
 	o.total++
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			o.mu.Lock()
 			defer o.mu.Unlock()
-			if o.byOwner[owner]--; o.byOwner[owner] <= 0 {
-				delete(o.byOwner, owner)
+			for _, name := range names {
+				if o.byOwner[name]--; o.byOwner[name] <= 0 {
+					delete(o.byOwner, name)
+				}
 			}
 			o.total--
 		})
-	}, nil
+	}
 }

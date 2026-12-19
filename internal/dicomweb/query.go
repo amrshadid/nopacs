@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/amrshadid/go-dicom/tag"
+
+	"github.com/amrshadid/nopacs/internal/secret"
 )
 
 // The bounds of a search's page (PS3.18 8.3.4.4).
@@ -344,8 +346,14 @@ func isNumber(vr string) bool {
 	return false
 }
 
-// quoted returns s in quotes, cut to 64 bytes, for a message.
+// quoted returns s in quotes, cut to 64 bytes, for a message, which the
+// caller reads and the audit log keeps. A text that may hold a key or a link's
+// token is not written at all, judged on the whole of it: a cut one still
+// shows most of the secret, and no search of the message would know it.
 func quoted(s string) string {
+	if secret.MayHoldCredential(s) {
+		return "a text with the form of a key or a link's token, which is left out here"
+	}
 	if len(s) > 64 {
 		s = s[:64]
 	}

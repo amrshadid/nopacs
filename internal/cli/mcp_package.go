@@ -15,20 +15,17 @@ import (
 )
 
 // packageLinksName is the folder, beside the contexts file, that holds the
-// links of the download packages made through an assistant.
+// links of the download packages and the study links made through an
+// assistant.
 const packageLinksName = "package-links"
 
-// packageCreate is the command that makes a download package and shows its
-// links.
-const packageCreate = "dataset package create"
-
 // packageLinkFile makes the folder of package links, private to the person,
-// and names a new file in it for one package's links. The name holds random
-// bytes, never the tenant's or the package's name, so it says nothing to
-// whoever lists the folder. The link is a secret that fetches the archive
-// without a key (RFC 6750 2.3 keeps such secrets out of places that are
-// logged or shared), so it goes to a file the assistant does not read, never
-// into the conversation.
+// and names a new file in it for one package's links, or one study link. The
+// name holds random bytes, never the tenant's or the package's name, so it
+// says nothing to whoever lists the folder. The link is a secret that opens
+// archived data without a key (RFC 6750 2.3 keeps such secrets out of places
+// that are logged or shared), so it goes to a file the assistant does not
+// read, never into the conversation.
 func (t *mcpTools) packageLinkFile() (string, error) {
 	dir := t.a.linksDir
 	if dir == "" {
@@ -79,6 +76,11 @@ func privateFolder(dir string) error {
 	return nil
 }
 
-// packageLinkNext is what the answer to a made package tells the assistant
-// to do: the person fetches the archive from the file, not the assistant.
-const packageLinkNext = `The package is made. Its link is in the file named by linkFile, on the computer that runs this server, readable by its owner alone; it is not shown here and is a secret that fetches the archive without a key until the package ends or is revoked. Tell the person the file's path and the package's id, and that the archive is ready once its state is ready (dataset package show). Do not ask for the file's content.`
+// linkNext is, for each command that makes a link and shows it once, what the
+// answer to it made tells the assistant to do: the person takes the link from
+// the file, not the assistant. A command in it is run with --link-file, so
+// its link is never in its output.
+var linkNext = map[string]string{
+	"dataset package create": `The package is made. Its link is in the file named by linkFile, on the computer that runs this server, readable by its owner alone; it is not shown here and is a secret that fetches the archive without a key until the package ends or is revoked. Tell the person the file's path and the package's id, and that the archive is ready once its state is ready (dataset package show). Do not ask for the file's content.`,
+	"study link create":      `The study link is made. It is in the file named by linkFile, on the computer that runs this server, readable by its owner alone; it is not shown here and is a secret that reads the study without a key until the link ends or is revoked. Tell the person the file's path, the link's id and when it ends, and that the link in the file is the DICOMweb root to give the viewer. Do not ask for the file's content.`,
+}

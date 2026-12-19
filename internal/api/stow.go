@@ -90,7 +90,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	defer stop()
 	res := ep.Serve(ctx, w, r, stow.Request{
 		Study:       studyUID,
-		Base:        webBase(r, name, public),
+		Base:        webBase(r, tenantWebPath(name), public),
 		Caller:      tenant.Caller{Address: callerAddress(r.RemoteAddr), KeyID: d.Principal().KeyID()},
 		Association: w.Header().Get(RequestIDHeader),
 		Refused: func() bool {

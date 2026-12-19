@@ -141,18 +141,19 @@ const (
 	routeDownload = "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}"
 	routeExport   = "GET /tenants/{tenant}/export"
 	routeWeb      = "GET /tenants/{tenant}/dicom-web/{rest...}"
+	routeLinkWeb  = "GET /study-links/{tenant}/{token}/dicom-web/{rest...}"
 )
 
 // securitySettings are the prefixes of the settings whose change is a change
 // of security configuration: who may reach the server, and the audit itself.
-var securitySettings = []string{"access.", "audit.", "key.", "download.", "cors."}
+var securitySettings = []string{"access.", "audit.", "key.", "download.", "study-link.", "cors."}
 
 // classify returns the rule an entry maps by, and false when it has none. The
 // shape of a DICOMweb request tells a search from a read; a job's kind, a
 // job's.
 func classify(method string, e *v1.AuditEntry) (rule, bool) {
 	switch method {
-	case routeWeb:
+	case routeWeb, routeLinkWeb:
 		if isCollection(e.GetDetails()["resource"]) {
 			return rule{class: classQuery, action: actExecute}, true
 		}

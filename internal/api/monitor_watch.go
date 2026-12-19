@@ -304,7 +304,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		Type: v1.EventType(word("EVENT_TYPE_", string(e.Type), v1.EventType_value))}
 	switch p := e.Payload.(type) {
 	case *tenant.AssociationFailed:
-		a := &v1.AssociationFailed{Receiver: p.Receiver, Count: p.Count, Hosts: p.Hosts,
+		a := &v1.AssociationFailed{Receiver: p.Receiver, Count: p.Count, Hosts: p.Hosts, SopClasses: p.SOPClasses,
 			Failure: v1.AssociationFailure(word("ASSOCIATION_FAILURE_", string(p.Failure), v1.AssociationFailure_value))}
 		if p.Caller != nil {
 			a.Caller = &v1.Caller{CallingAeTitle: p.Caller.CallingAETitle, CalledAeTitle: p.Caller.CalledAETitle, Address: p.Caller.Address}
@@ -424,6 +424,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		installationEventMessage(m, e.Payload)
 		rejectionEventMessage(m, e.Payload)
 		downloadEventMessage(m, e.Payload)
+		studyLinkEventMessage(m, e.Payload)
 	}
 	return m
 }

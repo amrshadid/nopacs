@@ -75,7 +75,7 @@ try {
   client per service: `access`, `audit`, `auditSeal`, `backups`, `catalog`,
   `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`, `nodes`, `profiles`,
   `quarantine`, `receivers`, `receptions`, `replicas`, `retention`, `routes`,
-  `search`, `senders`, `settings`, `storages`, `tenants`, `transfers`,
+  `search`, `senders`, `settings`, `storages`, `studyLinks`, `tenants`, `transfers`,
   `webhooks`, `worklist`. A test compares these with every `service` in `api/proto`, so a
   service the contract gains cannot be left out. Each method takes the request
   (a plain object of its fields) and returns the response message; a

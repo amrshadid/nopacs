@@ -93,6 +93,48 @@ func driveHTTP(t *testing.T, s *site, w *world, known map[string]method, rec *re
 		}
 		a.get("http/get-of-a-method", get.procedure)
 	}
+	driveStudyLinks(t, s, w, known, rec)
+}
+
+// driveStudyLinks reads a study through a link each key made, in both forms,
+// with every read a viewer makes and some it should not: what a link's holder
+// is answered, and what the server writes of it, holds no original value. A
+// study the key may not see makes no link, and what it is told is searched
+// too.
+func driveStudyLinks(t *testing.T, s *site, w *world, known map[string]method, rec *recorder) {
+	t.Helper()
+	made := 0
+	for _, k := range w.keys {
+		maker := newAPI(s.listen, k.secret, k.name, rec)
+		for _, x := range []seriesRef{w.deid, w.raw} {
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, maker.base+known["CreateStudyLink"].procedure,
+				strings.NewReader(`{"tenant":"`+w.tenant+`","study":"`+x.patient+"/"+x.study+`"}`))
+			req.Header.Set("Content-Type", "application/json")
+			status, body := maker.do("http/study-link-made", req, false)
+			var link struct {
+				Token, LinkPath, TenantPath string
+				Link                        struct{ StudyUID string }
+			}
+			if status != http.StatusOK {
+				continue
+			}
+			if err := json.Unmarshal(body, &link); err != nil || link.Token == "" || link.Link.StudyUID == "" {
+				t.Fatalf("a study link for %s: %v", k.name, err)
+			}
+			made++
+			for form, a := range map[string]*api{link.LinkPath: newAPI(s.listen, "", k.name+" by link", rec), link.TenantPath: newAPI(s.listen, link.Token, k.name+" by token", rec)} {
+				study := "/studies/" + link.Link.StudyUID
+				instance := study + "/series/" + x.seriesUID + "/instances/" + x.sopUID
+				for _, p := range []string{"/studies", "/series", "/instances", "/studies?PatientName=*&includefield=all", study, study + "/metadata", study + "/series", study + "/instances",
+					study + "/series/" + x.seriesUID + "/metadata", instance, instance + "/metadata", instance + "/frames/1", instance + "/rendered", "/studies/1.2.3/metadata", "/nothing", "/studies?limit=zzz"} {
+					a.get("http/study-link"+strings.NewReplacer(link.Link.StudyUID, "S", x.seriesUID, "SE", x.sopUID, "I").Replace(p), form+p)
+				}
+			}
+		}
+	}
+	if made < 2 {
+		t.Errorf("only %d study links were made, so what their holders are answered was not searched", made)
+	}
 }
 
 // driveCanceled calls a few reading methods as keys that may, and a stream,

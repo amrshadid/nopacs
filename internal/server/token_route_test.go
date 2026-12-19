@@ -138,6 +138,46 @@ func TestTokenRouteTakesNoKeyAndActsForTheKeyTheTokenNames(t *testing.T) {
 	}
 }
 
+// TestALinkNeverBlocksItsKey guards the key a link acts for: once the key has
+// lost its grant, a holder who goes on asking is counted as an address, and
+// never as the key, whose own holder goes on using it for what it may still
+// do.
+func TestALinkNeverBlocksItsKey(t *testing.T) {
+	var owner string
+	e := newEnv(t, options{
+		patterns: []server.PatternRoute{{
+			Pattern: tokenPattern,
+			Need: func(r *http.Request) (access.Requirement, access.Request) {
+				return access.OnTenant(r.PathValue("tenant"), master.RoleReader), access.Request{}
+			},
+			Handler: func(context.Context, http.ResponseWriter, *http.Request) error { return nil },
+			Token: func(context.Context, *http.Request) (access.Credential, bool, error) {
+				return access.ForKey(owner), true, nil
+			},
+			Shaped: func(string) bool { return true },
+		}},
+		accessRules: rulesOf(func(r *server.AccessRules) {
+			r.FailureLimit, r.FailureWindow, r.BlockTime = 2, time.Minute, time.Hour
+		}),
+		beforeRun: func(s *server.Server) { s.SetGuardClock(time.Now, 0) },
+	})
+	e.makeTenants("lab")
+	key := e.makeKey(nopacsv1.Role_ROLE_UNSPECIFIED, nil)
+	owner, _, _ = secret.ParseAPIKey(key)
+	c := e.tlsClient(false)
+	for range 10 {
+		if status, _, _ := rawGet(t, c, e.netURL, "GET", "/packages/lab/TOKEN/1", ""); status != http.StatusForbidden {
+			t.Fatalf("a link whose key has no grant: %d, want 403", status)
+		}
+	}
+	if got := e.post(c, whoAmIPath, key, nil); got != http.StatusOK {
+		t.Errorf("the key itself after them: %d, want 200", got)
+	}
+	if n := len(withReason(e.entries(master.OutcomeRefused), access.RuleReason(access.RuleAddressBlocked))); n == 0 {
+		t.Error("the address was not counted, so a holder goes on without a bound")
+	}
+}
+
 // mapValues returns the values of m.
 func mapValues(m map[string]string) []string {
 	out := make([]string, 0, len(m))

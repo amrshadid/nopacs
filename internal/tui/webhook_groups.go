@@ -89,6 +89,9 @@ const (
 	evDownloadExpired     = v1.EventType_EVENT_TYPE_DOWNLOAD_EXPIRED
 	evDownloadRevoked     = v1.EventType_EVENT_TYPE_DOWNLOAD_REVOKED
 	evDownloadGone        = v1.EventType_EVENT_TYPE_DOWNLOAD_GONE
+	evStudyLinkMade       = v1.EventType_EVENT_TYPE_STUDY_LINK_MADE
+	evStudyLinkRevoked    = v1.EventType_EVENT_TYPE_STUDY_LINK_REVOKED
+	evStudyLinkExpired    = v1.EventType_EVENT_TYPE_STUDY_LINK_EXPIRED
 )
 
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
@@ -105,6 +108,7 @@ var tenantEventGroups = []eventGroup{
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Download packages", []v1.EventType{evDownloadReady, evDownloadExpired, evDownloadRevoked, evDownloadGone}},
+	{"Study links", []v1.EventType{evStudyLinkMade, evStudyLinkRevoked, evStudyLinkExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
 	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
 }
@@ -187,6 +191,9 @@ var eventMeaning = map[v1.EventType]string{
 	evDownloadExpired:     "a download package reached its end without being revoked",
 	evDownloadRevoked:     "a download package's link was revoked",
 	evDownloadGone:        "a download package will never serve: a member was deleted, replaced or edited, or its preparation failed",
+	evStudyLinkMade:       "a study link was made: someone outside may read a study",
+	evStudyLinkRevoked:    "a study link was revoked",
+	evStudyLinkExpired:    "a study link reached its end without being revoked",
 }
 
 // groupAbout says, by group name, when its types fire and what a platform does
@@ -202,6 +209,7 @@ var groupAbout = map[string]string{
 	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
 	"Download packages":         "These fire for a download package a platform asked for: ready when a prepared one can be fetched, then expired, revoked, or gone when it can never serve, so a platform waits for an event instead of asking again.",
+	"Study links":               "These fire when a link that opens a study in an outside viewer is made, revoked or expires. They name the link's id alone, so a platform knows who may read what from outside without asking again.",
 	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
 	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",
 	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, or the configuration changes.",

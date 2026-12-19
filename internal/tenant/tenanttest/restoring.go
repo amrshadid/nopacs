@@ -23,6 +23,7 @@ func runRestoring(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"QuarantineLostButKept", testQuarantineLostButKept},
 		{"EarlierPatientLabels", testEarlierPatientLabels},
 		{"EndRebuilds", testEndRebuilds},
+		{"EndOpenLinks", testEndOpenLinks},
 		{"AdoptedKeepsCatalogIDs", testAdoptedKeepsCatalogIDs},
 		{"ChangeMarkRises", testChangeMarkRises},
 	}

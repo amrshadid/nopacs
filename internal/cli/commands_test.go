@@ -587,6 +587,9 @@ func TestSettingCommands(t *testing.T) {
 			"storage.directory-roots                          built-in default\n"+
 			"storage.reserve                 10%,10GiB        built-in default\n"+
 			"storage.s3-endpoints                             built-in default\n"+
+			"study-link.enabled              false            built-in default\n"+
+			"study-link.lifetime             7d               built-in default\n"+
+			"study-link.per-key              100              built-in default\n"+
 			"test.retention                  400d             installation\n"+
 			"transcode.max-bytes             1GiB             built-in default\n"+
 			"transcode.max-concurrent                         built-in default\n"+
@@ -608,7 +611,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 100 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 100 { // The default page; more are behind its token.
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

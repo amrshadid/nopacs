@@ -64,6 +64,12 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if res.QuarantineMarked, err = rs.MarkQuarantineLost(ctx, keep); err != nil {
 		return res, err
 	}
+	// A link revoked after the recovery point is open in the copy, and would
+	// let an outsider read again what was closed to them. Ended before
+	// anything that may stop the run.
+	if res.StudyLinksEnded, res.PackageLinksEnded, err = rs.EndOpenLinks(ctx, now); err != nil {
+		return res, err
+	}
 	opener := place.Opener{Values: settingvalue.Reader{Master: m}, Keys: cfg.Keys, StaleUploadAge: -1}
 	pt := place.TenantOf(t.row.ID, t.row.Name, t.store)
 	held, err := rs.StorageOwners(ctx)

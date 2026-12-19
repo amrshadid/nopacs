@@ -226,6 +226,9 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		return line, nil
 	}
 	keep := func(row instanceRow) (bool, error) {
+		if !x.opensRow(row.series.StudyID) {
+			return false, nil
+		}
 		if left, err := asReceivedRow(row); err != nil || left {
 			return false, err
 		}

@@ -89,7 +89,7 @@ func TestForKeyOnlyFromTheServersHandlers(t *testing.T) {
 			return nil
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasPrefix(rel, "internal/server/") ||
-			rel == "internal/api/download_link.go" || strings.HasPrefix(rel, "internal/access/") {
+			rel == "internal/api/download_link.go" || rel == "internal/api/study_link.go" || strings.HasPrefix(rel, "internal/access/") {
 			return nil
 		}
 		files++
@@ -98,9 +98,9 @@ func TestForKeyOnlyFromTheServersHandlers(t *testing.T) {
 			return err
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "ForKey" {
+			if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "ForKey" || sel.Sel.Name == "ForStudyLink") {
 				if x, ok := sel.X.(*ast.Ident); ok && x.Name == "access" {
-					t.Errorf("%s calls access.ForKey; only internal/server and the package link's handler may", rel)
+					t.Errorf("%s calls access.%s; only internal/server and the links' handlers may", rel, sel.Sel.Name)
 				}
 			}
 			return true

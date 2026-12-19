@@ -243,6 +243,8 @@ type Handlers struct {
 	Rejections nopacsv1connect.RejectionServiceHandler
 	// Downloads is DownloadService.
 	Downloads nopacsv1connect.DownloadServiceHandler
+	// StudyLinks is StudyLinkService.
+	StudyLinks nopacsv1connect.StudyLinkServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -347,6 +349,7 @@ func New(cfg Config) (Handlers, error) {
 		Topics:      topicService{c},
 		Rejections:  rejectionService{c},
 		Downloads:   downloadService{c},
+		StudyLinks:  studyLinkService{c},
 		c:           c,
 	}, nil
 }
@@ -383,6 +386,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
 	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
 	nopacsv1connect.RegisterDownloadServiceHandler(srv, h.Downloads)
+	nopacsv1connect.RegisterStudyLinkServiceHandler(srv, h.StudyLinks)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -546,6 +550,14 @@ type core struct {
 		directoryProbe time.Duration
 		// backupLimit, when not zero, stands for backup.max-duration.
 		backupLimit time.Duration
+		// beforeLinkCheck, when set, runs just before an answer by a study
+		// link is judged for its first byte, so a test can end the link
+		// while the answer is planned.
+		beforeLinkCheck func()
+		// linkLookupFails, when set, is the error each later check of a
+		// study link meets, when it returns one, instead of the database's
+		// answer.
+		linkLookupFails func() error
 		// recheck, when not zero, stands for RecheckInterval in watchKey.
 		recheck time.Duration
 		// layoutBuilt, when set, is told each time a package part's layout
@@ -765,6 +777,11 @@ func (c *core) done(d access.Decision, st tenant.Store) {
 // same message as for no grant, so a later lookup cannot undo what the check
 // decided (access.proto, "A tenant that does not exist").
 func noTenant(d access.Decision) error {
+	if _, linked := d.Principal().StudyLink(); linked {
+		// A study link's holder is told what a bad key is told, as the check
+		// tells it of a tenant that is gone.
+		return fault.New(fault.Unauthenticated, access.MessageUnauthenticated)
+	}
 	if d.Principal().CanListTenants() {
 		return fault.New(fault.NotFound, access.MessageNoTenant)
 	}

@@ -216,7 +216,9 @@ type Request struct {
 // MaxRequestDetails bounds Request.Details: the master's bound less the two
 // details a change of grant adds (master.AuditEntry.WithRoleChange), the
 // one the audit writer adds to an entry it moves to the master's log, and
-// the one every entry of a masked key carries (DetailMasked).
+// the one every entry of a masked key carries (DetailMasked). The detail of a
+// study link's entry (DetailStudyLink) fits where the change of grant's would
+// be: such a request changes nothing.
 const MaxRequestDetails = master.MaxAuditDetails - 4
 
 // DetailMasked is the detail every audit entry a masked key makes carries,

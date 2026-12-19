@@ -67,6 +67,8 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.DataService/MakeLinks":                    "download links of data, changing nothing stored",
 	"/nopacs.v1.DownloadService/CreatePackage":            "a download package of data (download_ready when prepared)",
 	"/nopacs.v1.DownloadService/RevokePackage":            "the end of a download package (download_revoked)",
+	"/nopacs.v1.StudyLinkService/CreateStudyLink":         "a link to a study, data of the tenant (study_link_made)",
+	"/nopacs.v1.StudyLinkService/RevokeStudyLink":         "the end of a study link (study_link_revoked)",
 	"/nopacs.v1.DeidService/Code":                         "a lookup of codes, changing nothing",
 	"/nopacs.v1.DeidService/ImportLookupCodes":            "data of a lookup table",
 	"/nopacs.v1.DeidService/RefreshCoverage":              "a job (job_step)",

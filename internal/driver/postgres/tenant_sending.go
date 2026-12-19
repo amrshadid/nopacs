@@ -116,6 +116,16 @@ func (x sendingTx) CheckFence(ctx context.Context, f tenant.WorkFence) error {
 // LockConfig implements sqlkit.SendingTx.
 func (x sendingTx) LockConfig(ctx context.Context) error { return lockConfig(ctx, x.tx) }
 
+// LockOwner implements sqlkit.SendingTx with an advisory lock of the
+// schema, the kind and the owner, held to the end of the transaction: under
+// read committed the count that follows it sees what the holder before it
+// committed.
+func (x sendingTx) LockOwner(ctx context.Context, kind, owner string) error {
+	_, err := x.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('nopacs/owner/' || current_schema() || '/' || $1::text || '/' || $2::text, 0))`,
+		kind, owner)
+	return err
+}
+
 // WriteEvents implements sqlkit.SendingTx: the feed's lock is taken here,
 // last in the change but for its audit entry, and held to the commit.
 func (x sendingTx) WriteEvents(ctx context.Context, events ...tenant.EventRecord) error {

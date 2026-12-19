@@ -75,6 +75,10 @@
 // The count is in memory, which is the whole server's count, since one process
 // serves an installation (the lock on its data directory).
 //
+// A read by a study link is counted under the link, never under the key that
+// made it, and under smaller bounds (TakeLink, LinkBounds): whoever holds a
+// link is outside, and takes no read from the platform whose key it is.
+//
 // ChunkSize is the size of one piece of ReadFiles. The bound of a server's
 // memory assumes two buffers of that size for each open read, as its comment
 // states; the DICOMweb and download paths size their own buffers.
