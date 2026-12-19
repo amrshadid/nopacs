@@ -1,6 +1,6 @@
 # Rotating the installation key file
 
-<!-- description: Give the NoPACs installation key file a new version and seal every secret again under it: the steps, what to do when one is stopped, and what a rotation does not do. -->
+<!-- description: Replace the NoPACs installation key file: every secret sealed again under a new version, what to do when it stops, and what it does not protect. -->
 
 [Documentation index](../README.md) · [The security model](../concepts/security.md#secrets-at-rest) · [Encryption at rest](encryption-at-rest.md) · [Backup](backup.md)
 
