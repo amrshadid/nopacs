@@ -399,7 +399,9 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 		return nil, nil, err
 	}
 	if err := m.Migrate(ctx); err != nil {
-		return nil, nil, err
+		// The runner names the file or the version; which database it is of
+		// is added here, since the tenants' are migrated by the same start.
+		return nil, nil, fault.Wrap(fault.KindOf(err), err, "the master database cannot be migrated")
 	}
 	if err := checkIdentity(ctx, m, dir); err != nil {
 		return nil, nil, err

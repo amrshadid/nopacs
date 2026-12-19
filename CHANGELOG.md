@@ -25,6 +25,11 @@ All notable changes to NoPACs are written here. The form is
 - Two checks, `make check-install-container` and `make
   check-install-systemd`, run the container and systemd install pages from a
   clean machine to a study sent and read back.
+- An installation made by v0.1.0-rc.1 is upgraded in place when this version's
+  server starts, on SQLite and on Postgres. `make check-upgrade` proves it
+  from the old version's tag: every row and file compared before and after, a
+  server killed while it migrates, a migration that fails, and the way back
+  to the old version ([upgrading](docs/operate/upgrading.md)).
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
@@ -688,6 +693,8 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A start that stops because the master database cannot be migrated, or was
+  upgraded by a newer version, says that it is the master database.
 - De-identification removes the whole of an overlay whose Overlay Data the
   profile does not keep: its description, label, rows and columns too, at
   the top level and inside sequence items, and any overlay in a group the

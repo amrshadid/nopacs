@@ -532,6 +532,19 @@ check-install-systemd:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-systemd: no interpreter $(PYTHON)" >&2; exit 1; }
 	PYTHON=$(PYTHON) scripts/check/install-systemd.sh
 
+# An upgrade of a whole installation, from the version tagged UPGRADE_FROM to
+# this tree (scripts/check/upgrade.py): the old version built from its tag,
+# its installation upgraded and compared by sqlite3, psql, shasum and
+# pydicom, a server killed while it migrates, a migration that fails, and the
+# way back. PROVE_POSTGRES with PROVE_PSQL adds the same on Postgres; needs
+# dcmtk, curl, shasum and the tag in this clone.
+UPGRADE_FROM ?= v0.1.0-rc.1
+.PHONY: check-upgrade
+check-upgrade:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
+		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)")
+
 # Download links and the reading proof against each S3 server s3-up started.
 # The bucket is made first with curl's SigV4 (a server never makes one).
 .PHONY: check-links-s3 prove-reading-s3

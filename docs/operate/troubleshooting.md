@@ -79,6 +79,8 @@ whether the tenant exists or not.
 | `another nopacs-server serve is running on the data directory ... (process N)` | One server per data directory. Stop the first, or use another directory. |
 | `the key file is not the one this installation was made with; nothing was changed` | Put the installation's own key file back in the data directory. |
 | `the master database is not the one this installation was made with` | `--master-env` points at an empty database or another installation's. Nothing was changed. |
+| `the database is at schema version N and this binary knows only up to M` | A newer version has upgraded the databases. Start the newer program, or [go back](upgrading.md#go-back-to-the-old-version). |
+| `the master database cannot be migrated: migration ... failed` | See [a migration that fails](upgrading.md#if-a-migration-fails). |
 | `the database was made by an earlier development build ... make it again` | See [upgrading](upgrading.md). |
 | A message about an interrupted restore | See [backup](backup.md#restore): empty the data directory except the key file, and run the restore again. |
 | A message about an interrupted `init` | They say which files to remove before running `init` again. |

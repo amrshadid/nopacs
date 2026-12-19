@@ -105,6 +105,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_LEAKTEST_TREE` | A module root the seeded-identifier test builds the server and the command line from, in place of the checkout, for a run against a changed copy. |
 | `NOPACS_MEASURE` | When set, runs the measurement of the gap between the two denial paths; it is a measurement, not a check. Run it without the race detector. |
 | `NOPACS_MIGRATE_HELPER` | Turns the test binary into one of the processes that migrate one database at once |
+| `NOPACS_MIGRATE_KILL` | The database the child migrates until it is killed |
 | `NOPACS_OTHER_USER_DIAL` | The path of the socket the helper dials as the other user |
 | `NOPACS_PACK_BAGIT_PYTHON` | A Python with `bagit` (bagit-python) installed, which validates a bag extracted from a download archive (`python -m bagit --validate`, never `--fast`). |
 | `NOPACS_PACK_PYTHON` | The Python whose `tarfile` and `zipfile` read the download archives back. |
@@ -149,6 +150,8 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_TEST_POSTGRES` | The address of a scratch Postgres database (`postgres://...`) the tests may make schemas in; each test that makes a tenant there gets a schema of its own (`testkit.PostgresSchema`). |
 | `NOPACS_TEST_S3` | How to reach a scratch S3 server, as `http://KEY:SECRET@host:port/bucket`, with `region=NAME` and `pathstyle=0` in the query when needed. |
 | `NOPACS_TEST_SCALE` | When set, runs the scale tests (`TestScale*`, and the tests of the SQLite and Postgres drivers and the registry that work at millions of rows or 1,000 tenants); without it they skip, so a plain `go test` stays quick. |
+| `NOPACS_UPGRADE_MASTER` | The addresses of the two Postgres databases the upgrade check makes for itself, which it gives to the programs it runs (`--master-env`, `--db-env`). The check sets them; a person does not. |
+| `NOPACS_UPGRADE_TENANT` | The addresses of the two Postgres databases the upgrade check makes for itself, which it gives to the programs it runs (`--master-env`, `--db-env`). The check sets them; a person does not. |
 | `NOPACS_WHVENV` | A Python virtual environment holding the webhook-signature verifier (the `standardwebhooks` package) that the interactive program's access scenario uses to check a test delivery's signature. |
 
 ## Set by a test or a script for a process it starts

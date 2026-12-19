@@ -73,8 +73,8 @@ one synthetic test file.
 assistants, is <https://nopacs.shadid.dev/llms.txt>. The same pages are
 in [docs/](docs/README.md).
 
-**State: early development; v0.1.0-rc.1 is a pre-release.** It promises no upgrade
-path between builds yet ([upgrading](docs/operate/upgrading.md)). What runs today:
+**State: early development; v0.1.0-rc.1 is a pre-release.** A later
+version upgrades its installations in place ([upgrading](docs/operate/upgrading.md)). What runs today:
 
 - an installation made with `nopacs-server init` and served with
   `nopacs-server serve`, over TLS and a local socket;

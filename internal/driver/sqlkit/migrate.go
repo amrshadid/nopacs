@@ -35,10 +35,10 @@ var ErrNewerSchema = errors.New("the database is at a newer schema version")
 
 // ErrEarlierBuild is in the chain of the error Migrate returns when the
 // database's first recorded migration, the baseline schema it was made
-// from, differs from this binary's by name or SHA-256. The baseline is
-// edited in place until a first release, so such a database was made by
-// another development build: it is refused whole, never migrated across a
-// schema no file describes, and is made again.
+// from, differs from this binary's by name or SHA-256. No
+// release carries another baseline, so such a database was made by a
+// development build: it is refused whole, never migrated across a schema no
+// file describes, and is made again.
 var ErrEarlierBuild = errors.New("the database was made by an earlier development build")
 
 // Migration is one forward-only schema change.

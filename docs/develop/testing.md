@@ -254,6 +254,7 @@ itself reads are listed first.
 
 | Variable | What it does | Default | Read by |
 |---|---|---|---|
+| `NOPACS_UPGRADE_MASTER`, `NOPACS_UPGRADE_TENANT` | The addresses of the two Postgres databases the upgrade check makes for itself, which it gives to the programs it runs (`--master-env`, `--db-env`). The check sets them; a person does not. | set by the check | `scripts/check/upgrade.py`; `make check-upgrade` |
 | `NOPACS_CHECK_JSON_DIR` | The directory the test writes each command's `--json` output into, for `scripts/check/cli-json.py`. | unset: the test skips | `internal/cli` (`TestWriteJSONOutputs`); set by `make check-json` |
 | `NOPACS_CHECK_SEAL_PYTHON` | The Python, with the cryptography package, that the sealed-format check runs. Set, even to nothing, it means the check was asked for and a missing interpreter fails. | unset: the test skips | `internal/secret` (`TestSealOpensInPython`); set by `make check-seal` |
 | `NOPACS_CHECK_REBUILD_PYTHON` | The Python (standard library only) that runs `scripts/prove/catalog_dump.py` on a tenant's catalog and a rebuild's shadow: the corpus archived through the real pipeline, a compare's shadow equal to the live catalog, a replace after every catalog row is removed equal to the dump before, a series a correction record deletes absent from the shadow. Set, even to nothing, it means the check was asked for and a missing interpreter fails. | unset: the test skips | `internal/rebuild` (`TestRebuildChecksOutside`) |
@@ -343,6 +344,7 @@ nothing when it is run alone.
 | `NOPACS_INCOMING_CRASH_ROOT`, `NOPACS_INCOMING_CRASH_POINT`, `NOPACS_INCOMING_CRASH_HIT` | The area's root, the step to stop at and on which hit | `internal/receive/incoming` |
 | `NOPACS_KILL_CHILD_DB` | The database the child makes changes to until it is killed | `internal/driver/sqlite` |
 | `NOPACS_KILL_RECEIVED_DB` | The tenant database the child records received files into, from many receptions at once, until it is killed | `internal/driver/sqlite` (`TestKillDuringReceivedBatches`) |
+| `NOPACS_MIGRATE_KILL` | The database the child migrates until it is killed | `internal/driver/sqlite`, `internal/driver/postgres` |
 | `NOPACS_MIGRATE_HELPER` | Turns the test binary into one of the processes that migrate one database at once | `internal/driver/sqlite`, `internal/driver/postgres` |
 | `NOPACS_OTHER_USER_DIAL` | The path of the socket the helper dials as the other user | `internal/server` |
 | `NOPACS_RECEIVE_CRASH_DIR`, `NOPACS_RECEIVE_CRASH_POINT`, `NOPACS_RECEIVE_CRASH_HIT`, `NOPACS_RECEIVE_CRASH_RUN`, `NOPACS_RECEIVE_CRASH_RESEND` | The data directory, the crash point, the hit, the run and the files to send again of the pipeline's crash child | `internal/receive` |
