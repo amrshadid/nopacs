@@ -129,7 +129,7 @@ var readMethods = sync.OnceValue(func() []string {
 // entries name as the method: GET is safe (RFC 9110 9.2.1), so a viewer's
 // DICOMweb reads, a download, an export and a scrape of the metrics are
 // reads as the contract's NO_SIDE_EFFECTS methods are.
-var httpReads = []string{DICOMwebPattern, DownloadPattern, ExportPattern, PackagePattern, "GET /metrics"}
+var httpReads = []string{DICOMwebPattern, StudyLinkPattern, DownloadPattern, ExportPattern, PackagePattern, "GET /metrics"}
 
 // isRead reports whether e is the entry of a read that succeeded.
 func isRead(e master.AuditEntry) bool {

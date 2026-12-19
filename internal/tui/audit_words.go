@@ -74,6 +74,10 @@ var auditMethods = map[string]methodWords{
 	"DownloadService/GetPackage":          {"looked at a download package", true},
 	"DownloadService/ListPackages":        {"listed download packages", true},
 	"DownloadService/RevokePackage":       {"revoked a download package", false},
+	"StudyLinkService/CreateStudyLink":    {"made a study link", false},
+	"StudyLinkService/GetStudyLink":       {"looked at a study link", true},
+	"StudyLinkService/ListStudyLinks":     {"listed study links", true},
+	"StudyLinkService/RevokeStudyLink":    {"revoked a study link", false},
 	"MetadataService/GetSeriesMetadata":   {"read a series' header", true},
 	"MetadataService/GetInstanceMetadata": {"read an instance's header", true},
 	"SearchService/Search":                {"searched", true},
@@ -266,6 +270,7 @@ var auditMethods = map[string]methodWords{
 	"GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}": {"downloaded a file", true},
 	"GET /tenants/{tenant}/export":                                          {"exported files", true},
 	"GET /tenants/{tenant}/dicom-web/{rest...}":                             {"read by DICOMweb", true},
+	"GET /study-links/{tenant}/{token}/dicom-web/{rest...}":                 {"read by a study link", true},
 	"POST /tenants/{tenant}/dicom-web/{rest...}":                            {"stored by DICOMweb (STOW-RS)", false},
 
 	// What a DICOM peer asked of a receiver: a query (Query/Retrieve or the

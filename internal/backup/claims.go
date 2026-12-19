@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/randid"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -27,8 +28,14 @@ import (
 // names another installation or tenant than the claim expects, or a
 // generation past the one held, says someone took the storage over after
 // the file was made (another installation it was handed to, or a restore
-// since, which may still be writing to it); so does a record naming this
-// installation whose MAC does not verify under its key file, which this
+// since, which may still be writing to it). A record behind the one held,
+// or at it but written at another time, is another copy's of the same
+// installation (registry.StandingOf): the original storage a restored
+// installation reaches, which the live one may still write, or a place put
+// back from before the backup. So is a storage with no record where the
+// database says the tenant wrote one (registry.MissingRecord): an original
+// whose installation never advanced a record holds none. So does a record naming this installation
+// whose MAC does not verify under its key file, which this
 // installation did not write. Either is refused unless the claim says to
 // take it over, since two installations writing one storage each hide the
 // other's writes. other says the refusal is of a record, read whole,
@@ -36,7 +43,7 @@ import (
 // this one: that installation is the storage's writer now, so taking it
 // over is offered only for a claim known to be stale.
 func (c ownerClaim) judge(r ownerRead) (gen int64, other bool, err error) {
-	gen = c.held
+	gen = c.row.Generation
 	from, what, again, command := c.from, c.what, c.again, c.command
 	if from == "" {
 		from = c.installation
@@ -52,7 +59,14 @@ func (c ownerClaim) judge(r ownerRead) (gen int64, other bool, err error) {
 		command = "the restore"
 	}
 	if !r.found {
-		return gen, false, nil
+		why := registry.MissingRecord(c.row)
+		if why == "" || c.takeOver {
+			return gen, false, nil
+		}
+		return 0, false, fault.New(fault.Conflict, "the storage "+c.storage+" holds no owner record, and by "+what+" "+why+
+			": this is another copy of the storage, such as the original a restored installation reaches, which another copy of this "+
+			"installation may still write, or a copy made without its records. Point the storage at the place it should read; only if this "+
+			"is that place, and no other installation writes it, "+again)
 	}
 	if r.decodeErr != nil {
 		if c.takeOver {
@@ -67,16 +81,21 @@ func (c ownerClaim) judge(r ownerRead) (gen int64, other bool, err error) {
 	}
 	names := "the storage " + c.storage + "'s owner record names installation " + output.Clean(o.Installation) + ", tenant " + output.Clean(o.Tenant) +
 		", at owner generation " + strconv.FormatInt(o.Generation, 10) + forged + ", and " + what + " holds generation " +
-		strconv.FormatInt(c.held, 10) + " for installation " + from + ", tenant " + c.tenantID
+		strconv.FormatInt(c.row.Generation, 10) + " for installation " + from + ", tenant " + c.tenantID
 	switch {
 	case c.takeOver:
 	case o.Installation != from && o.Installation != c.installation:
 		return 0, true, fault.New(fault.Conflict, names+": that installation took the storage over (a hand-off, or a restore of its "+
 			"own) and writes it now. Leave the storage to it; only if you know its claim is stale (that installation is gone and will never "+
 			"write the storage again), run "+command+" again with --take-over")
-	case o.Installation != from || o.Tenant != c.tenantID || o.Generation > c.held || forged != "":
+	case o.Installation != from || o.Tenant != c.tenantID || o.Generation > c.row.Generation || forged != "":
 		return 0, false, fault.New(fault.Conflict, names+": another installation, or a restore made since, took it over. Stop whatever "+
 			"uses it now, then "+again)
+	case registry.StandingOf(o, c.row) != registry.OwnerAgrees:
+		return 0, false, fault.New(fault.Conflict, names+", and it is not the record that database wrote there: this is another copy of "+
+			"the storage, such as the original a restored installation reaches, which another copy of this installation may still write, or "+
+			"one older than "+what+". Point the storage at the place it should read; only if this is that place, and no other "+
+			"installation writes it, "+again)
 	}
 	return max(gen, o.Generation), false, nil
 }
@@ -110,13 +129,9 @@ func claimOf(ctx context.Context, cfg RestoreConfig, opener place.Opener, instal
 	if !ok || !ok2 {
 		return fault.New(fault.Internal, "backup: this database type cannot be reconciled")
 	}
-	held, err := rs.StorageOwners(ctx)
+	held, err := heldOwners(ctx, rs)
 	if err != nil {
 		return err
-	}
-	generations := map[string]int64{}
-	for _, o := range held {
-		generations[o.Storage] = o.Generation
 	}
 	storages, err := listStorages(ctx, p)
 	if err != nil {
@@ -133,7 +148,7 @@ func claimOf(ctx context.Context, cfg RestoreConfig, opener place.Opener, instal
 		if err != nil {
 			return err
 		}
-		_, isOther, err := restoreClaim(cfg, installation, t.row.ID, s.Name, generations[s.Name]).judge(r)
+		_, isOther, err := restoreClaim(cfg, installation, t.row.ID, s.Name, held[s.Name]).judge(r)
 		if err != nil && isOther {
 			*other = fault.Message(err)
 			return nil

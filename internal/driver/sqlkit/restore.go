@@ -19,18 +19,42 @@ import (
 // corrections and storage_owners tables of each driver's tenant baseline
 // schema (migrations/tenant/0001_baseline.sql).
 
-// StorageOwners implements tenant.Restoring.
+// ownerPreviousVersion is the tenant schema version, the same on each driver,
+// that keeps the time of the record a pending owner write replaces
+// (migrations/tenant/0016_owner_previous.sql).
+const ownerPreviousVersion = 16
+
+// StorageOwners implements tenant.Restoring. A database older than that
+// column is read as its migration would leave it, since a removed tenant's is
+// read before it is migrated: a write left pending past generation 1 is to
+// replace a record of unknown time.
 func (k Sending) StorageOwners(ctx context.Context) ([]tenant.StorageOwner, error) {
 	var out []tenant.StorageOwner
 	err := k.Host.Read(ctx, "the storages' owners cannot be read", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT storage, generation, written, pending FROM storage_owners ORDER BY storage`, nil, func(r Row) error {
+		var version int64
+		if _, err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) FROM schema_migrations`, nil, &version); err != nil {
+			return err
+		}
+		columns, known := "storage, generation, written, pending, previous", version >= ownerPreviousVersion
+		if !known {
+			columns = "storage, generation, written, pending"
+		}
+		// #nosec G202 -- the columns are one of the two constants above.
+		return tx.Query(ctx, `SELECT `+columns+` FROM storage_owners ORDER BY storage`, nil, func(r Row) error {
 			var o tenant.StorageOwner
-			var w DBTime
-			if err := r.Scan(&o.Storage, &o.Generation, &w, &o.Pending); err != nil {
+			var w, prev DBTime
+			into := []any{&o.Storage, &o.Generation, &w, &o.Pending}
+			if known {
+				into = append(into, &prev)
+			}
+			if err := r.Scan(into...); err != nil {
 				return err
 			}
-			o.Written = w.T
+			o.Written, o.Previous = w.T, prev.T
+			if !known && o.Pending && o.Generation > 1 {
+				o.Previous = tenant.OwnerPreviousUnknown
+			}
 			out = append(out, o)
 			return nil
 		})
@@ -40,17 +64,18 @@ func (k Sending) StorageOwners(ctx context.Context) ([]tenant.StorageOwner, erro
 
 // SetStorageOwner implements tenant.Restoring.
 func (k Sending) SetStorageOwner(ctx context.Context, storage string, generation int64, now time.Time) error {
-	return k.setStorageOwner(ctx, storage, generation, now, false)
+	return k.setStorageOwner(ctx, storage, generation, now, false, time.Time{})
 }
 
 // SetStorageOwnerPending implements tenant.Restoring.
-func (k Sending) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error {
-	return k.setStorageOwner(ctx, storage, generation, now, true)
+func (k Sending) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error {
+	return k.setStorageOwner(ctx, storage, generation, now, true, previous)
 }
 
 // setStorageOwner records generation for the storage, with its pending
-// mark set to pending, in one write.
-func (k Sending) setStorageOwner(ctx context.Context, storage string, generation int64, now time.Time, pending bool) error {
+// mark set to pending and the time of the record a pending write replaces,
+// in one write.
+func (k Sending) setStorageOwner(ctx context.Context, storage string, generation int64, now time.Time, pending bool, previous time.Time) error {
 	if err := tenant.ValidateName("storage", storage); err != nil {
 		return err
 	}
@@ -59,6 +84,11 @@ func (k Sending) setStorageOwner(ctx context.Context, storage string, generation
 	}
 	if err := master.ValidateTime("time", now); err != nil {
 		return err
+	}
+	if !previous.IsZero() {
+		if err := master.ValidateTime("previous", previous); err != nil {
+			return err
+		}
 	}
 	return k.Host.Write(ctx, "the storage's owner cannot be recorded", func(tx SendingTx) error {
 		var held int64
@@ -70,12 +100,12 @@ func (k Sending) setStorageOwner(ctx context.Context, storage string, generation
 			return tenant.Precondition("the database holds a later owner generation for this storage")
 		}
 		if found {
-			_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ? WHERE storage = ?`, generation, k.D.Time(now),
-				k.D.Bool(pending), storage)
+			_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ?, previous = ? WHERE storage = ?`, generation, k.D.Time(now),
+				k.D.Bool(pending), k.nullTime(previous), storage)
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending) VALUES (?, ?, ?, ?)`, storage, generation,
-			k.D.Time(now), k.D.Bool(pending))
+		_, err = tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending, previous) VALUES (?, ?, ?, ?, ?)`, storage, generation,
+			k.D.Time(now), k.D.Bool(pending), k.nullTime(previous))
 		return err
 	})
 }

@@ -25,6 +25,7 @@ var fieldKindMeanings = []struct {
 	{obs.KindProgramText, "Words the program wrote itself, never a value from a file or a person."},
 	{obs.KindErrorText, "The text of an error. It may quote a value that came from a file or a person through a library's error: the least trusted kind."},
 	{obs.KindAddress, "A network address, a host name or an application entity title of a peer."},
+	{obs.KindPeerUID, "A unique identifier of the standard or of a vendor that a peer sent, left out when it is not written as one."},
 	{obs.KindPath, "A path or folder the installation was configured with."},
 	{obs.KindBoolean, "True or false."},
 	{obs.KindState, "One word of a fixed set the program defines."},

@@ -93,9 +93,10 @@ confirmed), answering no name, ID, description, UID, date or path from the
 disc, and download_data copies chosen patients, studies, series or a search's
 rows, checked against the archive's SHA-256, into a new subfolder of it
 (previewed and confirmed), answering counts and the subfolder's name only. A download
-package's link is a secret that fetches the archive, so making a package
-writes the link to a new file private to you in --links-dir and answers
-only where that file is: the link never enters the conversation.
+package's link is a secret that fetches the archive, and a study link one that
+opens a study in a viewer, so making either writes the link to a new file
+private to you in --links-dir and answers only where that file is: the link
+never enters the conversation.
 
 It refuses to start unless the key in use is masked (nopacs key create
 --masked): a masked key is never answered a value outside its de-identified
@@ -172,7 +173,7 @@ the assistant off.`,
 		}),
 	}
 	addListenFlags(cmd, f)
-	cmd.Flags().StringVar(&linksDir, "links-dir", "", "the folder the links of download packages made through the assistant are written to, one new private file each, never answered into the conversation (default: "+packageLinksName+" beside the contexts file)")
+	cmd.Flags().StringVar(&linksDir, "links-dir", "", "the folder the links of download packages and the study links made through the assistant are written to, one new private file each, never answered into the conversation (default: "+packageLinksName+" beside the contexts file)")
 	cmd.Flags().StringVar(&folder, "folder", "", "the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection) and download into (a new subfolder, through download_data), opened once at start; nothing outside it is read or written, no link is followed, and no name, ID, description, UID, date or path on the disc is answered; without it those three tools answer that no folder was named")
 	cmd.AddCommand(a.newMCPConfig())
 	return cmd

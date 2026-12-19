@@ -22,6 +22,7 @@ import "nopacs/v1/retention.proto";
 import "nopacs/v1/scope.proto";
 import "nopacs/v1/sender.proto";
 import "nopacs/v1/storage.proto";
+import "nopacs/v1/study_link.proto";
 import "nopacs/v1/tenant.proto";
 import "nopacs/v1/topic.proto";
 import "nopacs/v1/worklist.proto";
@@ -835,6 +836,16 @@ enum EventType {
   // A platform waiting for a package to become ready learns here that it
   // never will (DownloadChanged; the reason is GetPackage's gone_reason).
   EVENT_TYPE_DOWNLOAD_GONE = 54;
+
+  // A study link was made (StudyLinkChanged).
+  EVENT_TYPE_STUDY_LINK_MADE = 55;
+
+  // A study link was revoked, told once (StudyLinkChanged).
+  EVENT_TYPE_STUDY_LINK_REVOKED = 56;
+
+  // A study link reached its expiry without being revoked, told once
+  // (StudyLinkChanged).
+  EVENT_TYPE_STUDY_LINK_EXPIRED = 57;
 }
 
 // WorklistOperation is what a refused worklist caller asked for. A value
@@ -1078,6 +1089,11 @@ message AssociationFailed {
   // How many distinct hosts the event stands for: 1, or more for the event
   // that folds many hosts together.
   int64 hosts = 5;
+
+  // The SOP classes the caller proposed, when none of its presentation
+  // contexts was acceptable: the first 16 that are written as UIDs. Empty
+  // for any other failure.
+  repeated string sop_classes = 6;
 }
 
 // ReceptionStepReached is a reception reaching a step.
@@ -1944,6 +1960,15 @@ message Event {
 
     // A download package is gone.
     DownloadChanged download_gone = 58;
+
+    // A study link was made.
+    StudyLinkChanged study_link_made = 59;
+
+    // A study link was revoked.
+    StudyLinkChanged study_link_revoked = 60;
+
+    // A study link expired.
+    StudyLinkChanged study_link_expired = 61;
   }
 }
 

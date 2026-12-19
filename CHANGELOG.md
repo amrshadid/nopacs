@@ -8,6 +8,29 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- A DICOM receiver takes the retired storage classes by default.
+- C-FIND answers relational queries, a date and time matched as one period,
+  and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
+  a caller that negotiates nothing gets the answers it got before.
+- A receiver's caller lists are checked a second time on every association
+  and request. A caller that proposes only SOP classes it may not use is
+  now refused at association, and the log and the event name the classes.
+- Study links: a platform makes, with its own key, a link that lets an
+  outside person's DICOMweb viewer (OHIF) read one study of a tenant,
+  read-only, until it expires or is revoked. One token works two ways: a
+  DICOMweb root of its own that needs no header, or a bearer token on the
+  tenant's root. It opens the searches, metadata, instances, frames,
+  rendered pictures and bulk data of that study and nothing else; another
+  study is answered as one that does not exist. It reads as the key that
+  made it, ends with it, and every read is audited with the link's id.
+  `StudyLinkService`, `nopacs study link create|show|list|revoke`, the
+  program's Study links screen, the assistant's `manage_study_links`, both
+  clients, the settings
+  `study-link.enabled`, `study-link.lifetime` and `study-link.per-key`, and
+  three events (made, revoked, expired). Links are off until an admin of the
+  tenant sets `study-link.enabled` to true; turning it off stops every open
+  link. A link's open reads are counted apart from its key's, under smaller
+  bounds. A restore, a reconcile and a tenant import revoke every open link.
 - The assistant (`nopacs mcp`) can copy data to the computer:
   `download_data` downloads chosen patients, studies, series or a search's
   rows into a new subfolder of the folder named with `--folder`, previewed
@@ -114,6 +137,9 @@ All notable changes to NoPACs are written here. The form is
   expired or ended is recorded with that reason, and a passing database
   fault never cuts one. A file whose folder takes the collision suffix
   stays within the path bound (path rules version 3).
+  A package's token starts with `nopacspkg_`, so a secret scanner knows it. A
+  restore, a reconcile and a tenant import revoke every open package.
+  `download.packages-per-key` holds for requests made at the same time.
 - Download packages in another transfer syntax: a package asked in a
   lossless transfer syntax is prepared by the server (each instance
   converted once and written to the package's own place on the tenant's
@@ -633,6 +659,29 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A receiver that de-identifies quarantines a file in an unknown transfer
+  syntax instead of reading it by guess.
+- A C-FIND series or image answer declares its character set when it holds
+  a study's or patient's non-ASCII text.
+- A C-FIND key with too many or too long values is refused saying so,
+  instead of asking to try again later.
+- A key sent in a path no route serves is no longer written to the log or
+  the audit log as a method's name.
+- A restored installation no longer takes an original storage for its own
+  copy when its own export, reclaim or storage switch was stopped between
+  the database write and the owner record's write and the original sits
+  exactly one generation behind. The database now keeps the time of the
+  record that write was to replace, and accepts only that record; any other
+  fences the tenant and is left as it was. `backup restore`, its
+  `--reconcile-only` and `tenant import` refuse a storage whose owner record
+  is another copy's, or that holds none where the database wrote one, unless
+  `--take-over` is given. A tenant upgraded while a later such write (past
+  the first generation) is pending is fenced until `backup restore
+  --reconcile-only --take-over` takes its storage back and `nopacs tenant
+  reclaim` lifts the fence.
+- `tenant import` judges every storage's owner record before it takes the
+  first: an import refused for one storage no longer leaves another already
+  taken from the exporting installation.
 - De-identification clears an overlay embedded in the unused high bits of
   uncompressed pixels when the profile removes its group's Overlay Data, as
   the basic profile does; such an overlay (a retired form with no Overlay

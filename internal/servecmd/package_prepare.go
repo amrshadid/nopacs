@@ -27,10 +27,10 @@ const packageInterval = 2 * time.Second
 const removePreparedMethod = "download.remove_prepared"
 
 // tenantPackages runs one tenant's download packages that need the server:
-// each pass tells the packages that expired (their event), removes the
-// converted bytes of the packages that ended, and prepares the packages
-// that asked for another transfer syntax. A package's state is the
-// database's, so a restart goes on where the last pass stopped.
+// each pass tells the packages and the study links that expired (their
+// event), removes the converted bytes of the packages that ended, and
+// prepares the packages that asked for another transfer syntax. A package's
+// state is the database's, so a restart goes on where the last pass stopped.
 type tenantPackages struct {
 	w    *tenantWork
 	name string
@@ -65,6 +65,11 @@ func (t *tenantPackages) once(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	links, err := t.st.EndExpiredStudyLinks(ctx, now, tenant.MaxStudyLinkSweep)
+	if err != nil {
+		return true, err
+	}
+	told += links
 	removed, err := t.removePrepared(ctx, now)
 	if err != nil {
 		return true, err
@@ -183,6 +188,15 @@ func (d fencedDB) EndExpiredPackages(ctx context.Context, now time.Time, limit i
 		return 0, err
 	}
 	return d.tenantDB.EndExpiredPackages(ctx, now, limit)
+}
+
+// EndExpiredStudyLinks asks the fence, then tells the study links that
+// expired.
+func (d fencedDB) EndExpiredStudyLinks(ctx context.Context, now time.Time, limit int) (int, error) {
+	if err := d.fence(); err != nil {
+		return 0, err
+	}
+	return d.tenantDB.EndExpiredStudyLinks(ctx, now, limit)
 }
 
 // RecordPreparedRemoved asks the fence, then records the removal.

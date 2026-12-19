@@ -19,15 +19,18 @@ import (
 
 // newStudy builds the study noun.
 func (a *app) newStudy() *cobra.Command {
-	return group("study", "Show a study, and how it arrived",
+	return group("study", "Show a study, how it arrived, and open it in an outside viewer",
 		`A study is one DICOM study of one patient, as the catalog holds it; "study
 show" shows its catalog row with its counts. Its files arrive in one or more
 arrivals: the files that came together, ended when the sender went quiet for the
 receiver's quiet period. A later file of the same study starts another arrival.
+"study link" makes a link that opens the one study, read-only, in a DICOMweb
+viewer outside your platform.
+
 Every command takes the tenant first and needs the reader role on the tenant; a
 key that sees only masked values may use them, since they show labels and counts
-only.`,
-		a.newStudyShow(), a.newStudyIngest())
+only, and its links show only what it may see itself.`,
+		a.newStudyShow(), a.newStudyIngest(), a.newStudyLinks())
 }
 
 // studyPath reads a study given as <patient>/<study>.

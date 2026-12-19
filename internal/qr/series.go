@@ -111,6 +111,9 @@ func seriesOf(ctx context.Context, p tenant.Pipeline, hide bool, keys []matching
 		// every series of the tenant.
 		return nil, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier names no patient, study or series"}
 	}
+	if parts, err = boundParts(parts); err != nil {
+		return nil, err
+	}
 	sq := tenant.SearchQuery{Level: query.LevelSeries, Condition: andOf(parts), Hide: hide, Now: now, Fields: seriesFields(),
 		Page: master.Page{Limit: searchPage}}
 	var out []seriesAt

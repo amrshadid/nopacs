@@ -249,6 +249,8 @@ type Server struct {
 	// under none of them is not split.
 	patterns     []*patternRoute
 	patternHeads map[string]bool
+	// tokenHeads are those of patternHeads whose paths hold a link's token.
+	tokenHeads map[string]bool
 	// cors is the policy of answers to pages in a browser.
 	cors *corsPolicy
 	// guard holds the access rules and the counts of failed calls.

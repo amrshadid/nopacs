@@ -4,6 +4,7 @@ package backup
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -470,7 +471,7 @@ func TestOwnerCheckJudges(t *testing.T) {
 	// One generation behind a generation marked pending is what an advance
 	// that wrote the database and not the record leaves; two behind is not.
 	put(signed(record.Owner{Installation: r.id, Tenant: tenantID, Generation: 1}))
-	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 2, time.Now()); err != nil {
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 2, time.Now(), written); err != nil {
 		t.Fatal(err)
 	}
 	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
@@ -479,7 +480,7 @@ func TestOwnerCheckJudges(t *testing.T) {
 	if err := c.Reclaimable(r.ctx, tenantID, "lab", r.st); err != nil {
 		t.Errorf("a record one generation behind a pending one, reclaim: %v", err)
 	}
-	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 3, time.Now()); err != nil {
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 3, time.Now(), written); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Reclaimable(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "generation 1") {
@@ -502,6 +503,76 @@ func TestOwnerCheckJudges(t *testing.T) {
 	// over: the same finding fences it.
 	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "holds no owner record") || !strings.Contains(reason, "main") {
 		t.Errorf("a record this tenant wrote, gone: fence %q, %v; want it fenced naming main", reason, err)
+	}
+}
+
+// TestAStoppedAdvanceKnowsTheRecordItWasToReplace guards a restored
+// installation whose own advance stopped between its database write and its
+// record's write, and which then reaches the original storage: the original
+// sits exactly one generation behind, names this installation and verifies
+// under its keys, and only the time it was written tells it from the copy.
+// It fences the tenant, refuses a reclaim and an advance, and is left as it
+// was; the copy's own record is taken on as before. A storage with no record
+// is accepted only when the stopped advance found none.
+func TestAStoppedAdvanceKnowsTheRecordItWasToReplace(t *testing.T) {
+	r := newRig(t, false)
+	c := r.ownerCheck()
+	rs := r.st.(tenant.Restoring)
+	copyWritten := time.Now().UTC().Truncate(time.Microsecond)
+	put := func(at time.Time) []byte {
+		t.Helper()
+		b, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: r.id, Tenant: tenantID, Generation: 4, Written: at}, r.keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.storage.Put(r.ctx, layout.OwnerKey, bytes.NewReader(b)); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if err := rs.SetStorageOwnerPending(r.ctx, "main", 5, copyWritten.Add(time.Minute), copyWritten); err != nil {
+		t.Fatal(err)
+	}
+	for name, at := range map[string]time.Time{"written before": copyWritten.Add(-time.Hour), "written after": copyWritten.Add(time.Hour),
+		"a microsecond apart": copyWritten.Add(time.Microsecond)} {
+		original := put(at)
+		if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "not the record the stopped write of generation 5") {
+			t.Errorf("%s: the original storage: fence %q, %v", name, reason, err)
+		}
+		if _, err := c.Reclaim(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition {
+			t.Errorf("%s: a reclaim on the original storage: %v", name, err)
+		}
+		if _, err := c.Advance(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition {
+			t.Errorf("%s: an advance on the original storage: %v", name, err)
+		}
+		rc, err := r.storage.Read(r.ctx, layout.OwnerKey, 0, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil || !bytes.Equal(got, original) {
+			t.Errorf("%s: the original's owner record now reads %s, %v", name, got, err)
+		}
+	}
+	// The record the stopped write was to replace is gone: another place,
+	// since that write replaces it in one step.
+	if err := r.storage.Delete(r.ctx, layout.OwnerKey); err != nil {
+		t.Fatal(err)
+	}
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "holds no owner record") {
+		t.Errorf("no record where the stopped write found one: fence %q, %v", reason, err)
+	}
+	put(copyWritten)
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
+		t.Errorf("the copy's own record: fence %q, %v", reason, err)
+	}
+	owners, err := c.Advance(r.ctx, tenantID, "lab", r.st)
+	if err != nil || len(owners) != 1 || owners[0].Generation != 5 {
+		t.Fatalf("the advance made again on the copy: %+v, %v", owners, err)
+	}
+	if held, err := rs.StorageOwners(r.ctx); err != nil || len(held) != 1 || held[0].Pending || !held[0].Previous.IsZero() {
+		t.Errorf("the row after the advance: %+v, %v", held, err)
 	}
 }
 

@@ -88,6 +88,27 @@ func TestAChangeRestartsOnlyWhatItMust(t *testing.T) {
 	}
 }
 
+// TestAChangeOfWhatIsTakenUnknownRestartsTheListener guards the two choices
+// of taking what the standard does not hold, which a listener reads when it
+// starts: each turned on makes a listener from the new row at once, so
+// turning one off refuses the next such sender.
+func TestAChangeOfWhatIsTakenUnknownRestartsTheListener(t *testing.T) {
+	r := newRig(t)
+	r.add("ct", 11112, true)
+	r.start()
+	r.waitFor("ct up", r.isUp("ct"))
+	both := tenant.Receiver{Name: "ct", DIMSE: tenant.DIMSEReceiver{AcceptUnknownClasses: true, AcceptUnknownSyntaxes: true}}
+	for i, f := range []tenant.ReceiverField{tenant.FieldDIMSEUnknownClasses, tenant.FieldDIMSEUnknownSyntaxes} {
+		before := r.running("ct")[0]
+		r.set(both, f)
+		r.waitFor("a listener from the new row", func() bool {
+			l := r.running("ct")
+			return before.stopped.Load() && len(l) == 1 && l[0].spec.Receiver.DIMSE.AcceptUnknownClasses &&
+				l[0].spec.Receiver.DIMSE.AcceptUnknownSyntaxes == (i == 1) && r.isUp("ct")()
+		})
+	}
+}
+
 // TestAReceiverThatCannotStartIsDownAndTheOthersRun guards a failure to
 // start: a receiver whose port is taken is down with the listener's reason
 // and phrase, tried again until the port is free and then up, while the

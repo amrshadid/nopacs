@@ -299,7 +299,10 @@ it; the others are restored. --take-over, which takes every storage, is for
 a claim known to be stale only. One that names another tenant, or this
 installation at a later generation than the backup's, says a restore since
 took the storage over: the restore refuses before writing anything; stop
-whatever uses it, then give --take-over. A tenant moved or fenced in the
+whatever uses it, then give --take-over. One that is not the record the
+backup's database wrote there, or none where it wrote one, says this is
+another copy of the storage, such as the original the live installation
+still writes: point the storage at its own copy. A tenant moved or fenced in the
 backup stays so after --take-over until nopacs tenant reclaim. A rebuild the
 backup holds not ended is canceled.
 
@@ -417,7 +420,7 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	cmd.Flags().StringVar(&keyFile, "key-file", "", "the installation key file the backup was made with; default the data directory's")
 	cmd.Flags().StringVar(&masterEnv, "master-env", "", "the name of an environment variable holding the address of the empty database to restore the master into (with --reconcile-only, of the master the site restored), when it is not SQLite in the data directory")
 	cmd.Flags().StringVar(&scratch, "scratch-schema", "", "the Postgres schema the catalog of a tenant on Postgres is rebuilt in")
-	cmd.Flags().BoolVar(&takeOver, "take-over", false, "take a storage over even when its owner record names another installation or tenant, or a later generation than the backup's (or the restored database's); for another installation's, only when its claim is known to be stale")
+	cmd.Flags().BoolVar(&takeOver, "take-over", false, "take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale")
 	cmd.Flags().BoolVar(&reconcileOnly, "reconcile-only", false, "read no backup: reconcile the databases the site restored itself, in place, with the storages")
 	cmd.Flags().StringArrayVar(&roots, "directory-root", nil, "NAME=PATH: read the directory storages under the root NAME at PATH, a copy, and keep reading them there (repeatable)")
 	cmd.Flags().StringArrayVar(&endpoints, "s3-endpoint", nil, "URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable)")

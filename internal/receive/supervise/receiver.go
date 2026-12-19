@@ -136,16 +136,9 @@ func (t *tenantRun) start(run *receiverRun) {
 			Refused: func(service tenant.RefusedService, c tenant.GroupCaller) {
 				t.sup.refused.add(t.name, r.Name, service, c, t.sup.cfg.Now())
 			},
-			Report: func(f tenant.AssociationFailure, c tenant.GroupCaller) {
-				now := t.sup.cfg.Now()
-				if t.failures.add(r.Name, f, c, now) {
-					// The first of its group in a minute, as its event:
-					// a caller retrying every second writes one line a
-					// minute, not sixty.
-					t.log.Info("receiver: a caller was turned away", "receiver", r.Name, "failure", string(f),
-						"calling_ae", c.CallingAETitle, "address", c.Address)
-					t.wake()
-				}
+			Report: func(f tenant.AssociationFailure, c tenant.GroupCaller) { t.turnedAway(r.Name, f, c, nil) },
+			NoContext: func(c tenant.GroupCaller, classes []string) {
+				t.turnedAway(r.Name, tenant.FailureNoAcceptableContext, c, classes)
 			},
 		})
 		if err == nil {
@@ -253,7 +246,8 @@ func sameListener(a, b tenant.Receiver) bool {
 		return false
 	}
 	if a.Name != b.Name || a.MaxFileBytes != b.MaxFileBytes || da.Port != db.Port || da.BindAddress != db.BindAddress ||
-		da.AETitle != db.AETitle || da.AnyCaller != db.AnyCaller {
+		da.AETitle != db.AETitle || da.AnyCaller != db.AnyCaller ||
+		da.AcceptUnknownClasses != db.AcceptUnknownClasses || da.AcceptUnknownSyntaxes != db.AcceptUnknownSyntaxes {
 		return false
 	}
 	if (da.TLS == nil) != (db.TLS == nil) || (da.TLS != nil && *da.TLS != *db.TLS) {

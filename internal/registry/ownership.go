@@ -28,10 +28,12 @@ type OwnerClaim struct {
 	// Held is the generation the tenant's database holds for the storage: the
 	// record written is one past it and one past the record found.
 	// HeldWritten is the time the database recorded with it, and Pending
-	// whether it holds it marked pending (StandingOf).
-	Held        int64
-	HeldWritten time.Time
-	Pending     bool
+	// whether it holds it marked pending, with HeldPrevious the time of the
+	// record the pending write replaces (StandingOf).
+	Held         int64
+	HeldWritten  time.Time
+	Pending      bool
+	HeldPrevious time.Time
 	// Keys authenticates the record written and the record found that names
 	// this installation (secret.Keys).
 	Keys record.OwnerKeyring
@@ -40,7 +42,7 @@ type OwnerClaim struct {
 	// an installation that never takes another's storage: the record must
 	// decode, name this installation and tenant, agree with Held
 	// (StandingOf: at Held and written at HeldWritten, or one behind a Held
-	// marked pending), and verify under Keys.
+	// marked pending and written at HeldPrevious), and verify under Keys.
 	Judge func(found record.Owner, decodeErr error) error
 }
 
@@ -180,9 +182,9 @@ type OwnerStanding int
 const (
 	// OwnerAgrees is a record this installation left there: at the
 	// generation held and written at the time the database recorded, or
-	// one generation behind a generation held marked pending, which only a
-	// writer stopped between its database write and its record's write
-	// leaves.
+	// one generation behind a generation held marked pending and written at
+	// the time kept beside the mark, which only a writer stopped between its
+	// database write and its record's write leaves.
 	OwnerAgrees OwnerStanding = iota
 	// OwnerPast is a record past the generation held: a restore or an
 	// import took the storage over since.
@@ -204,20 +206,29 @@ const (
 // tenant, stands against held, the database's row for the storage. Every
 // writer of a record writes it and the row with one time, at microseconds,
 // which both databases keep, so a record at the generation held written at
-// another time is another writer's.
+// another time is another writer's. The same holds one generation behind a
+// pending one: the mark keeps the time of the record its write was to
+// replace, so the original storage, left at that generation by another copy
+// of this installation, is not taken for it.
 func StandingOf(found record.Owner, held tenant.StorageOwner) OwnerStanding {
 	switch {
 	case found.Generation > held.Generation:
 		return OwnerPast
 	case found.Generation == held.Generation:
-		if !found.Written.UTC().Truncate(time.Microsecond).Equal(held.Written.UTC().Truncate(time.Microsecond)) {
+		if !sameTime(found.Written, held.Written) {
 			return OwnerElsewhere
 		}
 		return OwnerAgrees
-	case held.Pending && found.Generation == held.Generation-1:
+	case held.Pending && found.Generation == held.Generation-1 && !held.Previous.IsZero() && sameTime(found.Written, held.Previous):
 		return OwnerAgrees
 	}
 	return OwnerBehind
+}
+
+// sameTime says whether two times are one at microseconds, which both
+// databases keep.
+func sameTime(a, b time.Time) bool {
+	return a.UTC().Truncate(time.Microsecond).Equal(b.UTC().Truncate(time.Microsecond))
 }
 
 // defaultJudge is the rule of a claim that takes no other installation's
@@ -231,13 +242,13 @@ func (c OwnerClaim) defaultJudge(o record.Owner, decodeErr error) error {
 	case o.Tenant != c.Tenant:
 		return fault.New(fault.Precondition, "the owner record on the storage names another tenant")
 	}
-	switch StandingOf(o, tenant.StorageOwner{Generation: c.Held, Written: c.HeldWritten, Pending: c.Pending}) {
+	switch StandingOf(o, tenant.StorageOwner{Generation: c.Held, Written: c.HeldWritten, Pending: c.Pending, Previous: c.HeldPrevious}) {
 	case OwnerPast:
 		return fault.New(fault.Precondition, "the owner record on the storage is at generation "+strconv.FormatInt(o.Generation, 10)+
 			", past the "+strconv.FormatInt(c.Held, 10)+" this tenant's database holds")
 	case OwnerBehind:
 		return fault.New(fault.Precondition, "the owner record on the storage is at generation "+strconv.FormatInt(o.Generation, 10)+
-			", behind the "+strconv.FormatInt(c.Held, 10)+" this tenant's database holds, with no write of it pending")
+			", behind the "+strconv.FormatInt(c.Held, 10)+" this tenant's database holds, and is not the record a pending write of it was to replace")
 	case OwnerElsewhere:
 		return fault.New(fault.Precondition, "the owner record on the storage is at the generation this tenant's database holds, written at "+
 			"another time: another copy of this installation wrote it")
@@ -249,4 +260,24 @@ func (c OwnerClaim) defaultJudge(o record.Owner, decodeErr error) error {
 		return fault.Wrap(fault.Internal, err, "the owner record on the storage cannot be checked")
 	}
 	return nil
+}
+
+// MissingRecord says why a storage that holds no owner record is not the
+// place the database's row describes, as words to follow "holds no owner
+// record, and ", or "" when none there is what this installation left: the
+// tenant never wrote one there (no generation held), or its first record's
+// write is still pending (a read-only storage, an S3 error). A write that
+// found a record kept its time, and replaces that record in one step, so none
+// there is another place or a record someone removed.
+func MissingRecord(row tenant.StorageOwner) string {
+	switch {
+	case row.Generation == 0, row.Pending && row.Previous.IsZero():
+		return ""
+	case row.Pending && row.Previous.Equal(tenant.OwnerPreviousUnknown):
+		return "an earlier version left this tenant's write of generation " + strconv.FormatInt(row.Generation, 10) +
+			" there unfinished, without keeping whether a record was there before it"
+	case row.Pending:
+		return "this tenant wrote one at generation " + strconv.FormatInt(row.Generation-1, 10)
+	}
+	return "this tenant wrote one at generation " + strconv.FormatInt(row.Generation, 10)
 }

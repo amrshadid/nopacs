@@ -278,7 +278,13 @@ func (a *Access) Confirm(ctx context.Context, d Decision) (Decision, error) {
 		by = d.Actor(master.Installation, "")
 	}
 	if err := a.store.CheckActor(ctx, by); err != nil {
-		return d, a.failAfter(d.Entry(master.OutcomeDone, "", Facts{}), err)
+		err = a.failAfter(d.Entry(master.OutcomeDone, "", Facts{}), err)
+		if d.principal.study != nil && fault.KindOf(err) == fault.Denied {
+			// As Check answers it: a study link's holder is never told that
+			// the link's key lost its grant.
+			err = fault.New(fault.Unauthenticated, MessageUnauthenticated)
+		}
+		return d, err
 	}
 	d.confirmed = true
 	return d, nil

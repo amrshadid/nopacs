@@ -249,6 +249,11 @@ var surfaces = map[string]surface{
 	"SettingsService.UnsetSetting":           {Command: "setting unset", Screen: "settings", MCPTool: "manage_settings"},
 	"SettingsService.ListSettings":           {Command: "setting list", Screen: "settings", MCPTool: "manage_settings"},
 	"SettingsService.ListSettingDefinitions": {Command: "setting list --definitions", Screen: "settings", MCPTool: "manage_settings"},
+	// StudyLinkService.
+	"StudyLinkService.CreateStudyLink": {Command: "study link create", Screen: "tenant/study-link/new", MCPTool: "manage_study_links"},
+	"StudyLinkService.GetStudyLink":    {Command: "study link show", Screen: "tenant/study-link", MCPTool: "manage_study_links"},
+	"StudyLinkService.ListStudyLinks":  {Command: "study link list", Screen: "tenant/study-links", MCPTool: "manage_study_links"},
+	"StudyLinkService.RevokeStudyLink": {Command: "study link revoke", Screen: "tenant/study-link/revoke", MCPTool: "manage_study_links"},
 	// StorageService.
 	"StorageService.CreateStorage": {Command: "storage create", Screen: "tenant/storage/add"},
 	"StorageService.GetStorage":    {Command: "storage show", Screen: "tenant/storage"},

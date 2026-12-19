@@ -36,6 +36,7 @@ import { file_nopacs_v1_worklist } from "../src/gen/nopacs/v1/worklist_pb.js";
 import { file_nopacs_v1_topic } from "../src/gen/nopacs/v1/topic_pb.js";
 import { file_nopacs_v1_settings, SettingSource } from "../src/gen/nopacs/v1/settings_pb.js";
 import { file_nopacs_v1_storage } from "../src/gen/nopacs/v1/storage_pb.js";
+import { file_nopacs_v1_study_link } from "../src/gen/nopacs/v1/study_link_pb.js";
 import { DatabaseType, file_nopacs_v1_tenant, TenantState } from "../src/gen/nopacs/v1/tenant_pb.js";
 import { freePort, Server, silentServer } from "./server.js";
 
@@ -66,6 +67,7 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   SenderService: "senders",
   SettingsService: "settings",
   StorageService: "storages",
+  StudyLinkService: "studyLinks",
   TenantService: "tenants",
   TopicService: "topics",
   TransferService: "transfers",
@@ -81,7 +83,7 @@ const FILES = [
   file_nopacs_v1_retention, file_nopacs_v1_route, file_nopacs_v1_search, file_nopacs_v1_sender,
   file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant, file_nopacs_v1_transfer,
   file_nopacs_v1_webhook, file_nopacs_v1_node, file_nopacs_v1_worklist, file_nopacs_v1_topic,
-  file_nopacs_v1_rejection, file_nopacs_v1_download,
+  file_nopacs_v1_rejection, file_nopacs_v1_download, file_nopacs_v1_study_link,
 ];
 const SERVICES = FILES.flatMap((f) => f.services);
 

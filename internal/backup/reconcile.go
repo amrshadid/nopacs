@@ -64,15 +64,17 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if res.QuarantineMarked, err = rs.MarkQuarantineLost(ctx, keep); err != nil {
 		return res, err
 	}
-	opener := place.Opener{Values: settingvalue.Reader{Master: m}, Keys: cfg.Keys, StaleUploadAge: -1}
-	pt := place.TenantOf(t.row.ID, t.row.Name, t.store)
-	held, err := rs.StorageOwners(ctx)
-	if err != nil {
+	// A link revoked after the recovery point is open in the copy, and would
+	// let an outsider read again what was closed to them. Ended before
+	// anything that may stop the run.
+	if res.StudyLinksEnded, res.PackageLinksEnded, err = rs.EndOpenLinks(ctx, now); err != nil {
 		return res, err
 	}
-	generations := map[string]int64{}
-	for _, o := range held {
-		generations[o.Storage] = o.Generation
+	opener := place.Opener{Values: settingvalue.Reader{Master: m}, Keys: cfg.Keys, StaleUploadAge: -1}
+	pt := place.TenantOf(t.row.ID, t.row.Name, t.store)
+	held, err := heldOwners(ctx, rs)
+	if err != nil {
+		return res, err
 	}
 	storages, err := listStorages(ctx, p)
 	if err != nil {
@@ -83,7 +85,7 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 		if err != nil {
 			return res, prefixed(err, "the storage "+s.Name+" cannot be opened: ")
 		}
-		gen, err := takeOwner(ctx, st, restoreClaim(cfg, installation, t.row.ID, s.Name, generations[s.Name]), now)
+		gen, err := takeOwner(ctx, st, restoreClaim(cfg, installation, t.row.ID, s.Name, held[s.Name]), now)
 		if err == nil {
 			err = rs.SetStorageOwner(ctx, s.Name, gen, now)
 		}
@@ -223,10 +225,12 @@ type ownerClaim struct {
 	installation, tenantID string
 	// storage is the storage's name, for the refusal.
 	storage string
-	// held is the generation the backup's database holds for it.
-	held int64
-	// takeOver lets a record naming another owner, or a later generation,
-	// be written over (RestoreConfig.TakeOver).
+	// row is what the backup's database holds for it: the generation, the
+	// time recorded with it, and a write of it left pending. The zero row is
+	// a storage the tenant wrote no record on.
+	row tenant.StorageOwner
+	// takeOver lets a record naming another owner, or one that does not
+	// agree with row, be written over (RestoreConfig.TakeOver).
 	takeOver bool
 	// keys authenticates the record written, and checks the one found when
 	// it names this installation.
@@ -251,8 +255,8 @@ type ownerClaim struct {
 
 // restoreClaim is the claim a restore's, or a reconcile's, reconcile makes
 // on the storage named storage of the tenant whose id is tenantID.
-func restoreClaim(cfg RestoreConfig, installation, tenantID, storage string, held int64) ownerClaim {
-	c := ownerClaim{installation: installation, tenantID: tenantID, storage: storage, held: held, takeOver: cfg.TakeOver, keys: cfg.Keys}
+func restoreClaim(cfg RestoreConfig, installation, tenantID, storage string, row tenant.StorageOwner) ownerClaim {
+	c := ownerClaim{installation: installation, tenantID: tenantID, storage: storage, row: row, takeOver: cfg.TakeOver, keys: cfg.Keys}
 	if cfg.reconcileOnly {
 		c.what, c.command = "the restored database", "the reconcile"
 		c.again = "run the reconcile again with --take-over, so this installation owns it (a reconcile interrupted after it took the " +

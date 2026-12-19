@@ -282,7 +282,7 @@ func planTenant(ctx context.Context, cfg RestoreConfig, opener place.Opener, v V
 			sp.Action, sp.Why, decided = ActionRefuse, sp.Problem, true
 			out.refusal = prefixed(problem, "backup: the tenant "+name+" cannot be reconciled with its storages: ")
 		default:
-			gen, other, err := restoreClaim(cfg, v.Header.Installation, id, s.Name, held.Generation).judge(r)
+			gen, other, err := restoreClaim(cfg, v.Header.Installation, id, s.Name, held).judge(r)
 			if err == nil {
 				gen, err = nextGeneration(s.Name, gen)
 			}

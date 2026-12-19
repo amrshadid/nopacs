@@ -47,6 +47,10 @@ var secretFields = []string{
 	// package is made, and fetch the package with no key until it ends.
 	"nopacs.v1.CreatePackageResponse.token",
 	"nopacs.v1.PackagePart.url",
+	// A study link's token, and the DICOMweb root whose path holds it, open
+	// a study with no key until the link ends; both are shown once.
+	"nopacs.v1.CreateStudyLinkResponse.token",
+	"nopacs.v1.CreateStudyLinkResponse.link_path",
 	// A key request's code ties the request to the person who reads it out
 	// to the admin; it is told only to the asker and typed only by the
 	// admin. The hash of the asker's secret is kept by the server, but no
@@ -440,6 +444,7 @@ var textFields = []string{
 	"nopacs.v1.GetStatusRequest.page_token",
 	"nopacs.v1.GetStatusResponse.next_page_token",
 	"nopacs.v1.AssociationFailed.receiver",
+	"nopacs.v1.AssociationFailed.sop_classes",
 	"nopacs.v1.QrRefused.receiver",
 	"nopacs.v1.CommitmentRequested.receiver",
 	"nopacs.v1.CommitmentRequested.commitment",
@@ -711,6 +716,33 @@ var textFields = []string{
 	"nopacs.v1.ListPackagesResponse.next_page_token",
 	"nopacs.v1.RevokePackageRequest.tenant",
 	"nopacs.v1.RevokePackageRequest.id",
+
+	// study_link.proto: a link is named by its id, its study by the archive's
+	// labels, stable id and Study Instance UID, as every read of the catalog
+	// answers them; the token and the path that holds it are marked above.
+	"nopacs.v1.CreateStudyLinkRequest.tenant",
+	"nopacs.v1.CreateStudyLinkRequest.study",
+	"nopacs.v1.CreateStudyLinkRequest.study_uid",
+	"nopacs.v1.CreateStudyLinkRequest.description",
+	"nopacs.v1.StudyLink.id",
+	"nopacs.v1.StudyLink.study",
+	"nopacs.v1.StudyLink.study_uid",
+	"nopacs.v1.StudyLink.study_id",
+	"nopacs.v1.StudyLink.description",
+	"nopacs.v1.StudyLink.key_id",
+	"nopacs.v1.CreateStudyLinkResponse.token",
+	"nopacs.v1.CreateStudyLinkResponse.link_path",
+	"nopacs.v1.CreateStudyLinkResponse.tenant_path",
+	"nopacs.v1.GetStudyLinkRequest.tenant",
+	"nopacs.v1.GetStudyLinkRequest.id",
+	"nopacs.v1.ListStudyLinksRequest.tenant",
+	"nopacs.v1.ListStudyLinksRequest.key_id",
+	"nopacs.v1.ListStudyLinksRequest.study",
+	"nopacs.v1.ListStudyLinksRequest.page_token",
+	"nopacs.v1.ListStudyLinksResponse.next_page_token",
+	"nopacs.v1.RevokeStudyLinkRequest.tenant",
+	"nopacs.v1.RevokeStudyLinkRequest.id",
+	"nopacs.v1.StudyLinkChanged.link_id",
 
 	// profile.proto: a profile is configuration a person writes; no field
 	// carries a secret or a value read from a file.

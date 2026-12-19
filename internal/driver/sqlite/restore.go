@@ -108,8 +108,8 @@ func (t *Tenant) SetStorageOwner(ctx context.Context, storage string, generation
 }
 
 // SetStorageOwnerPending implements tenant.Restoring.
-func (t *Tenant) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error {
-	return t.sending().SetStorageOwnerPending(ctx, storage, generation, now)
+func (t *Tenant) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error {
+	return t.sending().SetStorageOwnerPending(ctx, storage, generation, now, previous)
 }
 
 // AdoptCorrection implements tenant.Restoring.
@@ -162,4 +162,9 @@ func (t *Tenant) HoldEarlierPatientLabels(ctx context.Context) (int64, error) {
 // EndRebuilds implements tenant.Restoring.
 func (t *Tenant) EndRebuilds(ctx context.Context, now time.Time) ([]string, error) {
 	return t.sending().EndRebuilds(ctx, now)
+}
+
+// EndOpenLinks implements tenant.Restoring.
+func (t *Tenant) EndOpenLinks(ctx context.Context, now time.Time) (studyLinks, packages int64, err error) {
+	return t.sending().EndOpenLinks(ctx, now)
 }

@@ -183,6 +183,7 @@ down before a line can carry it. The kinds are below the table.
 | `series_drained` | count | Series drained while a storage switch ran. |
 | `series_filled` | count | Series whose header values were filled in. |
 | `signal` | state | The operating system signal that stops the server. |
+| `sop_classes` | peer uid | The SOP classes a caller turned away for having no acceptable context proposed, the first 16, separated by commas; empty for any other failure. |
 | `stack` | program text | The stack of a goroutine that panicked. |
 | `state` | state | A state: of a job, a receiver, a sender or a webhook. |
 | `status` | count | The status number a node answered with. |
@@ -224,6 +225,7 @@ down before a line can carry it. The kinds are below the table.
 | program text | Words the program wrote itself, never a value from a file or a person. |
 | error text | The text of an error. It may quote a value that came from a file or a person through a library's error: the least trusted kind. |
 | address | A network address, a host name or an application entity title of a peer. |
+| peer uid | A unique identifier of the standard or of a vendor that a peer sent, left out when it is not written as one. |
 | path | A path or folder the installation was configured with. |
 | boolean | True or false. |
 | state | One word of a fixed set the program defines. |
@@ -234,7 +236,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 570 events.
+Every line the server can write, by message, with its level and the package that writes it. 573 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -255,6 +257,7 @@ Every line the server can write, by message, with its level and the package that
 | `a held file's record was not written, since its id is taken by another; the file keeps its landed name` | error | `internal/receive` |
 | `a landed file found at start could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
 | `a lease could not be renewed; trying again` | warn | `internal/receive` |
+| `a link's token could not be looked up; the request is refused as one with a forged token` | warn | `internal/server` |
 | `a move's identity rewrite is refused: the destination's files hold no Patient ID` | warn | `internal/correct` |
 | `a move's identity rewrite of a study is owed: its edit was not made` | warn | `internal/correct` |
 | `a move's identity rewrite of a study is owed: its identity cannot be read` | warn | `internal/correct` |
@@ -727,6 +730,8 @@ Every line the server can write, by message, with its level and the package that
 | `server: the access settings could not be read; the last ones read are kept` | warn | `internal/server` |
 | `server: the audit entry of the server's own start or stop could not be written` | warn | `internal/servecmd` |
 | `some series' metadata was left as it is` | warn | `internal/receive` |
+| `study link sweep: a tenant could not be swept` | warn | `internal/servecmd` |
+| `study link sweep: ended links were removed` | info | `internal/servecmd` |
 | `tenant fenced: another installation owns one of its storages` | warn | `internal/registry` |
 | `tenant registered: the master has it` | info | `internal/registry` |
 | `tenant state` | info | `internal/registry` |

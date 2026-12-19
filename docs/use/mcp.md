@@ -22,10 +22,12 @@ approves each change only if the host asks before each tool call: set it to.
 It runs only with a **masked key**: a key that is never answered a value
 outside its de-identified form, and that the server refuses whatever chooses
 where data goes ([masked keys](../concepts/security.md#keys-for-ai-agents-masked-keys)).
-No tool sends data out, retrieves or transfers it, or makes a key. One tool
-makes a link to data: `manage_packages` makes a [download package](packages.md),
-whose link fetches the chosen data without a key until it expires or is
-revoked; it writes that link to a new file private to you in `--links-dir`
+No tool sends data out, retrieves or transfers it, or makes a key. Two tools
+make a link to data, which works without a key until it expires or is
+revoked: `manage_packages` makes a [download package](packages.md), whose link
+fetches the chosen data, and `manage_study_links` makes a
+[study link](study-links.md), which opens one study in an outside viewer. Each
+writes its link to a new file private to you in `--links-dir`
 and never answers it into the conversation. Besides that file, no tool reads
 or writes a file of the assistant's computer outside the one folder you name
 with `--folder` (inside it a disc is read and uploaded, and chosen data is
@@ -345,7 +347,7 @@ list.
 | `export_search` | The rows of a search as a table ([export](export.md)), at any level (instances too), in an order if one is given, at most 1,000, without writing a file | `nopacs search export` |
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run | `nopacs agent-guide` |
 | `command_help` | The full help of a command a `manage_` tool runs | `nopacs COMMAND --help` |
-| `manage_settings`, `manage_tenants`, `manage_keys`, `manage_grants`, `manage_storages`, `manage_receivers`, `manage_peers`, `manage_profiles`, `manage_routes`, `manage_retention`, `manage_quarantine`, `manage_corrections`, `manage_jobs`, `manage_packages`, `verify_audit` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)); each action is a command, named in the tool's description | the commands of `setting`, `tenant`, `key`, `grant`, `storage`, `replica`, `receiver`, `sender`, `node`, `profile`, `route`, `retention`, `hold`, `quarantine`, `reception`, `correction`, `job`, `dataset package`, `audit verify` |
+| `manage_settings`, `manage_tenants`, `manage_keys`, `manage_grants`, `manage_storages`, `manage_receivers`, `manage_peers`, `manage_profiles`, `manage_routes`, `manage_retention`, `manage_quarantine`, `manage_corrections`, `manage_jobs`, `manage_packages`, `manage_study_links`, `verify_audit` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)); each action is a command, named in the tool's description | the commands of `setting`, `tenant`, `key`, `grant`, `storage`, `replica`, `receiver`, `sender`, `node`, `profile`, `route`, `retention`, `hold`, `quarantine`, `reception`, `correction`, `job`, `dataset package`, `study link`, `audit verify` |
 
 ### Commands no tool runs
 
@@ -430,9 +432,10 @@ a person can find it in the audit log.
   subfolder of the folder you started the server with, after you approve its
   plan), and the server refuses the
   masked key every change that chooses a destination (below). A download
-  package's link, which `manage_packages` makes, fetches data without a key;
-  it is written to a private file in `--links-dir` and never reaches the
-  assistant, so whoever you give that file to is who can fetch.
+  package's link, which `manage_packages` makes, fetches data without a key,
+  and a study link, which `manage_study_links` makes, opens one study in a
+  viewer; each is written to a private file in `--links-dir` and never reaches
+  the assistant, so whoever you give that file to is who can read.
 - **Change anything other than what its preview showed.** Every change is a
   preview first and acts only on a second call with the preview's token. The
   token binds the change to its preview; it does not prove a person saw it,
@@ -766,6 +769,7 @@ its `action` is the command's own name:
 | `manage_quarantine` | `quarantine release`, `reject` (one file); `reception retry`, `discard` |
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_packages` | `dataset package create` (previewed with its plan, then made; the link fetches without a key, and is written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` |
+| `manage_study_links` | `study link create` (previewed with the study it would open, then made; written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` ([study links](study-links.md)) |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
 | `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |

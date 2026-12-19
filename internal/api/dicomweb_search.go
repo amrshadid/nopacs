@@ -87,10 +87,13 @@ func (x *webRequest) search(ctx context.Context) error {
 		ans searchAnswer
 		err error
 	)
-	switch q.Level {
-	case dicomweb.Study:
+	// Bound after the query was judged, so a query the protocol refuses is
+	// refused alike however it came.
+	switch open := x.bindSearch(&q); {
+	case !open:
+	case q.Level == dicomweb.Study:
 		ans, err = x.searchStudies(ctx, q, ls)
-	case dicomweb.Series:
+	case q.Level == dicomweb.Series:
 		ans, err = x.searchSeries(ctx, q, ls)
 	default:
 		ans, err = x.searchInstances(ctx, q, ls)
@@ -135,6 +138,9 @@ func (x *webRequest) search(ctx context.Context) error {
 		// array, not 204 (PS3.18 10.6.3, as CP-2473 corrects it). A client
 		// reads the body as the list it asked for; a 204 is a status some
 		// of them take for a failure.
+		if err := x.stillOpen(ctx); err != nil {
+			return x.c.toAPI(x.d, err)
+		}
 		warn()
 		h.Set("Content-Type", media)
 		x.w.WriteHeader(http.StatusOK)
@@ -399,6 +405,9 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	}
 	studies := studiesOf(x)
 	keep := func(s tenant.CatalogSeries) (bool, error) {
+		if !x.opensRow(s.StudyID) {
+			return false, nil
+		}
 		if x.d.Masked() {
 			// A series that holds an instance archived as received, or sits
 			// in a study that does, is left out of a masked key's search: the

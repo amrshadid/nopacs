@@ -103,6 +103,9 @@ func (k Sending) CreatePackage(ctx context.Context, p tenant.NewPackage, members
 		out.Bytes += m.Size
 	}
 	err := k.Host.Write(ctx, "the download package cannot be stored", func(tx SendingTx) error {
+		if err := tx.LockOwner(ctx, "packages", p.OwnerKey); err != nil {
+			return err
+		}
 		taken, err := exists(ctx, tx, `SELECT 1 FROM packages WHERE id = ? OR token_sha256 = ?`, p.ID, p.TokenSHA256[:])
 		if err != nil {
 			return err

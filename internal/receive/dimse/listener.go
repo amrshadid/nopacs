@@ -61,6 +61,11 @@ type Refusal func() tenant.AssociationFailure
 // supervisor groups the failures and writes their events behind.
 type Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
 
+// NoContext is Report of a caller no presentation context of which was
+// accepted (no_acceptable_context), with the SOP classes it proposed
+// (proposedClasses), which say what it wanted. It must not block.
+type NoContext func(caller tenant.GroupCaller, classes []string)
+
 // Refused is told of each caller turned away because none of a service's
 // rules lists it, with the service, so the receiver's record of refused
 // callers says which list would admit it. It is called on the library's
@@ -86,6 +91,9 @@ type Config struct {
 	Refusal Refusal
 	// Report is told of each caller turned away; nil tells no one.
 	Report Report
+	// NoContext is told of each caller with no acceptable presentation
+	// context; nil tells Report.
+	NoContext NoContext
 	// Refused is told of each caller turned away because none of a
 	// service's rules lists it, with that service (refusedService); nil
 	// tells no one.
@@ -162,6 +170,9 @@ type Listener struct {
 	// yet sent.
 	qr    *qr.Service
 	plans plans
+	// unknown are the SOP classes the standard does not hold that callers
+	// have proposed, on a receiver that takes those (unknown.go).
+	unknown seenClasses
 	// conns are the open connections of Query/Retrieve callers (conns.go).
 	conns conns
 	// commit answers the receiver's storage commitment block, nil when the
@@ -195,6 +206,9 @@ type seams struct {
 	// is bound and before the IPv6 one, with the port, for a test of
 	// another program that comes then.
 	betweenBinds func(port int)
+	// accessAlone leaves what a caller may negotiate to the access policy
+	// (access.go), for a test that it closes what narrow would miss.
+	accessAlone bool
 }
 
 // discard is the logger the library's server is given. What its network
@@ -227,6 +241,9 @@ func New(cfg Config) (*Listener, error) {
 	}
 	if cfg.Report == nil {
 		cfg.Report = func(tenant.AssociationFailure, tenant.GroupCaller) {}
+	}
+	if cfg.NoContext == nil {
+		cfg.NoContext = func(c tenant.GroupCaller, _ []string) { cfg.Report(tenant.FailureNoAcceptableContext, c) }
 	}
 	if cfg.Refused == nil {
 		cfg.Refused = func(tenant.RefusedService, tenant.GroupCaller) {}
@@ -284,6 +301,7 @@ func (l *Listener) Start(ctx context.Context) error {
 	}
 	events := network.NewEventManager()
 	l.observe(events)
+	l.observeAccess(events)
 	if l.qr != nil {
 		// A retrieve still running in the database cannot be: this listener
 		// runs none yet, so one a stop cut short is ended failed now.
@@ -318,6 +336,14 @@ func (l *Listener) Start(ctx context.Context) error {
 		ResolveOutbound:        l.resolveOutbound,
 		Logger:                 discard,
 		TLS:                    tlsCfg,
+	}
+	l.acceptUnknown(&scfg)
+	scfg.Access = accessPolicy(r.DIMSE)
+	if l.seams.accessAlone {
+		scfg.NarrowAbstractSyntaxes = nil
+	}
+	if q := r.DIMSE.QueryRetrieve; q != nil && q.Find {
+		scfg.AnswerSOPClassExtended = network.AnswerQueryRetrieveNegotiation(findOptions, network.RetrieveExtendedNegotiation{})
 	}
 	if l.seams.anyPort {
 		scfg.Port = 0
@@ -471,11 +497,13 @@ func bindHost(addr string) string {
 
 // abstractSyntaxes returns the SOP classes a receiver negotiates: its own
 // list, or the server's default set (every Storage SOP Class the library
-// knows, PS3.4 Table B.5-1, but those notDefault names), and Verification
-// always (receiver.proto, sop_classes).
+// knows, PS3.4 Table B.5-1, but those notDefault names, and the retired ones
+// of PS3.6 Annex A, which modalities in use still send and a retired class's
+// files stay valid in), and Verification always (receiver.proto,
+// sop_classes).
 func abstractSyntaxes(list []string) []string {
 	if len(list) == 0 {
-		for _, c := range network.AllStorageSOPClassUIDs() {
+		for _, c := range storageClasses() {
 			if !notDefault[c] {
 				list = append(list, c)
 			}

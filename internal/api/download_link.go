@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/pack"
 	"github.com/amrshadid/nopacs/internal/packaging"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -84,7 +85,7 @@ func (h Handlers) PackageToken(ctx context.Context, r *http.Request) (access.Cre
 		return access.Credential{}, false, fault.New(fault.Internal, "api: the tenant's store keeps no download packages")
 	}
 	tok := r.PathValue("token")
-	if !tokenShape(tok) {
+	if !PackageLinkShaped(tok) {
 		return access.Credential{}, false, nil
 	}
 	p, err := pk.PackageByToken(ctx, tokenHash(tok))
@@ -555,18 +556,11 @@ func (b *checkedBody) Read(p []byte) (int, error) {
 // Close closes the storage's stream.
 func (b *checkedBody) Close() error { return b.opened.Body.Close() }
 
-// tokenShape reports whether s can be a link's token: the 43 characters of
-// 32 bytes in base64url, so a value that cannot be one is answered as not
-// found without a read of the database.
-func tokenShape(s string) bool {
-	if len(s) != 43 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' {
-			return false
-		}
-	}
-	return true
+// PackageLinkShaped reports whether s has the exact form of the token of a
+// package's link, judged on its characters alone, so a value that cannot be
+// one is answered as not found without a read of the database: the prefix
+// and the secret, or the secret alone, as the links made before the prefix
+// are, which work until they end.
+func PackageLinkShaped(s string) bool {
+	return secret.LinkSecretShaped(strings.TrimPrefix(s, secret.PackageLinkPrefix))
 }

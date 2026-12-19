@@ -192,7 +192,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 	if err != nil {
 		return nil, err
 	}
-	id, err := prepare(r.Identifier, r.Model, matching.OperationRetrieve)
+	id, err := prepare(r.Identifier, r.Model, matching.OperationRetrieve, Agreed{})
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +210,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 			return rv, err
 		}
 	}
-	keys, _, err := keysOf(id.ds)
+	keys, _, err := keysOf(id.ds, Agreed{})
 	if err != nil {
 		return rv, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 	}

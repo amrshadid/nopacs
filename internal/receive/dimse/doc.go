@@ -33,7 +33,12 @@
 //     a C-STORE from a caller admitted only to query is refused. What
 //     matches and what is sent is package qr's; a C-MOVE's association is
 //     made as the tenant's sender it names, never to an address a caller
-//     gives.
+//     gives. A C-FIND's requestor may agree to relational queries, combined
+//     date and time matching and fuzzy names by Extended Negotiation (PS3.4
+//     C.5.1.1).
+//   - Checked twice. The receiver's lists are also the library's access
+//     policy (access.go), which narrows the negotiation again and checks
+//     each request before a handler is asked.
 //   - A C-STORE is answered success (0000H) only once its file is whole and
 //     synced in the incoming area, which receive.Sink.Accept promises. Every
 //     other answer is a failure the sender keeps its copy for: out of

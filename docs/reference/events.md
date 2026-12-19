@@ -80,3 +80,6 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `DOWNLOAD_EXPIRED` | 52 | A download package reached its expiry without being revoked or gone, told once (DownloadChanged). |
 | `DOWNLOAD_REVOKED` | 53 | A download package's link was revoked, told once (DownloadChanged). |
 | `DOWNLOAD_GONE` | 54 | A download package will never serve: an instance it holds was deleted, replaced, edited or relabeled, or its preparation could not finish. A platform waiting for a package to become ready learns here that it never will (DownloadChanged; the reason is GetPackage's gone_reason). |
+| `STUDY_LINK_MADE` | 55 | A study link was made (StudyLinkChanged). |
+| `STUDY_LINK_REVOKED` | 56 | A study link was revoked, told once (StudyLinkChanged). |
+| `STUDY_LINK_EXPIRED` | 57 | A study link reached its expiry without being revoked, told once (StudyLinkChanged). |

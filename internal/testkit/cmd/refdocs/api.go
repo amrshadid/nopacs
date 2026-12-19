@@ -86,7 +86,7 @@ const apiIntro = "This page lists every service and method of the API, made from
 	"```\n\n" +
 	"**Not on this page.** DICOMweb (`/tenants/<tenant>/dicom-web`, [DICOMweb](../api/dicomweb.md)), the FHIR\n" +
 	"ImagingStudy feed ([FHIR](../use/fhir.md)), the MCP server ([AI assistants over MCP](../use/mcp.md)), the download\n" +
-	"links ([links](../use/links.md)), the download package links ([packages](../use/packages.md)) and the health service ([Is the server up](../operate/health.md)) are served\n" +
+	"links ([links](../use/links.md)), the download package links ([packages](../use/packages.md)), the DICOMweb root of a study link ([study links](../use/study-links.md)) and the health service ([Is the server up](../operate/health.md)) are served\n" +
 	"beside this API and are not methods of the contract.\n"
 
 // protoComments holds the comments of one proto file that the generated Go

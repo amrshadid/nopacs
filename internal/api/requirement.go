@@ -632,6 +632,23 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
 	}),
 
+	// StudyLinkService: reader on the tenant, since a link reads as the key
+	// that made it and never more. The object is the link's id when it has
+	// the form of one. The study a request names is not recorded here: the
+	// entry of a link made holds its stable id, never a label or a UID.
+	nopacsv1connect.StudyLinkServiceCreateStudyLinkProcedure: byMessage(func(r *v1.CreateStudyLinkRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.StudyLinkServiceGetStudyLinkProcedure: byMessage(func(r *v1.GetStudyLinkRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.StudyLinkServiceListStudyLinksProcedure: byMessage(func(r *v1.ListStudyLinksRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.StudyLinkServiceRevokeStudyLinkProcedure: byMessage(func(r *v1.RevokeStudyLinkRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+
 	// SenderService: admin on the tenant to change or test a sender, reader
 	// to read one; the object is the sender's name, recorded only when it
 	// passes the rule of a sender's name. JobService: operator on the tenant

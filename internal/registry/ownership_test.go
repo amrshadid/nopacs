@@ -103,8 +103,8 @@ func TestTwoInstallationsRacingForOneStorageCannotBothWin(t *testing.T) {
 // a claim over a record already there: this installation's own record at the
 // generation its database holds, written at the time it recorded, is taken
 // one generation further, and one written at another time is refused; its
-// own record behind that generation is refused unless one behind a
-// generation marked pending, which is taken; a record
+// own record behind that generation is refused unless it is the one a
+// pending write was to replace, known by its time, which is taken; a record
 // that names another installation, is past what the database holds, or was
 // never written under this installation's keys refuses the claim and is left
 // as it was.
@@ -134,14 +134,18 @@ func TestAClaimAdvancesTheGenerationAndRefusesWhatIsNotItsOwn(t *testing.T) {
 	if _, err := ClaimOwner(ctx, s, claim, time.Now()); fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "behind the 2") {
 		t.Fatalf("a claim over a record behind the database = %v, want a Precondition refusal", err)
 	}
-	claim.Pending = true
+	claim.Pending, claim.HeldPrevious = true, o.Written.Add(time.Microsecond)
+	if _, err := ClaimOwner(ctx, s, claim, time.Now()); fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "behind the 2") {
+		t.Fatalf("a claim over another copy's record one behind a pending generation = %v, want a Precondition refusal", err)
+	}
+	claim.HeldPrevious = o.Written
 	if got, err := ClaimOwner(ctx, s, claim, time.Now()); err != nil || got.Generation != 3 {
 		t.Fatalf("a claim over a record one behind a pending generation = %+v, %v, want generation 3", got, err)
 	}
 	if err := s.Delete(ctx, layout.OwnerKey); err != nil {
 		t.Fatal(err)
 	}
-	claim.Held, claim.HeldWritten, claim.Pending = 0, time.Time{}, false
+	claim.Held, claim.HeldWritten, claim.Pending, claim.HeldPrevious = 0, time.Time{}, false, time.Time{}
 	if o, err = ClaimOwner(ctx, s, claim, time.Now()); err != nil || o.Generation != 1 {
 		t.Fatalf("the claim again on an empty storage = %+v, %v, want generation 1", o, err)
 	}

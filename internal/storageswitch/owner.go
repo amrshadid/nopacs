@@ -56,25 +56,27 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 			return err
 		}
 		gen = max(gen, read.Record.Generation)
-	} else if held > 0 && !pending {
-		// This tenant wrote a record on the replica's place and recorded the
-		// write: none there is another place, or the record was removed, as
-		// a server's check of its owner records fences.
-		return fault.New(fault.Precondition, "the replica's place holds no owner record, and this tenant wrote one there at generation "+
-			strconv.FormatInt(held, 10)+": it is not the place the tenant took over, or someone removed the record")
+	} else if why := registry.MissingRecord(row); why != "" {
+		// None there is another place, or the record was removed, as a
+		// server's check of its owner records fences.
+		return fault.New(fault.Precondition, "the replica's place holds no owner record, and "+why+
+			": it is not the place the tenant took over, or someone removed the record")
 	}
-	// A record behind a generation held marked pending is one an earlier
-	// take of the place left before its write: that generation is written
-	// now, not one past it, so a second failure still leaves the record
-	// only one generation behind.
-	if !read.Found || !pending || read.Record.Generation >= held {
+	// A generation held marked pending whose record is not on the place is
+	// one an earlier take left before its write: that generation is written
+	// now with its own time, not one past it, so a second failure still
+	// leaves the record only one generation behind, and the first write
+	// landing late is the record the database describes.
+	now := s.now()
+	if pending && (!read.Found || read.Record.Generation < held) {
+		now = row.Written
+	} else {
 		if gen >= record.MaxGeneration {
 			return fault.New(fault.Invalid, "the replica's owner generation cannot grow past "+strconv.FormatInt(record.MaxGeneration, 10))
 		}
 		gen++
 	}
-	now := s.now()
-	if err := s.cfg.DB.SetStorageOwnerPending(ctx, replica.Name, gen, now); err != nil {
+	if err := s.cfg.DB.SetStorageOwnerPending(ctx, replica.Name, gen, now, read.Record.Written); err != nil {
 		return err
 	}
 	// Conditional on the record read: an installation that took the place
@@ -91,8 +93,8 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 // place (decodeErr when it did not decode) lets this installation write
 // the tenant there at the generation of row, the database's row for the
 // replica (registry.StandingOf). A record behind the generation held is
-// accepted only one generation behind and while the row is marked pending:
-// only a take of the place stopped between its database write and its
+// accepted only while the row is marked pending and only when it is the
+// record the pending write was to replace: only a take of the place stopped between its database write and its
 // record's write leaves one. Any other, and a record at the generation held
 // written at another time than the row says, was left by another copy of
 // this installation, as on the original place a restored installation
@@ -115,7 +117,7 @@ func (s *Switcher) judgeOwner(o record.Owner, decodeErr error, row tenant.Storag
 			", past the "+strconv.FormatInt(held, 10)+" this tenant's database holds")
 	case registry.OwnerBehind:
 		return fault.New(fault.Precondition, "the owner record on the replica's place is at generation "+strconv.FormatInt(o.Generation, 10)+
-			", behind the "+strconv.FormatInt(held, 10)+" this tenant's database holds, with no write of it pending"+notTaken)
+			", behind the "+strconv.FormatInt(held, 10)+" this tenant's database holds, and is not a record a stopped write of it was to replace"+notTaken)
 	case registry.OwnerElsewhere:
 		return fault.New(fault.Precondition, "the owner record on the replica's place is at the generation this tenant's database holds, "+
 			strconv.FormatInt(held, 10)+", but written at another time than the database recorded"+notTaken)

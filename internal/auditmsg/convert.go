@@ -400,7 +400,7 @@ func (c *Converter) query(method string, e *v1.AuditEntry, r rule) *auditMessage
 	switch method {
 	case "dimse.CFind":
 		id = "dimse/" + strOr(d["model"], "unknown") + "/" + strOr(d["level"], "unknown")
-	case routeWeb:
+	case routeWeb, routeLinkWeb:
 		id = "dicom-web/" + strOr(d["resource"], "unknown")
 	}
 	keys := d["keys"]

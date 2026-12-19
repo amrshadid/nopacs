@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// StudyLinkService makes study links: a link lets its holder's DICOMweb
+// viewer read one study of a tenant, read-only, until the link expires or is
+// revoked. A platform that shows a study to a person outside makes one with
+// its own key and hands it to the person's viewer, so the platform's key,
+// which reads the whole tenant, never reaches a browser.
+//
+// The flow it serves. The platform's server checks its own permissions, which
+// the archive does not know, and asks for a link with its own key
+// (CreateStudyLink). It opens the viewer with what the answer holds: the root
+// of a DICOMweb service that holds that one study, and the study's UID. The
+// viewer fetches from the archive itself: no DICOM passes through the
+// platform, and every request is audited as a read of the key that made the
+// link, with the link's id.
+//
+// One token, two ways. A viewer presents the token in one of two ways, and
+// both are checked the same:
+//
+//	Authorization: Bearer <token>   on  /tenants/<tenant>/dicom-web/
+//	no header                       on  /study-links/<tenant>/<token>/dicom-web/
+//
+// The first is the tenant's own DICOMweb root, for a viewer that can be given
+// a header (RFC 6750 2.1). The second is for one that cannot: the token is in
+// the path, never in a query (RFC 6750 2.3 advises against that: queries
+// reach logs, histories and referrers). Every URL in an answer (a Retrieve
+// URL, a BulkDataURI) stays under the root that was asked, so a viewer never
+// leaves the form it was given.
+//
+// What it opens. The DICOMweb reads of that one study and nothing else: the
+// searches (QIDO-RS), which answer as if the tenant held that study alone
+// whatever the query asks; and the instances, metadata, frames, rendered
+// pictures, thumbnails and bulk data of it (WADO-RS). Another study of the
+// tenant is answered exactly as one that does not exist. A store (STOW-RS),
+// every method of this API, a download, the event feed and an assistant's
+// connection refuse a link's token.
+//
+// The study is live. The link names the study by the archive's stable id, not
+// by its labels, and opens it as the archive holds it at each request: a
+// series that arrives later is seen, a relabel or a move keeps the link, and
+// a deleted study is answered as not found. To hand over a set that never
+// changes, make a download package (DownloadService).
+//
+// Off until turned on. A tenant makes and serves no study link until an admin
+// of the tenant sets study-link.enabled to true: to let people outside read is
+// a choice a person makes. Set back to false, it stops every open link at its
+// next request and cuts the answers in progress within seconds; no link is
+// revoked by it, so those that have not expired open again when it is turned
+// on. A masked key cannot change it.
+//
+// When it ends. A link is refused once it expires, is revoked
+// (RevokeStudyLink), or the key that made it is revoked, suspended, expired
+// or loses its grant on the tenant: the link and the key are read again at
+// every request, and an answer in progress is cut within seconds. A link of a
+// tenant handed to another installation is refused too, as no one could
+// revoke it, and restoring a backup revokes every open link. A token that is
+// unknown, expired or revoked, or that cannot be looked up now, gets one and
+// the same answer (401 Unauthorized), so it tells its holder nothing; who
+// made the link sees its state in GetStudyLink and ListStudyLinks.
+//
+// What the key decides. A link reads as the key that made it and never more:
+// the key's network rules are asked of the viewer's address, and a masked
+// key's link (access.proto, masked keys) shows only what that key may see, so
+// a series archived as received stays refused. The reads a link holds open at
+// once are counted apart from the key's own and bounded below them, so no
+// viewer keeps the platform from reading.
+//
+// A browser. A viewer served from another address is another origin: that
+// origin must be listed in the installation's setting api.cors-origins, for
+// both forms.
+//
+// Events. STUDY_LINK_MADE, STUDY_LINK_REVOKED and STUDY_LINK_EXPIRED tell a
+// platform that a link began or ended, with the link's id alone
+// (StudyLinkChanged).
+//
+// Settings. The tenant's study-link.enabled (false by default) turns links on.
+// Its settings study-link.lifetime (7 days by default, 30 at most) and
+// study-link.per-key (how many open links one key holds) bound a link.
+service StudyLinkService {
+  // CreateStudyLink makes a link to one study and answers it with its token,
+  // once, and the DICOMweb root that holds the token.
+  //
+  // Made by a key: the local operator, which holds no key to revoke, makes
+  // none (failed precondition).
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the link's id and the study's
+  // stable id, never its token, a label or an identifier of a patient.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant
+  // that does not exist, for a caller who may not list every tenant),
+  // invalid (a study not named, named twice or not well formed, a lifetime
+  // outside 1 minute to study-link.lifetime, a description too long), not
+  // found (no such study, or one a masked key may not see; a tenant that
+  // does not exist, for a caller who may list every tenant), failed
+  // precondition (study links are off for the tenant: study-link.enabled; the
+  // key holds study-link.per-key open links; the local operator; the tenant
+  // is moved or fenced, with the reason TENANT_MOVED or TENANT_FENCED),
+  // unavailable.
+  rpc CreateStudyLink(CreateStudyLinkRequest) returns (CreateStudyLinkResponse);
+
+  // GetStudyLink answers a link: the study it opens as the tenant holds it
+  // now, its state and its times. It never answers the token, which was
+  // shown once. A key sees the links it made; admin on the tenant sees every
+  // link.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, naming the link id.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant
+  // that does not exist, for a caller who may not list every tenant),
+  // invalid (an id that is not one), not found (no such link, or one the
+  // caller may not see; a tenant that does not exist, for a caller who may
+  // list every tenant), unavailable.
+  rpc GetStudyLink(GetStudyLinkRequest) returns (GetStudyLinkResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListStudyLinks answers a page of the links the caller may see, newest
+  // first. A link that ended is listed only when include_ended is set, until
+  // its record is removed a day after its end.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; a key id that is
+  // another's, for a caller who is not admin on the tenant; also a tenant
+  // that does not exist, for a caller who may not list every tenant),
+  // invalid (a page size or token not this list's, a key id that is not
+  // one, a study not well formed), not found (no such study; a tenant that
+  // does not exist, for a caller who may list every tenant), unavailable.
+  rpc ListStudyLinks(ListStudyLinksRequest) returns (ListStudyLinksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // RevokeStudyLink ends a link now: its next request is refused, and an
+  // answer in progress is cut within seconds. Revoking a revoked link
+  // changes nothing and writes no second entry. The link's record stays for
+  // a day, so its refused requests are told apart in the audit log.
+  //
+  // A key revokes the links it made; an admin on the tenant, any link.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, naming the link id.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant
+  // that does not exist, for a caller who may not list every tenant),
+  // invalid (an id that is not one), not found (no such link, or one the
+  // caller may not see; a tenant that does not exist, for a caller who may
+  // list every tenant), failed precondition (the tenant is moved or fenced,
+  // with the reason TENANT_MOVED or TENANT_FENCED: its links open nothing),
+  // unavailable.
+  rpc RevokeStudyLink(RevokeStudyLinkRequest) returns (RevokeStudyLinkResponse);
+}
+
+// StudyLinkState is where a study link is in its life.
+enum StudyLinkState {
+  // Never answered.
+  STUDY_LINK_STATE_UNSPECIFIED = 0;
+  // The link opens its study until it expires or is revoked.
+  STUDY_LINK_STATE_OPEN = 1;
+  // The link was revoked.
+  STUDY_LINK_STATE_REVOKED = 2;
+  // The link reached its expiry.
+  STUDY_LINK_STATE_EXPIRED = 3;
+}
+
+// CreateStudyLinkRequest names the study a link opens and how long.
+message CreateStudyLinkRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The study, as patient/study by the archive's labels. This or study_uid
+  // is required, not both.
+  string study = 2;
+
+  // The study, by its Study Instance UID as the archive holds it.
+  string study_uid = 3;
+
+  // How long the link lives, from 1 minute to the tenant's
+  // study-link.lifetime. Absent for the setting's value.
+  google.protobuf.Duration lifetime = 4;
+
+  // Whom or what the link is for, in a person's words, at most 256 bytes. It
+  // is shown by GetStudyLink and ListStudyLinks, so it holds no patient's
+  // name.
+  string description = 5;
+}
+
+// StudyLink is a study link as the tenant keeps it.
+message StudyLink {
+  // The link's id.
+  string id = 1;
+
+  // Where the link is in its life. An open link is refused all the same
+  // while the key that made it may not read the tenant, and while the
+  // tenant's study-link.enabled is false.
+  StudyLinkState state = 2;
+
+  // The study it opens, as patient/study by the labels it has now. Empty
+  // when the tenant no longer holds the study: the link then opens nothing.
+  // Empty too for a masked key that may not see the study.
+  string study = 3;
+
+  // The Study Instance UID of the study, which a viewer asks for. Empty when
+  // study is.
+  string study_uid = 4;
+
+  // The archive's stable id of the study, which a relabel keeps.
+  string study_id = 5;
+
+  // When it was made.
+  google.protobuf.Timestamp create_time = 6;
+
+  // When it stops opening the study.
+  google.protobuf.Timestamp expire_time = 7;
+
+  // When it was revoked; absent while it is not.
+  google.protobuf.Timestamp revoke_time = 8;
+
+  // What it is for. Empty for a masked key that may not see the study: a
+  // person wrote it about the study.
+  string description = 9;
+
+  // The id of the key that made it, which it reads as.
+  string key_id = 10;
+
+  // Whether a masked key made it.
+  bool masked = 11;
+}
+
+// CreateStudyLinkResponse is the link made.
+message CreateStudyLinkResponse {
+  // The link.
+  StudyLink link = 1;
+
+  // The token, shown this once: the archive keeps only its SHA-256 and
+  // cannot show it again. It is a secret, for an Authorization: Bearer
+  // header on tenant_path.
+  string token = 2 [debug_redact = true];
+
+  // The URL path of the DICOMweb root that takes no header, starting "/" and
+  // with no "/" at its end, to be joined to the API's address. It holds the
+  // token, so whoever holds it reads the study until the link ends: it is a
+  // secret, kept out of logs and handed only to whom the link is meant for.
+  string link_path = 3 [debug_redact = true];
+
+  // The URL path of the tenant's own DICOMweb root, for a viewer that sends
+  // the token in a header. It holds no secret.
+  string tenant_path = 4;
+}
+
+// GetStudyLinkRequest names a link.
+message GetStudyLinkRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The link's id. Required.
+  string id = 2;
+}
+
+// GetStudyLinkResponse is a link.
+message GetStudyLinkResponse {
+  // The link.
+  StudyLink link = 1;
+}
+
+// ListStudyLinksRequest names which links to list.
+message ListStudyLinksRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // Only the links this key made; admin on the tenant may name any key,
+  // another caller only its own. Empty lists every link the caller may see.
+  string key_id = 2;
+
+  // Only the links of this study, as patient/study by the archive's labels.
+  // Empty lists every study's.
+  string study = 3;
+
+  // List the links revoked or expired too.
+  bool include_ended = 4;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 5;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 6;
+}
+
+// ListStudyLinksResponse is a page of links.
+message ListStudyLinksResponse {
+  // The links, newest first.
+  repeated StudyLink links = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// RevokeStudyLinkRequest names a link to revoke.
+message RevokeStudyLinkRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The link's id. Required.
+  string id = 2;
+}
+
+// RevokeStudyLinkResponse is the link after the revoke.
+message RevokeStudyLinkResponse {
+  // The link, with its revoke_time.
+  StudyLink link = 1;
+}
+
+// StudyLinkChanged is what the events of a study link carry: its id, and
+// nothing of its token, its path or the study it opens. A platform asks
+// GetStudyLink for the rest.
+message StudyLinkChanged {
+  // The link's id.
+  string link_id = 1;
+}

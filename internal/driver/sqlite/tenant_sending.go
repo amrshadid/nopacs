@@ -110,6 +110,9 @@ func (x sendingTx) CheckFence(ctx context.Context, f tenant.WorkFence) error {
 // change of configuration has no other in flight.
 func (sendingTx) LockConfig(context.Context) error { return nil }
 
+// LockOwner implements sqlkit.SendingTx, as LockConfig.
+func (sendingTx) LockOwner(context.Context, string, string) error { return nil }
+
 // WriteEvents implements sqlkit.SendingTx.
 func (x sendingTx) WriteEvents(ctx context.Context, events ...tenant.EventRecord) error {
 	for _, e := range events {

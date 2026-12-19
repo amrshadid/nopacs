@@ -37,6 +37,7 @@ SERVICE_ATTRIBUTES = {
     "SenderService": "senders",
     "SettingsService": "settings",
     "StorageService": "storages",
+    "StudyLinkService": "study_links",
     "TenantService": "tenants",
     "TopicService": "topics",
     "TransferService": "transfers",

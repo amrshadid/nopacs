@@ -35,6 +35,7 @@ from nopacs.v1 import (
     sender_pb2_grpc,
     settings_pb2_grpc,
     storage_pb2_grpc,
+    study_link_pb2_grpc,
     tenant_pb2_grpc,
     topic_pb2_grpc,
     transfer_pb2_grpc,
@@ -311,6 +312,7 @@ class Client:
         self.senders = stub(sender_pb2_grpc, "SenderServiceStub")
         self.settings = stub(settings_pb2_grpc, "SettingsServiceStub")
         self.storages = stub(storage_pb2_grpc, "StorageServiceStub")
+        self.study_links = stub(study_link_pb2_grpc, "StudyLinkServiceStub")
         self.tenants = stub(tenant_pb2_grpc, "TenantServiceStub")
         self.topics = stub(topic_pb2_grpc, "TopicServiceStub")
         self.transfers = stub(transfer_pb2_grpc, "TransferServiceStub")

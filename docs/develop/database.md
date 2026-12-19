@@ -186,7 +186,7 @@ is checked by the change that makes it, inside its transaction. So every line in
 diagrams below is dotted. The migration runner also keeps a `schema_migrations` table in
 each database; no baseline file creates it, so it is not drawn.
 
-The tenant's tables are drawn in twenty areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
+The tenant's tables are drawn in twenty-one areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
 
 | Area | Tables |
 |---|---|
@@ -210,6 +210,7 @@ The tenant's tables are drawn in twenty areas. Every table is in exactly one. Ni
 | [Search](#search) | 24 |
 | [Topics](#topics) | 7 |
 | [Download packages](#download-packages) | 3 |
+| [Study links](#study-links) | 1 |
 
 ### Identity, settings and audit
 
@@ -300,6 +301,7 @@ erDiagram
         int generation
         int written
         bool pending
+        int previous
     }
     receivers {
         text name PK
@@ -349,7 +351,8 @@ update or delete of a row, so a version never changes and still reads after its 
 removed. `route_matches` records which rules a reception was routed by. `storage_owners` holds
 the generation of the owner record this database last wrote on each storage, so a server finds
 that another installation has taken the storage over (`pending` marks a generation recorded
-before its record was written, until the write is recorded); `storage_totals` holds the bytes the
+before its record was written, until the write is recorded, and `previous` keeps the time of
+the record that write replaces); `storage_totals` holds the bytes the
 catalog holds on a storage, and `storage_generations` how many switches changed the place a
 name names.
 
@@ -2057,6 +2060,36 @@ package. A package that is `gone` never serves again; a swept package (expired o
 a time) is deleted with its members and left-out rows. Like a saved search, a package is in no
 storage, so a rebuild from storage does not bring it back.
 
+## Study links
+
+```mermaid
+erDiagram
+    study_links {
+        text id PK
+        text owner_key "the key that made it"
+        text study_id "the study's stable id"
+        text study_uid "its UID when the link was made"
+        int created
+        int expires
+        int revoked "null until revoked"
+        blob token_sha256 "unique; the token itself is never stored"
+        int masked
+        text description
+        int expiry_noted "the expiry has been told in the feed"
+    }
+    studies
+    studies ||..o{ study_links : "study_id"
+```
+
+A study link lets its holder read one study over DICOMweb as the key that made it. The token is
+found by its SHA-256, at every request, and is never stored. The study is named by its stable id,
+so a relabel or a move keeps the link, and by its UID beside it: a rebuilt catalog may give ids
+anew, and a link whose id has come to name another study opens nothing. No foreign key ties it to
+`studies`, so a delete leaves the link, which then opens nothing, and an undo of the delete opens
+it again. `expiry_noted` makes the event of an expiry be written once. A link is made and revoked
+in one transaction with its audit entry and its event, and a day after its end it is deleted. It is
+in no storage, so a rebuild neither makes nor removes one.
+
 ## Where SQLite and Postgres differ
 
 The two drivers have the same tables and columns, with the exceptions below. Both reject a
@@ -2064,7 +2097,7 @@ wrong type, and the contract suite runs unchanged against both.
 
 | | SQLite | Postgres |
 |---|---|---|
-| Tables | `STRICT`, so a value of the wrong type is refused; 95 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
+| Tables | `STRICT`, so a value of the wrong type is refused; 94 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
 | Times | `INTEGER` microseconds since 1970 in UTC, null for "never" | `timestamptz`, read back in UTC |
 | Checksums | `BLOB` with a `CHECK` on its length | `bytea` with a `CHECK` on its length |
 | Flags | `INTEGER` of 0 or 1 with a `CHECK` | `boolean` |

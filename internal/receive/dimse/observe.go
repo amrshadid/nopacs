@@ -4,10 +4,12 @@ package dimse
 
 import (
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/amrshadid/go-dicom/network"
 
+	"github.com/amrshadid/nopacs/internal/core/uid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -32,12 +34,14 @@ func (l *Listener) observe(events *network.EventManager) {
 		if e.Role != "SCP" {
 			return
 		}
+		var proposed []string
 		for _, c := range e.PresentationContexts() {
 			if c.Result == network.PCResultAcceptance {
 				return
 			}
+			proposed = append(proposed, c.AbstractSyntax)
 		}
-		l.cfg.Report(tenant.FailureNoAcceptableContext, eventCaller(e))
+		l.cfg.NoContext(eventCaller(e), proposedClasses(proposed))
 	})
 	events.On(network.EVTPDUSent, func(e *network.Event) {
 		if e.PDUType != network.PDUTypeAbort || e.Role != "SCP" || e.LocalAbort == nil {
@@ -59,6 +63,23 @@ func (l *Listener) observe(events *network.EventManager) {
 	events.On(network.EVTConnClose, func(e *network.Event) {
 		l.untrack(e.RemoteAddr)
 	})
+}
+
+// proposedClasses returns the SOP classes a caller proposed as an event
+// names them: each once, in the caller's order, the first
+// tenant.MaxProposedClasses that are well-formed UIDs (PS3.5 9.1). What else
+// a caller wrote there is its own text, and is left out.
+func proposedClasses(proposed []string) []string {
+	var out []string
+	for _, c := range proposed {
+		if c = strings.TrimRight(c, "\x00 "); !uid.Valid(c) || slices.Contains(out, c) {
+			continue
+		}
+		if out = append(out, c); len(out) == tenant.MaxProposedClasses {
+			break
+		}
+	}
+	return out
 }
 
 // eventCaller returns who called, from an event of the association: the AE

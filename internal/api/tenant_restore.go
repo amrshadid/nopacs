@@ -223,6 +223,13 @@ func (s tenantService) serveRestoreTenant(ctx context.Context, req *v1.RestoreTe
 			return nil, c.failWith(d, nil, facts, fault.New(fault.KindOf(storageProblem(sv)), sv.GetProblem()+"; the tenant is not restored"))
 		}
 	}
+	// The database was opened as its removal left it, perhaps by an earlier
+	// version: what follows writes it, so it is brought to this version's
+	// schema now, after every check and after the preview, which writes
+	// nothing.
+	if err := st.Migrate(ctx); err != nil {
+		return nil, c.failWith(d, nil, facts, err)
+	}
 	// The owner records go one generation further before the tenant is
 	// registered, as a reclaim takes them: nothing writes the tenant until
 	// it is, and an export made before the removal then meets a later

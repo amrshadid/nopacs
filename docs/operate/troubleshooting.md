@@ -95,7 +95,10 @@ and `nopacs receiver show <tenant> <name>`.
   Calling AE title, by address range, or both. The tenant's events say why
   (`nopacs tenant watch <tenant> --type association-failed`): caller not allowed, called AE
   title not recognized, no acceptable presentation context, nearly full, or the
-  incoming limit.
+  incoming limit. A sender told "rejected, no reason given" is listed but asked only
+  for SOP classes the receiver does not take, or does not let that caller use.
+  The server's log line `receiver: a caller was turned away` names the classes it
+  proposed (`sop_classes`).
 - **Rejected as nearly full.** The incoming area or the storage has less free space than
   `storage.reserve`, or the tenant holds as many incoming bytes as `incoming.limit`
   allows. Free space, or raise the setting.
@@ -157,6 +160,13 @@ private to it: `secret: the directory /keys is owned by uid 0, not by uid
   `read.per-server`); try later, or raise the setting.
 - **`NOT_FOUND` for a label that used to work.** A relabel moved it; the error's
   detail names the label it has now ([correcting](../use/correcting.md)).
+- **A study link is refused (`401`).** Its holder is told nothing more. `nopacs study
+  link show <tenant> <id>` says whether it expired or was revoked (a restore revokes
+  every open link). One shown as open is refused while `study-link.enabled` is `false`
+  for the tenant, while the key that made it may not read (revoked, suspended,
+  expired, no grant, or a network rule the viewer's address does not pass), after the
+  tenant was moved, and while its database cannot be reached: the
+  installation's audit log has the reason of each refusal.
 
 ## When none of this explains it
 

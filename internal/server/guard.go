@@ -187,6 +187,16 @@ func (s *Server) failAddress(o origin, r AccessRules, facts access.Request) bool
 	return v.slow
 }
 
+// failUnread counts a request from o whose link's token could not be looked
+// up, and returns whether the refusal is to be slowed (failureTable.
+// failUnread). The local socket is not counted.
+func (s *Server) failUnread(o origin, r AccessRules) bool {
+	if o.local || !o.addr.IsValid() {
+		return false
+	}
+	return s.guard.addresses.failUnread(addressKey(o.addr), s.guard.now(), r.FailureLimit, r.FailureWindow)
+}
+
 // failKey counts a request with the key keyID that the check refused for
 // its grants, and records and raises a block it starts. It returns whether
 // the refusal is to be slowed. The local socket is not counted.

@@ -173,9 +173,17 @@ never takes it as whole.
 ## Using a viewer
 
 A viewer is a browser page, so it needs the server to list its origin
-(`api.cors-origins`) and a key it can send. A viewer should be given a short-lived
-**reader** key made for it, not an operator's. A key that works only with a TLS client
-certificate is possible too. A recipe for a viewer behind a login is not written yet.
+(`api.cors-origins`) and something that opens the archive.
+
+- **To show one study to a person outside**, make a [study link](../use/study-links.md):
+  a DICOMweb root of its own, `/study-links/<tenant>/<token>/dicom-web`, that answers
+  the searches and retrieves of this page for that one study and needs no header, or
+  its token as `Authorization: Bearer` on the tenant's root. It is read-only and ends by
+  itself. Links are off until an admin of the tenant sets `study-link.enabled` to
+  `true`. The page has the least OHIF needs.
+- **For a viewer of your own staff**, a short-lived **reader** key made for it, not an
+  operator's: it reads the whole tenant. A key that works only with a TLS client
+  certificate is possible too.
 
 ## Checked against
 

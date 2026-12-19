@@ -352,7 +352,9 @@ func TestRestoreRefusesStorageTakenOver(t *testing.T) {
 // file; and that the takeover overrides a forged one.
 func TestTakeOwnerChecksTheMAC(t *testing.T) {
 	r := newRig(t, false)
-	claim := ownerClaim{installation: r.id, tenantID: tenantID, storage: "main", held: 1, keys: r.keys}
+	written := time.Now().UTC().Truncate(time.Microsecond)
+	claim := ownerClaim{installation: r.id, tenantID: tenantID, storage: "main", keys: r.keys,
+		row: tenant.StorageOwner{Storage: "main", Generation: 1, Written: written}}
 	forged := []byte(`{"format":1,"installation":"` + r.id + `","tenant":"` + tenantID + `","generation":1,"written":"2026-01-02T03:04:05Z"}` + "\n")
 	put := func(b []byte) {
 		t.Helper()
@@ -364,7 +366,7 @@ func TestTakeOwnerChecksTheMAC(t *testing.T) {
 	if _, err := takeOwner(r.ctx, r.storage, claim, time.Now()); fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "MAC does not verify") {
 		t.Fatalf("a record with no MAC answered %v, want a conflict naming the MAC", err)
 	}
-	signed, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: r.id, Tenant: tenantID, Generation: 1, Written: time.Now()}, r.keys)
+	signed, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: r.id, Tenant: tenantID, Generation: 1, Written: written}, r.keys)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -46,7 +46,7 @@ func serveWebWith(t testing.TB, e *env, reads *checkedread.Slots) *dataServer {
 	s := &dataServer{e: e, h: h}
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		segs := strings.Split(r.URL.EscapedPath(), "/")
-		if len(segs) > 3 && segs[3] == "dicom-web" {
+		if len(segs) > 3 && (segs[3] == "dicom-web" || segs[1] == "study-links") {
 			s.webStandIn(h, w, r)
 			return
 		}
@@ -66,24 +66,44 @@ func serveWebWith(t testing.TB, e *env, reads *checkedread.Slots) *dataServer {
 // of the Authorization header, the Decision handed on, and an error
 // before the answer began written with the status of its code. What the
 // server itself answers (percent-encoding, dot segments) is the server's
-// tests'.
+// tests'. A study link is taken as the server takes it: its token as the
+// bearer token of the same route, or in the path of the link's own.
 func (s *dataServer) webStandIn(h api.Handlers, w http.ResponseWriter, r *http.Request) {
 	id := fmt.Sprintf("web-%06d", s.seq.Add(1))
 	w.Header().Set(api.RequestIDHeader, id)
 	defer s.abortLikeServer(id)
 	segs := strings.Split(r.URL.EscapedPath(), "/")
-	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || len(segs) < 5 || segs[1] != "tenants" || segs[3] != "dicom-web" {
+	root, pattern := 3, api.DICOMwebPattern
+	if len(segs) > 1 && segs[1] == "study-links" {
+		root, pattern = 4, api.StudyLinkPattern
+	}
+	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || len(segs) < root+2 || (root == 3 && segs[1] != "tenants") || segs[root] != "dicom-web" {
 		http.NotFound(w, r)
 		return
 	}
-	r.SetPathValue("rest", strings.Join(segs[4:], "/"))
+	r.SetPathValue("rest", strings.Join(segs[root+1:], "/"))
 	if master.ValidateTenantName(segs[2]) == nil {
 		r.SetPathValue("tenant", segs[2])
 	}
+	bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	cred, err := access.APIKey(bearer), error(nil)
+	switch {
+	case root == 4:
+		r.SetPathValue("token", segs[3])
+		cred, _, err = h.StudyLinkToken(r.Context(), r)
+	case api.StudyLinkShaped(bearer):
+		cred, err = h.StudyLinkBearer(r.Context(), r, bearer)
+	}
+	if err != nil {
+		// A token that could not be looked up is refused as a forged one.
+		cred, err = access.UnreadLink(), nil
+	}
 	need, facts := api.DICOMwebNeed(r)
-	facts.Method, facts.RequestID, facts.RemoteAddress = api.DICOMwebPattern, id, "127.0.0.1:1"
-	cred := access.APIKey(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	d, err := s.e.access.Check(r.Context(), cred, need, facts)
+	facts.Method, facts.RequestID, facts.RemoteAddress = pattern, id, "127.0.0.1:1"
+	var d access.Decision
+	if err == nil {
+		d, err = s.e.access.Check(r.Context(), cred, need, facts)
+	}
 	if err == nil {
 		err = h.DICOMweb(api.WithDecision(r.Context(), d), w, r)
 	}

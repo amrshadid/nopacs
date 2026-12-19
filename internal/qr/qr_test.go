@@ -55,7 +55,7 @@ func TestConditionPartsMapKeysOntoTheSearch(t *testing.T) {
 		0x00100020: "SUBJ-1", 0x0020000D: `1.2.3\1.2.4`, 0x00080061: "MR", 0x00080020: "20240101-20240131",
 		0x00080050: "ACC*", 0x00081030: "", 0x00080090: "Z*",
 	})
-	keys, _, err := keysOf(ds)
+	keys, _, err := keysOf(ds, Agreed{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestConditionPartsMapKeysOntoTheSearch(t *testing.T) {
 // TestConditionPartsRefuseABadValue guards that a value its attribute's VR
 // cannot take is the refusal A900, naming the key and not the value.
 func TestConditionPartsRefuseABadValue(t *testing.T) {
-	keys, _, err := keysOf(identifier(t, "STUDY", map[uint32]string{0x00080020: "SECRETVALUE"}))
+	keys, _, err := keysOf(identifier(t, "STUDY", map[uint32]string{0x00080020: "SECRETVALUE"}), Agreed{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -639,19 +639,18 @@ func TestFailOrphanedFailsWhatNoListenerRuns(t *testing.T) {
 // or a time means what it means in a QIDO-RS search: at the image level an
 // Instance Number of "06" matches the instance numbered 6 (compared by
 // value, not as text), and above it a key on a typed column of the search
-// tables (Study Time, here with a fraction the table's value no longer
-// holds) is left to the search's exact comparison and not matched again as
-// text against that value.
+// tables (Study Time, here with the trailing zeros the table cuts) is left to the search's exact
+// comparison and not matched again as text against that value.
 func TestKeysMatchByValueAsASearchDoes(t *testing.T) {
 	keysAt := func(level string, k map[uint32]string) []matching.Key {
-		keys, _, err := keysOf(identifier(t, level, k))
+		keys, _, err := keysOf(identifier(t, level, k), Agreed{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return keys
 	}
 	image := keysAt("IMAGE", map[uint32]string{tagStudyInstanceUID: "1.2.3", tagSeriesInstanceUID: "1.2.3.4", tagInstanceNumber: "06"})
-	exact, conds, err := exactKeys(matching.LevelImage, image, map[uint32]bool{})
+	exact, conds, err := exactKeys(matching.LevelImage, image, map[uint32]bool{}, nil)
 	if err != nil || !exact[tagInstanceNumber] {
 		t.Fatalf("image keys: %v, %v", exact, err)
 	}
@@ -664,12 +663,12 @@ func TestKeysMatchByValueAsASearchDoes(t *testing.T) {
 		t.Error("Instance Number 06 matches the instance numbered 60")
 	}
 	if _, _, err := exactKeys(matching.LevelImage, keysAt("IMAGE", map[uint32]string{tagStudyInstanceUID: "1.2.3",
-		tagSeriesInstanceUID: "1.2.3.4", tagInstanceNumber: "1*"}), map[uint32]bool{}); err == nil {
+		tagSeriesInstanceUID: "1.2.3.4", tagInstanceNumber: "1*"}), map[uint32]bool{}, nil); err == nil {
 		t.Error("a pattern in an Instance Number is not refused, as a search refuses it")
 	}
 
 	studyUID := keysAt("STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00080030: "223420.250000", 0x00081030: "BRAIN"})
-	exact, _, err = exactKeys(matching.LevelStudy, studyUID, map[uint32]bool{})
+	exact, _, err = exactKeys(matching.LevelStudy, studyUID, map[uint32]bool{}, nil)
 	if err != nil || !exact[0x00080030] || exact[0x00081030] {
 		t.Errorf("study keys left to the search: %v, %v; want Study Time and not Study Description", exact, err)
 	}
@@ -825,34 +824,34 @@ func refusedOf(t *testing.T, ev tenant.EventRecord) tenant.QRRefused {
 func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 	const studyUID, seriesUID = "1.2.3", "1.2.3.4"
 	horos, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: "",
-		0x00080090: "", 0x00324000: "", tagModality: ""}), matching.StudyRoot, matching.OperationFind)
+		0x00080090: "", 0x00324000: "", tagModality: ""}), matching.StudyRoot, matching.OperationFind, Agreed{})
 	if err != nil || horos.level != matching.LevelSeries || len(horos.aside) != 1 || horos.aside[0].tag != 0x00080090 {
 		t.Errorf("Horos's series query: %+v, %v", horos, err)
 	}
 	for _, universal := range []string{"", "*"} {
 		if _, err := prepare(identifier(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: universal, tagSOPInstanceUID: ""}),
-			matching.StudyRoot, matching.OperationFind); err != nil {
+			matching.StudyRoot, matching.OperationFind, Agreed{}); err != nil {
 			t.Errorf("an IMAGE query of a whole study, series %q: %v", universal, err)
 		}
 	}
 	slicer, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: "",
-		tagPatientID: "S1", 0x00100010: ""}), matching.StudyRoot, matching.OperationFind)
+		tagPatientID: "S1", 0x00100010: ""}), matching.StudyRoot, matching.OperationFind, Agreed{})
 	if err != nil || len(slicer.aside) != 2 || slicer.aside[0].tag != 0x00100010 || slicer.aside[1].tag != tagPatientID || slicer.aside[1].text != "S1" {
 		t.Errorf("Slicer's series query with the patient's keys: %+v, %v", slicer.aside, err)
 	}
 	if _, has := slicer.ds.Get(tag.Tag(tagPatientID)); has {
 		t.Error("a parent key set aside is still matched at the series level")
 	}
-	mod, err := prepare(identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", tagModality: "CT"}), matching.StudyRoot, matching.OperationFind)
+	mod, err := prepare(identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", tagModality: "CT"}), matching.StudyRoot, matching.OperationFind, Agreed{})
 	if v, _ := textValue(mod.ds, tagModalitiesInStudy); err != nil || !mod.modality || v != "CT" {
 		t.Errorf("Modality at the STUDY level: %+v %q, %v", mod, v, err)
 	}
 	get, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: seriesUID, tagPatientID: "S1"}),
-		matching.StudyRoot, matching.OperationRetrieve)
+		matching.StudyRoot, matching.OperationRetrieve, Agreed{})
 	if err != nil || get.patientID != "S1" {
 		t.Errorf("Slicer's retrieve with a Patient ID: %+v, %v", get, err)
 	}
-	name, err := prepare(identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00100010: "john smith*"}), matching.StudyRoot, matching.OperationFind)
+	name, err := prepare(identifier(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00100010: "john smith*"}), matching.StudyRoot, matching.OperationFind, Agreed{})
 	if v, _ := textValue(name.ds, 0x00100010); err != nil || v != "john?smith*" {
 		t.Errorf("a name with a space: %q, %v", v, err)
 	}
@@ -866,7 +865,7 @@ func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 		"a wildcard study key":           {"SERIES", map[uint32]string{tagStudyInstanceUID: "1.2*", tagSeriesInstanceUID: ""}, StatusIdentifierDoesNotMatch},
 		"an IMAGE query without a study": {"IMAGE", map[uint32]string{tagSOPInstanceUID: "1.2.3.4.5"}, StatusUnableToProcess},
 	} {
-		_, err := prepare(identifier(t, c.level, c.keys), matching.StudyRoot, matching.OperationFind)
+		_, err := prepare(identifier(t, c.level, c.keys), matching.StudyRoot, matching.OperationFind, Agreed{})
 		var h *matching.HierarchyError
 		var rel *matching.RelationalQueryError
 		got := uint16(0)
@@ -883,7 +882,7 @@ func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 	}
 	var h *matching.HierarchyError
 	if _, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: seriesUID, 0x00100010: ""}),
-		matching.StudyRoot, matching.OperationRetrieve); !errors.As(err, &h) {
+		matching.StudyRoot, matching.OperationRetrieve, Agreed{}); !errors.As(err, &h) {
 		t.Errorf("a retrieve with a key of an upper level: %v, want A900", err)
 	}
 }
@@ -1039,7 +1038,7 @@ func TestAnIdentifiedMoveGoesToAMarkedSenderOnly(t *testing.T) {
 // empty; and a sequence key moved aside is answered as an empty sequence.
 func TestAnImageAnswersItsSeriesKeys(t *testing.T) {
 	id, err := prepare(identifier(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: "1.2.3", tagSeriesInstanceUID: "1.2.3.4",
-		tagSOPInstanceUID: "", tagModality: "MR"}), matching.StudyRoot, matching.OperationFind)
+		tagSOPInstanceUID: "", tagModality: "MR"}), matching.StudyRoot, matching.OperationFind, Agreed{})
 	if err != nil || len(id.aside) != 1 {
 		t.Fatalf("prepare: %+v, %v", id.aside, err)
 	}
@@ -1066,7 +1065,7 @@ func TestAnImageAnswersItsSeriesKeys(t *testing.T) {
 	}
 	sq := identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: "1.2.3", tagSeriesInstanceUID: ""})
 	_ = sq.Add(dataelem.NewDataElement(tag.Tag(0x00081110), dataelem.SQ, []*dataset.Dataset{}))
-	sid, err := prepare(sq, matching.StudyRoot, matching.OperationFind)
+	sid, err := prepare(sq, matching.StudyRoot, matching.OperationFind, Agreed{})
 	if err != nil {
 		t.Fatal(err)
 	}

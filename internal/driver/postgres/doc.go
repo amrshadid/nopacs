@@ -103,7 +103,9 @@
 //
 //  1. the tenant's configuration lock (an advisory lock for the
 //     transaction), taken only by changes of storages, receivers and
-//     senders, and by the creation of a profile version;
+//     senders, and by the creation of a profile version; or an owner's lock
+//     (an advisory lock too), taken only by the making of a study link or a
+//     download package, so the bound per key counts what was made before;
 //  2. a unit of work's row, the fence of a worker's write;
 //  3. a quarantine record's row;
 //  4. receptions' rows, several in order of id;

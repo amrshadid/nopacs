@@ -10,6 +10,8 @@ const (
 	topicLinks      topic = "links"
 	// topicPackages is the page of download packages.
 	topicPackages topic = "packages"
+	// topicStudyLinks is the page of study links.
+	topicStudyLinks topic = "studylinks"
 )
 
 // pagesFeeds are the pages of the screens that schedule a modality's work,
@@ -97,6 +99,27 @@ func pagesFeeds() map[topic]helpPage {
 				cmd("nopacs dataset package revoke <tenant> <id> --yes", "end a link now"),
 			},
 			more: "docs/use/packages.md",
+		},
+		topicStudyLinks: {
+			name: "study links",
+			what: []string{
+				"A study link opens one study, read-only, in a DICOMweb viewer outside the archive, until it ends or is revoked. A platform built on the archive makes it with its own key and gives it to its user's viewer, so the platform's key never reaches a browser.",
+				"The link is drawn once, on a screen of its own: the server keeps only its SHA-256. A viewer takes it as its DICOMweb root, or takes the tenant's root with the token in a header. It opens the study as the archive holds it: a series that arrives later is seen, a relabel keeps the link, a deleted study is not found.",
+				"Links are off until an admin of the tenant sets study-link.enabled to true in the tenant's settings. Set back to false, it stops every open link at once, and those that have not expired open again when it is turned on.",
+				"A link is open, revoked or expired, and is listed for a day after its end. It reads as the key that made it and ends with that key. A key sees the links it made; an admin on the tenant sees every link.",
+			},
+			keys: []keyHelp{
+				{"a", "make a link: asks for the study, how long and what for, then draws the link once"},
+				{"enter", "the selected link: where it stands, the study it opens and its life"},
+				{"r", "revoke the selected link: asks for its id; its viewer is refused at once"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs setting set study-link.enabled true --tenant <tenant>", "let the tenant make and serve links"),
+				cmd("nopacs study link create <tenant> <patient>/<study> --lifetime 2d", "make a link"),
+				cmd("nopacs study link list <tenant> <patient>/<study>", "who may read a study from outside now"),
+				cmd("nopacs study link revoke <tenant> <id> --yes", "end a link now"),
+			},
+			more: "docs/use/study-links.md",
 		},
 	}
 }

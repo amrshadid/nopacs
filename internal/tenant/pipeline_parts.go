@@ -448,4 +448,5 @@ type PipelineParts interface {
 	TopicBatches
 	MaskedSeen
 	Packages
+	StudyLinks
 }

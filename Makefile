@@ -571,6 +571,14 @@ check-download-package:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownload(Packages|PreparedPackages)WithOutsideTools$$' ./internal/servecmd
 
+# Study links against curl, pydicom and dicomweb-client on a real server
+# process (scripts/check/study-link.py).
+.PHONY: check-study-link
+check-study-link:
+	@test -n "$(PYTHON)" || { echo "check-study-link: PYTHON is empty; name an interpreter with pydicom and dicomweb-client" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-study-link: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_CHECK_STUDY_LINK_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestStudyLinksWithOutsideTools$$' ./internal/servecmd
+
 # A disc uploaded from its DICOMDIR, whole and by a selection, against dcmtk's
 # dcmmkdir and dcmdump, pydicom and shasum, on a real server process
 # (scripts/check/disc-instances.py).
@@ -833,7 +841,8 @@ PROVE_VIEWER_SHOTS  ?=
 prove-viewer:
 	"$(PYTHON)" scripts/prove/viewer.py --go "$(GO)" --dcmtk "$(DCMTK)" \
 		$(if $(PROVE_DOCKER_HOST),--docker-host "$(PROVE_DOCKER_HOST)") \
-		$(if $(PROVE_VIEWER_SHOTS),--keep-shots "$(PROVE_VIEWER_SHOTS)")
+		$(if $(PROVE_VIEWER_SHOTS),--keep-shots "$(PROVE_VIEWER_SHOTS)") \
+		$(if $(PROVE_VIEWER_STUDY_LINK),--study-link)
 
 # The public files the proof of each kind of imaging uses
 # (scripts/tools/fetch-corpus.py): each fetched from its source and checked

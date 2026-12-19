@@ -76,7 +76,8 @@ func EventTypes() []EventType {
 		EventMPPSInProgress, EventMPPSCompleted, EventMPPSDiscontinued, EventStudyCompleted, EventRetentionDue,
 		EventKeyChanged, EventGrantChanged, EventTenantChanged, EventConfigChanged, EventMPPSExpired, EventReceptionProgress, EventTopicsChanged,
 		EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired,
-		EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone}
+		EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone,
+		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired}
 }
 
 // Valid reports whether t is one of EventTypes.
@@ -99,7 +100,7 @@ func ValidateEventTypes(types []EventType) error {
 	}
 	for _, t := range types {
 		if !t.Valid() {
-			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, study_moved, patient_merged, study_settled, webhook_health, qr_refused, commitment_requested, commitment_answered, commitment_refused, worklist_step_created, worklist_step_updated, worklist_step_canceled, worklist_step_removed, worklist_refused, mpps_in_progress, mpps_completed, mpps_discontinued, study_completed, retention_due, key_changed, grant_changed, tenant_changed, config_changed, mpps_expired, reception_progress, topics_changed, rejection_received, rejection_applied, rejection_ignored, rejection_withdrawn, rejection_expired, download_ready, download_expired, download_revoked, download_gone")
+			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, study_moved, patient_merged, study_settled, webhook_health, qr_refused, commitment_requested, commitment_answered, commitment_refused, worklist_step_created, worklist_step_updated, worklist_step_canceled, worklist_step_removed, worklist_refused, mpps_in_progress, mpps_completed, mpps_discontinued, study_completed, retention_due, key_changed, grant_changed, tenant_changed, config_changed, mpps_expired, reception_progress, topics_changed, rejection_received, rejection_applied, rejection_ignored, rejection_withdrawn, rejection_expired, download_ready, download_expired, download_revoked, download_gone, study_link_made, study_link_revoked, study_link_expired")
 		}
 	}
 	return nil
@@ -274,6 +275,8 @@ func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
 		p = &RejectionChanged{typ: t}
 	case EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone:
 		p = &DownloadChanged{typ: t}
+	case EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired:
+		p = &StudyLinkChanged{typ: t}
 	default:
 		return nil, true
 	}
@@ -336,7 +339,18 @@ type AssociationFailed struct {
 	Count int64 `json:"count"`
 	// Hosts is how many distinct hosts it stands for: 1 with a caller.
 	Hosts int64 `json:"hosts"`
+	// SOPClasses are the SOP classes the caller proposed, with
+	// no_acceptable_context and a caller: the first MaxProposedClasses of
+	// them that are well-formed UIDs, as the first failure of the group
+	// proposed them. Empty for every other failure, and in an event written
+	// before they were kept.
+	SOPClasses []string `json:"sop_classes,omitempty"`
 }
+
+// MaxProposedClasses is the most SOP classes an AssociationFailed names: a
+// caller may propose 128 (PS3.8 9.3.2.2), and the first of them say what it
+// is.
+const MaxProposedClasses = 16
 
 // EventType implements EventPayload.
 func (*AssociationFailed) EventType() EventType { return EventAssociationFailed }
@@ -351,6 +365,14 @@ func (p *AssociationFailed) validate() error {
 	}
 	if p.Count < 1 || p.Hosts < 1 {
 		return invalid("a failed association's count and hosts are at least 1")
+	}
+	if len(p.SOPClasses) > 0 && (p.Failure != FailureNoAcceptableContext || p.Caller == nil || len(p.SOPClasses) > MaxProposedClasses) {
+		return invalid("the SOP classes proposed are of one caller with no acceptable context, at most 16")
+	}
+	for _, c := range p.SOPClasses {
+		if !isUID(c) {
+			return invalid("a SOP class proposed is a UID")
+		}
 	}
 	if c := p.Caller; c != nil {
 		if p.Hosts != 1 {

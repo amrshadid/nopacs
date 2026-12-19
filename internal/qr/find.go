@@ -5,6 +5,8 @@ package qr
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/amrshadid/go-dicom/dataelem"
@@ -93,7 +95,7 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 	if err != nil {
 		return "", err
 	}
-	id, err := prepare(r.Identifier, r.Model, matching.OperationFind)
+	id, err := prepare(r.Identifier, r.Model, matching.OperationFind, r.Agreed)
 	if err != nil {
 		return id.level, err
 	}
@@ -103,17 +105,20 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 	if err != nil {
 		return level, err
 	}
-	keys, _, err := keysOf(r.Identifier)
+	keys, _, err := keysOf(r.Identifier, r.Agreed)
 	if err != nil {
 		return level, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 	}
 	// A key is matched on each row when the row holds its attribute; one no
 	// row holds is not matched (C.2.2.1.2), answered empty, and said so.
-	unserved := false
+	below, unserved, err := id.belowParts()
+	if err != nil {
+		return level, err
+	}
 	skipped := map[uint32]bool{}
 	for _, k := range keys {
 		t := uint32(k.Tag())
-		if held(level, t) {
+		if id.held(t) {
 			continue
 		}
 		skipped[t] = true
@@ -121,14 +126,33 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 			unserved = true
 		}
 	}
-	exact, conds, err := exactKeys(level, keys, skipped)
+	if err := boundKeys(keys, skipped); err != nil {
+		return level, err
+	}
+	// What was agreed is matched by the library, on each row; the search
+	// narrows the rows by no more than it is sure of (narrowed).
+	dates, times := pairedTimes(keys, skipped)
+	agreed := union(dates, times)
+	fuzzy := map[uint32]bool{}
+	for _, k := range keys {
+		if t := uint32(k.Tag()); r.Agreed.FuzzyNames && !skipped[t] && k.VR() == dataelem.PN {
+			fuzzy[t], agreed[t] = true, true
+		}
+	}
+	exact, conds, err := exactKeys(level, keys, skipped, agreed)
 	if err != nil {
 		return level, err
 	}
-	matchID, err := matching.Compile(r.Identifier, matching.Options{Skip: func(parent tag.Tag, e *dataelem.DataElement) bool {
+	opts := r.Agreed.options()
+	opts.Skip = func(parent tag.Tag, e *dataelem.DataElement) bool {
 		t, ok := e.Tag()
 		return parent == 0 && ok && (skipped[uint32(t)] || exact[uint32(t)])
-	}})
+	}
+	asked, err := exactPeriod(r.Identifier, keys, times)
+	if err != nil {
+		return level, err
+	}
+	matchID, err := matching.Compile(asked, opts)
 	if err != nil {
 		return level, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 	}
@@ -144,30 +168,31 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 		return level, err
 	}
 	f := &finder{s: s, r: r, p: p, hide: !q.AllowIdentified, level: level, matches: matches, max: max,
-		examineMax: examineFactor * max,
-		emit: func(c candidate) error {
-			if ok, err := c.satisfies(conds); err != nil || !ok {
-				return err
-			}
-			ds := c.dataset()
-			if !matchID.MatchDataset(ds) {
-				return nil
-			}
-			ok, unmatched, err := asideMatch(c, aside)
-			if err != nil || !ok {
-				return err
-			}
-			if *matches >= max {
-				return tooManyMatches(max)
-			}
-			answer, err := matching.Response(r.Identifier, ds, matching.Options{})
-			if err != nil {
-				return fault.Wrap(fault.Internal, err, "qr: an answer cannot be made")
-			}
-			id.answerAside(answer, c)
-			*matches++
-			return emit(answer, unserved || unmatched)
-		}}
+		examineMax: examineFactor * max}
+	f.emit = func(c candidate) error {
+		if ok, err := c.satisfies(conds); err != nil || !ok {
+			return err
+		}
+		ds := c.dataset()
+		if !matchID.MatchDataset(ds) {
+			return nil
+		}
+		ok, unmatched, err := asideMatch(c, aside)
+		if err != nil || !ok {
+			return err
+		}
+		if *matches >= max {
+			return tooManyMatches(max)
+		}
+		answer, err := matching.Response(r.Identifier, ds, matching.Options{})
+		if err != nil {
+			return fault.Wrap(fault.Internal, err, "qr: an answer cannot be made")
+		}
+		id.answerAside(answer, c)
+		id.answerEmpty(answer)
+		*matches++
+		return emit(answer, unserved || unmatched || f.dropped)
+	}
 	defer func() {
 		if f.stores != nil {
 			f.stores.Close()
@@ -183,26 +208,70 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 	}
 	if len(f.names) > 0 {
 		// A row's names are read from its series' metadata file, the dearest
-		// value it has: they are read only for a row the other keys match.
-		f.cheap, err = matching.Compile(r.Identifier, matching.Options{Skip: func(parent tag.Tag, e *dataelem.DataElement) bool {
+		// value it has: they are read only for a row the other keys match,
+		// and a fuzzy name one of the component groups the search tables
+		// hold of it: fuzzy matching compares group by group.
+		opts.Skip = func(parent tag.Tag, e *dataelem.DataElement) bool {
 			t, ok := e.Tag()
-			return parent == 0 && ok && (skipped[uint32(t)] || isName[uint32(t)] || exact[uint32(t)])
-		}})
+			return parent == 0 && ok && (skipped[uint32(t)] || isName[uint32(t)] && !fuzzy[uint32(t)] || exact[uint32(t)])
+		}
+		f.cheap, err = matching.Compile(asked, opts)
 		if err != nil {
 			return level, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 		}
 	}
 	f.needSeries = len(f.names) > 0 || asksSeriesValues(level, keys, skipped)
-	if level == matching.LevelImage {
+	if level == matching.LevelImage && !r.Agreed.Relational {
 		return level, f.images(ctx, keys)
+	}
+	// An image query is narrowed by its series: the images are not searched
+	// but listed, series by series.
+	at := catalogLevel(level)
+	if level == matching.LevelImage {
+		at = query.LevelSeries
 	}
 	// A key answered unmatched (FF01) filters nothing: no row's answer holds
 	// it, so a row it would leave out could not be told from one that has it.
-	parts, err := conditionParts(catalogLevel(level), keys, func(t uint32) bool { return !skipped[t] })
+	// The time of a pair narrows nothing alone: its date does.
+	parts, err := conditionParts(at, keys, func(t uint32) bool {
+		return !skipped[t] && !times[t] && !fuzzy[t] && (level != matching.LevelImage || held(matching.LevelSeries, t))
+	})
 	if err != nil {
 		return level, err
 	}
+	for _, k := range keys {
+		t := uint32(k.Tag())
+		if fuzzy[t] && k.Kind() != matching.KeyUniversal {
+			if p, ok := fuzzyNamePart(at, t, k.Values()); ok {
+				parts = append(parts, p)
+			}
+		}
+		// A key of the images leaves out the series none of whose images
+		// holds it; each image of the rest is matched on it. An empty value
+		// is left to the rows alone: the search reads a number that is no
+		// number as absent, and the row holds its text.
+		if level == matching.LevelImage && !held(matching.LevelSeries, t) && !asksEmpty(k) {
+			p, ok, err := instancePart(k)
+			if err != nil {
+				return level, err
+			}
+			if ok {
+				p.hint = t != tagSOPInstanceUID
+				parts = append(parts, p)
+			}
+		}
+	}
+	if parts, err = boundParts(append(parts, below...)); err != nil {
+		return level, err
+	}
 	return level, f.rows(ctx, parts)
+}
+
+// union returns the keys of both sets.
+func union(a, b map[uint32]bool) map[uint32]bool {
+	out := maps.Clone(a)
+	maps.Copy(out, b)
+	return out
 }
 
 // examineFactor bounds the rows a C-FIND reads to this many times
@@ -275,6 +344,10 @@ type finder struct {
 	// first such read, serve it.
 	names  []uint32
 	stores *checkedread.Stores
+	// dropped says a key of a level below the one asked was left out of the
+	// search, as no index serves it: no row holds its value to be matched
+	// on, so every match is answered as not matched on it (FF01).
+	dropped bool
 }
 
 // search runs a search of the parts, dropping a part no index serves (a
@@ -285,11 +358,22 @@ func (f *finder) search(ctx context.Context, sq tenant.SearchQuery, parts []part
 		sq.Condition = andOf(parts)
 		res, err := f.p.Search(ctx, sq)
 		var ns *query.NotServedError
-		if err != nil && errors.As(err, &ns) && ns.Field != "" && len(without(parts, ns.Field)) < len(parts) {
-			parts = without(parts, ns.Field)
+		onField := func(p part) bool { return p.field == ns.Field }
+		if err != nil && errors.As(err, &ns) && ns.Field != "" && slices.ContainsFunc(parts, onField) {
+			for _, p := range parts {
+				f.dropped = f.dropped || p.field == ns.Field && p.below != "" && f.level != matching.LevelImage
+			}
+			parts = without(parts, onField)
 			continue
 		}
 		if err != nil && fault.KindOf(err) == fault.Precondition {
+			// An image's attribute still being filled cannot narrow the
+			// search of its series yet; each image's own line is matched on
+			// it all the same.
+			if s := without(parts, func(p part) bool { return p.hint && p.below == query.LevelInstance }); len(s) < len(parts) {
+				parts = s
+				continue
+			}
 			return res, parts, &Refusal{Status: StatusUnableToProcess, Comment: "a search attribute is still being filled; try again later"}
 		}
 		return res, parts, err
@@ -301,7 +385,10 @@ func (f *finder) search(ctx context.Context, sq tenant.SearchQuery, parts []part
 func (f *finder) rows(ctx context.Context, parts []part) error {
 	lv := catalogLevel(f.level)
 	sq := tenant.SearchQuery{Level: lv, Hide: f.hide, Now: f.s.cfg.Now(), Page: master.Page{Limit: searchPage}}
-	if lv == query.LevelSeries {
+	if f.level == matching.LevelImage {
+		sq.Level = query.LevelSeries
+	}
+	if sq.Level == query.LevelSeries {
 		sq.Fields = seriesFields()
 	}
 	for {
@@ -313,7 +400,12 @@ func (f *finder) rows(ctx context.Context, parts []part) error {
 			return err
 		}
 		parts = kept
-		if err := f.page(ctx, res); err != nil {
+		if f.level == matching.LevelImage {
+			err = f.imagesOfPage(ctx, res)
+		} else {
+			err = f.page(ctx, res)
+		}
+		if err != nil {
 			return err
 		}
 		if res.Next == "" {
@@ -323,8 +415,13 @@ func (f *finder) rows(ctx context.Context, parts []part) error {
 	}
 }
 
-// examine counts one row read, and ends the query past examineMax.
-func (f *finder) examine() error {
+// examine counts one row read, and ends the query past examineMax, or at
+// once when its requestor canceled it or is gone: a row may take long to
+// match.
+func (f *finder) examine(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.examined++
 	if f.examined > f.examineMax {
 		return tooManyExamined()
@@ -348,7 +445,7 @@ func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
 		}
 	}
 	for _, sub := range res.Patients {
-		if err := f.examine(); err != nil {
+		if err := f.examine(ctx); err != nil {
 			return err
 		}
 		sc, v, err := f.seriesOf(ctx, firsts, sub.Label, tenant.SearchQuery{Condition: &query.Has{Level: query.LevelPatient, Child: labelIs(sub.Label)}})
@@ -369,7 +466,7 @@ func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
 		}
 	}
 	for _, sess := range res.Studies {
-		if err := f.examine(); err != nil {
+		if err := f.examine(ctx); err != nil {
 			return err
 		}
 		sc, v, err := f.seriesOf(ctx, firsts, sess.StudyUID, tenant.SearchQuery{StudyUID: sess.StudyUID})
@@ -381,7 +478,7 @@ func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
 		}
 	}
 	for i, sc := range res.Series {
-		if err := f.examine(); err != nil {
+		if err := f.examine(ctx); err != nil {
 			return err
 		}
 		var v tenant.SearchValues
@@ -403,19 +500,28 @@ func (f *finder) emitNamed(ctx context.Context, c candidate, sc *tenant.CatalogS
 		if !f.cheap.MatchDataset(c.dataset()) {
 			return nil
 		}
-		names, err := f.personNames(ctx, *sc)
-		if err != nil {
+		if err := f.setNames(ctx, c, *sc); err != nil {
 			return err
-		}
-		for _, t := range f.names {
-			if _, had := c[t]; !had {
-				continue
-			}
-			delete(c, t)
-			c.set(t, names[t])
 		}
 	}
 	return f.emit(c)
+}
+
+// setNames puts the person names the query asks for in a candidate as the
+// archived header of sc holds them.
+func (f *finder) setNames(ctx context.Context, c candidate, sc tenant.CatalogSeries) error {
+	names, err := f.personNames(ctx, sc)
+	if err != nil {
+		return err
+	}
+	for _, t := range f.names {
+		if _, had := c[t]; !had {
+			continue
+		}
+		delete(c, t)
+		c.set(t, names[t])
+	}
+	return nil
 }
 
 // personNames reads a series' person names under a read slot; a metadata
@@ -435,64 +541,6 @@ func (f *finder) personNames(ctx context.Context, sc tenant.CatalogSeries) (map[
 		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a series' metadata cannot be read now"}
 	}
 	return names, nil
-}
-
-// images answers the image level: the instances of the one series the
-// identifier names, under the study (and patient) it names, each made a
-// candidate from the catalog's row and its line of the series' metadata
-// file.
-func (f *finder) images(ctx context.Context, keys []matching.Key) error {
-	seriesList, err := seriesOf(ctx, f.p, f.hide, keys, f.s.cfg.Now(), f.max, tooManyMatches(f.max))
-	if err != nil {
-		return err
-	}
-	if len(seriesList) == 0 {
-		return nil
-	}
-	stores := f.s.cfg.Stores(f.p)
-	defer stores.Close()
-	for _, sc := range seriesList {
-		lines, err := f.readLines(ctx, stores, sc.series)
-		if err != nil {
-			return err
-		}
-		seriesUID := seriesCandidate(sc.series, sc.values)
-		err = eachInstance(ctx, f.p, sc.series, func(in tenant.SeriesInstance) error {
-			if f.hide && in.Profile.IsZero() {
-				return nil
-			}
-			if err := f.examine(); err != nil {
-				return err
-			}
-			return f.emit(imageCandidate(seriesUID, in, lines[in.SOPInstanceUID]))
-		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// readLines reads a series' metadata file under a read slot; one that
-// cannot be read is an archive that cannot answer now.
-func (f *finder) readLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries) (map[string]instanceLine, error) {
-	return f.s.readLines(ctx, stores, sc)
-}
-
-// readLines reads a series' metadata file under a read slot; one that
-// cannot be read is an archive that cannot answer now.
-func (s *Service) readLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries) (map[string]instanceLine, error) {
-	release, err := s.cfg.Reads.Take(s.owner())
-	if err != nil {
-		return nil, &Refusal{Status: StatusOutOfResources, Comment: "too many reads open; try again later"}
-	}
-	defer release()
-	lines, err := seriesLines(ctx, stores, sc)
-	if err != nil {
-		s.log.Warn("qr: a series' metadata file cannot be read", "kind", fault.KindOf(err).String())
-		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a series' metadata cannot be read now"}
-	}
-	return lines, nil
 }
 
 // owner is the owner a Query/Retrieve read counts against: the receiver's,

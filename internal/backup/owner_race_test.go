@@ -243,12 +243,12 @@ type rivalBeforeOwner struct {
 }
 
 // SetStorageOwnerPending runs the rival once, then writes the generation.
-func (s *rivalBeforeOwner) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error {
+func (s *rivalBeforeOwner) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error {
 	if h := s.rival; h != nil {
 		s.rival = nil
 		h()
 	}
-	return s.ownersDB.SetStorageOwnerPending(ctx, storage, generation, now)
+	return s.ownersDB.SetStorageOwnerPending(ctx, storage, generation, now, previous)
 }
 
 // TestAnAdvanceLosesTheOwnerRecordToARival guards an export's and a

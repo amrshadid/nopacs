@@ -3,141 +3,288 @@
 package backup
 
 import (
-	"path/filepath"
+	"bytes"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/amrshadid/nopacs/internal/blob/dir"
+	"github.com/amrshadid/nopacs/internal/core/layout"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// ownerCheckAt returns the rig's owner check with the root archive at root:
-// the restored installation started where that path reaches root.
-func (r *rig) ownerCheckAt(root string) OwnerCheck {
-	return OwnerCheck{Installation: r.id, Keys: r.keys, Opener: place.Opener{
-		Values: staticValues{roots: settings.DirectoryRoots{{Name: "archive", Path: root}}}, Keys: r.keys, StaleUploadAge: -1}}
+// ownRecord returns an owner record of the rig's installation and tenant,
+// signed with its keys.
+func (r *rig) ownRecord(generation int64, written time.Time) []byte {
+	r.t.Helper()
+	b, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: r.id, Tenant: tenantID, Generation: generation,
+		Written: written}, r.keys)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return b
 }
 
-// TestARestoredInstallationMeetingAnAdvancedOriginalIsFenced guards a
-// restored installation that reaches the original storage later, when the
-// live installation advanced the original once after the backup (an export
-// or a reclaim): the backup and the copy hold generation 1, the original
-// 2, and the restore took the copy to 2 as well. The original's record is
-// then at the generation the restored database holds, but written at
-// another time than it recorded: the owner check fences the tenant with a
-// reason naming the storage, neither an advance nor a reclaim writes to the
-// original, which stays as the live installation left it, and the check at
-// the copy finds nothing to fence.
-func TestARestoredInstallationMeetingAnAdvancedOriginalIsFenced(t *testing.T) {
-	r := newRig(t, false)
-	r.archive(studyFiles[:1]...)
-	if _, err := r.ownerCheck().Advance(r.ctx, tenantID, "lab", r.st); err != nil {
-		t.Fatal(err)
+// putOwn writes ownRecord as the storage's owner record and returns it.
+func (r *rig) putOwn(generation int64, written time.Time) record.Owner {
+	r.t.Helper()
+	if _, err := r.storage.Put(r.ctx, layout.OwnerKey, bytes.NewReader(r.ownRecord(generation, written))); err != nil {
+		r.t.Fatal(err)
 	}
-	path, _ := r.backup()
-	copyRoot := filepath.Join(filepath.Dir(r.dataDir), "copy")
-	copyTree(t, r.root, copyRoot)
-	if _, err := r.ownerCheck().Advance(r.ctx, tenantID, "lab", r.st); err != nil {
-		t.Fatal(err)
-	}
-	_ = r.st.Close()
-	_ = r.m.Close()
+	return r.ownerRecord()
+}
 
+// TestAReconcileLeavesAnOriginalStorageAlone guards a reconcile in place of
+// a restored installation that reaches the original storage, on each
+// database type: the original's record names this installation and verifies
+// under its keys, but is behind the generation held, at it and written at
+// another time, or one behind a write left pending that was to replace
+// another record. Without --take-over each is refused as a conflict saying
+// how to go on, with the record and every key as they were; with it, the
+// storage is taken.
+func TestAReconcileLeavesAnOriginalStorageAlone(t *testing.T) {
+	onBoth(t, func(t *testing.T, pg bool) {
+		r := newRig(t, pg)
+		r.archive(studyFiles[:1]...)
+		own := time.Now().UTC().Truncate(time.Microsecond)
+		for _, c := range []struct {
+			name       string
+			row        func(rs tenant.Restoring) error
+			generation int64
+			written    time.Time
+		}{
+			{"behind", func(rs tenant.Restoring) error { return rs.SetStorageOwner(r.ctx, "main", 2, own) }, 1, own.Add(-time.Hour)},
+			{"the same generation", func(rs tenant.Restoring) error { return rs.SetStorageOwner(r.ctx, "main", 2, own) }, 2, own.Add(time.Hour)},
+			{"one behind a pending write", func(rs tenant.Restoring) error {
+				return rs.SetStorageOwnerPending(r.ctx, "main", 3, own.Add(time.Minute), own)
+			}, 2, own.Add(time.Hour)},
+		} {
+			if err := c.row(r.st.(tenant.Restoring)); err != nil {
+				t.Fatal(err)
+			}
+			original := r.putOwn(c.generation, c.written)
+			_ = r.st.Close()
+			_ = r.m.Close()
+			_, err := ReconcileOnly(r.ctx, r.reconcileConfig())
+			if fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "another copy of the storage") ||
+				!strings.Contains(fault.Message(err), "--take-over") {
+				t.Errorf("%s: the reconcile answered %v, want a conflict naming another copy and --take-over", c.name, err)
+			}
+			if got := r.ownerRecord(); got != original {
+				t.Errorf("%s: the original's owner record was %+v and is %+v", c.name, original, got)
+			}
+			r.openMaster()
+			r.openTenant()
+			keys, _, err := r.m.ListKeys(r.ctx, master.Page{Limit: 100})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range keys {
+				if !k.Suspended.IsZero() {
+					t.Errorf("%s: the refused reconcile suspended the key %s", c.name, k.ID)
+				}
+			}
+		}
+		_ = r.st.Close()
+		_ = r.m.Close()
+		cfg := r.reconcileConfig()
+		cfg.TakeOver = true
+		rep, err := ReconcileOnly(r.ctx, cfg)
+		if err != nil {
+			t.Fatalf("the reconcile told to take over: %v", err)
+		}
+		if g := rep.Tenants[0].Owners; len(g) != 1 || g[0].Generation != 4 {
+			t.Fatalf("the reconcile told to take over took %+v, want generation 4", g)
+		}
+		r.openMaster()
+		r.openTenant()
+	})
+}
+
+// TestARestoreAndItsDryRunRefuseAnotherCopy guards a restore onto a storage
+// whose record is at the generation the backup holds but was written at
+// another time: the dry run says the restore would refuse it, the restore
+// does, and the record is left as it was. The dry run reads the time from
+// the backup's own rows, so the two cannot disagree.
+func TestARestoreAndItsDryRunRefuseAnotherCopy(t *testing.T) {
+	r, path, copyRoot := dryRunRig(t)
+	st, err := dir.Open(resolvedDir(t, copyRoot, "lab"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Put(r.ctx, layout.OwnerKey, bytes.NewReader(r.ownRecord(1, time.Now().Add(time.Hour)))); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := ownerAt(t, copyRoot)
 	cfg := r.restoreConfig(path, "restored")
 	cfg.Relocation = Relocation{Roots: []settings.DirectoryRoot{{Name: "archive", Path: copyRoot}}}
-	if _, err := Restore(r.ctx, cfg); err != nil {
-		t.Fatalf("the restore onto the copy: %v", err)
+	plan, err := DryRun(r.ctx, cfg)
+	if err != nil && fault.KindOf(err) != fault.Conflict {
+		t.Fatalf("the dry run: %v", err)
 	}
-	if o, ok := ownerAt(t, copyRoot); !ok || o.Generation != 2 {
-		t.Fatalf("the copy's owner record is %+v (%v), want generation 2", o, ok)
+	if s := plan.Tenants[0].Storages[0]; s.Action != ActionRefuse || !strings.Contains(s.Why, "another copy of the storage") {
+		t.Errorf("the dry run plans %+v, want a refusal naming another copy", s)
 	}
-	if o, ok := ownerAt(t, r.root); !ok || o.Generation != 2 {
-		t.Fatalf("the original's owner record is %+v (%v), want generation 2", o, ok)
+	if _, err := Restore(r.ctx, cfg); fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "another copy of the storage") {
+		t.Errorf("the restore answered %v, want a conflict naming another copy", err)
 	}
-	before := treeDigest(t, r.root)
-	r.dataDir, r.masterAddr = cfg.DataDir, cfg.MasterAddress
-	r.openMaster()
-	r.openTenant()
-
-	original := r.ownerCheckAt(r.root)
-	reason, err := original.Fence(r.ctx, tenantID, "lab", r.st)
-	if err != nil || !strings.Contains(reason, "the storage main's owner record is at generation 2, the generation this tenant's database holds") ||
-		!strings.Contains(reason, "written at") {
-		t.Fatalf("the restored installation at the advanced original: fence %q, %v; want fenced naming main", reason, err)
-	}
-	if _, err := original.Advance(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition {
-		t.Errorf("an advance at the original: %v, want a precondition failure", err)
-	}
-	if _, err := original.Reclaim(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition {
-		t.Errorf("a reclaim at the original: %v, want a precondition failure", err)
-	}
-	if got := treeDigest(t, r.root); got != before {
-		t.Fatal("the restored installation wrote to the original storage")
-	}
-	if reason, err := r.ownerCheckAt(copyRoot).Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
-		t.Fatalf("the restored installation at its copy: fence %q, %v; want nothing", reason, err)
+	if after, _ := ownerAt(t, copyRoot); after != before {
+		t.Errorf("the record was %+v and is %+v", before, after)
 	}
 }
 
-// TestARestoredInstallationMeetingTheOriginalIsFenced guards a restored
-// installation that reaches the original storage later: the original holds
-// this same installation's owner record at generation 1 (written before
-// the backup, by an export or a reclaim), the restore took its copy to
-// generation 2, and the restored database holds 2 not marked pending. Its
-// owner check fences the tenant with a reason naming the storage and both
-// generations; neither an advance (an export) nor a reclaim writes to the
-// original, which stays byte for byte as it was with its record at 1; and
-// the same check at the copy the restore took finds nothing to fence.
-func TestARestoredInstallationMeetingTheOriginalIsFenced(t *testing.T) {
+// TestAnOwnerWriteThatLandsLateFencesNobody guards an advance whose write
+// was answered as failed and landed afterwards, as a request to an S3
+// storage whose answer was lost can: it lands just before the advance made
+// again writes, whose own conditional write is then refused. The record is
+// this installation's, so the tenant is not fenced and the next advance
+// goes on, over a storage that held no record and over one that did.
+func TestAnOwnerWriteThatLandsLateFencesNobody(t *testing.T) {
 	r := newRig(t, false)
-	r.archive(studyFiles[:1]...)
-	if _, err := r.ownerCheck().Advance(r.ctx, tenantID, "lab", r.st); err != nil {
+	c := r.ownerCheck()
+	rs := r.st.(tenant.Restoring)
+	previous := time.Time{}
+	for _, generation := range []int64{1, 2} {
+		first := time.Now().UTC().Truncate(time.Microsecond)
+		if generation == 2 {
+			// The record before it is the one the first round left.
+			previous = r.putOwn(1, first.Add(-time.Minute)).Written
+			if err := rs.SetStorageOwner(r.ctx, "main", 2, first); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := rs.SetStorageOwnerPending(r.ctx, "main", generation, first, previous); err != nil {
+			t.Fatal(err)
+		}
+		late := &rivalBeforeOwner{ownersDB: r.st.(ownersDB), rival: func() { r.putOwn(generation, first) }}
+		if _, err := c.Advance(r.ctx, tenantID, "lab", late); fault.KindOf(err) != fault.Precondition {
+			t.Fatalf("generation %d: the advance beside the late write: %v, want it refused", generation, err)
+		}
+		if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
+			t.Fatalf("generation %d: after the late write: fence %q, %v", generation, reason, err)
+		}
+		if generation == 1 {
+			r.resetOwner()
+		}
+	}
+	if owners, err := c.Advance(r.ctx, tenantID, "lab", r.st); err != nil || len(owners) != 1 || owners[0].Generation != 3 {
+		t.Fatalf("the next advance: %+v, %v, want generation 3", owners, err)
+	}
+}
+
+// resetOwner removes the storage's owner record.
+func (r *rig) resetOwner() {
+	r.t.Helper()
+	if err := r.storage.Delete(r.ctx, layout.OwnerKey); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// TestAWriteLeftPendingByAnEarlierVersionIsNotTrusted guards a tenant whose
+// row an earlier version left pending without the time of the record the
+// write was to replace: the storage cannot be told from an original, so the
+// tenant is fenced whether a record one generation behind or none is there,
+// and the reason says the time is not known, not that the place is wrong.
+func TestAWriteLeftPendingByAnEarlierVersionIsNotTrusted(t *testing.T) {
+	r := newRig(t, false)
+	c := r.ownerCheck()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", 2, now, tenant.OwnerPreviousUnknown); err != nil {
 		t.Fatal(err)
 	}
-	path, _ := r.backup()
-	copyRoot := filepath.Join(filepath.Dir(r.dataDir), "copy")
-	copyTree(t, r.root, copyRoot)
-	_ = r.st.Close()
-	_ = r.m.Close()
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "holds no owner record") ||
+		!strings.Contains(reason, "an earlier version left") {
+		t.Errorf("no record: fence %q, %v", reason, err)
+	}
+	r.putOwn(1, now.Add(-time.Hour))
+	if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || !strings.Contains(reason, "an earlier version left unfinished") ||
+		strings.Contains(reason, "this is not the place") {
+		t.Errorf("a record one behind: fence %q, %v", reason, err)
+	}
+	if _, err := c.Reclaim(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition {
+		t.Errorf("a reclaim: %v, want it refused", err)
+	}
+	// A removed tenant, which a survey is read for, has no fence and is
+	// reached by no reconcile, so it is not told to run them.
+	if sv, err := c.Survey(r.ctx, tenantID, "lab", r.st); err != nil || len(sv) != 1 || sv[0].Problem == "" ||
+		strings.Contains(sv[0].Problem, "--take-over") {
+		t.Errorf("a survey: %+v, %v, want the problem without --take-over", sv, err)
+	}
+}
 
-	cfg := r.restoreConfig(path, "restored")
-	cfg.Relocation = Relocation{Roots: []settings.DirectoryRoot{{Name: "archive", Path: copyRoot}}}
-	if _, err := Restore(r.ctx, cfg); err != nil {
-		t.Fatalf("the restore onto the copy: %v", err)
-	}
-	if o, ok := ownerAt(t, copyRoot); !ok || o.Generation != 2 {
-		t.Fatalf("the copy's owner record is %+v (%v), want generation 2", o, ok)
-	}
-	before := treeDigest(t, r.root)
-	r.dataDir, r.masterAddr = cfg.DataDir, cfg.MasterAddress
-	r.openMaster()
-	r.openTenant()
-	held, err := r.st.(tenant.Restoring).StorageOwners(r.ctx)
-	if err != nil || len(held) != 1 || held[0].Generation != 2 || held[0].Pending {
-		t.Fatalf("the restored database holds %+v (%v), want generation 2 not marked pending", held, err)
-	}
+// TestAReconcileLeavesAnOriginalWithNoRecordAlone guards the same against an
+// original storage whose installation never wrote an owner record, as one that
+// was never exported, reclaimed, switched or restored: the restored
+// installation's database says it wrote one, so none there is another copy's
+// storage. It is refused as a conflict without --take-over, and no record is
+// written; with it, the storage is taken.
+func TestAReconcileLeavesAnOriginalWithNoRecordAlone(t *testing.T) {
+	onBoth(t, func(t *testing.T, pg bool) {
+		r := newRig(t, pg)
+		r.archive(studyFiles[:1]...)
+		if err := r.st.(tenant.Restoring).SetStorageOwner(r.ctx, "main", 1, time.Now().UTC().Truncate(time.Microsecond)); err != nil {
+			t.Fatal(err)
+		}
+		_ = r.st.Close()
+		_ = r.m.Close()
+		_, err := ReconcileOnly(r.ctx, r.reconcileConfig())
+		if fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "holds no owner record") ||
+			!strings.Contains(fault.Message(err), "--take-over") {
+			t.Errorf("the reconcile answered %v, want a conflict saying there is no record, and --take-over", err)
+		}
+		if rc, err := r.storage.Read(r.ctx, layout.OwnerKey, 0, -1); err == nil {
+			_ = rc.Close()
+			t.Error("the refused reconcile wrote an owner record on the original")
+		}
+		cfg := r.reconcileConfig()
+		cfg.TakeOver = true
+		rep, err := ReconcileOnly(r.ctx, cfg)
+		if err != nil || len(rep.Tenants[0].Owners) != 1 || rep.Tenants[0].Owners[0].Generation != 2 {
+			t.Fatalf("the reconcile told to take over: %+v, %v, want generation 2", rep.Tenants, err)
+		}
+		r.openMaster()
+		r.openTenant()
+	})
+}
 
-	original := r.ownerCheckAt(r.root)
-	reason, err := original.Fence(r.ctx, tenantID, "lab", r.st)
-	if err != nil || !strings.Contains(reason, "the storage main's owner record is at generation 1, behind the 2") ||
-		!strings.Contains(reason, "no write of generation 2 is pending") {
-		t.Fatalf("the restored installation at the original: fence %q, %v; want fenced naming main and both generations", reason, err)
+// TestARefusedImportTakesNoStorage guards an import of a tenant with two
+// storages, the second of which a third installation took over: it is refused
+// before the first is taken, so the exporting installation may still take its
+// tenant back.
+func TestARefusedImportTakesNoStorage(t *testing.T) {
+	r := newRig(t, false)
+	side := r.addSideStorage(t)
+	path, _, key := r.export()
+	tg := newTarget(t, r)
+	if err := tg.m.SetSetting(r.ctx, settings.StorageDirectoryRoots, "archive="+r.root+"\nside="+side, r.masterAudit(), master.Server()); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := original.Advance(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "behind the 2") {
-		t.Errorf("an advance at the original: %v, want a precondition failure", err)
+	third, err := record.EncodeOwner(record.Owner{Format: record.Format, Installation: "someone-else", Tenant: tenantID, Generation: 9,
+		Written: time.Now()}, tg.keys)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := original.Reclaim(r.ctx, tenantID, "lab", r.st); fault.KindOf(err) != fault.Precondition || !strings.Contains(err.Error(), "behind the 2") {
-		t.Errorf("a reclaim at the original: %v, want a precondition failure", err)
+	// The import judges the storages by name, and side comes after main.
+	st, err := dir.Open(resolvedDir(t, side, "lab"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := treeDigest(t, r.root); got != before {
-		t.Fatal("the restored installation wrote to the original storage")
+	defer func() { _ = st.Close() }()
+	if _, err := st.Put(r.ctx, layout.OwnerKey, bytes.NewReader(third)); err != nil {
+		t.Fatal(err)
 	}
-	if o, ok := ownerAt(t, r.root); !ok || o.Generation != 1 {
-		t.Fatalf("the original's owner record is %+v (%v), want generation 1 as it was", o, ok)
+	before := r.ownerRecord()
+	if _, err := tg.importInto(r, path, key, false); fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "storage side") {
+		t.Fatalf("the import: %v, want a conflict naming the storage side", err)
 	}
-	if reason, err := r.ownerCheckAt(copyRoot).Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
-		t.Fatalf("the restored installation at its copy: fence %q, %v; want nothing", reason, err)
+	if after := r.ownerRecord(); after != before {
+		t.Errorf("the refused import took main: its owner record was %+v and is %+v", before, after)
 	}
 }

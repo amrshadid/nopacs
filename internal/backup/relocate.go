@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -186,9 +187,22 @@ func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
 			c.p.secrets[c.tenant][s.Name] = slices.Clone(b)
 		}
 	case c.tenant != "" && table == "storage_owners":
-		o := tenant.StorageOwner{Storage: at("storage"), Generation: intOf(value("generation")), Pending: intOf(value("pending")) != 0}
+		o := tenant.StorageOwner{Storage: at("storage"), Generation: intOf(value("generation")), Pending: intOf(value("pending")) != 0,
+			Written: timeOf(value("written")), Previous: timeOf(value("previous"))}
 		c.p.owners[c.tenant][o.Storage] = o
 	}
+}
+
+// timeOf returns a time column's value: a time, or the microseconds SQLite
+// keeps one as; the zero time for NULL or a column the backup has not.
+func timeOf(v any) time.Time {
+	switch x := v.(type) {
+	case time.Time:
+		return x.UTC()
+	case int64:
+		return time.UnixMicro(x).UTC()
+	}
+	return time.Time{}
 }
 
 // livePlaces reads places from databases a site restored itself, in place.

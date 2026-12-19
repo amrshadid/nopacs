@@ -173,6 +173,9 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 		}
 	}
 	keep := func(s tenant.CatalogStudy) (bool, error) {
+		if !x.opensRow(s.ID) {
+			return false, nil
+		}
 		if x.d.Masked() && s.AsReceived {
 			// A study that holds an instance archived as received is left out of
 			// a masked key's search: its values are the sender's, whichever

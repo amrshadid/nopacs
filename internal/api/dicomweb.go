@@ -106,18 +106,28 @@ type webRequest struct {
 	// headPictures is the tenant's deface.masked-pictures, read when a
 	// masked key's picture is first judged; nil before.
 	headPictures *bool
+	// link is the one study the request may read when it came by a study
+	// link, nil for a request by a key (bindLink).
+	link *linkedStudy
 }
 
 // holdRead takes one of the caller's open reads for the rest of the
 // request, once however often it is asked: a search, a frame's plan and a
 // streamed answer each read the storage, and a request counts as one open
 // read for all of them, so a caller cannot read past MaxOpenReads by
-// asking for what does not stream.
+// asking for what does not stream. A read by a study link is counted apart
+// from the key's that made it, under smaller bounds (checkedread.LinkBounds):
+// its holder is another person, who must not be able to stop the key's own
+// reads.
 func (x *webRequest) holdRead() error {
 	if x.release != nil {
 		return nil
 	}
-	release, err := x.c.reads.Take(ownerOf(x.d))
+	take := func() (func(), error) { return x.c.reads.Take(ownerOf(x.d)) }
+	if l, linked := x.d.Principal().StudyLink(); linked {
+		take = func() (func(), error) { return x.c.reads.TakeLink(l.ID, x.d.Principal().KeyID()) }
+	}
+	release, err := take()
 	if err != nil {
 		return err
 	}
@@ -130,6 +140,9 @@ func (c *core) dicomweb(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	d, err := c.decision(ctx, DICOMwebPattern)
 	if err != nil {
 		return err
+	}
+	if _, linked := d.Principal().StudyLink(); linked {
+		linkHeaders(w.Header())
 	}
 	_, facts := DICOMwebNeed(r)
 	name := r.PathValue("tenant")
@@ -154,6 +167,9 @@ func (c *core) dicomweb(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return x.refuse(perr)
 	}
 	x.res = res
+	if err := x.bindLink(ctx); err != nil {
+		return x.fail(err)
+	}
 	switch res.Kind {
 	case dicomweb.Search:
 		return x.search(ctx)
@@ -187,20 +203,20 @@ func (x *webRequest) facts(more map[string]string) access.Facts {
 // records a denied call; failed otherwise, a request the caller was
 // allowed to try.
 func (x *webRequest) refuse(e *dicomweb.Error) error {
-	h := x.w.Header()
+	h, message := x.w.Header(), x.withoutToken(e.Message)
 	h.Set("Content-Type", "text/plain; charset=utf-8")
-	h.Set("Content-Length", strconv.Itoa(len(e.Message)+1))
+	h.Set("Content-Length", strconv.Itoa(len(message)+1))
 	if e.RetryAfter > 0 {
 		// RFC 9110 10.2.3: whole seconds, rounded up.
 		h.Set("Retry-After", strconv.FormatInt(int64((e.RetryAfter+time.Second-1)/time.Second), 10))
 	}
 	x.w.WriteHeader(e.Status)
-	_, _ = x.w.Write([]byte(e.Message + "\n")) // #nosec G705 -- plain text with nosniff, never HTML.
+	_, _ = x.w.Write([]byte(message + "\n")) // #nosec G705 -- plain text with nosniff, never HTML.
 	outcome := master.OutcomeFailed
 	if e.Status == http.StatusForbidden {
 		outcome = master.OutcomeRefused
 	}
-	x.c.record(x.d, x.st, outcome, e.Message, x.facts(nil))
+	x.c.record(x.d, x.st, outcome, message, x.facts(nil))
 	return nil
 }
 
@@ -222,27 +238,27 @@ func (x *webRequest) done(results int) {
 func (x *webRequest) base() string {
 	if !x.baseKnown {
 		public, _ := x.c.values().PublicURL(x.r.Context())
-		x.baseURL, x.baseKnown = webBase(x.r, x.tenant, public), true
+		x.baseURL, x.baseKnown = webBase(x.r, x.root(), public), true
 	}
 	return x.baseURL
 }
 
-// webBase returns the URL of the DICOMweb root of the tenant named
-// tenantName. A Retrieve URL (0008,1190) and a BulkDataURI are absolute
-// (PS3.18 F.2.6), so a client resolves them the same however it took the
-// answer. The address is the installation's server.public-url (public)
+// webBase returns the URL of the DICOMweb root whose path is root, the
+// tenant's own (tenantWebPath) or a study link's. A Retrieve URL (0008,1190)
+// and a BulkDataURI are absolute (PS3.18 F.2.6), so a client resolves them
+// the same however it took the answer. The address is the installation's server.public-url (public)
 // when it is set, which is what a client behind a reverse proxy that
 // changes the scheme or the host reaches; otherwise the scheme and host of
 // the request as the server saw it.
-func webBase(r *http.Request, tenantName, public string) string {
+func webBase(r *http.Request, root, public string) string {
 	if public != "" {
-		return public + "/tenants/" + tenantName + "/dicom-web"
+		return public + root
 	}
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host + "/tenants/" + tenantName + "/dicom-web"
+	return scheme + "://" + r.Host + root
 }
 
 // study returns the study of the Study Instance UID, or NotFound. A study a
@@ -258,9 +274,13 @@ func (x *webRequest) study(ctx context.Context, studyUID string) (tenant.Catalog
 	return s, err
 }
 
-// studyHeld returns the study of the Study Instance UID whoever asks, or
-// NotFound.
+// studyHeld returns the study of the Study Instance UID, or NotFound: for
+// whoever asks but a study link's holder, to whom every study but the link's
+// is one the tenant lacks.
 func (x *webRequest) studyHeld(ctx context.Context, studyUID string) (tenant.CatalogStudy, error) {
+	if !x.opens(studyUID) {
+		return tenant.CatalogStudy{}, fault.New(fault.NotFound, messageNoStudy)
+	}
 	labels, err := x.p.CatalogLabels(ctx, studyUID, nil)
 	if err != nil {
 		return tenant.CatalogStudy{}, err
@@ -271,6 +291,9 @@ func (x *webRequest) studyHeld(ctx context.Context, studyUID string) (tenant.Cat
 	s, err := x.p.CatalogStudy(ctx, labels.Study.PatientLabel, labels.Study.StudyLabel)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoStudy)
+	}
+	if err == nil && !x.opensRow(s.ID) {
+		return tenant.CatalogStudy{}, fault.New(fault.NotFound, messageNoStudy)
 	}
 	return s, err
 }
@@ -294,8 +317,11 @@ func (x *webRequest) series(ctx context.Context, studyUID, seriesUID string) (te
 }
 
 // seriesHeld returns the series of the Series Instance UID of the study
-// whoever asks, or NotFound.
+// as studyHeld returns a study, or NotFound.
 func (x *webRequest) seriesHeld(ctx context.Context, studyUID, seriesUID string) (tenant.CatalogSeries, error) {
+	if !x.opens(studyUID) {
+		return tenant.CatalogSeries{}, fault.New(fault.NotFound, messageNoSeries)
+	}
 	labels, err := x.p.CatalogLabels(ctx, studyUID, []string{seriesUID})
 	if err != nil {
 		return tenant.CatalogSeries{}, err
@@ -307,6 +333,9 @@ func (x *webRequest) seriesHeld(ctx context.Context, studyUID, seriesUID string)
 	s, err := x.p.CatalogSeries(ctx, label.Path{Patient: labels.Study.PatientLabel, Study: labels.Study.StudyLabel, Series: seriesLabel})
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoSeries)
+	}
+	if err == nil && !x.opensRow(s.StudyID) {
+		return tenant.CatalogSeries{}, fault.New(fault.NotFound, messageNoSeries)
 	}
 	return s, err
 }

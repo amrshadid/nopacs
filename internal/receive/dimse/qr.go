@@ -62,6 +62,16 @@ func qrClasses(q *tenant.QueryRetrieve) []string {
 	return out
 }
 
+// findOptions are the behaviors of a C-FIND the listener agrees to when its
+// requestor proposes them (PS3.4 C.5.1.1): queries by keys of any level, a
+// date and a time range as one period, names matched fuzzily, and a key of
+// two quotation marks for an empty value, which is read so for every caller.
+// It agrees to no adjustment of time zones, no enhanced view, and no match
+// of every one of a key's values; a retrieve agrees to nothing.
+var findOptions = network.QueryExtendedNegotiation{
+	RelationalQueries: true, CombinedDateTime: true, FuzzyNames: true, EmptyValueMatching: true,
+}
+
 // listenSyntaxes returns the abstract and transfer syntaxes the listener
 // supports: the receiver's storage classes and syntaxes as before; with a
 // Query/Retrieve block, its classes, and for C-GET every storage class and
@@ -77,10 +87,17 @@ func listenSyntaxes(d tenant.DIMSEReceiver) (abstract, transfer []string) {
 	}
 	abstract = union(abstract, qrClasses(q))
 	if q.Get {
-		abstract = union(abstract, network.AllStorageSOPClassUIDs())
+		abstract = union(abstract, storageClasses())
 		transfer = union(transfer, network.AllTransferSyntaxUIDs())
 	}
 	return abstract, transfer
+}
+
+// storageClasses returns every Storage SOP class of the standard, the
+// retired ones included (PS3.6 Annex A): what the archive may hold and so
+// send back by C-GET.
+func storageClasses() []string {
+	return union(network.AllStorageSOPClassUIDs(), network.RetiredStorageSOPClassUIDs())
 }
 
 // union returns a with each of b it lacks appended.
@@ -116,6 +133,8 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 	out := []string{network.VerificationSOPClassUID}
 	if d.Admits(req.CallingAE, addr) {
 		out = union(out, abstractSyntaxes(d.SOPClasses))
+		// Those of the classes it takes unknown, empty when it takes none.
+		out = union(out, l.unknown.list())
 	}
 	// A caller admitted for another service whose title a rule of a block
 	// names, from where that rule does not admit it, is a viewer or a
@@ -132,7 +151,8 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 	if q != nil && q.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
 		out = union(out, qrClasses(q))
 		if q.Get {
-			out = union(out, network.AllStorageSOPClassUIDs())
+			out = union(out, storageClasses())
+			out = union(out, l.unknown.list())
 		}
 	} else if q != nil && namesTitle(q.Callers, req.CallingAE) {
 		refused(tenant.RefusedQueryRetrieve)
@@ -170,9 +190,9 @@ func (l *Listener) storeAllowed(info *network.AssociationInfo, req *network.CSto
 	switch {
 	case !d.Admits(strings.TrimSpace(info.CallingAE), addr):
 		return network.StatusRefusedNotAuthorized, false
-	case len(d.SOPClasses) > 0 && !contains(d.SOPClasses, req.AffectedSOPClass):
+	case !takesClass(d, req.AffectedSOPClass):
 		return network.StatusRefusedSOPClassNotSupported, false
-	case len(d.TransferSyntaxes) > 0 && syntax != network.ImplicitVRLittleEndianUID && !contains(d.TransferSyntaxes, syntax):
+	case !takesSyntax(d, syntax):
 		return network.StatusUnableToProcess, false
 	}
 	return 0, true
@@ -216,6 +236,10 @@ func (h *handler) StreamCFind(ctx context.Context, req *network.CFindRequest, ou
 	if err != nil {
 		return err
 	}
+	// What the association agreed to for this class, empty when its
+	// requestor proposed nothing (PS3.7 D.3.3.5).
+	n := network.DecodeQueryExtendedNegotiation(req.ExtendedNegotiation)
+	r.Agreed = qr.Agreed{Relational: n.RelationalQueries, CombinedDateTime: n.CombinedDateTime, FuzzyNames: n.FuzzyNames}
 	timer := time.NewTimer(h.l.stall())
 	defer timer.Stop()
 	return h.l.qr.Find(ctx, r, func(answer *dataset.Dataset, unserved bool) error {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
 
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
@@ -52,6 +53,13 @@ type prepared struct {
 	// modality says Modality (0008,0060) was asked at the STUDY level and is
 	// matched as Modalities in Study (0008,0061), and answered as both.
 	modality bool
+	// agreed is what the query was agreed to be matched by.
+	agreed Agreed
+	// below holds a relational query's keys of levels below the one asked,
+	// taken out (takeBelow); nil for none. empty are their tags, answered
+	// with no value.
+	below *dataset.Dataset
+	empty []tag.Tag
 	// patientID is a Study Root retrieve's Patient ID, set aside and checked
 	// against what the identifier names; empty for none.
 	patientID string
@@ -67,20 +75,25 @@ type asideKey struct {
 // library's lenient check for a C-FIND and its strict one for a retrieve,
 // and returns it with its level. A refusal is the library's: a
 // *matching.HierarchyError (A900) or, for a relational C-FIND, a
-// *matching.RelationalQueryError (C000), each with its Error Comment.
-func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation) (prepared, error) {
+// *matching.RelationalQueryError (C000), each with its Error Comment. A
+// C-FIND agreed to be relational is checked as one (matching.Plan). When
+// anything was agreed the keys of the levels above stay in the identifier,
+// where the row's values are matched on them as agreed.
+func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation, agreed Agreed) (prepared, error) {
 	if ident == nil {
 		ident = dataset.NewDataset()
 	}
-	id := prepared{ds: ident.CloneWithSequences()}
+	id := prepared{ds: ident.CloneWithSequences(), agreed: agreed}
 	level, err := matching.QueryLevel(id.ds)
 	if err != nil {
 		return id, err
 	}
 	// The library's check does not know Modality at the STUDY level, which
 	// it refuses as a key of a level below (Horos sends it with one
-	// preference off); Modalities in Study is the study's key for it.
-	if op == matching.OperationFind && level == matching.LevelStudy {
+	// preference off); Modalities in Study is the study's key for it. In a
+	// relational query Modality is a key of a level below like any other, of
+	// the same series as the rest of them (takeBelow).
+	if op == matching.OperationFind && level == matching.LevelStudy && !agreed.Relational {
 		if _, has := id.ds.Get(tag.Tag(tagModalitiesInStudy)); !has {
 			if text, ok := textValue(id.ds, tagModality); ok {
 				id.ds.Remove(tag.Tag(tagModality))
@@ -99,7 +112,7 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 			id.patientID = text
 		}
 	}
-	spacesInNames(id.ds)
+	spacesInNames(id.ds, agreed.FuzzyNames)
 	// A series key of "*" alone in an IMAGE query matches every series as
 	// an empty one does (C.2.2.2.4); the library allows an IMAGE query of a
 	// whole study only with the key empty or absent.
@@ -109,11 +122,20 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 			_ = id.ds.Add(dataelem.NewDataElement(tag.Tag(tagSeriesInstanceUID), dataelem.UI, ""))
 		}
 	}
-	h, err := matching.CheckHierarchyWith(id.ds, model, op, matching.HierarchyOptions{Lenient: true})
+	var h matching.Hierarchy
+	if agreed.Relational {
+		h, err = matching.Plan(id.ds, matching.QueryModel{Model: model, Relational: true}, op)
+	} else {
+		h, err = matching.CheckHierarchyWith(id.ds, model, op, matching.HierarchyOptions{Lenient: true})
+	}
 	if err != nil {
 		return id, err
 	}
 	id.level = h.Level
+	id.takeBelow(h.ChildKeys)
+	if agreed != (Agreed{}) {
+		return id, nil
+	}
 	for _, t := range h.ParentKeys {
 		text, _ := textValue(id.ds, uint32(t))
 		id.ds.Remove(t)
@@ -155,7 +177,9 @@ func textValue(ds *dataset.Dataset, t uint32) (string, bool) {
 // the component separator "^" too: a viewer sends a name as its user typed
 // it ("john smith*"), and an archived name is written family^given. Each
 // inner space becomes "?", which matches any one character (C.2.2.2.4).
-func spacesInNames(ds *dataset.Dataset) {
+// Fuzzy matching compares component by component, where "?" is no separator:
+// such a name is then read with its spaces as separators too.
+func spacesInNames(ds *dataset.Dataset, fuzzy bool) {
 	for _, e := range ds.GetAll() {
 		t, ok := e.Tag()
 		if !ok || t.GetVR() != "PN" {
@@ -166,7 +190,11 @@ func spacesInNames(ds *dataset.Dataset) {
 			continue
 		}
 		ds.Remove(t)
-		_ = ds.Add(dataelem.NewDataElement(t, dataelem.PN, strings.ReplaceAll(v, " ", "?")))
+		name := strings.ReplaceAll(v, " ", "?")
+		if fuzzy {
+			name = spacesAsComponents(v)
+		}
+		_ = ds.Add(dataelem.NewDataElement(t, dataelem.PN, name))
 	}
 }
 
@@ -200,12 +228,8 @@ func (id prepared) asideConds() ([]asideCond, error) {
 		}
 		out = append(out, c)
 	}
-	nodes, err := query.FromCFind(cks)
+	nodes, err := fromCFind(cks)
 	if err != nil {
-		var qe *query.QIDOError
-		if errors.As(err, &qe) {
-			return nil, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: qe.Key + ": " + qe.Why}
-		}
 		return nil, err
 	}
 	for i, n := range nodes {
@@ -235,7 +259,9 @@ func asideMatch(c candidate, conds []asideCond) (ok, unmatched bool, err error) 
 
 // answerAside adds to an answer each key moved aside with the row's value
 // of it, empty when the row has none, and Modality beside Modalities in
-// Study when it was asked as Modality.
+// Study when it was asked as Modality. The text is UTF-8 whatever set the
+// request was in, as the rest of the answer's is, so one with text outside
+// ASCII declares ISO_IR 192 (PS3.4 C.4.1.1.3.2, PS3.3 C.12.1.1.2).
 func (id prepared) answerAside(answer *dataset.Dataset, c candidate) {
 	for _, k := range id.aside {
 		t := tag.Tag(k.tag)
@@ -246,6 +272,10 @@ func (id prepared) answerAside(answer *dataset.Dataset, c candidate) {
 			continue
 		}
 		_ = answer.Add(dataelem.NewDataElement(t, dataelem.VR(t.GetVR()), c[k.tag]))
+		if strings.ContainsFunc(c[k.tag], func(r rune) bool { return r > unicode.MaxASCII }) {
+			answer.Remove(tag.Tag(tagSpecificCharacterSet))
+			_ = answer.Add(dataelem.NewDataElement(tag.Tag(tagSpecificCharacterSet), dataelem.CS, "ISO_IR 192"))
+		}
 	}
 	if id.modality {
 		answer.Remove(tag.Tag(tagModality))

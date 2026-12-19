@@ -527,15 +527,16 @@ func reconcileImport(ctx context.Context, cfg ImportConfig, row master.Tenant, s
 	if res.QuarantineMarked, err = rs.MarkQuarantineLost(ctx, nil); err != nil {
 		return res, 0, err
 	}
-	opener := place.Opener{Values: settingvalue.Reader{Master: cfg.Master}, Keys: cfg.Keys, StaleUploadAge: -1}
-	pt := place.TenantOf(row.ID, row.Name, st)
-	held, err := rs.StorageOwners(ctx)
-	if err != nil {
+	// The keys that made its links stay with the other installation, which
+	// may have revoked one since the export.
+	if res.StudyLinksEnded, res.PackageLinksEnded, err = rs.EndOpenLinks(ctx, now); err != nil {
 		return res, 0, err
 	}
-	generations := map[string]int64{}
-	for _, o := range held {
-		generations[o.Storage] = o.Generation
+	opener := place.Opener{Values: settingvalue.Reader{Master: cfg.Master}, Keys: cfg.Keys, StaleUploadAge: -1}
+	pt := place.TenantOf(row.ID, row.Name, st)
+	held, err := heldOwners(ctx, rs)
+	if err != nil {
+		return res, 0, err
 	}
 	storages, err := listStorages(ctx, p)
 	if err != nil {
@@ -547,6 +548,14 @@ func reconcileImport(ctx context.Context, cfg ImportConfig, row master.Tenant, s
 			_ = s.Close()
 		}
 	}()
+	claim := func(s tenant.Storage) ownerClaim {
+		return ownerClaim{installation: cfg.Installation, tenantID: row.ID, storage: s.Name, row: held[s.Name],
+			takeOver: cfg.TakeOver, keys: cfg.Keys, from: from, what: "the export",
+			again: "run the import again with --take-over, so this installation owns it"}
+	}
+	// Every storage is opened and its record judged before the first is
+	// taken: one refused after another was taken would leave the exporting
+	// installation's tenant fenced and no tenant here.
 	for _, s := range storages {
 		bs, err := opener.Open(ctx, pt, s)
 		if err != nil {
@@ -554,9 +563,16 @@ func reconcileImport(ctx context.Context, cfg ImportConfig, row master.Tenant, s
 				fault.Message(err))
 		}
 		open[s.Name] = bs
-		gen, err := takeOwner(ctx, bs, ownerClaim{installation: cfg.Installation, tenantID: row.ID, storage: s.Name, held: generations[s.Name],
-			takeOver: cfg.TakeOver, keys: cfg.Keys, from: from, what: "the export",
-			again: "run the import again with --take-over, so this installation owns it"}, now)
+		r, err := readOwner(ctx, bs, s.Name)
+		if err != nil {
+			return res, 0, err
+		}
+		if _, _, err := claim(s).judge(r); err != nil {
+			return res, 0, err
+		}
+	}
+	for _, s := range storages {
+		gen, err := takeOwner(ctx, open[s.Name], claim(s), now)
 		if err != nil {
 			return res, 0, err
 		}

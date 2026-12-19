@@ -37,6 +37,7 @@ const (
 	toolCorrections = "manage_corrections"
 	toolJobs        = "manage_jobs"
 	toolPackages    = "manage_packages"
+	toolStudyLinks  = "manage_study_links"
 	toolAudit       = "verify_audit"
 	// toolSavedSearches runs the commands that keep, list and remove a
 	// tenant's saved searches; a saved search is run with search's saved_search.
@@ -97,6 +98,8 @@ var mcpChangeTools = []mcpChangeTool{
 		nil, true, true},
 	{toolPackages, "Download packages", "Make, show, list and revoke download packages: a set (references, an exclusion, a search) frozen as one tar or ZIP behind one link that needs no key and resumes by range, for a platform to hand its user. Making one first answers the server's plan (files, bytes, each archive's exact length, what is left out) with a confirm token; show it to the person, and only if they approve call again with the token. The link is a secret that fetches the archive until the package ends or is revoked, so it is never answered here: the confirmed call writes it to a new private file on the computer that runs this server and answers that file's path, the package's id and what to do next; tell the person where the file is, and never ask for its content. A masked key makes a package of the instances archived de-identified only, and a path template naming anything but the archive's labels and technical attributes is refused. The local operator makes none.",
 		[]string{"dataset"}, true, false},
+	{toolStudyLinks, "Study links", "Make, show, list and revoke study links: a link opens one study, read-only, in a DICOMweb viewer outside the archive, until it expires or is revoked. Making one first answers what it would open with a confirm token; show it to the person, and only if they approve call again with the token. The link is a secret that reads the study without a key, so it is never answered here: the confirmed call writes it to a new private file on the computer that runs this server and answers that file's path, the link's id and what to do next; tell the person where the file is, and never ask for its content. A masked key's link shows only what that key may see, and a study archived as received is answered as not found. Links are off until an admin of the tenant sets study-link.enabled to true; a masked key may not set it, so when a link is refused for it, tell the person to ask that admin. The local operator makes none.",
+		nil, true, false},
 	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
 		[]string{"audit"}, false, true},
 }
@@ -126,7 +129,7 @@ var mcpDeniedFlags = map[string]string{ //nolint:gosec // G101: flag names and w
 	"db-file":          "it reads a file of this computer, where a database's address and password are",
 	"out":              "it writes a file of this computer",
 	"key-out":          "it writes a file of this computer",
-	"link-file":        "the tools choose where a package's link is written, and never answer it",
+	"link-file":        "the tools choose where a package's or a study's link is written, and never answer it",
 	"local":            "it reads files of this computer",
 	"document":         `give the document in the "document" argument`,
 }

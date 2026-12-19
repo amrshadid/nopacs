@@ -306,6 +306,7 @@ func testListSettings(t *testing.T) {
 					"retrieve.max-study-bytes=16GiB@/BUILT_IN,scrub.archive-sample=0%@/BUILT_IN,scrub.interval=30d@/BUILT_IN,scrub.rate=64MiB@/BUILT_IN," +
 					"search.facet-rows=1000000@/BUILT_IN,search.sort-rows=100000@/BUILT_IN,sender.allow-plain-http=false@/BUILT_IN,sender.destinations=@/BUILT_IN,sender.max-associations=32@/BUILT_IN," +
 					"sender.tenant-max-associations=8@/BUILT_IN,server.public-url=@/BUILT_IN,storage.directory-roots=@/BUILT_IN,storage.reserve=10%,10GiB@/BUILT_IN,storage.s3-endpoints=@/BUILT_IN," +
+					"study-link.enabled=false@/BUILT_IN,study-link.lifetime=7d@/BUILT_IN,study-link.per-key=100@/BUILT_IN," +
 					"test.allotted=@/BUILT_IN,test.retention=100d@/INSTALLATION,test.secret=@/BUILT_IN,test.text=@/BUILT_IN," +
 					"transcode.max-bytes=1GiB@/BUILT_IN,transcode.max-concurrent=@/BUILT_IN,transfer.wait=24h@/BUILT_IN,webhook.allow-plain-http=false@/BUILT_IN,webhook.destinations=@/BUILT_IN,worklist.charset=ISO_IR 192@/BUILT_IN," +
 					"worklist.expire=7d@/BUILT_IN,worklist.keep=3d@/BUILT_IN,worklist.max-matches=500@/BUILT_IN"

@@ -122,6 +122,8 @@ func TestMCPEveryChangeAsksThePerson(t *testing.T) {
 		{"receiver", "manage_receivers", `{"action":"receiver update","args":["lab1","scanner1"],"flags":{"quiet-period":"2m"}}`, notMade("/nopacs.v1.ReceiverService/UpdateReceiver")},
 		{"retention rule", "manage_retention", `{"action":"retention rule create","args":["lab1","seven-years"],"flags":{"keep-at-least":"7y","action":"review"}}`, notMade("/nopacs.v1.RetentionService/CreateRetentionRule")},
 		{"quarantine release", "manage_quarantine", `{"action":"quarantine release","args":["lab1","q-0001"],"flags":{"reason":"checked by hand"}}`, notMade("/nopacs.v1.QuarantineService/ReleaseQuarantinedFile")},
+		{"study link create", "manage_study_links", `{"action":"study link create","args":["lab1","pat-p/stu-1"]}`, notMade("/nopacs.v1.StudyLinkService/CreateStudyLink")},
+		{"study link revoke", "manage_study_links", `{"action":"study link revoke","args":["lab1","slink0001"]}`, notMade("/nopacs.v1.StudyLinkService/RevokeStudyLink")},
 	}
 	for _, c := range cases {
 		for _, action := range []string{`{"action":"decline"}`, `{"action":"cancel"}`, `{"action":"accept","content":{"approve":false}}`} {

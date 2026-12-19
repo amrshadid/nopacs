@@ -41,6 +41,9 @@ type webStream struct {
 	begun bool
 	held  []byte
 	sent  int64
+	// ended is the refusal that kept the answer from beginning (stillOpen),
+	// already recorded; nil otherwise.
+	ended error
 }
 
 // streamHold is how many bytes of a streamed answer are held before its
@@ -54,7 +57,11 @@ func (x *webRequest) openStream(ctx context.Context, head func()) (*webStream, f
 	if err := x.holdRead(); err != nil {
 		return nil, nil, err
 	}
-	ctx, stop := x.c.watchKey(ctx, x.d)
+	var also []func(context.Context) error
+	if x.link != nil {
+		also = append(also, x.watchLink)
+	}
+	ctx, stop := x.c.watchKey(ctx, x.d, also...)
 	s := &webStream{x: x, ctx: ctx, rc: http.NewResponseController(x.w), head: head}
 	return s, func() { stop(); x.release() }, nil
 }
@@ -75,10 +82,17 @@ func (s *webStream) Write(b []byte) (int, error) {
 	return s.write(b)
 }
 
-// begin writes the head and the bytes held, once.
+// begin writes the head and the bytes held, once, and not when the study
+// link the request came by ended while the answer was planned (stillOpen).
 func (s *webStream) begin() error {
 	if s.begun {
 		return nil
+	}
+	if s.ended == nil {
+		s.ended = s.x.stillOpen(s.ctx)
+	}
+	if s.ended != nil {
+		return s.ended
 	}
 	s.head()
 	s.begun = true
@@ -114,14 +128,21 @@ func (s *webStream) end(err error, results int) error {
 	}
 	facts := x.facts(map[string]string{detailResults: strconv.Itoa(results), detailBytes: strconv.FormatInt(s.sent, 10)})
 	refusal, refused := refusedWhileOpen(s.ctx)
+	if refused && errors.As(refusal, new(errLinkEnded)) {
+		x.recordLinkEnd(refusal, facts)
+	}
 	var perr *dicomweb.Error
 	reason := "the answer ended before its last byte: the client went away or stalled, or the server stopped"
 	switch {
 	case err == nil:
 		x.c.record(x.d, x.st, master.OutcomeDone, "", facts)
 		return nil
+	case !s.begun && !refused && s.ended != nil:
+		// stillOpen recorded the refusal.
+		s.held = nil
+		return x.c.toAPI(x.d, s.ended)
 	case !s.begun && refused:
-		// Confirm recorded the refusal.
+		// Confirm recorded the refusal, or the link's end was above.
 		s.held = nil
 		return x.c.toAPI(x.d, refusal)
 	case !s.begun && errors.As(err, &perr):

@@ -199,6 +199,9 @@ type Request struct {
 	Model matching.Model
 	// Identifier is the request's identifier.
 	Identifier *dataset.Dataset
+	// Agreed is what a C-FIND's association agreed to by Extended
+	// Negotiation; a retrieve has none.
+	Agreed Agreed
 	// Caller is who asked.
 	Caller Caller
 }

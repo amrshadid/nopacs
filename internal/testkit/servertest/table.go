@@ -368,6 +368,13 @@ func Contract() Table {
 		nopacsv1connect.DownloadServiceListPackagesProcedure:  onTenant(func() *nopacsv1.ListPackagesRequest { return &nopacsv1.ListPackagesRequest{} }, master.RoleReader),
 		nopacsv1connect.DownloadServiceRevokePackageProcedure: onTenant(func() *nopacsv1.RevokePackageRequest { return &nopacsv1.RevokePackageRequest{} }, master.RoleReader),
 
+		// StudyLinkService: reader on the tenant; a key sees and revokes the
+		// links it made, an admin all of them.
+		nopacsv1connect.StudyLinkServiceCreateStudyLinkProcedure: onTenant(func() *nopacsv1.CreateStudyLinkRequest { return &nopacsv1.CreateStudyLinkRequest{} }, master.RoleReader),
+		nopacsv1connect.StudyLinkServiceGetStudyLinkProcedure:    onTenant(func() *nopacsv1.GetStudyLinkRequest { return &nopacsv1.GetStudyLinkRequest{} }, master.RoleReader),
+		nopacsv1connect.StudyLinkServiceListStudyLinksProcedure:  onTenant(func() *nopacsv1.ListStudyLinksRequest { return &nopacsv1.ListStudyLinksRequest{} }, master.RoleReader),
+		nopacsv1connect.StudyLinkServiceRevokeStudyLinkProcedure: onTenant(func() *nopacsv1.RevokeStudyLinkRequest { return &nopacsv1.RevokeStudyLinkRequest{} }, master.RoleReader),
+
 		// WebhookService: "admin on the tenant." to make, change, control or
 		// test a webhook, "reader on the tenant." to read one.
 		nopacsv1connect.WebhookServiceCreateWebhookProcedure:       onTenant(func() *nopacsv1.CreateWebhookRequest { return &nopacsv1.CreateWebhookRequest{} }, master.RoleAdmin),

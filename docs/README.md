@@ -78,6 +78,7 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | read the archive back | [Reading the archive](use/reading.md), [DICOMweb](api/dicomweb.md) |
 | hand a browser, a tool or a pipeline a URL that fetches a file without a key, for a few minutes | [Download links](use/links.md) |
 | hand a platform's user one URL that fetches a whole study as a tar or ZIP, for a day or a week | [Download packages](use/packages.md) |
+| let an outside person's viewer (OHIF) open one study, read-only, until a day I choose | [Study links](use/study-links.md) |
 | let a viewer or a workstation find and pull studies by C-FIND, C-MOVE and C-GET | [Query/Retrieve](use/query-retrieve.md) |
 | tell a modality which instances the archive has taken responsibility for, so it may delete its copies | [Storage commitment](use/commitment.md) |
 | give modalities their scheduled patients and orders, and hear by MPPS what they performed and when a study is complete | [Worklist and MPPS](use/worklist.md) |

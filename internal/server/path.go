@@ -308,10 +308,16 @@ const (
 // countFailure counts a request the check refused: by its key when the key
 // was good and lacked the grant (Denied), by its address when the key was
 // no good (Unauthenticated, such as a key revoked since the front step or
-// refused by a network rule). It reports whether the refusal is to be
-// slowed. A request the check allowed is never counted.
+// refused by a network rule), or when a link stood for the key: whoever holds
+// a link must not be able to get the key blocked for its own holder. It
+// reports whether the refusal is to be slowed. A request the check allowed is
+// never counted.
 func (s *Server) countFailure(ctx context.Context, o origin, call *Call, err error) bool {
-	switch fault.KindOf(err) {
+	kind := fault.KindOf(err)
+	if kind == fault.Denied && call.Credential.ByLink() {
+		kind = fault.Unauthenticated
+	}
+	switch kind {
 	case fault.Denied:
 		return s.failKey(ctx, o, call.Credential.KeyID(), call.Facts)
 	case fault.Unauthenticated:
@@ -521,11 +527,8 @@ const malformedKey = "malformed"
 
 func credential(authorization string, local localPeer, isLocal bool) access.Credential {
 	if authorization != "" {
-		scheme, token, found := strings.Cut(strings.TrimSpace(authorization), " ")
-		if found && strings.EqualFold(scheme, "Bearer") {
-			if t := strings.TrimSpace(token); t != "" {
-				return access.APIKey(t)
-			}
+		if t, ok := bearerOf(authorization); ok {
+			return access.APIKey(t)
 		}
 		return access.APIKey(malformedKey)
 	}
@@ -533,4 +536,16 @@ func credential(authorization string, local localPeer, isLocal bool) access.Cred
 		return access.LocalOperator(local.user)
 	}
 	return access.APIKey("")
+}
+
+// bearerOf returns the token of an Authorization header of the Bearer scheme,
+// the scheme compared without regard to case (RFC 6750 2.1), and false for
+// any other header or one with no token.
+func bearerOf(authorization string) (string, bool) {
+	scheme, token, found := strings.Cut(strings.TrimSpace(authorization), " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	t := strings.TrimSpace(token)
+	return t, t != ""
 }

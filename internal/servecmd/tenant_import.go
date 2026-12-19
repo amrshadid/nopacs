@@ -53,8 +53,9 @@ the tenant opens, each storage is taken over: its owner record is written
 naming this installation, one generation past the export's, so the exporting
 installation, started again against the same storages, fences the tenant
 (read only) rather than writing beside this one. A storage whose owner record
-names another installation than the exporting one, or a later generation, is
-refused unless --take-over is given. Every correction record is written again
+names another installation than the exporting one, a later generation, or is
+not the record the exporting database wrote there, is refused unless
+--take-over is given, before any storage is taken. Every correction record is written again
 under this installation's key, the catalog is rebuilt from the storages, and
 a new event history begins. Keys and grants stay with the exporting
 installation: give this installation's keys grants on the tenant. The
@@ -113,7 +114,7 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	fl.StringVar(&f.scratch, "scratch-schema", "", "the Postgres schema a tenant on Postgres has its catalog rebuilt in")
 	fl.StringVar(&f.sourceAuditKey, "source-audit-key", "", "the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source)")
 	fl.BoolVar(&f.unverifiedSource, "unverified-source", false, "import without --source-audit-key: the file is checked only against itself, which proves nothing of who made it; the import's audit entry records it")
-	fl.BoolVar(&f.takeOver, "take-over", false, "take a storage over even when its owner record names another installation than the exporting one, or a later generation")
+	fl.BoolVar(&f.takeOver, "take-over", false, "take a storage over even when its owner record names another installation than the exporting one, a later generation, or a record the exporting database did not write there, or when it holds none where that database wrote one")
 	return cmd
 }
 
@@ -203,6 +204,7 @@ func printImport(w io.Writer, dir string, rep backup.ImportReport) error {
 	if rep.Result.QuarantineMarked > 0 {
 		fmt.Fprintf(&b, "  %d quarantined files' bytes stayed in the other installation's incoming area; their records say so\n", rep.Result.QuarantineMarked)
 	}
+	b.WriteString(rep.Result.LinksText())
 	for _, name := range rep.DroppedSettings {
 		if _, known := settings.MustBuiltin().Lookup(name); !known {
 			fmt.Fprintf(&b, "  setting %s dropped: this version does not know it (a later version's, from installation %s); "+

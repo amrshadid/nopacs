@@ -222,7 +222,7 @@ func testCreatePackage(t *testing.T) {
 		pk.GetKeyId() != f.lab1ReaderID || pk.GetDescription() != "for a viewer" || pk.GetPathTemplate() != "{patient}/{study}/{series}/{instance}.dcm" {
 		t.Errorf("the package: %v", pk)
 	}
-	if len(res.GetToken()) != 43 || len(res.GetParts()) != 1 || res.GetParts()[0].GetUrl() != api.PackagePath("lab1", res.GetToken(), 1) ||
+	if random, ok := strings.CutPrefix(res.GetToken(), "nopacspkg_"); !ok || len(random) != 43 || len(res.GetParts()) != 1 || res.GetParts()[0].GetUrl() != api.PackagePath("lab1", res.GetToken(), 1) ||
 		res.GetParts()[0].GetFiles() != int64(len(f.held)) || res.GetParts()[0].GetArchiveBytes() <= pk.GetBytes() {
 		t.Errorf("the token or the parts: %v", res)
 	}
