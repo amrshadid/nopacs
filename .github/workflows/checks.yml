@@ -962,6 +962,50 @@ jobs:
         continue-on-error: true
         run: make client-ts-audit
 
+  # The crash tests: a server or a worker stopped at a named step, in builds
+  # with the tag "interrupt" that no other job compiles, then started again and
+  # finished (make test-interrupt), on SQLite and Postgres.
+  crash:
+    name: Crash and recovery
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+          POSTGRES_DB: nopacs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nopacs_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NOPACS_TEST_POSTGRES: postgres://postgres:ci-throwaway-password@127.0.0.1:5432/nopacs_test?sslmode=disable
+      NOPACS_REQUIRE_POSTGRES: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A cache of its own: the tag and the race detector make other builds
+      # than any other job's.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/interrupt/on.go
+
+      - name: Stopped at each step, then finished
+        run: make test-interrupt
+
   # The one check the rulesets require. A ruleset that listed every job would
   # pass a job renamed or removed here, because nothing would report under the
   # old name; one gate that depends on every job keeps that list in this file,
@@ -980,6 +1024,7 @@ jobs:
       - race
       - builds
       - postgres
+      - crash
       - server
       - proof
       - proof-reception
