@@ -3842,6 +3842,30 @@ Usage: `nopacs-server init [flags]`
 |---|---|---|---|
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 
+### `nopacs-server key`
+
+Rotate the installation key file, or see which version seals what, on this machine
+
+#### `nopacs-server key rotate`
+
+Add a new version to the installation key file and seal every secret again under it
+
+Usage: `nopacs-server key rotate [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
+
+#### `nopacs-server key status`
+
+Show how many secrets each version of the key file seals, per tenant
+
+Usage: `nopacs-server key status [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
+
 ### `nopacs-server licenses`
 
 Print the third-party licenses of this program
@@ -3887,6 +3911,7 @@ Usage: `nopacs-server tenant import FILE --transfer-key FILE [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--db-env` | string |  | the name of an environment variable holding the address of the empty Postgres schema to load the tenant into; without it the tenant is SQLite in the data directory |
+| `--drop-unopened-values` | bool |  | import without the sealed values the transfer key does not open, left by an export of an earlier version: each is named, and what held it is turned off or ended; never the tenant's own secrets or a storage's credential |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 | `--scratch-schema` | string |  | the Postgres schema a tenant on Postgres has its catalog rebuilt in |
 | `--source-audit-key` | string |  | the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source) |

@@ -115,9 +115,9 @@ func (a *Access) KeyRequestStatus(ctx context.Context, cred Credential, facts Re
 	if st.State == master.RequestPending {
 		st.Code, err = a.requestCode(r.ID, r.CodeVersion)
 		if fault.KindOf(err) == fault.NotFound {
-			// The key file no longer holds the version the code was made
-			// with: the state is answered without a code, which no admin
-			// could match now (MessageCodeKeyGone).
+			// The key file was given a new version since the code was
+			// made: the state is answered without a code, which no approval
+			// takes now (MessageCodeKeyGone).
 			st.Code, err = "", nil
 		}
 		if err != nil {

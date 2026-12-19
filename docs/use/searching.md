@@ -435,9 +435,9 @@ page's last row, which come from the files (a sort by `PatientID` would put a
 patient's identifier in it), so the server seals it with a key derived from the
 installation key file: it cannot be read, and a token altered, forged, made for
 another order or another tenant, or made under another key file is refused as
-`page_token: is not one this list returned for these arguments`. A token still opens
-after a new key version is added to the key file; once the version it was sealed
-with is removed, start the search again. A search's token is at most 2 KiB, where
+`page_token: is not one this list returned for these arguments`. A token made before
+[the key file was rotated](../operate/key-rotation.md#what-ends-with-a-rotation) is
+refused the same way: start the search again. A search's token is at most 2 KiB, where
 other lists' tokens are at most 1 KiB.
 
 The audit entry of a search or an export records the order's fields and directions

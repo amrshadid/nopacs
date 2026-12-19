@@ -121,7 +121,7 @@ func TestHelpListsTheServerCommands(t *testing.T) {
 			inCommands = false
 		}
 	}
-	want := []string{"backup", "completion", "help", "init", "licenses", "serve", "tenant", "version"}
+	want := []string{"backup", "completion", "help", "init", "key", "licenses", "serve", "tenant", "version"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("--help lists %v, want %v", got, want)
 	}

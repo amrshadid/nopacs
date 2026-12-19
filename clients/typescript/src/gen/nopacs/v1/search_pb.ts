@@ -259,9 +259,9 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
    * index at any size; any other is sorted by the database, refused when
    * more rows match than the tenant's search.sort-rows. The page token is
    * bound to the order, and a token of an ordered search is sealed: it holds
-   * the sort values of a row, unreadable to the caller, and it no longer
-   * opens once the key version it was sealed with is gone from the server's
-   * key file (the search is then started again).
+   * the sort values of a row, unreadable to the caller, and it opens
+   * only under the newest version of the server's key file: after the key
+   * file was rotated, the search is started again from its first page.
    *
    * @generated from field: repeated nopacs.v1.SearchOrder order = 8;
    */

@@ -191,8 +191,21 @@ func (d *DerivedKey) Version() uint32 {
 	return d.d.version
 }
 
+// pinned are the purposes whose key must stay what it was when a version is
+// added to the key file, because what is made with it is compared with what
+// was made before and keeps no version of its own: a masked key is shown one
+// shift of a patient's dates, and a second shift beside it would let the two
+// be compared (MaskDateShift); and a retrieve is refused while another that
+// has not ended asks for the same study, which is told by their study keys
+// (RetrieveStudy). Every other purpose either keeps its version beside what
+// it made, which is checked with that version for good, or makes what is good
+// for a short time only, is taken under the newest version alone and is made
+// again (ConfirmToken, and those of onlyNewest).
+var pinned = map[Purpose]bool{MaskDateShift: true, RetrieveStudy: true}
+
 // Derive returns the key for purpose p derived from the installation key's
-// highest version, the one Seal uses:
+// highest version, the one Seal uses, or, for a purpose pinned to the version
+// it began with, from the lowest the file holds:
 //
 //	HKDF-SHA-256(IKM = the version's 32-byte key, salt = none,
 //	             info = p.Label(), L = 32)
@@ -200,7 +213,20 @@ func (d *DerivedKey) Version() uint32 {
 // as RFC 5869 defines it. The same key file gives the same key on every run,
 // so a signature made before a restart verifies after it.
 func (k *Keys) Derive(p Purpose) (*DerivedKey, error) {
+	if pinned[p] {
+		return k.DeriveVersion(p, k.firstVersion())
+	}
 	return k.DeriveVersion(p, k.SealVersion())
+}
+
+// firstVersion returns the lowest key version the file holds, or 0 for none.
+// No command removes a line from a key file, so it is the version the
+// installation began with.
+func (k *Keys) firstVersion() uint32 {
+	if v := k.VersionNumbers(); len(v) > 0 {
+		return v[0]
+	}
+	return 0
 }
 
 // DeriveVersion is Derive from a given version of the installation key, for
@@ -328,22 +354,11 @@ func (k *Keys) HoldMAC(version uint32, message []byte) ([]byte, error) {
 
 // LinkMAC returns the HMAC-SHA-256 (RFC 2104) of message under the key
 // derived for DownloadLink from the given version of the installation key,
-// as RecordMAC does for a correction record: the maker of a link passes
-// SealVersion and puts it in the link, its checker the version the link
-// names, so a link made before a newer key version was added still
-// verifies until it expires. A version the key file does not hold is
-// NotFound.
+// which must be the newest: the maker of a link passes SealVersion and puts
+// it in the link, its checker the version the link names. An older version
+// is NotFound, as one the key file does not hold is (see onlyNewest).
 func (k *Keys) LinkMAC(version uint32, message []byte) ([]byte, error) {
-	d, err := k.DeriveVersion(DownloadLink, version)
-	if err != nil {
-		return nil, err
-	}
-	dd, err := d.need(DownloadLink)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(dd.key[:])
-	return hmacSHA256(dd.key, message), nil
+	return k.newestMAC(DownloadLink, version, message)
 }
 
 // URLMAC returns the HMAC-SHA-256 (RFC 2104) of message under the key
@@ -386,18 +401,41 @@ func (k *Keys) FingerprintMAC(version uint32, message []byte) ([]byte, error) {
 
 // RequestCodeMAC returns the HMAC-SHA-256 (RFC 2104) of message under the
 // key derived for KeyRequestCode from the given version of the
-// installation key: the bytes a key request's code is drawn from. A
-// version the key file does not hold is NotFound.
+// installation key, which must be the newest: the bytes a key request's
+// code is drawn from. Any other version is NotFound (see onlyNewest).
 func (k *Keys) RequestCodeMAC(version uint32, message []byte) ([]byte, error) {
-	return k.purposeMAC(KeyRequestCode, version, message)
+	return k.newestMAC(KeyRequestCode, version, message)
 }
 
 // RequestDigestMAC returns the HMAC-SHA-256 (RFC 2104) of message under
 // the key derived for KeyRequestDigest from the given version of the
-// installation key: the digest of a key request's code the master keeps
-// and compares. A version the key file does not hold is NotFound.
+// installation key, which must be the newest: the digest of a key request's
+// code the master keeps and compares. Any other version is NotFound (see
+// onlyNewest).
 func (k *Keys) RequestDigestMAC(version uint32, message []byte) ([]byte, error) {
-	return k.purposeMAC(KeyRequestDigest, version, message)
+	return k.newestMAC(KeyRequestDigest, version, message)
+}
+
+// onlyNewest returns nil for the version that seals and NotFound for any
+// other. It guards what is good for a short time and grants something to
+// whoever presents it: a download link, a key request's code, a page token.
+// The key file is given a new version because someone may have seen the old
+// one, and that person can make any of these under the version they saw, so
+// nothing the server is handed over the network may be taken under it. What
+// an honest caller held from before is asked for again.
+func (k *Keys) onlyNewest(version uint32) error {
+	if version == 0 || version != k.SealVersion() {
+		return fault.New(fault.NotFound, "secret: key version "+strconv.FormatUint(uint64(version), 10)+" is not the newest the key file holds")
+	}
+	return nil
+}
+
+// newestMAC is purposeMAC for a purpose only the newest version is taken for.
+func (k *Keys) newestMAC(p Purpose, version uint32, message []byte) ([]byte, error) {
+	if err := k.onlyNewest(version); err != nil {
+		return nil, err
+	}
+	return k.purposeMAC(p, version, message)
 }
 
 // MaskShiftSecret returns the HMAC-SHA-256 (RFC 2104) of message under the
@@ -407,15 +445,9 @@ func (k *Keys) RequestDigestMAC(version uint32, message []byte) ([]byte, error) 
 // shown the same dates before and after a rotation. A file with no key is an
 // Internal error.
 func (k *Keys) MaskShiftSecret(message []byte) ([]byte, error) {
-	r := k.ring()
-	if r == nil || len(r.prks) == 0 {
+	low := k.firstVersion()
+	if low == 0 {
 		return nil, fault.New(fault.Internal, "secret: no key is loaded")
-	}
-	low, first := uint32(0), true
-	for v := range r.prks {
-		if first || v < low {
-			low, first = v, false
-		}
 	}
 	return k.purposeMAC(MaskDateShift, low, message)
 }

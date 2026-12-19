@@ -83,15 +83,21 @@ func (k *Keys) SealCursor(context string, plaintext []byte) ([]byte, error) {
 }
 
 // OpenCursor returns the bytes of a page token SealCursor made for the same
-// context with any key version k holds. A token of another format, of a
-// version the key file does not hold, made with another key file or for
-// another context, altered or cut short, fails with kind Invalid and one
-// fixed message, and never returns part of a plaintext.
+// context with the newest key version k holds (see onlyNewest: a token
+// someone made under a version they saw could ask a masked key's search for
+// what lies past a sort value it is never shown). A token of another format
+// or version, made with another key file or for another context, altered or
+// cut short, fails with kind Invalid and one fixed message, and never returns
+// part of a plaintext.
 func (k *Keys) OpenCursor(context string, sealed []byte) ([]byte, error) {
 	if context == "" || len(sealed) < CursorOverhead || len(sealed) > CursorOverhead+MaxCursorPlaintext || sealed[0] != cursorFormatV1 {
 		return nil, errCursorNotOpened
 	}
-	aead, err := k.cursorAEAD(binary.BigEndian.Uint32(sealed[1:5]), sealed[5:cursorHeaderSize])
+	version := binary.BigEndian.Uint32(sealed[1:5])
+	if k.onlyNewest(version) != nil {
+		return nil, errCursorNotOpened
+	}
+	aead, err := k.cursorAEAD(version, sealed[5:cursorHeaderSize])
 	if err != nil {
 		return nil, errCursorNotOpened
 	}

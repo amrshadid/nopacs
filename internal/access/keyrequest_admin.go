@@ -169,12 +169,11 @@ func (a *Access) ApproveKeyRequest(ctx context.Context, d Decision, ap RequestAp
 		return master.Key{}, a.failAfter(entry, err)
 	}
 	// The digest is made with the key's version the request's code was made
-	// with, so a key file given a new version since still matches the code
-	// the asker was shown.
+	// with, which must still be the newest.
 	digest, err := a.codeDigest(ap.Code, r.CodeVersion)
 	if fault.KindOf(err) == fault.NotFound {
-		// A key file no longer holding that version can make no code to
-		// compare: the asker asks again, under the key file of now.
+		// The key file was given a new version since, and whoever saw the old
+		// one could tell this code: the asker asks again.
 		return master.Key{}, a.failAfter(entry, fault.Wrap(fault.Precondition, err, MessageCodeKeyGone))
 	}
 	if err != nil {

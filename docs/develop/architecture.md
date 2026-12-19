@@ -131,6 +131,7 @@ Each part is documented where it lives:
   [checkedread](../../internal/checkedread/doc.go) (bytes checked as they are read),
   [registry](../../internal/registry/doc.go), [events](../../internal/events/doc.go),
   [place](../../internal/place/doc.go) (where data may be),
+  [sealedplace](../../internal/sealedplace/sealedplace.go) (what each sealed value is sealed under, for a rotation and a tenant's export),
   [settingvalue](../../internal/settingvalue/doc.go), [randid](../../internal/randid/doc.go) (the random ids),
   [secret](../../internal/secret/doc.go),
   [obs](../../internal/obs/doc.go) and [redact](../../internal/obs/redact/doc.go).
@@ -184,6 +185,7 @@ Each part is documented where it lives:
   [blob/suitecheck](../../internal/blob/suitecheck/doc.go) (tests the storage contract suite itself).
 - **Backup and audit**:
   [backup](../../internal/backup/doc.go) (backup and restore of an installation),
+  [keyrotate](../../internal/keyrotate/doc.go) (a new version of the key file, every secret sealed again under it),
   [snapshot](../../internal/snapshot/snapshot.go) (the port a backup reads databases through) and
   [auditseal](../../internal/auditseal/doc.go) (seals, verifies and exports the audit logs).
 - **DICOM on the network, other than receiving**:

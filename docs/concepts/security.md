@@ -385,7 +385,9 @@ Secrets the installation holds (a tenant database's address, an S3 credential, t
 naming, UID and date-shift secrets of a tenant) are sealed with the installation's
 key file. A backup and a tenant export are encrypted. **Image data is not encrypted
 by NoPACs**: the storage does that (an encrypted disk or volume, S3 server-side
-encryption). Keep the key file apart from the backups.
+encryption). Keep the key file apart from the backups. `nopacs-server key rotate` gives
+it a new version and seals the secrets again ([rotating the key
+file](../operate/key-rotation.md), with what that does not protect).
 
 No flag takes a secret: a key comes from `NOPACS_KEY` or `--key-file`, a database
 address from a variable (`--db-env`, `--master-env`), a storage credential from

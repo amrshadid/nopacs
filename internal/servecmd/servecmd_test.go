@@ -98,7 +98,7 @@ func newRoot(opts servecmd.Options) *cobra.Command {
 	root.PersistentFlags().String(servecmd.DataDirFlag, "", "the data directory")
 	tenant := &cobra.Command{Use: "tenant"}
 	tenant.AddCommand(servecmd.TenantImport(opts))
-	root.AddCommand(servecmd.Init(opts), servecmd.Serve(opts), servecmd.Backup(opts), tenant)
+	root.AddCommand(servecmd.Init(opts), servecmd.Serve(opts), servecmd.Backup(opts), servecmd.Key(opts), tenant)
 	return root
 }
 

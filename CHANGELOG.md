@@ -8,6 +8,26 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- `nopacs-server key rotate` gives the installation key file a new version and
+  seals every secret again under it, in the master database and each tenant's,
+  with the server stopped. It changes nothing if a value does not open, and
+  then prints its tenant and place and what to do, a line each, beginning with
+  a tenant that is read only. Run again after being stopped, it seals what is
+  left; it names and leaves a tenant whose database does not answer. When it
+  finds values left under an older version, as after the restore of an older
+  backup, it seals those, adds no version and says so: run it again to replace
+  a key file someone may have seen. `nopacs-server key status` shows how many
+  values each version seals, per tenant. Earlier versions stay in the file, so
+  audit checkpoints, storage records and backups still verify. Download links,
+  codes of undecided key requests, page tokens of ordered searches and the
+  confirmations of previews made before a rotation are refused after it. What
+  a rotation does not protect is in `docs/operate/key-rotation.md`.
+- `nopacs-server tenant import --drop-unopened-values` imports an export of an
+  earlier version without the sealed values its transfer key does not open,
+  for when the exporting installation cannot export again. What held each is
+  turned off or ended, and the output names it with the command that gives it
+  again. The tenant's own secrets and its storages' credentials are never left
+  out.
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
@@ -680,6 +700,12 @@ All notable changes to NoPACs are written here. The form is
   nothing, is written in the change's own transaction.
 - The preview and the result of a transfer to another tenant say that topics
   are not carried.
+- A tenant's export carries every sealed value. The secrets and credentials of
+  webhooks, the credentials of nodes, and what retrieves, commitment requests
+  and worklist steps hold were left under the exporting installation's key
+  file, and opened nowhere after the import. An export made before this is
+  refused at import, its values named, with nothing written: export the tenant
+  again, or import it with `--drop-unopened-values`.
 - Defacing refuses a head that does not lie the way its geometry says
   (backward, feet first, mirrored, on its side) where it can tell, a head of
   which too little is in the field of view, and pictures that are not in the

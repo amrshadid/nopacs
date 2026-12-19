@@ -762,7 +762,8 @@ type AccessServiceClient interface {
 	// request carries the key the asker built (nopacs_<id>_<secret>) in the
 	// Authorization header as any key, and nothing in its message. While the
 	// request is pending the answer carries its code again, so an asker that
-	// lost it recovers it. A request unknown, removed (an hour after it was
+	// lost it recovers it; once the installation key file was rotated the code
+	// is ended and the answer carries none: the asker asks again. A request unknown, removed (an hour after it was
 	// decided or expired) or asked for with a wrong secret is answered as
 	// expired, alike in what is answered and in the time it takes. A status
 	// asked sooner than poll_interval (5 seconds) after the last one
@@ -823,7 +824,9 @@ type AccessServiceClient interface {
 	// masked key), invalid (also a role above the one asked, an expire_after
 	// past key.max-lifetime, networks not in their one written form), not
 	// found (no request has that id), precondition (the code does not match;
-	// the request is no longer pending or has expired; its tenant was removed
+	// the code was made before the installation key file was rotated, which
+	// ends it without counting as a wrong one: the asker asks again; the
+	// request is no longer pending or has expired; its tenant was removed
 	// or is no longer listed in key.request.tenants; a key already holds its
 	// id, which refuses the request), unavailable (the master database does
 	// not answer).
@@ -1111,7 +1114,8 @@ type AccessServiceHandler interface {
 	// request carries the key the asker built (nopacs_<id>_<secret>) in the
 	// Authorization header as any key, and nothing in its message. While the
 	// request is pending the answer carries its code again, so an asker that
-	// lost it recovers it. A request unknown, removed (an hour after it was
+	// lost it recovers it; once the installation key file was rotated the code
+	// is ended and the answer carries none: the asker asks again. A request unknown, removed (an hour after it was
 	// decided or expired) or asked for with a wrong secret is answered as
 	// expired, alike in what is answered and in the time it takes. A status
 	// asked sooner than poll_interval (5 seconds) after the last one
@@ -1172,7 +1176,9 @@ type AccessServiceHandler interface {
 	// masked key), invalid (also a role above the one asked, an expire_after
 	// past key.max-lifetime, networks not in their one written form), not
 	// found (no request has that id), precondition (the code does not match;
-	// the request is no longer pending or has expired; its tenant was removed
+	// the code was made before the installation key file was rotated, which
+	// ends it without counting as a wrong one: the asker asks again; the
+	// request is no longer pending or has expired; its tenant was removed
 	// or is no longer listed in key.request.tenants; a key already holds its
 	// id, which refuses the request), unavailable (the master database does
 	// not answer).

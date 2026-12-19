@@ -92,6 +92,13 @@ type ImportConfig struct {
 	// of their own can make agree; the import's audit entry records that
 	// its source was not verified.
 	UnverifiedSource bool
+	// DropUnopened lets an import go on without the sealed values the
+	// transfer key does not open, which earlier versions left in an export
+	// under the exporting installation's key file. Each is left out, what
+	// held it is turned off or ended, and the report and the audit log name
+	// it. A value the tenant cannot be without (its own secrets, a
+	// storage's credential) refuses the import all the same.
+	DropUnopened bool
 }
 
 // ImportReport is what an import did.
@@ -122,6 +129,9 @@ type ImportReport struct {
 	// held and the import removed: each was the exporting installation's
 	// allotment, which this installation's admin gives anew.
 	DroppedSettings []string
+	// DroppedValues are the sealed values the import left out
+	// (ImportConfig.DropUnopened).
+	DroppedValues []DroppedValue
 }
 
 // AuditResealed is the tenant's audit log as an import sealed it again
@@ -314,6 +324,9 @@ func importTenant(ctx context.Context, cfg ImportConfig) (ImportReport, error) {
 	if err := checkNoTenant(ctx, cfg.Master, start); err != nil {
 		return rep, err
 	}
+	if err := v.unopened.refuse(start.Tenant, cfg.DropUnopened); err != nil {
+		return rep, err
+	}
 	// Nothing was written before this point.
 	row := master.Tenant{ID: start.TenantID, Name: start.Tenant, Driver: master.SQLiteDriver, State: master.StateReady}
 	if cfg.Driver == master.PostgresDriver {
@@ -327,7 +340,11 @@ func importTenant(ctx context.Context, cfg ImportConfig) (ImportReport, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return rep, fault.Wrap(fault.Invalid, err, "backup: the export cannot be read again")
 	}
-	source, err := loadExport(ctx, f, tk, cfg.Keys, st, v, cfg.DataDir)
+	var drop *unopenedDrop
+	if cfg.DropUnopened {
+		drop = &unopenedDrop{}
+	}
+	source, err := loadExport(ctx, f, tk, cfg.Keys, st, v, cfg.DataDir, drop)
 	if err != nil {
 		return rep, fault.Wrap(fault.KindOf(err), err, "backup: the tenant "+row.Name+"'s database cannot be loaded: "+fault.Message(err)+
 			"; remove what the import made of it before running it again"+leftAt(cfg, row))
@@ -349,6 +366,15 @@ func importTenant(ctx context.Context, cfg ImportConfig) (ImportReport, error) {
 	if err != nil {
 		return rep, fault.Wrap(fault.KindOf(err), err, "backup: the tenant "+row.Name+" cannot be reconciled with its storages: "+fault.Message(err)+
 			"; remove what the import made of it before running it again"+leftAt(cfg, row))
+	}
+	if drop != nil {
+		// After the reconcile, whose rebuild made the catalog a commitment
+		// request is decided against; nothing of the tenant runs before it
+		// is registered.
+		if rep.DroppedValues, err = drop.end(ctx, st, cfg.Keys, row, v.Header.Installation, now); err != nil {
+			return rep, fault.Wrap(fault.KindOf(err), err, "backup: the tenant "+row.Name+" cannot be left without the values that do not open: "+
+				fault.Message(err)+"; remove what the import made of it before running it again"+leftAt(cfg, row))
+		}
 	}
 	// What the reconcile wrote to the log (its own entries) is sealed too,
 	// so the master's anchor, set with the registration, is at the log's
@@ -440,9 +466,11 @@ func createTenantDB(ctx context.Context, cfg ImportConfig, row master.Tenant) (t
 // under this installation's key yet; then migrates it. On the way the
 // exporting installation's audit log is recomputed from the file's rows
 // (auditseal.SourceChain, its file in dir) and checked against the
-// header's signed account of it: the transfer key, which anyone holding it
+// header's signed account of it (drop, when not nil, takes out the sealed
+// values that do not open): the transfer key, which anyone holding it
 // can encrypt an edited file under, vouches for nothing of the log.
-func loadExport(ctx context.Context, f io.Reader, tk, keys *secret.Keys, st tenant.Store, v Verified, dir string) (auditseal.SourceResult, error) {
+func loadExport(ctx context.Context, f io.Reader, tk, keys *secret.Keys, st tenant.Store, v Verified, dir string,
+	drop *unopenedDrop) (auditseal.SourceResult, error) {
 	br, err := secret.NewBackupReader(f, tk)
 	if err != nil {
 		return auditseal.SourceResult{}, err
@@ -457,7 +485,7 @@ func loadExport(ctx context.Context, f io.Reader, tk, keys *secret.Keys, st tena
 	}
 	defer func() { _ = chain.Close() }()
 	r := &resealer{tenantID: v.Starts[0].TenantID, from: tk, to: keys, clearColumns: map[string]string{"corrections": "records_state"},
-		zeroColumns: holdRecordsOwed, nullColumns: auditResealedNull, skipTables: auditResealedSkip, audit: &auditRows{chain: chain}}
+		zeroColumns: holdRecordsOwed, nullColumns: auditResealedNull, skipTables: auditResealedSkip, audit: &auditRows{chain: chain}, drop: drop}
 	if err := loadSectionVia(ctx, rd, st, v, 0, func(src snapshot.Source) snapshot.Source { return resealSource{Source: src, r: r} }); err != nil {
 		return auditseal.SourceResult{}, err
 	}
@@ -677,7 +705,7 @@ func register(ctx context.Context, cfg ImportConfig, row master.Tenant, rep Impo
 	}
 	e := master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: importUser, Method: ImportMethod, TenantName: row.Name,
 		Object: "tenant/" + row.Name, Outcome: master.OutcomeDone,
-		Reason: "the tenant imported from installation " + rep.From + ", exported at " + rep.Exported.Format(time.RFC3339) + sourceNote(rep.SourceVerified)}
+		Reason: "the tenant imported from installation " + rep.From + ", exported at " + rep.Exported.Format(time.RFC3339) + sourceNote(rep.SourceVerified) + droppedNote(rep.DroppedValues)}
 	e = e.WithDetails("from_installation", rep.From, "exported", rep.Exported.Format(time.RFC3339Nano), "section_sha256", rep.Section.SHA256,
 		"owner_generations", strings.Join(owners, ","), "records_rewritten", strconv.Itoa(rep.Rewritten),
 		// The two chains of the tenant's audit log, tied: the exporting

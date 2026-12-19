@@ -107,7 +107,7 @@ missing or damaged).`,
 		},
 	}
 	tenant.AddCommand(TenantImport(opts))
-	root.AddCommand(versionCommand(env), licensesCommand(env), Init(opts), Serve(opts), Backup(opts), tenant)
+	root.AddCommand(versionCommand(env), licensesCommand(env), Init(opts), Serve(opts), Backup(opts), Key(opts), tenant)
 	own(root)
 	return root
 }
