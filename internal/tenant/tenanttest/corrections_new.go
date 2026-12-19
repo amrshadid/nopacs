@@ -342,6 +342,9 @@ func testClockAndPurgeTargets(e *cenv) {
 			e.Fatalf("WithdrawnPath of another correction = %v, %v; want false", got, err)
 		}
 	}
+	if got := e.letGo(paths[0], "quarantine/none"); !got[paths[0]] || got["quarantine/none"] {
+		e.Fatalf("the places let go are %v, want the one the delete cleared", got)
+	}
 	if got, err := e.p.WithdrawnPath(e.ctx, c.ID, "quarantine/none"); err != nil || got {
 		e.Fatalf("WithdrawnPath of a path the delete did not clear = %v, %v; want false", got, err)
 	}

@@ -681,6 +681,19 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A held file released through a receiver that de-identifies, when the server
+  stopped before it checked the file, is checked by that receiver at the next
+  start. Before, a file held by a later step than its arrival was checked by
+  the receiver it first came to, which could archive it with its identifiers,
+  or, when an import or a transfer had brought it, was removed.
+- A received file whose database row was lost, by a failover to a replica that
+  was behind or a recovery to an earlier time, is no longer removed from the
+  incoming area at the next start. It is removed only when the latest decision
+  made of it let it go, or the catalog and the storage hold it in the form its
+  receiver archives in; otherwise it is taken in again, or held when the
+  archive has it only in the other form ([receiving](docs/use/receiving.md)).
+- A second copy of a received file is kept when the first one's bytes are gone.
+- One unreadable file in the incoming area no longer stops a tenant's start.
 - De-identification removes the whole of an overlay whose Overlay Data the
   profile does not keep: its description, label, rows and columns too, at
   the top level and inside sequence items, and any overlay in a group the

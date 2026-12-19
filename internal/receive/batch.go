@@ -36,7 +36,8 @@ type batchItem struct {
 //
 // After a batch commits, each file's landed name becomes its recorded name
 // (incoming.Area.Commit), so that from then on a restart that finds it with
-// no row knows it was let go, never owed.
+// no row knows its row was written once: the file was let go, which the
+// database then shows, or the database lost the row (Pipeline.unkept).
 type batcher struct {
 	p  *Pipeline
 	in chan batchItem
@@ -533,18 +534,16 @@ func (b *batcher) writeReceived(ctx context.Context, items []batchItem) {
 		return
 	}
 	b.p.at("batch.after-add")
-	skipped := map[int]bool{}
+	var places []string
 	if added < len(items) {
-		skipped = b.skipped(ctx, items)
+		places = b.placesOf(ctx, files)
 	}
 	for i, it := range items {
-		if skipped[i] {
+		if places != nil && places[i] != "" && places[i] != it.l.file.Path {
 			// The store skipped it: its reception already has a received
 			// file of this UID and checksum, a copy sent again before
-			// the first was acknowledged. This copy is let go.
-			if err := b.p.area.Remove(it.l.file.Path); err != nil {
-				b.p.log.Warn("the bytes of a file received twice could not be removed; a restart removes them", "reason", safe(err))
-			}
+			// the first was acknowledged.
+			b.settleSecond(it.l, places[i], early[i])
 			continue
 		}
 		b.p.stats.Recorded.Add(1)
@@ -570,39 +569,6 @@ func (b *batcher) holdRefused(ctx context.Context, it batchItem, err error) {
 	d.hold.SOPInstanceUID, d.hold.SOPClassUID, d.hold.StudyUID, d.hold.SeriesUID = f.SOPInstanceUID, f.SOPClassUID, f.StudyUID, f.SeriesUID
 	d.hold.TransferSyntaxUID, d.hold.ReceptionID = f.TransferSyntaxUID, f.ReceptionID
 	b.writeHolds(ctx, []batchItem{{l: it.l, d: d}})
-}
-
-// skipped returns, by index, the files of a written batch whose rows the
-// store skipped because their reception already had a received file of the
-// same UID and checksum at another place in the incoming area. It lists the
-// receptions concerned, which happens only when a batch wrote fewer rows
-// than it was given. A failure to list answers none: the copies are then
-// left for a restart to remove.
-func (b *batcher) skipped(ctx context.Context, items []batchItem) map[int]bool {
-	type key struct {
-		reception, uid string
-		sum            tenant.SHA256
-	}
-	where := map[key]string{}
-	listed := map[string]bool{}
-	out := map[int]bool{}
-	for i, it := range items {
-		f := it.d.received
-		if !listed[f.ReceptionID] {
-			listed[f.ReceptionID] = true
-			err := b.p.eachReceived(ctx, f.ReceptionID, func(r tenant.ReceivedFile) error {
-				where[key{r.ReceptionID, r.SOPInstanceUID, r.SHA256}] = r.Incoming
-				return nil
-			})
-			if err != nil {
-				return map[int]bool{}
-			}
-		}
-		if at, ok := where[key{f.ReceptionID, f.SOPInstanceUID, f.SHA256}]; ok && at != f.Incoming {
-			out[i] = true
-		}
-	}
-	return out
 }
 
 // earlyDuplicates asks the catalog about each file and returns, by index,

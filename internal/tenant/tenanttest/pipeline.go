@@ -109,6 +109,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"ReleaseReason", testReleaseReason},
 		{"FencedFiles", testFencedFiles},
 		{"IncomingNamed", testIncomingNamed},
+		{"IncomingTraces", testIncomingTraces},
+		{"ReceivedPlaces", testReceivedPlaces},
 		{"ClaimNextWork", testClaimNextWork},
 		{"ReclaimWorkOfKinds", testReclaimWorkOfKinds},
 		{"SeriesInstances", testSeriesInstances},

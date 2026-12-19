@@ -90,7 +90,7 @@ func (p *Pipeline) Release(ctx context.Context, rel tenant.Release, audit master
 // record whose store refusal gives the recorded name back. Either, landing
 // between the landed name and the recorded release, would leave the file
 // recorded with only a released row keeping it, which a crash before its
-// check turns into a file the next start removes as let go.
+// check leaves for the next start to look up.
 //
 // The lock is taken before any database transaction, and nothing holding a
 // transaction, Pipeline.mu or the batcher's lock waits on it. A hook at
@@ -216,7 +216,7 @@ var errStopping = fault.New(fault.Unavailable, "the tenant's reception pipeline 
 // run. Without it a release in flight across a restart could give the file
 // its landed name, see the next pipeline's Recover give back the recorded
 // name the held record named, then record the release: a recorded file no
-// row keeps, which the start after removes.
+// row keeps, as one let go has.
 func (p *Pipeline) enterDecision() (func(), error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

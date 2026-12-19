@@ -308,6 +308,16 @@ func quarantineQuery(filter tenant.QuarantineFilter, after []any, limit int) (st
 	return query, append(args, limit)
 }
 
+// IncomingTraces implements tenant.Pipeline.
+func (t *Tenant) IncomingTraces(ctx context.Context, paths []string) ([]tenant.IncomingTrace, error) {
+	return t.sending().IncomingTraces(ctx, paths)
+}
+
+// ReceivedPlaces implements tenant.Pipeline.
+func (t *Tenant) ReceivedPlaces(ctx context.Context, files []tenant.ReceivedFile) ([]string, error) {
+	return t.sending().ReceivedPlaces(ctx, files)
+}
+
 // WithdrawnPath implements tenant.Pipeline.
 func (t *Tenant) WithdrawnPath(ctx context.Context, correctionID, path string) (bool, error) {
 	return t.sending().WithdrawnPath(ctx, correctionID, path)

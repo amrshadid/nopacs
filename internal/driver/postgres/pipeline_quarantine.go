@@ -417,6 +417,16 @@ func quarantineQuery(filter tenant.QuarantineFilter, after *sqlkit.TimePosition,
 	return query + " ORDER BY at DESC, id DESC LIMIT " + arg(limit), args
 }
 
+// IncomingTraces implements tenant.Pipeline.
+func (t *Tenant) IncomingTraces(ctx context.Context, paths []string) ([]tenant.IncomingTrace, error) {
+	return t.sending().IncomingTraces(ctx, paths)
+}
+
+// ReceivedPlaces implements tenant.Pipeline.
+func (t *Tenant) ReceivedPlaces(ctx context.Context, files []tenant.ReceivedFile) ([]string, error) {
+	return t.sending().ReceivedPlaces(ctx, files)
+}
+
 // WithdrawnPath implements tenant.Pipeline.
 func (t *Tenant) WithdrawnPath(ctx context.Context, correctionID, path string) (bool, error) {
 	return t.sending().WithdrawnPath(ctx, correctionID, path)

@@ -29,8 +29,11 @@
 //
 // A file is renamed from .new to its plain name only after the row that
 // names it has committed (Commit). So a plain name with no row is a file
-// whose row was written and has since been let go (its reception verified
-// or discarded, its quarantine record rejected): removing it loses nothing.
+// whose row was written once, and has since been let go (its reception
+// verified or discarded, its quarantine record rejected) or lost, by a
+// database put back to an earlier time. The name cannot say which, so it is
+// removed only when the database shows it was let go, and otherwise taken in
+// again.
 // A .new name with no row is a file its sender was told about and the
 // database never heard of: it is checked and recorded again, never removed.
 // The rename to the plain name is not synced: a crash that undoes it leaves

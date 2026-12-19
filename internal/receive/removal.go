@@ -115,7 +115,8 @@ func (r Removal) unit(now time.Time) tenant.Work {
 // already does. It is the one way a removal after a decision is owed, so a
 // stop, a restart or a pipeline that cannot start loses none of them, and
 // none is dropped for being many. A crash between the decision and this call
-// leaves bytes no row keeps, which the next start's Recover removes.
+// leaves bytes no row keeps, which the next start's Recover removes for the
+// decision it finds recorded.
 //
 // It returns the unit, which is the one already queued when the same removal
 // was.
