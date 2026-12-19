@@ -133,7 +133,7 @@ func TestHeadLyingOtherwiseThanItsGeometrySaysIsRefused(t *testing.T) {
 	place := placement{rotate: [3]float64{4, -3, 8}, scale: [3]float64{0.9, 0.9, 0.88}}
 	toTemplate, _ := place.affine().inverse()
 	for name, lie := range liesWrong {
-		if raceEnabled && name != "backward" {
+		if slowBuild && name != "backward" {
 			continue
 		}
 		for _, modality := range []string{"MR", "CT"} {
@@ -176,7 +176,7 @@ func TestHeadWithAPartCutOffIsFittedOrRefused(t *testing.T) {
 		{"the tip of the face", 1, -60, false, false},
 		{"the face", 1, -15, false, true},
 	} {
-		if raceEnabled && tc.name != "the top" {
+		if slowBuild && tc.name != "the top" {
 			continue
 		}
 		t.Run(tc.name, func(t *testing.T) {

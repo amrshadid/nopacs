@@ -17,6 +17,11 @@ import (
 	"github.com/amrshadid/go-dicom/tag"
 )
 
+// slowBuild says a fit takes many times as long in this build (the race
+// detector, or a 32-bit processor's instructions): the tests of many
+// placements of one head then run one of them. The 64-bit builds run all.
+const slowBuild = raceEnabled || strconv.IntSize == 32
+
 // ellipsoid is a solid ellipsoid in patient coordinates (millimeters).
 type ellipsoid struct {
 	center, semi [3]float64

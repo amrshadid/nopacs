@@ -1028,9 +1028,11 @@ check-tenant-postgres:
 
 # The tests on 32 bits, where int is 32 bits and the SQLite library is a
 # different translation of SQLite's C. Without -race, which 386 lacks. It runs
-# natively on a Linux x86-64 machine (CI); macOS cannot run 386 binaries.
+# natively on a Linux x86-64 machine (CI); macOS cannot run 386 binaries. The
+# time is a package's: the reception tests took over go test's own limit of
+# ten minutes on a slow runner.
 test-386:
-	GOOS=linux GOARCH=386 CGO_ENABLED=0 $(GO) test -count=1 ./...
+	GOOS=linux GOARCH=386 CGO_ENABLED=0 $(GO) test -count=1 -timeout 40m ./...
 
 # Every fuzz target, as package:function. go test fuzzes one target at a
 # time, so each is a run of its own; -run '^$$' keeps the other tests out.
