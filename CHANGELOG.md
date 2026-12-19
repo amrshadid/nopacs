@@ -680,6 +680,18 @@ All notable changes to NoPACs are written here. The form is
   nothing, is written in the change's own transaction.
 - The preview and the result of a transfer to another tenant say that topics
   are not carried.
+- Defacing refuses a head that does not lie the way its geometry says
+  (backward, feet first, mirrored, on its side) where it can tell, a head of
+  which too little is in the field of view, and pictures that are not in the
+  order of their positions. Such a series could be recorded as defaced with
+  its face left and part of its brain filled.
+- Defacing takes a CT with a tilted gantry (up to 32 degrees), a head turned
+  to a side in the scanner, an MR with a thin scalp over a dark skull, and an
+  MR whose background is noise as bright as the brain. It reads and fills
+  each frame of an enhanced image by that frame's own rescale, compares a
+  tilt recorded for a frame with the slices' positions, refuses pixels whose
+  High Bit is not one less than Bits Stored, and gives the same result for a
+  series on every processor.
 - A receiver that de-identifies quarantines a file in an unknown transfer
   syntax instead of reading it by guess.
 - A C-FIND series or image answer declares its character set when it holds

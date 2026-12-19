@@ -33,8 +33,8 @@ func newGrid(n [3]int, toPatient Affine) (*grid, bool) {
 func (g *grid) spacing() [3]float64 {
 	var s [3]float64
 	for c := range 3 {
-		s[c] = math.Sqrt(g.toPatient[0][c]*g.toPatient[0][c] + g.toPatient[1][c]*g.toPatient[1][c] +
-			g.toPatient[2][c]*g.toPatient[2][c])
+		step := [3]float64{g.toPatient[0][c], g.toPatient[1][c], g.toPatient[2][c]}
+		s[c] = math.Sqrt(dot3(step, step))
 	}
 	return s
 }
@@ -68,13 +68,13 @@ func (g *grid) trilinear(q [3]float64) (float64, bool) {
 	c010, c110 := float64(d[base+sxy]), float64(d[base+sxy+sx])
 	c001, c101 := float64(d[base+sz]), float64(d[base+sz+sx])
 	c011, c111 := float64(d[base+sz+sxy]), float64(d[base+sz+sxy+sx])
-	c00 := c000 + (c100-c000)*fx
-	c10 := c010 + (c110-c010)*fx
-	c01 := c001 + (c101-c001)*fx
-	c11 := c011 + (c111-c011)*fx
-	c0 := c00 + (c10-c00)*fy
-	c1 := c01 + (c11-c01)*fy
-	v := c0 + (c1-c0)*fz
+	c00 := c000 + float64((c100-c000)*fx)
+	c10 := c010 + float64((c110-c010)*fx)
+	c01 := c001 + float64((c101-c001)*fx)
+	c11 := c011 + float64((c111-c011)*fx)
+	c0 := c00 + float64((c10-c00)*fy)
+	c1 := c01 + float64((c11-c01)*fy)
+	v := c0 + float64((c1-c0)*fz)
 	if math.IsNaN(v) {
 		return 0, false
 	}

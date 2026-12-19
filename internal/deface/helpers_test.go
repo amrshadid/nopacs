@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,10 @@ var (
 
 // phantomOptions change the synthetic head for the tests that need another.
 type phantomOptions struct {
+	// drift is how much a CT's tissue changes a millimeter up the body, in
+	// Hounsfield units: ellipsoids are the same above and below their middle,
+	// as no head is, and slices that alike are taken for ones out of order.
+	drift float64
 	// noFace leaves out the nose and chin and cuts the head in front of and
 	// below the plane of the face mask: a head with no face where the
 	// template has one.
@@ -224,6 +229,16 @@ type seriesSpec struct {
 	// circle about the middle of each slice: the pixels beyond it hold the
 	// stored value 0, as a scanner's padding outside the circle does.
 	padRadius float64
+	// tilt is the gantry's, in degrees: each slice lies farther along y than
+	// the one before by its tangent, and Gantry/Detector Tilt says so.
+	tilt float64
+	// ratio makes an MR the ratio of two images, as an MP2RAGE's uniform image
+	// is: what has no signal, the air and the skull, is noise about the middle
+	// of the range, the brain is hardly told from it and the scalp is bright.
+	ratio bool
+	// blank is how many rows at the top of each slice hold zeros, as where a
+	// face was removed before.
+	blank int
 	// edit changes slice k's data set after it is built.
 	edit func(k int, ds *dataset.Dataset)
 }
@@ -240,7 +255,8 @@ func defaultSpec() seriesSpec {
 
 // stackPoint is the patient position of pixel (column i, row j) of slice k.
 func (s seriesSpec) stackPoint(i, j, k int) [3]float64 {
-	return [3]float64{s.origin[0] + float64(i)*s.pixel, s.origin[1] + float64(j)*s.pixel, s.origin[2] + float64(k)*s.spacing}
+	z := float64(k) * s.spacing
+	return [3]float64{s.origin[0] + float64(i)*s.pixel, s.origin[1] + float64(j)*s.pixel + z*math.Tan(s.tilt*math.Pi/180), s.origin[2] + z}
 }
 
 // buildSeries renders the synthetic head into one data set a slice.
@@ -251,6 +267,7 @@ func buildSeries(t testing.TB, s seriesSpec) []*dataset.Dataset {
 		t.Fatal("the placement cannot be inverted")
 	}
 	out := make([]*dataset.Dataset, s.slices)
+	noise := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- a test's noise, the same every time.
 	for k := range s.slices {
 		px := make([]byte, 2*s.rows*s.cols)
 		for j := range s.rows {
@@ -261,7 +278,15 @@ func buildSeries(t testing.TB, s seriesSpec) []*dataset.Dataset {
 				if s.modality == "CT" && s.padRadius > 0 && dx*dx+dy*dy > s.padRadius*s.padRadius {
 					v = 0
 				} else if s.modality == "CT" {
-					v = int(math.Round(phantomCT(q, s.phantom) - s.ctIntercept))
+					hu := phantomCT(q, s.phantom)
+					if hu > fillCT {
+						hu += s.phantom.drift * q[2]
+					}
+					v = int(math.Round(hu - s.ctIntercept))
+				} else if j < s.blank {
+					v = 0
+				} else if s.ratio {
+					v = ratioOf(phantomMR(q, s.phantom), noise)
 				} else {
 					v = int(math.Round(1000 * phantomMR(q, s.phantom)))
 				}
@@ -269,6 +294,9 @@ func buildSeries(t testing.TB, s seriesSpec) []*dataset.Dataset {
 			}
 		}
 		ds := sliceDataset(t, s, k, px)
+		if s.tilt != 0 {
+			setText(t, ds, tagGantryTilt, dataelem.DS, strconv.FormatFloat(s.tilt, 'f', -1, 64))
+		}
 		if s.edit != nil {
 			s.edit(k, ds)
 		}
@@ -277,13 +305,29 @@ func buildSeries(t testing.TB, s seriesSpec) []*dataset.Dataset {
 	return out
 }
 
+// ratioOf is the stored value, 0 to 4095, of a ratio image where the synthetic
+// head's MR value is v.
+func ratioOf(v float64, noise *rand.Rand) int {
+	switch v {
+	case 0, 0.12:
+		return 1700 + noise.IntN(696)
+	case 0.25:
+		return 300
+	case 0.8, 1.0:
+		return int(math.Round(2750 * v))
+	default:
+		return 3700
+	}
+}
+
 // sliceDataset is slice k's data set with the pixels given.
 func sliceDataset(t testing.TB, s seriesSpec, k int, px []byte) *dataset.Dataset {
 	t.Helper()
 	ds := dataset.NewDataset()
 	ds.SetTransferSyntaxUID("1.2.840.10008.1.2.1")
 	us := func(v int) []byte { return binary.LittleEndian.AppendUint16(nil, uint16(v)) } // #nosec G115 -- sizes of a test's own series.
-	f := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	// At most 16 characters, as DS allows (PS3.5 6.2).
+	f := func(v float64) string { return strconv.FormatFloat(math.Round(v*1e4)/1e4, 'f', -1, 64) }
 	pos := s.stackPoint(0, 0, k)
 	sop := "1.2.840.10008.5.1.4.1.1.4"
 	if s.modality == "CT" {

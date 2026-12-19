@@ -70,7 +70,7 @@ func minimize(ctx context.Context, f func([]float64) float64, start, steps []flo
 		}
 		along := func(out []float64, t float64) {
 			for c := range out {
-				out[c] = centroid[c] + t*(points[n][c]-centroid[c])
+				out[c] = centroid[c] + float64(t*(points[n][c]-centroid[c]))
 			}
 		}
 		along(trial, -nmReflect)
@@ -106,7 +106,7 @@ func minimize(ctx context.Context, f func([]float64) float64, start, steps []flo
 			}
 			for p := 1; p <= n; p++ {
 				for c := range points[p] {
-					points[p][c] = points[0][c] + nmShrink*(points[p][c]-points[0][c])
+					points[p][c] = points[0][c] + float64(nmShrink*(points[p][c]-points[0][c]))
 				}
 				values[p] = f(points[p])
 				evaluations++
