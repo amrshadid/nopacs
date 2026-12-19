@@ -639,6 +639,16 @@ All notable changes to NoPACs are written here. The form is
   refused, naming the field but not the value. The search attribute list
   names each field's aliases on the command line and the MCP tool, and lists
   the series' label and UID among the catalog fields.
+- Dataset snapshots: `nopacs dataset snapshot create` writes down exactly
+  which instances a search or a list of at most 60,000 UIDs names at one
+  moment, each with its SHA-256, revision and de-identification profile, under
+  one digest that `sha256sum` checks without the archive. `resolve` says later
+  which are current, superseded, withdrawn or offline, and `dataset package
+  create --snapshot` exports the set, as a BagIt bag if asked, naming what it
+  lacks and why. A snapshot copies no file and never holds up a delete or a
+  purge. Served by the API (`DatasetService`), the command line, the
+  interactive program, the assistant (`manage_datasets`) and both clients, and
+  bounded by the settings `dataset.members` and `dataset.snapshots`.
 
 ### Changed
 

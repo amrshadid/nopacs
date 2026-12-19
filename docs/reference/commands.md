@@ -490,7 +490,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_corrections`.
 
 ### `nopacs dataset`
 
-Download a set of files from the archive, make it a package, and check one against it
+Download a set of files, make it a package, write down exactly which files it is, and check one
 
 Usage: `nopacs dataset`
 
@@ -543,7 +543,7 @@ Usage: `nopacs dataset package`
 
 Freeze a set as one archive and print the link that serves it, once
 
-Usage: `nopacs dataset package create <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] [--exclude REF]... [--search COND] [--format tar|zip] [--layout plain|bagit] [--path-template T] [--part-bytes SIZE] [--lifetime 7d] [--description TEXT] [--yes | --dry-run] [flags]`
+Usage: `nopacs dataset package create <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] [--exclude REF]... [--search COND | --snapshot ID] [--format tar|zip] [--layout plain|bagit] [--path-template T] [--part-bytes SIZE] [--lifetime 7d] [--description TEXT] [--yes | --dry-run] [flags]`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
 
@@ -560,6 +560,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
 | `--part-bytes` | string |  | cut the set at file boundaries into archives of at most this size, each with its own link, such as 4GiB (at least 64MiB; default one archive) |
 | `--path-template` | string |  | where each file sits, from {patient} {study} {series} {modality} {series_number} {series_description} {instance_number} {instance} (default {patient}/{study}/{series}/{instance}.dcm) |
 | `--search` | string |  | add the series a search finds, in the language of the search command, read at the series level |
+| `--snapshot` | string |  | export this dataset snapshot (its id, see "dataset snapshot"): its members' own bytes and its list, dataset-members.txt; a member replaced or deleted since is left out and named. Takes no reference, --exclude or --search |
 | `--transfer-syntax` | string |  | the transfer syntax UID the files are served in (not served yet: leave empty for the files as archived) |
 | `--yes` | bool |  | do not ask for the name to be typed again |
 
@@ -599,6 +600,88 @@ Show one download package: where it stands, what it holds and what it left out
 Usage: `nopacs dataset package show <tenant> <id>`
 
 In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
+
+#### `nopacs dataset snapshot`
+
+Write down exactly which instances a set is, and later say what became of each
+
+Usage: `nopacs dataset snapshot`
+
+##### `nopacs dataset snapshot create`
+
+Write down which instances a search or a list of UIDs names now
+
+Usage: `nopacs dataset snapshot create <tenant> [<uid>...] [--search COND [--level series|study|patient|instance]] [--uids-file FILE] [--description TEXT] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the snapshot is for, in words that hold no patient's name (at most 256 bytes) |
+| `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each is taken whole |
+| `--search` | string |  | the instances of what this condition finds, written as in the search command |
+| `--uids-file` | string |  | a file of Study, Series or SOP Instance UIDs, one per line, blank lines and lines starting with # ignored; - reads standard input |
+
+##### `nopacs dataset snapshot delete`
+
+Delete a snapshot: the list, and no file
+
+Usage: `nopacs dataset snapshot delete <tenant> <id> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs dataset snapshot list`
+
+List a tenant's dataset snapshots, newest first
+
+Usage: `nopacs dataset snapshot list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+##### `nopacs dataset snapshot members`
+
+List a snapshot's instances as they were, or write the list its digest is of
+
+Usage: `nopacs dataset snapshot members <tenant> <id> [--lines] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--lines` | bool |  | write the whole list, a tab-separated line an instance, exactly as the digest is computed over it |
+
+##### `nopacs dataset snapshot resolve`
+
+Say what became of each instance of a snapshot
+
+Usage: `nopacs dataset snapshot resolve <tenant> <id> [--catalog-only] [--counts] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--catalog-only` | bool |  | ask the catalog alone and no storage: faster, and no instance is then called offline |
+| `--counts` | bool |  | print only how many instances are in each state, not which |
+
+##### `nopacs dataset snapshot show`
+
+Show one snapshot: its moment, its totals and its digest
+
+Usage: `nopacs dataset snapshot show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
 
 ### `nopacs deid`
 

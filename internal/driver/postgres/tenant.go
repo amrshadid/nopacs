@@ -69,6 +69,10 @@ type tenantSeams struct {
 	// failure on the attempt it chooses, after the change, its hook and its
 	// guard ran.
 	failAttempt func(attempt int) error
+	// datasetStep, when set, runs inside the transaction that makes a dataset
+	// snapshot, after each part of it, so a test can commit a change there
+	// and show that the snapshot is of one moment.
+	datasetStep func(done string)
 }
 
 var _ tenant.Store = (*Tenant)(nil)

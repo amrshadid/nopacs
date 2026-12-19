@@ -38,7 +38,9 @@ const (
 	toolJobs        = "manage_jobs"
 	toolPackages    = "manage_packages"
 	toolStudyLinks  = "manage_study_links"
-	toolAudit       = "verify_audit"
+	// toolDatasets makes, reads, resolves and deletes dataset snapshots.
+	toolDatasets = "manage_datasets"
+	toolAudit    = "verify_audit"
 	// toolSavedSearches runs the commands that keep, list and remove a
 	// tenant's saved searches; a saved search is run with search's saved_search.
 	toolSavedSearches = "saved_searches"
@@ -100,6 +102,8 @@ var mcpChangeTools = []mcpChangeTool{
 		[]string{"dataset"}, true, false},
 	{toolStudyLinks, "Study links", "Make, show, list and revoke study links: a link opens one study, read-only, in a DICOMweb viewer outside the archive, until it expires or is revoked. Making one first answers what it would open with a confirm token; show it to the person, and only if they approve call again with the token. The link is a secret that reads the study without a key, so it is never answered here: the confirmed call writes it to a new private file on the computer that runs this server and answers that file's path, the link's id and what to do next; tell the person where the file is, and never ask for its content. A masked key's link shows only what that key may see, and a study archived as received is answered as not found. Links are off until an admin of the tenant sets study-link.enabled to true; a masked key may not set it, so when a link is refused for it, tell the person to ask that admin. The local operator makes none.",
 		nil, true, false},
+	{toolDatasets, "Dataset snapshots", "Make, show, list, resolve and delete dataset snapshots, and list one's instances. A snapshot is a list that never changes: the instances a search or a list of UIDs named at one moment, each with its SHA-256, size, revision and profile, and one digest for the whole set. Make one when a person wants to know later exactly which images a model was trained on or a study used; \"dataset snapshot resolve\" says what became of each instance since (current, superseded, withdrawn or offline). It copies no file and keeps none from being deleted: to keep the files, export it with manage_packages (\"dataset package create\" with the flag snapshot). Making and deleting answer a preview with a confirm token first; show it to the person, and only if they approve call again with the token. A delete cannot be undone.",
+		nil, true, false},
 	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
 		[]string{"audit"}, false, true},
 }
@@ -121,6 +125,7 @@ var mcpDeniedFlags = map[string]string{ //nolint:gosec // G101: flag names and w
 	"wait":             "a call answers at once; follow the job with get_job, and a key request with key_request_status",
 	"file":             "it reads a file of this computer",
 	"map-csv":          "it reads a file of this computer",
+	"uids-file":        "it reads a file of this computer; give the UIDs as args",
 	"client-cert":      "it reads a file of this computer; give --client-cert-sha256",
 	"credential-file":  "it reads a file of this computer",
 	"credential-env":   "it reads this computer's environment",

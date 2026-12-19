@@ -104,6 +104,10 @@ them too. All are read at each request. See [Query/Retrieve](../use/query-retrie
 - `study-link.enabled` lets the keys of a tenant make [study
   links](../use/study-links.md), with which a person without a key reads one study. It
   is `false` until an admin sets it, and setting it back stops every open link.
+- `dataset.members` and `dataset.snapshots` bound the instances of one [dataset
+  snapshot](../use/datasets.md#limits) (200,000) and how many a tenant keeps (1,000). A
+  snapshot is one write: on SQLite, files that arrive wait for it, about four seconds at
+  200,000 instances, so raise the first with that in mind.
 - `deid.pixel-limit` bounds the decoded image bytes that de-identification works on; a
   larger image is quarantined (`deid_failed`, cause `pixels_too_large`) with its bytes
   kept, and archived by a release once the setting is raised.
@@ -310,6 +314,7 @@ when it starts do not change until it is started again.
 | `read.per-caller`, `read.per-server` | Within a second, for the next read: a read already open keeps its place, so a lowered value refuses new reads until enough have ended and cuts none |
 | `study-link.enabled` | At the next link made and the next request with one; an answer in progress is cut within 15 seconds |
 | `study-link.lifetime`, `study-link.per-key` | At the next link made; links already made keep their end |
+| `dataset.members`, `dataset.snapshots` | At the next snapshot made; those already made stay |
 | `key.default-lifetime` | At the next key made without an expiry; keys already made keep theirs |
 | `key.max-lifetime` | At the next key made or rotated; keys already made keep theirs |
 | `key.expiry-warning` | At the next status, and within an hour for the report in the log |

@@ -47,6 +47,7 @@ the reader role on the tenant: a key sees the packages it made, an admin all.`,
 type packageFlags struct {
 	exclude                                         []string
 	search, format, layout, template, description   string
+	snapshot                                        string
 	partBytes, lifetime, syntax, linkFile, metadata string
 	confirmFlags
 }
@@ -56,6 +57,7 @@ func (f *packageFlags) add(cmd *cobra.Command) {
 	fl := cmd.Flags()
 	fl.StringArrayVar(&f.exclude, "exclude", nil, "take a patient, study, series or instance out of the set (repeatable)")
 	fl.StringVar(&f.search, "search", "", "add the series a search finds, in the language of the search command, read at the series level")
+	fl.StringVar(&f.snapshot, "snapshot", "", "export this dataset snapshot (its id, see \"dataset snapshot\"): its members' own bytes and its list, dataset-members.txt; a member replaced or deleted since is left out and named. Takes no reference, --exclude or --search")
 	fl.StringVar(&f.format, "format", "tar", "the archive: tar, or zip of stored (uncompressed) files, which needs every member's CRC-32")
 	fl.StringVar(&f.layout, "layout", "plain", "plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/; media: a DICOM file-set with a DICOMDIR (PS3.10), which takes no --path-template")
 	fl.StringVar(&f.metadata, "metadata", "none", "a table of the files beside them, the rows of an export: none, csv (metadata.csv) or jsonl (metadata.jsonl); never an identifying attribute")
@@ -72,7 +74,7 @@ func (f *packageFlags) add(cmd *cobra.Command) {
 // request reads the flags and references into the plan request, which the
 // create request copies field for field.
 func (f *packageFlags) request(tenant string, refs []string) (*v1.PlanPackageRequest, error) {
-	req := &v1.PlanPackageRequest{Tenant: tenant, References: refs, Exclude: f.exclude, Search: f.search, PathTemplate: f.template, Description: f.description, TransferSyntax: f.syntax}
+	req := &v1.PlanPackageRequest{Tenant: tenant, References: refs, Exclude: f.exclude, Search: f.search, Dataset: f.snapshot, PathTemplate: f.template, Description: f.description, TransferSyntax: f.syntax}
 	switch f.format {
 	case "tar":
 		req.Format = v1.PackageFormat_PACKAGE_FORMAT_TAR
@@ -111,15 +113,18 @@ func (f *packageFlags) request(tenant string, refs []string) (*v1.PlanPackageReq
 			return nil, err
 		}
 	}
-	if len(refs) == 0 && f.search == "" {
-		return nil, fault.New(fault.Invalid, "name what the package holds: references after the tenant, or --search")
+	if f.snapshot != "" && len(refs)+len(f.exclude)+len(f.search) > 0 {
+		return nil, fault.New(fault.Invalid, "--snapshot is given alone, with no reference, --exclude or --search: the package is the snapshot's set")
+	}
+	if len(refs) == 0 && f.search == "" && f.snapshot == "" {
+		return nil, fault.New(fault.Invalid, "name what the package holds: references after the tenant, --search or --snapshot")
 	}
 	return req, nil
 }
 
 // createRequest is the request that makes what a plan request plans.
 func createRequest(p *v1.PlanPackageRequest) *v1.CreatePackageRequest {
-	return &v1.CreatePackageRequest{Tenant: p.GetTenant(), References: p.GetReferences(), Exclude: p.GetExclude(), Search: p.GetSearch(),
+	return &v1.CreatePackageRequest{Tenant: p.GetTenant(), References: p.GetReferences(), Exclude: p.GetExclude(), Search: p.GetSearch(), Dataset: p.GetDataset(),
 		Format: p.GetFormat(), Layout: p.GetLayout(), PathTemplate: p.GetPathTemplate(), PartBytes: p.GetPartBytes(), Lifetime: p.GetLifetime(),
 		Description: p.GetDescription(), TransferSyntax: p.GetTransferSyntax(), Metadata: p.GetMetadata()}
 }
@@ -133,7 +138,10 @@ func planSentence(p *v1.DownloadPackage, parts []*v1.PackagePart) string {
 	}
 	s := fmt.Sprintf("%s (%s) in %s, %s archive of %s, %s layout", nounCount(p.GetFiles(), "file", "files"), output.Human(p.GetBytes()),
 		nounCount(int64(len(parts)), "part", "parts"), output.PackageFormat(p.GetFormat()), output.Human(archive), output.PackageLayout(p.GetLayout()))
-	if n := len(p.GetLeftOut()); n > 0 {
+	if n := len(p.GetLeftOut()); n > 0 && strings.HasPrefix(p.GetLeftOut()[0].GetReference(), "dataset ") {
+		// A row for each reason, not for each instance.
+		s += "; not the whole snapshot"
+	} else if n > 0 {
 		s += fmt.Sprintf("; %s left out", nounCount(int64(n), "reference is", "references are"))
 	}
 	return s
@@ -163,7 +171,7 @@ func (a *app) writeLeftOut(w io.Writer, p *v1.DownloadPackage) error {
 func (a *app) newPackageCreate() *cobra.Command {
 	var f packageFlags
 	cmd := &cobra.Command{
-		Use:   "create <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] [--exclude REF]... [--search COND] [--format tar|zip] [--layout plain|bagit] [--path-template T] [--part-bytes SIZE] [--lifetime 7d] [--description TEXT] [--yes | --dry-run]",
+		Use:   "create <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] [--exclude REF]... [--search COND | --snapshot ID] [--format tar|zip] [--layout plain|bagit] [--path-template T] [--part-bytes SIZE] [--lifetime 7d] [--description TEXT] [--yes | --dry-run]",
 		Short: "Freeze a set as one archive and print the link that serves it, once",
 		Long: `Make a download package: the set the references, the exclusions and the search
 name is resolved now to the instances the tenant holds, each kept with its
@@ -191,6 +199,11 @@ lost. Whoever holds the link fetches the archive until the package ends (
 local socket's caller holds no key to revoke, so this command needs --server
 and a key. Needs the reader role on the tenant.
 
+--snapshot exports a dataset snapshot: the package holds the bytes the snapshot
+names and no other, and its list of members, whose SHA-256 is the snapshot's
+digest. Read what is left out: a member that was replaced or deleted since is
+not in the package, and nothing is put in its place.
+
 --layout bagit makes a BagIt bag (RFC 8493): bagit.txt, bag-info.txt, both
 manifests and the files under data/. --part-bytes cuts a large set at file
 boundaries into archives of at most that size, each with its own link.
@@ -199,6 +212,7 @@ template naming anything else is refused. A package whose bytes are still being
 written is "preparing" and its link answers 503 until it is ready.`,
 		Example: `  nopacs dataset package create lab1 pat-3f9a/stu-81c2 --lifetime 2d --description "for the viewer"
   nopacs dataset package create lab1 --search 'Modality == "MR"' --exclude pat-3f9a --layout bagit --yes
+  nopacs dataset package create lab1 --snapshot 4dyhzryw4guj37xyhthvtdavai --layout bagit --yes
   nopacs dataset package create lab1 pat-3f9a --format zip --part-bytes 4GiB --dry-run
   curl -fSL -C - -o part-1.tar "$LINK"      # the printed link, resumable
   tar -xf part-1.tar && cd <package id> && sha256sum -c manifest-sha256.txt`,

@@ -347,7 +347,7 @@ list.
 | `export_search` | The rows of a search as a table ([export](export.md)), at any level (instances too), in an order if one is given, at most 1,000, without writing a file | `nopacs search export` |
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run | `nopacs agent-guide` |
 | `command_help` | The full help of a command a `manage_` tool runs | `nopacs COMMAND --help` |
-| `manage_settings`, `manage_tenants`, `manage_keys`, `manage_grants`, `manage_storages`, `manage_receivers`, `manage_peers`, `manage_profiles`, `manage_routes`, `manage_retention`, `manage_quarantine`, `manage_corrections`, `manage_jobs`, `manage_packages`, `manage_study_links`, `verify_audit` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)); each action is a command, named in the tool's description | the commands of `setting`, `tenant`, `key`, `grant`, `storage`, `replica`, `receiver`, `sender`, `node`, `profile`, `route`, `retention`, `hold`, `quarantine`, `reception`, `correction`, `job`, `dataset package`, `study link`, `audit verify` |
+| `manage_settings`, `manage_tenants`, `manage_keys`, `manage_grants`, `manage_storages`, `manage_receivers`, `manage_peers`, `manage_profiles`, `manage_routes`, `manage_retention`, `manage_quarantine`, `manage_corrections`, `manage_jobs`, `manage_packages`, `manage_study_links`, `manage_datasets`, `verify_audit` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)); each action is a command, named in the tool's description | the commands of `setting`, `tenant`, `key`, `grant`, `storage`, `replica`, `receiver`, `sender`, `node`, `profile`, `route`, `retention`, `hold`, `quarantine`, `reception`, `correction`, `job`, `dataset package`, `study link`, `dataset snapshot`, `audit verify` |
 
 ### Commands no tool runs
 
@@ -770,6 +770,7 @@ its `action` is the command's own name:
 | `manage_corrections` | `correction delete` (one target), `relabel`, `replace`, `undo`, `purge` |
 | `manage_packages` | `dataset package create` (previewed with its plan, then made; the link fetches without a key, and is written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` |
 | `manage_study_links` | `study link create` (previewed with the study it would open, then made; written to a new private file in `--links-dir`, never answered), `revoke`; `show` and `list` ([study links](study-links.md)) |
+| `manage_datasets` | `dataset snapshot create` (from a search or UIDs; previewed, then made of what the key may read), `delete`; `show`, `list`, `members` and `resolve` ([dataset snapshots](datasets.md)) |
 | `manage_jobs` | `job cancel`, `pause`, `resume`, `retry`, `scrub`, `rebuild`, `import`; `deid check`, `dry-run`; `search backfill` |
 | `saved_searches` | `search saved` (list, or show one); `search save`; `search unsave` |
 | `add_topics` | `topic add`: put [topics](searching.md#topics) on a patient, study or series (at most 6 names a call) |

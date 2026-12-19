@@ -46,6 +46,10 @@ type Spec struct {
 	Exclude [][]string
 	// Series are series a search found, taken whole.
 	Series []label.Path
+	// Frozen are instances named with the bytes they must have, those of a
+	// dataset snapshot. One the catalog no longer holds with those bytes is
+	// left out and named, never another revision of it taken.
+	Frozen []FrozenMember
 	// Masked says a masked key asks: instances archived as received are left
 	// out and named, and the values of a series the catalog withholds from
 	// such a key (CatalogSeries.AsReceived) are none in its items.
@@ -64,6 +68,20 @@ type Spec struct {
 	// series of the set only when a template names {instance_number}.
 	Numbers func(ctx context.Context, series label.Path) (map[string]int64, error)
 }
+
+// FrozenMember is an instance named with the bytes it must have.
+type FrozenMember struct {
+	// Path holds the labels of its series as the catalog has them.
+	Path label.Path
+	// UID is its SOP Instance UID and SHA256 the checksum of its bytes as
+	// archived.
+	UID    string
+	SHA256 tenant.SHA256
+}
+
+// FrozenReason is why an instance named with its bytes is left out when the
+// catalog stops holding them between the read that named it and this one.
+const FrozenReason = "changed while the package was made: the bytes asked for are no longer served"
 
 // Item is one instance of the set with what its path and its place in the
 // archive are made from.
@@ -113,6 +131,14 @@ type job struct {
 	have   bool
 	whole  bool
 	only   []string
+	// frozen are the bytes the instances named must have, by SOP Instance UID;
+	// nil for a job that names none so.
+	frozen map[string]tenant.SHA256
+}
+
+// jobKey is what one series' jobs are gathered under.
+func jobKey(p label.Path) string {
+	return label.Fold(p.Patient) + "/" + label.Fold(p.Study) + "/" + label.Fold(p.Series)
 }
 
 // Resolve reads the set s names from the catalog: a series' values, its held
@@ -124,7 +150,7 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 	jobs := map[string]*job{}
 	var order []string
 	add := func(p label.Path, whole bool, uid string, cs *tenant.CatalogSeries) {
-		k := label.Fold(p.Patient) + "/" + label.Fold(p.Study) + "/" + label.Fold(p.Series)
+		k := jobKey(p)
 		j := jobs[k]
 		if j == nil {
 			j = &job{path: p}
@@ -155,6 +181,15 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 		add(p, true, "", nil)
 	}
 
+	for _, m := range s.Frozen {
+		add(m.Path, false, "", nil)
+		j := jobs[jobKey(m.Path)]
+		if j.frozen == nil {
+			j.frozen = map[string]tenant.SHA256{}
+		}
+		j.frozen[m.UID] = m.SHA256
+	}
+
 	var out Resolved
 	seen := map[string]bool{}
 	studies := map[string]bool{}
@@ -171,6 +206,15 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 		held, err := expand(ctx, r, j, p)
 		if err != nil {
 			return Resolved{}, err
+		}
+		if j.frozen != nil {
+			var changed []string
+			if held, changed = keepFrozen(held, j.frozen); len(out.LeftOut)+len(changed) > tenant.MaxPackageLeftOut {
+				return Resolved{}, tenant.Precondition("the set changed while the package was made; make it again")
+			}
+			for _, uid := range changed {
+				out.LeftOut = append(out.LeftOut, tenant.PackageLeftOut{Ref: uid, Reason: FrozenReason})
+			}
 		}
 		// The catalog withholds from a masked key the values of a series with
 		// an instance archived as received (a mixed one too): its items carry
@@ -242,6 +286,27 @@ func Resolve(ctx context.Context, r Reads, s Spec, wantNumbers bool) (Resolved, 
 	}
 	sortItems(out.Items)
 	return out, nil
+}
+
+// keepFrozen returns those of a series' instances held that frozen names and
+// that have the bytes it gives, and the UIDs it names of which none has.
+func keepFrozen(held []tenant.SeriesInstance, frozen map[string]tenant.SHA256) ([]tenant.SeriesInstance, []string) {
+	kept := make([]tenant.SeriesInstance, 0, len(frozen))
+	found := make(map[string]bool, len(frozen))
+	for _, in := range held {
+		if sum, ok := frozen[in.SOPInstanceUID]; ok && sum == in.ArchivedSHA256 {
+			kept = append(kept, in)
+			found[in.SOPInstanceUID] = true
+		}
+	}
+	var changed []string
+	for uid := range frozen {
+		if !found[uid] {
+			changed = append(changed, uid)
+		}
+	}
+	sort.Strings(changed)
+	return kept, changed
 }
 
 // withheldStudy reports whether the catalog withholds the values of the
@@ -364,7 +429,7 @@ func expandStudy(ctx context.Context, r Reads, patient, study string, excluded f
 
 // expand returns the held instances a job names.
 func expand(ctx context.Context, r Reads, j *job, p label.Path) ([]tenant.SeriesInstance, error) {
-	if !j.whole {
+	if !j.whole && j.frozen == nil {
 		var out []tenant.SeriesInstance
 		for _, uid := range j.only {
 			in, err := r.HeldInstance(ctx, p, uid)

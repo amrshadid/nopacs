@@ -319,7 +319,19 @@ type CreatePackageRequest struct {
 	// tag file listed in tagmanifest-sha256.txt, so a bag's payload is only the
 	// instances). It holds archive values only: labels, ids and UIDs, never a
 	// patient's name or an original identifier. At most 100,000 instances.
-	Metadata      PackageMetadata `protobuf:"varint,12,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
+	Metadata PackageMetadata `protobuf:"varint,12,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
+	// The id of a dataset snapshot (DatasetService) the package is made of, in
+	// place of references, exclude and search. It holds each member whose bytes
+	// the tenant still serves as the snapshot names them, never another
+	// revision in their place. left-out.txt in its first part names every other
+	// with the reason; left_out holds one row for each reason with how many it
+	// is of, whose reference is "dataset " and the snapshot's id. A masked key
+	// is told that members it may not read are left out, and not how many.
+	// dataset-members.txt in its first part is the snapshot's list: its
+	// SHA-256 is the snapshot's digest (for a masked key, of the members it may
+	// read). The instances are served as archived, so no transfer_syntax is
+	// taken with it.
+	Dataset       string `protobuf:"bytes,13,opt,name=dataset,proto3" json:"dataset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -438,6 +450,13 @@ func (x *CreatePackageRequest) GetMetadata() PackageMetadata {
 	return PackageMetadata_PACKAGE_METADATA_UNSPECIFIED
 }
 
+func (x *CreatePackageRequest) GetDataset() string {
+	if x != nil {
+		return x.Dataset
+	}
+	return ""
+}
+
 // PlanPackageRequest asks what a package would be: the fields of CreatePackageRequest, with
 // the same meaning.
 type PlanPackageRequest struct {
@@ -465,7 +484,9 @@ type PlanPackageRequest struct {
 	// As in CreatePackageRequest.
 	TransferSyntax string `protobuf:"bytes,11,opt,name=transfer_syntax,json=transferSyntax,proto3" json:"transfer_syntax,omitempty"`
 	// As in CreatePackageRequest.
-	Metadata      PackageMetadata `protobuf:"varint,12,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
+	Metadata PackageMetadata `protobuf:"varint,12,opt,name=metadata,proto3,enum=nopacs.v1.PackageMetadata" json:"metadata,omitempty"`
+	// As in CreatePackageRequest.
+	Dataset       string `protobuf:"bytes,13,opt,name=dataset,proto3" json:"dataset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -584,10 +605,18 @@ func (x *PlanPackageRequest) GetMetadata() PackageMetadata {
 	return PackageMetadata_PACKAGE_METADATA_UNSPECIFIED
 }
 
+func (x *PlanPackageRequest) GetDataset() string {
+	if x != nil {
+		return x.Dataset
+	}
+	return ""
+}
+
 // PackageLeftOut is a reference a package does not hold, and why.
 type PackageLeftOut struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// What was asked, as written (a label path, or an instance id).
+	// What was asked, as written (a label path, or an instance id), or
+	// "dataset " and the id of the snapshot the package is made of.
 	Reference string `protobuf:"bytes,1,opt,name=reference,proto3" json:"reference,omitempty"`
 	// Why it is not included.
 	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -677,7 +706,8 @@ type DownloadPackage struct {
 	// Whether a masked key made it.
 	Masked bool `protobuf:"varint,16,opt,name=masked,proto3" json:"masked,omitempty"`
 	// The references it does not hold, with the reason, in the order given
-	// (at most 100,000).
+	// (at most 100,000). For a package of a dataset snapshot, one row for each
+	// reason instead, with its count: left-out.txt in the package names each.
 	LeftOut []*PackageLeftOut `protobuf:"bytes,17,rep,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`
 	// The table of instances the package carries, as resolved (never
 	// unspecified).
@@ -1471,7 +1501,7 @@ var File_nopacs_v1_download_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\n" +
-	"\x18nopacs/v1/download.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe2\x03\n" +
+	"\x18nopacs/v1/download.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfc\x03\n" +
 	"\x14CreatePackageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1e\n" +
 	"\n" +
@@ -1488,7 +1518,8 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\vdescription\x18\n" +
 	" \x01(\tR\vdescription\x12'\n" +
 	"\x0ftransfer_syntax\x18\v \x01(\tR\x0etransferSyntax\x126\n" +
-	"\bmetadata\x18\f \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\"\xe0\x03\n" +
+	"\bmetadata\x18\f \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\x12\x18\n" +
+	"\adataset\x18\r \x01(\tR\adataset\"\xfa\x03\n" +
 	"\x12PlanPackageRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1e\n" +
 	"\n" +
@@ -1505,7 +1536,8 @@ const file_nopacs_v1_download_proto_rawDesc = "" +
 	"\vdescription\x18\n" +
 	" \x01(\tR\vdescription\x12'\n" +
 	"\x0ftransfer_syntax\x18\v \x01(\tR\x0etransferSyntax\x126\n" +
-	"\bmetadata\x18\f \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\"F\n" +
+	"\bmetadata\x18\f \x01(\x0e2\x1a.nopacs.v1.PackageMetadataR\bmetadata\x12\x18\n" +
+	"\adataset\x18\r \x01(\tR\adataset\"F\n" +
 	"\x0ePackageLeftOut\x12\x1c\n" +
 	"\treference\x18\x01 \x01(\tR\treference\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xd1\x05\n" +

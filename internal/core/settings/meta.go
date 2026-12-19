@@ -123,6 +123,8 @@ var metas = map[string]meta{
 	"download.package-bytes":         {form: FormSize, min: "1MiB", max: "1PiB", meaning: "the most bytes of instances one download package may hold"},
 	"download.packages-per-key":      {form: FormCount, min: "1", max: "10000", meaning: "the most download packages one key holds at once"},
 	"download.prepared-bytes":        {form: FormSize, min: "0", max: "1PiB", meaning: "the most bytes the converted copies of download packages in another transfer syntax hold at once"},
+	"dataset.members":                {form: FormCount, min: "1", max: "1000000", meaning: "the most instances one dataset snapshot holds"},
+	"dataset.snapshots":              {form: FormCount, min: "1", max: "100000", meaning: "the most dataset snapshots the tenant holds at once"},
 	"study-link.enabled":             {form: FormBool, meaning: "whether a key may make links that let a person without a key read one study, and whether those made answer; off until someone turns it on"},
 	"study-link.lifetime":            {form: FormDuration, min: "1m", max: "30d", meaning: "the longest a study link opens its study, and the life of one made without its own"},
 	"study-link.per-key":             {form: FormCount, min: "1", max: "10000", meaning: "the most open study links one key holds at once"},

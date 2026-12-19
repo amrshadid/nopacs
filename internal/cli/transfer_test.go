@@ -42,6 +42,9 @@ func TestTransferCommands(t *testing.T) {
 	if !strings.Contains(res.stdout, topics) {
 		t.Errorf("a preview does not say that topics are not carried: %s", res.stdout)
 	}
+	if !strings.Contains(res.stdout, "Dataset snapshots:") || !strings.Contains(res.stdout, "not carried: they stay in the source") {
+		t.Errorf("a preview does not say that dataset snapshots are not carried: %s", res.stdout)
+	}
 	if out := mustOut(r, "transfer", "list", "lab1"); strings.Contains(out, "pat-a") {
 		t.Errorf("a preview made a transfer: %s", out)
 	}

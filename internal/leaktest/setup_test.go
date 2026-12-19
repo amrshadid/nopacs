@@ -64,6 +64,9 @@ type world struct {
 	profile string
 	// ports are the DIMSE receivers' ports.
 	deidPort, rawPort int
+	// dataset is the id of a snapshot of both series, the one archived as
+	// received among them, with a description.
+	dataset string
 	// rejection is the id of the rejection note the receiver that
 	// de-identifies applied; answers are what the local operator read of it,
 	// whole, for the search.
@@ -329,6 +332,13 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	w.answers = append(w.answers,
 		string(s.post("/nopacs.v1.RejectionService/ListRejections", `{"tenant":"lab1"}`)),
 		string(s.post("/nopacs.v1.RejectionService/GetRejection", fmt.Sprintf(`{"tenant":"lab1","id":%q}`, w.rejection))))
+	var made struct {
+		Dataset struct{ ID string } `json:"dataset"`
+	}
+	if err := json.Unmarshal(s.post("/nopacs.v1.DatasetService/CreateDataset", fmt.Sprintf(`{"tenant":"lab1","description":"both series","uids":[%q,%q]}`, w.deid.seriesUID, w.raw.seriesUID)), &made); err != nil || made.Dataset.ID == "" {
+		t.Fatalf("a snapshot of both series: %v", err)
+	}
+	w.dataset = made.Dataset.ID
 
 	// The keys that act: one of every grant, the lowest first, so that the
 	// ones that may change the most come last.

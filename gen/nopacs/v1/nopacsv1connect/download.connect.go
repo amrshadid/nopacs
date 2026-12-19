@@ -94,8 +94,9 @@ type DownloadServiceClient interface {
 	// The set is the union of references, each patient[/study[/series
 	// [/instance]]] by labels, and the instances the search finds (a
 	// condition of SearchService's language, read at the series level),
-	// less those exclude names (the same form). At least one reference or a
-	// search is required. A reference that names nothing the tenant holds is
+	// less those exclude names (the same form); or it is what a dataset
+	// snapshot holds (dataset). At least one reference, a search or a dataset
+	// is required. A reference that names nothing the tenant holds is
 	// refused as not found, and an empty result is refused as invalid; a
 	// reference that names data a masked key may not read is listed in
 	// left_out. For a ZIP every member's CRC-32 is needed before the first
@@ -112,12 +113,13 @@ type DownloadServiceClient interface {
 	// identifier of a patient.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant
 	// that does not exist, for a caller who may not list every tenant),
-	// invalid (a reference or a template that is not well formed, a
+	// invalid (a dataset given with references, exclusions, a search or a
+	// transfer syntax, a reference or a template that is not well formed, a
 	// placeholder outside the list, a condition that does not parse, a
 	// lifetime outside 1 minute to download.package-lifetime, part_bytes
 	// above zero and under 64 MiB, or above zero with a transfer syntax, a
 	// transfer syntax that is no UID or loses detail, a set that holds nothing
-	// or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
+	// or more than 1,000,000 instances), not found (a reference the tenant holds nothing of, no such dataset; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// failed precondition (more bytes than download.package-bytes; the key
 	// holds download.packages-per-key packages; the CRC-32s of a ZIP too many
@@ -191,8 +193,9 @@ type DownloadServiceHandler interface {
 	// The set is the union of references, each patient[/study[/series
 	// [/instance]]] by labels, and the instances the search finds (a
 	// condition of SearchService's language, read at the series level),
-	// less those exclude names (the same form). At least one reference or a
-	// search is required. A reference that names nothing the tenant holds is
+	// less those exclude names (the same form); or it is what a dataset
+	// snapshot holds (dataset). At least one reference, a search or a dataset
+	// is required. A reference that names nothing the tenant holds is
 	// refused as not found, and an empty result is refused as invalid; a
 	// reference that names data a masked key may not read is listed in
 	// left_out. For a ZIP every member's CRC-32 is needed before the first
@@ -209,12 +212,13 @@ type DownloadServiceHandler interface {
 	// identifier of a patient.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant
 	// that does not exist, for a caller who may not list every tenant),
-	// invalid (a reference or a template that is not well formed, a
+	// invalid (a dataset given with references, exclusions, a search or a
+	// transfer syntax, a reference or a template that is not well formed, a
 	// placeholder outside the list, a condition that does not parse, a
 	// lifetime outside 1 minute to download.package-lifetime, part_bytes
 	// above zero and under 64 MiB, or above zero with a transfer syntax, a
 	// transfer syntax that is no UID or loses detail, a set that holds nothing
-	// or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
+	// or more than 1,000,000 instances), not found (a reference the tenant holds nothing of, no such dataset; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// failed precondition (more bytes than download.package-bytes; the key
 	// holds download.packages-per-key packages; the CRC-32s of a ZIP too many

@@ -39,7 +39,8 @@ class TransferServiceStub:
     is the target's: nothing of the source's identity is carried but the
     provenance row below. Topics are not carried either: the target's patient,
     studies and series start with none, and a move deletes the source's rows
-    with theirs.
+    with theirs. The source's dataset snapshots (DatasetService) stay in it,
+    and after a move they name its instances as withdrawn.
 
     A transfer is one job, of the source tenant, that JobService shows with
     the id this service answers (its kind is one a client that does not know
@@ -127,7 +128,8 @@ class TransferServiceServicer:
     is the target's: nothing of the source's identity is carried but the
     provenance row below. Topics are not carried either: the target's patient,
     studies and series start with none, and a move deletes the source's rows
-    with theirs.
+    with theirs. The source's dataset snapshots (DatasetService) stay in it,
+    and after a move they name its instances as withdrawn.
 
     A transfer is one job, of the source tenant, that JobService shows with
     the id this service answers (its kind is one a client that does not know
@@ -287,7 +289,8 @@ class TransferService:
     is the target's: nothing of the source's identity is carried but the
     provenance row below. Topics are not carried either: the target's patient,
     studies and series start with none, and a move deletes the source's rows
-    with theirs.
+    with theirs. The source's dataset snapshots (DatasetService) stay in it,
+    and after a move they name its instances as withdrawn.
 
     A transfer is one job, of the source tenant, that JobService shows with
     the id this service answers (its kind is one a client that does not know

@@ -62,6 +62,10 @@ type tenantSeams struct {
 	// ReadEvents and StatusSnapshot between their reads, so a test can
 	// commit a change there and show that the answer is of one snapshot.
 	betweenReads func()
+	// datasetStep, when set, runs inside the transaction that makes a dataset
+	// snapshot, after each part of it, so a test can end the caller's request
+	// there and show that no part of the snapshot is left.
+	datasetStep func(done string)
 }
 
 var _ tenant.Store = (*Tenant)(nil)

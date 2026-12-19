@@ -195,6 +195,19 @@ DataService answers the archived instances of a tenant: the DICOM files of an in
 | `ReadFiles` | `/nopacs.v1.DataService/ReadFiles` | server | reader on the tenant | ReadFiles streams the instances of one instance, one series, one study or one patient, in the order of the tuple (study label, series label, instance id). |
 | `MakeLinks` | `/nopacs.v1.DataService/MakeLinks` | no | reader on the tenant | MakeLinks makes download links: for one instance, or for each instance of a series, a URL that any HTTP client fetches without a key (a browser, a tool. |
 
+### DatasetService
+
+DatasetService makes dataset snapshots: the list, never changed once made, of the instances a search or a list of UIDs named at one moment, each with the SHA-256 of its bytes.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreateDataset` | `/nopacs.v1.DatasetService/CreateDataset` | no | operator on the tenant | CreateDataset makes a snapshot of the instances a search finds, of those under the UIDs given, or of both together, each once. |
+| `GetDataset` | `/nopacs.v1.DatasetService/GetDataset` | no | reader on the tenant | GetDataset answers a snapshot: its moment, its totals and its digest. |
+| `ListDatasets` | `/nopacs.v1.DatasetService/ListDatasets` | no | reader on the tenant | ListDatasets answers a page of the tenant's snapshots, newest first. |
+| `ListDatasetMembers` | `/nopacs.v1.DatasetService/ListDatasetMembers` | no | reader on the tenant | ListDatasetMembers answers a page of a snapshot's members, in the order of the digest's lines, as they were at its moment. |
+| `ResolveDataset` | `/nopacs.v1.DatasetService/ResolveDataset` | no | reader on the tenant | ResolveDataset answers a page of a snapshot's members with what became of each, and how many of the page are in each state. |
+| `DeleteDataset` | `/nopacs.v1.DatasetService/DeleteDataset` | no | operator on the tenant | DeleteDataset removes a snapshot: its list, and no file. |
+
 ### DeidService
 
 DeidService reaches what a tenant's de-identification keeps that is keyed by an original value.
@@ -518,4 +531,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 31 services and 202 methods.
+The contract has 32 services and 208 methods.

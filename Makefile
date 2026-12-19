@@ -581,7 +581,7 @@ prove-restore-rehearsal:
 check-download-package:
 	@test -n "$(PYTHON)" || { echo "check-download-package: PYTHON is empty; name an interpreter that has bagit.py" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
-	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownload(Packages|PreparedPackages)WithOutsideTools$$' ./internal/servecmd
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^Test(Download(Packages|PreparedPackages)|DatasetSnapshots)WithOutsideTools$$' ./internal/servecmd
 
 # Study links against curl, pydicom and dicomweb-client on a real server
 # process (scripts/check/study-link.py).

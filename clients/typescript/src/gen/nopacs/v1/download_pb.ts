@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/download.proto.
  */
 export const file_nopacs_v1_download: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvZG93bmxvYWQucHJvdG8SCW5vcGFjcy52MSLjAgoUQ3JlYXRlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhIKCnJlZmVyZW5jZXMYAiADKAkSDwoHZXhjbHVkZRgDIAMoCRIOCgZzZWFyY2gYBCABKAkSKAoGZm9ybWF0GAUgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VGb3JtYXQSKAoGbGF5b3V0GAYgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VMYXlvdXQSFQoNcGF0aF90ZW1wbGF0ZRgHIAEoCRISCgpwYXJ0X2J5dGVzGAggASgDEisKCGxpZmV0aW1lGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC2Rlc2NyaXB0aW9uGAogASgJEhcKD3RyYW5zZmVyX3N5bnRheBgLIAEoCRIsCghtZXRhZGF0YRgMIAEoDjIaLm5vcGFjcy52MS5QYWNrYWdlTWV0YWRhdGEi4QIKElBsYW5QYWNrYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEgoKcmVmZXJlbmNlcxgCIAMoCRIPCgdleGNsdWRlGAMgAygJEg4KBnNlYXJjaBgEIAEoCRIoCgZmb3JtYXQYBSABKA4yGC5ub3BhY3MudjEuUGFja2FnZUZvcm1hdBIoCgZsYXlvdXQYBiABKA4yGC5ub3BhY3MudjEuUGFja2FnZUxheW91dBIVCg1wYXRoX3RlbXBsYXRlGAcgASgJEhIKCnBhcnRfYnl0ZXMYCCABKAMSKwoIbGlmZXRpbWUYCSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEwoLZGVzY3JpcHRpb24YCiABKAkSFwoPdHJhbnNmZXJfc3ludGF4GAsgASgJEiwKCG1ldGFkYXRhGAwgASgOMhoubm9wYWNzLnYxLlBhY2thZ2VNZXRhZGF0YSIzCg5QYWNrYWdlTGVmdE91dBIRCglyZWZlcmVuY2UYASABKAkSDgoGcmVhc29uGAIgASgJIqkECg9Eb3dubG9hZFBhY2thZ2USCgoCaWQYASABKAkSJgoFc3RhdGUYAiABKA4yFy5ub3BhY3MudjEuUGFja2FnZVN0YXRlEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtleHBpcmVfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcmV2b2tlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEigKBmZvcm1hdBgGIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlRm9ybWF0EigKBmxheW91dBgHIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlTGF5b3V0EhUKDXBhdGhfdGVtcGxhdGUYCCABKAkSEgoKcGFydF9ieXRlcxgJIAEoAxINCgVmaWxlcxgKIAEoAxINCgVieXRlcxgLIAEoAxINCgVwYXJ0cxgMIAEoBRITCgtkZXNjcmlwdGlvbhgNIAEoCRITCgtnb25lX3JlYXNvbhgOIAEoCRIOCgZrZXlfaWQYDyABKAkSDgoGbWFza2VkGBAgASgIEisKCGxlZnRfb3V0GBEgAygLMhkubm9wYWNzLnYxLlBhY2thZ2VMZWZ0T3V0EiwKCG1ldGFkYXRhGBIgASgOMhoubm9wYWNzLnYxLlBhY2thZ2VNZXRhZGF0YSJVCgtQYWNrYWdlUGFydBIOCgZudW1iZXIYASABKAUSEAoDdXJsGAIgASgJQgOAAQESDQoFZmlsZXMYAyABKAMSFQoNYXJjaGl2ZV9ieXRlcxgEIAEoAyJ/ChVDcmVhdGVQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2USEgoFdG9rZW4YAiABKAlCA4ABARIlCgVwYXJ0cxgDIAMoCzIWLm5vcGFjcy52MS5QYWNrYWdlUGFydCJpChNQbGFuUGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlEiUKBXBhcnRzGAIgAygLMhYubm9wYWNzLnYxLlBhY2thZ2VQYXJ0Ii8KEUdldFBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJBChJHZXRQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2UinQEKE0xpc3RQYWNrYWdlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg4KBmtleV9pZBgCIAEoCRImCgVzdGF0ZRgDIAEoDjIXLm5vcGFjcy52MS5QYWNrYWdlU3RhdGUSFwoPaW5jbHVkZV9leHBpcmVkGAQgASgIEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJIl0KFExpc3RQYWNrYWdlc1Jlc3BvbnNlEiwKCHBhY2thZ2VzGAEgAygLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiMgoUUmV2b2tlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJIkQKFVJldm9rZVBhY2thZ2VSZXNwb25zZRIrCgdwYWNrYWdlGAEgASgLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZSJSCg9Eb3dubG9hZENoYW5nZWQSEgoKcGFja2FnZV9pZBgBIAEoCRINCgVmaWxlcxgCIAEoAxINCgVieXRlcxgDIAEoAxINCgVwYXJ0cxgEIAEoAypfCg1QYWNrYWdlRm9ybWF0Eh4KGlBBQ0tBR0VfRk9STUFUX1VOU1BFQ0lGSUVEEAASFgoSUEFDS0FHRV9GT1JNQVRfVEFSEAESFgoSUEFDS0FHRV9GT1JNQVRfWklQEAIqfQoNUGFja2FnZUxheW91dBIeChpQQUNLQUdFX0xBWU9VVF9VTlNQRUNJRklFRBAAEhgKFFBBQ0tBR0VfTEFZT1VUX1BMQUlOEAESGAoUUEFDS0FHRV9MQVlPVVRfQkFHSVQQAhIYChRQQUNLQUdFX0xBWU9VVF9NRURJQRADKoQBCg9QYWNrYWdlTWV0YWRhdGESIAocUEFDS0FHRV9NRVRBREFUQV9VTlNQRUNJRklFRBAAEhkKFVBBQ0tBR0VfTUVUQURBVEFfTk9ORRABEhgKFFBBQ0tBR0VfTUVUQURBVEFfQ1NWEAISGgoWUEFDS0FHRV9NRVRBREFUQV9KU09OTBADKnsKDFBhY2thZ2VTdGF0ZRIdChlQQUNLQUdFX1NUQVRFX1VOU1BFQ0lGSUVEEAASFwoTUEFDS0FHRV9TVEFURV9SRUFEWRABEhsKF1BBQ0tBR0VfU1RBVEVfUFJFUEFSSU5HEAISFgoSUEFDS0FHRV9TVEFURV9HT05FEAMysgMKD0Rvd25sb2FkU2VydmljZRJSCg1DcmVhdGVQYWNrYWdlEh8ubm9wYWNzLnYxLkNyZWF0ZVBhY2thZ2VSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVBhY2thZ2VSZXNwb25zZRJRCgtQbGFuUGFja2FnZRIdLm5vcGFjcy52MS5QbGFuUGFja2FnZVJlcXVlc3QaHi5ub3BhY3MudjEuUGxhblBhY2thZ2VSZXNwb25zZSIDkAIBEk4KCkdldFBhY2thZ2USHC5ub3BhY3MudjEuR2V0UGFja2FnZVJlcXVlc3QaHS5ub3BhY3MudjEuR2V0UGFja2FnZVJlc3BvbnNlIgOQAgESVAoMTGlzdFBhY2thZ2VzEh4ubm9wYWNzLnYxLkxpc3RQYWNrYWdlc1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFBhY2thZ2VzUmVzcG9uc2UiA5ACARJSCg1SZXZva2VQYWNrYWdlEh8ubm9wYWNzLnYxLlJldm9rZVBhY2thZ2VSZXF1ZXN0GiAubm9wYWNzLnYxLlJldm9rZVBhY2thZ2VSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("Chhub3BhY3MvdjEvZG93bmxvYWQucHJvdG8SCW5vcGFjcy52MSL0AgoUQ3JlYXRlUGFja2FnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhIKCnJlZmVyZW5jZXMYAiADKAkSDwoHZXhjbHVkZRgDIAMoCRIOCgZzZWFyY2gYBCABKAkSKAoGZm9ybWF0GAUgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VGb3JtYXQSKAoGbGF5b3V0GAYgASgOMhgubm9wYWNzLnYxLlBhY2thZ2VMYXlvdXQSFQoNcGF0aF90ZW1wbGF0ZRgHIAEoCRISCgpwYXJ0X2J5dGVzGAggASgDEisKCGxpZmV0aW1lGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhMKC2Rlc2NyaXB0aW9uGAogASgJEhcKD3RyYW5zZmVyX3N5bnRheBgLIAEoCRIsCghtZXRhZGF0YRgMIAEoDjIaLm5vcGFjcy52MS5QYWNrYWdlTWV0YWRhdGESDwoHZGF0YXNldBgNIAEoCSLyAgoSUGxhblBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRISCgpyZWZlcmVuY2VzGAIgAygJEg8KB2V4Y2x1ZGUYAyADKAkSDgoGc2VhcmNoGAQgASgJEigKBmZvcm1hdBgFIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlRm9ybWF0EigKBmxheW91dBgGIAEoDjIYLm5vcGFjcy52MS5QYWNrYWdlTGF5b3V0EhUKDXBhdGhfdGVtcGxhdGUYByABKAkSEgoKcGFydF9ieXRlcxgIIAEoAxIrCghsaWZldGltZRgJIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhITCgtkZXNjcmlwdGlvbhgKIAEoCRIXCg90cmFuc2Zlcl9zeW50YXgYCyABKAkSLAoIbWV0YWRhdGEYDCABKA4yGi5ub3BhY3MudjEuUGFja2FnZU1ldGFkYXRhEg8KB2RhdGFzZXQYDSABKAkiMwoOUGFja2FnZUxlZnRPdXQSEQoJcmVmZXJlbmNlGAEgASgJEg4KBnJlYXNvbhgCIAEoCSKpBAoPRG93bmxvYWRQYWNrYWdlEgoKAmlkGAEgASgJEiYKBXN0YXRlGAIgASgOMhcubm9wYWNzLnYxLlBhY2thZ2VTdGF0ZRIvCgtjcmVhdGVfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZXhwaXJlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3Jldm9rZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCgZmb3JtYXQYBiABKA4yGC5ub3BhY3MudjEuUGFja2FnZUZvcm1hdBIoCgZsYXlvdXQYByABKA4yGC5ub3BhY3MudjEuUGFja2FnZUxheW91dBIVCg1wYXRoX3RlbXBsYXRlGAggASgJEhIKCnBhcnRfYnl0ZXMYCSABKAMSDQoFZmlsZXMYCiABKAMSDQoFYnl0ZXMYCyABKAMSDQoFcGFydHMYDCABKAUSEwoLZGVzY3JpcHRpb24YDSABKAkSEwoLZ29uZV9yZWFzb24YDiABKAkSDgoGa2V5X2lkGA8gASgJEg4KBm1hc2tlZBgQIAEoCBIrCghsZWZ0X291dBgRIAMoCzIZLm5vcGFjcy52MS5QYWNrYWdlTGVmdE91dBIsCghtZXRhZGF0YRgSIAEoDjIaLm5vcGFjcy52MS5QYWNrYWdlTWV0YWRhdGEiVQoLUGFja2FnZVBhcnQSDgoGbnVtYmVyGAEgASgFEhAKA3VybBgCIAEoCUIDgAEBEg0KBWZpbGVzGAMgASgDEhUKDWFyY2hpdmVfYnl0ZXMYBCABKAMifwoVQ3JlYXRlUGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlEhIKBXRva2VuGAIgASgJQgOAAQESJQoFcGFydHMYAyADKAsyFi5ub3BhY3MudjEuUGFja2FnZVBhcnQiaQoTUGxhblBhY2thZ2VSZXNwb25zZRIrCgdwYWNrYWdlGAEgASgLMhoubm9wYWNzLnYxLkRvd25sb2FkUGFja2FnZRIlCgVwYXJ0cxgCIAMoCzIWLm5vcGFjcy52MS5QYWNrYWdlUGFydCIvChFHZXRQYWNrYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiQQoSR2V0UGFja2FnZVJlc3BvbnNlEisKB3BhY2thZ2UYASABKAsyGi5ub3BhY3MudjEuRG93bmxvYWRQYWNrYWdlIp0BChNMaXN0UGFja2FnZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIOCgZrZXlfaWQYAiABKAkSJgoFc3RhdGUYAyABKA4yFy5ub3BhY3MudjEuUGFja2FnZVN0YXRlEhcKD2luY2x1ZGVfZXhwaXJlZBgEIAEoCBIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCSJdChRMaXN0UGFja2FnZXNSZXNwb25zZRIsCghwYWNrYWdlcxgBIAMoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2USFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIjIKFFJldm9rZVBhY2thZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSJEChVSZXZva2VQYWNrYWdlUmVzcG9uc2USKwoHcGFja2FnZRgBIAEoCzIaLm5vcGFjcy52MS5Eb3dubG9hZFBhY2thZ2UiUgoPRG93bmxvYWRDaGFuZ2VkEhIKCnBhY2thZ2VfaWQYASABKAkSDQoFZmlsZXMYAiABKAMSDQoFYnl0ZXMYAyABKAMSDQoFcGFydHMYBCABKAMqXwoNUGFja2FnZUZvcm1hdBIeChpQQUNLQUdFX0ZPUk1BVF9VTlNQRUNJRklFRBAAEhYKElBBQ0tBR0VfRk9STUFUX1RBUhABEhYKElBBQ0tBR0VfRk9STUFUX1pJUBACKn0KDVBhY2thZ2VMYXlvdXQSHgoaUEFDS0FHRV9MQVlPVVRfVU5TUEVDSUZJRUQQABIYChRQQUNLQUdFX0xBWU9VVF9QTEFJThABEhgKFFBBQ0tBR0VfTEFZT1VUX0JBR0lUEAISGAoUUEFDS0FHRV9MQVlPVVRfTUVESUEQAyqEAQoPUGFja2FnZU1ldGFkYXRhEiAKHFBBQ0tBR0VfTUVUQURBVEFfVU5TUEVDSUZJRUQQABIZChVQQUNLQUdFX01FVEFEQVRBX05PTkUQARIYChRQQUNLQUdFX01FVEFEQVRBX0NTVhACEhoKFlBBQ0tBR0VfTUVUQURBVEFfSlNPTkwQAyp7CgxQYWNrYWdlU3RhdGUSHQoZUEFDS0FHRV9TVEFURV9VTlNQRUNJRklFRBAAEhcKE1BBQ0tBR0VfU1RBVEVfUkVBRFkQARIbChdQQUNLQUdFX1NUQVRFX1BSRVBBUklORxACEhYKElBBQ0tBR0VfU1RBVEVfR09ORRADMrIDCg9Eb3dubG9hZFNlcnZpY2USUgoNQ3JlYXRlUGFja2FnZRIfLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVQYWNrYWdlUmVzcG9uc2USUQoLUGxhblBhY2thZ2USHS5ub3BhY3MudjEuUGxhblBhY2thZ2VSZXF1ZXN0Gh4ubm9wYWNzLnYxLlBsYW5QYWNrYWdlUmVzcG9uc2UiA5ACARJOCgpHZXRQYWNrYWdlEhwubm9wYWNzLnYxLkdldFBhY2thZ2VSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFBhY2thZ2VSZXNwb25zZSIDkAIBElQKDExpc3RQYWNrYWdlcxIeLm5vcGFjcy52MS5MaXN0UGFja2FnZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RQYWNrYWdlc1Jlc3BvbnNlIgOQAgESUgoNUmV2b2tlUGFja2FnZRIfLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVxdWVzdBogLm5vcGFjcy52MS5SZXZva2VQYWNrYWdlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * CreatePackageRequest names the set of a package and its shape.
@@ -131,6 +131,23 @@ export type CreatePackageRequest = Message<"nopacs.v1.CreatePackageRequest"> & {
    * @generated from field: nopacs.v1.PackageMetadata metadata = 12;
    */
   metadata: PackageMetadata;
+
+  /**
+   * The id of a dataset snapshot (DatasetService) the package is made of, in
+   * place of references, exclude and search. It holds each member whose bytes
+   * the tenant still serves as the snapshot names them, never another
+   * revision in their place. left-out.txt in its first part names every other
+   * with the reason; left_out holds one row for each reason with how many it
+   * is of, whose reference is "dataset " and the snapshot's id. A masked key
+   * is told that members it may not read are left out, and not how many.
+   * dataset-members.txt in its first part is the snapshot's list: its
+   * SHA-256 is the snapshot's digest (for a masked key, of the members it may
+   * read). The instances are served as archived, so no transfer_syntax is
+   * taken with it.
+   *
+   * @generated from field: string dataset = 13;
+   */
+  dataset: string;
 };
 
 /**
@@ -230,6 +247,13 @@ export type PlanPackageRequest = Message<"nopacs.v1.PlanPackageRequest"> & {
    * @generated from field: nopacs.v1.PackageMetadata metadata = 12;
    */
   metadata: PackageMetadata;
+
+  /**
+   * As in CreatePackageRequest.
+   *
+   * @generated from field: string dataset = 13;
+   */
+  dataset: string;
 };
 
 /**
@@ -246,7 +270,8 @@ export const PlanPackageRequestSchema: GenMessage<PlanPackageRequest> = /*@__PUR
  */
 export type PackageLeftOut = Message<"nopacs.v1.PackageLeftOut"> & {
   /**
-   * What was asked, as written (a label path, or an instance id).
+   * What was asked, as written (a label path, or an instance id), or
+   * "dataset " and the id of the snapshot the package is made of.
    *
    * @generated from field: string reference = 1;
    */
@@ -389,7 +414,8 @@ export type DownloadPackage = Message<"nopacs.v1.DownloadPackage"> & {
 
   /**
    * The references it does not hold, with the reason, in the order given
-   * (at most 100,000).
+   * (at most 100,000). For a package of a dataset snapshot, one row for each
+   * reason instead, with its count: left-out.txt in the package names each.
    *
    * @generated from field: repeated nopacs.v1.PackageLeftOut left_out = 17;
    */
@@ -978,8 +1004,9 @@ export const PackageStateSchema: GenEnum<PackageState> = /*@__PURE__*/
  * archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
  * media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
  * names each reference that was asked for and is not in the package, with the
- * reason, when there is any. Each is listed in the manifest (a BagIt bag lists
- * the last two as tag files), so the receiver checks them as the instances.
+ * reason, when there is any. A package of a dataset snapshot holds
+ * dataset-members.txt too, in its first part. Each is listed in the manifest
+ * (a BagIt bag lists all but the DICOMDIR as tag files), so the receiver checks them as the instances.
  *
  * The link. CreatePackage answers a token once, and a URL path for each
  * part,
@@ -1041,8 +1068,9 @@ export const DownloadService: GenService<{
    * The set is the union of references, each patient[/study[/series
    * [/instance]]] by labels, and the instances the search finds (a
    * condition of SearchService's language, read at the series level),
-   * less those exclude names (the same form). At least one reference or a
-   * search is required. A reference that names nothing the tenant holds is
+   * less those exclude names (the same form); or it is what a dataset
+   * snapshot holds (dataset). At least one reference, a search or a dataset
+   * is required. A reference that names nothing the tenant holds is
    * refused as not found, and an empty result is refused as invalid; a
    * reference that names data a masked key may not read is listed in
    * left_out. For a ZIP every member's CRC-32 is needed before the first
@@ -1059,12 +1087,13 @@ export const DownloadService: GenService<{
    * identifier of a patient.
    * Errors: unauthenticated, permission denied (no grant; also a tenant
    * that does not exist, for a caller who may not list every tenant),
-   * invalid (a reference or a template that is not well formed, a
+   * invalid (a dataset given with references, exclusions, a search or a
+   * transfer syntax, a reference or a template that is not well formed, a
    * placeholder outside the list, a condition that does not parse, a
    * lifetime outside 1 minute to download.package-lifetime, part_bytes
    * above zero and under 64 MiB, or above zero with a transfer syntax, a
    * transfer syntax that is no UID or loses detail, a set that holds nothing
-   * or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
+   * or more than 1,000,000 instances), not found (a reference the tenant holds nothing of, no such dataset; a
    * tenant that does not exist, for a caller who may list every tenant),
    * failed precondition (more bytes than download.package-bytes; the key
    * holds download.packages-per-key packages; the CRC-32s of a ZIP too many

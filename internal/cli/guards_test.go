@@ -479,6 +479,8 @@ func TestGrammar(t *testing.T) {
 		"topic add": true, "topic remove": true, "topic show": true, "topic list": true, "topic change": true,
 		"dataset download": true, "search export": true, "series link": true,
 		"dataset package create": true, "dataset package show": true, "dataset package list": true, "dataset package revoke": true,
+		"dataset snapshot create": true, "dataset snapshot show": true, "dataset snapshot list": true, "dataset snapshot members": true,
+		"dataset snapshot resolve": true, "dataset snapshot delete": true,
 		"study link create": true, "study link show": true, "study link list": true, "study link revoke": true,
 		"tenant watch": true, "backup create": true,
 		"storage status": true,

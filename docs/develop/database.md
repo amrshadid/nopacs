@@ -186,7 +186,7 @@ is checked by the change that makes it, inside its transaction. So every line in
 diagrams below is dotted. The migration runner also keeps a `schema_migrations` table in
 each database; no baseline file creates it, so it is not drawn.
 
-The tenant's tables are drawn in twenty-one areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
+The tenant's tables are drawn in twenty-two areas. Every table is in exactly one. Nine tables that a diagram would show as a few columns are described in the text of their area and not drawn: `request_repeats` (identity), `passes_ended` and the four naming counters (the catalog), and, on SQLite only, the three trigram full-text tables (search). The counts below include them.
 
 | Area | Tables |
 |---|---|
@@ -211,6 +211,7 @@ The tenant's tables are drawn in twenty-one areas. Every table is in exactly one
 | [Topics](#topics) | 7 |
 | [Download packages](#download-packages) | 3 |
 | [Study links](#study-links) | 1 |
+| [Dataset snapshots](#dataset-snapshots) | 2 |
 
 ### Identity, settings and audit
 
@@ -2092,6 +2093,47 @@ it again. `expiry_noted` makes the event of an expiry be written once. A link is
 in one transaction with its audit entry and its event, and a day after its end it is deleted. It is
 in no storage, so a rebuild neither makes nor removes one.
 
+## Dataset snapshots
+
+```mermaid
+erDiagram
+    datasets {
+        text id PK
+        int created "the moment its members were read"
+        text created_by "a key of the master, empty for the local operator"
+        int masked
+        text description
+        int members
+        int bytes
+        blob digest "SHA-256 of the members' lines"
+    }
+    dataset_members {
+        text dataset_id PK
+        int ord PK "byte order of the SOP Instance UIDs"
+        text sop_instance_uid
+        text series_uid
+        text study_uid
+        text patient_ref "the patient's stable id"
+        int revision
+        blob sha256 "of the bytes served then"
+        int size
+        text profile_name "empty when archived as received"
+        int profile_version
+    }
+    datasets ||..o{ dataset_members : "dataset_id"
+```
+
+A dataset snapshot is the list of the instances a search or a list of UIDs named at one moment,
+each with the checksum of its bytes ([dataset snapshots](../use/datasets.md)). Its members are
+read and written by one transaction that sees one state of the catalog: on SQLite the writer's
+own, on Postgres one of `REPEATABLE READ`, which also locks `datasets` against a second create so
+the bound on a tenant's snapshots holds. No row is changed after it, only deleted with its
+snapshot. Nothing here refers to the catalog's tables, by a foreign key or by a check, so a
+snapshot holds up no delete and no purge; what became of a member is found when it is asked, by
+its SOP Instance UID and its checksum. The patient is named by its stable id, since a label can
+be changed because it named a person. It is in no storage, so a rebuild neither makes nor
+removes one.
+
 ## Where SQLite and Postgres differ
 
 The two drivers have the same tables and columns, with the exceptions below. Both reject a
@@ -2099,7 +2141,7 @@ wrong type, and the contract suite runs unchanged against both.
 
 | | SQLite | Postgres |
 |---|---|---|
-| Tables | `STRICT`, so a value of the wrong type is refused; 94 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
+| Tables | `STRICT`, so a value of the wrong type is refused; 96 tenant tables and 2 master tables are also `WITHOUT ROWID` | plain tables |
 | Times | `INTEGER` microseconds since 1970 in UTC, null for "never" | `timestamptz`, read back in UTC |
 | Checksums | `BLOB` with a `CHECK` on its length | `bytea` with a `CHECK` on its length |
 | Flags | `INTEGER` of 0 or 1 with a `CHECK` | `boolean` |

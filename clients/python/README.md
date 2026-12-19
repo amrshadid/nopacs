@@ -55,7 +55,7 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   for none. A server stream (`monitor.Watch`) has no deadline unless you pass
   `timeout=` to that call.
 - One attribute per service: `access`, `audit`, `audit_seal`, `backups`,
-  `catalog`, `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`,
+  `catalog`, `corrections`, `data`, `datasets`, `deid`, `jobs`, `metadata`, `monitor`,
   `nodes`, `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
   `routes`, `search`, `senders`, `settings`, `storages`, `study_links`, `tenants`,
   `transfers`, `webhooks`, `worklist`. Each method takes the request message and returns

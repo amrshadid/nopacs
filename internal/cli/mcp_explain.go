@@ -75,6 +75,7 @@ var mcpToolNotes = map[string]toolNote{
 	toolJobs:                 {when: "to start, pause, resume, retry or cancel a job", command: "job ... and search backfill", first: "command_help", next: []string{"list_jobs", "get_job"}},
 	toolSendData:             {when: "to send archived data to one of the senders the tenant lists for masked keys (mask.send-to)", command: "job create TENANT --sender NAME (PATIENT[/STUDY[/SERIES]] or --from-search CONDITION)", first: "list_series", next: []string{"get_job", "list_jobs"}},
 	toolPackages:             {when: "to make a download package, a link a platform fetches instead of a copy here", command: "dataset package ...", first: "list_series", next: []string{"download_data"}},
+	toolDatasets:             {when: "to write down exactly which instances a set is, and to see later what became of each", command: "dataset snapshot ...", first: "search", next: []string{toolPackages}},
 	toolStudyLinks:           {when: "to open one study in a viewer outside the archive", command: "study link ...", first: "list_studies", next: []string{"study_completion"}},
 	toolSavedSearches:        {when: "to keep, list or remove a named search", command: "search save, search saved, search unsave", first: "search", next: []string{"search"}},
 	toolAddTopics:            {when: "to mark a row with topics so it can be found again", command: "topic add", first: "read_topics", next: []string{"read_topics"}},

@@ -61,12 +61,17 @@ Through the receiver:       from-lab1
 The receiver de-identifies: yes
 Instances it would refuse:  0
 Topics:                     not carried: the rows in the target start with none
+Dataset snapshots:          not carried: they stay in the source and, after a move, name these instances as withdrawn
 ```
 
 [Topics](searching.md#topics) are not carried. The patient, studies and series
 the target makes start with none, and a move deletes the source's rows with
 theirs. Read them first with `nopacs topic show`, or take them in an
 [export](export.md), and add them again in the target.
+
+[Dataset snapshots](datasets.md) are not carried either: the target gives its
+instances revisions, and often UIDs, of its own. A snapshot stays in the source,
+and after a move it answers the moved instances as withdrawn.
 
 Without `--preview`, a copy starts at once; add `--wait` to follow the job to its
 end as `job watch` does. A move first asks for the source

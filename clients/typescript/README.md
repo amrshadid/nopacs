@@ -73,7 +73,7 @@ try {
 
 - `createNopacsClient({ baseUrl, key?, transport?, timeoutMs?, allowInsecure? })` returns one
   client per service: `access`, `audit`, `auditSeal`, `backups`, `catalog`,
-  `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`, `nodes`, `profiles`,
+  `corrections`, `data`, `datasets`, `deid`, `jobs`, `metadata`, `monitor`, `nodes`, `profiles`,
   `quarantine`, `receivers`, `receptions`, `replicas`, `retention`, `routes`,
   `search`, `senders`, `settings`, `storages`, `studyLinks`, `tenants`, `transfers`,
   `webhooks`, `worklist`. A test compares these with every `service` in `api/proto`, so a

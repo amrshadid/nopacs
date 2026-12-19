@@ -17,6 +17,7 @@ from nopacs.v1 import (
     catalog_pb2_grpc,
     correction_pb2_grpc,
     data_pb2_grpc,
+    dataset_pb2_grpc,
     deid_pb2_grpc,
     download_pb2_grpc,
     job_pb2_grpc,
@@ -294,6 +295,7 @@ class Client:
         self.catalog = stub(catalog_pb2_grpc, "CatalogServiceStub")
         self.corrections = stub(correction_pb2_grpc, "CorrectionServiceStub")
         self.data = stub(data_pb2_grpc, "DataServiceStub")
+        self.datasets = stub(dataset_pb2_grpc, "DatasetServiceStub")
         self.deid = stub(deid_pb2_grpc, "DeidServiceStub")
         self.jobs = stub(job_pb2_grpc, "JobServiceStub")
         self.metadata = stub(metadata_pb2_grpc, "MetadataServiceStub")

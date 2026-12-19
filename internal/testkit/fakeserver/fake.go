@@ -112,6 +112,7 @@ type Server struct {
 	ret      retention
 	dl       downloads
 	sl       studyLinks
+	ds       datasets
 	rts      routes
 	xfers    transfers
 	srch     searchData
@@ -301,6 +302,7 @@ func (s *Server) Register(srv *connect.Server) {
 	s.registerRetention(srv)
 	s.registerDownloads(srv)
 	s.registerStudyLinks(srv)
+	s.registerDatasets(srv)
 	s.registerRoutes(srv)
 	s.registerTransfers(srv)
 	s.registerSearch(srv)

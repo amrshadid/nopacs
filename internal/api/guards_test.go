@@ -120,6 +120,24 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"RevokeStudyLink": func(c clients) outcome {
 			return call(c.studyLinks.RevokeStudyLink, &v1.RevokeStudyLinkRequest{Tenant: "lab1", Id: "nolink"})
 		},
+		"CreateDataset": func(c clients) outcome {
+			return call(c.datasets.CreateDataset, &v1.CreateDatasetRequest{Tenant: "lab1", Uids: []string{"2.25.1"}})
+		},
+		"GetDataset": func(c clients) outcome {
+			return call(c.datasets.GetDataset, &v1.GetDatasetRequest{Tenant: "lab1", Id: "nodataset"})
+		},
+		"ListDatasets": func(c clients) outcome {
+			return call(c.datasets.ListDatasets, &v1.ListDatasetsRequest{Tenant: "lab1"})
+		},
+		"ListDatasetMembers": func(c clients) outcome {
+			return call(c.datasets.ListDatasetMembers, &v1.ListDatasetMembersRequest{Tenant: "lab1", Id: "nodataset"})
+		},
+		"ResolveDataset": func(c clients) outcome {
+			return call(c.datasets.ResolveDataset, &v1.ResolveDatasetRequest{Tenant: "lab1", Id: "nodataset"})
+		},
+		"DeleteDataset": func(c clients) outcome {
+			return call(c.datasets.DeleteDataset, &v1.DeleteDatasetRequest{Tenant: "lab1", Id: "nodataset"})
+		},
 		"ReclaimTenant": func(c clients) outcome {
 			return call(c.tenants.ReclaimTenant, &v1.ReclaimTenantRequest{Name: "lab1"})
 		},

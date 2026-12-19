@@ -71,3 +71,29 @@ func TestNotOnline(t *testing.T) {
 		t.Errorf("a read refused with AccessDenied = %v, want refused and not online", err)
 	}
 }
+
+// TestNoAnswer guards which failures say the storage did not answer
+// (blob.ErrNoAnswer), after which a caller stops asking it for other
+// objects: one that cannot be reached, and not one that answered a request
+// with a refusal or an error of its own, which may be of that object alone.
+func TestNoAnswer(t *testing.T) {
+	f := newFakeS3(t)
+	s := openFake(t, f, nil)
+	ctx := context.Background()
+	if _, err := s.Put(ctx, "k", strings.NewReader("bytes")); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []int{http.StatusForbidden, http.StatusInternalServerError, http.StatusServiceUnavailable} {
+		f.setHook(func(w http.ResponseWriter, _ *http.Request, _ int) bool {
+			w.WriteHeader(status)
+			return true
+		})
+		if _, err := s.Stat(ctx, "k"); fault.KindOf(err) != fault.Unavailable || errors.Is(err, blob.ErrNoAnswer) {
+			t.Errorf("a Stat answered %d = %v, want Unavailable without blob.ErrNoAnswer", status, err)
+		}
+	}
+	f.setHook(func(http.ResponseWriter, *http.Request, int) bool { panic(http.ErrAbortHandler) })
+	if _, err := s.Stat(ctx, "k"); fault.KindOf(err) != fault.Unavailable || !errors.Is(err, blob.ErrNoAnswer) {
+		t.Errorf("a Stat of a storage that hangs up = %v, want Unavailable with blob.ErrNoAnswer", err)
+	}
+}

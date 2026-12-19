@@ -33,3 +33,8 @@ func (t *Tenant) setBulkWrites(ctx context.Context, on bool, cacheMiB int) error
 	}
 	return nil
 }
+
+// setDatasetStep makes t call f inside the transaction that makes a dataset
+// snapshot, after each part of it (nil for none). It is the only way a test
+// sets tenantSeams.datasetStep.
+func (t *Tenant) setDatasetStep(f func(done string)) { t.seams.datasetStep = f }

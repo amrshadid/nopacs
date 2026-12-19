@@ -66,9 +66,12 @@ type builtPackage struct {
 	// series holds, for each row in order, the labels of the series its
 	// path was made from, as they were read.
 	series []label.Path
-	left   []tenant.PackageLeftOut
-	etag   string
-	bytes  int64
+	// left is what is left out as it is answered and kept beside the
+	// package: for one of a snapshot a row for each reason (groupLeftOut),
+	// where left-out.txt names each.
+	left  []tenant.PackageLeftOut
+	etag  string
+	bytes int64
 	// storage is where a prepared package's converted bytes are written: the
 	// storage of its first instance. Empty for a package served as archived.
 	storage string
@@ -102,6 +105,9 @@ func (b builtPackage) details() map[string]string {
 // yet known and when fill is set, their bytes once. Every refusal is an
 // error of the request, for the caller to record.
 func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, ask packageAsk, id string, fill bool) (builtPackage, error) {
+	if err := checkDatasetAsk(ask); err != nil {
+		return builtPackage{}, err
+	}
 	refs, err := checkRefs("references", ask.references)
 	if err != nil {
 		return builtPackage{}, err
@@ -114,8 +120,8 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	if err != nil {
 		return builtPackage{}, err
 	}
-	if len(refs) == 0 && node == nil {
-		return builtPackage{}, invalid("references", "names at least one reference, or a search is given")
+	if len(refs) == 0 && node == nil && ask.dataset == "" {
+		return builtPackage{}, invalid("references", "names at least one reference, or a search or a dataset is given")
 	}
 	switch ask.format {
 	case v1.PackageFormat_PACKAGE_FORMAT_UNSPECIFIED, v1.PackageFormat_PACKAGE_FORMAT_TAR, v1.PackageFormat_PACKAGE_FORMAT_ZIP:
@@ -189,6 +195,13 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 			return builtPackage{}, err
 		}
 	}
+	var set datasetSet
+	if ask.dataset != "" {
+		if set, err = datasetSetOf(ctx, d, p, ask.dataset, ask.partBytes); err != nil {
+			return builtPackage{}, err
+		}
+		spec.Frozen = set.members
+	}
 	spec.Numbers = func(ctx context.Context, series label.Path) (map[string]int64, error) {
 		return instanceNumbers(ctx, p, series)
 	}
@@ -196,6 +209,7 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	if err != nil {
 		return builtPackage{}, err
 	}
+	res.LeftOut = append(set.left, res.LeftOut...)
 
 	now := c.now()
 	shape := packaging.Shape{ID: id, Format: tenant.PackageTar, Layout: tenant.PackagePlain, PartBytes: ask.partBytes, FixedTime: now.Truncate(time.Second).UTC(), SafePathVersion: pack.SafePathVersion}
@@ -219,6 +233,9 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		}
 	}
 	b := builtPackage{shape: shape, template: tmpl, now: now, expires: now.Add(life).Truncate(time.Second), left: res.LeftOut, bytes: res.Bytes}
+	if ask.dataset != "" {
+		b.left = groupLeftOut(ask.dataset, res.LeftOut)
+	}
 	for _, it := range res.Items {
 		b.series = append(b.series, it.Path)
 	}
@@ -230,6 +247,10 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 	// bound all the same is cut again with more room, so a part served is
 	// never larger than part_bytes.
 	room := packaging.RoomFor(shape, res.LeftOut)
+	if len(set.list) > 0 {
+		room.Files++
+		room.Fixed += int64(len(set.list))
+	}
 	var parts [][]pack.Member
 	var files []tenant.PackageFile
 	for attempt := 1; ; attempt++ {
@@ -239,6 +260,10 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		}
 		if files, err = c.packageFiles(ctx, d, p, ask, shape, id, b.rows, res.LeftOut); err != nil {
 			return builtPackage{}, err
+		}
+		if len(set.list) > 0 {
+			files = append(files, tenant.PackageFile{Part: 0, Name: tenant.PackageFileDataset, Content: set.list})
+			packaging.SortFiles(files)
 		}
 		more, over, err := packaging.RoomNeeded(shape, parts, files, room)
 		if err != nil {
