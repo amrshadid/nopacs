@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -106,7 +107,10 @@ func (u *undoFill) fill(files map[string][]byte) {
 			for _, in := range held {
 				low = min(low, in.SOPInstanceUID)
 			}
-			rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Manifest: s.Manifest, Correction: s.Correction,
+			if s.Correction == "" && s.Lowest != low {
+				u.Fatalf("series %v is listed with lowest instance %q, want %q", s.Path, s.Lowest, low)
+			}
+			rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Manifest: s.Manifest, Correction: s.Correction, Lowest: s.Lowest,
 				Row: search.ExtractJSON(js, low).WithExtras(bj.Extras)})
 		}
 		got, err := u.p.ApplySearchBackfill(u.ctx, tenant.SearchBackfillApply{JobID: u.job, After: after, Rows: rows, Now: at(600 + page)})
@@ -185,23 +189,85 @@ func testSearchUndoAfterFill(builtIn, sourceEdited bool) func(*penv, SearchHooks
 // study 2's series' row is read from (its lowest UID), published while an
 // attribute (built in when builtIn, else extra) was being filled and before
 // the fill reached the series, undone after the fill wrote the series' value
-// from the file left, which holds the same value: the series keeps it. A
-// delete keeps no line of the file it hid, so the row it kept is given back,
-// and its empty cell, read before the fill, would have wiped the value.
-func testSearchDeleteUndoAfterFill(builtIn bool) func(*penv, SearchHooks) {
+// from the file left, which holds another. With the line of the file shown
+// again (withLine) the series has that file's value; without it, none:
+// never the other file's.
+func testSearchDeleteUndoAfterFill(builtIn, withLine bool) func(*penv, SearchHooks) {
 	return func(e *penv, h SearchHooks) {
 		u := newUndoFill(e, h, builtIn)
 		first, second := u.b.files[0].SOPInstanceUID, u.b.files[1].SOPInstanceUID
 		d := u.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2", Series: "ser-" + undoSeriesUID, Instance: first}, 510)
-		next := search.ExtractJSON(u.files[undoSeriesUID], second)
-		_, err := e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: d.ID, Now: at(520), Grace: grace, Search: map[string]search.Row{undoSeriesUID: next}})
+		left := e.headerOf(map[string]string{"Modality": "CT", "ContrastBolusAgent": "Ultravist", backfillField: "99"})
+		listed, err := u.p.SearchBackfillSeries(u.ctx, 0, 100)
+		e.ok("SearchBackfillSeries", err)
+		_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: d.ID, Now: at(520), Grace: grace,
+			Search: map[string]search.Row{undoSeriesUID: search.ExtractJSON(left, second)}})
 		e.ok("CommitCorrection of a delete", err)
-		u.fill(u.files)
-		old := u.field + " == " + u.value("Visipaque", "30")
-		e.wantExtraFound("filled after the delete", old, undoSeries)
-		_, err = e.p.UndoCorrection(e.ctx, d.ID, "the wrong instance", at(720), e.audit(), nil)
-		e.ok("UndoCorrection", err)
-		e.wantExtraFound("the delete undone", old, undoSeries)
-		e.wantExtraFound("the delete undone", `Modality == "CT" and `+u.field+" absent")
+		// A page listed before the delete was read from the file now hidden.
+		var early []tenant.SearchBackfillRow
+		for _, s := range listed {
+			early = append(early, tenant.SearchBackfillRow{ID: s.ID, Manifest: s.Manifest, Lowest: s.Lowest, Skipped: true})
+		}
+		_, err = u.p.ApplySearchBackfill(u.ctx, tenant.SearchBackfillApply{JobID: u.job, Rows: early, Now: at(530)})
+		e.wantIs("a page listed before the series' lowest file was deleted", err, tenant.ErrSearchBackfillStale, fault.Precondition)
+		u.fill(u.filesWith(left))
+		old, other := u.field+" == "+u.value("Visipaque", "30"), u.field+" == "+u.value("Ultravist", "99")
+		e.wantExtraFound("filled after the delete", other, undoSeries)
+		var line []byte
+		if withLine {
+			line = instanceLine(first, u.files[undoSeriesUID])
+		}
+		_, err = e.p.UndoDelete(e.ctx, d.ID, "the wrong instance", line, at(720), e.audit(), nil)
+		e.ok("UndoDelete", err)
+		e.wantExtraFound("the delete undone", other)
+		if withLine {
+			e.wantExtraFound("the delete undone", old, undoSeries)
+			e.wantExtraFound("the delete undone", `Modality == "CT" and `+u.field+" absent")
+			return
+		}
+		e.wantExtraFound("the delete undone without its line", old)
+		e.wantExtraFound("the delete undone without its line", `Modality == "CT" and `+u.field+" absent", undoSeries)
+	}
+}
+
+// testSearchDeleteKeptNoRow guards the same undo where the delete kept no
+// search row of the file it hid: the series had none then (noRow), as one
+// archived before the search tables were, which the fill of a built-in
+// attribute then gave a row; or the publish was given no row of
+// the file left (its metadata not read), and the series then answers with no
+// value, never the hidden file's. After the fill and the undo the series has
+// the file's own value with its line (withLine), and none without it: never
+// the other file's.
+func testSearchDeleteKeptNoRow(noRow, withLine bool) func(*penv, SearchHooks) {
+	return func(e *penv, h SearchHooks) {
+		u := newUndoFill(e, h, noRow)
+		first := u.b.files[0].SOPInstanceUID
+		if noRow {
+			for _, table := range search.Tables() {
+				h.Exec(e.T, e.p, "DELETE FROM "+table+" WHERE series_id = (SELECT id FROM series WHERE series_uid = ?)", undoSeriesUID)
+			}
+		} else {
+			e.wantExtraFound("archived", `Modality == "CT"`, undoSeries)
+		}
+		d := u.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2", Series: "ser-" + undoSeriesUID, Instance: first}, 510)
+		_, err := e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: d.ID, Now: at(520), Grace: grace})
+		e.ok("CommitCorrection of a delete", err)
+		e.wantExtraFound("deleted with no row of the file left", `Modality == "CT"`)
+		u.fill(u.filesWith(e.headerOf(map[string]string{"Modality": "CT", "ContrastBolusAgent": "Ultravist", backfillField: "99"})))
+		old, other := u.field+" == "+u.value("Visipaque", "30"), u.field+" == "+u.value("Ultravist", "99")
+		e.wantExtraFound("filled after the delete", other, undoSeries)
+		var line []byte
+		if withLine {
+			line = instanceLine(first, u.files[undoSeriesUID])
+		}
+		_, err = e.p.UndoDelete(e.ctx, d.ID, "the wrong instance", line, at(720), e.audit(), nil)
+		e.ok("UndoDelete", err)
+		e.wantExtraFound("the delete undone", other)
+		if withLine {
+			e.wantExtraFound("the delete undone", old, undoSeries)
+			e.wantExtraFound("the delete undone", `Modality == "CT"`, undoSeries)
+			return
+		}
+		e.wantExtraFound("the delete undone without its line", old)
 	}
 }

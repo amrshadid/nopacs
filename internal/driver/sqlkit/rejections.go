@@ -96,11 +96,13 @@ func fillRejection(ctx context.Context, tx SendingTx, r *tenant.Rejection) error
 }
 
 // RecordRejectionNotes records each note of a commit, in the commit's
-// transaction, with its targets, and returns the events to write last: a
-// note recorded already (the step run again) is left as it is. A note
-// applied waits as applying for the runner; one ignored is recorded so.
-func (k Sending) RecordRejectionNotes(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, receiver string) ([]tenant.EventRecord, error) {
+// transaction, with its targets, and returns the events to write last and
+// the audit entries of the notes it ignored to write after them: a note
+// recorded already (the step run again) is left as it is, with neither. A
+// note applied waits as applying for the runner; one ignored is recorded so.
+func (k Sending) RecordRejectionNotes(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, receiver string) ([]tenant.EventRecord, []master.AuditEntry, error) {
 	var events []tenant.EventRecord
+	var audits []master.AuditEntry
 	for _, n := range c.Notes {
 		r := tenant.Rejection{ID: n.ID, Title: n.Title, Modifiers: n.Modifiers, NoteInstanceUID: n.SOPInstanceUID,
 			NoteSeriesUID: c.SeriesUID, NoteStudyUID: c.StudyUID, Receiver: receiver, ReceptionID: c.ReceptionID, Caller: n.Caller,
@@ -117,21 +119,24 @@ func (k Sending) RecordRejectionNotes(ctx context.Context, tx SendingTx, c tenan
 			r.ReceptionID, n.Caller.CallingAETitle, n.Caller.KeyID, n.Caller.Address, string(r.Scope), k.D.Time(r.PendingUntil),
 			string(r.State), r.IgnoredReason, k.D.Time(c.At), k.D.Time(c.At))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if added == 0 {
 			continue
 		}
 		if err := insertRejectionTargets(ctx, tx, r.ID, n.Targets); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		e, err := tenant.NewRejectionEvent(typ, r, c.At)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		events = append(events, e)
+		if n.Audit != nil {
+			audits = append(audits, *n.Audit)
+		}
 	}
-	return events, nil
+	return events, audits, nil
 }
 
 // insertRejectionTargets writes a note's targets, in its order from 1.

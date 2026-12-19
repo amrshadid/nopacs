@@ -335,6 +335,21 @@ leaves them out); `--json` gives all of it. The classes are judged from each
 rule's selector and VRs, not from a file: an element's own decision is
 `profile explain`'s. Needs the operator role.
 
+### Structured reports: text a person typed
+
+`annex-e/clean-structured-content:2026d` works by element, as PS3.15 Table E.1-1
+lists them: it replaces the names and the UIDs in a structured report's content
+items. It does not read what each item is about (the concepts of Table E.3.4-1),
+so text a person typed into an item (Text Value, (0040,A160)) stays under this
+option alone, whatever it says. A file made under it therefore does not record
+the option's code (113104) in (0012,0064). For a receiver of reports, build on
+`nopacs/strict:1`, which removes that text, or add a rule of your own:
+
+```
+{"name": "report-text", "selector": {"keyword": "TextValue"}, "action": {"remove": {}},
+ "reason": "what a person typed into a report may name the patient"}
+```
+
 ### UIDs that follow a listed twin
 
 Besides the attributes PS3.15 Table E.1-1 lists, two UID attributes that name

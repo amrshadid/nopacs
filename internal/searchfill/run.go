@@ -152,8 +152,8 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 				break
 			}
 			carried += n
-			rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Correction: s.Correction, Manifest: s.Manifest, Row: row, Skipped: skipped,
-				Instances: lines})
+			rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Correction: s.Correction, Manifest: s.Manifest, Lowest: s.Lowest, Row: row,
+				Skipped: skipped, Instances: lines})
 		}
 		got, err := r.cfg.Store.ApplySearchBackfill(ctx, tenant.SearchBackfillApply{JobID: jobID, After: after, Rows: rows, Now: r.cfg.Now()})
 		if errors.Is(err, tenant.ErrSearchBackfillStale) && stale < MaxStalePages {
@@ -202,12 +202,13 @@ func (r *Runner) remove(ctx context.Context, jobID string) (Result, error) {
 	}
 }
 
-// read returns the row of the series from the first line of its metadata
-// file, and true for a series whose metadata is missing or not in its form,
-// which is skipped. With instances, it reads every line too and returns
+// read returns the row of the series from the line of its metadata file its
+// values are read from (SearchBackfillSeries.Lowest), and true for a series
+// whose metadata is missing, not in its form or without that line, which is
+// skipped. With instances, it reads every line too and returns
 // each instance's row, read from the data set its line keeps as the archive
 // step reads it (search.ExtractInstanceJSON); a later line not in its form
-// ends the lines there, and the series keeps the row its first line gave:
+// ends the lines there, and the series keeps the row that line gave:
 // the instances no line read names are written with the catalog's columns
 // only, their values missing, never false. A storage that does not answer, or a metadata file that
 // cannot be read, is an error: the pass stops.
@@ -229,30 +230,31 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfill
 	}
 	defer func() { _ = rc.Close() }()
 	rd := sidecar.NewReader(rc)
-	line, _, err := rd.Next()
-	switch {
-	case errors.Is(err, io.EOF), errors.Is(err, sidecar.ErrFormat):
-		return search.Row{}, nil, true, nil
-	case err != nil:
-		return search.Row{}, nil, false, err
-	case rd.Version() != sidecar.Version || rd.Series() == nil:
-		return search.Row{}, nil, true, nil
-	}
-	// The lines are in order of SOP Instance UID: the first is the file the
-	// series' search values are read from, as the archive step reads them.
-	row := search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
-	if !instances {
-		return row, nil, false, nil
-	}
+	var row search.Row
 	var lines []tenant.SearchBackfillInstance
+	found := false
 	for {
-		lines = append(lines, tenant.SearchBackfillInstance{UID: line.SOPInstanceUID, Key: line.Key, Row: search.ExtractInstanceJSON(line.Dataset)})
-		line, _, err = rd.Next()
+		line, _, err := rd.Next()
 		switch {
 		case errors.Is(err, io.EOF), errors.Is(err, sidecar.ErrFormat):
-			return row, lines, false, nil
+			return row, lines, !found, nil
 		case err != nil:
 			return search.Row{}, nil, false, err
+		case rd.Version() != sidecar.Version || rd.Series() == nil:
+			return search.Row{}, nil, true, nil
+		}
+		// The file the series' search values are read from is the held one
+		// of the lowest SOP Instance UID, as the archive step reads them,
+		// and not always the first line: a deleted instance keeps its line
+		// until its purge, and its values are not the series' meanwhile.
+		if !found && (s.Lowest == "" || line.SOPInstanceUID == s.Lowest) {
+			found, row = true, search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
+			if !instances {
+				return row, nil, false, nil
+			}
+		}
+		if instances {
+			lines = append(lines, tenant.SearchBackfillInstance{UID: line.SOPInstanceUID, Key: line.Key, Row: search.ExtractInstanceJSON(line.Dataset)})
 		}
 	}
 }

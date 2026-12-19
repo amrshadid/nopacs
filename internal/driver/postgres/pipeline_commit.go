@@ -422,7 +422,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		}
 		// The rejection notes archived by this commit, with it, so a note
 		// archived is never one the runner does not know of.
-		notes, err := importSending().RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
+		notes, refused, err := importSending().RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
 		if err != nil {
 			return err
 		}
@@ -516,7 +516,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			return err
 		}
 		out.ManifestSHA256 = sqlkit.ToSHA256(sum)
-		return writeEvents(ctx, tx, importEvents...)
+		if err := writeEvents(ctx, tx, importEvents...); err != nil {
+			return err
+		}
+		// The audit entries of the notes the commit ignored, after the
+		// events, as every change writes its entry.
+		for _, a := range refused {
+			if err := t.audited(ctx, tx, a, nil); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return tenant.Series{}, err

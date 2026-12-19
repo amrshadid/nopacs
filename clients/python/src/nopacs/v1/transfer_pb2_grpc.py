@@ -37,7 +37,9 @@ class TransferServiceStub:
     profile, its naming rule and its checks apply, its labels are its own, and
     its storage quota admits each file as any other. What the target archives
     is the target's: nothing of the source's identity is carried but the
-    provenance row below.
+    provenance row below. Topics are not carried either: the target's patient,
+    studies and series start with none, and a move deletes the source's rows
+    with theirs.
 
     A transfer is one job, of the source tenant, that JobService shows with
     the id this service answers (its kind is one a client that does not know
@@ -123,7 +125,9 @@ class TransferServiceServicer:
     profile, its naming rule and its checks apply, its labels are its own, and
     its storage quota admits each file as any other. What the target archives
     is the target's: nothing of the source's identity is carried but the
-    provenance row below.
+    provenance row below. Topics are not carried either: the target's patient,
+    studies and series start with none, and a move deletes the source's rows
+    with theirs.
 
     A transfer is one job, of the source tenant, that JobService shows with
     the id this service answers (its kind is one a client that does not know
@@ -281,7 +285,9 @@ class TransferService:
     profile, its naming rule and its checks apply, its labels are its own, and
     its storage quota admits each file as any other. What the target archives
     is the target's: nothing of the source's identity is carried but the
-    provenance row below.
+    provenance row below. Topics are not carried either: the target's patient,
+    studies and series start with none, and a move deletes the source's rows
+    with theirs.
 
     A transfer is one job, of the source tenant, that JobService shows with
     the id this service answers (its kind is one a client that does not know

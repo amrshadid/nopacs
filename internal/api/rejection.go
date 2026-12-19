@@ -243,7 +243,10 @@ func (s rejectionService) UndoRejection(ctx context.Context, req *v1.UndoRejecti
 	defer release()
 	undos := 0
 	out, err := e.UndoRejection(ctx, rs, req.GetId(), req.GetReason(), func(_ tenant.Rejection, correction string, _ time.Time) master.AuditEntry {
-		f := access.Facts{Object: "correction/" + correction, Details: map[string]string{detailReason: req.GetReason(), "rejection": req.GetId()}}
+		f := facts
+		if correction != "" {
+			f.Object = "correction/" + correction
+		}
 		a := changeEntry(d, f)
 		if undos++; undos > 1 {
 			// One request claims its idempotency key once: the entries of
@@ -260,10 +263,8 @@ func (s rejectionService) UndoRejection(ctx context.Context, req *v1.UndoRejecti
 		return nil, c.failWith(d, st, facts, correctionError(err))
 	}
 	if undos == 0 {
-		// A rejection that hid nothing (each target refused, held or never
-		// found) has no correction to undo, so no entry went with a store
-		// write; the request is still a change of the rejection's state and
-		// is audited.
+		// The rejection was undone already: nothing changed, so no entry
+		// went with a store write, and the request is audited as a read is.
 		c.record(d, st, master.OutcomeDone, "", facts)
 	}
 	return &v1.UndoRejectionResponse{Rejection: rejectionMessage(out)}, nil

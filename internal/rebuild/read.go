@@ -329,8 +329,9 @@ type seriesRead struct {
 // the seal covers: a manifest with none, or one that does not verify, was
 // not written by an installation holding this tenant, for it, or it or its
 // metadata file was changed since, and the series is left out, counted,
-// rather than cataloged as the storage now says it is.
-func readSeries(ctx context.Context, st Storage, storage string, path label.Path, auth recordAuth) (seriesRead, error) {
+// rather than cataloged as the storage now says it is. Its search values are
+// those of its first instance gone does not hide.
+func readSeries(ctx context.Context, st Storage, storage string, path label.Path, gone *hides, auth recordAuth) (seriesRead, error) {
 	out := seriesRead{series: tenant.RebuiltSeries{Storage: storage, Path: path}}
 	mk, err := layout.ManifestKey(path)
 	if err != nil {
@@ -402,6 +403,7 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 	rd := sidecar.NewReader(io.TeeReader(rc, digest))
 	var instances []tenant.RebuiltInstance
 	var searched search.Row
+	haveSearch := false
 	why := ""
 	for why == "" {
 		line, _, err := rd.Next()
@@ -424,10 +426,12 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 			why = bad
 			break
 		}
-		if len(instances) == 0 {
-			// The lines are in order of SOP Instance UID: the first is the
-			// file the series' search values are read from.
-			searched = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
+		if !haveSearch && !gone.instances[hideKey(path, rd.Series().SeriesUID)][line.SOPInstanceUID] {
+			// The lines are in order of SOP Instance UID: the first that no
+			// delete hides is the file the series' search values are read
+			// from. A deleted file's line stays until its purge, and its
+			// values are not the shown series'.
+			searched, haveSearch = search.ExtractJSON(line.Dataset, line.SOPInstanceUID), true
 		}
 		instances = append(instances, in)
 	}

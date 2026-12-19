@@ -156,6 +156,10 @@ func (k Sending) SearchBackfillJob(ctx context.Context, id string) (tenant.Searc
 	return out, err
 }
 
+// lowestHeldSQL is the lowest SOP Instance UID series p holds, the file its
+// search values are read from; null when it holds none.
+const lowestHeldSQL = `(SELECT min(i.sop_instance_uid) FROM instances AS i WHERE i.series_id = p.id)`
+
 // SearchBackfillSeries implements tenant.SearchBackfills.
 func (k Sending) SearchBackfillSeries(ctx context.Context, after int64, limit int) ([]tenant.SearchBackfillSeries, error) {
 	if limit < 1 || limit > tenant.MaxSearchBackfillPage {
@@ -164,13 +168,18 @@ func (k Sending) SearchBackfillSeries(ctx context.Context, after int64, limit in
 	var out []tenant.SearchBackfillSeries
 	err := k.Host.Read(ctx, "the series cannot be listed", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT id, patient_label, study_label, label, storage, manifest_sha256, instances, '' AS correction_id FROM series WHERE id > ?
+		// The lowest instance is looked up for the page's series alone,
+		// each by its index.
+		return tx.Query(ctx, `SELECT p.id, p.patient_label, p.study_label, p.label, p.storage, p.manifest_sha256, p.instances, p.correction_id,
+				coalesce(CASE WHEN p.correction_id = '' THEN `+lowestHeldSQL+`
+				ELSE (SELECT min(h.sop_instance_uid) FROM hidden_instances AS h WHERE h.correction_id = p.correction_id AND h.series_id = p.id) END, '')
+			FROM (SELECT id, patient_label, study_label, label, storage, manifest_sha256, instances, '' AS correction_id FROM series WHERE id > ?
 			UNION ALL SELECT id, patient_label, study_label, label, storage, manifest_sha256, instances, correction_id FROM hidden_series WHERE id > ?
-			ORDER BY id, correction_id LIMIT ?`,
+			ORDER BY id, correction_id LIMIT ?) AS p ORDER BY p.id, p.correction_id`,
 			[]any{after, after, limit}, func(r Row) error {
 				var s tenant.SearchBackfillSeries
 				var manifest []byte
-				err := r.Scan(&s.ID, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage, &manifest, &s.Instances, &s.Correction)
+				err := r.Scan(&s.ID, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage, &manifest, &s.Instances, &s.Correction, &s.Lowest)
 				s.Manifest = ToSHA256(manifest)
 				out = append(out, s)
 				return err
@@ -234,6 +243,18 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 			// row, and the one read would undo it.
 			if ToSHA256(manifest) != r.Manifest {
 				return tenant.SearchBackfillStaleError(r.ID)
+			}
+			// A delete of an instance and its undo leave the manifest as it
+			// is and change which file the series' values are read from: a
+			// row read of another is not the series' any more.
+			if r.Correction == "" && r.Lowest != "" {
+				var lowest string
+				if _, err := tx.QueryRow(ctx, `SELECT coalesce(`+lowestHeldSQL+`, '') FROM series AS p WHERE p.id = ?`, []any{r.ID}, &lowest); err != nil {
+					return err
+				}
+				if lowest != r.Lowest {
+					return tenant.SearchBackfillStaleError(r.ID)
+				}
 			}
 			if bj.FillsInstances() {
 				// A series whose metadata could not be read gives its

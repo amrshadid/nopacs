@@ -4,55 +4,136 @@ package correct
 
 import (
 	"context"
-	"encoding/json"
+	"log/slog"
 
+	"github.com/amrshadid/nopacs/internal/blob"
+	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// searchAfterInstanceDelete returns, by Series Instance UID, the search row
-// of the series of a prepared instance delete read from the next lowest
-// instance the series holds, for the publish to give the series when its row
-// was read from the instance deleted. Nil when the series holds no other
-// instance, or its metadata cannot be read: the row then stays, as it was,
-// which is the values of a file of the same series.
-func (e *Engine) searchAfterInstanceDelete(ctx context.Context, c tenant.Correction) map[string]search.Row {
-	reads, ok := e.cfg.Store.(tenant.InstanceReads)
+// SeriesLeft reads what a series holds once deletes of its instances hide
+// them: the search row the series then has.
+type SeriesLeft struct {
+	// Store is the tenant's database.
+	Store interface {
+		CorrectionSeries(ctx context.Context, id string) ([]tenant.CorrectionSeries, error)
+		tenant.InstanceReads
+	}
+	// OpenStorage returns one of the tenant's storages by name, which stays
+	// the caller's to close.
+	OpenStorage func(ctx context.Context, name string) (blob.Store, error)
+	// Log takes the warning of a series whose metadata cannot be read.
+	Log *slog.Logger
+	// Gone are the instances, by SOP Instance UID, other deletes hide beside
+	// the one asked about while the catalog still shows them.
+	Gone map[string]bool
+}
+
+// Search returns, by Series Instance UID, the search row of the series of the
+// delete c of one instance, read from the lowest instance the series holds
+// without it, for the delete to give the series when its row was read from
+// the instance deleted. Nil when the series holds no other instance, or its
+// metadata cannot be read, which is logged: the series is then left with no
+// search value, since the deleted file's are not its own any more.
+func (l SeriesLeft) Search(ctx context.Context, c tenant.Correction) map[string]search.Row {
+	rows, err := l.read(ctx, c)
+	if err != nil {
+		l.Log.Warn("the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt",
+			"correction", c.ID, "error", fault.Message(err))
+	}
+	return rows
+}
+
+// read is Search, with why there is no row.
+func (l SeriesLeft) read(ctx context.Context, c tenant.Correction) (map[string]search.Row, error) {
+	seriesList, err := l.Store.CorrectionSeries(ctx, c.ID)
+	if err != nil || len(seriesList) != 1 {
+		return nil, err
+	}
+	s := seriesList[0]
+	next, err := l.lowest(ctx, s, c.Target.Instance)
+	if fault.KindOf(err) == fault.NotFound {
+		return nil, nil // the catalog holds no such series to give a row to
+	}
+	if err != nil || next == "" {
+		return nil, err
+	}
+	st, err := l.OpenStorage(ctx, s.Storage)
+	if err != nil {
+		return nil, err
+	}
+	line, err := lineOf(ctx, st, s.Path, next)
+	if err != nil {
+		return nil, err
+	}
+	row, ok := search.ExtractLine(line, next)
 	if !ok {
+		return nil, fault.New(fault.Precondition, "the metadata keeps no header of the series' next instance")
+	}
+	return map[string]search.Row{s.SeriesUID: row}, nil
+}
+
+// lowest returns the lowest SOP Instance UID the series holds beside uid and
+// those gone, or "" when it holds none.
+func (l SeriesLeft) lowest(ctx context.Context, s tenant.CorrectionSeries, uid string) (string, error) {
+	page := master.Page{Limit: 2}
+	if len(l.Gone) > 0 {
+		page.Limit = 1000
+	}
+	for {
+		held, next, err := l.Store.ListHeldInstances(ctx, s.Path, page)
+		if err != nil {
+			return "", err
+		}
+		for _, in := range held {
+			if in.SOPInstanceUID != uid && !l.Gone[in.SOPInstanceUID] {
+				return in.SOPInstanceUID, nil
+			}
+		}
+		if next == "" {
+			return "", nil
+		}
+		page.Cursor = next
+	}
+}
+
+// searchAfterInstanceDelete returns the search row the series of a prepared
+// instance delete has once it is published (SeriesLeft.Search).
+func (e *Engine) searchAfterInstanceDelete(ctx context.Context, c tenant.Correction) map[string]search.Row {
+	store, ok := e.cfg.Store.(interface {
+		tenant.Corrections
+		tenant.InstanceReads
+	})
+	if !ok {
+		return nil
+	}
+	return SeriesLeft{Store: store, OpenStorage: e.cfg.OpenStorage, Log: e.cfg.Log}.Search(ctx, c)
+}
+
+// lineShownAgain returns, for a committed delete of one instance, the
+// instance's line of its series' metadata, which keeps it until the purge,
+// for the undo to read the series' search values again from; nil for any
+// other correction. A line that cannot be read does not refuse the undo: it
+// is logged, and the undo leaves the attributes it cannot answer for empty.
+func (e *Engine) lineShownAgain(ctx context.Context, c tenant.Correction) []byte {
+	if c.Kind != record.KindDelete || c.Level != record.LevelInstance || c.State != record.StateCommitted {
 		return nil
 	}
 	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
 	if err != nil || len(seriesList) != 1 {
 		return nil
 	}
-	s := seriesList[0]
-	held, _, err := reads.ListHeldInstances(ctx, s.Path, master.Page{Limit: 2})
-	if err != nil {
-		return nil
-	}
-	next := ""
-	for _, in := range held {
-		if in.SOPInstanceUID != c.Target.Instance {
-			next = in.SOPInstanceUID
-			break
+	st, err := e.cfg.OpenStorage(ctx, seriesList[0].Storage)
+	if err == nil {
+		var line []byte
+		if line, err = lineOf(ctx, st, seriesList[0].Path, c.Target.Instance); err == nil {
+			return line
 		}
 	}
-	if next == "" {
-		return nil
-	}
-	st, err := e.cfg.OpenStorage(ctx, s.Storage)
-	if err != nil {
-		return nil
-	}
-	raw, err := lineOf(ctx, st, s.Path, next)
-	if err != nil {
-		return nil
-	}
-	var line sidecar.Instance
-	if json.Unmarshal(raw, &line) != nil || len(line.Dataset) == 0 {
-		return nil
-	}
-	return map[string]search.Row{s.SeriesUID: search.ExtractJSON(line.Dataset, next)}
+	e.cfg.Log.Warn("the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete",
+		"correction", c.ID, "error", fault.Message(err))
+	return nil
 }

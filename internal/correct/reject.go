@@ -498,7 +498,9 @@ func (e *Engine) settleWithdrawn(ctx context.Context, run RejectRun, w tenant.Re
 // UndoRejection undoes every delete a rejection made, through the
 // corrections' own undo, then records the rejection undone. A rejection
 // with a delete purging or purged cannot be undone: nothing is undone, and
-// the refusal says so. audit returns the entry of each delete's undo.
+// the refusal says so. audit returns the entry of each delete's undo, or,
+// with an empty correction, the one entry of an undo with no delete to
+// undo, written with the rejection's change of state.
 func (e *Engine) UndoRejection(ctx context.Context, store tenant.Rejections, id, reason string,
 	audit func(r tenant.Rejection, correction string, now time.Time) master.AuditEntry, guard tenant.Guard) (tenant.Rejection, error) {
 	r, err := store.Rejection(ctx, id)
@@ -533,7 +535,12 @@ func (e *Engine) UndoRejection(ctx context.Context, store tenant.Rejections, id,
 			return r, err
 		}
 	}
-	return store.UndoneRejection(ctx, id, e.now())
+	now := e.now()
+	if len(standing) > 0 {
+		return store.UndoneRejection(ctx, id, now, nil, nil)
+	}
+	entry := audit(r, "", now)
+	return store.UndoneRejection(ctx, id, now, &entry, guard)
 }
 
 // RejectionSummary is the details of a rejection's durable audit entry:

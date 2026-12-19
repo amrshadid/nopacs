@@ -307,7 +307,9 @@ taken off that list, or marked, after.
   trusts. DIMSE user identity is not offered.
 - A peer that keeps both copies of an instance sent twice keeps both: the same
   SOP Instance UID with the same bytes is a repeat to every peer tried, but not
-  to every peer there is.
+  to every peer there is. One that refuses a repeat (status `0111`) holds the
+  instance, yet the job lists it as refused and ends partial; its failures show the
+  status.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.

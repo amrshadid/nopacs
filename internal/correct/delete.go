@@ -417,10 +417,15 @@ func (e *Engine) undoWrites(ctx context.Context, c tenant.Correction) error {
 func (e *Engine) Undo(ctx context.Context, id, reason string, audit master.AuditEntry, guard tenant.Guard) (tenant.Correction, error) {
 	// An edit's undo writes its series' manifests and metadata before the
 	// store publishes it (UndoEdit).
-	if cur, err := e.cfg.Store.Correction(ctx, id); err == nil && cur.Kind == record.KindEdit {
+	cur, err := e.cfg.Store.Correction(ctx, id)
+	if err == nil && cur.Kind == record.KindEdit {
 		return e.UndoEdit(ctx, id, reason, audit, guard)
 	}
-	c, err := e.cfg.Store.UndoCorrection(ctx, id, reason, e.now(), audit, guard)
+	var line []byte
+	if err == nil {
+		line = e.lineShownAgain(ctx, cur)
+	}
+	c, err := e.cfg.Store.UndoDelete(ctx, id, reason, line, e.now(), audit, guard)
 	if err != nil {
 		return c, err
 	}

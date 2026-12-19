@@ -239,7 +239,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		return tenant.Series{}, err
 	}
 	var out tenant.Series
-	err := t.write(ctx, "the series cannot be committed", func(tx *sql.Tx, _ *tenantStatements) error {
+	err := t.write(ctx, "the series cannot be committed", func(tx *sql.Tx, s *tenantStatements) error {
 		if c.Fence != nil {
 			if err := checkFence(ctx, tx, *c.Fence); err != nil {
 				return err
@@ -364,9 +364,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		}
 		// The rejection notes archived by this commit, with it, so a note
 		// archived is never one the runner does not know of.
-		notes, err := importInTx(tx, func(k sqlkit.Sending, x sqlkit.SendingTx) ([]tenant.EventRecord, error) {
-			return k.RecordRejectionNotes(ctx, x, c, receiver)
-		})
+		notes, refused, err := (sqlkit.Sending{D: sendingDialect}).RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
 		if err != nil {
 			return err
 		}
@@ -464,8 +462,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		}
 		out.ManifestSHA256 = sqlkit.ToSHA256(sum)
 		// The events of the import jobs the commit ended, and the
-		// reception's progress, last.
-		return writeImportEvents(ctx, tx, importEvents)
+		// reception's progress, last but for the audit entries of the notes
+		// it ignored.
+		if err := writeImportEvents(ctx, tx, importEvents); err != nil {
+			return err
+		}
+		for _, a := range refused {
+			if err := audited(ctx, tx, s, a, nil); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return tenant.Series{}, err

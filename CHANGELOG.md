@@ -661,6 +661,25 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- De-identification removes the whole of an overlay whose Overlay Data the
+  profile does not keep: its description, label, rows and columns too, at
+  the top level and inside sequence items, and any overlay in a group the
+  standard does not define (6020 to 60FE) that no rule names. Files already
+  archived are not changed.
+- Files de-identified with `annex-e/clean-structured-content` no longer
+  record the option's code (113104): text a person typed into a report stays
+  under this option alone. Use `nopacs/strict:1` or a rule for Text Value
+  (0040,A160).
+- A series no longer answers a search with the values of a deleted file, or
+  of another file after the delete is undone: after a fill of a search
+  attribute, a rebuild, a restore, or a delete whose series' metadata could
+  not be read (the series then has no value, and the server logs it).
+- A restore or an import keeps which rejection a delete belongs to, and that
+  only a person purges it.
+- The audit entry of a refused rejection note, and of an undo that hid
+  nothing, is written in the change's own transaction.
+- The preview and the result of a transfer to another tenant say that topics
+  are not carried.
 - A receiver that de-identifies quarantines a file in an unknown transfer
   syntax instead of reading it by guess.
 - A C-FIND series or image answer declares its character set when it holds

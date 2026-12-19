@@ -276,8 +276,10 @@ func TestAnnexEBasesAreFrozen(t *testing.T) {
 
 // TestMethodCodesFollowTheStoredNames guards that the codes a version
 // records follow the options its stored base names give, whatever their
-// edition, in the order of the profile and its options, and that a base of
-// another family has none.
+// edition, in the order of the profile and its options, that a base of
+// another family has none, and that Clean Structured Content records none: its
+// rules leave the text typed into a report, which its code (113104) would say
+// was cleaned.
 func TestMethodCodesFollowTheStoredNames(t *testing.T) {
 	var got []string
 	for _, c := range MethodCodes([]string{"annex-e/retain-uids:2026d", "nopacs/strict:1", "annex-e/basic:2025a"}) {
@@ -285,6 +287,11 @@ func TestMethodCodesFollowTheStoredNames(t *testing.T) {
 	}
 	if strings.Join(got, " ") != "113100 113110" {
 		t.Errorf("codes %v", got)
+	}
+	for _, c := range MethodCodes([]string{AnnexE("basic"), AnnexE("clean-structured-content")}) {
+		if c.Value != "113100" {
+			t.Errorf("the code %s (%s) is recorded for Clean Structured Content", c.Value, c.Meaning)
+		}
 	}
 	if _, _, ok := AnnexEName("nopacs/strict:1"); ok {
 		t.Error("a composite read as an Annex E base")

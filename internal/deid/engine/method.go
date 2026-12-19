@@ -26,7 +26,8 @@ import (
 // (anonymize.RecordDeidentificationMethod): Patient Identity Removed
 // (0012,0062) YES; De-identification Method Code Sequence (0012,0064)
 // with the PS3.16 CID 7050 code of each Annex E base the profile version
-// was built on (profile.MethodCodes); and De-identification Method
+// was built on, but for the options whose code claims more than their rules
+// do (profile.MethodCodes); and De-identification Method
 // (0012,0063), LO of any number of values (PS3.6), holding those codes'
 // meanings, then the method the caller names, then this build's version
 // and the DICOM library's: what a stored profile version does depends on

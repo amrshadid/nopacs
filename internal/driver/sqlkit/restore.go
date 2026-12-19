@@ -191,7 +191,7 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 			if err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, &c, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
+			if err := k.undoDeleteIn(ctx, tx, &c, nil, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `UPDATE corrections SET records_state = ? WHERE id = ?`, string(rec.State), rec.ID)
@@ -448,6 +448,11 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 			if err := k.hideTarget(ctx, tx, id, r, d.Snapshots); err != nil {
 				return err
 			}
+			if r.instance != nil {
+				if err := applyDeleteSearch(ctx, tx, id, r, d.Search); err != nil {
+					return err
+				}
+			}
 			// As the delete's publish does: a series hidden whole leaves the
 			// replicas' rows, one an instance delete changed is queued
 			// again. The restore's step carries no time; a replica's
@@ -554,8 +559,9 @@ func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Corre
 	if rec.TargetIDs != nil {
 		ids = *rec.TargetIDs
 	}
-	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ? WHERE id = ?`,
-		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ?,
+		rejection_id = ?, manual_purge = ? WHERE id = ?`,
+		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.RejectionID, k.D.Bool(rec.ManualPurge), rec.ID); err != nil {
 		return err
 	}
 	switch {

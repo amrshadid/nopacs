@@ -79,7 +79,12 @@ inside a sequence item, and the Icon Image Sequence, are always removed. An
 overlay embedded in the unused high bits of uncompressed pixels (a retired form
 with no Overlay Data of its own) follows the profile's rule for its group's
 Overlay Data: the basic profile removes Overlay Data, so the overlay's bit is
-cleared in every sample and the record says which bit. A pixel
+cleared in every sample and the record says which bit. What no rule names of an
+overlay whose Overlay Data the profile does not keep (its description, its label,
+its rows and columns) is removed with it: the table names only the data and the
+comments, and the description is free text. An overlay in a group the standard
+does not define (6020 to 60FE) is removed too, unless a rule of the profile names
+it or the profile keeps every overlay. A pixel
 rule: `redact` fills rectangles in every frame
 (an image stored in a lossless syntax keeps it; one in a lossy syntax is written
 uncompressed, and its record says so), `detect` fills what the text detector

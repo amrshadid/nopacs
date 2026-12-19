@@ -4,7 +4,6 @@ package receive
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -136,6 +135,8 @@ func (p *Pipeline) noteOf(ctx context.Context, rcv tenant.Receiver, f tenant.Rec
 	if n.Ignored != "" {
 		// A note not applied keeps no targets: nothing it names is acted on.
 		n.Targets = nil
+		audit := noteAudit(p.cfg.Tenant, rcv, *n, p.now())
+		n.Audit = &audit
 	}
 	return n, nil
 }
@@ -190,8 +191,8 @@ func (p *Pipeline) noteAsReceived(ctx context.Context, rcv tenant.Receiver, f te
 }
 
 // noteAudit is the durable audit entry of a note archived but not applied:
-// refused, its caller and the reason, made once per note (its id comes
-// from the note's archived UID, so a step run again writes nothing new).
+// refused, its caller and the reason, written by the commit that records
+// the note. Its id comes from the note's archived UID, one per note.
 func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, now time.Time) master.AuditEntry {
 	d := map[string]string{"title": string(n.Title), "receiver": rcv.Name}
 	if n.Caller.CallingAETitle != "" {
@@ -203,18 +204,4 @@ func noteAudit(tenantName string, rcv tenant.Receiver, n tenant.RejectionNote, n
 	return master.AuditEntry{ID: endedAuditID("rejection:" + n.SOPInstanceUID), Time: now, LocalUser: "server",
 		Method: tenant.RejectionAuditMethod(rcv.Type), TenantName: tenantName, Object: "receiver/" + rcv.Name,
 		Outcome: master.OutcomeRefused, Reason: n.Ignored, RemoteAddress: n.Caller.Address, Details: d}
-}
-
-// auditIgnoredNotes writes the refused entry of each note of a commit that
-// is not applied; a failure is logged and the commit stands.
-func (p *Pipeline) auditIgnoredNotes(ctx context.Context, rcv tenant.Receiver, notes []tenant.RejectionNote) {
-	for _, n := range notes {
-		if n.Ignored == "" {
-			continue
-		}
-		err := p.store.AppendAudit(ctx, noteAudit(p.cfg.Tenant, rcv, n, p.now()))
-		if err != nil && !errors.Is(err, master.ErrDuplicateAuditID) {
-			p.log.Warn("the audit entry of a rejection note not applied could not be written", "reason", safe(err))
-		}
-	}
 }

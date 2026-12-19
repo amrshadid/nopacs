@@ -261,7 +261,12 @@ func AnnexEName(name string) (option, edition string, ok bool) {
 // De-identification Method Code Sequence (0012,0064) (PS3.15 E.1.1). Clean
 // Pixel Data's code is not among them: it says the pixels of the file were
 // cleaned, which is true only of a file a pixel rule filled, and the engine
-// adds it to that file alone (CleanPixelDataCode).
+// adds it to that file alone (CleanPixelDataCode). Nor is Clean Structured
+// Content's (113104): PS3.15 E.3.4 asks for the content items of Table
+// E.3.4-1 to be cleaned by the concept each one names, and the base applies
+// the option's column of Table E.1-1, by element and VR. A name or a UID in
+// an item is replaced, and the text a person typed in one stays, so a file
+// under it is not what the code claims.
 func MethodCodes(bases []string) []anonymize.MethodCode {
 	have := map[string]bool{}
 	for _, b := range bases {
@@ -271,7 +276,7 @@ func MethodCodes(bases []string) []anonymize.MethodCode {
 	}
 	var out []anonymize.MethodCode
 	for _, b := range annexE {
-		if have[b.name] && b.kind != annexECleanPixels {
+		if have[b.name] && b.kind != annexECleanPixels && b.code != anonymize.MethodCleanStructuredContent {
 			out = append(out, b.code.Code())
 		}
 	}

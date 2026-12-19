@@ -393,8 +393,9 @@ func checkFree(ctx context.Context, tx SendingTx, id string) error {
 }
 
 // showTarget puts back every row a delete hid, and moves the running
-// totals back; it returns the counts it put back.
-func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correction) error {
+// totals back. line is the line of the series' metadata of the instance a
+// delete of one hid, nil for another delete or a line not read.
+func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correction, line []byte) error {
 	id := c.ID
 	if err := checkFree(ctx, tx, id); err != nil {
 		return err
@@ -490,10 +491,19 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	}); err != nil {
 		return err
 	}
-	// A delete keeps no line of the instance it hid: the kept row is given
-	// back.
-	if err := RestoreEditSearch(ctx, tx, id, nil); err != nil {
+	// The series' values are read again from the file shown again, when the
+	// delete took the series' row from it.
+	var restored map[string][]byte
+	if line != nil {
+		restored = map[string][]byte{c.Target.Instance: line}
+	}
+	if err := RestoreEditSearch(ctx, tx, id, restored); err != nil {
 		return err
+	}
+	if len(seriesList) == 0 && c.Target.Instance != "" {
+		if err := showInstanceSearch(ctx, tx, id, c.Target.Instance, line); err != nil {
+			return err
+		}
 	}
 	return dropHidden(ctx, tx, id)
 }
