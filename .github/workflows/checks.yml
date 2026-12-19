@@ -247,9 +247,9 @@ jobs:
   # its 15 minutes when the builds were its last steps.
   # go test -race over the whole tree, split by package into six shards that
   # run side by side: on one runner it takes far longer than an hour. Each
-  # shard takes every sixth package of go list, so a package added later
-  # lands in a shard without a change here. The newest Go only; the older Go
-  # builds and vets in the Linux job. A pull request into develop runs only
+  # shard's packages are dealt by scripts/lib/sh/shard.sh, the longest ones
+  # apart, so a package added later lands in a shard without a change here.
+  # The newest Go only; the older Go builds and vets in the Linux job. A pull request into develop runs only
   # the packages its change affects. A shard's packages run side by side,
   # so a long package (internal/api, about 25 minutes alone) can take twice
   # that next to other long ones: hence 80 minutes a run.
@@ -291,7 +291,7 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          pkgs=$(awk -v k="$SHARD" 'NF && NR % 6 == k % 6' <<< "$all")
+          pkgs=$(scripts/lib/sh/shard.sh "$SHARD" 6 <<< "$all")
           if [ -z "$pkgs" ]; then
             echo "No package of this shard is affected by the change."
             exit 0
@@ -715,7 +715,7 @@ jobs:
   # timing differ there. The newest Go only; the older Go is tested on Linux.
   # The tests run about eleven times slower there than on a laptop (SQLite
   # syncs every commit to disk), so the tree is split by package into four
-  # shards that run side by side, every fourth package of go list each, as the
+  # shards that run side by side, dealt by scripts/lib/sh/shard.sh, as the
   # race job does.
   windows:
     name: Windows - Go 1.27 ${{ matrix.shard }}/4
@@ -751,7 +751,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 4 == k % 4')
+          pkgs=$(go list ./... | scripts/lib/sh/shard.sh "$SHARD" 4)
           echo "$pkgs"
           go test -count=1 -timeout 50m $pkgs
 
