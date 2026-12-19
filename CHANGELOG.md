@@ -8,6 +8,19 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- `nopacs-server init --json` prints what it made (data directory, key file
+  path, master database) as one JSON document with no secret in it; `init`
+  never asks a question.
+- The release workflow makes an SPDX software bill of materials for each
+  program file and attests it to the file, scans the image for known
+  vulnerabilities before pushing it (a critical one with a fix fails the
+  release), and the release notes say how to verify both.
+- Dependency updates are proposed weekly, grouped, for the Go modules, the
+  workflows' actions, the container image's base and both clients' packages.
+- A security policy with response targets and the releases that get fixes.
+- Two checks, `make check-install-container` and `make
+  check-install-systemd`, run the container and systemd install pages from a
+  clean machine to a study sent and read back.
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);

@@ -520,6 +520,18 @@ check-worklist:
 check-links:
 	NOPACS_DCMTK="$(DCMTK)" $(GO) test -count=1 -v -run '^TestDownloadLinksThroughServe$$' ./internal/servecmd
 
+# The install recipes of the container and systemd pages, run on clean storage
+# from install to one study received and read back. They need Docker, dcmtk's
+# storescu, jq and a Python with pydicom; each removes what it made.
+.PHONY: check-install-container check-install-systemd
+check-install-container:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-container: no interpreter $(PYTHON)" >&2; exit 1; }
+	PYTHON=$(PYTHON) scripts/check/install-container.sh
+
+check-install-systemd:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-systemd: no interpreter $(PYTHON)" >&2; exit 1; }
+	PYTHON=$(PYTHON) scripts/check/install-systemd.sh
+
 # Download links and the reading proof against each S3 server s3-up started.
 # The bucket is made first with curl's SigV4 (a server never makes one).
 .PHONY: check-links-s3 prove-reading-s3

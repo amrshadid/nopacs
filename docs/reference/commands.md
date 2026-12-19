@@ -3840,6 +3840,7 @@ Usage: `nopacs-server init [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--json` | bool |  | print one JSON document of what was made instead of the text, for a script |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 
 ### `nopacs-server licenses`

@@ -69,18 +69,50 @@ without attaching it.
 
 ## Supported versions
 
-Until the first release, only the `develop` branch is supported. After it, the
-latest release is.
+A fix is made for the newest release, and for nothing older: a site that runs an
+older release is asked to move to the newest, whose upgrade notes are in
+[Upgrading](docs/operate/upgrading.md). Until a stable release exists, the
+newest release is the latest pre-release (for example `v0.1.0-rc.1`). The
+`develop` branch always carries the newest fixes before they are released.
 
-## What happens after a report
+| Version | Gets security fixes |
+|---|---|
+| The newest release (pre-release until the first stable one) | Yes |
+| The `develop` branch | Yes, first |
+| Any older release | No: move to the newest |
 
-All of this is best effort: NoPACs is maintained by a small team and we make
-no promise of times.
+Once a stable line exists, the newest stable release and the one before it get
+fixes for a critical or high problem for six months after the newer one is
+released; this page is changed before that begins.
 
-1. We acknowledge the report.
-2. We assess it and may ask you for more detail.
-3. We fix it on `develop` and prepare a release.
-4. We publish a security advisory that describes the problem and the fix.
-5. We credit you in the advisory if you want, under the name you give.
+## What happens after a report, and when
 
-Please keep the report private until the advisory is published.
+NoPACs is maintained by a small team. The times below are targets that the
+project aims to meet and states in public; they are not a contract, and a
+report that needs more time is told so.
+
+| Step | Target, counted from the report |
+|---|---|
+| We acknowledge the report | 3 working days |
+| We say whether we accept it, and how we rate it (critical, high, medium or low), or ask you for more detail | 10 working days |
+| A fix for a critical or high problem is on `develop` and released | 30 days |
+| A fix for a medium or low problem is released | with a release within 90 days |
+| We publish the security advisory, with the fix | when the fix is released |
+
+After that:
+
+1. We tell you before the advisory is public, and agree its date with you when
+   you ask for one; a problem already used against people is published at once.
+2. The advisory describes the problem, the releases it touches and the fix, and
+   credits you if you want, under the name you give.
+3. A report that is not accepted is answered with the reason.
+
+Please keep the report private until the advisory is published. The release
+notes and the changelog name a security fix only after the advisory is out.
+
+## Check what you download
+
+A release's program files and its container image carry a signed statement of
+where they were built. Releases after `v0.1.0-rc.1` also carry a software bill
+of materials for each program file. How to check them is in the notes of each release and in
+[the install page](docs/start/install.md).

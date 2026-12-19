@@ -1,0 +1,90 @@
+# Dependency updates: one pull request a week per kind of dependency, into
+# develop, so every update passes the same checks as any other change. Minor and
+# patch updates of a kind are grouped into that one pull request; a major
+# update is a pull request of its own, because it may break the build and is
+# read on its own.
+#
+# Not here, on purpose:
+#   - go-dicom is pinned by hand to a release of its own and moved with the
+#     work that needs it, so the module is ignored below.
+#   - scripts/requirements/*.txt hold every wheel's SHA-256 (made by hash.sh);
+#     an update that changes a version and not the hashes would fail
+#     pip's --require-hashes, so they are changed by that script.
+version: 2
+
+updates:
+  # The Go modules of the server and the command line.
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: github.com/amrshadid/go-dicom
+    groups:
+      go-modules:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+
+  # The actions the workflows use, and those of the repository's own
+  # composite actions. Each is pinned to a commit with its release in a
+  # comment; dependabot moves both together.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "ci(deps)"
+    open-pull-requests-limit: 5
+
+  # The base images of the Dockerfile (the Go builder and the final stage).
+  - package-ecosystem: docker
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      images:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "build(deps)"
+    open-pull-requests-limit: 3
+
+  # The TypeScript client's packages.
+  - package-ecosystem: npm
+    directory: /clients/typescript
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      typescript-client:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+
+  # The Python client's dependencies, from its pyproject.toml.
+  - package-ecosystem: pip
+    directory: /clients/python
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python-client:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
