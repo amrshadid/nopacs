@@ -18,6 +18,10 @@ All notable changes to NoPACs are written here. The form is
 - Dependency updates are proposed weekly, grouped, for the Go modules, the
   workflows' actions, the container image's base and both clients' packages.
 - A security policy with response targets and the releases that get fixes.
+- The Python and TypeScript clients are ready to be published as `nopacs` on
+  PyPI and npm: they carry the release's version, and a workflow started by
+  hand on a release's tag builds them, installs and uses them against a real
+  server, and publishes them after an approval, with no stored token.
 - Two checks, `make check-install-container` and `make
   check-install-systemd`, run the container and systemd install pages from a
   clean machine to a study sent and read back.

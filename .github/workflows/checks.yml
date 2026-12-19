@@ -880,6 +880,9 @@ jobs:
       - name: Comments cite nothing outside the repository
         run: make check-comments
 
+      - name: Both client packages carry the version of VERSION
+        run: make client-versions-check
+
       - name: buf lint
         run: make proto-lint
 

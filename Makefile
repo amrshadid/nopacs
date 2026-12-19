@@ -1150,6 +1150,24 @@ client-python-check:
 client-python-test:
 	$(PYTHON) -m pytest clients/python/tests
 
+# The version of both client packages is the file VERSION's: client-versions
+# writes it, client-versions-check fails when one carries another.
+.PHONY: client-versions client-versions-check
+client-versions:
+	python3 scripts/tools/client-versions.py
+
+client-versions-check:
+	python3 scripts/tools/client-versions.py --check
+
+# Both client packages as a person gets them: built into CLIENT_PACKAGES (a new
+# folder), what they hold looked at, installed outside the repository, and
+# used against this tree's server. PYTHON needs the packages of
+# scripts/requirements/client-python.txt.
+CLIENT_PACKAGES ?= bin/client-packages
+.PHONY: check-client-packages
+check-client-packages:
+	$(PYTHON) scripts/check/client-packages.py --out "$(CLIENT_PACKAGES)"
+
 # The generated TypeScript client, the same two checks. Its packages come from
 # its own lockfile, so each target installs them with npm ci first, without
 # running any package's install script. The tests build and start the server,
