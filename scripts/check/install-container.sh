@@ -54,7 +54,7 @@ cleanup() {
 	set +e
 	local ids
 	ids=$($DOCKER ps -aq --filter "name=^/$P-")
-	[ -z "$ids" ] || $DOCKER rm -f $ids > /dev/null
+	[ -z "$ids" ] || $DOCKER rm -f -v $ids > /dev/null
 	ids=$($DOCKER volume ls -q --filter "name=^$P-")
 	[ -z "$ids" ] || $DOCKER volume rm $ids > /dev/null
 	[ -z "$built" ] || $DOCKER rmi "$built" > /dev/null 2>&1
@@ -92,7 +92,7 @@ $DOCKER volume create "$P-tls" > /dev/null
 $DOCKER create --name "$P-tlsload" -v "$P-tls:/etc/nopacs" "$IMAGE" > /dev/null
 $DOCKER cp "$work/cert.pem" "$P-tlsload:/etc/nopacs/cert.pem"
 $DOCKER cp "$work/key.pem" "$P-tlsload:/etc/nopacs/key.pem"
-$DOCKER rm "$P-tlsload" > /dev/null
+$DOCKER rm -v "$P-tlsload" > /dev/null
 
 # 1. The installation: the documented command, with --json, in a container
 # of its own that is removed afterward.
