@@ -13,7 +13,8 @@
 // "panic-struct" (it panics with a value holding PanicSecret), "wait" (it
 // holds the request for Standins.Delay), "block" (it waits for the request's
 // deadline), "stuck" (it ignores its context and waits for
-// Standins.Release), "huge" (it answers more than the 4 MiB limit),
+// Standins.Release), "held" (it waits for Standins.Release or the end of its
+// context), "huge" (it answers more than the 4 MiB limit),
 // "huge-json" (an answer under the limit in protobuf and over it in JSON);
 // any other token answers an empty page. CreateTenant echoes the tenant it is given, so the secret field of
 // its request reaches the log path.
