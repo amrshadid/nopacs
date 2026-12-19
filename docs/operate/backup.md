@@ -1184,7 +1184,12 @@ storage, so the restore refuses a storage whose record:
   another copy of the storage: the original that a restored installation
   reaches, which the live installation may still write, or a copy older than
   the backup. Point the storage at the right place. Give `--take-over` only if
-  this is that place and nothing else writes it.
+  this is that place and nothing else writes it. Rarely it is the tenant's own
+  record: when the write of the record failed twice in a row (an S3 storage that
+  stopped answering) and the first one arrived after the second was tried, it
+  cannot be told from a copy's, so the tenant is fenced with nothing
+  lost, and the reason says that a write was not finished. If nothing else
+  writes the storage, `--reconcile-only --take-over` and a reclaim end it.
 
 It refuses in the same way a storage that holds **no owner record** where the
 backup (or the restored database) says the tenant wrote one: the original of an
@@ -1432,6 +1437,24 @@ relabel or a replace made there never reaches this installation's catalog.
 Serving from it would keep handing out what the new owner withdrew (the files
 stay on the storage until its purge, after the grace), to keys the new owner
 cannot revoke.
+
+A storage's name outlives the storage: the database keeps what it wrote for a
+name after `storage delete`. An empty storage may be deleted and added again
+under its name, or pointed elsewhere, all the same, at a place that holds
+nothing. It may go back to the place it was at, with its owner record still there
+(a bucket; a directory must be empty), only while no record was written elsewhere
+since: once an export or a reclaim wrote one at its new place, or tried to, the
+old place is refused, since the database no longer holds what tells it from
+another copy's. A place that holds another installation's record, or another
+copy's, or files and no record, or that cannot be read, is refused before
+anything is saved, and the tenant goes on serving. A name that never had a record
+is refused a place that holds one; a place with files and no record, or one that
+does not answer yet, is taken.
+
+A backup made while a storage's record waited to be written (a storage just
+given an empty place, an export or a reclaim that could not write it) does not
+take that storage from the installation it was made from: its restore is refused
+the record written since, unless told `--take-over`.
 
 The server checks the owner records when a tenant starts, every 30 seconds, and
 before each purge, relabel and replace step. A fence is kept in the master

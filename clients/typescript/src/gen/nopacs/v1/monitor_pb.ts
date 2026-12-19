@@ -1825,7 +1825,8 @@ export type CatalogChanged = Message<"nopacs.v1.CatalogChanged"> & {
   toLabel: string;
 
   /**
-   * The instances the change covers.
+   * The instances the change covers; 0 for a masked key when it acts on a
+   * whole patient.
    *
    * @generated from field: int64 instances = 8;
    */
@@ -2468,7 +2469,8 @@ export type PatientMerged = Message<"nopacs.v1.PatientMerged"> & {
   toPatientLabel: string;
 
   /**
-   * The studies that moved.
+   * The studies that moved; 0 for a masked key, as are the series and the
+   * instances.
    *
    * @generated from field: int64 studies = 5;
    */
@@ -5881,14 +5883,23 @@ export const MonitorService: GenService<{
    *
    * For a masked key (one that may see only de-identified data), a stream,
    * live and from a cursor alike, carries an event only when everything it
-   * names is something that key may read elsewhere: a change of topics only
-   * of a row whose topics it may read (a series or study archived as
-   * received, and a patient none of whose studies it may see, are left
-   * out); a job's step or progress only of a job it may read (a change of
+   * names is something that key may read elsewhere. An event that names a
+   * patient, a study or a series, of whatever type, is carried only while
+   * the key may see each row it names: a series or study archived as
+   * received, a patient none of whose studies it may see, and a row the
+   * catalog no longer holds (deleted, or merged into another patient) are
+   * left out, and so is the catalog change of a move, which names the
+   * patient moved to by label alone (EVENT_TYPE_STUDY_MOVED tells it). A
+   * job's step or progress is carried only of a job it may read (a change of
    * topics by search an unmasked key made is left out); a reception's step
-   * or progress and a study settled only when the receiver it arrived at
-   * de-identifies what it receives. An event whose visibility cannot be
-   * decided is left out. The cursors it is given are the feed's own, past
+   * or progress, a study settled and a file quarantined or decided only when
+   * the receiver it arrived at de-identified what it received when the event
+   * was written, whatever the receiver does since, and, once its study is
+   * named, only when the catalog holds that study; and no event of a
+   * rejection. A correction of a whole patient and a merge are told without
+   * their counts (0), which cover studies the key may not see. An event whose visibility cannot be decided is left out, one
+   * of a reception written by a version that did not record what its
+   * receiver did included. The cursors it is given are the feed's own, past
    * the events left out; every other caller is sent every event.
    *
    * Role: reader on the tenant asked for; operator on the installation for

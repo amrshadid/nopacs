@@ -220,3 +220,10 @@ func PackageEnded(pk tenant.Package, now time.Time) (string, int) { return packa
 // ReadFailsClosed is readFailsClosed, for the test of which callers a failed
 // read of a retried job ends.
 func ReadFailsClosed(masked bool, err error) bool { return readFailsClosed(masked, err) }
+
+// JudgeMasked returns the judge of one stream by h of the masked key of d:
+// which of the events given of a tenant, of the types it judges, the stream
+// carries, by cursor. What the stream keeps of one call serves the next.
+func JudgeMasked(h Handlers, d access.Decision) func(ctx context.Context, tenantName string, st tenant.Store, evs []tenant.Event) map[string]bool {
+	return newMaskedFeed(h.c, d).decide
+}

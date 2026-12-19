@@ -256,16 +256,20 @@ func testPauseJob(t *testing.T) {
 	})
 }
 
-// testResumeJob guards ResumeJob: admin on the tenant and never a masked
-// key; the job answered no longer paused, and its run then deletes.
+// testResumeJob guards ResumeJob of a batch delete: admin on the tenant and
+// never a masked key, whatever its role, told that it may not delete in bulk;
+// the job answered no longer paused, and its run then deletes.
 func testResumeJob(t *testing.T) {
 	c := newCorrectionArchive(t)
 	masked, _ := c.maskedKey(c.onTenant("lab1", master.RoleAdmin))
+	maskedOperator, _ := c.maskedKey(c.onTenant("lab1", master.RoleOperator))
 	job := c.pausedBatch(t)
 	_ = mustCall[*v1.PauseJobResponse](t, "PauseJob", pauseCall(job)(c.as(c.lab1Operator)))
 	c.run(t, []tcase{
 		{name: "operator", as: c.lab1Operator, call: resumeCall(job), code: connect.CodePermissionDenied},
-		{name: "a masked admin", as: masked, call: resumeCall(job), code: connect.CodePermissionDenied, msg: access.MessageMaskedBulk},
+		{name: "a masked admin", as: masked, call: resumeCall(job), code: connect.CodePermissionDenied, msg: access.MessageMaskedBulk,
+			audit: &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", reason: "delete in bulk", object: job, details: map[string]string{access.DetailMasked: "true"}}},
+		{name: "a masked operator", as: maskedOperator, call: resumeCall(job), code: connect.CodePermissionDenied, msg: access.MessageMaskedBulk},
 		{name: "admin", as: c.lab1Admin, call: resumeCall(job), audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: job},
 			check: func(t *testing.T, o outcome) {
 				if j := o.res.(*v1.ResumeJobResponse).GetJob(); j.GetPaused() {

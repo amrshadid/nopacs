@@ -82,7 +82,9 @@ All notable changes to NoPACs are written here. The form is
   a job sends: a sender taken off the list or marked afterwards stops the
   job within about a second (canceled, "its sender is no longer one a
   masked key may send to", audited as `send.masked_stopped`), and a retry
-  is held to it whoever asks. The assistant's tool `send_data` makes those
+  is held to it whoever asks. A masked key may resume a paused send job to a
+  sender listed there, and the job is held to the list from then on;
+  resuming a batch delete stays refused to it. The assistant's tool `send_data` makes those
   sends, previewed and confirmed.
 - Where the assistant's client supports MCP elicitation, every tool that
   writes a file, sends data or changes the archive also asks the person in
@@ -716,9 +718,27 @@ All notable changes to NoPACs are written here. The form is
   attribute an upgrade leaves out of searches), with its own message and
   fields.
 - A masked key's event stream (`nopacs tenant watch`,
-  `MonitorService.Watch`) no longer carries the reception steps, progress
-  and settled studies of a receiver that archives as received, which named
-  the labels of studies that key cannot read.
+  `MonitorService.Watch`), of one tenant or of every tenant, live or
+  replayed, no longer names what that key cannot read: an event of any type
+  that names a patient, a study or a series is left out unless the key may
+  see every row it names, and a reception's, a settled study's or a
+  quarantined file's unless its receiver de-identified when the event was
+  written, whatever it does since, and, once its study is named, unless the
+  catalog holds that study. Such events written before this version are left
+  out. A correction of a whole patient, and a merge, are told without their
+  counts. A database read that fails hides only the event it was for.
+- An empty storage deleted and added again under its name, or pointed
+  elsewhere, after an export or a reclaim no longer fences its tenant
+  ("holds no owner record, and this tenant wrote one"). A place that holds
+  another's owner record is refused before anything is saved, for a name that
+  never had a record too; for a name that had one, so is a place that holds
+  files and no record, or that cannot be read. Once a record was written
+  elsewhere, the way back to the old place is refused.
+- A backup made while a storage's owner record waited to be written no longer
+  lets its restored copy take the storage from the installation it was made
+  from: the record is always written at a new time, and a restore or a
+  reconcile refuses a record whose write its backup did not know done, unless
+  told `--take-over`.
 - A client no longer warns that it may not understand a server of the same
   build when one names the commit in full and the other by its first twelve
   characters, as the container image and the binaries of v0.1.0-rc.1 did. A

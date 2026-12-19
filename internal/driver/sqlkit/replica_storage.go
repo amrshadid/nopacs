@@ -156,12 +156,16 @@ func (k Sending) CheckNewStorage(ctx context.Context, tx SendingTx, s tenant.Sto
 // counts, and every series of its primary pending for it as its backfill;
 // and, for any storage, the records owed on it of the active holds that
 // reach it (holdsOnNewStorage), so a whole-tenant hold is on it before any
-// data lands there.
+// data lands there. What its name left of an owner row is settled with it
+// (SettleStorageOwner).
 func (k Sending) AfterNewStorage(ctx context.Context, tx SendingTx, s tenant.Storage, now time.Time) error {
 	if s.ReplicaOf != "" {
 		if _, err := k.beginReplica(ctx, tx, s.Name, s.ReplicaOf, now); err != nil {
 			return err
 		}
+	}
+	if err := k.SettleStorageOwner(ctx, tx, s.Name, s.Settle); err != nil {
+		return err
 	}
 	return holdsOnNewStorage(ctx, tx)
 }

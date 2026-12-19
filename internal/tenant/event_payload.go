@@ -187,103 +187,111 @@ func NewEvent(p EventPayload, at time.Time) (EventRecord, error) {
 // (EventPage.Unreadable). A reader skips both and takes their cursor, so one
 // row never stops a feed.
 func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
-	var p EventPayload
-	switch t {
-	case EventAssociationFailed:
-		p = &AssociationFailed{}
-	case EventReceptionStep:
-		p = &ReceptionStepReached{}
-	case EventReceptionProgress:
-		p = &ReceptionProgressed{}
-	case EventFileQuarantined:
-		p = &FileQuarantined{}
-	case EventQuarantineDecided:
-		p = &QuarantineDecided{}
-	case EventReceiverHealth:
-		p = &ReceiverHealthChanged{}
-	case EventStorageSpace:
-		p = &StorageSpaceChanged{}
-	case EventFramesAdded:
-		p = &FramesAdded{}
-	case EventJobStep:
-		p = &JobStepReached{}
-	case EventJobProgress:
-		p = &JobProgressed{}
-	case EventSenderHealth:
-		p = &SenderHealthChanged{}
-	case EventScrubFinding:
-		p = &ScrubFindingChanged{}
-	case EventCatalogChanged:
-		p = &CatalogChanged{}
-	case EventCatalogRebuilt:
-		p = &CatalogRebuilt{}
-	case EventStorageSwitched:
-		p = &StorageSwitched{}
-	case EventReplicaBehind:
-		p = &ReplicaBehind{}
-	case EventQuarantineAging:
-		p = &QuarantineAgingChanged{}
-	case EventSenderAllowIdentified:
-		p = &SenderAllowIdentifiedChanged{}
-	case EventStudyMoved:
-		p = &StudyMoved{}
-	case EventPatientMerged:
-		p = &PatientMerged{}
-	case EventQuota:
-		p = &QuotaChanged{}
-	case EventStudySettled:
-		p = &StudySettled{}
-	case EventWebhookHealth:
-		p = &WebhookHealthChanged{}
-	case EventQRRefused:
-		p = &QRRefused{}
-	case EventCommitmentRequested:
-		p = &CommitmentRequested{}
-	case EventCommitmentAnswered:
-		p = &CommitmentAnswered{}
-	case EventCommitmentRefused:
-		p = &CommitmentRefused{}
-	case EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled:
-		p = &WorklistStepChanged{typ: t}
-	case EventWorklistStepRemoved:
-		p = &WorklistStepRemoved{}
-	case EventWorklistRefused:
-		p = &WorklistRefused{}
-	case EventMPPSInProgress:
-		p = &MPPSInProgressEvent{}
-	case EventMPPSCompleted:
-		p = &MPPSCompletedEvent{}
-	case EventMPPSDiscontinued:
-		p = &MPPSDiscontinuedEvent{}
-	case EventMPPSExpired:
-		p = &MPPSExpiredEvent{}
-	case EventStudyCompleted:
-		p = &StudyCompleted{}
-	case EventRetentionDue:
-		p = &RetentionDue{}
-	case EventKeyChanged:
-		p = &KeyChanged{}
-	case EventGrantChanged:
-		p = &GrantChanged{}
-	case EventTenantChanged:
-		p = &LifecycleChanged{}
-	case EventConfigChanged:
-		p = &ConfigChanged{}
-	case EventTopicsChanged:
-		p = &TopicsChanged{}
-	case EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired:
-		p = &RejectionChanged{typ: t}
-	case EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone:
-		p = &DownloadChanged{typ: t}
-	case EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired:
-		p = &StudyLinkChanged{typ: t}
-	default:
+	p := NewEventPayload(t)
+	if p == nil {
 		return nil, true
 	}
 	if err := json.Unmarshal([]byte(payload), p); err != nil || p.validate() != nil {
 		return nil, false
 	}
 	return p, true
+}
+
+// NewEventPayload returns an empty payload of the type the events of type t
+// carry, or nil for a type this version does not know: the one list of which
+// payload belongs to which type.
+func NewEventPayload(t EventType) EventPayload {
+	switch t {
+	case EventAssociationFailed:
+		return &AssociationFailed{}
+	case EventReceptionStep:
+		return &ReceptionStepReached{}
+	case EventReceptionProgress:
+		return &ReceptionProgressed{}
+	case EventFileQuarantined:
+		return &FileQuarantined{}
+	case EventQuarantineDecided:
+		return &QuarantineDecided{}
+	case EventReceiverHealth:
+		return &ReceiverHealthChanged{}
+	case EventStorageSpace:
+		return &StorageSpaceChanged{}
+	case EventFramesAdded:
+		return &FramesAdded{}
+	case EventJobStep:
+		return &JobStepReached{}
+	case EventJobProgress:
+		return &JobProgressed{}
+	case EventSenderHealth:
+		return &SenderHealthChanged{}
+	case EventScrubFinding:
+		return &ScrubFindingChanged{}
+	case EventCatalogChanged:
+		return &CatalogChanged{}
+	case EventCatalogRebuilt:
+		return &CatalogRebuilt{}
+	case EventStorageSwitched:
+		return &StorageSwitched{}
+	case EventReplicaBehind:
+		return &ReplicaBehind{}
+	case EventQuarantineAging:
+		return &QuarantineAgingChanged{}
+	case EventSenderAllowIdentified:
+		return &SenderAllowIdentifiedChanged{}
+	case EventStudyMoved:
+		return &StudyMoved{}
+	case EventPatientMerged:
+		return &PatientMerged{}
+	case EventQuota:
+		return &QuotaChanged{}
+	case EventStudySettled:
+		return &StudySettled{}
+	case EventWebhookHealth:
+		return &WebhookHealthChanged{}
+	case EventQRRefused:
+		return &QRRefused{}
+	case EventCommitmentRequested:
+		return &CommitmentRequested{}
+	case EventCommitmentAnswered:
+		return &CommitmentAnswered{}
+	case EventCommitmentRefused:
+		return &CommitmentRefused{}
+	case EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled:
+		return &WorklistStepChanged{typ: t}
+	case EventWorklistStepRemoved:
+		return &WorklistStepRemoved{}
+	case EventWorklistRefused:
+		return &WorklistRefused{}
+	case EventMPPSInProgress:
+		return &MPPSInProgressEvent{}
+	case EventMPPSCompleted:
+		return &MPPSCompletedEvent{}
+	case EventMPPSDiscontinued:
+		return &MPPSDiscontinuedEvent{}
+	case EventMPPSExpired:
+		return &MPPSExpiredEvent{}
+	case EventStudyCompleted:
+		return &StudyCompleted{}
+	case EventRetentionDue:
+		return &RetentionDue{}
+	case EventKeyChanged:
+		return &KeyChanged{}
+	case EventGrantChanged:
+		return &GrantChanged{}
+	case EventTenantChanged:
+		return &LifecycleChanged{}
+	case EventConfigChanged:
+		return &ConfigChanged{}
+	case EventTopicsChanged:
+		return &TopicsChanged{}
+	case EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired:
+		return &RejectionChanged{typ: t}
+	case EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone:
+		return &DownloadChanged{typ: t}
+	case EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired:
+		return &StudyLinkChanged{typ: t}
+	}
+	return nil
 }
 
 // AssociationFailure is why a receiver turned a caller away, the contract's

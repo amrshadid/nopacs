@@ -364,11 +364,20 @@ func behindReason(storage string, o record.Owner, row tenant.StorageOwner) strin
 // another time than row says.
 func elsewhereReason(storage string, o record.Owner, row tenant.StorageOwner) string {
 	ts := func(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+	late := ""
+	if row.Pending {
+		// Two advances that both failed leave the row at the second one's
+		// time; the first one's write landing after is indistinguishable
+		// from a copy's, so it is refused, and said.
+		late = ". A write of the record was not finished here, so it may also be an earlier one of this tenant's own that arrived " +
+			"late: if nothing else writes this storage, stop the server and take it back with backup restore --reconcile-only " +
+			"--take-over, then reclaim the tenant"
+	}
 	return "the storage " + storage + "'s owner record is at generation " + strconv.FormatInt(o.Generation, 10) + ", the generation this " +
 		"tenant's database holds, but was written at " + ts(o.Written) + ", not at the " + ts(row.Written) + " the database recorded: " +
 		"another copy of this installation wrote it, so this is not the place the tenant took over (a restored installation that " +
 		"reaches the original storage, which another copy of this installation may still write). Point the storage at the place the " +
-		"tenant took over"
+		"tenant took over" + late
 }
 
 // Fence implements the registry's fence check: the reason the tenant is
@@ -504,14 +513,11 @@ func (c OwnerCheck) Survey(ctx context.Context, id, name string, st tenant.Store
 // is held, so the tenant stays writable and the next Advance writes it.
 //
 // The next Advance over a generation marked pending whose record is not
-// there writes that generation, not one past it, with the time first
-// written. No export holds it, since the database moved on without the
-// record; a record taken one further would leave two generations between
-// the record and the database at a second failure, which the check
-// refuses; and a stopped write that lands late (a request whose answer was
-// lost) is then the very record the database describes, not one that
-// fences the tenant. Writing the record before the database would leave a
-// record past the database, which fences the tenant.
+// there writes that generation, not one past it, always at a new time
+// (registry.NextOwner): a backup made while it was pending holds the time
+// before, and must not be taken for this database. Writing the record before
+// the database would leave a record past the database, which fences the
+// tenant.
 func (c OwnerCheck) Advance(ctx context.Context, id, name string, st tenant.Store) ([]Owner, error) {
 	found, held, err := c.inspect(ctx, id, name, st)
 	if err != nil {
@@ -534,23 +540,6 @@ func (c OwnerCheck) Reclaim(ctx context.Context, id, name string, st tenant.Stor
 	return c.advance(ctx, id, name, st, found, held)
 }
 
-// advanced returns the generation an advance writes on the storage of f,
-// whose generation held its database holds, and the time it writes it with:
-// the generation held and its own time when the database holds it marked
-// pending and the storage does not hold its record (Advance), and otherwise
-// one past both the record found and the generation held, now.
-func advanced(f ownerFinding, held int64, now time.Time) (int64, time.Time, error) {
-	if f.pending && (!f.found || f.record.Generation < held) {
-		return held, f.written, nil
-	}
-	gen := held
-	if f.found {
-		gen = max(gen, f.record.Generation)
-	}
-	gen, err := nextGeneration(f.storage, gen)
-	return gen, now, err
-}
-
 // advance is Advance on what inspect found.
 func (c OwnerCheck) advance(ctx context.Context, id, name string, st tenant.Store, found []ownerFinding, held map[string]int64) ([]Owner, error) {
 	for _, f := range found {
@@ -565,7 +554,8 @@ func (c OwnerCheck) advance(ctx context.Context, id, name string, st tenant.Stor
 	pt := place.TenantOf(id, name, st)
 	out := make([]Owner, 0, len(found))
 	for _, f := range found {
-		gen, now, err := advanced(f, held[f.storage], time.Now().UTC().Truncate(time.Microsecond))
+		row := tenant.StorageOwner{Storage: f.storage, Generation: held[f.storage], Written: f.written, Pending: f.pending}
+		gen, now, err := registry.NextOwner(row, f.read, time.Now())
 		if err != nil {
 			return out, err
 		}
@@ -586,16 +576,12 @@ func (c OwnerCheck) advance(ctx context.Context, id, name string, st tenant.Stor
 		if err != nil {
 			return out, fault.Wrap(fault.Unavailable, err, "the storage "+f.storage+" cannot be opened: "+fault.Message(err))
 		}
-		err = registry.WriteOwnerIf(ctx, bs, record.Owner{Format: record.Format, Installation: c.Installation, Tenant: id, Generation: gen,
-			Written: now}, c.Keys, f.read)
+		// Once the record is written, a storage that loses it is fenced
+		// (judge).
+		err = registry.WriteNextOwner(ctx, bs, rs, row, record.Owner{Installation: c.Installation, Tenant: id, Generation: gen, Written: now}, c.Keys, f.read)
 		_ = bs.Close()
 		if err != nil {
 			return out, fault.Wrap(fault.KindOf(err), err, "the storage "+f.storage+"'s owner record cannot be written: "+fault.Message(err))
-		}
-		// The record is written: a storage that loses it from here on is
-		// fenced (judge).
-		if err := rs.SetStorageOwner(ctx, f.storage, gen, now); err != nil {
-			return out, err
 		}
 		out = append(out, Owner{Storage: f.storage, Generation: gen})
 	}

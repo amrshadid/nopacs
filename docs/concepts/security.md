@@ -162,10 +162,22 @@ in the audit log. Where data goes is a person's choice. The one exception is
 a choice a person made beforehand: a tenant's setting `mask.send-to` lists the
 senders its masked keys may make a send job to (empty by default, so none), a
 listed sender marked `--allow-identified` is still refused, and only a person
-changes the list ([Sending](../use/sending.md#sending-with-a-masked-key)). Nor does it delete in
+changes the list ([Sending](../use/sending.md#sending-with-a-masked-key)). A send job's retry and
+resume are held to the same list. Nor does it delete in
 bulk: a batch delete, its preview and the resume of one are refused to it
 (`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
 much of the archive goes at once is a person's choice too.
+
+A masked key's stream of events, live or replayed, of one tenant or of every
+tenant, tells it nothing its other requests withhold. An event that names a
+patient, a study or a series, whatever its type, is left out unless the key may
+see every row it names: not a series or study archived as received, nor a row
+deleted or merged away since. An event of a reception or of a quarantined file
+is left out unless the receiver de-identified what it received when the event
+was written, and, once its study is named, unless the catalog holds that study;
+events written by a version that did not record what the receiver did are left
+out. A correction of a whole patient, and a merge, are told without their counts,
+which cover studies the key may not see.
 
 Nor does a masked key, even an admin's, decide whether identified data enters
 the archive: a receiver that keeps files as received or has no profile, a

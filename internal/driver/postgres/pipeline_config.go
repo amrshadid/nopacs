@@ -200,8 +200,7 @@ func (t *Tenant) UpdateStorage(ctx context.Context, s tenant.Storage, fields []t
 		if err != nil {
 			return err
 		}
-		moved := location && (next.Directory != stored.Directory || next.S3.Endpoint != stored.S3.Endpoint ||
-			next.S3.Bucket != stored.S3.Bucket || next.S3.Prefix != stored.S3.Prefix)
+		moved := location && tenant.StorageMoved(stored, next)
 		if err := t.sending().CheckStorageChange(ctx, sendingTx{tx: tx, t: t}, stored, next, moved); err != nil {
 			return err
 		}
@@ -211,6 +210,9 @@ func (t *Tenant) UpdateStorage(ctx context.Context, s tenant.Storage, fields []t
 					return err
 				}
 				return tenant.Precondition("where the storage's files are cannot change while " + why)
+			}
+			if err := t.sending().SettleStorageOwner(ctx, sendingTx{tx: tx, t: t}, s.Name, s.Settle); err != nil {
+				return err
 			}
 		}
 		if err := checkStorageOverlap(ctx, tx, next); err != nil {

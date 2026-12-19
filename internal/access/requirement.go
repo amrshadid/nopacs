@@ -70,12 +70,12 @@ func (r Requirement) PersonsDecision() Requirement {
 }
 
 // DeletesInBulk returns r for a request that deletes many targets of a
-// tenant at once, or lets such a deletion go on (a batch delete and its
-// resume). Check refuses it to a masked key, once the key's grant is found
-// to suffice, as Denied with MessageMaskedBulk, and records the refusal: a
-// masked key is held by a service outside the site, and how much of the
-// archive goes at once is a person's choice, never that service's. For any
-// other caller it is r.
+// tenant at once (a batch delete). Check refuses it to a masked key, once
+// the key's grant is found to suffice, as Denied with MessageMaskedBulk, and
+// records the refusal: a masked key is held by a service outside the site,
+// and how much of the archive goes at once is a person's choice, never that
+// service's. For any other caller it is r. A resume of a batch delete's job
+// is refused so by its handler, as only the job says what a resume does.
 func (r Requirement) DeletesInBulk() Requirement {
 	r.bulk = true
 	return r

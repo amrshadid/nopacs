@@ -142,6 +142,15 @@ func (k Sending) PauseSendJob(ctx context.Context, id string, paused bool, now t
 					k.D.Time(now), k.D.Time(now), k.D.Time(tenant.PausedUntil), id, id, k.D.Bool(false)); err != nil {
 					return err
 				}
+				if tenant.MaskedJob(audit) && !r.job.Masked {
+					// The data goes again because a masked key asked, so its
+					// sender is held to the key's rule from here on, as a
+					// retry's is.
+					if _, err := tx.Exec(ctx, `UPDATE jobs SET masked = ? WHERE id = ?`, k.D.Bool(true), id); err != nil {
+						return err
+					}
+					out.Masked = true
+				}
 			}
 			out.Paused = paused
 		}

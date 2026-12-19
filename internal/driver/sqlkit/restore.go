@@ -110,6 +110,31 @@ func (k Sending) setStorageOwner(ctx context.Context, storage string, generation
 	})
 }
 
+// SettleStorageOwner applies, in the transaction that adds the storage of name
+// or moves its files elsewhere, what its new place makes of the owner row the
+// database holds for the name (tenant.OwnerSettle), or refuses the change. No
+// row is changed when there is none, and nothing is judged without s.
+func (k Sending) SettleStorageOwner(ctx context.Context, tx SendingTx, name string, s *tenant.OwnerSettle) error {
+	if s == nil {
+		return nil
+	}
+	held := tenant.StorageOwner{Storage: name}
+	var w, prev DBTime
+	found, err := tx.QueryRow(ctx, `SELECT generation, written, pending, previous FROM storage_owners WHERE storage = ?`+k.D.Lock, []any{name},
+		&held.Generation, &w, &held.Pending, &prev)
+	if err != nil {
+		return err
+	}
+	held.Written, held.Previous = w.T, prev.T
+	next, err := s.Settle(held)
+	if err != nil || !found || next == held {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ?, previous = ? WHERE storage = ?`, next.Generation,
+		k.D.Time(next.Written), k.D.Bool(next.Pending), k.nullTime(next.Previous), name)
+	return err
+}
+
 // adoptedRow is what a correction's row says when a record is adopted.
 type adoptedRow struct {
 	state       corr.State

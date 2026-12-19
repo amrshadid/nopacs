@@ -28,7 +28,9 @@ type SendBatches interface {
 	// resumed; a unit sending stops at its next record of progress
 	// (JobPaused, read with the job). A job already in the state asked is
 	// answered as it stands; an ended job, or one of another kind, is a
-	// precondition failure; a job not there is NotFound.
+	// precondition failure; a job not there is NotFound. A job a masked key
+	// lets go on (MaskedJob) is that key's from then on (Job.Masked), as a
+	// retry it makes is, whoever made the job.
 	PauseSendJob(ctx context.Context, id string, paused bool, now time.Time, audit master.AuditEntry, guard Guard) (Job, error)
 }
 

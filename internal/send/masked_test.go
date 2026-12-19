@@ -3,6 +3,7 @@
 package send
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -148,4 +149,74 @@ func TestAMaskedKeysJobStopsWhileItSends(t *testing.T) {
 		t.Errorf("the peer received %d instances and the job counts %d sent", arrived, j.Counts.InstancesSent)
 	}
 	f.stoppedEntry(job.ID, "pacs", tenant.MaskedNotListed)
+}
+
+// TestAJobAMaskedKeyResumedStopsWithItsSender guards a person's send job that
+// a masked key let go on after a pause: taken off mask.send-to, or marked
+// allow_identified, once it was resumed, its sender stops it before a byte
+// reaches the peer, as it stops a job the key made.
+func TestAJobAMaskedKeyResumedStopsWithItsSender(t *testing.T) {
+	f := newFixture(t)
+	delisted, marked := &dimsePeer{}, &dimsePeer{}
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 3, 16<<10)})
+	f.addDIMSE("delisted", startPeer(t, delisted))
+	f.addDIMSE("marked", startPeer(t, marked))
+	f.sendTo.set("delisted", "marked")
+	resumed := map[string]tenant.Job{}
+	for _, sender := range []string{"delisted", "marked"} {
+		j := f.createJob(sender, "stu-1")
+		f.pause(j.ID, true, f.audit())
+		resumed[sender] = f.pause(j.ID, false, f.maskedAudit())
+	}
+	f.sendTo.set("marked")
+	f.setMark("marked", true)
+	s := f.start(f.config())
+	for sender, why := range map[string]tenant.MaskedRefusal{"delisted": tenant.MaskedNotListed, "marked": tenant.MaskedAllowIdentified} {
+		j := resumed[sender]
+		wantStopped(t, sender, f.waitJob(s, j.ID, 30*time.Second, ended), 0)
+		f.stoppedEntry(j.ID, sender, why)
+	}
+	for name, p := range map[string]*dimsePeer{"delisted": delisted, "marked": marked} {
+		p.mu.Lock()
+		if len(p.arrived) != 0 {
+			t.Errorf("the %s sender's peer received %d instances of a stopped job", name, len(p.arrived))
+		}
+		p.mu.Unlock()
+	}
+}
+
+// TestAJobResumedWhileItSendsStopsWithItsSender guards a pause and a masked
+// key's resume that both land while a unit of a person's job sends, between
+// two of its records of progress, so the unit never sees the pause: the unit
+// holds the sender to the key's rule from its next record on.
+func TestAJobResumedWhileItSendsStopsWithItsSender(t *testing.T) {
+	f := newFixture(t)
+	peer := &dimsePeer{delay: 150 * time.Millisecond}
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 40, 8<<10)})
+	f.addDIMSE("pacs", startPeer(t, peer))
+	f.sendTo.set("pacs")
+	job := f.createJob("pacs", "stu-1")
+	var once sync.Once
+	peer.answer = func(string, int) uint16 {
+		once.Do(func() {
+			f.pause(job.ID, true, f.audit())
+			f.pause(job.ID, false, f.maskedAudit())
+			f.sendTo.set()
+		})
+		return 0
+	}
+	s := f.start(f.config())
+	j := f.waitJob(s, job.ID, 60*time.Second, func(j tenant.Job) bool { return j.State.Ended() && j.Counts.SeriesDone == j.Counts.Series })
+	wantStopped(t, "taken off the list while sending", j, 39)
+	f.stoppedEntry(job.ID, "pacs", tenant.MaskedNotListed)
+}
+
+// pause pauses the job of id, or lets it go on, under the audit entry a.
+func (f *fixture) pause(id string, paused bool, a master.AuditEntry) tenant.Job {
+	f.t.Helper()
+	j, err := f.p.(tenant.SendBatches).PauseSendJob(f.ctx, id, paused, f.clock.Now(), a, nil)
+	if err != nil {
+		f.t.Error(err)
+	}
+	return j
 }

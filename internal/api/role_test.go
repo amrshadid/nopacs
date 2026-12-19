@@ -321,11 +321,12 @@ var writesValues = map[string]bool{
 }
 
 // deletesInBulk names the methods whose every request deletes many targets
-// at once, or lets such a deletion go on, which a masked key is refused
-// (access.Requirement.DeletesInBulk). A method not here never does.
+// at once, which a masked key is refused (access.Requirement.DeletesInBulk).
+// A method not here never does by its request alone: ResumeJob lets a batch
+// delete go on or a send, which only the job says, and refuses the first to a
+// masked key itself.
 var deletesInBulk = map[string]bool{
 	nopacsv1connect.CorrectionServiceDeleteBatchProcedure:            true,
-	nopacsv1connect.JobServiceResumeJobProcedure:                     true,
 	nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: true,
 }
 

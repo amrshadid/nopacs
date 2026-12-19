@@ -34,7 +34,10 @@ import (
 // installation reaches, which the live one may still write, or a place put
 // back from before the backup. So is a storage with no record where the
 // database says the tenant wrote one (registry.MissingRecord): an original
-// whose installation never advanced a record holds none. So does a record naming this installation
+// whose installation never advanced a record holds none. So is a record at a
+// generation the database holds marked pending: the database was copied before
+// that write was recorded done, so the one it was copied from wrote it, then
+// or later. So does a record naming this installation
 // whose MAC does not verify under its key file, which this
 // installation did not write. Either is refused unless the claim says to
 // take it over, since two installations writing one storage each hide the
@@ -95,6 +98,10 @@ func (c ownerClaim) judge(r ownerRead) (gen int64, other bool, err error) {
 		return 0, false, fault.New(fault.Conflict, names+", and it is not the record that database wrote there: this is another copy of "+
 			"the storage, such as the original a restored installation reaches, which another copy of this installation may still write, or "+
 			"one older than "+what+". Point the storage at the place it should read; only if this is that place, and no other "+
+			"installation writes it, "+again)
+	case c.row.Pending && o.Generation == c.row.Generation:
+		return 0, false, fault.New(fault.Conflict, names+", whose write was not yet known done there: the record was written after "+what+
+			" was made, or as it was, by the installation it was made from, which may still write the storage. Only if no other "+
 			"installation writes it, "+again)
 	}
 	return max(gen, o.Generation), false, nil

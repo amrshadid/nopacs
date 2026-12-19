@@ -53,8 +53,9 @@ func (a *app) newJobResume() *cobra.Command {
 		Short: "Let a paused send job or batch delete job go on",
 		Long: `Let a paused job go on from where it stopped. A job not paused is answered as
 it stands. A send job resumes for the operator role on the tenant; a batch
-delete resumed deletes again, so it needs the admin role. A masked key is
-refused either way.`,
+delete resumed deletes again, so it needs the admin role, and is refused to a
+masked key. A masked key resumes a send job only to a sender the tenant's
+mask.send-to lists.`,
 		Example: `  nopacs job resume lab1 job_8Qm2`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

@@ -9,6 +9,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
 )
@@ -124,7 +125,8 @@ func TestPauseSendJob(t *testing.T) {
 				t.Error("GetJob of a paused send job does not say paused")
 			}
 		}},
-		{name: "a masked key resumes", as: masked, call: resume, code: connect.CodePermissionDenied},
+		{name: "a masked key resumes to a sender not listed for it", as: masked, call: resume, code: connect.CodePermissionDenied,
+			msg: access.MessageMaskedDestination},
 		{name: "an operator resumes", as: d.operator, call: resume, check: func(t *testing.T, o outcome) {
 			if j := o.res.(*v1.ResumeJobResponse).GetJob(); j.GetPaused() || j.GetReason() != "sender disabled" {
 				t.Errorf("the resumed send job is %v", j)

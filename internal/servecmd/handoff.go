@@ -11,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/receive/supervise"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -157,6 +158,13 @@ func (h handoffs) Advance(ctx context.Context, id, name string, st tenant.Store)
 // takes no lock.
 func (h handoffs) Survey(ctx context.Context, id, name string, st tenant.Store) ([]backup.StorageSurvey, error) {
 	return h.owners.Survey(ctx, id, name, st)
+}
+
+// SettleOwner implements api.Handoffs. It writes nothing, so it takes no
+// lock: the change that applies it is refused when the row it judged changed
+// since (tenant.OwnerSettle).
+func (h handoffs) SettleOwner(ctx context.Context, t place.Tenant, st tenant.Store, s tenant.Storage) (*tenant.OwnerSettle, error) {
+	return h.owners.SettleOwner(ctx, t, st, s)
 }
 
 // Reclaim implements api.Handoffs, under the tenant's owner lock.

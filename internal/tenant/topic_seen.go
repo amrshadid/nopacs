@@ -8,8 +8,8 @@ import (
 )
 
 // MaxSeenIDs bounds how many ids one SeenByMasked call reads: a page of a
-// tenant's event feed (MaxEventPage) names at most one row per event, so a
-// page is judged in one call.
+// tenant's event feed (MaxEventPage) with a row per event is judged in one
+// call, and one of events that name several (a study moved) in a few.
 const MaxSeenIDs = MaxEventPage
 
 // MaskedSeen tells which of the catalog's rows a masked key may see, many
