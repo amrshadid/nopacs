@@ -102,7 +102,7 @@ func TestAReclaimAfterAHalfAdvanceStillRefusesAnOlderExport(t *testing.T) {
 		t.Fatalf("the generations after the export: %+v %v", held, err)
 	}
 	next := held[0].Generation + 1
-	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", next, time.Now()); err != nil {
+	if err := r.st.(tenant.Restoring).SetStorageOwnerPending(r.ctx, "main", next, time.Now(), held[0].Written); err != nil {
 		t.Fatal(err)
 	}
 	owners, err := r.ownerCheck().Reclaim(r.ctx, tenantID, "lab", r.st)

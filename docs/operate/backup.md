@@ -292,9 +292,8 @@ live storages.
 > record over, and the live installation then serves nothing of that tenant
 > (`State: fenced`) until it is taken back. A restored installation started
 > later where it reaches an original storage is fenced instead, and writes
-> nothing there, but serves nothing of that tenant either; the one case it
-> cannot tell apart is described under [The original reachable
-> later](#keep-the-restore-away-from-the-live-storages). A rehearsal or a
+> nothing there, but serves nothing of that tenant either ([The original
+> reachable later](#keep-the-restore-away-from-the-live-storages)). A rehearsal or a
 > test restore is therefore safe only like this:
 >
 > 1. Copy the storages with their own tools (a directory's copy, a bucket's
@@ -567,6 +566,18 @@ back: the successor is shown once, holds the same grants, holder, networks and
 client certificate, and is not suspended, while the old key stays refused. Use
 it for a key whose secret may have leaked while the installation was down.
 
+### Open links are ended
+
+A [study link](../use/study-links.md) or a [download package's
+link](../use/packages.md) is opened without a key, and one revoked after the
+backup would otherwise open again. So the restore **revokes every link of both
+kinds that the backup holds open**, in each tenant it brings back; a reconcile
+(below) and a `tenant import` do the same. The report counts them for each tenant,
+and so does the audit entry (`links_revoked`). An ended link is never opened
+again: make new ones, with the keys you reinstated, for the people who still need
+them. Links of one instance ([download links](../use/links.md)) are not kept in
+the database and live for minutes; they end with the key they were made by.
+
 ## Prove a restore is whole
 
 A restore that ends with exit 0 says the databases came back, the catalog was
@@ -716,16 +727,19 @@ endpoints. What happens when a restore reads an original, seen in the run:
   every record is written with the time the database records beside its
   generation, and a record of that generation written at another time is
   another copy's.
-  A record behind the database is accepted only one generation behind and
-  only while the database marks that generation's write pending, which only
-  an export or a reclaim stopped between its database write and its record's
-  write leaves; a restore never leaves the mark. That acceptance is the one
-  case not fenced: when the restored installation's own export or reclaim
-  was stopped in that way, and the original happens to sit exactly one
-  generation behind, the restored installation cannot tell the original from
-  its copy, and its next export or reclaim there writes the original's
-  record. Keep the originals out of reach, as below. The fenced tenant serves
-  nothing until the restored installation reads its own copies again. So
+  A record behind the database is accepted only while the database marks a
+  generation's write pending, which only an export, a reclaim or a storage
+  switch stopped between its database write and its record's write leaves,
+  and only when it is the very record that write was to replace: the database
+  keeps that record's time beside the mark. The original one generation
+  behind was written at another time, so it is fenced too. A write that an
+  earlier version left unfinished has no such time: unless that write
+  reached the storage after all, or is at generation 1, the storage's first,
+  the tenant is fenced after the upgrade until `backup restore
+  --reconcile-only --take-over` takes its storage back. A fenced tenant serves
+  nothing, and the fence stays once its cause is gone: point the restored
+  installation at its own copies (or take the storage back), then run
+  `nopacs tenant reclaim <tenant>`. So
   restore onto copies with `--directory-root`, `--s3-endpoint` or
   `--s3-bucket` (the restored installation then reads the copies' own places
   from then on), check the places with `--dry-run` first, and keep the
@@ -1164,7 +1178,19 @@ storage, so the restore refuses a storage whose record:
 - names another tenant, or this installation at a later generation than the
   backup (or the restored database) holds: a restore or a reconcile since took
   it over. Stop whatever else uses it, then run again with `--take-over` if the
-  storage is yours to take back.
+  storage is yours to take back;
+- names this installation, but is not the record its database wrote there: one
+  at an earlier generation, or at the same one written at another time. This is
+  another copy of the storage: the original that a restored installation
+  reaches, which the live installation may still write, or a copy older than
+  the backup. Point the storage at the right place. Give `--take-over` only if
+  this is that place and nothing else writes it.
+
+It refuses in the same way a storage that holds **no owner record** where the
+backup (or the restored database) says the tenant wrote one: the original of an
+installation that never exported, reclaimed or restored the tenant has none, and
+neither does a copy made without the `meta/` folder. Give `--take-over` only if
+this is the place the tenant must write and nothing else writes it.
 
 Do not use it to get past the refusal without knowing why it came.
 
@@ -1343,10 +1369,13 @@ written if that fails. Then:
   opens was taken over whole.
 
 A tenant of the same name or id on the target refuses the import. A storage whose
-owner record names an installation other than the source, or a later generation
-than the export's, is refused unless `--take-over` is given. An import stopped half
-way leaves the tenant's database, named in the message, and no tenant: remove that
-database and run the import again.
+owner record names an installation other than the source, is at a later generation
+than the export's, or is not the record the source wrote there, and one that holds
+none where the source wrote one, are refused unless `--take-over` is given. Every
+storage is judged before the first is taken. An import stopped half way leaves the
+tenant's database, named in the message, and no tenant: remove that database and
+run the import again, with `--take-over` if it says a storage names this
+installation already, since the first run had taken it.
 
 A tenant's manifests verify wherever the tenant's UID key is held: after a
 restore with the same key file, and after an export and import into another
@@ -1382,9 +1411,12 @@ another program".
 
 A tenant is *fenced* when the owner record on one of its storages names another
 installation, another tenant, a later generation than the tenant's database
-holds, or names this installation but does not verify under its key file. That
-means another installation has taken the storage over (an import or a restore),
-or the record is not one this installation wrote. A fenced tenant **serves no
+holds, or names this installation but does not verify under its key file; when
+it is not the record the database says was written there (an earlier generation,
+or the same one written at another time); or when there is none and the database
+says the tenant wrote one. That means another installation has taken the storage
+over (an import or a restore), or the storage is another copy than the one this
+tenant writes. A fenced tenant **serves no
 data and writes nothing**: every request into it, a read of its catalog,
 metadata, files (download, DICOMweb, `ReadFiles`), settings, audit or events as
 well as a change, is refused as FAILED_PRECONDITION with a message that begins

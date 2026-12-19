@@ -659,6 +659,29 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A receiver that de-identifies quarantines a file in an unknown transfer
+  syntax instead of reading it by guess.
+- A C-FIND series or image answer declares its character set when it holds
+  a study's or patient's non-ASCII text.
+- A C-FIND key with too many or too long values is refused saying so,
+  instead of asking to try again later.
+- A key sent in a path no route serves is no longer written to the log or
+  the audit log as a method's name.
+- A restored installation no longer takes an original storage for its own
+  copy when its own export, reclaim or storage switch was stopped between
+  the database write and the owner record's write and the original sits
+  exactly one generation behind. The database now keeps the time of the
+  record that write was to replace, and accepts only that record; any other
+  fences the tenant and is left as it was. `backup restore`, its
+  `--reconcile-only` and `tenant import` refuse a storage whose owner record
+  is another copy's, or that holds none where the database wrote one, unless
+  `--take-over` is given. A tenant upgraded while a later such write (past
+  the first generation) is pending is fenced until `backup restore
+  --reconcile-only --take-over` takes its storage back and `nopacs tenant
+  reclaim` lifts the fence.
+- `tenant import` judges every storage's owner record before it takes the
+  first: an import refused for one storage no longer leaves another already
+  taken from the exporting installation.
 - De-identification clears an overlay embedded in the unused high bits of
   uncompressed pixels when the profile removes its group's Overlay Data, as
   the basic profile does; such an overlay (a retired form with no Overlay

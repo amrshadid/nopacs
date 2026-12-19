@@ -213,14 +213,14 @@ func TestAFirstOwnerRecordThatFailsToWriteDoesNotFence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the advance tried again on the writable storage: %v", err)
 		}
-		if len(owners) != 1 || owners[0].Generation != 2 {
-			t.Fatalf("the advance tried again wrote %+v, want generation 2", owners)
+		if len(owners) != 1 || owners[0].Generation != 1 {
+			t.Fatalf("the advance tried again wrote %+v, want the generation left pending, 1", owners)
 		}
-		if o := r.ownerRecord(); o.Installation != r.id || o.Generation != 2 {
-			t.Fatalf("the record after the retry is %+v, want this installation's at generation 2", o)
+		if o := r.ownerRecord(); o.Installation != r.id || o.Generation != 1 {
+			t.Fatalf("the record after the retry is %+v, want this installation's at generation 1", o)
 		}
-		if h := held(); h.Generation != 2 || h.Pending {
-			t.Fatalf("after the retry the database holds %+v, want generation 2 with no mark", h)
+		if h := held(); h.Generation != 1 || h.Pending {
+			t.Fatalf("after the retry the database holds %+v, want generation 1 with no mark", h)
 		}
 		if reason, err := c.Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
 			t.Fatalf("the check after the retry: fence %q, %v", reason, err)
