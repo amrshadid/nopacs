@@ -46,8 +46,10 @@ const (
 // IdentifiedFiles returns n files, one study and series of its own per
 // patient, n at most 9, with the values IdentifiedSecrets names and a
 // Modality, a Series Number and a Manufacturer the Basic Profile keeps.
-// Patient i's study date is in a month of its own, so a date moved by a
-// shift is told from the true one.
+// The patients' study dates are each two years after the one before, the
+// first in 2001: a mask moves a date back by at most 365 days, so no
+// patient's moved date is ever another patient's true one, and a true date
+// found in a masked answer is always a leak.
 func IdentifiedFiles(tb testing.TB, corpusDir string, n int) []IdentifiedFile {
 	tb.Helper()
 	if n > 9 {
@@ -56,7 +58,7 @@ func IdentifiedFiles(tb testing.TB, corpusDir string, n int) []IdentifiedFile {
 	out := make([]IdentifiedFile, 0, n)
 	for i := range n {
 		study := "1.2.826.0.1.3680043.8.498.77." + strconv.Itoa(i+1)
-		date := "2023" + "0" + strconv.Itoa(i+1) + "2" + strconv.Itoa(i)
+		date := strconv.Itoa(2001+2*i) + "0" + strconv.Itoa(i+1) + "2" + strconv.Itoa(i)
 		out = append(out, identifiedFile(tb, corpusDir, i, study, date, "MR"))
 	}
 	return out
