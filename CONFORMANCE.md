@@ -6,7 +6,7 @@
 |---|---|
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-07 |
+| Date of this statement | 2026-12-18 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
@@ -31,7 +31,7 @@ archives it as received.
 | SOP class | UID | User of service (SCU) | Provider of service (SCP) |
 |---|---|---|---|
 | Verification | 1.2.840.10008.1.1 | yes | yes |
-| Storage SOP classes (174, [Table 4.2-2](#storage-sop-classes)) | | yes | yes |
+| Storage SOP classes (194, [Table 4.2-2](#storage-sop-classes)) | | yes | yes |
 | Patient Root Query/Retrieve, FIND | 1.2.840.10008.5.1.4.1.2.1.1 | yes | yes |
 | Patient Root Query/Retrieve, MOVE | 1.2.840.10008.5.1.4.1.2.1.2 | no | yes |
 | Patient Root Query/Retrieve, GET | 1.2.840.10008.5.1.4.1.2.1.3 | no | yes |
@@ -74,7 +74,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-07 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-18 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -101,8 +101,9 @@ the connection with the product at the other end does.
 
 #### 3.3.1 Not supported
 
-- Relational queries; combined date and time matching; fuzzy name matching;
-  sequence matching in C-FIND.
+- Sequence matching in C-FIND; time zone adjustment, the enhanced view and
+  matching of every one of a key's values by Extended Negotiation; relational
+  retrieval.
 - Patient/Study Only Query/Retrieve (retired); Composite Instance Root
   Retrieve; Hanging Protocol, Color Palette, Implant Template and other
   non-patient Query/Retrieve models; Unified Procedure Step.
@@ -118,7 +119,8 @@ the connection with the product at the other end does.
   not take the stored syntax.
 - PPS Exception Management; General Purpose Worklist; Instance Availability
   Notification; N-GET, N-DELETE.
-- Media interchange (DICOMDIR); Print; annotation drawn on rendered images
+- Media interchange by the server (the command line writes and reads
+  file-sets, [5](#5-media-interchange)); Print; annotation drawn on rendered images
   over DICOMweb (the parameter is answered with a Warning).
 - User Identity Negotiation.
 
@@ -413,7 +415,8 @@ Query/Retrieve classes the block turns on (and, for C-GET, every storage
 class and transfer syntax, to send back on); Storage Commitment; the
 worklist classes. A caller admitted to store is not thereby admitted to
 query, nor the other way round. Every other proposed context is rejected
-abstract-syntax-not-supported (PS3.8 Table 9-18, result 3).
+abstract-syntax-not-supported (PS3.8 Table 9-18, result 3). Each request is
+checked against the same lists again before it is served.
 
 The decision is made before anything is negotiated, in this order, so a
 stranger learns nothing of what the receiver accepts:
@@ -422,6 +425,7 @@ stranger learns nothing of what the receiver accepts:
 |---|---|
 | No list admits the caller, whatever title it called | rejected-permanent, service-user, calling-AE-title-not-recognized (1, 1, 3) |
 | An admitted caller called another title | rejected-permanent, service-user, called-AE-title-not-recognized (1, 1, 7) |
+| An admitted caller none of whose proposed SOP classes is one it may use (every context for a class its lists do not admit it to, or that the receiver does not take) | rejected-permanent, service-user, no-reason-given (1, 1, 1) |
 | The receiver serves 64 associations already | rejected-transient, service-provider (presentation), local-limit-exceeded (2, 3, 2) |
 | A caller admitted to store while the archive cannot take files (disk or storage below the reserve, the tenant over its incoming limit or its database not ready), or the listener starting or stopping | rejected-transient, service-provider (presentation), temporary-congestion (2, 3, 1) |
 
@@ -438,7 +442,9 @@ commitment, worklist or MPPS operation.
 |---|---|---|---|
 | Verification | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | none |
 | Each Storage SOP class of [Table 4.2-2](#storage-sop-classes) | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | SCP/SCU Role Selection echoed |
-| Query/Retrieve FIND, MOVE and GET, Storage Commitment Push Model, Modality Worklist FIND, MPPS, as the blocks turn them on | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | none |
+| Query/Retrieve FIND, as the block turns it on | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | SOP Class Extended Negotiation (PS3.4 C.5.1.1): relational queries, combined date and time matching, fuzzy semantic matching of names and empty value matching are agreed to when proposed; time zone adjustment, the enhanced view and multiple value matching are answered 0 |
+| Query/Retrieve MOVE and GET, as the block turns them on | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | SOP Class Extended Negotiation (PS3.4 C.5.2.1, C.5.3.1): answered 0, relational retrieval and the enhanced view are not agreed to |
+| Storage Commitment Push Model, Modality Worklist FIND, MPPS, as the blocks turn them on | those of [Table 4.2-3](#transfer-syntaxes-a-receiver-accepts) | SCP | none |
 
 When several transfer syntaxes of one context are acceptable, the library
 takes the first the caller proposed.
@@ -458,14 +464,23 @@ C-ECHO is answered 0000 (Success) to every admitted caller (PS3.4 A.4).
 
 ###### Storage SOP classes
 
-By default a receiver accepts 174 of the Storage SOP classes the go-dicom library
-lists (`network.AllStorageSOPClassUIDs`, PS3.4 Table B.5-1), all but those named
+By default a receiver accepts 194 of the Storage SOP classes the go-dicom library
+lists (`network.AllStorageSOPClassUIDs`, PS3.4 Table B.5-1, and
+`network.RetiredStorageSOPClassUIDs`, PS3.6 Annex A), all but those named
 below the table: image, waveform,
 structured report, presentation state, document, radiotherapy, segmentation,
-whole slide and the other storage classes of the current standard. A
+whole slide and the other storage classes of the current standard, and the 20
+the standard has retired, which modalities in use still send. A
 receiver may list its own (`--sop-class`, at most 512); Verification is
 always added. A class outside the list is rejected at negotiation
 (abstract-syntax-not-supported).
+
+A SOP class the standard does not hold is refused unless the receiver is set
+to take unknown classes (off by default): a private one, or one a later
+edition adds under 1.2.840.10008.5.1.4.1.1. Such a context is for C-STORE
+alone; any other request on it is answered 0211 Unrecognized Operation. A
+class the registry of PS3.6 knows is never taken as an unknown one, so a
+class left out of the default set is taken only by a receiver that lists it.
 
 **Table 4.2-2. Storage SOP classes**
 
@@ -645,6 +660,26 @@ always added. A class outside the list is rejected at negotiation
 | VL Slide-Coordinates Microscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.3 |
 | RT Beams Delivery Instruction Storage | 1.2.840.10008.5.1.4.34.7 |
 | RT Patient Position Acquisition Instruction Storage | 1.2.840.10008.5.1.4.1.1.481.25 |
+| Stored Print Storage (retired) | 1.2.840.10008.5.1.1.27 |
+| Hardcopy Grayscale Image Storage (retired) | 1.2.840.10008.5.1.1.29 |
+| Hardcopy Color Image Storage (retired) | 1.2.840.10008.5.1.1.30 |
+| Ultrasound Multi-frame Image Storage (retired) | 1.2.840.10008.5.1.4.1.1.3 |
+| Nuclear Medicine Image Storage (retired) | 1.2.840.10008.5.1.4.1.1.5 |
+| Ultrasound Image Storage (retired) | 1.2.840.10008.5.1.4.1.1.6 |
+| Standalone Overlay Storage (retired) | 1.2.840.10008.5.1.4.1.1.8 |
+| Standalone Curve Storage (retired) | 1.2.840.10008.5.1.4.1.1.9 |
+| Waveform Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.9.1 |
+| Standalone Modality LUT Storage (retired) | 1.2.840.10008.5.1.4.1.1.10 |
+| Standalone VOI LUT Storage (retired) | 1.2.840.10008.5.1.4.1.1.11 |
+| X-Ray Angiographic Bi-Plane Image Storage (retired) | 1.2.840.10008.5.1.4.1.1.12.3 |
+| VL Image Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.77.1 |
+| VL Multi-frame Image Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.77.2 |
+| Text SR Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.88.1 |
+| Audio SR Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.88.2 |
+| Detail SR Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.88.3 |
+| Comprehensive SR Storage - Trial (retired) | 1.2.840.10008.5.1.4.1.1.88.4 |
+| Standalone PET Curve Storage (retired) | 1.2.840.10008.5.1.4.1.1.129 |
+| RT Beams Delivery Instruction Storage - Trial (retired) | 1.2.840.10008.5.1.4.34.1 |
 
 Not accepted by default, and accepted by a receiver that lists them: Hanging
 Protocol, Color Palette, Generic Implant Template, Implant Assembly Template,
@@ -717,6 +752,13 @@ rejected transfer-syntaxes-not-supported (result 4). A receiver may list its
 own (`--transfer-syntax`, at most 64); Implicit VR Little Endian is always
 added.
 
+A receiver may also be set to take, in a storage context, a transfer syntax
+the standard does not hold, such as a vendor's private one (off by default).
+The file is kept byte for byte under that syntax when its data set can still
+be read as Explicit or Implicit VR; one that cannot is held in quarantine with
+its bytes. A receiver that de-identifies holds every such file: how it is
+encoded is not known, so nothing can show that what a profile removes is gone.
+
 ###### SOP specific conformance for Storage
 
 The receiver never changes a transfer syntax: the data set is written as
@@ -741,7 +783,7 @@ archived instance is not changed.
 |---|---|
 | 0000 Success | the file is whole and synced in the incoming area; de-identification and archiving follow |
 | 0117 Invalid SOP Instance | the command's Affected SOP Instance UID is not a valid UID; nothing kept |
-| 0122 SOP Class not supported | a class the receiver negotiates only to send back by C-GET, from a caller admitted to store |
+| 0122 SOP Class not supported | a class the receiver negotiates only to send back by C-GET, or one left out of its own set, from a caller admitted to store |
 | 0124 Not authorized | a caller admitted only to query (checked with pynetdicom) |
 | A700 Out of resources | the archive cannot take files now, the file is past the receiver's largest, the listener is stopping, or the file could not be kept; the sender keeps its copy and may try again |
 | C000 Cannot understand | a command that cannot be written as a file, or a transfer syntax the receiver takes only to send back by C-GET |
@@ -787,8 +829,13 @@ Root models (both when neither is named), for the callers it lists.
 
 ###### Levels and keys
 
-Matching is hierarchical (PS3.4 C.4.1.2.2). Relational queries are not
-negotiated.
+Matching is hierarchical (PS3.4 C.4.1.2.2), and relational (C.4.1.2.2.1) for
+a requestor that proposes it by Extended Negotiation. A relational query may
+hold keys of any level of its model and needs no unique key of the levels
+above. A key of a level above is matched and answered from that level's
+values; a key of a level below selects the rows with one series, and one
+image of that series, that holds for all of them, and is answered with no
+value.
 
 | Level | Unique key | Keys matched and returned |
 |---|---|---|
@@ -812,12 +859,31 @@ FF01 (PS3.4 C.2.2.1.2), as is any sequence key.
 | Single value | yes; a person's name without regard to case, a space matching `^` too |
 | List of UIDs (`\`) | yes, for a UID key; several values of another key are matched as any of them |
 | Universal (empty) | yes |
-| Wildcard (`*`, `?`) | yes, anywhere in the value, on text keys; in a unique key above the level asked, refused A900 |
+| Wildcard (`*`, `?`) | yes, anywhere in the value, on text keys; in a unique key above the level asked, refused A900 unless the query is relational; in a UID key always |
 | Range (date, time, date-time) | yes, both bounds or either; a date or time key matches no row without a value |
 | Empty value (`""`) | yes, an attribute with no value |
 | Sequence matching | no: a sequence key is returned empty and the match marked FF01 |
-| Combined date and time matching | no: Study Date and Study Time are matched apart |
-| Fuzzy semantic matching of names | no |
+| Combined date and time matching | when agreed by Extended Negotiation: a range of Study Date and one of Study Time with the same bounds given are one period, both ends in it, compared with their fraction of a second (an end without one covers its whole second); otherwise each is matched alone |
+| Fuzzy semantic matching of names | when agreed by Extended Negotiation, by the rules below |
+
+Fuzzy semantic matching (PS3.4 C.2.2.2.1.1) compares a name and a key
+without case and without accents (Unicode full case folding, then canonical
+decomposition without its combining marks). Any component group of the key
+may match any component group of the name. Within a group each component of
+the key must begin the component of the name, or match it as a pattern when
+it holds `*` or `?`, with the family and given names in either order; an
+empty component matches any. A key typed with spaces and no `^` is read both
+as one component and as components in order. Names are not compared by sound.
+A name of one component, or one typed with spaces and no `^`, is compared
+with every row the other keys leave, so in an archive of more studies than
+ten times `qr.max-matches` it ends A700 unless another key narrows it.
+
+A relational IMAGE query reads every image of each series its keys select. A
+key of the images (Instance Number, SOP Class UID) leaves out the series that
+hold no such image; every image of the others counts toward the rows read.
+
+A key holds at most 64 values (100 for a UID key), each of at most 1024
+bytes.
 
 A date, a time or a number is compared by its value, as a QIDO-RS search
 compares it. Every row the catalog finds is matched again by the library's
@@ -835,8 +901,8 @@ needs it and none when all are ASCII.
 | 0000 Success | every match sent |
 | FE00 Cancel | a C-CANCEL came |
 | A700 Out of resources | more than `qr.max-matches` (10,000 by default) matches, or ten times that many rows read; the caller past `qr.caller-finds-per-minute` (600) or `qr.caller-associations`; too many reads open; the Error Comment asks to narrow the query or try later |
-| A900 Identifier does not match SOP Class | a key of a level below the one asked; a unique key above the level that is a list or a pattern; a value its attribute cannot take (for example Study Date `2024XXXX`) |
-| C000 Unable to process | a relational query (a PATIENT query on Study Root; a SERIES or IMAGE query without its study's unique key); a caller the block does not list ("not permitted"); TLS required; the archive not ready |
+| A900 Identifier does not match SOP Class | unless relational queries were agreed to, a key of a level below the one asked, or a unique key above the level that is a list or a pattern; a value its attribute cannot take (for example Study Date `2024XXXX`, or Study Time `1-2`, alone or combined with a date) |
+| C000 Unable to process | a relational query not agreed to (a SERIES or IMAGE query without its study's unique key; a PATIENT query on Study Root, which is A900 when relational queries were agreed to); a caller the block does not list ("not permitted"); TLS required; a key with more or longer values than the bounds above, named in the Error Comment; the archive not ready |
 
 Every refusal carries an Error Comment (0000,0902) of at most 64
 characters that says why and never quotes a value of the identifier
@@ -1274,9 +1340,10 @@ command line; the server writes no media.
   does not name are skipped as `not_in_dicomdir`, a named file that is
   missing as `missing_file`, an unsafe File ID as `bad_file_id`; an
   unreadable `DICOMDIR` fails the job before any file is read.
-- **Not met.** Every instance gets an IMAGE record, whatever its class: the
-  specialized record types (SR DOCUMENT, PRESENTATION, WAVEFORM, PRIVATE and
-  the rest, PS3.3 F.5) are not written.
+- **Record types.** Each instance gets the directory record type of its SOP
+  class (PS3.3 F.4 and F.5): IMAGE, SR DOCUMENT, PRESENTATION, WAVEFORM, RT
+  DOSE, SEGMENTATION and the rest, and PRIVATE for a class the standard does
+  not hold.
 
 ## 6 Support of character sets
 

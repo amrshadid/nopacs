@@ -18,6 +18,9 @@ import (
 // matched.
 const tagQueryRetrieveLevel uint32 = 0x00080052
 
+// tagSpecificCharacterSet is Specific Character Set (0008,0005).
+const tagSpecificCharacterSet uint32 = 0x00080005
+
 // catalogLevel returns the catalog's level of a Query/Retrieve level: each
 // Query/Retrieve level is the catalog level of the same name; an image is an
 // instance.
@@ -34,9 +37,9 @@ func catalogLevel(l matching.Level) query.Level {
 }
 
 // keysOf reads an identifier's keys by the library's one reading of PS3.4
-// C.2.2.2 (matching.Compile).
-func keysOf(ident *dataset.Dataset) ([]matching.Key, *matching.Identifier, error) {
-	id, err := matching.Compile(ident, matching.Options{})
+// C.2.2.2 (matching.Compile), with what was agreed for the query.
+func keysOf(ident *dataset.Dataset, agreed Agreed) ([]matching.Key, *matching.Identifier, error) {
+	id, err := matching.Compile(ident, agreed.options())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -62,11 +65,42 @@ func cfindKey(k matching.Key) (query.CFindKey, bool) {
 	return query.CFindKey{Tag: t, Value: strings.Join(texts, `\`)}, true
 }
 
+// asksEmpty reports whether a key asks for an attribute absent or empty, the
+// value `""` (C.2.2.2.7).
+func asksEmpty(k matching.Key) bool {
+	ck, ok := cfindKey(k)
+	return ok && (ck.Empty || strings.TrimSpace(ck.Value) == `""`)
+}
+
 // part is the condition of one key: the search field it is matched on and
-// its node at the level searched.
+// its node at the level searched; with below, its node at that level below,
+// to be held by one thing there together with the others of it. A hint only
+// leaves out rows its key would not match when they are matched on it, so a
+// search without it answers the same and reads more.
 type part struct {
 	field string
 	node  query.Node
+	below query.Level
+	hint  bool
+}
+
+// fromCFind is query.FromCFind with a value its attribute cannot take as the
+// refusal A900, and one past the bounds of a key as C000 (boundText).
+func fromCFind(cks []query.CFindKey) ([]query.Node, error) {
+	for _, k := range cks {
+		if err := boundText(k.Tag, k.Value); err != nil {
+			return nil, err
+		}
+	}
+	nodes, err := query.FromCFind(cks)
+	var qe *query.QIDOError
+	if errors.As(err, &qe) {
+		return nil, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: qe.Key + ": " + qe.Why}
+	}
+	if errors.Is(err, query.ErrInvalid) {
+		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a key's value cannot be searched for"}
+	}
+	return nodes, err
 }
 
 // conditionParts maps the keys include accepts onto conditions at level:
@@ -91,12 +125,8 @@ func conditionParts(level query.Level, keys []matching.Key, include func(t uint3
 		}
 		cks = append(cks, ck)
 	}
-	nodes, err := query.FromCFind(cks)
+	nodes, err := fromCFind(cks)
 	if err != nil {
-		var qe *query.QIDOError
-		if errors.As(err, &qe) {
-			return nil, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: qe.Key + ": " + qe.Why}
-		}
 		return nil, err
 	}
 	var out []part
@@ -110,26 +140,51 @@ func conditionParts(level query.Level, keys []matching.Key, include func(t uint3
 	return out, nil
 }
 
-// andOf joins parts into one condition; nil for none, every row.
+// andOf joins parts into one condition; nil for none, every row. The parts
+// of a level below are joined into one "has" of it, so one series holds for
+// all of them, and those of an image into one image of that series.
 func andOf(parts []part) query.Node {
-	switch len(parts) {
+	var own, series, instance []query.Node
+	for _, p := range parts {
+		switch p.below {
+		case query.LevelSeries:
+			series = append(series, p.node)
+		case query.LevelInstance:
+			instance = append(instance, p.node)
+		default:
+			own = append(own, p.node)
+		}
+	}
+	if len(instance) > 0 {
+		has := &query.Has{Level: query.LevelInstance, Child: allOf(instance)}
+		if len(series) > 0 {
+			series = append(series, has)
+		} else {
+			own = append(own, has)
+		}
+	}
+	if len(series) > 0 {
+		own = append(own, &query.Has{Level: query.LevelSeries, Child: allOf(series)})
+	}
+	return allOf(own)
+}
+
+// allOf joins nodes by "and"; nil for none.
+func allOf(nodes []query.Node) query.Node {
+	switch len(nodes) {
 	case 0:
 		return nil
 	case 1:
-		return parts[0].node
+		return nodes[0]
 	}
-	children := make([]query.Node, len(parts))
-	for i, p := range parts {
-		children[i] = p.node
-	}
-	return &query.And{Children: children}
+	return &query.And{Children: nodes}
 }
 
-// without returns parts without those on field.
-func without(parts []part, field string) []part {
+// without returns parts without those drop holds for.
+func without(parts []part, drop func(part) bool) []part {
 	var out []part
 	for _, p := range parts {
-		if p.field != field {
+		if !drop(p) {
 			out = append(out, p)
 		}
 	}
@@ -158,20 +213,23 @@ type keyCond struct {
 //
 //   - Above the image level, a key on a date, time or number column of
 //     the search tables: the search compares it by value (a number by its
-//     value, so "06" is 6; a time to the second the table keeps, so a key
-//     with a fraction finds the row whose time has one), exactly, and the
-//     row's value is the table's, which has lost what the comparison
-//     discards. Matching it again as text would drop what the search found.
+//     value, so "06" is 6; a time with its fraction, trailing zeros apart),
+//     exactly, and the row's value is the table's, which is written
+//     otherwise than the file's. Matching it again as text would drop what
+//     the search found.
 //   - At the image level, where no search runs, every key query.FromCFind
 //     reads: matched on the row's values by query.Eval, as a QIDO-RS search
 //     of instances matches a row. A value its attribute cannot take is the
 //     refusal A900.
-func exactKeys(level matching.Level, keys []matching.Key, skipped map[uint32]bool) (map[uint32]bool, []keyCond, error) {
+//
+// The keys of agreed are the library's whatever the level: those matched
+// only as Extended Negotiation agreed, which no comparison of one column is.
+func exactKeys(level matching.Level, keys []matching.Key, skipped, agreed map[uint32]bool) (map[uint32]bool, []keyCond, error) {
 	exact := map[uint32]bool{}
 	if level != matching.LevelImage {
 		for _, k := range keys {
 			t := uint32(k.Tag())
-			if skipped[t] || k.Kind() == matching.KeyUniversal {
+			if skipped[t] || agreed[t] || k.Kind() == matching.KeyUniversal {
 				continue
 			}
 			f, ok := search.CFindField(t)
@@ -187,19 +245,15 @@ func exactKeys(level matching.Level, keys []matching.Key, skipped map[uint32]boo
 	var cks []query.CFindKey
 	for _, k := range keys {
 		t := uint32(k.Tag())
-		if t == tagQueryRetrieveLevel || skipped[t] {
+		if t == tagQueryRetrieveLevel || skipped[t] || agreed[t] {
 			continue
 		}
 		if ck, ok := cfindKey(k); ok {
 			cks = append(cks, ck)
 		}
 	}
-	nodes, err := query.FromCFind(cks)
+	nodes, err := fromCFind(cks)
 	if err != nil {
-		var qe *query.QIDOError
-		if errors.As(err, &qe) {
-			return nil, nil, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: qe.Key + ": " + qe.Why}
-		}
 		return nil, nil, err
 	}
 	var conds []keyCond

@@ -34,6 +34,10 @@ type dimseConfig struct {
 	STOWKeys         []string           `json:"stow_key_ids,omitempty"`
 	MaxRequestBytes  int64              `json:"stow_max_request_bytes,omitempty"`
 	ForwardTo        []string           `json:"forward_to,omitempty"`
+	// AcceptUnknownClasses and AcceptUnknownSyntaxes are absent when off, so
+	// a row written before they existed reads and writes back as before.
+	AcceptUnknownClasses  bool `json:"accept_unknown_classes,omitempty"`
+	AcceptUnknownSyntaxes bool `json:"accept_unknown_syntaxes,omitempty"`
 	// DeidProfile and DeidVersion name the profile version the receiver
 	// de-identifies with; absent, as in every row written before
 	// receivers de-identified, the receiver archives as received.
@@ -450,6 +454,7 @@ func (n namingConfig) spec() naming.Spec {
 func ReceiverConfigText(r tenant.Receiver) (config, namingText string, err error) {
 	c := dimseConfig{AETitle: r.DIMSE.AETitle, AnyCaller: r.DIMSE.AnyCaller,
 		SOPClasses: r.DIMSE.SOPClasses, TransferSyntaxes: r.DIMSE.TransferSyntaxes,
+		AcceptUnknownClasses: r.DIMSE.AcceptUnknownClasses, AcceptUnknownSyntaxes: r.DIMSE.AcceptUnknownSyntaxes,
 		STOWKeys: r.STOW.Keys, MaxRequestBytes: r.STOW.MaxRequestBytes, ForwardTo: r.ForwardTo,
 		DeidProfile: r.Profile.Name, DeidVersion: r.Profile.Version,
 		RuleSet: ruleSetConfigOf(r.Routing), Namespace: r.Namespace, QueryRetrieve: qrConfigOf(r.DIMSE.QueryRetrieve),
@@ -485,6 +490,7 @@ func ReadReceiverConfig(r *tenant.Receiver, config, namingText string) error {
 	}
 	r.DIMSE.AETitle, r.DIMSE.AnyCaller = c.AETitle, c.AnyCaller
 	r.DIMSE.SOPClasses, r.DIMSE.TransferSyntaxes = c.SOPClasses, c.TransferSyntaxes
+	r.DIMSE.AcceptUnknownClasses, r.DIMSE.AcceptUnknownSyntaxes = c.AcceptUnknownClasses, c.AcceptUnknownSyntaxes
 	r.STOW = tenant.STOWReceiver{Keys: c.STOWKeys, MaxRequestBytes: c.MaxRequestBytes}
 	r.ForwardTo = c.ForwardTo
 	r.Namespace = c.Namespace

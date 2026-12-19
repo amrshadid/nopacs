@@ -36,6 +36,9 @@ const (
 	// KindAddress is a network address, host name or application entity title
 	// of a peer.
 	KindAddress FieldKind = "address"
+	// KindPeerUID is a unique identifier of the standard or of a vendor (a SOP
+	// class) that a peer sent, kept only when it is written as one.
+	KindPeerUID FieldKind = "peer uid"
 	// KindPath is a path or a folder the installation was configured with, or
 	// the server's own socket.
 	KindPath FieldKind = "path"
@@ -200,6 +203,7 @@ var fields = []Field{
 	{"series_drained", KindCount, "Series drained while a storage switch ran."},
 	{"series_filled", KindCount, "Series whose header values were filled in."},
 	{"signal", KindState, "The operating system signal that stops the server."},
+	{"sop_classes", KindPeerUID, "The SOP classes a caller turned away for having no acceptable context proposed, the first 16, separated by commas; empty for any other failure."},
 	{"stack", KindProgramText, "The stack of a goroutine that panicked."},
 	{"state", KindState, "A state: of a job, a receiver, a sender or a webhook."},
 	{"status", KindCount, "The status number a node answered with."},

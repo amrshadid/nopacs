@@ -17,7 +17,7 @@ import (
 func TestFieldRegistryIsWellFormed(t *testing.T) {
 	t.Parallel()
 	kinds := map[FieldKind]bool{KindLabel: true, KindID: true, KindCount: true, KindDuration: true, KindTime: true, KindProgramText: true,
-		KindErrorText: true, KindAddress: true, KindPath: true, KindBoolean: true, KindState: true}
+		KindErrorText: true, KindAddress: true, KindPeerUID: true, KindPath: true, KindBoolean: true, KindState: true}
 	if !sort.SliceIsSorted(fields, func(i, j int) bool { return fields[i].Key < fields[j].Key }) {
 		t.Fatal("the registry is not sorted by key")
 	}

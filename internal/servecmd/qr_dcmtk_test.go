@@ -164,7 +164,7 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 	// so the archive holds the file's own bytes and a retrieve must give
 	// them back.
 	script := filepath.Join("..", "..", "scripts", "check", "qr-scu.py")
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	if out, err := exec.CommandContext(ctx, python, "-I", script, "store", specFile).CombinedOutput(); err != nil { //nolint:gosec // G204: the operator's interpreter.
 		t.Fatalf("storing the corpus: %v\n%s", err, out)

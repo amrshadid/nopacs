@@ -155,6 +155,18 @@ type DIMSEReceiver struct {
 	// TransferSyntaxes are the Transfer Syntax UIDs it accepts, empty for
 	// the server's default set.
 	TransferSyntaxes []string
+	// AcceptUnknownClasses also takes a C-STORE of a SOP class the standard
+	// as this version knows it does not hold: a private one, such as a
+	// vendor's raw data, or a storage class of a later edition. False, the
+	// default, refuses the presentation context, so what the archive cannot
+	// name is taken only where a person said so.
+	AcceptUnknownClasses bool
+	// AcceptUnknownSyntaxes also takes a storage context in a transfer
+	// syntax the standard as this version knows it does not hold, a
+	// vendor's private one. The bytes are kept as sent; no such file is ever
+	// de-identified, since how it is encoded is not known. False, the
+	// default, refuses the syntax.
+	AcceptUnknownSyntaxes bool
 	// QueryRetrieve is the Query/Retrieve service it answers for the
 	// tenant (receiver_qr.go), nil for none: without it no Query/Retrieve
 	// context is negotiated, as before the service existed.
@@ -324,9 +336,14 @@ const (
 	FieldDIMSETLSClientCA ReceiverField = "dimse.tls.client_ca_file"
 	FieldDIMSESOPClasses  ReceiverField = "dimse.sop_classes"
 	FieldDIMSESyntaxes    ReceiverField = "dimse.transfer_syntaxes"
-	FieldSTOWKeys         ReceiverField = "stow.key_ids"
-	FieldSTOWMaxRequest   ReceiverField = "stow.max_request_bytes"
-	FieldForwardTo        ReceiverField = "forward_to"
+	// FieldDIMSEUnknownClasses and FieldDIMSEUnknownSyntaxes set whether the
+	// receiver takes what the standard, as this version knows it, does not
+	// hold.
+	FieldDIMSEUnknownClasses  ReceiverField = "dimse.accept_unknown_classes"
+	FieldDIMSEUnknownSyntaxes ReceiverField = "dimse.accept_unknown_syntaxes"
+	FieldSTOWKeys             ReceiverField = "stow.key_ids"
+	FieldSTOWMaxRequest       ReceiverField = "stow.max_request_bytes"
+	FieldForwardTo            ReceiverField = "forward_to"
 	// FieldDeidentification sets Profile: the profile version, or the zero
 	// ref for as received.
 	FieldDeidentification ReceiverField = "deidentification"
@@ -334,7 +351,7 @@ const (
 
 // maxReceiverFieldCount is how many fields a receiver has that a change
 // can name (FieldImporter and FieldDeface among them).
-const maxReceiverFieldCount = 29
+const maxReceiverFieldCount = 31
 
 // NamespaceChanges reports whether a change from stored to next moves the
 // receiver to another namespace. A store refuses such a change, with
@@ -486,7 +503,7 @@ func (r Receiver) Validate() error {
 func (d DIMSEReceiver) isZero() bool {
 	return d.Port == 0 && d.BindAddress == "" && d.AETitle == "" && !d.AnyCaller && len(d.Callers) == 0 &&
 		d.TLS == nil && len(d.SOPClasses) == 0 && len(d.TransferSyntaxes) == 0 && d.QueryRetrieve == nil &&
-		d.Commitment == nil && d.Worklist == nil && d.Rejections == nil
+		d.Commitment == nil && d.Worklist == nil && d.Rejections == nil && !d.AcceptUnknownClasses && !d.AcceptUnknownSyntaxes
 }
 
 func (d DIMSEReceiver) validate() error {
@@ -728,6 +745,10 @@ func ApplyReceiver(stored, change Receiver, fields []ReceiverField) (Receiver, e
 			out.DIMSE.SOPClasses = slices.Clone(change.DIMSE.SOPClasses)
 		case FieldDIMSESyntaxes:
 			out.DIMSE.TransferSyntaxes = slices.Clone(change.DIMSE.TransferSyntaxes)
+		case FieldDIMSEUnknownClasses:
+			out.DIMSE.AcceptUnknownClasses = change.DIMSE.AcceptUnknownClasses
+		case FieldDIMSEUnknownSyntaxes:
+			out.DIMSE.AcceptUnknownSyntaxes = change.DIMSE.AcceptUnknownSyntaxes
 		case FieldDIMSEQueryRetrieve:
 			out.DIMSE.QueryRetrieve = change.DIMSE.QueryRetrieve.Clone()
 		case FieldDIMSECommitment:

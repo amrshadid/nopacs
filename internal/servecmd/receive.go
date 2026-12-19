@@ -206,7 +206,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			return dimse.New(dimse.Config{
 				Receiver: spec.Receiver, BindAddress: spec.BindAddress, Sink: spec.Sink,
 				TLSDir:  server.TLSDir(d.DataDir, spec.Tenant),
-				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), Refused: dimse.Refused(spec.Refused),
+				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), NoContext: dimse.NoContext(spec.NoContext), Refused: dimse.Refused(spec.Refused),
 				Audit:  refusalAudit(d, reg, spec.Tenant),
 				Logger: log.With("tenant", spec.Tenant),
 				QR:     qrw.config(spec.Tenant), Tenant: spec.Tenant, Senders: qrw.outbounds,

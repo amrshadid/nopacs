@@ -24,6 +24,15 @@ func SetStall(l *Listener, d time.Duration) { l.seams.stall = d }
 // contend for one.
 func SetAnyPort(l *Listener) { l.seams.anyPort = true }
 
+// SetAccessAlone leaves what l's callers may negotiate to its access policy.
+func SetAccessAlone(l *Listener) { l.seams.accessAlone = true }
+
+// AccessPolicy exposes the library's access policy of a receiver.
+func AccessPolicy(d tenant.DIMSEReceiver) *network.AccessPolicy { return accessPolicy(d) }
+
+// ProposedClasses exposes the SOP classes an event names of those proposed.
+func ProposedClasses(proposed []string) []string { return proposedClasses(proposed) }
+
 // SetNow sets the clock a certificate's validity is read against.
 func SetNow(l *Listener, now func() time.Time) { l.seams.now = now }
 
@@ -121,3 +130,17 @@ func HandleStorageCommitment(l *Listener, ctx context.Context, req *network.Stor
 
 // ListenerNetwork exposes listenerNetwork.
 func ListenerNetwork(maxFileBytes int64) network.NetworkConfig { return listenerNetwork(maxFileBytes) }
+
+// MaxSeenClasses exposes the bound of the unknown classes a listener
+// remembers.
+const MaxSeenClasses = maxSeenClasses
+
+// SeenClasses remembers n classes, named by name, and returns those still
+// remembered and how many the set holds.
+func SeenClasses(n int, name func(i int) string) ([]string, int) {
+	var s seenClasses
+	for i := range n {
+		s.add(name(i))
+	}
+	return s.list(), len(s.have)
+}

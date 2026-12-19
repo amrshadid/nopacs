@@ -104,6 +104,9 @@ type ListenerSpec struct {
 	Refuse func() (tenant.AssociationFailure, tenant.RefusalGate)
 	// Report is told of each caller turned away; it never blocks.
 	Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
+	// NoContext is Report of a caller no presentation context of which was
+	// accepted, with the SOP classes it proposed; it never blocks.
+	NoContext func(caller tenant.GroupCaller, classes []string)
 	// Refused is told of each caller turned away because none of a
 	// service's rules lists it, with that service, for the receiver's
 	// record of refused callers (RefusedLately); it never blocks.

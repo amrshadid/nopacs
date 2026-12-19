@@ -11,6 +11,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/anonymize"
 	"github.com/amrshadid/go-dicom/dataset"
+	"github.com/amrshadid/go-dicom/uid"
 	"github.com/amrshadid/go-dicom/valuerep"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -412,6 +413,11 @@ func keepPixels(err error, r *run) error {
 func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception, img Image, locs map[int]profile.Location) (out *Record, err error) {
 	if ds == nil {
 		return nil, errNoDataset
+	}
+	if ts := ds.TransferSyntaxUID(); ts != "" {
+		if _, known := uid.GetTransferSyntaxFacts(ts); !known {
+			return nil, &Failure{Cause: CauseUnreadable, Path: formatTag(tagTransferSyntax)}
+		}
 	}
 	r := &run{en: en, ctx: ctx, top: ds, record: &Record{}, source: sourceFrom(rec.CharacterSet),
 		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient, labels: rec.Labels}

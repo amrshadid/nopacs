@@ -336,7 +336,18 @@ type AssociationFailed struct {
 	Count int64 `json:"count"`
 	// Hosts is how many distinct hosts it stands for: 1 with a caller.
 	Hosts int64 `json:"hosts"`
+	// SOPClasses are the SOP classes the caller proposed, with
+	// no_acceptable_context and a caller: the first MaxProposedClasses of
+	// them that are well-formed UIDs, as the first failure of the group
+	// proposed them. Empty for every other failure, and in an event written
+	// before they were kept.
+	SOPClasses []string `json:"sop_classes,omitempty"`
 }
+
+// MaxProposedClasses is the most SOP classes an AssociationFailed names: a
+// caller may propose 128 (PS3.8 9.3.2.2), and the first of them say what it
+// is.
+const MaxProposedClasses = 16
 
 // EventType implements EventPayload.
 func (*AssociationFailed) EventType() EventType { return EventAssociationFailed }
@@ -351,6 +362,14 @@ func (p *AssociationFailed) validate() error {
 	}
 	if p.Count < 1 || p.Hosts < 1 {
 		return invalid("a failed association's count and hosts are at least 1")
+	}
+	if len(p.SOPClasses) > 0 && (p.Failure != FailureNoAcceptableContext || p.Caller == nil || len(p.SOPClasses) > MaxProposedClasses) {
+		return invalid("the SOP classes proposed are of one caller with no acceptable context, at most 16")
+	}
+	for _, c := range p.SOPClasses {
+		if !isUID(c) {
+			return invalid("a SOP class proposed is a UID")
+		}
 	}
 	if c := p.Caller; c != nil {
 		if p.Hosts != 1 {

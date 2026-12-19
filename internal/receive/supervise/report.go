@@ -3,6 +3,7 @@
 package supervise
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -37,8 +38,11 @@ type groupKey struct {
 // counted until its window ends.
 type group struct {
 	caller tenant.GroupCaller
-	until  time.Time
-	more   int64
+	// classes are the SOP classes its first failure proposed, with
+	// no_acceptable_context.
+	classes []string
+	until   time.Time
+	more    int64
 }
 
 // window is one receiver's current window of distinct hosts.
@@ -67,9 +71,21 @@ func newFailureGroups(t *tenantRun) *failureGroups {
 	return &failureGroups{t: t, groups: map[groupKey]*group{}, windows: map[string]*window{}}
 }
 
+// turnedAway counts a caller a receiver turned away, and for the first of its
+// group in a minute writes a line beside its event: a caller retrying every
+// second writes one line a minute, not sixty.
+func (t *tenantRun) turnedAway(receiver string, failure tenant.AssociationFailure, c tenant.GroupCaller, classes []string) {
+	if !t.failures.add(receiver, failure, c, classes, t.sup.cfg.Now()) {
+		return
+	}
+	t.log.Info("receiver: a caller was turned away", "receiver", receiver, "failure", string(failure),
+		"calling_ae", c.CallingAETitle, "address", c.Address, "sop_classes", strings.Join(classes, ","))
+	t.wake()
+}
+
 // add counts one refused caller at now, and reports whether an event is
 // waiting to be written: the first failure of a group makes one at once.
-func (f *failureGroups) add(receiver string, failure tenant.AssociationFailure, caller tenant.GroupCaller, now time.Time) bool {
+func (f *failureGroups) add(receiver string, failure tenant.AssociationFailure, caller tenant.GroupCaller, classes []string, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.expire(now)
@@ -94,14 +110,14 @@ func (f *failureGroups) add(receiver string, failure tenant.AssociationFailure, 
 		return false
 	}
 	w.hosts[caller.Address] = true
-	g := &group{caller: caller, until: now.Add(groupWindow)}
+	g := &group{caller: caller, classes: classes, until: now.Add(groupWindow)}
 	f.groups[k] = g
 	if len(f.pending) >= maxPending {
 		g.more++
 		return false
 	}
 	c := caller
-	f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: receiver, Caller: &c, Failure: failure, Count: 1, Hosts: 1})
+	f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: receiver, Caller: &c, Failure: failure, Count: 1, Hosts: 1, SOPClasses: classes})
 	return true
 }
 
@@ -116,7 +132,7 @@ func (f *failureGroups) expire(now time.Time) {
 		delete(f.groups, k)
 		if g.more > 0 {
 			c := g.caller
-			f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: k.receiver, Caller: &c, Failure: k.failure, Count: g.more, Hosts: 1})
+			f.pending = append(f.pending, &tenant.AssociationFailed{Receiver: k.receiver, Caller: &c, Failure: k.failure, Count: g.more, Hosts: 1, SOPClasses: g.classes})
 		}
 	}
 	for receiver, w := range f.windows {

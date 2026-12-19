@@ -60,6 +60,29 @@ or `@CIDR`, never a title alone; key ids for STOW-RS). From anyone else the
 note is archived as an ordinary document. See [Rejection notes from a
 sender](correcting.md#rejection-notes-from-a-sender).
 
+## What a receiver takes
+
+A DIMSE receiver takes every storage class of the DICOM standard this version
+knows, the retired ones old modalities still send included, in every transfer
+syntax of it, unless it lists its own
+([the exact lists](../../CONFORMANCE.md#storage-sop-classes)). What the standard
+does not hold is refused while the association is made, so the sender learns it
+at once and keeps its copy. Two choices on a receiver, both off until someone
+turns them on, take it instead:
+
+- **unknown classes**: a vendor's private storage class (its raw data, say), or
+  a class of a later edition of the standard. The file is placed by its study,
+  series and instance UIDs like any other.
+- **unknown transfer syntaxes**: a vendor's private encoding. The file is kept
+  byte for byte, never converted.
+
+A file whose encoding is not known is never de-identified: at a receiver that
+de-identifies, one in an unknown transfer syntax is held in quarantine
+(`deid_failed`, cause `unreadable`), however it arrived, since nothing can show
+that the patient's name is gone from it. A file that cannot be read at all has
+no study to be placed in, so it is held with its bytes (`not_dicom` or
+`bad_uid`) at every receiver.
+
 ## The flow
 
 ```mermaid

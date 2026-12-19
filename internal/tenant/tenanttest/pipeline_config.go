@@ -367,6 +367,7 @@ func testReceivers(e *penv) {
 	r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "cert.pem", PrivateKeyFile: "key.pem"}
 	r.DIMSE.SOPClasses = []string{"1.2.840.10008.5.1.4.1.1.4", "1.2.840.10008.5.1.4.1.1.2"}
 	r.DIMSE.TransferSyntaxes = []string{"1.2.840.10008.1.2.1"}
+	r.DIMSE.AcceptUnknownClasses, r.DIMSE.AcceptUnknownSyntaxes = true, true
 	r.Naming = &naming.Spec{Patient: "pat-{#PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{SeriesNumber}"}
 	r.Namespace = "site-b"
 	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
@@ -437,6 +438,17 @@ func testReceivers(e *penv) {
 	e.ok("UpdateReceiver back to the default namespace", err)
 	if read, _ := e.p.Receiver(e.ctx, "full"); got.Namespace != "" || read.Namespace != "" {
 		e.Errorf("the namespace after returning to the default: answered %q, read %q", got.Namespace, read.Namespace)
+	}
+	got, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{tenant.FieldDIMSEUnknownClasses}, at(3), e.audit(), nil)
+	e.ok("UpdateReceiver of the unknown classes", err)
+	if read, _ := e.p.Receiver(e.ctx, "full"); got.DIMSE.AcceptUnknownClasses || read.DIMSE.AcceptUnknownClasses || !read.DIMSE.AcceptUnknownSyntaxes {
+		e.Errorf("unknown classes no longer taken: answered %v, read %v; unknown syntaxes %v, want kept", got.DIMSE.AcceptUnknownClasses,
+			read.DIMSE.AcceptUnknownClasses, read.DIMSE.AcceptUnknownSyntaxes)
+	}
+	got, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "full"}, []tenant.ReceiverField{tenant.FieldDIMSEUnknownSyntaxes}, at(3), e.audit(), nil)
+	e.ok("UpdateReceiver of the unknown syntaxes", err)
+	if got.DIMSE.AcceptUnknownSyntaxes {
+		e.Errorf("unknown syntaxes are still taken")
 	}
 	// Once a receiver has received data its namespace is fixed: the same
 	// patient's next study must not become a new patient.
