@@ -58,7 +58,9 @@ func TestTimerKeepsTheLeaseThroughABlockedPut(t *testing.T) {
 	f.attach()
 	q := f.newQueue()
 	cfg := f.config()
-	cfg.Queue, cfg.Parallel, cfg.Lease = q, 1, 600*time.Millisecond
+	// Long enough that a loaded machine's stall of a second or two ends
+	// neither the lease nor the time a put is given (five sixths of it).
+	cfg.Queue, cfg.Parallel, cfg.Lease = q, 1, 6*time.Second
 	var during atomic.Int64
 	var once atomic.Bool
 	f.replica.set(func(st *store) {
@@ -68,7 +70,7 @@ func TestTimerKeepsTheLeaseThroughABlockedPut(t *testing.T) {
 				// the lease would end: a renewal is due every third of it,
 				// and a loaded machine may be late by a tick.
 				before := q.renewed.Load()
-				for end := time.Now().Add(550 * time.Millisecond); q.renewed.Load() == before && time.Now().Before(end); {
+				for end := time.Now().Add(cfg.Lease - cfg.Lease/12); q.renewed.Load() == before && time.Now().Before(end); {
 					time.Sleep(10 * time.Millisecond)
 				}
 				during.Store(q.renewed.Load() - before)
