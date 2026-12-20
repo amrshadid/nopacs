@@ -268,20 +268,20 @@ func (t *tenantRun) shutdown() {
 }
 
 // acquire takes one of the installation's associations and one of the
-// tenant's, or reports false when either is at its bound; the function
-// returned gives both back.
-func (t *tenantRun) acquire() (func(), bool) {
-	if !t.sup.inst.take() {
-		return nil, false
+// tenant's, and returns the function that gives both back; or, when either
+// is at its bound, nil and the channel closed once there may be room.
+func (t *tenantRun) acquire() (func(), <-chan struct{}) {
+	if ok, room := t.sup.inst.takeOrWait(); !ok {
+		return nil, room
 	}
-	if !t.limit.take() {
+	if ok, room := t.limit.takeOrWait(); !ok {
 		t.sup.inst.give()
-		return nil, false
+		return nil, room
 	}
 	return func() {
 		t.limit.give()
 		t.sup.inst.give()
-	}, true
+	}, nil
 }
 
 // appendEvents writes events the supervisor reports into the tenant's
