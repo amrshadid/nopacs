@@ -20,7 +20,7 @@ The pages are grouped by what you came to do:
 |---|---|---|
 | [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; [connect to an archive someone runs for you](start/connect.md); a first archive end to end; the command line on another machine |
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification |
-| [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; rotating the key file; choosing a database; upgrading; troubleshooting |
+| [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; a standby server; replicas; moving off a storage; scrub coverage; encryption at rest; rotating the key file; choosing a database; upgrading; troubleshooting |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
 | [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients |
 | [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, the [log's fields and events](reference/log.md), environment variables, the [screens of the interactive program](reference/screens.md), all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
@@ -30,7 +30,7 @@ The pages are grouped by what you came to do:
 
 **You run NoPACs for a site.**
 [Install](start/install.md), make [a first archive](start/first-archive.md), give people [the command line on their own machines](start/remote-cli.md), then
-[run it](operate/running.md) (as [a service](start/install.md#run-it-as-a-service-on-linux) or [a container](operate/containerization.md), and see [whether it is up](operate/health.md)), set [its settings](operate/settings.md), [back it up](operate/backup.md),
+[run it](operate/running.md) (as [a service](start/install.md#run-it-as-a-service-on-linux) or [a container](operate/containerization.md), and see [whether it is up](operate/health.md)), set [its settings](operate/settings.md), [back it up](operate/backup.md), keep [a standby server](operate/standby.md),
 [choose a database](operate/database.md), keep a second copy on [a replica](operate/replicas.md) (and [move off a storage](operate/moving-off-a-storage.md) with it), watch [scrub coverage](operate/scrub-coverage.md), know what [encryption at rest](operate/encryption-at-rest.md) records, and keep [troubleshooting](operate/troubleshooting.md) and
 [upgrading](operate/upgrading.md) at hand. The security side is [the security model](concepts/security.md).
 
@@ -93,6 +93,7 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | copy or move a patient or a study to another tenant | [Copying and moving data between tenants](use/transferring.md) |
 | delete, relabel or replace archived data | [Correcting archived data](use/correcting.md) |
 | back up, restore, or move a tenant | [Backup, restore and moving a tenant](operate/backup.md) |
+| have a second host ready, and start it when the first is lost | [A standby server, started by hand](operate/standby.md) |
 | keep a second copy of a tenant's files | [Replica storages](operate/replicas.md) |
 | move a tenant to another disk or bucket | [Moving off a storage](operate/moving-off-a-storage.md) |
 | tell whether scrubs keep up with the archive's size | [Scrub coverage](operate/scrub-coverage.md) |

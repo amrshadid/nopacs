@@ -50,6 +50,11 @@ All notable changes to NoPACs are written here. The form is
   turned off or ended, and the output names it with the command that gives it
   again. The tenant's own secrets and its storages' credentials are never left
   out.
+- A page on keeping a second host ready for an installation on Postgres and
+  starting it by hand when the first is lost: what to copy, what is lost with
+  synchronous and asynchronous replication, and how to keep the old server
+  from writing ([a standby server](docs/operate/standby.md)). `make
+  check-standby` does it, with the first host killed in the middle of a send.
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);

@@ -545,6 +545,19 @@ check-upgrade:
 	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
 		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)")
 
+# A second server that takes over an installation on Postgres whose host is
+# lost (scripts/check/standby.py): two Postgres servers of its own in Docker,
+# one streaming to the other, the first host killed in the middle of a send,
+# every acknowledged file counted as archived, held or lost, and the first
+# server started again by mistake. STANDBY_CASES runs some cases only, such as
+# "synchronous,shared behind,lost"; needs Docker, dcmtk, curl, openssl, shasum.
+STANDBY_CASES ?=
+.PHONY: check-standby
+check-standby:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-standby: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/standby.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" \
+		$(foreach c,$(STANDBY_CASES),--case "$(c)")
+
 # Download links and the reading proof against each S3 server s3-up started.
 # The bucket is made first with curl's SigV4 (a server never makes one).
 .PHONY: check-links-s3 prove-reading-s3

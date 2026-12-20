@@ -102,6 +102,7 @@ const groups = [
     pages: [
       'operate/settings',
       'operate/backup',
+      'operate/standby',
       'operate/replicas',
       'operate/moving-off-a-storage',
       'operate/scrub-coverage',
