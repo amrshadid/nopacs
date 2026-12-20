@@ -37,8 +37,10 @@ const (
 	// stallAfter is how long nothing visible changes before the wait
 	// fails: no step committed, no file was recorded, no instance was
 	// archived. It bounds a stalled pipeline, not a slow one: each of those
-	// changes restarts it.
-	stallAfter = 2 * time.Minute
+	// changes restarts it. Removing the faces of a whole head series is one
+	// step, and nothing visible changes while it runs: most of a minute under
+	// the race detector on a fast machine, several on a busy one.
+	stallAfter = 10 * time.Minute
 )
 
 // settle waits for a test's reception pipeline: its Wake is given to
