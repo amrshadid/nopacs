@@ -119,7 +119,17 @@ func (a *app) followJob(ctx context.Context, c *client.Client, cmd *cobra.Comman
 		if ctx.Err() != nil {
 			return fault.New(fault.Internal, "stopped watching; the job goes on")
 		}
-		if !streamEnded(werr) {
+		switch {
+		case fault.KindOf(werr) == fault.OutOfRange:
+			// The cursor is of the feed before a rebuild replaced the
+			// catalog, perhaps this very job, or the feed no longer holds
+			// what follows it: go on from where the feed stands now. The
+			// position is read before the job is, below, so the job's end is
+			// in one of the two.
+			if cursor, err = a.feedCursor(ctx, c, cmd, tenant); err != nil {
+				return err
+			}
+		case !streamEnded(werr):
 			return werr
 		}
 		if !ended {

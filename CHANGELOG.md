@@ -693,6 +693,9 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- `nopacs job rebuild --mode replace --wait` follows the job to its end. It
+  stopped with EVENT_HISTORY_CHANGED (exit 6) when the catalog was replaced,
+  though the job went on and ended well.
 - A start that stops because the master database cannot be migrated, or was
   upgraded by a newer version, says that it is the master database.
 - De-identification removes the whole of an overlay whose Overlay Data the
