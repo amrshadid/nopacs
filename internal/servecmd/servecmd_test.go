@@ -325,11 +325,11 @@ func waitServing(t *testing.T, dir string, c *child) {
 		}
 		select {
 		case err := <-c.done:
-			t.Fatalf("the server exited: %v\n%s", err, c.stderr.String())
+			t.Fatalf("the server exited: %v\n%s", err, c.logText())
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	t.Fatalf("the server did not answer:\n%s", c.stderr.String())
+	t.Fatalf("the server did not answer:\n%s", c.logText())
 }
 
 // TestOneServerPerDirectory guards the data directory's lock with real
@@ -352,10 +352,10 @@ func TestOneServerPerDirectory(t *testing.T) {
 			t.Fatalf("the second serve: %v", err)
 		}
 		want := fmt.Sprintf("another nopacs-server serve is running on the data directory %s (process %d)", dir, first.cmd.Process.Pid)
-		if !strings.Contains(second.stderr.String(), want) {
-			t.Fatalf("the second serve's refusal does not say %q:\n%s", want, second.stderr.String())
+		if !strings.Contains(second.logText(), want) {
+			t.Fatalf("the second serve's refusal does not say %q:\n%s", want, second.logText())
 		}
-		t.Logf("second serve refused: %s", strings.TrimSpace(second.stderr.String()))
+		t.Logf("second serve refused: %s", strings.TrimSpace(second.logText()))
 	case <-time.After(15 * time.Second):
 		t.Fatal("the second serve did not exit")
 	}
@@ -419,19 +419,19 @@ func TestStopUnderLoad(t *testing.T) {
 	close(statuses)
 	for s := range statuses {
 		if s != http.StatusOK {
-			t.Fatalf("a request in flight ended with %d\n%s", s, c.stderr.String())
+			t.Fatalf("a request in flight ended with %d\n%s", s, c.logText())
 		}
 	}
 	select {
 	case err := <-c.done:
 		if err != nil {
-			t.Fatalf("the server exited with %v\n%s", err, c.stderr.String())
+			t.Fatalf("the server exited with %v\n%s", err, c.logText())
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the server did not exit within the drain deadline")
 	}
 	took := time.Since(start)
-	logText := c.stderr.String()
+	logText := c.logText()
 	if !strings.Contains(logText, `"audit_dropped":0`) || !strings.Contains(logText, `"audit_failed":0`) {
 		t.Fatalf("audit entries were lost at stop:\n%s", logText)
 	}

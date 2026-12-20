@@ -259,7 +259,7 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 			t.Fatal(err)
 		}
 		if len(list.Receptions) == 1 && list.Receptions[0].Step == "RECEPTION_STEP_FAILED" {
-			t.Fatalf("the reception failed:\n%s", child.stderr.String())
+			t.Fatalf("the reception failed:\n%s", child.logText())
 		}
 		return len(list.Receptions) == 1 && list.Receptions[0].Step == "RECEPTION_STEP_DONE"
 	})

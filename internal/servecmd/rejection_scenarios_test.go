@@ -42,7 +42,7 @@ func checkRejections(t *testing.T, r *rejRig, grep bool) {
 	send(r.plain, noteA.Path)
 	rejA := r.rejectionOf(noteA.Sop, done)
 	if rejA.State != "REJECTION_STATE_APPLIED" || rejA.count("APPLIED") != 3 || len(rejA.CorrectionIDs) != 3 {
-		t.Fatalf("113001: %+v; want applied, 3 targets applied by 3 corrections\n%s", rejA, r.child.stderr.String())
+		t.Fatalf("113001: %+v; want applied, 3 targets applied by 3 corrections\n%s", rejA, r.child.logText())
 	}
 	r.waitVisible("113001", a.Study, []string{a.Files[3].Sop, noteA.Sop})
 	if got := r.findCount(a.Study); got != 2 {
@@ -264,7 +264,7 @@ func checkRejectionAudit(t *testing.T, r *rejRig) {
 func searchOriginals(t *testing.T, r *rejRig, originals []string, known string, grep bool) {
 	t.Helper()
 	surfaces := map[string][]byte{
-		"the server's log": r.child.stderr.Bytes(),
+		"the server's log": []byte(r.child.logText()),
 		"the audit":        post(t, r.hc, "/nopacs.v1.AuditService/ListAuditEntries", `{"scope":{"tenant":"`+r.tenant+`"},"pageSize":1000}`),
 		"the rejections":   post(t, r.hc, "/nopacs.v1.RejectionService/ListRejections", `{"tenant":"`+r.tenant+`","pageSize":1000}`),
 	}

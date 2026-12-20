@@ -378,8 +378,10 @@ func (e *env) waitFor(what string, step time.Duration, cond func() bool) {
 	if limit == 0 {
 		// A ceiling on a hang, not a measure of speed: the wait returns
 		// the moment the state holds, so a machine loaded with other test
-		// runs only needs the room.
-		limit = 3 * time.Minute
+		// runs only needs the room. A head series of 110 slices defaced
+		// under the race detector, beside three other packages on a
+		// four-core machine, has taken more than three minutes.
+		limit = 10 * time.Minute
 	}
 	deadline := time.Now().Add(limit)
 	for !cond() {

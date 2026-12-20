@@ -313,7 +313,7 @@ func fhirDeliveries(t *testing.T, hc *http.Client, tenantName string, n int, c *
 		codes = codes[:0]
 		for _, d := range log.Deliveries {
 			if d.Code < 200 || d.Code > 299 {
-				t.Fatalf("a delivery was answered %d, %q\n%s", d.Code, d.Phrase, c.stderr.String())
+				t.Fatalf("a delivery was answered %d, %q\n%s", d.Code, d.Phrase, c.logText())
 			}
 			codes = append(codes, d.Code)
 		}

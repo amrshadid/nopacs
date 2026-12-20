@@ -21,7 +21,7 @@ n=${2:?usage: shard.sh K N < packages}
 
 awk -v k="$k" -v n="$n" '
 	BEGIN {
-		count = split("api driver/sqlite receive backup deface correct tui servecmd registry", long, " ")
+		count = split("api driver/sqlite receive backup deface correct tui servecmd registry deid/check send deidjob", long, " ")
 	}
 	NF { all[++total] = $1 }
 	END {

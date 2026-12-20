@@ -292,7 +292,7 @@ func checkCommitment(t *testing.T, python, corpus, tenantFields string, grep boo
 	for _, r := range own.References {
 		originals = append(originals, r[1])
 	}
-	log := child.stderr.String()
+	log := child.logText()
 	for _, u := range originals {
 		if strings.Contains(log, u) {
 			t.Errorf("the server's log names a SOP Instance UID the requestor sent")

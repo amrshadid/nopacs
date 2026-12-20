@@ -155,7 +155,7 @@ func TestTransferMoveThroughServe(t *testing.T) {
 	})
 	if tr.Transfer.Job.State != "JOB_STATE_DONE" || tr.Transfer.Items.Confirmed != count || tr.Transfer.Items.Failed != "" && tr.Transfer.Items.Failed != "0" ||
 		tr.Transfer.Delete == "" {
-		t.Fatalf("the transfer ended %+v, want done with %s confirmed and the source's delete recorded\n%s", tr.Transfer, count, child.stderr.String())
+		t.Fatalf("the transfer ended %+v, want done with %s confirmed and the source's delete recorded\n%s", tr.Transfer, count, child.logText())
 	}
 	// The target answers the instances under its own label; the source none.
 	var got struct {
