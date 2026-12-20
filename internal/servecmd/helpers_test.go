@@ -240,8 +240,10 @@ func (r *workRig) waitFor(what string, d time.Duration, cond func() bool) {
 	}
 }
 
-// minWait is the least a workRig waits for what it waits for.
-const minWait = 3 * time.Minute
+// minWait is the least a workRig waits for what it waits for: a ceiling on a
+// hang, which a reception beside other packages' tests on a small machine
+// has passed at three minutes.
+const minWait = 10 * time.Minute
 
 // archived reports whether want receptions have all reached done.
 func (r *workRig) archived(want int) bool {

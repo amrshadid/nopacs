@@ -41,13 +41,13 @@ func TestServeSealsTheAudit(t *testing.T) {
 	hc := socketClient(dir)
 	status, err := call(hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"lab","databaseType":"DATABASE_TYPE_SQLITE"}`, "")
 	if err != nil || status != http.StatusOK {
-		t.Fatalf("creating a tenant: %d %v\n%s", status, err, c.stderr.String())
+		t.Fatalf("creating a tenant: %d %v\n%s", status, err, c.logText())
 	}
 	// A change in the tenant, so its own log has an entry to seal.
 	status, err = call(hc, "/nopacs.v1.SettingsService/SetSetting",
 		`{"setting":{"name":"events.retention","scope":{"tenant":"lab"},"value":"30d"}}`, "")
 	if err != nil || status != http.StatusOK {
-		t.Fatalf("setting the tenant's events.retention: %d %v\n%s", status, err, c.stderr.String())
+		t.Fatalf("setting the tenant's events.retention: %d %v\n%s", status, err, c.logText())
 	}
 	// A read just before the stop: its entry is held by the audit writer
 	// and written at the stop, after the drain; the last pass runs after
@@ -55,13 +55,13 @@ func TestServeSealsTheAudit(t *testing.T) {
 	status, err = call(hc, "/nopacs.v1.TenantService/ListTenants", `{}`, "")
 	hc.CloseIdleConnections()
 	if err != nil || status != http.StatusOK {
-		t.Fatalf("listing the tenants: %d %v\n%s", status, err, c.stderr.String())
+		t.Fatalf("listing the tenants: %d %v\n%s", status, err, c.logText())
 	}
 	if err := c.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
 	if code := childExit(t, c); code != 0 {
-		t.Fatalf("serve exited %d\n%s", code, c.stderr.String())
+		t.Fatalf("serve exited %d\n%s", code, c.logText())
 	}
 
 	ctx := context.Background()

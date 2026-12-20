@@ -157,7 +157,7 @@ func TestImportThroughServe(t *testing.T) {
 	})
 	c := got.Job.ImportJob.Counts
 	if got.Job.State != "JOB_STATE_DONE" || c.Found != "10" || c.HandedIn != "8" || c.Archived != "8" || len(c.Skipped) != 2 || got.Job.ImportJob.Path != importFolder {
-		t.Fatalf("the job ended %s with %+v (path %q), want done, 10 found, 8 archived, 2 skipped\n%s", got.Job.State, c, got.Job.ImportJob.Path, child.stderr.String())
+		t.Fatalf("the job ended %s with %+v (path %q), want done, 10 found, 8 archived, 2 skipped\n%s", got.Job.State, c, got.Job.ImportJob.Path, child.logText())
 	}
 	filesOut := cli("job", "files", tn, made.Job.ID)
 	for _, want := range []string{importFolder + "/sessA/notes.txt", "skipped: not_part10", importFolder + "/sessB/link.dcm", "skipped: not_regular"} {

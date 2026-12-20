@@ -245,16 +245,19 @@ jobs:
   # serve links the SQLite driver, each of the five targets compiles
   # modernc.org/sqlite's translation of SQLite, which took the Linux job past
   # its 15 minutes when the builds were its last steps.
-  # go test -race over the whole tree, split by package into six shards that
+  # go test -race over the whole tree, split by package into eight shards that
   # run side by side: on one runner it takes far longer than an hour. Each
   # shard's packages are dealt by scripts/lib/sh/shard.sh, the longest ones
   # apart, so a package added later lands in a shard without a change here.
-  # The newest Go only; the older Go builds and vets in the Linux job. A pull request into develop runs only
-  # the packages its change affects. A shard's packages run side by side,
-  # so a long package (internal/api, about 25 minutes alone) can take twice
-  # that next to other long ones: hence 80 minutes a run.
+  # The newest Go only; the older Go builds and vets in the Linux job. A pull
+  # request into develop runs only the packages its change affects. A shard
+  # tests two packages at a time, not one for each processor: defacing a head
+  # takes every processor it finds, and beside three more packages it left
+  # tests that wait for a reception, or for a tenant's database to open in its
+  # ten seconds, without the time to do it. The longest package takes about 40
+  # minutes: hence 80 a run.
   race:
-    name: Race tests ${{ matrix.shard }}/6
+    name: Race tests ${{ matrix.shard }}/8
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -262,7 +265,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -291,13 +294,13 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          pkgs=$(scripts/lib/sh/shard.sh "$SHARD" 6 <<< "$all")
+          pkgs=$(scripts/lib/sh/shard.sh "$SHARD" 8 <<< "$all")
           if [ -z "$pkgs" ]; then
             echo "No package of this shard is affected by the change."
             exit 0
           fi
           echo "$pkgs"
-          go test -race -count=1 -timeout 80m $pkgs
+          go test -race -count=1 -p 2 -timeout 80m $pkgs
 
   builds:
     name: Builds - Go ${{ matrix.go }}

@@ -38,7 +38,7 @@ func serveReal(t *testing.T, dir string) (hc *http.Client, stop func()) {
 			t.Fatal(err)
 		}
 		if code := childExit(t, c); code != 0 {
-			t.Fatalf("serve exited %d:\n%s", code, c.stderr.String())
+			t.Fatalf("serve exited %d:\n%s", code, c.logText())
 		}
 	}
 }

@@ -56,7 +56,7 @@ func stopServer(t *testing.T, c *child) {
 		t.Fatal(err)
 	}
 	if code := childExit(t, c); code != 0 {
-		t.Fatalf("serve exited %d\n%s", code, c.stderr.String())
+		t.Fatalf("serve exited %d\n%s", code, c.logText())
 	}
 }
 

@@ -159,7 +159,7 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 		archived := 0
 		for _, r := range list.Receptions {
 			if r.Step == "RECEPTION_STEP_FAILED" {
-				t.Fatalf("a reception failed:\n%s", child.stderr.String())
+				t.Fatalf("a reception failed:\n%s", child.logText())
 			}
 			if r.Step != "RECEPTION_STEP_DONE" {
 				return false

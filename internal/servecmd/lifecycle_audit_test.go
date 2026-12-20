@@ -36,7 +36,7 @@ func TestServeWritesItsStartAndStopToTheAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if code := childExit(t, c); code != 0 {
-		t.Fatalf("serve exited %d\n%s", code, c.stderr.String())
+		t.Fatalf("serve exited %d\n%s", code, c.logText())
 	}
 	ctx := context.Background()
 	m, err := sqlite.OpenMaster(ctx, filepath.Join(dir, servecmd.MasterFileName))
@@ -51,7 +51,7 @@ func TestServeWritesItsStartAndStopToTheAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(es) != 1 {
-			t.Fatalf("%d entries of %s, want 1\n%s", len(es), method, c.stderr.String())
+			t.Fatalf("%d entries of %s, want 1\n%s", len(es), method, c.logText())
 		}
 		e := es[0]
 		if e.LocalUser != "server" || e.Outcome != master.OutcomeDone || e.KeyID != "" {

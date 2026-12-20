@@ -143,14 +143,14 @@ func TestDownloadPackagesWithOutsideTools(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	t.Logf("%s", out)
 	if err != nil {
-		t.Fatalf("download-package.py: %v\n%s", err, child.stderr.String())
+		t.Fatalf("download-package.py: %v\n%s", err, child.logText())
 	}
 	// No line of the server's log holds a link's token, which sits in the
 	// path of every request the script made.
-	if m := regexp.MustCompile(`/packages/[^"\s]*[A-Za-z0-9_-]{43}`).FindString(child.stderr.String()); m != "" {
+	if m := regexp.MustCompile(`/packages/[^"\s]*[A-Za-z0-9_-]{43}`).FindString(child.logText()); m != "" {
 		t.Errorf("the server's log holds a link's token: %s", m)
 	}
-	if !strings.Contains(child.stderr.String(), "GET /packages/{tenant}/{token}/{part}") {
+	if !strings.Contains(child.logText(), "GET /packages/{tenant}/{token}/{part}") {
 		t.Error("the server's log has no line of a package fetch; the check of the token's absence proved nothing")
 	}
 }
@@ -368,7 +368,7 @@ func TestDownloadPreparedPackagesWithOutsideTools(t *testing.T) {
 
 	// What the server says of its packages helps read a failure.
 	t.Cleanup(func() {
-		for _, l := range strings.Split(child.stderr.String(), "\n") {
+		for _, l := range strings.Split(child.logText(), "\n") {
 			if strings.Contains(l, "packages:") || strings.Contains(l, "package preparation") {
 				t.Log(l)
 			}
@@ -542,7 +542,7 @@ func TestDownloadPreparedPackagesWithOutsideTools(t *testing.T) {
 	if !removed {
 		t.Errorf("no audit entry records the removal of the converted bytes of %s and why (%d entries)", lastPackage, len(audit.Entries))
 	}
-	if m := regexp.MustCompile(`/packages/[^"\s]*[A-Za-z0-9_-]{43}`).FindString(child.stderr.String()); m != "" {
+	if m := regexp.MustCompile(`/packages/[^"\s]*[A-Za-z0-9_-]{43}`).FindString(child.logText()); m != "" {
 		t.Errorf("the server's log holds a link's token: %s", m)
 	}
 }
