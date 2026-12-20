@@ -6,7 +6,7 @@
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: settings</text>
 <path d="M18 138h462v18h-462z" fill="#d4d4d4"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
-<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs</text>
 <text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
 <text x="93.6" y="61" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">settings</text>
 <text x="18" y="79" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Settings</text>
@@ -203,10 +203,10 @@
 <text x="421.2" y="511" textLength="16.8" lengthAdjust="spacing" fill="#797979">to</text>
 <text x="446.4" y="511" textLength="42" lengthAdjust="spacing" fill="#797979">start</text>
 <text x="34.8" y="547" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">De-identification</text>
-<text x="816" y="565" textLength="58.8" lengthAdjust="spacing" fill="#797979">setting</text>
-<text x="883.2" y="565" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
-<text x="900" y="565" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
-<text x="925.2" y="565" textLength="16.8" lengthAdjust="spacing" fill="#797979">84</text>
+<text x="807.6" y="565" textLength="58.8" lengthAdjust="spacing" fill="#797979">setting</text>
+<text x="874.8" y="565" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="891.6" y="565" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="916.8" y="565" textLength="25.2" lengthAdjust="spacing" fill="#797979">101</text>
 <text x="18" y="583" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
 <text x="34.8" y="583" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
 <text x="93.6" y="583" textLength="58.8" lengthAdjust="spacing" fill="#797979">setting</text>

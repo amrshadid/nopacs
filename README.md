@@ -33,6 +33,7 @@ Receive DICOM, de-identify it, keep it whole and serve it through one API with k
 ## Architecture
 
 ```mermaid
+%%{init: {"look": "classic", "flowchart": {"wrappingWidth": 900, "nodeSpacing": 40, "rankSpacing": 42}}}%%
 flowchart TB
   scan("<b>Modalities & archives</b><br><small>C-STORE or STOW-RS</small>"):::outside
   apps("<b>Viewers & services</b><br><small>DICOMweb or application API</small>"):::outside

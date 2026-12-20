@@ -23,5 +23,5 @@
 <text x="505.2" y="97" textLength="226.8" lengthAdjust="spacing" fill="#d4d4d4">job","createTime":"2026-12-</text>
 <text x="18" y="115" textLength="613.2" lengthAdjust="spacing" fill="#d4d4d4">04T09:00:00Z","expireTime":"2027-03-04T09:00:00Z","lastUseTime":"2026-12-</text>
 <text x="18" y="133" textLength="924" lengthAdjust="spacing" fill="#d4d4d4">04T09:00:00Z","lastUseAddress":"127.0.0.1:52100"},"grants":[{"keyId":"k8Zp2QvXn5Rt","scope":{"tenant":"lab"},"</text>
-<text x="18" y="151" textLength="613.2" lengthAdjust="spacing" fill="#d4d4d4">role":"ROLE_READER"}]},"serverVersion":"v0.0.0-dev","serverCommit":"dev"}</text>
+<text x="18" y="151" textLength="873.6" lengthAdjust="spacing" fill="#d4d4d4">role":"ROLE_READER"}]},"serverVersion":"v0.1.0-rc.1.0.20261220120741-f8da4c02dab5","serverCommit":"dev"}</text>
 </g></svg>

@@ -56,7 +56,7 @@
 <text x="51.6" y="421" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">]</text>
 <text x="34.8" y="439" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">},</text>
 <text x="34.8" y="457" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"serverVersion":</text>
-<text x="177.6" y="457" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"v0.0.0-dev",</text>
+<text x="177.6" y="457" textLength="369.6" lengthAdjust="spacing" fill="#d4d4d4">"v0.1.0-rc.1.0.20261220120741-f8da4c02dab5",</text>
 <text x="34.8" y="475" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">"serverCommit":</text>
 <text x="169.2" y="475" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"dev"</text>
 <text x="18" y="493" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>

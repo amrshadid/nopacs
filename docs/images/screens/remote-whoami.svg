@@ -18,9 +18,9 @@
 <text x="18" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">Expires:</text>
 <text x="93.6" y="97" textLength="168" lengthAdjust="spacing" fill="#d4d4d4">2027-03-04T09:00:00Z</text>
 <text x="18" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">Server:</text>
-<text x="93.6" y="115" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">v0.0.0-dev</text>
-<text x="186" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">(commit</text>
-<text x="253.2" y="115" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">dev)</text>
+<text x="93.6" y="115" textLength="344.4" lengthAdjust="spacing" fill="#d4d4d4">v0.1.0-rc.1.0.20261220120741-f8da4c02dab5</text>
+<text x="446.4" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">(commit</text>
+<text x="513.6" y="115" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">dev)</text>
 <text x="18" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">SCOPE</text>
 <text x="118.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">ROLE</text>
 <text x="18" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>
