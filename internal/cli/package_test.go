@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli"
 )
 
 // packageRig is a rig whose tenant lab1 holds two series of one study.
@@ -217,5 +218,20 @@ func TestPackageCreateMediaMetadataAndLinkFile(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(file); string(after) != string(b) {
 		t.Errorf("the existing file was changed: %q", after)
+	}
+}
+
+// TestPlanSentenceCountsWhatIsLeftOut guards the count a plan gives: the
+// references it names, or, when its last row only says how many more there
+// are, that there are more than those, never the number of rows.
+func TestPlanSentenceCountsWhatIsLeftOut(t *testing.T) {
+	t.Parallel()
+	p := &v1.DownloadPackage{LeftOut: []*v1.PackageLeftOut{{Reference: "a/b/c", Reason: "x"}, {Reference: "a/b/d", Reason: "x"}}}
+	if s := cli.PlanSentence(p); !strings.HasSuffix(s, "; 2 references are left out") {
+		t.Errorf("two named: %q", s)
+	}
+	p.LeftOut = append(p.LeftOut, &v1.PackageLeftOut{Reason: "9 more left out"})
+	if s := cli.PlanSentence(p); !strings.HasSuffix(s, "; more than 2 references are left out") {
+		t.Errorf("two named and nine more: %q", s)
 	}
 }

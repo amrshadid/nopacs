@@ -271,7 +271,8 @@ export const PlanPackageRequestSchema: GenMessage<PlanPackageRequest> = /*@__PUR
 export type PackageLeftOut = Message<"nopacs.v1.PackageLeftOut"> & {
   /**
    * What was asked, as written (a label path, or an instance id), or
-   * "dataset " and the id of the snapshot the package is made of.
+   * "dataset " and the id of the snapshot the package is made of. Empty in
+   * the row that says how many more there are.
    *
    * @generated from field: string reference = 1;
    */
@@ -414,8 +415,9 @@ export type DownloadPackage = Message<"nopacs.v1.DownloadPackage"> & {
 
   /**
    * The references it does not hold, with the reason, in the order given
-   * (at most 100,000). For a package of a dataset snapshot, one row for each
-   * reason instead, with its count: left-out.txt in the package names each.
+   * (at most 1,000; past that a last row with no reference says how many more
+   * there are). For a package of a dataset snapshot, one row for each reason
+   * instead, with its count. left-out.txt in the package names each.
    *
    * @generated from field: repeated nopacs.v1.PackageLeftOut left_out = 17;
    */
