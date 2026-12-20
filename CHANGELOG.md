@@ -4,7 +4,36 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0-rc.2] - 2026-12-20
+
+The second pre-release, for trying nopacs with synthetic or public test data.
+It is not a cleared medical device. An installation made by v0.1.0-rc.1 is
+upgraded in place when this version's server starts on it; take a backup
+first ([Upgrading](https://nopacs.shadid.dev/docs/operate/upgrading)). The
+limits to know before choosing nopacs are listed in the
+[support policy](https://nopacs.shadid.dev/docs/reference/support-policy#known-limits).
+
+### Known issues
+
+- A restore that can reach the live storages takes their owner records over,
+  and the live tenant is then fenced until it is taken back. Rehearse a
+  restore only on copies, named at the restore or on a machine with no route
+  to the originals, and read `nopacs-server backup restore --dry-run` first
+  ([Restore](https://nopacs.shadid.dev/docs/operate/backup#restore)).
+- A masked key is refused the rendered pictures of an image whose type says
+  it is a screen capture, a dose or a report page, but its frames and
+  retrieve routes still return pixels as stored: text burned into pixels
+  reaches it there.
+- A masked key finds nothing a tenant archived as received, and a search
+  says so only by returning fewer rows: an assistant that searches such a
+  tenant reads an empty answer, not a refusal
+  ([Searching](https://nopacs.shadid.dev/docs/use/searching#masked-keys)).
+- An assistant run on the same computer as `nopacs mcp` can read the files
+  that computer holds; masking binds the key, not the computer
+  ([MCP](https://nopacs.shadid.dev/docs/use/mcp)).
+- After a C-STORE or STOW-RS success, a file lives on the server's incoming
+  disk alone until it is archived; on Windows a power loss right after the
+  answer can lose it ([Receiving](https://nopacs.shadid.dev/docs/use/receiving#when-a-sender-may-delete-its-copy)).
 
 ### Added
 
