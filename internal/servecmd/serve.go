@@ -134,6 +134,9 @@ the operating system user that runs it, and on the network only when --listen
 is given: with TLS when --tls-cert and --tls-key are given, and without TLS on a
 loopback address only. One server runs per data directory.
 
+For production use Postgres: the master database chosen at init, and each
+tenant's when it is made. SQLite is for development, tests and small trials.
+
 The first stop signal (Ctrl-C, SIGTERM) refuses new requests, lets those in
 flight finish, writes the audit entries held in memory and exits 0. A second
 signal exits at once.

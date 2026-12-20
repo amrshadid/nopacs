@@ -124,6 +124,9 @@ to you), the key file that seals every secret the installation keeps, the
 master database (SQLite in the directory unless --master-env names an
 environment variable holding another database's address), tenants/ and run/.
 
+For production use Postgres: give its address with --master-env. SQLite is for
+development, tests and small trials.
+
 A directory that already holds an installation is refused. Losing the key
 file loses every secret: back it up as soon as it is made.
 

@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/dirimport"
@@ -232,6 +233,11 @@ func JudgeMasked(h Handlers, d access.Decision) func(ctx context.Context, tenant
 // LeftHidden is leftHidden, what a masked key is told of the members it may
 // not read.
 const LeftHidden = leftHidden
+
+// PackageMessage is packageMessage, for the test of how long an answer may be.
+func PackageMessage(p tenant.Package, left []tenant.PackageLeftOut) *v1.DownloadPackage {
+	return packageMessage(p, left)
+}
 
 // GroupLeftOut is groupLeftOut, for the test of what the answer of a package
 // of a snapshot holds whatever the number of instances it lacks.

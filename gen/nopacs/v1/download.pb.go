@@ -616,7 +616,8 @@ func (x *PlanPackageRequest) GetDataset() string {
 type PackageLeftOut struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What was asked, as written (a label path, or an instance id), or
-	// "dataset " and the id of the snapshot the package is made of.
+	// "dataset " and the id of the snapshot the package is made of. Empty in
+	// the row that says how many more there are.
 	Reference string `protobuf:"bytes,1,opt,name=reference,proto3" json:"reference,omitempty"`
 	// Why it is not included.
 	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -706,8 +707,9 @@ type DownloadPackage struct {
 	// Whether a masked key made it.
 	Masked bool `protobuf:"varint,16,opt,name=masked,proto3" json:"masked,omitempty"`
 	// The references it does not hold, with the reason, in the order given
-	// (at most 100,000). For a package of a dataset snapshot, one row for each
-	// reason instead, with its count: left-out.txt in the package names each.
+	// (at most 1,000; past that a last row with no reference says how many more
+	// there are). For a package of a dataset snapshot, one row for each reason
+	// instead, with its count. left-out.txt in the package names each.
 	LeftOut []*PackageLeftOut `protobuf:"bytes,17,rep,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`
 	// The table of instances the package carries, as resolved (never
 	// unspecified).

@@ -198,13 +198,24 @@ func packageStateOf(s tenant.PackageState) v1.PackageState {
 	return v1.PackageState_PACKAGE_STATE_UNSPECIFIED
 }
 
+// maxLeftOutAnswered is the most references an answer names as left out of a
+// package. A package may leave out tenant.MaxPackageLeftOut, whose rows would
+// pass the size of a message: the answer would fail once the package was made,
+// and its link, said once, would be lost. The package's left-out.txt names
+// every one.
+const maxLeftOutAnswered = 1000
+
 // packageMessage returns a package as the contract writes it.
 func packageMessage(p tenant.Package, left []tenant.PackageLeftOut) *v1.DownloadPackage {
 	m := &v1.DownloadPackage{Id: p.ID, State: packageStateOf(p.State), CreateTime: timestamp(p.Created), ExpireTime: timestamp(p.Expires),
 		RevokeTime: timestamp(p.Revoked), Format: formatOf(p.Format), Layout: layoutOf(p.Layout), PathTemplate: p.PathTemplate, PartBytes: p.PartBytes,
 		Files: p.Files, Bytes: p.Bytes, Parts: int32(p.Parts), Description: p.Description, GoneReason: p.GoneReason, KeyId: p.OwnerKey, Masked: p.Masked, Metadata: metadataOf(p.Metadata)} //nolint:gosec // G115: bounded by the part count.
-	for _, l := range left {
+	named := left[:min(len(left), maxLeftOutAnswered)]
+	for _, l := range named {
 		m.LeftOut = append(m.LeftOut, &v1.PackageLeftOut{Reference: l.Ref, Reason: l.Reason})
+	}
+	if more := len(left) - len(named); more > 0 {
+		m.LeftOut = append(m.LeftOut, &v1.PackageLeftOut{Reason: strconv.Itoa(more) + " more left out: left-out.txt in the package names each"})
 	}
 	return m
 }
