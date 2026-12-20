@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
@@ -63,6 +64,12 @@ const (
 	// quarantine.warn-age or quarantine.warn-bytes, or recovering
 	// (quarantine_aging.go).
 	EventQuarantineAging EventType = "quarantine_aging"
+	// EventHoldChanged is a hold placed, released, or found on a storage and
+	// made active (event_retention.go).
+	EventHoldChanged EventType = "hold_changed"
+	// EventRetentionClock is retention paused for its clock, or resumed
+	// (event_retention.go).
+	EventRetentionClock EventType = "retention_clock"
 )
 
 // EventTypes returns every event type, in the contract's order.
@@ -70,7 +77,7 @@ func EventTypes() []EventType {
 	return []EventType{EventAssociationFailed, EventReceptionStep, EventFileQuarantined, EventQuarantineDecided,
 		EventReceiverHealth, EventStorageSpace, EventFramesAdded, EventJobStep, EventJobProgress, EventSenderHealth,
 		EventScrubFinding, EventCatalogChanged, EventCatalogRebuilt, EventReplicaBehind, EventStorageSwitched,
-		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventStudyMoved, EventPatientMerged, EventStudySettled,
+		EventHoldChanged, EventRetentionClock, EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventStudyMoved, EventPatientMerged, EventStudySettled,
 		EventWebhookHealth, EventQRRefused, EventCommitmentRequested, EventCommitmentAnswered, EventCommitmentRefused,
 		EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled, EventWorklistStepRemoved, EventWorklistRefused,
 		EventMPPSInProgress, EventMPPSCompleted, EventMPPSDiscontinued, EventStudyCompleted, EventRetentionDue,
@@ -100,7 +107,11 @@ func ValidateEventTypes(types []EventType) error {
 	}
 	for _, t := range types {
 		if !t.Valid() {
-			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, study_moved, patient_merged, study_settled, webhook_health, qr_refused, commitment_requested, commitment_answered, commitment_refused, worklist_step_created, worklist_step_updated, worklist_step_canceled, worklist_step_removed, worklist_refused, mpps_in_progress, mpps_completed, mpps_discontinued, study_completed, retention_due, key_changed, grant_changed, tenant_changed, config_changed, mpps_expired, reception_progress, topics_changed, rejection_received, rejection_applied, rejection_ignored, rejection_withdrawn, rejection_expired, download_ready, download_expired, download_revoked, download_gone, study_link_made, study_link_revoked, study_link_expired")
+			names := make([]string, len(EventTypes()))
+			for i, known := range EventTypes() {
+				names[i] = string(known)
+			}
+			return invalid("an event type is one of " + strings.Join(names, ", "))
 		}
 	}
 	return nil
@@ -236,6 +247,10 @@ func NewEventPayload(t EventType) EventPayload {
 		return &ReplicaBehind{}
 	case EventQuarantineAging:
 		return &QuarantineAgingChanged{}
+	case EventHoldChanged:
+		return &HoldChanged{}
+	case EventRetentionClock:
+		return &RetentionClockChanged{}
 	case EventSenderAllowIdentified:
 		return &SenderAllowIdentifiedChanged{}
 	case EventStudyMoved:

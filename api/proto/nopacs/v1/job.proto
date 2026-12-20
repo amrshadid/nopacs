@@ -1932,6 +1932,11 @@ message JobTally {
   int64 count = 2;
 }
 
+// TransferJob says that a job is a transfer. What goes where is the
+// transfer's own (TransferService.GetTransfer, by the job's id), which names
+// the other tenant only to a caller who may read it.
+message TransferJob {}
+
 // Job is one piece of work in a tenant, and how far it got.
 message Job {
   // The job's id, made by the server, unique in the tenant. Opaque, at most
@@ -1998,6 +2003,9 @@ message Job {
     // A rejection note's targets made into delete corrections
     // (RejectionService).
     RejectionJob rejection = 31;
+
+    // Copies or moves a patient or a study to another tenant.
+    TransferJob transfer = 32;
   }
 
   // Where it is.

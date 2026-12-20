@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -18,6 +19,14 @@ func TestLicenses(t *testing.T) {
 	}
 	if !strings.Contains(res.stdout, "Module: github.com/amrshadid/go-dicom") {
 		t.Errorf("licenses does not name go-dicom")
+	}
+	var doc struct {
+		SchemaVersion int    `json:"schemaVersion"`
+		Text          string `json:"text"`
+	}
+	js := runWith(nil, "licenses", "--json")
+	if err := json.Unmarshal([]byte(js.stdout), &doc); err != nil || doc.SchemaVersion == 0 || doc.Text != notices.Text() {
+		t.Errorf("licenses --json: code %d, %v, version %d, %d bytes of text", js.code, err, doc.SchemaVersion, len(doc.Text))
 	}
 	if extra := runWith(nil, "licenses", "now"); extra.code == 0 {
 		t.Errorf("licenses took an argument: %+v", extra)

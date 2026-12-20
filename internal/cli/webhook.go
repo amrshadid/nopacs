@@ -59,7 +59,7 @@ func webhookTenant(arg string) string {
 func webhookTypes(types []string) ([]v1.EventType, error) {
 	out := make([]v1.EventType, 0, len(types))
 	for _, t := range types {
-		et, err := parseEnum[v1.EventType]("type", t, output.EventTypes(), eventTypePrefix)
+		et, err := parseEnum[v1.EventType]("type", t, v1.EventType_name, eventTypePrefix)
 		if err != nil {
 			return nil, err
 		}
@@ -180,7 +180,7 @@ one study is one resource however often it completes; the server's bearer
 token, if it needs one, comes from --credential-file, --credential-env or
 --credential-stdin, never from an argument.
 
-A TYPE is one of: ` + strings.Join(enumNames(output.EventTypes(), eventTypePrefix), ", ") + `.`,
+A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix), ", ") + `.`,
 		Example: `  nopacs webhook create lab1 platform https://platform.lab.example/nopacs --type study-settled
   nopacs webhook create lab1 everything https://hooks.lab.example/in
   nopacs webhook create lab1 studies https://platform.lab.example/fhir-in --format fhir-imagingstudy
@@ -233,7 +233,7 @@ A TYPE is one of: ` + strings.Join(enumNames(output.EventTypes(), eventTypePrefi
 		}),
 	}
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type but reception-progress)")
-	enumCompletion(cmd, "type", output.EventTypes(), eventTypePrefix)
+	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, false)
 	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)", false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
@@ -389,7 +389,7 @@ token is never sent where it was not given.`,
 	cmd.Flags().StringVar(&url, "url", "", "the new URL")
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types")
 	cmd.Flags().BoolVar(&allTypes, "all-types", false, "deliver every type but reception-progress, which is delivered only when named")
-	enumCompletion(cmd, "type", output.EventTypes(), eventTypePrefix)
+	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	body.add(cmd, true)
 	addTestOnly(cmd, &testOnly, "make one test delivery to the webhook as the change would leave it", false)
 	addIfMatchFlag(cmd, &ifMatch)

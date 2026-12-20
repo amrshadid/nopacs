@@ -51,6 +51,8 @@ const (
 	evCatalogRebuilt      = v1.EventType_EVENT_TYPE_CATALOG_REBUILT
 	evReplicaBehind       = v1.EventType_EVENT_TYPE_REPLICA_BEHIND
 	evStorageSwitched     = v1.EventType_EVENT_TYPE_STORAGE_SWITCHED
+	evHoldChanged         = v1.EventType_EVENT_TYPE_HOLD_CHANGED
+	evRetentionClock      = v1.EventType_EVENT_TYPE_RETENTION_CLOCK
 	evQuarantineAging     = v1.EventType_EVENT_TYPE_QUARANTINE_AGING
 	evSenderIdentified    = v1.EventType_EVENT_TYPE_SENDER_ALLOW_IDENTIFIED
 	evQuota               = v1.EventType_EVENT_TYPE_QUOTA
@@ -103,7 +105,7 @@ var tenantEventGroups = []eventGroup{
 	{"Sending and Q/R", []v1.EventType{evSenderHealth, evSenderIdentified, evCommitmentRequested, evCommitmentAnswered}},
 	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged, evTopicsChanged}},
 	{"Rejection notes", []v1.EventType{evRejectionReceived, evRejectionApplied, evRejectionIgnored, evRejectionWithdrawn, evRejectionExpired}},
-	{"Retention", []v1.EventType{evRetentionDue}},
+	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Download packages", []v1.EventType{evDownloadReady, evDownloadExpired, evDownloadRevoked, evDownloadGone}},
 	{"Study links", []v1.EventType{evStudyLinkMade, evStudyLinkRevoked, evStudyLinkExpired}},
@@ -151,6 +153,8 @@ var eventMeaning = map[v1.EventType]string{
 	evCatalogRebuilt:      "a rebuild made a new catalog the one in use",
 	evReplicaBehind:       "a replica fell behind its alert, or caught up",
 	evStorageSwitched:     "a switch made a replica the primary, or was refused",
+	evHoldChanged:         "a hold was placed or released",
+	evRetentionClock:      "retention paused for a clock jump, or resumed",
 	evQuarantineAging:     "what is held in quarantine passed its warning age or size",
 	evSenderIdentified:    "a sender's allow-identified mark was set or cleared",
 	evQuota:               "what is held against the storage quota passed its warning or bound",
@@ -202,7 +206,7 @@ var groupAbout = map[string]string{
 	"Sending and Q/R":           "These fire when a sender goes up or down, its allow-identified mark changes, or a storage commitment is asked for or answered.",
 	"Corrections":               "These fire when a correction changes what the catalog shows: a study filed under another patient, or patients merged; and when topics are added to or removed from a row.",
 	"Rejection notes":           "These fire when a sender's rejection note (IHE IOCM) arrives, is applied, ignored or undone, or stops waiting for instances not archived yet. They name the note and its study's label, never a UID.",
-	"Retention":                 "These fire when a study becomes due under a retention rule.",
+	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
 	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
 	"Download packages":         "These fire for a download package a platform asked for: ready when a prepared one can be fetched, then expired, revoked, or gone when it can never serve, so a platform waits for an event instead of asking again.",
 	"Study links":               "These fire when a link that opens a study in an outside viewer is made, revoked or expires. They name the link's id alone, so a platform knows who may read what from outside without asking again.",

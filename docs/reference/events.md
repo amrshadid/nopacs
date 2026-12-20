@@ -41,8 +41,8 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `CATALOG_REBUILT` | 13 | A rebuild made a new catalog the one in use, or a restore or an import rebuilt it; the first event of a new history. |
 | `REPLICA_BEHIND` | 14 | A replica's lag passed the tenant's replica.lag-alert, or fell back under it. |
 | `STORAGE_SWITCHED` | 15 | A switch made a replica the primary (ReplicaService.SwitchStorage), or was refused and every write resumed on the old place. |
-| `HOLD_CHANGED` | 16 | A hold was placed or released, or found on a storage and made active. Reserved: no server sends it yet, and one asked for it refuses. |
-| `RETENTION_CLOCK` | 17 | The tenant's retention was paused for a clock jump, or resumed when an admin confirmed the time. Reserved: no server sends it yet, and one asked for it refuses. |
+| `HOLD_CHANGED` | 16 | A hold was placed or released, or found on a storage and made active. |
+| `RETENTION_CLOCK` | 17 | The tenant's retention was paused for a clock jump, or resumed when an admin confirmed the time. |
 | `QUARANTINE_AGING` | 18 | What the tenant holds in quarantine passed quarantine.warn-age or quarantine.warn-bytes, or is no longer past one of them. |
 | `SENDER_ALLOW_IDENTIFIED` | 19 | A sender's allow_identified was set or cleared (SenderService), or a sender was added with it set. |
 | `QUOTA` | 20 | What the tenant holds against its storage quota passed quota.warn or reached a bound, or fell back. |

@@ -4,7 +4,6 @@ package output
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -22,16 +21,6 @@ import (
 // names the archive's own identifiers, labels, codes and counts, never a
 // value read from a file, and so does each line; none is cleaned, as the
 // other words of this package are not.
-
-// EventTypes returns the event types a person can ask for, by number: the
-// contract's without the two it reserves, which no server sends. Offered, they
-// would be refused, or leave a webhook waiting for ever.
-func EventTypes() map[int32]string {
-	types := maps.Clone(v1.EventType_name)
-	delete(types, int32(v1.EventType_EVENT_TYPE_HOLD_CHANGED))
-	delete(types, int32(v1.EventType_EVENT_TYPE_RETENTION_CLOCK))
-	return types
-}
 
 // spacedWord writes an enum value as words: its name without the prefix, in
 // lowercase, its underscores as spaces, so COMMITMENT_OUTCOME_PARTLY_FAILED

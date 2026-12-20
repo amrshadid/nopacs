@@ -758,13 +758,19 @@ All notable changes to nopacs are written here. The form is
   `profile diff` and `profile show`, `profile create --base`,
   `correction delete`, `replica detach`, `key extend`, `tenant create` over a
   deleted tenant, `--limit` with `--all`.
-- `tenant watch`, `webhook create` and the program no longer offer the event
-  types `hold-changed` and `retention-clock`, which no server sends yet: a watch
-  for one was refused, and a webhook for one could not be made.
+- The events `hold_changed` (a hold placed, released, or found on a storage) and
+  `retention_clock` (retention paused for a clock jump, or resumed) are sent.
+  The contract and `tenant watch` named them, and no server wrote them. The
+  first is never sent to a masked key, and neither carries a hold's reason.
+- A transfer between tenants is named in the list of jobs (`Job.transfer` in the
+  API). It read as a send to no sender.
+- `nopacs upload --json` with files held or refused says `FAILED_PRECONDITION`,
+  not `INTERNAL`, on standard error; `nopacs licenses --json` writes a document.
 - The assistant's `health` view asks the server `nopacs mcp` was started with.
   It asked the one of the person's saved context, which may be another.
 - `nopacs completion` with an unknown shell is a usage error (exit 2).
-- The end of a watch by the caller is no longer logged as an error.
+- The end of a watch, by the caller or by a stop of the server, is no longer
+  logged as an error.
 - `nopacs transfer list` and `transfer show` count as reads: a tenant that is
   read-only answers them, and an audit list without reads leaves them out. They
   were taken for changes.

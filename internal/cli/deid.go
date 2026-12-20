@@ -282,9 +282,11 @@ func jobKindText(j *v1.Job) (string, string) {
 	if r := j.GetRejection(); r != nil {
 		return "rejection", "note " + r.GetRejectionId()
 	}
+	if j.GetTransfer() != nil {
+		return "transfer", "another tenant"
+	}
 	if j.GetSend() == nil {
-		// A kind the contract does not say, such as a transfer between
-		// tenants, is never called a send.
+		// A kind this program does not know is never called a send.
 		return "other", "-"
 	}
 	return "send " + j.GetSend().GetSender(), output.JobTarget(j.GetSend())

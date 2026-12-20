@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amrshadid/nopacs/internal/cli/output"
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -14,7 +14,7 @@ import (
 // offer: each is one the server has, and each the server has is offered.
 func TestEveryOfferedEventTypeIsSent(t *testing.T) {
 	offered := map[tenant.EventType]bool{}
-	for n, name := range output.EventTypes() {
+	for n, name := range v1.EventType_name {
 		e := tenant.EventType(strings.ToLower(strings.TrimPrefix(name, eventTypePrefix)))
 		if n != 0 && !e.Valid() {
 			t.Errorf("%s is offered, and the server refuses it", name)

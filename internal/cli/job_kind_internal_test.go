@@ -21,6 +21,8 @@ func TestReplicaAndCareJobsAreNamed(t *testing.T) {
 		{&v1.Job{Kind: &v1.Job_Dispose{Dispose: &v1.DisposeJob{Rule: "old"}}}, "dispose", "rule old"},
 		{&v1.Job{Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: "pacs", Studies: 2}}}, "retrieve pacs", "2 studies"},
 		{&v1.Job{Kind: &v1.Job_Rejection{Rejection: &v1.RejectionJob{RejectionId: "rej1"}}}, "rejection", "note rej1"},
+		{&v1.Job{Kind: &v1.Job_Transfer{Transfer: &v1.TransferJob{}}}, "transfer", "another tenant"},
+		{&v1.Job{}, "other", "-"},
 	} {
 		if by, what := jobKindText(c.job); by != c.by || what != c.what {
 			t.Errorf("jobKindText = %q, %q, want %q, %q", by, what, c.by, c.what)

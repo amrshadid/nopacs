@@ -665,8 +665,8 @@ func TestCancelLeavesNoGoroutine(t *testing.T) {
 		for _, done := range ends {
 			select {
 			case err := <-done:
-				if !errors.Is(err, ErrClosed) {
-					t.Errorf("a watch ended by Close returned %v, want ErrClosed", err)
+				if !errors.Is(err, ErrClosed) || !errors.Is(err, fault.ErrStreamEnd) {
+					t.Errorf("a watch ended by Close returned %v, want ErrClosed, a normal end", err)
 				}
 			case <-time.After(waitLimit):
 				// Close returns once every watch has unregistered; the

@@ -59,7 +59,10 @@ func (k Sending) ReleaseHold(ctx context.Context, r tenant.HoldRelease, audit ma
 		if out, _, err = holdIn(ctx, tx, r.ID, ""); err != nil {
 			return err
 		}
-		return tx.Audited(ctx, withObject(audit, r.ID), guard)
+		if err := tx.Audited(ctx, withObject(audit, r.ID), guard); err != nil || h.State != tenant.HoldActive {
+			return err
+		}
+		return writeHoldEvent(ctx, tx, out, r.Now)
 	})
 	return out, err
 }

@@ -145,11 +145,9 @@ const (
 	// was refused and every write resumed on the old place.
 	EventType_EVENT_TYPE_STORAGE_SWITCHED EventType = 15
 	// A hold was placed or released, or found on a storage and made active.
-	// Reserved: no server sends it yet, and one asked for it refuses.
 	EventType_EVENT_TYPE_HOLD_CHANGED EventType = 16
 	// The tenant's retention was paused for a clock jump, or resumed when an
-	// admin confirmed the time. Reserved: no server sends it yet, and one
-	// asked for it refuses.
+	// admin confirmed the time.
 	EventType_EVENT_TYPE_RETENTION_CLOCK EventType = 17
 	// What the tenant holds in quarantine passed quarantine.warn-age or
 	// quarantine.warn-bytes, or is no longer past one of them.

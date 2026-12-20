@@ -105,6 +105,8 @@ func jobRow(j *v1.Job, when string) row {
 		by, what = "retrieve "+k.Retrieve.GetNode(), studiesWords(int(k.Retrieve.GetStudies()))
 	case *v1.Job_Rejection:
 		by, what = "rejection", "note "+k.Rejection.GetRejectionId()
+	case *v1.Job_Transfer:
+		by, what = "transfer", "another tenant"
 	}
 	progress := output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%"
 	if j.GetState() == v1.JobState_JOB_STATE_DONE && cn.GetInstances() == 0 {

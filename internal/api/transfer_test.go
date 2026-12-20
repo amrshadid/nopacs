@@ -155,7 +155,7 @@ func testCreateTransfer(t *testing.T) {
 				job = tr.GetJob().GetId()
 				if job == "" || tr.GetPatientLabel() != c.patient || tr.GetStudyLabel() != "" || tr.GetTargetTenant() != "lab2" || tr.GetReceiver() != "xfer" || !tr.GetMove() ||
 					tr.GetReason() != "moving a study" || tr.GetStep() != v1.TransferStep_TRANSFER_STEP_LISTING || tr.GetJob().GetState() != v1.JobState_JOB_STATE_QUEUED ||
-					tr.GetJob().GetKind() != nil || tr.GetItems().GetListed() != 0 {
+					tr.GetJob().GetTransfer() == nil || tr.GetItems().GetListed() != 0 {
 					t.Fatalf("the transfer is %v", r)
 				}
 				c.checkAudit(t, "the transfer in the target's log", o.requestID, wantAudit{log: "lab2", outcome: master.OutcomeDone,
@@ -173,7 +173,7 @@ func testCreateTransfer(t *testing.T) {
 	// JobService shows the job, of a kind a client that does not know it shows
 	// by state and counts alone.
 	g := mustCall[*v1.GetJobResponse](t, "GetJob", call(c.as(local).jobs.GetJob, &v1.GetJobRequest{Tenant: "lab1", Id: job}))
-	if g.GetJob().GetId() != job || g.GetJob().GetKind() != nil || g.GetJob().GetState() != v1.JobState_JOB_STATE_QUEUED {
+	if g.GetJob().GetId() != job || g.GetJob().GetTransfer() == nil || g.GetJob().GetState() != v1.JobState_JOB_STATE_QUEUED {
 		t.Fatalf("GetJob of the transfer is %v", g)
 	}
 	// A second receiver of type job makes the choice the caller's.

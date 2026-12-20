@@ -73,7 +73,7 @@ export type Transfer = Message<"nopacs.v1.Transfer"> & {
   /**
    * The job, of the source tenant: its id, state, counts (instances and
    * bytes listed; sent are those confirmed in the target; refused those that
-   * failed), reason, key and times. It has no kind-specific part.
+   * failed), reason, key and times.
    *
    * @generated from field: nopacs.v1.Job job = 1;
    */

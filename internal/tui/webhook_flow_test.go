@@ -10,7 +10,6 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
@@ -55,7 +54,7 @@ func TestEventGroupsCoverEveryTypeOnce(t *testing.T) {
 			}
 		}
 	}
-	for n, name := range output.EventTypes() {
+	for n, name := range v1.EventType_name {
 		ty := v1.EventType(n)
 		if ty == v1.EventType_EVENT_TYPE_UNSPECIFIED {
 			continue

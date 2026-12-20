@@ -172,7 +172,7 @@ type Transfer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The job, of the source tenant: its id, state, counts (instances and
 	// bytes listed; sent are those confirmed in the target; refused those that
-	// failed), reason, key and times. It has no kind-specific part.
+	// failed), reason, key and times.
 	Job *Job `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
 	// The patient transferred, by its label in the source.
 	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`

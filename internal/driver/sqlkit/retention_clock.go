@@ -96,9 +96,25 @@ func (k Sending) CheckRetentionClock(ctx context.Context, c tenant.RetentionCloc
 // pauseClock pauses retention for why, the clock having moved by step to
 // the reading at.
 func (k Sending) pauseClock(ctx context.Context, tx SendingTx, why string, step time.Duration, at time.Time) error {
-	_, err := tx.Exec(ctx, `UPDATE retention_state SET paused = ?, pause_reason = ?, pause_step = ?, paused_at = ? WHERE one = 1`,
-		k.D.Bool(true), why, step.Microseconds(), k.D.Time(at))
-	return err
+	if _, err := tx.Exec(ctx, `UPDATE retention_state SET paused = ?, pause_reason = ?, pause_step = ?, paused_at = ? WHERE one = 1`,
+		k.D.Bool(true), why, step.Microseconds(), k.D.Time(at)); err != nil {
+		return err
+	}
+	return writeClockEvent(ctx, tx, at)
+}
+
+// writeClockEvent writes the event of retention's clock as a pause or a
+// resume at now left it.
+func writeClockEvent(ctx context.Context, tx SendingTx, now time.Time) error {
+	c, err := retentionClockIn(ctx, tx, "")
+	if err != nil {
+		return err
+	}
+	e, err := tenant.RetentionClockEvent(c, now)
+	if err != nil {
+		return err
+	}
+	return tx.WriteEvents(ctx, e)
 }
 
 // ConfirmClock implements tenant.Retention.
@@ -137,7 +153,12 @@ func (k Sending) ConfirmClock(ctx context.Context, c tenant.ClockConfirm, audit 
 		if out, err = retentionClockIn(ctx, tx, ""); err != nil {
 			return err
 		}
-		return tx.Audited(ctx, audit, guard)
+		// The event comes last: the guard asks the master on another
+		// connection, and the feed's lock is not held meanwhile.
+		if err := tx.Audited(ctx, audit, guard); err != nil || !was {
+			return err
+		}
+		return writeClockEvent(ctx, tx, c.Now)
 	})
 	return out, was, err
 }

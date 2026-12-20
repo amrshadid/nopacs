@@ -37,7 +37,7 @@ when its deadline passes, and the connection may drop: the command follows on
 from the last event it showed, for as long as it runs. It ends when interrupted
 (exit 0), or after --count events.
 
-A TYPE is one of: ` + strings.Join(enumNames(output.EventTypes(), eventTypePrefix), ", ") + `.
+A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix), ", ") + `.
 Repeat --type to follow more than one; without it every type is followed.
 
 With --json each event is one JSON document, with its cursor. An event names
@@ -70,7 +70,7 @@ entry, never a key's value. It needs the admin role on the installation.`,
 				req = &v1.WatchRequest{Scope: optionalScope(args[0])}
 			}
 			for _, t := range types {
-				et, err := parseEnum[v1.EventType]("type", t, output.EventTypes(), eventTypePrefix)
+				et, err := parseEnum[v1.EventType]("type", t, v1.EventType_name, eventTypePrefix)
 				if err != nil {
 					return err
 				}
@@ -124,7 +124,7 @@ entry, never a key's value. It needs the admin role on the installation.`,
 	cmd.Flags().StringVar(&cursor, "cursor", "", "start after this position of the feed, as an event or a status gave it, instead of now")
 	cmd.Flags().IntVar(&count, "count", 0, "end after this many events; zero follows until interrupted")
 	cmd.Flags().BoolVar(&installation, "installation", false, "follow the installation's own feed (keys, grants, tenants, configuration) instead of a tenant's")
-	enumCompletion(cmd, "type", output.EventTypes(), eventTypePrefix)
+	enumCompletion(cmd, "type", v1.EventType_name, eventTypePrefix)
 	return cmd
 }
 
