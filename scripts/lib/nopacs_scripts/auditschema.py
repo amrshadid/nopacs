@@ -2,7 +2,7 @@
 """The schema of DICOM audit messages, from the standard itself.
 
 PS3.15 A.5.1.1 prints the Audit Trail Message Format as a RELAX NG Compact
-schema inside the section's page. A message NoPACs writes is checked against
+schema inside the section's page. A message nopacs writes is checked against
 that text, not against a copy kept here that could drift from it. The page is
 fetched once and kept in a cache directory; a later run reads the cache, and
 a run with neither the cache nor the network fails with the reason.

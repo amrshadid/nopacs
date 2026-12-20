@@ -26,7 +26,7 @@ const (
 	// shows its answer sooner.
 	DefaultRequestBytes = 256 << 20
 	// DefaultParts bounds one request to 500 files, far below the 10000
-	// parts a NoPACs receiver reads in one request.
+	// parts a nopacs receiver reads in one request.
 	DefaultParts = 500
 	// DefaultParallel is how many requests are in flight at once.
 	DefaultParallel = 2

@@ -43,7 +43,7 @@ def to_nodes(s, scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "nodes")
     scene.expect(s, "DICOM nodes of lab", "choosing nodes opens the tenant's nodes")
 
@@ -178,7 +178,7 @@ def run(scene):
     s.press(ESC)
     scene.expect(s, "DICOM nodes of lab", "esc returns to the nodes list")
     s.press(ESC)
-    scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
+    scene.expect(s, "nopacs › Tenants › lab", "esc returns to the tenant")
 
     # A series of the catalog, marked and sent to the sender: the peer holds every file of it.
     scene.choose(s, "catalog")

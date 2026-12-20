@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The same questions asked of NoPACs by each product that can ask: C-FIND by
+"""The same questions asked of nopacs by each product that can ask: C-FIND by
 dcmtk, pynetdicom and Orthanc, QIDO-RS by Orthanc's plugin and
 dicomweb-client. The right answer is worked out from the files themselves,
 read by pydicom (checks.qr_scu holds that filter), not from another archive.

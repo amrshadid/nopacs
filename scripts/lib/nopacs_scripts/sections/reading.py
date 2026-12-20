@@ -6,7 +6,7 @@ run.sh, in the work directory's rd/), so the main server's audit log keeps
 only the requests of its ledger. A tenant on SQLite, and one on Postgres
 when the runner has a Postgres, each with a directory storage, receive
 public studies from dcmtk's storescu; every later section reads what they
-archived, with a tool that is not NoPACs, and compares it with what pydicom
+archived, with a tool that is not nopacs, and compares it with what pydicom
 reads of the archived files:
 
   setup     13: the tenants (one more on an S3 bucket when --s3 names one),

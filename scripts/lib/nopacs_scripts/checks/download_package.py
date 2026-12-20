@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' download packages with tools that are not NoPACs: curl, tar,
+"""Check nopacs' download packages with tools that are not nopacs: curl, tar,
 unzip, shasum, bagit.py and dcmtk's dcmdump (and pydicom's FileSet when it is installed).
 
 Input: the path of a JSON file

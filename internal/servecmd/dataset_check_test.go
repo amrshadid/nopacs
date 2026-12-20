@@ -15,7 +15,7 @@ import (
 )
 
 // TestDatasetSnapshotsWithOutsideTools guards dataset snapshots against tools
-// that are not NoPACs, on a real server process: a tenant that archives a
+// that are not nopacs, on a real server process: a tenant that archives a
 // public CT study as received makes a snapshot of it, whose digest shasum and
 // Python's hashlib find from the members; after one instance is edited and
 // another deleted, the snapshot is unchanged, says what became of each, and

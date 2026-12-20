@@ -12,12 +12,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// rootLong is the page a person reads first: what NoPACs is, how its things
+// rootLong is the page a person reads first: what nopacs is, how its things
 // connect, and where to begin. How to reach a server and what the exit codes
 // mean are asked for by name (helpTopics), because they are not what a person
 // needs before the first command. The map is indented four spaces so a
 // Markdown page made from this text shows it as it is.
-const rootLong = `NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,
+const rootLong = `nopacs is a medical imaging archive. It receives DICOM, de-identifies it,
 keeps it whole, and gives it back to people and programs with keys. nopacs is
 its command line.
 

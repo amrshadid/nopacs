@@ -2,12 +2,12 @@
 <title>nopacs: jobs</title>
 <rect x=".5" y=".5" width="959" height="457" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: jobs</text>
 <path d="M18 138h924v18h-924z" fill="#d4d4d4"/>
 <path d="M22.2 183L26.4 183M22.2 183L22.2 192M30.6 183L26.4 183M30.6 183L34.8 183M307.8 183L303.6 183M307.8 183L312 183M316.2 183L312 183M316.2 183L320.4 183M324.6 183L320.4 183M324.6 183L328.8 183M333 183L328.8 183M333 183L337.2 183M341.4 183L337.2 183M341.4 183L345.6 183M349.8 183L345.6 183M349.8 183L354 183M358.2 183L354 183M358.2 183L362.4 183M366.6 183L362.4 183M366.6 183L370.8 183M375 183L370.8 183M375 183L379.2 183M383.4 183L379.2 183M383.4 183L383.4 192M22.2 201L22.2 192M22.2 201L22.2 210M383.4 201L383.4 192M383.4 201L383.4 210M22.2 219L22.2 210M22.2 219L22.2 228M383.4 219L383.4 210M383.4 219L383.4 228M22.2 237L22.2 228M22.2 237L22.2 246M383.4 237L383.4 228M383.4 237L383.4 246M22.2 255L22.2 246M22.2 255L22.2 264M383.4 255L383.4 246M383.4 255L383.4 264M22.2 273L22.2 264M22.2 273L22.2 282M383.4 273L383.4 264M383.4 273L383.4 282M22.2 291L22.2 282M22.2 291L22.2 300M383.4 291L383.4 282M383.4 291L383.4 300M22.2 309L22.2 300M22.2 309L22.2 318M383.4 309L383.4 300M383.4 309L383.4 318M22.2 327L22.2 318M22.2 327L22.2 336M383.4 327L383.4 318M383.4 327L383.4 336M22.2 345L26.4 345M22.2 345L22.2 336M30.6 345L26.4 345M30.6 345L34.8 345M39 345L34.8 345M39 345L43.2 345M47.4 345L43.2 345M47.4 345L51.6 345M55.8 345L51.6 345M55.8 345L60 345M64.2 345L60 345M64.2 345L68.4 345M72.6 345L68.4 345M72.6 345L76.8 345M81 345L76.8 345M81 345L85.2 345M89.4 345L85.2 345M89.4 345L93.6 345M97.8 345L93.6 345M97.8 345L102 345M106.2 345L102 345M106.2 345L110.4 345M114.6 345L110.4 345M114.6 345L118.8 345M123 345L118.8 345M123 345L127.2 345M131.4 345L127.2 345M131.4 345L135.6 345M139.8 345L135.6 345M139.8 345L144 345M148.2 345L144 345M148.2 345L152.4 345M156.6 345L152.4 345M156.6 345L160.8 345M165 345L160.8 345M165 345L169.2 345M173.4 345L169.2 345M173.4 345L177.6 345M181.8 345L177.6 345M181.8 345L186 345M190.2 345L186 345M190.2 345L194.4 345M198.6 345L194.4 345M198.6 345L202.8 345M207 345L202.8 345M207 345L211.2 345M215.4 345L211.2 345M215.4 345L219.6 345M223.8 345L219.6 345M223.8 345L228 345M232.2 345L228 345M232.2 345L236.4 345M240.6 345L236.4 345M240.6 345L244.8 345M249 345L244.8 345M249 345L253.2 345M257.4 345L253.2 345M257.4 345L261.6 345M265.8 345L261.6 345M265.8 345L270 345M274.2 345L270 345M274.2 345L278.4 345M282.6 345L278.4 345M282.6 345L286.8 345M291 345L286.8 345M291 345L295.2 345M299.4 345L295.2 345M299.4 345L303.6 345M307.8 345L303.6 345M307.8 345L312 345M316.2 345L312 345M316.2 345L320.4 345M324.6 345L320.4 345M324.6 345L328.8 345M333 345L328.8 345M333 345L337.2 345M341.4 345L337.2 345M341.4 345L345.6 345M349.8 345L345.6 345M349.8 345L354 345M358.2 345L354 345M358.2 345L362.4 345M366.6 345L362.4 345M366.6 345L370.8 345M375 345L370.8 345M375 345L379.2 345M383.4 345L379.2 345M383.4 345L383.4 336" fill="none" stroke="#d4d4d4" stroke-width="1"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
-<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs</text>
 <text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
 <text x="93.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenants</text>
 <text x="160.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
@@ -17,14 +17,14 @@
 <text x="740.4" y="61" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
 <text x="757.2" y="61" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">live</text>
 <text x="807.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#797979">updated</text>
-<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">20:55:44</text>
+<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">14:15:06</text>
 <text x="18" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Jobs</text>
 <text x="60" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">of</text>
 <text x="85.2" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
 <text x="127.2" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">[1</text>
 <text x="152.4" y="79" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">row]</text>
 <text x="723.6" y="79" textLength="25.2" lengthAdjust="spacing" fill="#797979">key</text>
-<text x="757.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#797979">zShXaopE5WCc</text>
+<text x="757.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#797979">HzkRzCMQ6TbD</text>
 <text x="866.4" y="79" textLength="75.6" lengthAdjust="spacing" fill="#797979">(on-call)</text>
 <text x="18" y="97" textLength="8.4" lengthAdjust="spacing" fill="#797979">A</text>
 <text x="34.8" y="97" textLength="25.2" lengthAdjust="spacing" fill="#797979">job</text>
@@ -51,26 +51,23 @@
 <text x="211.2" y="115" textLength="25.2" lengthAdjust="spacing" fill="#797979">its</text>
 <text x="244.8" y="115" textLength="75.6" lengthAdjust="spacing" fill="#797979">progress.</text>
 <text x="34.8" y="133" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ID</text>
-<text x="135.6" y="133" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENDER</text>
-<text x="219.6" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENDS</text>
-<text x="337.2" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STATE</text>
-<text x="412.8" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">PROGRESS</text>
-<text x="656.4" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENT</text>
-<text x="706.8" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">REFUSED</text>
-<text x="782.4" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">CREATED</text>
+<text x="303.6" y="133" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENDER</text>
+<text x="387.6" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENDS</text>
+<text x="505.2" y="133" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STATE</text>
+<text x="580.8" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">PROGRESS</text>
+<text x="824.4" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">SENT</text>
+<text x="874.8" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">REFUSED</text>
 <text x="18" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
-<text x="34.8" y="151" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">scrub-249…</text>
-<text x="135.6" y="151" textLength="42" lengthAdjust="spacing" fill="#1e1e1e">scrub</text>
-<text x="219.6" y="151" textLength="58.8" lengthAdjust="spacing" fill="#1e1e1e">storage</text>
-<text x="286.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">main</text>
-<text x="337.2" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
-<text x="354" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">done</text>
-<text x="412.8" y="151" textLength="184.8" lengthAdjust="spacing" fill="#1e1e1e">[====================]</text>
-<text x="606" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">100%</text>
-<text x="656.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">4</text>
-<text x="706.8" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">0</text>
-<text x="782.4" y="151" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">2026-12-06</text>
-<text x="874.8" y="151" textLength="67.2" lengthAdjust="spacing" fill="#1e1e1e">20:54:3…</text>
+<text x="34.8" y="151" textLength="252" lengthAdjust="spacing" fill="#1e1e1e">scrub-2498c4cd987b16bdca8edb57</text>
+<text x="303.6" y="151" textLength="42" lengthAdjust="spacing" fill="#1e1e1e">scrub</text>
+<text x="387.6" y="151" textLength="58.8" lengthAdjust="spacing" fill="#1e1e1e">storage</text>
+<text x="454.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">main</text>
+<text x="505.2" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
+<text x="522" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">done</text>
+<text x="580.8" y="151" textLength="184.8" lengthAdjust="spacing" fill="#1e1e1e">[====================]</text>
+<text x="774" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">100%</text>
+<text x="824.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">4</text>
+<text x="874.8" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">0</text>
 <text x="43.2" y="187" textLength="252" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">scrub-2498c4cd987b16bdca8edb57</text>
 <text x="34.8" y="205" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ID</text>
 <text x="118.8" y="205" textLength="252" lengthAdjust="spacing" fill="#d4d4d4">scrub-2498c4cd987b16bdca8edb57</text>
@@ -90,8 +87,8 @@
 <text x="34.8" y="313" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Refused</text>
 <text x="118.8" y="313" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
 <text x="34.8" y="331" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Created</text>
-<text x="118.8" y="331" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-06</text>
-<text x="211.2" y="331" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">20:54:39</text>
+<text x="118.8" y="331" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-20</text>
+<text x="211.2" y="331" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">14:14:00</text>
 <text x="286.8" y="331" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">+02:00</text>
 <text x="858" y="385" textLength="25.2" lengthAdjust="spacing" fill="#797979">row</text>
 <text x="891.6" y="385" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>

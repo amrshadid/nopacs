@@ -1,17 +1,17 @@
 # Architecture
 
-<!-- description: How the parts of NoPACs meet: two binaries, ports and drivers, the path of a request, where state lives and the rules that keep the layout. -->
+<!-- description: How the parts of nopacs meet: two binaries, ports and drivers, the path of a request, where state lives and the rules that keep the layout. -->
 
 [Documentation index](../README.md) · [A reception, end to end](../use/receiving.md) · [Reading the archive](../use/reading.md) · [The databases](database.md) · [Testing](testing.md)
 
-This page is for developers who change NoPACs. It shows how the parts meet. Each package's own documentation is its `doc.go` (open
+This page is for developers who change nopacs. It shows how the parts meet. Each package's own documentation is its `doc.go` (open
 it, or run `go doc ./internal/<package>`); this page holds what no single package
 can say: the parts and how they connect, the path of a request, where state
 lives, and the rules that hold the layout together.
 
 ## The shape
 
-NoPACs is two binaries from one module, built and released together with one
+nopacs is two binaries from one module, built and released together with one
 version:
 
 - **`nopacs-server`**, built from [cmd/nopacs-server](../../cmd/nopacs-server/doc.go): the server
@@ -108,7 +108,7 @@ flowchart LR
 
 Each part is documented where it lives:
 
-- **Rules with no I/O**, which import nothing of NoPACs' outside the core:
+- **Rules with no I/O**, which import nothing of nopacs' outside the core:
   [label](../../internal/core/label/doc.go), [naming](../../internal/core/naming/doc.go),
   [layout](../../internal/core/layout/doc.go), [manifest](../../internal/core/manifest/doc.go),
   [reception](../../internal/core/reception/doc.go), [settings](../../internal/core/settings/doc.go),
@@ -313,7 +313,7 @@ work and an event not yet delivered are all rows.
 | Rule | Enforced by |
 |---|---|
 | One static binary, pure Go | `CGO_ENABLED=0` in every build; `make check-static`; lint forbids `unsafe` and `plugin` in the core |
-| The core does no I/O and imports nothing of NoPACs' | lint rule `core` (`.golangci.yml`) |
+| The core does no I/O and imports nothing of nopacs' | lint rule `core` (`.golangci.yml`) |
 | A port knows no database or file system and never imports a driver | lint rules `master`, `tenant`, `blob` |
 | A database is reached only through its port; no code outside a driver knows which | lint rules `master`, `tenant`, `registry`, `receive`, `api-driver`; only `driver/postgres` imports pgx (`postgres-library`) |
 | A storage is reached only through `blob.Store` | lint rules `blob`, `receive` |

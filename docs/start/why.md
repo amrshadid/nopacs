@@ -1,6 +1,6 @@
-# Why NoPACs, and what you build on it
+# Why nopacs, and what you build on it
 
-<!-- description: Why NoPACs exists and what you can build on it: AI services, research platforms, long-term archives and viewers, without handling DICOM yourself. -->
+<!-- description: Why nopacs exists and what you can build on it: AI services, research platforms, long-term archives and viewers, without handling DICOM yourself. -->
 
 [Documentation index](../README.md) · [Install](install.md) · [Your first archive](first-archive.md) · [The API](../api/overview.md) · [By role](../use/by-role.md)
 
@@ -14,7 +14,7 @@ the people and programs allowed to see them. That work is the same in every
 project, it is easy to get subtly wrong, and a mistake leaks a patient's name or
 loses a scan.
 
-NoPACs does that work once, as a core other systems are built on. It is a
+nopacs does that work once, as a core other systems are built on. It is a
 medical imaging archive: a server, `nopacs-server`, and a command line,
 `nopacs`, both single programs with nothing else to install. It receives DICOM,
 de-identifies it, routes it to a storage (a directory or an S3 bucket), catalogs
@@ -22,13 +22,13 @@ it as patient / study / series, keeps it whole, and serves it through an API
 with keys. A platform built on it talks to an API and receives events; it never
 parses a DICOM file unless it wants to.
 
-**Not a cleared medical device.** NoPACs has no regulatory clearance as a medical
+**Not a cleared medical device.** nopacs has no regulatory clearance as a medical
 device. A site that uses it in clinical care is responsible for its own
 validation and for the regulatory obligations where it operates.
 
 ## What it takes off your hands
 
-| You would otherwise write | NoPACs gives you |
+| You would otherwise write | nopacs gives you |
 |---|---|
 | A DICOM listener that scanners and other archives send to | [Receivers](../use/receiving.md) (DICOM and STOW-RS), closed to callers they do not list |
 | Code that decides when a study has finished arriving | The [`study_settled` event](../use/study-complete.md), once for each arrival |

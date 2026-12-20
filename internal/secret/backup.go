@@ -71,7 +71,7 @@ var errBackupNotOpened = fault.New(fault.Invalid,
 	"secret: the backup does not open: it was changed, cut short or extended, or it was made with another key file")
 
 // errNotBackup is the error for a file that does not start like a backup.
-var errNotBackup = fault.New(fault.Invalid, "secret: this is not a NoPACs backup file")
+var errNotBackup = fault.New(fault.Invalid, "secret: this is not a nopacs backup file")
 
 // chunkNonce returns the 96-bit nonce of chunk index: the index as 8 bytes
 // big-endian, three zero bytes, and 1 for the last chunk or 0 for any other.

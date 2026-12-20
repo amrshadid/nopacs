@@ -39,7 +39,7 @@ var qrCorpus = []string{"CT_small.dcm", "MR_small_implicit.dcm", "waveform_ecg.d
 	"SC_rgb_small_odd.dcm", "examples_ybr_color.dcm"}
 
 // TestQueryRetrieveWithDcmtk guards a DIMSE receiver's Query/Retrieve
-// service against tools that are not NoPACs', on a real server process: a
+// service against tools that are not nopacs', on a real server process: a
 // tenant sent public corpus files by dcmtk's storescu, archived as received
 // with the block's allow_identified, then queried by findscu and pynetdicom
 // in both models and compared with a reference filter over the same files

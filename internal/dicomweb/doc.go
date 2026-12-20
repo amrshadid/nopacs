@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package dicomweb is the protocol of DICOMweb (PS3.18) as NoPACs serves it
+// Package dicomweb is the protocol of DICOMweb (PS3.18) as nopacs serves it
 // per tenant, without the archive behind it: the resources a request path
 // names (PS3.18 10.4, 10.6), the query of a search read into matching keys,
 // the attributes to return and the page asked for (PS3.18 8.3.4, 10.6.1),

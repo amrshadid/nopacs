@@ -1,6 +1,6 @@
 # Runbook 05: A receiver and the first study
 
-<!-- description: Open a DICOM receiver in NoPACs for one scanner, send a first study, follow it into the archive, and decide about a file that was held. -->
+<!-- description: Open a DICOM receiver in nopacs for one scanner, send a first study, follow it into the archive, and decide about a file that was held. -->
 
 [Documentation index](../../README.md) · Before: [04 Test a profile](04-test-a-profile.md) · Next: [06 Read and download](06-read-search-download.md) · [Receiving](../../use/receiving.md)
 

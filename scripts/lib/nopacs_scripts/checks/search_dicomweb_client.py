@@ -15,7 +15,7 @@ UIDs, a "series" query a search of series in all studies and a
 "series-per-study" query the same search made once in each study the tenant
 holds, and both expect Series Instance UIDs.
 
-With dicomweb-client, a client that is not NoPACs', it runs each query as
+With dicomweb-client, a client that is not nopacs', it runs each query as
 QIDO-RS (PS3.18 8.3.4) and requires the UIDs it gets back to be exactly the
 ones the manifest expects, which `nopacs search` answered for the same
 condition.

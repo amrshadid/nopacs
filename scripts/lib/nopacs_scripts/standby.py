@@ -4,7 +4,7 @@ servers in containers of its own, the second streaming from the first; two
 hosts, each a data directory and a server program that reaches the Postgres
 server PGHOST and PGPORT name; a send that is watched file by file; and where
 each file a sender was told is kept can be found afterwards. Nothing here
-imports NoPACs' code.
+imports nopacs' code.
 """
 
 import copy

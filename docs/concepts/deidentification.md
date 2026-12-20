@@ -1,12 +1,12 @@
 # De-identification
 
-<!-- description: How NoPACs de-identifies DICOM at the door: profiles, the check after, burned-in text, and quarantine when a removed value is found again. -->
+<!-- description: How nopacs de-identifies DICOM at the door: profiles, the check after, burned-in text, and quarantine when a removed value is found again. -->
 
 [Documentation index](../README.md) · [The security model](security.md) · [Profiles, trials and lookup tables](../use/profiles.md) · [A reception, end to end](../use/receiving.md)
 
 **De-identification** removes or replaces what identifies a person in a DICOM file:
 names, identifiers, dates, UIDs and, where it can be found, text burned into the
-pixels. NoPACs does it at the door: a receiver de-identifies every file before any
+pixels. nopacs does it at the door: a receiver de-identifies every file before any
 byte of it reaches a storage, then reads the result again for the values it
 removed, and holds the file in quarantine when it cannot show they are gone. It
 *fails closed*: nothing is archived de-identified that was not checked.

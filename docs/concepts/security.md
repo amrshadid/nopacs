@@ -1,12 +1,12 @@
 # The security model
 
-<!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in NoPACs, and what the record proves. -->
+<!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in nopacs, and what the record proves. -->
 
-[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running NoPACs](../operate/running.md) · [De-identification](deidentification.md)
+[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running nopacs](../operate/running.md) · [De-identification](deidentification.md)
 
 Who may do what, how that is recorded, and what the record can and cannot prove.
 The commands are in [the command line](../use/command-line.md); the contract of
-every method says which role it needs. NoPACs is built to meet the technical
+every method says which role it needs. nopacs is built to meet the technical
 requirements of HIPAA and GDPR (access control, audit, de-identification,
 encryption of its own secrets and backups); it makes no legal claim, and whether a
 deployment is compliant is its institution's to say.
@@ -384,7 +384,7 @@ prints. See [running](../operate/running.md#check-that-the-audit-log-was-not-cha
 Secrets the installation holds (a tenant database's address, an S3 credential, the
 naming, UID and date-shift secrets of a tenant) are sealed with the installation's
 key file. A backup and a tenant export are encrypted. **Image data is not encrypted
-by NoPACs**: the storage does that (an encrypted disk or volume, S3 server-side
+by nopacs**: the storage does that (an encrypted disk or volume, S3 server-side
 encryption). Keep the key file apart from the backups. `nopacs-server key rotate` gives
 it a new version and seals the secrets again ([rotating the key
 file](../operate/key-rotation.md), with what that does not protect).

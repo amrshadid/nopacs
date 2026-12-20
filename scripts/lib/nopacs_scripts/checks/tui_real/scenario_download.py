@@ -38,7 +38,7 @@ def run(scene):
     s.press("\r")
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press("\r")
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "catalog")
     scene.expect(s, "Patients of lab", "the catalog is open")
 

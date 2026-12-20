@@ -2,14 +2,14 @@
 <title>nopacs: receptions</title>
 <rect x=".5" y=".5" width="959" height="421" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: receptions</text>
 <path d="M18 138h924v18h-924z" fill="#d4d4d4"/>
 <path d="M118.8 264h8.4v18h-8.4zM127.2 264h8.4v18h-8.4zM135.6 264h8.4v18h-8.4zM144 264h8.4v18h-8.4zM152.4 264h8.4v18h-8.4zM160.8 264h8.4v18h-8.4zM169.2 264h8.4v18h-8.4zM177.6 264h8.4v18h-8.4zM186 264h8.4v18h-8.4zM194.4 264h8.4v18h-8.4zM488.4 282h8.4v18h-8.4zM496.8 282h8.4v18h-8.4zM505.2 282h8.4v18h-8.4zM513.6 282h8.4v18h-8.4zM522 282h8.4v18h-8.4z" fill="#d4d4d4" fill-opacity="0.25"/>
 <path d="M219.6 282h8.4v18h-8.4zM228 282h8.4v18h-8.4zM236.4 282h8.4v18h-8.4zM244.8 282h8.4v18h-8.4zM253.2 282h8.4v18h-8.4zM261.6 282h8.4v18h-8.4zM270 282h8.4v18h-8.4zM278.4 282h8.4v18h-8.4zM286.8 282h8.4v18h-8.4zM295.2 282h8.4v18h-8.4zM446.4 282h8.4v18h-8.4zM454.8 282h8.4v18h-8.4zM463.2 282h8.4v18h-8.4zM471.6 282h8.4v18h-8.4zM480 282h8.4v18h-8.4z" fill="#d4d4d4"/>
 <path d="M22.2 219L26.4 219M22.2 219L22.2 228M30.6 219L26.4 219M30.6 219L34.8 219M324.6 219L320.4 219M324.6 219L328.8 219M333 219L328.8 219M333 219L337.2 219M341.4 219L337.2 219M341.4 219L345.6 219M349.8 219L345.6 219M349.8 219L354 219M358.2 219L354 219M358.2 219L362.4 219M366.6 219L362.4 219M366.6 219L370.8 219M375 219L370.8 219M375 219L379.2 219M383.4 219L379.2 219M383.4 219L387.6 219M391.8 219L387.6 219M391.8 219L396 219M400.2 219L396 219M400.2 219L404.4 219M408.6 219L404.4 219M408.6 219L412.8 219M417 219L412.8 219M417 219L421.2 219M425.4 219L421.2 219M425.4 219L429.6 219M433.8 219L429.6 219M433.8 219L438 219M442.2 219L438 219M442.2 219L446.4 219M450.6 219L446.4 219M450.6 219L454.8 219M459 219L454.8 219M459 219L463.2 219M467.4 219L463.2 219M467.4 219L471.6 219M475.8 219L471.6 219M475.8 219L480 219M484.2 219L480 219M484.2 219L488.4 219M492.6 219L488.4 219M492.6 219L496.8 219M501 219L496.8 219M501 219L505.2 219M509.4 219L505.2 219M509.4 219L513.6 219M517.8 219L513.6 219M517.8 219L522 219M526.2 219L522 219M526.2 219L530.4 219M534.6 219L530.4 219M534.6 219L538.8 219M543 219L538.8 219M543 219L547.2 219M551.4 219L547.2 219M551.4 219L555.6 219M559.8 219L555.6 219M559.8 219L564 219M568.2 219L564 219M568.2 219L572.4 219M576.6 219L572.4 219M576.6 219L580.8 219M585 219L580.8 219M585 219L589.2 219M593.4 219L589.2 219M593.4 219L597.6 219M601.8 219L597.6 219M601.8 219L606 219M610.2 219L606 219M610.2 219L614.4 219M618.6 219L614.4 219M618.6 219L622.8 219M627 219L622.8 219M627 219L631.2 219M635.4 219L631.2 219M635.4 219L639.6 219M643.8 219L639.6 219M643.8 219L648 219M652.2 219L648 219M652.2 219L656.4 219M660.6 219L656.4 219M660.6 219L664.8 219M669 219L664.8 219M669 219L673.2 219M677.4 219L673.2 219M677.4 219L681.6 219M685.8 219L681.6 219M685.8 219L690 219M694.2 219L690 219M694.2 219L698.4 219M702.6 219L698.4 219M702.6 219L706.8 219M711 219L706.8 219M711 219L715.2 219M719.4 219L715.2 219M719.4 219L723.6 219M727.8 219L723.6 219M727.8 219L732 219M736.2 219L732 219M736.2 219L740.4 219M744.6 219L740.4 219M744.6 219L748.8 219M753 219L748.8 219M753 219L757.2 219M761.4 219L757.2 219M761.4 219L761.4 228M22.2 237L22.2 228M22.2 237L22.2 246M761.4 237L761.4 228M761.4 237L761.4 246M22.2 255L22.2 246M22.2 255L22.2 264M761.4 255L761.4 246M761.4 255L761.4 264M22.2 273L22.2 264M22.2 273L22.2 282M761.4 273L761.4 264M761.4 273L761.4 282M22.2 291L22.2 282M22.2 291L22.2 300M761.4 291L761.4 282M761.4 291L761.4 300M22.2 309L26.4 309M22.2 309L22.2 300M30.6 309L26.4 309M30.6 309L34.8 309M39 309L34.8 309M39 309L43.2 309M47.4 309L43.2 309M47.4 309L51.6 309M55.8 309L51.6 309M55.8 309L60 309M64.2 309L60 309M64.2 309L68.4 309M72.6 309L68.4 309M72.6 309L76.8 309M81 309L76.8 309M81 309L85.2 309M89.4 309L85.2 309M89.4 309L93.6 309M97.8 309L93.6 309M97.8 309L102 309M106.2 309L102 309M106.2 309L110.4 309M114.6 309L110.4 309M114.6 309L118.8 309M123 309L118.8 309M123 309L127.2 309M131.4 309L127.2 309M131.4 309L135.6 309M139.8 309L135.6 309M139.8 309L144 309M148.2 309L144 309M148.2 309L152.4 309M156.6 309L152.4 309M156.6 309L160.8 309M165 309L160.8 309M165 309L169.2 309M173.4 309L169.2 309M173.4 309L177.6 309M181.8 309L177.6 309M181.8 309L186 309M190.2 309L186 309M190.2 309L194.4 309M198.6 309L194.4 309M198.6 309L202.8 309M207 309L202.8 309M207 309L211.2 309M215.4 309L211.2 309M215.4 309L219.6 309M223.8 309L219.6 309M223.8 309L228 309M232.2 309L228 309M232.2 309L236.4 309M240.6 309L236.4 309M240.6 309L244.8 309M249 309L244.8 309M249 309L253.2 309M257.4 309L253.2 309M257.4 309L261.6 309M265.8 309L261.6 309M265.8 309L270 309M274.2 309L270 309M274.2 309L278.4 309M282.6 309L278.4 309M282.6 309L286.8 309M291 309L286.8 309M291 309L295.2 309M299.4 309L295.2 309M299.4 309L303.6 309M307.8 309L303.6 309M307.8 309L312 309M316.2 309L312 309M316.2 309L320.4 309M324.6 309L320.4 309M324.6 309L328.8 309M333 309L328.8 309M333 309L337.2 309M341.4 309L337.2 309M341.4 309L345.6 309M349.8 309L345.6 309M349.8 309L354 309M358.2 309L354 309M358.2 309L362.4 309M366.6 309L362.4 309M366.6 309L370.8 309M375 309L370.8 309M375 309L379.2 309M383.4 309L379.2 309M383.4 309L387.6 309M391.8 309L387.6 309M391.8 309L396 309M400.2 309L396 309M400.2 309L404.4 309M408.6 309L404.4 309M408.6 309L412.8 309M417 309L412.8 309M417 309L421.2 309M425.4 309L421.2 309M425.4 309L429.6 309M433.8 309L429.6 309M433.8 309L438 309M442.2 309L438 309M442.2 309L446.4 309M450.6 309L446.4 309M450.6 309L454.8 309M459 309L454.8 309M459 309L463.2 309M467.4 309L463.2 309M467.4 309L471.6 309M475.8 309L471.6 309M475.8 309L480 309M484.2 309L480 309M484.2 309L488.4 309M492.6 309L488.4 309M492.6 309L496.8 309M501 309L496.8 309M501 309L505.2 309M509.4 309L505.2 309M509.4 309L513.6 309M517.8 309L513.6 309M517.8 309L522 309M526.2 309L522 309M526.2 309L530.4 309M534.6 309L530.4 309M534.6 309L538.8 309M543 309L538.8 309M543 309L547.2 309M551.4 309L547.2 309M551.4 309L555.6 309M559.8 309L555.6 309M559.8 309L564 309M568.2 309L564 309M568.2 309L572.4 309M576.6 309L572.4 309M576.6 309L580.8 309M585 309L580.8 309M585 309L589.2 309M593.4 309L589.2 309M593.4 309L597.6 309M601.8 309L597.6 309M601.8 309L606 309M610.2 309L606 309M610.2 309L614.4 309M618.6 309L614.4 309M618.6 309L622.8 309M627 309L622.8 309M627 309L631.2 309M635.4 309L631.2 309M635.4 309L639.6 309M643.8 309L639.6 309M643.8 309L648 309M652.2 309L648 309M652.2 309L656.4 309M660.6 309L656.4 309M660.6 309L664.8 309M669 309L664.8 309M669 309L673.2 309M677.4 309L673.2 309M677.4 309L681.6 309M685.8 309L681.6 309M685.8 309L690 309M694.2 309L690 309M694.2 309L698.4 309M702.6 309L698.4 309M702.6 309L706.8 309M711 309L706.8 309M711 309L715.2 309M719.4 309L715.2 309M719.4 309L723.6 309M727.8 309L723.6 309M727.8 309L732 309M736.2 309L732 309M736.2 309L740.4 309M744.6 309L740.4 309M744.6 309L748.8 309M753 309L748.8 309M753 309L757.2 309M761.4 309L757.2 309M761.4 309L761.4 300" fill="none" stroke="#d4d4d4" stroke-width="1"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
-<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs</text>
 <text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
 <text x="93.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Tenants</text>
 <text x="160.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
@@ -19,14 +19,14 @@
 <text x="740.4" y="61" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
 <text x="757.2" y="61" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">live</text>
 <text x="807.6" y="61" textLength="58.8" lengthAdjust="spacing" fill="#797979">updated</text>
-<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">20:55:38</text>
+<text x="874.8" y="61" textLength="67.2" lengthAdjust="spacing" fill="#797979">14:15:00</text>
 <text x="18" y="79" textLength="84" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Receptions</text>
 <text x="110.4" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">of</text>
 <text x="135.6" y="79" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">lab</text>
 <text x="177.6" y="79" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">[3</text>
 <text x="202.8" y="79" textLength="42" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">rows]</text>
 <text x="723.6" y="79" textLength="25.2" lengthAdjust="spacing" fill="#797979">key</text>
-<text x="757.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#797979">zShXaopE5WCc</text>
+<text x="757.2" y="79" textLength="100.8" lengthAdjust="spacing" fill="#797979">HzkRzCMQ6TbD</text>
 <text x="866.4" y="79" textLength="75.6" lengthAdjust="spacing" fill="#797979">(on-call)</text>
 <text x="18" y="97" textLength="8.4" lengthAdjust="spacing" fill="#797979">A</text>
 <text x="34.8" y="97" textLength="75.6" lengthAdjust="spacing" fill="#797979">reception</text>
@@ -48,41 +48,34 @@
 <text x="118.8" y="115" textLength="50.4" lengthAdjust="spacing" fill="#797979">Newest</text>
 <text x="177.6" y="115" textLength="50.4" lengthAdjust="spacing" fill="#797979">first.</text>
 <text x="34.8" y="133" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ID</text>
-<text x="270" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">RECEIVER</text>
-<text x="354" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STEP</text>
-<text x="480" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">RECEIVED</text>
-<text x="564" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ARCHIVED</text>
-<text x="648" y="133" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">QUARANTINED</text>
-<text x="757.2" y="133" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STARTED</text>
+<text x="320.4" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">RECEIVER</text>
+<text x="404.4" y="133" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">STEP</text>
+<text x="530.4" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">RECEIVED</text>
+<text x="614.4" y="133" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">ARCHIVED</text>
+<text x="698.4" y="133" textLength="92.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">QUARANTINED</text>
 <text x="18" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">&gt;</text>
-<text x="34.8" y="151" textLength="218.4" lengthAdjust="spacing" fill="#1e1e1e">78579ab47a284520917e110af…</text>
-<text x="270" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">deid</text>
-<text x="354" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
-<text x="370.8" y="151" textLength="92.4" lengthAdjust="spacing" fill="#1e1e1e">quarantined</text>
-<text x="480" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">1</text>
-<text x="564" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">0</text>
-<text x="648" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">1</text>
-<text x="757.2" y="151" textLength="84" lengthAdjust="spacing" fill="#1e1e1e">2026-12-06</text>
-<text x="849.6" y="151" textLength="67.2" lengthAdjust="spacing" fill="#1e1e1e">20:54:1…</text>
-<text x="34.8" y="169" textLength="218.4" lengthAdjust="spacing" fill="#d4d4d4">5404a1426f8ff54da5e7cd298…</text>
-<text x="270" y="169" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">raw</text>
-<text x="354" y="169" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
-<text x="370.8" y="169" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
-<text x="480" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
-<text x="564" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
-<text x="648" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
-<text x="757.2" y="169" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-06</text>
-<text x="849.6" y="169" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">20:54:1…</text>
-<text x="34.8" y="187" textLength="218.4" lengthAdjust="spacing" fill="#d4d4d4">c0ef35989a6b781195836f11e…</text>
-<text x="270" y="187" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">raw</text>
-<text x="354" y="187" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
-<text x="370.8" y="187" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
-<text x="480" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">3</text>
-<text x="564" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">3</text>
-<text x="648" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
-<text x="757.2" y="187" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">2026-12-06</text>
-<text x="849.6" y="187" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">20:54:1…</text>
-<text x="43.2" y="223" textLength="268.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">78579ab47a284520917e110af4390d74</text>
+<text x="34.8" y="151" textLength="268.8" lengthAdjust="spacing" fill="#1e1e1e">973b8bcf6b063103b70137187dce915c</text>
+<text x="320.4" y="151" textLength="33.6" lengthAdjust="spacing" fill="#1e1e1e">deid</text>
+<text x="404.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">●</text>
+<text x="421.2" y="151" textLength="92.4" lengthAdjust="spacing" fill="#1e1e1e">quarantined</text>
+<text x="530.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">1</text>
+<text x="614.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">0</text>
+<text x="698.4" y="151" textLength="8.4" lengthAdjust="spacing" fill="#1e1e1e">1</text>
+<text x="34.8" y="169" textLength="268.8" lengthAdjust="spacing" fill="#d4d4d4">7166e12a8ef14f030541a1a7dce5cb69</text>
+<text x="320.4" y="169" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">raw</text>
+<text x="404.4" y="169" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="421.2" y="169" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="530.4" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
+<text x="614.4" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">1</text>
+<text x="698.4" y="169" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
+<text x="34.8" y="187" textLength="268.8" lengthAdjust="spacing" fill="#d4d4d4">368b016afbb5770e1cc6b9a2198f5466</text>
+<text x="320.4" y="187" textLength="25.2" lengthAdjust="spacing" fill="#d4d4d4">raw</text>
+<text x="404.4" y="187" textLength="8.4" lengthAdjust="spacing" fill="#0dbc79">●</text>
+<text x="421.2" y="187" textLength="33.6" lengthAdjust="spacing" fill="#0dbc79">done</text>
+<text x="530.4" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">3</text>
+<text x="614.4" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">3</text>
+<text x="698.4" y="187" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">0</text>
+<text x="43.2" y="223" textLength="268.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">973b8bcf6b063103b70137187dce915c</text>
 <text x="34.8" y="241" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Step</text>
 <text x="118.8" y="241" textLength="8.4" lengthAdjust="spacing" fill="#f14c4c" font-weight="700">●</text>
 <text x="135.6" y="241" textLength="92.4" lengthAdjust="spacing" fill="#f14c4c" font-weight="700">quarantined</text>

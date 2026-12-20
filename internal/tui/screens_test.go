@@ -19,7 +19,7 @@ import (
 func TestMenuAndHeader(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, nil)
-		r.expect("NoPACs", "local operator (user 501)", "Server", "Home", "Tenants", "Keys", "Settings", "Audit log", "q quit")
+		r.expect("nopacs", "local operator (user 501)", "Server", "Home", "Tenants", "Keys", "Settings", "Audit log", "q quit")
 		if got := len(r.lines()); got != h {
 			t.Errorf("the frame has %d lines, want exactly the terminal's %d", got, h)
 		}

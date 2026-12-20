@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' catalog answers against pydicom.
+"""Check nopacs' catalog answers against pydicom.
 
 Input: the path of a JSON file
   {"files": [<paths of the DICOM files as they were received>],

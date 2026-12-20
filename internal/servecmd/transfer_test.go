@@ -17,7 +17,7 @@ import (
 // pydicomTransferScript reads every DICOM file under the directory given with
 // pydicom and prints, one line per file, whether it still holds a patient
 // name and the SOP Instance UID it holds, so the files a transfer put in the
-// target are read by a tool that is not NoPACs.
+// target are read by a tool that is not nopacs.
 const pydicomTransferScript = `
 import os, sys, pydicom
 for d, _, names in os.walk(sys.argv[1]):

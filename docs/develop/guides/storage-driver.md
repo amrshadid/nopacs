@@ -1,6 +1,6 @@
 # Adding a storage driver
 
-<!-- description: How to add a storage driver to NoPACs: implement blob.Store, pass the contract suite, describe the storage, open it in one place, and prove it. -->
+<!-- description: How to add a storage driver to nopacs: implement blob.Store, pass the contract suite, describe the storage, open it in one place, and prove it. -->
 
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [an API method](api-method.md) · [a migration](migration.md) · [an event type](event-type.md)
 
@@ -28,5 +28,5 @@ caller, and report usage. The directory and S3 drivers are the two today.
 6. **Keep its library to it**: a lint rule in `.golangci.yml`, as the S3
    driver's keeps the AWS SDK's credential chain out.
 7. **Prove it**: a tenant archiving to it in `scripts/prove/reception.py`,
-   with each object read back by a tool that is not NoPACs, and a backend in
+   with each object read back by a tool that is not nopacs, and a backend in
    `internal/receive/bench_test.go`.

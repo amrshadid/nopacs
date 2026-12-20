@@ -13,7 +13,7 @@ func mcpPrompts() []mcp.Prompt {
 		{
 			Name: "tour", Title: "A guided first look at the archive",
 			Description: "Five steps with the tools of this server: the tenants, the patients and counts, a search, one contact sheet, and the audit of what was just done.",
-			Text: `Give me a short guided first look at this NoPACs archive, using your tools. Do the steps in order and, after each, say in one plain sentence what you found. Stop at the first refusal and tell me what it says.
+			Text: `Give me a short guided first look at this nopacs archive, using your tools. Do the steps in order and, after each, say in one plain sentence what you found. Stop at the first refusal and tell me what it says.
 
 1. Call list_tenants and name the tenants this key can see.
 2. For the first tenant, call list_patients with limit 5 and tell me how many patients and studies the rows say it holds.

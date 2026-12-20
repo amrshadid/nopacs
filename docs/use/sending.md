@@ -1,12 +1,12 @@
 # Sending data on
 
-<!-- description: Send archived patients, studies and series to a PACS, an Orthanc or another NoPACs, by hand or by forwarding each reception. -->
+<!-- description: Send archived patients, studies and series to a PACS, an Orthanc or another nopacs, by hand or by forwarding each reception. -->
 
 [Documentation index](../README.md) · [The command line](command-line.md) · [Settings](../operate/settings.md) · [A reception, end to end](receiving.md)
 
 This page is for operators and administrators who send archived data out of a
 tenant. A *sender* is a place archived data may be sent to: a PACS, an Orthanc,
-another NoPACs. A *job* is the work of sending one patient, study or series to a sender.
+another nopacs. A *job* is the work of sending one patient, study or series to a sender.
 Nothing is sent by itself: a person makes a job, or a receiver that lists the
 sender in its `forward-to` makes one for each reception it completes. The rules
 are in [send](../../internal/send/doc.go) (how the work is carried out and made safe

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What the check of the runbooks uses that is not a check: the marked blocks
 of a page, a host to run them on, and the comparison of what a command
-printed with what the page shows. Nothing here imports NoPACs' code.
+printed with what the page shows. Nothing here imports nopacs' code.
 
 A shell block of a runbook says in its fence what the check does with it:
 

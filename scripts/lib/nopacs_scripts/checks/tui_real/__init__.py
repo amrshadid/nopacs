@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the interactive program under a pseudo-terminal against a real server.
 
-The terminal is Python's pty module (not NoPACs' code); the server is a real
+The terminal is Python's pty module (not nopacs' code); the server is a real
 nopacs-server process on a short /tmp directory, set up as the proofs set it up
 (init, serve, a directory root, tenant "lab" with storage "main" and receivers
 "raw" and "deid"), with public corpus files sent into it by dcmtk's storescu.

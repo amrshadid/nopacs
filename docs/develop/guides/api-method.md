@@ -1,6 +1,6 @@
 # Adding an API method
 
-<!-- description: How to add a method to the NoPACs API: the contract, the handler, the role, the audit entry, the clients and the tests. -->
+<!-- description: How to add a method to the nopacs API: the contract, the handler, the role, the audit entry, the clients and the tests. -->
 
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [a storage driver](storage-driver.md) · [a migration](migration.md) · [an event type](event-type.md)
 

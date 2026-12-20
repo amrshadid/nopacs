@@ -183,8 +183,8 @@ def notices(root):
     each linked module with its path, version, the binaries that link it, its
     license ids and every license and notice file in full, in a fixed order."""
     out = [
-        "NoPACs third-party notices\n",
-        "NoPACs is licensed under the Apache License, Version 2.0 (see LICENSE). The binaries\n"
+        "nopacs third-party notices\n",
+        "nopacs is licensed under the Apache License, Version 2.0 (see LICENSE). The binaries\n"
         "nopacs-server and nopacs link the software below, each under its own license, which is\n"
         "reproduced here as its terms require. A module's section names the binaries that link it.\n"
         "MPL-2.0 terms, where a module carries them, apply per file to that module's own files.\n",

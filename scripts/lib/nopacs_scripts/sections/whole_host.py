@@ -2,7 +2,7 @@
 """The groups of the proof of keeping the archive whole that lose the host:
 a restore onto a fresh data directory, measured; an event cursor from before
 a restore; and one writer per storage across a move of the tenant. Each
-reads the outcome with tools that are not NoPACs: dcmtk's storescu, curl,
+reads the outcome with tools that are not nopacs: dcmtk's storescu, curl,
 hashlib, os.walk, sqlite3, and the event feed read by Python's standard
 library.
 

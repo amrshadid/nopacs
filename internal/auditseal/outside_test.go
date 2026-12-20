@@ -66,7 +66,7 @@ type outsideCheckpoint struct {
 	Signature    string `json:"signature"`
 }
 
-// TestSealChecksOutside guards the seal against tools that are not NoPACs',
+// TestSealChecksOutside guards the seal against tools that are not nopacs',
 // on each database type: a master's and a tenant's log are sealed in two
 // passes, the second under a newer key version, and exported with Export.
 // scripts/check/auditchain.py then encodes every entry with Python's

@@ -22,9 +22,9 @@ func (a *app) newPackage() *cobra.Command {
 		`A download package is a set of instances (a patient, a study, a series, the
 result of a search), frozen when the package is made, that one link serves as
 one archive: a tar, or a ZIP of stored files. The link needs no key, so a
-platform built on NoPACs makes the package with its own key, after checking its
+platform built on nopacs makes the package with its own key, after checking its
 own permissions, and hands the link to its user's browser or tool, which then
-fetches the archive straight from NoPACs.
+fetches the archive straight from nopacs.
 
 How it differs from the two other ways out. "dataset download" is a client of
 this command line: it fetches file by file with its own key into a directory. A

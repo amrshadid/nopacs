@@ -213,7 +213,7 @@ func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanne
 	if withBanner {
 		banner = bannerLines(c)
 	}
-	title := "NoPACs · medical imaging archive"
+	title := "nopacs · medical imaging archive"
 	box := card(c, outer, title, texts)
 	if compact {
 		// The frame's own title line already names the program: on a low terminal

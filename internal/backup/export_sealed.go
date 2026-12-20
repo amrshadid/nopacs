@@ -195,7 +195,7 @@ func (u *unopenedRows) refuse(tenantName string, drop bool) error {
 			"the tenant cannot be without: "+u.needed.text()+". Nothing was written, and "+dropFlag+" does not leave them out. "+again)
 	}
 	return fault.New(fault.Precondition, "backup: the export holds "+strconv.Itoa(u.all.count)+" sealed value(s) its transfer key does not open: "+
-		u.all.text()+". An earlier version of NoPACs made it and left them under the exporting installation's key file, so nothing here could open them. "+
+		u.all.text()+". An earlier version of nopacs made it and left them under the exporting installation's key file, so nothing here could open them. "+
 		"Nothing was written. "+again+"; or, when it cannot export again, import with "+dropFlag+
 		", which leaves these out, turns off or ends what held them, and says how each is given again")
 }

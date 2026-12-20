@@ -8,7 +8,7 @@ from the command line, and sent as a bearer token. Each file is a DICOM
 file as it was sent to the archive; together they are everything the
 tenant holds.
 
-With dicomweb-client, a client that is not NoPACs', it:
+With dicomweb-client, a client that is not nopacs', it:
 
   * searches every study (QIDO-RS) and checks that the studies are exactly
     those of the files, each with its counts of series and instances;

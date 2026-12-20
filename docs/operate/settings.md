@@ -1,8 +1,8 @@
 # Settings
 
-<!-- description: Read and change NoPACs settings for the installation and per tenant: what the important ones decide and when a change takes effect. -->
+<!-- description: Read and change nopacs settings for the installation and per tenant: what the important ones decide and when a change takes effect. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [The command line](../use/command-line.md) · [Every setting](../reference/settings.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [The command line](../use/command-line.md) · [Every setting](../reference/settings.md)
 
 The installation's settings, and the tenants' overrides of them. The list of every
 setting, with its default, its range, who may set it and where, is generated from

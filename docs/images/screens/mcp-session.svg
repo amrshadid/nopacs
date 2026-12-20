@@ -2,7 +2,7 @@
 <title>an assistant's session with nopacs mcp, as a masked key</title>
 <rect x=".5" y=".5" width="1211" height="2311" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H1211.5" stroke="#3c3c3c"/>
-<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">an assistant's session with nopacs mcp, as a masked key</text>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
 <text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
@@ -47,7 +47,7 @@
 <text x="715.2" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">"Access</text>
 <text x="782.4" y="115" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">to</text>
 <text x="807.6" y="115" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">a</text>
-<text x="824.4" y="115" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">NoPACs</text>
+<text x="824.4" y="115" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">nopacs</text>
 <text x="883.2" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">medical</text>
 <text x="950.4" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">imaging</text>
 <text x="1017.6" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">archive</text>

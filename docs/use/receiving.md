@@ -1,6 +1,6 @@
 # A reception, end to end
 
-<!-- description: Follow one DICOM reception through NoPACs, from a sender's first file to a verified, de-identified series in storage. -->
+<!-- description: Follow one DICOM reception through nopacs, from a sender's first file to a verified, de-identified series in storage. -->
 
 [Documentation index](../README.md) · [Architecture](../develop/architecture.md) · [Receiving through the API](../api/reception-walkthrough.md) · [Reading the archive](reading.md)
 
@@ -161,7 +161,7 @@ Two decisions are separate: whether the archive has **kept** the instance
 has kept an instance when it answers C-STORE status 0000 (Success) for it,
 or, for STOW-RS, an answer of status 200 or 202 whose Referenced SOP
 Sequence (0008,1199) holds an item with that instance's Referenced SOP
-Instance UID (0008,1155). Before it sends that answer NoPACs has written the
+Instance UID (0008,1155). Before it sends that answer nopacs has written the
 file whole to its incoming area and synced the file and its directory entry
 to the server's disk, so a crash or restart after the answer does not drop
 it: the next start takes it up again, and it ends archived, or held in

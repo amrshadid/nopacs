@@ -1,23 +1,23 @@
-# NoPACs DICOM Conformance Statement
+# nopacs DICOM Conformance Statement
 
-<!-- description: The DICOM Conformance Statement of the NoPACs server: the services, SOP classes, transfer syntaxes and character sets it supports. -->
+<!-- description: The DICOM Conformance Statement of the nopacs server: the services, SOP classes, transfer syntaxes and character sets it supports. -->
 
 | | |
 |---|---|
-| Product name | NoPACs: the server `nopacs-server` |
+| Product name | nopacs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
 | Date of this statement | 2026-12-19 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
 
-This is the DICOM Conformance Statement of NoPACs, in the layout of PS3.2
+This is the DICOM Conformance Statement of nopacs, in the layout of PS3.2
 Annex A, its sections numbered as there. It says what the server does on the
 network and with what it receives.
 
 ## 1 Overview
 
-NoPACs is a medical imaging archive. Each **tenant** (an archive of its own
+nopacs is a medical imaging archive. Each **tenant** (an archive of its own
 inside one installation) has **receivers**, which take DICOM in, and
 **senders**, which send it out. A DIMSE receiver is one Application Entity on
 its own port and AE title. It always stores and answers Verification; a person
@@ -84,7 +84,7 @@ change to one of them changes the date above and adds a row here.
 ### 3.2 Audience
 
 People who connect modalities, viewers, workstations and other archives to
-NoPACs, and who need to know what it accepts, answers and sends before they
+nopacs, and who need to know what it accepts, answers and sends before they
 do: integrators, site administrators and developers. A reader is assumed to
 know the DICOM Standard's terms (PS3.2, PS3.4, PS3.7, PS3.8).
 
@@ -94,7 +94,7 @@ This statement is written by hand from the code; where a claim concerns the
 network it was checked with dcmtk (`echoscu`, `findscu`, `movescu`, `getscu`,
 `storescu`, `storescp`) and pynetdicom against a running server. All DICOM
 bytes are read, written, sent and received through the go-dicom library;
-NoPACs parses no PDU and encodes no data set with code of its own.
+nopacs parses no PDU and encodes no data set with code of its own.
 
 A statement alone does not promise that two products work together; testing
 the connection with the product at the other end does.
@@ -165,7 +165,7 @@ These are known, and stated plainly:
   steps in memory. At the final N-SET (COMPLETED or DISCONTINUED) the
   state of the MPPS is checked as PS3.4 Table F.7.2-1 asks: for COMPLETED,
   a Performed Series Sequence naming a series, sent in that N-SET or held
-  from an earlier one, else 0120. NoPACs chooses to accept DISCONTINUED
+  from an earlier one, else 0120. nopacs chooses to accept DISCONTINUED
   with no series (Note 2 asks for the sequence): a stopped exam may have
   made none, and refusing it would leave the MPPS open for ever. PPS End
   Date and Time are not required at the final N-SET. MPPS and images
@@ -193,7 +193,7 @@ These are known, and stated plainly:
 
 | Term | Meaning |
 |---|---|
-| Installation | one NoPACs server and the tenants it serves |
+| Installation | one nopacs server and the tenants it serves |
 | Tenant | an archive of its own inside an installation, with its own database, receivers, senders and keys |
 | Receiver | a way data comes into a tenant; a DIMSE receiver is one Application Entity listening on a port |
 | Sender | a peer a tenant sends data to; a DIMSE sender is one Application Entity that calls it |
@@ -320,7 +320,7 @@ Every AE shares these:
 
 | Item | Value |
 |---|---|
-| Implementation Class UID | 2.25.244434108095642205602113645982811265327 (NoPACs' own, a UUID-derived UID, PS3.5 B.2; it does not change between releases) |
+| Implementation Class UID | 2.25.244434108095642205602113645982811265327 (nopacs' own, a UUID-derived UID, PS3.5 B.2; it does not change between releases) |
 | Implementation Version Name | `NOPACS-` and the release as major.minor.patch (`NOPACS-1.0.0`), at most 16 characters; `NOPACS-DEV` for a build that records no release |
 
 Both are sent in every A-ASSOCIATE-RQ and A-ASSOCIATE-AC, as acceptor and as
@@ -383,7 +383,7 @@ goes one at a time.
 
 ###### 4.2.1.2.4 Implementation identifying information
 
-As in [4.2](#42-ae-specifications): NoPACs' own.
+As in [4.2](#42-ae-specifications): nopacs' own.
 
 ##### 4.2.1.3 Association initiation policy
 
@@ -1297,7 +1297,7 @@ STOW-RS answers each part refused with a Failure Reason (0008,1197) in the
 Failed SOP Sequence (PS3.18 Annex I.2). PS3.18 I.2.2 allows codes beyond
 its own when the conformance statement defines them; 0111 is such a use.
 
-| Failure Reason | Meaning | When NoPACs sends it |
+| Failure Reason | Meaning | When nopacs sends it |
 |---|---|---|
 | A700 | Refused: out of resources | The archive cannot take the part now (for example a quota is reached), or the part is larger than the receiver's largest file; the client keeps its copy and may send it again |
 | A900 | Refused: the Study Instance UID does not match | The request stores into one study and the part belongs to another |
@@ -1319,7 +1319,7 @@ or the reserve is lowered.
 
 ## 5 Media interchange
 
-NoPACs writes and reads DICOM file-sets (PS3.10 chapters 8 and 9) from the
+nopacs writes and reads DICOM file-sets (PS3.10 chapters 8 and 9) from the
 command line; the server writes no media.
 
 - **File-set Creator.** `nopacs dataset download --layout media` (or
@@ -1430,7 +1430,7 @@ only by de-identification. What an archived file contains, at a receiver
 that de-identifies: the data set as the profile left it, with
 Patient Identity Removed (0012,0062) `YES`, De-identification Method
 (0012,0063) naming the profile's bases, the profile version and the versions
-of NoPACs and go-dicom, De-identification Method Code Sequence (0012,0064)
+of nopacs and go-dicom, De-identification Method Code Sequence (0012,0064)
 with the codes of CID 7050 for each base but Clean Structured Content, and
 Clean Pixel Data's only where a pixel rule filled the image (checked with
 pydicom on an instance retrieved by C-GET), and, when dates are kept or shifted,
@@ -1456,7 +1456,7 @@ removed.
 
 ### 8.2 Data dictionary of private attributes
 
-NoPACs defines no private attribute. The basic profile removes the private
+nopacs defines no private attribute. The basic profile removes the private
 attributes of a received file unless the Retain Safe Private option or a
 rule keeps them.
 

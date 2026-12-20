@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' audit chain against Python's hashlib and openssl.
+"""Check nopacs' audit chain against Python's hashlib and openssl.
 
 A chain that only the code that made it can recompute proves nothing about
 its format. This script implements the entry encoding, the chain and the
 checkpoint's signed text from their description in
 internal/core/auditchain/doc.go, with hashlib and struct only, and checks
 each checkpoint's Ed25519 signature with `openssl pkeyutl -verify -rawin`
-and the exported PEM public key. Nothing of NoPACs' is used.
+and the exported PEM public key. Nothing of nopacs' is used.
 
     field(b)   = len(b) as 4 bytes big-endian || b
     entry      = field("nopacs/audit-entry/v1") field(seq u64) field(id)

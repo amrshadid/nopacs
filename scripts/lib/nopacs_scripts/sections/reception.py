@@ -2,14 +2,14 @@
 """The proof of reception, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line,
-and then checks what reception did only with tools that are not NoPACs:
+and then checks what reception did only with tools that are not nopacs:
 dcmtk (storescu, echoscu, dcmdump, dcmconv) and pynetdicom send; pydicom
 and dcmdump read what was archived; hashlib checks every manifest entry;
 Python's sqlite3 reads the tenant's catalog; the status and the event
 stream are read over HTTPS in the Connect protocol with Python's standard
 library alone. With --s3, a tenant archives to a bucket, and each object is
 read back with an S3 GET signed (Signature Version 4) by the standard
-library, not by NoPACs' client. With --postgres and --psql, a tenant's
+library, not by nopacs' client. With --postgres and --psql, a tenant's
 catalog is a Postgres database, read by psql. Each check prints one line, "ok",
 "FAIL" or "skip", with what it saw, and the run ends with the counts; it
 exits 1 when one failed.

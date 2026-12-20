@@ -1,10 +1,10 @@
 # What to watch, and when to act
 
-<!-- description: The signals of a NoPACs archive with their thresholds: the command or metric for each, what the number means, and what to do when it is passed. -->
+<!-- description: The signals of a nopacs archive with their thresholds: the command or metric for each, what the number means, and what to do when it is passed. -->
 
 [Documentation index](../README.md) · [Is the server up](health.md) · [Daily checks](runbooks/07-daily-checks.md) · [Metrics](../reference/metrics.md) · [Settings](settings.md) · [Troubleshooting](troubleshooting.md)
 
-For an administrator who sets up monitoring. NoPACs sends no e-mail and calls
+For an administrator who sets up monitoring. nopacs sends no e-mail and calls
 nobody: it warns in its status, its log, its events and its metrics, and
 **something of yours must look**. Set up an alert for the first table. The second
 can wait for the [daily checks](runbooks/07-daily-checks.md).

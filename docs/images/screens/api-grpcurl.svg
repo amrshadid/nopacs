@@ -2,7 +2,7 @@
 <title>grpcurl: the same method over gRPC</title>
 <rect x=".5" y=".5" width="959" height="511" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">grpcurl: the same method over gRPC</text>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
 <text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
@@ -56,7 +56,7 @@
 <text x="51.6" y="421" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">]</text>
 <text x="34.8" y="439" textLength="16.8" lengthAdjust="spacing" fill="#d4d4d4">},</text>
 <text x="34.8" y="457" textLength="134.4" lengthAdjust="spacing" fill="#d4d4d4">"serverVersion":</text>
-<text x="177.6" y="457" textLength="109.2" lengthAdjust="spacing" fill="#d4d4d4">"v0.0.0-dev",</text>
+<text x="177.6" y="457" textLength="369.6" lengthAdjust="spacing" fill="#d4d4d4">"v0.1.0-rc.1.0.20261220120741-f8da4c02dab5",</text>
 <text x="34.8" y="475" textLength="126" lengthAdjust="spacing" fill="#d4d4d4">"serverCommit":</text>
 <text x="169.2" y="475" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">"dev"</text>
 <text x="18" y="493" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4">}</text>

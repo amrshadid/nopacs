@@ -1,6 +1,6 @@
 # Copying and moving data between tenants
 
-<!-- description: Copy or move a patient or a study from one tenant to another in the same NoPACs installation, with every copy confirmed. -->
+<!-- description: Copy or move a patient or a study from one tenant to another in the same nopacs installation, with every copy confirmed. -->
 
 [Documentation index](../README.md) · [The command line](command-line.md) · [Receiving](receiving.md) · [Sending data on](sending.md) · [Correcting archived data](correcting.md) · [Settings](../operate/settings.md)
 

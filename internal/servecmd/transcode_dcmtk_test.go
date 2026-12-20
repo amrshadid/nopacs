@@ -29,7 +29,7 @@ const pythonTranscodeEnv = "NOPACS_CHECK_TRANSCODE_PYTHON"
 var transcodeCorpus = []string{"MR_small_RLE.dcm", "MR_small_jpeg_ls_lossless.dcm", "MR_small_jp2klossless.dcm", "SC_rgb_rle_2frame.dcm"}
 
 // TestTranscodingWithOutsideTools guards lossless transcoding on a real
-// server process against tools that are not NoPACs': a tenant sent
+// server process against tools that are not nopacs': a tenant sent
 // compressed corpus files is read by a pynetdicom peer that takes only
 // Explicit VR Little Endian (every instance arrives decoded with pydicom's
 // samples), by one reached by a sender that never transcodes (nothing

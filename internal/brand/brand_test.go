@@ -37,7 +37,7 @@ func TestLettersReadWithoutColor(t *testing.T) {
 		}
 	}
 	for _, l := range brand.Lines(brand.ANSI) {
-		if !strings.HasPrefix(l, "\x1b[1m") || !strings.HasSuffix(l, "\x1b[0m") {
+		if !strings.HasPrefix(l, "\x1b[1;32m") || !strings.HasSuffix(l, "\x1b[0m") {
 			t.Errorf("a painted line is not bold whole: %q", l)
 		}
 	}

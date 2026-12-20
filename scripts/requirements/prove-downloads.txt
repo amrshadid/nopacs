@@ -1,5 +1,5 @@
 # bagit, with which make prove-downloads and make check-download-package
-# validate the bags NoPACs writes, at an exact version with the hash of its
+# validate the bags nopacs writes, at an exact version with the hash of its
 # wheel, and the last setuptools with pkg_resources, which bagit 1.8.1 (the
 # newest with a wheel) imports. Made by scripts/requirements/hash.sh prove-downloads.
 bagit==1.8.1 \

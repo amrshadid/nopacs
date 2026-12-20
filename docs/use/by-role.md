@@ -377,7 +377,7 @@ may set) ([what a tenant admin may grant](../concepts/security.md#what-a-tenant-
 6. `nopacs tenant status lab1` says what is still missing.
 
 Terminal program: a tenant's storages, receivers and senders are added as trials: the
-server tests each before it is saved. More: [running NoPACs](../operate/running.md),
+server tests each before it is saved. More: [running nopacs](../operate/running.md),
 [routing](routing.md), [profiles](profiles.md), [sending](sending.md).
 
 ![A tenant's receivers with name, port, AE title, storage and health](../images/screens/receivers.svg)

@@ -1,6 +1,6 @@
 # Runbook 09: Upgrade
 
-<!-- description: Upgrade a NoPACs server to a new version with a backup and a copy made first, check that every file is still there, and go back if it is not. -->
+<!-- description: Upgrade a nopacs server to a new version with a backup and a copy made first, check that every file is still there, and go back if it is not. -->
 
 [Documentation index](../../README.md) · Before: [08 Back up and restore](08-back-up-and-restore.md) · Next: [10 An identifier is found](10-identifier-found.md) · [Upgrading in full](../upgrading.md)
 

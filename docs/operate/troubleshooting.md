@@ -1,8 +1,8 @@
 # Troubleshooting
 
-<!-- description: Find what went wrong in NoPACs from the message, the request id, the exit status, the server log and the audit log. -->
+<!-- description: Find what went wrong in nopacs from the message, the request id, the exit status, the server log and the audit log. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md) · [Is the server up](health.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md) · [Is the server up](health.md)
 
 The message a command prints is the first thing to read: it says what is wrong in
 words, with the request id. The request id is also in the server's log and in the
@@ -157,7 +157,7 @@ private to it: `secret: the directory /keys is owned by uid 0, not by uid
 
 - **`DATA_LOSS` (exit 10).** A stored file is missing or its bytes do not match the
   checksum recorded when it was archived. The message names the series. Mend it from
-  another copy of the storage; NoPACs never repairs it itself.
+  another copy of the storage; nopacs never repairs it itself.
 - **`RESOURCE_EXHAUSTED` (exit 7).** Too many reads are open (`read.per-caller`,
   `read.per-server`); try later, or raise the setting.
 - **`NOT_FOUND` for a label that used to work.** A relabel moved it; the error's

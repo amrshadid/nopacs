@@ -1,6 +1,6 @@
 # Contributor Covenant Code of Conduct
 
-<!-- description: The Contributor Covenant code of conduct for the NoPACs community: expected behavior, enforcement and how to report a problem. -->
+<!-- description: The Contributor Covenant code of conduct for the nopacs community: expected behavior, enforcement and how to report a problem. -->
 
 ## Our Pledge
 

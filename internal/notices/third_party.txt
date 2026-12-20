@@ -1,6 +1,6 @@
-NoPACs third-party notices
+nopacs third-party notices
 
-NoPACs is licensed under the Apache License, Version 2.0 (see LICENSE). The binaries
+nopacs is licensed under the Apache License, Version 2.0 (see LICENSE). The binaries
 nopacs-server and nopacs link the software below, each under its own license, which is
 reproduced here as its terms require. A module's section names the binaries that link it.
 MPL-2.0 terms, where a module carries them, apply per file to that module's own files.

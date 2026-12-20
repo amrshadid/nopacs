@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The checks of the download-packages proof: each makes packages with the API
-and holds what curl fetched to tools that are not NoPACs."""
+and holds what curl fetched to tools that are not nopacs."""
 
 import json
 import os

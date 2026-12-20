@@ -1,11 +1,11 @@
 # HIPAA and GDPR: technical requirements and features
 
-<!-- description: Technical requirements of HIPAA and GDPR, the NoPACs feature that helps you meet each, the command that checks it, and what stays with your site. -->
+<!-- description: Technical requirements of HIPAA and GDPR, the nopacs feature that helps you meet each, the command that checks it, and what stays with your site. -->
 
 [Documentation index](../README.md) · [The security model](../concepts/security.md) · [De-identification by kind of image](deidentification-support.md) · [Where originals can be](../concepts/originals.md) · [Security policy](../../SECURITY.md)
 
 For the person who prepares a site's risk analysis. Each table gives a technical
-requirement, what NoPACs has for it, and how to check that it works.
+requirement, what nopacs has for it, and how to check that it works.
 
 > **This is not legal advice, and no claim that a site meets a law.** Software
 > cannot meet these laws by itself: contracts, training, physical security,
@@ -18,7 +18,7 @@ installation.
 
 ## HIPAA Security Rule, technical safeguards (45 CFR 164.312)
 
-| Requirement | What NoPACs has | How to check it |
+| Requirement | What nopacs has | How to check it |
 |---|---|---|
 | Access control, 164.312(a)(1) | No request is served without a valid key, and a key sees only the tenants it has a grant on ([roles](../concepts/security.md#grants-and-roles)) | `make prove` calls every method without a key, and with wrong, expired and revoked ones. On your site: `nopacs key list` |
 | Unique user identification, (a)(2)(i) | Each key has an id and the name of its holder. **You** must give each person their own key | `nopacs key list`; `nopacs audit list` shows the key of each request |
@@ -32,7 +32,7 @@ installation.
 
 ## HIPAA: de-identification, backup, retention
 
-| Requirement | What NoPACs has | How to check it |
+| Requirement | What nopacs has | How to check it |
 |---|---|---|
 | Removing identifiers, 164.514(b)(2) ("Safe Harbor") | The profiles of DICOM PS3.15 Annex E, applied on arrival and checked after. The two lists are not the same: **compare your profile with the 18 identifiers**, dates and places above all. Faces are removed only where you turn it on | `make prove-deid`, `make prove-kinds`, `make check-deface`; `nopacs profile try` on your own files; [limits by kind](deidentification-support.md) |
 | Expert determination, 164.514(b)(1) | Nothing: it is a person's work. The record in each file names the profile and its options | `nopacs series show <tenant> <patient/study/series> --metadata` |
@@ -44,7 +44,7 @@ installation.
 
 ## GDPR
 
-| Requirement | What NoPACs has | How to check it |
+| Requirement | What nopacs has | How to check it |
 |---|---|---|
 | Pseudonymisation, Articles 4(5) and 32(1)(a) | De-identification on arrival, with the keys sealed apart from the data. **Data that can be linked back is still personal data** | `make prove-deid` |
 | Data minimisation, Article 5(1)(c), and by design and by default, Article 25 | A receiver accepts nobody until you list the callers. Keeping files as received must be allowed per tenant by an administrator of the installation | `nopacs setting get receiver.allow-as-received --tenant <tenant>` |
@@ -67,4 +67,4 @@ installation.
 - Keep the audit log's public key and one digest outside the installation:
   without them, someone who holds everything can write a new log.
 
-NoPACs has no certification of any kind, and is not a cleared medical device.
+nopacs has no certification of any kind, and is not a cleared medical device.

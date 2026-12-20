@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' webhook signatures with the Standard Webhooks reference
-library (the standardwebhooks package), which knows nothing of NoPACs.
+"""Check nopacs' webhook signatures with the Standard Webhooks reference
+library (the standardwebhooks package), which knows nothing of nopacs.
 
 A signature only the code that made it can check proves nothing about the
 scheme. The Go test TestWebhookSignatureInPython (internal/secret) writes a

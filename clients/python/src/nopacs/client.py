@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The channel to a NoPACs server and the stubs of its services."""
+"""The channel to a nopacs server and the stubs of its services."""
 
 import ipaddress
 import re
@@ -210,7 +210,7 @@ def _raising(stream: Iterable) -> Iterator:
 
 
 class Client:
-    """A connection to one NoPACs server, with a stub for each service.
+    """A connection to one nopacs server, with a stub for each service.
 
     A unary call returns the response message; a server-streaming call
     returns an iterator of messages. A failure of either raises nopacs.Error.

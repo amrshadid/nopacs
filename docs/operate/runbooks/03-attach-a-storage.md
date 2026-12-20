@@ -1,6 +1,6 @@
 # Runbook 03: Attach a storage
 
-<!-- description: Attach a directory or an S3 bucket to a NoPACs tenant as its storage, test that the server can write, read and remove in it, and check its state. -->
+<!-- description: Attach a directory or an S3 bucket to a nopacs tenant as its storage, test that the server can write, read and remove in it, and check its state. -->
 
 [Documentation index](../../README.md) · Before: [02 A tenant and access](02-tenant-and-access.md) · Next: [04 Test a profile](04-test-a-profile.md) · [Encryption at rest](../encryption-at-rest.md) · [Replicas](../replicas.md)
 

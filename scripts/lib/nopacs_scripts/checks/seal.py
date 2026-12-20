@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' sealed-secret format against Python's cryptography package.
+"""Check nopacs' sealed-secret format against Python's cryptography package.
 
 A sealed value that only the code that made it can open proves nothing about
 the format. This script implements the format from its description in
 internal/secret/doc.go, with AES-GCM from the cryptography package (OpenSSL),
-and nothing of NoPACs':
+and nothing of nopacs':
 
     1 byte    format, 0x01
     4 bytes   key version, big-endian

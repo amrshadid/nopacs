@@ -3,8 +3,8 @@
 not a step: the files it sends, built with pydicom from public corpus files
 and from nothing, each with identifying values planted where they are known
 to hide; the values it then looks for, in the written forms people use; and
-the search itself, over bytes, done here and not by NoPACs. Nothing here
-imports NoPACs' code.
+the search itself, over bytes, done here and not by nopacs. Nothing here
+imports nopacs' code.
 """
 
 import os

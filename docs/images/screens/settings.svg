@@ -2,11 +2,11 @@
 <title>nopacs: settings</title>
 <rect x=".5" y=".5" width="959" height="637" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: settings</text>
 <path d="M18 138h462v18h-462z" fill="#d4d4d4"/>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
-<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">NoPACs</text>
+<text x="18" y="61" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">nopacs</text>
 <text x="76.8" y="61" textLength="8.4" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">›</text>
 <text x="93.6" y="61" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">settings</text>
 <text x="18" y="79" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">Settings</text>
@@ -203,10 +203,10 @@
 <text x="421.2" y="511" textLength="16.8" lengthAdjust="spacing" fill="#797979">to</text>
 <text x="446.4" y="511" textLength="42" lengthAdjust="spacing" fill="#797979">start</text>
 <text x="34.8" y="547" textLength="142.8" lengthAdjust="spacing" fill="#d4d4d4" font-weight="700">De-identification</text>
-<text x="816" y="565" textLength="58.8" lengthAdjust="spacing" fill="#797979">setting</text>
-<text x="883.2" y="565" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
-<text x="900" y="565" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
-<text x="925.2" y="565" textLength="16.8" lengthAdjust="spacing" fill="#797979">84</text>
+<text x="807.6" y="565" textLength="58.8" lengthAdjust="spacing" fill="#797979">setting</text>
+<text x="874.8" y="565" textLength="8.4" lengthAdjust="spacing" fill="#797979">1</text>
+<text x="891.6" y="565" textLength="16.8" lengthAdjust="spacing" fill="#797979">of</text>
+<text x="916.8" y="565" textLength="25.2" lengthAdjust="spacing" fill="#797979">101</text>
 <text x="18" y="583" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
 <text x="34.8" y="583" textLength="50.4" lengthAdjust="spacing" fill="#797979">nopacs</text>
 <text x="93.6" y="583" textLength="58.8" lengthAdjust="spacing" fill="#797979">setting</text>

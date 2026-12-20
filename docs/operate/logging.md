@@ -2,7 +2,7 @@
 
 <!-- description: Where nopacs-server writes its log: standard error, a rotated owner-only file, or syslog over TLS. Flags, variables, bounds and failures. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Is the server up](health.md) · [Troubleshooting](troubleshooting.md) · [Environment variables](../reference/environment.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Is the server up](health.md) · [Troubleshooting](troubleshooting.md) · [Environment variables](../reference/environment.md)
 
 `nopacs-server serve` writes an operational log: what the server itself did and
 why something failed (a storage that timed out, a receiver that paused, a

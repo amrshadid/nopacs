@@ -133,7 +133,7 @@ const groups = [
   },
   {
     title: 'API and integration',
-    blurb: 'Build on NoPACs: the gRPC and Connect API and every method in it, the Python and TypeScript clients, DICOMweb, FHIR, webhooks and the MCP server.',
+    blurb: 'Build on nopacs: the gRPC and Connect API and every method in it, the Python and TypeScript clients, DICOMweb, FHIR, webhooks and the MCP server.',
     pages: [
       'api/overview',
       'api/integration',
@@ -181,7 +181,7 @@ const groups = [
   },
   {
     title: 'Source and contributing',
-    blurb: 'A tour of the source, how to send a change, the architecture and databases, testing and the gates, and guides to extending NoPACs.',
+    blurb: 'A tour of the source, how to send a change, the architecture and databases, testing and the gates, and guides to extending nopacs.',
     pages: [
       'develop/source',
       'develop/contributing',
@@ -378,10 +378,19 @@ if (problems.length) {
 const index = [
   '---',
   'title: "Documentation"',
-  'description: "NoPACs, a medical imaging archive: pages for people who use it, deploy it, administer it, and build on it."',
+  'description: "Guides and reference for building on the nopacs imaging backend and operating an archive."',
   '---',
   '',
-  '**Not a cleared medical device.** NoPACs has no regulatory clearance as a medical device. A site that uses it in',
+  '## Start here',
+  '',
+  'Choose the workflow you want to try with public or synthetic data.',
+  '',
+  '- [Create your first archive](/docs/start/first-archive)',
+  '- [Connect your application](/docs/api/integration)',
+  '- [Set up a DICOMweb viewer](/docs/api/dicomweb)',
+  '- [Receive a signed webhook](/docs/use/webhooks)',
+  '',
+  '**Not a cleared medical device.** nopacs has no regulatory clearance as a medical device. A site that uses it in',
   'clinical care is responsible for its own validation and for the regulatory obligations where it operates.',
   '',
   ...navigation.flatMap((group) => [
@@ -399,7 +408,7 @@ await writeFile(
   join(out, 'meta.json'),
   `${JSON.stringify(
     {
-      title: 'NoPACs',
+      title: 'nopacs',
       pages: ['index', ...navigation.flatMap((group) => [`---${group.title}---`, ...group.pages.map((p) => `./${p}`)])],
     },
     null,

@@ -66,7 +66,7 @@ func (oneStorage) Close() {}
 // hashCheck is the outside check of a storage: Python's hashlib reads each
 // object the catalog names straight from the storage's directory and
 // answers which are missing and which have another size or SHA-256 than the
-// catalog's, without any of NoPACs' code.
+// catalog's, without any of nopacs' code.
 const hashCheck = `
 import hashlib, json, os, sys
 job = json.load(sys.stdin)

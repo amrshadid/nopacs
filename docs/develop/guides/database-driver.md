@@ -1,6 +1,6 @@
 # Adding a database driver
 
-<!-- description: How to add a database driver to NoPACs: the files, the baseline schema, the contract suites, lint rules, outside checks and proofs. -->
+<!-- description: How to add a database driver to nopacs: the files, the baseline schema, the contract suites, lint rules, outside checks and proofs. -->
 
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a storage driver](storage-driver.md) · [an API method](api-method.md) · [a migration](migration.md) · [an event type](event-type.md)
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Defacing at reception, judged on real public head scans by tools that are
-not NoPACs.
+not nopacs.
 
 The scans are IXI (T1 and T2 MR, NIfTI, turned here into DICOM series),
 CQ500 (head CT, already DICOM) and OpenNeuro T1 scans that were defaced
@@ -10,7 +10,7 @@ differ only in their receiver's setting: deface off (the reference for time
 and memory), on, and required. What the archive then holds is read with
 pydicom and compared:
 
-  1. the tissue NoPACs filled against the tissue pydeface's face mask takes
+  1. the tissue nopacs filled against the tissue pydeface's face mask takes
      from the same volume, within the field of view of pydeface's template
      (Dice coefficient, the share of pydeface's that is filled too, and the
      share filled beyond it; FSL's flirt does pydeface's registration);

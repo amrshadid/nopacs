@@ -1,19 +1,19 @@
 # Encryption at rest
 
-<!-- description: What NoPACs encrypts with its installation key (secrets and backups) and how to encrypt image data with the storage: buckets and disks. -->
+<!-- description: What nopacs encrypts with its installation key (secrets and backups) and how to encrypt image data with the storage: buckets and disks. -->
 
-[Documentation index](../README.md) · [The security model](../concepts/security.md#secrets-at-rest) · [Rotating the key file](key-rotation.md) · [Replica storages](replicas.md) · [Running NoPACs](running.md)
+[Documentation index](../README.md) · [The security model](../concepts/security.md#secrets-at-rest) · [Rotating the key file](key-rotation.md) · [Replica storages](replicas.md) · [Running nopacs](running.md)
 
-**NoPACs does not encrypt image data itself.** The DICOM files and the records beside them
+**nopacs does not encrypt image data itself.** The DICOM files and the records beside them
 are written to a storage as they are, and the storage is what encrypts them: a bucket with
-default encryption, or a disk or file system that is encrypted. What NoPACs does encrypt
+default encryption, or a disk or file system that is encrypted. What nopacs does encrypt
 with the installation key file are its own secrets (storage credentials, database passwords,
 the naming, UID and date-shift secrets) and its backups
 ([the security model](../concepts/security.md#secrets-at-rest)).
 
-What NoPACs adds is a **record of what each storage says about itself**, so a person can see,
+What nopacs adds is a **record of what each storage says about itself**, so a person can see,
 in one place, which storages of a tenant are said to encrypt and which are not. It is a
-statement, not a check of the disk: NoPACs makes no claim beyond what the storage or the
+statement, not a check of the disk: nopacs makes no claim beyond what the storage or the
 administrator said.
 
 ```
@@ -40,7 +40,7 @@ nopacs storage update lab1 main --encrypted-at-rest-declared
 
 Use it only for a volume you know is encrypted, such as a LUKS or BitLocker volume, or an
 encrypted file system the site set up; the status then shows `declared`, never `yes`, since
-NoPACs did not check. Anyone with the admin role on the tenant can set it, and the
+nopacs did not check. Anyone with the admin role on the tenant can set it, and the
 change is audited like every configuration change.
 
 ## What this does and does not give
@@ -54,5 +54,5 @@ change is audited like every configuration change.
   ([replicas](replicas.md)).
 - Data in transit is covered separately: TLS on the API, and on receivers and senders that
   use it, and the TLS to an S3 store.
-- NoPACs does not hold your bucket's keys and does not set a bucket's encryption, storage
+- nopacs does not hold your bucket's keys and does not set a bucket's encryption, storage
   class or lifecycle.

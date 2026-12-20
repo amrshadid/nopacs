@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A Modality Worklist and MPPS SCU (PS3.4 Annexes K and F) made with
 pynetdicom, to check a DIMSE receiver's worklist block with a program that
-is not NoPACs', and the writer of dcmtk worklist files for wlmscpfs.
+is not nopacs', and the writer of dcmtk worklist files for wlmscpfs.
 
 Usage:
   worklist-scu.py find <spec.json> <query name>

@@ -36,7 +36,7 @@ func newCreateTenant(c *ctx) screen {
 		heading: "New tenant",
 		intro: []string{
 			"A tenant is one archive inside the installation: its own catalog, storages, receivers, keys' grants and settings.",
-			"With SQLite the server keeps the database as a file in its data directory. For Postgres the database and its login must exist; NoPACs makes only the tables.",
+			"With SQLite the server keeps the database as a file in its data directory. For Postgres the database and its login must exist; nopacs makes only the tables.",
 		},
 		fields: []formField{
 			{label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, starting with a letter, such as lab1"},

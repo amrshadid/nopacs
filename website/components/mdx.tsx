@@ -14,7 +14,7 @@ function Img({ src, alt, ...props }: Omit<ImgHTMLAttributes<HTMLImageElement>, '
   const raw = typeof src === 'object' && src !== null && 'src' in src ? src.src : src;
   const url = typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith(`${basePath}/`) ? `${basePath}${raw}` : raw;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt={alt ?? ''} loading="lazy" className="h-auto max-w-full border-2 rule" {...props} />;
+  return <img src={url} alt={alt ?? ''} loading="lazy" className="h-auto max-w-full rounded-lg border border-fd-border" {...props} />;
 }
 
 export function getMDXComponents(components?: MDXComponents) {

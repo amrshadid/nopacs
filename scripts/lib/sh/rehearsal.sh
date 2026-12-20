@@ -6,7 +6,7 @@
 #
 # Two sites stand on one Docker host. The live one has a network of its own
 # with PostgreSQL (alias postgres), an S3 server over TLS (alias s3) and a
-# NoPACs server; it imports synthetic studies, seals its audit log and is
+# nopacs server; it imports synthetic studies, seals its audit log and is
 # backed up. The rehearsal has an internal network (no route out, no
 # published port) with fresh PostgreSQL and S3 services under the same
 # aliases, the bucket copied into its S3 server and the S3 identities
@@ -17,7 +17,7 @@
 # and the identity export) passes through a directory on the host, as it
 # would through a copy between two machines.
 #
-# The caller sets: DOCKER (the docker command), IMAGE (the NoPACs image),
+# The caller sets: DOCKER (the docker command), IMAGE (the nopacs image),
 # PG_IMAGE, S3_IMAGE, TOOL_IMAGE (any image with a POSIX shell, for chown and
 # chmod on volumes), RUN (a suffix that makes every name this run's own),
 # WORK (a private directory on the host), ROOT (the repository), PYTHON
@@ -201,7 +201,7 @@ live() { $DOCKER exec "$P-live" nopacs "$@"; }
 
 # live_site starts the live site: its network, PostgreSQL, the S3 server
 # with the bucket nopacs-lab1 and the identity lab1-writer that may use only
-# that bucket, and NoPACs with its master on PostgreSQL.
+# that bucket, and nopacs with its master on PostgreSQL.
 live_site() {
 	$DOCKER network create "$LIVE_NET" > /dev/null
 	ca_volume "$P-live-ca"

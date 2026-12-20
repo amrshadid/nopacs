@@ -9,7 +9,7 @@ sent to two DICOM peers, and deleted and purged. Each kind then gets the
 checks of what can break that kind: dates and UIDs inside functional
 groups, references between objects, burned-in text, text that cannot be
 searched, syntaxes no coder handles. Everything is judged by tools that are
-not NoPACs: pydicom, dcmtk, curl, dicomweb-client, pynetdicom, OpenJPEG
+not nopacs: pydicom, dcmtk, curl, dicomweb-client, pynetdicom, OpenJPEG
 (through pylibjpeg), ffprobe and Pillow.
 
   kinds.py --go GO --dcmtk DIR [--ffprobe PATH] [--only KIND,...] [--skip KIND,...]      (make prove-kinds)

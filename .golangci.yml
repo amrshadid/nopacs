@@ -165,7 +165,7 @@ linters:
             - net/url$
           deny:
             - pkg: github.com/amrshadid/nopacs
-              desc: the core imports nothing of NoPACs'; state the need as an interface in the core
+              desc: the core imports nothing of nopacs'; state the need as an interface in the core
             # Databases.
             - pkg: database/sql
               desc: the core does not reach a database; the catalog package does
@@ -210,7 +210,7 @@ linters:
             - pkg: unsafe
               desc: the core does not step outside Go's memory safety
             - pkg: runtime/cgo
-              desc: NoPACs is pure Go, and the core most of all
+              desc: nopacs is pure Go, and the core most of all
             - pkg: plugin
               desc: the core loads no code at run time
             # Effects that make the core's result depend on more than its

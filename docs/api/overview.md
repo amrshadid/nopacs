@@ -1,10 +1,10 @@
 # The API: an overview
 
-<!-- description: How to call the NoPACs API from curl, gRPC, Connect or a client: keys, errors, request ids, idempotency, paging, limits and the list of services. -->
+<!-- description: How to call the nopacs API from curl, gRPC, Connect or a client: keys, errors, request ids, idempotency, paging, limits and the list of services. -->
 
 [Documentation index](../README.md) · [Receiving through the API](reception-walkthrough.md) · [DICOMweb](dicomweb.md) · [The clients](clients.md) · [Error kinds and codes](../reference/errors.md) · [Reasons and retry delays](errors.md)
 
-This page is for developers who build a program or a platform on NoPACs.
+This page is for developers who build a program or a platform on nopacs.
 Everything `nopacs` does, it does through this API, and so can any program. The
 contract is the protobuf files in `api/proto/nopacs/v1`: every method has a comment
 that names the role it needs, what it writes to the audit log, and the error kinds it
@@ -13,7 +13,7 @@ can answer. This page is what holds for every method.
 ## Ways to call it
 
 One port serves three protocols from the same methods, so use the simplest your
-caller has. NoPACs ships two clients, for Python and TypeScript
+caller has. nopacs ships two clients, for Python and TypeScript
 ([the clients](clients.md)); other languages call the same methods with their
 own gRPC or HTTP library.
 

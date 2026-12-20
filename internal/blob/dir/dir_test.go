@@ -510,7 +510,7 @@ func TestSymlinks(t *testing.T) {
 
 // TestOutsideTools guards that the file a Put wrote is, byte for byte, what
 // it was given, and that the SHA-256 Put returned is the file's, by tools
-// that are not NoPACs: shasum or sha256sum, and cmp. It skips when the
+// that are not nopacs: shasum or sha256sum, and cmp. It skips when the
 // tools are absent.
 //
 // Neither tool is given a path of this system. The checksum tool reads the

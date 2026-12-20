@@ -126,7 +126,7 @@ def config_js(api_root, key, thumbnail_rendering, omit_quotes):
             "namespace": "@ohif/extension-default.dataSourcesModule.dicomweb",
             "sourceName": "nopacs",
             "configuration": {
-                "friendlyName": "NoPACs",
+                "friendlyName": "nopacs",
                 "name": "nopacs",
                 "wadoUriRoot": api_root,
                 "qidoRoot": api_root,

@@ -1,6 +1,6 @@
 # Retention rules and holds
 
-<!-- description: Keep a tenant's studies for as long as rules say and stop deletion with holds: how retention rules and holds work in NoPACs. -->
+<!-- description: Keep a tenant's studies for as long as rules say and stop deletion with holds: how retention rules and holds work in nopacs. -->
 
 [Documentation index](../README.md) · [Correcting archived data](correcting.md) · [Settings](../operate/settings.md) · [The security model](../concepts/security.md) · [Replica storages](../operate/replicas.md)
 
@@ -11,7 +11,7 @@ and on nothing above them: there is no grouping by label, modality or collection
 that has its own collections places holds and deletes by patient through the API.
 
 A rule does what it says and nothing more. Whether it meets a law, a consent form or a
-contract is the institution's to judge; NoPACs makes no legal claim for any rule. The rules
+contract is the institution's to judge; nopacs makes no legal claim for any rule. The rules
 are in the comments of
 [`retention.proto`](../../api/proto/nopacs/v1/retention.proto) and in
 [tenant](../../internal/tenant/doc.go).
@@ -130,7 +130,7 @@ delivers them (`--type retention-due`, see [Webhooks](webhooks.md)).
 
 ## The trusted clock
 
-Retention depends on the server's clock, so a wrong clock must not delete data. NoPACs asks
+Retention depends on the server's clock, so a wrong clock must not delete data. nopacs asks
 no clock outside the server, since asking would send data out. It trusts the clock **forward
 in small steps**: once a day, and before any purge started by its time, and at least every
 hour, it compares the clock with the last time it trusted. If the clock moved forward by

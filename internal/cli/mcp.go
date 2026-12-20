@@ -19,7 +19,7 @@ import (
 
 // mcpInstructions tell the assistant, once, what the server is and how to
 // start: the host shows them to the model with the tool list.
-const mcpInstructionsBase = `Access to a NoPACs medical imaging archive through a masked key: ` +
+const mcpInstructionsBase = `Access to a nopacs medical imaging archive through a masked key: ` +
 	`every value answered is the archived, de-identified one, and the key is refused whatever chooses where data goes or answers original values. ` +
 	`The archive holds tenants; a tenant holds patients, a patient holds studies, a study holds series, each named by a label. ` +
 	`Start with list_tenants, then list_patients or search. Read the resource nopacs://guide/conditions before writing a search condition, ` +

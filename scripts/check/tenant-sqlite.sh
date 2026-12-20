@@ -3,7 +3,7 @@
 # The outside check of a tenant's SQLite database: the registry creates a
 # tenant on SQLite in a fresh data directory, as the server will, and the
 # tenant suite's sample is written into it; then the sqlite3 command line
-# tool, which is SQLite's own and not NoPACs', opens the tenant's file and
+# tool, which is SQLite's own and not nopacs', opens the tenant's file and
 # the master's.
 #
 # It checks that the file is where the design puts it

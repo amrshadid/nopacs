@@ -82,7 +82,7 @@ def run(scene):
         s.press(ENTER)
         scene.expect(s, "lab", "the tenant list is drawn")
         s.press(ENTER)
-        scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+        scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
         scene.choose(s, "pixel templates")
         scene.expect(s, "Pixel templates of lab", "choosing pixel templates opens the tenant's pixel templates")
         s.press("a")

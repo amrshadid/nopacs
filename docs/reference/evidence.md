@@ -1,10 +1,10 @@
-# What NoPACs claims, and what proves it
+# What nopacs claims, and what proves it
 
-<!-- description: Each claim NoPACs makes, the command that proves it against a tool that is not NoPACs, when that command runs, and what nothing has proven yet. -->
+<!-- description: Each claim nopacs makes, the command that proves it against a tool that is not nopacs, when that command runs, and what nothing has proven yet. -->
 
 [Documentation index](../README.md) · [DICOM Conformance Statement](../../CONFORMANCE.md) · [With other products](compatibility.md) · [Measured speeds](service-levels.md) · [HIPAA and GDPR](requirements.md) · [The gates](../develop/gates.md)
 
-For people who decide whether to trust NoPACs: a claim is worth what tests it.
+For people who decide whether to trust nopacs: a claim is worth what tests it.
 Each row names a command you can run yourself from the source tree, with public
 or synthetic files. [The gates](../develop/gates.md) say what each one does and
 needs.
@@ -39,7 +39,7 @@ needs.
 | Faces are removed from head MR and CT, and the brain is kept; **check a sample from each scanner** | `make check-deface` | an independent measure on public scans | By hand |
 | A masked key never reads an original value | `make check-mcp`, and tests that plant identifiers and search every answer | an MCP client | Release; change |
 | Stored secrets and backups are encrypted in a published form | `make check-seal`, `make check-backup-cipher` | Python's cryptography | Change; release |
-| A later change of the audit log shows | `make check-auditchain` | a verifier that shares no code with NoPACs | Release |
+| A later change of the audit log shows | `make check-auditchain` | a verifier that shares no code with nopacs | Release |
 
 ## Serving
 
@@ -73,7 +73,7 @@ needs.
 - **Real scanners.** The files are from many makers, but public: no test has
   connected a device.
 - **Amazon S3 and network file systems.** The S3 tests use two other servers.
-- **Use by hospitals.** There is no certification, and NoPACs is not a cleared
+- **Use by hospitals.** There is no certification, and nopacs is not a cleared
   medical device.
 
 If a claim elsewhere in the documentation has no row here and no test beside

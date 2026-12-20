@@ -5,7 +5,7 @@ step, started with that step named and waited for until it dies there, and
 the readers that run across each kill (curl whole downloads and If-Range
 resumes, a DICOMweb retrieve and the ReadFiles stream read with Python's
 standard library, the catalog read by SQLite itself). Nothing here imports
-NoPACs' code.
+nopacs' code.
 """
 
 import base64
@@ -149,7 +149,7 @@ class Harness(Proof):
                     out.append("server log %s %s: %s" % (e["level"], e.get("msg", ""), e.get("error", e.get("reason", ""))))
         return out
 
-    # ---- what the storage and the catalog hold, read without NoPACs ----
+    # ---- what the storage and the catalog hold, read without nopacs ----
 
     def records(self, cid, tenant="lab", storage="main"):
         """The state each correction record of cid on the storage says."""

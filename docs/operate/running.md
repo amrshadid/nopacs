@@ -1,6 +1,6 @@
-# Running NoPACs
+# Running nopacs
 
-<!-- description: Install and operate a NoPACs server: make an installation, get a TLS certificate, serve, make the first key, and run it as a service. -->
+<!-- description: Install and operate a nopacs server: make an installation, get a TLS certificate, serve, make the first key, and run it as a service. -->
 
 [Documentation index](../README.md) · [A first archive](../start/first-archive.md) · [The command line](../use/command-line.md) · [Settings](settings.md) · [Backup](backup.md) · [Is the server up](health.md)
 

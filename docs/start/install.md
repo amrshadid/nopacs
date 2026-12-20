@@ -1,11 +1,11 @@
 # Install the two programs
 
-<!-- description: Install the NoPACs server and command line: release binaries, or build from source, then a systemd unit or a container image. -->
+<!-- description: Install the nopacs server and command line: release binaries, or build from source, then a systemd unit or a container image. -->
 
-[Documentation index](../README.md) · [A first archive](first-archive.md) · [Running NoPACs](../operate/running.md) · [Is the server up](../operate/health.md)
+[Documentation index](../README.md) · [A first archive](first-archive.md) · [Running nopacs](../operate/running.md) · [Is the server up](../operate/health.md)
 
-This page is for anyone who installs NoPACs, whether to try it on a laptop or to
-run it on a server. NoPACs is two programs, built from one source and carrying one version:
+This page is for anyone who installs nopacs, whether to try it on a laptop or to
+run it on a server. nopacs is two programs, built from one source and carrying one version:
 
 - **`nopacs-server`** is the server. It holds the archive, receives DICOM, and
   answers the API. It also has the few commands that must touch the data
@@ -20,7 +20,7 @@ Both are static programs with no libraries to install.
 
 ## What exists today
 
-The first release, v0.1.0-rc.1, is a pre-release: a later version
+The newest release, v0.1.0-rc.2, is a pre-release: a later version
 upgrades an installation made with it in place, when its server starts
 ([upgrading](../operate/upgrading.md)). Make a backup first, as before any upgrade. There are three ways to install: download the programs, pull the container
 image, or build from source.
@@ -145,7 +145,7 @@ sudo install -d -o nopacs -g nopacs -m 0750 /srv/archive         # a directory s
 
 ```ini
 [Unit]
-Description=NoPACs imaging archive server
+Description=nopacs imaging archive server
 After=network-online.target
 Wants=network-online.target
 
@@ -254,20 +254,20 @@ works.
 
 The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) holds the
 two programs on a base with no shell, and runs the server as a user that is not
-root. Pull the release's tag with `docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.1`; a
+root. Pull the release's tag with `docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.2`; a
 pre-release has its version tag only, no `latest`, so the commands below name
 it. To build it
 from a checkout instead, run `make image`, which tags it `nopacs:dev`, and use
 that name in place of `ghcr.io/amrshadid/nopacs`. How to make the installation in
 a volume, start the server, keep the key file outside the image, run the
 commands with `docker exec`, use Docker Compose with Postgres, upgrade and back
-up is in [Running NoPACs in a container](../operate/containerization.md).
+up is in [Running nopacs in a container](../operate/containerization.md).
 
 ```sh
 docker volume create nopacs-data
-docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 init
+docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 init
 docker run -d --name nopacs --stop-timeout 150 --ulimit nofile=65536:65536 \
-  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 serve
+  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 serve
 docker exec nopacs nopacs whoami        # the local socket, as the user in the container
 ```
 

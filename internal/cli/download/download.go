@@ -568,5 +568,5 @@ func (r *run) bag() error {
 	if r.index != nil {
 		files = append(files, *r.index)
 	}
-	return writeBag(filepath.Dir(r.root), files, bagInfo{date: r.clk.now(), description: "DICOM files of tenant " + r.tenant + " from a NoPACs archive, each checked against the SHA-256 the archive announced"})
+	return writeBag(filepath.Dir(r.root), files, bagInfo{date: r.clk.now(), description: "DICOM files of tenant " + r.tenant + " from a nopacs archive, each checked against the SHA-256 the archive announced"})
 }

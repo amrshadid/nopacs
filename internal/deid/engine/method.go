@@ -152,6 +152,8 @@ const dicomLibrary = "github.com/amrshadid/go-dicom"
 // binary of Go 1.26 records no dependencies; one of Go 1.27 does).
 var buildVersions = sync.OnceValue(func() []string {
 	bi, _ := debug.ReadBuildInfo()
+	// The capitals are those of the files archived since the first release, so
+	// one search finds every file.
 	return []string{methodValue("NoPACs", version.Get().Version), methodValue("go-dicom", libraryVersion(bi))}
 })
 

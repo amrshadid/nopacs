@@ -39,6 +39,6 @@
 // # What this package must never do
 //
 // It must never do I/O beyond the reader it is given, read the clock, or
-// import anything of NoPACs' outside the core (.golangci.yml, depguard
+// import anything of nopacs' outside the core (.golangci.yml, depguard
 // "core"). It must never accept a record it would not write.
 package record

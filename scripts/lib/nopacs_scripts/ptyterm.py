@@ -2,7 +2,7 @@
 """A pseudo-terminal and a small terminal emulator, to drive the interactive
 program the way a person does.
 
-Python's pty module (not NoPACs' code) gives the program a real terminal;
+Python's pty module (not nopacs' code) gives the program a real terminal;
 Screen applies what the program draws to a grid of cells so a check can read
 the screen; Study runs a binary on that terminal, presses keys, waits for text
 on the screen and reports what the terminal was left in. Linux and macOS only:

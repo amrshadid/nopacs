@@ -2,7 +2,7 @@
 """The parts of scripts/prove/run.sh that are easier to say in Python.
 
 Each subcommand is one step of the proof, run by scripts/prove/run.sh against the
-real binary it started; none imports anything of NoPACs'. They share the
+real binary it started; none imports anything of nopacs'. They share the
 script's work directory:
 
   results.tsv  one line per named check: name, ok / FAIL / skipped, numbers

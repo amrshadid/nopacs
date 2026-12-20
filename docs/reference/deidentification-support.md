@@ -1,6 +1,6 @@
 # De-identification by kind of image
 
-<!-- description: For each kind of DICOM object and each transfer syntax: what NoPACs de-identifies and checks, what it holds, and what your site must review. -->
+<!-- description: For each kind of DICOM object and each transfer syntax: what nopacs de-identifies and checks, what it holds, and what your site must review. -->
 
 [Documentation index](../README.md) · [De-identification](../concepts/deidentification.md) · [Profiles](../use/profiles.md) · [Pixel templates](../use/pixel-templates.md) · [Defacing](../use/defacing.md) · [DICOM Conformance Statement](../../CONFORMANCE.md)
 
@@ -133,5 +133,5 @@ receiver, [profiles](../use/profiles.md) for what a profile can say,
 and the [Conformance Statement](../../CONFORMANCE.md) for the profile options
 claimed.
 
-NoPACs makes no legal claim about what comes out. Whether data may be shared is
+nopacs makes no legal claim about what comes out. Whether data may be shared is
 your site's decision.

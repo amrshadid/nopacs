@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Every difference the check has seen, and its cause. A difference, a refusal
 or an answer that is not here fails the check: a new version of a product, or
-a change of NoPACs, that behaves in another way is looked at by a person before
+a change of nopacs, that behaves in another way is looked at by a person before
 it is written down.
 """
 
 import re
 
 # The ways, each as (its table, its name there).
-IN, OUT, RETRIEVED = "Into NoPACs", "Sent by NoPACs", "Retrieved from NoPACs"
+IN, OUT, RETRIEVED = "Into nopacs", "Sent by nopacs", "Retrieved from nopacs"
 INTO_DCMTK, INTO_PYNETDICOM = (IN, "dcmtk `storescu`, C-STORE"), (IN, "pynetdicom, C-STORE")
 INTO_ORTHANC, INTO_DCM4CHEE = (IN, "Orthanc, C-STORE"), (IN, "dcm4chee-arc, C-STORE")
 INTO_ORTHANC_WEB, INTO_WEB_CLIENT = (IN, "Orthanc, STOW-RS"), (IN, "dicomweb-client, STOW-RS")
@@ -28,31 +28,31 @@ DCMTK_RETRIEVES = {MOVESCU, GETSCU}
 DIFFERENCES = [
     (BY_DCMTK, "changed", r"PixelData VR OW to OB",
      "dcmtk, and Orthanc, which sends and receives with dcmtk, write compressed Pixel Data as OB, which PS3.5 A.4 asks for; these files hold it as OW. The bytes of the "
-     "pixels are the same, and NoPACs keeps and sends what it is given"),
+     "pixels are the same, and nopacs keeps and sends what it is given"),
     ({INTO_DCMTK}, "refused", r"not sent: dcmtk proposes no such transfer syntax",
      "`storescu` has no option to propose High-Throughput JPEG 2000, so the two files are not sent"),
     ({INTO_DCM4CHEE}, "refused", r"not sent: dcm4chee-arc does not hold it",
      "dcm4chee-arc as delivered does not accept big endian or deflated files, nor an RT dose in RLE, so it has none of these four to send"),
     ({INTO_DCM4CHEE}, "changed", r"IssuerOfPatientID added",
-     "dcm4chee-arc adds the Issuer of Patient ID it made for a patient that came without one to what it sends; NoPACs archives it as it came"),
+     "dcm4chee-arc adds the Issuer of Patient ID it made for a patient that came without one to what it sends; nopacs archives it as it came"),
     ({INTO_DCM4CHEE}, "changed", r"ReferringPhysicianName changed",
      "dcm4chee-arc writes the name of one file without the line feed at its end"),
     ({TO_DCM4CHEE}, "converted", r"to Explicit VR Little Endian",
-     "NoPACs converts what the peer does not accept to a transfer syntax it does accept, without loss: the four files dcm4chee-arc does not take as they are"),
+     "nopacs converts what the peer does not accept to a transfer syntax it does accept, without loss: the four files dcm4chee-arc does not take as they are"),
     (DCMTK_RETRIEVES, "converted", r"to Explicit VR Little Endian",
-     "`movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, so NoPACs decodes the file for them"),
+     "`movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, so nopacs decodes the file for them"),
     (DCMTK_RETRIEVES | {TO_DCM4CHEE}, "converted", r"SpecificCharacterSet changed",
      "A converted copy is written in UTF-8 (`ISO_IR 192`); its text reads the same"),
     (DCMTK_RETRIEVES, "converted", r"pixel values differ by at most [123]",
-     "A lossy image is decoded by NoPACs on one side and by pydicom's decoders on the other, whose rounding differs by 1, or by up to 3 where the color is converted too"),
+     "A lossy image is decoded by nopacs on one side and by pydicom's decoders on the other, whose rounding differs by 1, or by up to 3 where the color is converted too"),
     (DCMTK_RETRIEVES, "converted", r"LossyImageCompression(Method)? added",
      "A decoded copy of a lossy image says that it was compressed with loss (PS3.3 C.7.6.1.1.5), which the file did not"),
     ({ORTHANC_GET}, "refused", r"C-GET status A900H",
-     "Orthanc sends the Accession Number in the identifier of a C-GET. An identifier of a retrieve holds unique keys only (PS3.4 C.4.3.1.3), and NoPACs refuses the others with "
+     "Orthanc sends the Accession Number in the identifier of a C-GET. An identifier of a retrieve holds unique keys only (PS3.4 C.4.3.1.3), and nopacs refuses the others with "
      "`A900`. Orthanc's C-MOVE sends none and works: set the modality's `RetrieveMethod` to `C-MOVE`"),
 ]
 
-# What each archive answers for, by question: NoPACs, dcm4chee-arc.
+# What each archive answers for, by question: nopacs, dcm4chee-arc.
 COMMITMENTS = {
     "two instances it holds": ("2 committed, 0 failed", "2 committed, 0 failed"),
     "an instance it does not hold": ("1 committed, 1 failed (0112H)", "1 committed, 1 failed (0112H)"),

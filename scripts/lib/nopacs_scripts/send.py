@@ -3,7 +3,7 @@
 step: Orthanc's REST API read with Python's standard library, a DICOM peer
 of pynetdicom that answers each C-STORE with a status the proof chooses, the
 studies the proof sends, and the archive read from its storage directory and
-its SQLite catalog. Nothing here imports NoPACs' code.
+its SQLite catalog. Nothing here imports nopacs' code.
 """
 
 import http.client

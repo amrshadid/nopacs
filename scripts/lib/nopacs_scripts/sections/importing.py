@@ -11,7 +11,7 @@ link, two names of one file, files that are not DICOM, a folder wider than
 import.max-dir-entries, a path over 2048 bytes, a folder named "ct:9", a file
 outside the layout, a study the map lacks, a file over the largest file, the
 same instance in two folders). What was archived is read back only with tools
-that are not NoPACs: pydicom, hashlib, Python's sqlite3 on the tenant's
+that are not nopacs: pydicom, hashlib, Python's sqlite3 on the tenant's
 catalog, and a walk of the tree made with lstat and a descriptor per
 directory. Each check prints one line, "ok" or "FAIL", with what it saw; the
 run ends with a count and exits 1 when one failed.

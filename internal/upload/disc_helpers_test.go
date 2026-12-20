@@ -22,7 +22,7 @@ import (
 type discFile struct{ id, corpus string }
 
 // makeDisc lays the files out under root and writes the DICOMDIR that indexes
-// them, so a disc is read here as one NoPACs makes. It returns the DICOMDIR's
+// them, so a disc is read here as one nopacs makes. It returns the DICOMDIR's
 // bytes.
 func makeDisc(t *testing.T, root string, files []discFile) []byte {
 	t.Helper()

@@ -15,7 +15,7 @@ of taking a file in, and "web", which receives by STOW-RS. lab's receivers:
 
 Everything is made with the program's own commands; what is archived is read
 by SQLite, hashlib and pydicom, and what is sent is read by the peers
-(pynetdicom) and by curl. Nothing here imports NoPACs' code.
+(pynetdicom) and by curl. Nothing here imports nopacs' code.
 """
 
 import json

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A storage commitment requestor (PS3.4 Annex J) made with pynetdicom, to
 check a DIMSE receiver's Storage Commitment service with a program that is
-not NoPACs'.
+not nopacs'.
 
 Usage:
   commitment-scu.py store <spec.json>

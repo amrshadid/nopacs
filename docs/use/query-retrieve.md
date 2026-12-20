@@ -1,6 +1,6 @@
 # Query/Retrieve: viewers and workstations that ask the archive
 
-<!-- description: DICOM Query/Retrieve in NoPACs: answer C-FIND, C-MOVE and C-GET from viewers, workstations and other archives. -->
+<!-- description: DICOM Query/Retrieve in nopacs: answer C-FIND, C-MOVE and C-GET from viewers, workstations and other archives. -->
 
 [Documentation index](../README.md) · [Receiving](receiving.md) · [Searching a tenant](searching.md) · [Sending data on](sending.md) · [Settings](../operate/settings.md) · [Commands](../reference/commands.md)
 

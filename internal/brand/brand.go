@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package brand draws NoPACs's name in big block letters for a terminal, kept
+// Package brand draws nopacs's name in big block letters for a terminal, kept
 // in one place so the interactive program and the server draw the same
 // shapes. The letters carry the name by themselves, as characters; emphasis
 // is only an addition passed in by the caller, so a terminal without color,
@@ -10,7 +10,7 @@ package brand
 import "strings"
 
 // Name is the product's name as it is written.
-const Name = "NoPACs"
+const Name = "nopacs"
 
 // Tagline says in words what the product is.
 const Tagline = "medical imaging archive"
@@ -34,9 +34,9 @@ var font = map[rune][Rows]string{
 	'S': {"███████╗", "██╔════╝", "███████╗", "╚════██║", "███████║", "╚══════╝"},
 }
 
-// ANSI is bold by escape sequence, for a program that has no styling library
+// ANSI is bold and green, the color of the logo, by escape sequence, for a program that has no styling library
 // of its own and has already decided that a terminal with color is the reader.
-func ANSI(s string) string { return "\x1b[1m" + s + "\x1b[0m" }
+func ANSI(s string) string { return "\x1b[1;32m" + s + "\x1b[0m" }
 
 // Width is how many terminal cells wide the letters are.
 func Width() int {

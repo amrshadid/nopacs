@@ -53,7 +53,7 @@ type commitAnswer struct {
 
 // TestStorageCommitmentWithPynetdicom guards a DIMSE receiver's Storage
 // Commitment service (PS3.4 Annex J) against a requestor that is not
-// NoPACs', on a real server process: public corpus files stored by
+// nopacs', on a real server process: public corpus files stored by
 // pynetdicom and archived are all reported committed, by an N-EVENT-REPORT
 // of event type 1 on a new association to the listed sender of the
 // requestor's AE title; a held instance asked about under another SOP

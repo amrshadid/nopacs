@@ -38,6 +38,6 @@
 //
 // # What this package must never do
 //
-// It must never do I/O, read the clock, or import anything of NoPACs'
+// It must never do I/O, read the clock, or import anything of nopacs'
 // outside the core (.golangci.yml, depguard "core").
 package reception

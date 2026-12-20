@@ -1,6 +1,6 @@
 # Runbook 07: Daily checks
 
-<!-- description: The ten-minute daily check of a NoPACs archive: the server, held files, failed receptions, storages, the audit log, backups and keys that end. -->
+<!-- description: The ten-minute daily check of a nopacs archive: the server, held files, failed receptions, storages, the audit log, backups and keys that end. -->
 
 [Documentation index](../../README.md) · Before: [06 Read and download](06-read-search-download.md) · Next: [08 Back up and restore](08-back-up-and-restore.md) · [What to watch](../signals.md)
 

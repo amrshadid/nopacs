@@ -2,7 +2,7 @@
 
 # Screens of the interactive program
 
-<!-- description: Every screen of the NoPACs interactive program: its purpose, who may open it, its keys, the API methods it calls, its command and what can be undone. -->
+<!-- description: Every screen of the nopacs interactive program: its purpose, who may open it, its keys, the API methods it calls, its command and what can be undone. -->
 
 `nopacs`, typed alone in a terminal, opens the interactive program: a set of screens, each one a place. A place
 that does something has a command of the command line that does the same, so nothing a screen does is out of
@@ -17,7 +17,7 @@ Each table has these columns:
 - **Purpose** is the line the program draws under the title. A form has none: it says what it is for in its own introduction.
 - **Who may open it** is who the program offers the screen to. It only keeps the program from offering what would be refused: the server checks every call whatever the screen is.
 - **Keys** are the letters on this screen that open another place.
-- **API methods** are every method of the NoPACs API the screen calls, as `Service.Method`; see the [API reference](api.md).
+- **API methods** are every method of the nopacs API the screen calls, as `Service.Method`; see the [API reference](api.md).
 - **Command** is the command of the command line that does the same; see the [command reference](commands.md).
 - **Undo** says how a change made here is taken back, or that it cannot be. A screen that only reads says so.
 

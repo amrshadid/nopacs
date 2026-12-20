@@ -4,7 +4,7 @@
 // @generated from file nopacs/v1/access.proto (package nopacs.v1, syntax proto3)
 /* eslint-disable */
 
-// Package nopacs.v1 is the API of a NoPACs installation: the contract that
+// Package nopacs.v1 is the API of a nopacs installation: the contract that
 // other systems build on. It is served by ConnectRPC on one TLS port, so a
 // stock gRPC client, a Connect client and a plain HTTP client posting JSON all
 // reach the same methods.

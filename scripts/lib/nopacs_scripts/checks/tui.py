@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the built nopacs binary's interactive program under a pseudo-terminal.
 
-This is the outside check of internal/tui: a tool that is not NoPACs' own
+This is the outside check of internal/tui: a tool that is not nopacs' own
 code (Python's pty module, a real pseudo-terminal) starts the real binary against
 the in-process fake server (internal/testkit/cmd/ptyserve), presses keys, reads what the
 program draws, quits, and asserts what the terminal was left in. It uses only

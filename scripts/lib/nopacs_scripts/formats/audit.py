@@ -3,7 +3,7 @@
 internal/core/auditchain/doc.go and api/proto/nopacs/v1/audit_seal.proto with
 hashlib and struct only, and the Ed25519 check done by openssl. Shared by the
 outside check (scripts/check/auditchain.py) and the auditor's tool
-(scripts/prove/audit_verify.py). Nothing here uses NoPACs' code.
+(scripts/prove/audit_verify.py). Nothing here uses nopacs' code.
 
     field(b)   = len(b) as 4 bytes big-endian || b
     entry      = field("nopacs/audit-entry/v1") field(seq u64) field(id)

@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md) · [AI assistants over MCP](mcp.md) · [Keys for AI agents](../concepts/security.md#keys-for-ai-agents-masked-keys) · [Searching a tenant](searching.md)
 
-This page shows what an AI assistant sees when it uses NoPACs through
+This page shows what an AI assistant sees when it uses nopacs through
 `nopacs mcp` with a [masked key](../concepts/security.md#keys-for-ai-agents-masked-keys).
 Every picture and every call on it is real output of the program. The
 documentation's build makes them again from the current program and fails
@@ -96,7 +96,7 @@ their own pages document, read on 2026-12-12:
 | Google Cloud Healthcare API | [through MCP Toolbox](https://docs.cloud.google.com/healthcare-api/docs/tutorials/pre-built-tools-with-mcp-toolbox) | IAM | not found in the tutorial; de-identification is a separate operation on a dataset |
 | bitvision | [a native MCP server](https://github.com/angleto/bitvision) | not found in its README | not found in its README |
 | dicom-mcp | [the server itself](https://github.com/ChristianHinge/dicom-mcp) | its README: "The HTTP and SSE endpoints have **no authentication**" | not found; its README says it is not meant for clinical use |
-| NoPACs | `nopacs mcp`, and the same server over HTTPS | a masked key and its grants; OAuth for the HTTPS gateway | yes, by the server, for every client |
+| nopacs | `nopacs mcp`, and the same server over HTTPS | a masked key and its grants; OAuth for the HTTPS gateway | yes, by the server, for every client |
 
 "Not found" means the pages linked did not show it, not that the product
 lacks it. A correction is welcome as an

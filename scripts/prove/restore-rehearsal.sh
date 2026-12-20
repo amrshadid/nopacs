@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The proof of the restore rehearsal in docs/operate/backup.md ("Rehearse a
 # restore on an isolated network"): a live site in containers (PostgreSQL,
-# an S3 server over TLS with a bucket-scoped identity, NoPACs) imports a few
+# an S3 server over TLS with a bucket-scoped identity, nopacs) imports a few
 # dozen synthetic instances and is backed up; the backup is restored on an
 # internal network into fresh PostgreSQL and S3 services under the saved
 # names, served, and held to what was kept from the live site. The steps
@@ -12,7 +12,7 @@
 #   IMAGE=nopacs:dev PYTHON=python3 CORPUS=.../pydicom/data/test_files \
 #     scripts/prove/restore-rehearsal.sh
 #
-# Needs docker, openssl, jq, and a PYTHON with pydicom. IMAGE is the NoPACs
+# Needs docker, openssl, jq, and a PYTHON with pydicom. IMAGE is the nopacs
 # image to rehearse with (make image); PG_IMAGE, S3_IMAGE and TOOL_IMAGE
 # name the others. Every container, volume and network it makes is named
 # nopacs-rehearsal-RUN-... and removed at the end, also on failure, unless
@@ -45,7 +45,7 @@ for i in "$IMAGE" "$PG_IMAGE" "$S3_IMAGE" "$TOOL_IMAGE"; do
 	$DOCKER image inspect -f "{{.Id}} {{.Os}}/{{.Architecture}} $i" "$i"
 done
 
-step "the live site: PostgreSQL, S3 over TLS, NoPACs, lab1 and its studies"
+step "the live site: PostgreSQL, S3 over TLS, nopacs, lab1 and its studies"
 certificates
 live_site
 live_tenant

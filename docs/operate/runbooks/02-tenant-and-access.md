@@ -1,6 +1,6 @@
 # Runbook 02: A tenant and access
 
-<!-- description: Make a NoPACs tenant on Postgres, give a person a key with a role, save it as a context on their computer, and check what the key may do. -->
+<!-- description: Make a nopacs tenant on Postgres, give a person a key with a role, save it as a context on their computer, and check what the key may do. -->
 
 [Documentation index](../../README.md) · Before: [01 Install](01-install-for-production.md) · Next: [03 Attach a storage](03-attach-a-storage.md) · [The security model](../../concepts/security.md)
 

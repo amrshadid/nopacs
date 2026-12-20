@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' backup file format against Python's standard library and
+"""Check nopacs' backup file format against Python's standard library and
 the cryptography package.
 
 A backup that only the code that wrote it can open proves nothing about the
 format. This script implements the format from its description in
 internal/secret/doc.go, with HKDF written out from RFC 5869 over hmac and
 hashlib, AES-GCM from the cryptography package (OpenSSL), and nothing of
-NoPACs':
+nopacs':
 
     8 bytes   "NOPACSBK"
     1 byte    format, 0x01

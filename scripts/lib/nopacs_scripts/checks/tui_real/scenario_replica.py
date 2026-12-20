@@ -63,7 +63,7 @@ def to_storage(s, scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "storages")
     scene.expect(s, "Storages of lab", "choosing storages opens the tenant's storages")
     scene.select_row(s, r"\bmain\b", "the storages list")

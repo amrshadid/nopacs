@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' dataset snapshots with tools that are not NoPACs: curl,
+"""Check nopacs' dataset snapshots with tools that are not nopacs: curl,
 shasum, tar, bagit.py and dcmtk's dcmdump.
 
 Input: the path of a JSON file

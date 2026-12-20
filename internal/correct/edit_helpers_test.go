@@ -123,7 +123,7 @@ func editPython(t *testing.T) (string, bool) {
 }
 
 // pydicomValues reads, with the Python editPythonEnv names, the keyword's
-// value of each file, in order: what a tool that is not NoPACs reads of
+// value of each file, in order: what a tool that is not nopacs reads of
 // the revisions an edit wrote. Nil when the variable is not set.
 func pydicomValues(t *testing.T, keyword string, files ...string) []string {
 	t.Helper()

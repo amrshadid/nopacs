@@ -8,22 +8,22 @@ import (
 )
 
 // TestHeaderShowsThePathAndTheServer guards the header at every level of a walk
-// into the archive: it starts with NoPACs, lists each screen's name in order,
+// into the archive: it starts with nopacs, lists each screen's name in order,
 // and ends at the screen being shown; the path wins, so the server's address
 // stands beside it on the home screen only; where the path is too long its
 // middle becomes an ellipsis and the nearest parts stay.
 func TestHeaderShowsThePathAndTheServer(t *testing.T) {
 	r := newRig(t, 140, 40, addLab)
 	first := func() string { return strings.Split(r.screen(), "\n")[0] }
-	if got := first(); !strings.HasPrefix(got, "NoPACs ") || !strings.Contains(got, "server unknown") || !strings.Contains(got, r.m.c.where) {
+	if got := first(); !strings.HasPrefix(got, "nopacs ") || !strings.Contains(got, "server unknown") || !strings.Contains(got, r.m.c.where) {
 		t.Errorf("the header of the home screen: %q", got)
 	}
 	r.key("enter")
-	if got := strings.TrimRight(first(), " "); got != "NoPACs › Tenants" {
+	if got := strings.TrimRight(first(), " "); got != "nopacs › Tenants" {
 		t.Errorf("the header of the tenant list: %q", got)
 	}
 	r.key("enter", "c", "enter", "enter")
-	want := "NoPACs › Tenants › lab1 › catalog › pat-u7ltdkd4 › stu-k9w0p4ra"
+	want := "nopacs › Tenants › lab1 › catalog › pat-u7ltdkd4 › stu-k9w0p4ra"
 	if got := strings.TrimRight(first(), " "); got != want {
 		t.Errorf("the header of the series: %q, want %q", got, want)
 	}
@@ -35,7 +35,7 @@ func TestHeaderShowsThePathAndTheServer(t *testing.T) {
 	r = newRig(t, 60, 24, addLab)
 	r.key("enter", "enter", "c", "enter", "enter", "enter")
 	got := strings.Split(r.screen(), "\n")[0]
-	if !strings.HasPrefix(got, "NoPACs › … › ") || !strings.Contains(got, "› ser-f1abc") || width(got) > 80 {
+	if !strings.HasPrefix(got, "nopacs › … › ") || !strings.Contains(got, "› ser-f1abc") || width(got) > 80 {
 		t.Errorf("the narrow header: %q", got)
 	}
 }
@@ -43,12 +43,12 @@ func TestHeaderShowsThePathAndTheServer(t *testing.T) {
 // TestFitPath guards the path cut: whole when it fits, the first part and the
 // nearest parts with an ellipsis between when not.
 func TestFitPath(t *testing.T) {
-	parts := []string{"NoPACs", "Tenants", "lab1", "catalog", "pat-aaaa", "stu-bbbb"}
+	parts := []string{"nopacs", "Tenants", "lab1", "catalog", "pat-aaaa", "stu-bbbb"}
 	if got := fitPath(parts, 80); got != strings.Join(parts, pathSep) {
 		t.Errorf("fitPath(80) = %q", got)
 	}
 	got := fitPath(parts, 40)
-	if width(got) > 40 || !strings.HasPrefix(got, "NoPACs › … › ") || !strings.HasSuffix(got, "stu-bbbb") {
+	if width(got) > 40 || !strings.HasPrefix(got, "nopacs › … › ") || !strings.HasSuffix(got, "stu-bbbb") {
 		t.Errorf("fitPath(40) = %q", got)
 	}
 }

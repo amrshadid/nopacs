@@ -21,7 +21,7 @@ func TestHomeBannerAndCard(t *testing.T) {
 	}{{80, 40, true}, {120, 46, true}, {80, 30, false}, {59, 25, false}} {
 		r := newRig(t, s.w, s.h, addLab)
 		if s.h >= 30 {
-			r.expect("┌─ NoPACs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
+			r.expect("┌─ nopacs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
 		} else {
 			// On a low terminal the menu leaves no room for the frame as well as the
 			// summary: the facts stand without the box.

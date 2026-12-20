@@ -12,7 +12,7 @@ import (
 	"strconv"
 )
 
-// FileConfig is a log file NoPACs writes and rotates itself, so a person who
+// FileConfig is a log file nopacs writes and rotates itself, so a person who
 // runs the server on their own computer needs no helper to keep it bounded.
 type FileConfig struct {
 	// Path is the file. Its folder is made with mode 0700 when it does not

@@ -16,7 +16,7 @@ import (
 
 // The two forms a line says how its file arrived (Instance.ReceivedForm).
 const (
-	// FormDIMSE is a data set NoPACs wrapped in its own Part 10 header, as a
+	// FormDIMSE is a data set nopacs wrapped in its own Part 10 header, as a
 	// C-STORE brings it (PS3.7 9.1.1).
 	FormDIMSE = "dimse"
 	// FormPart10 is a Part 10 file taken as sent, by STOW-RS (PS3.18 10.5)

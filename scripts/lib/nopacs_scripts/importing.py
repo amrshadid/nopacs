@@ -3,7 +3,7 @@
 step: the directory trees it builds from the public corpus, the traps planted
 in them, a walk of a tree that opens each directory by its descriptor (so a
 path longer than the system's limit can be read), and the archive read from
-its storage directory and its SQLite catalog. Nothing here imports NoPACs'
+its storage directory and its SQLite catalog. Nothing here imports nopacs'
 code.
 
 Each tree builder records in a Model what it planted: for every entry the walk

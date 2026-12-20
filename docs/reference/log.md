@@ -2,7 +2,7 @@
 
 # Server log
 
-<!-- description: What a line of the NoPACs server's log holds, how it maps to OpenTelemetry, every event the server writes and every field a line can carry. -->
+<!-- description: What a line of the nopacs server's log holds, how it maps to OpenTelemetry, every event the server writes and every field a line can carry. -->
 
 What a line of the server's log holds, every event it can write and every field a line can carry. The server writes
 the log to standard error, and when asked to a rotated file and a syslog server ([Where the server's log goes](../operate/logging.md)),

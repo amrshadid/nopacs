@@ -1,16 +1,16 @@
 # Connect to an archive someone runs for you
 
-<!-- description: Use a NoPACs archive someone runs for you: install the command line, add the server and your key, check it, browse, and connect an AI assistant. -->
+<!-- description: Use a nopacs archive someone runs for you: install the command line, add the server and your key, check it, browse, and connect an AI assistant. -->
 
 [Documentation index](../README.md) · [Install the two programs](install.md) · [The command line on another machine](remote-cli.md) · [The command line](../use/command-line.md) · [AI assistants over MCP](../use/mcp.md)
 
-This page is for a person whose administrator already runs a NoPACs server with
+This page is for a person whose administrator already runs a nopacs server with
 data on it. You do not install or run a server. You install one small program,
 `nopacs` (the **command line**), on your own computer, and it talks to the
 server over the network. At the end you can look at the archive, search it,
 download from it, and let an AI assistant read it. Allow twenty minutes.
 
-Words used here: the **server** is the NoPACs program your administrator runs.
+Words used here: the **server** is the nopacs program your administrator runs.
 A **tenant** is one separate archive inside it (for example `lab1`). A
 **patient**, **study** and **series** are the three levels of DICOM images the
 archive keeps them under. A **key** is a long secret text that says who you are,
@@ -63,7 +63,7 @@ The server cannot show a key a second time, so a lost key is replaced by a new
 one, never recovered.
 
 If you are not sure you have everything, send your administrator this message:
-"Please give me the address of the NoPACs archive, the CA certificate file if it
+"Please give me the address of the nopacs archive, the CA certificate file if it
 needs one, and a key file with the reader role on tenant NAME."
 
 > **For your administrator.** On the server's machine, or with an admin key from
@@ -100,9 +100,9 @@ Put the `ca.pem` you were given in that folder (`~/.nopacs/ca.pem`, or
 
 Each release carries one `nopacs` file for each system and a file `SHA256SUMS`
 that lists the SHA-256 of every file (a **checksum** is a fingerprint of a file:
-if one byte differs, the fingerprint differs). The first release is
-v0.1.0-rc.1, a pre-release, at
-<https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1>.
+if one byte differs, the fingerprint differs). The newest release is
+v0.1.0-rc.2, a pre-release, at
+<https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.2>.
 
 | System | File |
 |---|---|
@@ -123,11 +123,11 @@ On a Mac with an Intel processor, use `nopacs-darwin-amd64` in place of
 1. Download the program and the checksums into one folder:
 
    ```sh
-   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/nopacs-darwin-arm64
+   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/nopacs-darwin-arm64
    ```
 
    ```sh
-   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/SHA256SUMS
+   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/SHA256SUMS
    ```
 
 2. Check the file. The line of the file you downloaded must end in `OK`
@@ -171,11 +171,11 @@ On a Mac with an Intel processor, use `nopacs-darwin-amd64` in place of
 ### Linux
 
 ```sh
-curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/nopacs-linux-amd64
+curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/nopacs-linux-amd64
 ```
 
 ```sh
-curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/SHA256SUMS
+curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/SHA256SUMS
 ```
 
 ```sh
@@ -199,11 +199,11 @@ move the file to `~/.local/bin/nopacs` and make sure that folder is on your
 ### Windows (PowerShell)
 
 ```powershell
-Invoke-WebRequest -OutFile nopacs-windows-amd64.exe https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/nopacs-windows-amd64.exe
+Invoke-WebRequest -OutFile nopacs-windows-amd64.exe https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/nopacs-windows-amd64.exe
 ```
 
 ```powershell
-Invoke-WebRequest -OutFile SHA256SUMS https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/SHA256SUMS
+Invoke-WebRequest -OutFile SHA256SUMS https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/SHA256SUMS
 ```
 
 Check the file: the command prints `True` when the file's fingerprint is the one
@@ -242,7 +242,7 @@ nopacs version
 Expected output, one line (the commit and Go version differ per build):
 
 ```
-nopacs v0.1.0-rc.1 (commit 1a2b3c4d5e6f, go1.26.11)
+nopacs v0.1.0-rc.2 (commit 1a2b3c4d5e6f, go1.26.11)
 ```
 
 If it differs: `command not found` (or `not recognized`) means the folder is not
@@ -411,7 +411,7 @@ File:               /home/you/.config/nopacs/contexts.json
 
 Caller:  key iMZAxGzKnpBZ (Dr Example)
 Expires: 2027-03-05 14:18:26 +02:00
-Server:  v0.1.0-rc.1 (commit 1a2b3c4d5e6f)
+Server:  v0.1.0-rc.2 (commit 1a2b3c4d5e6f)
 
 SCOPE        ROLE
 tenant lab1  reader

@@ -111,7 +111,7 @@ def run(scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
 
     key = make_key(s, scene)
     got = whoami(scene, key)
@@ -127,7 +127,7 @@ def run(scene):
 
     # A webhook, tested before it is saved.
     s.press(ESC)
-    scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
+    scene.expect(s, "nopacs › Tenants › lab", "esc returns to the tenant")
     scene.choose(s, "webhooks")
     scene.expect(s, "Webhooks of lab", "choosing webhooks opens the tenant's webhooks")
     scene.require(webhooks(scene) == [], "lab holds no webhook before")

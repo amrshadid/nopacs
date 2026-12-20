@@ -28,7 +28,7 @@ func pagesGeneral() map[topic]helpPage {
 		topicProgram: {
 			name: "this program",
 			what: []string{
-				"This is the interactive program of NoPACs, a medical imaging archive. Every screen is a task: pick a tenant (one independent archive), then open what it holds or what you may do to it.",
+				"This is the interactive program of nopacs, a medical imaging archive. Every screen is a task: pick a tenant (one independent archive), then open what it holds or what you may do to it.",
 				"Press ? on any screen for its help page, esc to go back, q to quit. A screen that shows things changing on their own says \"live\" in the top line; ctrl+p pauses it.",
 				"Under most screens a dim line shows the command of the command line that does the same, so what you learn here works in scripts.",
 			},

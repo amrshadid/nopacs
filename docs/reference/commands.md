@@ -13,7 +13,7 @@ with examples. Each program also has the commands `help` and `completion`, which
 
 ## nopacs
 
-NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,
+nopacs is a medical imaging archive. It receives DICOM, de-identifies it,
 keeps it whole, and gives it back to people and programs with keys. nopacs is
 its command line.
 
@@ -3852,7 +3852,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes 
 
 ## nopacs-server
 
-nopacs-server runs a NoPACs installation: init makes the data directory, the
+nopacs-server runs a nopacs installation: init makes the data directory, the
 key file and the master database; serve runs the server; backup, tenant import
 and the rest touch the data directory with the server stopped. Everything else
 is done through the server's API with the nopacs command line.

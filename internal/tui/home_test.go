@@ -19,7 +19,7 @@ import (
 func TestHomeWelcomesAndSummarizes(t *testing.T) {
 	for _, s := range []struct{ w, h int }{{80, 24}, {100, 30}, {140, 40}} {
 		r := newRig(t, s.w, s.h, addLab)
-		r.expect("NoPACs", "Server", "Version    unknown", "Signed in  local operator (user 501)", "Access     everything",
+		r.expect("nopacs", "Server", "Version    unknown", "Signed in  local operator (user 501)", "Access     everything",
 			"What the archive holds", "TENANT", "PATIENTS", "STUDIES", "SERIES", "INSTANCES", "RECEIVERS", "HELD",
 			"lab1", "12,345", "1 quarantined file(s) wait for a decision",
 			"1  Tenants", "2  Keys", "3  Settings", "4  Audit log", "5  Retention", "6  Contexts")
@@ -107,7 +107,7 @@ func TestHomeIsDrawnWholeAtEverySize(t *testing.T) {
 					t.Errorf("%s: line %d is %d cells wide:\n%s", name, i+1, width(l), r.screen())
 				}
 			}
-			if !strings.HasPrefix(lines[0], "NoPACs") || !strings.HasPrefix(lines[1], "Home") {
+			if !strings.HasPrefix(lines[0], "nopacs") || !strings.HasPrefix(lines[1], "Home") {
 				t.Errorf("%s: the title lines are not in place:\n%s", name, r.screen())
 			}
 			if last := lines[len(lines)-1]; !strings.Contains(last, "q quit") || !strings.Contains(last, "? help") {

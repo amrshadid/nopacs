@@ -1,10 +1,10 @@
 # A tour of the source
 
-<!-- description: A tour of the NoPACs source: where each part lives, how a request moves through the code, and what to run before you send a change. -->
+<!-- description: A tour of the nopacs source: where each part lives, how a request moves through the code, and what to run before you send a change. -->
 
 [Documentation index](../README.md) · [Contributing](../../CONTRIBUTING.md) · [Architecture](architecture.md) · [Testing](testing.md) · [Gates and outside checks](gates.md)
 
-This page is for developers who are new to the NoPACs source. It shows where things are in the repository, how a request moves through the code, and
+This page is for developers who are new to the nopacs source. It shows where things are in the repository, how a request moves through the code, and
 what to run before you send a change. Read it once, then use
 [the architecture](architecture.md) (the parts and the rules each is held to) and
 each package's own `doc.go`, which says what the package holds and why: open the
@@ -73,7 +73,7 @@ flowchart TD
 
 | Group | Packages | What they hold |
 |---|---|---|
-| Rules with no I/O | [core](../../internal/core/label/doc.go) (label, naming, layout, manifest, reception, settings, uid, pathname and others), [fault](../../internal/fault/doc.go), [query](../../internal/query/doc.go) | Pure functions and types: how a label is made, how a file is laid out, which error kind a failure is, the condition language routing and search share. They import nothing of NoPACs outside the core. |
+| Rules with no I/O | [core](../../internal/core/label/doc.go) (label, naming, layout, manifest, reception, settings, uid, pathname and others), [fault](../../internal/fault/doc.go), [query](../../internal/query/doc.go) | Pure functions and types: how a label is made, how a file is laid out, which error kind a failure is, the condition language routing and search share. They import nothing of nopacs outside the core. |
 | Ports | [master](../../internal/master/doc.go), [tenant](../../internal/tenant/doc.go), [blob](../../internal/blob/doc.go), [snapshot](../../internal/snapshot/snapshot.go) | What the installation's database, one tenant's database, a storage and a backup's read of a database must do, as small interfaces with their rules. The contract suite of each is in its `mastertest`, `tenanttest` or `blobtest` folder. |
 | Drivers | [driver](../../internal/driver/doc.go), [sqlite](../../internal/driver/sqlite/doc.go), [postgres](../../internal/driver/postgres/doc.go), [sqlkit](../../internal/driver/sqlkit/doc.go), [dir](../../internal/blob/dir/doc.go), [s3](../../internal/blob/s3/doc.go) | One implementation of a port each. `driver` opens a database from the scheme of its address; only it knows the list. `sqlkit` holds what both database drivers share. |
 | The server | [server](../../internal/server/doc.go), [access](../../internal/access/doc.go), [api](../../internal/api/doc.go), [registry](../../internal/registry/doc.go), [events](../../internal/events/doc.go), [obs](../../internal/obs/doc.go), [servecmd](../../internal/servecmd/doc.go) | The process that listens, checks every request, and hands it to a handler; the registry that holds one open store per tenant; the live event feed; logging and metrics. |
@@ -125,7 +125,7 @@ make test                                         # every package, under the rac
 Tests sit next to the code they test (`x_test.go`). Every database driver runs
 the same contract suite, and so does every storage driver. A test that measures
 at scale is named `TestScale*` and runs only with `make test-scale`. Outside
-checks, which compare the program with a tool that is not NoPACs (pydicom, dcmtk,
+checks, which compare the program with a tool that is not nopacs (pydicom, dcmtk,
 curl, psql, sqlite3), are `scripts/check/*` run by `make check-*`; the end-to-end
 proofs are `scripts/prove/*`, run by `make prove-*`. [Testing](testing.md) lists
 the kinds of test and every `NOPACS_*` variable; [Gates and outside checks](gates.md)
@@ -151,7 +151,7 @@ Run `make` with no target, or read the comment at the top of the `Makefile`, for
 ## The rules that matter to a contributor
 
 - **Pure Go, no CGO.** A dependency that needs C is not taken. Each dependency has a reason, and `make size` shows what it adds to a binary.
-- **DICOM comes from go-dicom.** NoPACs does not parse, write, send or receive DICOM with code of its own; what the library lacks is added to the library first.
+- **DICOM comes from go-dicom.** nopacs does not parse, write, send or receive DICOM with code of its own; what the library lacks is added to the library first.
 - **Ports and drivers.** A database is reached only through its port (`master`, `tenant`) and a storage only through `blob`. No code outside a driver knows which one it is, and every driver passes the same contract suite.
 - **One implementation per job.** Look for the function that already does it before writing one.
 - **A fix has a test that fails without it.** Revert the fix, watch the test fail, restore it. Assert on output, never only on an exit code.

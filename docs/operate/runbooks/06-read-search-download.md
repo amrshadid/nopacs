@@ -1,6 +1,6 @@
 # Runbook 06: Read, search and download
 
-<!-- description: Find a study in NoPACs, read its DICOM header, download it as a checked package, and open it with another DICOM tool, with a reader's key. -->
+<!-- description: Find a study in nopacs, read its DICOM header, download it as a checked package, and open it with another DICOM tool, with a reader's key. -->
 
 [Documentation index](../../README.md) · Before: [05 The first study](05-receiver-and-first-study.md) · Next: [07 Daily checks](07-daily-checks.md) · [Searching](../../use/searching.md) · [Reading](../../use/reading.md)
 
@@ -55,7 +55,7 @@ For a viewer, notebooks and other programs:
 
 ## Check it worked
 
-The checksums agree, by a program that is not NoPACs, and the server still has
+The checksums agree, by a program that is not nopacs, and the server still has
 the same files:
 
 ```sh check user

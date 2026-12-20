@@ -292,7 +292,7 @@ POST /nopacs.v1.MonitorService/GetStatus
 ```
 
 The tenant is ready to receive. A C-ECHO from the scanner's host,
-`echoscu -aet PRISMA1 -aec NoPACs archive.example.org 11112` with dcmtk, is
+`echoscu -aet PRISMA1 -aec NOPACS archive.example.org 11112` with dcmtk, is
 answered. From a calling AE title or an address no rule admits, the
 association is rejected.
 

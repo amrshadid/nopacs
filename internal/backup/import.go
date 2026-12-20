@@ -230,7 +230,7 @@ const secretPrefix = "secret: "
 
 // exportWords puts, in a refusal of the encrypted file's reader, the export
 // and its transfer key where the reader names a backup and a key file.
-var exportWords = strings.NewReplacer("the backup", "the export", "a NoPACs backup file", "a NoPACs export file",
+var exportWords = strings.NewReplacer("the backup", "the export", "a nopacs backup file", "a nopacs export file",
 	"another key file", "another transfer key")
 
 // importError returns err with its message, as a person reads it, naming the

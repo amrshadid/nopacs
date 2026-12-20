@@ -144,7 +144,7 @@ n grant set "$key_id" --role admin --installation > /dev/null
 n grant set "$key_id" --role admin --tenant lab1 > /dev/null
 ok "tenant, storage, receiver and key made"
 
-# 5. One study from outside, by a DICOM sender that is not NoPACs.
+# 5. One study from outside, by a DICOM sender that is not nopacs.
 "$STORESCU" -aec NOPACS 127.0.0.1 "$dicom_port" "$FILE" > "$work/storescu.log" 2>&1 ||
 	fail "storescu: $(tail -5 "$work/storescu.log")"
 ok "storescu sent $(basename "$FILE")"

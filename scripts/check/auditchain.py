@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' audit chain against Python's hashlib and openssl.
+"""Check nopacs' audit chain against Python's hashlib and openssl.
 
 The work is in nopacs_scripts.checks.auditchain; this file only starts it.
 """

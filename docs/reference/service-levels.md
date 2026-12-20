@@ -1,6 +1,6 @@
 # Measured speeds and sizes
 
-<!-- description: The NoPACs speeds and sizes that were measured, each with the machine it ran on, and a plain list of what nobody has measured yet. -->
+<!-- description: The nopacs speeds and sizes that were measured, each with the machine it ran on, and a plain list of what nobody has measured yet. -->
 
 [Documentation index](../README.md) · [Scrub coverage](../operate/scrub-coverage.md) · [Choosing a database](../operate/database.md) · [Settings](settings.md) · [Testing](../develop/testing.md)
 

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Send the same public files into NoPACs and out of it with the products that
+"""Send the same public files into nopacs and out of it with the products that
 stand beside it in a hospital or a laboratory, and say what each pair did.
 
 dcmtk, pynetdicom, dicomweb-client, Orthanc and dcm4chee-arc each send the
-files to NoPACs, receive them from it, and query it and retrieve from it where
+files to nopacs, receive them from it, and query it and retrieve from it where
 they can; pydicom compares what arrived with what was sent, element by
 element. Storage commitment and the rejection notes of IHE's Imaging Object
-Change Management are asked of NoPACs and of dcm4chee-arc in the same words.
+Change Management are asked of nopacs and of dcm4chee-arc in the same words.
 
 Orthanc and dcm4chee-arc run in Docker, named by digest, in containers that
 hold this run's id in their names, on free ports, and are removed at the end.
@@ -49,7 +49,7 @@ class Run:
         self.p = self.scp = self.relay = None
 
     def start(self):
-        """NoPACs and what its senders reach."""
+        """nopacs and what its senders reach."""
         self.p = Archive(self.args)
         self.files = corpus_files.prepare(self.out("sent"))
         self.p.install(self.orthanc, self.arc)
@@ -119,7 +119,7 @@ class Run:
         arrived(ex.INTO_DCM4CHEE, "dcm4chee", why)
 
     def sent(self):
-        """NoPACs sends what it archived to every product."""
+        """nopacs sends what it archived to every product."""
         p, rows = self.p, [row for _, row in self.p.archived(MAIN, len(self.files)).values()]
         self.judge(ex.TO_DCMTK, *ways.storescp(self.args, p, rows, self.out("storescp")))
         self.scp.keep_in(self.out("scp"))
@@ -132,7 +132,7 @@ class Run:
             self.judge(way, peer.holds(self.out("to-" + sender)), why)
 
     def retrieved(self):
-        """Every product retrieves what NoPACs archived."""
+        """Every product retrieves what nopacs archived."""
         p, files, args = self.p, self.files, self.args
         self.judge(ex.MOVESCU, *ways.movescu(args, p, files, self.out("movescu")))
         self.judge(ex.GETSCU, *ways.getscu(args, p, files, self.out("getscu")))
@@ -162,7 +162,7 @@ class Run:
         p = self.p
         self.commitments = promises.commitment_questions(p, self.arc, self.files, self.containers.gateway)
         self.expect("Commitment", self.commitments, ex.COMMITMENTS)
-        ct = self.files[0]  # which dcm4chee-arc sent to NoPACs before
+        ct = self.files[0]  # which dcm4chee-arc sent to nopacs before
         self.requested = {"Orthanc": promises.orthanc_commitment(self.orthanc, ct, p.ports["orthanc"], HOST),
                           "dcm4chee-arc": promises.dcm4chee_commitment(self.arc, ct.study)}
         for name, said in self.requested.items():
@@ -173,8 +173,8 @@ class Run:
     def expect(self, what, got, want):
         """Each archive's answer is the one written down for it."""
         for question, answer in got.items():
-            said = (answer["NoPACs"], answer["dcm4chee-arc"])
-            self.result(said == want[question], "%s, %s" % (what, question), "NoPACs %s; dcm4chee-arc %s" % said)
+            said = (answer["nopacs"], answer["dcm4chee-arc"])
+            self.result(said == want[question], "%s, %s" % (what, question), "nopacs %s; dcm4chee-arc %s" % said)
 
     def versions(self):
         """The line that names the day and every product's version."""
