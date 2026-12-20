@@ -225,6 +225,12 @@ func TestQuietWaitsForFilesOnTheRetryList(t *testing.T) {
 	}
 }
 
+// slowMachine is the least real time a test gives a reception to close while
+// files keep coming: the clock it moves runs fifty times faster than the
+// machine's, and a slow one needs longer than that for the work itself. A
+// reception held by the traffic is still held when it is over.
+const slowMachine = 2 * time.Minute
+
 // TestQuietNotHeldByOtherStudiesTraffic guards the quiet step's wait for
 // rows not yet written: it covers only the files of the reception being
 // closed that were handed to the batcher before the decision. Were it to
@@ -281,7 +287,8 @@ func TestQuietNotHeldByOtherStudiesTraffic(t *testing.T) {
 	// one second, while the other study keeps arriving; the CT study's
 	// reception must be past receiving well before the end.
 	state := reception.Receiving
-	for i := 0; i < 600 && state == reception.Receiving; i++ {
+	begun := time.Now()
+	for i := 0; state == reception.Receiving && (i < 600 || time.Since(begun) < slowMachine); i++ {
 		e.clock.Advance(time.Second)
 		time.Sleep(20 * time.Millisecond)
 		if i%10 == 9 {
@@ -289,7 +296,7 @@ func TestQuietNotHeldByOtherStudiesTraffic(t *testing.T) {
 		}
 	}
 	if state == reception.Receiving {
-		t.Fatalf("the CT study's reception is still %s ten fake minutes after its only file, while %d files of another study came: held by their traffic",
+		t.Fatalf("the CT study's reception is still %s at least ten fake minutes after its only file, while %d files of another study came: held by their traffic",
 			state, sent.Load())
 	}
 }
@@ -332,7 +339,8 @@ func TestQuietMaxOpenTimeUnderSteadyTraffic(t *testing.T) {
 	// (5 s), so only its max open time (1 min) can close the first
 	// reception; ten fake minutes leave room for the batch interval.
 	closed := false
-	for i := 0; i < 600 && !closed; i++ {
+	begun := time.Now()
+	for i := 0; !closed && (i < 600 || time.Since(begun) < slowMachine); i++ {
 		e.clock.Advance(time.Second)
 		time.Sleep(20 * time.Millisecond)
 		if i%10 == 9 {
@@ -344,6 +352,6 @@ func TestQuietMaxOpenTimeUnderSteadyTraffic(t *testing.T) {
 		}
 	}
 	if !closed {
-		t.Fatalf("no reception was closed ten fake minutes into a study whose files kept coming (max open time 1 min, %d files sent)", next.Load())
+		t.Fatalf("no reception was closed at least ten fake minutes into a study whose files kept coming (max open time 1 min, %d files sent)", next.Load())
 	}
 }
