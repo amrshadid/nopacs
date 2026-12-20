@@ -2,7 +2,7 @@
 <title>nopacs: the bar</title>
 <rect x=".5" y=".5" width="959" height="601" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<rect x="13" y="12" width="10" height="10" fill="#ff6a5c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs: the bar</text>
 <path d="M18 354h75.6v18h-75.6zM18 498h159.6v18h-159.6z" fill="#d4d4d4"/>
 <path d="M572.4 138h8.4v18h-8.4zM580.8 138h8.4v18h-8.4zM589.2 138h8.4v18h-8.4zM597.6 138h8.4v18h-8.4zM606 138h8.4v18h-8.4zM614.4 138h8.4v18h-8.4zM622.8 138h8.4v18h-8.4zM631.2 138h8.4v18h-8.4zM639.6 138h8.4v18h-8.4z" fill="#d4d4d4" fill-opacity="0.25"/>
