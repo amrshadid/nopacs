@@ -150,7 +150,9 @@ directory. The data directory is `--data-dir` or `NOPACS_DATA_DIR`.
 key file (`key` in the data directory), so it opens only with that file, and the
 sealed secrets inside it are useless without that file anyway. Keep a copy of
 the key file **apart from** the backup: with the backup alone nothing can be read,
-and with the backup but not the key file nothing can be restored.
+and with the backup but not the key file nothing can be restored. After [a rotation of the
+key file](key-rotation.md), copy it again: the new file opens earlier backups too, the old
+one opens none made since.
 
 ### Check a backup
 
@@ -1154,7 +1156,11 @@ does: configuration changed after the point, receptions unfinished at it, events
 and audit entries after it. The incoming area is in place, so a held
 quarantined file whose bytes are there, of the recorded size and SHA-256, stays
 held and can still be released; one whose bytes are missing or different is
-marked incoming lost. The data directory's id file is written if it is missing.
+marked incoming lost. A file in the incoming area that no row names any more,
+because its row was written after the copy, is the only copy of a file whose
+sender was told it was kept: the server's next start takes it in again
+([When the database lost the last rows](../use/receiving.md#when-the-database-lost-the-last-rows)).
+The data directory's id file is written if it is missing.
 
 A reconcile stopped half way leaves a marker the server refuses to start on, as
 do `backup create` and `tenant import`. Run the reconcile again: each step reads
@@ -1349,7 +1355,7 @@ upgrade. An export whose source installation id is not a valid id is refused
 before anything is written.
 
 The flags are `--transfer-key` (required), `--source-audit-key` (required
-unless `--unverified-source`), `--unverified-source`, `--master-env`, `--db-env` (the
+unless `--unverified-source`), `--unverified-source`, `--drop-unopened-values` (below), `--master-env`, `--db-env` (the
 variable holding the address of an *empty* Postgres schema to load the tenant
 into; without it the tenant is SQLite in the data directory), `--scratch-schema`
 (for a Postgres tenant's catalog) and `--take-over`.
@@ -1372,6 +1378,35 @@ written if that fails. Then:
 - the catalog is rebuilt from the storages and a new event history begins;
 - the tenant is registered last, with an audit entry, so a tenant the server
   opens was taken over whole.
+
+An export an earlier version made may hold sealed values its transfer key does
+not open: those of webhooks, nodes, retrieves, commitment requests and worklist
+steps were left under the source's key file, where nothing on the target could use
+them. The import then names them and writes nothing. Bring the source to this
+version, [take the tenant back](#take-a-tenant-back-reclaim) there and export it
+again.
+
+When the source cannot export again, give the import `--drop-unopened-values`. It
+imports the tenant without those values, and nothing that held one runs without it:
+
+| What lost its value | What the import does | How it is given again |
+|---|---|---|
+| A sender's credential | turns the sender off | `nopacs sender update TENANT NAME --credential-file FILE --enabled` |
+| A node's credential | keeps the node and its sign-in; a retrieve from it is refused | `nopacs node update TENANT NAME --credential-file FILE` |
+| A webhook's credential | pauses the webhook | `nopacs webhook update TENANT NAME --credential-file FILE`, then `nopacs webhook resume` |
+| A webhook's secret | pauses the webhook and puts a secret nobody holds in its place | `nopacs webhook rotate TENANT NAME --overlap 0s`, then `nopacs webhook resume` |
+| A retrieve's selection | cancels the retrieve | `nopacs node retrieve` with the studies |
+| A commitment request | ends it as undelivered | the device asks again |
+| A worklist step | removes the step | `nopacs worklist create TENANT --file STEP.json` |
+
+A webhook that lost both is resumed only after both are given: resumed without its credential,
+it calls the FHIR server without one. The output names each value with its command, the import's
+audit entry lists them, and the tenant's own log holds an entry for each. The tenant's naming, UID
+and date secrets and the credentials of its storages are never left out: an export in which one of
+them does not open is refused with the flag too.
+
+If an earlier version already imported such an export, see
+[when a value does not open](key-rotation.md#when-a-value-does-not-open).
 
 A tenant of the same name or id on the target refuses the import. A storage whose
 owner record names an installation other than the source, is at a later generation
@@ -1523,10 +1558,10 @@ state is `fenced` and the reason names the storage and why. What to do:
 - Restore and import are local commands by design.
 - **A reconcile of a site's own copy knows no time.** Its recovery point is the
   newest rows each database holds; when the copy was taken is the site's to
-  know. Files left in the incoming area are not taken back: held quarantined
-  files are marked incoming lost even when their bytes are still on the disk,
-  since the incoming area is not part of the copy and may hold another
-  moment's files.
+  know. The incoming area is not part of the copy and may hold another
+  moment's files: the start after it takes in the files no row names, and a
+  file whose arrival is known only from a lost row (its caller, its path under
+  an import's root) is taken in without it.
 - **Storages are not part of a backup.** What a backup cannot bring back, the
   storages' own backups must.
 - **A restore reads the storages where they were, unless told.** A storage not

@@ -82,7 +82,8 @@ func (p *Pipeline) intakeAtOnce(ctx context.Context, l landed, imp *tenant.Impor
 // again. A file the catalog holds under the same UID and checksum, or one
 // its reception holds already (the same file in two folders), is still an
 // arrival of its own: its row is written, and its bytes let go, since
-// nothing will ever be written from them.
+// nothing will ever be written from them (settleSecond says when a second
+// copy is kept).
 func (p *Pipeline) recordAtOnce(ctx context.Context, l landed, f tenant.ReceivedFile) (Outcome, bool) {
 	early := p.batch.earlyDuplicates(ctx, []batchItem{{l: l, d: decision{received: &f}}})
 	p.at("import.before-add")
@@ -95,10 +96,14 @@ func (p *Pipeline) recordAtOnce(ctx context.Context, l landed, f tenant.Received
 	}
 	p.at("import.after-add")
 	p.stats.Recorded.Add(1)
-	if added == 0 || early[0] {
-		if early[0] {
-			p.stats.EarlyDuplicates.Add(1)
+	if added == 0 && !early[0] {
+		if first := p.batch.placesOf(ctx, []tenant.ReceivedFile{f})[0]; first != "" && first != l.file.Path {
+			p.batch.settleSecond(l, first, false)
+			return Outcome{Status: Received}, false
 		}
+	}
+	if early[0] {
+		p.stats.EarlyDuplicates.Add(1)
 		if err := p.area.Remove(l.file.Path); err != nil {
 			p.log.Warn("the bytes of a file held already could not be removed; a restart removes them", "reason", safe(err))
 			p.batch.commitName(l)

@@ -14,7 +14,7 @@ type Affine [3][4]float64
 func (a Affine) Apply(p [3]float64) [3]float64 {
 	var out [3]float64
 	for r := range 3 {
-		out[r] = a[r][0]*p[0] + a[r][1]*p[1] + a[r][2]*p[2] + a[r][3]
+		out[r] = dot3([3]float64(a[r][:3]), p) + a[r][3]
 	}
 	return out
 }
@@ -24,7 +24,7 @@ func (a Affine) then(b Affine) Affine {
 	var out Affine
 	for r := range 3 {
 		for c := range 4 {
-			v := b[r][0]*a[0][c] + b[r][1]*a[1][c] + b[r][2]*a[2][c]
+			v := dot3([3]float64(b[r][:3]), [3]float64{a[0][c], a[1][c], a[2][c]})
 			if c == 3 {
 				v += b[r][3]
 			}
@@ -37,9 +37,7 @@ func (a Affine) then(b Affine) Affine {
 // det is the determinant of the linear part: how much the map scales a
 // volume.
 func (a Affine) det() float64 {
-	return a[0][0]*(a[1][1]*a[2][2]-a[1][2]*a[2][1]) -
-		a[0][1]*(a[1][0]*a[2][2]-a[1][2]*a[2][0]) +
-		a[0][2]*(a[1][0]*a[2][1]-a[1][1]*a[2][0])
+	return dot3([3]float64(a[0][:3]), cross3([3]float64(a[1][:3]), [3]float64(a[2][:3])))
 }
 
 // inverse is the map that undoes a, and false when a flattens space and
@@ -50,19 +48,19 @@ func (a Affine) inverse() (Affine, bool) {
 		return Affine{}, false
 	}
 	var m [3][3]float64
-	m[0][0] = (a[1][1]*a[2][2] - a[1][2]*a[2][1]) / d
-	m[0][1] = (a[0][2]*a[2][1] - a[0][1]*a[2][2]) / d
-	m[0][2] = (a[0][1]*a[1][2] - a[0][2]*a[1][1]) / d
-	m[1][0] = (a[1][2]*a[2][0] - a[1][0]*a[2][2]) / d
-	m[1][1] = (a[0][0]*a[2][2] - a[0][2]*a[2][0]) / d
-	m[1][2] = (a[0][2]*a[1][0] - a[0][0]*a[1][2]) / d
-	m[2][0] = (a[1][0]*a[2][1] - a[1][1]*a[2][0]) / d
-	m[2][1] = (a[0][1]*a[2][0] - a[0][0]*a[2][1]) / d
-	m[2][2] = (a[0][0]*a[1][1] - a[0][1]*a[1][0]) / d
+	m[0][0] = (float64(a[1][1]*a[2][2]) - float64(a[1][2]*a[2][1])) / d
+	m[0][1] = (float64(a[0][2]*a[2][1]) - float64(a[0][1]*a[2][2])) / d
+	m[0][2] = (float64(a[0][1]*a[1][2]) - float64(a[0][2]*a[1][1])) / d
+	m[1][0] = (float64(a[1][2]*a[2][0]) - float64(a[1][0]*a[2][2])) / d
+	m[1][1] = (float64(a[0][0]*a[2][2]) - float64(a[0][2]*a[2][0])) / d
+	m[1][2] = (float64(a[0][2]*a[1][0]) - float64(a[0][0]*a[1][2])) / d
+	m[2][0] = (float64(a[1][0]*a[2][1]) - float64(a[1][1]*a[2][0])) / d
+	m[2][1] = (float64(a[0][1]*a[2][0]) - float64(a[0][0]*a[2][1])) / d
+	m[2][2] = (float64(a[0][0]*a[1][1]) - float64(a[0][1]*a[1][0])) / d
 	var out Affine
 	for r := range 3 {
 		out[r][0], out[r][1], out[r][2] = m[r][0], m[r][1], m[r][2]
-		out[r][3] = -(m[r][0]*a[0][3] + m[r][1]*a[1][3] + m[r][2]*a[2][3])
+		out[r][3] = -dot3(m[r], [3]float64{a[0][3], a[1][3], a[2][3]})
 	}
 	return out, true
 }
@@ -76,7 +74,7 @@ func (a Affine) stretch() float64 {
 	for i := range 3 {
 		for j := range 3 {
 			for k := range 3 {
-				g[i][j] += a[k][i] * a[k][j]
+				g[i][j] += float64(a[k][i] * a[k][j])
 			}
 		}
 	}
@@ -87,17 +85,37 @@ func (a Affine) stretch() float64 {
 	return math.Sqrt(hi / lo)
 }
 
+// turn is the angle, in degrees, between a and no turn at all: the larger of
+// the angles by which the inverse of a moves the direction of the patient's
+// front and that of the patient's top. It is 180 for a map that cannot be
+// undone.
+func (a Affine) turn() float64 {
+	back, ok := a.inverse()
+	if !ok {
+		return 180
+	}
+	var worst float64
+	// The second column is where posterior goes, the third where superior does.
+	for _, c := range [2]int{1, 2} {
+		to := [3]float64{back[0][c], back[1][c], back[2][c]}
+		worst = math.Max(worst, acosOf(to[c]/math.Sqrt(dot3(to, to))))
+	}
+	return worst
+}
+
 // symmetricEigenRange is the smallest and largest eigenvalue of a symmetric
 // 3 by 3 matrix, by the closed form for its characteristic polynomial.
 func symmetricEigenRange(m [3][3]float64) (float64, float64) {
-	p1 := m[0][1]*m[0][1] + m[0][2]*m[0][2] + m[1][2]*m[1][2]
+	off := [3]float64{m[0][1], m[0][2], m[1][2]}
+	p1 := dot3(off, off)
 	if p1 == 0 {
 		lo := min(m[0][0], m[1][1], m[2][2])
 		hi := max(m[0][0], m[1][1], m[2][2])
 		return lo, hi
 	}
 	q := (m[0][0] + m[1][1] + m[2][2]) / 3
-	p2 := (m[0][0]-q)*(m[0][0]-q) + (m[1][1]-q)*(m[1][1]-q) + (m[2][2]-q)*(m[2][2]-q) + 2*p1
+	on := [3]float64{m[0][0] - q, m[1][1] - q, m[2][2] - q}
+	p2 := dot3(on, on) + float64(2*p1)
 	p := math.Sqrt(p2 / 6)
 	var b [3][3]float64
 	for i := range 3 {
@@ -108,12 +126,8 @@ func symmetricEigenRange(m [3][3]float64) (float64, float64) {
 			}
 		}
 	}
-	r := (b[0][0]*(b[1][1]*b[2][2]-b[1][2]*b[2][1]) -
-		b[0][1]*(b[1][0]*b[2][2]-b[1][2]*b[2][0]) +
-		b[0][2]*(b[1][0]*b[2][1]-b[1][1]*b[2][0])) / 2
-	r = math.Max(-1, math.Min(1, r))
-	phi := math.Acos(r) / 3
-	hi := q + 2*p*math.Cos(phi)
-	lo := q + 2*p*math.Cos(phi+2*math.Pi/3)
-	return lo, hi
+	phi := acosOf(dot3(b[0], cross3(b[1], b[2]))/2) / 3
+	_, most := sincosOf(phi)
+	_, least := sincosOf(phi + 120)
+	return q + float64(2*p*least), q + float64(2*p*most)
 }

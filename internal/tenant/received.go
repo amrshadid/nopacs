@@ -148,6 +148,15 @@ type DuplicateQuery struct {
 	SHA256 SHA256
 }
 
+// ValidateReceivedPlaces returns an Invalid error unless files are within
+// MaxReceivedBatch.
+func ValidateReceivedPlaces(files []ReceivedFile) error {
+	if len(files) > MaxReceivedBatch {
+		return invalid("at most " + strconv.Itoa(MaxReceivedBatch) + " received files are looked up at once")
+	}
+	return nil
+}
+
 // Validate returns an Invalid error unless the query is well formed.
 func (q DuplicateQuery) Validate() error {
 	for _, u := range []struct{ what, v string }{

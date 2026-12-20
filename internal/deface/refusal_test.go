@@ -5,8 +5,6 @@ package deface
 import (
 	"bytes"
 	"context"
-	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -88,15 +86,18 @@ func TestEveryRefusalBeforeTheFit(t *testing.T) {
 			return append(append([]*dataset.Dataset(nil), s[:10]...), s[11:]...)
 		}},
 		{name: "a slice moved", reason: ReasonUnevenSpacing, edit: onSlice(10, text(tag.New(0x0020, 0x0032), dataelem.DS, `-118.5\-118.5\-74`))},
-		{name: "a gantry tilt", reason: ReasonTilt, edit: text(tag.New(0x0018, 0x1120), dataelem.DS, "15")},
-		{name: "slices stacked off their normal", reason: ReasonTilt, edit: func(t *testing.T, k int, ds *dataset.Dataset) {
-			// Each slice 5 mm along z and 1.34 mm along y from the last: the
-			// stack of a CT with its gantry tilted 15 degrees, no tilt declared.
-			setText(t, ds, tag.New(0x0020, 0x0032), dataelem.DS,
-				fmt.Sprintf(`-118.5\%.4f\%.4f`, -118.5+float64(k)*5*math.Tan(15*math.Pi/180), -125+float64(k)*5))
-		}},
+		{name: "a gantry tilt the positions do not show", reason: ReasonTilt, edit: text(tagGantryTilt, dataelem.DS, "15")},
+		{name: "a tilt that is no number", reason: ReasonTilt, edit: text(tagGantryTilt, dataelem.DS, "15.0x")},
+		{name: "a tilt other than the positions'", reason: ReasonTilt, spec: func(s *seriesSpec) { s.tilt = 15 }, edit: text(tagGantryTilt, dataelem.DS, "0")},
+		{name: "slices stacked beyond any gantry's tilt", reason: ReasonTilt, spec: func(s *seriesSpec) { s.tilt = 40 }},
 		{name: "a thin slab", reason: ReasonPartialHead, spec: func(s *seriesSpec) { s.slices, s.spacing = 20, 4 }},
 		{name: "color", reason: ReasonUnsupportedPixels, edit: onSlice(0, text(tag.New(0x0028, 0x0004), dataelem.CS, "RGB"))},
+		{name: "values that begin above bit 0", reason: ReasonUnsupportedPixels, edit: onSlice(4, func(t *testing.T, k int, ds *dataset.Dataset) {
+			for at, v := range map[tag.Tag]byte{tag.New(0x0028, 0x0101): 12, tag.New(0x0028, 0x0102): 15} {
+				ds.Remove(at)
+				addTo(t, ds, uint32(at), dataelem.US, []byte{v, 0})
+			}
+		})},
 		{name: "pixels cut short", reason: ReasonPixelsUnreadable, edit: onSlice(5, func(t *testing.T, k int, ds *dataset.Dataset) {
 			e, _ := ds.Get(tagPixelData)
 			b, _ := e.Bytes()

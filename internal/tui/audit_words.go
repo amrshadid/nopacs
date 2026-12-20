@@ -315,6 +315,7 @@ var auditMethods = map[string]methodWords{
 	"access.AuditWriter":                     {"dropped audit entries under load", false},
 	"nopacs init":                            {"set the installation up", false},
 	"nopacs tenant import":                   {"imported a tenant", false},
+	"nopacs-server key rotate":               {"rotated the installation key file", false},
 	"nopacs backup restore":                  {"restored a backup", false},
 	"nopacs backup restore --reconcile-only": {"reconciled after a restore", false},
 	"nopacs.registry/CreateTenantStarted":    {"began making a tenant", false},

@@ -2,7 +2,7 @@
 
 <!-- description: What NoPACs encrypts with its installation key (secrets and backups) and how to encrypt image data with the storage: buckets and disks. -->
 
-[Documentation index](../README.md) · [The security model](../concepts/security.md#secrets-at-rest) · [Replica storages](replicas.md) · [Running NoPACs](running.md)
+[Documentation index](../README.md) · [The security model](../concepts/security.md#secrets-at-rest) · [Rotating the key file](key-rotation.md) · [Replica storages](replicas.md) · [Running NoPACs](running.md)
 
 **NoPACs does not encrypt image data itself.** The DICOM files and the records beside them
 are written to a storage as they are, and the storage is what encrypts them: a bucket with

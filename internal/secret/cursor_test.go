@@ -14,13 +14,14 @@ import (
 // outside implementation: each token was sealed by Python's cryptography
 // package (AESGCM over the key HMAC-SHA-256(okm, salt), okm derived by hand
 // as knownDerived says, a zero nonce, the header and the context as
-// associated data), and OpenCursor opens it to the same bytes.
+// associated data), and OpenCursor opens it to the same bytes. Each version
+// is the newest of its file, the only one a token is opened under.
 func TestOpenCursorKnownAnswer(t *testing.T) {
-	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
 	for v, sealed := range map[uint32]string{
 		1: "0100000001000102030405060708090a0b0c0d0e0f4be9b427d05d3bd5b1afdc5983c60864fcc502502aa5d51698ef0795ad5ab384b48624",
 		2: "0100000002000102030405060708090a0b0c0d0e0f6cdf22f8b587eb65f220f615875e5e645b73a1807f8778db7198d8963f059cf34d7df1",
 	} {
+		keys := mustKeys(t, keyLine(v, byte(v))) //nolint:gosec // G115: 1 or 2.
 		raw, err := hex.DecodeString(sealed)
 		if err != nil {
 			t.Fatal(err)
@@ -71,7 +72,7 @@ func TestSealCursorRoundTrip(t *testing.T) {
 // context and under the key file it was sealed with, and that every refusal
 // is Invalid with one message: another context, any byte altered, cut
 // short, another key file, a version the file does not hold, an empty
-// context. A token sealed before a newer version was added still opens.
+// context, a version older than the newest, which someone may have seen.
 func TestOpenCursorRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
 	sealed, err := keys.SealCursor("ctx", []byte("token"))
@@ -100,10 +101,7 @@ func TestOpenCursorRefuses(t *testing.T) {
 	refused("empty", keys, "ctx", nil)
 	refused("another key file", mustKeys(t, keyLine(1, 2)), "ctx", sealed)
 	refused("a version the file does not hold", mustKeys(t, keyLine(2, 1)), "ctx", sealed)
-	rotated := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
-	if got, err := rotated.OpenCursor("ctx", sealed); err != nil || string(got) != "token" {
-		t.Errorf("after a version was added: OpenCursor = %q, %v", got, err)
-	}
+	refused("an older version", mustKeys(t, keyLine(1, 1)+keyLine(2, 2)), "ctx", sealed)
 	if _, err := keys.SealCursor("", []byte("x")); err == nil {
 		t.Error("a token was sealed for no context")
 	}

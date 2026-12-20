@@ -5,8 +5,8 @@ package deface
 import "math"
 
 // The head's outline is found the same way in a series and in the template,
-// so the two can be compared whatever the modality: tissue is what lies
-// above tissueThreshold, thin things (a CT table, a head holder's straps,
+// so the two can be compared whatever the modality: tissue is told from the
+// background (outline), thin things (a CT table, a head holder's straps,
 // noise) are cut off by an opening, the largest piece is kept, and the holes
 // inside it (the skull and sinuses, dark in T1) are filled, in each slice
 // along each axis and then whole (fillPlaneHoles says why).
@@ -43,15 +43,6 @@ const (
 	ctTissueHU = -500.0
 )
 
-// seriesThreshold is the value above which a series of the modality given,
-// on the grid g, holds tissue.
-func seriesThreshold(modality string, g *grid) float64 {
-	if modality == "CT" {
-		return ctTissueHU
-	}
-	return tissueThreshold(g)
-}
-
 // tissueThreshold is the value above which g holds tissue: a tenth of the
 // way from its 2nd to its 98th percentile (the robust range of Smith's brain
 // extraction method, Hum. Brain Mapp. 17, 2002). Background
@@ -61,17 +52,12 @@ func seriesThreshold(modality string, g *grid) float64 {
 // gray and white matter.
 func tissueThreshold(g *grid) float64 {
 	lo, hi := percentiles(g, 0.02, 0.98)
-	return lo + tissueShare*(hi-lo)
+	return lo + float64(tissueShare*(hi-lo))
 }
 
-// headMask is the head in g: see the constants above. A voxel whose value is
-// not known is not head.
-func headMask(g *grid, threshold float64) []bool {
-	n := len(g.data)
-	tissue := make([]bool, n)
-	for at, v := range g.data {
-		tissue[at] = float64(v) >= threshold
-	}
+// headMask is the head among the voxels of tissue of g: see the constants
+// above.
+func headMask(g *grid, tissue []bool) []bool {
 	opened := tissue
 	for range openingVoxels {
 		opened = erode(g.n, opened)

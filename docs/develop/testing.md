@@ -159,11 +159,12 @@ after init.
 
 The build tag `interrupt` adds a kill at each named durable step to the
 server (`internal/interrupt`, which lists the steps: corrections, rebuilds,
-a copy to a replica, a storage switch, a repair and a hold release); without
+a copy to a replica, a storage switch, a repair, a hold release and a
+rotation of the key file); without
 it, `interrupt.At` is empty and the compiler removes it. `make
 prove-interrupt` builds the server with it and kills it from outside; `make
 test-interrupt` runs the tagged crash tests of the replica, switch, repair,
-hold and retention-disposal steps, each of which runs its own test binary again as a child
+hold, retention-disposal and key rotation steps, each of which runs its own test binary again as a child
 that exits at a step and then checks the recovery; the lint target runs once
 more with the tag.
 
@@ -256,7 +257,7 @@ itself reads are listed first.
 |---|---|---|---|
 | `NOPACS_UPGRADE_MASTER`, `NOPACS_UPGRADE_TENANT` | The addresses of the two Postgres databases the upgrade check makes for itself, which it gives to the programs it runs (`--master-env`, `--db-env`). The check sets them; a person does not. | set by the check | `scripts/check/upgrade.py`; `make check-upgrade` |
 | `NOPACS_CHECK_JSON_DIR` | The directory the test writes each command's `--json` output into, for `scripts/check/cli-json.py`. | unset: the test skips | `internal/cli` (`TestWriteJSONOutputs`); set by `make check-json` |
-| `NOPACS_CHECK_SEAL_PYTHON` | The Python, with the cryptography package, that the sealed-format check runs. Set, even to nothing, it means the check was asked for and a missing interpreter fails. | unset: the test skips | `internal/secret` (`TestSealOpensInPython`); set by `make check-seal` |
+| `NOPACS_CHECK_SEAL_PYTHON` | The Python, with the cryptography package, that the sealed-format check runs. Set, even to nothing, it means the check was asked for and a missing interpreter fails. | unset: the test skips | `internal/secret` (`TestSealOpensInPython`), set by `make check-seal`; `internal/keyrotate` (`TestResealedValueOpensInPython`, a value a rotation sealed again) |
 | `NOPACS_CHECK_REBUILD_PYTHON` | The Python (standard library only) that runs `scripts/prove/catalog_dump.py` on a tenant's catalog and a rebuild's shadow: the corpus archived through the real pipeline, a compare's shadow equal to the live catalog, a replace after every catalog row is removed equal to the dump before, a series a correction record deletes absent from the shadow. Set, even to nothing, it means the check was asked for and a missing interpreter fails. | unset: the test skips | `internal/rebuild` (`TestRebuildChecksOutside`) |
 | `NOPACS_CHECK_REBUILD_PSQL` | The command line of the `psql` that check reads a Postgres catalog with, split at spaces, such as `docker exec -i nopacs-test-postgres psql -U postgres`. | unset: the Postgres part skips | `internal/rebuild` (`TestRebuildChecksOutside`, Postgres part) |
 | `NOPACS_CHECK_BACKUP_PYTHON` | The Python, with the cryptography package, that the backup-file check runs (`scripts/check/backup-cipher.py`: HKDF over `hmac` and `hashlib`, AES-GCM from cryptography). It opens a backup Go wrote, refuses it cut, reordered, changed and extended, and writes one Go opens. In `internal/backup` the same Python runs `scripts/prove/backup_open.py --sections` on a whole backup Go wrote (every section's SHA-256 against the footer, a changed byte refused) and `scripts/prove/catalog_dump.py` on the catalog before a backup and after its restore, which must be equal. Set, even to nothing, it means the check was asked for and a missing interpreter fails. | unset: the test skips | `internal/secret` (`TestBackupOpensInPython`), set by `make check-backup-cipher`; `internal/backup` (`TestBackupOpensOutside`, `TestRestoreRoundTrip`) |

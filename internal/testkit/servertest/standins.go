@@ -29,14 +29,15 @@ type Standins struct {
 	Access *access.Access
 	// Delay is how long ListTenants holds a request for the token "wait".
 	Delay time.Duration
-	// Finished counts the requests of the token "wait" that ran to the end,
-	// so a test can show that every request in flight finished.
+	// Finished counts the requests of the tokens "wait" and "held" that ran
+	// to the end, so a test can show that every request in flight finished.
 	Finished atomic.Int64
 	// Ran counts every handler call, so a test can show a refused request
 	// never ran one.
 	Ran atomic.Int64
 	// Release ends the requests of the token "stuck", which ignore their
-	// context and wait for it alone; a test closes it when it is done.
+	// context and wait for it alone, and lets those of the token "held"
+	// finish; a test closes it when it is done.
 	Release chan struct{}
 	// Keyless, when set, serves the two calls made without a key; unset,
 	// they are answered unimplemented. A test stores it before its first
@@ -236,6 +237,13 @@ func (s *tenantService) ListTenants(ctx context.Context, req *nopacsv1.ListTenan
 		defer t.Stop()
 		select {
 		case <-t.C:
+			s.h.Finished.Add(1)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	case "held":
+		select {
+		case <-s.h.Release:
 			s.h.Finished.Add(1)
 		case <-ctx.Done():
 			return nil, ctx.Err()

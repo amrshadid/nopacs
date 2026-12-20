@@ -108,6 +108,11 @@ func (r *rig) replaceFrom(t *testing.T, p *receive.Pipeline, receiver string, bo
 	if err != nil || c.NewRevision != 2 {
 		t.Fatalf("replace %+v, %v", c, err)
 	}
+	// The replace removes no copy of the held file: the next start does,
+	// for what the record says of its place.
+	if tr, err := r.p.IncomingTraces(r.ctx, []string{q.Incoming}); err != nil || len(tr) != 1 || !tr[0].LetGo() {
+		t.Errorf("the traces of the file put in place: %+v, %v; want it let go", tr, err)
+	}
 	now, err := r.p.HeldInstance(r.ctx, src.Path, q.SOPInstanceUID)
 	if err != nil {
 		t.Fatal(err)

@@ -18,7 +18,7 @@ const brainShare = 0.5
 // the template's grid (true where head; false beyond its known block).
 func (t *Template) headOutline() []bool {
 	t.headOnce.Do(func() {
-		t.head = headMask(t.intensity, tissueThreshold(t.intensity))
+		t.head, _ = outline("MR", t.intensity)
 	})
 	return t.head
 }
@@ -116,13 +116,11 @@ func maskInView(h *head, tpl *Template, inverse Affine) float64 {
 
 // frameMask is the runs of one frame's pixels that the face mask covers (the
 // drawn mask less what lies within clearance millimeters of the template's
-// brain, Template.faceAt), and the counts of masked pixels, of those that
-// held another value than fill, and of those in the template's brain.
-// toTemplate maps a pixel of the stack to the template's voxel indexes;
-// stored is the frame's stored values (nil when the counts of changed pixels
-// are not wanted).
-func frameMask(tpl *Template, toTemplate Affine, clearance float64, slice, rows, cols int, stored []int64, fill int64) (
-	runs []dataset.PixelRun, masked, changed, inBrain int64) {
+// brain, Template.faceAt), and the counts of masked pixels and of those in
+// the template's brain. toTemplate maps a pixel of the stack to the
+// template's voxel indexes.
+func frameMask(tpl *Template, toTemplate Affine, clearance float64, slice, rows, cols int) (
+	runs []dataset.PixelRun, masked, inBrain int64) {
 	step := [3]float64{toTemplate[0][0], toTemplate[1][0], toTemplate[2][0]}
 	for j := range rows {
 		q := toTemplate.Apply([3]float64{0, float64(j), float64(slice)})
@@ -130,9 +128,6 @@ func frameMask(tpl *Template, toTemplate Affine, clearance float64, slice, rows,
 		for i := range cols {
 			if tpl.faceAt(q, clearance) {
 				masked++
-				if stored != nil && stored[j*cols+i] != fill {
-					changed++
-				}
 				if brain, _ := tpl.brain.read(q); brain >= brainShare {
 					inBrain++
 				}
@@ -151,5 +146,20 @@ func frameMask(tpl *Template, toTemplate Affine, clearance float64, slice, rows,
 			runs = append(runs, dataset.PixelRun{Y: j, X: start, Length: cols - start})
 		}
 	}
-	return runs, masked, changed, inBrain
+	return runs, masked, inBrain
+}
+
+// changedIn counts the pixels of runs that hold another value than fill in
+// stored, a frame's stored values in rows of cols.
+func changedIn(runs []dataset.PixelRun, stored []int64, cols int, fill int64) int64 {
+	var changed int64
+	for _, run := range runs {
+		at := run.Y*cols + run.X
+		for _, v := range stored[at : at+run.Length] {
+			if v != fill {
+				changed++
+			}
+		}
+	}
+	return changed
 }

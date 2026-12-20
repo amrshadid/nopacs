@@ -485,6 +485,12 @@ func (a *app) requestPending(doc keyRequestDoc) error {
 		if err := output.Details(w, a.style(), pairs); err != nil {
 			return err
 		}
+		if doc.Code == "" {
+			// The server answers no code for a request made before its key
+			// file was rotated: no approval takes it, so waiting is in vain.
+			_, err := fmt.Fprintf(w, "\nThe server's key file was rotated after this request was made, so its code ended and no\nadministrator can approve it. Remove it with: nopacs context remove %s\nthen ask again with: nopacs key request\n", shellQuote(doc.Context))
+			return err
+		}
 		_, err := fmt.Fprintf(w, "\nTell the code %s to your administrator by phone or in a chat you trust; they type it to approve.\nFollow the request with: nopacs key request status --wait --context %s\n", doc.Code, shellQuote(doc.Context))
 		return err
 	})

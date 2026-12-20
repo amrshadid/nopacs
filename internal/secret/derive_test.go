@@ -129,13 +129,14 @@ func TestURLMACKnownAnswer(t *testing.T) {
 // TestLinkMACKnownAnswer guards that LinkMAC is HMAC-SHA-256 under the key
 // derived for DownloadLink from the version named: each value equals
 // Python's hmac.new(okm, message, hashlib.sha256) with okm computed as
-// above, and differs from a hold record's MAC of the same message.
+// above, and differs from a hold record's MAC of the same message. Each
+// version is the newest of its file, the only one a link is signed under.
 func TestLinkMACKnownAnswer(t *testing.T) {
-	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
 	for v, want := range map[uint32]string{
 		1: "ab9a882d11900e06e405da39416587b248bde87f0a0e65265fd011271e634683",
 		2: "f69ad4094d543ea964f2b6596cb4c76eabdf31163f0c97f913904bea0e6aedf6",
 	} {
+		keys := mustKeys(t, keyLine(v, byte(v))) //nolint:gosec // G115: 1 or 2.
 		got, err := keys.LinkMAC(v, []byte("link message"))
 		if err != nil {
 			t.Fatal(err)
@@ -148,7 +149,7 @@ func TestLinkMACKnownAnswer(t *testing.T) {
 			t.Errorf("version %d: a link's MAC equals a hold record's", v)
 		}
 	}
-	if _, err := keys.LinkMAC(3, []byte("x")); fault.KindOf(err) != fault.NotFound {
+	if _, err := mustKeys(t, keyLine(1, 1)).LinkMAC(3, []byte("x")); fault.KindOf(err) != fault.NotFound {
 		t.Errorf("a version the file does not hold: err = %v, want NotFound", err)
 	}
 }

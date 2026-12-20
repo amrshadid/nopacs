@@ -37,7 +37,7 @@ var serverMethods = []string{
 	"dimse.Rejection", "stow.Rejection", "correction.rejection", "correction.rejection_withdrawn",
 	"scrub.schedule", "reception.ended", "server/started", "server/stopped", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source", "send.masked_stopped",
 	"retention.dispose", "hold.adopt", "storage.switch", "repair.object", "repair.automatic", "AuditRetention",
-	"access.AuditWriter", "nopacs init", "nopacs tenant import", "nopacs backup restore",
+	"access.AuditWriter", "nopacs init", "nopacs tenant import", "nopacs backup restore", "nopacs-server key rotate",
 	"nopacs backup restore --reconcile-only", "nopacs.registry/CreateTenantStarted", "nopacs.registry/SetTenantState",
 }
 

@@ -304,6 +304,12 @@ type Pipeline interface {
 	// quarantined has none: the step that ends it removes them
 	// (KeepsReceivedFiles), as it releases its claims.
 	ReceivedFiles(ctx context.Context, receptionID string, page master.Page) ([]ReceivedFile, string, error)
+	// ReceivedPlaces returns, for each of at most MaxReceivedBatch files in
+	// order, the incoming path its reception's row of that SOP Instance UID
+	// and checksum names, empty when the reception has no such row. For a
+	// file AddReceivedFiles skipped it names the copy the row was written
+	// for.
+	ReceivedPlaces(ctx context.Context, files []ReceivedFile) ([]string, error)
 	// CheckDuplicates says for each file, in order, up to
 	// MaxDuplicateBatch, what the catalog holds or a reception claims under
 	// its SOP Instance UID (JudgeRow): NotHeld, SameFile, DifferentFile,
@@ -422,6 +428,13 @@ type Pipeline interface {
 	// holds its content. Bytes a row keeps belong to it, whatever asked for
 	// their removal.
 	IncomingNamed(ctx context.Context, path string) (bool, error)
+	// IncomingTraces returns what the database still says of at most
+	// MaxIncomingTraces places in the incoming area beside the rows that
+	// keep bytes there: the quarantine records released or rejected, the
+	// received files of failed receptions and the places a purging delete
+	// cleared, in no order; a place may have several, or none. What
+	// they show of a place together is JudgeIncoming's to say.
+	IncomingTraces(ctx context.Context, paths []string) ([]IncomingTrace, error)
 	// WithdrawnPath reports whether the purging delete correctionID cleared
 	// the row that kept the bytes at the incoming path (ClearWithdrawn
 	// records each path it returns, in the transaction that clears it):

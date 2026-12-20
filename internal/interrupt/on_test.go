@@ -58,7 +58,7 @@ func TestRefusesUnknownStep(t *testing.T) {
 // with a known scope and kind, and says what is durable there.
 func TestStepNames(t *testing.T) {
 	kinds := map[string][]string{"correction": {"delete", "relabel", "replace"}, "rebuild": {"compare", "replace"}, "replica": {"copy"}, "switch": {"swap"},
-		"repair": {"object"}, "hold": {"release"}, "retention": {"dispose"}}
+		"repair": {"object"}, "hold": {"release"}, "retention": {"dispose"}, "keyfile": {"rotate"}}
 	for name, durable := range steps {
 		parts := strings.Split(name, ":")
 		if len(parts) != 3 || parts[2] == "" || durable == "" {

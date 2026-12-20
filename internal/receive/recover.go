@@ -25,8 +25,13 @@ type RecoverReport struct {
 	// Rechecked counts landed files with no row, checked and recorded or
 	// held again.
 	Rechecked int
-	// Removed counts recorded files no row keeps any more, removed.
+	// Removed counts recorded files no row keeps any more that the
+	// database shows were let go, removed.
 	Removed int
+	// TakenIn counts recorded files no row keeps that nothing shows were
+	// let go, taken in again: the rows of files whose senders were
+	// answered, lost with a database put back to an earlier time.
+	TakenIn int
 	// Missing counts files the database says are in the incoming area,
 	// owed to a step or a person, and that are not there: each is a fault,
 	// logged with its reception or record, never dropped silently.
@@ -96,18 +101,19 @@ type owed struct {
 //     recorded name, and one it does not name is checked and recorded or
 //     held, as if it had just arrived, since its sender was answered; a
 //     recorded file the database names stays, and one it does not is
-//     removed, since its row was let go by a step or a person that recorded
-//     why first;
+//     removed only when the database shows it was let go, and taken in
+//     again otherwise, since the database may have lost its row (unkept);
 //   - a landed file with no row of an import receiver or of a receiver of
 //     type job is removed: those files are recorded before their job is
 //     answered (intakeAtOnce), so the job was never told it was received
 //     and hands it in again;
-//   - a landed file with no row whose latest quarantine record was released
-//     into no reception (releasedRecord) is checked again as a release of
-//     that record, by the rules of the receiver the release ran through: a
-//     release gives the file its landed name before the
-//     store records it (Release), so this is a release whose check had not
-//     been written when the process stopped. Its new record's id is made
+//   - a landed file with no row that a release into no reception waits for
+//     (tenant.JudgeIncoming), whichever receiver it came to and whichever
+//     step held it, is checked again as a release of that record, by the
+//     rules of the receiver the release ran through: a release gives the
+//     file its landed name before the store records it (Release), so this
+//     is a release whose check had not been written when the process
+//     stopped. Its new record's id is made
 //     from the released record's, so it never meets the old one, which the
 //     store would skip as already held, leaving no record to keep the file.
 //
@@ -117,7 +123,8 @@ type owed struct {
 // duplicate) is not missing.
 //
 // Its memory holds one entry per file the database names in the incoming
-// area: the file's id, and for a received file a copy of its row.
+// area (the file's id, and for a received file a copy of its row) and one
+// per file it does not name, which a healthy area has few of.
 func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 	var rep RecoverReport
 	known := map[[16]byte]owed{}
@@ -173,7 +180,7 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 	}
 
 	seen := make(map[[16]byte]bool, len(known))
-	var recheck []incoming.Entry
+	var recheck, unkept []incoming.Entry
 	strangers, err := p.area.Scan(func(e incoming.Entry) error {
 		var k [16]byte
 		_, _ = hex.Decode(k[:], []byte(e.ID))
@@ -197,9 +204,7 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		case isKnown:
 			seen[k] = true
 		default:
-			p.at("recover.before-remove")
-			rep.Removed++
-			return p.area.Remove(e.Path)
+			unkept = append(unkept, e)
 		}
 		return nil
 	})
@@ -222,98 +227,73 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		p.log.Error("a file the database keeps in the incoming area is not there",
 			"reception", o.receptionID, "record", o.recordID)
 	}
-	for _, e := range recheck {
-		rep.Rechecked++
-		from, via, err := p.releasedRecord(ctx, e.ID)
-		if err != nil {
-			return rep, err
-		}
-		f, err := p.landedFile(e)
-		if err != nil {
-			return rep, err
-		}
-		// A release names the receiver whose rules the file runs by
-		// (afterRelease does the same): one that de-identifies lands it
-		// remapped and keyed, whichever receiver it first came to.
-		if via == "" {
-			via = e.Receiver
-		}
-		imported, transferred := false, false
-		if from == "" {
-			if imported, err = p.importReceiver(ctx, e.Receiver); err != nil {
-				return rep, err
-			}
-			if transferred, err = p.jobReceiver(ctx, e.Receiver); err != nil {
-				return rep, err
-			}
-		}
-		if transferred {
-			// A file a transfer handed in is recorded, with what the
-			// transfer required of it (Arrival.RequireDeidentified), before
-			// the transfer is answered (intakeAtOnce), so one landed with no
-			// row was never counted copied: the job, its item still listed,
-			// hands it in again with the requirement. Checking this copy
-			// would have to guess the requirement, which lives nowhere
-			// else.
-			rep.TransferLetGo++
-			if err := p.area.Remove(e.Path); err != nil {
-				return rep, err
-			}
-			continue
-		}
-		if imported {
-			// A file an import handed in is recorded with its arrival and
-			// its unit's cursor before the unit is answered, so one landed
-			// with no row was never counted: the unit, resuming after its
-			// cursor, hands it in again, and recording this copy without
-			// its arrival would name it without its path's parts.
-			rep.ImportLetGo++
-			if err := p.area.Remove(e.Path); err != nil {
-				return rep, err
-			}
-			continue
-		}
-		p.intakeNow(ctx, landed{file: f, receiver: via, releasedFrom: from})
+	if err := p.eachJudgedPlace(ctx, recheck, func(e incoming.Entry, v tenant.IncomingVerdict) error {
+		return p.recheckLanded(ctx, e, v, &rep)
+	}); err != nil {
+		return rep, err
 	}
-	return rep, nil
+	return rep, p.unkept(ctx, unkept, &rep)
 }
 
-// maxReleases bounds how many times one file's records are followed from
-// release to release: each release of a file that joins nothing makes one
-// more record, and a person would have to release the same file this many
-// times for the bound to matter.
-const maxReleases = 64
+// recheckLanded checks again a landed file no row keeps, as it had just
+// arrived or as the release v found it waits for, or lets it go for its job
+// to hand in again (Recover).
+func (p *Pipeline) recheckLanded(ctx context.Context, e incoming.Entry, v tenant.IncomingVerdict, rep *RecoverReport) error {
+	rep.Rechecked++
+	from, via := releaseOf(e, v)
+	f, err := p.landedFile(e)
+	if err != nil {
+		// The disk does not give this one file: it is kept for the next
+		// start, and the tenant starts without it.
+		p.log.Error("a landed file in the incoming area cannot be read; it is kept", "receiver", e.Receiver, "file", e.ID, "reason", safe(err))
+		return nil
+	}
+	imported, transferred := false, false
+	if from == "" {
+		if imported, err = p.importReceiver(ctx, e.Receiver); err != nil {
+			return err
+		}
+		if transferred, err = p.jobReceiver(ctx, e.Receiver); err != nil {
+			return err
+		}
+	}
+	if transferred {
+		// A file a transfer handed in is recorded, with what the
+		// transfer required of it (Arrival.RequireDeidentified), before
+		// the transfer is answered (intakeAtOnce), so one landed with no
+		// row was never counted copied: the job, its item still listed,
+		// hands it in again with the requirement. Checking this copy
+		// would have to guess the requirement, which lives nowhere
+		// else.
+		rep.TransferLetGo++
+		return p.area.Remove(e.Path)
+	}
+	if imported {
+		// A file an import handed in is recorded with its arrival and
+		// its unit's cursor before the unit is answered, so one landed
+		// with no row was never counted: the unit, resuming after its
+		// cursor, hands it in again, and recording this copy without
+		// its arrival would name it without its path's parts.
+		rep.ImportLetGo++
+		return p.area.Remove(e.Path)
+	}
+	p.intakeNow(ctx, landed{file: f, receiver: via, releasedFrom: from})
+	return nil
+}
 
-// releasedRecord returns the id of the latest quarantine record of the file
-// with the incoming id fileID when that record was released into no
-// reception, and "" otherwise. A file held when it arrived has the record
-// derivedID("q", "receive", fileID); each check after a release holds it,
-// if it holds it again, under derivedID("q", "release", <the released
-// record>) (holdAtReceive). Following those ids needs nothing but the
-// database, so a restart reads what a release in progress left. via is the
-// receiver that release ran through (QuarantinedFile.ReleaseReceiver),
-// empty when none is recorded.
-func (p *Pipeline) releasedRecord(ctx context.Context, fileID string) (id, via string, err error) {
-	id = derivedID("q", "receive", fileID)
-	var latest tenant.QuarantinedFile
-	for range maxReleases {
-		q, err := p.store.QuarantinedFile(ctx, id)
-		if fault.KindOf(err) == fault.NotFound {
-			break
-		}
-		if err != nil {
-			return "", "", err
-		}
-		latest = q
-		if q.State != tenant.QuarantineReleased {
-			break
-		}
-		id = derivedID("q", "release", q.ID)
+// releaseOf returns the record a file in the incoming area waits for the
+// check of, empty for none, and the receiver whose rules the file runs by:
+// the one the release ran through (afterRelease does the same), since one
+// that de-identifies lands the file remapped and keyed, whichever receiver
+// it first came to; without a release, the one it came to.
+func releaseOf(e incoming.Entry, v tenant.IncomingVerdict) (from, via string) {
+	if v.Release == nil {
+		return "", e.Receiver
 	}
-	if latest.ID == "" || latest.State != tenant.QuarantineReleased || latest.ReleaseReception != "" {
-		return "", "", nil
+	if v.Release.Via == "" {
+		return v.Release.RecordID, e.Receiver
 	}
-	return latest.ID, latest.ReleaseReceiver, nil
+	return v.Release.RecordID, v.Release.Via
 }
 
 // heldElsewhere reports whether the catalog holds a file under its UID with

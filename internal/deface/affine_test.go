@@ -112,38 +112,3 @@ func TestMinimizeFindsAMinimum(t *testing.T) {
 		t.Error("a done context did not stop the optimizer")
 	}
 }
-
-// TestGateThresholds guards each threshold of the gate on measures just
-// either side of it.
-func TestGateThresholds(t *testing.T) {
-	good := Measures{HeadOverlap: 0.95, FaceOverlap: 0.9, FaceVoxels: 2000, VolumeScale: 1, Stretch: 1.05}
-	if judgeFit(good) != nil || judgeMask(good) != nil {
-		t.Fatalf("good measures are refused")
-	}
-	for _, tc := range []struct {
-		change func(*Measures)
-		reason Reason
-	}{
-		{func(m *Measures) { m.VolumeScale = minVolumeScale - 0.01 }, ReasonFitTooPoor},
-		{func(m *Measures) { m.VolumeScale = maxVolumeScale + 0.01 }, ReasonFitTooPoor},
-		{func(m *Measures) { m.Stretch = maxStretch + 0.01 }, ReasonFitTooPoor},
-		{func(m *Measures) { m.HeadOverlap = minHeadOverlap - 0.01 }, ReasonFitTooPoor},
-		{func(m *Measures) { m.VoxelsInBrain = 1 }, ReasonMaskInBrain},
-		{func(m *Measures) { m.FaceOverlap = minFaceOverlap - 0.01 }, ReasonMaskOutsideHead},
-	} {
-		m := good
-		tc.change(&m)
-		r := judgeFit(m)
-		if r == nil {
-			r = judgeMask(m)
-		}
-		if r == nil || r.reason != tc.reason {
-			t.Errorf("%+v is %v; want %s", m, r, tc.reason)
-		}
-	}
-	few := good
-	few.FaceOverlap, few.FaceVoxels = 0.1, minFaceVoxels-1
-	if r := judgeMask(few); r != nil {
-		t.Errorf("a face overlap over %d voxels is judged: %v", few.FaceVoxels, r)
-	}
-}

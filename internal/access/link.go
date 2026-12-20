@@ -157,8 +157,10 @@ func linkBody(version uint32, l Link) []byte {
 
 // readLink returns the link token holds, or the reason it is refused: not
 // one this installation's key signed (malformed, too long, a key version
-// the key file does not hold, a MAC that does not match, compared in
-// constant time), or ended at now. The MAC is checked before anything the
+// that is not the key file's newest, a MAC that does not match, compared in
+// constant time), or ended at now. A link signed under an older version is
+// refused though it has time left: whoever saw the old key file can sign one
+// in the name of any key. The MAC is checked before anything the
 // token says is believed.
 func (a *Access) readLink(token string, now time.Time) (Link, string) {
 	if a.keys == nil || len(token) > maxLinkToken {

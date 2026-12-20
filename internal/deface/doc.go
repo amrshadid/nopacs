@@ -21,8 +21,13 @@
 //     histogram of 32 by 32 bins, trilinear interpolation), on a pyramid of
 //     8, 4 and 2 mm: a fixed search of rigid starts, then Nelder–Mead on the
 //     rigid and the affine parameters. The start matches the top and the
-//     center of the head outlines; there is no random sampling, so the same
-//     series gives the same map, and the same bytes, on every run.
+//     center of the head outlines; there is no random sampling, and no
+//     arithmetic that a processor may round its own way, so the same series
+//     gives the same map, and the same bytes, on every run and every machine.
+//   - The lie. The outline of a head looks nearly the same from any side, so
+//     the template is also fitted facing the other ways, and what the two hold
+//     within the head alone is compared: the fit counts only when it is better
+//     there than every other way of lying.
 //   - The mask. The face-and-ears mask drawn on the template (by
 //     scripts/tools/deface-template.py, which explains its geometry) is
 //     carried through the map to every pixel of every frame, as runs of
@@ -35,13 +40,14 @@
 //     the template (tissue above a threshold, -500 HU for CT; thin things
 //     opened away; the holes of each slice filled), so the overlap of the
 //     two measures the fit and not the scanner. A fit whose head outline
-//     does not match the series', that scales or stretches the template
-//     beyond any adult head, or whose mask lies on air or reaches into the
-//     template's brain, is Refused with a Reason; every measure is in the
-//     Plan either way.
+//     does not match the series', that scales, stretches or turns the template
+//     beyond any adult head, that other starts do not agree with, or that is
+//     no better than another way of lying, and a mask that lies on air, mostly
+//     out of view or in the template's brain, are Refused with a Reason; every
+//     measure is in the Plan either way.
 //
 // Apply then fills the pixels through go-dicom's redaction, a frame at a
-// time, and leaves them native.
+// time; a lossless transfer syntax is kept.
 //
 // No defacing method makes a head impossible to recognize; this one removes
 // the face's surface where an affine fit of an adult template places it.

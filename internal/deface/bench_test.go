@@ -43,14 +43,14 @@ func BenchmarkRegister(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	head := headMask(h.working, tissueThreshold(h.working))
+	head, _ := outline("MR", h.working)
 	cf, _ := anchorOf(h.working, head)
 	ct, _ := anchorOf(tpl.intensity, tpl.headOutline())
 	lo, hi := percentiles(h.working, 0.005, 0.995)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		if _, err := register(context.Background(), h.working, tpl, cf, ct, lo, hi); err != nil {
+		if _, err := register(context.Background(), h.working, head, tpl, cf, ct, lo, hi, func(Affine) bool { return true }); err != nil {
 			b.Fatal(err)
 		}
 	}

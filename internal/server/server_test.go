@@ -737,13 +737,17 @@ func build(t *testing.T, dir string) (*server.Server, *access.Access, error) {
 // without error within the drain deadline.
 func TestStopDrains(t *testing.T) {
 	const inFlight, refusals = 40, 200
-	e := newEnv(t, options{noNetwork: true, delay: 500 * time.Millisecond, drain: 10 * time.Second})
+	// The requests in flight are held until Stop has begun, not for a set
+	// time: on a busy machine the refusals below outlast any short delay, and
+	// the requests would end before all of them are seen in flight.
+	const held = 300 * time.Millisecond
+	e := newEnv(t, options{noNetwork: true, drain: 10 * time.Second})
 	cl := e.local()
 	var wg sync.WaitGroup
 	errs := make(chan error, inFlight)
 	for range inFlight {
 		wg.Go(func() {
-			_, err := cl.tenants.ListTenants(e.ctx, &nopacsv1.ListTenantsRequest{PageToken: "wait"})
+			_, err := cl.tenants.ListTenants(e.ctx, &nopacsv1.ListTenantsRequest{PageToken: "held"})
 			errs <- err
 		})
 	}
@@ -758,6 +762,7 @@ func TestStopDrains(t *testing.T) {
 		return e.srv.Metrics() != nil && strings.Contains(metricsText(e), "nopacs_requests_in_flight 40")
 	})
 	start := time.Now()
+	time.AfterFunc(held, e.release)
 	if err := e.srv.Stop(); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
@@ -771,6 +776,9 @@ func TestStopDrains(t *testing.T) {
 	}
 	if got := e.standins.Finished.Load(); got != inFlight {
 		t.Fatalf("%d of %d requests in flight finished", got, inFlight)
+	}
+	if took < held {
+		t.Fatalf("stop returned after %v, before the requests in flight could finish", took)
 	}
 	if took > 5*time.Second {
 		t.Fatalf("stop took %v", took)

@@ -20,7 +20,7 @@ The pages are grouped by what you came to do:
 |---|---|---|
 | [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; [connect to an archive someone runs for you](start/connect.md); a first archive end to end; the command line on another machine |
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification |
-| [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; choosing a database; upgrading; troubleshooting |
+| [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; replicas; moving off a storage; scrub coverage; encryption at rest; rotating the key file; choosing a database; upgrading; troubleshooting |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
 | [api](api/overview.md) | build on it | the overview; every service and method; reasons and retry delays; a walkthrough; DICOMweb; the clients |
 | [reference](reference/settings.md) | look a fact up | settings, commands, errors, the API's services and methods, events, metrics, the [log's fields and events](reference/log.md), environment variables, the [screens of the interactive program](reference/screens.md), all generated from the code; the [DICOM Conformance Statement](../CONFORMANCE.md) sits at the repository's root |
@@ -97,6 +97,7 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | move a tenant to another disk or bucket | [Moving off a storage](operate/moving-off-a-storage.md) |
 | tell whether scrubs keep up with the archive's size | [Scrub coverage](operate/scrub-coverage.md) |
 | see which storages are said to be encrypted | [Encryption at rest](operate/encryption-at-rest.md) |
+| give the installation key file a new version | [Rotating the key file](operate/key-rotation.md) |
 | keep data for a time, or stop it going | [Retention rules and holds](use/retention.md) |
 | let a tenant's admin give keys access | [What a tenant admin may grant](concepts/security.md#what-a-tenant-admin-may-grant) |
 | read a refusal's reason and retry delay in code | [Reasons and retry delays](api/errors.md) |

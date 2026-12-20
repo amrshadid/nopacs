@@ -31,25 +31,52 @@ func Apply(series []*dataset.Dataset, plan *Plan) ([]*dataset.Dataset, error) {
 		return nil, errors.New("deface: the plan does not deface the series")
 	}
 	out := append([]*dataset.Dataset(nil), series...)
+	bySource := map[int][]Edit{}
 	for _, edit := range plan.Edits {
 		if edit.Source < 0 || edit.Source >= len(series) || series[edit.Source] == nil {
 			return nil, fmt.Errorf("deface: the plan edits data set %d; the series has %d", edit.Source, len(series))
 		}
-		copied := series[edit.Source].Clone()
-		fill := edit.Fill
-		stored := copied.TransferSyntaxUID()
-		kept, err := copied.RecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &fill, Masks: edit.Masks})
+		bySource[edit.Source] = append(bySource[edit.Source], edit)
+	}
+	for source, edits := range bySource {
+		filled, err := fill(series[source], edits)
 		if err != nil {
-			return nil, fmt.Errorf("deface: data set %d: %w", edit.Source, err)
+			return nil, fmt.Errorf("deface: data set %d: %w", source, err)
 		}
-		if !kept {
-			if err := markLossy(copied, stored); err != nil {
-				return nil, fmt.Errorf("deface: data set %d: %w", edit.Source, err)
-			}
-		}
-		out[edit.Source] = copied
+		out[source] = filled
 	}
 	return out, nil
+}
+
+// fill is a copy of ds with every edit of it made. One edit is made in one
+// pass of the redaction. With several (frames that store the background as
+// different values) the image is decoded once, filled natively for each, and
+// coded again once in its lossless syntax, so the work of the codec does not
+// grow with the number of fills.
+func fill(ds *dataset.Dataset, edits []Edit) (*dataset.Dataset, error) {
+	stored := ds.TransferSyntaxUID()
+	copied := ds.Clone()
+	if len(edits) == 1 {
+		kept, err := copied.RecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &edits[0].Fill, Masks: edits[0].Masks})
+		if err == nil && !kept {
+			err = markLossy(copied, stored)
+		}
+		return copied, err
+	}
+	for _, edit := range edits {
+		// The first decodes a compressed image; the rest find it native.
+		if err := copied.DecompressRedactingRegionsWith(dataset.RedactOptions{Fill: &edit.Fill, Masks: edit.Masks}); err != nil {
+			return nil, err
+		}
+	}
+	native := copied.TransferSyntaxUID()
+	if native == stored {
+		return copied, nil
+	}
+	if encoder, ok := dataset.PixelEncoderFor(stored); ok && !encoder.Loses(dataset.EncoderParams{}) {
+		return copied.Transcode(stored, dataset.TranscodeOptions{})
+	}
+	return copied, markLossy(copied, stored)
 }
 
 // The attributes that record a loss of image quality (PS3.3 C.7.6.1.1.5).

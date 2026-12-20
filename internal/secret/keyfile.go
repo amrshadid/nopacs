@@ -133,6 +133,14 @@ type fileSystem struct {
 	// and linking it to its name, so a test can make a file appear at
 	// exactly that moment; nil does nothing.
 	beforeLink func()
+	// afterWrite runs in addKeyVersion once the new file is written and
+	// before it is read back, with its path, so a test can spoil it as a
+	// failing disk does; nil does nothing.
+	afterWrite func(path string)
+	// beforeRename runs in addKeyVersion between writing the new file
+	// beside the old one and renaming it over, so a test can stop there;
+	// nil does nothing.
+	beforeRename func()
 	// syncDir flushes the key file's directory; nil is the system's
 	// syncDir, and a test sets one that fails.
 	syncDir func(dir string) error
@@ -165,41 +173,23 @@ func (fsys fileSystem) createKeyFile(path string) error {
 		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be checked"+fileerr.Why(err))
 	}
 
-	key := make([]byte, keySize)
-	defer clear(key)
-	if _, err := rand.Read(key); err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: no random key could be made")
+	line, err := newKeyLine(1)
+	if err != nil {
+		return err
 	}
-	line := make([]byte, 0, len(keyLinePrefix)+3+base64.StdEncoding.EncodedLen(keySize)+1)
-	line = append(line, keyLinePrefix+" 1 "...)
-	line = base64.StdEncoding.AppendEncode(line, key)
-	line = append(line, '\n')
 	defer clear(line)
 
 	suffix := make([]byte, 8)
 	if _, err := rand.Read(suffix); err != nil {
 		return fault.Wrap(fault.Internal, err, "secret: no random name could be made")
 	}
-	tmp := filepath.Join(dir, "."+filepath.Base(path)+".tmp-"+hex.EncodeToString(suffix))
+	tmp := filepath.Join(dir, tempPrefix(path)+hex.EncodeToString(suffix))
 
-	f, err := createPrivate(tmp)
-	if err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be created")
-	}
 	// The temporary file is removed on every path; once it has been linked to
 	// its final name, removing it removes only the temporary name.
 	defer func() { _ = os.Remove(tmp) }()
-
-	if _, err := f.Write(line); err != nil {
-		_ = f.Close()
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be written")
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be written")
-	}
-	if err := f.Close(); err != nil {
-		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be written")
+	if err := writeKeyText(tmp, line); err != nil {
+		return fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be written"+fileerr.Why(err))
 	}
 
 	if fsys.beforeLink != nil {
@@ -233,6 +223,46 @@ func (fsys fileSystem) createKeyFile(path string) error {
 			" was created, but its directory could not be synced, so the file may not survive a crash; check the disk and back the file up")
 	}
 	return nil
+}
+
+// newKeyLine returns the line of a key file that holds a new random key as
+// version, with its line feed, for the caller to clear.
+func newKeyLine(version uint32) ([]byte, error) {
+	key := make([]byte, keySize)
+	defer clear(key)
+	if _, err := rand.Read(key); err != nil {
+		return nil, fault.Wrap(fault.Internal, err, "secret: no random key could be made")
+	}
+	// The capacity holds the longest version, so no append leaves a copy of
+	// the key behind in a smaller buffer.
+	line := make([]byte, 0, len(keyLinePrefix)+12+encodedKeySize+1)
+	line = append(line, keyLinePrefix+" "...)
+	line = strconv.AppendUint(line, uint64(version), 10)
+	line = append(line, ' ')
+	line = base64.StdEncoding.AppendEncode(line, key)
+	return append(line, '\n'), nil
+}
+
+// tempPrefix begins the name of every file a new key file at path is first
+// written to, in the same directory.
+func tempPrefix(path string) string { return "." + filepath.Base(path) + ".tmp-" }
+
+// writeKeyText writes text whole to a new private file at path and syncs it
+// to the disk.
+func writeKeyText(path string, text []byte) error {
+	f, err := createPrivate(path)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(text); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // existsError is the refusal to replace an existing key file.
@@ -286,6 +316,28 @@ func LoadKeyFile(path string) (*Keys, error) { return system.loadKeyFile(path) }
 
 // loadKeyFile is LoadKeyFile on fsys.
 func (fsys fileSystem) loadKeyFile(path string) (*Keys, error) {
+	text, err := fsys.readKeyText(path)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(text)
+	return parseKeyText(text, path)
+}
+
+// parseKeyText is parseKeyFile with the file's path in its refusal.
+func parseKeyText(text []byte, path string) (*Keys, error) {
+	keys, err := parseKeyFile(text)
+	if err != nil {
+		// The parser's message already says which line and why; wrapping
+		// the same error as the cause would only repeat it in the log.
+		return nil, fault.New(fault.KindOf(err), "secret: the key file "+path+" is not valid: "+fault.Message(err))
+	}
+	return keys, nil
+}
+
+// readKeyText returns the text of the key file at path, checked as
+// LoadKeyFile says, for the caller to clear.
+func (fsys fileSystem) readKeyText(path string) ([]byte, error) {
 	if err := fsys.checkDir(filepath.Dir(path), path); err != nil {
 		return nil, err
 	}
@@ -304,21 +356,16 @@ func (fsys fileSystem) loadKeyFile(path string) (*Keys, error) {
 	// One buffer of fixed size, read into directly, so no growing copy of the
 	// file's text is left behind uncleared.
 	buf := make([]byte, maxKeyFileSize+1)
-	defer clear(buf)
 	n, err := readFull(f, buf)
 	if err != nil {
+		clear(buf)
 		return nil, fault.Wrap(fault.Internal, err, "secret: the key file "+path+" cannot be read"+fileerr.Why(err))
 	}
 	if n > maxKeyFileSize {
+		clear(buf)
 		return nil, fault.New(fault.Invalid, "secret: "+path+" is larger than any key file ("+strconv.Itoa(maxKeyFileSize)+" bytes at most)")
 	}
-	keys, err := parseKeyFile(buf[:n])
-	if err != nil {
-		// The parser's message already says which line and why; wrapping
-		// the same error as the cause would only repeat it in the log.
-		return nil, fault.New(fault.KindOf(err), "secret: the key file "+path+" is not valid: "+fault.Message(err))
-	}
-	return keys, nil
+	return buf[:n], nil
 }
 
 // readFull reads r into buf until buf is full or r ends, and returns how many

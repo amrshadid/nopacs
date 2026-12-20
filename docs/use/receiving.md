@@ -259,6 +259,44 @@ separately (NTFS journals its names), so a power loss right after the answer
 may lose the last file named. A person may reject a held file or discard a
 failed reception; each needs a reason and is audited.
 
+### When the database lost the last rows
+
+A database can lose its last commits while the incoming area keeps the files:
+a failover to a PostgreSQL replica that was behind, or a recovery to an earlier
+time. At its next start the server finds such files named by no row. It removes
+one only when the database shows it was let go:
+
+- the last decision made of it let it go: its quarantine record was rejected or
+  put in place of an instance, its reception was discarded, a purged delete
+  cleared it, or the reception that took it on has ended. A later release that
+  still waits for its check keeps the file, whatever came before;
+- or the catalog holds the same bytes, in the form the file's receiver archives
+  in, and the storage has the object. While the storage does not show it, the
+  file stays and the log says so.
+
+Any other file is taken in again as if it had just arrived, by the rules of its
+receiver, or of the one it was last released through, and is archived once or
+held in quarantine with its bytes. One of data a delete removed is held as
+`was_deleted` and not kept. One whose receiver no longer exists is held as
+`unrouted`. One the archive holds only in the other form, de-identified where the
+receiver archives as received or the other way round, is held as `deid_failed`
+for a person to decide: it can be released only through a receiver that
+de-identifies, so to archive it as received, send it again. One that came through a transfer is archived only
+de-identified. The log names each by its receiver and the file's id, and counts
+them under `taken_in`. When the database cannot be read, the start fails, and no
+file it could not judge is removed.
+
+Receivers are in the database too, so their settings go back with it. After a
+recovery to an earlier time, check them before you start the server,
+de-identification above all: the files taken in again are archived by the
+settings they find. With the server stopped, read them in the tenant's database,
+in the table `receivers`, whose column `config` names the de-identification
+profile.
+
+Rows lost for files already archived are another matter: the catalog is
+rebuilt from the storages ([Reconcile a site's own point-in-time
+recovery](../operate/backup.md#reconcile-a-sites-own-point-in-time-recovery)).
+
 ## Its states
 
 ```mermaid

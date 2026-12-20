@@ -4,6 +4,7 @@ package deface
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -38,6 +39,11 @@ const (
 	// frame at a time: 2³⁰ is 2048 by 2048 by 256, well past any head, and
 	// keeps a hostile series from holding a worker for hours.
 	maxVoxels = 1 << 30
+	// maxFills bounds the stored values one image may hold the background as,
+	// its frames' rescales differing: each is a pass over the image's pixels,
+	// so a hostile image with a rescale a frame cannot hold a worker for
+	// hours.
+	maxFills = 256
 	// workingSpacing is the grid, in millimeters, the series is averaged to
 	// as it is read: the pyramid's finest level.
 	workingSpacing = 2.0
@@ -88,7 +94,8 @@ type head struct {
 	toPatient Affine
 	// infos are the pixel layout of each data set of the series.
 	infos []*dataset.PixelDataInfo
-	// fills are the stored value each data set's masked pixels take.
+	// fills are the stored value the masked pixels of each slice of the stack
+	// take: the frames of one image may each have a rescale of their own.
 	fills []int64
 	// working is the series averaged to workingSpacing, in physical units
 	// (Rescale Slope and Intercept applied).
@@ -151,16 +158,11 @@ func scope(series []*dataset.Dataset) (string, *refusal) {
 	return modality, nil
 }
 
-// tagGantryTilt is Gantry/Detector Tilt (PS3.3 C.8.2.1, CT Image).
-var tagGantryTilt = tag.New(0x0018, 0x1120)
-
 // assembled maps go-dicom's refusal of a stack to a Reason, and turns down
-// the stacks the library takes as a volume but the fit does not: slices
-// stacked off their normal, a tilt declared on any slice, and slices at
-// unequal distances. The fit places the stack by one step along the normal
-// (stackAffine); a sheared or irregular stack would put the mask beside the
-// face. Each stays refused until a series of its kind is defaced and proven
-// as the others are (brain clear, no face found after).
+// the stacks the library takes as a volume but the fit does not: slices at
+// unequal distances, and a tilt that cannot be trusted (unfitted). A CT
+// taken with its gantry tilted is a sheared stack, whose true geometry the
+// fit places it by (stackAffine).
 func assembled(series []*dataset.Dataset) (*volume.Volume, *refusal) {
 	v, err := volume.Assemble(series, volume.Options{})
 	if err == nil {
@@ -190,13 +192,8 @@ func assembled(series []*dataset.Dataset) (*volume.Volume, *refusal) {
 // a slice missing has its distances at whole multiples of the smallest; any
 // other unequal distances are uneven.
 func unfitted(series []*dataset.Dataset, v *volume.Volume) *refusal {
-	if v.Sheared {
-		return refuse(ReasonTilt, "the slices are stacked %.1f degrees off their normal", v.Tilt)
-	}
-	for i, ds := range series {
-		if tilt := textOf(ds, tagGantryTilt); tilt != "" && strings.Trim(tilt, "+-0.") != "" {
-			return refuse(ReasonTilt, "data set %d has Gantry/Detector Tilt %s", i, tilt)
-		}
+	if r := tiltOf(series, v); r != nil {
+		return r
 	}
 	if v.Regular || len(v.Intervals) == 0 {
 		return nil
@@ -209,7 +206,7 @@ func unfitted(series []*dataset.Dataset, v *volume.Volume) *refusal {
 	for k, d := range v.Intervals {
 		ratio := d / smallest
 		whole := math.Round(ratio)
-		if math.Abs(d-whole*smallest) > volume.DefaultSpacingTolerance*whole {
+		if math.Abs(d-float64(whole*smallest)) > volume.DefaultSpacingTolerance*whole {
 			return refuse(ReasonUnevenSpacing, "slices %d and %d are %.3f mm apart where the closest are %.3f mm", k, k+1, d, smallest)
 		}
 		gap = gap || whole > 1
@@ -221,20 +218,21 @@ func unfitted(series []*dataset.Dataset, v *volume.Volume) *refusal {
 }
 
 // stackAffine maps a pixel of the stack, (column, row, slice), to patient
-// coordinates: a column steps along the row direction by the column spacing
-// (Pixel Spacing's second value), a row along the column direction by the
-// row spacing (its first), a slice along the normal by the slice spacing
-// (PS3.3 C.7.6.2.1.1).
+// coordinates (PS3.3 C.7.6.2.1.1). The step from a slice to the next is the
+// one between their positions, not the normal: the two differ in a stack
+// taken with the gantry tilted.
 func stackAffine(v *volume.Volume) Affine {
-	var a Affine
-	origin := v.Frames[0].Position
-	for r := range 3 {
-		a[r][0] = v.Orientation[r] * v.PixelSpacing[1]
-		a[r][1] = v.Orientation[3+r] * v.PixelSpacing[0]
-		a[r][2] = v.Normal[r] * v.Spacing
-		a[r][3] = origin[r]
-	}
-	return a
+	m := v.Affine()
+	return Affine{m[0], m[1], m[2]}
+}
+
+// stackSpacing is the distance between the slices of a regular stack along
+// their normal, which Volume.Spacing is too, to the last bit the same on
+// every machine (dot3).
+func stackSpacing(v *volume.Volume) float64 {
+	o := v.Orientation
+	normal := cross3([3]float64(o[:3]), [3]float64(o[3:]))
+	return math.Abs(dot3(v.Step, normal)) / math.Sqrt(dot3(normal, normal))
 }
 
 // extentOf checks the stack's size and spacing against what a head is.
@@ -268,7 +266,7 @@ func extentOf(v *volume.Volume) *refusal {
 
 // pixelsOf checks that every data set's pixels are a layout the engine
 // reads and fills: one sample a pixel, grayscale, whole numbers of 8, 16 or
-// 32 bits (PS3.3 C.7.6.3).
+// 32 bits, High Bit one less than Bits Stored (PS3.3 C.7.6.3, PS3.5 8.1.1).
 func pixelsOf(series []*dataset.Dataset) ([]*dataset.PixelDataInfo, *refusal) {
 	infos := make([]*dataset.PixelDataInfo, len(series))
 	for i, ds := range series {
@@ -296,6 +294,10 @@ func pixelsOf(series []*dataset.Dataset) ([]*dataset.PixelDataInfo, *refusal) {
 		default:
 			return nil, refuse(ReasonUnsupportedPixels, "data set %d has %d bits allocated", i, info.BitsAllocated)
 		}
+		// Anything else is a retired form, whose values begin above bit 0.
+		if info.HighBit != info.BitsStored-1 {
+			return nil, refuse(ReasonUnsupportedPixels, "data set %d has High Bit %d and %d bits stored; High Bit is one less", i, info.HighBit, info.BitsStored)
+		}
 		infos[i] = info
 	}
 	return infos, nil
@@ -313,7 +315,8 @@ type frames struct {
 
 // physical returns frame index of data set source as physical values (the
 // stored value with Bits Stored and Pixel Representation applied, then
-// Rescale Slope and Intercept), and its stored values as integers when
+// the frame's own Rescale Slope and Intercept, which an enhanced image may
+// hold per frame, PS3.3 C.7.6.16.2.9), and its stored values as integers when
 // stored is not nil.
 func (f *frames) physical(source, index int, out []float32, stored []int64) error {
 	if f.pixels == nil || f.source != source {
@@ -330,10 +333,7 @@ func (f *frames) physical(source, index int, out []float32, stored []int64) erro
 		return refuse(ReasonPixelsUnreadable, "data set %d: frame %d is not in its %d bytes of pixels", source, index, len(f.pixels))
 	}
 	frame := f.pixels[index*size : (index+1)*size]
-	slope, intercept := info.RescaleSlope, info.RescaleIntercept
-	if slope == 0 {
-		slope = 1
-	}
+	slope, intercept := f.series[source].Rescale(index)
 	bits := info.BitsStored
 	if bits <= 0 || bits > info.BitsAllocated {
 		bits = info.BitsAllocated
@@ -343,8 +343,13 @@ func (f *frames) physical(source, index int, out []float32, stored []int64) erro
 	signed := info.PixelRepresentation == 1
 	for p := range out {
 		var raw uint64
-		for b := range width {
-			raw |= uint64(frame[p*width+b]) << (8 * b)
+		if width == 2 {
+			// Nearly every MR and CT.
+			raw = uint64(binary.LittleEndian.Uint16(frame[2*p:]))
+		} else {
+			for b := range width {
+				raw |= uint64(frame[p*width+b]) << (8 * b)
+			}
 		}
 		raw &= mask
 		v := int64(raw) // #nosec G115 -- raw holds at most 32 bits once masked to Bits Stored.
@@ -354,7 +359,7 @@ func (f *frames) physical(source, index int, out []float32, stored []int64) erro
 		if stored != nil {
 			stored[p] = v
 		}
-		out[p] = float32(float64(v)*slope + intercept)
+		out[p] = float32(float64(float64(v)*slope) + intercept)
 	}
 	return nil
 }
@@ -376,21 +381,32 @@ func assemble(ctx context.Context, series []*dataset.Dataset) (*head, error) {
 	if r != nil {
 		return nil, r
 	}
-	h := &head{modality: modality, volume: v, toPatient: stackAffine(v), infos: infos, fills: make([]int64, len(series))}
+	h := &head{modality: modality, volume: v, toPatient: stackAffine(v), infos: infos, fills: make([]int64, len(v.Frames))}
 	// The fill is known from the attributes, so a series whose pixels cannot
 	// hold it is turned down before any pixel is read.
-	for source, info := range infos {
-		fill, err := fillOf(modality, info, source)
+	distinct := make([]map[int64]bool, len(series))
+	for k, frame := range v.Frames {
+		info := *infos[frame.Source]
+		info.RescaleSlope, info.RescaleIntercept = series[frame.Source].Rescale(frame.Index)
+		fill, err := fillOf(modality, &info, frame.Source)
 		if err != nil {
 			return nil, err
 		}
-		h.fills[source] = fill
+		h.fills[k] = fill
+		if distinct[frame.Source] == nil {
+			distinct[frame.Source] = map[int64]bool{}
+		}
+		distinct[frame.Source][fill] = true
+		if len(distinct[frame.Source]) > maxFills {
+			return nil, refuse(ReasonUnsupportedPixels, "data set %d stores the background as more than %d values", frame.Source, maxFills)
+		}
 	}
-	spacing := [3]float64{v.PixelSpacing[1], v.PixelSpacing[0], v.Spacing}
+	spacing := [3]float64{v.PixelSpacing[1], v.PixelSpacing[0], stackSpacing(v)}
 	n := [3]int{v.Columns, v.Rows, len(v.Frames)}
 	p := newPooler(n, spacing, workingSpacing)
 	reader := &frames{series: series, infos: infos}
 	plane := make([]float32, v.Rows*v.Columns)
+	order := &sliceOrder{ct: modality == "CT"}
 	for k, frame := range v.Frames {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -399,6 +415,10 @@ func assemble(ctx context.Context, series []*dataset.Dataset) (*head, error) {
 			return nil, err
 		}
 		p.addPlane(k, plane)
+		order.add(plane, v.Columns)
+	}
+	if r := order.judge(); r != nil {
+		return nil, r
 	}
 	working, ok := p.result(h.toPatient)
 	if !ok {

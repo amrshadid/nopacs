@@ -112,8 +112,7 @@ jobs:
     # key, or the first run on a branch whose base has none) it compiles
     # everything and takes about fifteen. The limit must leave room for
     # that: a cold run that is stopped saves no cache, so the next run is
-    # cold too and is stopped again, for good. The Go 1.27 leg also runs the
-    # whole tree's tests for linux/386, about 26 minutes of it on a runner.
+    # cold too and is stopped again, for good.
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -129,7 +128,7 @@ jobs:
       # and build caches are kept, keyed on go.sum (and, by setup-go, on the
       # Go version and the system): most of a job's time
       # was compiling modernc.org/sqlite's translation of SQLite, once for
-      # each of vet, vet on 386, lint, the race build, the 386 tests and the
+      # each of vet, vet on 386, lint, the race build and the
       # five static builds, and that output does not change until go.sum
       # does. The Makefile is named too, which gives this job a key apart
       # from the thin cache the Postgres jobs once saved under go.sum alone
@@ -198,13 +197,6 @@ jobs:
           "$VENV_PYTHON" -c 'import cryptography; print("cryptography", cryptography.__version__)'
           make check-seal PYTHON="$VENV_PYTHON"
 
-      # The tests as 32-bit binaries, which an x86-64 Linux runs natively:
-      # int is 32 bits there and the SQLite library is translated for it.
-      # One Go only, to spend fewer minutes.
-      - name: go test, linux/386
-        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
-        run: make test-386
-
       # The SQLite master database read back by SQLite's own command line
       # tool: tables, rows, integrity and foreign key checks, and a dump
       # searched for the sample key's secret (absent) and hash (present).
@@ -255,9 +247,9 @@ jobs:
   # its 15 minutes when the builds were its last steps.
   # go test -race over the whole tree, split by package into six shards that
   # run side by side: on one runner it takes far longer than an hour. Each
-  # shard takes every sixth package of go list, so a package added later
-  # lands in a shard without a change here. The newest Go only; the older Go
-  # builds and vets in the Linux job. A pull request into develop runs only
+  # shard's packages are dealt by scripts/lib/sh/shard.sh, the longest ones
+  # apart, so a package added later lands in a shard without a change here.
+  # The newest Go only; the older Go builds and vets in the Linux job. A pull request into develop runs only
   # the packages its change affects. A shard's packages run side by side,
   # so a long package (internal/api, about 25 minutes alone) can take twice
   # that next to other long ones: hence 80 minutes a run.
@@ -299,7 +291,7 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          pkgs=$(awk -v k="$SHARD" 'NF && NR % 6 == k % 6' <<< "$all")
+          pkgs=$(scripts/lib/sh/shard.sh "$SHARD" 6 <<< "$all")
           if [ -z "$pkgs" ]; then
             echo "No package of this shard is affected by the change."
             exit 0
@@ -723,7 +715,7 @@ jobs:
   # timing differ there. The newest Go only; the older Go is tested on Linux.
   # The tests run about eleven times slower there than on a laptop (SQLite
   # syncs every commit to disk), so the tree is split by package into four
-  # shards that run side by side, every fourth package of go list each, as the
+  # shards that run side by side, dealt by scripts/lib/sh/shard.sh, as the
   # race job does.
   windows:
     name: Windows - Go 1.27 ${{ matrix.shard }}/4
@@ -759,7 +751,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 4 == k % 4')
+          pkgs=$(go list ./... | scripts/lib/sh/shard.sh "$SHARD" 4)
           echo "$pkgs"
           go test -count=1 -timeout 50m $pkgs
 
@@ -965,6 +957,78 @@ jobs:
         continue-on-error: true
         run: make client-ts-audit
 
+  # The crash tests: a server or a worker stopped at a named step, in builds
+  # with the tag "interrupt" that no other job compiles, then started again and
+  # finished (make test-interrupt), on SQLite and Postgres.
+  crash:
+    name: Crash and recovery
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+          POSTGRES_DB: nopacs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nopacs_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NOPACS_TEST_POSTGRES: postgres://postgres:ci-throwaway-password@127.0.0.1:5432/nopacs_test?sslmode=disable
+      NOPACS_REQUIRE_POSTGRES: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A cache of its own: the tag and the race detector make other builds
+      # than any other job's.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/interrupt/on.go
+
+      - name: Stopped at each step, then finished
+        run: make test-interrupt
+
+  # The tests as 32-bit binaries, which an x86-64 Linux runs natively: int is
+  # 32 bits there and the SQLite library is translated for it. One Go only, to
+  # spend fewer minutes, and a job of its own: beside the checks of the Linux
+  # job it took that job to its limit on a slow runner. On a full run only.
+  bits32:
+    name: Tests on 32 bits
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A cache of its own: no other job builds the tests for linux/386.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/deface/race_off_test.go
+
+      - name: go test, linux/386
+        run: make test-386
+
   # The one check the rulesets require. A ruleset that listed every job would
   # pass a job renamed or removed here, because nothing would report under the
   # old name; one gate that depends on every job keeps that list in this file,
@@ -980,9 +1044,11 @@ jobs:
       - docs
       - docs-showcase
       - linux
+      - bits32
       - race
       - builds
       - postgres
+      - crash
       - server
       - proof
       - proof-reception

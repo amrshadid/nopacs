@@ -30,6 +30,26 @@ All notable changes to NoPACs are written here. The form is
   from the old version's tag: every row and file compared before and after, a
   server killed while it migrates, a migration that fails, and the way back
   to the old version ([upgrading](docs/operate/upgrading.md)).
+- `nopacs-server key rotate` gives the installation key file a new version and
+  seals every secret again under it, in the master database and each tenant's,
+  with the server stopped. It changes nothing if a value does not open, and
+  then prints its tenant and place and what to do, a line each, beginning with
+  a tenant that is read only. Run again after being stopped, it seals what is
+  left; it names and leaves a tenant whose database does not answer. When it
+  finds values left under an older version, as after the restore of an older
+  backup, it seals those, adds no version and says so: run it again to replace
+  a key file someone may have seen. `nopacs-server key status` shows how many
+  values each version seals, per tenant. Earlier versions stay in the file, so
+  audit checkpoints, storage records and backups still verify. Download links,
+  codes of undecided key requests, page tokens of ordered searches and the
+  confirmations of previews made before a rotation are refused after it. What
+  a rotation does not protect is in `docs/operate/key-rotation.md`.
+- `nopacs-server tenant import --drop-unopened-values` imports an export of an
+  earlier version without the sealed values its transfer key does not open,
+  for when the exporting installation cannot export again. What held each is
+  turned off or ended, and the output names it with the command that gives it
+  again. The tenant's own secrets and its storages' credentials are never left
+  out.
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
@@ -698,6 +718,19 @@ All notable changes to NoPACs are written here. The form is
   though the job went on and ended well.
 - A start that stops because the master database cannot be migrated, or was
   upgraded by a newer version, says that it is the master database.
+- A held file released through a receiver that de-identifies, when the server
+  stopped before it checked the file, is checked by that receiver at the next
+  start. Before, a file held by a later step than its arrival was checked by
+  the receiver it first came to, which could archive it with its identifiers,
+  or, when an import or a transfer had brought it, was removed.
+- A received file whose database row was lost, by a failover to a replica that
+  was behind or a recovery to an earlier time, is no longer removed from the
+  incoming area at the next start. It is removed only when the latest decision
+  made of it let it go, or the catalog and the storage hold it in the form its
+  receiver archives in; otherwise it is taken in again, or held when the
+  archive has it only in the other form ([receiving](docs/use/receiving.md)).
+- A second copy of a received file is kept when the first one's bytes are gone.
+- One unreadable file in the incoming area no longer stops a tenant's start.
 - De-identification removes the whole of an overlay whose Overlay Data the
   profile does not keep: its description, label, rows and columns too, at
   the top level and inside sequence items, and any overlay in a group the
@@ -717,6 +750,24 @@ All notable changes to NoPACs are written here. The form is
   nothing, is written in the change's own transaction.
 - The preview and the result of a transfer to another tenant say that topics
   are not carried.
+- A tenant's export carries every sealed value. The secrets and credentials of
+  webhooks, the credentials of nodes, and what retrieves, commitment requests
+  and worklist steps hold were left under the exporting installation's key
+  file, and opened nowhere after the import. An export made before this is
+  refused at import, its values named, with nothing written: export the tenant
+  again, or import it with `--drop-unopened-values`.
+- Defacing refuses a head that does not lie the way its geometry says
+  (backward, feet first, mirrored, on its side) where it can tell, a head of
+  which too little is in the field of view, and pictures that are not in the
+  order of their positions. Such a series could be recorded as defaced with
+  its face left and part of its brain filled.
+- Defacing takes a CT with a tilted gantry (up to 32 degrees), a head turned
+  to a side in the scanner, an MR with a thin scalp over a dark skull, and an
+  MR whose background is noise as bright as the brain. It reads and fills
+  each frame of an enhanced image by that frame's own rescale, compares a
+  tilt recorded for a frame with the slices' positions, refuses pixels whose
+  High Bit is not one less than Bits Stored, and gives the same result for a
+  series on every processor.
 - A receiver that de-identifies quarantines a file in an unknown transfer
   syntax instead of reading it by guess.
 - A C-FIND series or image answer declares its character set when it holds

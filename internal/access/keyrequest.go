@@ -85,9 +85,10 @@ const (
 	// request already holds, which 70 random bits make all but impossible.
 	MessageAskAgain = "the request could not be made; ask again"
 	// MessageCodeKeyGone answers an approval of a request whose code was
-	// made with a version of the installation key the key file no longer
-	// holds: no code can be compared, so the asker asks again.
-	MessageCodeKeyGone = "the request's code was made with an installation key version the key file no longer holds; the asker asks again"
+	// made before the installation key file was given its newest version: a
+	// code under an older one may be anyone's who saw the old file, so none
+	// is compared and the asker asks again.
+	MessageCodeKeyGone = "the request's code was made before the installation key file was rotated; the asker asks again"
 )
 
 // The reasons the entries of key requests record, for the admin who reads
@@ -503,7 +504,8 @@ func (a *Access) requestKey(ctx context.Context, facts Request, ask KeyAsk, atOn
 	}
 	// The code is made with the key file's version of now, which the request
 	// keeps: the status call and the approval make it again with that one,
-	// whatever version the key file has been given since.
+	// while it is still the newest. A newer version ends the code, since
+	// whoever saw the old key file could tell it (MessageCodeKeyGone).
 	r.CodeVersion = a.keys.SealVersion()
 	code, err := a.requestCode(made.ID, r.CodeVersion)
 	if err == nil {
