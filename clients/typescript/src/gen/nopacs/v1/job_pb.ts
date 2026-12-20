@@ -4635,13 +4635,19 @@ export const JobService: GenService<{
    * anything changes and answered permission denied to an operator. A
    * send job resumed sends again, which an operator may ask, as making it.
    *
-   * Role: operator on the tenant, never a masked key: a person decides how
-   * much of the archive goes at once, and where.
+   * A masked key (Key.masked) resumes a send job as it makes one: to a
+   * sender the tenant's setting mask.send-to lists and that is not marked
+   * allow_identified; from then on the job is held to that rule while it
+   * sends, whoever made it, and is canceled when its sender no longer passes.
+   * It never resumes a batch delete: how much of the
+   * archive goes at once is a person's decision.
+   *
+   * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the job's id as its object.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; a masked
-   * key, which never deletes or sends in bulk; an operator resuming a batch
-   * delete), invalid, not found (the tenant has no
+   * key resuming a batch delete, or a send job to a sender it may not send
+   * to; an operator resuming a batch delete), invalid, not found (the tenant has no
    * job with that id; a tenant that does not exist, for a caller who may
    * list every tenant), precondition (the job is of a kind that does not
    * pause, or has ended; a tenant moved or fenced, with ErrorInfo reason

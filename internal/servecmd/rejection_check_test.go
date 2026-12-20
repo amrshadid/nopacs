@@ -232,7 +232,7 @@ func (r *rejRig) waitVisible(what, study string, want []string) {
 			return
 		}
 		if time.Now().After(deadline) {
-			r.t.Fatalf("%s: study %s shows %v, want %v\n%s", what, study, got, want, r.child.stderr.String())
+			r.t.Fatalf("%s: study %s shows %v, want %v\n%s", what, study, got, want, r.child.logText())
 		}
 		time.Sleep(time.Second)
 	}
@@ -380,7 +380,7 @@ func (r *rejRig) waitArchived(n int) {
 		for _, x := range list.Receptions {
 			switch x.Step {
 			case "RECEPTION_STEP_FAILED":
-				r.t.Fatalf("a reception failed:\n%s", r.child.stderr.String())
+				r.t.Fatalf("a reception failed:\n%s", r.child.logText())
 			case "RECEPTION_STEP_DONE", "RECEPTION_STEP_QUARANTINED":
 			default:
 				return false

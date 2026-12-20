@@ -15,11 +15,12 @@
 // padding (44 characters). Fields are separated by one space; a line ends
 // with a line feed, or with a carriage return and a line feed. No two lines
 // share a version. The highest version seals; every version in the file
-// opens, so a key can be rotated later by adding a line, with no change of
-// format.
+// opens, so a key is rotated by adding a line, with no change of format.
 //
 // CreateKeyFile writes a new file with one key, version 1, and never replaces
-// a file that exists. LoadKeyFile refuses a file that other users may open or
+// a file that exists. AddKeyVersion adds a version to a file, keeping every
+// line it holds: nothing here removes one, since signatures and backups name
+// the version that made them. LoadKeyFile refuses a file that other users may open or
 // change, and says how to fix that, because anyone who can read the file can
 // open every secret it sealed, and anyone who can replace it can make the
 // archive seal under a key they know. What that means differs between
@@ -93,6 +94,11 @@
 // for the fingerprint a claim of an idempotency key keeps of its request
 // (Keys.FingerprintMAC), and "nopacs/retrieve-study/v1" for the key a
 // retrieve keeps for each study it asks for (DerivedKey.StudyMAC).
+// Derive uses the highest version, but for the purposes whose key must not
+// change when a version is added, which use the lowest (pinned). What is
+// short-lived and grants something (a download link, a key request's code, a
+// page token) is taken under the highest version alone (onlyNewest); what
+// must verify for good, under the version it names.
 // Purposes are a closed set of
 // constants, so no caller can choose a label, and a key derived for one
 // purpose is refused by the code of another. A derived key, and the Ed25519

@@ -110,6 +110,31 @@ func (k Sending) setStorageOwner(ctx context.Context, storage string, generation
 	})
 }
 
+// SettleStorageOwner applies, in the transaction that adds the storage of name
+// or moves its files elsewhere, what its new place makes of the owner row the
+// database holds for the name (tenant.OwnerSettle), or refuses the change. No
+// row is changed when there is none, and nothing is judged without s.
+func (k Sending) SettleStorageOwner(ctx context.Context, tx SendingTx, name string, s *tenant.OwnerSettle) error {
+	if s == nil {
+		return nil
+	}
+	held := tenant.StorageOwner{Storage: name}
+	var w, prev DBTime
+	found, err := tx.QueryRow(ctx, `SELECT generation, written, pending, previous FROM storage_owners WHERE storage = ?`+k.D.Lock, []any{name},
+		&held.Generation, &w, &held.Pending, &prev)
+	if err != nil {
+		return err
+	}
+	held.Written, held.Previous = w.T, prev.T
+	next, err := s.Settle(held)
+	if err != nil || !found || next == held {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ?, previous = ? WHERE storage = ?`, next.Generation,
+		k.D.Time(next.Written), k.D.Bool(next.Pending), k.nullTime(next.Previous), name)
+	return err
+}
+
 // adoptedRow is what a correction's row says when a record is adopted.
 type adoptedRow struct {
 	state       corr.State
@@ -166,7 +191,7 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 			if err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, &c, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
+			if err := k.undoDeleteIn(ctx, tx, &c, nil, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `UPDATE corrections SET records_state = ? WHERE id = ?`, string(rec.State), rec.ID)
@@ -423,6 +448,11 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 			if err := k.hideTarget(ctx, tx, id, r, d.Snapshots); err != nil {
 				return err
 			}
+			if r.instance != nil {
+				if err := applyDeleteSearch(ctx, tx, id, r, d.Search); err != nil {
+					return err
+				}
+			}
 			// As the delete's publish does: a series hidden whole leaves the
 			// replicas' rows, one an instance delete changed is queued
 			// again. The restore's step carries no time; a replica's
@@ -529,8 +559,9 @@ func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Corre
 	if rec.TargetIDs != nil {
 		ids = *rec.TargetIDs
 	}
-	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ? WHERE id = ?`,
-		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ?,
+		rejection_id = ?, manual_purge = ? WHERE id = ?`,
+		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.RejectionID, k.D.Bool(rec.ManualPurge), rec.ID); err != nil {
 		return err
 	}
 	switch {

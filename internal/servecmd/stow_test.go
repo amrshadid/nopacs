@@ -211,7 +211,7 @@ func (s *stowSite) waitArchived() int {
 		archived = 0
 		for _, r := range list.Receptions {
 			if r.Step == "RECEPTION_STEP_FAILED" {
-				s.t.Fatalf("a reception failed:\n%s", s.child.stderr.String())
+				s.t.Fatalf("a reception failed:\n%s", s.child.logText())
 			}
 			if r.Step != "RECEPTION_STEP_DONE" {
 				return false

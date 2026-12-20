@@ -38,6 +38,7 @@ func runRejections(t *testing.T, open OpenEvents) {
 		{"RejectionBlocked", testRejectionBlocked},
 		{"RejectionDeletesShareSeries", testRejectionDeletesShareSeries},
 		{"RejectionPartlyUndone", testRejectionPartlyUndone},
+		{"RejectionAudited", testRejectionAudited},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,7 +124,8 @@ func (e *cenv) rejectionWorldOf(finished bool) rejectionWorld {
 	nb.Caller = tenant.Caller{KeyID: "K1234567890a", Address: "192.0.2.8:40000"}
 	nb.Scope, nb.BeforeStorage = tenant.ScopeTenant, time.Hour
 	nc := e.note(2, 30, tenant.TitlePatientSafety, rejectionRef(2, 1))
-	nc.Ignored = tenant.IgnoredCaller
+	refused := e.audit()
+	nc.Ignored, nc.Audit = tenant.IgnoredCaller, &refused
 	for i, n := range []tenant.RejectionNote{na, nb, nc} {
 		_, err := e.commitNotes(a, i, []tenant.RejectionNote{n})
 		e.ok(fmt.Sprintf("CommitSeries with note %d", i), err)
@@ -607,7 +609,7 @@ func testRejectionUndo(e *cenv) {
 		e.Fatalf("after the two deletes the catalog totals %+v, want two instances fewer than %+v with the one that arrived", got, before)
 	}
 
-	_, err = e.rej().UndoneRejection(e.ctx, w.a.ID, at(500))
+	_, err = e.rej().UndoneRejection(e.ctx, w.a.ID, at(500), nil, nil)
 	e.wantKind("UndoneRejection with deletes standing", err, fault.Precondition)
 	e.wantRejectionCounts("after a refused undo", w.a.ID, map[tenant.RejectionOutcome]int64{tenant.RejectionTargetApplied: 2, tenant.RejectionHeld: 1,
 		tenant.RejectionOtherStudy: 1})
@@ -615,7 +617,7 @@ func testRejectionUndo(e *cenv) {
 		_, err := e.p.UndoCorrection(e.ctx, id, "the wrong rejection", at(600+i), e.audit(), nil)
 		e.ok("UndoCorrection", err)
 	}
-	undone, err := e.rej().UndoneRejection(e.ctx, w.a.ID, at(700))
+	undone, err := e.rej().UndoneRejection(e.ctx, w.a.ID, at(700), nil, nil)
 	e.ok("UndoneRejection", err)
 	if undone.State != tenant.RejectionUndone || !undone.Changed.Equal(at(700)) || undone.Counts[tenant.RejectionTargetUndone] != 2 ||
 		undone.Counts[tenant.RejectionHeld] != 1 || undone.Counts[tenant.RejectionOtherStudy] != 1 || undone.Counts[tenant.RejectionTargetApplied] != 0 ||
@@ -637,7 +639,7 @@ func testRejectionUndo(e *cenv) {
 	if len(ev) != 1 || ev[0].Rejection != w.a.ID || ev[0].State != tenant.RejectionUndone || ev[0].Counts[tenant.RejectionTargetUndone] != 2 {
 		e.Fatalf("the withdrawn events are %+v, want one for a", ev)
 	}
-	again, err := e.rej().UndoneRejection(e.ctx, w.a.ID, at(800))
+	again, err := e.rej().UndoneRejection(e.ctx, w.a.ID, at(800), nil, nil)
 	e.ok("UndoneRejection again", err)
 	if again.State != tenant.RejectionUndone || !again.Changed.Equal(at(700)) || len(e.rejectionEvents(tenant.EventRejectionWithdrawn)) != 1 {
 		e.Fatalf("an undo asked again answers %+v, want the rejection as it was undone, with no second event", again)
@@ -649,11 +651,11 @@ func testRejectionUndo(e *cenv) {
 		e.Fatalf("after the undo %d rejections are to apply (%v), want only b", len(todo), err)
 	}
 
-	_, err = e.rej().UndoneRejection(e.ctx, w.c.ID, at(800))
+	_, err = e.rej().UndoneRejection(e.ctx, w.c.ID, at(800), nil, nil)
 	e.wantKind("UndoneRejection of an ignored rejection", err, fault.Precondition)
-	_, err = e.rej().UndoneRejection(e.ctx, e.newID(900), at(800))
+	_, err = e.rej().UndoneRejection(e.ctx, e.newID(900), at(800), nil, nil)
 	e.wantKind("UndoneRejection of an id no rejection has", err, fault.NotFound)
-	b, err := e.rej().UndoneRejection(e.ctx, w.b.ID, at(810))
+	b, err := e.rej().UndoneRejection(e.ctx, w.b.ID, at(810), nil, nil)
 	e.ok("UndoneRejection of a rejection never started", err)
 	if b.State != tenant.RejectionUndone || b.Counts[tenant.RejectionNotFound] != 1 || b.Counts[tenant.RejectionUndecided] != 0 || b.JobID != "" {
 		e.Fatalf("an undone rejection never started is %+v, want its undecided target not_found and no job", b)
@@ -697,7 +699,7 @@ func testRejectionUndoAfterPurge(e *cenv) {
 		e.Fatalf("the purged delete is %s", f.State)
 	}
 
-	_, err = e.rej().UndoneRejection(e.ctx, w.a.ID, at(950))
+	_, err = e.rej().UndoneRejection(e.ctx, w.a.ID, at(950), nil, nil)
 	e.wantKind("UndoneRejection after a purge", err, fault.Precondition)
 	_, err = e.p.UndoCorrection(e.ctx, first.ID, "too late", at(951), e.audit(), nil)
 	e.wantKind("UndoCorrection of a purged delete", err, fault.Precondition)

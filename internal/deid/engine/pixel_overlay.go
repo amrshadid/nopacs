@@ -18,6 +18,7 @@ const (
 	overlayBitsAllocated = 0x0100
 	overlayBitPosition   = 0x0102
 	overlayData          = 0x3000
+	overlayComments      = 0x4000
 )
 
 // tagHighBit is High Bit (0028,0102), the top bit of the image's stored
@@ -25,11 +26,68 @@ const (
 const tagHighBit = 0x00280102
 
 // The overlay groups: 6000 to 601E, even (PS3.5 7.6); an odd group is
-// private.
+// private. Files hold overlays in the even groups after them too, up to
+// 60FE, which no part of the standard defines and no base names.
 const (
 	firstOverlayGroup = 0x6000
 	lastOverlayGroup  = 0x601E
+	lastGroup60xx     = 0x60FE
 )
+
+// isOverlayGroup reports whether g is the group of an overlay plane, one
+// outside the groups the standard defines included.
+func isOverlayGroup(g uint16) bool {
+	return g >= firstOverlayGroup && g <= lastGroup60xx && g%2 == 0
+}
+
+// overlayDecision returns what the profile decides for the Overlay Data of
+// group g beside the element at loc. A group past 601E has no row in PS3.15
+// Table E.1-1, so a base says nothing of it: when no rule names its data, it
+// is removed unless the profile keeps the data of every group the standard
+// defines.
+func (r *run) overlayDecision(g uint16, loc profile.Location) Decision {
+	of := func(g uint16) Decision {
+		return Decide(r.en.dec, profile.Location{Sequences: loc.Sequences, Tag: uint32(g)<<16 | overlayData, VR: "OW",
+			ContentItem: loc.ContentItem, ValueType: loc.ValueType}, r.facts)
+	}
+	dec := of(g)
+	if g <= lastOverlayGroup || dec.Rule >= 0 {
+		return dec
+	}
+	for std := uint16(firstOverlayGroup); std <= lastOverlayGroup; std += 2 {
+		if of(std).Action.Kind != ActKeep {
+			dec.Action = Action{Kind: ActRemove}
+			break
+		}
+	}
+	return dec
+}
+
+// overlayGoes reports whether the element at loc belongs to an overlay whose
+// Overlay Data the profile does not keep there: at the top level, or in the
+// item loc is in. PS3.15 Table E.1-1 names only the data and the comments of
+// an overlay group; its Overlay Description (60xx,0022) and Overlay Label
+// (60xx,1500) are free text that may name the patient, and its rows, columns
+// and origin describe a plane that is no longer there. So what no rule names
+// of the group goes with the data.
+func (r *run) overlayGoes(loc profile.Location) bool {
+	g := tag.Tag(loc.Tag).Group()
+	if !isOverlayGroup(g) {
+		return false
+	}
+	if g > lastOverlayGroup && tag.Tag(loc.Tag).Element() == overlayComments {
+		// The table names the comments apart from the data, in the standard's
+		// groups only: here they go unless the profile keeps them in all.
+		for std := uint16(firstOverlayGroup); std <= lastOverlayGroup; std += 2 {
+			of := loc
+			of.Tag = uint32(std)<<16 | overlayComments
+			if Decide(r.en.dec, of, r.facts).Action.Kind != ActKeep {
+				return true
+			}
+		}
+	}
+	return r.overlayDecision(g, loc).Action.Kind != ActKeep
+}
 
 // embeddedOverlays returns the bits of native Pixel Data that hold an
 // overlay the profile removes, with an entry for each in the record.
@@ -63,7 +121,7 @@ func (r *run) embeddedOverlays(info *dataset.PixelDataInfo) ([]int, error) {
 	cleared := map[int]bool{}
 	for _, t := range ds.Tags() {
 		g := t.Group()
-		if g < firstOverlayGroup || g > lastOverlayGroup || g%2 == 1 || seen[g] {
+		if !isOverlayGroup(g) || seen[g] {
 			continue
 		}
 		seen[g] = true
@@ -85,7 +143,7 @@ func (r *run) embeddedOverlays(info *dataset.PixelDataInfo) ([]int, error) {
 			continue
 		}
 		data := uint32(g)<<16 | overlayData
-		dec := Decide(r.en.dec, profile.Location{Tag: data, VR: "OW"}, r.facts)
+		dec := r.overlayDecision(g, profile.Location{})
 		switch dec.Action.Kind {
 		case ActKeep:
 			continue

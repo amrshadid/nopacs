@@ -100,20 +100,31 @@ func topicBatches(st tenant.Store) (tenant.TopicBatches, error) {
 // exist. A job whose own part cannot be read is hidden: the rule fails
 // closed.
 func jobHidden(ctx context.Context, d access.Decision, p tenant.Pipeline, j tenant.Job) bool {
+	hidden, err := judgeJob(ctx, d, p, j)
+	return hidden || err != nil
+}
+
+// judgeJob is jobHidden's decision, with the error of a job whose own part
+// could not be read, which decides nothing: a caller that keeps decisions
+// keeps none then.
+func judgeJob(ctx context.Context, d access.Decision, p tenant.Pipeline, j tenant.Job) (bool, error) {
 	if d.Masked() && j.Kind == tenant.JobRejection {
 		// A rejection's job is never a masked key's: the rejection itself
 		// does not exist for it (RejectionService).
-		return true
+		return true, nil
 	}
 	if !d.Masked() || j.Kind != tenant.JobTopicsBatch {
-		return false
+		return false, nil
 	}
 	tb, ok := p.(tenant.TopicBatches)
 	if !ok {
-		return true
+		return true, nil
 	}
 	tj, err := tb.TopicsBatchJob(ctx, j.ID)
-	return err != nil || !tj.Masked
+	if err != nil {
+		return true, err
+	}
+	return !tj.Masked, nil
 }
 
 // noJobFor returns the answer for a job id the tenant does not have when

@@ -477,7 +477,7 @@ func (u *unitRun) build() error {
 // buildSeries reads one series and writes it into the shadow, or what of it was
 // left out and why.
 func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides, auth recordAuth, prog tenant.RebuildProgress) (tenant.RebuildProgress, error) {
-	r, err := readSeries(u.ctx, st, storage, k.path, auth)
+	r, err := readSeries(u.ctx, st, storage, k.path, h, auth)
 	if err != nil {
 		return prog, err
 	}

@@ -547,14 +547,8 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		}
 		p.wake()
 		p.arrivedForRejections()
-		if len(c.Notes) > 0 {
-			rcv, err := p.receiverFor(ctx, r)
-			if err == nil {
-				p.auditIgnoredNotes(ctx, rcv, c.Notes)
-			}
-			if p.cfg.Rejections != nil {
-				p.cfg.Rejections()
-			}
+		if len(c.Notes) > 0 && p.cfg.Rejections != nil {
+			p.cfg.Rejections()
 		}
 		var bytes int64
 		for _, wr := range part {

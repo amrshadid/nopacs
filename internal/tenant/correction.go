@@ -176,6 +176,13 @@ type Corrections interface {
 	// of the catalog that has taken one of the delete's labels since is a
 	// precondition failure.
 	UndoCorrection(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
+	// UndoDelete is UndoCorrection given line, for a delete of one
+	// instance: that instance's line of its series' metadata, nil when it
+	// could not be read. A series whose search values were read from the
+	// instance has them read again from the line. Without it the series has
+	// the values kept at the delete, and none of an attribute filled since
+	// from another of its files.
+	UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
 	// StartPurge moves a committed correction to purging. With audit nil it
 	// is the server's, and only a correction whose PurgeAfter has come and
 	// that is not unresolved moves (never one with ManualPurge, whose
@@ -629,7 +636,10 @@ type CorrectionCommit struct {
 	// search row the new revision's header gives each series, read from the
 	// file of the series with the lowest UID that was changed. The publish
 	// writes it when the series' row was read from that file or from one
-	// with a higher UID, keeping the row it replaces for an undo.
+	// with a higher UID, keeping the row it replaces for an undo. For a
+	// delete of one instance it is the row of the lowest instance left,
+	// written when the series' row was read from the instance deleted; a
+	// series without one is then left with no search value.
 	Search map[string]search.Row
 	// Replaced is, for a replace, how its new revision was archived: the
 	// profile version that de-identified it (zero for bytes archived as

@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/settings"
+	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -136,7 +137,7 @@ func (r *maskRig) answers(t *testing.T, c caller) []answer {
 	add("ListPatients", call(cat.ListPatients, &v1.ListPatientsRequest{Tenant: "lab1"}))
 	add("ListStudies", call(cat.ListStudies, &v1.ListStudiesRequest{Tenant: "lab1"}))
 	add("ListStudies by date", call(cat.ListStudies, &v1.ListStudiesRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE,
-		StudyDateStart: "20230101", StudyDateEnd: "20241231"}))
+		StudyDateStart: "20010101", StudyDateEnd: "20181231"}))
 	add("ListSeries", call(cat.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1"}))
 	add("ListSeries by modality", call(cat.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", Modality: "MR"}))
 	add("ListSeries by description", call(cat.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", SeriesDescriptionPrefix: "Head"}))
@@ -211,6 +212,19 @@ func TestMaskAnswersHoldNoIdentifyingValue(t *testing.T) {
 	trueDates := map[string]bool{}
 	for _, d := range r.dates {
 		trueDates[d] = true
+	}
+	// A moved date that could be another patient's true one would read as a
+	// leak in some runs, by the key's random shift.
+	for d := range trueDates {
+		earliest, err := engine.ShiftDate(d, profile.DefaultDateShiftDays)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for o := range trueDates {
+			if o >= earliest && o < d {
+				t.Fatalf("the date %s moved by the mask can be another patient's, %s", d, o)
+			}
+		}
 	}
 	for _, keep := range []string{"", "descriptors", "full-dates", "modified-dates", "patient-characteristics", "device-identity",
 		"descriptors,full-dates,patient-characteristics,device-identity", "descriptors,modified-dates,patient-characteristics,device-identity"} {
@@ -377,8 +391,8 @@ func TestMaskKeptFieldsAreSearchable(t *testing.T) {
 		return out
 	}
 	for _, c := range []*v1.SearchRequest{
-		{Query: `study.date between 2023-01-01 and 2023-03-31`, Level: v1.SearchLevel_SEARCH_LEVEL_STUDY},
-		{Query: `AcquisitionDate >= 2023-04-01`},
+		{Query: `study.date between 2001-01-01 and 2005-12-31`, Level: v1.SearchLevel_SEARCH_LEVEL_STUDY},
+		{Query: `AcquisitionDate >= 2007-01-01`},
 		{Query: `PatientSex == "F" and PatientAge == "047Y"`},
 		{Query: `StationName == "` + testkit.IdentifiedStation + `"`, Order: []*v1.SearchOrder{{Field: "AcquisitionDate", Descending: true}}},
 	} {

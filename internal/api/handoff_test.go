@@ -21,6 +21,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -115,6 +116,18 @@ func (h *testHandoffs) Survey(ctx context.Context, id, name string, st tenant.St
 		return o.Survey(ctx, id, name, st)
 	}
 	return fixed, nil
+}
+
+// SettleOwner implements api.Handoffs: through owners when set; otherwise no
+// storage of the fixture has an owner row.
+func (h *testHandoffs) SettleOwner(ctx context.Context, p place.Tenant, st tenant.Store, s tenant.Storage) (*tenant.OwnerSettle, error) {
+	h.mu.Lock()
+	o := h.owners
+	h.mu.Unlock()
+	if o == nil {
+		return nil, nil
+	}
+	return o.SettleOwner(ctx, p, st, s)
 }
 
 // hold makes every drain wait on a gate until the test lets it go, and

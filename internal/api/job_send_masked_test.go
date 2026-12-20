@@ -152,21 +152,23 @@ func (r *maskRig) jobAnswers(t *testing.T) []answer {
 	return out
 }
 
-// TestMaskedKeyRetriesOnlyToAllowedSenders guards the senders a masked
-// key's retry of a send job may send to, as its new send job may: a sender
-// taken off mask.send-to since the job was made is refused as choosing a
-// destination, and a listed sender marked allow-identified since is
-// refused for its mark, both recorded refused in the installation's log
-// with the mask's details; a masked key resumes no job, whatever its
-// sender, as a resume may delete in bulk; a job a masked key makes is kept
-// as the masked key's; and a plain operator retries and resumes such a
-// job, its retry kept as the masked key's, so the server still judges it
-// as it sends.
-func TestMaskedKeyRetriesOnlyToAllowedSenders(t *testing.T) {
+// TestMaskedKeyRetriesAndResumesOnlyToAllowedSenders guards the senders a
+// masked key's retry or resume of a send job may send to, as its new send
+// job may: a paused job to a sender listed in mask.send-to and unmarked
+// goes on, a person's as its own; a sender taken off the list since the job
+// was made is refused as choosing a destination, and a listed sender marked
+// allow-identified since is refused for its mark, each recorded refused in
+// the installation's log with the mask's details, the job staying paused; a
+// masked reader resumes nothing; a job of a kind that does not pause is
+// refused for its kind; a job a masked key makes is kept as the masked
+// key's; and a plain operator retries and resumes such a job, its retry kept
+// as the masked key's, so the server still judges it as it sends.
+func TestMaskedKeyRetriesAndResumesOnlyToAllowedSenders(t *testing.T) {
 	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
+	maskedReader, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 	patient := d.study.GetPatientLabel()
 	// spare is disabled, so the jobs to it wait queued and send nothing.
 	f.setSetting(tenantScope("lab1"), settings.MaskSendTo, "spare")
@@ -184,24 +186,48 @@ func TestMaskedKeyRetriesOnlyToAllowedSenders(t *testing.T) {
 	}
 	mustCall[*v1.CancelJobResponse](t, "cancel", cancelJob(toRetry)(f.as(d.operator)))
 	mustCall[*v1.PauseJobResponse](t, "pause", pauseCall(toResume)(f.as(d.operator)))
+	persons := d.makeJob(t, "spare", patient).GetId()
+	mustCall[*v1.PauseJobResponse](t, "pause a person's job", pauseCall(persons)(f.as(d.operator)))
+	scrub := mustCall[*v1.CreateJobResponse](t, "a scrub", call(f.as(local).jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1",
+		Kind: &v1.CreateJobRequest_Scrub{Scrub: &v1.ScrubJob{}}})).GetJob().GetId()
+	goesOn := func(t *testing.T, o outcome) {
+		if j := o.res.(*v1.ResumeJobResponse).GetJob(); j.GetPaused() {
+			t.Errorf("the resumed job is %v", j)
+		}
+	}
 	refusedAs := func(reason, id string) *wantAudit {
 		return &wantAudit{outcome: master.OutcomeRefused, tenant: "lab1", reason: reason, object: id,
 			details: map[string]string{access.DetailMasked: "true", access.DetailMask: access.MaskSendTo, "sender": "spare"}}
 	}
 	f.run(t, []tcase{
+		{name: "a masked reader resumes", as: maskedReader, call: resumeCall(toResume), code: connect.CodePermissionDenied},
 		{name: "a resume to a sender listed and unmarked", as: masked, call: resumeCall(toResume),
-			code: connect.CodePermissionDenied, msg: "a masked key may not"},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: toResume, details: map[string]string{access.DetailMasked: "true"}}, check: goesOn},
+		{name: "a resume of a person's job to it", as: masked, call: resumeCall(persons), check: goesOn},
+		{name: "a resume of a person's job to another sender", as: masked, call: resumeCall(plain.GetId()),
+			code: connect.CodePermissionDenied, msg: access.MessageMaskedDestination},
+		{name: "a resume of a job that does not pause", as: masked, call: resumeCall(scrub), code: connect.CodeFailedPrecondition, msg: "only a send job or a batch delete job pauses"},
 	})
+	mustCall[*v1.PauseJobResponse](t, "pause again", pauseCall(toResume)(f.as(masked)))
 	f.setSetting(tenantScope("lab1"), settings.MaskSendTo, "pacs")
 	f.run(t, []tcase{
 		{name: "a retry to a sender taken off the list", as: masked, call: retryJob(toRetry),
 			code: connect.CodePermissionDenied, msg: access.MessageMaskedDestination, audit: refusedAs("where archived data goes", toRetry)},
+		{name: "a resume to a sender taken off the list", as: masked, call: resumeCall(toResume),
+			code: connect.CodePermissionDenied, msg: access.MessageMaskedDestination, audit: refusedAs("where archived data goes", toResume)},
 	})
 	f.setSetting(tenantScope("lab1"), settings.MaskSendTo, "spare")
 	mustCall[*v1.UpdateSenderResponse](t, "mark spare", updateSender(marked("spare"), "allow_identified")(f.as(local)))
 	f.run(t, []tcase{
 		{name: "a retry to a listed sender marked since", as: masked, call: retryJob(toRetry),
 			code: connect.CodePermissionDenied, msg: "allow-identified", audit: refusedAs("", toRetry)},
+		{name: "a resume to a listed sender marked since", as: masked, call: resumeCall(toResume),
+			code: connect.CodePermissionDenied, msg: "allow-identified", audit: refusedAs("", toResume)},
+		{name: "the job refused a resume", as: d.operator, call: getJob(toResume), check: func(t *testing.T, o outcome) {
+			if !o.res.(*v1.GetJobResponse).GetJob().GetPaused() {
+				t.Error("a job whose resume was refused is no longer paused")
+			}
+		}},
 		{name: "a plain operator resumes it", as: d.operator, call: resumeCall(toResume)},
 	})
 	retried := mustCall[*v1.RetryJobResponse](t, "a plain operator retries it", retryJob(toRetry)(f.as(d.operator))).GetRetry().GetId()

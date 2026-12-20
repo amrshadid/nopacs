@@ -287,7 +287,7 @@ func waitArchived(t *testing.T, hc *http.Client, tenantName string, n int, c *ch
 		archived := 0
 		for _, r := range list.Receptions {
 			if r.Step == "RECEPTION_STEP_FAILED" {
-				t.Fatalf("a reception failed:\n%s", c.stderr.String())
+				t.Fatalf("a reception failed:\n%s", c.logText())
 			}
 			if r.Step != "RECEPTION_STEP_DONE" {
 				return false

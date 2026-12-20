@@ -62,9 +62,10 @@ type SearchBackfills interface {
 	// refused as a precondition failure and nothing is written, so a second
 	// runner or a restart never writes a page twice. A series whose manifest is
 	// no longer the one its row was read under (a file was added, removed or
-	// edited meanwhile) refuses the whole page with ErrSearchBackfillStale,
-	// writing nothing: the runner reads the page again. A job ended refuses
-	// it.
+	// edited meanwhile), or whose lowest held instance is no longer the one
+	// listed (it was deleted, or shown again, meanwhile), refuses the whole
+	// page with ErrSearchBackfillStale, writing nothing: the runner reads the
+	// page again. A job ended refuses it.
 	ApplySearchBackfill(ctx context.Context, a SearchBackfillApply) (SearchBackfillJob, error)
 	// EndSearchBackfill ends the job once no series lies past its place: every
 	// attribute it covers becomes ready, the search tables are analyzed, and
@@ -182,6 +183,11 @@ type SearchBackfillSeries struct {
 	// it was listed: the rows a job that fills the instance rows writes for
 	// it, whether or not its metadata can be read.
 	Instances int64
+	// Lowest is the lowest SOP Instance UID the series held when it was
+	// listed (for a hidden series, of the instances its delete hid with
+	// it): the file its values are read from. Its metadata can name a lower
+	// one, which a delete hid and has not purged. Empty when it holds none.
+	Lowest string
 }
 
 // SearchBackfillRow is the row read for one series of a page, or the reason it
@@ -192,6 +198,10 @@ type SearchBackfillRow struct {
 	ID         int64
 	Correction string
 	Manifest   SHA256
+	// Lowest is the series' lowest instance as it was listed
+	// (SearchBackfillSeries.Lowest), which the row was read from; empty to
+	// leave it unchecked.
+	Lowest string
 	// Row is the row read from the series' metadata file. Ignored when
 	// Skipped. For a job that fills extra attributes (SearchBackfillJob.Extras)
 	// only their values are written, from its header or its Extra.

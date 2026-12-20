@@ -25,7 +25,10 @@ func (e *senv) maskedAudit() master.AuditEntry {
 // change answers and in every later read, and one made under a person's
 // does not; a retry of a masked key's job is masked whoever retries it,
 // and a masked key's retry of a person's job is masked too, while a
-// person's retry of a person's job is not.
+// person's retry of a person's job is not. A person's job a masked key lets go
+// on after a pause is masked from then on, in the answer and in every later
+// read, and a person's pause and resume after it leave it so; a masked key's
+// pause of one, and its resume of one not paused, do not.
 func testMaskedJobs(e *senv) {
 	_, target := e.setup("orthanc", 1, 1)
 	made, err := e.p.CreateJob(e.ctx, tenant.NewJob{ID: "m1", Sender: "orthanc", Target: target, Created: at(3600)}, e.maskedAudit(), nil)
@@ -80,6 +83,29 @@ func testMaskedJobs(e *senv) {
 	e.ok("RetryJob", err)
 	if r.Masked {
 		e.Error("a person's retry of a person's job reads masked")
+	}
+
+	for i, c := range []struct {
+		what   string
+		paused bool
+		by     master.AuditEntry
+		want   bool
+	}{
+		{"a masked key's resume of a job not paused", false, e.maskedAudit(), false},
+		{"a masked key's pause", true, e.maskedAudit(), false},
+		{"a person's resume", false, e.audit(), false},
+		{"a person's pause", true, e.audit(), false},
+		{"a masked key's resume", false, e.maskedAudit(), true},
+		{"a person's pause after it", true, e.audit(), true},
+		{"a person's resume after it", false, e.audit(), true},
+	} {
+		j, err := e.sendBatches().PauseSendJob(e.ctx, "p2-r", c.paused, at(3930+i), c.by, nil)
+		e.ok(c.what, err)
+		got, err := e.p.Job(e.ctx, "p2-r")
+		e.ok("Job", err)
+		if j.Masked != c.want || got.Masked != c.want {
+			e.Errorf("after %s the job answers masked %v and reads %v, want %v", c.what, j.Masked, got.Masked, c.want)
+		}
 	}
 }
 

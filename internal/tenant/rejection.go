@@ -214,6 +214,11 @@ type RejectionNote struct {
 	// Ignored is why it is not applied, one of the Ignored phrases; empty
 	// for a note applied.
 	Ignored string
+	// Audit is the refused entry of an ignored note, written in the
+	// transaction that records the note, so a note refused is never without
+	// it; nil for a note applied, whose entry comes with its end
+	// (FinishRejection).
+	Audit *master.AuditEntry
 	// Targets are the instances it names, each once, in its order.
 	Targets []RejectionRef
 }
@@ -240,6 +245,14 @@ func (n RejectionNote) Validate() error {
 	}
 	if n.BeforeStorage < 0 || n.BeforeStorage > MaxBeforeStorage {
 		return invalid("a rejection waits 0 to 24 hours for an instance not archived yet")
+	}
+	if (n.Ignored != "") != (n.Audit != nil) {
+		return invalid("a rejection note has an audit entry when it is ignored, and only then")
+	}
+	if n.Audit != nil {
+		if err := n.Audit.Validate(); err != nil {
+			return err
+		}
 	}
 	if len(n.Targets) > MaxRejectionTargets {
 		return invalid("a rejection names at most " + strconv.Itoa(MaxRejectionTargets) + " instances")
@@ -433,7 +446,10 @@ type Rejections interface {
 	// was undone undone, with its event, and answers it. Each of its
 	// deletes is undone first, by the corrections' own undo; a rejection
 	// with a delete not undone and not purged is a precondition failure.
-	UndoneRejection(ctx context.Context, id string, now time.Time) (Rejection, error)
+	// audit is the entry of an undo no delete's undo carried one for (nil
+	// when one did): it is written, and guard run, in the same transaction,
+	// also for a rejection found undone already.
+	UndoneRejection(ctx context.Context, id string, now time.Time, audit *master.AuditEntry, guard Guard) (Rejection, error)
 	// UndoneRejectionTargets records undone each applied target of the
 	// rejection whose delete was undone, and answers the rejection. When no
 	// delete of it stands any more (each undone or abandoned) it is then

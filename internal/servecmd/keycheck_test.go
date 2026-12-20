@@ -123,7 +123,7 @@ func childExit(t *testing.T, c *child) int {
 		}
 		return 0
 	case <-time.After(15 * time.Second):
-		t.Fatalf("the child did not exit:\n%s", c.stderr.String())
+		t.Fatalf("the child did not exit:\n%s", c.logText())
 	}
 	return -1
 }
@@ -153,14 +153,14 @@ func TestWrongKeyFileRefused(t *testing.T) {
 	// test's: what it writes in the lock file while it holds the lock must
 	// be gone when it has exited.
 	c := startChild(t, "serve", "--data-dir", dir)
-	if code := childExit(t, c); code != 1 || !strings.Contains(c.stderr.String(), server.MessageWrongKeyFile) {
-		t.Fatalf("serve as a process with another key file: exit %d, %s", code, c.stderr.String())
+	if code := childExit(t, c); code != 1 || !strings.Contains(c.logText(), server.MessageWrongKeyFile) {
+		t.Fatalf("serve as a process with another key file: exit %d, %s", code, c.logText())
 	}
 	sameSnapshot(t, before, snapshot(t, dir))
 	if _, err := os.Stat(server.SocketPath(dir)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("the refused serve made its socket")
 	}
-	t.Logf("refused: %s", strings.TrimSpace(c.stderr.String()))
+	t.Logf("refused: %s", strings.TrimSpace(c.logText()))
 }
 
 // TestKeyFileWithNewerVersionStarts guards the key check across rotation:
@@ -249,7 +249,7 @@ func TestWrongKeyFileLeavesTenants(t *testing.T) {
 	status, err := call(hc, "/nopacs.v1.TenantService/CreateTenant", `{"name":"lab","databaseType":"DATABASE_TYPE_SQLITE"}`, "")
 	hc.CloseIdleConnections()
 	if err != nil || status != http.StatusOK {
-		t.Fatalf("creating a tenant: %d %v\n%s", status, err, c.stderr.String())
+		t.Fatalf("creating a tenant: %d %v\n%s", status, err, c.logText())
 	}
 	if err := c.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)

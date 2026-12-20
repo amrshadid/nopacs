@@ -254,8 +254,8 @@ func TestDefaceRecordsTheMethodInADeidentifiedSeries(t *testing.T) {
 }
 
 // TestDefaceRequiredHoldsAHeadItCannotDeface guards deface required: a
-// stack whose slices stand off their normal (a tilted gantry) and a ball
-// that holds no head are each held deface_failed with the engine's reason,
+// stack whose slices stand farther off their normal than a gantry tilts and
+// a ball that holds no head are each held deface_failed with the engine's reason,
 // and nothing of them is archived. Without the hold they are archived with
 // whatever face they have.
 func TestDefaceRequiredHoldsAHeadItCannotDeface(t *testing.T) {
@@ -264,8 +264,8 @@ func TestDefaceRequiredHoldsAHeadItCannotDeface(t *testing.T) {
 		spec  func(*testkit.HeadSpec)
 		cause []string
 	}{
-		{"tilted", func(s *testkit.HeadSpec) { s.Tilt = 0.5 }, []string{"tilt"}},
-		{"ball", func(s *testkit.HeadSpec) { s.Ball = 70 }, []string{"no_head", "fit_too_poor", "mask_outside_head", "mask_in_brain", "partial_head"}},
+		{"tilted", func(s *testkit.HeadSpec) { s.Tilt = 1.5 }, []string{"tilt"}},
+		{"ball", func(s *testkit.HeadSpec) { s.Ball = 70 }, []string{"no_head", "fit_too_poor", "mask_outside_head", "mask_in_brain", "partial_head", "uneven_spacing"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t, envOptions{deface: tenant.DefaceRequired})
@@ -290,13 +290,14 @@ func TestDefaceRequiredHoldsAHeadItCannotDeface(t *testing.T) {
 }
 
 // TestDefaceOnArchivesAFailureAsItCame guards deface on: a head stack the
-// engine turns down (tilted) is archived as received, and the catalog
+// engine turns down (slices stacked farther off their normal than a gantry
+// tilts) is archived as received, and the catalog
 // keeps the reason with the method. Without the record the series reads as
 // if no defacing had been tried.
 func TestDefaceOnArchivesAFailureAsItCame(t *testing.T) {
 	e := newEnv(t, envOptions{deface: tenant.DefaceOn})
 	spec := testkit.DefaultHead()
-	spec.Tilt = 0.5
+	spec.Tilt = 1.5
 	files := headFiles(t, spec)
 	e.sendAll(files)
 	if r := e.settle(1); !done(r[0]) {

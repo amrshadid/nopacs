@@ -35,8 +35,10 @@ func (s jobService) ResumeJob(ctx context.Context, req *v1.ResumeJobRequest) (*v
 // pause pauses (paused true) or resumes the job of id, checking in the
 // change's transaction that the caller still holds the role it needs on
 // the tenant: operator, but admin to resume a batch delete, which deletes
-// again, as the batch needed. A kind that does not pause is a precondition
-// failure.
+// again, as the batch needed. A masked key's resume is judged by the job's
+// kind, which only the job tells: a send job's as a new send job to its
+// sender is, and a batch delete's is refused, as its making is. A kind that
+// does not pause is a precondition failure.
 func (s jobService) pause(ctx context.Context, procedure, tenantName, id string, paused bool) (*v1.Job, error) {
 	c := s.c
 	d, err := c.changing(ctx, procedure)
@@ -62,9 +64,7 @@ func (s jobService) pause(ctx context.Context, procedure, tenantName, id string,
 	case j.Kind == tenant.JobSend:
 		if !paused {
 			// A resume lets data go again, so a masked key's is judged as a
-			// new send job to the job's sender is. The check refuses every
-			// masked key's resume first (a resume may delete in bulk); this
-			// holds the send's own rule should that ever be narrowed.
+			// new send job to the job's sender is.
 			if err := c.refuseMaskedSendOf(ctx, d, p, st, tenantName, j); err != nil {
 				return nil, err
 			}
@@ -86,6 +86,13 @@ func (s jobService) pause(ctx context.Context, procedure, tenantName, id string,
 	}
 	role := master.RoleOperator
 	if !paused {
+		if d.Masked() {
+			// A resume deletes in bulk again, which the access check
+			// refuses a masked key where the request alone says so
+			// (access.Requirement.DeletesInBulk); answered as it answers,
+			// before the role, so a masked admin is told why too.
+			return nil, c.failWith(d, nil, access.Facts{TenantName: tenantName, Object: id}, fault.New(fault.Denied, access.MessageMaskedBulk))
+		}
 		// Checked first, so an operator is told the role it lacks
 		// whatever the store would say of the job, and again in the
 		// change's transaction, as every role is.

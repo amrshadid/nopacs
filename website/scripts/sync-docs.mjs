@@ -105,6 +105,7 @@ const groups = [
       'operate/moving-off-a-storage',
       'operate/scrub-coverage',
       'operate/encryption-at-rest',
+      'operate/key-rotation',
       'use/retention',
       'operate/upgrading',
       'operate/troubleshooting',

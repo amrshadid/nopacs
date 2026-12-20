@@ -754,9 +754,11 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
 	}),
 	nopacsv1connect.JobServiceResumeJobProcedure: byMessage(func(r *v1.ResumeJobRequest) (access.Requirement, access.Request) {
-		// Operator here, as a send job resumes for an operator; the
-		// handler asks admin of a batch delete before it changes anything.
-		return onTenantNamed(r.GetTenant(), master.RoleOperator).DeletesInBulk(), access.Request{Object: jobObject(r.GetId())}
+		// Operator here, as a send job resumes for an operator. The kind of
+		// the job is not in the request, so the handler, before it changes
+		// anything, asks admin of a batch delete and refuses one to a
+		// masked key, and judges a masked key's send by its sender.
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
 	}),
 	nopacsv1connect.JobServiceRetryJobProcedure: byMessage(func(r *v1.RetryJobRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}

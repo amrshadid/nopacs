@@ -361,6 +361,9 @@ func (u *unitRun) checkpoint(rec *recorder, force bool) (outcome, bool) {
 		}
 		return outcome{stopped: true}, true
 	}
+	// A masked key may have resumed the job while the unit sent, before the
+	// unit saw its pause: its sender is judged from the next instance on.
+	u.job.Masked = u.job.Masked || wrote && job.Masked
 	if wrote && job.Paused {
 		// Paused while the unit sent: what the peer answered is recorded
 		// (this write), and the unit is given back from its cursor.

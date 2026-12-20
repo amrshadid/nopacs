@@ -213,14 +213,16 @@ func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID st
 // (search.LowestOrSame).
 //
 // restored holds, by SOP Instance UID, the line of the series' metadata each
-// instance the undo puts back is restored with (an edit's undo; none for a
-// delete's). When it holds the line of the file the kept row was read from,
+// instance the undo puts back is restored with. When it holds the line of
+// the file the kept row was read from,
 // the row is read again from that line's data set, built-in attributes and
 // extra ones: the file is the one the row was read from, and every
 // attribute the tenant holds now is read from it, those being filled or
 // added since the row was kept included. Otherwise the kept row is given
 // back, each attribute it was read without (keptRow) keeping what the
-// series holds then.
+// series holds then when that was read from the same file, and left with no
+// value when it was read from another: a value missing is found by an
+// "absent", where another file's would be answered as the series' own.
 func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, restored map[string][]byte) error {
 	type kept struct{ seriesUID, text string }
 	var all []kept
@@ -270,12 +272,23 @@ func restoredRow(ctx context.Context, tx SendingTx, seriesID int64, kept keptRow
 		}
 	}
 	row := kept.Normal()
-	if len(kept.Unread) == 0 {
-		return row, nil
-	}
 	current, held, err := ReadSearch(ctx, tx, seriesID)
 	if err != nil || !held {
 		return row, err
+	}
+	if current.Source != kept.Source {
+		// The kept row has no cell of an extra attribute it was read
+		// without, and an attribute not named keeps its rows
+		// (writeExtraRows): each is named, empty.
+		extra := make(map[string]search.Cell, len(current.Extra))
+		for f := range current.Extra {
+			extra[f] = kept.Extra[f]
+		}
+		row.Extra = extra
+		return row, nil
+	}
+	if len(kept.Unread) == 0 {
+		return row, nil
 	}
 	current = current.Normal()
 	row.Cells = slices.Clone(row.Cells)
@@ -287,26 +300,56 @@ func restoredRow(ctx context.Context, tx SendingTx, seriesID int64, kept keptRow
 	return row, nil
 }
 
-// ApplyDeleteSearch gives the series of series, in the transaction of an
-// instance delete, the search row read from the next lowest instance it
-// holds, when the row it has was read from the instance deleted (uid): the
-// row as it was is kept with the correction for its undo (keepSearch).
-func ApplyDeleteSearch(ctx context.Context, tx SendingTx, correction, seriesUID, uid string, row search.Row) error {
-	id, found, err := seriesIDOf(ctx, tx, seriesUID)
-	if err != nil || !found {
-		return err
-	}
+// applyDeleteSearch gives the series of r, in the transaction that hides its
+// one instance, the search row read from the next lowest instance it holds
+// (rows, by Series Instance UID), when the row it has was read from the
+// instance hidden: the row as it was is kept with the correction for its undo
+// (keepSearch). A series rows does not name, its metadata not read, is left
+// with no value: the hidden file's is not the series' any more.
+func applyDeleteSearch(ctx context.Context, tx SendingTx, correction string, r targetRows, rows map[string]search.Row) error {
+	id := r.instance.seriesID
 	prior, held, err := keepSearch(ctx, tx, id)
-	if err != nil || !held || prior.Source != uid {
+	if err != nil || !held || prior.Source != r.instance.uid {
 		return err
 	}
 	text, err := json.Marshal(prior)
 	if err != nil {
 		return err
 	}
+	seriesUID := r.seriesList[0].seriesUID
 	if _, err := tx.Exec(ctx, `INSERT INTO correction_search (correction_id, series_uid, prior) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
 		correction, seriesUID, string(text)); err != nil {
 		return err
 	}
+	row, ok := rows[seriesUID]
+	if !ok {
+		row = search.Empty()
+	}
 	return WriteSearch(ctx, tx, id, row, search.Replace)
+}
+
+// showInstanceSearch gives the series the instance uid is shown in again, by
+// the undo of its delete, the values of that file when it is the lowest the
+// series holds, whether or not the delete kept a search row: the series may
+// have had none then, and an attribute filled since was read from another
+// file. line is the instance's line of the series' metadata. Without one that
+// can be read, a row read from a file with a higher UID is emptied, as is a
+// series with no row, whose extra attributes may have been filled: none of it
+// is this file's.
+func showInstanceSearch(ctx context.Context, tx SendingTx, correction, uid string, line []byte) error {
+	var id int64
+	var lowest string
+	found, err := tx.QueryRow(ctx, `SELECT p.id, coalesce(`+lowestHeldSQL+`, '') FROM series AS p
+		JOIN hidden_instances AS h ON h.series_id = p.id WHERE h.correction_id = ? AND h.sop_instance_uid = ?`, []any{correction, uid}, &id, &lowest)
+	if err != nil || !found || lowest != uid {
+		return err
+	}
+	if row, ok := search.ExtractLine(line, uid); ok {
+		return WriteSearch(ctx, tx, id, row, search.LowestOrSame)
+	}
+	current, held, err := ReadSearch(ctx, tx, id)
+	if err != nil || held && current.Source <= uid {
+		return err
+	}
+	return WriteSearch(ctx, tx, id, search.Empty(), search.Replace)
 }

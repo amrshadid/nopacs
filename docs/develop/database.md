@@ -352,7 +352,9 @@ removed. `route_matches` records which rules a reception was routed by. `storage
 the generation of the owner record this database last wrote on each storage, so a server finds
 that another installation has taken the storage over (`pending` marks a generation recorded
 before its record was written, until the write is recorded, and `previous` keeps the time of
-the record that write replaces); `storage_totals` holds the bytes the
+the record that write replaces). Its row stays when its storage is removed: a storage added
+under that name again, or an empty one pointed elsewhere, settles the row against its new place,
+at a place that holds nothing as a first record still pending; `storage_totals` holds the bytes the
 catalog holds on a storage, and `storage_generations` how many switches changed the place a
 name names.
 

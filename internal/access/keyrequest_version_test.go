@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -41,13 +42,13 @@ func keyFileOf(t *testing.T, lines map[uint32]string, versions ...uint32) *secre
 	return testkit.InstallationKeysAt(t, dir, false)
 }
 
-// TestRequestCodeSurvivesANewKeyVersion guards that a request's code is
-// made with the key file's version of the request's making, kept with it:
-// once the key file is given a new version (a second server reading the
-// new file, as a restart does), the asker's status still shows the code it
-// was first answered, and the admin's approval with that code makes the
+// TestRequestCodeEndsWithItsKeyVersion guards a request left pending over a
+// rotation: whoever saw the old key file can tell its code, so once the key
+// file is given a new version (a second server reading the new file, as a
+// restart does) the status answers no code, and an approval with the code
+// first answered is refused, says that the asker asks again, and makes no
 // key.
-func TestRequestCodeSurvivesANewKeyVersion(t *testing.T) {
+func TestRequestCodeEndsWithItsKeyVersion(t *testing.T) {
 	lines := map[uint32]string{}
 	before := keyFileOf(t, lines, 1)
 	e := newAskEnv(t, func(c *access.Config) { c.Keys = before })
@@ -70,8 +71,8 @@ func TestRequestCodeSurvivesANewKeyVersion(t *testing.T) {
 	facts := askFacts(methodStatus, "192.0.2.7:51000")
 	ctx := access.KeylessCall(e.ctx, access.APIKey(a.key(got.ID)), facts)
 	st, err := restarted.KeyRequestStatus(ctx, access.APIKey(a.key(got.ID)), facts)
-	if err != nil || st.State != master.RequestPending || st.Code != got.Code {
-		t.Fatalf("status under the new key file: %+v, %v; want pending with the code %s", st, err, got.Code)
+	if err != nil || st.State != master.RequestPending || st.Code != "" {
+		t.Fatalf("status under the new key file: %+v, %v; want pending with no code", st, err)
 	}
 
 	d, err := restarted.Check(e.ctx, access.LocalOperator("0"), access.OnInstallation(master.RoleAdmin),
@@ -80,7 +81,11 @@ func TestRequestCodeSurvivesANewKeyVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	k, err := restarted.ApproveKeyRequest(e.ctx, d, access.RequestApproval{ID: got.ID, Code: got.Code})
-	if err != nil || k.ID != got.ID {
-		t.Fatalf("approval with the code first answered: %+v, %v", k, err)
+	wantErr(t, "approval with the code first answered", err, fault.Precondition, access.MessageCodeKeyGone)
+	if k.ID != "" {
+		t.Errorf("a refused approval answered the key %s", k.ID)
+	}
+	if _, err := e.master.Key(e.ctx, got.ID); fault.KindOf(err) != fault.NotFound {
+		t.Errorf("the refused approval made a key (%v)", err)
 	}
 }

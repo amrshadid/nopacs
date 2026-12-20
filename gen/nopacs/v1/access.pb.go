@@ -2760,7 +2760,8 @@ type KeyRequestStatusResponse struct {
 	// unknown, removed or asked for with a wrong secret.
 	State KeyRequestState `protobuf:"varint,1,opt,name=state,proto3,enum=nopacs.v1.KeyRequestState" json:"state,omitempty"`
 	// The request's code while it is pending, as RequestKeyResponse.code;
-	// empty otherwise. The debug_redact mark keeps it out of the server's
+	// empty otherwise, and for a pending request made before the installation
+	// key file was rotated, whose code no longer holds: ask again. The debug_redact mark keeps it out of the server's
 	// log.
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	// The tenant asked on; empty for an unknown request, or a tenant removed.

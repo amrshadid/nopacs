@@ -40,13 +40,12 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 			row = o
 		}
 	}
-	held, pending := row.Generation, row.Pending
+	row.Storage = replica.Name
 	bs, err := s.cfg.OpenPlace(ctx, replica)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = bs.Close() }()
-	gen := held
 	read, err := registry.ReadOwner(ctx, bs)
 	if err != nil {
 		return err
@@ -55,26 +54,15 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 		if err := s.judgeOwner(read.Record, read.DecodeErr, row); err != nil {
 			return err
 		}
-		gen = max(gen, read.Record.Generation)
 	} else if why := registry.MissingRecord(row); why != "" {
 		// None there is another place, or the record was removed, as a
 		// server's check of its owner records fences.
 		return fault.New(fault.Precondition, "the replica's place holds no owner record, and "+why+
 			": it is not the place the tenant took over, or someone removed the record")
 	}
-	// A generation held marked pending whose record is not on the place is
-	// one an earlier take left before its write: that generation is written
-	// now with its own time, not one past it, so a second failure still
-	// leaves the record only one generation behind, and the first write
-	// landing late is the record the database describes.
-	now := s.now()
-	if pending && (!read.Found || read.Record.Generation < held) {
-		now = row.Written
-	} else {
-		if gen >= record.MaxGeneration {
-			return fault.New(fault.Invalid, "the replica's owner generation cannot grow past "+strconv.FormatInt(record.MaxGeneration, 10))
-		}
-		gen++
+	gen, now, err := registry.NextOwner(row, read, s.now())
+	if err != nil {
+		return err
 	}
 	if err := s.cfg.DB.SetStorageOwnerPending(ctx, replica.Name, gen, now, read.Record.Written); err != nil {
 		return err
@@ -82,11 +70,8 @@ func (s *Switcher) takeOwner(ctx context.Context, replica tenant.Storage) error 
 	// Conditional on the record read: an installation that took the place
 	// between the read and this write is named in the refusal, and nothing
 	// is overwritten.
-	if err := registry.WriteOwnerIf(ctx, bs, record.Owner{Installation: s.cfg.Installation, Tenant: s.cfg.Tenant.ID, Generation: gen,
-		Written: now}, s.cfg.OwnerKeys, read); err != nil {
-		return err
-	}
-	return s.cfg.DB.SetStorageOwner(ctx, replica.Name, gen, now)
+	return registry.WriteNextOwner(ctx, bs, s.cfg.DB, row, record.Owner{Installation: s.cfg.Installation, Tenant: s.cfg.Tenant.ID, Generation: gen,
+		Written: now}, s.cfg.OwnerKeys, read)
 }
 
 // judgeOwner returns an error unless the record o found on the replica's

@@ -60,7 +60,13 @@ Bytes:                      34490
 Through the receiver:       from-lab1
 The receiver de-identifies: yes
 Instances it would refuse:  0
+Topics:                     not carried: the rows in the target start with none
 ```
+
+[Topics](searching.md#topics) are not carried. The patient, studies and series
+the target makes start with none, and a move deletes the source's rows with
+theirs. Read them first with `nopacs topic show`, or take them in an
+[export](export.md), and add them again in the target.
 
 Without `--preview`, a copy starts at once; add `--wait` to follow the job to its
 end as `job watch` does. A move first asks for the source

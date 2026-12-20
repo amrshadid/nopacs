@@ -9,6 +9,7 @@ checks/deface.py are run as programs, and deepface is imported only where a
 face is looked for.
 """
 
+import glob
 import os
 import subprocess
 import tempfile
@@ -222,20 +223,62 @@ def dice(a, b):
     return 2.0 * int(np.logical_and(a, b).sum()) / (sa + sb)
 
 
-def run_pydeface(nifti, out_dir, fsl_dir, venv_bin):
-    """Runs pydeface on a NIfTI file, FSL's flirt on its path; returns the
-    defaced volume's data array, or raises RuntimeError with the tool's own
-    message."""
+def pydeface_mask(nifti, out_dir, fsl_dir, venv_bin):
+    """The face pydeface takes out of a NIfTI volume, and where its template
+    says anything at all: two boolean arrays in the volume's own order.
+
+    pydeface fits its template to the volume with FSL's flirt, carries its
+    face mask over by the same map and multiplies the volume by it, so
+    whatever lies beyond the template's field of view is zeroed too, brain
+    or face, and the volume it writes does not tell that from the face. Here
+    pydeface is run and keeps its carried mask and its map; the map is put to
+    a volume of ones on the mask's grid as well, which is the field of view.
+    Raises RuntimeError with the tool's own message."""
     import nibabel as nib
 
-    out = os.path.join(out_dir, "pydeface.nii.gz")
-    env = dict(os.environ, FSLDIR=fsl_dir, FSLOUTPUTTYPE="NIFTI_GZ",
+    env = dict(os.environ, FSLDIR=fsl_dir, FSLOUTPUTTYPE="NIFTI_GZ", TMPDIR=out_dir,
                PATH=os.path.join(fsl_dir, "bin") + os.pathsep + os.environ.get("PATH", ""))
-    p = subprocess.run([os.path.join(venv_bin, "pydeface"), "--force", "--outfile", out, nifti],
-                       capture_output=True, text=True, env=env, timeout=1200)
-    if p.returncode != 0 or not os.path.exists(out):
-        raise RuntimeError("pydeface: " + (p.stderr or p.stdout).strip()[-400:])
-    return np.asanyarray(nib.load(out).dataobj)
+
+    def run(tool, args):
+        p = subprocess.run(args, capture_output=True, text=True, env=env, timeout=1200)
+        if p.returncode != 0:
+            raise RuntimeError("%s: %s" % (tool, (p.stderr or p.stdout).strip()[-400:]))
+
+    masks = glob.glob(os.path.join(os.path.dirname(venv_bin.rstrip(os.sep)), "lib", "python*", "site-packages", "pydeface",
+                                   "data", "facemask.nii.gz"))
+    if not masks:
+        raise RuntimeError("pydeface: no face mask beside " + venv_bin)
+    run("pydeface", [os.path.join(venv_bin, "pydeface"), "--force", "--nocleanup",
+                     "--outfile", os.path.join(out_dir, "pydeface.nii.gz"), nifti])
+    # It leaves both beside the volume, under names made from its own.
+    stem = nifti[:-len(".nii.gz")]
+    warped, mat = stem + "_pydeface_mask.nii.gz", stem + "_pydeface.mat"
+    if not os.path.exists(warped) or not os.path.exists(mat):
+        raise RuntimeError("pydeface: it did not keep its mask and its map")
+    image = nib.load(masks[0])
+    ones, view = os.path.join(out_dir, "pydeface-ones.nii.gz"), os.path.join(out_dir, "pydeface-view.nii.gz")
+    nib.save(nib.Nifti1Image(np.ones(image.shape, np.float32), image.affine), ones)
+    run("flirt", [os.path.join(fsl_dir, "bin", "flirt"), "-in", ones, "-ref", nifti, "-out", view, "-applyxfm", "-init", mat])
+    inside = np.asarray(nib.load(view).dataobj) > 0.99
+    return (np.asarray(nib.load(warped).dataobj) < 0.5) & inside, inside
+
+
+def tissue(voxels, modality):
+    """Where a volume holds tissue: above -500 HU on CT, above a tenth of the
+    robust range on MR. What is filled in the air around a head removes
+    nothing, so a comparison of two masks is made within this."""
+    if modality == "CT":
+        return voxels > -500
+    lo, hi = np.percentile(voxels, (2, 98))
+    return voxels > lo + 0.1 * (hi - lo)
+
+
+def compare_removed(ours, theirs, within):
+    """Two masks compared within a third: the Dice coefficient, the share of
+    theirs that ours covers, and the share of ours beyond theirs."""
+    a, b = ours & within, theirs & within
+    both = int((a & b).sum())
+    return dice(a, b), both / max(int(b.sum()), 1), 1 - both / max(int(a.sum()), 1)
 
 
 def run_hdbet(nifti, out_dir, venv_bin, device="cpu"):

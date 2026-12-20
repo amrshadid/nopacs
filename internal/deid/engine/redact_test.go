@@ -301,9 +301,14 @@ func TestPatternWorkIsBoundedPerFile(t *testing.T) {
 	three := []el{{tagImageComments, "LT", value}, {0x00104000, "LT", value}, {0x001021B0, "LT", value}}
 	// Three values are within the bound for Apply, and past it when
 	// explained, since the explanation runs the patterns again.
+	start := time.Now()
 	if _, err := newTestEngine(t, testKeys, Options{}, rule("costly", valueSel(costly, true, ""), aRemove)).Apply(context.Background(), build(t, three...), Reception{}); err != nil {
 		t.Fatalf("three values within the bound: %v", err)
 	}
+	// The work done before a refusal is at most the bound's, so a refusal is
+	// timed against work within the bound on the same machine: a 32-bit
+	// build on a busy runner needs more than the three seconds.
+	limit := max(3*time.Second, 3*time.Since(start))
 	_, err := newTestEngine(t, testKeys, Options{}, rule("costly", valueSel(costly, true, ""), aRemove)).Explain(context.Background(), build(t, three...), Reception{})
 	var f *Failure
 	if !errors.As(err, &f) || f.Cause != CauseTooLarge {
@@ -327,8 +332,8 @@ func TestPatternWorkIsBoundedPerFile(t *testing.T) {
 			if !errors.As(err, &f) || f.Cause != CauseTooLarge {
 				t.Fatalf("got %v, want too_large", err)
 			}
-			if took := time.Since(start); took > 3*time.Second {
-				t.Errorf("the refusal took %v", took)
+			if took := time.Since(start); took > limit {
+				t.Errorf("the refusal took %v, over %v", took, limit)
 			}
 		})
 	}

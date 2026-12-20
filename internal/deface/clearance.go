@@ -75,8 +75,8 @@ func voxelReach(toTemplate Affine, templateSpacing [3]float64) float64 {
 	for _, s := range [4][3]float64{{1, 1, 1}, {1, 1, -1}, {1, -1, 1}, {-1, 1, 1}} {
 		var d2 float64
 		for r := range 3 {
-			e := (s[0]*toTemplate[r][0] + s[1]*toTemplate[r][1] + s[2]*toTemplate[r][2]) * templateSpacing[r]
-			d2 += e * e
+			e := dot3(s, [3]float64(toTemplate[r][:3])) * templateSpacing[r]
+			d2 += float64(e * e)
 		}
 		reach = math.Max(reach, math.Sqrt(d2)/2)
 	}
@@ -133,7 +133,7 @@ type envelope struct {
 // for none), the least of f[q] + (spacing·(i-q))² over q.
 func (e *envelope) squared(f []float64, spacing float64, out []float64) {
 	n := len(f)
-	s2 := spacing * spacing
+	s2 := float64(spacing * spacing)
 	k := -1
 	for q := range n {
 		if math.IsInf(f[q], 1) {
@@ -142,7 +142,7 @@ func (e *envelope) squared(f []float64, spacing float64, out []float64) {
 		for k >= 0 {
 			p := e.v[k]
 			// Where the parabola from q comes below the one from p.
-			x := ((f[q] + s2*float64(q*q)) - (f[p] + s2*float64(p*p))) / (2 * s2 * float64(q-p))
+			x := ((f[q] + float64(s2*float64(q*q))) - (f[p] + float64(s2*float64(p*p)))) / (2 * s2 * float64(q-p))
 			if x > e.z[k] {
 				k++
 				e.v[k], e.z[k] = q, x
@@ -169,6 +169,6 @@ func (e *envelope) squared(f []float64, spacing float64, out []float64) {
 		}
 		p := e.v[j]
 		dd := spacing * float64(i-p)
-		out[i] = f[p] + dd*dd
+		out[i] = f[p] + float64(dd*dd)
 	}
 }

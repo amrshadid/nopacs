@@ -4218,7 +4218,8 @@ type CatalogChanged struct {
 	SeriesLabel string `protobuf:"bytes,6,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// For a relabel, the new label of the target's level.
 	ToLabel string `protobuf:"bytes,7,opt,name=to_label,json=toLabel,proto3" json:"to_label,omitempty"`
-	// The instances the change covers.
+	// The instances the change covers; 0 for a masked key when it acts on a
+	// whole patient.
 	Instances int64 `protobuf:"varint,8,opt,name=instances,proto3" json:"instances,omitempty"`
 	// For a replace, the instance's new revision; 0 otherwise.
 	Revision int32 `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
@@ -5242,7 +5243,8 @@ type PatientMerged struct {
 	FromPatientLabel string `protobuf:"bytes,3,opt,name=from_patient_label,json=fromPatientLabel,proto3" json:"from_patient_label,omitempty"`
 	// The patient it merged into.
 	ToPatientLabel string `protobuf:"bytes,4,opt,name=to_patient_label,json=toPatientLabel,proto3" json:"to_patient_label,omitempty"`
-	// The studies that moved.
+	// The studies that moved; 0 for a masked key, as are the series and the
+	// instances.
 	Studies int64 `protobuf:"varint,5,opt,name=studies,proto3" json:"studies,omitempty"`
 	// The series that moved.
 	Series int64 `protobuf:"varint,6,opt,name=series,proto3" json:"series,omitempty"`

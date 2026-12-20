@@ -236,7 +236,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 573 events.
+Every line the server can write, by message, with its level and the package that writes it. 574 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -747,7 +747,6 @@ Every line the server can write, by message, with its level and the package that
 | `tenant work: the worklist's retention failed` | warn | `internal/servecmd` |
 | `the allowed CORS origins could not be read; the last list read is kept` | warn | `internal/server` |
 | `the audit entry of a failed reception could not be written` | warn | `internal/receive` |
-| `the audit entry of a rejection note not applied could not be written` | warn | `internal/receive` |
 | `the bytes at a path are not removed: a record still keeps them` | warn | `internal/receive` |
 | `the bytes at a path are not removed: the delete did not clear it` | warn | `internal/receive` |
 | `the bytes at a path are not the rejected file's; they are left` | warn | `internal/receive` |
@@ -769,6 +768,8 @@ Every line the server can write, by message, with its level and the package that
 | `the incoming area was reconciled` | info | `internal/receive` |
 | `the landed copy of a file a job handed in could not be removed; a restart removes it` | warn | `internal/receive` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |
+| `the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
+| `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |
 | `the owner record of the replica's place could not be taken` | warn | `internal/storageswitch` |
 | `the pass of frame tables stopped; it passes again later` | warn | `internal/receive` |
 | `the records owed to the replica could not all be written; the drain goes on` | warn | `internal/storageswitch` |

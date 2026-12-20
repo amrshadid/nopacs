@@ -13,8 +13,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/place"
-	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -32,25 +30,6 @@ import (
 // correction records' and owner records' binding to the tenant, stay
 // what they were.
 
-// sealedColumn is a column of a tenant's database that holds a value
-// sealed with the installation key: the column of the row's name, the
-// sealed column, and the context the value is sealed under.
-type sealedColumn struct {
-	name, sealed string
-	context      func(tenantID, name string) string
-}
-
-// sealedColumns are, by table, the sealed values a tenant's database holds:
-// its own secrets (the naming, UID and date-shift keys), an S3 storage's
-// secret access key, and a stow sender's credential.
-var sealedColumns = map[string]sealedColumn{
-	"tenant_secrets": {name: "name", sealed: "sealed", context: func(id, name string) string {
-		return registry.SecretContext(id, tenant.SecretName(name))
-	}},
-	"storages": {name: "name", sealed: "s3_secret", context: place.SecretContext},
-	"senders":  {name: "name", sealed: "credential", context: place.CredentialContext},
-}
-
 // resealer opens each sealed value of a table as it passes, with from, and
 // seals it again under to, with the same context. A value that does not
 // open fails it: a value nobody can open on the other side is not carried
@@ -58,10 +37,8 @@ var sealedColumns = map[string]sealedColumn{
 type resealer struct {
 	tenantID string
 	from, to *secret.Keys
-	// table is the current table's name; nameAt and sealedAt the positions
-	// of its sealed column's two columns, -1 for a table with none.
-	table            string
-	nameAt, sealedAt int
+	// sealed is where the current table's sealed values are (sealedIn).
+	sealed []sealedAt
 	// clear is a column to empty on its way, -1 for none (records_state,
 	// on an import: correctionsReset).
 	clearAt int
@@ -86,6 +63,11 @@ type resealer struct {
 	// dropped, to check them against what the export says; nil on an
 	// export.
 	audit *auditRows
+	// drop, on an import asked to go on without the values that do not
+	// open, takes them out of the rows; nil refuses them. cols are the
+	// current table's columns, which it needs.
+	drop *unopenedDrop
+	cols []snapshot.Column
 }
 
 // The audit log of an imported tenant is sealed again under the importing
@@ -100,12 +82,11 @@ var (
 
 // begin takes the next table's columns.
 func (r *resealer) begin(t snapshot.Table) {
-	r.table, r.nameAt, r.sealedAt, r.clearAt, r.nullAt, r.zeroAt = t.Name, -1, -1, -1, -1, nil
-	r.skip = r.skipTables[t.Name]
+	r.sealed, r.clearAt, r.nullAt, r.zeroAt = sealedIn(t.Name, t.Columns), -1, -1, nil
+	r.skip, r.cols = r.skipTables[t.Name], t.Columns
 	if r.audit != nil {
 		r.audit.begin(t)
 	}
-	sc, ok := sealedColumns[t.Name]
 	clearCol, nullCol := r.clearColumns[t.Name], r.nullColumns[t.Name]
 	for i, c := range t.Columns {
 		if slices.Contains(r.zeroColumns[t.Name], c.Name) {
@@ -113,27 +94,26 @@ func (r *resealer) begin(t snapshot.Table) {
 			continue
 		}
 		switch {
-		case ok && c.Name == sc.name:
-			r.nameAt = i
-		case ok && c.Name == sc.sealed:
-			r.sealedAt = i
 		case clearCol != "" && c.Name == clearCol:
 			r.clearAt = i
 		case nullCol != "" && c.Name == nullCol:
 			r.nullAt = i
 		}
 	}
-	if r.nameAt < 0 {
-		r.sealedAt = -1
-	}
 }
 
-// row reseals the current table's sealed value in values, and empties the
-// column to clear.
-func (r *resealer) row(values []any) error {
+// row reseals the current table's sealed values in values, and empties the
+// column to clear. It reports whether the row is to be left out.
+func (r *resealer) row(values []any) (bool, error) {
+	if r.drop != nil {
+		without, kept, err := r.drop.take(r.tenantID, r.from, r.to, r.sealed, r.cols, values)
+		if without || kept || err != nil {
+			return without, err
+		}
+	}
 	if r.audit != nil {
 		if err := r.audit.row(values); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if r.clearAt >= 0 {
@@ -145,26 +125,12 @@ func (r *resealer) row(values []any) error {
 	for _, i := range r.zeroAt {
 		values[i] = int64(0)
 	}
-	if r.sealedAt < 0 || values[r.sealedAt] == nil {
-		return nil
+	for _, s := range r.sealed {
+		if err := s.carry(r.tenantID, r.from, r.to, values); err != nil {
+			return false, err
+		}
 	}
-	sealed, ok := values[r.sealedAt].([]byte)
-	name, ok2 := values[r.nameAt].(string)
-	if !ok || !ok2 {
-		return fault.New(fault.Invalid, "backup: a sealed value of "+r.table+" is not of its column's kind")
-	}
-	context := sealedColumns[r.table].context(r.tenantID, name)
-	plain, err := r.from.Open(context, sealed)
-	if err != nil {
-		return fault.Wrap(fault.Invalid, err, "backup: a sealed value of "+r.table+" ("+name+") does not open; it cannot be carried")
-	}
-	again, err := r.to.Seal(context, plain)
-	clear(plain)
-	if err != nil {
-		return err
-	}
-	values[r.sealedAt] = again
-	return nil
+	return false, nil
 }
 
 // resealSink is the snapshot.Sink of an export: each row resealed on its
@@ -182,7 +148,7 @@ func (s resealSink) Table(t snapshot.Table) error {
 
 // Row implements snapshot.Sink.
 func (s resealSink) Row(values []any) error {
-	if err := s.r.row(values); err != nil {
+	if without, err := s.r.row(values); without || err != nil {
 		return err
 	}
 	return s.Sink.Row(values)
@@ -204,8 +170,8 @@ func (s resealSource) NextTable() (snapshot.Table, bool, error) {
 	return t, ok, err
 }
 
-// NextRow implements snapshot.Source. The rows of a table dropped are read,
-// so the section's digest still covers them, and not handed on.
+// NextRow implements snapshot.Source. The rows of a table dropped, and
+// those left out, are read, so the section's digest still covers them, and not handed on.
 func (s resealSource) NextRow(values []any) (bool, error) {
 	for {
 		ok, err := s.Source.NextRow(values)
@@ -213,7 +179,10 @@ func (s resealSource) NextRow(values []any) (bool, error) {
 			return ok, err
 		}
 		if !s.r.skip {
-			return true, s.r.row(values)
+			if without, err := s.r.row(values); !without {
+				return true, err
+			}
+			continue
 		}
 		if s.r.audit != nil {
 			if err := s.r.audit.row(values); err != nil {

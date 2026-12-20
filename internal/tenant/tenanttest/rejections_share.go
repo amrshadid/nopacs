@@ -55,7 +55,7 @@ func testRejectionBlocked(e *cenv) {
 	if job.Counts.InstancesRefused != 1 || job.Counts.InstancesSent != 0 {
 		e.Fatalf("the job counts %+v after a block, want one refused", job.Counts)
 	}
-	undone, err := e.rej().UndoneRejection(e.ctx, w.a.ID, at(400))
+	undone, err := e.rej().UndoneRejection(e.ctx, w.a.ID, at(400), nil, nil)
 	e.ok("UndoneRejection", err)
 	if undone.Counts[tenant.RejectionBlocked] != 1 || undone.Counts[tenant.RejectionTargetUndone] != 0 {
 		e.Fatalf("an undone rejection counts %v, want its blocked target still blocked", undone.Counts)

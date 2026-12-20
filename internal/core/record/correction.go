@@ -170,6 +170,14 @@ type Correction struct {
 	// ToID is the id of the patient a move or a merge goes to, or of the
 	// study a move's destination names; empty for any other correction.
 	ToID string `json:"to_id,omitempty"`
+	// RejectionID is, for a delete a rejection note made, the rejection's id,
+	// so a restore that makes the delete from this record, with no row, keeps
+	// it the rejection's: undone with it, and no longer naming its instances
+	// once a purge that ran by itself removed them. Empty for any other
+	// correction, and in a record written before it was kept.
+	RejectionID string `json:"rejection_id,omitempty"`
+	// ManualPurge says only a person purges such a delete.
+	ManualPurge bool `json:"manual_purge,omitempty"`
 	// KeyVersion is the version of the installation key the MAC's key is
 	// derived from, so a record written before a newer version was added
 	// still verifies.

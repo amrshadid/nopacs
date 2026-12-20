@@ -19,7 +19,9 @@ import (
 // rows of the catalog in use the event names: never a row a delete hid or a
 // merge absorbed, whose labels another row may hold since. The events of a
 // correction take their ids from the correction itself (Correction.TargetIDs)
-// and read nothing.
+// and read nothing. It also reads what the event's receiver does with what
+// it receives, which its configuration alone says and a later change of it
+// replaces.
 type RowLookup interface {
 	// Live answers the ids of the row the catalog holds now under the
 	// labels p (a patient's alone, a study's with its patient's, or all
@@ -29,6 +31,10 @@ type RowLookup interface {
 	// the reception's study, found by its Study Instance UID, and its
 	// patient's; false when the study has no study yet.
 	OfReception(id string) (CatalogIDs, bool, error)
+	// Deidentifies answers whether the receiver of that name de-identifies
+	// what it receives now (Receiver.Deidentifies); false when the tenant
+	// holds no such receiver.
+	Deidentifies(receiver string) (bool, error)
 }
 
 // validateEventIDs returns an Invalid error unless each id given is one of
@@ -60,14 +66,29 @@ func NamesCatalogRows(t EventType) bool {
 	return false
 }
 
+// TellsReceiverProfile reports whether events of type t carry whether the
+// receiver they name de-identified when they were written, which
+// FillEventIDs gives them: what a reception brought is judged, for a caller
+// that may see only de-identified data, by the receiver as it was then,
+// never as it is when the feed is read.
+func TellsReceiverProfile(t EventType) bool {
+	switch t {
+	case EventReceptionStep, EventReceptionProgress, EventStudySettled, EventFileQuarantined:
+		return true
+	}
+	return false
+}
+
 // FillEventIDs returns r with the ids of the rows it names, as look finds
 // them in the catalog in use now, beside their labels: an event of a type
 // that names none, or whose rows the catalog does not hold, is answered as
 // it is. A reception's event names the study of its own study, found by
 // the study's UID, never another study's under the same labels; and its
-// patient's id alone while the study has no study yet.
+// patient's id alone while the study has no study yet. An event that tells
+// whether its receiver de-identifies (TellsReceiverProfile) is told it here
+// too, as look finds the receiver now.
 func FillEventIDs(r EventRecord, look RowLookup) (EventRecord, error) {
-	if !NamesCatalogRows(r.typ) {
+	if !NamesCatalogRows(r.typ) && !TellsReceiverProfile(r.typ) {
 		return r, nil
 	}
 	p, ok := DecodeEvent(r.typ, r.payload)
@@ -101,11 +122,23 @@ func FillEventIDs(r EventRecord, look RowLookup) (EventRecord, error) {
 	var err error
 	switch e := p.(type) {
 	case *ReceptionStepReached:
-		ids, err = reception(e.Reception, e.PatientLabel)
+		if ids, err = reception(e.Reception, e.PatientLabel); err == nil {
+			e.Deidentified, err = look.Deidentifies(e.Receiver)
+		}
 		e.PatientID, e.StudyID = ids.Patient, ids.Study
 	case *StudySettled:
-		ids, err = reception(e.Reception, e.PatientLabel)
+		if ids, err = reception(e.Reception, e.PatientLabel); err == nil {
+			e.Deidentified, err = look.Deidentifies(e.Receiver)
+		}
 		e.PatientID, e.StudyID = ids.Patient, ids.Study
+	case *ReceptionProgressed:
+		e.Deidentified, err = look.Deidentifies(e.Receiver)
+	case *FileQuarantined:
+		// A record of a file kept as it was received stays one, whatever
+		// the receiver does since.
+		if e.Deidentified {
+			e.Deidentified, err = look.Deidentifies(e.Receiver)
+		}
 	case *RetentionDue:
 		ids, err = live(label.Path{Patient: e.PatientLabel, Study: e.StudyLabel})
 		e.PatientID, e.StudyID = ids.Patient, ids.Study

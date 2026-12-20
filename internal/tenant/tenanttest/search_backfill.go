@@ -101,10 +101,16 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"SearchExtraMadeBuiltIn", testSearchExtraMadeBuiltIn},
 		{"SearchExtraEditUndoAfterFill", testSearchUndoAfterFill(false, true)},
 		{"SearchExtraEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(false, false)},
-		{"SearchExtraDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(false)},
+		{"SearchExtraDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(false, true)},
+		{"SearchExtraDeleteUndoAfterFillWithoutItsLine", testSearchDeleteUndoAfterFill(false, false)},
+		{"SearchExtraDeleteOfNoRowUndoAfterFill", testSearchDeleteKeptNoRow(true, true)},
+		{"SearchExtraDeleteOfNoRowUndoAfterFillWithoutItsLine", testSearchDeleteKeptNoRow(true, false)},
+		{"SearchExtraDeleteGivenNoRowUndoAfterFill", testSearchDeleteKeptNoRow(false, true)},
+		{"SearchExtraDeleteGivenNoRowUndoAfterFillWithoutItsLine", testSearchDeleteKeptNoRow(false, false)},
 		{"SearchBackfillEditUndoAfterFill", testSearchUndoAfterFill(true, true)},
 		{"SearchBackfillEditOfALaterFileUndoAfterFill", testSearchUndoAfterFill(true, false)},
-		{"SearchBackfillDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(true)},
+		{"SearchBackfillDeleteUndoAfterFill", testSearchDeleteUndoAfterFill(true, true)},
+		{"SearchBackfillDeleteUndoAfterFillWithoutItsLine", testSearchDeleteUndoAfterFill(true, false)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

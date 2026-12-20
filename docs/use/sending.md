@@ -282,7 +282,9 @@ jobs, previewed and confirmed (see [the MCP page](mcp.md)).
 spending no attempt, and a series being sent stops at its next record of progress
 (at most 64 instances or a second), keeping what the peer answered;
 `job resume` lets it go on from there. Both need the operator role; a masked
-key cannot resume.
+key resumes a send job only to a sender `mask.send-to` lists and that is not
+marked `--allow-identified`, as it makes one, and the job stops if its sender is
+taken off that list, or marked, after.
 
 ## Where to see it
 
@@ -305,7 +307,9 @@ key cannot resume.
   trusts. DIMSE user identity is not offered.
 - A peer that keeps both copies of an instance sent twice keeps both: the same
   SOP Instance UID with the same bytes is a repeat to every peer tried, but not
-  to every peer there is.
+  to every peer there is. One that refuses a repeat (status `0111`) holds the
+  instance, yet the job lists it as refused and ends partial; its failures show the
+  status.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.

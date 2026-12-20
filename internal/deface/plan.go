@@ -3,9 +3,11 @@
 package deface
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"sync"
 
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/volume"
@@ -48,8 +50,10 @@ type Options struct {
 	Template *Template
 }
 
-// Edit is the change to one data set of the series: its frames' pixels
-// under Masks filled with Fill, a stored value.
+// Edit is a change to one data set of the series: its frames' pixels under
+// Masks filled with Fill, a stored value. An image whose frames store the
+// background as different values, each having its own Rescale Slope and
+// Intercept (PS3.3 C.7.6.16.2.9), has one Edit for each value.
 type Edit struct {
 	// Source is the data set's index in the series given to Decide.
 	Source int
@@ -82,8 +86,8 @@ type Plan struct {
 	// background value, not the padding, which a viewer may show as
 	// transparent.
 	Padding *volume.PixelPadding
-	// Edits are the data sets to change, by index in the series, in that
-	// order. A data set with no masked pixel has none.
+	// Edits are the changes, by the data set's index in the series, then by
+	// fill. A data set with no masked pixel has none.
 	Edits []Edit
 }
 
@@ -93,7 +97,8 @@ type Plan struct {
 // series that is not a head volume, or whose fit or mask fails the gate, is
 // Refused with its Reason. The series is not changed: Apply does that.
 //
-// The same series gives the same plan, byte for byte, on every machine.
+// The same series gives the same plan, byte for byte, on every machine
+// (logOf says what that takes).
 // The error is ctx's, when it is done, or a template that cannot be read.
 func Decide(ctx context.Context, series []*dataset.Dataset, options Options) (*Plan, error) {
 	tpl := options.Template
@@ -123,7 +128,7 @@ func Decide(ctx context.Context, series []*dataset.Dataset, options Options) (*P
 	if !(hi > lo) {
 		return refused(refuse(ReasonNoHead, "the volume holds one value; nothing stands out from the background"))
 	}
-	seriesHead := headMask(h.working, seriesThreshold(h.modality, h.working))
+	seriesHead, among := outline(h.modality, h.working)
 	voxels := 0
 	for _, set := range seriesHead {
 		if set {
@@ -145,18 +150,29 @@ func Decide(ctx context.Context, series []*dataset.Dataset, options Options) (*P
 	if !ok {
 		return nil, errors.New("deface: the template has no head outline")
 	}
-	f, err := register(ctx, h.working, tpl, cf, ct, lo, hi)
+	fixed := h.working
+	if among {
+		fixed = airOutside(fixed, seriesHead, lo)
+	}
+	// shape is what a map to the template makes of the head's shape.
+	shape := func(m Affine) Measures {
+		var out Measures
+		if d := m.det(); d != 0 {
+			out.VolumeScale = 1 / d
+		}
+		out.Stretch = m.stretch()
+		overlaps(h, seriesHead, tpl, m, &out)
+		return out
+	}
+	f, err := register(ctx, fixed, seriesHead, tpl, cf, ct, lo, hi, func(m Affine) bool { return judgeShape(shape(m)) == nil })
 	if err != nil {
 		return nil, err
 	}
 	plan.Transform = f.m
+	plan.Measures = shape(f.m)
 	m := &plan.Measures
 	m.Similarity, m.Evaluations = f.similarity, f.evaluations
-	if d := f.m.det(); d != 0 {
-		m.VolumeScale = 1 / d
-	}
-	m.Stretch = f.m.stretch()
-	overlaps(h, seriesHead, tpl, f.m, m)
+	m.Turn, m.Within, m.Margin, m.Agreement = f.m.turn(), f.within, f.margin, f.agreement
 	if r := judgeFit(*m); r != nil {
 		return refused(r)
 	}
@@ -194,6 +210,15 @@ func fillOf(modality string, info *dataset.PixelDataInfo, source int) (int64, er
 	return v, nil
 }
 
+// maskWorkers is how many goroutines place the mask, each its own frames.
+const maskWorkers = 4
+
+// placedMask is the mask's runs in one frame and what they cover (frameMask).
+type placedMask struct {
+	runs            []dataset.PixelRun
+	masked, inBrain int64
+}
+
 // masks carries the face mask to every frame of the stack, through
 // toTemplate (a stack pixel to the template's voxel indexes), and counts what
 // it covers into m.
@@ -203,39 +228,55 @@ func masks(ctx context.Context, h *head, series []*dataset.Dataset, tpl *Templat
 	reader := &frames{series: series, infos: h.infos}
 	plane := make([]float32, v.Rows*v.Columns)
 	stored := make([]int64, v.Rows*v.Columns)
-	bySource := map[int]*Edit{}
-	var order []int
+	type key struct {
+		source int
+		fill   int64
+	}
+	byKey := map[key]*Edit{}
+	var order []key
 	// The clearance from the brain is kept from each voxel's nearest point:
 	// its center is what is tested, and a thick slice reaches farther.
 	clearance := brainClearance(h.modality) + voxelReach(toTemplate, tpl.face.spacing())
+	placed := make([]placedMask, len(v.Frames))
+	var wg sync.WaitGroup
+	for worker := range maskWorkers {
+		wg.Go(func() {
+			for k := worker; k < len(placed) && ctx.Err() == nil; k += maskWorkers {
+				f := &placed[k]
+				f.runs, f.masked, f.inBrain = frameMask(tpl, toTemplate, clearance, k, v.Rows, v.Columns)
+			}
+		})
+	}
+	wg.Wait()
 	for k, frame := range v.Frames {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		edit := bySource[frame.Source]
-		if edit == nil {
-			edit = &Edit{Source: frame.Source, Fill: h.fills[frame.Source]}
+		at := key{frame.Source, h.fills[k]}
+		runs := placed[k].runs
+		m.VoxelsMasked += placed[k].masked
+		m.VoxelsInBrain += placed[k].inBrain
+		if len(runs) == 0 {
+			continue
 		}
 		if err := reader.physical(frame.Source, frame.Index, plane, stored); err != nil {
 			return nil, err
 		}
-		runs, masked, changed, inBrain := frameMask(tpl, toTemplate, clearance, k, v.Rows, v.Columns, stored, edit.Fill)
-		m.VoxelsMasked += masked
-		m.VoxelsChanged += changed
-		m.VoxelsInBrain += inBrain
-		if len(runs) == 0 {
-			continue
-		}
-		if bySource[frame.Source] == nil {
-			bySource[frame.Source] = edit
-			order = append(order, frame.Source)
+		m.VoxelsChanged += changedIn(runs, stored, v.Columns, at.fill)
+		edit := byKey[at]
+		if edit == nil {
+			edit = &Edit{Source: at.source, Fill: at.fill}
+			byKey[at] = edit
+			order = append(order, at)
 		}
 		edit.Masks = append(edit.Masks, dataset.PixelMask{Frame: frame.Index, Runs: runs})
 	}
-	slices.Sort(order)
+	slices.SortFunc(order, func(a, b key) int {
+		return cmp.Or(cmp.Compare(a.source, b.source), cmp.Compare(a.fill, b.fill))
+	})
 	edits := make([]Edit, 0, len(order))
-	for _, source := range order {
-		edits = append(edits, *bySource[source])
+	for _, at := range order {
+		edits = append(edits, *byKey[at])
 	}
 	return edits, nil
 }

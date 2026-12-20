@@ -78,8 +78,14 @@ archived, 2 series defaced`.
 
 Only CT and MR image series are looked at: the image storage classes, enhanced
 and legacy converted included. Each series is put in slice order and must be
-a regular stack: no gap, even spacing, no tilt, no two slices in one place, and
-the same geometry throughout. A series that is not a head is left alone and
+a regular stack: no gap, even spacing, no two slices in one place, and the same
+geometry throughout. A CT taken with its gantry tilted is taken by its true
+geometry, up to 32 degrees; beyond that, or when Gantry/Detector Tilt
+(0018,1120), of the image or of one frame of an enhanced image, and the
+slices' positions disagree, it is refused. For an enhanced image's frames that
+includes the sign of the tilt, where Patient Position says how the patient lay;
+the standard gives the sign no meaning in an ordinary CT image. The frames of an
+enhanced image may each have their own rescale. A series that is not a head is left alone and
 gets no record: a localizer, a Body Part Examined that names another part of
 the body, or a field of view larger than a head and neck.
 
@@ -96,12 +102,29 @@ Nothing within 9 mm (MR) or 12 mm (CT) of where the fit places the template's
 brain is filled, measured from the nearest edge of each voxel, so a real brain
 that lies beyond the template's is left as it was. The head outlines are found
 the same way in both heads; for CT, tissue is everything above −500 HU, so the
-padding outside a scanner's reconstructed circle is not taken for the head.
-The fit is refused when the outlines of the two heads overlap too little, when
-the map stretches the template beyond any adult head, or when the mask would
-fall on air or reach into the template's brain. The fit draws nothing at random,
-so the same series gives the same bytes on every run, a run after a crash
-included.
+padding outside a scanner's reconstructed circle is not taken for the head; for
+MR it is what stands out from the background, also where the background is noise
+as bright as the brain, as in an image made as the ratio of two.
+
+A head turned up to about 45 degrees to a side in the scanner is fitted too.
+Because the outline of a head looks nearly the same from any side, the template
+is also fitted facing every other way, and what the two heads hold inside is
+compared. The fit is refused when any of these holds:
+
+- the outlines of the two heads overlap too little;
+- the map scales or stretches the template beyond any adult head, or turns it
+  more than 50 degrees;
+- fits begun from different starts do not end at the same place, as happens when
+  the field of view cuts off much of the head;
+- the template does not fit clearly better the way the series' geometry says the
+  patient lies than some other way;
+- less than three tenths of the template's face is in the field of view, or the
+  mask would fall on air or reach into the template's brain.
+
+These checks turn down most heads whose geometry is wrong, not every one
+([below](#what-defacing-cannot-promise)). The fit draws nothing at random, and
+its arithmetic does not depend on the processor, so the same series gives the
+same bytes on every run and on every machine, a run after a crash included.
 
 A series turned down carries one of these reasons, which a held file names as
 its `cause`:
@@ -109,10 +132,11 @@ its `cause`:
 | Reason | What it means |
 |---|---|
 | `missing_geometry`, `mixed_geometry` | a slice has no position or orientation, or the slices disagree |
-| `duplicate_position`, `gap`, `uneven_spacing`, `tilt` | the slices do not make one regular stack |
-| `partial_head` | the field of view is too thin along one direction to hold a head |
+| `duplicate_position`, `gap`, `uneven_spacing` | the slices do not make one regular stack, or their pictures do not seem to be in the order of their positions |
+| `tilt` | the slices are stacked more than 32 degrees off their normal, or the tilt recorded, of the image or of a frame, is not the one their positions show |
+| `partial_head` | the field of view is too thin along one direction to hold a head, or holds too little of the face |
 | `no_head` | no head stands out from the background |
-| `fit_too_poor` | the fitted template does not match the head's outline |
+| `fit_too_poor` | the fitted template does not match the head's outline, fits begun from different starts disagree, or the head does not clearly lie the way its geometry says |
 | `mask_outside_head`, `mask_in_brain` | the mask would land on air, or on the brain |
 | `unsupported_pixels`, `pixels_unreadable`, `fill_not_representable` | the pixels cannot be read, or the background cannot be written in them |
 | `too_large` | the series has more voxels than the engine takes, or does not fit in the server's memory bound for de-identification (`deid.memory`) |
@@ -155,8 +179,10 @@ instances archived as they came, or a part archived as it came into a series
 defaced before, leaves the series recorded as not defaced, with the reason
 `partly_defaced`.
 
-The defaced slices are written uncompressed, so a series received compressed
-takes more room once archived.
+The defaced slices of a series received in a lossless transfer syntax, or
+uncompressed, are written in the same one. Those of a series received in a
+lossy syntax are written uncompressed, since coding them again would lose more,
+and take more room once archived.
 
 ## Pictures for masked keys
 
@@ -233,6 +259,32 @@ face's surface where an affine fit of an adult template places it:
   unusual position may be refused, or defaced less than fully, and the measures
   in the record are the only sign. Look at a sample of each scanner's series
   before relying on it.
+- **A series whose geometry is wrong.** The face is looked for where Image
+  Position, Image Orientation and so the patient position put it. A head
+  recorded as facing up that faces down, scanned feet first and recorded as head
+  first, or with its slices in mirrored order is refused when the engine can
+  tell, which on public scans given such a wrong geometry it could; nothing
+  proves that it can for every head. One it misses would be recorded as defaced
+  with its face left, and with part of its brain filled. Check how a scanner
+  records the patient position before relying on defacing.
+- **Pictures out of order.** A program that gave a series' pictures to its
+  positions in another order (by file name: 1, 10, 11, 2) leaves slices that do
+  not follow each other, and the series is refused; on 41 public scans put in
+  that order, every one was. A whole block of slices
+  moved to the other end of the stack is not always seen, above all on an MR;
+  then part of the face may stay and part of the brain be filled.
+- **Anatomy folded over the edge of an MR** (wrap-around) is outside the place
+  where the face is looked for: a chin or a mouth that appears above the head
+  stays there, while the series is recorded as defaced.
+- **A head the field of view cuts.** A scan that leaves out the top of the head,
+  much of its front or one side gives the fit less to go by. Many such series
+  are refused, as `fit_too_poor` or `partial_head`, and one that is taken is
+  fitted by what is left of the head. Its record says how much of the template's
+  face was in the field of view.
+- A series whose face was removed before may be refused as `fit_too_poor`: with
+  its front cut away, the head no longer shows which way it faces.
+- The uniform image of an MP2RAGE, and any other image in which the brain hardly
+  stands out, may be refused as `fit_too_poor`, for the same reason.
 - The ears and the back of the head keep their shape where the mask does not
   reach, and the brain's own surface stays as it was.
 - The brow and the upper rims of the orbits and the ears next to the brain keep

@@ -362,9 +362,14 @@ func (k Sending) FinishRejection(ctx context.Context, id string, ignored string,
 }
 
 // UndoneRejection implements tenant.Rejections.
-func (k Sending) UndoneRejection(ctx context.Context, id string, now time.Time) (tenant.Rejection, error) {
+func (k Sending) UndoneRejection(ctx context.Context, id string, now time.Time, audit *master.AuditEntry, guard tenant.Guard) (tenant.Rejection, error) {
 	if err := tenant.ValidateCorrectionID(id); err != nil {
 		return tenant.Rejection{}, notFound("the tenant has no rejection with this id")
+	}
+	if audit != nil {
+		if err := audit.Validate(); err != nil {
+			return tenant.Rejection{}, err
+		}
 	}
 	var out tenant.Rejection
 	err := k.Host.Write(ctx, "the rejection cannot be recorded undone", func(tx SendingTx) error {
@@ -372,9 +377,15 @@ func (k Sending) UndoneRejection(ctx context.Context, id string, now time.Time) 
 		if err != nil {
 			return err
 		}
+		audited := func() error {
+			if audit == nil {
+				return nil
+			}
+			return tx.Audited(ctx, *audit, guard)
+		}
 		out = r
 		if r.State == tenant.RejectionUndone {
-			return nil
+			return audited()
 		}
 		if r.State == tenant.RejectionIgnored {
 			return tenant.Precondition("an ignored rejection hid nothing to undo")
@@ -386,8 +397,10 @@ func (k Sending) UndoneRejection(ctx context.Context, id string, now time.Time) 
 		if standing {
 			return tenant.Precondition("a delete of the rejection is neither undone nor abandoned")
 		}
-		out, err = k.undoneIn(ctx, tx, r, now)
-		return err
+		if out, err = k.undoneIn(ctx, tx, r, now); err != nil {
+			return err
+		}
+		return audited()
 	})
 	return out, err
 }

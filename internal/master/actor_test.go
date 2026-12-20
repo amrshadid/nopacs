@@ -159,7 +159,7 @@ func TestUncheckedActorsNamedOnlyByTheirPackages(t *testing.T) {
 		t.Fatalf("no go.mod at %s: %v", root, err)
 	}
 	allowed := map[string][]string{
-		"LocalOperator":  {"internal/access/", "internal/backup/", "internal/master/mastertest/", "internal/tenant/tenanttest/"},
+		"LocalOperator":  {"internal/access/", "internal/backup/", "internal/keyrotate/", "internal/master/mastertest/", "internal/tenant/tenanttest/"},
 		"Server":         {"internal/registry/", "internal/servecmd/", "internal/master/mastertest/"},
 		"ExportGiveBack": {"internal/registry/", "internal/master/mastertest/"},
 	}

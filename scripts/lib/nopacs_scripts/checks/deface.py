@@ -10,8 +10,10 @@ differ only in their receiver's setting: deface off (the reference for time
 and memory), on, and required. What the archive then holds is read with
 pydicom and compared:
 
-  1. the voxels NoPACs changed against the voxels pydeface removed from the
-     same volume (Dice coefficient; FSL's flirt does pydeface's registration);
+  1. the tissue NoPACs filled against the tissue pydeface's face mask takes
+     from the same volume, within the field of view of pydeface's template
+     (Dice coefficient, the share of pydeface's that is filled too, and the
+     share filled beyond it; FSL's flirt does pydeface's registration);
   2. the voxels changed inside a brain mask from HD-BET (for CT, which HD-BET
      does not take, a mask of the soft tissue inside the skull made here);
   3. a front view of the skin surface before and after, through deepface's
@@ -366,10 +368,11 @@ def judge(case, server, args, out_dir):
             fail("%d voxels changed inside the brain mask" % inside)
     pyd = _pydeface(orig_nii, work, args, res)
     if pyd is not None:
-        removed = np.transpose(pyd != data, to_vox)
-        res["pydeface_voxels"] = int(removed.sum())
-        res["dice"] = round(kit.dice(changed, removed), 3)
-        res["pydeface_covered"] = round(int(np.logical_and(changed, removed).sum()) / max(int(removed.sum()), 1), 3)
+        removed, view = (np.transpose(a, to_vox) for a in pyd)
+        within = view & kit.tissue(vol.voxels, vol.modality)
+        res["pydeface_voxels"] = int((removed & within).sum())
+        res["dice"], res["pydeface_covered"], res["beyond_pydeface"] = (
+            round(x, 3) for x in kit.compare_removed(changed, removed, within))
     _faces(vol, arch, orig_nii, work, args, res, ct=vol.modality == "CT")
     return res
 
@@ -396,14 +399,15 @@ def _brain(vol, data, work, args, res):
 
 
 def _pydeface(nifti, work, args, res):
-    """pydeface's result on the original volume, in (column, row, slice)
-    order, or None with the reason in the notes."""
-    cached = os.path.join(work, "pydeface.npy")
+    """pydeface's face mask on the original volume and the field of view of
+    its template, in (column, row, slice) order, or None with the reason in
+    the notes."""
+    cached = os.path.join(work, "pydeface-mask.npy")
     if os.path.exists(cached):
         return np.load(cached)
     try:
         t = time.time()
-        out = kit.run_pydeface(nifti, work, args.fsl, args.tools)
+        out = np.stack(kit.pydeface_mask(nifti, work, args.fsl, args.tools))
         res["pydeface_seconds"] = round(time.time() - t)
         np.save(cached, out)
         return out
@@ -434,7 +438,8 @@ def _faces(vol, arch, orig_nii, work, args, res, ct):
 # ---- the table ----
 
 COLUMNS = (("series", "name"), ("source", "source"), ("modality", "modality"), ("slices", "slices"),
-           ("gate", "gate_reason"), ("head overlap", "head_overlap"), ("defaced", "defaced"), ("dice", "dice"), ("pydeface covered", "pydeface_covered"), ("brain changed", "brain_changed"),
+           ("gate", "gate_reason"), ("head overlap", "head_overlap"), ("defaced", "defaced"), ("dice", "dice"), ("pydeface covered", "pydeface_covered"),
+           ("beyond pydeface", "beyond_pydeface"), ("brain changed", "brain_changed"),
            ("face before", "face_before"), ("face after", "face_after"), ("distance", "distance"),
            ("deface s", "deface_seconds"), ("peak MiB", "peak"))
 

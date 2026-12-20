@@ -3,6 +3,7 @@
 package deface
 
 import (
+	"context"
 	"math"
 	"testing"
 )
@@ -27,7 +28,7 @@ func TestHeadOutlineHoldsAnOpenSkull(t *testing.T) {
 			g.data[at] = 1
 		}
 	}
-	head := headMask(g, 0.5)
+	head := headMask(g, above(g, 0.5))
 	at := func(p [3]float64) bool {
 		q := g.toIndex.Apply(p)
 		return head[int(q[0]+0.5)+n[0]*(int(q[1]+0.5)+n[1]*int(q[2]+0.5))]
@@ -39,6 +40,71 @@ func TestHeadOutlineHoldsAnOpenSkull(t *testing.T) {
 	}
 	if at([3]float64{0, 0, 66}) {
 		t.Error("the air above the scalp is in the head's outline")
+	}
+}
+
+// TestOutlineHoldsAThinScalp guards the outline of an MR whose scalp is a
+// line thinner than what the opening cuts off, over a dark skull: the
+// outline reaches the scalp, not the brain alone, which would be a
+// centimeter short all around.
+func TestOutlineHoldsAThinScalp(t *testing.T) {
+	const size = 80
+	n := [3]int{size, size, size}
+	g, _ := newGrid(n, Affine{{2, 0, 0, -79}, {0, 2, 0, -79}, {0, 0, 2, -79}})
+	for at := range g.data {
+		p := g.toPatient.Apply(indexOf(n, at))
+		if r := math.Sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2]); r < 55 || r >= 66 && r < 70 {
+			g.data[at] = 1
+		}
+	}
+	head, among := outline("MR", g)
+	if among {
+		t.Error("a background of zeros is taken to lie among the tissue's values")
+	}
+	voxels := 0
+	for _, set := range head {
+		if set {
+			voxels++
+		}
+	}
+	if want := 4.0 / 3 * math.Pi * 70 * 70 * 70 / 8; math.Abs(float64(voxels)-want) > 0.05*want {
+		t.Errorf("the outline holds %d voxels; the ball within the scalp %.0f", voxels, want)
+	}
+}
+
+// TestHeadInANoisyBackgroundIsFitted guards an image made as a ratio, whose
+// background is noise as bright as the brain: the head is told from it,
+// fitted and defaced. Part of the field of view left blank, as a face
+// removed before leaves it, is background too.
+func TestHeadInANoisyBackgroundIsFitted(t *testing.T) {
+	t.Parallel()
+	s := defaultSpec()
+	s.ratio = true
+	s.place = placement{shift: [3]float64{4, -6, 3}, rotate: [3]float64{8, 3, -5}, scale: [3]float64{0.95, 0.97, 1}}
+	s.rows, s.origin[1] = 180, -149.25
+	series := buildSeries(t, s)
+	plan := decide(t, series, nil)
+	if plan.Outcome != Defaced {
+		t.Fatalf("the plan is %s (%+v)", plan, plan.Measures)
+	}
+	toTemplate, _ := s.place.affine().inverse()
+	if e := pointError(plan.Transform, toTemplate); e > 5 {
+		t.Errorf("the fit is off by %.1f mm", e)
+	}
+
+	s.blank = 40
+	h, err := assemble(context.Background(), buildSeries(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, among := outline("MR", h.working)
+	if !among {
+		t.Fatal("a background of noise is not found among the tissue's values")
+	}
+	for at, set := range head {
+		if p := h.working.toPatient.Apply(indexOf(h.working.n, at)); set && p[1] < -149.25+38*s.pixel {
+			t.Fatalf("%v, in the blank part, is in the head's outline", p)
+		}
 	}
 }
 

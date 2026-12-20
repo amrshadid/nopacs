@@ -40,7 +40,7 @@ const (
 	// ReasonTooLarge is a series of more voxels than the engine reads.
 	ReasonTooLarge Reason = "too_large"
 	// ReasonPartialHead is a stack too thin along an axis to hold a head
-	// whole enough to fit.
+	// whole enough to fit, or one that holds too little of the face.
 	ReasonPartialHead Reason = "partial_head"
 	// ReasonUnsupportedPixels is pixels in a layout the engine does not
 	// read or fill: color, floating point, or an unusual bit depth.
@@ -89,22 +89,48 @@ const (
 	minHeadOverlap = 0.85
 	// minFaceOverlap is the least Dice overlap of the series' tissue and the
 	// template's within the face mask: below it the mask lies on air or on
-	// the wrong part of the head.
-	minFaceOverlap = 0.6
+	// the wrong part of the head. Public heads measure 0.73 to 0.94; those of
+	// them with a part cut off whose mask fell short of the face, 0.69 or less.
+	minFaceOverlap = 0.7
 	// minFaceVoxels is how many voxels of 2 mm the face mask has to cover in
 	// the series before minFaceOverlap is judged: fewer is a field of view
 	// that holds little of the face, where the overlap of a few voxels says
 	// nothing.
 	minFaceVoxels = 500
 	// minVolumeScale and maxVolumeScale bound how much the fit may scale the
-	// template's volume: adult heads differ from it by about ±15% in each
-	// direction (a volume of 0.6 to 1.5); beyond 0.45 or 2.2 the fit has
-	// failed, or the head is a child's, whom the template does not fit.
-	minVolumeScale = 0.45
+	// template's volume. The template is an average in the space of a larger
+	// head, about a tenth longer along each axis, so an adult head scales it to
+	// about 0.75. The heads of public scans measure from 0.55 to 0.86; 0.5 is a
+	// head a fifth shorter than the template along every axis. Below it the fit
+	// has shrunk the template into a part of the head, or the head is a child's,
+	// whom the template does not fit.
+	minVolumeScale = 0.5
 	maxVolumeScale = 2.2
 	// maxStretch bounds how much more the fit may stretch one direction than
 	// another: head shapes differ by about 15%; 1.35 is a fit gone wrong.
 	maxStretch = 1.35
+	// maxTurn bounds, in degrees, how far the fit may turn the head from the
+	// way the series' geometry says the patient lies: a head turns and nods by
+	// up to about 45.
+	maxTurn = 50.0
+	// minMargin is the least Margin. The closest a public head came that was
+	// given a geometry it does not lie by (turned over, upside down, on its side
+	// or mirrored, whole or with a part cut off, over a thousand copies) is
+	// 0.002, and most are below -0.005; those heads as they lie measure 0.008 or
+	// more but for two, at 0.004 and 0.005, which are refused. It proves nothing
+	// of the next head: one that holds little to tell its front from its back
+	// may measure anything.
+	minMargin = 0.006
+	// minAgreement is the least Agreement: four of the six starts. On a whole
+	// head every start ends at one fit; where the field of view cuts off so much
+	// that each ends at its own, the one that looks best may be any of them.
+	minAgreement = 0.6
+	// minMaskInView is the least share of the template's face that has to lie
+	// in the series' field of view. A routine head CT, which stops at the base
+	// of the skull, holds 0.7 of it. Where less than a third is in view the
+	// little that is gives nothing to judge the mask by, and a fit gone wrong
+	// puts the face outside.
+	minMaskInView = 0.3
 )
 
 // Measures is what the engine measured of a fit and of the mask it placed.
@@ -131,12 +157,24 @@ type Measures struct {
 	// VolumeScale is how much the fit scales the template's volume, and
 	// Stretch how much more it stretches one direction than another.
 	VolumeScale, Stretch float64
+	// Turn is how far, in degrees, the fit turns the head's front or top from
+	// the patient's, the larger of the two.
+	Turn float64
+	// Within is the similarity over the voxels of the series' head alone, and
+	// Margin how much more that is for the head lying as the series' geometry
+	// says than for it lying any other way: below zero, the head lies another
+	// way than its geometry says. It is infinite when no other way gives a
+	// head's shape.
+	Within, Margin float64
+	// Agreement is the share, 0 to 1, of the fits begun from different starts
+	// that ended at this one.
+	Agreement float64
 	// Evaluations is how many times the fit's cost was computed.
 	Evaluations int
 }
 
-// judgeFit turns down a fit whose shape or outline is not a head's.
-func judgeFit(m Measures) *refusal {
+// judgeShape turns down a fit whose size, shape or outline is not a head's.
+func judgeShape(m Measures) *refusal {
 	if m.VolumeScale < minVolumeScale || m.VolumeScale > maxVolumeScale {
 		return refuse(ReasonFitTooPoor, "the fit scales the template's volume by %.2f; a head is between %g and %g",
 			m.VolumeScale, minVolumeScale, maxVolumeScale)
@@ -150,10 +188,32 @@ func judgeFit(m Measures) *refusal {
 	return nil
 }
 
+// judgeFit turns down a fit that is not a head's (judgeShape), or whose head
+// does not lie the way the series' geometry says.
+func judgeFit(m Measures) *refusal {
+	if r := judgeShape(m); r != nil {
+		return r
+	}
+	if m.Turn > maxTurn {
+		return refuse(ReasonFitTooPoor, "the fit turns the head by %.0f degrees; at most %g", m.Turn, maxTurn)
+	}
+	if m.Agreement < minAgreement {
+		return refuse(ReasonFitTooPoor, "%.0f%% of the fits begun from different starts agree; at least %g%%", 100*m.Agreement, 100*minAgreement)
+	}
+	if m.Margin < minMargin {
+		return refuse(ReasonFitTooPoor, "the head fits another way of lying than the series' geometry says as well or better: by %.4f in favor of the geometry; at least %g",
+			m.Margin, minMargin)
+	}
+	return nil
+}
+
 // judgeMask turns down a mask that reaches the brain or lies off the face.
 func judgeMask(m Measures) *refusal {
 	if m.VoxelsInBrain > 0 {
 		return refuse(ReasonMaskInBrain, "%d masked voxels lie in the template's brain", m.VoxelsInBrain)
+	}
+	if m.MaskInView < minMaskInView {
+		return refuse(ReasonPartialHead, "the field of view holds %.2f of the template's face; at least %g", m.MaskInView, minMaskInView)
 	}
 	if m.FaceVoxels >= minFaceVoxels && m.FaceOverlap < minFaceOverlap {
 		return refuse(ReasonMaskOutsideHead, "tissue within the mask overlaps the template's by %.3f over %d voxels; at least %g",

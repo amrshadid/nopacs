@@ -62,10 +62,12 @@ func (g *genReader) Read(p []byte) (int, error) {
 func (g *genReader) Close() error { return nil }
 
 // member returns the Member for f with its CRC-32 computed by streaming the
-// content once (zeros stream at memory speed).
+// content once (zeros stream at memory speed). The buffer is no longer than
+// the file: a megabyte for each of 65,600 files of one byte has used up the
+// address space of a 32-bit build.
 func (f *testFile) member() Member {
 	h := crc32.NewIEEE()
-	buf := make([]byte, 1<<20)
+	buf := make([]byte, min(f.size, 1<<20))
 	for off := int64(0); off < f.size; {
 		n := min(int64(len(buf)), f.size-off)
 		f.fill(off, buf[:n])

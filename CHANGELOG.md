@@ -8,6 +8,26 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- `nopacs-server key rotate` gives the installation key file a new version and
+  seals every secret again under it, in the master database and each tenant's,
+  with the server stopped. It changes nothing if a value does not open, and
+  then prints its tenant and place and what to do, a line each, beginning with
+  a tenant that is read only. Run again after being stopped, it seals what is
+  left; it names and leaves a tenant whose database does not answer. When it
+  finds values left under an older version, as after the restore of an older
+  backup, it seals those, adds no version and says so: run it again to replace
+  a key file someone may have seen. `nopacs-server key status` shows how many
+  values each version seals, per tenant. Earlier versions stay in the file, so
+  audit checkpoints, storage records and backups still verify. Download links,
+  codes of undecided key requests, page tokens of ordered searches and the
+  confirmations of previews made before a rotation are refused after it. What
+  a rotation does not protect is in `docs/operate/key-rotation.md`.
+- `nopacs-server tenant import --drop-unopened-values` imports an export of an
+  earlier version without the sealed values its transfer key does not open,
+  for when the exporting installation cannot export again. What held each is
+  turned off or ended, and the output names it with the command that gives it
+  again. The tenant's own secrets and its storages' credentials are never left
+  out.
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
@@ -82,7 +102,9 @@ All notable changes to NoPACs are written here. The form is
   a job sends: a sender taken off the list or marked afterwards stops the
   job within about a second (canceled, "its sender is no longer one a
   masked key may send to", audited as `send.masked_stopped`), and a retry
-  is held to it whoever asks. The assistant's tool `send_data` makes those
+  is held to it whoever asks. A masked key may resume a paused send job to a
+  sender listed there, and the job is held to the list from then on;
+  resuming a batch delete stays refused to it. The assistant's tool `send_data` makes those
   sends, previewed and confirmed.
 - Where the assistant's client supports MCP elicitation, every tool that
   writes a file, sends data or changes the archive also asks the person in
@@ -659,6 +681,47 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- Verifying an audit log while the server seals it no longer reports
+  "a sealed entry lies past the last checkpoint" for an entry sealed during
+  the check: its checkpoint is verified too. An entry no checkpoint covers is
+  still reported.
+- De-identification removes the whole of an overlay whose Overlay Data the
+  profile does not keep: its description, label, rows and columns too, at
+  the top level and inside sequence items, and any overlay in a group the
+  standard does not define (6020 to 60FE) that no rule names. Files already
+  archived are not changed.
+- Files de-identified with `annex-e/clean-structured-content` no longer
+  record the option's code (113104): text a person typed into a report stays
+  under this option alone. Use `nopacs/strict:1` or a rule for Text Value
+  (0040,A160).
+- A series no longer answers a search with the values of a deleted file, or
+  of another file after the delete is undone: after a fill of a search
+  attribute, a rebuild, a restore, or a delete whose series' metadata could
+  not be read (the series then has no value, and the server logs it).
+- A restore or an import keeps which rejection a delete belongs to, and that
+  only a person purges it.
+- The audit entry of a refused rejection note, and of an undo that hid
+  nothing, is written in the change's own transaction.
+- The preview and the result of a transfer to another tenant say that topics
+  are not carried.
+- A tenant's export carries every sealed value. The secrets and credentials of
+  webhooks, the credentials of nodes, and what retrieves, commitment requests
+  and worklist steps hold were left under the exporting installation's key
+  file, and opened nowhere after the import. An export made before this is
+  refused at import, its values named, with nothing written: export the tenant
+  again, or import it with `--drop-unopened-values`.
+- Defacing refuses a head that does not lie the way its geometry says
+  (backward, feet first, mirrored, on its side) where it can tell, a head of
+  which too little is in the field of view, and pictures that are not in the
+  order of their positions. Such a series could be recorded as defaced with
+  its face left and part of its brain filled.
+- Defacing takes a CT with a tilted gantry (up to 32 degrees), a head turned
+  to a side in the scanner, an MR with a thin scalp over a dark skull, and an
+  MR whose background is noise as bright as the brain. It reads and fills
+  each frame of an enhanced image by that frame's own rescale, compares a
+  tilt recorded for a frame with the slices' positions, refuses pixels whose
+  High Bit is not one less than Bits Stored, and gives the same result for a
+  series on every processor.
 - A receiver that de-identifies quarantines a file in an unknown transfer
   syntax instead of reading it by guess.
 - A C-FIND series or image answer declares its character set when it holds
@@ -716,9 +779,27 @@ All notable changes to NoPACs are written here. The form is
   attribute an upgrade leaves out of searches), with its own message and
   fields.
 - A masked key's event stream (`nopacs tenant watch`,
-  `MonitorService.Watch`) no longer carries the reception steps, progress
-  and settled studies of a receiver that archives as received, which named
-  the labels of studies that key cannot read.
+  `MonitorService.Watch`), of one tenant or of every tenant, live or
+  replayed, no longer names what that key cannot read: an event of any type
+  that names a patient, a study or a series is left out unless the key may
+  see every row it names, and a reception's, a settled study's or a
+  quarantined file's unless its receiver de-identified when the event was
+  written, whatever it does since, and, once its study is named, unless the
+  catalog holds that study. Such events written before this version are left
+  out. A correction of a whole patient, and a merge, are told without their
+  counts. A database read that fails hides only the event it was for.
+- An empty storage deleted and added again under its name, or pointed
+  elsewhere, after an export or a reclaim no longer fences its tenant
+  ("holds no owner record, and this tenant wrote one"). A place that holds
+  another's owner record is refused before anything is saved, for a name that
+  never had a record too; for a name that had one, so is a place that holds
+  files and no record, or that cannot be read. Once a record was written
+  elsewhere, the way back to the old place is refused.
+- A backup made while a storage's owner record waited to be written no longer
+  lets its restored copy take the storage from the installation it was made
+  from: the record is always written at a new time, and a restore or a
+  reconcile refuses a record whose write its backup did not know done, unless
+  told `--take-over`.
 - A client no longer warns that it may not understand a server of the same
   build when one names the commit in full and the other by its first twelve
   characters, as the container image and the binaries of v0.1.0-rc.1 did. A

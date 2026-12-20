@@ -167,7 +167,7 @@ func TestThickSlicesKeepTheirClearance(t *testing.T) {
 	s := defaultSpec()
 	s.modality, s.ctIntercept = "CT", -1024
 	s.slices, s.spacing = 42, 6
-	s.phantom.brainGrow = 10
+	s.phantom.brainGrow, s.phantom.drift = 10, -0.6
 	series := buildSeries(t, s)
 	plan := decide(t, series, nil)
 	if plan.Outcome != Defaced {
@@ -350,7 +350,7 @@ func TestCostIsTheSameOnAnyProcessorCount(t *testing.T) {
 		state ^= state << 17
 		fixed.data[at] = float32(state%1000) / 1000
 	}
-	s := newSimilarity(fixed, pool(tpl.intensity, 4), 0, 1)
+	s := newSimilarity(fixed, pool(tpl.intensity, 4), 0, 1, together)
 	m := mapOf([]float64{3, -2, 5, 4, -3, 2, 2, -1, 3, 1, 0, -1}, [3]float64{}, [3]float64{})
 	previous := runtime.GOMAXPROCS(1)
 	one := s.cost(m)

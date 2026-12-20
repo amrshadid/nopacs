@@ -136,11 +136,7 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 				err = k.hideTarget(ctx, tx, c.ID, r, cc.Snapshots)
 			}
 			if err == nil && r.instance != nil {
-				for seriesUID, row := range cc.Search {
-					if err = ApplyDeleteSearch(ctx, tx, c.ID, seriesUID, c.Target.Instance, row); err != nil {
-						break
-					}
-				}
+				err = applyDeleteSearch(ctx, tx, c.ID, r, cc.Search)
 			}
 		case corr.KindRelabel:
 			err = k.switchLabels(ctx, tx, *c, cc.Manifests, cc.Snapshots)
@@ -563,6 +559,12 @@ func (k Sending) abandonIn(ctx context.Context, tx SendingTx, c *tenant.Correcti
 // UndoCorrection implements tenant.Corrections.
 func (k Sending) UndoCorrection(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.Correction, error) {
+	return k.UndoDelete(ctx, id, reason, nil, now, audit, guard)
+}
+
+// UndoDelete implements tenant.Corrections.
+func (k Sending) UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry,
+	guard tenant.Guard) (tenant.Correction, error) {
 	if err := tenant.ValidateUndoReason(reason); err != nil {
 		return tenant.Correction{}, err
 	}
@@ -590,7 +592,7 @@ func (k Sending) UndoCorrection(ctx context.Context, id, reason string, now time
 			if err := checkInstanceSeriesShown(ctx, tx, *c, "undone"); err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, c, reason, "", now); err != nil {
+			if err := k.undoDeleteIn(ctx, tx, c, line, reason, "", now); err != nil {
 				return err
 			}
 		default:
@@ -649,8 +651,9 @@ func checkInstanceSeriesShown(ctx context.Context, tx SendingTx, c tenant.Correc
 
 // undoDeleteIn undoes a committed delete: what it hid shown again, what
 // names its data dropped, its state undone with why as its state reason.
-func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Correction, reason, why string, now time.Time) error {
-	if err := k.showTarget(ctx, tx, *c); err != nil {
+// line is the instance's line of its series' metadata (UndoDelete), or nil.
+func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Correction, line []byte, reason, why string, now time.Time) error {
+	if err := k.showTarget(ctx, tx, *c, line); err != nil {
 		return err
 	}
 	// What was shown again is the replicas' to hold again.

@@ -391,6 +391,7 @@ func recordOf(c tenant.Correction, seriesList []tenant.CorrectionSeries, storage
 		r.TargetIDs = &record.CatalogIDs{Patient: c.TargetIDs.Patient, Study: c.TargetIDs.Study, Series: c.TargetIDs.Series}
 	}
 	r.ToID = c.ToID
+	r.RejectionID, r.ManualPurge = c.RejectionID, c.ManualPurge
 	for _, s := range seriesList {
 		r.Series = append(r.Series, record.Series{Patient: s.Path.Patient, Study: s.Path.Study, Series: s.Path.Series,
 			StudyUID: s.StudyUID, SeriesUID: s.SeriesUID})

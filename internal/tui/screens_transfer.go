@@ -303,7 +303,7 @@ func transferPanels(c *ctx, t *v1.Transfer) []panelSpec {
 	return []panelSpec{
 		{title: "Progress", lines: progress},
 		rowsPanel(c, "Transfer", []pair{{"What", transferWhat(t)}, {"As a", transferMode(t.GetMove())}, {"To tenant", t.GetTargetTenant()},
-			{"Through", t.GetReceiver()}, {"Source", source}}),
+			{"Through", t.GetReceiver()}, {"Source", source}, {"Topics", transferTopics}}),
 		rowsPanel(c, "State", []pair{{"State", output.JobState(j.GetState())}, {"Step", transferWord(t.GetStep())}, {"Reason", t.GetReason()},
 			{"Ended because", j.GetReason()}}),
 		rowsPanel(c, "Timing", append(jobTimingPairs(c, j), pair{"Made by", makerWords(j.GetCreatedByKeyId(), forwardMaker(j.GetSend()))})),

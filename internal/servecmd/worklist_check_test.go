@@ -314,7 +314,7 @@ func (w *worklistSite) originalsNowhere(t *testing.T) {
 	t.Helper()
 	mr, ct := w.uids["MR_small.dcm"], w.uids["CT_small.dcm"]
 	originals := []string{mr.Study, mr.Series, mr.SOP}
-	log := w.child.stderr.String()
+	log := w.child.logText()
 	for _, u := range originals {
 		if strings.Contains(log, u) {
 			t.Errorf("the server's log names a UID MR_small.dcm was sent with")

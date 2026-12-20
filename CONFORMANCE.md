@@ -6,7 +6,7 @@
 |---|---|
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-18 |
+| Date of this statement | 2026-12-19 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
@@ -74,7 +74,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-18 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-19 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -1385,7 +1385,11 @@ audited and reported as an event.
   Structured Content, Retain Device Identity, Retain Institution Identity,
   Retain Longitudinal Temporal Information with Full or Modified Dates,
   Retain Patient Characteristics, Retain Safe Private, Retain UIDs), and a
-  person's own rules. UIDs are remapped by a key of the tenant (`2.25.`
+  person's own rules. Clean Structured Content is applied by element, not by
+  the concept of each content item (Table E.3.4-1): the names and UIDs in a
+  structured report's items are replaced, the text a person typed in one
+  stays, and the option's code (113104) is not recorded; `nopacs/strict:1`
+  or a rule for Text Value (0040,A160) removes that text. UIDs are remapped by a key of the tenant (`2.25.`
   UIDs). The result is read again for every name, identifier, date and UID
   the profile removed; a file in which one is found again, which the
   profile cannot process, whose pixels may carry burned-in text no rule
@@ -1427,8 +1431,9 @@ that de-identifies: the data set as the profile left it, with
 Patient Identity Removed (0012,0062) `YES`, De-identification Method
 (0012,0063) naming the profile's bases, the profile version and the versions
 of NoPACs and go-dicom, De-identification Method Code Sequence (0012,0064)
-with the codes of CID 7050 for each base (checked with pydicom on an
-instance retrieved by C-GET), and, when dates are kept or shifted,
+with the codes of CID 7050 for each base but Clean Structured Content, and
+Clean Pixel Data's only where a pixel rule filled the image (checked with
+pydicom on an instance retrieved by C-GET), and, when dates are kept or shifted,
 Longitudinal Temporal Information Modified (0028,0303) saying which.
 
 Where defacing is on for the series (the tenant's setting `deface`, the
@@ -1458,8 +1463,8 @@ rule keeps them.
 ### 8.3 Coded terminology and templates
 
 De-identification Method Code Sequence (0012,0064) holds codes of CID 7050
-(PS3.16), one for each base of the profile, and 113102 for a defaced
-image. No template is created.
+(PS3.16), one for each base of the profile but Clean Structured Content, and
+113102 for a defaced image. No template is created.
 
 ### 8.4 Grayscale image consistency
 

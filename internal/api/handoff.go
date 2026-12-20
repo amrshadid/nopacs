@@ -17,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -37,6 +38,10 @@ type Handoffs interface {
 	// imported once the tenant is writable again
 	// (backup.OwnerCheck.Reclaim).
 	Reclaim(ctx context.Context, id, name string, st tenant.Store) ([]backup.Owner, error)
+	// SettleOwner judges the place a storage of the tenant is to be added
+	// at or pointed to against the owner row the database holds for its
+	// name, for the change to apply (backup.OwnerCheck.SettleOwner).
+	SettleOwner(ctx context.Context, t place.Tenant, st tenant.Store, s tenant.Storage) (*tenant.OwnerSettle, error)
 }
 
 // exportSealer is what a Handoffs also does when the server seals audit

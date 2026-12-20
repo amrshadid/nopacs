@@ -70,8 +70,8 @@ func (t *Tenant) FinishRejection(ctx context.Context, id string, ignored string,
 }
 
 // UndoneRejection implements tenant.Rejections.
-func (t *Tenant) UndoneRejection(ctx context.Context, id string, now time.Time) (tenant.Rejection, error) {
-	return t.sending().UndoneRejection(ctx, id, now)
+func (t *Tenant) UndoneRejection(ctx context.Context, id string, now time.Time, audit *master.AuditEntry, guard tenant.Guard) (tenant.Rejection, error) {
+	return t.sending().UndoneRejection(ctx, id, now, audit, guard)
 }
 
 // UndoneRejectionTargets implements tenant.Rejections.

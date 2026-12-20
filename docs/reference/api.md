@@ -234,7 +234,7 @@ JobService makes, reads, cancels and retries a tenant's jobs.
 | `ListJobs` | `/nopacs.v1.JobService/ListJobs` | no | reader on the tenant | ListJobs answers a tenant's jobs, newest first by their create_time, filtered by state, sender and time. |
 | `CancelJob` | `/nopacs.v1.JobService/CancelJob` | no | operator on the tenant | CancelJob ends a queued or running job as canceled. |
 | `PauseJob` | `/nopacs.v1.JobService/PauseJob` | no | operator on the tenant | PauseJob pauses a queued or running job: it stays in its state, with Job.paused set and its reason "paused", and starts no more work until ResumeJob. |
-| `ResumeJob` | `/nopacs.v1.JobService/ResumeJob` | no | operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where | ResumeJob lets a paused job go on from where it stopped. |
+| `ResumeJob` | `/nopacs.v1.JobService/ResumeJob` | no | operator on the tenant | ResumeJob lets a paused job go on from where it stopped. |
 | `RetryJob` | `/nopacs.v1.JobService/RetryJob` | no | operator on the tenant | RetryJob sends again what an ended job did not send: its refused instances and those it never sent, once their cause is mended (a peer that takes the SOP class now, say). |
 | `ListJobFailures` | `/nopacs.v1.JobService/ListJobFailures` | no | reader on the tenant | ListJobFailures answers the instances a job's peer refused, or that were refused before they reached it, each with its reason. |
 | `ListImportFiles` | `/nopacs.v1.JobService/ListImportFiles` | no | operator on the tenant | ListImportFiles answers the files of an import job that did not reach the archive, each by its path under the root, with why. |

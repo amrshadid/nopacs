@@ -53,6 +53,12 @@ func (t *Tenant) UndoCorrection(ctx context.Context, id, reason string, now time
 	return t.sending().UndoCorrection(ctx, id, reason, now, audit, guard)
 }
 
+// UndoDelete implements tenant.Corrections.
+func (t *Tenant) UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry,
+	guard tenant.Guard) (tenant.Correction, error) {
+	return t.sending().UndoDelete(ctx, id, reason, line, now, audit, guard)
+}
+
 // StartPurge implements tenant.Corrections.
 func (t *Tenant) StartPurge(ctx context.Context, id string, now time.Time, audit *master.AuditEntry,
 	guard tenant.Guard) (tenant.Correction, error) {
