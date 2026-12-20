@@ -681,6 +681,10 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- Verifying an audit log while the server seals it no longer reports
+  "a sealed entry lies past the last checkpoint" for an entry sealed during
+  the check: its checkpoint is verified too. An entry no checkpoint covers is
+  still reported.
 - De-identification removes the whole of an overlay whose Overlay Data the
   profile does not keep: its description, label, rows and columns too, at
   the top level and inside sequence items, and any overlay in a group the

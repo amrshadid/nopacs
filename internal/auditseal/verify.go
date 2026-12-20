@@ -318,10 +318,14 @@ func (v *verification) findDigest(d master.AuditDigest) (bool, error) {
 	}
 }
 
-// walk verifies the range, checkpoint by checkpoint.
+// walk verifies the range, checkpoint by checkpoint. The log may be sealed
+// while it is read: a checkpoint made since the walk began is verified like
+// the others, and Last is the newest one walked.
 func (v *verification) walk(last master.AuditCheckpoint, ok bool) error {
 	if !ok {
-		return v.tail(0)
+		if more, err := v.tail(0); err != nil || !more {
+			return err
+		}
 	}
 	first, err := v.st.AuditCheckpoints(v.ctx, max(v.o.From, 1), 1)
 	if err != nil {
@@ -334,7 +338,7 @@ func (v *verification) walk(last master.AuditCheckpoint, ok bool) error {
 	if err != nil {
 		return err
 	}
-	seq := first[0].From
+	seq, walked := first[0].From, last.To
 	for {
 		page, err := v.st.AuditCheckpoints(v.ctx, seq, master.MaxPageLimit)
 		if err != nil {
@@ -349,6 +353,9 @@ func (v *verification) walk(last master.AuditCheckpoint, ok bool) error {
 			}
 			v.retention.walkedTo = c.To
 			v.r.CheckpointsChecked++
+			if c.To > walked {
+				walked, v.r.Last = c.To, &c
+			}
 			if v.o.To > 0 && c.To >= v.o.To {
 				return nil
 			}
@@ -358,7 +365,11 @@ func (v *verification) walk(last master.AuditCheckpoint, ok bool) error {
 			}
 		}
 		if len(page) < master.MaxPageLimit {
-			return v.tail(last.To)
+			if more, err := v.tail(walked); err != nil || !more {
+				return err
+			}
+			seq = walked + 1
+			continue
 		}
 		seq = page[len(page)-1].To + 1
 	}
@@ -549,15 +560,20 @@ func (v *verification) chainProblem(err error) {
 	v.problem(kind, seq, string(ce.Problem))
 }
 
-// tail checks that no sealed entry lies past the last checkpoint: one put
-// there by hand, which no checkpoint vouches for.
-func (v *verification) tail(lastTo int64) error {
+// tail checks that no sealed entry lies past lastTo, the end of the last
+// checkpoint walked: one put there by hand, which no checkpoint vouches for.
+// An entry and its checkpoint are written together, so an entry sealed since
+// the checkpoints were read has one by now: more is then true, and the walk
+// goes on to verify it, its signature too.
+func (v *verification) tail(lastTo int64) (more bool, err error) {
 	extra, err := v.st.SealedAudit(v.ctx, lastTo+1, 1)
-	if err != nil {
-		return err
+	if err != nil || len(extra) == 0 {
+		return false, err
 	}
-	if len(extra) > 0 {
-		v.problem(ChainBroken, extra[0].Seq, "a sealed entry lies past the last checkpoint")
+	cs, err := v.st.AuditCheckpoints(v.ctx, lastTo+1, 1)
+	if err != nil || len(cs) > 0 {
+		return err == nil, err
 	}
-	return nil
+	v.problem(ChainBroken, extra[0].Seq, "a sealed entry lies past the last checkpoint")
+	return false, nil
 }
