@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -225,6 +226,47 @@ func TestFailedCreateLeavesTheNameFree(t *testing.T) {
 	}
 	e.flaky.set("lab", up)
 	e.create(r, "id-second", "lab", flakyDriver, flakyAddress("lab"))
+}
+
+// TestCreatePastItsDeadlineLeavesTheNameFree guards a creation whose open
+// outlives its deadline and ends a moment later, as on a slow disk: the
+// undoing waits for it and then removes what it made, so a retry of the name
+// is not refused over the remains.
+func TestCreatePastItsDeadlineLeavesTheNameFree(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	cfg := e.config()
+	cfg.OpenTimeout = 100 * time.Millisecond
+	r := e.newRegistry(cfg)
+	e.flaky.set("lab", stuck)
+	a := e.audit("CreateTenant")
+	failed := make(chan error, 1)
+	go func() {
+		_, _, err := r.Create(ctx, NewTenant{ID: "id-first", Name: "lab", Driver: flakyDriver, Address: flakyAddress("lab")}, a, master.LocalOperator())
+		failed <- err
+	}()
+	waitFor(t, "the open to outlive its deadline", func() bool {
+		en := (*r.entries.Load())["lab"]
+		return en != nil && en.opening.Load()
+	})
+	time.Sleep(100 * time.Millisecond) // the undoing has begun by now
+	e.flaky.unstick()
+	if err := <-failed; fault.KindOf(err) != fault.Unavailable {
+		t.Fatalf("the creation past its deadline ended with %v, want unavailable", err)
+	}
+	entries, _, err := e.master.ListAudit(ctx, master.AuditFilter{TenantName: "lab"}, master.Page{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	discarded := ""
+	for _, en := range entries {
+		if en.ID == a.ID {
+			discarded = en.Details[DetailDiscarded]
+		}
+	}
+	if discarded != "true" {
+		t.Errorf("the failed request's entry says discarded %q, want true", discarded)
+	}
 }
 
 // fileExists reports whether path names anything.

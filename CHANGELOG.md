@@ -734,6 +734,10 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A tenant whose creation ran past its ten seconds on a slow disk can be
+  created again at once. The database file the late attempt had made stayed
+  behind, and every retry of the name was refused with TENANT_DATA_LEFT until
+  the file was moved aside by hand.
 - `nopacs job rebuild --mode replace --wait` follows the job to its end. It
   stopped with EVENT_HISTORY_CHANGED (exit 6) when the catalog was replaced,
   though the job went on and ended well.
