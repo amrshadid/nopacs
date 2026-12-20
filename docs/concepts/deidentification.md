@@ -88,7 +88,7 @@ it or the profile keeps every overlay. A pixel
 rule: `redact` fills rectangles in every frame
 (an image stored in a lossless syntax keeps it; one in a lossy syntax is written
 uncompressed, and its record says so), `detect` fills what the text detector
-finds (opt-in, and slow: every frame is decoded and searched), `redact_by_template`
+finds (opt-in, and slow: every frame is decoded and searched), `redactByTemplate`
 fills the rectangles the tenant keeps for the device and image size
 ([pixel templates](../use/pixel-templates.md); an image at risk with no template
 is held as `no_pixel_template`), `accept` archives it as it is, with a reason. Comment and application segments of JPEG

@@ -452,6 +452,12 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 		switch c := s.code(err); c {
 		case connect.CodeInternal, connect.CodeUnknown, connect.CodeDataLoss, connect.CodeUnavailable:
 			level = slog.LevelError
+			if errors.Is(err, fault.ErrStreamEnd) {
+				// An alert on errors must not fire for a stream's normal
+				// end. That the caller has left is not enough: one that
+				// gave up waiting on a failing storage leaves too.
+				level = slog.LevelInfo
+			}
 			attrs = append(attrs, slog.String("error", err.Error()))
 		}
 	}

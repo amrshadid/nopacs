@@ -26,7 +26,7 @@ without regard to case; "contains" and "like" with a leading wildcard are
 refused on it. Adding and removing need the admin role on the tenant and are
 refused to every masked key: an added attribute makes a header value
 searchable for every key of the tenant that is not masked, which a person
-decides. Follow the job with "job show" or "job follow".`
+decides. Follow the job with "job show" or "job watch".`
 
 // newSearchAttribute builds "search attribute", the parent of the add and
 // the removal of an extra attribute.

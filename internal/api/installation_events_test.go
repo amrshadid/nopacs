@@ -105,8 +105,6 @@ var notConfiguration = map[string]string{
 	"/nopacs.v1.SenderService/TestSender":                 "a test, changing nothing",
 	"/nopacs.v1.StorageService/TestStorage":               "a test, changing nothing",
 	"/nopacs.v1.TransferService/CreateTransfer":           "a job (job_step)",
-	"/nopacs.v1.TransferService/GetTransfer":              "a read",
-	"/nopacs.v1.TransferService/ListTransfers":            "a read",
 	"/nopacs.v1.WebhookService/PauseWebhook":              "a control of delivery (webhook_health)",
 	"/nopacs.v1.WebhookService/ResumeWebhook":             "a control of delivery (webhook_health)",
 	"/nopacs.v1.WebhookService/SkipWebhookEvent":          "a control of delivery",

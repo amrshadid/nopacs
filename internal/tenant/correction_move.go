@@ -196,7 +196,7 @@ func ValidateMove(target CorrectionTarget, to string) error {
 		return invalid("a move's destination patient label passes the label rule")
 	}
 	if label.Fold(to) == label.Fold(target.Patient) {
-		return invalid("a move files its studies under another patient")
+		return invalid("the studies are already under this patient: name another one")
 	}
 	return nil
 }

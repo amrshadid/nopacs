@@ -15,12 +15,13 @@ import (
 // run, without the program's name: the commands with no verbs under them,
 // and those with verbs that also do something of their own (search takes a
 // condition and flags; a noun alone only names its verbs). Hidden ones,
-// which only say where a command moved, are left out.
+// which only say where a command moved, are left out, and so is completion,
+// which writes a script for the person's own shell.
 func leafCommands(root *cobra.Command) []string {
 	var out []string
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
-		if c.Hidden {
+		if c.Hidden || c.Name() == "completion" {
 			return
 		}
 		own := strings.Contains(c.Use, " ") || c.LocalNonPersistentFlags().HasFlags()

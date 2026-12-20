@@ -25,8 +25,7 @@ tenant's grants at reader, writer or operator, and never on its own key, never
 on a key that is admin there, and never the admin role itself. The server
 decides each case and says why when it refuses.
 
-`+rolesText+`
-A key made with no role can do nothing until a grant gives it one.`,
+`+rolesText,
 		a.newGrantSet(), a.newGrantList(), a.newGrantUnset())
 }
 

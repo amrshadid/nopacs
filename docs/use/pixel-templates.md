@@ -32,7 +32,7 @@ a test image of that device, and look at it.
 
 ## The profile's side
 
-A pixel rule with the action `redact_by_template` fills the template's
+A pixel rule with the action `redactByTemplate` fills the template's
 rectangles in every frame, exactly as `redact` fills its own (an image in a
 lossless syntax keeps it and one in a lossy syntax is written uncompressed;
 Burned In Annotation is written `NO`, and the Clean Pixel Data code is recorded):
@@ -163,7 +163,7 @@ A template is a claim about where a device draws text, so test it before the
 data comes:
 
 1. Add it, and send an image of that device and size through a receiver whose
-   profile has the `redact_by_template` rule (a test tenant, a synthetic or
+   profile has the `redactByTemplate` rule (a test tenant, a synthetic or
    public image).
 2. Read the archived file with a second tool (pydicom, dcmtk's `dcm2pnm`) and
    look at it: the text is gone, nothing else is.

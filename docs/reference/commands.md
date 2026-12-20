@@ -1184,7 +1184,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (follows a stream);
 
 ### `nopacs key`
 
-Create, list, show, rotate, restrict, revoke and reinstate keys
+Create, list, show, rotate, extend, set, revoke and reinstate keys
 
 Usage: `nopacs key`
 
@@ -3379,7 +3379,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
 
 ### `nopacs tenant`
 
-Create, list, show, check, watch, delete, restore and hand off tenants
+Create, list, show, watch, delete, restore and hand off tenants
 
 Usage: `nopacs tenant`
 

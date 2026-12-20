@@ -273,6 +273,11 @@ func ReceiverHealth(h *v1.ReceiverHealth) string {
 		if h.GetDetail() != "" && reason != "disabled" {
 			reason += ": " + h.GetDetail()
 		}
+		if h.GetDownReason() == v1.ReceiverDownReason_RECEIVER_DOWN_REASON_NEARLY_FULL {
+			// Else nothing on the screen says why a disk with space left
+			// counts as full, or what to change.
+			reason += "; less is free than the setting storage.reserve keeps"
+		}
 		return "down (" + reason + ")"
 	}
 	return "unknown"

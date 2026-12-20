@@ -194,7 +194,7 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		if ctx.Err() == nil || cause == nil {
 			return nil
 		}
-		return fault.New(fault.Unavailable, "the stream ended; resume from its last cursors")
+		return fault.Wrap(fault.Unavailable, fault.ErrStreamEnd, "the stream ended; resume from its last cursors")
 	}
 	return c.failWith(d, st, end, watchError(err))
 }

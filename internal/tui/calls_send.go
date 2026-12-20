@@ -43,7 +43,7 @@ func sendersPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 		return answer(res, err, func(r *v1.ListSendersResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetSenders()))
 			for _, s := range r.GetSenders() {
-				rows = append(rows, row{cells: []string{s.GetName(), output.SenderType(s), output.SenderWhere(s), yesNoWord(s.GetEnabled()), output.SenderHealth(s.GetHealth())}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetName(), output.SenderType(s), output.SenderWhere(s), yesNoWord(s.GetEnabled()), nodeHealth(nodeRef{sender: s})}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -106,8 +106,13 @@ func jobRow(j *v1.Job, when string) row {
 	case *v1.Job_Rejection:
 		by, what = "rejection", "note "+k.Rejection.GetRejectionId()
 	}
+	progress := output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%"
+	if j.GetState() == v1.JobState_JOB_STATE_DONE && cn.GetInstances() == 0 {
+		// A scrub of an empty storage is done: "0%" would say it did not begin.
+		progress = "nothing to do"
+	}
 	return row{cells: []string{j.GetId(), by, what, output.JobState(j.GetState()),
-		output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%", itoa(cn.GetInstancesSent() + cn.GetInstancesWarned()), itoa(cn.GetInstancesRefused()), when}, ref: j}
+		progress, itoa(cn.GetInstancesSent() + cn.GetInstancesWarned()), itoa(cn.GetInstancesRefused()), when}, ref: j}
 }
 
 // jobsPage asks for one page of a tenant's jobs, newest first.

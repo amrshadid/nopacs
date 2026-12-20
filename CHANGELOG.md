@@ -741,6 +741,33 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A server certificate that macOS does not trust is named as such, with exit
+  code 5. It was reported as an unreachable server (exit 9), which tells a
+  script to try again.
+- A transfer to a tenant that does not exist names that tenant, not the source.
+- `nopacs tenant watch` and the program's live screens say in words what every
+  event reports; about twenty kinds read "an event this command does not
+  describe".
+- The program's page of installation events no longer reads "loading" until the
+  first event arrives.
+- `nopacs job list` names jobs that copy to a replica, repair, dispose, retrieve
+  or apply a rejection by their kind, not as "send"; `job findings` says "no"
+  for a finding not cleared; `tenant status` says "none" for a receiver that
+  admits no caller.
+- Hints and refusals name the command's own flags and the thing that is missing:
+  `profile diff` and `profile show`, `profile create --base`,
+  `correction delete`, `replica detach`, `key extend`, `tenant create` over a
+  deleted tenant, `--limit` with `--all`.
+- `tenant watch`, `webhook create` and the program no longer offer the event
+  types `hold-changed` and `retention-clock`, which no server sends yet: a watch
+  for one was refused, and a webhook for one could not be made.
+- The assistant's `health` view asks the server `nopacs mcp` was started with.
+  It asked the one of the person's saved context, which may be another.
+- `nopacs completion` with an unknown shell is a usage error (exit 2).
+- The end of a watch by the caller is no longer logged as an error.
+- `nopacs transfer list` and `transfer show` count as reads: a tenant that is
+  read-only answers them, and an audit list without reads leaves them out. They
+  were taken for changes.
 - A download package that leaves out tens of thousands of series or instances
   is answered with its link. Its answer named every one, passed the size of a
   message and failed after the package was made, so the link, shown once, was

@@ -890,11 +890,11 @@ const file_nopacs_v1_transfer_proto_rawDesc = "" +
 	"\x15TRANSFER_STEP_COPYING\x10\x02\x12\x1c\n" +
 	"\x18TRANSFER_STEP_CONFIRMING\x10\x03\x12\x1a\n" +
 	"\x16TRANSFER_STEP_DELETING\x10\x04\x12\x17\n" +
-	"\x13TRANSFER_STEP_ENDED\x10\x052\x8a\x02\n" +
+	"\x13TRANSFER_STEP_ENDED\x10\x052\x94\x02\n" +
 	"\x0fTransferService\x12U\n" +
-	"\x0eCreateTransfer\x12 .nopacs.v1.CreateTransferRequest\x1a!.nopacs.v1.CreateTransferResponse\x12L\n" +
-	"\vGetTransfer\x12\x1d.nopacs.v1.GetTransferRequest\x1a\x1e.nopacs.v1.GetTransferResponse\x12R\n" +
-	"\rListTransfers\x12\x1f.nopacs.v1.ListTransfersRequest\x1a .nopacs.v1.ListTransfersResponseB\x97\x01\n" +
+	"\x0eCreateTransfer\x12 .nopacs.v1.CreateTransferRequest\x1a!.nopacs.v1.CreateTransferResponse\x12Q\n" +
+	"\vGetTransfer\x12\x1d.nopacs.v1.GetTransferRequest\x1a\x1e.nopacs.v1.GetTransferResponse\"\x03\x90\x02\x01\x12W\n" +
+	"\rListTransfers\x12\x1f.nopacs.v1.ListTransfersRequest\x1a .nopacs.v1.ListTransfersResponse\"\x03\x90\x02\x01B\x97\x01\n" +
 	"\rcom.nopacs.v1B\rTransferProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 

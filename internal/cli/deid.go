@@ -267,6 +267,26 @@ func jobKindText(j *v1.Job) (string, string) {
 	if q := j.GetQrGet(); q != nil {
 		return "c-get " + q.GetReceiver(), "to the requestor"
 	}
+	if r := j.GetReplicate(); r != nil {
+		return "replicate", r.GetPrimary() + " to " + r.GetReplica()
+	}
+	if r := j.GetRepair(); r != nil {
+		return "repair", "storage " + r.GetStorage()
+	}
+	if d := j.GetDispose(); d != nil {
+		return "dispose", "rule " + d.GetRule()
+	}
+	if r := j.GetRetrieve(); r != nil {
+		return "retrieve " + r.GetNode(), nounCount(r.GetStudies(), "study", "studies")
+	}
+	if r := j.GetRejection(); r != nil {
+		return "rejection", "note " + r.GetRejectionId()
+	}
+	if j.GetSend() == nil {
+		// A kind the contract does not say, such as a transfer between
+		// tenants, is never called a send.
+		return "other", "-"
+	}
 	return "send " + j.GetSend().GetSender(), output.JobTarget(j.GetSend())
 }
 

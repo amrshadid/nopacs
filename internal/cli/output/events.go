@@ -4,8 +4,14 @@ package output
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
@@ -16,6 +22,16 @@ import (
 // names the archive's own identifiers, labels, codes and counts, never a
 // value read from a file, and so does each line; none is cleaned, as the
 // other words of this package are not.
+
+// EventTypes returns the event types a person can ask for, by number: the
+// contract's without the two it reserves, which no server sends. Offered, they
+// would be refused, or leave a webhook waiting for ever.
+func EventTypes() map[int32]string {
+	types := maps.Clone(v1.EventType_name)
+	delete(types, int32(v1.EventType_EVENT_TYPE_HOLD_CHANGED))
+	delete(types, int32(v1.EventType_EVENT_TYPE_RETENTION_CLOCK))
+	return types
+}
 
 // spacedWord writes an enum value as words: its name without the prefix, in
 // lowercase, its underscores as spaces, so COMMITMENT_OUTCOME_PARTLY_FAILED
@@ -89,6 +105,8 @@ func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 		return "job " + p.JobProgress.GetJob() + ": " + JobProgress(p.JobProgress.GetCounts())
 	case *v1.Event_SenderHealth:
 		return "sender " + p.SenderHealth.GetSender() + " is " + SenderHealth(p.SenderHealth.GetHealth())
+	case *v1.Event_TopicsChanged:
+		return topicsChangedText(p.TopicsChanged)
 	case *v1.Event_StudySettled:
 		s := p.StudySettled
 		quarantined := 0
@@ -297,7 +315,7 @@ func InstallationEventLineIn(e *v1.Event, loc *time.Location) string {
 		}
 		return line + by(c.GetActorKey(), c.GetAuditEntry())
 	}
-	return ""
+	return generalText(e, loc)
 }
 
 // EventActor is the acting key and the audit entry an event of the
@@ -314,4 +332,106 @@ func EventActor(e *v1.Event) (actorKey, auditEntry string) {
 		return p.ConfigChanged.GetActorKey(), p.ConfigChanged.GetAuditEntry()
 	}
 	return "", ""
+}
+
+// topicsChangedText says which topics a patient, study or series gained and
+// lost.
+func topicsChangedText(t *v1.TopicsChanged) string {
+	labels := []string{t.GetPatientLabel()}
+	for _, l := range []string{t.GetStudyLabel(), t.GetSeriesLabel()} {
+		if l != "" {
+			labels = append(labels, l)
+		}
+	}
+	line := "topics of " + Clean(strings.Join(labels, "/"))
+	if a := t.GetAdded(); len(a) > 0 {
+		line += ", added: " + Clean(strings.Join(a, ", "))
+	}
+	if r := t.GetRemoved(); len(r) > 0 {
+		line += ", removed: " + Clean(strings.Join(r, ", "))
+	}
+	return line
+}
+
+// generalText describes an event that has no line of its own above, from the
+// contract: what it is, then each field that is set, "hold changed: hold h1,
+// state placed, patient label pat-1". So an event added to the contract is
+// told from the day it is there. A yes or no is told either way, since the
+// change may be to no. The archive ids beside the labels are left out, as --json
+// has them. "" for an event with no payload this program knows.
+func generalText(e *v1.Event, loc *time.Location) string {
+	m := e.ProtoReflect()
+	f := m.WhichOneof(m.Descriptor().Oneofs().ByName("payload"))
+	if f == nil {
+		return ""
+	}
+	var parts []string
+	payload := m.Get(f).Message()
+	fields := payload.Descriptor().Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		name := string(fd.Name())
+		if opts, _ := fd.Options().(*descriptorpb.FieldOptions); opts.GetDebugRedact() || besideLabel[name] || (!payload.Has(fd) && fd.Kind() != protoreflect.BoolKind) {
+			continue
+		}
+		if text := fieldText(fd, payload.Get(fd), loc); text != "" {
+			parts = append(parts, strings.ReplaceAll(name, "_", " ")+" "+text)
+		}
+	}
+	line := strings.ReplaceAll(string(f.Name()), "_", " ")
+	if len(parts) > 0 {
+		line += ": " + strings.Join(parts, ", ")
+	}
+	return line
+}
+
+// besideLabel are the archive ids an event carries beside the labels of the
+// same rows.
+var besideLabel = map[string]bool{"patient_id": true, "study_id": true, "series_id": true, "from_patient_id": true, "to_patient_id": true}
+
+// fieldText is a field's value as words, "" for one a line has no room for (a
+// map, or a message but for a time or a duration).
+func fieldText(fd protoreflect.FieldDescriptor, v protoreflect.Value, loc *time.Location) string {
+	if fd.IsMap() {
+		return ""
+	}
+	if fd.IsList() {
+		var all []string
+		for i := range v.List().Len() {
+			if s := valueText(fd, v.List().Get(i), loc); s != "" {
+				all = append(all, s)
+			}
+		}
+		return strings.Join(all, " ")
+	}
+	return valueText(fd, v, loc)
+}
+
+// valueText is one value as words.
+func valueText(fd protoreflect.FieldDescriptor, v protoreflect.Value, loc *time.Location) string {
+	switch fd.Kind() {
+	case protoreflect.EnumKind:
+		values := fd.Enum().Values()
+		if ev := values.ByNumber(v.Enum()); ev != nil {
+			return spacedWord(string(ev.Name()), strings.TrimSuffix(string(values.Get(0).Name()), "UNSPECIFIED"))
+		}
+		return "unknown"
+	case protoreflect.BoolKind:
+		if v.Bool() {
+			return "yes"
+		}
+		return "no"
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		switch m := v.Message().Interface().(type) {
+		case *timestamppb.Timestamp:
+			return Moment(m.AsTime(), loc)
+		case *durationpb.Duration:
+			return Span(m.AsDuration())
+		}
+		return ""
+	}
+	if fd.Kind() == protoreflect.Int64Kind && strings.Contains(string(fd.Name()), "bytes") {
+		return Human(v.Int())
+	}
+	return Clean(v.String())
 }

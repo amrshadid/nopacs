@@ -5,7 +5,6 @@ package cli
 import (
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -154,7 +153,9 @@ var fixCases = []fixCase{
 			return ""
 		}
 		if args := f.cmd.Flags().Args(); len(args) >= 2 {
-			return "its versions are listed by: nopacs profile versions " + word(f.tenant) + " " + word(args[1])
+			// The profile may be typed as NAME@VERSION; the command takes its name.
+			name, _, _ := strings.Cut(args[1], "@")
+			return "its versions are listed by: nopacs profile versions " + word(f.tenant) + " " + word(name)
 		}
 		return "the profiles are listed by: nopacs profile list " + word(f.tenant)
 	}},
@@ -211,15 +212,11 @@ var (
 
 // rewordRefusal puts a server's sentence in the words of this command line:
 // the API method that names the bases becomes the command that lists them,
-// and a position in the server's list becomes the position of the --base the
-// person typed, counted from one.
+// and a position in the server's list, which it counts from one, becomes the
+// position of the --base the person typed.
 func rewordRefusal(line string) string {
 	line = baseListRE.ReplaceAllString(line, "nopacs profile bases lists them")
 	return baseIndexRE.ReplaceAllStringFunc(line, func(m string) string {
-		n, err := strconv.Atoi(baseIndexRE.FindStringSubmatch(m)[1])
-		if err != nil {
-			return m
-		}
-		return "--base #" + strconv.Itoa(n+1)
+		return "--base #" + baseIndexRE.FindStringSubmatch(m)[1]
 	})
 }

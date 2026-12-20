@@ -6,6 +6,7 @@ package api_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -2080,4 +2081,33 @@ func contractFields(t *testing.T) []protoreflect.FieldDescriptor {
 		t.Fatalf("no files of package %s are registered", contractPackage)
 	}
 	return fields
+}
+
+// TestEveryReadIsMarkedSo guards that a method named Get, List or Count
+// carries idempotency_level NO_SIDE_EFFECTS: one without it is written in the
+// audit log as a change and refused on a read-only tenant, as the two reads
+// of transfers once were.
+func TestEveryReadIsMarkedSo(t *testing.T) {
+	reads := 0
+	protoregistry.GlobalFiles.RangeFilesByPackage(contractPackage, func(f protoreflect.FileDescriptor) bool {
+		for i := range f.Services().Len() {
+			methods := f.Services().Get(i).Methods()
+			for j := range methods.Len() {
+				m := methods.Get(j)
+				name := string(m.Name())
+				if !strings.HasPrefix(name, "Get") && !strings.HasPrefix(name, "List") && !strings.HasPrefix(name, "Count") {
+					continue
+				}
+				reads++
+				opts, _ := m.Options().(*descriptorpb.MethodOptions)
+				if opts.GetIdempotencyLevel() != descriptorpb.MethodOptions_NO_SIDE_EFFECTS {
+					t.Errorf("%s reads and is not marked NO_SIDE_EFFECTS", m.FullName())
+				}
+			}
+		}
+		return true
+	})
+	if reads < 50 {
+		t.Fatalf("found %d reads, want at least 50: is the generated code registered?", reads)
+	}
 }

@@ -198,6 +198,9 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 		s.post("/nopacs.v1.SettingsService/SetSetting", fmt.Sprintf(`{"setting":{"name":%q,"scope":%s,"value":%q}}`, name, scope, value))
 	}
 	setting("storage.directory-roots", `{"installation":{}}`, "fast="+s.roots)
+	// The default reserve would stop the receivers on a disk that is nearly
+	// full, which says nothing about what is proved here.
+	setting("storage.reserve", `{"installation":{}}`, "1%,1GiB")
 	// Every key and every refusal comes from one address, which the
 	// server would block after twenty failures: the test is of what answers
 	// say, not of that bound.

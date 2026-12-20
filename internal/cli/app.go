@@ -182,7 +182,7 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	var re *runError
 	if !errors.As(err, &re) {
 		// cobra's own: an unknown flag, a missing required flag, a flag group.
-		err = fault.Wrap(fault.Invalid, err, err.Error())
+		err = fault.Wrap(fault.Invalid, err, flagGroupWords(err.Error()))
 		help := "nopacs --help"
 		if cmd != nil {
 			help = cmd.CommandPath() + " --help"
@@ -227,6 +227,15 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	return exitStatus(err)
 }
 
+// flagGroupWords says in plain words that --limit and --all were given
+// together, the one such pair every list has; any other line is unchanged.
+func flagGroupWords(line string) string {
+	if strings.HasPrefix(line, "if any flags in the group [limit all] are set") {
+		return "--limit and --all cannot be given together: --limit stops at a number of items, --all fetches every one"
+	}
+	return line
+}
+
 // line writes one line to standard error, cleaned of anything that would act
 // on the terminal.
 func (a *app) line(s string) {
@@ -264,8 +273,13 @@ func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
 // keylessClient is client for a command that asks only the health service: it
 // reads no key (no key file, no NOPACS_KEY, the one a context holds included)
 // and presents no TLS client certificate, so no credential of the person goes
-// to a server not yet known to be the right one.
+// to a server not yet known to be the right one. A run through a shared client
+// asks that client's server, which its key already goes to: the saved context
+// may name another one.
 func (a *app) keylessClient(cmd *cobra.Command) (*client.Client, error) {
+	if a.shared != nil {
+		return a.shared, nil
+	}
 	return a.newClient(cmd, true)
 }
 
@@ -468,7 +482,21 @@ func (a *app) newRoot() *cobra.Command {
 	if a.shared == nil {
 		a.fillTenantArg(root)
 	}
+	refuseUnknownShell(root)
 	return root
+}
+
+// refuseUnknownShell makes "completion nosuch" a usage error. The library's
+// command prints its help and exits 0 for any word, so a script that saves
+// the output would keep a help text as its completion file.
+func refuseUnknownShell(root *cobra.Command) {
+	root.InitDefaultCompletionCmd()
+	for _, c := range root.Commands() {
+		if c.Name() == "completion" {
+			c.Args = noArgs
+			c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+		}
+	}
 }
 
 // moved returns a command that exists only to say where it went: init, serve,

@@ -196,6 +196,7 @@ that refuses it. A hold is never overridden: release it first.`,
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the target to be typed again")
 	cmd.Flags().BoolVar(&override, "override-retention", false, "delete data a retention rule keeps at least until a time to come; needs --override-reason and an admin on the installation")
 	cmd.Flags().StringVar(&overrideReason, "override-reason", "", "why the retention rule is lifted, in your own words, kept with the correction and in the audit entry (with --override-retention)")
+	setFieldFlags(cmd, "", fieldFlags{"override_retention": {"override-retention"}})
 	_ = cmd.MarkFlagRequired("reason")
 	cmd.MarkFlagsMutuallyExclusive("confirm", "preview")
 	return cmd

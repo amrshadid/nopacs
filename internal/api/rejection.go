@@ -35,6 +35,9 @@ func rejections(st tenant.Store) (tenant.Rejections, error) {
 // may not see.
 var errNoRejection = fault.New(fault.NotFound, "the tenant has no rejection with this id")
 
+// errNoRejectionShown is errNoRejection for a list, which names no id.
+var errNoRejectionShown = fault.New(fault.NotFound, "the tenant has no rejection this key is shown: a masked key is shown none")
+
 // The contract's rejection titles, states and outcomes.
 var (
 	rejectionTitles = map[tenant.RejectionTitle]v1.RejectionTitle{
@@ -140,7 +143,10 @@ func (s rejectionService) ListRejections(ctx context.Context, req *v1.ListReject
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	rs, err := c.rejectionsFor(d, st)
+	if d.Masked() {
+		return nil, c.failIn(d, st, errNoRejectionShown)
+	}
+	rs, err := rejections(st)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}

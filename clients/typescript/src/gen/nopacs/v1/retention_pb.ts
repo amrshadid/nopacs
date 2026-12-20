@@ -2041,7 +2041,7 @@ export const HoldStateSchema: GenEnum<HoldState> = /*@__PURE__*/
  *
  * Who sees a hold. That a hold exists, its id and what it covers are
  * shown wherever it stops something: a delete's refusal and preview, a due
- * study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
+ * study marked held. Its reason, a
  * person's words about a patient, is answered only to an operator or more
  * (GetHold, ListHolds).
  *

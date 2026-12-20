@@ -243,3 +243,13 @@ func TestMCPCommandLineEndsWithoutADanglingDoubleDash(t *testing.T) {
 	}
 	_ = m.close()
 }
+
+// TestMCPHealthAsksItsOwnServer guards that the health view asks the server
+// nopacs mcp was started with, and never the one a saved context names.
+func TestMCPHealthAsksItsOwnServer(t *testing.T) {
+	r := maskedRig(t)
+	m := startMCP(t, r.env)
+	if text, isErr := m.tool("read_tenant", `{"view":"health"}`); isErr || !strings.Contains(text, `"serving"`) {
+		t.Errorf("health: error %v, %s", isErr, text)
+	}
+}

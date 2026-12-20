@@ -4499,6 +4499,7 @@ export enum EventType {
 
   /**
    * A hold was placed or released, or found on a storage and made active.
+   * Reserved: no server sends it yet, and one asked for it refuses.
    *
    * @generated from enum value: EVENT_TYPE_HOLD_CHANGED = 16;
    */
@@ -4506,7 +4507,8 @@ export enum EventType {
 
   /**
    * The tenant's retention was paused for a clock jump, or resumed when an
-   * admin confirmed the time.
+   * admin confirmed the time. Reserved: no server sends it yet, and one
+   * asked for it refuses.
    *
    * @generated from enum value: EVENT_TYPE_RETENTION_CLOCK = 17;
    */

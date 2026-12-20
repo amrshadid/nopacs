@@ -29,7 +29,7 @@ func (a *app) whenOr(ts *timestamppb.Timestamp, absent string) string {
 
 // newTenant builds the tenant noun.
 func (a *app) newTenant() *cobra.Command {
-	return group("tenant", "Create, list, show, check, watch, delete, restore and hand off tenants",
+	return group("tenant", "Create, list, show, watch, delete, restore and hand off tenants",
 		`A tenant is an independent archive inside an installation, with its own
 database. These commands need the admin role on the installation, except list
 and show, which need the reader role, and status and watch, which need the

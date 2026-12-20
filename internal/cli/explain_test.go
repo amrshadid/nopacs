@@ -482,6 +482,12 @@ func TestMissingThingsAndFullPortsSayWhereToLook(t *testing.T) {
 			[]string{"patient", "show", "lab1", "pat-x"}, "nopacs: the labels are listed by: nopacs catalog patients lab1"},
 		{nopacsv1connect.ProfileServiceGetProfileVersionProcedure, connect.CodeNotFound, "the tenant has no such profile version",
 			[]string{"profile", "show", "lab1", "research"}, "nopacs: its versions are listed by: nopacs profile versions lab1 research"},
+		{nopacsv1connect.ProfileServiceGetProfileVersionProcedure, connect.CodeNotFound, "the tenant has no such profile version",
+			[]string{"profile", "show", "lab1", "research@9"}, "nopacs: its versions are listed by: nopacs profile versions lab1 research\n"},
+		{nopacsv1connect.ProfileServiceGetProfileVersionProcedure, connect.CodeNotFound, "the tenant has no such profile version",
+			[]string{"profile", "diff", "lab1", "research@1", "research@9"}, `tenant "lab1" does not have both "research@1" and "research@9"`},
+		{nopacsv1connect.TransferServiceCreateTransferProcedure, connect.CodeNotFound, "target_tenant: no tenant has this name",
+			[]string{"transfer", "create", "lab1", "pat-x", "--to", "zzz", "--reason", "x", "--preview"}, `no tenant named "zzz"`},
 		{nopacsv1connect.ReceiverServiceCreateReceiverProcedure, connect.CodeFailedPrecondition, "receiver.dimse.port: every port of the tenant's setting receiver.ports is held by a receiver or by another program",
 			[]string{"receiver", "create", "lab1", "x", "--storage", "main", "--aet", "X"}, "nopacs setting add receiver.ports 11112 --tenant lab1"},
 	} {
