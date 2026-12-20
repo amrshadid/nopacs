@@ -36,6 +36,16 @@ from nopacs_scripts.wholemore import dcmtk, second_tenant, sidecar_lines, stores
 DISP = "INSTANCE_DISPOSITION_"
 
 
+def settled(p, seconds=60):
+    """The receptions of the receiver raw, once none is at work."""
+    deadline = time.time() + seconds
+    while True:
+        rs = p.mj("reception", "list", "lab", "--receiver", "raw", "--all").get("receptions", [])
+        if all(r["step"] in ("RECEPTION_STEP_DONE", "RECEPTION_STEP_QUARANTINED") for r in rs) or time.time() >= deadline:
+            return rs
+        time.sleep(0.5)
+
+
 def corrected_copy(src, out, comment="corrected by the site"):
     """The file at src with one element changed, written by pydicom: the
     corrected file a site sends again under the same SOP Instance UID."""
@@ -279,6 +289,9 @@ def group_provenance(p):
     first_sha = sha_file(os.path.join(root, held[u1]["storage_key"]))
     # again, the same bytes; then the same instance written another way (dcmconv to implicit VR, which storescu converts back); then a corrected copy
     p.storescu(p.raw_port, [d1])
+    # Its reception ends first: some versions of dcmtk convert the second copy
+    # back to the very bytes of the first, which one reception counts once.
+    settled(p)
     implicit = os.path.join(sd, "d1-implicit.dcm")
     subprocess.run([dcmtk(p, "dcmconv"), "+ti", d1, implicit], check=True, capture_output=True)
     n_imp, out_imp = storescu(p, p.raw_port, [implicit], "-R")
@@ -286,11 +299,7 @@ def group_provenance(p):
     p.storescu(p.raw_port, [corrected])
     diff = wait_quarantine(p, 1, "different-file")
     mine = [f for f in diff if f.get("sopInstanceUid", u1) == u1]
-    rs = p.mj("reception", "list", "lab", "--receiver", "raw", "--all").get("receptions", [])
-    deadline = time.time() + 30
-    while time.time() < deadline and not all(r["step"] in ("RECEPTION_STEP_DONE", "RECEPTION_STEP_QUARANTINED") for r in rs):
-        time.sleep(0.5)
-        rs = p.mj("reception", "list", "lab", "--receiver", "raw", "--all").get("receptions", [])
+    rs = settled(p)
     dup = sum(int(r["counts"].get("filesDuplicate", 0)) for r in rs)
     imp_syntax = str(dcmread(implicit, stop_before_pixels=True).file_meta.TransferSyntaxUID)
     p.result("14 the same bytes again and dcmconv's copy in %s (which storescu converts back to explicit VR on the wire, its private elements "

@@ -41,6 +41,7 @@ set -e
 
 step "images"
 for i in "$IMAGE" "$PG_IMAGE" "$S3_IMAGE" "$TOOL_IMAGE"; do
+	$DOCKER image inspect "$i" > /dev/null 2>&1 || $DOCKER pull -q "$i" > /dev/null
 	$DOCKER image inspect -f "{{.Id}} {{.Os}}/{{.Architecture}} $i" "$i"
 done
 

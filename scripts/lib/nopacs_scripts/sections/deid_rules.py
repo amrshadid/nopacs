@@ -30,8 +30,8 @@ def pixel_rules(p, st):
         orig = dcmread(st["files"][name])
         frames, inside, outside = deidkit.pixel_rule_holds(orig, ds)
         ts = str(ds.file_meta.TransferSyntaxUID)
-        p.result("3 %s (%s as sent): the band is filled in every frame, the rest unchanged" % (name, orig.file_meta.TransferSyntaxUID.name),
-                 frames == 3 and inside and outside and ts == "1.2.840.10008.1.2.1" and ds.BurnedInAnnotation == "NO",
+        p.result("3 %s (%s as sent): the band is filled in every frame, the rest unchanged, its syntax kept" % (name, orig.file_meta.TransferSyntaxUID.name),
+                 frames == 3 and inside and outside and ts == orig.file_meta.TransferSyntaxUID and ds.BurnedInAnnotation == "NO",
                  "%d frames decoded by pydicom: inside the 64x12 band all 0: %s; outside it equal to the original: %s; written as %s; "
                  "Burned In Annotation %s" % (frames, inside, outside, ds.file_meta.TransferSyntaxUID.name, ds.get("BurnedInAnnotation")))
     if "jpeg-com" not in st["arch"]:

@@ -769,8 +769,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
-    # The whole tree's tests: past 12 minutes on a runner.
-    timeout-minutes: 30
+    # The whole tree's tests: 12 minutes on a runner, over 20 on a slow one.
+    timeout-minutes: 50
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -786,8 +786,10 @@ jobs:
       - name: Go version
         run: go version
 
+      # Go stops a package after 10 minutes unless told otherwise, and the
+      # face removal tests take that long on a slow runner.
       - name: go test
-        run: go test -count=1 -v ./...
+        run: go test -count=1 -timeout 40m -v ./...
 
   # The S3 storage driver against two real servers: Silo, the maintained fork
   # of MinIO, and RustFS, a separate implementation, since one server's

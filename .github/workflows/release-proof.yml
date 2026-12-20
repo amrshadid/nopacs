@@ -40,6 +40,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - step: 0 The tools that judge
+            target: check-prove-tools
+            requirements: prove-whole
           - step: 1 Receive and reconcile
             target: prove-reception
             requirements: prove-reception
@@ -139,6 +142,13 @@ jobs:
           files=""
           for name in $NAMES; do files="$files scripts/requirements/$name.txt"; done
           echo "files=${files# }" >> "$GITHUB_OUTPUT"
+
+      # Not the runner's own Python: a package of prove-kinds.txt has no build
+      # for 3.14.
+      - name: Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
 
       - name: Python tools
         id: python

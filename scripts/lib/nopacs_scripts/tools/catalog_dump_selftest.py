@@ -61,17 +61,18 @@ def model():
     groups = []
     for s in range(3):
         patient = "Subj-%d" % s
-        statements = [("patients", {"label": patient, "folded": patient.lower(), "created": T0 + s,
+        statements = [("patients", {"label": patient, "folded": patient.lower(), "created": T0 + s, "ref": "ref-%016d" % s,
                                     "study_count": 2, "instance_count": 4, "bytes": 4096, "updated": T0 + 99}, ("created", "updated"))]
         for q in range(2):
             study = "1.2.%d.%d" % (s, q)
             sess = "stu-%d" % q
-            statements.append(("studies", {"study_uid": study, "patient_id": Ref("patients", "folded", patient.lower()), "label": sess,
+            statements.append(("studies", {"ref": "ref-%08d%08d" % (s, q), "patient_ref": "ref-%016d" % s, "study_uid": study, "patient_id": Ref("patients", "folded", patient.lower()), "label": sess,
                                             "folded": sess, "storage": "main", "created": T0 + 10 + q, "patient_label": patient,
                                             "patient_folded": patient.lower(), "study_date": "2024010%d" % q, "receiver": "rx",
                                             "series_count": 1, "instance_count": 2, "bytes": 2048, "updated": T0 + 50}, ("created", "updated")))
             series = "1.3.%d.%d" % (s, q)
-            statements.append(("series", {"study_id": Ref("studies", "study_uid", study), "series_uid": series, "label": "ser-1",
+            statements.append(("series", {"study_id": Ref("studies", "study_uid", study), "series_uid": series, "label": "ser-1", "ref": "ref-%08d%08d" % (s, q),
+                                         "patient_ref": "ref-%016d" % s, "study_ref": "ref-%08d%08d" % (s, q),
                                          "folded": "ser-1", "instances": 2, "bytes": 2048, "manifest_sha256": bytes([s, q]) * 16,
                                          "created": T0 + 20, "updated": T0 + 60, "patient_label": patient,
                                          "patient_folded": patient.lower(), "study_label": sess, "study_folded": sess,
@@ -110,7 +111,7 @@ def sqlite_db(path, order, mutate=None, pad=0):
         with open(f, encoding="utf-8") as h:
             db.executescript(h.read())
     for i in range(pad):  # shift every id by rows later removed
-        db.execute("INSERT INTO patients (label, folded, created) VALUES (?, ?, 1)", ("pad%d" % i, "pad%d" % i))
+        db.execute("INSERT INTO patients (label, folded, created, ref) VALUES (?, ?, 1, ?)", ("pad%d" % i, "pad%d" % i, "pad-%016d" % i))
         db.execute("DELETE FROM patients WHERE folded = ?", ("pad%d" % i,))
     db.executescript(script("sqlite", order, mutate))
     db.commit()
@@ -168,6 +169,9 @@ def run():
                 raise Failure("self-test: a changed %s gives the same dump" % what)
             os.unlink(c)
             print("self-test: changed %-22s -> dump differs" % what)
+        sqlite_db(c, [0, 1, 2], lambda t, r: dict(r, crc32=7) if t == "instances" else r)
+        assert cd.canonical(cd.Sqlite(c)) == da, "a CRC-32 a download filled must not change the dump"
+        print("self-test: a CRC-32 filled by a download -> equal dumps")
         skipped = cd.canonical(cd.Sqlite(a), skip_times=True, skip_receptions=True)
         assert "created" not in skipped and "reception" not in skipped
         print("self-test: --skip-times and --skip-receptions leave those columns and table out")
