@@ -41,7 +41,7 @@ func (c Correction) validMove() error {
 	}
 	// Another patient: a label that differs only in case is the same one.
 	if !label.Valid(m.From) || !label.Valid(m.To) || label.Fold(m.From) == label.Fold(m.To) {
-		return bad("a move files its studies under another patient")
+		return bad("the studies are already under this patient: name another one")
 	}
 	if err := c.within(m.Level); err != nil {
 		return err

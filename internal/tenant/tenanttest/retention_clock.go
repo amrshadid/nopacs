@@ -87,6 +87,8 @@ func testPurgeClockStep(e *tenv) {
 	if again := e.checkClock(jump, time.Hour, 0); !again.Paused || again.JustPaused {
 		e.Fatalf("retention's own check after the purge's paused it answers %+v, want paused already", again)
 	}
+	e.wantPayloads(tenant.EventRetentionClock,
+		&tenant.RetentionClockChanged{Paused: true, StepMicros: (40 * time.Hour).Microseconds(), Trusted: t0})
 }
 
 // testRetentionClockDrift guards a clock run fast in small steps: a check

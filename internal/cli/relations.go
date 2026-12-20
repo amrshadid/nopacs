@@ -123,7 +123,7 @@ var relations = map[string]relation{
 	"rejection": {
 		needs:   "a DIMSE or stow receiver whose rejection policy lists the caller and the note's title",
 		usedBy:  "the corrections it makes, one per series it hides; correction undo or rejection undo shows the data again during the grace period",
-		example: `  nopacs receiver set lab1 scanner --rejection-caller CT1@10.0.0.0/24 --rejection-title quality`,
+		example: `  nopacs receiver update lab1 scanner --rejection-caller CT1@10.0.0.0/24 --rejection-title quality`,
 	},
 	"hold": {
 		needs:   "a patient, study or series (or the whole tenant) to cover, and a reason",

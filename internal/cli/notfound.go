@@ -20,6 +20,7 @@ import (
 // tenant "lab1".
 var (
 	noTenantRE = regexp.MustCompile(`^no tenant has (?:this|that) name$`)
+	noTargetRE = regexp.MustCompile(`^target_tenant: no tenant has (?:this|that) name$`)
 	noKeyRE    = regexp.MustCompile(`^no key has (?:this|that) id$`)
 	noThingRE  = regexp.MustCompile(`^the tenant has no ([a-z ]+?) with (?:this|that|these) (name|id|label|labels)$`)
 	noRefRE    = regexp.MustCompile(`^the tenant has no such (patient|study|series|instance|profile version)$`)
@@ -56,6 +57,10 @@ func notFoundLine(cmd *cobra.Command, ce *client.CallError, own string) string {
 		if v := tenantName(); v != "" {
 			text = "no tenant named " + q(v)
 		}
+	case noTargetRE.MatchString(msg):
+		if v := flag("to"); v != "" {
+			text = "no tenant named " + q(v)
+		}
 	case noKeyRE.MatchString(msg):
 		v := flag("key-id")
 		if v == "" && len(args) > 0 {
@@ -79,7 +84,10 @@ func notFoundLine(cmd *cobra.Command, ce *client.CallError, own string) string {
 			text = "no " + m[1] + " " + by + " " + q(args[len(args)-1]) + " in tenant " + q(args[0])
 		}
 	case noRefRE.MatchString(msg):
-		if len(args) >= 2 {
+		if len(args) >= 3 && cmd.Name() == "diff" {
+			// The server does not say which of the two it lacks.
+			text = "tenant " + q(args[0]) + " does not have both " + q(args[1]) + " and " + q(args[2])
+		} else if len(args) >= 2 {
 			text = "no " + noRefRE.FindStringSubmatch(msg)[1] + " " + q(args[1]) + " in tenant " + q(args[0])
 		}
 	}

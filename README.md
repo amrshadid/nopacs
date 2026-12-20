@@ -35,23 +35,22 @@ Receive DICOM, de-identify it, keep it whole and serve it through one API with k
 ```mermaid
 %%{init: {"look": "classic", "flowchart": {"wrappingWidth": 900, "nodeSpacing": 40, "rankSpacing": 42}}}%%
 flowchart TB
-  scan("<b>Modalities & archives</b><br><small>C-STORE or STOW-RS</small>"):::outside
-  apps("<b>Viewers & services</b><br><small>DICOMweb or application API</small>"):::outside
-  agent("<b>AI assistants</b><br><small>MCP via the nopacs client</small>"):::outside
-  server("<b>nopacs server</b><br><small>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;DICOM reception, tenant access, catalog queries and events&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</small>"):::core
-  db("<b>Tenant catalog</b><br><small>SQLite or PostgreSQL</small>"):::store
+  scan("<b>Modalities & archives</b><br>C-STORE or STOW-RS"):::outside
+  apps("<b>Viewers & services</b><br>DICOMweb or application API"):::outside
+  agent("<b>AI assistants</b><br>MCP via the nopacs client"):::outside
+  server("<b>nopacs server</b><br>DICOM reception, tenant access, catalog queries and events"):::core
+  db("<b>Tenant catalog</b><br>SQLite or PostgreSQL"):::store
   gap(( )):::hidden
-  objects("<b>DICOM objects</b><br><small>Directory or S3 storage</small>"):::store
+  objects("<b>DICOM objects</b><br>Directory or S3 storage"):::store
   scan & apps & agent --> server
   server --> db
   server ~~~ gap
   server --> objects
-  classDef outside fill:#e5f2e9,stroke:#86af94,color:#29533b
-  classDef core fill:#395f49,stroke:#395f49,color:#ffffff
-  classDef store fill:#eff4f0,stroke:#a5b7aa,color:#263e30
+  classDef outside fill:#4a7a5f,stroke:#7fae92,color:#ffffff
+  classDef core fill:#2f5a44,stroke:#7fae92,color:#ffffff
+  classDef store fill:#566b60,stroke:#93a89b,color:#ffffff
   classDef hidden fill:none,stroke:none
-  linkStyle 0,1,2,3,5 stroke:#577863,stroke-width:2px
-  class server wide
+  linkStyle 0,1,2,3,5 stroke:#7fae92,stroke-width:2px
 ```
 
 `nopacs-server` handles DICOM reception, de-identification profiles, storage, access grants and audit. Your application chooses how users see a study or what runs when one arrives. It uses the same public API as the `nopacs` command-line and terminal client. [Integration guide](docs/api/integration.md) · [Backend architecture](docs/develop/architecture.md)
@@ -79,21 +78,21 @@ What the assistant reads goes to its model's vendor. Masking keeps that to the d
 
 ```mermaid
 block-beta
-  columns 5
-  receive("<b>Receive a study</b><br><small>nopacs tracks the arrival</small>") s1[" "] settle("<b>Finish reception</b><br><small>Record outcome and counts</small>") s2[" "] notify("<b>Emit study_settled</b><br><small>Deliver a signed webhook</small>")
-  space:5
-  run("<b>Process the arrival</b><br><small>Run your application code</small>") s3[" "] fetch("<b>Fetch study data</b><br><small>Read through the archive API</small>") s4[" "] handle("<b>Webhook handler</b><br><small>Verify signature and outcome</small>")
+  columns 6
+  receive("<b>Receive a study</b><br>nopacs tracks the arrival") s1[" "] settle("<b>Finish reception</b><br>Record outcome and counts") s2[" "] notify("<b>Emit study_settled</b><br>Deliver a signed webhook") s5[" "]
+  space:6
+  run("<b>Process the arrival</b><br>Run your application code") s3[" "] fetch("<b>Fetch study data</b><br>Read through the archive API") s4[" "] handle("<b>Webhook handler</b><br>Verify signature and outcome") s6[" "]
   receive --> settle
   settle --> notify
   notify --> handle
   handle --> fetch
   fetch --> run
-  classDef core fill:#395f49,stroke:#395f49,color:#ffffff
-  classDef outside fill:#e5f2e9,stroke:#86af94,color:#29533b
+  classDef core fill:#2f5a44,stroke:#7fae92,color:#ffffff
+  classDef outside fill:#4a7a5f,stroke:#7fae92,color:#ffffff
   classDef hidden fill:none,stroke:none
   class receive,settle,notify core
   class handle,fetch,run outside
-  class s1,s2,s3,s4 hidden
+  class s1,s2,s3,s4,s5,s6 hidden
 ```
 
 A configured webhook reports how an arrival ended. Verify the signature, deduplicate retries by `webhook-id`, and check the outcome before fetching images. A later series can trigger another arrival for the same study. [Webhook contract](docs/use/webhooks.md) · [Arrival semantics](docs/use/study-complete.md)

@@ -187,6 +187,12 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		return c.toAPI(d, refusal)
 	}
 	switch cause := context.Cause(ctx); {
+	case errors.Is(err, events.ErrClosed):
+		// The server is stopping, which is this stream's normal end. The
+		// error is returned as it is: its cause keeps the log from calling
+		// it a failure, and the caller reads that it may come back.
+		c.record(d, st, master.OutcomeDone, "", end)
+		return err
 	case err == nil, errors.Is(err, context.Canceled):
 		// The client went away, or the server is stopping: the stream ends
 		// as the contract says a stream may end at any time.
@@ -194,7 +200,7 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		if ctx.Err() == nil || cause == nil {
 			return nil
 		}
-		return fault.New(fault.Unavailable, "the stream ended; resume from its last cursors")
+		return fault.Wrap(fault.Unavailable, fault.ErrStreamEnd, "the stream ended; resume from its last cursors")
 	}
 	return c.failWith(d, st, end, watchError(err))
 }
@@ -387,6 +393,16 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 	case *tenant.SenderAllowIdentifiedChanged:
 		m.Payload = &v1.Event_SenderAllowIdentified{SenderAllowIdentified: &v1.SenderAllowIdentifiedChanged{
 			Sender: p.Sender, AllowIdentified: p.AllowIdentified}}
+	case *tenant.HoldChanged:
+		m.Payload = &v1.Event_HoldChanged{HoldChanged: &v1.HoldChanged{Hold: p.Hold,
+			State: enumOf[v1.HoldState](v1.HoldState_value, "HOLD_STATE_", string(p.State)), PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel,
+			SeriesLabel: p.SeriesLabel, WholeTenant: p.WholeTenant, FoundOnStorage: p.FoundOnStorage}}
+	case *tenant.RetentionClockChanged:
+		rc := &v1.RetentionClock{Paused: p.Paused, LastPassTime: timestamp(p.Trusted)}
+		if p.Paused {
+			rc.ClockStep = durationpb.New(time.Duration(p.StepMicros) * time.Microsecond)
+		}
+		m.Payload = &v1.Event_RetentionClock{RetentionClock: rc}
 	case *tenant.StudyMoved:
 		m.Payload = &v1.Event_StudyMoved{StudyMoved: &v1.StudyMoved{Correction: p.Correction, State: correctionStates[p.State],
 			FromPatientLabel: p.FromPatient, ToPatientLabel: p.ToPatient, StudyLabel: p.StudyLabel, Series: p.Series, Instances: p.Instances,

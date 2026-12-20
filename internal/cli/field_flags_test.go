@@ -27,6 +27,7 @@ func TestEveryMappedFieldNamesAFlagTheCommandHas(t *testing.T) {
 		{"sender", "create"}, {"sender", "update"},
 		{"receiver", "create"}, {"receiver", "update"},
 		{"node", "create"}, {"node", "update"},
+		{"correction", "delete"}, {"correction", "merge"}, {"key", "extend"}, {"replica", "detach"},
 	} {
 		cmd := findCommand(t, path...)
 		table := fieldFlagsOf(cmd)

@@ -505,13 +505,14 @@ func (c *Client) classify(ctx context.Context, err error) error {
 		return remoteError(ce)
 	}
 	var (
-		unknown x509.UnknownAuthorityError
-		invalid x509.CertificateInvalidError
-		host    x509.HostnameError
-		op      *net.OpError
+		// Every failed verification is this error; what is inside it depends
+		// on the system's verifier, and macOS gives a plain error for some
+		// certificates it does not trust.
+		verify *tls.CertificateVerificationError
+		op     *net.OpError
 	)
 	switch {
-	case errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host):
+	case errors.As(err, &verify):
 		// Not Unavailable: trying again reaches the same certificate, so a
 		// script must not retry; the trust (--ca-file) is changed first.
 		return fault.Wrap(fault.Precondition, err, "refusing to connect to "+c.target+": its certificate is not trusted by "+c.trust+" ("+tlsReason(err)+")")
@@ -670,6 +671,10 @@ func tlsReason(err error) string {
 		return "not valid for the address used"
 	case errors.As(err, &invalid):
 		return invalid.Error()
+	}
+	var verify *tls.CertificateVerificationError
+	if errors.As(err, &verify) && verify.Err != nil {
+		return verify.Err.Error()
 	}
 	return err.Error()
 }

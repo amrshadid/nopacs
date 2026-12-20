@@ -34,7 +34,7 @@ func (a *app) keyStatus(k *v1.Key) string { return output.KeyStatus(k, a.env.Now
 
 // newKey builds the key noun.
 func (a *app) newKey() *cobra.Command {
-	return group("key", "Create, list, show, rotate, restrict, revoke and reinstate keys",
+	return group("key", "Create, list, show, rotate, extend, set, revoke and reinstate keys",
 		`A key is a credential held by a person or a system. A key has no rights of its
 own: grants give it roles (see "nopacs grant"). Only the local operator may
 reinstate the keys a restore suspended. A key's secret is shown once, when it

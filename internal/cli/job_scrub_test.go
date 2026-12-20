@@ -142,7 +142,7 @@ func TestJobFindings(t *testing.T) {
 	all := r.run("job", "findings", "lab1")
 	if all.code != 0 || !strings.Contains(all.stdout, "fnd_1") || !strings.Contains(all.stdout, "damaged") || !strings.Contains(all.stdout, "pat-1/stu-1/ser-1") ||
 		!strings.Contains(all.stdout, "orphan") || strings.Contains(all.stdout, "fnd_3") || strings.Contains(all.stdout, "1.2.826") ||
-		!strings.Contains(all.stdout, "ID") || !strings.Contains(all.stdout, "holds") {
+		!strings.Contains(all.stdout, "CLEARED") || !strings.Contains(all.stdout, "  no\n") {
 		t.Errorf("job findings:\n%s", all.stdout)
 	}
 	if res := r.run("job", "findings", "lab1", "--cleared"); res.code != 0 || !strings.Contains(res.stdout, "fnd_3") || !strings.Contains(res.stdout, "manifest-damaged") {

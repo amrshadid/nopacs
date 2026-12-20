@@ -122,7 +122,7 @@ def run(scene):
     s.press(TAB)
     s.press("STORESCU")
     scene.expect(s, "--aet ARCHIVE --port %d --allow-aet STORESCU" % port, "the command line shows the AE title, the port and the caller")
-    for _ in range(2):
+    for _ in range(3):  # the faces, the sample file and the switch are kept
         s.press(TAB)
     s.press(ENTER)
     scene.expect(s, "Every step passed; nothing is saved yet.", "the receiver's test passed")

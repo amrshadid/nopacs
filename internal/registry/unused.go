@@ -44,8 +44,8 @@ func CheckUnused(ctx context.Context, drv Driver, name, address string, areas []
 		return found, fault.New(fault.Precondition, fault.ReasonTenantDataLeft+": the tenant "+name+" is not made: "+place+
 			" already holds a tenant's database, and a new tenant never takes one over. "+
 			"If a removed tenant of that name left it, keep it by moving it aside (for SQLite the file with its -wal and -shm files; "+
-			"for Postgres its tables, or give this tenant another schema), then try again; the removed tenant itself comes back only "+
-			"by restoring the installation's backup. If another tenant or the master uses it, leave it as it is and give this tenant "+
+			"for Postgres its tables, or give this tenant another schema), then try again; the removed tenant itself comes back with "+
+			"nopacs tenant restore "+name+", or, when that finds no record of it, by restoring the installation's backup. If another tenant or the master uses it, leave it as it is and give this tenant "+
 			"a database or schema of its own")
 	}
 	for _, a := range areas {

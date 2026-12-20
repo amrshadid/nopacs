@@ -50,16 +50,18 @@ var (
 	})
 	transferServiceGetTransferSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_nopacs_v1_transfer_proto.Services().ByName("TransferService").Methods().ByName("GetTransfer"),
-			Procedure:  TransferServiceGetTransferProcedure,
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_transfer_proto.Services().ByName("TransferService").Methods().ByName("GetTransfer"),
+			Procedure:        TransferServiceGetTransferProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
 	transferServiceListTransfersSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_nopacs_v1_transfer_proto.Services().ByName("TransferService").Methods().ByName("ListTransfers"),
-			Procedure:  TransferServiceListTransfersProcedure,
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_nopacs_v1_transfer_proto.Services().ByName("TransferService").Methods().ByName("ListTransfers"),
+			Procedure:        TransferServiceListTransfersProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
 )

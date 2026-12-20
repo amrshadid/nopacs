@@ -20,11 +20,15 @@ type fieldFlags map[string][]string
 const fieldFlagsKey = "field-flags"
 
 // setFieldFlags records on cmd the table of its request: each path of table
-// is named by the server with prefix in front of it.
+// is named by the server with prefix in front of it, or bare when prefix is
+// empty.
 func setFieldFlags(cmd *cobra.Command, prefix string, table fieldFlags) {
 	full := make(fieldFlags, len(table))
+	if prefix != "" {
+		prefix += "."
+	}
 	for path, flags := range table {
-		full[prefix+"."+path] = flags
+		full[prefix+path] = flags
 	}
 	b, err := json.Marshal(full)
 	if err != nil {

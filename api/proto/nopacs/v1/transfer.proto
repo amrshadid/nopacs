@@ -116,7 +116,9 @@ service TransferService {
   // that does not exist, for a caller who may list every tenant),
   // unavailable (the tenant's database does not answer, or the tenant is not
   // ready).
-  rpc GetTransfer(GetTransferRequest) returns (GetTransferResponse);
+  rpc GetTransfer(GetTransferRequest) returns (GetTransferResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 
   // ListTransfers answers a page of the tenant's transfers, newest first.
   //
@@ -128,7 +130,9 @@ service TransferService {
   // tenant that does not exist, for a caller who may list every tenant),
   // unavailable (the tenant's database does not answer, or the tenant is not
   // ready).
-  rpc ListTransfers(ListTransfersRequest) returns (ListTransfersResponse);
+  rpc ListTransfers(ListTransfersRequest) returns (ListTransfersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 // TransferStep is where a transfer is, in the order it goes through.
@@ -165,7 +169,7 @@ message TransferItemCounts {
 message Transfer {
   // The job, of the source tenant: its id, state, counts (instances and
   // bytes listed; sent are those confirmed in the target; refused those that
-  // failed), reason, key and times. It has no kind-specific part.
+  // failed), reason, key and times.
   Job job = 1;
 
   // The patient transferred, by its label in the source.

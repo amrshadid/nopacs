@@ -58,6 +58,9 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventRejectionWithdrawn: maskedNever,
 	tenant.EventRejectionExpired:   maskedNever,
 
+	// A hold names what it covers by labels alone, which cannot be judged.
+	tenant.EventHoldChanged: maskedNever,
+
 	// The tenant's own state: names of its configuration, words and totals.
 	tenant.EventAssociationFailed:     maskedPlain,
 	tenant.EventReceiverHealth:        maskedPlain,
@@ -67,6 +70,7 @@ var maskedRules = map[tenant.EventType]maskedRule{
 	tenant.EventStorageSwitched:       maskedPlain,
 	tenant.EventReplicaBehind:         maskedPlain,
 	tenant.EventQuarantineAging:       maskedPlain,
+	tenant.EventRetentionClock:        maskedPlain,
 	tenant.EventQuota:                 maskedPlain,
 	tenant.EventSenderAllowIdentified: maskedPlain,
 	tenant.EventCatalogRebuilt:        maskedPlain,

@@ -231,7 +231,7 @@ func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) erro
 		return runErr
 	}
 	if !rep.Whole() {
-		return &exitCodedError{code: 1, err: fault.New(fault.Internal, "upload: "+uploadShort(rep)+"; the report says what to do")}
+		return &exitCodedError{code: 1, err: fault.New(fault.Precondition, "upload: "+uploadShort(rep)+"; the report says what to do")}
 	}
 	return nil
 }

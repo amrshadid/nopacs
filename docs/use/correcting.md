@@ -260,10 +260,10 @@ rejection policy lists the caller and the note's title; any other note,
 however titled, is archived as an ordinary document and changes nothing.
 
 ```
-nopacs receiver set lab1 scanner --rejection-caller CT1@10.0.0.0/24 \
+nopacs receiver update lab1 scanner --rejection-caller CT1@10.0.0.0/24 \
   --rejection-title quality --rejection-title patient-safety --rejection-title withdrawn
-nopacs receiver set lab1 web --rejection-caller key_7h2k4m   # a STOW-RS receiver lists key ids
-nopacs receiver set lab1 scanner --no-rejections             # notes are documents again
+nopacs receiver update lab1 web --rejection-caller key_7h2k4m   # a STOW-RS receiver lists key ids
+nopacs receiver update lab1 scanner --no-rejections             # notes are documents again
 ```
 
 A caller is written `TITLE@CIDR` or `@CIDR` (for a DIMSE receiver; an AE title
@@ -325,6 +325,11 @@ data, the old label answers a bare not found to everyone. The old objects stay,
 unserved, until the correction's purge after the grace period. A relabel still
 copying is stopped with `correction undo`, which removes its copies. A relabel
 of the same target to the same label asked again answers the same correction.
+
+The objects are copied as they are, so a de-identified file that carries the patient's label as its
+Patient ID still carries the old one. `nopacs deid check` then refuses the file with
+`kept_value 00100020`: the old label may be the identifying one the relabel took out of use, so
+the check does not excuse it.
 
 While a delete or a relabel has not ended, the labels and UIDs it holds are not
 used by an arrival: a file that would land on them is quarantined as a label

@@ -328,8 +328,8 @@ type RetentionClock struct {
 	Reason   string
 	Step     time.Duration
 	PausedAt time.Time
-	// JustPaused says this check paused it: the caller writes its event
-	// once.
+	// JustPaused says this check paused it: the caller says so in the log
+	// once; its event is written with the pause.
 	JustPaused bool
 	// MaxStep and Notice are the settings the last check gave.
 	MaxStep, Notice time.Duration

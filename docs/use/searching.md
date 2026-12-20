@@ -168,7 +168,7 @@ the first 64 values of a series are kept.
 **The job.** Adding writes the attribute as `building` and, when the tenant
 holds series, makes a search backfill job that reads each series' metadata file
 and writes only that attribute's values; the answer shows the job and how to
-follow it (`nopacs job show <tenant> <id>`, `nopacs job follow`, or `--wait` on
+follow it (`nopacs job show <tenant> <id>`, `nopacs job watch`, or `--wait` on
 the command). A series archived while the job runs is written by the archive
 itself, so none is missed. Until the job ends a search that names the attribute
 is refused as not ready, and `nopacs search attributes` marks the attribute

@@ -26,9 +26,10 @@ func TestNoTenantSentenceIsTheServers(t *testing.T) {
 // server says "this", and not "label", "labels" or "profile version".
 func TestNotFoundSentencesAreTheServers(t *testing.T) {
 	for re, sentences := range map[*regexp.Regexp][]string{
-		noKeyRE:   {"no key has this id", "no key has that id"},
-		noThingRE: {"the tenant has no patient with this label", "the tenant has no study with these labels", "the tenant has no series with these labels", "the tenant has no storage with this name", "the tenant has no job with this id"},
-		noRefRE:   {"the tenant has no such profile version", "the tenant has no such patient"},
+		noTargetRE: {"target_tenant: " + access.MessageNoTenant},
+		noKeyRE:    {"no key has this id", "no key has that id"},
+		noThingRE:  {"the tenant has no patient with this label", "the tenant has no study with these labels", "the tenant has no series with these labels", "the tenant has no storage with this name", "the tenant has no job with this id"},
+		noRefRE:    {"the tenant has no such profile version", "the tenant has no such patient"},
 	} {
 		for _, s := range sentences {
 			if !re.MatchString(s) {
@@ -43,7 +44,7 @@ func TestNotFoundSentencesAreTheServers(t *testing.T) {
 // the --base typed, counted from one.
 func TestUnknownBaseNamesTheCommandThatListsThem(t *testing.T) {
 	got := rewordRefusal(`profile create: bases[1]: "annex-e/nothing:2026d" is not a base this server ships; ListProfileBases names them`)
-	if got != `profile create: --base #2: "annex-e/nothing:2026d" is not a base this server ships; nopacs profile bases lists them` {
+	if got != `profile create: --base #1: "annex-e/nothing:2026d" is not a base this server ships; nopacs profile bases lists them` {
 		t.Errorf("an unknown base: %q", got)
 	}
 }

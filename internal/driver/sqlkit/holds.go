@@ -6,6 +6,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -267,6 +268,17 @@ func (k Sending) MatchingHold(ctx context.Context, target tenant.HoldTarget, rea
 	return out, found, err
 }
 
+// writeHoldEvent writes the event of h as a change at now left it. It comes
+// after the audit entry: the guard run with that asks the master on another
+// connection, and the feed's lock is not held meanwhile.
+func writeHoldEvent(ctx context.Context, tx SendingTx, h tenant.Hold, now time.Time) error {
+	e, err := tenant.HoldChangedEvent(h, now)
+	if err != nil {
+		return err
+	}
+	return tx.WriteEvents(ctx, e)
+}
+
 // PlaceHold implements tenant.Holds.
 func (k Sending) PlaceHold(ctx context.Context, p tenant.HoldPlace, audit master.AuditEntry, guard tenant.Guard) (tenant.Hold, bool, error) {
 	if err := p.Validate(); err != nil {
@@ -324,7 +336,10 @@ func (k Sending) PlaceHold(ctx context.Context, p tenant.HoldPlace, audit master
 			return err
 		}
 		made = true
-		return tx.Audited(ctx, withObject(audit, p.ID), guard)
+		if err := tx.Audited(ctx, withObject(audit, p.ID), guard); err != nil {
+			return err
+		}
+		return writeHoldEvent(ctx, tx, out, p.Now)
 	})
 	return out, made, err
 }
@@ -469,7 +484,10 @@ func (k Sending) AdoptHold(ctx context.Context, f tenant.HoldFound, audit master
 			return err
 		}
 		adopted = true
-		return tx.Audited(ctx, withObject(audit, f.ID), nil)
+		if err := tx.Audited(ctx, withObject(audit, f.ID), nil); err != nil {
+			return err
+		}
+		return writeHoldEvent(ctx, tx, out, f.Now)
 	})
 	return out, adopted, err
 }

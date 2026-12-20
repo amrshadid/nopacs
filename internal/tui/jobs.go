@@ -408,6 +408,14 @@ func jobKindWord(j *v1.Job) string {
 		return "change topics by search"
 	case *v1.Job_DeidCoverage:
 		return "de-identification coverage"
+	case *v1.Job_Rejection:
+		return "apply a rejection note"
+	case *v1.Job_QrMove:
+		return "answer a C-MOVE"
+	case *v1.Job_QrGet:
+		return "answer a C-GET"
+	case *v1.Job_Transfer:
+		return "transfer to another tenant"
 	}
 	return ""
 }

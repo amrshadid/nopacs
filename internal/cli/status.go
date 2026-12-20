@@ -114,6 +114,7 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus, rd *readiness) 
 		}
 		port, store, prof := "-", "-", "-"
 		if rd != nil {
+			callers = callersWord(rd.receivers, r.GetReceiver(), callers)
 			port, store, prof = receiverFacts(rd.receivers, r.GetReceiver())
 		}
 		receivers = append(receivers, []string{r.GetReceiver(), output.ReceiverHealth(r.GetHealth()), port, store, prof, callers})
@@ -179,6 +180,24 @@ func receiverFacts(receivers []*v1.Receiver, name string) (port, storage, profil
 		return port, output.Dash(r.GetStorage()), receiverProfileText(r)
 	}
 	return port, storage, profile
+}
+
+// callersWord is word, but for a receiver whose callers say more: "none" for
+// a DICOM listener that lists nobody, and a dash for one that takes no
+// connection (an import, a job's).
+func callersWord(receivers []*v1.Receiver, name, word string) string {
+	for _, r := range receivers {
+		if r.GetName() != name {
+			continue
+		}
+		switch {
+		case r.GetDimse() != nil && !r.GetDimse().GetAnyCaller() && len(r.GetDimse().GetAllowedCallers().GetRules()) == 0:
+			return "none"
+		case r.GetDimse() == nil && r.GetStow() == nil:
+			return "-"
+		}
+	}
+	return word
 }
 
 // receiverProfileText names the profile version a receiver runs, "as

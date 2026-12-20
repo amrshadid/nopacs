@@ -43,6 +43,9 @@ export NOPACS_KEY=...   # the platform's key, reader on lab1
 nopacs study link create lab1 pat-3f9a/stu-81c2 --lifetime 2d --description "second opinion"
 ```
 
+In a terminal the command shows what the link opens and asks before it makes it; a
+script, which nobody answers, gives `--yes`.
+
 The same from a platform's server, with the study named by the Study Instance
 UID the archive holds it under instead of its labels:
 

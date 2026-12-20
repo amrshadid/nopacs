@@ -1263,6 +1263,15 @@ END { print "proto-breaking: reading the base's $$ENV{OLD} as ", ($$ENV{NEW} eq 
 endef
 export PROTO_RENAME_METHODS_PL
 
+# Gives the method NAME of the base, which carries no options, the mark of a
+# read, as api/marked-reads.txt says the head does.
+define PROTO_MARK_READS_PL
+my ($$svc, $$m) = (split /\./, $$ENV{NAME})[-2, -1];
+$$hit += s/(^service \Q$$svc\E \{\n(?:(?!^\}).)*?\brpc \Q$$m\E\([\w.]+\) returns \([\w.]+\));/$$1 {\n    option idempotency_level = NO_SIDE_EFFECTS;\n  }/ms;
+END { print "proto-breaking: reading the base's $$ENV{NAME} as a read (api/marked-reads.txt)\n" if $$hit; }
+endef
+export PROTO_MARK_READS_PL
+
 # A base with no proto files has no contract to break; the check says so and
 # passes rather than comparing against nothing. The base is read with git
 # archive, so the check works the same in a clone, a worktree and CI. Each
@@ -1298,6 +1307,13 @@ proto-breaking: $(BUF)
 		grep -v '^#' api/renamed-methods.txt | while read -r old new; do \
 			[ -n "$$old" ] || continue; \
 			OLD="$$old" NEW="$$new" perl -0777 -pi -e "$$PROTO_RENAME_METHODS_PL" \
+				$$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
+		done; \
+	fi; \
+	if [ -f api/marked-reads.txt ]; then \
+		grep -v '^#' api/marked-reads.txt | while read -r name; do \
+			[ -n "$$name" ] || continue; \
+			NAME="$$name" perl -0777 -pi -e "$$PROTO_MARK_READS_PL" \
 				$$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
 		done; \
 	fi; \

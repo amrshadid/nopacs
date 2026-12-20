@@ -210,9 +210,9 @@ func (a *app) switchText(w io.Writer, args []string, validate bool, res *v1.Swit
 			{Label: "Generation", Value: strconv.FormatInt(res.GetSwitchGeneration(), 10)},
 		}
 		for i, b := range res.GetBlockers() {
-			label := ""
-			if i == 0 {
-				label = "Blocked by"
+			label := "Blocked by"
+			if i > 0 {
+				label = "and by"
 			}
 			pairs = append(pairs, output.Pair{Label: label, Value: output.Clean(b)})
 		}

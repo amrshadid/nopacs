@@ -39,7 +39,7 @@ func TestSendersShowTheirHealthAndTheirTest(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, sendTenant)
 		r.key("enter", "enter", "n")
-		r.expect("Senders of t000", "pacs", "web", "up", "down (")
+		r.expect("Senders of t000", "pacs", "web", "up", "disabled")
 		r.key("down", "enter")
 		r.expect("Sender web", "─ Destination ")
 		r.expectRow("Credential", "held (never shown)")

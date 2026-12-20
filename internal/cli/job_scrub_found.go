@@ -94,7 +94,7 @@ reader role on the tenant is enough.`,
 				rows := make([][]string, 0, len(findings))
 				for _, f := range findings {
 					rows = append(rows, []string{f.GetId(), findingWord(f.GetKind()), output.Clean(f.GetStorage()), output.Clean(findingSeries(f)),
-						output.Dash(f.GetInstanceId()), a.when(f.GetFindTime()), a.whenOr(f.GetClearTime(), "holds")})
+						output.Dash(f.GetInstanceId()), a.when(f.GetFindTime()), a.whenOr(f.GetClearTime(), "no")})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"ID", "KIND", "STORAGE", "SERIES", "INSTANCE", "FOUND", "CLEARED"}, rows)

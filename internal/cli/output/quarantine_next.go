@@ -118,7 +118,7 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_DEID_FAILED:
 		return n.deidFailed()
 	case v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE:
-		return "The check after de-identification found a " + orWord(n.detail("kind"), "value") + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
+		return "The check after de-identification found " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_PROFILE_REFUSED:
 		return "A rule of the receiver's profile" + rule(n.detail("rule")) + " says to quarantine a file like this one. If that is wanted, reject it (" + n.reject() + "). If not, " + lowerFirst(n.profileFix()), true
 	case v1.QuarantineReason_QUARANTINE_REASON_UNROUTED:
@@ -279,6 +279,15 @@ func orWord(s, word string) string {
 		return word
 	}
 	return s
+}
+
+// withArticle puts "a" or "an" before a lowercase word by its first letter; a
+// word in u takes "a", as "a uid" does.
+func withArticle(word string) string {
+	if word != "" && strings.ContainsRune("aeio", rune(word[0])) {
+		return "an " + word
+	}
+	return "a " + word
 }
 
 // at words where in the data set a value was found, or "" when unknown.

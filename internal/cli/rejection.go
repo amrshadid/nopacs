@@ -30,7 +30,7 @@ func (a *app) newRejection() *cobra.Command {
 sends to say that instances it sent before are wrong (IHE IOCM): of poor
 quality, a patient safety risk, sent for the wrong worklist entry, or past
 their retention. A receiver applies the notes only of the callers its
-rejection policy lists (nopacs receiver set --rejection-caller), and only of
+rejection policy lists (nopacs receiver update --rejection-caller), and only of
 the titles it names; every other note is archived as an ordinary document.
 
 An applied note hides the instances it names in its own study through

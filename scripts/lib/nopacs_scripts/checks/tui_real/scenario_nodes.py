@@ -21,9 +21,9 @@ RIGHT, ESC, TAB, ENTER = "\x1b[C", "\x1b", "\t", "\r"
 # the model, the method, the receiver, the store AE title, three limits and the
 # five TLS fields.
 NODE_FIELDS_AFTER_TITLES = 12
-# The fields of a DICOM sender's form after the peer's AE title: ours, the five
-# TLS fields and the switch.
-SENDER_FIELDS_AFTER_TITLES = 7
+# The fields of a DICOM sender's form after the peer's AE title: ours, the
+# transcoding, the five TLS fields and the switch.
+SENDER_FIELDS_AFTER_TITLES = 8
 
 # What a one-study search must never carry: the person's name, identifier or
 # birth date, which the test asks for nothing of.
