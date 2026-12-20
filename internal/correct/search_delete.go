@@ -10,6 +10,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -34,10 +36,12 @@ type SeriesLeft struct {
 
 // Search returns, by Series Instance UID, the search row of the series of the
 // delete c of one instance, read from the lowest instance the series holds
-// without it, for the delete to give the series when its row was read from
-// the instance deleted. Nil when the series holds no other instance, or its
-// metadata cannot be read, which is logged: the series is then left with no
-// search value, since the deleted file's are not its own any more.
+// without it (from its file, when the metadata could not keep its header), for
+// the delete to give the series when its row was read from the instance
+// deleted. Nil when the series holds no other instance or its metadata cannot
+// be read, and a row with no value when that file gives no header, each
+// failure logged: the series is then left with no search value, since the
+// deleted file's are not its own any more.
 func (l SeriesLeft) Search(ctx context.Context, c tenant.Correction) map[string]search.Row {
 	rows, err := l.read(ctx, c)
 	if err != nil {
@@ -69,9 +73,18 @@ func (l SeriesLeft) read(ctx context.Context, c tenant.Correction) (map[string]s
 	if err != nil {
 		return nil, err
 	}
-	row, ok := search.ExtractLine(line, next)
-	if !ok {
-		return nil, fault.New(fault.Precondition, "the metadata keeps no header of the series' next instance")
+	in, err := sidecar.ParseInstance(line)
+	if err != nil {
+		return nil, fault.Wrap(fault.Internal, err, "an instance's line cannot be read back")
+	}
+	row, err := searchRow(ctx, st, in)
+	if err != nil && storedheader.Unreadable(err) {
+		// The row names the file all the same, so that a later correction of
+		// another instance does not give the series that one's values.
+		return map[string]search.Row{s.SeriesUID: search.ExtractJSON([]byte("{}"), next)}, err
+	}
+	if err != nil {
+		return nil, err
 	}
 	return map[string]search.Row{s.SeriesUID: row}, nil
 }
@@ -115,6 +128,7 @@ func (e *Engine) searchAfterInstanceDelete(ctx context.Context, c tenant.Correct
 
 // lineShownAgain returns, for a committed delete of one instance, the
 // instance's line of its series' metadata, which keeps it until the purge,
+// with the data set of the instance's file when the line could not keep it,
 // for the undo to read the series' search values again from; nil for any
 // other correction. A line that cannot be read does not refuse the undo: it
 // is logged, and the undo leaves the attributes it cannot answer for empty.
@@ -130,6 +144,9 @@ func (e *Engine) lineShownAgain(ctx context.Context, c tenant.Correction) []byte
 	if err == nil {
 		var line []byte
 		if line, err = lineOf(ctx, st, seriesList[0].Path, c.Target.Instance); err == nil {
+			line, err = lineWithDataset(ctx, st, line)
+		}
+		if err == nil {
 			return line
 		}
 	}

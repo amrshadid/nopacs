@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/go-dicom/tag"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
@@ -529,7 +530,16 @@ func (f *finder) personNames(ctx context.Context, sc tenant.CatalogSeries) (map[
 	if f.stores == nil {
 		f.stores = f.s.cfg.Stores(f.p)
 	}
-	names, err := personNames(ctx, f.stores, sc, f.names)
+	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
+	held, _, err := f.p.ListHeldInstances(ctx, path, master.Page{Limit: 1})
+	if err != nil {
+		f.s.log.Warn("qr: a series' instances cannot be listed", "kind", fault.KindOf(err).String())
+		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a series' instances cannot be listed now"}
+	}
+	if len(held) == 0 {
+		return nil, nil // Hidden since the search found it: no header to say.
+	}
+	names, err := personNames(ctx, f.stores, sc, held[0].SOPInstanceUID, f.names)
 	if err != nil {
 		f.s.log.Warn("qr: a series' metadata file cannot be read", "kind", fault.KindOf(err).String())
 		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a series' metadata cannot be read now"}

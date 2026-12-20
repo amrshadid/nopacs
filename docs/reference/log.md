@@ -237,7 +237,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 582 events.
+Every line the server can write, by message, with its level and the package that writes it. 588 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -262,10 +262,12 @@ Every line the server can write, by message, with its level and the package that
 | `a landed file in the incoming area cannot be read; it is kept` | error | `internal/receive` |
 | `a lease could not be renewed; trying again` | warn | `internal/receive` |
 | `a link's token could not be looked up; the request is refused as one with a forged token` | warn | `internal/server` |
+| `a move's identity rewrite is refused: no file of the destination gives its header` | warn | `internal/correct` |
 | `a move's identity rewrite is refused: the destination's files hold no Patient ID` | warn | `internal/correct` |
 | `a move's identity rewrite of a study is owed: its edit was not made` | warn | `internal/correct` |
 | `a move's identity rewrite of a study is owed: its identity cannot be read` | warn | `internal/correct` |
 | `a move's identity rewrite of a study is refused: it holds more instances than one edit changes` | warn | `internal/correct` |
+| `a move's identity rewrite of a study is refused: its first file gives no header` | warn | `internal/correct` |
 | `a move's identity rewrite of a study was refused and is not made` | warn | `internal/correct` |
 | `a panic was recovered` | error | `internal/registry` |
 | `a pass that ended with every series done could not be marked; the next start passes again` | warn | `internal/receive` |
@@ -520,6 +522,7 @@ Every line the server can write, by message, with its level and the package that
 | `qr: a retrieve ended before the library reported its last instance` | warn | `internal/qr` |
 | `qr: a retrieve's job could not be ended; its receiver's next start fails it` | error | `internal/qr` |
 | `qr: a retrieve's progress could not be written` | warn | `internal/qr` |
+| `qr: a series' instances cannot be listed` | warn | `internal/qr` |
 | `qr: a series' metadata file cannot be read` | warn | `internal/qr` |
 | `qr: an operation failed` | warn | `internal/qr` |
 | `qr: retrieves a stop cut short were failed` | info | `internal/qr` |
@@ -533,6 +536,7 @@ Every line the server can write, by message, with its level and the package that
 | `quota: the tenant reached its storage quota; new files are refused until it is under it` | warn | `internal/servecmd` |
 | `quota: the tenant's use could not be measured; it is measured again` | warn | `internal/servecmd` |
 | `rebuilds: a hold record was found active with no row; the hold holds again` | warn | `internal/rebuild` |
+| `rebuilds: a series is cataloged with no search values: they are in a file that is missing, damaged, not online or of a header past the limit` | warn | `internal/rebuild` |
 | `rebuilds: a series is left out` | warn | `internal/rebuild` |
 | `rebuilds: compared` | info | `internal/rebuild` |
 | `rebuilds: correction records on a storage do not verify under the installation key; they hide nothing` | warn | `internal/rebuild` |
@@ -683,6 +687,7 @@ Every line the server can write, by message, with its level and the package that
 | `scrubs: units a stopped process held were taken back` | info | `internal/scrub` |
 | `search backfill: a backfill ended` | info | `internal/servecmd` |
 | `search backfill: a pass could not finish; it goes on at the next` | warn | `internal/servecmd` |
+| `search backfill: a series' values cannot be read from its file, whose header is too long for the series' metadata file; the series keeps the row it has` | warn | `internal/searchfill` |
 | `sender: a STOW-RS request got no answer` | info | `internal/send` |
 | `sender: a connection to the peer failed` | info | `internal/send` |
 | `sender: a masked key's send job was stopped: its sender is no longer one the key may send to` | info | `internal/send` |
@@ -774,6 +779,7 @@ Every line the server can write, by message, with its level and the package that
 | `the file of a received file's row was gone; a second copy stands in for it` | warn | `internal/receive` |
 | `the first copies of files received twice could not be looked up; each copy is kept until a restart` | warn | `internal/receive` |
 | `the first copy of a file received twice could not be looked at; the second is kept until a restart` | warn | `internal/receive` |
+| `the header of a new revision could not be read; its series keeps no search value until it is rebuilt` | warn | `internal/correct` |
 | `the incoming area was reconciled` | info | `internal/receive` |
 | `the landed copy of a file a job handed in could not be removed; a restart removes it` | warn | `internal/receive` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |

@@ -223,3 +223,19 @@ func (r *Reader) lineWithin(limit int) ([]byte, error) {
 		}
 	}
 }
+
+// ParseInstance reads back one instance's line kept as JSON outside a
+// metadata file (a correction keeps the line it replaces for its undo). As
+// Reader.Next does, it gives an omitted data set as nil: decoded as it is
+// written, null, it would be four bytes of data set beside the mark that
+// there is none, which Writer.Add refuses.
+func ParseInstance(line []byte) (Instance, error) {
+	var in Instance
+	if err := json.Unmarshal(line, &in); err != nil {
+		return Instance{}, fmt.Errorf("%w: an instance's line", ErrFormat)
+	}
+	if string(in.Dataset) == "null" {
+		in.Dataset = nil
+	}
+	return in, nil
+}

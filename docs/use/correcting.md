@@ -504,7 +504,8 @@ It stays owed, and is tried again at each pass of the server's corrections (and
 at a start), while a storage or the database does not answer or a hold covers
 the destination or a study; it is made once the hold is released. An edit the
 profile or its de-identification check refuses for good (or whose character set would not be
-kept), or a destination whose files hold no Patient ID, ends the rewrite: the
+kept), a destination whose files hold no Patient ID, or a file too damaged to
+read the Patient ID from, ends the rewrite: the
 move stands, and `nopacs correction show` and the API's correction answer it
 with `Identity rewrite: refused` and the reason (a fixed phrase, never a value).
 Each edit is recorded with the id of its move, so the rewrite finds it again

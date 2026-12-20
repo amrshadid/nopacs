@@ -752,9 +752,27 @@ All notable changes to NoPACs are written here. The form is
   archive has it only in the other form ([receiving](docs/use/receiving.md)).
 - A second copy of a received file is kept when the first one's bytes are gone.
 - One unreadable file in the incoming area no longer stops a tenant's start.
-- A C-FIND by Patient's Name finds a study whose first instance has a very
-  long header (over 1 MiB as JSON: a key object with thousands of references),
-  and answers its name; it was answered empty, and the search found nothing.
+- A file whose header is too long for its series' metadata file (over 1 MiB as
+  JSON, such as an enhanced multi-frame image) was treated as having no
+  attributes. C-FIND, DICOMweb searches of studies and series, a catalog
+  rebuild, the filling of a new search attribute and the explanation of a
+  route now read it. **An edit, a replaced file or a new run of a
+  de-identification profile on such a file left the old values, a patient's
+  name among them, in the search tables**; they are now replaced or emptied. A
+  delete left the series without search values, the undo of an edit of such a
+  file failed, and a move that rewrites the Patient ID could take the patient
+  for one without an ID; it now reads the ID from the file, and says so when
+  no file gives it. Rows an earlier version left wrong stay so
+  until the catalog is rebuilt: run `nopacs job rebuild <tenant> --mode
+  replace` once after the upgrade if you have edited such files.
+- A DICOMweb search of studies or series, and a C-FIND, no longer answer the
+  patient's name of a deleted file until its purge: they read the first file
+  the series still shows.
+- A send job no longer waits for minutes with nothing sending. In a tenant whose
+  senders together have more connections than
+  `sender.tenant-max-associations` (8 unless set), a new or retried job could
+  stay queued although its sender was free; it now starts as soon as a
+  connection ends.
 - Verifying an audit log while the server seals it no longer reports
   "a sealed entry lies past the last checkpoint" for an entry sealed during
   the check: its checkpoint is verified too. An entry no checkpoint covers is

@@ -73,6 +73,32 @@ func (r Row) WithExtras(extras []Extra) Row {
 	return r
 }
 
+// Searchable returns the row with its header cut to the elements an extra
+// attribute may be (CheckExtra): the sequences and the binary elements, most
+// of a long header, are dropped. An attribute added before the row is written
+// is still read from what is left.
+func (r Row) Searchable() Row {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(r.Header, &all) != nil {
+		return r
+	}
+	for k, raw := range all {
+		var e struct {
+			VR string `json:"vr"`
+		}
+		if json.Unmarshal(raw, &e) != nil {
+			return r
+		}
+		if _, err := extraKind(e.VR); err != nil {
+			delete(all, k)
+		}
+	}
+	if b, err := json.Marshal(all); err == nil {
+		r.Header = b
+	}
+	return r
+}
+
 // IsZero reports whether the row was made from no file.
 func (r Row) IsZero() bool { return r.Source == "" }
 

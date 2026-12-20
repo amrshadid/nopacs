@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -320,6 +321,9 @@ type seriesRead struct {
 	unreadable string
 	files      int64
 	bytes      int64
+	// noValues says the series' search values are in a file that gives no
+	// header (storedheader.Unreadable), so its search row is the empty one.
+	noValues bool
 }
 
 // readSeries reads the series at path on the storage named storage. Its
@@ -330,8 +334,10 @@ type seriesRead struct {
 // not written by an installation holding this tenant, for it, or it or its
 // metadata file was changed since, and the series is left out, counted,
 // rather than cataloged as the storage now says it is. Its search values are
-// those of its first instance gone does not hide.
-func readSeries(ctx context.Context, st Storage, storage string, path label.Path, gone *hides, auth recordAuth) (seriesRead, error) {
+// those of its first instance gone does not hide, read from that instance's
+// file, within headerLimit bytes, when the metadata file omitted its data set
+// for its length (longSearch).
+func readSeries(ctx context.Context, st Storage, storage string, path label.Path, gone *hides, auth recordAuth, headerLimit int64) (seriesRead, error) {
 	out := seriesRead{series: tenant.RebuiltSeries{Storage: storage, Path: path}}
 	mk, err := layout.ManifestKey(path)
 	if err != nil {
@@ -404,6 +410,7 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 	var instances []tenant.RebuiltInstance
 	var searched search.Row
 	haveSearch := false
+	var long *sidecar.Instance
 	why := ""
 	for why == "" {
 		line, _, err := rd.Next()
@@ -431,7 +438,12 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 			// delete hides is the file the series' search values are read
 			// from. A deleted file's line stays until its purge, and its
 			// values are not the shown series'.
-			searched, haveSearch = search.ExtractJSON(line.Dataset, line.SOPInstanceUID), true
+			haveSearch = true
+			if line.DatasetOmitted {
+				long = &line
+			} else {
+				searched = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
+			}
 		}
 		instances = append(instances, in)
 	}
@@ -455,13 +467,19 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 		return out, nil
 	}
 	out.series.ManifestSHA256 = sha256.Sum256(raw)
-	out.series.Search = searched
 	out.instances = instances
 	if len(out.instances) != len(files) {
 		out.unreadable = "the manifest and the metadata list other instances"
 		return out, nil
 	}
 	h := rd.Series()
+	if long != nil && !gone.seriesList[hideKey(path, h.SeriesUID)] {
+		// Read only now: the manifest, which names the file, is verified.
+		if searched, out.noValues, err = longSearch(ctx, st, *long, headerLimit); err != nil {
+			return out, err
+		}
+	}
+	out.series.Search = searched
 	out.series.StudyUID, out.series.SeriesUID = h.StudyUID, h.SeriesUID
 	// The ids the catalog gave the series, its study and its patient, so a
 	// platform's references hold across the rebuild; none in a header
@@ -473,6 +491,24 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 	out.series.Visit, out.series.Run = h.Visit, h.Run.Tenant()
 	out.series.Created, out.series.Updated = h.Created, h.Updated
 	return out, nil
+}
+
+// longSearch returns the search row of a series whose values are those of the
+// instance of line, whose data set the line omitted for its length
+// (sidecar.MaxDataset): it is read from the instance's file, as the archive
+// step read it, so the row is the one the archive made. A file that gives no
+// header (storedheader.Unreadable) gives a row with no value and true: the
+// series is cataloged, and the rebuild goes on. The row still names the file
+// as its source, so no later instance's values take its place.
+func longSearch(ctx context.Context, st Storage, line sidecar.Instance, headerLimit int64) (search.Row, bool, error) {
+	js, err := storedheader.Dataset(ctx, st, line.Key, line.Size, headerLimit)
+	switch {
+	case err == nil:
+		return search.ExtractJSON(js, line.SOPInstanceUID), false, nil
+	case storedheader.Unreadable(err):
+		return search.ExtractJSON([]byte("{}"), line.SOPInstanceUID), true, nil
+	}
+	return search.Row{}, false, err
 }
 
 // instanceOf returns the instance a metadata line and its manifest line
@@ -496,7 +532,8 @@ func instanceOf(line sidecar.Instance, files map[string]manifest.File) (tenant.R
 	in := tenant.RebuiltInstance{SOPInstanceUID: line.SOPInstanceUID, Key: line.Key, Offset: f.Offset, Length: f.Length, Size: line.Size,
 		ReceivedSHA256: received, ArchivedSHA256: archived, Reception: line.Reception, HeldAt: line.HeldAt,
 		// The instance's search row, from the data set its line keeps, as the
-		// archive step read it.
+		// archive step read it: the catalog's columns only for a line that
+		// omitted it.
 		Search: search.ExtractInstanceJSON(line.Dataset)}
 	if line.Profile != "" {
 		name, version, _ := strings.Cut(line.Profile, "@")

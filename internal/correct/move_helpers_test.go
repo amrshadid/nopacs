@@ -79,9 +79,18 @@ type moveRig struct {
 // ct2n-*.dcm, another patient of one study.
 func (r *rig) archiveForMove() moveRig {
 	r.t.Helper()
+	return r.archiveMoveOf(corpusBytes(r.t, "MR_small.dcm", "ct2n-6293.dcm", "ct2n-6924.dcm"), secondStudy(r.t))
+}
+
+// archiveMoveOf is archiveForMove over the files given: those of the
+// patients beside the one whose study moves, and that study's.
+func (r *rig) archiveMoveOf(others [][]byte, moves []byte) moveRig {
+	r.t.Helper()
 	p := r.pipeline()
-	r.accept(p, "MR_small.dcm", "ct2n-6293.dcm", "ct2n-6924.dcm")
-	r.acceptBytes(p, secondStudy(r.t))
+	for _, b := range others {
+		r.acceptBytes(p, b)
+	}
+	r.acceptBytes(p, moves)
 	r.waitEnded()
 	if err := p.Stop(r.ctx); err != nil {
 		r.t.Fatal(err)

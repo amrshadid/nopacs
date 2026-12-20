@@ -33,13 +33,15 @@ type Storages interface {
 	Close()
 }
 
-// Storage is all a rebuild does with a storage: read an object and list
-// keys. Every storage a unit gets is held as this type, so a write or a
+// Storage is all a rebuild does with a storage: read an object, ask its size
+// and list keys. Every storage a unit gets is held as this type, so a write or a
 // delete of a storage does not compile in this package.
 type Storage interface {
 	// Read returns length bytes of the object at key from offset, -1 for
 	// the rest of it (blob.Store's Read).
 	Read(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error)
+	// Stat returns what is known of the object at key (blob.Store's Stat).
+	Stat(ctx context.Context, key string) (blob.Info, error)
 	// List returns a page of keys (blob.Store's List).
 	List(ctx context.Context, opts blob.ListOptions) (blob.Page, error)
 }
@@ -82,6 +84,10 @@ type Config struct {
 	// OpenStorages returns the storages of the tenant named name, none open
 	// yet, for one unit: a rebuild only reads them.
 	OpenStorages func(name string, p tenant.Pipeline) Storages
+	// HeaderLimit returns the most bytes of a file read as its header
+	// (receiver.header-limit), for a series whose metadata file omitted the
+	// data set its search values are read from; nil is header.MaxHeader.
+	HeaderLimit func(ctx context.Context) (int64, error)
 	// Wake is called with a tenant's name after a write that may have
 	// written events of it; nil does nothing.
 	Wake func(tenantName string)

@@ -71,5 +71,8 @@
 // says.
 //
 // Nothing is written to a storage: every storage a unit holds is typed as
-// Storage, which reads and lists only.
+// Storage, which reads and lists only. Of a series it reads its manifest and
+// its metadata file, and the header of one instance's file when the metadata
+// file omitted, for its length, the data set the series' search values are
+// read from.
 package rebuild

@@ -208,7 +208,7 @@ func (k Sending) IdentityRewritten(ctx context.Context, id string) error {
 // IdentityRefused implements tenant.Moves.
 func (k Sending) IdentityRefused(ctx context.Context, id, why string) error {
 	if why != tenant.IdentityRefusedProfile && why != tenant.IdentityRefusedCharset && why != tenant.IdentityRefusedNoID &&
-		why != tenant.IdentityRefusedTooLarge {
+		why != tenant.IdentityRefusedTooLarge && why != tenant.IdentityRefusedUnreadable {
 		return fault.New(fault.Invalid, "an identity rewrite is refused for one of the server's phrases")
 	}
 	return k.stepRow(ctx, id, "the move's identity rewrite cannot be recorded", func(tx SendingTx, c *tenant.Correction) error {

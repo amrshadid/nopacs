@@ -83,7 +83,8 @@ func (t *tenantSearchFills) work(ctx context.Context, j tenant.Job) error {
 		Storages: func(context.Context) (searchfill.Storages, error) {
 			return checkedread.NewStores(opener, tenantID, t.st, t.name), nil
 		},
-		Now: w.now, Log: t.log,
+		HeaderLimit: w.values.HeaderLimit,
+		Now:         w.now, Log: t.log,
 	})
 	if err != nil {
 		return err

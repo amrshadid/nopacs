@@ -272,3 +272,23 @@ func TestIndexLocatesALine(t *testing.T) {
 
 // itoa writes a small number.
 func itoa(i int) string { return strconv.Itoa(i) }
+
+// TestParseInstanceKeepsAnOmittedDatasetOmitted guards a line kept as JSON
+// and read back, as a correction does for its undo: the line of an instance
+// whose data set was too long to keep is written to a metadata file again,
+// never refused for holding a data set of "null".
+func TestParseInstanceKeepsAnOmittedDatasetOmitted(t *testing.T) {
+	for _, in := range []Instance{{SOPInstanceUID: "1.2", DatasetOmitted: true}, {SOPInstanceUID: "1.2", Dataset: json.RawMessage(`{"00080060":{"vr":"CS"}}`)}} {
+		line, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ParseInstance(line)
+		if err != nil || (got.Dataset == nil) != in.DatasetOmitted || string(got.Dataset) != string(in.Dataset) {
+			t.Errorf("%s is read back as %q (%v)", line, got.Dataset, err)
+		}
+	}
+	if _, err := ParseInstance([]byte("{")); err == nil {
+		t.Error("a cut line is read")
+	}
+}

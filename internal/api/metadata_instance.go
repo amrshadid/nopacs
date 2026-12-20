@@ -17,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -220,28 +221,19 @@ func (s *metaSource) plainDataset(ctx context.Context, held tenant.SeriesInstanc
 		return nil, instanceFailure(err, s.path)
 	}
 	file := s.file(held)
-	info, err := file.Stat(ctx)
-	if err != nil {
-		return nil, fileFailure(err)
-	}
-	if info.Size != held.Size {
-		return nil, fault.New(fault.DataLoss, "the instance's file is not what was archived")
-	}
 	bound := s.headerBound()
 	if within > 0 && within < bound {
 		bound = within
 	}
-	h, err := header.ReadWithin(readat.New(ctx, file.Store(), held.Key, held.Size), held.Size, bound)
+	js, err := storedheader.Dataset(ctx, file.Store(), held.Key, held.Size, bound)
 	var tooLarge *header.TooLargeError
-	if errors.As(err, &tooLarge) {
+	switch {
+	case errors.As(err, &tooLarge):
 		return nil, fault.Wrap(fault.Exhausted, err, messageHeaderTooLarge)
-	}
-	if err != nil {
-		return nil, fileFailure(err)
-	}
-	js, err := h.DICOMJSON()
-	if err != nil {
+	case errors.Is(err, storedheader.ErrNotArchived):
 		return nil, fault.Wrap(fault.DataLoss, err, "the instance's file is not what was archived")
+	case err != nil:
+		return nil, fileFailure(err)
 	}
 	return js, nil
 }

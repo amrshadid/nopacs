@@ -354,8 +354,8 @@ func tagKey(t uint32) string {
 // person name by its alphabetic form; false when the line omits its data
 // set.
 func datasetValues(line []byte) (map[string]string, bool) {
-	var in sidecar.Instance
-	if json.Unmarshal(line, &in) != nil || in.Dataset == nil {
+	in, err := sidecar.ParseInstance(line)
+	if err != nil || in.Dataset == nil {
 		return nil, false
 	}
 	var ds map[string]struct {

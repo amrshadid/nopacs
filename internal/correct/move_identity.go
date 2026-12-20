@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -31,12 +32,17 @@ type patientIdentity struct {
 	hasID, hasIssue bool
 }
 
+// errNoIdentity is a series whose first file gives no header to read the
+// identity from, however often it is asked (storedheader.Unreadable).
+var errNoIdentity = fault.New(fault.Precondition, tenant.IdentityRefusedUnreadable)
+
 // errFirstLine stops a read of a series' metadata at its first line.
 var errFirstLine = errors.New("first line read")
 
 // identityOf reads the identity of the first instance of the series at p on
 // the storage named, from the series' metadata: the values its line keeps
-// of the archived, de-identified file.
+// of the archived, de-identified file, or the file's own when the line
+// omitted them for their length. errNoIdentity when that file gives none.
 func (e *Engine) identityOf(ctx context.Context, storage string, p label.Path) (patientIdentity, error) {
 	var out patientIdentity
 	st, err := e.cfg.OpenStorage(ctx, storage)
@@ -54,6 +60,12 @@ func (e *Engine) identityOf(ctx context.Context, storage string, p label.Path) (
 	raw, err := json.Marshal(line)
 	if err != nil {
 		return out, fault.Wrap(fault.Internal, err, "a line of a series' metadata cannot be read")
+	}
+	if raw, err = lineWithDataset(ctx, st, raw); err != nil {
+		if storedheader.Unreadable(err) {
+			return out, errNoIdentity
+		}
+		return out, err
 	}
 	values, ok := datasetValues(raw)
 	if !ok {
@@ -81,7 +93,8 @@ func (e *Engine) identityOf(ctx context.Context, storage string, p label.Path) (
 // study is owed: every one holds the destination's identity, or its edit
 // was refused for a reason that will not pass (the de-identification check refused the
 // new revision, or its character set would not be kept, or one series
-// holds more instances than one edit changes), which is logged
+// holds more instances than one edit changes, or the file its identity is
+// read from gives no header), which is logged
 // with the edit's id and, once nothing else is owed, recorded on the move
 // with a fixed reason (Moves.IdentityRefused), which the move's answer
 // shows. A study whose edit failed for anything else (a storage or
@@ -114,6 +127,10 @@ func (e *Engine) RewriteIdentity(ctx context.Context, id string) ([]tenant.Corre
 		return nil, err
 	}
 	dest, err := e.destinationIdentity(ctx, c.ToLabel, seriesList)
+	if errors.Is(err, errNoIdentity) {
+		e.cfg.Log.Warn("a move's identity rewrite is refused: no file of the destination gives its header", "correction", id)
+		return nil, m.IdentityRefused(ctx, id, tenant.IdentityRefusedUnreadable)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +153,11 @@ func (e *Engine) RewriteIdentity(ctx context.Context, id string) ([]tenant.Corre
 	for _, u := range identityUnits(seriesList, bound) {
 		s := u.first
 		moved, err := e.identityOf(ctx, s.Storage, s.NewPath)
+		if errors.Is(err, errNoIdentity) {
+			e.cfg.Log.Warn("a move's identity rewrite of a study is refused: its first file gives no header", "correction", id)
+			refused = tenant.IdentityRefusedUnreadable
+			continue
+		}
 		if err != nil {
 			e.cfg.Log.Warn("a move's identity rewrite of a study is owed: its identity cannot be read", "correction", id,
 				"error", fault.Message(err))
@@ -348,8 +370,9 @@ func (e *Engine) identityRefusalOf(ctx context.Context, c tenant.Correction, stu
 	return identityRefusal(latest), nil
 }
 
-// destinationIdentity reads the destination's archived identity from one
-// of its series the move did not move.
+// destinationIdentity reads the destination's archived identity from the
+// first of its series the move did not move whose file gives one;
+// errNoIdentity when it has such series and none does.
 func (e *Engine) destinationIdentity(ctx context.Context, to string, moved []tenant.CorrectionSeries) (patientIdentity, error) {
 	reads, ok := e.cfg.Store.(tenant.SeriesReads)
 	if !ok {
@@ -360,6 +383,7 @@ func (e *Engine) destinationIdentity(ctx context.Context, to string, moved []ten
 		seriesUID[s.SeriesUID] = true
 	}
 	page := master.Page{Limit: 100}
+	none := fault.New(fault.Precondition, "the destination holds no series of its own to read its identity from")
 	for {
 		got, err := reads.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: to, Order: tenant.OrderLabel}, page)
 		if err != nil {
@@ -367,11 +391,15 @@ func (e *Engine) destinationIdentity(ctx context.Context, to string, moved []ten
 		}
 		for _, s := range got.Items {
 			if !seriesUID[s.SeriesUID] {
-				return e.identityOf(ctx, s.Storage, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
+				out, err := e.identityOf(ctx, s.Storage, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
+				if !errors.Is(err, errNoIdentity) {
+					return out, err
+				}
+				none = errNoIdentity
 			}
 		}
 		if got.Next == "" {
-			return patientIdentity{}, fault.New(fault.Precondition, "the destination holds no series of its own to read its identity from")
+			return patientIdentity{}, none
 		}
 		page.Cursor = got.Next
 	}

@@ -483,6 +483,7 @@ func rebuildCatalog(ctx context.Context, cfg RestoreConfig, m master.Store, t op
 		OpenStorages: func(name string, p tenant.Pipeline) rebuild.Storages {
 			return checkedread.NewStores(opener, tenantID, p, name)
 		},
+		HeaderLimit:  settingvalue.Reader{Master: m}.HeaderLimit,
 		PollInterval: rebuildPoll,
 		Logger:       cfg.Log,
 		// A record that verifies was written by this installation, but may
