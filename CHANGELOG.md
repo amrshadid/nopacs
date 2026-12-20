@@ -741,6 +741,13 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A download package that leaves out tens of thousands of series or instances
+  is answered with its link. Its answer named every one, passed the size of a
+  message and failed after the package was made, so the link, shown once, was
+  lost. `left_out` now names the first 1,000 and says how many more there are;
+  `left-out.txt` in the package names each.
+- The help of `nopacs-server init` and `serve` says that production uses
+  Postgres, and SQLite is for development, tests and small trials.
 - A tenant whose creation ran past its ten seconds on a slow disk can be
   created again at once. The database file the late attempt had made stayed
   behind, and every retry of the name was refused with TENANT_DATA_LEFT until

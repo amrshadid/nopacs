@@ -10,9 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/packaging"
+	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // TestMaskedPackageWithholdsTheValuesTheCatalogWithholds guards what a
@@ -141,5 +145,32 @@ func TestMaskedFileSetLeavesOutASeriesWhoseValuesAreWithheld(t *testing.T) {
 	o := call(f.as(masked).downloads.CreatePackage, &v1.CreatePackageRequest{Tenant: "lab1", References: []string{mixedRef}, Layout: v1.PackageLayout_PACKAGE_LAYOUT_MEDIA})
 	if o.err == nil {
 		t.Error("a masked file-set of the withheld series alone was made")
+	}
+}
+
+// TestAPackageAnswerFitsAMessageHoweverMuchIsLeftOut guards the answer that
+// carries a package's link, said once: with the most rows a package keeps,
+// each as long as it may be, it stays well inside a message, names the first
+// and says how many it does not name.
+func TestAPackageAnswerFitsAMessageHoweverMuchIsLeftOut(t *testing.T) {
+	t.Parallel()
+	rows := make([]tenant.PackageLeftOut, tenant.MaxPackageLeftOut)
+	for i := range rows {
+		rows[i] = tenant.PackageLeftOut{Ref: strings.Repeat("r", tenant.MaxPackageRef), Reason: strings.Repeat("w", tenant.MaxPackageReason)}
+	}
+	const message = 4 << 20 // The server's MaxMessageBytes.
+	m := api.PackageMessage(tenant.Package{ID: "p"}, rows)
+	if size := proto.Size(m); size > message/2 {
+		t.Errorf("the answer takes %d bytes, a message holds %d", size, message)
+	}
+	got := m.GetLeftOut()
+	if len(got) != 1001 || got[0].GetReference() != rows[0].Ref {
+		t.Fatalf("the answer has %d rows, want 1,000 named and one that counts the rest", len(got))
+	}
+	if last := got[1000]; last.GetReference() != "" || !strings.HasPrefix(last.GetReason(), "99000 more left out: ") {
+		t.Errorf("the last row is %v, want the count of the 99,000 not named", last)
+	}
+	if whole := api.PackageMessage(tenant.Package{ID: "p"}, rows[:1000]).GetLeftOut(); len(whole) != 1000 || whole[999].GetReference() == "" {
+		t.Errorf("1,000 rows answer as %d, want each named and no count", len(whole))
 	}
 }

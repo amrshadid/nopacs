@@ -129,8 +129,9 @@ the manifest, so a receiver checks them as the instances:
   values the path template may name. In a package made in another transfer
   syntax the `bytes` of a row are the converted file's.
 - `left-out.txt` names each reference that was asked for and is not in the
-  package, with the reason (a tab between), when there is any: the same list
-  `left_out` answers, so the archive says what it leaves out.
+  package, with the reason (a tab between), when there is any, so the archive
+  says what it leaves out. `left_out` answers the first 1,000 of them, then one
+  row with an empty `reference` that says how many more there are.
 
 In a plain or file-set package they sit at the root and in `manifest-sha256.txt`.
 In a BagIt bag they are tag files at the bag's top level, listed in

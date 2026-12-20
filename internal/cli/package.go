@@ -141,6 +141,9 @@ func planSentence(p *v1.DownloadPackage, parts []*v1.PackagePart) string {
 	if n := len(p.GetLeftOut()); n > 0 && strings.HasPrefix(p.GetLeftOut()[0].GetReference(), "dataset ") {
 		// A row for each reason, not for each instance.
 		s += "; not the whole snapshot"
+	} else if n > 0 && p.GetLeftOut()[n-1].GetReference() == "" {
+		// The last row counts those the answer does not name.
+		s += fmt.Sprintf("; more than %d references are left out", n-1)
 	} else if n > 0 {
 		s += fmt.Sprintf("; %s left out", nounCount(int64(n), "reference is", "references are"))
 	}
