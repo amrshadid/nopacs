@@ -30,6 +30,22 @@ All notable changes to NoPACs are written here. The form is
   from the old version's tag: every row and file compared before and after, a
   server killed while it migrates, a migration that fails, and the way back
   to the old version ([upgrading](docs/operate/upgrading.md)).
+- Ten runbooks for a site, from the installation to a name found after
+  archiving: each has its steps, the check that it worked, what to do if it
+  fails and how to undo it. `make check-runbooks` runs the commands from the
+  pages themselves.
+- New pages: [each claim and what proves it](docs/reference/evidence.md), what
+  de-identification checks for each kind of image, where original data is
+  kept, what to watch and when to act, a map of technical requirements to
+  features and their proof, what was measured and what was not, what is
+  supported, and a viewer behind a login.
+- A page says what happened when the same public files were moved in and out of
+  NoPACs with dcmtk, pynetdicom, dicomweb-client, Orthanc and dcm4chee-arc,
+  with the cause of each difference ([with other
+  products](docs/reference/compatibility.md)); `make check-compatibility` runs
+  it.
+- A workflow runs every proof of the archive on one commit, on the pull
+  request of a release, and writes one report.
 - `nopacs-server key rotate` gives the installation key file a new version and
   seals every secret again under it, in the master database and each tenant's,
   with the server stopped. It changes nothing if a value does not open, and

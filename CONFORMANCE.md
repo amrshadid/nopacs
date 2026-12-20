@@ -178,7 +178,7 @@ These are known, and stated plainly:
   differs, is held in quarantine as a different file. STOW-RS answers its
   conflict check within one transfer syntax, so it can report a conflict
   for a copy the archive step then counts as the same. A header past
-  `receiver.header-limit` (64 MiB) is held. A file past the receiver's
+  `receiver.header-limit` (256 MiB) is held. A file past the receiver's
   largest is answered A700.
 - **Sending.** One association per series; an instance whose stored
   syntax the peer refuses is converted without loss (decoded, or re-encoded
@@ -1232,7 +1232,7 @@ certificate. A node is reached with the node's TLS.
 |---|---|---|
 | `receiver.ports` | none | the ports the installation allots to each tenant's receivers |
 | `--max-file-size` (a receiver's largest file) | 4 GiB | 1 KiB to 256 GiB |
-| `receiver.header-limit` | 64 MiB | a header past it is held |
+| `receiver.header-limit` | 256 MiB | a header past it is held |
 | `--sop-class` | the 174 classes of Table 4.2-2 | at most 512 |
 | `--transfer-syntax` | the syntaxes of Table 4.2-3 | at most 64 |
 | `qr.caller-associations` | 8 | 1 to 64 |

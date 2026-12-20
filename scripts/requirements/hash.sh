@@ -12,9 +12,9 @@
 # prints each package with all its hashes in the form pip install
 # --require-hashes reads. Copy the output under the file's header comment.
 #
-#   scripts/requirements/hash.sh <name> [python]     name: check-seal, check-server, check-webhook, client-python, proto, prove-deid, prove-reception, prove-reading, prove-whole
+#   scripts/requirements/hash.sh <name> [python]     name: check-seal, check-server, check-webhook, client-python, proto, prove-deid, prove-downloads, prove-kinds, prove-reception, prove-reading, prove-whole
 set -euo pipefail
-name="${1:?usage: scripts/requirements/hash.sh <name> [python], name being check-seal, check-server, check-webhook, client-python, proto, prove-deid, prove-reception, prove-reading or prove-whole}"
+name="${1:?usage: scripts/requirements/hash.sh <name> [python], name being check-seal, check-server, check-webhook, client-python, proto, prove-deid, prove-downloads, prove-kinds, prove-reception, prove-reading or prove-whole}"
 py="${2:-python3}"
 file="$(dirname "$0")/$name.txt"
 [ -f "$file" ] || { echo "hash.sh: no $file" >&2; exit 2; }
@@ -30,7 +30,8 @@ done < <(sed -n 's/^\([A-Za-z0-9][A-Za-z0-9._-]*==[^ ]*\).*/\1/p' "$file")
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 
-for version in 3.12 3.13 3.14; do
+# PYTHONS names fewer versions, for a package with no wheel for the newest.
+for version in ${PYTHONS:-3.12 3.13 3.14}; do
 	"$py" -m pip download --quiet --no-deps --only-binary=:all: \
 		--platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 \
 		--platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 \

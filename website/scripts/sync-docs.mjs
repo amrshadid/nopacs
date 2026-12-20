@@ -79,6 +79,7 @@ const groups = [
       'use/worklist',
       'use/study-complete',
       'use/recipes/xnat-in-front',
+      'use/recipes/viewer-behind-a-login',
     ],
   },
   {
@@ -101,6 +102,7 @@ const groups = [
     blurb: 'Settings, backup, replicas, storage, retention, upgrades, and what to do when something is wrong.',
     pages: [
       'operate/settings',
+      'operate/signals',
       'operate/backup',
       'operate/standby',
       'operate/replicas',
@@ -111,6 +113,22 @@ const groups = [
       'use/retention',
       'operate/upgrading',
       'operate/troubleshooting',
+    ],
+  },
+  {
+    title: 'Runbooks',
+    blurb: 'One job a page, in the order a new site needs them: the commands, the check that it worked, and how to undo it.',
+    pages: [
+      'operate/runbooks/01-install-for-production',
+      'operate/runbooks/02-tenant-and-access',
+      'operate/runbooks/03-attach-a-storage',
+      'operate/runbooks/04-test-a-profile',
+      'operate/runbooks/05-receiver-and-first-study',
+      'operate/runbooks/06-read-search-download',
+      'operate/runbooks/07-daily-checks',
+      'operate/runbooks/08-back-up-and-restore',
+      'operate/runbooks/09-upgrade',
+      'operate/runbooks/10-identifier-found',
     ],
   },
   {
@@ -132,11 +150,18 @@ const groups = [
   },
   {
     title: 'In depth',
-    blurb: 'The lifecycle, the security model, de-identification and the conformance statement.',
+    blurb: 'The lifecycle, the security model, de-identification and its limits, what was measured, what is supported, and the conformance statement.',
     pages: [
       'concepts/lifecycle',
       'concepts/security',
       'concepts/deidentification',
+      'reference/deidentification-support',
+      'concepts/originals',
+      'reference/evidence',
+      'reference/requirements',
+      'reference/service-levels',
+      'reference/support-policy',
+      'reference/compatibility',
       'reference/conformance',
     ],
   },

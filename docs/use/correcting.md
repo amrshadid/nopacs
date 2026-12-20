@@ -365,7 +365,9 @@ the preview says why:
 
 ```text
 Refused: the tenant's profile research@1 takes SeriesDescription (0008,103E) out (remove, rule "e1-0008103e", from the base annex-e/basic:2026d): an edit does not put back what de-identification takes out
-``` Each instance gets a
+```
+
+Each instance gets a
 later revision written by the DICOM library, through the path a replace takes:
 its bytes read and checked against the catalog, the changes made on its data
 set, the new file judged, put at its revision key and read back, each series'

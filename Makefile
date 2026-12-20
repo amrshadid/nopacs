@@ -558,6 +558,28 @@ check-standby:
 	"$(PYTHON)" scripts/check/standby.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" \
 		$(foreach c,$(STANDBY_CASES),--case "$(c)")
 
+# NoPACs beside other DICOM products (scripts/check/compatibility.py): the same
+# public files moved in and out with dcmtk, pynetdicom, dicomweb-client, Orthanc
+# and dcm4chee-arc, the last two in Docker, each compared by pydicom, and the
+# tables of docs/reference/compatibility.md compared with the run.
+# COMPATIBILITY_WRITE=1 writes them there. Needs make fetch-corpus, Docker,
+# dcmtk, curl and a PYTHON with scripts/requirements/prove-kinds.txt.
+COMPATIBILITY_WRITE ?=
+.PHONY: check-compatibility
+check-compatibility:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-compatibility: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/compatibility.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" $(if $(COMPATIBILITY_WRITE),--write)
+
+# The runbooks of docs/operate/runbooks, run as they are written
+# (scripts/check/runbooks.py): each marked block taken from its page, each
+# check compared with what the page shows. Needs Docker, jq, curl, openssl,
+# dcmtk, the tag UPGRADE_FROM in this clone, and a PYTHON with pydicom.
+.PHONY: check-runbooks
+check-runbooks:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-runbooks: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/runbooks.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" --tag "$(UPGRADE_FROM)" \
+		--s3-image "$(S3_RUSTFS_IMAGE)" $(if $(PYDICOM_CORPUS),--corpus "$(PYDICOM_CORPUS)")
+
 # Download links and the reading proof against each S3 server s3-up started.
 # The bucket is made first with curl's SigV4 (a server never makes one).
 .PHONY: check-links-s3 prove-reading-s3
@@ -678,7 +700,7 @@ check-rejections:
 	@test -n "$(PYTHON)" || { echo "check-rejections: PYTHON is empty; name an interpreter that has highdicom, pynetdicom, pydicom and dicomweb-client" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-rejections: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-rejections: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
-	NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
 
 # Pulling studies from other nodes, against Orthanc in a container made for the
 # run and removed after: Orthanc is loaded with the public corpus (PYDICOM_CORPUS)
@@ -1648,6 +1670,25 @@ outside: $(CHECK_TOOLS)
 	else \
 		echo "outside: skipped check-master-postgres and check-tenant-postgres: no Postgres (make pg-up, or set NOPACS_TEST_POSTGRES)"; \
 	fi
+
+# The outside checks of one service each, one after another, with one
+# interpreter (scripts/requirements/prove-kinds.txt, prove-downloads.txt and
+# check-webhook.txt): those "outside" leaves out because each needs dcmtk or
+# DICOM packages. check-audit-dicom is not among them: it needs Java. All
+# run, though one fails; the names that failed end it.
+SERVICE_CHECKS := check-backup-cipher check-record-mac check-webhook-signature check-edit check-auditchain \
+	check-metadata check-catalog check-frames check-dicomweb check-stow check-search \
+	check-search-dicomweb check-transcode check-media check-qr check-mcp check-fhir check-worklist check-links \
+	check-download-package check-study-link check-disc-upload check-commitment check-rejections check-deid \
+	check-j2k check-send check-key-request
+.PHONY: outside-services
+outside-services:
+	@failed=""; for check in $(SERVICE_CHECKS); do \
+		echo; echo "==> make $$check"; \
+		$(MAKE) --no-print-directory $$check PYTHON="$(PYTHON)" DCMTK="$(DCMTK)" OPENJPEG="$(OPENJPEG)" PYDICOM_CORPUS="$(PYDICOM_CORPUS)" || failed="$$failed $$check"; \
+	done; \
+	[ -z "$$failed" ] || { echo "outside-services: failed:$$failed" >&2; exit 1; }; \
+	echo "outside-services: $(words $(SERVICE_CHECKS)) checks passed"
 
 # make ci: every job of checks.yml, one after another, cheapest first so a
 # mistake fails in seconds, not after the tests: the comments, formatting,

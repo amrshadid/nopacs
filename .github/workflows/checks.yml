@@ -165,6 +165,10 @@ jobs:
       - name: govulncheck
         run: make vuln
 
+      # Every module the programs link has a license on the allowed list.
+      - name: Licenses of the linked modules
+        run: make check-licenses PYTHON=python3
+
       # The race tests run in the race job, in shards: the whole tree takes
       # longer than this job's limit on one runner.
       #

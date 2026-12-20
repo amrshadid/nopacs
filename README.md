@@ -120,6 +120,9 @@ version upgrades its installations in place ([upgrading](docs/operate/upgrading.
 - face removal for head MR and CT at reception, off unless a tenant asks for
   it ([defacing](docs/use/defacing.md)).
 
+[What proves each claim](docs/reference/evidence.md) is listed, with what
+nothing has proven yet.
+
 Until you have checked a profile on test data with `nopacs profile try`, send
 only synthetic or public test data.
 

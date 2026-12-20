@@ -100,7 +100,7 @@ HTTP ([the overview](overview.md)).
 
 ## What is weak
 
-The clients are version 0.0.0 and follow the contract as it stands, which is not yet
-frozen. The contract is checked for breaking changes against the previous commit on
+The clients carry the server's version and follow the contract as it stands, which is
+not yet frozen. The contract is checked for breaking changes against the previous commit on
 each change (`make proto-breaking`), but the first release, v0.1.0-rc.1, is a pre-release and promises no version of the
 contract yet.

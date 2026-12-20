@@ -1,0 +1,267 @@
+# Every proof of the archive on one commit, from outside: each runs the real
+# programs against tools that are not NoPACs, as its make target does on a
+# person's machine (docs/develop/gates.md). The checks of a pull request run
+# the proofs its change touches; a release is judged by all of them on the
+# same commit, so this workflow runs them together and its last job writes one
+# report: what ran, how long it took, the last line each printed.
+#
+# It runs on the pull request that makes a release (into main), by hand, and
+# on a push to a branch named proof/..., since a workflow started by hand must
+# also be on the default branch. It is not a required check: whoever merges
+# the release reads its report first.
+name: Release proof
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['proof/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-proof-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# bash with pipefail (GitHub's bash -e has none), so a proof that fails fails
+# its step though its output goes through tee.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  proof:
+    name: '${{ matrix.step }}: ${{ matrix.target }}'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - step: 1 Receive and reconcile
+            target: prove-reception
+            requirements: prove-reception
+            s3: silo
+            args: PROVE_S3=http://throwaway-key:throwaway-secret@127.0.0.1:59000/prove-reception
+          - step: 1 Receive and reconcile
+            target: prove-import
+            requirements: prove-reception
+          - step: 2 Identity and contents
+            target: prove-deid
+            requirements: prove-reception prove-deid
+          - step: 2 Identity and contents
+            target: prove-kinds
+            requirements: prove-kinds
+            corpus: true
+          - step: 2 Identity and contents
+            target: check-compatibility
+            requirements: prove-kinds
+            corpus: true
+          - step: 3 Serve the right version
+            target: prove
+            requirements: check-server prove-reading
+          - step: 3 Serve the right version
+            target: prove-search
+            requirements: prove-reception
+          - step: 3 Serve the right version
+            target: prove-downloads
+            requirements: prove-reception prove-downloads
+          - step: 3 Serve the right version
+            target: prove-sending
+            requirements: prove-reception
+            orthanc: true
+            args: PROVE_ORTHANC=http://127.0.0.1:8042 PROVE_ORTHANC_DIMSE=ORTHANC@127.0.0.1:4242
+          - step: 3 Serve the right version
+            target: outside-services
+            requirements: prove-kinds prove-downloads check-webhook check-seal
+            corpus: true
+          - step: 4 Correct and withdraw
+            target: prove-whole
+            requirements: prove-whole
+          - step: 4 Correct and withdraw
+            target: prove-interrupt
+            requirements: prove-reception
+          - step: 5 Recover
+            target: check-upgrade
+            requirements: prove-reception
+          - step: 5 Recover
+            target: check-standby
+            requirements: prove-reception
+          - step: 5 Recover
+            target: prove-restore-rehearsal
+            requirements: prove-reception
+            image: true
+          - step: 5 Recover
+            target: check-runbooks
+            requirements: prove-reception
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # The tags too: the upgrade starts from an older version's tag.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # pydicom's whole test_files: its wheel leaves some out. In a directory
+      # whose name begins with a dot, which the go command does not read.
+      - name: The public test files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pydicom/pydicom
+          ref: 20aa4b73aef76bffb6fbc46a8827588dfa9bb89d # v3.0.2
+          path: .pydicom
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+
+      - name: Requirements
+        id: requirements
+        env:
+          NAMES: ${{ matrix.requirements }}
+        run: |
+          files=""
+          for name in $NAMES; do files="$files scripts/requirements/$name.txt"; done
+          echo "files=${files# }" >> "$GITHUB_OUTPUT"
+
+      - name: Python tools
+        id: python
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: ${{ steps.requirements.outputs.files }}
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends dcmtk ffmpeg jq libopenjp2-tools rsync sqlite3 > /dev/null
+          /usr/bin/storescu --version | head -1
+          bash scripts/tools/install-grpcurl.sh v1.9.4 "$RUNNER_TEMP/grpcurl/grpcurl"
+
+      - name: The files of each kind of imaging
+        if: matrix.corpus
+        env:
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+        run: make fetch-corpus PYTHON="$VENV_PYTHON"
+
+      - name: An S3 server
+        if: matrix.s3
+        env:
+          SERVER: ${{ matrix.s3 }}
+        run: make s3-up S3_SERVERS="$SERVER"
+
+      - name: An empty Orthanc
+        if: matrix.orthanc
+        run: |
+          docker run -d --name orthanc -p 127.0.0.1:8042:8042 -p 127.0.0.1:4242:4242 \
+            -e DICOM_WEB_PLUGIN_ENABLED=true -e ORTHANC__AUTHENTICATION_ENABLED=false \
+            orthancteam/orthanc@sha256:06b8baab0c63cd58de5474a74b64096a82ea3f7eab2aa471e217cc48c9ae11bf > /dev/null
+          for _ in $(seq 60); do curl -fs http://127.0.0.1:8042/system > /dev/null && exit 0; sleep 1; done
+          docker logs orthanc; exit 1
+
+      - name: The container image
+        if: matrix.image
+        run: make image
+
+      - name: The proof
+        env:
+          TARGET: ${{ matrix.target }}
+          STEP: ${{ matrix.step }}
+          ARGS: ${{ matrix.args }}
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          NOPACS_PROVE_PG_CONTAINER: ${{ job.services.postgres.id }}
+          NOPACS_PROVE_PG_PORT: '5432'
+          NOPACS_PROVE_STRICT: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/proof"
+          log="$RUNNER_TEMP/proof/$TARGET.log"
+          started=$SECONDS
+          code=0
+          # ARGS is split into words: each is one NAME=value for make.
+          # shellcheck disable=SC2086
+          make "$TARGET" PYTHON="$VENV_PYTHON" DCMTK=/usr/bin OPENJPEG=/usr/bin GRPCURL="$RUNNER_TEMP/grpcurl/grpcurl" \
+            PYDICOM_CORPUS="$GITHUB_WORKSPACE/.pydicom/src/pydicom/data/test_files" \
+            PROVE_POSTGRES="postgres://postgres:ci-throwaway-password@127.0.0.1:5432/postgres?sslmode=disable" \
+            PROVE_PSQL="docker exec -i $PG_CONTAINER psql -U postgres" \
+            $ARGS 2>&1 | tee "$log" || code=$?
+          last=$(grep -v '^make' "$log" | grep . | tail -1 | tr '|' '/' | cut -c1-200)
+          jq -n --arg step "$STEP" --arg target "$TARGET" --arg last "$last" \
+            --argjson code "$code" --argjson seconds "$((SECONDS - started))" \
+            '{step: $step, target: $target, code: $code, seconds: $seconds, last: $last}' \
+            > "$RUNNER_TEMP/proof/$TARGET.json"
+          exit "$code"
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-${{ matrix.target }}
+          path: ${{ runner.temp }}/proof/
+          if-no-files-found: ignore
+
+  # One report for the commit. A proof with no result (its job broke before it
+  # ran, or it is missing from the list) fails here by its absence.
+  report:
+    name: The report
+    needs: proof
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: proof-*
+          merge-multiple: true
+          path: results
+
+      - name: The report
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PROOFS: ${{ needs.proof.result }}
+        run: |
+          want=$(grep -c '^            target: ' .github/workflows/release-proof.yml)
+          got=$(find results -name '*.json' | wc -l | tr -d ' ')
+          {
+            echo "### Release proof"
+            echo
+            echo "- Commit: \`$COMMIT\`, version $(cat VERSION)"
+            echo "- go-dicom: $(awk '$1 == "github.com/amrshadid/go-dicom" {print $2}' go.mod)"
+            echo "- Proofs with a result: $got of $want"
+            echo "- Not measured here: speed, and work sustained for hours"
+            echo
+            echo "| Step | Proof | Result | Time | Its last line |"
+            echo "|---|---|---|---|---|"
+            jq -rs 'sort_by(.step, .target)[] |
+              "| \(.step) | `make \(.target)` | \(if .code == 0 then "passed" else "**failed**" end) | \(.seconds / 60 | floor) min \(.seconds % 60) s | \(.last) |"' results/*.json
+          } | tee release-proof.txt >> "$GITHUB_STEP_SUMMARY"
+          cat release-proof.txt
+          [ "$got" = "$want" ] && [ "$PROOFS" = success ]
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-proof
+          path: release-proof.txt
