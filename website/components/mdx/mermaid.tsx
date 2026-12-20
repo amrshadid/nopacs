@@ -31,80 +31,80 @@ function subscribeTheme(onChange: () => void) {
 }
 
 const sheetLight = {
-  background: '#fafaf7',
-  primaryColor: '#fafaf7',
-  primaryTextColor: '#141414',
-  primaryBorderColor: '#141414',
-  secondaryColor: '#f3e9e6',
-  secondaryBorderColor: '#c8201a',
-  secondaryTextColor: '#141414',
-  tertiaryColor: '#eeeee9',
-  tertiaryBorderColor: '#55554f',
-  tertiaryTextColor: '#141414',
-  lineColor: '#141414',
-  textColor: '#141414',
-  edgeLabelBackground: '#fafaf7',
-  clusterBkg: '#eeeee9',
-  clusterBorder: '#55554f',
-  noteBkgColor: '#f3e9e6',
-  noteBorderColor: '#c8201a',
-  noteTextColor: '#141414',
-  actorBkg: '#fafaf7',
-  actorBorder: '#141414',
-  actorTextColor: '#141414',
-  actorLineColor: '#55554f',
-  signalColor: '#141414',
-  signalTextColor: '#141414',
-  labelBoxBkgColor: '#fafaf7',
-  labelBoxBorderColor: '#141414',
-  labelTextColor: '#141414',
-  loopTextColor: '#141414',
-  activationBkgColor: '#e5e5df',
-  activationBorderColor: '#141414',
-  sequenceNumberColor: '#fafaf7',
+  background: '#ffffff',
+  primaryColor: '#ffffff',
+  primaryTextColor: '#202823',
+  primaryBorderColor: '#202823',
+  secondaryColor: '#eaf1eb',
+  secondaryBorderColor: '#395f49',
+  secondaryTextColor: '#202823',
+  tertiaryColor: '#f2f5f2',
+  tertiaryBorderColor: '#6b7a70',
+  tertiaryTextColor: '#202823',
+  lineColor: '#202823',
+  textColor: '#202823',
+  edgeLabelBackground: '#ffffff',
+  clusterBkg: '#f2f5f2',
+  clusterBorder: '#6b7a70',
+  noteBkgColor: '#eaf1eb',
+  noteBorderColor: '#395f49',
+  noteTextColor: '#202823',
+  actorBkg: '#ffffff',
+  actorBorder: '#202823',
+  actorTextColor: '#202823',
+  actorLineColor: '#6b7a70',
+  signalColor: '#202823',
+  signalTextColor: '#202823',
+  labelBoxBkgColor: '#ffffff',
+  labelBoxBorderColor: '#202823',
+  labelTextColor: '#202823',
+  loopTextColor: '#202823',
+  activationBkgColor: '#dfe9e1',
+  activationBorderColor: '#202823',
+  sequenceNumberColor: '#ffffff',
   // Table rows of an entity-relationship diagram.
-  rowOdd: '#fafaf7',
-  rowEven: '#eeeee9',
-  attributeBackgroundColorOdd: '#fafaf7',
-  attributeBackgroundColorEven: '#eeeee9',
+  rowOdd: '#ffffff',
+  rowEven: '#f2f5f2',
+  attributeBackgroundColorOdd: '#ffffff',
+  attributeBackgroundColorEven: '#f2f5f2',
 };
 
 const sheetDark = {
-  background: '#1c1e1d',
-  primaryColor: '#1c1e1d',
-  primaryTextColor: '#eaeae4',
-  primaryBorderColor: '#eaeae4',
-  secondaryColor: '#3a2421',
-  secondaryBorderColor: '#ff6a5c',
-  secondaryTextColor: '#eaeae4',
-  tertiaryColor: '#141514',
-  tertiaryBorderColor: '#a3a39b',
-  tertiaryTextColor: '#eaeae4',
-  lineColor: '#eaeae4',
-  textColor: '#eaeae4',
-  edgeLabelBackground: '#1c1e1d',
-  clusterBkg: '#141514',
-  clusterBorder: '#a3a39b',
-  noteBkgColor: '#3a2421',
-  noteBorderColor: '#ff6a5c',
-  noteTextColor: '#eaeae4',
-  actorBkg: '#1c1e1d',
-  actorBorder: '#eaeae4',
-  actorTextColor: '#eaeae4',
-  actorLineColor: '#a3a39b',
-  signalColor: '#eaeae4',
-  signalTextColor: '#eaeae4',
-  labelBoxBkgColor: '#1c1e1d',
-  labelBoxBorderColor: '#eaeae4',
-  labelTextColor: '#eaeae4',
-  loopTextColor: '#eaeae4',
-  activationBkgColor: '#262928',
-  activationBorderColor: '#eaeae4',
-  sequenceNumberColor: '#141414',
-  rowOdd: '#1c1e1d',
-  rowEven: '#262928',
-  attributeBackgroundColorOdd: '#1c1e1d',
-  attributeBackgroundColorEven: '#262928',
+  background: '#191d1b',
+  primaryColor: '#191d1b',
+  primaryTextColor: '#f3f4f6',
+  primaryBorderColor: '#f3f4f6',
+  secondaryColor: '#273b2d',
+  secondaryBorderColor: '#a1b99e',
+  secondaryTextColor: '#f3f4f6',
+  tertiaryColor: '#202623',
+  tertiaryBorderColor: '#adb7b1',
+  tertiaryTextColor: '#f3f4f6',
+  lineColor: '#f3f4f6',
+  textColor: '#f3f4f6',
+  edgeLabelBackground: '#191d1b',
+  clusterBkg: '#202623',
+  clusterBorder: '#adb7b1',
+  noteBkgColor: '#273b2d',
+  noteBorderColor: '#a1b99e',
+  noteTextColor: '#f3f4f6',
+  actorBkg: '#191d1b',
+  actorBorder: '#f3f4f6',
+  actorTextColor: '#f3f4f6',
+  actorLineColor: '#adb7b1',
+  signalColor: '#f3f4f6',
+  signalTextColor: '#f3f4f6',
+  labelBoxBkgColor: '#191d1b',
+  labelBoxBorderColor: '#f3f4f6',
+  labelTextColor: '#f3f4f6',
+  loopTextColor: '#f3f4f6',
+  activationBkgColor: '#262e29',
+  activationBorderColor: '#f3f4f6',
+  sequenceNumberColor: '#202823',
+  rowOdd: '#191d1b',
+  rowEven: '#262e29',
+  attributeBackgroundColorOdd: '#191d1b',
+  attributeBackgroundColorEven: '#262e29',
 };
 
 // The widest a diagram may be drawn before it would shrink to fit the page's
@@ -134,6 +134,17 @@ const LINE = 24;
 const BOX_WIDTH = 180;
 const BOX_MIN_HEIGHT = 3 * LINE;
 
+// A flowchart may hold one box of class "wide" that spans a row of three of
+// the others, as a server under its clients does: it is drawn at that width,
+// the others no taller than their text, and its arrows straight (straightened).
+const wideBox = /^\s*class \w+ wide\s*$/m;
+const NODE_GAP = 40;
+const PADDING = 14;
+const ROW = 3 * (BOX_WIDTH + 2 * PADDING) + 2 * NODE_GAP;
+// No opacity on the text: Safari draws such text of a label at the top left of
+// the whole diagram.
+const wideCSS = `.wide .label foreignObject div { width: ${ROW - 2 * PADDING}px !important; max-width: none !important; } .node rect { rx: 9px; ry: 9px; } small { color: color-mix(in srgb, currentColor 86%, transparent); }`;
+
 type Box = { node: string; width: number; height: number };
 
 // labelBoxes lists a drawn flowchart's rectangles: each node's id in the
@@ -158,7 +169,7 @@ function labelBoxes(svgText: string): Box[] {
 // attribute selector in it is dropped, so the nodes are picked by class.)
 function sized(chart: string, nodes: string[], width: number, height?: number): string {
   const css = `.gdbox .label foreignObject div { width: ${width}px !important; max-width: none !important; white-space: normal !important; display: flex !important; flex-direction: column; justify-content: center; align-items: center; text-align: center;${height ? ` min-height: ${height}px !important;` : ''} }`;
-  return `%%{init: ${JSON.stringify({ themeCSS: `${baseCSS} ${css}` })}}%%\n${chart}\n  class ${nodes.join(',')} gdbox`;
+  return `%%{init: ${JSON.stringify({ themeCSS: `${baseCSS} ${css} ${wideBox.test(chart) ? wideCSS : ''}` })}}%%\n${chart}\n  class ${nodes.join(',')} gdbox`;
 }
 
 // sameSizeBoxes draws a flowchart again with every rectangle at the site's
@@ -174,13 +185,31 @@ async function sameSizeBoxes(mermaid: Mermaid, id: string, chart: string, out: R
     const nodes = first.map((b) => b.node);
     const wide = await mermaid.render(`${id}w`, sized(chart, nodes, BOX_WIDTH));
     const second = labelBoxes(wide.svg).filter((b) => nodes.includes(b.node) && b.height <= MAX_LABEL_HEIGHT);
-    const height = Math.max(BOX_MIN_HEIGHT, ...second.map((b) => Math.ceil(b.height)));
-    return await mermaid.render(`${id}h`, sized(chart, nodes, BOX_WIDTH, height));
+    const height = Math.max(wideBox.test(chart) ? 0 : BOX_MIN_HEIGHT, ...second.map((b) => Math.ceil(b.height)));
+    const even = await mermaid.render(`${id}h`, sized(chart, nodes, BOX_WIDTH, height));
+    return wideBox.test(chart) ? straightened(even, chart) : even;
   } catch (err) {
     // The first drawing stands; the boxes keep their own sizes.
     console.warn('mermaid: same-size boxes:', err);
     return out;
   }
+}
+
+// straightened draws the wide box's arrows straight up and down. Mermaid aims
+// an arrow at the middle of a box, so one that comes from the side of a wide
+// box bends towards it; here it keeps the place of its narrow end.
+function straightened(out: Rendered, chart: string): Rendered {
+  const wide = chart.match(/^\s*class (\w+) wide\s*$/m)?.[1];
+  const svg = new DOMParser().parseFromString(out.svg, 'text/html').querySelector('svg');
+  if (!wide || !svg) return out;
+  for (const path of svg.querySelectorAll('path[data-id]')) {
+    const [, from, to] = path.getAttribute('data-id')?.match(/^L_(\w+)_(\w+)_\d+$/) ?? [];
+    const points = path.getAttribute('d')?.match(/-?[\d.]+/g)?.map(Number);
+    if (!points || points.length < 4 || (from !== wide && to !== wide)) continue;
+    const x = to === wide ? points[0] : points[points.length - 2];
+    path.setAttribute('d', `M${x},${points[1]}L${x},${points[points.length - 1]}`);
+  }
+  return { ...out, svg: svg.outerHTML };
 }
 
 // sameSizeActors draws a sequence diagram again with every participant's box
@@ -249,22 +278,35 @@ async function renderReadable(mermaid: Mermaid, id: string, chart: string): Prom
       ...out,
       // --natural-width: how small the CSS lets it be drawn (80% of this, 55%
       // on a phone), past which it scrolls instead.
-      svg: out.svg.replace(/style="max-width: ([\d.]+)px;"/, (_, w) => `style="max-width: ${w}px; --natural-width: ${Math.round(width)};"`),
+      // A chart with a wide box is an overview: it is let shrink to fit a phone.
+      svg: out.svg.replace(/style="max-width: ([\d.]+)px;"/, (_, w) => `style="max-width: ${w}px; --natural-width: ${Math.round(width * (wideBox.test(chart) ? 0.8 : 1))};"`),
     };
   }
   return out;
 }
 
-// The docs' classDef lines are written in the light sheet's colours, which
-// Mermaid puts inline as !important; in the dark theme they become the dark
-// sheet's, so a highlighted box is not a light patch with dark text.
-const lightToDark: [RegExp, string][] = [
-  [/#f3e9e6/gi, sheetDark.secondaryColor],
-  [/#c8201a/gi, sheetDark.secondaryBorderColor],
-  [/color:\s*(?:#141414|rgb\(20, 20, 20\))/gi, `color: ${sheetDark.textColor}`],
+// Some source diagrams include explicit emphasis colours. Map them along
+// with the renderer palette so those labels remain readable in either theme.
+const darkGreens = [
+  ['#e5f2e9', '#273b2d'], ['#86af94', '#6b8f78'], ['#29533b', '#e0eee3'],
+  ['#eff4f0', '#202623'], ['#a5b7aa', '#5d6b62'], ['#263e30', '#e3ebe5'],
+  ['#577863', '#8fae99'],
 ];
-const forTheme = (svg: string, theme: 'dark' | 'default') =>
-  theme === 'dark' ? lightToDark.reduce((s, [from, to]) => s.replace(from, to), svg) : svg;
+
+function forTheme(svg: string, theme: 'dark' | 'default') {
+  const colors = theme === 'dark' ? sheetDark : sheetLight;
+  if (theme === 'dark') {
+    // The green boxes of the overview chart, on a dark page.
+    for (const [light, dark] of darkGreens) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(light.slice(i, i + 2), 16));
+      svg = svg.replaceAll(light, dark).replaceAll(`rgb(${r}, ${g}, ${b})`, dark);
+    }
+  }
+  return svg
+    .replace(/#f3e9e6/gi, colors.secondaryColor)
+    .replace(/#c8201a/gi, colors.secondaryBorderColor)
+    .replace(/color:\s*(?:#141414|rgb\(20, 20, 20\))/gi, `color: ${colors.textColor}`);
+}
 
 function MermaidContent({ chart }: { chart: string }) {
   const id = useId();
@@ -279,15 +321,13 @@ function MermaidContent({ chart }: { chart: string }) {
     securityLevel: 'strict',
     fontFamily: 'inherit',
     themeCSS: baseCSS,
-    // Drawn as the sheets are: ink lines on paper, square boxes, red for
-    // what is highlighted.
     theme: 'base',
     // The flat look: Mermaid 12's default 'neo' adds drop shadows and tinted edges.
     look: 'classic',
     themeVariables: { ...(theme === 'dark' ? sheetDark : sheetLight), fontSize: '16px' },
     // One set of spacings for every diagram of the site, so boxes and gaps
     // look the same from page to page.
-    flowchart: { curve: 'linear', htmlLabels: true, padding: 14, nodeSpacing: 40, rankSpacing: 50, wrappingWidth: 220, useMaxWidth: true },
+    flowchart: { curve: 'linear', htmlLabels: true, padding: PADDING, nodeSpacing: NODE_GAP, rankSpacing: 50, wrappingWidth: 220, useMaxWidth: true },
     sequence: { wrap: true, width: 170, height: 48, actorMargin: 40, boxMargin: 10, messageMargin: 36, useMaxWidth: true },
     state: { nodeSpacing: 40, rankSpacing: 50, padding: 14, useMaxWidth: true },
     er: { minEntityWidth: 140, minEntityHeight: 60, entityPadding: 14, useMaxWidth: true },
@@ -297,7 +337,7 @@ function MermaidContent({ chart }: { chart: string }) {
   );
   if (!rendered) {
     return (
-      <pre className="my-6 overflow-x-auto border-2 border-[var(--red)] bg-[var(--ground)] p-3 font-mono text-[0.8125rem]">
+      <pre className="my-6 overflow-x-auto rounded-lg border border-fd-border bg-fd-muted p-3 font-mono text-[0.8125rem]">
         <code>{chart}</code>
       </pre>
     );
