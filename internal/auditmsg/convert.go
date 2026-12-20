@@ -9,7 +9,7 @@
 // What a message holds is the identifiers of the archive: the patient and
 // study labels (the archived Study Instance UID when the caller can resolve
 // it), a key's id and holder, a DICOM caller's AE titles (A.5.2, "AETITLES="),
-// the remote address. It never holds a value NoPACs does not keep in the
+// the remote address. It never holds a value nopacs does not keep in the
 // audit: no original identifier, no secret, no path of the installation's
 // disks, no value of a query.
 package auditmsg
@@ -287,7 +287,7 @@ func patientObject(label string) participantObject {
 
 // studyObject returns a Study participant object: the archived Study
 // Instance UID when it can be resolved, else the study's label with a code of
-// NoPACs' own that says so.
+// nopacs' own that says so.
 func (c *Converter) studyObject(tenant, patient, study string) participantObject {
 	o := participantObject{Name: token(study), TypeCode: "2", TypeRole: "3"}
 	if c.opt.Resolver != nil {
@@ -321,7 +321,7 @@ func pathOf(e *v1.AuditEntry, fromTarget bool) []string {
 }
 
 // keep returns a ParticipantObjectDetail for each of the named details the
-// entry carries. Only details NoPACs writes as words or counts are named
+// entry carries. Only details nopacs writes as words or counts are named
 // here: never a path, a secret or a value.
 func keep(e *v1.AuditEntry, names ...string) []valuePair {
 	var out []valuePair
@@ -378,10 +378,10 @@ func (c *Converter) instances(method string, e *v1.AuditEntry, r rule) (*auditMe
 	return m, ""
 }
 
-// query builds Query (PS3.15 A.5.3.10). NoPACs keeps the tags or keywords a
+// query builds Query (PS3.15 A.5.3.10). nopacs keeps the tags or keywords a
 // query matched on and never their values, so ParticipantObjectQuery holds
 // those keys alone, not the query's data set: the message states what it
-// records, with a code of NoPACs' own for the object's id type.
+// records, with a code of nopacs' own for the object's id type.
 func (c *Converter) query(method string, e *v1.AuditEntry, r rule) *auditMessage {
 	m := c.newMessage(event(evQuery, r.action, e))
 	d := e.GetDetails()
@@ -411,7 +411,7 @@ func (c *Converter) query(method string, e *v1.AuditEntry, r rule) *auditMessage
 }
 
 // transferEnd builds DICOM Instances Transferred for a retrieve (C-MOVE,
-// C-GET) at its end, NoPACs the source and the peer the destination (PS3.15
+// C-GET) at its end, nopacs the source and the peer the destination (PS3.15
 // A.5.3.7).
 func (c *Converter) transferEnd(e *v1.AuditEntry) *auditMessage {
 	d := e.GetDetails()
@@ -444,7 +444,7 @@ func (c *Converter) transferBegin(e *v1.AuditEntry, r rule) *auditMessage {
 }
 
 // receptionEnded builds the message of a reception that reached an end:
-// DICOM Instances Transferred, Create, the caller the source and NoPACs the
+// DICOM Instances Transferred, Create, the caller the source and nopacs the
 // destination, with the counts of what was archived, held and ignored as a
 // duplicate (PS3.15 A.5.3.7).
 func (c *Converter) receptionEnded(e *v1.AuditEntry) *auditMessage {

@@ -119,8 +119,10 @@ func rfc3881(code, meaning string) codedValue {
 	return codedValue{Code: code, System: "RFC-3881", Display: meaning, Original: meaning}
 }
 
-// local returns a code NoPACs defines for a participant object the standard's
-// value sets have no code for; its system says so.
+// local returns a code nopacs defines for a participant object the standard's
+// value sets have no code for; its system says so. The system, and the name
+// nopacs takes part under, keep the capitals of the first release: a
+// repository that filters audit messages compares them exactly.
 func local(code, meaning string) codedValue {
 	return codedValue{Code: code, System: "NoPACs", Display: meaning, Original: meaning}
 }

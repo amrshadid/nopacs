@@ -2,7 +2,7 @@
 
 # Event types
 
-<!-- description: Every event type in a NoPACs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks. -->
+<!-- description: Every event type in a nopacs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks. -->
 
 A tenant's events are its live feed: `nopacs tenant watch <tenant>` and `MonitorService.Watch` follow them, and
 `--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the

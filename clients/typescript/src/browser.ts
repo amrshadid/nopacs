@@ -51,7 +51,7 @@ export type NopacsClientOptions =
     };
 
 /**
- * Makes one typed client per service of a NoPACs server, over the Connect
+ * Makes one typed client per service of a nopacs server, over the Connect
  * protocol with `fetch`, which works from a browser over plain HTTP/1.1.
  * Every failure is thrown as a {@link NopacsError}. For gRPC or gRPC-web from
  * Node, use `nopacs/node`.

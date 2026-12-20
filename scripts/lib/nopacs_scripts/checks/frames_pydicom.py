@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' frame tables against pydicom.
+"""Check nopacs' frame tables against pydicom.
 
 Two commands.
 
@@ -22,9 +22,9 @@ Two commands.
     Input: a list of
       {"file": <path of a DICOM file>,
        "frames": [[[offset, length], ...], ...] or null}
-    the frame table NoPACs records for the file: for each frame, the byte
+    the frame table nopacs records for the file: for each frame, the byte
     ranges of the file that joined in order are the frame as stored; null
-    when NoPACs records that the frames are not byte ranges of the file.
+    when nopacs records that the frames are not byte ranges of the file.
 
     For an encapsulated file (PS3.5 A.4) the table must equal, range for
     range, the fragments pydicom divides each frame into
@@ -75,7 +75,7 @@ def header_length(data, at):
 def items(data, start):
     """The (content offset, length) of each item of encapsulated pixel data
     whose value starts at start, the Basic Offset Table first, walked here
-    from the item tags (PS3.5 A.4) and not by pydicom or NoPACs."""
+    from the item tags (PS3.5 A.4) and not by pydicom or nopacs."""
     out = []
     at = start
     while at + 8 <= len(data):

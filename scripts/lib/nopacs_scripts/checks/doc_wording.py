@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Fail on a phrase in the public text that claims more than NoPACs does.
+"""Fail on a phrase in the public text that claims more than nopacs does.
 
 It reads README.md, CONFORMANCE.md, every Markdown page under docs/ and the
 site's pages and components (website/app, website/components,
 website/content), and fails on each phrase below, case ignored. Each phrase
-promises something no software can promise or that NoPACs does not do: the
+promises something no software can promise or that nopacs does not do: the
 US Department of Health and Human Services certifies no product as HIPAA
 compliant and calls such marketing misleading; de-identified data still
 leaves a site when an assistant reads it; "anonymized" is a legal term in
@@ -34,7 +34,7 @@ FORBIDDEN = (
     (r"\bnever leaves? (?:your|the) (?:site|premises|network|hospital)\b",
      "what the assistant reads goes to its model's vendor"),
     # The claim form only: "anonymize" names go-dicom's package and a search
-    # term, and "anonymization" a site's own process outside NoPACs.
+    # term, and "anonymization" a site's own process outside nopacs.
     (r"\b(?:anonymi[sz]ed|fully anonymous)\b", "de-identified"),
     (r"\b(?:ai|assistant|model) (?:cannot|can't|never) sees? (?:any )?patient data\b",
      "a masked key is never answered an original value"),

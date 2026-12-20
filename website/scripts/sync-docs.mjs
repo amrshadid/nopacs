@@ -282,9 +282,6 @@ function sentences(text, limit) {
 // toPage turns a markdown file into a Fumadocs page: front matter from its
 // heading and lead paragraph, links rewritten.
 function toPage(text, repoPath, pages) {
-  // Publish the lowercase name in prose while preserving literal commands and output.
-  text = text.replace(/^`{3}[^\n]*\n[\s\S]*?^`{3}[ \t]*$|^~{3}[^\n]*\n[\s\S]*?^~{3}[ \t]*$|`[^`\n]+`|\bNoPAC[sS]\b/gm,
-    (part) => /^NoPAC[sS]$/.test(part) ? 'nopacs' : part);
   const heading = text.match(/^# (.+)$/m);
   if (!heading) throw new Error(`${repoPath} has no "# " heading for its title`);
   // The summary a search engine shows under the page's link: an HTML comment

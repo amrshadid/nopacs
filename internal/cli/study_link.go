@@ -20,7 +20,7 @@ func (a *app) newStudyLinks() *cobra.Command {
 	return group("link", "Open one study in an outside DICOMweb viewer, until the link ends",
 		`A study link lets a DICOMweb viewer outside your platform read one study of a
 tenant, read-only, until the link expires or is revoked. A platform built on
-NoPACs makes it with its own key, after checking its own permissions, and gives
+nopacs makes it with its own key, after checking its own permissions, and gives
 it to its user's viewer: the platform's key, which reads the whole tenant,
 never reaches a browser.
 

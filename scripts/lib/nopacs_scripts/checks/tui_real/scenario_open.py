@@ -24,7 +24,7 @@ def home_whole(scene, cols, rows):
     s.read(0.3)
     lines = s.screen.text().split("\n")
     scene.require(len(lines) == rows, "%s: the screen has %d lines (got %d)" % (where, rows, len(lines)), s)
-    scene.require(lines[0].startswith("NoPACs") and lines[1].startswith("Home"), "%s: the title lines are in place" % where, s)
+    scene.require(lines[0].startswith("nopacs") and lines[1].startswith("Home"), "%s: the title lines are in place" % where, s)
     scene.require("q quit" in lines[-1], "%s: the key bar is the last line" % where, s)
     top = next((i for i, l in enumerate(lines) if "What the archive holds" in l), -1)
     scene.require(top >= 0 and any("TENANT" in l for l in lines[top:top + 3]), "%s: the summary keeps its heading and its column heads" % where, s)
@@ -58,7 +58,7 @@ def run(scene):
 
     # The receiver the tenant screen shows is listening: dcmtk's echoscu is answered.
     s.press("1")
-    scene.expect(s, "NoPACs › Tenants", "the tenant list is drawn")
+    scene.expect(s, "nopacs › Tenants", "the tenant list is drawn")
     scene.expect(s, "lab", "the tenant lab is listed")
     s.press("\r")
     scene.expect(s, "AE ARCHIVE, port %d" % scene.raw_port, "the tenant screen shows the raw receiver's AE title and port")

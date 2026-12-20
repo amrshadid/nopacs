@@ -26,6 +26,8 @@ const maxMethod = 64
 // LO does not take, is left out rather than cut.
 func Method() string {
 	v := version.Get().Version
+	// The capitals are those of the files archived since the first release, so
+	// one search finds every file.
 	s := "NoPACs " + v + " defacing, " + methodTemplate
 	if v == "" || len(s) > maxMethod || strings.ContainsAny(s, "\\\x00\n\r") || !printable(s) {
 		return "NoPACs defacing, " + methodTemplate

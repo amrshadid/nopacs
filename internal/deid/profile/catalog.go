@@ -150,7 +150,7 @@ func (c *Catalog) Proto() []*v1.ProfileBase {
 // E.3). They are generated from the standard's tables, which the DICOM
 // library holds: each column of Table E.1-1 by annexEDocument, and the
 // Retain Safe Private option from Table E.3.10-1 (safePrivateDocument).
-// NoPACs keeps no copy of either, which would drift from the library's.
+// nopacs keeps no copy of either, which would drift from the library's.
 //
 // A base is named with the edition of the standard its tables are, and is
 // frozen with it: a version stores its rules expanded, so a later build
@@ -394,7 +394,7 @@ func shippedBases() []Base {
 // Admission ID, of the Specimen and Container Identifiers) is removed or
 // emptied there. A site's namespace in it is often the very issuer those
 // rows took out, so the check after finds it again and holds the file:
-// NoPACs' own bases take it out with the identifier it qualifies. The
+// nopacs' own bases take it out with the identifier it qualifies. The
 // annex-e bases stay exactly the table of their edition.
 func issuerOfAccessionRule() *v1.ProfileRule {
 	return &v1.ProfileRule{

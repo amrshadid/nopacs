@@ -1,8 +1,8 @@
-# Contributing to NoPACs
+# Contributing to nopacs
 
-<!-- description: How to send a change to NoPACs: patient-data rule, sign-off, commit messages, the checks to run and the rules for the code. -->
+<!-- description: How to send a change to nopacs: patient-data rule, sign-off, commit messages, the checks to run and the rules for the code. -->
 
-This page is for anyone who wants to send a change to NoPACs, a medical imaging
+This page is for anyone who wants to send a change to nopacs, a medical imaging
 archive in Go. It says how to send a change that can be accepted. Questions
 about design go in a GitHub issue before the code, so that the work is not
 wasted.
@@ -17,7 +17,7 @@ pydicom). Security problems are not reported in an issue: see
 
 ## Sign-off (DCO), no CLA
 
-NoPACs asks for no contributor license agreement. Instead every commit carries
+nopacs asks for no contributor license agreement. Instead every commit carries
 a sign-off line that says you have the right to submit the change under the
 project's license, as the [Developer Certificate of Origin](https://developercertificate.org)
 states. Add it with:
@@ -89,7 +89,7 @@ rewritten or force-pushed.
 
 ## Build and check
 
-NoPACs needs Go 1.26 or later and nothing else: it is pure Go.
+nopacs needs Go 1.26 or later and nothing else: it is pure Go.
 
 ```sh
 CGO_ENABLED=0 go build -o bin/ ./cmd/nopacs ./cmd/nopacs-server
@@ -124,7 +124,7 @@ Beyond them, by what your change touches:
 - **Behavior seen from outside**: the proof targets (`make prove-reception`,
   `prove-sending`, `prove-deid`, `prove-import`, `prove-whole`,
   `prove-interrupt`, `prove-viewer`) and the `make check-*` targets run the real
-  binary against tools that are not NoPACs (dcmtk, pydicom, curl, psql,
+  binary against tools that are not nopacs (dcmtk, pydicom, curl, psql,
   sqlite3). They need those tools and, for some, Docker; the testing and gates
   pages say which.
 - **A new dependency**: `make size`, and say why it is not written here.
@@ -133,7 +133,7 @@ Beyond them, by what your change touches:
 
 - Pure Go, `CGO_ENABLED=0`; a dependency that needs C is not taken. Few
   dependencies, each with a reason.
-- DICOM comes from go-dicom. NoPACs does not parse, write, send or receive
+- DICOM comes from go-dicom. nopacs does not parse, write, send or receive
   DICOM with its own code; what the library lacks is added to the library.
 - A fix comes with a test that fails without it: revert the fix, watch the
   test fail, restore it. Assert on output, never only on an exit code.

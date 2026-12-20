@@ -9,7 +9,7 @@ A file is recognized by the DICM prefix of PS3.10 7.1 and never by its name, so
 the files of a disc with no extension are read. A DICOMDIR (a file with a
 Directory Record Sequence) is left out. The output maps each SOP Instance UID
 to {"sha256", "study", "pixels", "path"}; "pixels" is empty for an instance
-without pixel data. The NoPACs upload check compares one folder's answer with
+without pixel data. The nopacs upload check compares one folder's answer with
 another's: the files a disc holds against those the archive gave back.
 """
 

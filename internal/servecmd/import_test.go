@@ -24,7 +24,7 @@ const importFolder = "Smith_John"
 // given, the tree and the archive, with pydicom, and prints one line per
 // directory: how many files it read, and the sorted pairs of SOP Instance
 // UID and SHA-256 of their bytes, so the archive is compared with the tree
-// by a tool that is not NoPACs.
+// by a tool that is not nopacs.
 const pydicomImportScript = `
 import hashlib, os, sys, pydicom
 for top in sys.argv[1:]:

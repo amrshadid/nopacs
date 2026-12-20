@@ -115,7 +115,7 @@ func idsOf(t *testing.T, data []byte) (sop, patient string) {
 }
 
 // TestMediaSetsWithOutsideTools guards the file-set against tools that are not
-// NoPACs': pydicom's FileSet reads a downloaded set (every file where its
+// nopacs': pydicom's FileSet reads a downloaded set (every file where its
 // record says, every UID and patient as the file holds them, nothing left out
 // of the index), dcmdump lists a file ID for each file, and dcmmkdir appends a
 // file to the set's DICOMDIR with its own consistency checks and the set

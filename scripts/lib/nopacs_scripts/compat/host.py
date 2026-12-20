@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The NoPACs installation the check runs beside the other products: one
+"""The nopacs installation the check runs beside the other products: one
 tenant for each way in, so that the same files sent by six senders are six
 archives and not one with duplicates, and one tenant for storage commitment
 and rejection notes. The tenant pynetdicom sends to also sends on, and
-answers queries and retrieves. Nothing here imports NoPACs' code.
+answers queries and retrieves. Nothing here imports nopacs' code.
 """
 
 import json

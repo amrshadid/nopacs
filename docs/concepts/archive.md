@@ -1,10 +1,10 @@
 # What an archive is made of
 
-<!-- description: The words NoPACs uses: installation, tenant, patient, study, series, instance, storage, receiver, sender, key and grant, and how they fit together. -->
+<!-- description: The words nopacs uses: installation, tenant, patient, study, series, instance, storage, receiver, sender, key and grant, and how they fit together. -->
 
 [Documentation index](../README.md) · [The lifecycle of a file](lifecycle.md) · [The security model](security.md) · [A first archive](../start/first-archive.md)
 
-This page is for everyone who uses NoPACs, and defines its words: how the
+This page is for everyone who uses nopacs, and defines its words: how the
 things they name fit together. They are used the same way on every page, in the
 commands and in the API.
 
@@ -131,6 +131,6 @@ or on the installation. A key with no grant on a tenant is refused there. See
 
 ## What is not here
 
-NoPACs does not keep a viewer, a worklist or a report. It stores, de-identifies,
+nopacs does not keep a viewer, a worklist or a report. It stores, de-identifies,
 catalogs, serves and sends. Replication goes to storages of the same installation only, never
 to another installation ([replicas](../operate/replicas.md)).

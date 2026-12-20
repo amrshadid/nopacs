@@ -1,11 +1,11 @@
 # nopacs
 
-The Python client of a NoPACs archive's API. Its code is generated from the
+The Python client of a nopacs archive's API. Its code is generated from the
 protobuf contract in `api/proto` with `grpcio-tools`, so it has every service
 and message the contract has; a thin layer on top opens the connection, sends
 the key and turns failures into one exception.
 
-NoPACs' server speaks gRPC, and this client uses `grpcio`.
+nopacs' server speaks gRPC, and this client uses `grpcio`.
 
 ## Install
 

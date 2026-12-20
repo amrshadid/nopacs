@@ -43,7 +43,7 @@
 //
 // # What this package must never do
 //
-// It must never do I/O or import anything of NoPACs' outside the core
+// It must never do I/O or import anything of nopacs' outside the core
 // (.golangci.yml, depguard "core"). Where a path leads through links is
 // for the caller that opens it, segment by segment, without following any.
 package importpath

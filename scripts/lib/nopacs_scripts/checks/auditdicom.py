@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' DICOM audit messages against the standard's own schema.
+"""Check nopacs' DICOM audit messages against the standard's own schema.
 
 A message that only the code that wrote it reads proves nothing about its
 format. The schema is PS3.15 A.5.1.1's RELAX NG Compact text, fetched from

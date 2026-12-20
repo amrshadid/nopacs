@@ -290,7 +290,7 @@ func (g *Gateway) resourceMetadata(w http.ResponseWriter, _ *http.Request) {
 		"resource":                 g.resource,
 		"authorization_servers":    []string{g.base},
 		"bearer_methods_supported": []string{"header"},
-		"resource_name":            "NoPACs medical imaging archive",
+		"resource_name":            "nopacs medical imaging archive",
 	})
 }
 

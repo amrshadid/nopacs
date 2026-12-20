@@ -4,7 +4,7 @@ built from its tag and this tree's build beside it, an installation the old
 one makes, the two kinds of database it may be on (SQLite, read by SQLite
 itself; Postgres, read by psql), and copies of both that bring the
 installation back to the moment before an upgrade. Nothing here imports
-NoPACs' code.
+nopacs' code.
 """
 
 import collections

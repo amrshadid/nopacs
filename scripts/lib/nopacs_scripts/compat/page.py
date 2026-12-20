@@ -9,7 +9,7 @@ from nopacs_scripts.report import Failure
 
 BEGIN, END = "<!-- results: written by make check-compatibility -->", "<!-- end of the results -->"
 DATED = "Run on "  # how the line of the date and the versions begins: it differs between runs that saw the same
-HEADINGS = {IN: ("Into NoPACs", "Sent by"), OUT: ("Out of NoPACs: senders", "Sent to"), RETRIEVED: ("Out of NoPACs: retrieves", "Retrieved by")}
+HEADINGS = {IN: ("Into nopacs", "Sent by"), OUT: ("Out of nopacs: senders", "Sent to"), RETRIEVED: ("Out of nopacs: retrieves", "Retrieved by")}
 
 
 def table(head, rows):
@@ -37,11 +37,11 @@ def answers(title, results, names):
 
 def block(dated, files, rows, queries, commitments, requested, rejections):
     """Everything between the marks."""
-    both = ("NoPACs", "dcm4chee-arc")
+    both = ("nopacs", "dcm4chee-arc")
     out = [DATED + dated, "", "%d files, each a study of its own." % len(files), "", *transfers(rows, files)]
     out += ["## Queries", "", table(["Asked by", "Questions", "Answered as the files say"], [[n, asked, right] for n, asked, right in queries]), ""]
     out += answers("Storage commitment", {"pynetdicom asks about " + q: a for q, a in commitments.items()}, both)
-    out += [table(["NoPACs is asked by", "Its report"], list(requested.items())), ""]
+    out += [table(["nopacs is asked by", "Its report"], list(requested.items())), ""]
     out += answers("Rejection notes", rejections, both)
     return "\n".join(out).strip() + "\n"
 

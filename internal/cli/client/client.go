@@ -252,7 +252,7 @@ func New(cfg Config) (*Client, error) {
 // whether the server serves; an empty service names the whole process. The
 // service needs no key and the call sends none, whatever the client holds. A
 // server that is stopping answers NOT_SERVING; a server that
-// cannot be reached, or that is not a NoPACs server, is an error as any
+// cannot be reached, or that is not a nopacs server, is an error as any
 // call's is.
 func (c *Client) Health(ctx context.Context, service string) (grpchealth.Status, error) {
 	res, err := Call(ctx, c, "health check", func(ctx context.Context) (*grpchealth.CheckResponse, error) {

@@ -387,4 +387,4 @@ jobs:
           flags=()
           [ "$PRE" = true ] && flags+=(--prerelease)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
-            --target "$SHA" --title "NoPACs v$VERSION" --notes-file notes.txt "${flags[@]}"
+            --target "$SHA" --title "nopacs v$VERSION" --notes-file notes.txt "${flags[@]}"

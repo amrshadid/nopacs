@@ -1,8 +1,8 @@
 # Backup, restore and moving a tenant
 
-<!-- description: Back up a NoPACs installation while it runs, restore it onto an empty directory, schedule backups, and move one tenant to another installation. -->
+<!-- description: Back up a nopacs installation while it runs, restore it onto an empty directory, schedule backups, and move one tenant to another installation. -->
 
-[Documentation index](../README.md) · [The command line](../use/command-line.md) · [Running NoPACs](running.md) · [Correcting archived data](../use/correcting.md)
+[Documentation index](../README.md) · [The command line](../use/command-line.md) · [Running nopacs](running.md) · [Correcting archived data](../use/correcting.md)
 
 Three jobs share this page: a **backup** of a whole installation, a **restore**
 of it onto an empty data directory (or the reconcile of databases a site
@@ -207,7 +207,7 @@ while the machine was off:
 ```ini
 # nopacs-backup.service
 [Unit]
-Description=NoPACs backup
+Description=nopacs backup
 After=nopacs.service
 
 [Service]
@@ -220,7 +220,7 @@ ExecStart=/usr/local/bin/nopacs-backup.sh
 ```ini
 # nopacs-backup.timer
 [Unit]
-Description=NoPACs backup, every night
+Description=nopacs backup, every night
 
 [Timer]
 OnCalendar=*-*-* 02:30:00
@@ -256,7 +256,7 @@ one; the file is written on the host:
 docker run --rm --user "$(id -u nopacs)" \
   -v /etc/nopacs/backup.key:/key:ro -v /etc/nopacs/ca.pem:/ca.pem:ro \
   -v /var/backups/nopacs:/backups \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 backup create \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 backup create \
   --server https://archive.example.org:8443 --key-file /key --ca-file /ca.pem \
   --out /backups/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup
 ```
@@ -634,7 +634,7 @@ Last digest: e81a37ad920f1d81333ce00881a4adc74dd92e48bb6e9c7e4a0aa8c3dbcb5d27 (k
 
 The public key is derived from the key file and is never stored in a database,
 so a copy kept in `/safe` is what an outsider checks the signatures with
-([Running NoPACs](running.md#check-that-the-audit-log-was-not-changed)).
+([Running nopacs](running.md#check-that-the-audit-log-was-not-changed)).
 Then make the backup and check it with the key file kept apart:
 
 ```sh
@@ -847,13 +847,13 @@ or digest (a third-party S3 image did), and the rehearsal must be repeatable
 with the same bytes.
 
 ```sh
-for i in ghcr.io/amrshadid/nopacs:0.1.0-rc.1 postgres:17 "$S3_IMAGE" alpine:3.20; do
+for i in ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20; do
   docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}} {{index .RepoTags 0}}' "$i"
 done
-docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:0.1.0-rc.1 postgres:17 "$S3_IMAGE" alpine:3.20
+docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20
 ```
 
-The run's images (the NoPACs image was built from the checkout with `make
+The run's images (the nopacs image was built from the checkout with `make
 image`; use the released one in a real rehearsal):
 
 ```text
@@ -987,7 +987,7 @@ these mounts:
 ```sh
 alias rehearse='docker run --rm --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
   -v rehearsal-ca:/ca:ro -v rehearsal-keys:/keys:ro -v rehearsal-backup:/backup:ro \
-  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1'
+  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2'
 export MASTER_DB="postgres://nopacs:$MASTER_PASSWORD@postgres:5432/nopacs?sslmode=disable"
 ```
 
@@ -1039,7 +1039,7 @@ Make it readable again (`chmod 0444`), then restore and serve:
 rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
   --master-env MASTER_DB --scratch-schema rebuild
 docker run -d --name rehearsal-nopacs --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
-  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 serve --master-env MASTER_DB
+  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 serve --master-env MASTER_DB
 alias restored='docker exec rehearsal-nopacs nopacs'
 ```
 
@@ -1224,7 +1224,7 @@ directory storage does this with a lock among the processes of one host; an S3
 storage with `If-Match` and `If-None-Match` on `PutObject`.
 
 An S3 server must therefore **enforce** those two headers. The first time the
-server is asked to write an owner record, NoPACs checks it, once per opening of
+server is asked to write an owner record, nopacs checks it, once per opening of
 the storage: it puts an object named `.blob-cas-probe-` and twelve hexadecimal
 digits under the storage's prefix (a name no key can have, and no listing shows),
 puts it again with `If-None-Match: *`, then with an `If-Match` that is not its
@@ -1235,7 +1235,7 @@ enforce the condition; any other failure (a timeout, a 5xx, a 409
 `OperationAborted`) decides nothing, and the check is made again at the next
 write.
 
-On a server that does not enforce the condition NoPACs **refuses to take the
+On a server that does not enforce the condition nopacs **refuses to take the
 owner record** rather than write it without the condition. The refusal reads:
 
 ```text

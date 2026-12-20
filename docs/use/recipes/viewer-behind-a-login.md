@@ -1,11 +1,11 @@
 # Recipe: a viewer behind your own login
 
-<!-- description: Show one NoPACs study in the OHIF viewer to a person who signed in to your platform, without giving the browser a key to the archive. -->
+<!-- description: Show one nopacs study in the OHIF viewer to a person who signed in to your platform, without giving the browser a key to the archive. -->
 
 [Documentation index](../../README.md) · [Study links](../study-links.md) · [DICOMweb](../../api/dicomweb.md) · [The security model](../../concepts/security.md)
 
 Your platform has users who sign in. A user should open a study in a viewer, in
-the browser, and see **that study only**. NoPACs has no login page and knows
+the browser, and see **that study only**. nopacs has no login page and knows
 nothing of your users: your platform checks the user, then asks the archive for
 a [study link](../study-links.md) and gives it to the viewer.
 
@@ -13,7 +13,7 @@ a [study link](../study-links.md) and gives it to the viewer.
 sequenceDiagram
     participant B as Browser
     participant P as Your platform
-    participant A as NoPACs
+    participant A as nopacs
     B->>P: sign in, open a study
     P->>P: may this user see it?
     P->>A: make a study link (the platform's key)
@@ -47,7 +47,7 @@ your platform's server can read it.
 ## Each time a user opens a study
 
 1. **Your platform checks the user**, with its own login and its own rules.
-   NoPACs does not check this for you.
+   nopacs does not check this for you.
 2. **It asks for a link**, with a short life:
 
    ```sh

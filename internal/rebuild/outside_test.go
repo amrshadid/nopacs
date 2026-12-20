@@ -95,7 +95,7 @@ func catalogRows(t *testing.T, dump, table string) []map[string]any {
 }
 
 // TestRebuildChecksOutside checks the rebuild with a tool that is not
-// NoPACs: catalog_dump.py reads the tenant's catalog and the shadow with the
+// nopacs: catalog_dump.py reads the tenant's catalog and the shadow with the
 // sqlite3 module or psql, matching rows by labels and UIDs with integer ids
 // dropped. The corpus is archived through the real pipeline; a compare's
 // shadow, read before it is dropped, equals the catalog in use (whole, and

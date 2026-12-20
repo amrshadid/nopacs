@@ -1,13 +1,13 @@
 # A standby server, started by hand
 
-<!-- description: Keep a second host ready for a NoPACs installation on Postgres, start it by hand when the first is lost, and know what is lost. -->
+<!-- description: Keep a second host ready for a nopacs installation on Postgres, start it by hand when the first is lost, and know what is lost. -->
 
 [Documentation index](../README.md) · [Choosing a database](database.md) · [Backup, restore and moving a tenant](backup.md) · [Replicas](replicas.md) · [Troubleshooting](troubleshooting.md)
 
 How to keep a second host ready for an installation on Postgres, start it when
 the first host is lost, and what is lost then.
 
-> **A person decides.** NoPACs does not notice that a host is lost and starts
+> **A person decides.** nopacs does not notice that a host is lost and starts
 > nothing by itself. Two servers must never work on one installation: **make
 > sure the first server is dead, and stays dead, before you start the second**
 > ([below](#the-first-server-comes-back)).

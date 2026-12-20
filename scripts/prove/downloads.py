@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """The download-packages proof: the real program served, a package fetched with
-curl and read by tools that are not NoPACs.
+curl and read by tools that are not nopacs.
 
 The work is in nopacs_scripts.sections.downloads; this file only starts it.
 """

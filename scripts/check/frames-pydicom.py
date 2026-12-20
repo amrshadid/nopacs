@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' frame tables against pydicom.
+"""Check nopacs' frame tables against pydicom.
 
 The work is in nopacs_scripts.checks.frames_pydicom; this file only starts it.
 """

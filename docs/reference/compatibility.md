@@ -1,10 +1,10 @@
-# NoPACs with other products
+# nopacs with other products
 
-<!-- description: What happened when the same public DICOM files were sent into NoPACs and out of it with dcmtk, pynetdicom, Orthanc, dcm4chee-arc and dicomweb-client. -->
+<!-- description: What happened when the same public DICOM files were sent into nopacs and out of it with dcmtk, pynetdicom, Orthanc, dcm4chee-arc and dicomweb-client. -->
 
 [Documentation index](../README.md) · [DICOM Conformance Statement](../../CONFORMANCE.md) · [Receiving](../use/receiving.md) · [Sending](../use/sending.md) · [Query and retrieve](../use/query-retrieve.md)
 
-For people who will connect NoPACs to an archive, a workstation or a script
+For people who will connect nopacs to an archive, a workstation or a script
 they already have: what each pair did with the same files, and what to set
 when something differs.
 
@@ -22,7 +22,7 @@ with the one that was sent, element by element.
   that differs.
 - **Not moved**: not sent, or refused.
 
-NoPACs is set to archive what it receives as it came, without de-identifying
+nopacs is set to archive what it receives as it came, without de-identifying
 it. The other products run as they are delivered. Nothing here measures speed,
 and this is a test of these versions with these files: try your own devices
 before you rely on them.
@@ -33,7 +33,7 @@ Run on 2026-12-20 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, py
 
 41 files, each a study of its own.
 
-## Into NoPACs
+## Into nopacs
 
 | Sent by | Equal | Converted | Changed | Not moved | Why |
 | --- | --- | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ Run on 2026-12-20 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, py
 | Orthanc, STOW-RS | 41 | - | - | - | - |
 | dcm4chee-arc, C-STORE | 0 | - | 37 | 4 | 3, 4, 5 |
 
-## Out of NoPACs: senders
+## Out of nopacs: senders
 
 | Sent to | Equal | Converted | Changed | Not moved | Why |
 | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ Run on 2026-12-20 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, py
 | dcm4chee-arc, C-STORE | 37 | 4 | - | - | 6 |
 | dcm4chee-arc, STOW-RS | 41 | - | - | - | - |
 
-## Out of NoPACs: retrieves
+## Out of nopacs: retrieves
 
 | Retrieved by | Equal | Converted | Changed | Not moved | Why |
 | --- | --- | --- | --- | --- | --- |
@@ -70,17 +70,17 @@ Run on 2026-12-20 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, py
 
 The numbers under "Why":
 
-- **1.** dcmtk, and Orthanc, which sends and receives with dcmtk, write compressed Pixel Data as OB, which PS3.5 A.4 asks for; these files hold it as OW. The bytes of the pixels are the same, and NoPACs keeps and sends what it is given.
+- **1.** dcmtk, and Orthanc, which sends and receives with dcmtk, write compressed Pixel Data as OB, which PS3.5 A.4 asks for; these files hold it as OW. The bytes of the pixels are the same, and nopacs keeps and sends what it is given.
 - **2.** `storescu` has no option to propose High-Throughput JPEG 2000, so the two files are not sent.
 - **3.** dcm4chee-arc as delivered does not accept big endian or deflated files, nor an RT dose in RLE, so it has none of these four to send.
-- **4.** dcm4chee-arc adds the Issuer of Patient ID it made for a patient that came without one to what it sends; NoPACs archives it as it came.
+- **4.** dcm4chee-arc adds the Issuer of Patient ID it made for a patient that came without one to what it sends; nopacs archives it as it came.
 - **5.** dcm4chee-arc writes the name of one file without the line feed at its end.
-- **6.** NoPACs converts what the peer does not accept to a transfer syntax it does accept, without loss: the four files dcm4chee-arc does not take as they are.
-- **7.** `movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, so NoPACs decodes the file for them.
+- **6.** nopacs converts what the peer does not accept to a transfer syntax it does accept, without loss: the four files dcm4chee-arc does not take as they are.
+- **7.** `movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, so nopacs decodes the file for them.
 - **8.** A converted copy is written in UTF-8 (`ISO_IR 192`); its text reads the same.
-- **9.** A lossy image is decoded by NoPACs on one side and by pydicom's decoders on the other, whose rounding differs by 1, or by up to 3 where the color is converted too.
+- **9.** A lossy image is decoded by nopacs on one side and by pydicom's decoders on the other, whose rounding differs by 1, or by up to 3 where the color is converted too.
 - **10.** A decoded copy of a lossy image says that it was compressed with loss (PS3.3 C.7.6.1.1.5), which the file did not.
-- **11.** Orthanc sends the Accession Number in the identifier of a C-GET. An identifier of a retrieve holds unique keys only (PS3.4 C.4.3.1.3), and NoPACs refuses the others with `A900`. Orthanc's C-MOVE sends none and works: set the modality's `RetrieveMethod` to `C-MOVE`.
+- **11.** Orthanc sends the Accession Number in the identifier of a C-GET. An identifier of a retrieve holds unique keys only (PS3.4 C.4.3.1.3), and nopacs refuses the others with `A900`. Orthanc's C-MOVE sends none and works: set the modality's `RetrieveMethod` to `C-MOVE`.
 
 ## Queries
 
@@ -94,20 +94,20 @@ The numbers under "Why":
 
 ## Storage commitment
 
-| Asked | NoPACs | dcm4chee-arc |
+| Asked | nopacs | dcm4chee-arc |
 | --- | --- | --- |
 | pynetdicom asks about two instances it holds | 2 committed, 0 failed | 2 committed, 0 failed |
 | pynetdicom asks about an instance it does not hold | 1 committed, 1 failed (0112H) | 1 committed, 1 failed (0112H) |
 | pynetdicom asks about an instance named with another SOP class | 1 committed, 1 failed (0119H) | 1 committed, 1 failed (0119H) |
 
-| NoPACs is asked by | Its report |
+| nopacs is asked by | Its report |
 | --- | --- |
 | Orthanc | success, 1 committed, 0 failed |
 | dcm4chee-arc | completed, 1 requested, 0 failed |
 
 ## Rejection notes
 
-| Asked | NoPACs | dcm4chee-arc |
+| Asked | nopacs | dcm4chee-arc |
 | --- | --- | --- |
 | 113001, Rejected for Quality Reasons | 0000H, hidden | 0000H, hidden |
 | 113001, the instance sent again | 0000H, hidden, held in quarantine (was_rejected) | 0000H, hidden |
@@ -124,18 +124,18 @@ The numbers under "Why":
 ## What the last two tables mean
 
 - **Storage commitment.** `0112H` is "no such object instance", `0119H` is
-  "class / instance conflict" (PS3.4 J.3.3). NoPACs waits for an instance it
+  "class / instance conflict" (PS3.4 J.3.3). nopacs waits for an instance it
   has not got until `commitment.timeout` has passed (1 hour unless you change
   it); dcm4chee-arc answers at once. [More](../use/commitment.md).
 - **A rejected instance sent again.** dcm4chee-arc refuses it with `A771H` for
-  two of the titles, and shows it again for `113039`. NoPACs answers `0000H`
+  two of the titles, and shows it again for `113039`. nopacs answers `0000H`
   and then holds it in quarantine without keeping its bytes, because it decides
   after it has answered. A sender therefore learns nothing from the answer:
   look at `nopacs quarantine list`.
 - **Rejection Withdrawn** (`131360`) is newer than the configuration
   dcm4chee-arc is delivered with, which stores the note and does nothing. It
   has a title of its own for this.
-- A note works in NoPACs only from the callers you list for it
+- A note works in nopacs only from the callers you list for it
   ([rejection notes](../use/correcting.md#rejection-notes-from-a-sender)).
 
 ## Not tested

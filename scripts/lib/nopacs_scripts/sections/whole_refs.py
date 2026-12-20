@@ -4,7 +4,7 @@ instance through its corrections: what ResolveInstances answers for each
 revision a platform kept, whether the references inside a segmentation
 still resolve after its patient is relabeled and a referenced instance
 replaced, and what a series' sidecar says of the bytes it received. Each is
-judged by hashlib, pydicom, curl, sqlite3 and dcmtk, never by NoPACs.
+judged by hashlib, pydicom, curl, sqlite3 and dcmtk, never by nopacs.
 
   resolve     current, superseded, deleted and unknown revisions; an old label
   references  a SEG's Referenced SOP Instance UIDs, de-identified with its CT,
@@ -275,7 +275,7 @@ def group_provenance(p):
             same_input = sha_file(sent) == received
             how = "hashlib of the file sent %s" % ("equals it" if same_input else "differs: %s" % sha_file(sent)[:12])
         else:
-            # A data set NoPACs wrapped in its own Part 10 header: the data set
+            # A data set nopacs wrapped in its own Part 10 header: the data set
             # bytes stored are the bytes storescu put on the wire, which a
             # pynetdicom peer sent the same file by the same storescu kept.
             same_input = split_part10(open(stored, "rb").read())[1] == wire

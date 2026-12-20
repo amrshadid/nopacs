@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""A platform's webhook endpoint that verifies NoPACs' deliveries with the
+"""A platform's webhook endpoint that verifies nopacs' deliveries with the
 Standard Webhooks reference library.
 
 The work is in nopacs_scripts.checks.webhook_receiver; this file only starts it.

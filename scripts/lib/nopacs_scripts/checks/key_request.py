@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' key requests against the real server with curl and the
+"""Check nopacs' key requests against the real server with curl and the
 command line.
 
 A person who holds no key asks for one over the network, and an administrator

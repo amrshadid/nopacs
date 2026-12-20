@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The outside check of the SQLite master database: the contract suite's
 # sample installation is written by the driver, then read with the sqlite3
-# command line tool, which is SQLite's own and not NoPACs'.
+# command line tool, which is SQLite's own and not nopacs'.
 #
 # It shows the tables and their rows, runs SQLite's integrity and foreign key
 # checks, reads times and audit details with SQLite's own functions, and

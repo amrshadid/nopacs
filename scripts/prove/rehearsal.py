@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""The data of a restore rehearsal and its comparisons, outside NoPACs.
+"""The data of a restore rehearsal and its comparisons, outside nopacs.
 
 The work is in nopacs_scripts.tools.rehearsal; this file only starts it.
 """

@@ -1,6 +1,6 @@
 # What the sections of scripts/prove/run.sh that read the archive need:
 # pydicom to read the archived files and compare every answer with them,
-# dicomweb-client as a DICOMweb client that is not NoPACs' (QIDO-RS, WADO-RS
+# dicomweb-client as a DICOMweb client that is not nopacs' (QIDO-RS, WADO-RS
 # and STOW-RS), and requests, which it sends with, with what they pull in.
 # It is installed beside scripts/requirements/check-server.txt, whose grpcio
 # and protobuf the Python client of the proof needs. Each package is at an

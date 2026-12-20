@@ -1,6 +1,6 @@
 # Upgrading
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Backup, restore and moving a tenant](backup.md) · [Troubleshooting](troubleshooting.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Backup, restore and moving a tenant](backup.md) · [Troubleshooting](troubleshooting.md)
 
 How to replace the two programs with a newer version's and keep the data, what
 the new version does to the databases, and how to go back.

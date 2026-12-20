@@ -184,7 +184,7 @@ func (s *stowSite) tree(disc string) treeDoc {
 }
 
 // sameInstances holds the archived files to the disc's by SOP Instance UID
-// and SHA-256, the SHA-256 also computed by shasum, a tool that is not NoPACs.
+// and SHA-256, the SHA-256 also computed by shasum, a tool that is not nopacs.
 func sameInstances(t *testing.T, what string, want, got map[string]discInstance) {
 	t.Helper()
 	sum := shasum()
@@ -281,9 +281,9 @@ func (m *mcpDriver) close() {
 }
 
 // TestUploadADiscWithOutsideTools guards the upload of a disc against tools
-// that are not NoPACs, on a real server process: a disc made by dcmtk's
+// that are not nopacs, on a real server process: a disc made by dcmtk's
 // dcmmkdir (nested folders, File IDs with no extension, one DICOM file the
-// index does not name) and a disc made by NoPACs' own media download are each
+// index does not name) and a disc made by nopacs' own media download are each
 // read as a file-set and uploaded whole and by a selection of one study into
 // tenants that archive as received, from the command line; what the archive
 // gives back holds the disc's instances by SOP Instance UID (pydicom) and
@@ -344,13 +344,13 @@ func TestUploadADiscWithOutsideTools(t *testing.T) {
 	s.download(s.tenant, back)
 	sameInstances(t, "dcmmkdir's disc, whole", discInstances(t, python, discA), discInstances(t, python, back))
 
-	// The disc NoPACs' own download makes, uploaded by a selection of one
+	// The disc nopacs' own download makes, uploaded by a selection of one
 	// study, then whole, into another tenant.
 	discB := filepath.Join(work, "discB")
 	s.download(s.tenant, discB, "--layout", "media")
 	treeB := s.tree(discB)
 	if len(treeB.Patients) == 0 || len(treeB.Patients[0].Studies) == 0 || treeB.Files == 0 {
-		t.Fatalf("the tree of NoPACs' disc: %+v", treeB)
+		t.Fatalf("the tree of nopacs' disc: %+v", treeB)
 	}
 	instB := discInstances(t, python, discB)
 	if len(instB) != treeB.Files {
@@ -376,13 +376,13 @@ func TestUploadADiscWithOutsideTools(t *testing.T) {
 	}
 	selected := filepath.Join(work, "backB1")
 	s.download("stow2", selected)
-	sameInstances(t, "NoPACs' disc, one study selected", wantStudy, discInstances(t, python, selected))
+	sameInstances(t, "nopacs' disc, one study selected", wantStudy, discInstances(t, python, selected))
 	if code, out, errOut = s.cliAs(s.key, "upload", "stow2", "--dicomdir", filepath.Join(discB, "DICOMDIR"), "--json"); code != 0 {
 		t.Fatalf("the whole disc after the selection: exit %d\n%s\n%s", code, out, errOut)
 	}
 	whole := filepath.Join(work, "backB2")
 	s.download("stow2", whole)
-	sameInstances(t, "NoPACs' disc, whole", instB, discInstances(t, python, whole))
+	sameInstances(t, "nopacs' disc, whole", instB, discInstances(t, python, whole))
 
 	// Through MCP, as a masked key, into a tenant that de-identifies.
 	var made struct {

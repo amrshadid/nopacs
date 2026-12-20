@@ -1,6 +1,6 @@
 # Runbook 10: An identifier is found after archiving
 
-<!-- description: A name is found in de-identified data already in NoPACs: stop more from coming, find every copy, learn who read it, remove it for good, and prove it. -->
+<!-- description: A name is found in de-identified data already in nopacs: stop more from coming, find every copy, learn who read it, remove it for good, and prove it. -->
 
 [Documentation index](../../README.md) · Before: [09 Upgrade](09-upgrade.md) · [The limits of de-identification](../../reference/deidentification-support.md) · [Where originals are kept](../../concepts/originals.md) · [Correcting archived data](../../use/correcting.md)
 

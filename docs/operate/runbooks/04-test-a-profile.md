@@ -1,6 +1,6 @@
 # Runbook 04: Test a de-identification profile
 
-<!-- description: Write a NoPACs de-identification profile, try it on sample files from each of your scanners, and see what is removed, kept or held before data arrives. -->
+<!-- description: Write a nopacs de-identification profile, try it on sample files from each of your scanners, and see what is removed, kept or held before data arrives. -->
 
 [Documentation index](../../README.md) · Before: [03 Attach a storage](03-attach-a-storage.md) · Next: [05 The first study](05-receiver-and-first-study.md) · [Profiles](../../use/profiles.md) · [By kind of image](../../reference/deidentification-support.md)
 

@@ -93,7 +93,7 @@ environment variable or the file that holds the database's address (a
 connection URI with its login and password). The address is a secret, so it is
 never an argument: it is read from the variable or the file, sent to the server
 over the connection, and never printed. The database and its login must exist
-before this command runs; NoPACs makes only the tables.
+before this command runs; nopacs makes only the tables.
 
 A tenant's name is 1 to 63 lowercase letters, digits and hyphens, starting with
 a letter. It is used in paths on the server, so nothing else is accepted.

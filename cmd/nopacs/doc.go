@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Command nopacs is the NoPACs command line: a client of the server's API and
+// Command nopacs is the nopacs command line: a client of the server's API and
 // nothing else.
 //
 // The commands are built in internal/cli; tenant, key, grant, setting and
@@ -14,7 +14,7 @@
 // there. This program links no database or storage driver
 // (TestNoServerCodeIsLinked).
 //
-// This package wires the parts of NoPACs together and does nothing else. It
+// This package wires the parts of nopacs together and does nothing else. It
 // must never hold logic of its own, because what is only here cannot be tested
 // without building the binary.
 package main

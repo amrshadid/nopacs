@@ -19,7 +19,7 @@ import (
 const pythonStudyLinkEnv = "NOPACS_CHECK_STUDY_LINK_PYTHON"
 
 // TestStudyLinksWithOutsideTools guards study links against tools that are
-// not NoPACs, on a real server process that archives two studies: curl,
+// not nopacs, on a real server process that archives two studies: curl,
 // dicomweb-client and pydicom read the one a link opens, in both of its
 // forms, with the pixels that were sent; the other study is answered as one
 // not held; a store is refused; a forged, an expired and a revoked link are

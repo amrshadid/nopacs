@@ -239,7 +239,7 @@ func (r *rejRig) waitVisible(what, study string, want []string) {
 }
 
 // TestRejectionNotesWithHighdicom guards rejection notes (IHE IOCM RAD-66)
-// against tools that are not NoPACs, on a real server process: notes built
+// against tools that are not nopacs, on a real server process: notes built
 // by highdicom and sent by pynetdicom from a listed caller hide (or, for
 // 113039, delete) what they name, as DICOMweb search and retrieve and dcmtk
 // findscu then answer; a note from an unlisted caller, at a receiver with no

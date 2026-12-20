@@ -4,7 +4,7 @@
 Two halves that never meet but through a URL:
 
 * ``make_package`` runs on the platform's server, with the platform's own key,
-  after the platform checked what its user may see. It asks NoPACs for a
+  after the platform checked what its user may see. It asks nopacs for a
   package (a frozen set of instances as one tar) and returns the link to hand
   on. The key stays on the server: nobody downstream needs it.
 * ``fetch_package`` runs on the user's side with the link alone. It fetches

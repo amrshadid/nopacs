@@ -4,7 +4,7 @@ that is not a check: the installation it builds and runs through the program's
 own commands, studies made from the public corpus, dcmtk's storescu, the API
 called by Python's standard library, the storage directory listed with
 checksums by hashlib, and the tenant's SQLite catalog read by SQLite itself.
-Nothing here imports NoPACs' code.
+Nothing here imports nopacs' code.
 """
 
 import http.client

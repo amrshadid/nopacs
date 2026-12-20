@@ -39,7 +39,7 @@ const (
 )
 
 // TestRetrieveFromOrthanc guards the pulling of studies from other nodes
-// against an archive that is not NoPACs, Orthanc, on a real server process:
+// against an archive that is not nopacs, Orthanc, on a real server process:
 // Orthanc is loaded with public corpus files and synthetic files made from
 // them; three nodes of one tenant point at it, by C-MOVE, by C-GET and by
 // DICOMweb; each answers an echo; a STUDY query answers every study loaded

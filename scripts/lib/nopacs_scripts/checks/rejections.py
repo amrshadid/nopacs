@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check rejection notes (IHE IOCM) against tools that are not NoPACs:
+"""Check rejection notes (IHE IOCM) against tools that are not nopacs:
 highdicom builds each Key Object Selection document, pynetdicom sends it,
 dicomweb-client sees what is hidden.
 

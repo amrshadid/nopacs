@@ -24,7 +24,7 @@ import (
 const pythonPackageEnv = "NOPACS_CHECK_PACKAGE_PYTHON"
 
 // TestDownloadPackagesWithOutsideTools guards download packages against
-// tools that are not NoPACs, on a real server process: a tenant that
+// tools that are not nopacs, on a real server process: a tenant that
 // archives a public CT study as received makes a tar, a ZIP and a BagIt bag
 // of it, and curl (a plain fetch, a resume with -C -, ranges and If-Range),
 // tar, unzip, shasum -c, bagit.py --validate and dcmdump read what is
@@ -202,7 +202,7 @@ func dcmValue(t *testing.T, ctx context.Context, dump, tag, file string) string 
 }
 
 // TestDownloadPreparedPackagesWithOutsideTools guards packages served in
-// another transfer syntax against tools that are not NoPACs, on a real
+// another transfer syntax against tools that are not nopacs, on a real
 // server process: a package asked in Explicit VR Little Endian and one in
 // JPEG 2000 Lossless is made, prepared by the server, and fetched by curl
 // with no key; tar extracts it, shasum -c checks the manifest, dcmdump says

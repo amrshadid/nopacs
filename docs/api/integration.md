@@ -1,10 +1,10 @@
 # Integration models: how a platform plugs in
 
-<!-- description: Three ways a platform plugs into NoPACs: a reader or writer key on a tenant, an admin key on a tenant, or a tenant made per customer. -->
+<!-- description: Three ways a platform plugs into nopacs: a reader or writer key on a tenant, an admin key on a tenant, or a tenant made per customer. -->
 
-[Documentation index](../README.md) · [Why NoPACs](../start/why.md) · [The API](overview.md) · [The clients](clients.md) · [The security model](../concepts/security.md) · [Webhooks](../use/webhooks.md)
+[Documentation index](../README.md) · [Why nopacs](../start/why.md) · [The API](overview.md) · [The clients](clients.md) · [The security model](../concepts/security.md) · [Webhooks](../use/webhooks.md)
 
-A platform built on NoPACs, such as a company that runs AI on medical images,
+A platform built on nopacs, such as a company that runs AI on medical images,
 reaches it with a **key**. How much the platform can do is decided by the
 **grants** that key holds: a role (reader, writer, operator or admin) on one
 tenant, or on the whole installation ([roles](../concepts/security.md#grants-and-roles)).
@@ -42,7 +42,7 @@ the audit log with the key's id ([the security model](../concepts/security.md)).
 
 ## 1. Consume: a reader on a tenant
 
-The site runs NoPACs and keeps its configuration. It gives the platform a key
+The site runs nopacs and keeps its configuration. It gives the platform a key
 with the **reader** role on one tenant: the platform reads, and changes nothing.
 This is the usual start for an AI service.
 

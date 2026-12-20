@@ -6,9 +6,9 @@
 
 A download package is a set of instances, frozen when it is made, that one link
 serves as one archive: a tar, or a ZIP of stored (not compressed) files. A
-platform built on NoPACs asks for a package with its own key, after it has
+platform built on nopacs asks for a package with its own key, after it has
 checked its own permissions, and hands the link to its user's browser or tool.
-The user's client then fetches the archive from NoPACs with the link alone: no
+The user's client then fetches the archive from nopacs with the link alone: no
 key reaches the browser, no DICOM passes through the platform's server, and
 every fetch is audited as a read of the key that made the package.
 
@@ -45,7 +45,7 @@ each part:
  "parts": [{"number": 1, "url": "/packages/lab1/<token>/1", "files": "7", "archiveBytes": "…"}]}
 ```
 
-The platform puts the NoPACs server's address in front of the path. The token
+The platform puts the nopacs server's address in front of the path. The token
 is 32 random bytes after the fixed `nopacspkg_`, which lets a secret scanner know
 it; a token made before it had that start works until its package ends. The archive
 keeps only the token's SHA-256, so a lost one cannot be shown again: make another

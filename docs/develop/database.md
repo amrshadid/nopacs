@@ -1,10 +1,10 @@
 # The databases
 
-<!-- description: The tables of the NoPACs master and tenant databases, drawn, with where each schema lives for SQLite and Postgres. -->
+<!-- description: The tables of the nopacs master and tenant databases, drawn, with where each schema lives for SQLite and Postgres. -->
 
 [Documentation index](../README.md) · [Architecture](architecture.md) · [Testing](testing.md) · [Gates and outside checks](gates.md) · [Changing a schema](guides/migration.md)
 
-This page is for developers who change the databases or read them with SQL. It draws the tables of NoPACs' two kinds of database. The schema itself is the
+This page is for developers who change the databases or read them with SQL. It draws the tables of nopacs' two kinds of database. The schema itself is the
 baseline file of each database and driver (`0001_baseline.sql` in
 `internal/driver/sqlite/migrations/<master|tenant>/` and
 `internal/driver/postgres/migrations/<master|tenant>/`) with the later migrations beside it

@@ -1,6 +1,6 @@
 # Adding an event type
 
-<!-- description: How to add an event type to NoPACs: define it in the tenant port, write it in both drivers, add it to the contract, test it and show it. -->
+<!-- description: How to add an event type to nopacs: define it in the tenant port, write it in both drivers, add it to the contract, test it and show it. -->
 
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [a storage driver](storage-driver.md) · [an API method](api-method.md) · [a migration](migration.md)
 

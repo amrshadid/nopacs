@@ -1,6 +1,6 @@
 # Storage commitment: telling a modality it may delete its copies
 
-<!-- description: DICOM Storage Commitment in NoPACs: tell a modality the archive has taken responsibility for its instances, so it may delete its copies. -->
+<!-- description: DICOM Storage Commitment in nopacs: tell a modality the archive has taken responsibility for its instances, so it may delete its copies. -->
 
 [Documentation index](../README.md) · [Receiving](receiving.md) · [Query/Retrieve](query-retrieve.md) · [Sending data on](sending.md) · [Settings](../operate/settings.md) · [Commands](../reference/commands.md)
 

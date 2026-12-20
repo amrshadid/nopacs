@@ -110,7 +110,7 @@ def build_video(cache, ffmpeg, codec):
 def probe_video(ffprobe, path):
     """How ffprobe sees the stream taken out of a video file: (codec,
     frames decoded, width, height), reading it with pydicom first. The
-    proof's own check of a video file, and of one NoPACs sends."""
+    proof's own check of a video file, and of one nopacs sends."""
     from pydicom import dcmread
     from pydicom.encaps import generate_fragments
     ds = dcmread(path)

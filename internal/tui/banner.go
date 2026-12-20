@@ -23,7 +23,7 @@ func bannerLines(c *ctx) []string {
 	if c.w < bannerMinWidth {
 		return nil
 	}
-	rows := brand.Lines(c.st.bold)
+	rows := brand.Lines(c.st.brand)
 	for i := range rows {
 		rows[i] = bannerIndent + rows[i]
 	}

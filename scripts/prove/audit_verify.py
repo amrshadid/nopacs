@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Verify an exported audit log without NoPACs: the chain with hashlib, each.
+"""Verify an exported audit log without nopacs: the chain with hashlib, each.
 
 The work is in nopacs_scripts.tools.audit_verify; this file only starts it.
 """

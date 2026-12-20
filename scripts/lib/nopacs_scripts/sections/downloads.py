@@ -4,7 +4,7 @@
 It builds and runs the real program, sets it up with its own command line,
 imports public corpus files (three studies, eight series) through import
 receivers (two studies archived as received, one de-identified), and then
-holds a package to the tools that are not NoPACs:
+holds a package to the tools that are not nopacs:
 
   * a series, a study and a search result are each made into a package and
     fetched by its one link with curl, cut half-way and resumed with

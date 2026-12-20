@@ -376,7 +376,7 @@ func flagOrEnv(changed bool, flag, env string) string {
 func (a *app) newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "nopacs",
-		Short:         "Operate a NoPACs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
+		Short:         "Operate a nopacs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
 		Long:          rootLong,
 		Version:       version.Get().String(),
 		SilenceUsage:  true,

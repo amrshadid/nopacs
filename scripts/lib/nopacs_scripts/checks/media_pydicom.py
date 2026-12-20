@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check a DICOM file-set NoPACs wrote or read with pydicom's FileSet.
+"""Check a DICOM file-set nopacs wrote or read with pydicom's FileSet.
 
 Input: the path of a JSON file
   {"dir": <the file-set's directory, holding DICOMDIR>,

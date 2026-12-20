@@ -3,7 +3,7 @@
 # The outside check of a tenant's Postgres database: the registry creates a
 # tenant on Postgres, as the server will, in a schema of its own, with a
 # Postgres master in another, and the tenant suite's sample is written into
-# it; then psql and pg_dump, which are Postgres's own and not NoPACs', read
+# it; then psql and pg_dump, which are Postgres's own and not nopacs', read
 # the tenant's schema and the master's.
 #
 # It lists the tables and rows, checks every constraint and index, reads

@@ -2,11 +2,11 @@
 
 <!-- description: Import an existing directory of DICOM files on the server into a tenant: where it may read, how paths become labels, and how it resumes. -->
 
-[Documentation index](../README.md) · [A reception, end to end](receiving.md) · [Running NoPACs](../operate/running.md) · [Settings](../operate/settings.md)
+[Documentation index](../README.md) · [A reception, end to end](receiving.md) · [Running nopacs](../operate/running.md) · [Settings](../operate/settings.md)
 
 An *import* hands every DICOM file of an existing directory to a tenant, so an
 archive that lives on a disk (an old research archive, a PACS dump, a lab's own
-folders) can be brought into NoPACs without sending it file by file over the
+folders) can be brought into nopacs without sending it file by file over the
 network. This page says what an import is, where it may read, how paths become
 labels, how it resumes, and what its numbers mean. The last section is a recipe
 for one source, an XNAT archive.
@@ -514,7 +514,7 @@ lands. A retry keeps the ended job's retention start. See
 
 ## Recipes
 
-A recipe is configuration only. NoPACs has no code specific to any product; a
+A recipe is configuration only. nopacs has no code specific to any product; a
 layout is a pattern and a map is a CSV, and the export of any other tool is
 described the same way.
 
@@ -538,7 +538,7 @@ publicly described:
 with `unit_depth` 3, so one unit is one study folder (`<project>/arc001/<study>`).
 Files under `RESOURCES` and `ASSESSORS` fall outside the pattern and are skipped as
 `outside_layout`. The `*_catalog.xml` files in a `DICOM` folder match the pattern
-but are not DICOM, so they are counted `not_part10`; NoPACs does not read them.
+but are not DICOM, so they are counted `not_part10`; nopacs does not read them.
 
 **The patient.** XNAT keeps a session's subject, which becomes the patient, in
 its database, not in the folders. If you can export the experiments listing as a CSV, use it as the map:

@@ -100,7 +100,7 @@ func importDisc(t *testing.T, e *env) tenant.ImportCounts {
 }
 
 // TestFileSetsMadeByOutsideToolsImport guards the layout against file-sets
-// that NoPACs did not write: one made by dcmtk's dcmmkdir from corpus files is
+// that nopacs did not write: one made by dcmtk's dcmmkdir from corpus files is
 // imported whole, and so are pydicom's dicomdirtests (a DICOMDIR made by
 // dcmmkdir over 31 images in three patients' folders) with the index as
 // dcmmkdir wrote it and with its variants whose offsets are left out, whose

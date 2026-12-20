@@ -26,7 +26,7 @@ manufacturer still finds its template.
 
 **The server ships no template.** Which rectangles hold text is for a site to
 know of its own devices, and a template list taken from another project is not
-part of NoPACs (a template is only as good as its checking: see
+part of nopacs (a template is only as good as its checking: see
 [what is weak](#what-is-weak)). Start from your own devices, add a template, send
 a test image of that device, and look at it.
 

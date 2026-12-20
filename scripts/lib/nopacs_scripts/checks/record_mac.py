@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the MAC of a NoPACs correction record or hold record against
+"""Check the MAC of a nopacs correction record or hold record against
 Python's standard library.
 
 A MAC that only the code that made it can check proves nothing about the
 format. This script computes it from the description in
 internal/core/record/auth.go and internal/secret/doc.go, with HKDF written
-out from RFC 5869 over hmac and hashlib, and nothing of NoPACs':
+out from RFC 5869 over hmac and hashlib, and nothing of nopacs':
 
     key     = HKDF-SHA-256(installation key of version mac_key_version,
                            no salt, label)

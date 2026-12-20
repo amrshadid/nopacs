@@ -2,7 +2,7 @@
 """What the kinds' own checks share: reading an archived file against the
 copy sent, dates and UIDs by pairs of elements, references that must
 resolve, planted words that must be gone, and a pixel band that must be
-zero. Each reads with pydicom and the catalog; none imports NoPACs' code.
+zero. Each reads with pydicom and the catalog; none imports nopacs' code.
 """
 
 import datetime

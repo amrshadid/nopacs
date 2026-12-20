@@ -91,7 +91,7 @@ class TenantServiceServicer:
 
     def CreateTenant(self, request, context):
         """CreateTenant registers a tenant and makes its tables in its database.
-        NoPACs is given a database, never asked to make one: for Postgres the
+        nopacs is given a database, never asked to make one: for Postgres the
         database and its login exist before this call. A tenant is created
         whole or not at all; when its database does not answer or its tables
         cannot be made, nothing is registered and the answer is UNAVAILABLE.

@@ -1,9 +1,9 @@
 # Security policy
 
-<!-- description: How to report a security problem in NoPACs privately, which versions get fixes, and what the project does with a report. -->
+<!-- description: How to report a security problem in nopacs privately, which versions get fixes, and what the project does with a report. -->
 
-This page is for security researchers and for sites that run NoPACs: it says how
-to report a vulnerability and what happens next. NoPACs is a medical imaging
+This page is for security researchers and for sites that run nopacs: it says how
+to report a vulnerability and what happens next. nopacs is a medical imaging
 archive and is not a cleared medical device; a site that uses it in clinical
 care is responsible for its own validation. It is built to meet the technical measures of
 HIPAA and GDPR (keys, grants, an audit log, de-identification, encryption of
@@ -56,11 +56,11 @@ without attaching it.
 - Problems that need a person who already holds an administrator key, or
   access to the machine, the key file or the data directory, to do what that
   access already allows.
-- Missing hardening on a machine NoPACs does not control: the operating
+- Missing hardening on a machine nopacs does not control: the operating
   system, the database server, the bucket's own policy, the network.
 - Denial of service by a caller that holds a valid key and sends more than
   the machine can take, unless a small request makes the server stop.
-- Vulnerabilities in a dependency that NoPACs does not reach; report those to
+- Vulnerabilities in a dependency that nopacs does not reach; report those to
   the dependency.
 - Reports from automated scanners with no demonstrated effect, and findings
   about test data or the documentation's examples.
@@ -72,7 +72,7 @@ without attaching it.
 A fix is made for the newest release, and for nothing older: a site that runs an
 older release is asked to move to the newest, whose upgrade notes are in
 [Upgrading](docs/operate/upgrading.md). Until a stable release exists, the
-newest release is the latest pre-release (for example `v0.1.0-rc.1`). The
+newest release is the latest pre-release (for example `v0.1.0-rc.2`). The
 `develop` branch always carries the newest fixes before they are released.
 
 | Version | Gets security fixes |
@@ -87,7 +87,7 @@ released; this page is changed before that begins.
 
 ## What happens after a report, and when
 
-NoPACs is maintained by a small team. The times below are targets that the
+nopacs is maintained by a small team. The times below are targets that the
 project aims to meet and states in public; they are not a contract, and a
 report that needs more time is told so.
 

@@ -1,5 +1,5 @@
 # Every proof of the archive on one commit, from outside: each runs the real
-# programs against tools that are not NoPACs, as its make target does on a
+# programs against tools that are not nopacs, as its make target does on a
 # person's machine (docs/develop/gates.md). The checks of a pull request run
 # the proofs its change touches; a release is judged by all of them on the
 # same commit, so this workflow runs them together and its last job writes one

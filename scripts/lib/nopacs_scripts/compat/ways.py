@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every way an image goes into NoPACs and out of it, each driven by the
+"""Every way an image goes into nopacs and out of it, each driven by the
 product at the other end. A function here moves the files one by one (or study
 by study, which is the same here) and returns {SOP Instance UID: path} of what
 stands at the far end and {SOP Instance UID: why} of what does not; judging
@@ -125,7 +125,7 @@ def web_client(url, key, files):
 # ---- from the archives ----
 
 def orthanc_sends(orthanc, files, port, host):
-    """Orthanc's C-STORE to NoPACs, asked of its REST API."""
+    """Orthanc's C-STORE to nopacs, asked of its REST API."""
     ids = orthanc.instances()[0]
     orthanc.ask("PUT", "/modalities/nopacs", {"AET": "NOPACS", "Host": host, "Port": port})
 
@@ -136,7 +136,7 @@ def orthanc_sends(orthanc, files, port, host):
 
 
 def orthanc_web_server(orthanc, url, key):
-    """Tells Orthanc's DICOMweb plugin of NoPACs, with a key to send."""
+    """Tells Orthanc's DICOMweb plugin of nopacs, with a key to send."""
     return orthanc.ask("PUT", "/dicom-web/servers/nopacs", {"Url": url, "HttpHeaders": {"Authorization": "Bearer " + key}})
 
 
@@ -151,7 +151,7 @@ def orthanc_stows(orthanc, files):
 
 
 def dcm4chee_sends(args, dcm4chee, files):
-    """dcm4chee-arc's C-STORE to NoPACs, the sub-operations of a C-MOVE that
+    """dcm4chee-arc's C-STORE to nopacs, the sub-operations of a C-MOVE that
     dcmtk's movescu asks it for."""
     def send(f):
         code, out = tool(args, "movescu", "-v", "-S", "-aet", "STORESCU", "-aec", dcm4chee.aet, "-aem", "NOPACS", "-k", "QueryRetrieveLevel=STUDY",
@@ -160,7 +160,7 @@ def dcm4chee_sends(args, dcm4chee, files):
     return collect(files, send)
 
 
-# ---- retrieves from NoPACs ----
+# ---- retrieves from nopacs ----
 
 def files_in(folder):
     """{SOP Instance UID: path} of the DICOM files of a directory."""
@@ -193,7 +193,7 @@ def getscu(args, p, files, out):
 
 
 def storescp(args, p, rows, out):
-    """NoPACs sends every study to dcmtk's storescp, which takes every
+    """nopacs sends every study to dcmtk's storescp, which takes every
     transfer syntax it knows and keeps the bytes as they come."""
     os.makedirs(out)
     server = subprocess.Popen([os.path.join(args.dcmtk, "storescp"), "+xa", "-pm", "+B", "-aet", "STORESCP", "-od", out, str(p.storescp_port)],
@@ -268,7 +268,7 @@ def pynetdicom_get(p, files, out):
 
 
 def orthanc_retrieves(orthanc, files, port, host, method, out):
-    """Orthanc finds each study in NoPACs and retrieves it, by C-MOVE or C-GET."""
+    """Orthanc finds each study in nopacs and retrieves it, by C-MOVE or C-GET."""
     orthanc.clear()
     orthanc.ask("PUT", "/modalities/nopacs", {"AET": "NOPACS", "Host": host, "Port": port, "RetrieveMethod": method})
 

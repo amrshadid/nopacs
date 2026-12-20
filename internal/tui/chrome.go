@@ -51,7 +51,7 @@ func crumbOf(c *ctx, s screen) string {
 
 // path is the parts of the path from the menu to the screen on top.
 func (m model) path() []string {
-	parts := []string{"NoPACs"}
+	parts := []string{"nopacs"}
 	for _, s := range m.stack[1:] {
 		parts = append(parts, crumbOf(m.c, s))
 	}

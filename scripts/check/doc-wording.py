@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Fail on a phrase in the public text that claims more than NoPACs does.
+"""Fail on a phrase in the public text that claims more than nopacs does.
 
 The work is in nopacs_scripts.checks.doc_wording; this file only starts it.
 """

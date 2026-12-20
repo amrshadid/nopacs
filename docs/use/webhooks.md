@@ -4,7 +4,7 @@
 
 [Documentation index](../README.md) · [Knowing a study has arrived](study-complete.md) · [FHIR ImagingStudy](fhir.md) · [The command line](command-line.md) · [Events](../reference/events.md) · [Settings](../operate/settings.md)
 
-A platform built on NoPACs (a pipeline, a viewer's index, a research
+A platform built on nopacs (a pipeline, a viewer's index, a research
 database) wants to hear of what happens in a tenant without holding a stream
 open. A *webhook* delivers each event of the tenant's feed, the same events
 `nopacs tenant watch` follows, to a URL the platform serves, as one HTTP `POST`.
@@ -15,7 +15,7 @@ open. A *webhook* delivers each event of the tenant's feed, the same events
   answer lost on the way), always with the same `webhook-id`: deduplicate by it.
 - **Signed by a published scheme.** Each delivery follows
   [Standard Webhooks](https://www.standardwebhooks.com/), so the platform checks
-  it with that scheme's libraries, in any language, and no NoPACs code.
+  it with that scheme's libraries, in any language, and no nopacs code.
 - **Never dropped.** A delivery that fails is tried again for about three
   days; then the webhook is *paused* and waits for a person. A resume
   continues from the event it had not delivered.

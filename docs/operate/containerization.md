@@ -1,13 +1,13 @@
-# Containerization: running NoPACs in a container
+# Containerization: running nopacs in a container
 
-<!-- description: Run the NoPACs server as a container: the image, volumes, the key file, TLS, health checks, Docker Compose and Kubernetes. -->
+<!-- description: Run the nopacs server as a container: the image, volumes, the key file, TLS, health checks, Docker Compose and Kubernetes. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Install](../start/install.md) · [Is the server up](health.md) · [Backup](backup.md) · [Upgrading](upgrading.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Install](../start/install.md) · [Is the server up](health.md) · [Backup](backup.md) · [Upgrading](upgrading.md)
 
 For someone who runs the server as a container. The image holds the two
 programs, `nopacs-server` (the server) and `nopacs` (the command line), and
 nothing else: no shell, no package manager. Everything in [Running
-NoPACs](running.md) applies; this page is how to do those steps when the server
+nopacs](running.md) applies; this page is how to do those steps when the server
 is in a container.
 
 The image is a plain OCI image, so any runtime that runs one can run it:
@@ -19,10 +19,10 @@ Service for the API and each DICOM port), but no Kubernetes manifest is given
 here yet: one is added when it has been run on a cluster.
 
 The image is published as `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and
-`linux/arm64`, with each release. The first release, v0.1.0-rc.1, is a pre-release, and
-a pre-release's image has its version tag only (`0.1.0-rc.1`), no `latest` and no
-major or minor tag: pull `ghcr.io/amrshadid/nopacs:0.1.0-rc.1`, and where this page
-says `ghcr.io/amrshadid/nopacs` with no tag, add `:0.1.0-rc.1`. To build the image from
+`linux/arm64`, with each release. The newest release, v0.1.0-rc.2, is a pre-release, and
+a pre-release's image has its version tag only (`0.1.0-rc.2`), no `latest` and no
+major or minor tag: pull `ghcr.io/amrshadid/nopacs:0.1.0-rc.2`, and where this page
+says `ghcr.io/amrshadid/nopacs` with no tag, add `:0.1.0-rc.2`. To build the image from
 a checkout instead, run `make image`, which tags it `nopacs:dev` (`make image
 IMAGE=name:tag` changes the tag) and stamps the version; use that tag in place of
 the published one. The image is built from `Dockerfile` in the repository, runs as the user
@@ -41,7 +41,7 @@ materials; see [Check what you pulled](#check-what-you-pulled).
 | The installation key file, and a copy of it | It seals every secret the installation keeps (storage credentials, database passwords). Losing it loses them all. It is `/var/lib/nopacs/key` in the volume; [copy it out](#the-key-file) and keep the copy apart from the backups. |
 | Ports | The API, `8443` by convention (the server listens on the network only when given `--listen`), and one DICOM port for each receiver (the examples use `11112`). Publish only what you use. A port below 1024 needs `--cap-add NET_BIND_SERVICE`, or publish it onto a higher one (`-p 104:11112`). |
 | A TLS certificate and key for the API | In a container the server's loopback is not reachable from outside, and the server serves the network without TLS only on loopback, so `--listen 0.0.0.0:8443` needs `--tls-cert` and `--tls-key`. A renewed certificate in the same files is picked up without a restart. [Get a TLS certificate](running.md#get-a-tls-certificate) says how to have one. |
-| Postgres, for production | The master database and each tenant's can be SQLite files in the volume, which is enough to try NoPACs. A site that keeps data uses [Postgres](database.md). |
+| Postgres, for production | The master database and each tenant's can be SQLite files in the volume, which is enough to try nopacs. A site that keeps data uses [Postgres](database.md). |
 
 ## Run it, step by step
 
@@ -296,7 +296,7 @@ A new image is a new tag; the data volume stays. Back up first
 ([backup](backup.md): `docker exec nopacs nopacs backup create`), then:
 
 ```sh
-docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.1
+docker pull ghcr.io/amrshadid/nopacs:0.1.0-rc.2
 docker stop nopacs && docker rm nopacs
 docker run -d --name nopacs ...        # the same command, the new tag
 docker exec nopacs nopacs version
@@ -327,11 +327,11 @@ both, and the key file apart:
 A release's image is signed by the workflow that built it, and the workflow
 scans it for known vulnerabilities before pushing it: a critical one that has a
 fix stops the release. `gh attestation
-verify oci://ghcr.io/amrshadid/nopacs:0.1.0-rc.1 --repo amrshadid/nopacs` checks
+verify oci://ghcr.io/amrshadid/nopacs:0.1.0-rc.2 --repo amrshadid/nopacs` checks
 that this digest was built from this repository by its release workflow;
-`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:0.1.0-rc.1` lists the two
+`docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:0.1.0-rc.2` lists the two
 architectures and the software bill of materials and provenance stored beside
-each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 version`
+each. `docker run --rm --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 version`
 prints the version and the commit it was built from.
 
 ## What is weak

@@ -55,7 +55,7 @@ type rule struct {
 	// fromTarget says the entry names its patient, study and series in the
 	// detail "target" (a correction or a job), not in its object.
 	fromTarget bool
-	// nodeQuery says NoPACs is the one asking, of a node.
+	// nodeQuery says nopacs is the one asking, of a node.
 	nodeQuery bool
 }
 

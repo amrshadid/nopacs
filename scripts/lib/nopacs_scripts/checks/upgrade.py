@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check an upgrade of a whole installation, from an older version's tag to
-this tree, with tools that are not NoPACs.
+this tree, with tools that are not nopacs.
 
 The older version is built from its tag, so the repository keeps no database
 of it. With its own commands it makes an installation: a tenant, a storage, a

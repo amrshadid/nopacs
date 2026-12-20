@@ -4,7 +4,7 @@
 It answers Verification, answers Study Root C-FIND from a list of datasets it
 is given, and stores every instance sent to it (C-STORE) in a directory. It
 records each request's identifier (as pydicom reads it) and each file it
-received, so a check can say exactly what NoPACs asked or sent. It runs on its
+received, so a check can say exactly what nopacs asked or sent. It runs on its
 own thread inside this process; stop() ends it.
 """
 

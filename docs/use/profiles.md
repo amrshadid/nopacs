@@ -327,7 +327,7 @@ the rules say; and the method record every file it makes carries, the text a
 DICOM Conformance Statement needs (PS3.15 E.1.1, E.3): the PS3.16 CID 7050
 codes in De-identification Method Code Sequence (0012,0064) with their
 meanings, the values of De-identification Method (0012,0063) this server
-writes (the meanings, the version, NoPACs' and go-dicom's versions), Patient
+writes (the meanings, the version, nopacs' and go-dicom's versions), Patient
 Identity Removed (0012,0062) YES, and Longitudinal Temporal Information
 Modified (0028,0303). A version whose own rules keep what an Annex E base
 changes claims no code, and says why. Then every rule in order (`--no-rules`

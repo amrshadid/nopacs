@@ -1,14 +1,14 @@
-# Recipe: NoPACs in front of XNAT
+# Recipe: nopacs in front of XNAT
 
-<!-- description: Try NoPACs beside an XNAT server, then in front of it, forwarding each study to XNAT without changing XNAT. -->
+<!-- description: Try nopacs beside an XNAT server, then in front of it, forwarding each study to XNAT without changing XNAT. -->
 
 [Documentation index](../../README.md) · [Receiving](../receiving.md) · [Sending data on](../sending.md) · [Routing](../routing.md) · [Knowing a study has arrived](../study-complete.md)
 
-A lab that runs [XNAT](https://www.xnat.org) can try NoPACs without changing
+A lab that runs [XNAT](https://www.xnat.org) can try nopacs without changing
 how its studies reach XNAT: first **beside** it, receiving a copy of what the
 scanner sends, then **in front of** it, receiving everything and forwarding
 each study on to XNAT. Nothing here changes XNAT; at each step the scanner, or
-NoPACs, sends XNAT the same DICOM it receives today.
+nopacs, sends XNAT the same DICOM it receives today.
 
 The names below are examples: tenant `lab1`, a scanner calling as `PRISMA1`
 from `10.20.0.0/24`, XNAT's DICOM receiver at `xnat.lab.example` port `8104`
@@ -27,11 +27,11 @@ nopacs storage create lab1 main --type dir --root fast --path mri
 
 `storage.directory-roots` names the directories on the server that storages
 may use; `receiver.ports` allots the tenant its DICOM ports
-([running NoPACs](../../operate/running.md#make-a-tenant-that-receives)).
+([running nopacs](../../operate/running.md#make-a-tenant-that-receives)).
 
 ## Step 1: beside XNAT
 
-NoPACs receives a copy and de-identifies it, while XNAT keeps receiving from
+nopacs receives a copy and de-identifies it, while XNAT keeps receiving from
 the scanner as it does now. Make a profile (here PS3.15 Annex E's Basic
 Profile; see [profiles](../profiles.md)) and a receiver that uses it:
 
@@ -44,9 +44,9 @@ nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
 
 Then send it a copy, one of two ways:
 
-- **The scanner sends to both.** Add NoPACs to the scanner's DICOM
+- **The scanner sends to both.** Add nopacs to the scanner's DICOM
   destinations (AE title `NOPACS`, the server's address, port `11112`) and
-  send each study to XNAT and to NoPACs, or set the scanner to send to both
+  send each study to XNAT and to nopacs, or set the scanner to send to both
   on its own.
 - **XNAT forwards a copy.** Where your XNAT already sends studies on by
   C-STORE (a plugin or a site script of yours), point it at the same
@@ -61,7 +61,7 @@ arrival brought, and `nopacs quarantine list lab1` what was held and why
 
 ## Step 2: in front of XNAT
 
-The scanner now sends only to NoPACs, which archives each study and sends it
+The scanner now sends only to nopacs, which archives each study and sends it
 on to XNAT. For XNAT to receive what it receives today, the identified study
 as the scanner wrote it, this receiver keeps files **as received**: that is
 the installation's choice, so an installation admin allows it on the tenant,
@@ -77,7 +77,7 @@ nopacs sender update lab1 xnat --allow-identified
 nopacs sender test lab1 xnat
 ```
 
-XNAT must admit NoPACs' calling AE title (`NOPACS`) on its receiver.
+XNAT must admit nopacs' calling AE title (`NOPACS`) on its receiver.
 `sender test` says in plain words whether XNAT answered. Then the receiver:
 
 ```sh
@@ -88,7 +88,7 @@ nopacs receiver create lab1 front --storage main --port 11113 --aet NOPACS \
 
 and point the scanner at it (port `11113`) in place of XNAT.
 
-**What is forwarded is what NoPACs archived.** With `--as-received` that is
+**What is forwarded is what nopacs archived.** With `--as-received` that is
 the identified study, byte for byte as it arrived. A receiver that
 de-identifies (`--profile`) forwards the de-identified study instead, which
 XNAT then receives with the profile's labels and dates. Archiving a
@@ -96,14 +96,14 @@ de-identified copy while forwarding the original bytes is not available.
 
 ### Which XNAT project a study goes to
 
-NoPACs sends the bytes it archived, so XNAT files a study into a project just
+nopacs sends the bytes it archived, so XNAT files a study into a project just
 as it did when the scanner sent it there: by the AE title the study is sent to
 (where your XNAT has a receiver per project), or by the DICOM elements its
 project rule reads (depending on its configuration, such as Study
 Description, Accession Number, or a `Project:` line in Patient Comments or
 Study Comments).
 
-To choose the project in NoPACs instead, make one sender per XNAT AE title
+To choose the project in nopacs instead, make one sender per XNAT AE title
 and a routing rule set whose forward rules pick the sender
 ([routing](../routing.md)). The receiver then forwards by its rules, so leave
 `--forward-to` empty (`--forward-to ""`): its senders would receive every
@@ -177,5 +177,5 @@ data enters the archive, and where it goes, stays a person's decision.
 ## Going back
 
 To send straight to XNAT again, point the scanner back at XNAT and stop the
-receiver: `nopacs receiver update lab1 front --enabled=false`. What NoPACs
+receiver: `nopacs receiver update lab1 front --enabled=false`. What nopacs
 archived stays, and so do the jobs' records.

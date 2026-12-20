@@ -1,10 +1,10 @@
 # A first archive, end to end
 
-<!-- description: Try NoPACs on one machine in ten minutes: make an installation, receive a test DICOM file, de-identify it, and read the series back. -->
+<!-- description: Try nopacs on one machine in ten minutes: make an installation, receive a test DICOM file, de-identify it, and read the series back. -->
 
-[Documentation index](../README.md) · [Install the two programs](install.md) · [Concepts](../concepts/archive.md) · [Running NoPACs](../operate/running.md)
+[Documentation index](../README.md) · [Install the two programs](install.md) · [Concepts](../concepts/archive.md) · [Running nopacs](../operate/running.md)
 
-This page is for someone trying NoPACs for the first time. It takes you from nothing to one series in an archive, de-identified on the
+This page is for someone trying nopacs for the first time. It takes you from nothing to one series in an archive, de-identified on the
 way in, and reads it back. It uses one machine, the local socket (so no key) and
 one test file. Allow ten minutes.
 
@@ -142,7 +142,7 @@ leaves.
 ## What to do next
 
 - Give a person or a program a key, and reach the server over TLS from another
-  machine: [running NoPACs](../operate/running.md#the-first-key).
+  machine: [running nopacs](../operate/running.md#the-first-key).
 - Change what is removed, kept or replaced: [profiles](../use/profiles.md).
 - Understand what you made: [concepts](../concepts/archive.md).
 - Send what you hold on to another system: [sending](../use/sending.md).

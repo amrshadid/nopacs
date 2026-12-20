@@ -74,7 +74,7 @@
 // does not match its checksum.
 //
 // The bases of PS3.15 Annex E come from the standard's tables, which the
-// DICOM library holds and NoPACs does not copy: each column of Table E.1-1
+// DICOM library holds and nopacs does not copy: each column of Table E.1-1
 // (anonymize.ProfileTable) is read by the one adapter that turns its codes
 // into actions (annexe.go), and the Retain Safe Private option is Table
 // E.3.10-1 (anonymize.SafePrivateEntries). Clean Pixel Data has no rules:

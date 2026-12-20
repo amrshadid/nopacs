@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' study links with tools that are not NoPACs: curl,
+"""Check nopacs' study links with tools that are not nopacs: curl,
 dicomweb-client and pydicom.
 
 Input: the path of a JSON file

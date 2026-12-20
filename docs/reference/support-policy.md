@@ -1,15 +1,15 @@
 # What a version promises
 
-<!-- description: What a NoPACs version number promises for the API, commands, settings, events and databases, which client works with which server, and what gets fixes. -->
+<!-- description: What a nopacs version number promises for the API, commands, settings, events and databases, which client works with which server, and what gets fixes. -->
 
 [Documentation index](../README.md) · [Security policy](../../SECURITY.md) · [Upgrading](../operate/upgrading.md) · [The API](../api/overview.md) · [The clients](../api/clients.md)
 
-For people who run NoPACs or build on it: what you can rely on when the version
+For people who run nopacs or build on it: what you can rely on when the version
 changes, and what you cannot.
 
 ## The version number
 
-NoPACs uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
+nopacs uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 `MAJOR.MINOR.PATCH`. The server, the command line, the container image and the
 Python and TypeScript clients are released together with one number.
 
@@ -40,7 +40,7 @@ There is no fixed time yet between marking something as old and removing it.
   Skipping a release was not tested: go through each.
 - **No way back by itself.** An older server refuses a newer database. Make a
   backup first ([the runbook](../operate/runbooks/09-upgrade.md)).
-- **The files are yours without NoPACs.** Each archived image is an ordinary DICOM
+- **The files are yours without nopacs.** Each archived image is an ordinary DICOM
   file, in folders named by patient, study and series, with a JSON file beside
   each series. You can read them with any DICOM tool.
 - **Backups.** A restore takes a backup whose databases are at a version it
@@ -86,12 +86,12 @@ SQLite is for trials and small sites. For production, use Postgres
 ## Known limits
 
 Each page says what its feature does not do, under "What is weak" or "Limits".
-The ones to know before you choose NoPACs:
+The ones to know before you choose nopacs:
 
 - **One server per installation.** A second host is a
   [standby started by hand](../operate/standby.md); there is no automatic
   takeover.
-- **NoPACs does not encrypt images.** The disk or the bucket must.
+- **nopacs does not encrypt images.** The disk or the bucket must.
 - **De-identification has limits by kind of image**
   ([the list](deidentification-support.md)). After face removal, check a
   sample from each scanner.

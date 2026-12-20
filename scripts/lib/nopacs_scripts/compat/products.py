@@ -4,7 +4,7 @@ dcm4chee-arc in containers of this run's own (images named by digest, names
 with the run's id, free ports of 127.0.0.1), and a small C-STORE SCP of
 pynetdicom that keeps what comes byte for byte. dcmtk's programs are run
 where they are used. Each product is spoken to through its own interface
-(REST, DICOMweb, DIMSE); nothing here imports NoPACs' code.
+(REST, DICOMweb, DIMSE); nothing here imports nopacs' code.
 """
 
 import http.client

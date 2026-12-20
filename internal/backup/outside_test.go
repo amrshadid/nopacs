@@ -97,7 +97,7 @@ func (o outside) dump(path, address string) string {
 }
 
 // TestBackupOpensOutside checks a backup this package wrote with a tool
-// that is not NoPACs: backup_open.py opens it with the installation key
+// that is not nopacs: backup_open.py opens it with the installation key
 // file, parses its sections and checks every section's SHA-256 against the
 // footer, and names each with the digest the summary gave; a backup with
 // one byte changed is refused.

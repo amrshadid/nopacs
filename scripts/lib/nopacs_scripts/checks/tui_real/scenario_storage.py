@@ -38,7 +38,7 @@ def to_storages(s, scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "storages")
     scene.expect(s, "Storages of lab", "choosing storages opens the tenant's storages")
 
@@ -100,7 +100,7 @@ def run(scene):
     port = free_ports(1)[0]
     scene.m("setting", "set", "receiver.ports", "%d,%d,%d" % (scene.raw_port, scene.deid_port, port), "--tenant", "lab")
     s.press(ESC)
-    scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
+    scene.expect(s, "nopacs › Tenants › lab", "esc returns to the tenant")
     scene.choose(s, "receivers")
     scene.expect(s, "Receivers of lab", "choosing receivers opens the tenant's receivers")
     scene.require(names(scene, LIST_RECEIVERS, "receivers") == ["deid", "raw"], "lab holds the receivers raw and deid before")

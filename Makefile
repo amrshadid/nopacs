@@ -157,7 +157,7 @@ check-doc-links:
 	$(PYTHON) -I scripts/check/doc-links.py --self-test
 	$(PYTHON) -I scripts/check/doc-links.py
 
-# No public page, the README or the site claims more than NoPACs does
+# No public page, the README or the site claims more than nopacs does
 # ("HIPAA-compliant", "anonymized", "never leaves your site" and the like);
 # the checker is tried first on a tree of its own with planted phrases.
 check-doc-wording:
@@ -361,7 +361,7 @@ check-auditchain:
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestChainChecksInPython$$' ./internal/core/auditchain
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestSealChecksOutside$$' ./internal/auditseal
 
-# The audit export in DICOM's format, checked outside NoPACs: every Audit
+# The audit export in DICOM's format, checked outside nopacs: every Audit
 # Trail Message the converter writes is validated with jing and with xmllint
 # against the RELAX NG schema of PS3.15 A.5.1.1 (fetched from
 # dicom.nema.org and cached), and searched for the original values planted
@@ -413,7 +413,7 @@ check-dicomweb:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-dicomweb: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_CHECK_DICOMWEB_PYTHON="$(PYTHON)" $(CHECK_READING_ENV) $(GO) test -count=1 -v -run '^(TestDICOMwebWithDicomwebClient|TestDICOMwebPicturesWithDicomwebClient)$$' ./internal/api
 
-# Search against tools that are not NoPACs. check-search runs Search over a
+# Search against tools that are not nopacs. check-search runs Search over a
 # tenant of synthetic files archived by reception and compares its rows, counts
 # and facets with a reference filter over the same files read with pydicom
 # (PYTHON needs pydicom). check-search-dicomweb makes QIDO-RS searches of studies
@@ -431,7 +431,7 @@ check-search-dicomweb:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-search-dicomweb: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_SEARCH_DICOMWEB_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestSearchWithDicomwebClient$$' ./internal/servecmd
 
-# Query/Retrieve against tools that are not NoPACs: a real server process whose
+# Query/Retrieve against tools that are not nopacs: a real server process whose
 # tenant is sent public corpus files (PYDICOM_CORPUS) and synthetic ones made
 # from them, unchanged, then queried by dcmtk's findscu and by pynetdicom in both
 # models and compared with a reference filter over the same files; a study moved
@@ -439,7 +439,7 @@ check-search-dicomweb:
 # refusals, a cancel, the jobs and the audit are checked (PYTHON needs pynetdicom
 # and pydicom; DCMTK=dir names dcmtk's programs).
 .PHONY: check-transcode
-# Lossless transcoding checked outside NoPACs: pynetdicom peers that accept
+# Lossless transcoding checked outside nopacs: pynetdicom peers that accept
 # only Explicit VR Little Endian, a STOW-RS peer that takes only JPEG-LS
 # lossless, and dcmtk getscu with its defaults receive every corpus
 # instance with samples equal to pydicom's decoding of the stored file; with
@@ -453,7 +453,7 @@ check-transcode:
 	NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodedReadsWithDicomwebClient$$' ./internal/api
 
 .PHONY: check-media
-# DICOM media checked outside NoPACs: a file-set that "download --layout
+# DICOM media checked outside nopacs: a file-set that "download --layout
 # media" writes is read by pydicom's FileSet and dcmtk's dcmdump, appended to
 # by dcmmkdir +A, and, with --media-syntax explicit, indexed whole by
 # dcmmkdir -Pgp (the same files as stored claim no profile and dcmmkdir
@@ -558,7 +558,7 @@ check-standby:
 	"$(PYTHON)" scripts/check/standby.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" \
 		$(foreach c,$(STANDBY_CASES),--case "$(c)")
 
-# NoPACs beside other DICOM products (scripts/check/compatibility.py): the same
+# nopacs beside other DICOM products (scripts/check/compatibility.py): the same
 # public files moved in and out with dcmtk, pynetdicom, dicomweb-client, Orthanc
 # and dcm4chee-arc, the last two in Docker, each compared by pydicom, and the
 # tables of docs/reference/compatibility.md compared with the run.
@@ -607,7 +607,7 @@ prove-reading-s3:
 # The restore rehearsal docs/operate/backup.md walks through, run whole
 # (scripts/prove/restore-rehearsal.sh): a live site in containers
 # (PostgreSQL, the S3 server below over TLS with a private authority and a
-# bucket-scoped identity, NoPACs from IMAGE) imports 48 synthetic instances
+# bucket-scoped identity, nopacs from IMAGE) imports 48 synthetic instances
 # made from PYDICOM_CORPUS and is backed up; the backup is verified, dry-run
 # (once with the authority's certificate unreadable by the image's user),
 # restored and served on an internal network into fresh services under the
@@ -794,7 +794,7 @@ check-e2e:
 
 # The proof of this version (scripts/prove/run.sh): the binary built as make
 # build builds it, started for real, and every claim of this version shown by
-# tools that are not NoPACs (curl, grpcurl, openssl, sqlite3, psql and
+# tools that are not nopacs (curl, grpcurl, openssl, sqlite3, psql and
 # pg_dump in a Postgres container, Python's grpcio, and for reading the
 # archive dcmtk's storescu, pydicom and dicomweb-client), each as a named
 # check, with a table of the results and what they measured. It needs docker
@@ -917,7 +917,7 @@ fetch-corpus:
 # MG, NM, PET, XA, ultrasound, enhanced multi-frame, breast tomosynthesis, SR,
 # PDF, key objects, presentation states, RT, segmentations, video and
 # whole-slide images, each received at several de-identifying receivers and
-# over STOW-RS, then judged by tools that are not NoPACs (pydicom, highdicom,
+# over STOW-RS, then judged by tools that are not nopacs (pydicom, highdicom,
 # dicomweb-client, dcmtk, ffprobe, pynetdicom peers): de-identified, cataloged,
 # read back, sent, deleted and purged. Needs make fetch-corpus, DCMTK=dir,
 # ffprobe, and a PYTHON with scripts/requirements/prove-kinds.txt.
@@ -1031,7 +1031,7 @@ prove-interrupt:
 
 # The outside check of an audit export through the real program: a server
 # seals its logs, the commands export them and write the public key, and
-# scripts/prove/audit_verify.py (hashlib and openssl, nothing of NoPACs')
+# scripts/prove/audit_verify.py (hashlib and openssl, nothing of nopacs')
 # accepts each export and refuses a changed one, naming the seq.
 .PHONY: check-audit-export
 check-audit-export:
@@ -1326,7 +1326,7 @@ $(PROTOC_GEN_CONNECT_GO):
 	GOBIN=$(@D) GOTOOLCHAIN=auto $(GO) install connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@$(PROTOC_GEN_CONNECT_GO_VERSION)
 
 # ---------------------------------------------------------------------------
-# The command line (internal/cli): two checks by tools that are not NoPACs.
+# The command line (internal/cli): two checks by tools that are not nopacs.
 #
 #   make check-json        every command with --json against the in-process
 #                          server, each output parsed by Python's json module
@@ -1360,7 +1360,7 @@ check-completion:
 
 # ---------------------------------------------------------------------------
 # The interactive program (internal/tui): an outside check by Python's pty
-# module, which is not NoPACs' code.
+# module, which is not nopacs' code.
 #
 #   make check-tui   builds the binary and a test helper that serves the
 #                    in-process fake server on a temporary socket, then runs

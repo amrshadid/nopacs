@@ -51,7 +51,7 @@ var reasonMeanings = map[string]string{
 
 // httpStatus is the HTTP status the Connect protocol carries each code with
 // (connectrpc.com/docs/protocol, "Error codes"). The codes package maps kinds
-// to codes; the HTTP status of a code is the protocol's, not NoPACs'.
+// to codes; the HTTP status of a code is the protocol's, not nopacs'.
 var httpStatus = map[connect.Code]int{
 	connect.CodeCanceled:           499,
 	connect.CodeUnknown:            500,

@@ -1,15 +1,15 @@
-# NoPACs documentation
+# nopacs documentation
 
 [Back to the project's README](../README.md)
 
-NoPACs is a medical imaging archive: it receives DICOM, de-identifies it, catalogs it
+nopacs is a medical imaging archive: it receives DICOM, de-identifies it, catalogs it
 as patient, study and series, keeps it whole, and serves it through an API with keys.
 These pages hold what no single package can say: how the parts meet, how to run and
 use the archive, and how to build on or extend it. What one package holds, and its
 rules and why, is in that package's `doc.go` (open the file, or run `go doc
 ./internal/receive`); the pages link to those instead of copying them.
 
-**Not a cleared medical device.** NoPACs has no regulatory clearance as a medical
+**Not a cleared medical device.** nopacs has no regulatory clearance as a medical
 device. A site that uses it in clinical care is responsible for its own validation
 and for the regulatory obligations where it operates. This statement is outside the
 license.
@@ -18,7 +18,7 @@ The pages are grouped by what you came to do:
 
 | Folder | You come to | Pages |
 |---|---|---|
-| [start](start/why.md) | get going | why NoPACs and what to build on it; install the two programs; [connect to an archive someone runs for you](start/connect.md); a first archive end to end; the command line on another machine |
+| [start](start/why.md) | get going | why nopacs and what to build on it; install the two programs; [connect to an archive someone runs for you](start/connect.md); a first archive end to end; the command line on another machine |
 | [concepts](concepts/archive.md) | understand | what an archive is made of; the lifecycle of a file; the security model; de-identification; [where original data is kept](concepts/originals.md) |
 | [operate](operate/running.md) | run a site | running; containerization (the image); is the server up; where its log goes; settings; backup and moving a tenant; a standby server; replicas; moving off a storage; scrub coverage; encryption at rest; rotating the key file; choosing a database; upgrading; [what to watch](operate/signals.md); troubleshooting; ten [runbooks](#runbooks) |
 | [use](use/command-line.md) | work in the archive | the command line; the archive by role; receiving; uploading; routing; reading; searching; sending; importing; correcting; retention and holds; profiles |
@@ -28,7 +28,7 @@ The pages are grouped by what you came to do:
 
 ## By reader
 
-**You run NoPACs for a site.**
+**You run nopacs for a site.**
 Follow [the runbooks](#runbooks), one job a page, or go your own way: [install](start/install.md), make [a first archive](start/first-archive.md), give people [the command line on their own machines](start/remote-cli.md), then
 [run it](operate/running.md) (as [a service](start/install.md#run-it-as-a-service-on-linux) or [a container](operate/containerization.md), and see [whether it is up](operate/health.md)), set [its settings](operate/settings.md), [back it up](operate/backup.md), keep [a standby server](operate/standby.md),
 [choose a database](operate/database.md), keep a second copy on [a replica](operate/replicas.md) (and [move off a storage](operate/moving-off-a-storage.md) with it), watch [scrub coverage](operate/scrub-coverage.md), know [what to watch](operate/signals.md), what [encryption at rest](operate/encryption-at-rest.md) records, and keep [troubleshooting](operate/troubleshooting.md) and
@@ -38,7 +38,7 @@ Follow [the runbooks](#runbooks), one job a page, or go your own way: [install](
 [The archive by role](use/by-role.md) (what a reader, writer, operator or admin does with a key), [the command line](use/command-line.md) (with contexts for many installations, and the
 interactive program), [receiving](use/receiving.md), [uploading files from your computer](use/uploading.md), [knowing a study has arrived](use/study-complete.md), [webhooks](use/webhooks.md), [FHIR ImagingStudy](use/fhir.md), [reading](use/reading.md), [Query/Retrieve from viewers](use/query-retrieve.md), [storage commitment](use/commitment.md), [the worklist and MPPS](use/worklist.md), [pulling from other archives](use/pulling.md), [searching](use/searching.md), [exporting rows](use/export.md), [AI assistants over MCP](use/mcp.md) (and [what an assistant sees](use/ask-your-archive.md)),
 [sending on](use/sending.md), [pixel templates for burned-in text](use/pixel-templates.md), [defacing head scans](use/defacing.md), [importing](use/importing.md), [copying and moving between tenants](use/transferring.md), [correcting](use/correcting.md) and
-[retention rules and holds](use/retention.md). Recipes: [NoPACs in front of XNAT](use/recipes/xnat-in-front.md), [a viewer behind a login](use/recipes/viewer-behind-a-login.md).
+[retention rules and holds](use/retention.md). Recipes: [nopacs in front of XNAT](use/recipes/xnat-in-front.md), [a viewer behind a login](use/recipes/viewer-behind-a-login.md).
 
 **You build on the API.**
 [The overview](api/overview.md), [integration models](api/integration.md) (what a platform's key may do, up to making a tenant per customer), [every service and method](reference/api.md), [reasons and retry delays](api/errors.md), [receiving through the API](api/reception-walkthrough.md),
@@ -77,19 +77,19 @@ Two more jobs have pages of their own: [a lost host](operate/standby.md) and
 
 | I want to | Go to |
 |---|---|
-| know why it exists and what to build on it | [Why NoPACs](start/why.md) |
+| know why it exists and what to build on it | [Why nopacs](start/why.md) |
 | install the programs | [Install the two programs](start/install.md) |
 | see the whole thing work once | [A first archive](start/first-archive.md) |
 | understand the words (installation, tenant, patient, study, series) | [What an archive is made of](concepts/archive.md) |
-| make an installation and a server | [Running NoPACs](operate/running.md) |
+| make an installation and a server | [Running nopacs](operate/running.md) |
 | run the server as a container (Docker, Podman; Docker Compose with Postgres) | [Containerization](operate/containerization.md) |
 | run the server as a service or in a container | [Install: a systemd unit, a container](start/install.md#run-it-as-a-service-on-linux) |
 | tell whether the server is up, and takes my key | [Is the server up](operate/health.md) |
-| give a person or a program a key | [Running NoPACs: the first key](operate/running.md#the-first-key), [the security model](concepts/security.md) |
+| give a person or a program a key | [Running nopacs: the first key](operate/running.md#the-first-key), [the security model](concepts/security.md) |
 | work with several installations from one computer | [Contexts](use/command-line.md#contexts) |
 | use `nopacs` from my own computer against a server elsewhere | [The command line on another machine](start/remote-cli.md) |
 | see what my key lets me do, task by task | [The archive by role](use/by-role.md) |
-| set a tenant up to receive series | [Running NoPACs: make a tenant that receives](operate/running.md#make-a-tenant-that-receives) |
+| set a tenant up to receive series | [Running nopacs: make a tenant that receives](operate/running.md#make-a-tenant-that-receives) |
 | know what de-identification checks for each kind of image, and what it cannot see | [De-identification by kind of image](reference/deidentification-support.md) |
 | know where original data is kept, for how long, and who can read it | [Where originals are kept](concepts/originals.md) |
 | remove a name that was found in archived data | [Runbook 10](operate/runbooks/10-identifier-found.md) |
@@ -114,7 +114,7 @@ Two more jobs have pages of their own: [a lost host](operate/standby.md) and
 | load a tenant's catalog and header values into a spreadsheet, a notebook or a database | [Exporting metadata](use/export.md) |
 | let an AI assistant read the archive, de-identified, and help configure it, each change previewed first and approved in the assistant's host | [AI assistants over MCP](use/mcp.md) |
 | send archived data on to a PACS | [Sending data on](use/sending.md) |
-| run NoPACs beside XNAT, then in front of it, forwarding what it receives | [Recipe: NoPACs in front of XNAT](use/recipes/xnat-in-front.md) |
+| run nopacs beside XNAT, then in front of it, forwarding what it receives | [Recipe: nopacs in front of XNAT](use/recipes/xnat-in-front.md) |
 | bring in a directory of existing files | [Importing a directory](use/importing.md) |
 | copy or move a patient or a study to another tenant | [Copying and moving data between tenants](use/transferring.md) |
 | delete, relabel or replace archived data | [Correcting archived data](use/correcting.md) |
@@ -129,7 +129,7 @@ Two more jobs have pages of their own: [a lost host](operate/standby.md) and
 | keep data for a time, or stop it going | [Retention rules and holds](use/retention.md) |
 | let a tenant's admin give keys access | [What a tenant admin may grant](concepts/security.md#what-a-tenant-admin-may-grant) |
 | read a refusal's reason and retry delay in code | [Reasons and retry delays](api/errors.md) |
-| check that the audit log was not changed | [Running NoPACs](operate/running.md#check-that-the-audit-log-was-not-changed) |
+| check that the audit log was not changed | [Running nopacs](operate/running.md#check-that-the-audit-log-was-not-changed) |
 | choose where the server's log goes | [Where the server's log goes](operate/logging.md) |
 | pick SQLite or Postgres | [Choosing a database](operate/database.md) |
 | find out why something fails | [Troubleshooting](operate/troubleshooting.md), [error kinds and codes](reference/errors.md) |

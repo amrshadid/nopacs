@@ -19,7 +19,7 @@ import (
 
 // hashTree is the outside check of a storage directory: Python's hashlib
 // reads every file under the root given and prints, as JSON, each file's
-// path below the root and its SHA-256, without any of NoPACs' code.
+// path below the root and its SHA-256, without any of nopacs' code.
 const hashTree = `
 import hashlib, json, os, sys
 root = sys.argv[1]

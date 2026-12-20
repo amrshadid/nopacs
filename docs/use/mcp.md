@@ -1,6 +1,6 @@
 # AI assistants over MCP
 
-<!-- description: Let an AI assistant read and help run NoPACs over the Model Context Protocol, with identifying values masked before they reach it. -->
+<!-- description: Let an AI assistant read and help run nopacs over the Model Context Protocol, with identifying values masked before they reach it. -->
 
 [Documentation index](../README.md) · [The command line](command-line.md) · [Searching a tenant](searching.md) · [The security model](../concepts/security.md)
 
@@ -40,7 +40,7 @@ what a tool answers to the model that writes its replies, and that model
 usually runs at an outside company. A masked key keeps what it can read to
 the de-identified archive; whether that vendor may see even de-identified
 data is your site's decision and your agreement with the vendor, not
-NoPACs'. De-identified data can still point to a person
+nopacs'. De-identified data can still point to a person
 ([what masking protects, and what it does not](#what-masking-protects-and-what-it-does-not)).
 
 ## 1. Make a masked key with a grant
@@ -477,14 +477,14 @@ them shows an original value, as it was or changed.
 
 It protects against:
 
-- **An original value reaching the assistant through NoPACs**, and so its
+- **An original value reaching the assistant through nopacs**, and so its
   host and its model's vendor.
 - **A confused or manipulated assistant moving data.** No tool sends or
   retrieves, a download writes only inside the folder you named, a package's
   link is written to a private file in `--links-dir` and never answered, and
   the server refuses a masked key
   everything that chooses a destination. Data cannot be sent out through
-  NoPACs, whatever the assistant is told; a package's link leaves your
+  nopacs, whatever the assistant is told; a package's link leaves your
   computer only if you pass its file on.
 - **Bulk or irreversible acts**: batch deletes, lifting a delete's hold,
   changes to keys, administrator grants.
@@ -519,7 +519,7 @@ It does not protect against:
   way: it holds no picture.
 - **Instructions hidden in the data.** A study description, a report's text
   or an encapsulated document is text from outside, and a model may obey it
-  as if it were an instruction (prompt injection). NoPACs answers such text
+  as if it were an instruction (prompt injection). nopacs answers such text
   marked as data and cut to a bound, and moves no data whatever it says; but
   if the same assistant also has a web, mail or shell tool, injected text
   can make it send what it read elsewhere. Give the assistant no tool that

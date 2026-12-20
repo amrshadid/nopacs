@@ -288,7 +288,7 @@ shows one state in the STATUS column:
                and it is draining; try again in a moment
   down         the server did not answer, with the reason: nothing listens, the
                connection or its certificate failed, the address is not a
-               NoPACs server (it has no health service), or something in front
+               nopacs server (it has no health service), or something in front
                of it refused the health call
   key refused  the server serves but did not take the key (unknown, expired,
                revoked or outside its network rules), or the key file or the

@@ -522,7 +522,7 @@ jobs:
 
   # The proof of this version (scripts/prove/run.sh): the binaries built as make
   # build builds them, the Linux one started for real, and every claim of this
-  # version shown by tools that are not NoPACs. Postgres is a service
+  # version shown by tools that are not nopacs. Postgres is a service
   # container the script uses for its tenant databases, and stops and starts
   # again to show that a tenant stops alone; the second operating system user
   # is made with sudo. NOPACS_PROVE_STRICT=1: nothing may be skipped here,

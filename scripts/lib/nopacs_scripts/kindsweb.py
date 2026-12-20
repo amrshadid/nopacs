@@ -3,7 +3,7 @@
 bodies cut into parts, DICOM JSON compared with pydicom's, the frames
 pydicom says a file holds, and the study and series a stored file is found
 under. Plain functions; they judge with pydicom and the standard library
-alone and import none of NoPACs' code.
+alone and import none of nopacs' code.
 """
 
 import re

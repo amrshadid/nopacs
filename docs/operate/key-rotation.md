@@ -1,6 +1,6 @@
 # Rotating the installation key file
 
-<!-- description: Replace the NoPACs installation key file: every secret sealed again under a new version, what to do when it stops, and what it does not protect. -->
+<!-- description: Replace the nopacs installation key file: every secret sealed again under a new version, what to do when it stops, and what it does not protect. -->
 
 [Documentation index](../README.md) · [The security model](../concepts/security.md#secrets-at-rest) · [Encryption at rest](encryption-at-rest.md) · [Backup](backup.md)
 
@@ -70,7 +70,7 @@ it seals what is left under the older version and adds none. Only when it was st
 end, with every value already sealed again, does the next run add one more version; that does
 no harm.
 
-A tenant whose database does not answer, or is of another version of NoPACs, is named and left
+A tenant whose database does not answer, or is of another version of nopacs, is named and left
 as it was, and the command exits with status 9. Its secrets open as before. Bring the
 database back and run `key rotate` again. Until then the command adds no further version,
 since it cannot tell what that tenant's values are under.

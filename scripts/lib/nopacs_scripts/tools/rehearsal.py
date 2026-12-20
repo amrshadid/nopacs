@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The data of a restore rehearsal and its comparisons, outside NoPACs.
+"""The data of a restore rehearsal and its comparisons, outside nopacs.
 
     rehearsal.py studies OUT --corpus DIR [--patients 2 --studies 2 --series 2 --instances 6]
     rehearsal.py series BEFORE AFTER

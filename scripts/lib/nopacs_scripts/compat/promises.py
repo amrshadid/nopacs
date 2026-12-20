@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What an archive answers for, asked of NoPACs and of dcm4chee-arc in the
+"""What an archive answers for, asked of nopacs and of dcm4chee-arc in the
 same words: a storage commitment (PS3.4 Annex J), and a rejection note of each
 title of IHE's Imaging Object Change Management (RAD TF-2 4.66; PS3.16 CID
 7010). pynetdicom asks and sends, highdicom writes the notes and QIDO-RS tells
-what is still shown. The archives' own requests for a commitment from NoPACs
+what is still shown. The archives' own requests for a commitment from nopacs
 are here too.
 """
 
@@ -73,11 +73,11 @@ class Peer:
 
 
 class Nopacs(Peer):
-    """NoPACs decides after it has answered: a study is archived once its
+    """nopacs decides after it has answered: a study is archived once its
     receiver has been quiet, and a note is then applied by a job."""
 
     def __init__(self, p):
-        super().__init__("NoPACs", p.ports[NOTES], "NOPACS", DICOMwebClient(url=p.web_url(NOTES), headers={"Authorization": "Bearer " + p.key}))
+        super().__init__("nopacs", p.ports[NOTES], "NOPACS", DICOMwebClient(url=p.web_url(NOTES), headers={"Authorization": "Bearer " + p.key}))
         self.p = p
 
     def settle(self):
@@ -99,7 +99,7 @@ class Nopacs(Peer):
 
 
 def peers(p, dcm4chee):
-    """NoPACs and dcm4chee-arc, for the same questions."""
+    """nopacs and dcm4chee-arc, for the same questions."""
     return [Nopacs(p), Peer("dcm4chee-arc", dcm4chee.dimse, dcm4chee.aet, dcm4chee.client())]
 
 
@@ -150,7 +150,7 @@ def rejections(p, dcm4chee, work):
 def commitment_questions(p, dcm4chee, files, address):
     """{question: {archive: its answer}}: instances it holds, one it does not
     hold, and one named with another SOP class than its own (PS3.4 J.3.3). The
-    reports come to one port: NoPACs' over the loopback address, dcm4chee-arc's
+    reports come to one port: nopacs' over the loopback address, dcm4chee-arc's
     over the containers' gateway where that is another address (Linux)."""
     ct, mr = (next(f for f in files if f.name == n) for n in ("CT", "MR"))
     names = [os.path.basename(f.path) for f in (ct, mr)]
@@ -185,7 +185,7 @@ def told(answer):
 
 
 def orthanc_commitment(orthanc, f, port, host):
-    """Orthanc sends a file to NoPACs and asks for its commitment."""
+    """Orthanc sends a file to nopacs and asks for its commitment."""
     ids = orthanc.load([f])
     orthanc.ask("PUT", "/modalities/nopacs", {"AET": "NOPACS", "Host": host, "Port": port, "AllowStorageCommitment": True})
     ok, said = orthanc.ask("POST", "/modalities/nopacs/store", {"Resources": [ids[f.sop]], "Synchronous": True, "StorageCommitment": True})
@@ -196,7 +196,7 @@ def orthanc_commitment(orthanc, f, port, host):
 
 
 def dcm4chee_commitment(dcm4chee, study_uid):
-    """dcm4chee-arc asks NoPACs to commit to a study it sent before."""
+    """dcm4chee-arc asks nopacs to commit to a study it sent before."""
     def request():
         status, said = dcm4chee.request("POST", "/aets/%s/rs/studies/%s/stgcmt/dicom:NOPACS" % (dcm4chee.aet, study_uid))
         return "" if status in (200, 202) else "HTTP %d %s" % (status, said[:200])

@@ -6,7 +6,7 @@
 
 A study link lets a DICOMweb viewer outside your platform read **one study** of
 a tenant, read-only, until the link expires or is revoked. A platform built on
-NoPACs makes it with its own key, after it has checked its own permissions, and
+nopacs makes it with its own key, after it has checked its own permissions, and
 gives it to the viewer of the person it shows the study to. The platform's key,
 which reads the whole tenant, never reaches a browser, and no DICOM passes
 through the platform's server.
@@ -110,7 +110,7 @@ window.config = {
     namespace: '@ohif/extension-default.dataSourcesModule.dicomweb',
     sourceName: 'nopacs',
     configuration: {
-      friendlyName: 'NoPACs',
+      friendlyName: 'nopacs',
       name: 'nopacs',
       qidoRoot: 'https://archive.example.org:8443/study-links/lab1/nopacslink_…/dicom-web',
       wadoRoot: 'https://archive.example.org:8443/study-links/lab1/nopacslink_…/dicom-web',

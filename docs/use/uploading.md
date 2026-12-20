@@ -1,6 +1,6 @@
 # Uploading files from your computer
 
-<!-- description: Upload DICOM files from a folder on your computer into a NoPACs tenant with nopacs upload, and see what became of each file. -->
+<!-- description: Upload DICOM files from a folder on your computer into a nopacs tenant with nopacs upload, and see what became of each file. -->
 
 [Documentation index](../README.md) · [The archive by role](by-role.md) · [A reception, end to end](receiving.md) · [The command line on another machine](../start/remote-cli.md)
 

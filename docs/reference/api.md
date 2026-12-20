@@ -2,7 +2,7 @@
 
 # API reference
 
-<!-- description: Every service and method of the NoPACs API, from its protobuf contract: paths, streaming, the role each needs, and what it does. -->
+<!-- description: Every service and method of the nopacs API, from its protobuf contract: paths, streaming, the role each needs, and what it does. -->
 
 This page lists every service and method of the API, made from the contract in `api/proto/nopacs/v1`: its
 paths, whether it streams, the role it needs and what it does. The contract's own comments, which this page

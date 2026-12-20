@@ -1,6 +1,6 @@
 # nopacs
 
-The TypeScript client of a NoPACs archive's API. Its code is generated from the
+The TypeScript client of a nopacs archive's API. Its code is generated from the
 protobuf contract in `api/proto` with `@bufbuild/protoc-gen-es`, so it has every
 service and message the contract has; a thin layer on top opens the
 connection, sends the key and turns failures into one error class.
@@ -38,7 +38,7 @@ for await (const tenant of pages(nopacs.tenants.listTenants, { pageSize: 50 }, "
 ```
 
 A browser on another origin can call the server only if the server, or a proxy
-in front of it, answers the browser's cross-origin (CORS) check; NoPACs' server
+in front of it, answers the browser's cross-origin (CORS) check; nopacs' server
 does not add CORS headers itself. The key is a secret: do not put one in a page
 that others can read.
 

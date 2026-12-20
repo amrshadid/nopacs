@@ -14,7 +14,7 @@ import (
 
 // WriteSample writes a small tenant into s: two setting overrides, one of
 // them set twice and one removed, and the audit entries of each change plus
-// one refusal, so that a tool other than NoPACs can read what the driver
+// one refusal, so that a tool other than nopacs can read what the driver
 // wrote. It leaves 2 settings and 5 audit entries.
 func WriteSample(tb testing.TB, s tenant.Store) {
 	tb.Helper()

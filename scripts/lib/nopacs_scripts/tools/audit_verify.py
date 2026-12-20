@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Verify an exported audit log without NoPACs: the chain with hashlib, each
+"""Verify an exported audit log without nopacs: the chain with hashlib, each
 checkpoint's Ed25519 signature with openssl, against public keys the auditor
 names on the command line.
 
@@ -78,7 +78,7 @@ Exit status: 0 and a summary on standard output when everything holds; 1 and
 "audit_verify: <KIND> at seq <n>: <detail>" on standard error for the first
 problem; 2 for a mistake in the command line. openssl must be 3.0 or later
 (the macOS system LibreSSL has no Ed25519): OPENSSL in the environment, or
---openssl, or the one on the PATH. Nothing of NoPACs' is used.
+--openssl, or the one on the PATH. Nothing of nopacs' is used.
 """
 
 import argparse

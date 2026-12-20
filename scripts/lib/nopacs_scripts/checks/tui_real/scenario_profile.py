@@ -68,7 +68,7 @@ def to_profiles(s, scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "profiles")
     scene.expect(s, "Profiles of lab", "choosing profiles opens the tenant's profiles")
 

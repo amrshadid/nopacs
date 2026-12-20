@@ -76,7 +76,7 @@ in it.
 `nopacs dataset snapshot show` prints the snapshot's time, totals and digest,
 `members` its list, a page at a time.
 
-## The digest, checked without NoPACs
+## The digest, checked without nopacs
 
 The digest is the SHA-256 of the members written as text, one line each, in
 ascending byte order of their SOP Instance UIDs. A line is these fields, with a

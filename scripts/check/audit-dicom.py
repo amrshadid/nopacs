@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' DICOM audit messages against PS3.15 A.5.1.1's schema.
+"""Check nopacs' DICOM audit messages against PS3.15 A.5.1.1's schema.
 
 The work is in nopacs_scripts.checks.auditdicom; this file only starts it.
 """

@@ -17,7 +17,7 @@ import (
 // How a column of PS3.15 Table E.1-1 becomes a base. The DICOM library
 // holds the table (anonymize.ProfileTable), every attribute with its code
 // in the basic profile's column and in each option's, the combined codes
-// unresolved, and NoPACs keeps no copy of it. Each column is read into
+// unresolved, and nopacs keeps no copy of it. Each column is read into
 // annexERows and annexEDocument makes the base's rules, one per attribute
 // the column gives a code, in the table's order, so a later base (an
 // option) overrides an earlier one (the basic profile) as PS3.15 E.3 says

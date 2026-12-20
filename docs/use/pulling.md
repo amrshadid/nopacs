@@ -22,7 +22,7 @@ checksums apply as to anything a scanner sends.
   - **C-MOVE** (the default for a DICOM node): a DIMSE receiver. The node opens
     an association to it and sends each file; the C-MOVE names the receiver's
     AE title as its destination. The node's own table must route that AE title
-    to the receiver's host and port (NoPACs cannot check that), and the
+    to the receiver's host and port (nopacs cannot check that), and the
     receiver's callers must admit the AE title the node calls with
     (`--store-aet` on the node, by default its `--called-aet`).
   - **C-GET** and **DICOMweb**: a receiver of type `job`, which only the

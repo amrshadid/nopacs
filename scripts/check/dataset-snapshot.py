@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' dataset snapshots with curl, shasum, tar, bagit.py and dcmdump.
+"""Check nopacs' dataset snapshots with curl, shasum, tar, bagit.py and dcmdump.
 
 The work is in nopacs_scripts.checks.dataset_snapshot; this file only starts it.
 """

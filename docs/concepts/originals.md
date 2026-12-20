@@ -1,6 +1,6 @@
 # Where identifying originals can be
 
-<!-- description: Every place where a file with the patient's identity can be in a NoPACs installation, for how long it stays there, who can read it, how to clear it. -->
+<!-- description: Every place where a file with the patient's identity can be in a nopacs installation, for how long it stays there, who can read it, how to clear it. -->
 
 [Documentation index](../README.md) · [De-identification](deidentification.md) · [The lifecycle of a file](lifecycle.md) · [The security model](security.md) · [Correcting archived data](../use/correcting.md)
 
@@ -32,7 +32,7 @@ flowchart LR
 | **Replicas** of such a storage | The same | As the storage | The purge reaches every replica |
 | **Older versions in a bucket** | Until the purge, or the end of the bucket's object lock | Whoever can read the bucket | The purge deletes the versions unless the storage says to keep them; it records what it could not delete |
 | **Deleted data waiting for its purge** | `delete.grace`: 7 days unless changed | Nobody through the server; whoever reads the disk | `nopacs correction purge <tenant> <id>` |
-| **A directory you import from** | NoPACs never changes it | Your own rules | You do |
+| **A directory you import from** | nopacs never changes it | Your own rules | You do |
 
 Is a tenant allowed to archive as received? It is not, unless an administrator
 of the installation allowed it:
@@ -70,7 +70,7 @@ receiver that archives as received, puts it everywhere the label goes.
 
 ## Copies outside the archive
 
-NoPACs cannot reach these. Keep a list of them.
+nopacs cannot reach these. Keep a list of them.
 
 - **Backups**: encrypted, and they hold the databases, not the image files. An
   original that was deleted later is still described in an older backup of a

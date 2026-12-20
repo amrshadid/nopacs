@@ -20,7 +20,7 @@ func (a *app) newLicenses() *cobra.Command {
 		Short: "Print the third-party licenses of this program",
 		Long: `Print the license of Go and of every module this program is built from, in
 full, as their terms require to accompany the program, and the notice of the
-head template the server's defacing uses. NoPACs itself is under the Apache
+head template the server's defacing uses. nopacs itself is under the Apache
 License, Version 2.0. It does not contact a server.`,
 		Example: `  nopacs licenses`,
 		Args:    noArgs,

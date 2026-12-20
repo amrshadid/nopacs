@@ -1,6 +1,6 @@
 # Changing a schema
 
-<!-- description: How to change a NoPACs database schema: the baseline file per driver, migrations, and the contract suite both drivers pass. -->
+<!-- description: How to change a nopacs database schema: the baseline file per driver, migrations, and the contract suite both drivers pass. -->
 
 [Documentation index](../../README.md) · [Architecture](../architecture.md) · [Testing](../testing.md) · Guides: [a database driver](database-driver.md) · [a storage driver](storage-driver.md) · [an API method](api-method.md) · [an event type](event-type.md)
 

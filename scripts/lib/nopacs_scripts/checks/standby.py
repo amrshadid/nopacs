@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check that an installation on Postgres survives the loss of its host, a
-person starting a second server, with tools that are not NoPACs.
+person starting a second server, with tools that are not nopacs.
 
 Two hosts are made on this machine. The first holds a server, a master and a
 tenant on Postgres, and a directory storage both hosts reach; the second holds

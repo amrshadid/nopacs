@@ -17,13 +17,13 @@ import (
 )
 
 // TestRootHelpExplainsTheArchive guards the first page a person reads: it says
-// what NoPACs is, draws how the things connect, gives the first steps, and
+// what nopacs is, draws how the things connect, gives the first steps, and
 // lists the commands by task; the connection rules and the exit codes are
 // asked for by name and are not on it.
 func TestRootHelpExplainsTheArchive(t *testing.T) {
 	out := runWith(nil, "--help").stdout
 	for _, want := range []string{
-		"NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,",
+		"nopacs is a medical imaging archive. It receives DICOM, de-identifies it,",
 		"How the things fit together:", "└ tenant", "├ storage", "├ receiver", "patient > study > series > instance",
 		"First steps", "nopacs tenant create lab1", "nopacs tenant status lab1",
 		"Set up a tenant:", "Find and read:", "Move data in and out:", "Watch arrivals:", "Change and keep:", "Access:",

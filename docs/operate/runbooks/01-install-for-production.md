@@ -1,12 +1,12 @@
 # Runbook 01: Install for production
 
-<!-- description: Install a NoPACs server for production step by step: Postgres, the key file and its copy, TLS, a systemd service, and the check that it runs. -->
+<!-- description: Install a nopacs server for production step by step: Postgres, the key file and its copy, TLS, a systemd service, and the check that it runs. -->
 
-[Documentation index](../../README.md) · Next: [02 A tenant and access](02-tenant-and-access.md) · [Install](../../start/install.md) · [Running NoPACs](../running.md)
+[Documentation index](../../README.md) · Next: [02 A tenant and access](02-tenant-and-access.md) · [Install](../../start/install.md) · [Running nopacs](../running.md)
 
 ## Goal
 
-A NoPACs server on Linux that keeps its records in Postgres, answers over TLS,
+A nopacs server on Linux that keeps its records in Postgres, answers over TLS,
 and starts again by itself after a reboot. About an hour of work.
 
 ## Before you start

@@ -21,7 +21,7 @@ import (
 const transcodePythonEnv = "NOPACS_CHECK_TRANSCODE_PYTHON"
 
 // TestTranscodedReadsWithDicomwebClient guards DICOMweb's lossless
-// transcoding against clients that are not NoPACs': an archive of RLE, JPEG-LS
+// transcoding against clients that are not nopacs': an archive of RLE, JPEG-LS
 // lossless and JPEG 2000 lossless instances and a CT is read by
 // dicomweb-client asking Explicit VR Little Endian (every instance decoded,
 // its samples pydicom's), `*` (the stored bytes) and a lossy syntax (406),

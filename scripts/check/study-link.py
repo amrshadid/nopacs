@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' study links with curl, dicomweb-client and pydicom.
+"""Check nopacs' study links with curl, dicomweb-client and pydicom.
 
 The work is in nopacs_scripts.checks.study_link; this file only starts it.
 """

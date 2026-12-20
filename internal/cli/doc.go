@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package cli is the command line of NoPACs: the commands that operate an
+// Package cli is the command line of nopacs: the commands that operate an
 // installation through its API, built with cobra.
 //
 // Every command is a client of the API and nothing else. It parses its

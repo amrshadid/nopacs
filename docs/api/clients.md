@@ -1,6 +1,6 @@
 # The clients
 
-<!-- description: The Python and TypeScript clients of the NoPACs API: generated from the contract, with key handling, one error type, retries and paging. -->
+<!-- description: The Python and TypeScript clients of the nopacs API: generated from the contract, with key handling, one error type, retries and paging. -->
 
 [Documentation index](../README.md) · [The API: an overview](overview.md) · [Receiving through the API](reception-walkthrough.md)
 
@@ -102,5 +102,5 @@ HTTP ([the overview](overview.md)).
 
 The clients carry the server's version and follow the contract as it stands, which is
 not yet frozen. The contract is checked for breaking changes against the previous commit on
-each change (`make proto-breaking`), but the first release, v0.1.0-rc.1, is a pre-release and promises no version of the
+each change (`make proto-breaking`), but the newest release, v0.1.0-rc.2, is a pre-release and promises no version of the
 contract yet.

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to NoPACs are written here. The form is
+All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -8,6 +8,13 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- The name is written nopacs, in lowercase, everywhere a person reads it: the
+  programs, the documentation and the site. The values the archive writes into
+  audit messages and into De-identification Method (0012,0063) keep the
+  spelling NoPACs, so what is stored already and what is stored next are found
+  by one search.
+- A new logo, README and documentation site, designed by soumen02, in green,
+  light and dark; the programs draw their name in the logo's green.
 - `nopacs-server init --json` prints what it made (data directory, key file
   path, master database) as one JSON document with no secret in it; `init`
   never asks a question.
@@ -40,7 +47,7 @@ All notable changes to NoPACs are written here. The form is
   features and their proof, what was measured and what was not, what is
   supported, and a viewer behind a login.
 - A page says what happened when the same public files were moved in and out of
-  NoPACs with dcmtk, pynetdicom, dicomweb-client, Orthanc and dcm4chee-arc,
+  nopacs with dcmtk, pynetdicom, dicomweb-client, Orthanc and dcm4chee-arc,
   with the cause of each difference ([with other
   products](docs/reference/compatibility.md)); `make check-compatibility` runs
   it.

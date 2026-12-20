@@ -79,7 +79,7 @@ func renderScreens(string) (string, error) {
 		"- **Purpose** is the line the program draws under the title. A form has none: it says what it is for in its own introduction.\n" +
 		"- **Who may open it** is who the program offers the screen to. It only keeps the program from offering what would be refused: the server checks every call whatever the screen is.\n" +
 		"- **Keys** are the letters on this screen that open another place.\n" +
-		"- **API methods** are every method of the NoPACs API the screen calls, as `Service.Method`; see the [API reference](api.md).\n" +
+		"- **API methods** are every method of the nopacs API the screen calls, as `Service.Method`; see the [API reference](api.md).\n" +
 		"- **Command** is the command of the command line that does the same; see the [command reference](commands.md).\n" +
 		"- **Undo** says how a change made here is taken back, or that it cannot be. A screen that only reads says so.\n")
 	for _, s := range order {

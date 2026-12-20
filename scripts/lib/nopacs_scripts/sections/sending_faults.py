@@ -2,7 +2,7 @@
 """The sections of the proof of sending about faults and trust: a peer behind
 TLS, a peer down then up, a damaged archived byte, a peer out of resources,
 secrets, role refusals, and a kill on Postgres. sending.py runs them; each
-reads what happened only with tools that are not NoPACs: dcmtk's storescp and
+reads what happened only with tools that are not nopacs: dcmtk's storescp and
 openssl, pynetdicom, Orthanc's REST API, Python's sqlite3 and the files on
 disk."""
 
@@ -53,7 +53,7 @@ def make_certificates(p):
     def ossl(*args):
         subprocess.run(["openssl", *args], cwd=d, check=True, capture_output=True, timeout=60)
     ossl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", "ca.key",
-         "-out", "ca.pem", "-days", "2", "-subj", "/CN=NoPACs proof authority")
+         "-out", "ca.pem", "-days", "2", "-subj", "/CN=nopacs proof authority")
     ossl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", "peer.key", "-out", "peer.csr",
          "-subj", "/CN=127.0.0.1")
     with open(os.path.join(d, "ext"), "w") as f:

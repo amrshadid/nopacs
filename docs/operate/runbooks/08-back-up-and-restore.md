@@ -1,6 +1,6 @@
 # Runbook 08: Back up, and rehearse a restore
 
-<!-- description: Back up a NoPACs installation, copy its storages, and prove the backup by restoring it on a spare machine that cannot touch the live archive. -->
+<!-- description: Back up a nopacs installation, copy its storages, and prove the backup by restoring it on a spare machine that cannot touch the live archive. -->
 
 [Documentation index](../../README.md) · Before: [07 Daily checks](07-daily-checks.md) · Next: [09 Upgrade](09-upgrade.md) · [Backup and restore in full](../backup.md)
 

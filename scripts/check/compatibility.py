@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs beside other DICOM products: the same files into it and out of it.
+"""Check nopacs beside other DICOM products: the same files into it and out of it.
 
 The work is in nopacs_scripts.checks.compatibility; this file only starts it.
 """

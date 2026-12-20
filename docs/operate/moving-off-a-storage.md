@@ -2,7 +2,7 @@
 
 <!-- description: Move a tenant's data to a new storage without downtime: attach a replica, prove it holds the same data, then switch. -->
 
-[Documentation index](../README.md) · [Replica storages](replicas.md) · [Running NoPACs](running.md) · [Scrub coverage](scrub-coverage.md) · [Backup, restore and moving a tenant](backup.md)
+[Documentation index](../README.md) · [Replica storages](replicas.md) · [Running nopacs](running.md) · [Scrub coverage](scrub-coverage.md) · [Backup, restore and moving a tenant](backup.md)
 
 To move a tenant's data from one storage to another (a directory to a bucket, an old disk to
 a new one, one account to another) you make the new storage a **replica** of the old, prove
@@ -20,7 +20,7 @@ refuses until the checks of steps 2 and 4 have been made.
 |---|---|---|
 | 1. Copy | `replica attach`, then `replica list` | every series in step on the new storage |
 | 2. Scrub the replica | `job scrub --storage NEW` | every object read there, no finding |
-| 3. Check without NoPACs | a script reading straight from the store | sizes, SHA-256 and DICOM parse equal |
+| 3. Check without nopacs | a script reading straight from the store | sizes, SHA-256 and DICOM parse equal |
 | 4. Rebuild compare from it alone | `job rebuild --mode compare --from-storage NEW` | no difference from the catalog |
 | 5. Switch | `switch --validate`, then `switch --confirm` | the new place is the primary |
 
@@ -59,10 +59,10 @@ holds. The switch is refused unless the replica has had a clean scrub since its 
 ended. A scrub reads every byte, so for a large tenant it takes as long as copying did:
 [scrub coverage](scrub-coverage.md) has the arithmetic.
 
-## 3. Check without NoPACs
+## 3. Check without nopacs
 
-NoPACs checking its own copy is not proof enough for a move, so read a sample with tools
-that are not NoPACs: hash each object, parse it as DICOM, and compare with the size and
+nopacs checking its own copy is not proof enough for a move, so read a sample with tools
+that are not nopacs: hash each object, parse it as DICOM, and compare with the size and
 SHA-256 the catalog holds. `nopacs replica verify` draws the sample
 (`ReplicaService.VerifySample`): a random sample of the instances the storage holds (for a
 replica, those of its series in step), each with its key relative to the storage's directory
@@ -78,11 +78,11 @@ The table's keys hold UIDs as received: keep the file with the care the archive 
 needs, and delete it after. The script below reads that file (lines starting with `#` and
 the header line are skipped; the first three columns are `key`, `size`, `sha256`) and needs
 pydicom (and boto3 for a bucket). It reads straight from the directory or the bucket, with
-no NoPACs code:
+no nopacs code:
 
 ```python
 #!/usr/bin/env python3
-"""Read sampled objects straight from a storage, without NoPACs.
+"""Read sampled objects straight from a storage, without nopacs.
 
 usage: check_sample.py sample.tsv --dir /srv/nopacs/lab1-new
        check_sample.py sample.tsv --bucket nopacs-lab1 --prefix nopacs/lab1/ --endpoint URL
@@ -241,7 +241,7 @@ it.
 ## After the switch
 
 The old storage is now the replica `newb`. It keeps its files and keeps being copied to, so
-you have a second copy, and NoPACs deletes nothing on it. When you are satisfied, make it an
+you have a second copy, and nopacs deletes nothing on it. When you are satisfied, make it an
 ordinary storage again and then remove its configuration:
 
 ```

@@ -18,7 +18,7 @@ import (
 // "Searching a tenant", cut to what a condition can say; a tenant's own
 // fields come from search_attributes, so nothing here goes stale with the
 // registry.
-const mcpConditions = "# The condition language of a NoPACs search\n\n" +
+const mcpConditions = "# The condition language of a nopacs search\n\n" +
 	"A condition chooses rows by the values their archived (de-identified) files hold. Examples:\n\n" +
 	"```\n" +
 	"Modality == \"MR\" and SliceThickness < 1.5\n" +
@@ -74,7 +74,7 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 // read by its URI).
 func (t *mcpTools) resources(ctx context.Context) ([]mcp.Resource, error) {
 	out := []mcp.Resource{
-		{URI: mcpGuideURI, Name: "agent-guide", Title: "NoPACs agent guide", MIMEType: "text/plain",
+		{URI: mcpGuideURI, Name: "agent-guide", Title: "nopacs agent guide", MIMEType: "text/plain",
 			Description: "The tools that show a series' images, then every command of the nopacs command line with its flags, the shape of its JSON and its exit codes."},
 		{URI: mcpConditionsURI, Name: "condition-language", Title: "The condition language", MIMEType: "text/markdown",
 			Description: "How to write the condition of a search: comparisons, fields, levels, and what is refused."},

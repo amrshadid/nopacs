@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check lossless transcoding against tools that are not NoPACs: pynetdicom
+"""Check lossless transcoding against tools that are not nopacs: pynetdicom
 peers, dcmtk's getscu, dicomweb-client, pydicom and Pillow.
 
 Usage: transcode.py <mode> <spec.json> [...]
