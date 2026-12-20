@@ -427,8 +427,9 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 		Drivers: map[string]registry.Driver{master.SQLiteDriver: driver.SQLiteTenants{DataDir: e.data}, master.PostgresDriver: e.pg},
 		Now:     e.now,
 		// Generous deadlines: a real SQLite open, or a ping of one, on a
-		// loaded runner can take seconds, and no test here is about them.
-		Interval: interval, OpenTimeout: 30 * time.Second, PingTimeout: 10 * time.Second, MaxOpening: 4,
+		// loaded runner can take seconds, a tenant made from nothing there
+		// took more than thirty, and no test here is about them.
+		Interval: interval, OpenTimeout: 2 * time.Minute, PingTimeout: 10 * time.Second, MaxOpening: 4,
 		Log: logger, NewID: e.newID,
 	})
 	if err != nil {

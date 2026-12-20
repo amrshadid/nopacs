@@ -31,21 +31,7 @@ func longFile(t *testing.T) string {
 	if err := os.WriteFile(p, testkit.LongHeader(t, b, 6000), 0o600); err != nil { // #nosec G703 -- the test's own directory.
 		t.Fatal(err)
 	}
-	rel, err := filepath.Rel(mustAbs(t, corpusDir), p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rel
-}
-
-// mustAbs returns p as an absolute path.
-func mustAbs(t *testing.T, p string) string {
-	t.Helper()
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return abs
+	return p
 }
 
 // seriesValues returns every value the search tables hold of each series

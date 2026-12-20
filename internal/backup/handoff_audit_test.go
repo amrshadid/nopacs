@@ -37,10 +37,12 @@ func (r *rig) tenantAuditAt(n int, at time.Time) {
 }
 
 // sealTenant seals the rig's tenant's log to its end as installation with
-// the audit key of keys.
+// the audit key of keys, on the rig's clock: it archived on that one, which
+// runs ahead of the machine's, so on a slow machine the entries are dated
+// more than the skew a checkpoint allows past the machine's time.
 func (r *rig) sealTenant(keys *secret.Keys, installation string) master.AuditCheckpoint {
 	r.t.Helper()
-	return r.sealTenantAt(keys, installation, time.Now)
+	return r.sealTenantAt(keys, installation, r.clock.Now)
 }
 
 // sealTenantAt is sealTenant with the clock now.
@@ -77,9 +79,12 @@ func (r *rig) exportErr() error {
 // checkpoint, by seq and digest, to the target's.
 func TestHandOffResealsTheAuditLog(t *testing.T) {
 	r := newRig(t, false)
+	// The import seals on the machine's clock: the fast one the archive runs
+	// on starts behind it, so it is not past the skew on a slow machine.
+	r.clock.start = time.Now().Add(time.Minute)
 	r.archive(studyFiles...)
 	r.tenantAudit(30)
-	src := r.sealTenant(r.keys, r.id)
+	src := r.sealTenantAt(r.keys, r.id, time.Now)
 	if err := r.st.SetAuditAnchor(r.ctx, master.AuditAnchor{Log: master.MasterAuditLog, To: 1, Digest: master.AuditDigest{1}}); err != nil {
 		t.Fatal(err)
 	}
