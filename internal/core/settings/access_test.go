@@ -76,6 +76,14 @@ func TestAccessBounds(t *testing.T) {
 		AccessBlockTime:     {"1s": true, "7d": true, "8d": false, "0m": false, "15m": true},
 		KeyMaxLifetime:      {"1h": true, "3650d": true, "59m": false, "3651d": false},
 		KeyExpiryWarning:    {"1h": true, "365d": true, "7d": true, "59m": false, "366d": false},
+		// Tenants' names as a tenant's own rule has them, each once; empty
+		// turns key requests off.
+		KeyRequestTenants: {"": true, "lab1": true, "lab1,lab-2": true, "lab1,lab1": false, "Lab1": false, "lab1, lab2": false,
+			"1lab": false, "lab1,": false, "con": false},
+		KeyRequestPerAddress:    {"1": true, "1000": true, "0": false, "1001": false, "05": false},
+		KeyRequestOpenPerTenant: {"1": true, "100000": true, "0": false, "100001": false},
+		KeyRequestOpen:          {"1": true, "100000": true, "0": false, "100001": false},
+		KeyRequestLifetime:      {"1h": true, "8h": true, "7d": true, "59m": false, "8d": false},
 		// One header, written one way: no list, no other case, no other
 		// header name.
 		AccessForwardedHeader: {"x-forwarded-for": true, "forwarded": true, "X-Forwarded-For": false, "Forwarded": false,

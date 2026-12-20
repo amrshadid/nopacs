@@ -1,6 +1,6 @@
 # A reception, end to end
 
-<!-- description: Follow one DICOM reception through NoPACs, from a sender's first file to a verified, de-identified series in storage. -->
+<!-- description: Follow one DICOM reception through nopacs, from a sender's first file to a verified, de-identified series in storage. -->
 
 [Documentation index](../README.md) · [Architecture](../develop/architecture.md) · [Receiving through the API](../api/reception-walkthrough.md) · [Reading the archive](reading.md)
 
@@ -41,6 +41,47 @@ is, so a title alone is a check only on a network the site trusts.
 To open a receiver to every caller that reaches its port, give `--any-caller`
 instead of a rule. A receiver is open to everyone only when you say so, and
 `receiver show` prints it as `any caller`.
+
+In the interactive program, a receiver is added from the tenant's DICOM nodes
+(`a`, then the direction and a name). The form checks what you typed before it
+calls the server and puts the cursor on the first wrong field. The profile is
+picked first (archiving as received is a choice only where the tenant allows it).
+The port of a DICOM receiver is a list of the ports the installation allotted to
+the tenant that no receiver holds yet; another allotted port can be typed, and
+when none is free the form names the setting (`receiver.ports`) an administrator
+changes. Esc asks before it drops typed values. After the save the program says
+what the sender must set. See [the interactive
+program](command-line.md#the-interactive-program).
+
+Admitting a caller lets it send; it does not let it take back what it sent.
+A rejection note (IHE IOCM) is applied only from the callers a receiver's
+rejection policy lists, a narrower list than the one that admits (`TITLE@CIDR`
+or `@CIDR`, never a title alone; key ids for STOW-RS). From anyone else the
+note is archived as an ordinary document. See [Rejection notes from a
+sender](correcting.md#rejection-notes-from-a-sender).
+
+## What a receiver takes
+
+A DIMSE receiver takes every storage class of the DICOM standard this version
+knows, the retired ones old modalities still send included, in every transfer
+syntax of it, unless it lists its own
+([the exact lists](../../CONFORMANCE.md#storage-sop-classes)). What the standard
+does not hold is refused while the association is made, so the sender learns it
+at once and keeps its copy. Two choices on a receiver, both off until someone
+turns them on, take it instead:
+
+- **unknown classes**: a vendor's private storage class (its raw data, say), or
+  a class of a later edition of the standard. The file is placed by its study,
+  series and instance UIDs like any other.
+- **unknown transfer syntaxes**: a vendor's private encoding. The file is kept
+  byte for byte, never converted.
+
+A file whose encoding is not known is never de-identified: at a receiver that
+de-identifies, one in an unknown transfer syntax is held in quarantine
+(`deid_failed`, cause `unreadable`), however it arrived, since nothing can show
+that the patient's name is gone from it. A file that cannot be read at all has
+no study to be placed in, so it is held with its bytes (`not_dicom` or
+`bad_uid`) at every receiver.
 
 ## The flow
 
@@ -84,7 +125,10 @@ or its disk is low, the tenant is at its quota, or the database cannot be reache
 Identify also routes a study at its first reception (the receiver's routes pick
 the storage and may pick a profile), and the archive step claims each instance
 before it puts it; the verify step removes the incoming copies once the catalog
-holds each file with its checksum.
+holds each file with its checksum. Where the tenant or the receiver asks for
+it (`deface`, `--deface`, or an archive rule's `deface`), the archive step also fills the face of each head
+MR or CT series after de-identification and before the put, and holds one it
+cannot deface under `required` ([defacing](defacing.md)).
 
 Every step after the first is a leased unit of work held in the tenant's database,
 so a step can be run again after a crash and changes nothing more. Once a
@@ -117,7 +161,7 @@ Two decisions are separate: whether the archive has **kept** the instance
 has kept an instance when it answers C-STORE status 0000 (Success) for it,
 or, for STOW-RS, an answer of status 200 or 202 whose Referenced SOP
 Sequence (0008,1199) holds an item with that instance's Referenced SOP
-Instance UID (0008,1155). Before it sends that answer NoPACs has written the
+Instance UID (0008,1155). Before it sends that answer nopacs has written the
 file whole to its incoming area and synced the file and its directory entry
 to the server's disk, so a crash or restart after the answer does not drop
 it: the next start takes it up again, and it ends archived, or held in
@@ -215,6 +259,44 @@ separately (NTFS journals its names), so a power loss right after the answer
 may lose the last file named. A person may reject a held file or discard a
 failed reception; each needs a reason and is audited.
 
+### When the database lost the last rows
+
+A database can lose its last commits while the incoming area keeps the files:
+a failover to a PostgreSQL replica that was behind, or a recovery to an earlier
+time. At its next start the server finds such files named by no row. It removes
+one only when the database shows it was let go:
+
+- the last decision made of it let it go: its quarantine record was rejected or
+  put in place of an instance, its reception was discarded, a purged delete
+  cleared it, or the reception that took it on has ended. A later release that
+  still waits for its check keeps the file, whatever came before;
+- or the catalog holds the same bytes, in the form the file's receiver archives
+  in, and the storage has the object. While the storage does not show it, the
+  file stays and the log says so.
+
+Any other file is taken in again as if it had just arrived, by the rules of its
+receiver, or of the one it was last released through, and is archived once or
+held in quarantine with its bytes. One of data a delete removed is held as
+`was_deleted` and not kept. One whose receiver no longer exists is held as
+`unrouted`. One the archive holds only in the other form, de-identified where the
+receiver archives as received or the other way round, is held as `deid_failed`
+for a person to decide: it can be released only through a receiver that
+de-identifies, so to archive it as received, send it again. One that came through a transfer is archived only
+de-identified. The log names each by its receiver and the file's id, and counts
+them under `taken_in`. When the database cannot be read, the start fails, and no
+file it could not judge is removed.
+
+Receivers are in the database too, so their settings go back with it. After a
+recovery to an earlier time, check them before you start the server,
+de-identification above all: the files taken in again are archived by the
+settings they find. With the server stopped, read them in the tenant's database,
+in the table `receivers`, whose column `config` names the de-identification
+profile.
+
+Rows lost for files already archived are another matter: the catalog is
+rebuilt from the storages ([Reconcile a site's own point-in-time
+recovery](../operate/backup.md#reconcile-a-sites-own-point-in-time-recovery)).
+
 ## Its states
 
 ```mermaid
@@ -303,6 +385,37 @@ A visit or run number is given once and never again, whatever is later moved, me
 too long, with a character a label may not hold, or without a part it needs is
 held (quarantined as `bad_label`) with the fault named, never archived under a
 guessed label.
+
+**A late arrival keeps the number it is given.** A receiver names studies
+`ses-{@visit:2}`. A patient's studies dated 1 January and 2 January arrive
+first and become `ses-01` and `ses-02`. A study dated 31 December arrives third
+and becomes `ses-03`, although it is the oldest:
+
+```sh
+nopacs receiver create lab1 scanner1 --storage main --port 11112 --aet NOPACS \
+    --allow-aet-from SCANNER@127.0.0.1/32 --profile research@1 --enabled \
+    --naming-patient 'pat-{#PatientIdentity}' --naming-study 'ses-{@visit:2}' \
+    --naming-series 'ser-{#SeriesInstanceUID}'
+nopacs catalog studies lab1 --order study-date
+```
+
+```text
+PATIENT               STUDY   VISIT  VISIT NO  STUDY DATE  MODALITIES  SERIES  INSTANCES  SIZE     RECEIVER  ARCHIVED
+pat-pvk4ekjuskzhzyej  ses-02  3      2         20260102    CT          1       1          8.8 KiB  scanner1  2026-12-06 14:41:26 +02:00
+pat-pvk4ekjuskzhzyej  ses-01  2      1         20260101    CT          1       1          8.8 KiB  scanner1  2026-12-06 14:41:17 +02:00
+pat-pvk4ekjuskzhzyej  ses-03  1      3         20251231    CT          1       1          8.8 KiB  scanner1  2026-12-06 14:41:36 +02:00
+```
+
+A label never changes once it is given: the paths of the study's files, the
+links to it, exports and anything another system recorded about it stay valid,
+and a label that renumbered the earlier visits when an older study turned up
+would break them. So the label says the order of arrival, not of the date. The
+date order is read from the date: `VISIT` in the catalog is the study's place
+by date (the 31 December study is visit 1), `VISIT NO` is the number its label
+carries; `--order study-date` lists by date, and `nopacs search lab1
+'study.date >= 2025-12-01' --level study` finds studies by date
+([searching](searching.md)). The date is there only when the profile keeps
+`StudyDate`; the basic profile removes it, and the column then shows `-`.
 
 A BIDS-style layout, as an example:
 

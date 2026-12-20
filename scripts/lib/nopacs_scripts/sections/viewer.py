@@ -17,7 +17,7 @@ when a picture is blank or a request failed.
 
   viewer.py --go GO --dcmtk DIR --docker-host UNIX-SOCKET-URL [--keep-shots DIR]
             [--bind ADDRESS] [--thumbnail-rendering wadors|thumbnail]
-            [--omit-quotes] [--dry-run]
+            [--omit-quotes] [--study-link] [--dry-run]
                                                                 (make prove-viewer)
 
 Needs Docker (the containers are named nopacs-viewer-*, removed at the end even
@@ -38,6 +38,12 @@ the page as Authorization: Bearer by a few lines of app-config.js that wrap
 XMLHttpRequest and fetch for the archive's address: OHIF has no setting for
 a static header (see the comment on config_js).
 
+--study-link gives the page a study link instead of the key: two studies are
+archived, "nopacs study link create" makes a link to the CT one, and OHIF is
+configured with the link's own DICOMweb root and nothing else, no wrapper and
+no header. The CT study must draw with no request failed; the MR study, opened
+in the same viewer, must draw nothing and be answered as one not held.
+
 --dry-run does everything but start containers: it serves, archives, writes
 app-config.js and prints the docker commands.
 """
@@ -50,6 +56,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlparse
 
 import pydicom
 from pydicom.uid import generate_uid
@@ -103,7 +110,9 @@ def config_js(api_root, key, thumbnail_rendering, omit_quotes):
     implementation returns nothing). So the key is added where every request
     passes, in the browser: the page's XMLHttpRequest and fetch, for the
     archive's address only. The request is the viewer's own, so the CORS
-    preflight a browser makes for a request with Authorization is exercised."""
+    preflight a browser makes for a request with Authorization is exercised.
+    With no key (a root whose path holds a study link's token) the file is
+    the configuration alone, as anyone serving OHIF would write it."""
     cfg = {
         "routerBasename": "/",
         # OHIF 3 iterates both lists at start; empty means only the
@@ -117,7 +126,7 @@ def config_js(api_root, key, thumbnail_rendering, omit_quotes):
             "namespace": "@ohif/extension-default.dataSourcesModule.dicomweb",
             "sourceName": "nopacs",
             "configuration": {
-                "friendlyName": "NoPACs",
+                "friendlyName": "nopacs",
                 "name": "nopacs",
                 "wadoUriRoot": api_root,
                 "qidoRoot": api_root,
@@ -133,6 +142,14 @@ def config_js(api_root, key, thumbnail_rendering, omit_quotes):
             },
         }],
     }
+    if not key:
+        # The least docs/use/study-links.md tells a platform to serve.
+        cfg["showStudyList"] = False
+        del cfg["maxNumRequests"]
+        source = cfg["dataSources"][0]["configuration"]
+        for name in ("enableStudyLazyLoad", "supportsWildcard", "omitQuotationForMultipartRequest"):
+            del source[name]
+        return "window.config = %s;\n" % json.dumps(cfg, indent=2)
     return """(function () {
   var root = %s, auth = %s;
   var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
@@ -291,16 +308,30 @@ class Archive:
         self.m("grant", "set", key.split("_")[1], "--role", "reader", "--tenant", TENANT)
         return key, dimse
 
+    def study_link(self, key, study_uid):
+        """Makes a study link over the network, with the key, as a platform
+        does; returns the path of the link's own DICOMweb root. Links are off
+        until an administrator of the tenant turns them on."""
+        self.m("setting", "set", "study-link.enabled", "true", "--tenant", TENANT)
+        p = subprocess.run([self.bin, "--server", "http://127.0.0.1:%d" % self.port, "--json", "study", "link", "create", TENANT,
+                            "--study-uid", study_uid, "--lifetime", "1h", "--yes"],
+                           capture_output=True, text=True, timeout=120, env=dict(os.environ, NOPACS_KEY=key))
+        if p.returncode != 0:
+            raise Failure("nopacs study link create: exit %d: %s" % (p.returncode, p.stderr.strip()))
+        return urlparse(json.loads(p.stdout)["url"]).path
+
     def catalog(self):
         return os.path.join(self.data, "tenants", TENANT + ".db")
 
 
-def make_studies(workdir):
-    """Each corpus file written as a study of its own under new UIDs (the
+def make_studies(workdir, only=None):
+    """Each corpus file (or those named in only) written as a study of its own under new UIDs (the
     public files share some), keeping its pixels as encoded; returns the
     paths and the study UIDs by name."""
     out = {}
     for name, fname, _ in STUDIES:
+        if only and name not in only:
+            continue
         ds = pydicom.dcmread(corpus_path(fname))
         ds.StudyInstanceUID, ds.SeriesInstanceUID = generate_uid(), generate_uid()
         ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
@@ -389,6 +420,18 @@ class Docker:
             print("     removed network %s" % n, flush=True)
 
 
+def closed(study):
+    """What is wrong with a study the link does not open: it must have been
+    asked for, every answer must be a refusal or an empty list, and nothing
+    may have drawn."""
+    if not study["requests"]:
+        return "the viewer asked for nothing, which proves nothing"
+    if study["shot"]:
+        return "a viewport was drawn"
+    told = [r for r in study["requests"] if r["method"] != "OPTIONS" and r["status"] != 404 and r.get("body") != "[]"]
+    return "; ".join("%s -> %s %s" % (r["url"], r["status"], r.get("body")) for r in told)
+
+
 def analyse(png):
     """Variance of the grey levels and the share of pixels that are not
     near-black, of a screenshot: a blank viewport has neither (the overlay's
@@ -408,6 +451,7 @@ def main(argv):
     ap.add_argument("--keep-shots", default="", help="a directory the screenshots and result.json are copied to")
     ap.add_argument("--thumbnail-rendering", default="wadors", choices=["wadors", "thumbnail"])
     ap.add_argument("--omit-quotes", action="store_true")
+    ap.add_argument("--study-link", action="store_true", help="the page reads through a study link that opens one of two studies")
     ap.add_argument("--timeout", type=int, default=90, help="seconds one study may take to draw")
     ap.add_argument("--min-variance", type=float, default=100.0)
     ap.add_argument("--min-lit", type=float, default=0.10, help="the least share of non-black pixels")
@@ -422,11 +466,11 @@ def main(argv):
     # host's files: the home directory, not /tmp.
     share = tempfile.mkdtemp(prefix="nopacs-viewer.", dir=os.path.expanduser("~"))
     arch = Archive(args)
-    failures, relay = [], None
+    failures, relay, token = [], None, ""
     try:
         viewer_origin = "http://" + docker.name("ohif")
         key, dimse = arch.setup(viewer_origin)
-        studies = make_studies(share)
+        studies = make_studies(share, ("ct", "mr") if args.study_link else None)
         n = send(args, dimse, studies)
         wait_archived(arch, studies)
         print("ok   archived %d studies (%s) in tenant %s; the server listens on 127.0.0.1:%d; origin %s listed" % (
@@ -435,11 +479,14 @@ def main(argv):
         relay = Relay(args.bind, arch.port)
         host = "host.docker.internal"
         api_root = "http://%s:%d/tenants/%s/dicom-web" % (host, relay.port, TENANT)
+        if args.study_link:
+            root = arch.study_link(key, studies["ct"][1])
+            api_root, key, token = "http://%s:%d%s" % (host, relay.port, root), "", root.split("/")[3]
         with open(os.path.join(share, "app-config.js"), "w") as f:
             f.write(config_js(api_root, key, args.thumbnail_rendering, args.omit_quotes))
         shutil.copy(os.path.join(PROVE, "viewer_driver.py"), share)
         plan = {"viewer": viewer_origin, "api": api_root, "key": key, "timeout": args.timeout,
-                "studies": [{"name": k, "uid": v[1]} for k, v in studies.items()]}
+                "studies": [{"name": k, "uid": v[1], "closed": args.study_link and k != "ct"} for k, v in studies.items()]}
         with open(os.path.join(share, "plan.json"), "w") as f:
             json.dump(plan, f)
         os.chmod(os.path.join(share, "plan.json"), 0o600)
@@ -477,6 +524,13 @@ def main(argv):
                 failures.append(s["name"])
                 print("FAIL %-14s %s" % (s["name"], s["error"]))
                 continue
+            if s["closed"]:
+                why = closed(s)
+                if why:
+                    failures.append(s["name"])
+                print("%-4s %-14s not the link's study: %s" % ("FAIL" if why else "ok", s["name"], why.replace(token, "{token}") or
+                      "%d requests, each answered 404 or an empty list; nothing drawn" % len(s["requests"])))
+                continue
             var, lit = analyse(os.path.join(share, "shots", s["shot"])) if s["shot"] else (0.0, 0.0)
             bad = [r for r in s["requests"] if r["failed"] or (r["status"] or 0) >= 400 or r["status"] is None]
             peak = max(peak, s["peak_concurrent"])
@@ -486,7 +540,7 @@ def main(argv):
             print("%-4s %-14s canvas variance %.0f, lit %.0f%%, %d requests, peak %d at once, drawn after %.1fs" % (
                 "ok" if good and not bad else "FAIL", s["name"], var, lit * 100, len(s["requests"]), s["peak_concurrent"], s["waited"]))
             for r in bad:
-                print("       failed: %s %s -> %s %s (Accept: %s)" % (r["method"], r["url"], r["status"], r["failed"], r["accept"]))
+                print("       failed: %s %s -> %s %s (Accept: %s)" % (r["method"], r["url"].replace(token, "{token}") if token else r["url"], r["status"], r["failed"], r["accept"]))
             for c in s["console_errors"][:5]:
                 print("       console: %s" % c)
         print("peak concurrent reads to the archive over all studies: %d" % peak)
@@ -505,6 +559,6 @@ def main(argv):
     if failures:
         print("FAIL studies: %s" % ", ".join(failures))
         return 1
-    print("ok   every study drew and no request failed")
+    print("ok   %s drew and no request failed" % ("the link's study" if args.study_link else "every study"))
     return 0
 

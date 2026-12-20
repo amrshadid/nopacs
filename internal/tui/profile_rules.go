@@ -229,9 +229,9 @@ func (e ruleEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	}
 	n := len(e.doc.GetRules())
 	switch name {
-	case "up", "k":
+	case "up":
 		e.cursor = max(e.cursor-1, 0)
-	case "down", "j":
+	case "down":
 		e.cursor = min(e.cursor+1, max(n-1, 0))
 	case "a":
 		return e, push(newRuleForm(c, e.id, e.name, nil, min(e.cursor+1, n), true), nil)

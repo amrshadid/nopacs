@@ -118,7 +118,7 @@ func (n nextSteps) words() (string, bool) {
 	case v1.QuarantineReason_QUARANTINE_REASON_DEID_FAILED:
 		return n.deidFailed()
 	case v1.QuarantineReason_QUARANTINE_REASON_RESIDUAL_VALUE:
-		return "The check after de-identification found a " + orWord(n.detail("kind"), "value") + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
+		return "The check after de-identification found " + withArticle(orWord(n.detail("kind"), "value")) + " the profile removes still in the file" + at(n.detail("path")) + ", so it was never archived. " + n.profileFix(), true
 	case v1.QuarantineReason_QUARANTINE_REASON_PROFILE_REFUSED:
 		return "A rule of the receiver's profile" + rule(n.detail("rule")) + " says to quarantine a file like this one. If that is wanted, reject it (" + n.reject() + "). If not, " + lowerFirst(n.profileFix()), true
 	case v1.QuarantineReason_QUARANTINE_REASON_UNROUTED:
@@ -129,12 +129,22 @@ func (n nextSteps) words() (string, bool) {
 		return "It matches data a person deleted (correction " + orWord(n.detail("correction"), "of the record") + "), so it was held and its bytes were not kept; it cannot be released. If the deleted value may arrive again, an admin allows it with `nopacs correction allow " +
 			n.tenant + " " + orWord(n.detail("correction"), "<correction>") + ` (--patient LABEL | --study UID | --series UID | --instance UID) --reason "why"` +
 			"` (after the delete is purged) and the sender sends the file again. Close this record with `" + n.reject() + "`.", false
+	case v1.QuarantineReason_QUARANTINE_REASON_WAS_REJECTED:
+		return "It is an instance a sender's rejection note (IHE IOCM) took back (correction " + orWord(n.detail("correction"), "of the record") +
+			"), so it was held and its bytes were not kept; it cannot be released. If the note was a mistake, undo it with `nopacs rejection undo " + n.tenant +
+			` <rejection> --reason "why"` + "` (`nopacs rejection list " + n.tenant + "` names it) and the sender sends the file again. Close this record with `" + n.reject() + "`.", false
 	case v1.QuarantineReason_QUARANTINE_REASON_REPAIRS_DAMAGED:
 		return "It is the same file as an archived instance a scrub marked damaged (finding " + orWord(n.detail("finding"), "of the record") + "). Put it in place of that instance with `nopacs correction replace " + n.tenant + " " + n.id +
 			` --reason "why"` + "`, which clears the damage mark. Otherwise reject it (" + n.reject() + ").", false
 	case v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED:
 		return "The database refused the file's record as not valid, which a retry does not change, so it was held with its bytes. Find what refused it (the record carries no details; ask whoever runs the server), mend it, then release it (" +
 			n.release() + "); if it is refused again it is held again. If it cannot be mended, reject it (" + n.reject() + ").", true
+	case v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED:
+		return "Its series must have the face removed (deface required) and could not (" + orWord(n.detail("cause"), "no cause recorded") +
+			"); contours_reference_defaced is an RT Structure Set drawn on a defaced series, whose outline draws the face; awaiting_series is a part too short to be a volume, " +
+			"defaced with the rest of its series when the rest arrives. A release runs defacing again, with the other held parts of its series, and holds them again if it still cannot. " +
+			"To archive it as it came, an admin of the installation lowers the receiver's defacing (`nopacs receiver update " + n.tenant + " " + orWord(n.receiver, "<receiver>") +
+			" --deface on`), then release it (" + n.release() + "); otherwise reject it (" + n.reject() + ").", true
 	}
 	return "This client does not know this reason. Read the details above, then release the file (" + n.release() + ") once the cause is mended, or reject it (" + n.reject() + ").", true
 }
@@ -269,6 +279,15 @@ func orWord(s, word string) string {
 		return word
 	}
 	return s
+}
+
+// withArticle puts "a" or "an" before a lowercase word by its first letter; a
+// word in u takes "a", as "a uid" does.
+func withArticle(word string) string {
+	if word != "" && strings.ContainsRune("aeio", rune(word[0])) {
+		return "an " + word
+	}
+	return "a " + word
 }
 
 // at words where in the data set a value was found, or "" when unknown.

@@ -69,6 +69,12 @@ func uncheckedRoutes(t *testing.T, e *env) []string {
 		}
 		resp, body := do(local, "http://local")
 		notServed := strings.Contains(body, `"no such method"`) || strings.Contains(body, `"no such route"`)
+		if path == server.AccessServiceRequestKeyProcedure || path == server.AccessServiceKeyRequestStatusProcedure {
+			// The two keyless calls, while key requests are off (as here),
+			// answer a caller the request path let in as a method nothing
+			// serves; the log line shows the request path took them.
+			notServed = false
+		}
 		if logged := loggedMethod(t, e, resp.Header.Get(server.RequestIDHeader)); logged != name || notServed {
 			bad = append(bad, pattern)
 		}

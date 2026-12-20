@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check the JSON that every NoPACs command writes with --json, with Python.
+"""Check the JSON that every nopacs command writes with --json, with Python.
 
 The Go test TestWriteJSONOutputs (internal/cli/jsonout_test.go) runs each
 command with --json against an in-process server and leaves its standard output
-in <dir>/<name>.json. This script, which shares no code with NoPACs, reads
+in <dir>/<name>.json. This script, which shares no code with nopacs, reads
 each file with Python's json module and checks what a program that reads the
 output relies on:
 

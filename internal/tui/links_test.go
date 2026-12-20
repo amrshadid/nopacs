@@ -102,8 +102,12 @@ func TestLinksNotOfferedWhereTheServerRefuses(t *testing.T) {
 	if r.calls("MakeLinks") != 0 {
 		t.Error("a link was asked for a series the server refuses")
 	}
+	// The instances of a series archived as received are never listed to a
+	// masked key: enter says why and opens no list that could only fail.
 	r.key("enter")
-	r.expect("Instances of ser-asrx")
-	helpOf(r, "Instances of ser-asrx")
-	r.refuse("copy link")
+	r.expect("no instances list: a masked key is never answered an original value")
+	r.refuse("Instances of ser-asrx")
+	if r.calls("GetSeriesMetadata") != 0 {
+		t.Error("the instances were asked for a series the server refuses a masked key")
+	}
 }

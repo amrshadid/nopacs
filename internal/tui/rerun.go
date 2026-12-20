@@ -168,9 +168,9 @@ func newRerunSummary(c *ctx, m deidSummaryMsg) screen {
 
 // update marks the preview queued when its job is, and keeps the screen.
 func (s rerunSummary) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
-	if m, ok := msg.(actionDoneMsg); ok {
+	if m, ok := msg.(jobQueuedMsg); ok {
 		*s.previewed = true
-		return s, say(m.note + "; the tenant's jobs screen lists the jobs, and choosing run does it once you have read the counts")
+		return s, say(m.note + "; choose jobs on the tenant to follow it, and run once you have read the counts")
 	}
 	next, cmd := s.detailScreen.update(c, msg)
 	if d, ok := next.(detailScreen); ok {
@@ -197,6 +197,7 @@ func newRerunConfirm(c *ctx, m deidSummaryMsg) screen {
 		confirms: true,
 		verb:     "run",
 		pop:      3,
+		result:   landOnJobPop(tenant),
 		topic:    topicProfiles,
 		refusal:  true,
 		cmd:      "nopacs deid rerun " + clean(tenant) + " --profile P@N --reason TEXT",
@@ -233,6 +234,7 @@ func newPixelRerunConfirm(c *ctx, m deidSummaryMsg) screen {
 		confirms: true,
 		verb:     "run",
 		pop:      3,
+		result:   landOnJobPop(tenant),
 		topic:    topicJobs,
 		refusal:  true,
 		cmd:      "nopacs deid rerun " + clean(tenant) + " --pixels --reason TEXT",

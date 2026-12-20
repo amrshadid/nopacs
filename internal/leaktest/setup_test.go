@@ -64,6 +64,14 @@ type world struct {
 	profile string
 	// ports are the DIMSE receivers' ports.
 	deidPort, rawPort int
+	// dataset is the id of a snapshot of both series, the one archived as
+	// received among them, with a description.
+	dataset string
+	// rejection is the id of the rejection note the receiver that
+	// de-identifies applied; answers are what the local operator read of it,
+	// whole, for the search.
+	rejection string
+	answers   []string
 }
 
 // profileDocument returns the profile the receivers de-identify with: the
@@ -190,6 +198,9 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 		s.post("/nopacs.v1.SettingsService/SetSetting", fmt.Sprintf(`{"setting":{"name":%q,"scope":%s,"value":%q}}`, name, scope, value))
 	}
 	setting("storage.directory-roots", `{"installation":{}}`, "fast="+s.roots)
+	// The default reserve would stop the receivers on a disk that is nearly
+	// full, which says nothing about what is proved here.
+	setting("storage.reserve", `{"installation":{}}`, "1%,1GiB")
 	// Every key and every refusal comes from one address, which the
 	// server would block after twenty failures: the test is of what answers
 	// say, not of that bound.
@@ -200,6 +211,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	}
 	setting("receiver.ports", `{"tenant":"lab1"}`, fmt.Sprintf("%d,%d", w.deidPort, w.rawPort))
 	setting("receiver.allow-as-received", `{"tenant":"lab1"}`, "true")
+	setting("study-link.enabled", `{"tenant":"lab1"}`, "true")
 	for _, name := range []string{"main", "raw", "spare"} {
 		s.post("/nopacs.v1.StorageService/CreateStorage", fmt.Sprintf(`{"tenant":"lab1","storage":{"name":%q,"directory":{"root":"fast","path":%q}}}`, name, name))
 	}
@@ -208,12 +220,15 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	w.scanner = s.makeKey("scanner", false, false, "ROLE_WRITER")
 	w.victim = s.makeKey("victim", true, false, "")
 	w.plainVictim = s.makeKey("plain-victim", false, false, "")
-	dimse := func(name string, port int, storage, how string) {
+	dimse := func(name string, port int, storage, how, policy string) {
 		s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":%q,"enabled":true,"storage":%q,"quietPeriod":"5s",%s,`+
-			`"dimse":{"port":%d,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`, name, storage, how, port))
+			`"dimse":{"port":%d,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}%s}}}`, name, storage, how, port, policy))
 	}
-	dimse("ser-deid", w.deidPort, "main", `"profile":{"name":"research","version":1}`)
-	dimse("ser-raw", w.rawPort, "raw", `"asReceived":{}`)
+	// The receiver that de-identifies applies rejection notes of quality
+	// from the local caller, so a note sent to it is recorded and decided.
+	dimse("ser-deid", w.deidPort, "main", `"profile":{"name":"research","version":1}`,
+		`,"rejections":{"callers":["STORESCU@127.0.0.0/8"],"titles":["REJECTION_TITLE_QUALITY"]}`)
+	dimse("ser-raw", w.rawPort, "raw", `"asReceived":{}`, "")
 	s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":"web-deid","enabled":true,"storage":"main","quietPeriod":"5s",`+
 		`"profile":{"name":"research","version":1},"stow":{"keyIds":[%q]}}}`, w.scanner.id))
 	s.waitFor("the receivers to be up", 30*time.Second, func() bool {
@@ -303,6 +318,30 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 			w.own = b
 		}
 	}
+
+	// A rejection note at the receiver that de-identifies, naming an
+	// instance of another study: recorded with the UIDs the profile maps,
+	// and decided as refused, so nothing is hidden. The answers the local
+	// operator reads of it are surfaces too.
+	sendDIMSE(t, scu, w.deidPort, path("rejection-note"))
+	var rejected struct {
+		Rejections []struct{ ID, State string } `json:"rejections"`
+	}
+	s.waitFor("the rejection note to be decided", 90*time.Second, func() bool {
+		s.postInto("/nopacs.v1.RejectionService/ListRejections", `{"tenant":"lab1"}`, &rejected)
+		return len(rejected.Rejections) == 1 && rejected.Rejections[0].State == "REJECTION_STATE_APPLIED"
+	})
+	w.rejection = rejected.Rejections[0].ID
+	w.answers = append(w.answers,
+		string(s.post("/nopacs.v1.RejectionService/ListRejections", `{"tenant":"lab1"}`)),
+		string(s.post("/nopacs.v1.RejectionService/GetRejection", fmt.Sprintf(`{"tenant":"lab1","id":%q}`, w.rejection))))
+	var made struct {
+		Dataset struct{ ID string } `json:"dataset"`
+	}
+	if err := json.Unmarshal(s.post("/nopacs.v1.DatasetService/CreateDataset", fmt.Sprintf(`{"tenant":"lab1","description":"both series","uids":[%q,%q]}`, w.deid.seriesUID, w.raw.seriesUID)), &made); err != nil || made.Dataset.ID == "" {
+		t.Fatalf("a snapshot of both series: %v", err)
+	}
+	w.dataset = made.Dataset.ID
 
 	// The keys that act: one of every grant, the lowest first, so that the
 	// ones that may change the most come last.

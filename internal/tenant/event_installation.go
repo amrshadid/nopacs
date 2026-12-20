@@ -94,8 +94,8 @@ type InstallationWebhooks interface {
 // The event types of the installation's feed.
 const (
 	// EventKeyChanged is a key created, revoked, rotated, its rules
-	// changed, extended, suspended, reinstated, expiring, expired or
-	// blocked (KeyChanged). Written only in the installation's feed.
+	// changed, extended, suspended, reinstated, expiring, expired, blocked
+	// or asked for (KeyChanged). Written only in the installation's feed.
 	EventKeyChanged EventType = "key_changed"
 	// EventGrantChanged is a grant set or removed (GrantChanged). Written
 	// only in the installation's feed.
@@ -136,16 +136,23 @@ const (
 	// KeyBlocked is a key refused too often for its grants, blocked for a
 	// while.
 	KeyBlocked KeyChange = "blocked"
+	// KeyRequested is a key asked for by a person who holds none: the key's
+	// id is the request's, the id the key will have if it is approved, and
+	// the event names the tenant, the role and whether a masked key was
+	// asked. Its approval is told as KeyCreated, as any new key is.
+	KeyRequested KeyChange = "requested"
 )
 
 // keyChanges is the closed list of KeyChange, in the contract's order.
 var keyChanges = []KeyChange{KeyCreated, KeyRevoked, KeyRotated, KeyRulesChanged, KeyExtended, KeySuspended, KeyReinstated,
-	KeyExpiring, KeyExpired, KeyBlocked}
+	KeyExpiring, KeyExpired, KeyBlocked, KeyRequested}
 
 // ServerKeyChange reports whether a key's change is the server's to tell
-// (AppendEvents): no change of the master makes it, so it has no
-// transaction to be written in.
-func ServerKeyChange(c KeyChange) bool { return c == KeyExpiring || c == KeyExpired || c == KeyBlocked }
+// (AppendEvents): it is told from the access check's events, apart from the
+// transaction of any change of the master.
+func ServerKeyChange(c KeyChange) bool {
+	return c == KeyExpiring || c == KeyExpired || c == KeyBlocked || c == KeyRequested
+}
 
 // KeyChanged is a change of a key, the contract's message of that name: the
 // key's id, never its value or its hash.
@@ -167,6 +174,16 @@ type KeyChanged struct {
 	// the master records an expiry, and a block's refusal is written to
 	// the log in batches whose ids the event does not wait for.
 	AuditEntry string `json:"audit_entry,omitempty"`
+	// Tenant is the name of the tenant a request asks a key on, for
+	// KeyRequested; empty otherwise.
+	Tenant string `json:"tenant,omitempty"`
+	// Role is the role a request asks, for KeyRequested; empty otherwise.
+	Role master.Role `json:"role,omitempty"`
+	// Masked says a request asks a masked key, for KeyRequested. A request's
+	// holder and justification are never carried: they are the text of a
+	// caller with no key behind it, and the feed reaches chat and ticket
+	// systems through webhooks.
+	Masked bool `json:"masked,omitempty"`
 }
 
 // EventType implements EventPayload.
@@ -195,6 +212,16 @@ func (p *KeyChanged) validate() error {
 	}
 	if p.AuditEntry == "" && !ServerKeyChange(p.Change) {
 		return invalid("a key's change names the audit entry that records it")
+	}
+	if p.Change == KeyRequested {
+		if err := master.ValidateTenantName(p.Tenant); err != nil {
+			return err
+		}
+		if !p.Role.Valid() {
+			return invalid("a key's request names the role it asks")
+		}
+	} else if p.Tenant != "" || p.Role != "" || p.Masked {
+		return invalid("a key's tenant, role and masked are named by a request, and only by one")
 	}
 	return validateEventRefs(p.Actor, p.AuditEntry)
 }
@@ -585,10 +612,19 @@ func KeyEvent(audit master.AuditEntry, key string, change KeyChange, successor s
 // block; entry is the audit entry of the refusal that blocked the key when
 // known, empty otherwise.
 func KeyNoticeEvent(key string, change KeyChange, until time.Time, entry string, at time.Time) (EventRecord, error) {
-	if !ServerKeyChange(change) {
-		return EventRecord{}, invalid("only an expiring, expired or blocked key is told by the server")
+	if !ServerKeyChange(change) || change == KeyRequested {
+		return EventRecord{}, invalid("only an expiring, expired or blocked key is told by the server this way")
 	}
 	return NewEvent(&KeyChanged{Key: key, Change: change, Until: storedTime(until), AuditEntry: entry}, at)
+}
+
+// KeyRequestEvent returns the event of a key asked for by a person who holds
+// none, at the time at: id is the request's (the id the key will have),
+// tenantName the tenant asked on, role and masked what was asked, entry the
+// audit entry of the request. It takes no holder or justification, so
+// neither can reach the feed.
+func KeyRequestEvent(id, tenantName string, role master.Role, masked bool, entry string, at time.Time) (EventRecord, error) {
+	return NewEvent(&KeyChanged{Key: id, Change: KeyRequested, Tenant: tenantName, Role: role, Masked: masked, AuditEntry: entry}, at)
 }
 
 // GrantEvent returns the event of a grant of key on scope set to role, or
@@ -641,8 +677,8 @@ func RelayCopy(tenantName string, e Event) (EventAppend, error) {
 
 // ValidateInstallationAppends returns an Invalid error unless the batch is
 // within MaxEventBatch and each event is one the server tells the
-// installation's feed (a key expiring, expired or blocked, KeyNoticeEvent),
-// made by NewEvent, with a well formed key.
+// installation's feed (a key expiring, expired or blocked, KeyNoticeEvent,
+// or asked for, KeyRequestEvent), made by NewEvent, with a well formed key.
 func ValidateInstallationAppends(events []EventAppend) error {
 	if len(events) > MaxEventBatch {
 		return invalid("at most 1000 events are appended at once")
@@ -657,7 +693,7 @@ func ValidateInstallationAppends(events []EventAppend) error {
 		p, ok := DecodeEvent(e.Event.Type(), e.Event.Payload())
 		k, isKey := p.(*KeyChanged)
 		if !ok || !isKey || !ServerKeyChange(k.Change) {
-			return invalid("the installation's feed is told by the server only of a key expiring, expired or blocked")
+			return invalid("the installation's feed is told by the server only of a key expiring, expired, blocked or asked for")
 		}
 	}
 	return nil

@@ -12,10 +12,14 @@ import (
 // assocLimit counts the associations (for a stow sender, requests) open
 // against a bound that a setting gives and may change: a take past the
 // bound is refused, never queued, and a lowered bound takes effect as the
-// associations above it end.
+// associations above it end. One refused learns when there may be room
+// again (takeOrWait).
 type assocLimit struct {
 	mu        sync.Mutex
 	max, used int
+	// room is closed when an association ends or the bound is raised; nil
+	// while nobody refused waits for it.
+	room chan struct{}
 }
 
 // newAssocLimit returns a limit of max.
@@ -24,8 +28,19 @@ func newAssocLimit(max int) *assocLimit { return &assocLimit{max: max} }
 // setMax changes the bound.
 func (l *assocLimit) setMax(max int) {
 	l.mu.Lock()
+	if max > l.max {
+		l.wake()
+	}
 	l.max = max
 	l.mu.Unlock()
+}
+
+// wake tells those refused that there may be room. The caller holds mu.
+func (l *assocLimit) wake() {
+	if l.room != nil {
+		close(l.room)
+		l.room = nil
+	}
 }
 
 // take counts one more association, or reports false at the bound.
@@ -39,10 +54,27 @@ func (l *assocLimit) take() bool {
 	return true
 }
 
+// takeOrWait is take, and when it is refused returns the channel that is
+// closed once there may be room: both under one lock, so an association that
+// ends in between is never missed.
+func (l *assocLimit) takeOrWait() (bool, <-chan struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.used < l.max {
+		l.used++
+		return true, nil
+	}
+	if l.room == nil {
+		l.room = make(chan struct{})
+	}
+	return false, l.room
+}
+
 // give ends one association.
 func (l *assocLimit) give() {
 	l.mu.Lock()
 	l.used--
+	l.wake()
 	l.mu.Unlock()
 }
 

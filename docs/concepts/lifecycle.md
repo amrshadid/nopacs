@@ -1,10 +1,10 @@
 # The lifecycle of a file
 
-<!-- description: What happens to a DICOM file in NoPACs, from landing to a verified series: three facts and six dimensions you can check, and what you can rely on. -->
+<!-- description: What happens to a DICOM file in nopacs, from landing to a verified series: three facts and six dimensions you can check, and what you can rely on. -->
 
 [Documentation index](../README.md) · [What an archive is made of](archive.md) · [A reception, end to end](../use/receiving.md) · [Correcting archived data](../use/correcting.md)
 
-A file in NoPACs is not simply "stored" or "not stored". You can ask three
+A file in nopacs is not simply "stored" or "not stored". You can ask three
 plain questions about an instance (did it land, is it archived, is it protected)
 and, beyond them, six more that the archive answers on their own. No one word
 says they all hold. This page names each question, says what the archive

@@ -107,7 +107,7 @@ func TestPutSuccessNeedsConfirmation(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeS3(t)
 			s := openFake(t, f, func(cfg *Config) { cfg.PartSize = part })
-			f.hook = c.hook
+			f.setHook(c.hook)
 			f.composite.Store(c.comp)
 			f.completeBody.Store(c.body)
 			headsBefore := f.count(http.MethodHead, "")
@@ -165,13 +165,13 @@ func TestOpenChecksTheServerConfirmsUploads(t *testing.T) {
 	}
 
 	g := newFakeS3(t)
-	g.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	g.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodPut {
 			w.Header().Set("ETag", `"x"`)
 			return true
 		}
 		return false
-	}
+	})
 	_, err := Open(ctx, g.config())
 	if fault.KindOf(err) != fault.Invalid || !errors.Is(err, errNotConfirmed) {
 		t.Fatalf("Open on a server that does not echo = %v, want Invalid", err)
@@ -185,13 +185,13 @@ func TestOpenChecksTheServerConfirmsUploads(t *testing.T) {
 	}
 
 	h := newFakeS3(t)
-	h.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	h.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodPut {
 			xmlError(w, 403, "AccessDenied", "no")
 			return true
 		}
 		return false
-	}
+	})
 	s2, err := Open(ctx, h.config())
 	if err != nil || !s2.Notes().WriteUnchecked {
 		t.Errorf("Open with credentials that may not write = %v, notes %+v; want success and the note", err, func() Notes {
@@ -203,13 +203,13 @@ func TestOpenChecksTheServerConfirmsUploads(t *testing.T) {
 	}
 
 	k := newFakeS3(t)
-	k.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+	k.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 		if r.Method == http.MethodDelete {
 			xmlError(w, 403, "AccessDenied", "no")
 			return true
 		}
 		return false
-	}
+	})
 	s3, err := Open(ctx, k.config())
 	if err != nil || !s3.Notes().ProbeLeft {
 		t.Errorf("Open when the probe cannot be removed = %v; want success and the note", err)

@@ -1,16 +1,16 @@
 # Connect to an archive someone runs for you
 
-<!-- description: Use a NoPACs archive someone runs for you: install the command line, add the server and your key, check it, browse, and connect an AI assistant. -->
+<!-- description: Use a nopacs archive someone runs for you: install the command line, add the server and your key, check it, browse, and connect an AI assistant. -->
 
 [Documentation index](../README.md) · [Install the two programs](install.md) · [The command line on another machine](remote-cli.md) · [The command line](../use/command-line.md) · [AI assistants over MCP](../use/mcp.md)
 
-This page is for a person whose administrator already runs a NoPACs server with
+This page is for a person whose administrator already runs a nopacs server with
 data on it. You do not install or run a server. You install one small program,
 `nopacs` (the **command line**), on your own computer, and it talks to the
 server over the network. At the end you can look at the archive, search it,
 download from it, and let an AI assistant read it. Allow twenty minutes.
 
-Words used here: the **server** is the NoPACs program your administrator runs.
+Words used here: the **server** is the nopacs program your administrator runs.
 A **tenant** is one separate archive inside it (for example `lab1`). A
 **patient**, **study** and **series** are the three levels of DICOM images the
 archive keeps them under. A **key** is a long secret text that says who you are,
@@ -52,16 +52,18 @@ give you:
 | A certificate file, if the server uses a private authority | `ca.pem` | Your computer must trust whoever signed the server's certificate. A server with a certificate from a public authority needs no file. Ask whether you need one. |
 | A key | a file such as `dr-example.key` | It is your identity on the server. |
 
-**You cannot make a key yourself.** There is no sign-up, request or one-time-code
-step in NoPACs today: only an administrator makes keys (`nopacs key create`
-needs the administrator's rights on the installation). The administrator hands
-you the key file by a channel only you can read, such as a password manager's
-share or an encrypted message, never by plain e-mail or a chat room. The server
-cannot show a key a second time, so a lost key is replaced by a new one, never
-recovered.
+**You cannot make a key yourself, but you can ask for one.** Only an
+administrator makes keys (`nopacs key create` needs the administrator's rights
+on the installation). Either the administrator hands you the key file by a
+channel only you can read, such as a password manager's share or an encrypted
+message, never by plain e-mail or a chat room, or, when the administrator has
+turned requests on for your tenant, you ask from your own computer and the
+administrator only approves ([ask for a key](#ask-for-a-key-yourself) below).
+The server cannot show a key a second time, so a lost key is replaced by a new
+one, never recovered.
 
 If you are not sure you have everything, send your administrator this message:
-"Please give me the address of the NoPACs archive, the CA certificate file if it
+"Please give me the address of the nopacs archive, the CA certificate file if it
 needs one, and a key file with the reader role on tenant NAME."
 
 > **For your administrator.** On the server's machine, or with an admin key from
@@ -98,9 +100,9 @@ Put the `ca.pem` you were given in that folder (`~/.nopacs/ca.pem`, or
 
 Each release carries one `nopacs` file for each system and a file `SHA256SUMS`
 that lists the SHA-256 of every file (a **checksum** is a fingerprint of a file:
-if one byte differs, the fingerprint differs). The first release is
-v0.1.0-rc.1, a pre-release, at
-<https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.1>.
+if one byte differs, the fingerprint differs). The newest release is
+v0.1.0-rc.2, a pre-release, at
+<https://github.com/amrshadid/nopacs/releases/tag/v0.1.0-rc.2>.
 
 | System | File |
 |---|---|
@@ -121,11 +123,11 @@ On a Mac with an Intel processor, use `nopacs-darwin-amd64` in place of
 1. Download the program and the checksums into one folder:
 
    ```sh
-   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/nopacs-darwin-arm64
+   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/nopacs-darwin-arm64
    ```
 
    ```sh
-   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/SHA256SUMS
+   curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/SHA256SUMS
    ```
 
 2. Check the file. The line of the file you downloaded must end in `OK`
@@ -169,11 +171,11 @@ On a Mac with an Intel processor, use `nopacs-darwin-amd64` in place of
 ### Linux
 
 ```sh
-curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/nopacs-linux-amd64
+curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/nopacs-linux-amd64
 ```
 
 ```sh
-curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/SHA256SUMS
+curl -fLO https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/SHA256SUMS
 ```
 
 ```sh
@@ -197,11 +199,11 @@ move the file to `~/.local/bin/nopacs` and make sure that folder is on your
 ### Windows (PowerShell)
 
 ```powershell
-Invoke-WebRequest -OutFile nopacs-windows-amd64.exe https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/nopacs-windows-amd64.exe
+Invoke-WebRequest -OutFile nopacs-windows-amd64.exe https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/nopacs-windows-amd64.exe
 ```
 
 ```powershell
-Invoke-WebRequest -OutFile SHA256SUMS https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.1/SHA256SUMS
+Invoke-WebRequest -OutFile SHA256SUMS https://github.com/amrshadid/nopacs/releases/download/v0.1.0-rc.2/SHA256SUMS
 ```
 
 Check the file: the command prints `True` when the file's fingerprint is the one
@@ -240,7 +242,7 @@ nopacs version
 Expected output, one line (the commit and Go version differ per build):
 
 ```
-nopacs v0.1.0-rc.1 (commit 1a2b3c4d5e6f, go1.26.11)
+nopacs v0.1.0-rc.2 (commit 1a2b3c4d5e6f, go1.26.11)
 ```
 
 If it differs: `command not found` (or `not recognized`) means the folder is not
@@ -250,6 +252,90 @@ different version than the release means an older `nopacs` came first on your
 `PATH`; `which nopacs` (PowerShell: `Get-Command nopacs`) shows which one runs.
 The server's version should be the same as yours; the checks below warn on
 standard error when they differ.
+
+### Ask for a key yourself
+
+Skip this part if your administrator already gave you a key file. Use it when
+the administrator has turned key requests on for your tenant (the setting
+`key.request.tenants`; [the administrator's side](remote-cli.md#let-people-ask-for-their-own-key)).
+You need the archive's address, the tenant's name and the role you want
+(`reader` may look and download; `nopacs help roles` lists the others). An
+`admin` key cannot be asked for: an administrator makes one on purpose.
+
+```sh
+nopacs key request --server https://archive.example.org:8443 --ca-file ~/.nopacs/ca.pem --tenant lab1 --role reader --holder "Dr Example" --why "reading the MR series of one study"
+```
+
+What happens, in this order:
+
+1. `nopacs` makes the key's secret on your computer and sends the server only a
+   fingerprint of it (its SHA-256). The server, the administrator and every log
+   never see the secret.
+2. It writes the key to a file beside the contexts file, readable only by you,
+   and saves a context for it that is **waiting for approval**. The context is
+   named after the server's host, or `--context NAME`.
+3. It shows a **request id** and a **code** such as `BCDF-GHJK`. Tell the code to
+   your administrator by phone or in a chat you trust, with the request id, and
+   not in a ticket or an e-mail others can read: the code is what ties the request
+   to you, and the administrator types it to approve. Anyone who sees the code
+   but is not you cannot use the key, because only you hold its secret; still,
+   a code spoken in a public place invites a look-alike request.
+4. It waits, asking the server every 5 seconds, until the administrator decides.
+   On approval it says `Approved: your key works now, as reader on tenant lab1`
+   and shows who you are, and the context is ready: skip step 3 below and go to
+   step 4. On a refusal it shows the administrator's reason and removes the key
+   file and the context. If no one decides in time (8 hours unless the
+   administrator changed it) the request expires and they are removed too.
+
+Ctrl-C stops the waiting and leaves the request. Ask where it stands, later or
+from another terminal, with `nopacs key request status` (add `--wait` to keep
+asking). `--no-wait` makes the first command show the code and return. A
+waiting context makes no other call, so a key the server does not know yet is not
+counted as a failed call of your computer.
+
+If it differs:
+
+| What you see | What to do |
+|---|---|
+| `the request carries no valid key` | Requests are off for this tenant, or the address, tenant or role is not one the server takes. The server answers the same in every case, on purpose: ask your administrator whether requests are on for the tenant. |
+| `this address has asked for as many keys as allowed this hour` | Wait an hour, or ask the administrator for a key directly. Do not retry in a loop. |
+| `slow_down` | A status was asked less than 5 seconds after the last; `nopacs` waits longer on its own. |
+| `the request was refused: ...` | The reason is the administrator's. Fix what it says and ask again. |
+
+#### Ask for a key for an AI agent
+
+An AI assistant or an agent that is not on your computer's trusted side needs
+its own key, never yours. Ask with `--masked` and a short expiry in your
+words to the administrator:
+
+```sh
+nopacs key request --server https://archive.example.org:8443 --ca-file ~/.nopacs/ca.pem --context lab1-assistant --tenant lab1 --role reader --masked --holder "Dr Example's review agent" --why "reads MR headers for a review; masked key, 7 days" --no-wait
+```
+
+Why each part:
+
+- **`--masked`.** A masked key is never answered an original patient value, only
+  the archive's de-identified one. An agent is an outside service: what it reads
+  may leave your site. A key that is not masked sees original values, and the
+  approval screen warns the administrator of exactly that.
+- **`--role reader`.** The least that lets it look. An administrator may lower
+  a role but never raise it.
+- **A short life.** The administrator sets the expiry when approving (`--expires
+  7d`), so write the life you want in `--why`, such as 7 days. A key that ends by
+  itself does no harm if it is forgotten; when the agent still needs access,
+  [renew the key](remote-cli.md#renew-your-key) on purpose.
+- **`--no-wait`.** An agent should not sit in a terminal for hours: the command
+  returns at once with the code, you read the code to your administrator, and
+  `nopacs key request status --context lab1-assistant --wait` finishes it when
+  the administrator has approved.
+- **Never put the secret into the agent's chat.** The key stays in the file
+  `nopacs` wrote, and the agent is pointed at the context, as in step 7.
+- **A person approves, never the agent.** Only an administrator whose own key is
+  not masked may approve, and the code is told out of band, so an agent cannot
+  approve its own request or have a person's tool approve it unseen.
+
+If the key will be for `nopacs mcp`, finish with step 7's checks (`nopacs
+--context lab1-assistant whoami`).
 
 ## 3. Link `nopacs` to the server
 
@@ -325,7 +411,7 @@ File:               /home/you/.config/nopacs/contexts.json
 
 Caller:  key iMZAxGzKnpBZ (Dr Example)
 Expires: 2027-03-05 14:18:26 +02:00
-Server:  v0.1.0-rc.1 (commit 1a2b3c4d5e6f)
+Server:  v0.1.0-rc.2 (commit 1a2b3c4d5e6f)
 
 SCOPE        ROLE
 tenant lab1  reader
@@ -537,7 +623,7 @@ nopacs dataset download lab1 pat-rpxueeux6ekafrc4 --out ./downloaded
 ```
 
 ```
-downloaded 1 file (33.7 KiB) to ./downloaded; 0 already complete; 0 failed
+downloaded 1 file (33.7 KiB) to ./downloaded: 0 resumed, 0 already complete, 0 failed
 ```
 
 The files are under `downloaded/<patient>/<study>/<series>/`, each checked
@@ -574,9 +660,9 @@ another user of the computer or in a sandbox, or keep only the assistant's
 masked context on that computer. A chat application that only starts `nopacs
 mcp` has no such access.
 
-The image tools are `contact_sheet` (many images of a series tiled into one
-picture), `view_series`, `view_instance` and `image_attributes`; an assistant
-that can see pictures uses them to look at a series. Every call the assistant
+The image tool is `view_images`, with a mode: `sheet` (many images of a series
+tiled into one picture), `series`, `instance` and `attributes`; an assistant
+that can see pictures uses it to look at a series. Every call the assistant
 makes is in the server's audit log under its key.
 
 Save the masked key and a context for it, as in step 3, under another name

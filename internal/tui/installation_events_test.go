@@ -133,3 +133,12 @@ func TestInstallationWebhooks(t *testing.T) {
 		r.expect("Webhooks of the installation  [1 row]")
 	})
 }
+
+// TestInstallationEventsWithNoneYet guards the feed of a quiet installation:
+// it says that nothing has happened yet, where it once read "loading" until
+// the first event came.
+func TestInstallationEventsWithNoneYet(t *testing.T) {
+	r := newRig(t, 120, 40, addLab)
+	r.key("7")
+	r.expect("Installation events  [0 rows]", "no event yet")
+}

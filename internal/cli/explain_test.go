@@ -17,13 +17,13 @@ import (
 )
 
 // TestRootHelpExplainsTheArchive guards the first page a person reads: it says
-// what NoPACs is, draws how the things connect, gives the first steps, and
+// what nopacs is, draws how the things connect, gives the first steps, and
 // lists the commands by task; the connection rules and the exit codes are
 // asked for by name and are not on it.
 func TestRootHelpExplainsTheArchive(t *testing.T) {
 	out := runWith(nil, "--help").stdout
 	for _, want := range []string{
-		"NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,",
+		"nopacs is a medical imaging archive. It receives DICOM, de-identifies it,",
 		"How the things fit together:", "└ tenant", "├ storage", "├ receiver", "patient > study > series > instance",
 		"First steps", "nopacs tenant create lab1", "nopacs tenant status lab1",
 		"Set up a tenant:", "Find and read:", "Move data in and out:", "Watch arrivals:", "Change and keep:", "Access:",
@@ -482,6 +482,12 @@ func TestMissingThingsAndFullPortsSayWhereToLook(t *testing.T) {
 			[]string{"patient", "show", "lab1", "pat-x"}, "nopacs: the labels are listed by: nopacs catalog patients lab1"},
 		{nopacsv1connect.ProfileServiceGetProfileVersionProcedure, connect.CodeNotFound, "the tenant has no such profile version",
 			[]string{"profile", "show", "lab1", "research"}, "nopacs: its versions are listed by: nopacs profile versions lab1 research"},
+		{nopacsv1connect.ProfileServiceGetProfileVersionProcedure, connect.CodeNotFound, "the tenant has no such profile version",
+			[]string{"profile", "show", "lab1", "research@9"}, "nopacs: its versions are listed by: nopacs profile versions lab1 research\n"},
+		{nopacsv1connect.ProfileServiceGetProfileVersionProcedure, connect.CodeNotFound, "the tenant has no such profile version",
+			[]string{"profile", "diff", "lab1", "research@1", "research@9"}, `tenant "lab1" does not have both "research@1" and "research@9"`},
+		{nopacsv1connect.TransferServiceCreateTransferProcedure, connect.CodeNotFound, "target_tenant: no tenant has this name",
+			[]string{"transfer", "create", "lab1", "pat-x", "--to", "zzz", "--reason", "x", "--preview"}, `no tenant named "zzz"`},
 		{nopacsv1connect.ReceiverServiceCreateReceiverProcedure, connect.CodeFailedPrecondition, "receiver.dimse.port: every port of the tenant's setting receiver.ports is held by a receiver or by another program",
 			[]string{"receiver", "create", "lab1", "x", "--storage", "main", "--aet", "X"}, "nopacs setting add receiver.ports 11112 --tenant lab1"},
 	} {

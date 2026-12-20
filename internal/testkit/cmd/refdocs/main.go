@@ -50,13 +50,15 @@ type page struct {
 // them.
 func pages() []page {
 	return []page{
-		{"settings.md", "Settings reference", "the settings catalog", "Every NoPACs setting with its default, its range, where it may be set, who may set it, and whether a change needs a restart.", renderSettings},
+		{"settings.md", "Settings reference", "the settings catalog", "Every nopacs setting with its default, its range, where it may be set, who may set it, and whether a change needs a restart.", renderSettings},
 		{"commands.md", "Command reference", "the command trees of nopacs and nopacs-server", "Every command of nopacs and nopacs-server, with each flag, its type and its default, generated from the programs themselves.", renderCommands},
-		{"errors.md", "Error kinds and codes", "the error kinds, their API codes and exit codes", "Every NoPACs error kind, the API code the server answers with, and the exit status of the nopacs command that receives it.", renderErrors},
-		{"api.md", "API reference", "the contract's services and methods in api/proto", "Every service and method of the NoPACs API, from its protobuf contract: paths, streaming, the role each needs, and what it does.", renderAPI},
-		{"events.md", "Event types", "the contract's event types", "Every event type in a NoPACs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks.", renderEvents},
-		{"metrics.md", "Metrics", "the metrics a running server exposes at /metrics", "Every Prometheus metric a running NoPACs server exposes at /metrics, with its type, labels and what it counts.", renderMetrics},
-		{"environment.md", "Environment variables", "the variables the programs, tests and scripts read", "Every environment variable the NoPACs programs, tests and scripts read, with what each one changes.", renderEnvironment},
+		{"errors.md", "Error kinds and codes", "the error kinds, their API codes and exit codes", "Every nopacs error kind, the API code the server answers with, and the exit status of the nopacs command that receives it.", renderErrors},
+		{"api.md", "API reference", "the contract's services and methods in api/proto", "Every service and method of the nopacs API, from its protobuf contract: paths, streaming, the role each needs, and what it does.", renderAPI},
+		{"events.md", "Event types", "the contract's event types", "Every event type in a nopacs tenant's live feed, with its fields, for tenant watch, the Watch method and webhooks.", renderEvents},
+		{"metrics.md", "Metrics", "the metrics a running server exposes at /metrics", "Every Prometheus metric a running nopacs server exposes at /metrics, with its type, labels and what it counts.", renderMetrics},
+		{"screens.md", "Screens of the interactive program", "the places of the interactive program", "Every screen of the nopacs interactive program: its purpose, who may open it, its keys, the API methods it calls, its command and what can be undone.", renderScreens},
+		{"environment.md", "Environment variables", "the variables the programs, tests and scripts read", "Every environment variable the nopacs programs, tests and scripts read, with what each one changes.", renderEnvironment},
+		{"log.md", "Server log", "the log calls of the server and the registry of log fields", "What a line of the nopacs server's log holds, how it maps to OpenTelemetry, every event the server writes and every field a line can carry.", renderLog},
 	}
 }
 

@@ -20,7 +20,7 @@ import (
 // and the STATE column shows up, not serving, down or key refused, with the
 // reason on the line under the table for the context under the cursor.
 func newContextList(c *ctx) (screen, tea.Cmd) {
-	l := newList(c, topicContexts, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"STATE", 5, 11}, {"NOTE", 4, 22}},
+	l := newList(c, topicContexts, "Contexts", []column{{"NAME", 6, 40}, {"SERVER", 10, 60}, {"TENANT", 6, 40}, {"STATE", 5, 20}, {"NOTE", 4, 22}},
 		"no context saved; add one with tab, then add a context (or nopacs context add)")
 	l.cmd = "nopacs context list"
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
@@ -28,10 +28,19 @@ func newContextList(c *ctx) (screen, tea.Cmd) {
 		return contextsPage(c, l.id, l.gen, checked)
 	}
 	l.note = func(r row) string {
-		if e, _ := r.ref.(contextEntry); e.found != nil && e.found.Reason != "" {
+		e, _ := r.ref.(contextEntry)
+		if e.saved.Pending {
+			return waitingNote(e.name)
+		}
+		if e.found != nil && e.found.Reason != "" {
 			return e.found.State.Text() + ": " + clean(e.found.Reason)
 		}
-		return "enter: switch to this context without leaving the program; tab, then add, remove or check servers (which asks every server whether it is up)"
+		if e.found == nil {
+			// The screen sends no key to any server until it is asked to,
+			// so a state is unknown until then; say how to learn it.
+			return "STATE not checked: no server has been asked yet; tab, then check servers asks every one whether it is up and who its key is. enter switches to this context; tab, then make default saves it as the default"
+		}
+		return "enter: switch to this context without leaving the program; tab, then make default, add, remove or check servers"
 	}
 	l.onMsg = func(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
 		switch msg := msg.(type) {
@@ -62,7 +71,17 @@ func newContextList(c *ctx) (screen, tea.Cmd) {
 			return push(newRemoveContext(c, e), nil)
 		}},
 		{key: "r", help: "renew your own key: the key this program uses makes its successor, saved to a file", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			if c.client == nil {
+				return say("no key is in use yet: switch to a context that works first")
+			}
 			return push(newRenewOwnKey(c), nil)
+		}},
+		{key: "m", help: "make default: make the context under the cursor the default: the one every command and the next start of the program use when none is named (as nopacs context use)", needsRow: true, do: func(c *ctx, self screen, ref any) tea.Cmd {
+			e, _ := ref.(contextEntry)
+			if e.saved.Pending {
+				return push(waitingRefusal(c, e.name), nil)
+			}
+			return makeDefaultContext(c, self.sid(), e)
 		}},
 		{key: "c", help: "check servers", do: func(_ *ctx, self screen, _ any) tea.Cmd {
 			cur, _ := self.(listScreen)
@@ -71,6 +90,9 @@ func newContextList(c *ctx) (screen, tea.Cmd) {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		e, _ := r.ref.(contextEntry)
+		if e.saved.Pending {
+			return push(waitingRefusal(c, e.name), nil)
+		}
 		return push(newSwitchContext(c, e), nil)
 	}
 	nl, cmd := l.start(c)
@@ -155,4 +177,37 @@ func newRemoveContext(c *ctx, e contextEntry) screen {
 		}), nil
 	}
 	return f
+}
+
+// makeDefaultContext saves the context of e as the file's current one, as
+// "nopacs context use" does, so commands and the next start of the program
+// use it when none is named. The program itself stays connected where it
+// is: switching is enter's, and a default changes nothing already running.
+func makeDefaultContext(c *ctx, owner int, e contextEntry) tea.Cmd {
+	getenv := c.getenv
+	return c.call(owner, func(context.Context) tea.Msg {
+		loc, err := contexts.Locate(getenv)
+		if err != nil {
+			return failMsg{err}
+		}
+		file, err := contexts.Load(loc)
+		if err != nil {
+			return failMsg{err}
+		}
+		cx, ok := file.Contexts[e.name]
+		if !ok {
+			return failMsg{fault.New(fault.NotFound, "there is no context "+clean(e.name)+" in "+loc.Path)}
+		}
+		if cx.Pending {
+			return failMsg{fault.New(fault.Precondition, waitingText(e.name))}
+		}
+		if file.Current == e.name {
+			return actionDoneMsg{note: "context " + clean(e.name) + " is the default already"}
+		}
+		file.Current = e.name
+		if err := file.Save(loc); err != nil {
+			return failMsg{err}
+		}
+		return actionDoneMsg{note: "context " + clean(e.name) + " is now the default: commands and the next start of the program use it when none is named (nopacs context use " + clean(e.name) + ")"}
+	})
 }

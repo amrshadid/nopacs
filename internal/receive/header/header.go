@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/filebase"
 	"github.com/amrshadid/go-dicom/filereader"
 	"github.com/amrshadid/go-dicom/tag"
@@ -101,14 +102,15 @@ func (e *NotDICOMError) Error() string {
 // BulkThreshold, the pixel data among them whatever its length) costs only
 // its element, so a large Overlay Data placed before the pixel data is read;
 // a large text value is held, and refused past the bound. The count is within
-// a small factor of the memory used, not exact, and it is the memory the
-// parsed header may take, not the bytes of the file: the fixed costs make a
-// header of many short elements cost about four to five times its size (a
-// frame's functional groups of 222 bytes cost 942, a structured report of 15.7
-// MB cost 76.7 MB). The default is 256 MiB, which keeps the envelope the
-// bound had when it counted file bytes up to 64 MiB: a header of ten thousand
-// frames at four kilobytes a frame (PS3.3 C.7.6.16), 40 MiB in the file, is
-// charged about 160 MiB. Each value held is also refused past the bound
+// about the memory the parsed header takes (the library charges 512 bytes an
+// element and 320 an item, as it measured them), and it is that memory, not
+// the bytes of the file: a header of many short elements costs many times its
+// size, a structured report's text item of 110 bytes in the file (eight
+// elements, two items) about 4.7 KB. The default is 256 MiB of that memory:
+// about half a million elements, which holds the per-frame groups of ten
+// thousand frames (PS3.3 C.7.6.16) and a structured report of some fifty
+// thousand items (about 5 MiB in the file); a denser header is refused at the
+// default and read once the setting is raised. Each value held is also refused past the bound
 // itself (filereader.ReadOptions.MaxValueLength). A file whose header is
 // larger is refused (*TooLargeError), not read.
 const MaxHeader = 256 << 20
@@ -424,10 +426,18 @@ func (h *Header) CatalogText() (studyDate, modality, seriesDescription, seriesNu
 // as bulk data, which have no Value member. The members are in the order of
 // their tags, so the same header always gives the same bytes.
 func (h *Header) DICOMJSON() ([]byte, error) {
-	if err := h.whole(); err != nil {
+	ds, err := h.Values()
+	if err != nil {
 		return nil, err
 	}
-	m, err := h.file.GetDataset().ToDICOMJSON()
+	return DatasetJSON(ds)
+}
+
+// DatasetJSON is DICOMJSON of a data set Values returned: a caller that
+// reads values of the data set as well writes its text from the same data
+// set, which the library builds anew each time it is asked for.
+func DatasetJSON(ds *dataset.Dataset) ([]byte, error) {
+	m, err := ds.ToDICOMJSON()
 	if err != nil {
 		// go-dicom's text names the tag and the representation, never a
 		// value; it is still not passed on, so no future text can leak one.

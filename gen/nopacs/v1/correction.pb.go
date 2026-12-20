@@ -1540,6 +1540,9 @@ type Correction struct {
 	// gave. False for every other caller, and whenever holds is not
 	// answered (ListCorrections).
 	HoldsWithheld bool `protobuf:"varint,34,opt,name=holds_withheld,json=holdsWithheld,proto3" json:"holds_withheld,omitempty"`
+	// The rejection whose note made this correction (RejectionService);
+	// empty for a correction a person made.
+	RejectionId   string `protobuf:"bytes,35,opt,name=rejection_id,json=rejectionId,proto3" json:"rejection_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1810,6 +1813,13 @@ func (x *Correction) GetHoldsWithheld() bool {
 		return x.HoldsWithheld
 	}
 	return false
+}
+
+func (x *Correction) GetRejectionId() string {
+	if x != nil {
+		return x.RejectionId
+	}
+	return ""
 }
 
 // DeleteRequest names what to delete, why, and, unless only a preview is
@@ -5135,7 +5145,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x10held_after_purge\x18\x0e \x03(\tR\x0eheldAfterPurge\x12\x1f\n" +
 	"\vtenant_jobs\x18\x0f \x01(\x03R\n" +
 	"tenantJobs\x124\n" +
-	"\x16blocked_by_corrections\x18\x10 \x03(\tR\x14blockedByCorrections\"\xbe\v\n" +
+	"\x16blocked_by_corrections\x18\x10 \x03(\tR\x14blockedByCorrections\"\xe1\v\n" +
 	"\n" +
 	"Correction\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12-\n" +
@@ -5180,7 +5190,8 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x05holds\x18\x1f \x03(\v2\x14.nopacs.v1.HeldValueR\x05holds\x12\x14\n" +
 	"\x05swept\x18  \x01(\bR\x05swept\x128\n" +
 	"\x18identity_rewrite_refused\x18! \x01(\tR\x16identityRewriteRefused\x12%\n" +
-	"\x0eholds_withheld\x18\" \x01(\bR\rholdsWithheld\"\x8b\x02\n" +
+	"\x0eholds_withheld\x18\" \x01(\bR\rholdsWithheld\x12!\n" +
+	"\frejection_id\x18# \x01(\tR\vrejectionId\"\x8b\x02\n" +
 	"\rDeleteRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x123\n" +
 	"\x06target\x18\x02 \x01(\v2\x1b.nopacs.v1.CorrectionTargetR\x06target\x12\x16\n" +

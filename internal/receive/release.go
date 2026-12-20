@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"crypto/sha256"
+	"hash/crc32"
 	"io"
 
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -89,7 +90,7 @@ func (p *Pipeline) Release(ctx context.Context, rel tenant.Release, audit master
 // record whose store refusal gives the recorded name back. Either, landing
 // between the landed name and the recorded release, would leave the file
 // recorded with only a released row keeping it, which a crash before its
-// check turns into a file the next start removes as let go.
+// check leaves for the next start to look up.
 //
 // The lock is taken before any database transaction, and nothing holding a
 // transaction, Pipeline.mu or the batcher's lock waits on it. A hook at
@@ -215,7 +216,7 @@ var errStopping = fault.New(fault.Unavailable, "the tenant's reception pipeline 
 // run. Without it a release in flight across a restart could give the file
 // its landed name, see the next pipeline's Recover give back the recorded
 // name the held record named, then record the release: a recorded file no
-// row keeps, which the start after removes.
+// row keeps, as one let go has.
 func (p *Pipeline) enterDecision() (func(), error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -244,6 +245,20 @@ func sumReader(r io.Reader) (tenant.SHA256, error) {
 	var out tenant.SHA256
 	copy(out[:], h.Sum(nil))
 	return out, nil
+}
+
+// sumReaderCRC returns the SHA-256 and the CRC-32 of what r yields, in the
+// one pass: the CRC-32 (ISO 3309, ITU-T V.42, as ZIP records it, APPNOTE
+// 4.4.7) costs about a quarter of the SHA-256, so reading the bytes back
+// once for both is cheaper than a second read later.
+func sumReaderCRC(r io.Reader) (tenant.SHA256, uint32, error) {
+	h, c := sha256.New(), crc32.NewIEEE()
+	if _, err := io.Copy(io.MultiWriter(h, c), r); err != nil {
+		return tenant.SHA256{}, 0, fault.Wrap(fault.Unavailable, err, "an incoming file cannot be read")
+	}
+	var out tenant.SHA256
+	copy(out[:], h.Sum(nil))
+	return out, c.Sum32(), nil
 }
 
 // ReadHeld reads the header of the held file at path in the incoming area,

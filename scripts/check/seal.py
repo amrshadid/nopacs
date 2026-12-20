@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' sealed-secret format against Python's cryptography package.
+"""Check nopacs' sealed-secret format against Python's cryptography package.
 
 The work is in nopacs_scripts.checks.seal; this file only starts it.
 """

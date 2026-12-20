@@ -4,7 +4,7 @@ that is not a check: the installation it builds and runs through the program's
 own commands, studies made from the public corpus, dcmtk's storescu, the API
 called by Python's standard library, the storage directory listed with
 checksums by hashlib, and the tenant's SQLite catalog read by SQLite itself.
-Nothing here imports NoPACs' code.
+Nothing here imports nopacs' code.
 """
 
 import http.client
@@ -75,10 +75,10 @@ def make_study(corpus, out_dir, name, pid, sources, series_per=1):
 class Proof(Reporting, Programs):
     """The run: its work directory, the server it runs, and its results."""
 
-    def __init__(self, args, prefix="nopacs-whole."):
+    def __init__(self, args, prefix="nopacs-whole.", under="/tmp"):
         self.args = args
         # A short directory: the local socket's path must fit the 104 bytes a Unix socket address holds on macOS.
-        self.work = tempfile.mkdtemp(prefix=prefix, dir="/tmp")
+        self.work = tempfile.mkdtemp(prefix=prefix, dir=under)
         os.chmod(self.work, 0o700)
         self.data = os.path.join(self.work, "data")
         self.bin = os.path.join(self.work, "nopacs")

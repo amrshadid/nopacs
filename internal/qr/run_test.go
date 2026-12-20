@@ -3,12 +3,17 @@
 package qr
 
 import (
+	"context"
 	"errors"
 	"math"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/checkedread"
+	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -125,40 +130,48 @@ func TestRunWaitsForTheLastOutcome(t *testing.T) {
 	}
 }
 
-// TestATranscodeTooLargeIsRefused guards qr.transcode-max-bytes: a C-GET's
-// instance larger than it (by its stored bytes or its pixels decoded) for
-// which the requestor accepted no context of its stored syntax is refused
-// as it is opened, before the library could read it whole, with its own
-// phrase; and a C-MOVE holding a larger instance is planned without
-// transcoding, since its destination's contexts are not seen before an
-// instance is read.
-func TestATranscodeTooLargeIsRefused(t *testing.T) {
-	st := &fakeStore{}
-	s := runService(t, st, 1)
-	rv := plannedRetrieval(s, st, 1)
-	rv.r.Get, rv.Transcode, rv.transcodeMax, rv.Destination = true, true, 1<<20, tenant.Sender{}
-	rv.items[0].syntax, rv.items[0].decoded = jpeg2000, 64<<20
-	var openErr error
-	if err := s.Run(t.Context(), rv, func(it Item) error {
-		_, openErr = it.Open(t.Context(), false)
-		it.Done(Outcome{NotSent: SendFailed})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if !errors.Is(openErr, errTooLargeToTranscode) {
-		t.Errorf("an instance too large to decode for the requestor opened with %v", openErr)
-	}
-	if len(st.progress) == 0 || len(st.progress[0].Failures) != 1 {
-		t.Fatalf("progress %+v", st.progress)
-	}
-	if f := st.progress[0].Failures[0]; f.Code != tenant.FailureSyntaxNotAccepted || f.Detail != whyTooLarge {
-		t.Errorf("the refusal is listed %+v", f)
-	}
-	small := planned{in: tenant.SeriesInstance{Size: 10}}
-	big := planned{in: tenant.SeriesInstance{Size: 10}, decoded: 2 << 20}
-	if !transcodes(false, []planned{small}, 1<<20) || transcodes(false, []planned{small, big}, 1<<20) || !transcodes(true, []planned{big}, 1<<20) {
-		t.Error("a move transcodes with an instance past the bound, or a get does not")
+// TestAMoveOrGetPutsTheTranscodeBoundOnEachItem guards transcode.max-bytes
+// as the library is told it: a C-MOVE and a C-GET that may convert each
+// hand every item the bound, so the library fails an instance past it alone
+// (PS3.4 C.4.2.1.5), and a retrieve that may not convert hands none; and an
+// instance the library reports too large is listed failed with its own
+// phrase, not sent as stored in its place.
+func TestAMoveOrGetPutsTheTranscodeBoundOnEachItem(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		get, tr   bool
+		wantBound int64
+	}{
+		{"move", false, true, 1 << 20},
+		{"get", true, true, 1 << 20},
+		{"move never converting", false, false, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := &fakeStore{}
+			s := runService(t, st, 1)
+			rv := plannedRetrieval(s, st, 1)
+			rv.r.Get, rv.Transcode, rv.transcodeMax = c.get, c.tr, 1<<20
+			if c.get {
+				rv.Destination = tenant.Sender{}
+			}
+			var bound int64 = -1
+			if err := s.Run(t.Context(), rv, func(it Item) error {
+				bound = it.MaxBytes
+				it.Done(Outcome{NotSent: TooLarge})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if bound != c.wantBound {
+				t.Errorf("the item carries bound %d, want %d", bound, c.wantBound)
+			}
+			if len(st.progress) == 0 || len(st.progress[0].Failures) != 1 {
+				t.Fatalf("progress %+v", st.progress)
+			}
+			if f := st.progress[0].Failures[0]; f.Code != tenant.FailureTooLargeToTranscode || f.Detail != whyTooLarge {
+				t.Errorf("the failure is listed %+v", f)
+			}
+		})
 	}
 }
 
@@ -177,8 +190,142 @@ func TestDecodedSizeFromTheHeader(t *testing.T) {
 		{0, 512, 1, 1, 16, 0},
 		{65535, 65535, math.MaxInt32, 3, 64, math.MaxInt64},
 	} {
-		if got := decodedSize(c.rows, c.columns, c.frames, c.samples, c.bits); got != c.want {
-			t.Errorf("decodedSize%v = %d, want %d", []int64{c.rows, c.columns, c.frames, c.samples, c.bits}, got, c.want)
+		if got := sidecar.DecodedSize(c.rows, c.columns, c.frames, c.samples, c.bits); got != c.want {
+			t.Errorf("DecodedSize%v = %d, want %d", []int64{c.rows, c.columns, c.frames, c.samples, c.bits}, got, c.want)
 		}
+	}
+}
+
+// TestMovesTakeNoPlaceAmongTheTranscodes guards C-MOVEs that may convert,
+// more of them at once than transcode.max-concurrent: each runs, none is
+// refused out of resources, and no place among the server's transcodes is
+// held while they send.
+func TestMovesTakeNoPlaceAmongTheTranscodes(t *testing.T) {
+	const moves = 3
+	st := &fakeStore{}
+	s := runService(t, st, moves)
+	slots := &checkedread.Slots{Decodes: func() (int64, int) { return 1 << 30, 1 }}
+	s.cfg.Reads = slots
+	s.seams.decodeWait = 20 * time.Millisecond
+	var ids atomic.Int64
+	s.cfg.NewID = func() string { return "id" + strconv.FormatInt(ids.Add(1), 10) }
+	var arrived sync.WaitGroup
+	arrived.Add(moves)
+	all := make(chan struct{})
+	go func() { arrived.Wait(); close(all) }()
+	errs := make(chan error, moves)
+	held := make(chan int, moves)
+	for range moves {
+		rv := plannedRetrieval(s, st, 1)
+		rv.Transcode, rv.transcodeMax = true, 1<<30
+		go func() {
+			sent := false
+			errs <- s.Run(t.Context(), rv, func(it Item) error {
+				if !sent {
+					sent = true
+					arrived.Done()
+				}
+				select {
+				case <-all:
+				case <-time.After(5 * time.Second):
+				}
+				held <- slots.DecodesHeld()
+				it.Done(Outcome{NotSent: SendFailed})
+				return nil
+			})
+		}()
+	}
+	for range moves {
+		if err := <-errs; err != nil {
+			t.Errorf("a move past transcode.max-concurrent was answered %v", err)
+		}
+	}
+	select {
+	case <-all:
+	default:
+		t.Fatal("not every move reached its sending at once")
+	}
+	close(held)
+	for h := range held {
+		if h != 0 {
+			t.Errorf("a move holds %d places among the transcodes while it sends", h)
+		}
+	}
+}
+
+// TestAGetHoldsAPlaceAmongTheTranscodesPerInstance guards the server's bound
+// on instances held decoded: a C-GET converting several instances with
+// room for one never holds two at once, each place is held from the open
+// of its instance until its outcome, and an instance that finds none free
+// within the wait fails alone, listed as not served for want of a place,
+// while one the requestor takes as stored takes none.
+func TestAGetHoldsAPlaceAmongTheTranscodesPerInstance(t *testing.T) {
+	st := &fakeStore{}
+	s := runService(t, st, 1)
+	// No stored read is open for any instance (the server holds none free):
+	// the place is taken before the read, so each open fails after taking it.
+	slots := &checkedread.Slots{Decodes: func() (int64, int) { return 1 << 30, 1 },
+		Limits: func() (int, int) { return 0, 0 }}
+	s.cfg.Reads = slots
+	s.seams.decodeWait = 20 * time.Millisecond
+	rv := plannedRetrieval(s, st, 4)
+	rv.r.Get, rv.Transcode, rv.transcodeMax, rv.Destination = true, true, 1<<30, tenant.Sender{}
+	for i := range rv.items {
+		rv.items[i].syntax = jpeg2000
+	}
+	most, n := 0, 0
+	var openErrs []error
+	if err := s.Run(t.Context(), rv, func(it Item) error {
+		n++
+		switch n {
+		case 3:
+			// The requestor accepted the stored syntax: no place is taken.
+			_, err := it.Open(t.Context(), true)
+			openErrs = append(openErrs, err)
+			if h := slots.DecodesHeld(); h != 0 {
+				t.Errorf("an instance sent as stored holds %d places", h)
+			}
+		case 4:
+			// Another transcode holds the only place: this instance waits
+			// its bound and fails alone.
+			give, err := slots.TakeDecode(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer give()
+			_, err = it.Open(t.Context(), false)
+			openErrs = append(openErrs, err)
+		default:
+			_, err := it.Open(t.Context(), false)
+			openErrs = append(openErrs, err)
+			most = max(most, slots.DecodesHeld())
+			if h := slots.DecodesHeld(); h != 1 {
+				t.Errorf("a converted instance holds %d places once opened", h)
+			}
+		}
+		it.Done(Outcome{NotSent: SendFailed})
+		if h := slots.DecodesHeld(); n != 4 && h != 0 {
+			t.Errorf("%d places are held after instance %d's outcome", h, n)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if most != 1 {
+		t.Errorf("most places held at once: %d", most)
+	}
+	if len(openErrs) != 4 || openErrs[3] == nil || !errors.Is(openErrs[3], context.DeadlineExceeded) {
+		t.Errorf("the instance with no free place opened with %v", openErrs)
+	}
+	found := false
+	for _, p := range st.progress {
+		for _, f := range p.Failures {
+			if f.Detail == whyNoDecodeSlot && f.Code == tenant.FailureNotOnline {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no failure with %q in %+v", whyNoDecodeSlot, st.progress)
 	}
 }

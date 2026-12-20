@@ -87,7 +87,7 @@ func TestLongValueAfterInvalidBytesIsCutWhereTheDecoderCuts(t *testing.T) {
 // end (-1) ends the usable part before it, and a byte of an encoding the
 // library does not decode (0) is stepped over, never looped on.
 func TestCharacterLengthCuts(t *testing.T) {
-	d := &decodeReader{base: "GB2312"}
+	d := &decodeReader{base: "HZ-GB-2312"}
 	if got := d.lastCut([]byte("ab cd")); got != 3 {
 		t.Errorf("an encoding of unknown widths cuts after the last byte of 0x20 or less: %d, want 3", got)
 	}

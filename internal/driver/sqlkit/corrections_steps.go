@@ -136,11 +136,7 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 				err = k.hideTarget(ctx, tx, c.ID, r, cc.Snapshots)
 			}
 			if err == nil && r.instance != nil {
-				for seriesUID, row := range cc.Search {
-					if err = ApplyDeleteSearch(ctx, tx, c.ID, seriesUID, c.Target.Instance, row); err != nil {
-						break
-					}
-				}
+				err = applyDeleteSearch(ctx, tx, c.ID, r, cc.Search)
 			}
 		case corr.KindRelabel:
 			err = k.switchLabels(ctx, tx, *c, cc.Manifests, cc.Snapshots)
@@ -160,6 +156,11 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		}
 		if err != nil {
 			return err
+		}
+		if c.Kind == corr.KindRelabel || c.Kind == corr.KindMove {
+			if err := markPackagesGoneRelabeled(ctx, tx, c.ID); err != nil {
+				return err
+			}
 		}
 		// Each metadata file written with a new manifest keeps its digest
 		// beside it; one not told keeps none.
@@ -190,8 +191,14 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		if err != nil {
 			return err
 		}
+		// A delete only a person purges (a rejection's that hides) is
+		// published with a purge time no clock reaches.
+		purgeAfter := cc.Now.Add(cc.Grace)
+		if c.ManualPurge {
+			purgeAfter = tenant.ManualPurgeAfter
+		}
 		if _, err := tx.Exec(ctx, `UPDATE corrections SET committed_at = ?, purge_after = ? WHERE id = ?`, k.D.Time(cc.Now),
-			k.D.Time(cc.Now.Add(cc.Grace)), c.ID); err != nil {
+			k.D.Time(purgeAfter), c.ID); err != nil {
 			return err
 		}
 		if err := k.setState(ctx, tx, c, corr.StateCommitted, cc.Now, ""); err != nil {
@@ -380,10 +387,19 @@ func (k Sending) publishReplace(ctx context.Context, tx SendingTx, c tenant.Corr
 	}
 	// The row takes the new revision's provenance with its bytes: what a
 	// sender may send is judged by the bytes the row points to, never by the
-	// revision they replace (tenant.SendRefusal).
+	// revision they replace (tenant.SendRefusal). The CRC-32 of the bytes
+	// replaced is no longer theirs: it is unknown until a read fills it.
 	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, sha256 = ?, archived_sha256 = ?, size = ?, byte_offset = 0,
-		byte_length = ?, reception_id = ?, profile_version_id = ?, pixel_risk_accepted = ? WHERE series_id = ? AND sop_instance_uid = ?`,
+		byte_length = ?, reception_id = ?, profile_version_id = ?, pixel_risk_accepted = ?, crc32 = NULL WHERE series_id = ? AND sop_instance_uid = ?`,
 		key, c.ReceivedSHA256[:], archived, c.NewSize, c.NewSize, reception, profile, k.D.Bool(risk), s.id, in.uid); err != nil {
+		return err
+	}
+	// A package made from the bytes replaced cannot be served any more.
+	if err := markPackagesGoneInstance(ctx, tx, in.uid, tenant.PackageGoneReplaced); err != nil {
+		return err
+	}
+	// The instance's search row is the new revision's, as its line says.
+	if err := WriteInstanceSearch(ctx, tx, s.id, []InstanceSearch{{UID: in.uid, Row: cc.ReplacedSearch}}); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE reception_series SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
@@ -543,6 +559,12 @@ func (k Sending) abandonIn(ctx context.Context, tx SendingTx, c *tenant.Correcti
 // UndoCorrection implements tenant.Corrections.
 func (k Sending) UndoCorrection(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry,
 	guard tenant.Guard) (tenant.Correction, error) {
+	return k.UndoDelete(ctx, id, reason, nil, now, audit, guard)
+}
+
+// UndoDelete implements tenant.Corrections.
+func (k Sending) UndoDelete(ctx context.Context, id, reason string, line []byte, now time.Time, audit master.AuditEntry,
+	guard tenant.Guard) (tenant.Correction, error) {
 	if err := tenant.ValidateUndoReason(reason); err != nil {
 		return tenant.Correction{}, err
 	}
@@ -567,7 +589,10 @@ func (k Sending) UndoCorrection(ctx context.Context, id, reason string, now time
 			if err := k.checkNoRebuild(ctx, tx); err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, c, reason, "", now); err != nil {
+			if err := checkInstanceSeriesShown(ctx, tx, *c, "undone"); err != nil {
+				return err
+			}
+			if err := k.undoDeleteIn(ctx, tx, c, line, reason, "", now); err != nil {
 				return err
 			}
 		default:
@@ -577,10 +602,58 @@ func (k Sending) UndoCorrection(ctx context.Context, id, reason string, now time
 	})
 }
 
+// instanceSeriesHidden answers, for a delete of one instance, the correction
+// whose delete hides the instance's series (checkLastInstanceOverlap), or
+// gone when that delete was purged and the series is no more; neither for
+// any other correction, or while the series shows. The series is matched by
+// its row and its Series Instance UID, so a row made since under a reused id
+// is never taken for it.
+func instanceSeriesHidden(ctx context.Context, tx SendingTx, c tenant.Correction) (hider string, gone bool, err error) {
+	if c.Kind != corr.KindDelete || c.Level != corr.LevelInstance {
+		return "", false, nil
+	}
+	var seriesID int64
+	var seriesUID string
+	found, err := tx.QueryRow(ctx, `SELECT h.series_id, s.series_uid FROM hidden_instances AS h JOIN correction_series AS s
+		ON s.correction_id = h.correction_id WHERE h.correction_id = ? LIMIT 1`, []any{c.ID}, &seriesID, &seriesUID)
+	if err != nil || !found {
+		return "", false, err
+	}
+	shows, err := exists(ctx, tx, `SELECT 1 FROM series WHERE id = ? AND series_uid = ?`, seriesID, seriesUID)
+	if err != nil || shows {
+		return "", false, err
+	}
+	found, err = tx.QueryRow(ctx, `SELECT correction_id FROM hidden_series WHERE id = ? AND series_uid = ? ORDER BY correction_id
+		LIMIT 1`, []any{seriesID, seriesUID}, &hider)
+	if err != nil || found {
+		return hider, false, err
+	}
+	return "", true, nil
+}
+
+// checkInstanceSeriesShown refuses a step (what names it) of a delete of
+// one instance while its series is hidden by a rejection's delete of the
+// series' last instance, or after that delete's purge: the instance's row
+// would come back under a series the catalog does not show.
+func checkInstanceSeriesShown(ctx context.Context, tx SendingTx, c tenant.Correction, what string) error {
+	hider, gone, err := instanceSeriesHidden(ctx, tx, c)
+	switch {
+	case err != nil:
+		return err
+	case hider != "":
+		return fault.Wrap(fault.Precondition, tenant.OverlapError(hider),
+			"the instance's series is hidden by delete "+hider+": that delete is "+what+" first")
+	case gone:
+		return tenant.Precondition("the instance's series was purged with the delete that hid it: the instance's delete can no longer be " + what)
+	}
+	return nil
+}
+
 // undoDeleteIn undoes a committed delete: what it hid shown again, what
 // names its data dropped, its state undone with why as its state reason.
-func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Correction, reason, why string, now time.Time) error {
-	if err := k.showTarget(ctx, tx, *c); err != nil {
+// line is the instance's line of its series' metadata (UndoDelete), or nil.
+func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Correction, line []byte, reason, why string, now time.Time) error {
+	if err := k.showTarget(ctx, tx, *c, line); err != nil {
 		return err
 	}
 	// What was shown again is the replicas' to hold again.
@@ -646,6 +719,17 @@ func (k Sending) StartPurge(ctx context.Context, id string, now time.Time, audit
 			// metadata a rebuild reads, and removes what its shadow may name.
 			if err := k.checkNoRebuild(ctx, tx); err != nil {
 				return err
+			}
+			// An instance's delete whose series a rejection's delete of the
+			// series' last instance hid (checkLastInstanceOverlap) waits for
+			// that one: its purge rewrites the series' manifest, which the
+			// series' delete holds as it read it, and is then purged
+			// without a manifest to rewrite.
+			if hider, _, err := instanceSeriesHidden(ctx, tx, *c); err != nil || hider != "" {
+				if err != nil {
+					return err
+				}
+				return tenant.OverlapError(hider)
 			}
 			// A purge that removes an object while a repair puts it back
 			// would leave it on the storage, unlisted, after "purged".

@@ -26,22 +26,28 @@ const (
 	StateNotServing State = "not_serving"
 	// StateDown means the server did not answer the health service: nothing
 	// listens, the connection or its TLS failed, or the answer was not a
-	// NoPACs server's. The reason is kept.
+	// nopacs server's. The reason is kept.
 	StateDown State = "down"
 	// StateKeyRefused means the server serves but did not take the context's
 	// key: the key is unknown, expired, revoked, outside its network rules,
 	// or the key file cannot be used. The reason is kept.
 	StateKeyRefused State = "key_refused"
+	// StatePending means the context holds a key that was asked for and not
+	// yet approved. The server is not asked, and the key is not sent: a key the
+	// server does not know counts as a failed call of this computer's address.
+	StatePending State = "pending"
 )
 
 // Text is the state in words for a table: "up", "not serving", "down", "key
-// refused".
+// refused", "waiting for approval".
 func (s State) Text() string {
 	switch s {
 	case StateNotServing:
 		return "not serving"
 	case StateKeyRefused:
 		return "key refused"
+	case StatePending:
+		return "waiting for approval"
 	}
 	return string(s)
 }
@@ -119,7 +125,7 @@ func Check(ctx context.Context, dial func(client.Config) (*client.Client, error)
 func healthReason(err error) string {
 	switch {
 	case client.IsNotServed(err):
-		return "the server has no health service (is this a NoPACs server?)"
+		return "the server has no health service (is this a nopacs server?)"
 	case fault.KindOf(err) == fault.Unauthenticated, fault.KindOf(err) == fault.Denied:
 		return "the server refused the health call: " + output.Clean(fault.Message(err))
 	}

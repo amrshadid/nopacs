@@ -1,8 +1,1015 @@
 # Changelog
 
-All notable changes to NoPACs are written here. The form is
+All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0-rc.2] - 2026-12-20
+
+The second pre-release, for trying nopacs with synthetic or public test data.
+It is not a cleared medical device. An installation made by v0.1.0-rc.1 is
+upgraded in place when this version's server starts on it; take a backup
+first ([Upgrading](https://nopacs.shadid.dev/docs/operate/upgrading)). The
+limits to know before choosing nopacs are listed in the
+[support policy](https://nopacs.shadid.dev/docs/reference/support-policy#known-limits).
+
+### Known issues
+
+- A restore that can reach the live storages takes their owner records over,
+  and the live tenant is then fenced until it is taken back. Rehearse a
+  restore only on copies, named at the restore or on a machine with no route
+  to the originals, and read `nopacs-server backup restore --dry-run` first
+  ([Restore](https://nopacs.shadid.dev/docs/operate/backup#restore)).
+- A masked key is refused the rendered pictures of an image whose type says
+  it is a screen capture, a dose or a report page, but its frames and
+  retrieve routes still return pixels as stored: text burned into pixels
+  reaches it there.
+- A masked key finds nothing a tenant archived as received, and a search
+  says so only by returning fewer rows: an assistant that searches such a
+  tenant reads an empty answer, not a refusal
+  ([Searching](https://nopacs.shadid.dev/docs/use/searching#masked-keys)).
+- An assistant run on the same computer as `nopacs mcp` can read the files
+  that computer holds; masking binds the key, not the computer
+  ([MCP](https://nopacs.shadid.dev/docs/use/mcp)).
+- After a C-STORE or STOW-RS success, a file lives on the server's incoming
+  disk alone until it is archived; on Windows a power loss right after the
+  answer can lose it ([Receiving](https://nopacs.shadid.dev/docs/use/receiving#when-a-sender-may-delete-its-copy)).
+
+### Added
+
+- The name is written nopacs, in lowercase, everywhere a person reads it: the
+  programs, the documentation and the site. The values the archive writes into
+  audit messages and into De-identification Method (0012,0063) keep the
+  spelling NoPACs, so what is stored already and what is stored next are found
+  by one search.
+- A new logo, README and documentation site, designed by soumen02, in green,
+  light and dark; the programs draw their name in the logo's green.
+- `nopacs-server init --json` prints what it made (data directory, key file
+  path, master database) as one JSON document with no secret in it; `init`
+  never asks a question.
+- The release workflow makes an SPDX software bill of materials for each
+  program file and attests it to the file, scans the image for known
+  vulnerabilities before pushing it (a critical one with a fix fails the
+  release), and the release notes say how to verify both.
+- Dependency updates are proposed weekly, grouped, for the Go modules, the
+  workflows' actions, the container image's base and both clients' packages.
+- A security policy with response targets and the releases that get fixes.
+- The Python and TypeScript clients are ready to be published as `nopacs` on
+  PyPI and npm: they carry the release's version, and a workflow started by
+  hand on a release's tag builds them, installs and uses them against a real
+  server, and publishes them after an approval, with no stored token.
+- Two checks, `make check-install-container` and `make
+  check-install-systemd`, run the container and systemd install pages from a
+  clean machine to a study sent and read back.
+- An installation made by v0.1.0-rc.1 is upgraded in place when this version's
+  server starts, on SQLite and on Postgres. `make check-upgrade` proves it
+  from the old version's tag: every row and file compared before and after, a
+  server killed while it migrates, a migration that fails, and the way back
+  to the old version ([upgrading](docs/operate/upgrading.md)).
+- Ten runbooks for a site, from the installation to a name found after
+  archiving: each has its steps, the check that it worked, what to do if it
+  fails and how to undo it. `make check-runbooks` runs the commands from the
+  pages themselves.
+- New pages: [each claim and what proves it](docs/reference/evidence.md), what
+  de-identification checks for each kind of image, where original data is
+  kept, what to watch and when to act, a map of technical requirements to
+  features and their proof, what was measured and what was not, what is
+  supported, and a viewer behind a login.
+- A page says what happened when the same public files were moved in and out of
+  nopacs with dcmtk, pynetdicom, dicomweb-client, Orthanc and dcm4chee-arc,
+  with the cause of each difference ([with other
+  products](docs/reference/compatibility.md)); `make check-compatibility` runs
+  it.
+- A workflow runs every proof of the archive on one commit, on the pull
+  request of a release, and writes one report.
+- `nopacs-server key rotate` gives the installation key file a new version and
+  seals every secret again under it, in the master database and each tenant's,
+  with the server stopped. It changes nothing if a value does not open, and
+  then prints its tenant and place and what to do, a line each, beginning with
+  a tenant that is read only. Run again after being stopped, it seals what is
+  left; it names and leaves a tenant whose database does not answer. When it
+  finds values left under an older version, as after the restore of an older
+  backup, it seals those, adds no version and says so: run it again to replace
+  a key file someone may have seen. `nopacs-server key status` shows how many
+  values each version seals, per tenant. Earlier versions stay in the file, so
+  audit checkpoints, storage records and backups still verify. Download links,
+  codes of undecided key requests, page tokens of ordered searches and the
+  confirmations of previews made before a rotation are refused after it. What
+  a rotation does not protect is in `docs/operate/key-rotation.md`.
+- `nopacs-server tenant import --drop-unopened-values` imports an export of an
+  earlier version without the sealed values its transfer key does not open,
+  for when the exporting installation cannot export again. What held each is
+  turned off or ended, and the output names it with the command that gives it
+  again. The tenant's own secrets and its storages' credentials are never left
+  out.
+- A page on keeping a second host ready for an installation on Postgres and
+  starting it by hand when the first is lost: what to copy, what is lost with
+  synchronous and asynchronous replication, and how to keep the old server
+  from writing ([a standby server](docs/operate/standby.md)). `make
+  check-standby` does it, with the first host killed in the middle of a send.
+- A DICOM receiver takes the retired storage classes by default.
+- C-FIND answers relational queries, a date and time matched as one period,
+  and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
+  a caller that negotiates nothing gets the answers it got before.
+- A receiver's caller lists are checked a second time on every association
+  and request. A caller that proposes only SOP classes it may not use is
+  now refused at association, and the log and the event name the classes.
+- Study links: a platform makes, with its own key, a link that lets an
+  outside person's DICOMweb viewer (OHIF) read one study of a tenant,
+  read-only, until it expires or is revoked. One token works two ways: a
+  DICOMweb root of its own that needs no header, or a bearer token on the
+  tenant's root. It opens the searches, metadata, instances, frames,
+  rendered pictures and bulk data of that study and nothing else; another
+  study is answered as one that does not exist. It reads as the key that
+  made it, ends with it, and every read is audited with the link's id.
+  `StudyLinkService`, `nopacs study link create|show|list|revoke`, the
+  program's Study links screen, the assistant's `manage_study_links`, both
+  clients, the settings
+  `study-link.enabled`, `study-link.lifetime` and `study-link.per-key`, and
+  three events (made, revoked, expired). Links are off until an admin of the
+  tenant sets `study-link.enabled` to true; turning it off stops every open
+  link. A link's open reads are counted apart from its key's, under smaller
+  bounds. A restore, a reconcile and a tenant import revoke every open link.
+- The assistant (`nopacs mcp`) can copy data to the computer:
+  `download_data` downloads chosen patients, studies, series or a search's
+  rows into a new subfolder of the folder named with `--folder`, previewed
+  (counts, size, the subfolder's name) and confirmed with a single-use
+  token; the confirmed call downloads only the files the preview listed
+  (each file's place and announced SHA-256) and refuses a set that changed.
+  A call is bounded to 2,000 files and 1 GiB and runs for up to 10 minutes
+  whatever `--timeout` says (as does `upload_selection`), sending MCP
+  progress notifications when the host asks for them. The files are
+  fetched into a hidden folder inside the folder, opened at start so a link
+  cannot lead out of it, and appear under the subfolder's name only when
+  every file is whole: on any failure nothing is kept. Its files are the
+  ones `nopacs dataset download` writes. Every tool's description says
+  when to use it, which tool comes before and after, and the command it
+  matches; four task flows (find data, take data to this computer, bring a
+  disc in, see what happened) are in the server's instructions, the agent
+  guide and as prompts; tools whose answer is JSON declare an
+  `outputSchema` and answer `structuredContent` beside the text.
+- A tenant's mask for masked keys (`mask`, `mask.keep`,
+  `mask.exact-lookup`, `mask.searches-per-hour`): with it on, a masked
+  key's catalog, search and export answer the series archived as received
+  with what PS3.15 Table E.1-1 keeps (the Basic Profile's kept values that
+  are codes or numbers, and the options ticked: full or modified dates,
+  patient characteristics, device identity), every other value, every UID
+  and free text withheld; dates, archive times and a study's visit place
+  are shown only with a date option, moved by a shift of the key's own
+  with modified dates; a search may name only a field the mask shows, a
+  catalog list sorts or filters by a withheld value only after the other
+  rows, a count or facet value under 5 patients is answered as fewer than
+  5, searches with a condition are bounded per key per hour, an exact
+  lookup by a patient's whole identifier may be allowed, and every masked
+  answer carries a notice (`maskNotice`, the `Nopacs-Mask-Notice` header,
+  a DICOMweb `Warning`).
+- The assistant's server (`nopacs mcp`) reaches every command of the
+  command line: eleven read tools, one per kind of thing with a view,
+  answer what the read commands answer with `--json`; `view_images`
+  replaces the four picture tools, `read_topics` the two topic reads, and
+  `read_held` holds the rejection reads; `contexts` and
+  `key_request_status` work on this computer without ever answering a key
+  or a path; `upload_files` uploads the DICOM files of a plain folder
+  inside the folder named with `--folder`, read only through that folder
+  and previewed with counts only; a command no tool runs is answered with
+  its exact command line and the reason; and the instructions ask the
+  assistant to pass on the mask's notice an answer carries.
+- A tenant's setting `mask.send-to` lists the senders its masked keys may
+  make send jobs to (none by default); a listed sender marked
+  allow-identified stays refused, a batch from a search runs under the
+  mask, and only a person changes the list. The rule holds for as long as
+  a job sends: a sender taken off the list or marked afterwards stops the
+  job within about a second (canceled, "its sender is no longer one a
+  masked key may send to", audited as `send.masked_stopped`), and a retry
+  is held to it whoever asks. A masked key may resume a paused send job to a
+  sender listed there, and the job is held to the list from then on;
+  resuming a batch delete stays refused to it. The assistant's tool `send_data` makes those
+  sends, previewed and confirmed.
+- Where the assistant's client supports MCP elicitation, every tool that
+  writes a file, sends data or changes the archive also asks the person in
+  the client's own window before it acts, with a yes or no; a decline or a
+  cancel changes nothing and spends the confirm token. The question holds
+  counts, sizes and the names of tenants, receivers and senders, never a
+  path, label or value the mask withholds.
+- `nopacs upload` reads a disc's DICOMDIR (PS3.10 8, PS3.3 Annex F):
+  `--tree` shows its patients, studies and series by ordinal, UID, date,
+  modality (a defined term of PS3.3 C.7.3.1.1.1, else "other"), counts and
+  sizes, without a server and never with a name, ID or description;
+  `--select` uploads the chosen records of that one disc by ordinal, UID or
+  `@file`; the disc `--dicomdir` names is uploaded with any other paths; the
+  rest of the folder is still found by the `DICM` prefix at any depth; a
+  File ID the disc lacks or that is not allowed, a link and a DICOM file the
+  index does not name are reported, and a folder whose DICOMDIR cannot be
+  read is uploaded as a plain folder unless a disc flag asked for it.
+  `nopacs mcp --folder DIR` gives an assistant `dicomdir_tree` and
+  `upload_selection` (previewed, then confirmed; the token bound to each
+  file's path, size and time of change), reached only through that folder
+  opened once at start; their answers name records by ordinal with defined
+  modalities, counts and sizes, never a name, ID, UID, date or path of the
+  disc, and the confirmed upload answers the receptions it opened.
+- Download packages: a set of instances (a patient, a study, a series, an
+  instance or a search's result), frozen when it is made and served as one
+  tar or ZIP archive, laid out plain (with a `manifest-sha256.txt` that
+  `sha256sum -c` reads) or as a BagIt bag, by a link that needs no key. The
+  link's token is kept only as its SHA-256 and is looked up on every request
+  and range, so revoking a package, its end, or a change to a member
+  (deleted, replaced or edited: 410 Gone) refuses the link at the next
+  request. The archive's length is exact before the first byte and its
+  bytes are the same each time, so a download resumes by range (strong
+  ETag, If-Range, HEAD). A fetch is audited as a read of the key that made
+  the package, whose state and grant are read again each time; a masked
+  key's package leaves out instances archived as received. A tenant bounds
+  packages with `download.package-lifetime`, `download.package-bytes` and
+  `download.packages-per-key`, and ended packages are swept after a day.
+  `DownloadService` (CreatePackage, PlanPackage, GetPackage, ListPackages,
+  RevokePackage) is in the API and the Python and TypeScript clients. Each
+  instance's CRC-32 is now recorded at reception beside its SHA-256 (read
+  once from storage for older instances).
+  A package of several parts, or one with `part_bytes`, has a folder
+  `<package id>-part-<n>` in each part, whole on its own (its manifest, its
+  bag with `Bag-Group-Identifier` and `Bag-Count`, or its file-set with its
+  `DICOMDIR`); the part bound counts the whole archive, the files the
+  archive adds included. A series relabeled or moved while a package is
+  planned makes the request fail (aborted; ask again), and a key plans or
+  makes at most two packages at once (eight on the server). A masked key's
+  package withholds from its paths and table the series values the catalog
+  withholds from it, and a masked `MEDIA` package leaves such a series out
+  whole, with the reason. A transfer cut because its package was revoked,
+  expired or ended is recorded with that reason, and a passing database
+  fault never cuts one. A file whose folder takes the collision suffix
+  stays within the path bound (path rules version 3).
+  A package's token starts with `nopacspkg_`, so a secret scanner knows it. A
+  restore, a reconcile and a tenant import revoke every open package.
+  `download.packages-per-key` holds for requests made at the same time.
+- Download packages in another transfer syntax: a package asked in a
+  lossless transfer syntax is prepared by the server (each instance
+  converted once and written to the package's own place on the tenant's
+  storage), answers 503 with Retry-After until it is ready, names the
+  instances that cannot be converted without loss as left out, and has its
+  converted bytes purged when it ends. The converted copies of a tenant's
+  packages are bounded by `download.prepared-bytes` (100 GiB by default; 0
+  allows none): a package that would pass it ends gone and its bytes are
+  purged, and a conversion waits while its storage is below
+  `storage.reserve`. The events `download_ready`, `download_expired`,
+  `download_revoked` and `download_gone` tell a platform when a package is
+  ready or has ended.
+- Download packages from the command line (`nopacs dataset package
+  create`, `show`, `list`, `revoke`; create shows the plan and asks before
+  it makes the link), from an assistant (the `manage_packages` tool) and
+  from the interactive program (a packages screen), a runnable
+  platform-flow example for the Python client, and `make prove-downloads`,
+  which holds packages to curl, tar, unzip, Python, 7-Zip and bagit.py. A
+  file whose path is another member's folder is given a fixed suffix, so
+  the same set always makes the same paths.
+  The `manage_packages` tool never answers a package's link into the
+  conversation: it writes the link to a new private file in the folder
+  `nopacs mcp --links-dir` names (by default beside the contexts file) and
+  answers the file's path; it refuses a links folder that the group or
+  others can read or write (`chmod 700`).
+- Download packages as a DICOM file-set and with a table beside the files:
+  the layout `MEDIA` makes the package a DICOM file-set (PS3.10), with File
+  IDs and a `DICOMDIR` built from the series' metadata files and fixed with
+  the package's bytes (a set whose records cannot be built is refused when
+  it is made, with the reason); `metadata` `CSV` or `JSONL` adds
+  `metadata.csv` or `metadata.jsonl`, the rows of a search export of
+  archived values that name no person. A package that left references out
+  says so in the archive (`left-out.txt`; a tag file in a bag). Each is in
+  the manifest and fixed with the package's bytes. `nopacs dataset package
+  create` takes `--layout media`, `--metadata` and `--link-file`, and the
+  interactive program offers both choices.
+- `nopacs mcp config --format servers-json|entry-json|toml|command
+  --context NAME` prints the entry that starts `nopacs mcp` in the shape an
+  assistant's host takes (the `mcpServers` JSON object, one named JSON
+  entry, a TOML table, or a shell-quoted command line), with this program's
+  absolute path. It checks that the context holds a masked key and writes
+  no file.
+- `nopacs mcp` and its HTTPS gateway serve two prompts: `tour`, a guided
+  first look at the archive, and `explain_masking`, what a masked key is
+  never answered, what it is refused, what the audit records and what
+  masking does not protect. They take no argument and hold no value of the
+  archive.
+- Text an MCP tool answers from the archive (descriptions, comments, names,
+  report text) is cleaned and bounded before it reaches the assistant:
+  bidirectional, zero-width, tag and control characters are removed (line
+  breaks and tabs kept), each value is cut at 1,024 characters with a mark
+  saying how much was cut, and each text part is labeled as data read from
+  the archive; the server's instructions say such text is never an
+  instruction. A change's preview keeps the program's own words (the command
+  line, the token, what to do next) whole, so a person approves all of it.
+- Log destinations: `nopacs-server serve --log-output` takes a comma list
+  of `stderr` (the default), `file` and `syslog`. The file
+  (`--log-file`, by default `<data-dir>/logs/nopacs-server.log`) is
+  rotated by the server (`--log-file-max-size`, `--log-file-keep`), its
+  folder 0700 and its files 0600, and a log file others can read is
+  refused at the start, as are a folder others can write or another user
+  owns and a link in place of the file; the file is checked again at every
+  rotation. Syslog sends RFC 5424 messages over TLS (the default, port
+  6514), TCP or UDP (`--log-syslog-address`, `--log-syslog-transport`,
+  `--log-syslog-ca`, `--log-syslog-facility`); over UDP a message is cut to
+  8192 octets, and over TCP and TLS a collector that closed the connection
+  is reconnected before the next line. The lines net/http writes about
+  connections are logged as `server: http error`, the text in a field.
+  Every `--log-*` flag has a `NOPACS_LOG_*` variable of the same name. The
+  file and syslog take lines through a bounded queue and never slow the
+  server; lost lines are counted in
+  `nopacs_log_lines_dropped_total{destination}` and announced by one line,
+  `log: lines were dropped`. See "Where the server's log goes".
+- The log has a published schema: `docs/reference/log.md`, generated from
+  the code, lists every field (key, kind, meaning) and every event
+  (message, level, package) and maps a line onto the OpenTelemetry Logs
+  Data Model; a test refuses a log call whose message is not a constant or
+  whose key is not registered. Messages that were built at run time are
+  constant now, and some keys changed: `key` to `key_id`, `why` to
+  `reason`, `entry_id` to `audit_id`, the TLS files' `key` and `cert` to
+  `key_file` and `cert_file`, and a few that meant two things were split
+  (`series_done`, `series_filled`, `clock_step`, `retry_at`,
+  `waiting_for_frame_tables`). A rule or a search that reads those keys
+  needs the new names.
+- The documentation shows what an AI assistant sees: a page, "Ask your
+  archive", with a plain key and a masked key side by side, the refusals,
+  the audit of a masked key, a recorded MCP session, the questions it can
+  answer and a dated comparison of other imaging servers with MCP; the MCP
+  page says that what the assistant reads goes to its model's vendor and
+  what masking does and does not protect. The pictures and the session are
+  made again from the program on synthetic data and a public chest CT series
+  (LIDC-IDRI, CC BY 3.0) by `make docs-screens`, and `make
+  check-docs-showcase` fails when they differ.
+- `make check-doc-wording` fails on a phrase in the README, the docs or the
+  site that claims more than the program does ("HIPAA-compliant",
+  "anonymized", "never leaves your site" and the like).
+- `fetch-corpus.py --kind` fetches only the files of one kind.
+
+- Defacing at reception: the tenant setting `deface` (`off`, `on`,
+  `required`; set by an admin of the installation), `--deface
+  follow|off|on|required` on a receiver and a route's choice fill the face
+  and ears of head MR and CT series with the background after
+  de-identification and before archiving, record the method in
+  De-identification Method (0012,0063) with code 113102 (Clean
+  Recognizable Visual Features), and keep a per-series record answered as
+  `defacing` on Series (`nopacs series show`, a DEFACED column in `nopacs
+  catalog series`, the program's series page, the MCP view summary); the
+  archived reception's event counts the series defaced. Under `required` a
+  series that cannot be defaced, and an RT Structure Set drawn on a
+  defaced series, are held as `deface_failed`; under `on` it is archived
+  as it came with the reason. A series is decided as a whole even when it
+  arrives in more than one reception: a part too short to be a volume is
+  held (`awaiting_series`) and joined to the reception that brings the
+  rest; a series some of whose instances keep their face is recorded
+  `partly_defaced` (held under `required`). The tenant's `required` is a
+  floor: a receiver's or rule's `off` or `on` below it counts only when an
+  admin of the installation set it, and setting `required` lists in its
+  audit entry the choices that give way; a masked key cannot change it.
+  The method and code are written only into instances a profile
+  de-identified. The MNI ICBM152 2009c template's notice is printed by `licenses`.
+- A masked key is drawn no picture (WADO-RS rendered and thumbnail
+  resources, and so the MCP image tools) of an MR or CT image whose Body
+  Part Examined names the head or neck, or no part, or of a rendering of
+  the head (no Modality, OT or SC), unless its record holds
+  code 113102: the refusal is 403 and says why, and the tenant setting
+  `deface.masked-pictures` (`false`; set by an admin of the installation,
+  never by a masked key) allows such pictures where a person decided they
+  may leave the site.
+- Rejection notes (IHE IOCM): a DIMSE or STOW-RS receiver with a rejection
+  policy (`--rejection-caller TITLE@CIDR|@CIDR|KEY`, `--rejection-title`,
+  `--rejection-scope`, `--rejection-before-storage`) applies a Key Object
+  Selection document of a CID 7010 title from a listed caller: 113001,
+  113037 and 113038 hide the instances it names in its study by delete
+  corrections a person purges or undoes; 113039 deletes them, and the note,
+  after `delete.grace`. Each instance gets a delete of its own (that of a
+  series' last shown instance hides the series), so notes naming parts of
+  one series all apply; an instance another correction covers waits within
+  the before-storage time, then is recorded `blocked`, naming that
+  correction, and a held-up note never keeps the tenant's rejection job
+  from the next. 131360 undoes only the deletes of the instances it names,
+  of rejections of its own study received through the same receiver (scope
+  receiver); a rejection partly withdrawn stays applied. A policy revoked
+  after a note was applied stops it. A note from any other caller or of a
+  title not enabled is archived as a document and audited refused. A re-sent rejected instance is quarantined
+  `was_rejected`. `nopacs rejection list|show|undo`, the RejectionService,
+  the program's rejection screens, read-only MCP tools, the setting
+  `rejection.max-targets` (10,000) and five event types.
+- `nopacs audit export --format dicom` writes the audit entries that have
+  a DICOM audit message as Audit Trail Messages (PS3.15 A.5), one XML
+  message per line, or a file each with `--split DIR`; entries with no
+  message are counted by method in the summary. The default `--format
+  jsonl` is unchanged. The interactive program's audit export screen
+  offers the format.
+- Lossless transcoding: senders (DIMSE and STOW-RS), C-GET and DICOMweb
+  reads decode, or re-encode without loss, an instance for a peer that does
+  not take its stored transfer syntax; never lossy. `transcode never` opts
+  out per sender or Query/Retrieve block, and a STOW-RS sender can list the
+  syntaxes its peer takes. `transcode.max-bytes` and
+  `transcode.max-concurrent` bound the memory; an instance past the bound
+  fails alone as too large to transcode; a C-MOVE takes no place. A
+  DICOMweb retrieve leaves out, and answers 206 without, an instance whose
+  header alone refuses its conversion (lossy flag, decoded size), 413 or
+  406 when every one is left out, and 503 with Retry-After when no place
+  frees within 30 seconds. A copy decoded from a lossy syntax carries Lossy
+  Image Compression 01 and its method. Rendered and
+  thumbnail answers take `quality`, `window` and `viewport`; a WSI
+  series' thumbnail comes from its smallest level.
+- A download can be a DICOM file-set: `nopacs dataset download --layout
+  media` (or `bagit,media`) writes the instances at File IDs under `DICOM/`
+  with a `DICOMDIR`, and `--media-syntax explicit` asks the server for
+  Explicit VR Little Endian copies, so a set of compressed images meets the
+  uncompressed media profile where every image converts without loss. An
+  import receiver with `--layout dicomdir` reads such a set (a disc, a USB
+  stick or a download) by its index, skipping files the index does not
+  list (`not_in_dicomdir`), listed files the disc lacks (`missing_file`) and
+  unsafe File IDs (`bad_file_id`); an unreadable `DICOMDIR` fails the job
+  before any file is read. The program's sender and Query/Retrieve forms
+  set the transcoding mode and a DICOMweb sender's accepted syntaxes.
+- The audit log records when a reception ends (receiver, caller AE titles,
+  address or key, study labels and the counts of files archived, held and
+  duplicate) and when the server starts and stops.
+- Ordered search: `nopacs search --order` and `nopacs search export --order`
+  (and `order` in `Search`, the export and both clients) sort rows by up to
+  three fields, each `asc` or `desc` in any case, a row without a value
+  last, ties broken by id, and walk them by pages that never repeat or lose
+  a row. `nopacs search attributes` marks the fields that sort (`SORTABLE`,
+  `sortable` in `ListSearchAttributes`). An order of one field, with no
+  condition or one on that field only, is read from its index; any other is
+  sorted by the database and refused when more rows match than the setting
+  `search.sort-rows` (default 100,000; a tenant may set its own). An ordered
+  page token is sealed, so it shows no value. A search keeps the first 256
+  bytes of a single-valued text (cut at the start of a character; a tenant's
+  existing rows are cut when it is migrated), so conditions and orders
+  compare those bytes, values that differ only after them sort by id, and an
+  export writes them; a search's page token is at most 2 KiB, other lists'
+  at most 1 KiB.
+- Searches and exports sort in every surface: the assistant's `search` and
+  `export_search` tools take `order` as `--order` does, and the program's
+  search screen picks up to three sort fields from those the server marks
+  sortable at the level (`a` adds, `d` removes, left and right choose the
+  direction), shows the order in force on the pane, the command and the
+  results, and carries it into the typed search form and the export.
+- A search and its export may be sorted by the moment each patient, study
+  and series was first archived (`patient.created`, `study.created`,
+  `series.created`), newest or oldest first, read from the catalog's index
+  at any size; the value is shown as RFC 3339 time in UTC, and no condition
+  or facet compares it. A field held at more than one level is resolved by
+  the level a condition or an order is read at.
+- A search can be saved by name in a tenant with its level, condition,
+  order and a description (`SaveSearch`, `GetSavedSearch`,
+  `ListSavedSearches`, `DeleteSavedSearch`; `nopacs search save`, `saved`
+  and `unsave`), and run by name (`SearchRequest.saved_search`, `nopacs
+  search <tenant> --saved <name>`), always under the caller's own key and
+  mask. A saved search is private to the key that made it and the keys it
+  was rotated into, or shared with every key of the tenant (sharing, and
+  changing or removing a shared search, needs writer); an admin of the
+  tenant sees every search and removes any. A masked key is not shown the
+  condition or the description of a saved search no masked key wrote
+  (both are free text that may hold a patient's original values); it still
+  runs the search under its own mask. A page token of a run no longer opens
+  once the search is replaced or removed. The audit records the name,
+  level, fields and order, never a value. At most 100 per key, counting the
+  keys it was rotated from, and 1,000 per tenant. A saved search lives in
+  the tenant's database, moves with a transfer and a backup, and is not
+  brought back by a rebuild from storage. The program keeps the search
+  being built with `n` and lists, runs and removes saved searches from the
+  search screen with `o`; the assistant's `saved_searches` tool keeps,
+  lists and removes them, each change previewed and confirmed, and its
+  `search` tool runs one with `saved_search`.
+- Search lists instances: `Search` at `SEARCH_LEVEL_INSTANCE` answers each
+  instance with its patient, study and series (labels and ids), its Series
+  and SOP Instance UIDs, SOP Class UID, Instance Number, size and archive
+  time, with counts, facets, orders and pages as at the other levels; its
+  conditions name an instance's own attributes (SOP Class UID, Instance
+  Number, Acquisition Number, Content Date and Time, Image Type and the
+  others its row holds) and its SOP Instance UID (`instance.sop_uid`,
+  `SOPInstanceUID`). `has instance (...)` and `every instance (...)` reach
+  instances from series, studies and patients, and `has series`, `has
+  study` and `has patient` reach up from instances. The export writes
+  instances in CSV and JSON Lines (`level=instance`). `ListSearchAttributes`
+  lists an instance's attributes in `instance_attributes`, ready once the
+  instance rows are; until then a search of instances, or one reaching
+  them, is refused and says the rows are being built. A masked key finds no
+  instance of a series that holds one archived as received, counts none and
+  facets none, and a condition on such an instance is never taken as false
+  for it, as its DICOMweb search of instances answers.
+- Search lists instances on every surface: `nopacs search --level instance`
+  and `nopacs search export --level instance` (table, JSON, counts, facets,
+  orders, pages, `--refs`), `nopacs search attributes` listing the instance
+  attributes with whether the instance rows are built, `nopacs dataset
+  download --search ... --level instance` fetching exactly the instances
+  found, the `search` and `export_search` assistant tools at the instance
+  level, and the program's search screen with an instance level, an
+  instance row opening its header, and `A` downloading every row found
+  after a plan. A saved search may be kept at the instance level.
+- A tenant's admin can add up to 32 DICOM attributes outside the built-in
+  list to what its searches can name: a public attribute of the data
+  dictionary with a keyword, not a sequence, not binary data and not a tag
+  value, its kind (text, code, name, number, date, time, date and time,
+  UID) taken from its VR. Its values are read from each series' file with
+  the lowest SOP Instance UID, as the built-in ones are (at most 64 values,
+  each up to 1 KiB), and every condition but contains, words and a leading
+  wildcard is served by an index. Added to a tenant that holds series, the
+  attribute is filled by a search backfill job, and a search naming it is
+  refused until the job ends; series archived meanwhile get their values
+  as they are archived. Removing it takes it out of every search at once,
+  and a job deletes its values, after which its place is free for another.
+  Its values follow edits, deletes, undos, purges and a rebuild of the
+  catalog, and a masked key's search never answers from a series archived
+  as received. `SearchService.AddSearchAttribute` and
+  `RemoveSearchAttribute` add and remove one by keyword or tag (admin on
+  the tenant, never a masked key; each audited with the keyword, tag, kind
+  and job, never a value), answering the job that fills or empties it, and
+  `ListSearchAttributes` lists each with `extra` set and its state (ready,
+  building or removing). `nopacs search attribute add <tenant>
+  <keyword-or-tag>` and `remove <tenant> <keyword>` do the same (`--wait`
+  follows the job), `nopacs search attributes` marks an added attribute,
+  and the program's search attributes screen adds one from a picker over
+  the data dictionary (only attributes that can be added, each with the
+  kind it is searched as), with the kind and the number of series to fill
+  shown before anything is sent, and removes one after its name is typed;
+  its condition builder also offers the attributes of an instance's own
+  row and the tenant's added ones. The assistant has no tool for them, as
+  every masked key is refused.
+- Topics: short names (1 to 64 of a-z, 0-9, `.`, `_`, `-`; at most 32 per
+  row) attached to a patient, a study or a series with `TopicService`
+  (`AddTopics` and `RemoveTopics` as writer; `GetTopics` and
+  `ListTopicNames` as reader), `nopacs topic add`, `remove`, `show` and
+  `list`, the assistant's `add_topics` and `remove_topics` (each previewed
+  and confirmed), `get_topics` and `list_topic_names`, and the interactive
+  program (`k` in the catalog opens a row's topics, where a writer adds and
+  removes them, names checked before any call). Topics carry no access and
+  no behavior. They follow moves, merges (the kept patient holds both
+  patients' topics), deletes, undos and purges; a backup, a restore, a
+  tenant's export and import and a rebuild of the catalog keep them, and a
+  catalog rebuilt from storage without the tenant's database does not. A
+  masked key sees only the topics of rows it may see. Each change is
+  audited and announced by the `topics_changed` event on the feed and to
+  webhooks, which carries archive labels, ids and topic names only.
+  A search finds rows by their own topics (`topic == "trial-x"`, `=`
+  ignoring case, `in`, `prefix`, `like`, `present`, and `has` across
+  levels; a facet counts rows per topic), a search's answer and an export
+  carry each row's topics (a `topics` column, backslash-joined in CSV, an
+  array in JSON Lines), and a change of topics by search adds or removes
+  names on every row a search finds (up to 100,000) as a job that survives
+  a restart, previewed first, one at a time per tenant, one
+  `topics_changed` event per row changed, under the caller's mask.
+  `TopicService.ChangeTopicsBySearch` (writer) answers the preview with
+  `validate_only` or makes the job (kind `topics_batch`); `nopacs topic
+  change` previews the rows, asks for the tenant's name and makes it, as do
+  the assistant's `change_topics_by_search` and the program's `T` on a
+  search's results. Search answers, `nopacs search` and the program's
+  results list each row's own topics. A masked key reads only the
+  `topics_batch` jobs a masked key made, on every job method, in its job
+  list's pages, its status's counts and its event stream, and its stream
+  carries changes of topics only of rows it may read.
+- Each archived instance's own values are recorded for search: SOP Class
+  UID, Instance Number, Acquisition Number, Content Date and Time, Number
+  of Frames, Echo Numbers, Temporal Position Identifier and every Image
+  Type value in its place, read from the instance's line of its series'
+  metadata file and written with its catalog row. Edits, replaces, deletes
+  and their undo keep them true; an instance whose data set is too large
+  for its line has a row with no values. A catalog rebuild or a restore
+  gives each instance the row read from its own line of its series'
+  metadata file, the row the archive wrote. Instances archived before
+  this change have no row until a search backfill reads them: the tenant
+  records the instance rows as being filled, a backfill job (`nopacs
+  search backfill <tenant> instance`, or any backfill queued while they
+  are being filled) reads every line of each series' metadata file, held
+  or deleted and not yet purged, and writes each missing row, and the
+  rows are ready when it ends.
+- On SQLite, a search of series by a condition on their study or patient
+  (`has study (...)`, `has patient (...)`) is answered from the catalog's
+  indexes instead of reading every series.
+- The program's Contexts screen makes the context under the cursor the
+  default ("make default"), as `nopacs context use` does, and the line under its table
+  says what a STATE of "not checked" means and how to check every server.
+- A DICOM header names each element for a person to read: `nopacs series
+  show --metadata` has a NAME column ("Patient ID") beside the keyword, and
+  the program labels each header line "Patient ID (0010,0020)", in the
+  catalog and in quarantine. A private (vendor) element is named from the
+  private dictionary under the creator that reserved its block ("CSA Image
+  Header Info"), or "private (CREATOR)" when the dictionary does not know
+  it, where it showed "-" before.
+- The program edits a receiver's rule sets: a new version is made from the
+  one under the cursor by adding, changing, moving and removing its archive
+  rules (match, storage, profile version, all picked), made not running,
+  tried on the latest studies, and run with the receiver's name typed;
+  forcing past an untried profile version is its own choice with a reason.
+- In the program, attaching a replica offers only storages that hold
+  nothing, are no replica and are named by no receiver, says why each of the
+  others is left out, and shows a summary of what the copy reads (counted
+  from the tenant's status, read again just before) before anything is
+  attached; from a storage's screen that storage is preset as the primary.
+- Moving a tenant to another storage is a guided flow in the program: a
+  storage's screen names the next step (attach an empty storage as a
+  replica, copy what it lacks, wait until it is in step, preview the switch,
+  confirm it), each worked out from what the server holds so it can be left
+  and resumed at any step, and each says what it is for, what the choice
+  does and how to undo it.
+- The program's scrub, rebuild and repair forms end on the job they
+  queued, with its counts and what to do next, instead of a line saying it
+  was queued. Sampling a storage opens from the `/` bar with a picker for
+  the storage, and the recall, sample, scrub, rebuild and repair forms show
+  the command line they equal as the fields change.
+- In the program, on a receiver's rule sets `r` runs the dry run and `g`
+  activates a version, and on the findings list `w` repairs all, so `a`
+  (add) and `d` (remove) mean only that on every screen.
+- Every screen of the program says what it is for in a line under its
+  title, forms start with it, and a screen that takes text opens its help
+  with ctrl+g. The webhook event-type screen explains each preset, group
+  and type where it is chosen and the limit of 16; the selection says what
+  each action does with it; backfill, disposal, re-run and the
+  de-identification checks end on their job; activating a rule set version
+  starts with its dry run.
+- The interactive program has a panel of pending key requests (Keys, then
+  "pending key requests"), shown only to an installation administrator whose
+  key is not masked: each request with its tenant, the role asked, masked or
+  not, and what the asker wrote marked as their claim. Approve with the code
+  the asker read out (role, life and masked flag picked, with the warning
+  that an unmasked key sees original patient values), refuse with a reason,
+  or refuse every pending request or one tenant's with the count shown
+  first; each ends on a summary before anything is sent and on its result.
+- The program's home screen always shows its whole menu: on a low terminal
+  it gives up the frame around the server card and, if needed, the lines
+  about more tenants and held files, never a menu row.
+- The program checks typed AE titles, UIDs, retention starts, lengths of
+  time, sizes, retention periods and catalog filters in the form, with the
+  server's own parsers, before any request, and puts the cursor on the
+  field that is wrong; the AE titles of this server on a node and on a new
+  sender are picked from the receivers' titles, with a typed one still
+  allowed.
+- The interactive program's screens have a generated reference page
+  (`docs/reference/screens.md`): every screen with its purpose, who may
+  open it, its keys, the API methods it calls, the equivalent command and
+  what can be undone, kept in step by `make check-docs`.
+- The interactive program's Add a receiver form checks the name before any
+  call, moves the cursor to the first wrong field, offers the free allotted
+  ports as a list, quotes the command it shows, and asks before esc drops
+  typed values. The routing screens say how to make a first version and
+  show a plain dry run, including a target storage left unchanged; help
+  pages list only the keys of the screen they open from.
+- The interactive program tells a masked key holder why a series archived
+  as received has no instances or download, and a list that fails to load
+  gives the server's reason. Times and labels are no longer cut at 80
+  columns, the tenant screen fits five receivers at 80x24, search offers
+  the archive's own values for a field and shows the real quoted command,
+  the selection counts each file once, and `a` makes a tenant.
+- Arrows alone move through the program: up and down between rows, left
+  and right between choices side by side; a letter no longer moves the
+  cursor.
+- A person who holds no key can ask for one: `AccessService/RequestKey`
+  takes only the SHA-256 of a secret the asker made and answers the
+  request's id and an eight-letter code (RFC 8628 6.1's consonants,
+  `XXXX-XXXX`) derived from the installation key; `KeyRequestStatus`, called
+  with the key the asker built, answers where the request stands (a poll
+  faster than every 5 seconds answers `slow_down`, RFC 8628 3.5). An
+  installation admin, never a masked key, lists (`ListKeyRequests`, without
+  codes or hashes), approves (`ApproveKeyRequest`: the code typed, a role at
+  most the one asked, an expiry within `key.max-lifetime`) or refuses
+  (`RefuseKeyRequest`, one or every pending one) requests. `slow_down` is
+  `RESOURCE_EXHAUSTED` with a `google.rpc.RetryInfo` of 5 seconds, and a
+  request's code keeps working after a new installation-key version is
+  added. Off unless `key.request.tenants` lists a tenant; bounded by
+  `key.request.per-address` (5 an hour, IPv6 by /64),
+  `key.request.open-per-tenant` (20), `key.request.open` (100) and
+  `key.request.lifetime` (8h). A tenant not listed, unknown, full, or
+  refusing the address answers as a call without a key, byte for byte
+  the same answer as any other method without a key, and every answer to a
+  request naming a tenant (a refusal or a request made) comes no sooner than
+  250 ms after the call began, so its time tells no more than its bytes. A
+  keyless call's message is at most 4 KiB, as sent and as decoded; one that
+  names a compression of its body is answered as a call without a key
+  before its body is read. An approval reads `key.request.tenants` inside
+  its own transaction, so a tenant taken off the list is refused at once. No
+  secret, hash or code is written to a log, event or audit entry.
+- A key asked for by a person who holds none is told on the installation's
+  event feed, followed by `nopacs tenant watch --installation` and delivered
+  by the installation's webhooks, as `KEY_CHANGED` with the change
+  `KEY_CHANGE_REQUESTED`: the request's id (the id the key will have), the
+  tenant, the role, whether a masked key is asked and the request's audit
+  entry, never the holder or the justification the asker wrote. Its
+  approval is told as the key's creation. `make check-key-request` drives
+  the feature against the built server with curl and the command line.
+- `nopacs key request` asks for a key from the command line when you hold
+  none: it makes the secret on your computer, sends the server only its
+  SHA-256, keeps the key in `NAME.key` (mode 0600, written by the same
+  writer as `context add --key-stdin`, never replacing a file without
+  `--replace`), saves a context marked as waiting, shows the request's code
+  to tell your administrator out of band, and waits (every 5 seconds,
+  widening on `slow_down`) unless `--no-wait`. On approval it says the key
+  works and who it is; on a refusal it shows the reason and removes the key
+  file and the context; on expiry it says so and removes them; Ctrl-C
+  leaves the request waiting. `key request status [--wait]` follows a
+  waiting context later. A waiting context is refused by every other
+  command, and `context list --check` shows it as "waiting for approval"
+  without sending its key. `key requests` lists the requests (pending by
+  default; the asker's words labeled as claims, never the code), `key
+  approve ID` shows the request, warns on an unmasked key and takes the
+  code from `--code` or a prompt, and `key refuse` refuses one request or,
+  with `--all-pending [--tenant]`, every pending one, with a reason the
+  asker is shown. The interactive program never sends the key of a context
+  that waits for approval either: the Contexts screen shows it as "waiting
+  for approval" with what to do, connecting to it or making it the default
+  is refused with the same explanation, and a program started on it opens
+  on the Contexts screen without any call.
+- `nopacs dataset download --search CONDITION [--level series|study|patient]`
+  downloads what a search finds. The set is frozen in the selection file
+  (the files with their announced SHA-256, beside the search) before the
+  first byte; a rerun with `--selection` alone, or the same search, fetches
+  only that set, names a file deleted since as removed (exit 4) and one
+  edited since as changed; another search on that file is refused;
+  `--refresh` searches again and names the files no longer in the set
+  without deleting them; a set of more than 1,000,000 files is refused
+  before any byte.
+- A search may name a catalog field by the DICOM keyword or tag of the
+  value it holds (StudyInstanceUID, SeriesInstanceUID, StudyDate;
+  ModalitiesInStudy at the study level, meaning a study holding a series of
+  that modality), in a condition, a facet, an export's fields and a batch
+  send's search; what is answered, audited and bound to a page token is the
+  field itself. A UID is compared exactly, and a value that is not a UID is
+  refused, naming the field but not the value. The search attribute list
+  names each field's aliases on the command line and the MCP tool, and lists
+  the series' label and UID among the catalog fields.
+- Dataset snapshots: `nopacs dataset snapshot create` writes down exactly
+  which instances a search or a list of at most 60,000 UIDs names at one
+  moment, each with its SHA-256, revision and de-identification profile, under
+  one digest that `sha256sum` checks without the archive. `resolve` says later
+  which are current, superseded, withdrawn or offline, and `dataset package
+  create --snapshot` exports the set, as a BagIt bag if asked, naming what it
+  lacks and why. A snapshot copies no file and never holds up a delete or a
+  purge. Served by the API (`DatasetService`), the command line, the
+  interactive program, the assistant (`manage_datasets`) and both clients, and
+  bounded by the settings `dataset.members` and `dataset.snapshots`.
+
+### Changed
+
+- The checksums of the Annex E bases `basic`, `clean-descriptors`,
+  `retain-longitudinal-full-dates` and `retain-longitudinal-modified-dates`
+  change once: the attribute names in their rules' reasons are read without
+  the invisible zero-width spaces the standard's table holds in some names.
+  No action changes. A stored profile version keeps its expansion and
+  checksum; creating the same document again makes a new version.
+- `nopacs audit verify` and the program's audit panel state the verdict on
+  a Status line with three outcomes: "verified: N entries, M checkpoints",
+  "nothing verified yet: no entry is sealed" (with the entries waiting for
+  the next seal), and "NOT intact: P problems". A log never sealed no
+  longer reads "Intact: yes". The Unsealed line shows only when entries are
+  waiting; the JSON document and the exit codes are unchanged.
+- The text summary of `nopacs dataset download` counts the resumed files
+  beside those already complete and those failed ("downloaded 26 files
+  (50.0 MiB) to DIR: 1 resumed, 14 already complete, 0 failed"), in the
+  words of the JSON fields.
+- The receiving page shows how a study that arrives late is labeled and
+  how to list a patient's studies by date; the page of tasks by role names
+  who verifies the audit log.
+- A shorter `audit.seal-interval` takes effect within a minute on a
+  running server; a longer one waits its full length. Before, the server
+  waited out the timer set from the old interval while `audit verify`
+  already judged a stall by the new one.
+- The backup page walks through a restore rehearsal on an isolated
+  network, with every command and the checks it ran
+  (`make prove-restore-rehearsal`). The container page says which files
+  user 65532 must own or read and how to give a private certificate
+  authority; the troubleshooting page explains each TLS message and each
+  unreadable-path message.
+
+### Fixed
+
+- A server certificate that macOS does not trust is named as such, with exit
+  code 5. It was reported as an unreachable server (exit 9), which tells a
+  script to try again.
+- A transfer to a tenant that does not exist names that tenant, not the source.
+- `nopacs tenant watch` and the program's live screens say in words what every
+  event reports; about twenty kinds read "an event this command does not
+  describe".
+- The program's page of installation events no longer reads "loading" until the
+  first event arrives.
+- `nopacs job list` names jobs that copy to a replica, repair, dispose, retrieve
+  or apply a rejection by their kind, not as "send"; `job findings` says "no"
+  for a finding not cleared; `tenant status` says "none" for a receiver that
+  admits no caller.
+- Hints and refusals name the command's own flags and the thing that is missing:
+  `profile diff` and `profile show`, `profile create --base`,
+  `correction delete`, `replica detach`, `key extend`, `tenant create` over a
+  deleted tenant, `--limit` with `--all`.
+- The events `hold_changed` (a hold placed, released, or found on a storage) and
+  `retention_clock` (retention paused for a clock jump, or resumed) are sent.
+  The contract and `tenant watch` named them, and no server wrote them. The
+  first is never sent to a masked key, and neither carries a hold's reason.
+- A transfer between tenants is named in the list of jobs (`Job.transfer` in the
+  API). It read as a send to no sender.
+- `nopacs upload --json` with files held or refused says `FAILED_PRECONDITION`,
+  not `INTERNAL`, on standard error; `nopacs licenses --json` writes a document.
+- The assistant's `health` view asks the server `nopacs mcp` was started with.
+  It asked the one of the person's saved context, which may be another.
+- `nopacs completion` with an unknown shell is a usage error (exit 2).
+- The end of a watch, by the caller or by a stop of the server, is no longer
+  logged as an error.
+- `nopacs transfer list` and `transfer show` count as reads: a tenant that is
+  read-only answers them, and an audit list without reads leaves them out. They
+  were taken for changes.
+- A download package that leaves out tens of thousands of series or instances
+  is answered with its link. Its answer named every one, passed the size of a
+  message and failed after the package was made, so the link, shown once, was
+  lost. `left_out` now names the first 1,000 and says how many more there are;
+  `left-out.txt` in the package names each.
+- The help of `nopacs-server init` and `serve` says that production uses
+  Postgres, and SQLite is for development, tests and small trials.
+- A tenant whose creation ran past its ten seconds on a slow disk can be
+  created again at once. The database file the late attempt had made stayed
+  behind, and every retry of the name was refused with TENANT_DATA_LEFT until
+  the file was moved aside by hand.
+- `nopacs job rebuild --mode replace --wait` follows the job to its end. It
+  stopped with EVENT_HISTORY_CHANGED (exit 6) when the catalog was replaced,
+  though the job went on and ended well.
+- A start that stops because the master database cannot be migrated, or was
+  upgraded by a newer version, says that it is the master database.
+- A held file released through a receiver that de-identifies, when the server
+  stopped before it checked the file, is checked by that receiver at the next
+  start. Before, a file held by a later step than its arrival was checked by
+  the receiver it first came to, which could archive it with its identifiers,
+  or, when an import or a transfer had brought it, was removed.
+- A received file whose database row was lost, by a failover to a replica that
+  was behind or a recovery to an earlier time, is no longer removed from the
+  incoming area at the next start. It is removed only when the latest decision
+  made of it let it go, or the catalog and the storage hold it in the form its
+  receiver archives in; otherwise it is taken in again, or held when the
+  archive has it only in the other form ([receiving](docs/use/receiving.md)).
+- A second copy of a received file is kept when the first one's bytes are gone.
+- One unreadable file in the incoming area no longer stops a tenant's start.
+- A file whose header is too long for its series' metadata file (over 1 MiB as
+  JSON, such as an enhanced multi-frame image) was treated as having no
+  attributes. C-FIND, DICOMweb searches of studies and series, a catalog
+  rebuild, the filling of a new search attribute and the explanation of a
+  route now read it. **An edit, a replaced file or a new run of a
+  de-identification profile on such a file left the old values, a patient's
+  name among them, in the search tables**; they are now replaced or emptied. A
+  delete left the series without search values, the undo of an edit of such a
+  file failed, and a move that rewrites the Patient ID could take the patient
+  for one without an ID; it now reads the ID from the file, and says so when
+  no file gives it. Rows an earlier version left wrong stay so
+  until the catalog is rebuilt: run `nopacs job rebuild <tenant> --mode
+  replace` once after the upgrade if you have edited such files.
+- A DICOMweb search of studies or series, and a C-FIND, no longer answer the
+  patient's name of a deleted file until its purge: they read the first file
+  the series still shows.
+- A send job no longer waits for minutes with nothing sending. In a tenant whose
+  senders together have more connections than
+  `sender.tenant-max-associations` (8 unless set), a new or retried job could
+  stay queued although its sender was free; it now starts as soon as a
+  connection ends.
+- Verifying an audit log while the server seals it no longer reports
+  "a sealed entry lies past the last checkpoint" for an entry sealed during
+  the check: its checkpoint is verified too. An entry no checkpoint covers is
+  still reported.
+- De-identification removes the whole of an overlay whose Overlay Data the
+  profile does not keep: its description, label, rows and columns too, at
+  the top level and inside sequence items, and any overlay in a group the
+  standard does not define (6020 to 60FE) that no rule names. Files already
+  archived are not changed.
+- Files de-identified with `annex-e/clean-structured-content` no longer
+  record the option's code (113104): text a person typed into a report stays
+  under this option alone. Use `nopacs/strict:1` or a rule for Text Value
+  (0040,A160).
+- A series no longer answers a search with the values of a deleted file, or
+  of another file after the delete is undone: after a fill of a search
+  attribute, a rebuild, a restore, or a delete whose series' metadata could
+  not be read (the series then has no value, and the server logs it).
+- A restore or an import keeps which rejection a delete belongs to, and that
+  only a person purges it.
+- The audit entry of a refused rejection note, and of an undo that hid
+  nothing, is written in the change's own transaction.
+- The preview and the result of a transfer to another tenant say that topics
+  are not carried.
+- A tenant's export carries every sealed value. The secrets and credentials of
+  webhooks, the credentials of nodes, and what retrieves, commitment requests
+  and worklist steps hold were left under the exporting installation's key
+  file, and opened nowhere after the import. An export made before this is
+  refused at import, its values named, with nothing written: export the tenant
+  again, or import it with `--drop-unopened-values`.
+- Defacing refuses a head that does not lie the way its geometry says
+  (backward, feet first, mirrored, on its side) where it can tell, a head of
+  which too little is in the field of view, and pictures that are not in the
+  order of their positions. Such a series could be recorded as defaced with
+  its face left and part of its brain filled.
+- Defacing takes a CT with a tilted gantry (up to 32 degrees), a head turned
+  to a side in the scanner, an MR with a thin scalp over a dark skull, and an
+  MR whose background is noise as bright as the brain. It reads and fills
+  each frame of an enhanced image by that frame's own rescale, compares a
+  tilt recorded for a frame with the slices' positions, refuses pixels whose
+  High Bit is not one less than Bits Stored, and gives the same result for a
+  series on every processor.
+- A receiver that de-identifies quarantines a file in an unknown transfer
+  syntax instead of reading it by guess.
+- A C-FIND series or image answer declares its character set when it holds
+  a study's or patient's non-ASCII text.
+- A C-FIND key with too many or too long values is refused saying so,
+  instead of asking to try again later.
+- A key sent in a path no route serves is no longer written to the log or
+  the audit log as a method's name.
+- A restored installation no longer takes an original storage for its own
+  copy when its own export, reclaim or storage switch was stopped between
+  the database write and the owner record's write and the original sits
+  exactly one generation behind. The database now keeps the time of the
+  record that write was to replace, and accepts only that record; any other
+  fences the tenant and is left as it was. `backup restore`, its
+  `--reconcile-only` and `tenant import` refuse a storage whose owner record
+  is another copy's, or that holds none where the database wrote one, unless
+  `--take-over` is given. A tenant upgraded while a later such write (past
+  the first generation) is pending is fenced until `backup restore
+  --reconcile-only --take-over` takes its storage back and `nopacs tenant
+  reclaim` lifts the fence.
+- `tenant import` judges every storage's owner record before it takes the
+  first: an import refused for one storage no longer leaves another already
+  taken from the exporting installation.
+- De-identification clears an overlay embedded in the unused high bits of
+  uncompressed pixels when the profile removes its group's Overlay Data, as
+  the basic profile does; such an overlay (a retired form with no Overlay
+  Data) kept its bit, and the text it drew, in the archived image.
+- A C-MOVE holding an instance past `transcode.max-bytes` no longer sends the
+  whole move as stored: the instance fails alone, listed
+  `too_large_to_transcode`, the others are re-encoded for the destination,
+  and the final answer is B000 with the completed and failed counts, as a
+  C-GET already answered. A C-GET or C-MOVE that decodes an instance from a
+  lossy syntax now writes Lossy Image Compression 01 and its method into
+  what it sends.
+- An image whose pixels are filled (a redact rule, a pixel template, the
+  text detector, a pixels rerun) or defaced keeps a lossless compressed
+  syntax (RLE, JPEG-LS, JPEG Lossless, JPEG 2000 or HTJ2K lossless, JPEG XL
+  lossless, deflated frames), where it was written uncompressed and grew; an
+  image in a lossy syntax is still written uncompressed, since coding it
+  again would lose more, and its record now says so and why.
+- A DICOMweb search that matches nothing answers 200 with an empty list, as
+  PS3.18 10.6.3 and CP-2473 say, instead of 204.
+- `dataset download --layout media` indexes each instance under the
+  directory record type of its SOP class (PS3.3 F.5); a class outside the
+  DICOM root is a PRIVATE record with its Private Record UID.
+- A masked key is refused a rendered picture with `annotation`, which burns
+  the patient's identifiers and the study date into it; other keys have the
+  annotation drawn, where it was answered with a Warning and not drawn.
+- The DICOM library's own warnings (such as a file written in a character
+  set it does not know) now reach the server's log, as lines of its schema
+  under `library: the DICOM library logged a line` with the library's text
+  in `library_text`, and so its file and syslog destinations; they were
+  written as plain text to standard error. So does a line a part of the
+  server writes through the process's default logger (a stored search
+  attribute an upgrade leaves out of searches), with its own message and
+  fields.
+- A masked key's event stream (`nopacs tenant watch`,
+  `MonitorService.Watch`), of one tenant or of every tenant, live or
+  replayed, no longer names what that key cannot read: an event of any type
+  that names a patient, a study or a series is left out unless the key may
+  see every row it names, and a reception's, a settled study's or a
+  quarantined file's unless its receiver de-identified when the event was
+  written, whatever it does since, and, once its study is named, unless the
+  catalog holds that study. Such events written before this version are left
+  out. A correction of a whole patient, and a merge, are told without their
+  counts. A database read that fails hides only the event it was for.
+- An empty storage deleted and added again under its name, or pointed
+  elsewhere, after an export or a reclaim no longer fences its tenant
+  ("holds no owner record, and this tenant wrote one"). A place that holds
+  another's owner record is refused before anything is saved, for a name that
+  never had a record too; for a name that had one, so is a place that holds
+  files and no record, or that cannot be read. Once a record was written
+  elsewhere, the way back to the old place is refused.
+- A backup made while a storage's owner record waited to be written no longer
+  lets its restored copy take the storage from the installation it was made
+  from: the record is always written at a new time, and a restore or a
+  reconcile refuses a record whose write its backup did not know done, unless
+  told `--take-over`.
+- A client no longer warns that it may not understand a server of the same
+  build when one names the commit in full and the other by its first twelve
+  characters, as the container image and the binaries of v0.1.0-rc.1 did. A
+  warning between two builds of one version names their commits.
+- A storage over TLS that cannot be opened says why: "the storage's TLS
+  certificate is not trusted (signed by an unknown authority)", "is for
+  another name (it names X, not Y)", "expired at T", "a certificate of the
+  storage's TLS chain (an authority) expired at T", "is not valid for a
+  server", or "the storage did not answer in TLS (the endpoint may be plain
+  http)", where it said only that the storage could not be reached. When
+  `SSL_CERT_FILE` names a file the process cannot read, or one that holds no
+  certificate, the message says so with the path and the user id, and that
+  the file is read once per process. `nopacs storage test` names such a
+  failure `tls failed` and exits 1; a refused certificate, or a plain HTTP
+  answer, is not tried again. No message holds a credential or a URL's
+  query.
+- A key file, a backup or a data directory that cannot be opened names the
+  path, the user id it was opened as and the system's reason, in `backup
+  verify`, restore, its dry run and at server start.
+
+- A masked key's search no longer takes a row archived as received as
+  absent: `not has study (...)` at the series level answered a masked key
+  series an unmasked key was not answered, which told it which series sit
+  in studies it may not see. A condition about a hidden row is now
+  unknown, and a masked key is answered only the rows the condition surely
+  holds for; `not has study (...)`, `not has series (...)` and `every
+  study (...)` at the patient level answer a masked key no patient.
+- A masked key's DICOMweb retrieve, metadata, rendered, thumbnail and frame
+  requests answered `403` for a UID of data archived as received and `404`
+  for a UID the tenant never held, so a guessed original UID could be
+  confirmed. Both now answer `404` with the same body.
+
+- A request refused for want of a key over HTTP/1.1 closed its connection
+  before the client had sent the rest of its body, so a Connect client
+  streaming over HTTP/1.1 could report a broken connection (`write EPIPE`)
+  instead of the refusal. The server now reads the remaining body for up
+  to half a second before it closes (RFC 9112 9.6), and the client reads
+  the refusal.
 
 ## [0.1.0-rc.1] - 2026-12-05
 

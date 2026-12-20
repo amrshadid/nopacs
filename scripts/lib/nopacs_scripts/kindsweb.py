@@ -3,7 +3,7 @@
 bodies cut into parts, DICOM JSON compared with pydicom's, the frames
 pydicom says a file holds, and the study and series a stored file is found
 under. Plain functions; they judge with pydicom and the standard library
-alone and import none of NoPACs' code.
+alone and import none of nopacs' code.
 """
 
 import re
@@ -88,10 +88,6 @@ def metadata_differences(served, ds):
     out = []
     for tag in sorted(set(a) | set(b)):
         if tag in SERVER_ONLY and tag not in b:
-            continue
-        if tag == "00080005" and a.get(tag) == ("CS", ["ISO_IR 192"]) and tag in b:
-            # DICOM JSON is UTF-8 whatever the file's character set (PS3.18
-            # F.2.1.1), so the answer says so; the values are compared.
             continue
         if tag not in a:
             out.append("%s is in the file, not in the answer" % tag)

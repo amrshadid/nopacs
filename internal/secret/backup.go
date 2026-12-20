@@ -18,6 +18,7 @@ import (
 	"strconv"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // The backup cipher: a stream of any length encrypted with AES-256-GCM
@@ -70,7 +71,7 @@ var errBackupNotOpened = fault.New(fault.Invalid,
 	"secret: the backup does not open: it was changed, cut short or extended, or it was made with another key file")
 
 // errNotBackup is the error for a file that does not start like a backup.
-var errNotBackup = fault.New(fault.Invalid, "secret: this is not a NoPACs backup file")
+var errNotBackup = fault.New(fault.Invalid, "secret: this is not a nopacs backup file")
 
 // chunkNonce returns the 96-bit nonce of chunk index: the index as 8 bytes
 // big-endian, three zero bytes, and 1 for the last chunk or 0 for any other.
@@ -345,7 +346,7 @@ func NewBackupReader(r io.Reader, k *Keys) (*BackupReader, error) {
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil, errNotBackup
 		}
-		return nil, fault.Wrap(fault.Internal, err, "secret: the backup cannot be read")
+		return nil, fault.Wrap(fault.Internal, err, "secret: the backup cannot be read"+fileerr.Why(err))
 	}
 	if !bytes.Equal(header[:8], []byte(backupMagic)) {
 		return nil, errNotBackup
@@ -419,7 +420,7 @@ func (br *backupReader) next() error {
 	case err == nil:
 		if _, perr := br.r.Peek(1); perr != nil {
 			if !errors.Is(perr, io.EOF) {
-				return fault.Wrap(fault.Internal, perr, "secret: the backup cannot be read")
+				return fault.Wrap(fault.Internal, perr, "secret: the backup cannot be read"+fileerr.Why(perr))
 			}
 			last = true
 		}
@@ -430,7 +431,7 @@ func (br *backupReader) next() error {
 		// missing.
 		return errBackupNotOpened
 	default:
-		return fault.Wrap(fault.Internal, err, "secret: the backup cannot be read")
+		return fault.Wrap(fault.Internal, err, "secret: the backup cannot be read"+fileerr.Why(err))
 	}
 	if n < gcmTagSize {
 		return errBackupNotOpened

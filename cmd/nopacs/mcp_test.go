@@ -127,8 +127,8 @@ func TestMCPOverStdio(t *testing.T) {
 	if _, err := io.WriteString(stdin, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n"); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(exchange(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)["result"].(map[string]any)["tools"].([]any)); n != 32 {
-		t.Errorf("%d tools, want 32 (13 that read, 4 that show images, 14 that run commands, command_help)", n)
+	if n := len(exchange(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)["result"].(map[string]any)["tools"].([]any)); n != 55 {
+		t.Errorf("%d tools, want 55 (the reads, the views, the study links, the dataset snapshots, the disc tools, upload_files, the local tools, download_data, send_data, the command runners, command_help)", n)
 	}
 	if s := text(exchange(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_patients","arguments":{"tenant":"lab1"}}}`)); !strings.Contains(s, `"label":"pat-01"`) {
 		t.Errorf("list_patients: %s", s)

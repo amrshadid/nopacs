@@ -104,7 +104,7 @@ const ReservedPrefix = "system."
 
 // The bounds every setting's name and value are held to, the same as the
 // databases hold them (master.ValidateSettingName, master.MaxSettingValueLength),
-// restated here because the core imports nothing of NoPACs'.
+// restated here because the core imports nothing of nopacs'.
 const (
 	MaxNameLength  = 128
 	MaxValueLength = 64 << 10
@@ -260,13 +260,12 @@ func builtin() []Definition {
 	}, {
 		// The bound is the memory the parsed header may take, which the
 		// DICOM library counts as a fixed cost for each element and item
-		// beside the values: a header of many short elements costs about
-		// four to five times its bytes. 256 MiB holds the largest honest
-		// headers known, the per-frame functional groups of an enhanced
-		// multi-frame object (PS3.3 C.7.6.16) at about 4 KB a frame, 40 MiB
-		// in the file and about 160 MiB charged for 10,000 frames, and keeps
-		// the envelope of the 64 MiB of file bytes the bound once was. An
-		// installation that receives larger ones raises it without a new
+		// beside the values (512 and 320 bytes, the memory each takes): a
+		// header of many short elements costs many times its bytes. 256 MiB
+		// is about half a million elements: the per-frame functional groups
+		// of an enhanced multi-frame object of 10,000 frames (PS3.3
+		// C.7.6.16), or a structured report of some fifty thousand items.
+		// An installation that receives larger ones raises it without a new
 		// release.
 		Name:     ReceiverHeaderLimit,
 		Default:  "256MiB",
@@ -321,7 +320,7 @@ func builtin() []Definition {
 		Validate:       func(v string) error { _, err := ParseRetention(v); return err },
 	}}, append(append(append(append(accessDefinitions(), senderDefinitions()...), auditDefinitions()...), append(readDefinitions(), publicURLDefinitions()...)...),
 		append(append(append(append(scrubDefinitions(), importDefinitions()...), correctionDefinitions()...), backupDefinitions()...),
-			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), downloadDefinitions()...)...)...)...)...)...)...)...)...)...)...)
+			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(transcodeDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), append(downloadDefinitions(), append(rejectionDefinitions(), append(defaceDefinitions(), append(studyLinkDefinitions(), append(datasetDefinitions(), maskDefinitions()...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)...)
 }
 
 // New returns a table of defs. It refuses a name that is not valid or given

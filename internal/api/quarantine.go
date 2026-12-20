@@ -47,7 +47,9 @@ var reasons = map[tenant.QuarantineReason]v1.QuarantineReason{
 	tenant.QuarantineBurnedInRisk:        v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK,
 	tenant.QuarantineRepairsDamaged:      v1.QuarantineReason_QUARANTINE_REASON_REPAIRS_DAMAGED,
 	tenant.QuarantineWasDeleted:          v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED,
+	tenant.QuarantineWasRejected:         v1.QuarantineReason_QUARANTINE_REASON_WAS_REJECTED,
 	tenant.QuarantineRecordRefused:       v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED,
+	tenant.QuarantineDefaceFailed:        v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED,
 }
 
 // quarantineStates pairs each state the store keeps with the contract's.

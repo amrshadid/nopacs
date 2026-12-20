@@ -501,9 +501,12 @@ and the server refuses a combination it does not serve.`,
 			return catalogOut(a, "series", "series", items, more, total, func() error {
 				// The run number a series' label was given ({@run}), shown
 				// when one of them has one.
-				runs := false
+				// Whether each series' face was removed, shown when one of
+				// them holds a record of defacing.
+				runs, defacing := false, false
 				for _, s := range items {
 					runs = runs || s.GetRunNumber() > 0
+					defacing = defacing || s.GetDefacing() != nil
 				}
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
@@ -511,15 +514,21 @@ and the server refuses a combination it does not serve.`,
 					if runs {
 						row = append(row, output.Dash(countIf(s.GetRunNumber())))
 					}
-					rows = append(rows, append(row, output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
-						output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime()),
-					))
+					row = append(row, output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
+						output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime()))
+					if defacing {
+						row = append(row, defacedCell(s.GetDefacing()))
+					}
+					rows = append(rows, row)
 				}
 				head := []string{"PATIENT", "STUDY", "SERIES"}
 				if runs {
 					head = append(head, "RUN")
 				}
 				head = append(head, "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE", "ARCHIVED")
+				if defacing {
+					head = append(head, "DEFACED")
+				}
 				return a.write(func(w io.Writer) error { return output.Table(w, a.style(), head, rows) })
 			})
 		}),

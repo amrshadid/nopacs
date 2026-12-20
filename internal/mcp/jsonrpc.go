@@ -45,13 +45,17 @@ type response struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-// message is one line read: a request when ID is set, a notification when it
-// is not. A response from the client is never expected, since this server
-// sends no request (MCP 2026-07-28 stdio: the server must not write requests).
+// message is one line read: a request when Method and ID are set, a
+// notification when Method is set without an ID, and a response of the
+// client when Method is empty: the answer to a request of the server, which
+// only a client of the earlier revisions over stdio is sent (request.go;
+// MCP 2026-07-28 stdio: the server must not write requests).
 type message struct {
 	ID     json.RawMessage
 	Method string
 	Params map[string]json.RawMessage
+	// Result and Error are a response's members, as sent.
+	Result, Error json.RawMessage
 }
 
 // nullID is the id of a response to a request whose id is unknown.
@@ -91,11 +95,13 @@ func parseMessage(line []byte) (message, json.RawMessage, *rpcError) {
 	}
 	raw, ok := fields["method"]
 	if !ok {
-		if _, isResult := fields["result"]; isResult {
-			return message{}, nil, nil // a response from the client: nothing awaits one
+		// A response of the client: handed to the request of the server
+		// that waits for it, if one does.
+		if res, isResult := fields["result"]; isResult {
+			return message{ID: m.ID, Result: res}, nil, nil
 		}
-		if _, isErr := fields["error"]; isErr {
-			return message{}, nil, nil
+		if e, isErr := fields["error"]; isErr {
+			return message{ID: m.ID, Error: e}, nil, nil
 		}
 		return message{}, answerID, &rpcError{Code: codeInvalidRequest, Message: `"method" is missing`}
 	}
@@ -287,6 +293,30 @@ type writer struct {
 // client is gone.
 func (w *writer) send(r response) {
 	b := append(encode(r), '\n')
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.err != nil {
+		return
+	}
+	_, w.err = w.w.Write(b)
+}
+
+// notification is one JSON-RPC 2.0 notification: a method and its params,
+// with no id, as nothing answers it.
+type notification struct {
+	JSONRPC string `json:"jsonrpc"`
+	Method  string `json:"method"`
+	Params  any    `json:"params"`
+}
+
+// notice writes one notification, on one line as send writes a response;
+// one that cannot be written as JSON is dropped, as nothing awaits it.
+func (w *writer) notice(method string, params any) {
+	b, err := json.Marshal(notification{JSONRPC: "2.0", Method: method, Params: params})
+	if err != nil {
+		return
+	}
+	b = append(b, '\n')
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.err != nil {

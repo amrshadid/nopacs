@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="188" viewBox="0 0 960 188" role="img" aria-label="nopacs whoami, over the network">
 <title>nopacs whoami, over the network</title>
-<rect x=".5" y=".5" width="959" height="187" rx="6" fill="#1e1e1e" stroke="#3c3c3c"/>
+<rect x=".5" y=".5" width="959" height="187" fill="#1e1e1e" stroke="#3c3c3c"/>
 <path d="M.5 34H959.5" stroke="#3c3c3c"/>
-<circle cx="18" cy="17" r="5" fill="#f14c4c"/>
+<path transform="translate(9 7.4) scale(.075)" fill="none" stroke="#8edd9b" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>
 <text x="34" y="21.5" fill="#d4d4d4" font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="13" font-weight="700">nopacs whoami, over the network</text>
 <g font-family="Menlo, ui-monospace, SF Mono, Consolas, monospace" font-size="14" xml:space="preserve">
 <text x="18" y="61" textLength="8.4" lengthAdjust="spacing" fill="#797979">$</text>
@@ -18,9 +18,9 @@
 <text x="18" y="97" textLength="67.2" lengthAdjust="spacing" fill="#d4d4d4">Expires:</text>
 <text x="93.6" y="97" textLength="168" lengthAdjust="spacing" fill="#d4d4d4">2027-03-04T09:00:00Z</text>
 <text x="18" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">Server:</text>
-<text x="93.6" y="115" textLength="84" lengthAdjust="spacing" fill="#d4d4d4">v0.0.0-dev</text>
-<text x="186" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">(commit</text>
-<text x="253.2" y="115" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">dev)</text>
+<text x="93.6" y="115" textLength="344.4" lengthAdjust="spacing" fill="#d4d4d4">v0.1.0-rc.1.0.20261220120741-f8da4c02dab5</text>
+<text x="446.4" y="115" textLength="58.8" lengthAdjust="spacing" fill="#d4d4d4">(commit</text>
+<text x="513.6" y="115" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">dev)</text>
 <text x="18" y="151" textLength="42" lengthAdjust="spacing" fill="#d4d4d4">SCOPE</text>
 <text x="118.8" y="151" textLength="33.6" lengthAdjust="spacing" fill="#d4d4d4">ROLE</text>
 <text x="18" y="169" textLength="50.4" lengthAdjust="spacing" fill="#d4d4d4">tenant</text>

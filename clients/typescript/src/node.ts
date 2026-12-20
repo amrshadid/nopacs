@@ -90,7 +90,7 @@ export type NopacsClientOptions =
     };
 
 /**
- * Makes one typed client per service of a NoPACs server on Node. The default
+ * Makes one typed client per service of a nopacs server on Node. The default
  * is the Connect protocol over HTTP/1.1; `protocol` picks gRPC or gRPC-web
  * instead. Every failure is thrown as a {@link NopacsError}.
  */

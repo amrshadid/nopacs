@@ -40,6 +40,27 @@ func TestJobFailureCodesMatchTheContract(t *testing.T) {
 	}
 }
 
+// TestTopicsBatchJobMessage guards how a change of topics by search is
+// answered: its kind is topics_batch even before its own part is read, and
+// its own part carries the level as the store keeps it, the search, the
+// names added and removed and whether a masked key made it.
+func TestTopicsBatchJobMessage(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	j := tenant.Job{ID: "tb1", Kind: tenant.JobTopicsBatch, State: tenant.JobQueued, Created: at,
+		Counts: tenant.JobCounts{Series: 3, SeriesDone: 1, InstancesSent: 1}}
+	m := jobMessage(j, "")
+	if m.GetTopicsBatch() == nil || m.GetCounts().GetSeries() != 3 || m.GetCounts().GetInstancesSent() != 1 {
+		t.Errorf("the job is answered %v, want a topics_batch job with its counts", m)
+	}
+	own := topicsBatchJobMessage(tenant.TopicsBatchJob{Job: j, Level: tenant.TopicStudy, Condition: `Modality = "MR"`,
+		Add: []string{"cohort-a"}, Remove: []string{"old"}, By: "k1", Masked: true})
+	if own.GetLevel() != "study" || own.GetQuery() != `Modality = "MR"` || len(own.GetAdd()) != 1 || own.GetAdd()[0] != "cohort-a" ||
+		len(own.GetRemove()) != 1 || own.GetRemove()[0] != "old" || !own.GetMasked() {
+		t.Errorf("the job's own part is answered %v", own)
+	}
+}
+
 // TestJobFailureSaysWhenItsStatusIsHTTP guards peer_status_http: a stow
 // request refused whole carries its HTTP status and says so; a DICOM status,
 // from either kind of peer, does not, so a client never shows 404 as 0194.

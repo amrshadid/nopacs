@@ -95,7 +95,7 @@ func TestCreateReceiverOffersTheTenantsChoices(t *testing.T) {
 		r.pick(lblStorage, "fast")
 		r.pick(lblDeid, "basic@1")
 		r.put(lblAET, "CT9")
-		r.put(lblPort, "11300")
+		r.pick(lblPort, "11300")
 		r.put(lblCallers, "CT9,10.20.0.0/24,PACS@192.0.2.7/32")
 		r.submit()
 		r.expect("Every step passed; nothing is saved yet.", "port 11300 can be bound", "TLS files", "profile version", "> Add", "callers allowed: CT9")
@@ -136,7 +136,11 @@ func TestCreateReceiverEscBeforeAddSavesNothing(t *testing.T) {
 	r.key("1", "enter", "r", "a")
 	r.put(lblName, "ct-9")
 	r.put(lblAET, "CT9")
+	// A port that is none of the free ones listed is typed in the picker and
+	// used as typed.
 	r.put(lblPort, "11199")
+	r.expect("use this as typed")
+	r.key("enter")
 	r.submit()
 	r.expect("The step port failed; nothing is saved.", "failed", "the port is already in use", "Add anyway")
 	r.refuse("> Add ")
@@ -144,6 +148,9 @@ func TestCreateReceiverEscBeforeAddSavesNothing(t *testing.T) {
 	r.expect("The test failed at the step port", "Add the receiver anyway?", "[no]")
 	r.submit()
 	r.key("esc")
+	r.key("esc")
+	// The form holds typed text: leaving asks first.
+	r.expect("what you typed is lost if you leave")
 	r.key("esc")
 	r.expect("Receivers of lab1")
 	if n := r.calls("CreateReceiver"); n != 1 {

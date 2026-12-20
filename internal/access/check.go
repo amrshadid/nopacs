@@ -158,6 +158,23 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		a.record(entry, master.OutcomeRefused, reasonLinkScope)
 		return Decision{}, fault.New(fault.Denied, MessageDenied)
 	}
+	// denied answers a caller without the grant its request needs. A study
+	// link's holder is told what a bad key is told, never that the link's key
+	// lost its grant; and a refusal so answered counts against the holder's
+	// address, not against the key, whose own requests a stranger holding its
+	// link could otherwise get blocked.
+	denied := func() error {
+		if p.study != nil {
+			return fault.New(fault.Unauthenticated, MessageUnauthenticated)
+		}
+		return fault.New(fault.Denied, MessageDenied)
+	}
+	if p.study != nil && !p.study.allows(req, facts) {
+		// Before the grants are read, as for a download link: a link opens one
+		// study through one route, and a route added later is closed to it.
+		a.record(entry, master.OutcomeRefused, reasonStudyLinkScope)
+		return Decision{}, denied()
+	}
 
 	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads, done: ctx.Done()}
 	var tenantMissing bool
@@ -208,10 +225,10 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		return Decision{}, fault.New(fault.NotFound, MessageNoTenant)
 	case tenantMissing:
 		a.record(entry, master.OutcomeRefused, reasonNoTenant)
-		return Decision{}, fault.New(fault.Denied, MessageDenied)
+		return Decision{}, denied()
 	case !allows(p, req, d.tenant.ID):
 		a.record(entry, master.OutcomeRefused, reasonNoGrant)
-		return Decision{}, fault.New(fault.Denied, MessageDenied)
+		return Decision{}, denied()
 	case req.originals && p.Masked():
 		// After the grant, so a masked key with no grant is told what any
 		// key with no grant is told, and learns nothing of the tenant.
@@ -333,7 +350,7 @@ func (a *Access) RecordUnchecked(cred Credential, facts Request, reason string) 
 		e.LocalUser = auditText(p.local, master.MaxAuditFieldLength)
 	} else {
 		e.KeyID = p.key.ID
-		e = markMaskedKey(e, p.Masked())
+		e = p.markMasked(e)
 	}
 	e.Outcome = master.OutcomeFailed
 	e.Reason = auditText(reason, master.MaxAuditReasonLength)
@@ -378,7 +395,7 @@ func (a *Access) authenticate(ctx context.Context, cred Credential, facts Reques
 			return *p, "", nil
 		}
 		entry.KeyID = p.key.ID
-		*entry = markMaskedKey(*entry, p.key.Masked)
+		*entry = p.markMasked(*entry)
 		if reason := keyState(p.key, entry.Time); reason != "" {
 			return Principal{}, reason, nil
 		}
@@ -413,6 +430,15 @@ func (a *Access) authenticate(ctx context.Context, cred Credential, facts Reques
 	}
 	if cred.link != "" {
 		return a.authenticateLink(ctx, cred.link, facts, entry)
+	}
+	if cred.unread {
+		return Principal{}, reasonLinkUnread, nil
+	}
+	if cred.study != nil {
+		return a.authenticateStudyLink(ctx, *cred.study, facts, entry)
+	}
+	if cred.owner != "" {
+		return a.authenticateOwner(ctx, cred.owner, facts, entry)
 	}
 	if cred.key == "" {
 		return Principal{}, reasonNoKey, nil

@@ -26,7 +26,7 @@ const (
 	// shows its answer sooner.
 	DefaultRequestBytes = 256 << 20
 	// DefaultParts bounds one request to 500 files, far below the 10000
-	// parts a NoPACs receiver reads in one request.
+	// parts a nopacs receiver reads in one request.
 	DefaultParts = 500
 	// DefaultParallel is how many requests are in flight at once.
 	DefaultParallel = 2
@@ -799,10 +799,14 @@ func (e *changedError) index(opened []int, files []File) int {
 }
 
 // open opens a file of the plan for its part of a request: it must still
-// be a regular file of the size the scan read, and it is read to exactly
-// that size, counted as it goes.
+// be a regular file of the size the scan read (for a file of a disc, the
+// very file the scan looked at, reached through the disc's folder), and it
+// is read to exactly that size, counted as it goes.
 func (s *sender) open(f File, study int) (io.Reader, error) {
-	fh, err := os.Open(f.Path) // #nosec G304 -- a file the scan found under the paths the person named.
+	fh, err := f.openRead()
+	if errors.Is(err, errChanged) {
+		return nil, &changedError{path: f.Path}
+	}
 	if err != nil {
 		return nil, err
 	}

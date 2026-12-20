@@ -296,6 +296,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 		pairs = append(pairs, qrDetails(d.GetQueryRetrieve())...)
 		pairs = append(pairs, commitDetails(d.GetCommitment())...)
 		pairs = append(pairs, wlDetails(d.GetWorklist())...)
+		pairs = append(pairs, rejectionDetails(d.GetRejections())...)
 	}
 	if s := r.GetStow(); s != nil {
 		keys := "no key"
@@ -305,6 +306,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 		pairs = append(pairs,
 			output.Pair{Label: "Takes keys", Value: keys},
 			output.Pair{Label: "Max request size", Value: output.Bytes(s.GetMaxRequestBytes())})
+		pairs = append(pairs, rejectionDetails(s.GetRejections())...)
 	}
 	if im := r.GetImporter(); im != nil {
 		pairs = append(pairs, importDetails(im)...)
@@ -316,6 +318,10 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair)
 		output.Pair{Label: "Max file size", Value: output.Bytes(r.GetMaxFileBytes())})
 	if ns := r.GetNamespace(); ns != "" {
 		pairs = append(pairs, output.Pair{Label: "Namespace", Value: ns})
+	}
+	// A receiver that follows the tenant's defacing says nothing of it.
+	if r.GetDeface() != v1.DefaceMode_DEFACE_MODE_UNSPECIFIED {
+		pairs = append(pairs, output.Pair{Label: "Defacing", Value: defaceText(r.GetDeface())})
 	}
 	if len(r.GetForwardTo()) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Forwards to", Value: strings.Join(r.GetForwardTo(), ", ")})

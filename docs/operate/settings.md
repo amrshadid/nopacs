@@ -1,8 +1,8 @@
 # Settings
 
-<!-- description: Read and change NoPACs settings for the installation and per tenant: what the important ones decide and when a change takes effect. -->
+<!-- description: Read and change nopacs settings for the installation and per tenant: what the important ones decide and when a change takes effect. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [The command line](../use/command-line.md) · [Every setting](../reference/settings.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [The command line](../use/command-line.md) · [Every setting](../reference/settings.md)
 
 The installation's settings, and the tenants' overrides of them. The list of every
 setting, with its default, its range, who may set it and where, is generated from
@@ -97,7 +97,17 @@ them too. All are read at each request. See [Query/Retrieve](../use/query-retrie
   viewer keeps about three open, so the default leaves room for several windows; raise
   it for a viewer that opens more. Each read holds a storage connection or file and two
   buffers of 1 MiB, so memory is about 2 MiB a read. A read past the bound is refused,
-  never queued (`RESOURCE_EXHAUSTED`; HTTP 429 with `Retry-After`).
+  never queued (`RESOURCE_EXHAUSTED`; HTTP 429 with `Retry-After`). The reads by
+  [study links](../use/study-links.md#limits) are counted apart from their key's: one
+  link holds at most half of `read.per-caller`, the links of a key a quarter of
+  `read.per-server`, all links half of it.
+- `study-link.enabled` lets the keys of a tenant make [study
+  links](../use/study-links.md), with which a person without a key reads one study. It
+  is `false` until an admin sets it, and setting it back stops every open link.
+- `dataset.members` and `dataset.snapshots` bound the instances of one [dataset
+  snapshot](../use/datasets.md#limits) (200,000) and how many a tenant keeps (1,000). A
+  snapshot is one write: on SQLite, files that arrive wait for it, about four seconds at
+  200,000 instances, so raise the first with that in mind.
 - `deid.pixel-limit` bounds the decoded image bytes that de-identification works on; a
   larger image is quarantined (`deid_failed`, cause `pixels_too_large`) with its bytes
   kept, and archived by a release once the setting is raised.
@@ -111,9 +121,12 @@ them too. All are read at each request. See [Query/Retrieve](../use/query-retrie
   past it, built again when next needed.
 - `receiver.header-limit` bounds the header a file may have before it is quarantined
   (256 MiB by default). It is the memory the parsed header may take, not the bytes of the
-  file: each element and each sequence item is counted with a fixed cost beside its value,
-  so a header of many short elements (a structured report, the per-frame groups of an
-  enhanced multi-frame image) is counted about four to five times its size in the file.
+  file: each element and each sequence item is counted with a fixed cost beside its value
+  (512 and 320 bytes, the memory each takes), so a header of many short elements is
+  counted many times its size in the file. The default holds about half a million
+  elements: the per-frame groups of ten thousand frames of an enhanced multi-frame image,
+  or a structured report of some fifty thousand items (about 5 MiB in the file); a denser
+  header needs the setting raised.
   A large binary value before the pixel data (an Overlay Data of 100 MiB, say) stays in
   the file and is counted for its element only, so such a file is read; a large text
   value is held in memory and is refused past the bound. A header past it whose outline
@@ -299,6 +312,9 @@ when it starts do not change until it is started again.
 | `sender.destinations`, `sender.allow-plain-http` | At the next `CreateSender` or `UpdateSender` that changes a destination; a sender that is configured already is checked again when the value is changed |
 | `webhook.destinations`, `webhook.allow-plain-http` | At the next `CreateWebhook` or `UpdateWebhook` of a URL, and at every connection a delivery makes; a value that would take away where a webhook delivers is refused until the webhook is changed or removed ([Webhooks](../use/webhooks.md)) |
 | `read.per-caller`, `read.per-server` | Within a second, for the next read: a read already open keeps its place, so a lowered value refuses new reads until enough have ended and cuts none |
+| `study-link.enabled` | At the next link made and the next request with one; an answer in progress is cut within 15 seconds |
+| `study-link.lifetime`, `study-link.per-key` | At the next link made; links already made keep their end |
+| `dataset.members`, `dataset.snapshots` | At the next snapshot made; those already made stay |
 | `key.default-lifetime` | At the next key made without an expiry; keys already made keep theirs |
 | `key.max-lifetime` | At the next key made or rotated; keys already made keep theirs |
 | `key.expiry-warning` | At the next status, and within an hour for the report in the log |

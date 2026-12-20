@@ -1,0 +1,351 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check an upgrade of a whole installation, from an older version's tag to
+this tree, with tools that are not nopacs.
+
+The older version is built from its tag, so the repository keeps no database
+of it. With its own commands it makes an installation: a tenant, a storage, a
+profile, two receivers and a key; dcmtk's storescu sends it three studies, one
+of them through the de-identifying receiver, and one changed file that is
+held in quarantine. It is stopped, backed up and copied. Then, once with the
+master and the tenant on SQLite and once with both on Postgres:
+
+  upgraded  this tree's programs replace the old ones and start. Every row of
+            both databases, in the columns it had, is there after (sqlite3 or
+            psql), every stored and held file has its SHA-256 (shasum), a
+            study read over DICOMweb with the old key is the one sent
+            (pydicom), the held file is held, the catalog agrees with the
+            storage, and new studies are received, the de-identified patient
+            under the label the old version gave
+  killed    the copy put back; the new server killed (SIGKILL) while it
+            migrates; each database is at a whole version with every row; the
+            next start ends with the schema of an upgrade never interrupted
+  refused   the copy put back with a table in the way of a migration, in the
+            master and then in the tenant: what the server says, what it
+            leaves, and who opens the data after
+  back      the copy put back serves under the old program; the old server
+            refuses the upgraded databases and changes nothing; the backup
+            restored by the old program serves, with every instance of the
+            storage in its catalog
+
+Each check prints one line, "ok" or "FAIL", with what it saw; exit status 1
+when one failed, and the work directory is then kept.
+"""
+
+import argparse
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from pydicom import dcmread
+
+from nopacs_scripts.kindsweb import multipart
+from nopacs_scripts.paths import ROOT
+from nopacs_scripts.report import Failure
+from nopacs_scripts.sections.whole import quarantine, wait_quarantine
+from nopacs_scripts.upgrade import TENANT, Installation, build_new, build_old
+from nopacs_scripts.whole import make_study
+
+# The rows a start of the server moves on by itself, whatever its version:
+# marks of the clock, of the last change and of the audit's last checkpoint,
+# one row each. Every other row of the old databases must be there after the
+# upgrade as it was.
+MARKS = {("master", "key_expiry_marks"), ("master", "audit_anchors"), ("tenant", "audit_anchors"), ("tenant", "change_mark"),
+         ("tenant", "correction_clock"), ("tenant", "retention_state")}
+
+
+def shasum(*roots):
+    """{path: SHA-256} of every file under the directories, by shasum."""
+    paths = sorted(os.path.join(d, n) for root in roots for d, _, names in os.walk(root) for n in names)
+    if not paths:
+        return {}
+    out = subprocess.run(["shasum", "-a", "256", *paths], capture_output=True, text=True, check=True, timeout=120).stdout
+    return {line[66:]: line[:64] for line in out.splitlines()}
+
+
+def lost(before, after):
+    """The rows of before not in after, as "database.table: N of M rows", and
+    the tables and columns gone."""
+    out = []
+    for at, (_, rows) in sorted(before.items()):
+        if after[at] is None:
+            out.append("%s.%s: the table or a column of it is gone" % at)
+        elif at not in MARKS and rows - after[at][1]:
+            out.append("%s.%s: %d of %d rows" % (*at, sum((rows - after[at][1]).values()), sum(rows.values())))
+    return out
+
+
+def count(rows):
+    return sum(sum(r.values()) for _, r in rows.values())
+
+
+def patient_of(p, paths):
+    """The patient label the catalog gives the files' series, found by what
+    was archived since: the labels of the de-identifying receiver's patients."""
+    known = {r["uid"] for r in p.held()}
+    sent, _ = p.storescu(p.deid_port, paths)
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        new = [r for r in p.held() if r["uid"] not in known]
+        if len(new) >= len(paths):
+            return sent, sorted({r["patient"] for r in new}), new
+        time.sleep(0.3)
+    raise Failure("%d files sent to the de-identifying receiver were not archived" % len(paths))
+
+
+def fill(p):
+    """The old version's installation, with its commands and storescu."""
+    p.setup()
+    p.wait_receivers()
+    p.studies = os.path.join(p.work, "studies")
+    corpus = p.args.corpus
+    p.raw = make_study(corpus, p.studies, "Alpha^One", "AL-1", ["CT_small.dcm", "CT_small.dcm"])
+    p.mixed = make_study(corpus, p.studies, "Beta^Two", "BE-2", ["CT_small.dcm", "MR_small.dcm"])
+    n = p.storescu(p.raw_port, p.raw)[0] + p.storescu(p.raw_port, p.mixed)[0]
+    if n != 4 or p.wait_held(4) != 4:
+        raise Failure("the old version: %d of 4 files sent as received answered success, %d archived" % (n, len(p.held())))
+    n, p.pseudonym, _ = patient_of(p, make_study(corpus, p.studies, "Gamma^Three", "GA-3", ["CT_small.dcm", "CT_small.dcm"]))
+    changed = dcmread(p.raw[0])
+    changed.PatientComments = "another file under a SOP Instance UID the tenant holds"
+    path = os.path.join(p.studies, "changed.dcm")
+    changed.save_as(path)
+    p.storescu(p.raw_port, [path])
+    p.quarantined = wait_quarantine(p, 1, "different-file")
+    p.wait_receptions_ended(expected=4)
+    if n != 2 or len(p.pseudonym) != 1 or len(p.quarantined) != 1:
+        raise Failure("the old version: %d of 2 files de-identified, patients %s, %d files held" % (n, p.pseudonym, len(p.quarantined)))
+
+
+def prepare(p):
+    """Fills the installation, stops it, backs it up with the old program and
+    copies it; keeps what the checks compare with."""
+    fill(p)
+    p.stop()
+    p.before, p.old_versions, p.total = p.rows(), p.versions(), len(p.held())
+    p.files = shasum(p.storage_root(), os.path.join(p.data, "incoming"))
+    p.backup, p.keyfile = os.path.join(p.work, "before.backup"), os.path.join(p.work, "key.apart")
+    p.m("backup", "create", "--out", p.backup)
+    shutil.copy(os.path.join(p.data, "key"), p.keyfile)
+    p.m("backup", "verify", p.backup, "--key-file", p.keyfile)
+    p.save()
+    p.note("%s made by %s: versions %s of the master and the tenant, %d rows, %d instances, %d files stored or held" %
+           (p.db.kind, p.args.tag, p.old_versions, count(p.before), p.total, len(p.files)))
+
+
+def wait_jobs(p):
+    """Waits until no job of the tenant is queued or running: a start may
+    queue some of its own."""
+    deadline = time.time() + 120
+    while [j for j in p.mj("job", "list", TENANT).get("jobs", []) if j["state"] in ("JOB_STATE_QUEUED", "JOB_STATE_RUNNING")]:
+        if time.time() > deadline:
+            raise Failure("the jobs the start queued did not end")
+        time.sleep(0.5)
+
+
+def same_study(p, paths):
+    """The study of the files read over DICOMweb (WADO-RS, PS3.18 10.4) with
+    the key the old version made; pydicom compares each element with the file
+    sent. Returns (HTTP status, differences)."""
+    sent = {d.SOPInstanceUID: d for d in map(dcmread, paths)}
+    uid = dcmread(paths[0], stop_before_pixels=True).StudyInstanceUID
+    code, headers, body, _ = p.curl("/tenants/%s/dicom-web/studies/%s" % (TENANT, uid), "-H",
+                                    'Accept: multipart/related; type="application/dicom"; transfer-syntax=*')
+    got = {d.SOPInstanceUID: d for d in (dcmread(io.BytesIO(b)) for _, b in multipart(body, headers.get("content-type")))}
+    wrong = sorted(set(sent) ^ set(got))
+    for u in set(sent) & set(got):
+        wrong += ["%s %s" % (u[-8:], e.keyword) for e in sent[u] if e.keyword != "DataSetTrailingPadding" and got[u].get(e.tag) != e]
+    return code, wrong
+
+
+def complaints(p):
+    """The warnings and errors of the running server's log."""
+    return [x[:300] for x in p.log() if '"level":"WARN"' in x or '"level":"ERROR"' in x]
+
+
+def upgraded(p):
+    """This tree's programs on the old version's data."""
+    p.use("new")
+    began = time.time()
+    p.serve()
+    up = time.time() - began
+    p.wait_receivers()
+    wait_jobs(p)
+    p.new_versions, p.schemas = p.versions(), {w: p.db.schema(w) for w in ("master", "tenant")}
+    p.result("the new server starts on the old databases and migrates both", p.new_versions > p.old_versions and not complaints(p),
+             "versions %s -> %s, answering after %.1f s; warnings in its log: %s" % (p.old_versions, p.new_versions, up, complaints(p) or "none"))
+    gone = lost(p.before, p.rows(p.before))
+    p.result("every row of both databases is there in the columns it had, but the marks a start moves on", not gone,
+             "%d rows of %d tables compared; lost or changed: %s" % (count(p.before), len(p.before), gone or "none"))
+    now = shasum(p.storage_root(), os.path.join(p.data, "incoming"))
+    other = sorted(k for k in p.files if now.get(k) != p.files[k])
+    p.result("every stored and every held file has the SHA-256 it had (shasum)", not other, "%d files; different or gone: %s" % (len(p.files), other or "none"))
+    code, wrong = same_study(p, p.mixed)
+    p.result("a study read over DICOMweb with the key made before is the one sent (pydicom)", code == 200 and not wrong,
+             "HTTP %d, %d files; differences: %s" % (code, len(p.mixed), wrong or "none"))
+    held = quarantine(p)
+    was = p.quarantined[0]
+    p.result("the held file is held still, its bytes kept", [(h["id"], h["state"], h["sha256"]) for h in held] == [(was["id"], "QUARANTINE_STATE_HELD", was["sha256"])]
+             and was["sha256"] in now.values(), "%s %s, SHA-256 %s... found among the incoming files" % (held[0]["id"][:9], held[0]["reason"], was["sha256"][:12]))
+    job = p.job(TENANT, "rebuild", dict(p.db.rebuild, mode="REBUILD_JOB_MODE_COMPARE"))
+    differs = [t for t in job.get("tallies", []) if t["key"].startswith("differs|")]
+    p.result("the catalog agrees with what the storage holds (a compare rebuild)", job["state"] == "JOB_STATE_DONE" and not differs,
+             "job %s; differences: %s" % (job["state"], differs or "none"))
+    later = make_study(p.args.corpus, p.studies, "Delta^Four", "DE-4", ["MR_small.dcm"])
+    n, _ = p.storescu(p.raw_port, later)
+    held = p.wait_held(p.total + 1)
+    code, wrong = same_study(p, later)
+    p.result("a new study is received, archived and read back", n == 1 and held == p.total + 1 and code == 200 and not wrong,
+             "storescu: %d success; %d instances held; HTTP %d, differences: %s" % (n, held, code, wrong or "none"))
+    n, label, new = patient_of(p, make_study(p.args.corpus, p.studies, "Gamma^Three", "GA-3", ["CT_small.dcm"]))
+    name = str(dcmread(os.path.join(p.storage_root(), new[0]["storage_key"]), stop_before_pixels=True).get("PatientName", ""))
+    p.result("a new study of the de-identified patient gets the label the old version gave it, and not the name", n == 1 and label == p.pseudonym and "Gamma" not in name,
+             "patient %s before, %s after; PatientName in the file: %r" % (p.pseudonym, label, name))
+    p.wait_receptions_ended(expected=6)
+    p.after = [r["uid"] for r in p.held()]
+    p.stop()
+
+
+def put_back(p, version):
+    """The copy made before the upgrade, and the programs of a version."""
+    p.stop()
+    p.back()
+    p.use(version)
+
+
+def killed(p):
+    """The new server killed while it migrates, then started again."""
+    for target in (p.old_versions[1], 4, 8, 12) if p.db.kind == "sqlite" else (8,):
+        put_back(p, "new")
+        seen = p.db.kill_in_migration(target)
+        at, whole = p.versions(), [p.db.whole(w) for w in ("master", "tenant")]
+        gone = lost(p.before, p.rows(p.before))
+        p.result("killed in a migration, both databases are at a whole version and hold every row", whole == ["ok", "ok"] and not gone and at[1] < p.new_versions[1],
+                 "%s; versions %s; checked by the database: %s; lost or changed: %s" % (seen, at, whole, gone or "none"))
+        p.serve()
+        p.wait_receivers()
+        schemas = {w: p.db.schema(w) for w in ("master", "tenant")}
+        gone = lost(p.before, p.rows(p.before))
+        p.result("the next start ends the upgrade with the schema of one never interrupted", p.versions() == p.new_versions and schemas == p.schemas and not gone,
+                 "versions %s -> %s; %d objects of the schema equal: %s; lost or changed: %s" %
+                 (at, p.versions(), sum(map(len, schemas.values())), schemas == p.schemas, gone or "none"))
+        p.stop()
+
+
+def refused(p):
+    """A migration that cannot be applied: a table of the name it makes is
+    in the way."""
+    put_back(p, "new")
+    p.db.execute("master", "CREATE TABLE key_requests (in_the_way integer)")
+    code, said = p.refused()
+    p.result("a migration of the master that fails stops the start, naming the database and the file", code not in (None, 0) and "master" in said and "0002_key_requests.sql" in said,
+             "exit %s: %s" % (code, said))
+    at = p.versions()
+    p.use("old")
+    p.serve()
+    code, wrong = same_study(p, p.raw)
+    p.result("both databases are as they were, and the old program serves them", at == p.old_versions and code == 200 and not wrong,
+             "versions %s; the old server: HTTP %d, differences: %s" % (at, code, wrong or "none"))
+
+    put_back(p, "new")
+    p.db.execute("tenant", "CREATE TABLE datasets (in_the_way integer)")
+    p.serve()
+    shown = p.mj("tenant", "show", TENANT)
+    shown = shown.get("tenant", shown)
+    code, _, body, _ = p.curl("/tenants/%s/dicom-web/studies" % TENANT)
+    p.result("a migration of a tenant that fails leaves the server up and the tenant failed, naming the file", shown["state"] == "TENANT_STATE_FAILED"
+             and "0017_datasets.sql" in shown.get("stateReason", shown.get("reason", "")), "%s: %s; versions %s; a read of it: HTTP %d %s" %
+             (shown["state"], shown.get("stateReason", shown.get("reason")), p.versions(), code, body[:160]))
+    p.stop()
+    p.use("old")
+    code, said = p.refused()
+    p.result("the old program then refuses, since the master and the files before are applied", code not in (None, 0) and "newer" in said, "exit %s: %s" % (code, said))
+    p.db.execute("tenant", "DROP TABLE datasets")
+    p.use("new")
+    p.serve()
+    gone = lost(p.before, p.rows(p.before))
+    p.result("with the cause removed the next start ends the upgrade", p.versions() == p.new_versions and not gone, "versions %s; lost or changed: %s" % (p.versions(), gone or "none"))
+    p.stop()
+
+
+def back(p):
+    """The ways back: the old program with a copy of the stopped
+    installation put back, and with the backup it made."""
+    put_back(p, "old")
+    p.serve()
+    code, wrong = same_study(p, p.mixed)
+    held = {h["sha256"] for h in quarantine(p)} & set(shasum(os.path.join(p.data, "incoming")).values())
+    p.result("a copy of the data directory and the databases made before, put back, serves under the old program with its key and its held file",
+             code == 200 and not wrong and held == {p.quarantined[0]["sha256"]} and p.versions() == p.old_versions and len(p.held()) == p.total,
+             "versions %s; HTTP %d, differences: %s; %d held file with its bytes; %d instances in the catalog, %d on the storage" %
+             (p.versions(), code, wrong or "none", len(held), len(p.held()), len(p.after)))
+    put_back(p, "new")
+    p.serve()
+    p.stop()
+    at = p.versions()
+    p.use("old")
+    code, said = p.refused()
+    p.result("the old program refuses the upgraded databases and changes nothing", code not in (None, 0) and "newer" in said and p.versions() == at,
+             "exit %s: %s; versions %s" % (code, said, p.versions()))
+    shutil.move(p.data, p.data + ".upgraded")
+    p.db.empty()
+    r = p.run("backup", "restore", p.backup, "--key-file", p.keyfile, *p.db.restore_args)
+    print("     the restore said: " + "\n     ".join((r.stdout + r.stderr).strip().splitlines()), flush=True)
+    if r.returncode != 0:
+        raise Failure("the restore ended with exit %d" % r.returncode)
+    p.serve()
+    p.wait_receivers()
+    code = p.curl("/tenants/%s/dicom-web/studies" % TENANT)[0]
+    p.m("key", "reinstate", p.key_id)
+    again, wrong = same_study(p, p.mixed)
+    held = [r["uid"] for r in p.held()]
+    p.result("the backup restored by the old program serves, its keys suspended until reinstated", p.versions() == p.old_versions and code in (401, 403) and again == 200 and not wrong,
+             "versions %s; the key: HTTP %d, reinstated: HTTP %d, differences: %s" % (p.versions(), code, again, wrong or "none"))
+    p.result("the catalog holds every instance of the storage, those received after the upgrade too", held == p.after, "%d of %d" % (len(held), len(p.after)))
+    n, _ = p.storescu(p.raw_port, make_study(p.args.corpus, p.studies, "Epsilon^Five", "EP-5", ["CT_small.dcm"]))
+    p.result("the old program receives again", n == 1 and p.wait_held(len(held) + 1) == len(held) + 1, "storescu: %d success; %d instances held" % (n, len(p.held())))
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--go", default="go")
+    ap.add_argument("--dcmtk", default="", help="the directory of dcmtk's programs; default: the PATH")
+    ap.add_argument("--tag", default="v0.1.0-rc.1", help="the version to upgrade from, a tag of this repository")
+    ap.add_argument("--corpus", default=os.path.join(ROOT, "internal", "receive", "testdata"), help="a directory that holds CT_small.dcm and MR_small.dcm")
+    ap.add_argument("--work", default="/tmp", help="where the work directories are made; a short path, since a socket's path is bounded")
+    ap.add_argument("--postgres", default="", help="postgres://USER:PASSWORD@HOST:PORT/DB of a server whose login may make databases")
+    ap.add_argument("--psql", default="", help='the command that runs psql against it, such as "docker exec -i CONTAINER psql -U postgres"')
+    args = ap.parse_args(argv)
+    args.python = sys.executable
+    for tool in ("shasum", "curl", os.path.join(args.dcmtk, "storescu")):
+        if not shutil.which(tool):
+            raise Failure("check-upgrade: %s is needed" % tool)
+    kinds = ["sqlite"] + (["postgres"] if args.postgres and args.psql else [])
+    if len(kinds) == 1:
+        print("skip Postgres: no --postgres and --psql given", flush=True)
+    builds = tempfile.mkdtemp(prefix="build.", dir=args.work)
+    failed = 0
+    try:
+        programs = {"old": build_old(args.go, args.tag, builds), "new": build_new(args.go, builds)}
+        for kind in kinds:
+            p = Installation(args, programs, kind)
+            whole = False
+            try:
+                prepare(p)
+                for step in (upgraded, killed, refused, back):
+                    print("== %s: %s" % (kind, step.__name__), flush=True)
+                    step(p)
+                whole = not p.counts["FAIL"]
+            finally:
+                p.close()
+                if whole:
+                    shutil.rmtree(p.work)
+                else:
+                    print("the work directory is kept: %s" % p.work, flush=True)
+            failed += p.counts["FAIL"]
+            print("%s: %d ok, %d FAIL" % (kind, p.counts["ok"], p.counts["FAIL"]), flush=True)
+    finally:
+        shutil.rmtree(builds)
+    return 1 if failed else 0

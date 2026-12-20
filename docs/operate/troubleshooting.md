@@ -1,8 +1,8 @@
 # Troubleshooting
 
-<!-- description: Find what went wrong in NoPACs from the message, the request id, the exit status, the server log and the audit log. -->
+<!-- description: Find what went wrong in nopacs from the message, the request id, the exit status, the server log and the audit log. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md) · [Is the server up](health.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Error kinds and codes](../reference/errors.md) · [Settings](settings.md) · [Is the server up](health.md)
 
 The message a command prints is the first thing to read: it says what is wrong in
 words, with the request id. The request id is also in the server's log and in the
@@ -79,6 +79,8 @@ whether the tenant exists or not.
 | `another nopacs-server serve is running on the data directory ... (process N)` | One server per data directory. Stop the first, or use another directory. |
 | `the key file is not the one this installation was made with; nothing was changed` | Put the installation's own key file back in the data directory. |
 | `the master database is not the one this installation was made with` | `--master-env` points at an empty database or another installation's. Nothing was changed. |
+| `the database is at schema version N and this binary knows only up to M` | A newer version has upgraded the databases. Start the newer program, or [go back](upgrading.md#go-back-to-the-old-version). |
+| `the master database cannot be migrated: migration ... failed` | See [a migration that fails](upgrading.md#if-a-migration-fails). |
 | `the database was made by an earlier development build ... make it again` | See [upgrading](upgrading.md). |
 | A message about an interrupted restore | See [backup](backup.md#restore): empty the data directory except the key file, and run the restore again. |
 | A message about an interrupted `init` | They say which files to remove before running `init` again. |
@@ -95,7 +97,10 @@ and `nopacs receiver show <tenant> <name>`.
   Calling AE title, by address range, or both. The tenant's events say why
   (`nopacs tenant watch <tenant> --type association-failed`): caller not allowed, called AE
   title not recognized, no acceptable presentation context, nearly full, or the
-  incoming limit.
+  incoming limit. A sender told "rejected, no reason given" is listed but asked only
+  for SOP classes the receiver does not take, or does not let that caller use.
+  The server's log line `receiver: a caller was turned away` names the classes it
+  proposed (`sop_classes`).
 - **Rejected as nearly full.** The incoming area or the storage has less free space than
   `storage.reserve`, or the tenant holds as many incoming bytes as `incoming.limit`
   allows. Free space, or raise the setting.
@@ -113,15 +118,57 @@ and `nopacs receiver show <tenant> <name>`.
 - **A reception failed.** `nopacs reception show` names the step; once the cause is
   mended, `nopacs reception retry`.
 
+## A storage over TLS cannot be opened
+
+An S3 storage reached with `https://` checks the server's certificate. When the
+check fails, `nopacs storage test` names the fault `tls failed` (and exits 1),
+and the server's log and a restore's dry run (`answers: NO: ...`) give the
+reason, after `failed:`. None of the messages holds a
+credential or a URL with its query; the wrong-name message names the
+certificate's names and the one asked for.
+
+| The message says | What it means, and what to do |
+|---|---|
+| `the storage's TLS certificate is not trusted (signed by an unknown authority)` | The certificate was issued by an authority this process does not trust, usually a private one. Name a file holding the authority's public certificate (PEM) in the server's environment as `SSL_CERT_FILE`; on Linux the system's directory of authorities (`/etc/ssl/certs`) is still read beside it. In a container, mount it read only and make it readable by the container's user (`chmod 444`); see [containerization](containerization.md#a-private-certificate-authority). On macOS the same case reads `is not trusted by this system`, and the authority goes in the system's keychain: `SSL_CERT_FILE` plays no part there, and the message does not name it. |
+| the same, then `; SSL_CERT_FILE /ca/ca.crt cannot be read by user 65532: permission denied (read once per process; restart after changing it)` | `SSL_CERT_FILE` names a file this process cannot read, so it was skipped without a word and only the system's authorities were tried. The file is read once, the first time the process checks a certificate, so restart the server (or run the command again) after mending it. Here the file was copied in as root with mode 600 and the container runs as user 65532: `chmod 444 /ca/ca.crt` (it is a public certificate), or give it to that user. |
+| the same, then `; SSL_CERT_FILE ... holds no PEM certificate (read once per process; restart after changing it)` | The file is readable but holds no certificate: a private key, a DER file or an empty file. Convert it with `openssl x509 -in ca.der -inform der -out ca.crt`. |
+| `the storage's TLS certificate is for another name (it names s3.internal.example, not s3)` | The endpoint's host is not a name the certificate is for. Use the name the certificate gives in the endpoint, or issue a certificate for the endpoint's name. On a rehearsal network, the copy's certificate must be for the name the backup saved ([backup](backup.md#rehearse-a-restore-on-an-isolated-network)). |
+| `the storage's TLS certificate expired at 2026-01-02T03:04:05Z` | Renew the server's certificate. `is not valid until ...` instead means this machine's clock is behind the certificate's start: check the clock. |
+| `a certificate of the storage's TLS chain (an authority) expired at 2026-01-02T03:04:05Z` | An authority above the server's certificate is out of its dates; renewing the server's certificate alone does not mend it. Renew the authority (or move to its successor) and give the new one in `SSL_CERT_FILE` or the storage's bundle. |
+| `the storage's TLS certificate is not valid for a server (its issuer or its uses do not allow it)` | The certificate's key usage or its issuer's constraints do not allow a server certificate for this name. Issue one with the server authentication usage. |
+| `the storage did not answer in TLS (the endpoint may be plain http)` | The endpoint answers in plain HTTP. Use `http://` and list it with `plain-http` in `storage.s3-endpoints`, or turn TLS on at the server. |
+
+A refused certificate is not retried: the same certificate would be refused
+again, so the message comes at once.
+
+## A file or directory cannot be read
+
+A path a command or the server could not open names the path, the user id it
+was opened as, and the system's reason: `secret: the key file
+/keys/nopacs.key cannot be opened by user 65532: permission denied`, `backup:
+the backup /backup/nopacs.backup cannot be opened by user 65532: permission
+denied`. In a container that user is the image's (65532), not the one who
+copied the file in: give the file to it (`chown 65532:65532`) or make it
+readable. A key file and its directory must also belong to that user and be
+private to it: `secret: the directory /keys is owned by uid 0, not by uid
+65532 that nopacs runs as; give it to that user with: chown 65532 /keys`.
+
 ## Reads fail
 
 - **`DATA_LOSS` (exit 10).** A stored file is missing or its bytes do not match the
   checksum recorded when it was archived. The message names the series. Mend it from
-  another copy of the storage; NoPACs never repairs it itself.
+  another copy of the storage; nopacs never repairs it itself.
 - **`RESOURCE_EXHAUSTED` (exit 7).** Too many reads are open (`read.per-caller`,
   `read.per-server`); try later, or raise the setting.
 - **`NOT_FOUND` for a label that used to work.** A relabel moved it; the error's
   detail names the label it has now ([correcting](../use/correcting.md)).
+- **A study link is refused (`401`).** Its holder is told nothing more. `nopacs study
+  link show <tenant> <id>` says whether it expired or was revoked (a restore revokes
+  every open link). One shown as open is refused while `study-link.enabled` is `false`
+  for the tenant, while the key that made it may not read (revoked, suspended,
+  expired, no grant, or a network rule the viewer's address does not pass), after the
+  tenant was moved, and while its database cannot be reached: the
+  installation's audit log has the reason of each refusal.
 
 ## When none of this explains it
 

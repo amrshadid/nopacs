@@ -212,10 +212,12 @@ func headerHold(h *header.Header, deidentifies bool) (tenant.QuarantineReason, m
 // a SOP class the receiver does not list, or "". An empty list is the
 // server's default set, which the listener applies when it negotiates
 // (PS3.7 D.3.3.2); a file that reached the check under it was negotiated,
-// so every class is taken.
+// so every class is taken. A receiver with a list that also takes unknown
+// classes takes one the standard does not hold.
 func classHold(rcv tenant.Receiver, h *header.Header) (tenant.QuarantineReason, map[string]string) {
 	class, _ := h.UID(header.SOPClassUID)
-	if list := rcv.DIMSE.SOPClasses; len(list) > 0 && !slices.Contains(list, class) {
+	if list := rcv.DIMSE.SOPClasses; len(list) > 0 && !slices.Contains(list, class) &&
+		(!rcv.DIMSE.AcceptUnknownClasses || !UnknownStorageClass(class)) {
 		return tenant.QuarantineSOPClassNotAccepted, map[string]string{"sop_class_uid": class}
 	}
 	return "", nil

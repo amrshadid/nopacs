@@ -6,6 +6,7 @@ package api_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -43,6 +44,22 @@ var secretFields = []string{
 	"nopacs.v1.CreateWebhookRequest.credential",
 	// A download link fetches an instance with no key until it ends.
 	"nopacs.v1.DownloadLink.url",
+	// A download package's link and its token are shown once, when the
+	// package is made, and fetch the package with no key until it ends.
+	"nopacs.v1.CreatePackageResponse.token",
+	"nopacs.v1.PackagePart.url",
+	// A study link's token, and the DICOMweb root whose path holds it, open
+	// a study with no key until the link ends; both are shown once.
+	"nopacs.v1.CreateStudyLinkResponse.token",
+	"nopacs.v1.CreateStudyLinkResponse.link_path",
+	// A key request's code ties the request to the person who reads it out
+	// to the admin; it is told only to the asker and typed only by the
+	// admin. The hash of the asker's secret is kept by the server, but no
+	// log, event or audit entry may hold it either.
+	"nopacs.v1.RequestKeyRequest.hash",
+	"nopacs.v1.RequestKeyResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.code",
+	"nopacs.v1.ApproveKeyRequestRequest.code",
 }
 
 // patientDataFields are the fields through which a file's values cross the
@@ -76,7 +93,16 @@ var patientDataFields = []string{
 	"nopacs.v1.TextListSummary.sha256",
 	"nopacs.v1.EditChange.value",
 	"nopacs.v1.SearchRequest.query",
+	// A saved search's condition is a search's, kept; its description is a
+	// person's free text, which may name a patient.
+	"nopacs.v1.SavedSearch.query",
+	"nopacs.v1.SavedSearch.description",
+	"nopacs.v1.SaveSearchRequest.query",
+	"nopacs.v1.SaveSearchRequest.description",
 	"nopacs.v1.SendBatchJob.query",
+	// A change of topics by search's condition, as a batch send's.
+	"nopacs.v1.ChangeTopicsBySearchRequest.query",
+	"nopacs.v1.TopicsBatchJob.query",
 	"nopacs.v1.EditPreviewAttribute.old_value",
 	"nopacs.v1.EditPreviewAttribute.new_value",
 	"nopacs.v1.PatientIDIssuer.issuer",
@@ -159,6 +185,37 @@ var textFields = []string{
 	"nopacs.v1.SetKeyRulesRequest.id",
 	"nopacs.v1.SetKeyRulesRequest.networks",
 	"nopacs.v1.SetKeyRulesRequest.client_cert_sha256",
+	// A key request as an admin lists it and as its asker writes it: ids,
+	// a tenant's name, an address, a page token, a refusal's reason, and
+	// what the asker claims of itself (holder, justification), never its
+	// secret, which never leaves the asker, nor the code.
+	"nopacs.v1.KeyRequest.id",
+	"nopacs.v1.KeyRequest.tenant",
+	"nopacs.v1.KeyRequest.holder",
+	"nopacs.v1.KeyRequest.justification",
+	"nopacs.v1.KeyRequest.address",
+	"nopacs.v1.KeyRequest.decided_by",
+	"nopacs.v1.KeyRequest.reason",
+	"nopacs.v1.RequestKeyRequest.tenant",
+	"nopacs.v1.RequestKeyRequest.holder",
+	"nopacs.v1.RequestKeyRequest.justification",
+	"nopacs.v1.RequestKeyRequest.hash",
+	"nopacs.v1.RequestKeyResponse.id",
+	"nopacs.v1.RequestKeyResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.code",
+	"nopacs.v1.KeyRequestStatusResponse.tenant",
+	"nopacs.v1.KeyRequestStatusResponse.reason",
+	"nopacs.v1.ListKeyRequestsRequest.tenant",
+	"nopacs.v1.ListKeyRequestsRequest.page_token",
+	"nopacs.v1.ListKeyRequestsResponse.next_page_token",
+	"nopacs.v1.ApproveKeyRequestRequest.id",
+	"nopacs.v1.ApproveKeyRequestRequest.code",
+	"nopacs.v1.ApproveKeyRequestRequest.holder",
+	"nopacs.v1.ApproveKeyRequestRequest.networks",
+	"nopacs.v1.ApproveKeyRequestRequest.client_cert_sha256",
+	"nopacs.v1.RefuseKeyRequestRequest.id",
+	"nopacs.v1.RefuseKeyRequestRequest.tenant",
+	"nopacs.v1.RefuseKeyRequestRequest.reason",
 
 	// audit.proto
 	"nopacs.v1.AuditEntry.id",
@@ -388,6 +445,7 @@ var textFields = []string{
 	"nopacs.v1.GetStatusRequest.page_token",
 	"nopacs.v1.GetStatusResponse.next_page_token",
 	"nopacs.v1.AssociationFailed.receiver",
+	"nopacs.v1.AssociationFailed.sop_classes",
 	"nopacs.v1.QrRefused.receiver",
 	"nopacs.v1.CommitmentRequested.receiver",
 	"nopacs.v1.CommitmentRequested.commitment",
@@ -493,6 +551,9 @@ var textFields = []string{
 	"nopacs.v1.Series.id",
 	"nopacs.v1.Series.study_id",
 	"nopacs.v1.Series.patient_id",
+	"nopacs.v1.SearchInstance.series_id",
+	"nopacs.v1.SearchInstance.study_id",
+	"nopacs.v1.SearchInstance.patient_id",
 	"nopacs.v1.ScrubFindingChanged.series_id",
 	"nopacs.v1.ScrubFindingChanged.study_id",
 	"nopacs.v1.ScrubFindingChanged.patient_id",
@@ -529,6 +590,15 @@ var textFields = []string{
 	"nopacs.v1.Series.storage",
 	"nopacs.v1.Series.manifest_sha256",
 	"nopacs.v1.Series.receiver",
+	"nopacs.v1.MaskNotice.changes",
+	"nopacs.v1.MaskNotice.kept",
+	"nopacs.v1.MaskNotice.text",
+	"nopacs.v1.SearchInstance.patient_label",
+	"nopacs.v1.SearchInstance.study_label",
+	"nopacs.v1.SearchInstance.series_label",
+	"nopacs.v1.SearchInstance.series_instance_uid",
+	"nopacs.v1.SearchInstance.sop_instance_uid",
+	"nopacs.v1.SearchInstance.sop_class_uid",
 	"nopacs.v1.ListPatientsRequest.tenant",
 	"nopacs.v1.ListPatientsRequest.label_prefix",
 	"nopacs.v1.ListPatientsRequest.page_token",
@@ -610,6 +680,108 @@ var textFields = []string{
 	"nopacs.v1.DownloadLink.url",
 	"nopacs.v1.DownloadLink.sha256",
 	"nopacs.v1.MakeLinksResponse.next_page_token",
+
+	// download.proto: a package's references, its search and its path template
+	// are the caller's own words about data it may read, kept as a request
+	// and shown to it; no field holds a secret but the token and the link,
+	// marked above, and an audit entry keeps their count and shape only.
+	"nopacs.v1.CreatePackageRequest.tenant",
+	"nopacs.v1.CreatePackageRequest.references",
+	"nopacs.v1.CreatePackageRequest.exclude",
+	"nopacs.v1.CreatePackageRequest.search",
+	"nopacs.v1.CreatePackageRequest.dataset",
+	"nopacs.v1.CreatePackageRequest.path_template",
+	"nopacs.v1.CreatePackageRequest.description",
+	"nopacs.v1.CreatePackageRequest.transfer_syntax",
+	"nopacs.v1.PlanPackageRequest.tenant",
+	"nopacs.v1.PlanPackageRequest.references",
+	"nopacs.v1.PlanPackageRequest.exclude",
+	"nopacs.v1.PlanPackageRequest.search",
+	"nopacs.v1.PlanPackageRequest.dataset",
+	"nopacs.v1.PlanPackageRequest.path_template",
+	"nopacs.v1.PlanPackageRequest.description",
+	"nopacs.v1.PlanPackageRequest.transfer_syntax",
+	"nopacs.v1.PackageLeftOut.reference",
+	"nopacs.v1.PackageLeftOut.reason",
+	"nopacs.v1.DownloadChanged.package_id",
+	"nopacs.v1.DownloadPackage.id",
+	"nopacs.v1.DownloadPackage.path_template",
+	"nopacs.v1.DownloadPackage.description",
+	"nopacs.v1.DownloadPackage.gone_reason",
+	"nopacs.v1.DownloadPackage.key_id",
+	"nopacs.v1.PackagePart.url",
+	"nopacs.v1.CreatePackageResponse.token",
+	"nopacs.v1.GetPackageRequest.tenant",
+	"nopacs.v1.GetPackageRequest.id",
+	"nopacs.v1.ListPackagesRequest.tenant",
+	"nopacs.v1.ListPackagesRequest.key_id",
+	"nopacs.v1.ListPackagesRequest.page_token",
+	"nopacs.v1.ListPackagesResponse.next_page_token",
+	"nopacs.v1.RevokePackageRequest.tenant",
+	"nopacs.v1.RevokePackageRequest.id",
+
+	// study_link.proto: a link is named by its id, its study by the archive's
+	// labels, stable id and Study Instance UID, as every read of the catalog
+	// answers them; the token and the path that holds it are marked above.
+	"nopacs.v1.CreateStudyLinkRequest.tenant",
+	"nopacs.v1.CreateStudyLinkRequest.study",
+	"nopacs.v1.CreateStudyLinkRequest.study_uid",
+	"nopacs.v1.CreateStudyLinkRequest.description",
+	"nopacs.v1.StudyLink.id",
+	"nopacs.v1.StudyLink.study",
+	"nopacs.v1.StudyLink.study_uid",
+	"nopacs.v1.StudyLink.study_id",
+	"nopacs.v1.StudyLink.description",
+	"nopacs.v1.StudyLink.key_id",
+	"nopacs.v1.CreateStudyLinkResponse.token",
+	"nopacs.v1.CreateStudyLinkResponse.link_path",
+	"nopacs.v1.CreateStudyLinkResponse.tenant_path",
+	"nopacs.v1.GetStudyLinkRequest.tenant",
+	"nopacs.v1.GetStudyLinkRequest.id",
+	"nopacs.v1.ListStudyLinksRequest.tenant",
+	"nopacs.v1.ListStudyLinksRequest.key_id",
+	"nopacs.v1.ListStudyLinksRequest.study",
+	"nopacs.v1.ListStudyLinksRequest.page_token",
+	"nopacs.v1.ListStudyLinksResponse.next_page_token",
+	"nopacs.v1.RevokeStudyLinkRequest.tenant",
+	"nopacs.v1.RevokeStudyLinkRequest.id",
+	"nopacs.v1.StudyLinkChanged.link_id",
+
+	// dataset.proto: a snapshot is named by its id; its members by the UIDs,
+	// the patient's stable id and the checksums every read of the catalog
+	// answers the same caller; its description is a person's words, withheld
+	// from a masked key that may not read all of it.
+	"nopacs.v1.CreateDatasetRequest.tenant",
+	"nopacs.v1.CreateDatasetRequest.description",
+	"nopacs.v1.CreateDatasetRequest.search",
+	"nopacs.v1.CreateDatasetRequest.uids",
+	"nopacs.v1.Dataset.id",
+	"nopacs.v1.Dataset.description",
+	"nopacs.v1.Dataset.digest",
+	"nopacs.v1.Dataset.key_id",
+	"nopacs.v1.DatasetMember.sop_instance_uid",
+	"nopacs.v1.DatasetMember.series_uid",
+	"nopacs.v1.DatasetMember.study_uid",
+	"nopacs.v1.DatasetMember.patient_id",
+	"nopacs.v1.DatasetMember.sha256",
+	"nopacs.v1.DatasetMember.profile",
+	"nopacs.v1.GetDatasetRequest.tenant",
+	"nopacs.v1.GetDatasetRequest.id",
+	"nopacs.v1.ListDatasetsRequest.tenant",
+	"nopacs.v1.ListDatasetsRequest.page_token",
+	"nopacs.v1.ListDatasetsResponse.next_page_token",
+	"nopacs.v1.ListDatasetMembersRequest.tenant",
+	"nopacs.v1.ListDatasetMembersRequest.id",
+	"nopacs.v1.ListDatasetMembersRequest.page_token",
+	"nopacs.v1.ListDatasetMembersResponse.next_page_token",
+	"nopacs.v1.ResolveDatasetRequest.tenant",
+	"nopacs.v1.ResolveDatasetRequest.id",
+	"nopacs.v1.ResolveDatasetRequest.page_token",
+	"nopacs.v1.ResolvedDatasetMember.correction",
+	"nopacs.v1.ResolvedDatasetMember.detail",
+	"nopacs.v1.ResolveDatasetResponse.next_page_token",
+	"nopacs.v1.DeleteDatasetRequest.tenant",
+	"nopacs.v1.DeleteDatasetRequest.id",
 
 	// profile.proto: a profile is configuration a person writes; no field
 	// carries a secret or a value read from a file.
@@ -781,6 +953,8 @@ var textFields = []string{
 	"nopacs.v1.StowSender.username",
 	"nopacs.v1.StowSender.header_name",
 	"nopacs.v1.StowSender.credential",
+	// Transfer syntax UIDs, checked as UIDs: no secret.
+	"nopacs.v1.StowSender.accepted_syntaxes",
 	"nopacs.v1.SenderTls.ca_file",
 	"nopacs.v1.SenderTls.certificate_file",
 	"nopacs.v1.SenderTls.private_key_file",
@@ -1455,10 +1629,41 @@ var textFields = []string{
 	// patientDataFields too.
 	"nopacs.v1.BackfillAttributeRequest.tenant",
 	"nopacs.v1.BackfillAttributeRequest.attribute",
+	// An extra attribute is named by a DICOM keyword or tag, which the server
+	// checks against the data dictionary; its state is one of three words.
+	"nopacs.v1.AddSearchAttributeRequest.tenant",
+	"nopacs.v1.AddSearchAttributeRequest.attribute",
+	"nopacs.v1.RemoveSearchAttributeRequest.tenant",
+	"nopacs.v1.RemoveSearchAttributeRequest.attribute",
+	"nopacs.v1.SearchAttribute.state",
 	"nopacs.v1.SearchRequest.tenant",
 	"nopacs.v1.SearchRequest.query",
 	"nopacs.v1.SearchRequest.page_token",
 	"nopacs.v1.SearchRequest.facet",
+	"nopacs.v1.SearchRequest.saved_search",
+	"nopacs.v1.SearchOrder.field",
+	// A saved search: its name (the label alphabet in lower case), its
+	// condition and description (in patientDataFields too), its owner's key
+	// id and holder, the tenant and page tokens of its methods, and its etag.
+	"nopacs.v1.SavedSearch.name",
+	"nopacs.v1.SavedSearch.query",
+	"nopacs.v1.SavedSearch.description",
+	"nopacs.v1.SavedSearch.owner_key_id",
+	"nopacs.v1.SavedSearch.owner_holder",
+	"nopacs.v1.SavedSearch.etag",
+	"nopacs.v1.SaveSearchRequest.tenant",
+	"nopacs.v1.SaveSearchRequest.name",
+	"nopacs.v1.SaveSearchRequest.query",
+	"nopacs.v1.SaveSearchRequest.description",
+	"nopacs.v1.SaveSearchRequest.etag",
+	"nopacs.v1.GetSavedSearchRequest.tenant",
+	"nopacs.v1.GetSavedSearchRequest.name",
+	"nopacs.v1.ListSavedSearchesRequest.tenant",
+	"nopacs.v1.ListSavedSearchesRequest.page_token",
+	"nopacs.v1.ListSavedSearchesResponse.next_page_token",
+	"nopacs.v1.DeleteSavedSearchRequest.tenant",
+	"nopacs.v1.DeleteSavedSearchRequest.name",
+	"nopacs.v1.DeleteSavedSearchRequest.etag",
 	"nopacs.v1.SearchResponse.next_page_token",
 	"nopacs.v1.FacetValue.value",
 	"nopacs.v1.ListSearchAttributesRequest.tenant",
@@ -1466,11 +1671,14 @@ var textFields = []string{
 	"nopacs.v1.SearchAttribute.description",
 	"nopacs.v1.SearchAttribute.kind",
 	"nopacs.v1.SearchAttribute.example",
+	"nopacs.v1.SearchAttribute.aliases",
+	"nopacs.v1.SearchAttribute.alias_level",
 	"nopacs.v1.SearchCatalogField.field",
 	"nopacs.v1.SearchCatalogField.level",
 	"nopacs.v1.SearchCatalogField.description",
 	"nopacs.v1.SearchCatalogField.kind",
 	"nopacs.v1.SearchCatalogField.example",
+	"nopacs.v1.SearchCatalogField.aliases",
 
 	// transfer.proto, transfers between tenants: tenant, receiver and label
 	// names, ids and a person's reason, which the contract says never holds
@@ -1542,6 +1750,91 @@ var textFields = []string{
 	"nopacs.v1.RetentionDue.patient_label",
 	"nopacs.v1.RetentionDue.study_label",
 	"nopacs.v1.RetentionDue.rule",
+	// catalog.proto Defacing: a fixed reason word and the method's name and
+	// version: no secret, no file value.
+	"nopacs.v1.Defacing.reason",
+	"nopacs.v1.Defacing.method",
+	// rejection.proto: the tenant, ids the server makes, the archive's labels
+	// and UIDs (mapped at a de-identifying receiver), a caller's AE title,
+	// key id, address or certificate digest, a person's undo reason and fixed
+	// phrases: no secret, no original value.
+	"nopacs.v1.Correction.rejection_id",
+	"nopacs.v1.GetRejectionRequest.id",
+	"nopacs.v1.GetRejectionRequest.page_token",
+	"nopacs.v1.GetRejectionRequest.tenant",
+	"nopacs.v1.GetRejectionResponse.next_page_token",
+	"nopacs.v1.ListRejectionsRequest.page_token",
+	"nopacs.v1.ListRejectionsRequest.tenant",
+	"nopacs.v1.ListRejectionsResponse.next_page_token",
+	"nopacs.v1.Rejection.caller_address",
+	"nopacs.v1.Rejection.caller_ae_title",
+	"nopacs.v1.Rejection.caller_key_id",
+	"nopacs.v1.Rejection.correction_ids",
+	"nopacs.v1.Rejection.id",
+	"nopacs.v1.Rejection.ignored_reason",
+	"nopacs.v1.Rejection.note_instance_uid",
+	"nopacs.v1.Rejection.receiver",
+	"nopacs.v1.RejectionChanged.ignored_reason",
+	"nopacs.v1.RejectionChanged.receiver",
+	"nopacs.v1.RejectionChanged.rejection_id",
+	"nopacs.v1.RejectionChanged.study_label",
+	"nopacs.v1.RejectionJob.rejection_id",
+	"nopacs.v1.RejectionPolicy.callers",
+	"nopacs.v1.RejectionTarget.correction_id",
+	"nopacs.v1.RejectionTarget.level",
+	"nopacs.v1.RejectionTarget.patient_label",
+	"nopacs.v1.RejectionTarget.series_label",
+	"nopacs.v1.RejectionTarget.study_label",
+	"nopacs.v1.RejectionTarget.uid",
+	"nopacs.v1.UndoRejectionRequest.id",
+	"nopacs.v1.UndoRejectionRequest.reason",
+	"nopacs.v1.UndoRejectionRequest.tenant",
+	// topic.proto: the tenant, a row's labels and stable ids, topic names
+	// (1 to 64 of a-z, 0-9, ".", "_" and "-", so no free text), the key id
+	// that added one, and page tokens; the topics_changed event carries the
+	// same labels, ids and names.
+	"nopacs.v1.TopicTarget.patient_label",
+	"nopacs.v1.TopicTarget.study_label",
+	"nopacs.v1.TopicTarget.series_label",
+	"nopacs.v1.TopicEntry.topic",
+	"nopacs.v1.TopicEntry.added_by_key_id",
+	"nopacs.v1.RowTopics.patient_id",
+	"nopacs.v1.RowTopics.study_id",
+	"nopacs.v1.RowTopics.series_id",
+	"nopacs.v1.AddTopicsRequest.tenant",
+	"nopacs.v1.AddTopicsRequest.topics",
+	"nopacs.v1.AddTopicsResponse.added",
+	"nopacs.v1.RemoveTopicsRequest.tenant",
+	"nopacs.v1.RemoveTopicsRequest.topics",
+	"nopacs.v1.RemoveTopicsResponse.removed",
+	"nopacs.v1.GetTopicsRequest.tenant",
+	"nopacs.v1.ListTopicNamesRequest.tenant",
+	"nopacs.v1.ListTopicNamesRequest.page_token",
+	"nopacs.v1.ListTopicNamesResponse.next_page_token",
+	"nopacs.v1.TopicName.topic",
+	"nopacs.v1.TopicsChanged.patient_label",
+	"nopacs.v1.TopicsChanged.study_label",
+	"nopacs.v1.TopicsChanged.series_label",
+	"nopacs.v1.TopicsChanged.patient_id",
+	"nopacs.v1.TopicsChanged.study_id",
+	"nopacs.v1.TopicsChanged.series_id",
+	"nopacs.v1.TopicsChanged.added",
+	"nopacs.v1.TopicsChanged.removed",
+	// A change of topics by search: the tenant, the level word, topic names
+	// and a search's condition, whose literals may be what a person typed,
+	// so it is redacted and listed in patientDataFields too, as a search's
+	// is; the rows a search answers carry their topic names.
+	"nopacs.v1.ChangeTopicsBySearchRequest.tenant",
+	"nopacs.v1.ChangeTopicsBySearchRequest.query",
+	"nopacs.v1.ChangeTopicsBySearchRequest.add",
+	"nopacs.v1.ChangeTopicsBySearchRequest.remove",
+	"nopacs.v1.TopicsBatchJob.level",
+	"nopacs.v1.TopicsBatchJob.query",
+	"nopacs.v1.TopicsBatchJob.add",
+	"nopacs.v1.TopicsBatchJob.remove",
+	"nopacs.v1.Patient.topics",
+	"nopacs.v1.Study.topics",
+	"nopacs.v1.Series.topics",
 	// The installation's feed: ids of keys, tenants and audit entries,
 	// names of configurations and of the fields a change named; never a
 	// key's value or what a field holds.
@@ -1549,6 +1842,7 @@ var textFields = []string{
 	"nopacs.v1.KeyChanged.successor",
 	"nopacs.v1.KeyChanged.actor_key",
 	"nopacs.v1.KeyChanged.audit_entry",
+	"nopacs.v1.KeyChanged.tenant",
 	"nopacs.v1.GrantChanged.key",
 	"nopacs.v1.GrantChanged.tenant",
 	"nopacs.v1.GrantChanged.tenant_id",
@@ -1787,4 +2081,33 @@ func contractFields(t *testing.T) []protoreflect.FieldDescriptor {
 		t.Fatalf("no files of package %s are registered", contractPackage)
 	}
 	return fields
+}
+
+// TestEveryReadIsMarkedSo guards that a method named Get, List or Count
+// carries idempotency_level NO_SIDE_EFFECTS: one without it is written in the
+// audit log as a change and refused on a read-only tenant, as the two reads
+// of transfers once were.
+func TestEveryReadIsMarkedSo(t *testing.T) {
+	reads := 0
+	protoregistry.GlobalFiles.RangeFilesByPackage(contractPackage, func(f protoreflect.FileDescriptor) bool {
+		for i := range f.Services().Len() {
+			methods := f.Services().Get(i).Methods()
+			for j := range methods.Len() {
+				m := methods.Get(j)
+				name := string(m.Name())
+				if !strings.HasPrefix(name, "Get") && !strings.HasPrefix(name, "List") && !strings.HasPrefix(name, "Count") {
+					continue
+				}
+				reads++
+				opts, _ := m.Options().(*descriptorpb.MethodOptions)
+				if opts.GetIdempotencyLevel() != descriptorpb.MethodOptions_NO_SIDE_EFFECTS {
+					t.Errorf("%s reads and is not marked NO_SIDE_EFFECTS", m.FullName())
+				}
+			}
+		}
+		return true
+	})
+	if reads < 50 {
+		t.Fatalf("found %d reads, want at least 50: is the generated code registered?", reads)
+	}
 }

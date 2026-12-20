@@ -8,7 +8,9 @@ takes a screenshot of the largest canvas, and records every request the page
 made to the archive (plan["api"]) with its status and Accept header, and how
 many of them were open at once. It writes result.json and the screenshots to
 the directory it is given and judges nothing: the host reads them with its
-own tools.
+own tools. With no plan["key"] the address itself opens the archive. A study
+marked closed is one the archive must not show: the wait for it is short, and
+the text of its short answers is kept.
 
   viewer_driver.py <directory holding plan.json>
 """
@@ -27,7 +29,7 @@ from playwright.sync_api import sync_playwright
 def reachable(api, key):
     """Whether the archive answers from this container; a refusal or a 404
     still proves the address is right, a connection error does not."""
-    req = urllib.request.Request(api.rstrip("/") + "/studies?limit=1", headers={"Authorization": "Bearer " + key})
+    req = urllib.request.Request(api.rstrip("/") + "/studies?limit=1", headers={"Authorization": "Bearer " + key} if key else {})
     try:
         urllib.request.urlopen(req, timeout=15).read()
     except urllib.error.HTTPError:
@@ -43,7 +45,7 @@ def open_study(browser, plan, study, shots):
     ctx = browser.new_context(viewport={"width": 1600, "height": 1000})
     page = ctx.new_page()
     reqs, inflight, state = {}, set(), {"peak": 0}
-    console = []
+    console, answers = [], []
 
     def is_api(r):
         return r.url.startswith(api_origin)
@@ -61,6 +63,7 @@ def open_study(browser, plan, study, shots):
         if e is not None:
             e["status"] = r.status
             e["type"] = r.headers.get("content-type", "")
+            answers.append((e, r))
 
     def on_done(r):
         inflight.discard(id(r))
@@ -77,13 +80,13 @@ def open_study(browser, plan, study, shots):
     page.on("requestfailed", on_failed)
     page.on("console", lambda m: console.append(m.text[:300]) if m.type == "error" else None)
 
-    out = {"name": study["name"], "uid": study["uid"], "canvas": None, "shot": "", "console_errors": console, "waited": 0.0}
+    out = {"name": study["name"], "uid": study["uid"], "canvas": None, "shot": "", "closed": study["closed"], "console_errors": console, "waited": 0.0}
     t0 = time.time()
     page.goto("%s/viewer?StudyInstanceUIDs=%s" % (plan["viewer"].rstrip("/"), study["uid"]), wait_until="domcontentloaded", timeout=60000)
     # A viewport has drawn when a canvas of a useful size exists and the
     # archive has been quiet for two seconds; the clock is the study's own.
     quiet_since = None
-    while time.time() - t0 < plan["timeout"]:
+    while time.time() - t0 < (min(plan["timeout"], 20) if study["closed"] else plan["timeout"]):
         time.sleep(0.5)
         if inflight:
             quiet_since = None
@@ -105,6 +108,12 @@ def open_study(browser, plan, study, shots):
         out["canvas"] = box
         out["shot"] = study["name"] + "-canvas.png"
         page.screenshot(path=os.path.join(shots, out["shot"]), clip=box)
+    if study["closed"]:
+        for e, r in answers:
+            try:
+                e["body"] = r.text()[:200].strip()
+            except Exception as x:  # noqa: BLE001 - a preflight or a failed answer has no body
+                e["body"] = "%s" % type(x).__name__
     out["requests"] = [{k: v for k, v in e.items() if k != "t0"} for e in reqs.values()]
     out["peak_concurrent"] = state["peak"]
     ctx.close()

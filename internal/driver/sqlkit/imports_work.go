@@ -253,8 +253,8 @@ func (k Sending) EndImportWalk(ctx context.Context, fence tenant.WorkFence, now 
 
 // FailImportUnit implements tenant.ImportWork.
 func (k Sending) FailImportUnit(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time) (tenant.Job, error) {
-	if reason != tenant.ImportReasonRootUnavailable {
-		return tenant.Job{}, fault.New(fault.Invalid, "an import unit fails with the reason \"root unavailable\"")
+	if reason != tenant.ImportReasonRootUnavailable && reason != tenant.ImportReasonDICOMDIRUnreadable {
+		return tenant.Job{}, fault.New(fault.Invalid, "an import unit fails with the reason \"root unavailable\" or \"dicomdir unreadable\"")
 	}
 	return k.endWalk(ctx, fence, reason, now)
 }

@@ -49,6 +49,15 @@ type Env struct {
 	// feed again after the server ended a stream that did not end the job; one
 	// second when zero. A test sets it short.
 	WatchPause time.Duration
+	// KeyPollPause is how long "key request" waits between two asks of the
+	// server where the request stands; when zero, the interval the server
+	// gives (5 seconds), widened when it says to slow down. A test sets it
+	// short.
+	KeyPollPause time.Duration
+	// Executable returns the path of the running program, for the snippets
+	// "mcp config" prints; os.Executable when nil. A test sets it to a fixed
+	// path.
+	Executable func() (string, error)
 }
 
 // withDefaults fills what a caller left unset.
@@ -88,6 +97,15 @@ type app struct {
 	// the command is checked by the server as a call of the masked key the
 	// server already named, never of another found anew.
 	shared *client.Client
+	// linksDir is where "nopacs mcp" writes the links of the download
+	// packages it makes for an assistant, "" for the default beside the
+	// contexts file.
+	linksDir string
+	// mcpFolder is the one folder "nopacs mcp --folder" lets the assistant
+	// read a disc from, held open from the start, nil when none was named:
+	// every disc is reached through it, so a link or a junction put in its
+	// place, or inside it, later cannot lead out of it.
+	mcpFolder *os.Root
 	// flagRenames holds, per command's flag set, the earlier names of its
 	// flags that renameFlags recorded (renamed.go).
 	flagRenames map[*pflag.FlagSet]map[string]string
@@ -164,7 +182,7 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	var re *runError
 	if !errors.As(err, &re) {
 		// cobra's own: an unknown flag, a missing required flag, a flag group.
-		err = fault.Wrap(fault.Invalid, err, err.Error())
+		err = fault.Wrap(fault.Invalid, err, flagGroupWords(err.Error()))
 		help := "nopacs --help"
 		if cmd != nil {
 			help = cmd.CommandPath() + " --help"
@@ -209,6 +227,15 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	return exitStatus(err)
 }
 
+// flagGroupWords says in plain words that --limit and --all were given
+// together, the one such pair every list has; any other line is unchanged.
+func flagGroupWords(line string) string {
+	if strings.HasPrefix(line, "if any flags in the group [limit all] are set") {
+		return "--limit and --all cannot be given together: --limit stops at a number of items, --all fetches every one"
+	}
+	return line
+}
+
 // line writes one line to standard error, cleaned of anything that would act
 // on the terminal.
 func (a *app) line(s string) {
@@ -246,8 +273,13 @@ func (a *app) client(cmd *cobra.Command) (*client.Client, error) {
 // keylessClient is client for a command that asks only the health service: it
 // reads no key (no key file, no NOPACS_KEY, the one a context holds included)
 // and presents no TLS client certificate, so no credential of the person goes
-// to a server not yet known to be the right one.
+// to a server not yet known to be the right one. A run through a shared client
+// asks that client's server, which its key already goes to: the saved context
+// may name another one.
 func (a *app) keylessClient(cmd *cobra.Command) (*client.Client, error) {
+	if a.shared != nil {
+		return a.shared, nil
+	}
 	return a.newClient(cmd, true)
 }
 
@@ -311,6 +343,12 @@ func (a *app) clientConfig(cmd *cobra.Command, keyless bool) (client.Config, fun
 			break
 		}
 		if cfg.KeyFile == "" {
+			if sel.Pending {
+				// The key of a request nobody has approved is unknown to the
+				// server, and every call with it counts as a failed call of
+				// this computer's address: only "key request status" sends it.
+				return client.Config{}, nil, fault.New(fault.Precondition, "context "+shown(sel.name)+" is waiting for an administrator to decide the key request it was made from, so its key does not work yet; ask where the request stands with: nopacs key request status --context "+shown(sel.name))
+			}
 			if a.env.Getenv(client.EnvKey) != "" {
 				return client.Config{}, nil, fault.New(fault.Invalid, client.EnvKey+" is set; it would be sent to the server of context "+shown(sel.name)+": unset it or pass --key-file")
 			}
@@ -352,7 +390,7 @@ func flagOrEnv(changed bool, flag, env string) string {
 func (a *app) newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "nopacs",
-		Short:         "Operate a NoPACs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
+		Short:         "Operate a nopacs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
 		Long:          rootLong,
 		Version:       version.Get().String(),
 		SilenceUsage:  true,
@@ -420,12 +458,14 @@ func (a *app) newRoot() *cobra.Command {
 		a.newProfile(),
 		a.newQuarantine(),
 		a.newCorrection(),
+		a.newRejection(),
 		a.newTransfer(),
 		a.newNode(),
 		a.newWorklist(),
 		a.newCatalog(),
 		a.newSeries(),
 		a.newSearch(),
+		a.newTopic(),
 		a.newDataset(),
 		a.newUpload(),
 		a.newBackup(),
@@ -442,7 +482,21 @@ func (a *app) newRoot() *cobra.Command {
 	if a.shared == nil {
 		a.fillTenantArg(root)
 	}
+	refuseUnknownShell(root)
 	return root
+}
+
+// refuseUnknownShell makes "completion nosuch" a usage error. The library's
+// command prints its help and exits 0 for any word, so a script that saves
+// the output would keep a help text as its completion file.
+func refuseUnknownShell(root *cobra.Command) {
+	root.InitDefaultCompletionCmd()
+	for _, c := range root.Commands() {
+		if c.Name() == "completion" {
+			c.Args = noArgs
+			c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+		}
+	}
 }
 
 // moved returns a command that exists only to say where it went: init, serve,

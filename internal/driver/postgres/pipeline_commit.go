@@ -221,26 +221,28 @@ const confirmSQL = `WITH taken AS (
 		AND c.study_uid = $9 AND c.series_uid = $10
 	RETURNING c.sop_instance_uid, c.sha256)
 	INSERT INTO instances (sop_instance_uid, series_id, reception_id, sha256, archived_sha256, storage_key, byte_offset, byte_length,
-		size, held_at)
-	SELECT u.uid, $1, $8, t.sha256, nullif(u.sha, t.sha256), '', u.off, u.len, u.size, $2
-	FROM unnest($3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bytea[]) WITH ORDINALITY AS u(uid, off, len, size, sha, n)
+		size, held_at, crc32)
+	SELECT u.uid, $1, $8, t.sha256, nullif(u.sha, t.sha256), '', u.off, u.len, u.size, $2, nullif(u.crc, -1)
+	FROM unnest($3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bytea[], $11::bigint[])
+		WITH ORDINALITY AS u(uid, off, len, size, sha, crc, n)
 	JOIN taken AS t ON t.sop_instance_uid = u.uid ORDER BY u.n
 	RETURNING sop_instance_uid`
 
 // confirmDeidentifiedSQL is confirmSQL for a commit any of whose instances
 // a profile version de-identified: each records its version's id, given in
-// $11, 0 there and NULL in the row for one archived as received, and
+// $12, 0 there and NULL in the row for one archived as received, and
 // whether a pixel rule of it accepted an image at risk of burned-in text,
-// in $12.
+// in $13. Each statement takes the CRC-32 of each instance in $11, -1 for
+// one unknown, which no unsigned sum is.
 const confirmDeidentifiedSQL = `WITH taken AS (
 	DELETE FROM instance_claims AS c WHERE c.sop_instance_uid = ANY($3::text[]) AND c.reception_id = $8
 		AND c.study_uid = $9 AND c.series_uid = $10
 	RETURNING c.sop_instance_uid, c.sha256)
 	INSERT INTO instances (sop_instance_uid, series_id, reception_id, sha256, archived_sha256, storage_key, byte_offset, byte_length,
-		size, held_at, profile_version_id, pixel_risk_accepted)
-	SELECT u.uid, $1, $8, t.sha256, nullif(u.sha, t.sha256), '', u.off, u.len, u.size, $2, nullif(u.pv, 0), u.pr
-	FROM unnest($3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bytea[], $11::bigint[], $12::boolean[])
-		WITH ORDINALITY AS u(uid, off, len, size, sha, pv, pr, n)
+		size, held_at, profile_version_id, pixel_risk_accepted, crc32)
+	SELECT u.uid, $1, $8, t.sha256, nullif(u.sha, t.sha256), '', u.off, u.len, u.size, $2, nullif(u.pv, 0), u.pr, nullif(u.crc, -1)
+	FROM unnest($3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bytea[], $11::bigint[], $12::bigint[], $13::boolean[])
+		WITH ORDINALITY AS u(uid, off, len, size, sha, crc, pv, pr, n)
 	JOIN taken AS t ON t.sop_instance_uid = u.uid ORDER BY u.n
 	RETURNING sop_instance_uid`
 
@@ -343,13 +345,15 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		for _, r := range got {
 			byUID[r.uid] = r.h
 		}
-		var offs, lens, sizes, pvs []int64
+		var offs, lens, sizes, pvs, crcs []int64
 		var risks []bool
 		var sums [][]byte
 		var confirm []string
 		// Each instance confirmed with its received checksum, the claim's,
 		// the key of the received file an import's arrival names.
 		var confirmed []sqlkit.ArchivedFile
+		// Each new instance's search row, written with its catalog row.
+		var searched []sqlkit.InstanceSearch
 		var newBytes int64
 		// newPlain counts the new instances recording no profile version: the
 		// series and its study are then archived as received (as_received).
@@ -364,8 +368,10 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			}
 			confirm = append(confirm, in.SOPInstanceUID)
 			confirmed = append(confirmed, sqlkit.ArchivedFile{UID: in.SOPInstanceUID, Sum: h.archived})
+			searched = append(searched, sqlkit.InstanceSearch{UID: in.SOPInstanceUID, Row: in.Search})
 			offs, lens, sizes = append(offs, in.Offset), append(lens, in.Length), append(sizes, in.Size)
 			sums = append(sums, sumBytes(in.ArchivedSHA256))
+			crcs = append(crcs, crcColumn(in.CRC32))
 			pvs = append(pvs, profiles[in.Profile])
 			if profiles[in.Profile] == 0 {
 				newPlain++
@@ -376,7 +382,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		var newInstances int64
 		if len(confirm) > 0 {
 			query, args := confirmSQL, []any{seriesID, micros(c.At), confirm, offs, lens, sizes, sums,
-				c.ReceptionID, c.StudyUID, c.SeriesUID}
+				c.ReceptionID, c.StudyUID, c.SeriesUID, crcs}
 			if len(profiles) > 0 {
 				query, args = confirmDeidentifiedSQL, append(args, pvs, risks)
 			}
@@ -398,6 +404,9 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 				bytes = reception_series.bytes + excluded.bytes`, c.ReceptionID, seriesID, newInstances, newBytes); err != nil {
 				return err
 			}
+			if err := sqlkit.WriteArchivedInstanceSearch(ctx, sendingTx{tx: tx, t: t}, seriesID, searched); err != nil {
+				return err
+			}
 		}
 		// The retention start an import gave, read before the outcome of its
 		// files decides their arrivals.
@@ -409,6 +418,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// transaction (tenant.Importing); its events are written last.
 		importEvents, err := importSending().ImportArchived(ctx, sendingTx{tx: tx}, c.ReceptionID, confirmed, c.At)
 		if err != nil {
+			return err
+		}
+		// The rejection notes archived by this commit, with it, so a note
+		// archived is never one the runner does not know of.
+		notes, refused, err := importSending().RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
+		if err != nil {
+			return err
+		}
+		importEvents = append(importEvents, notes...)
+		// What defacing did to the series, with the instances it did it to.
+		if err := importSending().KeepSeriesDefacingInTx(ctx, sendingTx{tx: tx}, c); err != nil {
 			return err
 		}
 		if err := addToCatalog(ctx, tx, c, study, seriesID, newSeries, newInstances, newBytes, newPlain); err != nil {
@@ -496,7 +516,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			return err
 		}
 		out.ManifestSHA256 = sqlkit.ToSHA256(sum)
-		return writeEvents(ctx, tx, importEvents...)
+		if err := writeEvents(ctx, tx, importEvents...); err != nil {
+			return err
+		}
+		// The audit entries of the notes the commit ignored, after the
+		// events, as every change writes its entry.
+		for _, a := range refused {
+			if err := t.audited(ctx, tx, a, nil); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return tenant.Series{}, err

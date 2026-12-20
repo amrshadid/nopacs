@@ -61,6 +61,9 @@ const (
 	// endStopped writes nothing more: the lease is lost, or the supervisor
 	// stops hard.
 	endStopped
+	// endDICOMDIR fails the unit with tenant.ImportReasonDICOMDIRUnreadable:
+	// the DICOMDIR cannot be read, and no file was handed in.
+	endDICOMDIR
 )
 
 // outcome is how a unit ended, and why when it is given back.
@@ -201,6 +204,11 @@ func (u *unitRun) walkUnit(unit tenant.ImportUnit, job tenant.Job) outcome {
 	w := &walker{u: u, sink: sink, rcv: rcv, resolver: resolver, root: root, folder: unit.Folder, cursor: unit.Cursor,
 		listing: unit.Listing, unitDepth: layout.UnitDepth(), maxEntries: maxEntries, keep: cfg.seams.keep}
 	w.lists = w.listing && depthOf(unit.Folder) < w.unitDepth
+	if layout.Kind() == importpath.DICOMDIR {
+		if out, stop := w.prepareMedia(); stop {
+			return out
+		}
+	}
 	return w.walk()
 }
 
@@ -421,6 +429,10 @@ func (u *unitRun) finish(out outcome) {
 	case endRoot:
 		reason = tenant.ImportReasonRootUnavailable
 		_, err := u.p.FailImportUnit(ctx, u.fence, tenant.ImportReasonRootUnavailable, now)
+		u.write("FailImportUnit", err)
+	case endDICOMDIR:
+		reason = tenant.ImportReasonDICOMDIRUnreadable
+		_, err := u.p.FailImportUnit(ctx, u.fence, tenant.ImportReasonDICOMDIRUnreadable, now)
 		u.write("FailImportUnit", err)
 	case endTemporary:
 		_, err := u.p.FailWork(ctx, u.fence, out.reason, now)

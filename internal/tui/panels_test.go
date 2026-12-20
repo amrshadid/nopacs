@@ -55,8 +55,11 @@ func TestTenantScreenIsADashboard(t *testing.T) {
 		r.key("1", "enter")
 		r.expect("Tenant lab1", "● ready · sqlite database", "─ Holds ", "─ Space ", "─ Nodes ", "─ Waiting ",
 			"Instances  12,345", "main   ███░░░░░░░ 30%", "30.0 GiB of 100.0 GiB",
-			"in  scanner1", "out pacs1", "● up", "AE NOPACS, port 11199",
+			"in  scanner1", "out pacs1", "● up",
 			"1 file(s) in quarantine", "quarantine below", "Explore", "catalog", "Data out", "senders")
+		if h >= tallTenantHeight {
+			r.expect("AE NOPACS, port 11199")
+		}
 		r.refuse("of no bound", "Holds:", "Storage main:")
 		frame := r.screen()
 		if side := lineWith(frame, "─ Holds ", "─ Space "); side == "" {

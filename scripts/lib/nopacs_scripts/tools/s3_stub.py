@@ -42,7 +42,7 @@ client never reaches it. It answers JSON:
 The events are RestoreObject (every request and its status), GetObjectRefused
 (a GET answered InvalidObjectState), and the control calls. Used in process,
 ArchiveProxy has the same operations as methods. Python's standard library
-only; nothing of NoPACs' is used.
+only; nothing of nopacs' is used.
 
 Exit status of the command: 0 after a stop with Ctrl-C; 2 for a mistake in the
 command line.

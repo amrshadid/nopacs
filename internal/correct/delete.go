@@ -37,6 +37,10 @@ type DeleteRequest struct {
 	// target's place in it (tenant.CorrectionPrepare.Batch). Nil for a
 	// person's delete.
 	Batch *tenant.BatchOrigin
+	// Rejection, for a delete a rejection note makes, is the rejection and
+	// the targets it covers (tenant.CorrectionPrepare.Rejection). Nil for a
+	// person's delete.
+	Rejection *tenant.RejectionOrigin
 	// OverrideRetention goes over a retention rule's keep-at-least, for
 	// OverrideReason; who may ask it is the caller's to check.
 	OverrideRetention bool
@@ -143,7 +147,7 @@ func (e *Engine) Delete(ctx context.Context, r DeleteRequest) (tenant.Correction
 		return tenant.Correction{}, err
 	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: r.Target,
-		Reason: r.Reason, Confirm: confirm, KeyID: r.KeyID, Retention: r.Retention, Batch: r.Batch, OverrideRetention: r.OverrideRetention,
+		Reason: r.Reason, Confirm: confirm, KeyID: r.KeyID, Retention: r.Retention, Batch: r.Batch, Rejection: r.Rejection, OverrideRetention: r.OverrideRetention,
 		OverrideReason: r.OverrideReason, TargetID: r.TargetID, PurgeVersions: versions, Now: now}, r.Audit, r.Guard)
 	if err == nil && e.cfg.ConfirmKey != nil {
 		e.remember(r.Confirm, confirm, r.Target)
@@ -413,10 +417,15 @@ func (e *Engine) undoWrites(ctx context.Context, c tenant.Correction) error {
 func (e *Engine) Undo(ctx context.Context, id, reason string, audit master.AuditEntry, guard tenant.Guard) (tenant.Correction, error) {
 	// An edit's undo writes its series' manifests and metadata before the
 	// store publishes it (UndoEdit).
-	if cur, err := e.cfg.Store.Correction(ctx, id); err == nil && cur.Kind == record.KindEdit {
+	cur, err := e.cfg.Store.Correction(ctx, id)
+	if err == nil && cur.Kind == record.KindEdit {
 		return e.UndoEdit(ctx, id, reason, audit, guard)
 	}
-	c, err := e.cfg.Store.UndoCorrection(ctx, id, reason, e.now(), audit, guard)
+	var line []byte
+	if err == nil {
+		line = e.lineShownAgain(ctx, cur)
+	}
+	c, err := e.cfg.Store.UndoDelete(ctx, id, reason, line, e.now(), audit, guard)
 	if err != nil {
 		return c, err
 	}

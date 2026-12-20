@@ -24,7 +24,7 @@ const importFolder = "Smith_John"
 // given, the tree and the archive, with pydicom, and prints one line per
 // directory: how many files it read, and the sorted pairs of SOP Instance
 // UID and SHA-256 of their bytes, so the archive is compared with the tree
-// by a tool that is not NoPACs.
+// by a tool that is not nopacs.
 const pydicomImportScript = `
 import hashlib, os, sys, pydicom
 for top in sys.argv[1:]:
@@ -157,7 +157,7 @@ func TestImportThroughServe(t *testing.T) {
 	})
 	c := got.Job.ImportJob.Counts
 	if got.Job.State != "JOB_STATE_DONE" || c.Found != "10" || c.HandedIn != "8" || c.Archived != "8" || len(c.Skipped) != 2 || got.Job.ImportJob.Path != importFolder {
-		t.Fatalf("the job ended %s with %+v (path %q), want done, 10 found, 8 archived, 2 skipped\n%s", got.Job.State, c, got.Job.ImportJob.Path, child.stderr.String())
+		t.Fatalf("the job ended %s with %+v (path %q), want done, 10 found, 8 archived, 2 skipped\n%s", got.Job.State, c, got.Job.ImportJob.Path, child.logText())
 	}
 	filesOut := cli("job", "files", tn, made.Job.ID)
 	for _, want := range []string{importFolder + "/sessA/notes.txt", "skipped: not_part10", importFolder + "/sessB/link.dcm", "skipped: not_regular"} {

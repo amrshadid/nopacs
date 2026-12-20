@@ -19,7 +19,7 @@ func TestNewTenantWalksToAWorkingReceiver(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) { addTenants(f, 1) })
 		setInstallation(t, r, "storage.directory-roots", "fast="+t.TempDir())
-		r.key("1", "n")
+		r.key("1", "a")
 		r.typeText("lab9")
 		r.key("shift+tab", "enter")
 		r.expect("Next steps for lab9", "Add a storage", "Add a receiver", "Give access", "Open the tenant", "$ nopacs storage create lab9 NAME")

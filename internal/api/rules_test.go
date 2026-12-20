@@ -119,7 +119,7 @@ func TestReadyTenantHasNoReason(t *testing.T) {
 }
 
 // TestSettingsLimitsAreTheMasters guards the limits the settings list
-// restates, because the core imports nothing of NoPACs': a key's longest
+// restates, because the core imports nothing of nopacs': a key's longest
 // lifetime, a value's length and the rule for a name must be those of the
 // access package and the master, or a value one accepts the other refuses.
 func TestSettingsLimitsAreTheMasters(t *testing.T) {

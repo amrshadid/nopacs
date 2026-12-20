@@ -263,7 +263,8 @@ whether retention is paused.
 
 Retention pauses by itself when the server's clock jumps forward by more than the
 installation's retention.max-clock-step since the last daily pass, so a clock that
-is wrong can never make data due. While it is paused nothing becomes due, no
+is wrong can never make data due. A server that was off for longer than that pauses
+too: it cannot tell the two apart. While it is paused nothing becomes due, no
 dispose job runs, and no purge starts by its timer. An admin ends the pause by
 reading the time from a clock they trust and typing it with --confirm (a time
 with its offset, such as 2026-11-26T09:30:00+03:00) and --reason. The server

@@ -39,7 +39,7 @@ const (
 )
 
 // TestRetrieveFromOrthanc guards the pulling of studies from other nodes
-// against an archive that is not NoPACs, Orthanc, on a real server process:
+// against an archive that is not nopacs, Orthanc, on a real server process:
 // Orthanc is loaded with public corpus files and synthetic files made from
 // them; three nodes of one tenant point at it, by C-MOVE, by C-GET and by
 // DICOMweb; each answers an echo; a STUDY query answers every study loaded
@@ -106,7 +106,7 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 	waitServing(t, dataDir, child)
 	t.Cleanup(func() {
 		if t.Failed() {
-			t.Logf("the server's log:\n%s", child.stderr.String())
+			t.Logf("the server's log:\n%s", child.logText())
 		}
 	})
 	hc := socketClient(dataDir)
@@ -222,7 +222,7 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 		t.Logf("retrieve from %s: %s %q", n, final.GetJob().GetState(), final.GetJob().GetReason())
 		checkRetrieveReport(t, hc, tenantName, n, final, groups[n], loaded)
 	}
-	log := child.stderr.String()
+	log := child.logText()
 	for _, u := range studyUIDs {
 		if strings.Contains(log, u) {
 			t.Errorf("the server's log names an original Study Instance UID")

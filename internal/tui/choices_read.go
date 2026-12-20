@@ -38,6 +38,9 @@ func readList(ctx context.Context, page func(ctx context.Context, token string) 
 // readMoreChoices reads the kinds of choiceWant that pickers offer beyond the
 // lists of readChoices.
 func readMoreChoices(ctx context.Context, cl *client.Client, tenant string, want choiceWant, set *choiceSet) error {
+	if want.ports {
+		set.ports = readPorts(ctx, cl, tenant, set.receiverList)
+	}
 	if want.tenantsFor != v1.Role_ROLE_UNSPECIFIED {
 		items, cut, err := readTenantPicks(ctx, cl, want.acc, want.tenantsFor)
 		if err != nil {

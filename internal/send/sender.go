@@ -193,7 +193,7 @@ func (w *worker) run() {
 		default:
 		}
 		nudged := w.s.waitChan()
-		worked, err := w.once()
+		worked, room, err := w.once()
 		switch {
 		case worked:
 			wait = sup.cfg.PollInterval
@@ -206,6 +206,12 @@ func (w *worker) run() {
 		case <-w.quit:
 		case <-w.stop:
 		case <-nudged:
+			wait = sup.cfg.PollInterval
+		case <-room:
+			// Refused an association, the worker never looked for work: it
+			// looks as soon as one ends. Left to its timer it would wait in
+			// step with the workers one wake roused with it, and be refused
+			// again each time, its unit due for minutes.
 			wait = sup.cfg.PollInterval
 		case <-t.C:
 			wait = min(2*wait, MaxPollInterval)
@@ -227,35 +233,37 @@ func (w *worker) idleWait(wait time.Duration, now time.Time) time.Duration {
 }
 
 // once tries the down peer when due, or claims and works one unit, and
-// reports whether it did either.
-func (w *worker) once() (bool, error) {
+// reports whether it did either. When the associations open are at their
+// bound it did not look, and the channel returned is closed once there may be
+// room.
+func (w *worker) once() (bool, <-chan struct{}, error) {
 	sr := w.s
 	sup := sr.t.sup
 	now := sup.cfg.Now()
 	p := sr.t.pipeline()
 	if p == nil {
-		return false, nil
+		return false, nil, nil
 	}
 	if !sr.health.workable() {
 		if !sr.health.probeDue(now) {
-			return false, nil
+			return false, nil, nil
 		}
 		defer sr.health.probed()
 		// A probe is a connection like any other: it holds one of the
 		// tenant's and the installation's associations while it lasts.
-		release, ok := sr.t.acquire()
-		if !ok {
-			return false, nil
+		release, room := sr.t.acquire()
+		if release == nil {
+			return false, room, nil
 		}
 		defer release()
 		sr.open.Add(1)
 		defer sr.open.Add(-1)
 		w.probe(p, *sr.row.Load())
-		return sr.health.workable(), nil
+		return sr.health.workable(), nil, nil
 	}
-	release, ok := sr.t.acquire()
-	if !ok {
-		return false, nil
+	release, room := sr.t.acquire()
+	if release == nil {
+		return false, room, nil
 	}
 	defer release()
 	ctx, cancel := context.WithTimeout(sup.hard, opTimeout)
@@ -263,16 +271,16 @@ func (w *worker) once() (bool, error) {
 	cancel()
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
-		return false, nil
+		return false, nil, nil
 	case err != nil:
-		return false, err
+		return false, nil, err
 	}
 	// Others may find work too, now that some is due.
 	sr.nudge()
 	sr.open.Add(1)
 	defer sr.open.Add(-1)
 	w.work(p, unit)
-	return true, nil
+	return true, nil, nil
 }
 
 // probe tries the down peer once, by C-ECHO or the stow probe, and records

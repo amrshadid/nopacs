@@ -158,6 +158,8 @@ func TestAddSenderEscBeforeAddSavesNothing(t *testing.T) {
 	r.key("esc")
 	r.expect("Add a sender to lab1")
 	r.key("esc")
+	r.expect("what you typed is lost if you leave")
+	r.key("esc")
 	r.expect("DICOM nodes of lab1")
 	res, err := r.m.c.client.Senders.ListSenders(t.Context(), &v1.ListSendersRequest{Tenant: "lab1"})
 	if err != nil {

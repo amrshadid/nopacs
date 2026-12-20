@@ -3,6 +3,7 @@
 package tenanttest
 
 import (
+	"encoding/binary"
 	"fmt"
 	"slices"
 
@@ -121,13 +122,23 @@ func (e *penv) commitValuesWith(profile tenant.ProfileRef, r tenant.Reception, p
 		key, err := layout.InstanceKey(path, f.SOPInstanceUID)
 		e.ok("InstanceKey", err)
 		c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key, Length: f.Size,
-			Size: f.Size, ArchivedSHA256: f.SHA256, Profile: profile})
+			Size: f.Size, ArchivedSHA256: f.SHA256, CRC32: fixtureCRC32(f), Profile: profile})
 	}
 	if len(c.Instances) == 0 {
 		return
 	}
 	_, err = e.p.CommitSeries(e.ctx, c)
 	e.ok("CommitSeries", err)
+}
+
+// fixtureCRC32 is the CRC-32 the fixture commits a file with: known and
+// taken from the file's checksum when its size is even, unknown when odd,
+// so both kinds are in every catalog the tests build.
+func fixtureCRC32(f tenant.ReceivedFile) tenant.CRC32 {
+	if f.Size%2 != 0 {
+		return tenant.CRC32{}
+	}
+	return tenant.KnownCRC32(binary.BigEndian.Uint32(f.SHA256[:4]))
 }
 
 // catalogStudies are the catalog tests' tenant: three patients (one whose

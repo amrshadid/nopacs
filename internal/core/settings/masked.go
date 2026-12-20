@@ -27,10 +27,11 @@ const (
 	// forwarded address is believed, the limits on failed calls and on what
 	// one Query/Retrieve caller may ask, the addresses and ports receivers
 	// may listen on, the browser origins that may read answers, the life of
-	// a key or a download link, and the server's directories an import may
-	// read. With
-	// any of them a key could lock people out, defeat their keys' network
-	// rules, or outlive the review a person gave it.
+	// a key, a download link or a study link, how many study links a key may
+	// hold open, who may ask for a key without one and how often, and the
+	// server's directories an import may read.
+	// With any of them a key could lock people out, defeat their keys'
+	// network rules, or outlive the review a person gave it.
 	MaskedTrust
 	// MaskedDestination is where data and events may go and how they
 	// travel: the destinations senders and webhooks may reach, plain HTTP
@@ -56,6 +57,13 @@ const (
 	// disposal, a profile change after a trial), so it must not also
 	// weaken the guard.
 	MaskedSafeguard
+	// MaskedFace is whether pictures of heads not defaced may be drawn for
+	// a masked key: the face they show leaves the site with them.
+	MaskedFace
+	// MaskedMask is what the mask shows a masked key of data archived as
+	// received, how it may search it and how often: the key the mask holds
+	// to it may never loosen it.
+	MaskedMask
 )
 
 // maskedRefusals are the settings a masked key may never change, with why.
@@ -68,29 +76,38 @@ var maskedRefusals = map[string]MaskedReason{
 	QuotaBytes:              MaskedQuota,
 	QuotaInstances:          MaskedQuota,
 	DeidBaseProfile:         MaskedBaseProfile,
+	Deface:                  MaskedBaseProfile,
 	WorklistKeep:            MaskedWorklist,
 	WorklistExpire:          MaskedWorklist,
 	ReceiverAllowAsReceived: MaskedIdentified,
 
-	AccessTrustedProxies:   MaskedTrust,
-	AccessForwardedHeader:  MaskedTrust,
-	AccessAllowedNetworks:  MaskedTrust,
-	AccessDeniedNetworks:   MaskedTrust,
-	AccessTenantNetworks:   MaskedTrust,
-	AccessFailureLimit:     MaskedTrust,
-	AccessFailureWindow:    MaskedTrust,
-	AccessBlockTime:        MaskedTrust,
-	APICORSOrigins:         MaskedTrust,
-	ServerPublicURL:        MaskedTrust,
-	KeyMaxLifetime:         MaskedTrust,
-	DownloadLinkLifetime:   MaskedTrust,
-	ImportRoots:            MaskedTrust,
-	ImportAllowedRoots:     MaskedTrust,
-	KeyDefaultLifetime:     MaskedTrust,
-	ReceiverBindAddresses:  MaskedTrust,
-	ReceiverPorts:          MaskedTrust,
-	QRCallerAssociations:   MaskedTrust,
-	QRCallerFindsPerMinute: MaskedTrust,
+	AccessTrustedProxies:    MaskedTrust,
+	AccessForwardedHeader:   MaskedTrust,
+	AccessAllowedNetworks:   MaskedTrust,
+	AccessDeniedNetworks:    MaskedTrust,
+	AccessTenantNetworks:    MaskedTrust,
+	AccessFailureLimit:      MaskedTrust,
+	AccessFailureWindow:     MaskedTrust,
+	AccessBlockTime:         MaskedTrust,
+	APICORSOrigins:          MaskedTrust,
+	ServerPublicURL:         MaskedTrust,
+	KeyMaxLifetime:          MaskedTrust,
+	DownloadLinkLifetime:    MaskedTrust,
+	StudyLinkEnabled:        MaskedTrust,
+	StudyLinkLifetime:       MaskedTrust,
+	StudyLinksPerKey:        MaskedTrust,
+	ImportRoots:             MaskedTrust,
+	ImportAllowedRoots:      MaskedTrust,
+	KeyDefaultLifetime:      MaskedTrust,
+	KeyRequestTenants:       MaskedTrust,
+	KeyRequestPerAddress:    MaskedTrust,
+	KeyRequestOpenPerTenant: MaskedTrust,
+	KeyRequestOpen:          MaskedTrust,
+	KeyRequestLifetime:      MaskedTrust,
+	ReceiverBindAddresses:   MaskedTrust,
+	ReceiverPorts:           MaskedTrust,
+	QRCallerAssociations:    MaskedTrust,
+	QRCallerFindsPerMinute:  MaskedTrust,
 
 	SenderDestinations:    MaskedDestination,
 	SenderAllowPlainHTTP:  MaskedDestination,
@@ -114,6 +131,14 @@ var maskedRefusals = map[string]MaskedReason{
 	ScrubArchiveSample:     MaskedSafeguard,
 	ReplicaRepair:          MaskedSafeguard,
 	StorageReserve:         MaskedSafeguard,
+
+	DefaceMaskedPictures: MaskedFace,
+
+	Mask:                MaskedMask,
+	MaskKeep:            MaskedMask,
+	MaskExactLookup:     MaskedMask,
+	MaskSearchesPerHour: MaskedMask,
+	MaskSendTo:          MaskedMask,
 }
 
 // MaskedRefusal says why a masked key may never set or unset the setting

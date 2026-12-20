@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -64,15 +66,17 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if res.QuarantineMarked, err = rs.MarkQuarantineLost(ctx, keep); err != nil {
 		return res, err
 	}
-	opener := place.Opener{Values: settingvalue.Reader{Master: m}, Keys: cfg.Keys, StaleUploadAge: -1}
-	pt := place.TenantOf(t.row.ID, t.row.Name, t.store)
-	held, err := rs.StorageOwners(ctx)
-	if err != nil {
+	// A link revoked after the recovery point is open in the copy, and would
+	// let an outsider read again what was closed to them. Ended before
+	// anything that may stop the run.
+	if res.StudyLinksEnded, res.PackageLinksEnded, err = rs.EndOpenLinks(ctx, now); err != nil {
 		return res, err
 	}
-	generations := map[string]int64{}
-	for _, o := range held {
-		generations[o.Storage] = o.Generation
+	opener := place.Opener{Values: settingvalue.Reader{Master: m}, Keys: cfg.Keys, StaleUploadAge: -1}
+	pt := place.TenantOf(t.row.ID, t.row.Name, t.store)
+	held, err := heldOwners(ctx, rs)
+	if err != nil {
+		return res, err
 	}
 	storages, err := listStorages(ctx, p)
 	if err != nil {
@@ -83,7 +87,7 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 		if err != nil {
 			return res, prefixed(err, "the storage "+s.Name+" cannot be opened: ")
 		}
-		gen, err := takeOwner(ctx, st, restoreClaim(cfg, installation, t.row.ID, s.Name, generations[s.Name]), now)
+		gen, err := takeOwner(ctx, st, restoreClaim(cfg, installation, t.row.ID, s.Name, held[s.Name]), now)
 		if err == nil {
 			err = rs.SetStorageOwner(ctx, s.Name, gen, now)
 		}
@@ -117,14 +121,15 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if err != nil {
 		return res, err
 	}
-	deletes, err := snapshotsOf(ctx, p, unhidden, func(ctx context.Context, name string) (blob.Store, error) {
+	open := func(ctx context.Context, name string) (blob.Store, error) {
 		for _, s := range storages {
 			if s.Name == name {
 				return opener.Open(ctx, pt, s)
 			}
 		}
 		return nil, fault.New(fault.NotFound, "the tenant has no storage "+name)
-	})
+	}
+	deletes, err := snapshotsOf(ctx, p, unhidden, open)
 	if err != nil {
 		return res, err
 	}
@@ -138,6 +143,9 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 		return res, err
 	}
 	if err := adoptHolds(ctx, cfg, t, opener, storages, now, &res); err != nil {
+		return res, err
+	}
+	if err := searchLeft(ctx, p, deletes, open, cfg.Log); err != nil {
 		return res, err
 	}
 	hidden, err := rs.HideDeletes(ctx, deletes)
@@ -184,6 +192,45 @@ func snapshotsOf(ctx context.Context, p tenant.Pipeline, ids []string, open func
 	return out, nil
 }
 
+// searchLeft gives each delete of one instance among deletes the search row
+// its series has once all of them are hidden (correct.SeriesLeft): the
+// rebuild has read the series' row with their files still shown.
+func searchLeft(ctx context.Context, p tenant.Pipeline, deletes []tenant.DeleteToHide, open func(context.Context, string) (blob.Store, error), log *slog.Logger) error {
+	reads, ok := p.(interface {
+		tenant.Pipeline
+		tenant.InstanceReads
+	})
+	if !ok {
+		return fault.New(fault.Internal, "backup: this database type cannot be read by instance")
+	}
+	gone := map[string]bool{}
+	of := map[int]tenant.Correction{}
+	for i, d := range deletes {
+		c, err := p.Correction(ctx, d.ID)
+		if err != nil {
+			return err
+		}
+		if c.Target.Instance != "" {
+			gone[c.Target.Instance], of[i] = true, c
+		}
+	}
+	for i, c := range of {
+		var opened []blob.Store
+		left := correct.SeriesLeft{Store: reads, Log: log, Gone: gone, OpenStorage: func(ctx context.Context, name string) (blob.Store, error) {
+			st, err := open(ctx, name)
+			if err == nil {
+				opened = append(opened, st)
+			}
+			return st, err
+		}}
+		deletes[i].Search = left.Search(ctx, c)
+		for _, st := range opened {
+			_ = st.Close()
+		}
+	}
+	return nil
+}
+
 // addTally adds n to the tally key of tallies, as the rebuild counts what
 // it leaves out: the deletes HideDeletes hid after it are reported as if
 // it had left their data out.
@@ -223,10 +270,12 @@ type ownerClaim struct {
 	installation, tenantID string
 	// storage is the storage's name, for the refusal.
 	storage string
-	// held is the generation the backup's database holds for it.
-	held int64
-	// takeOver lets a record naming another owner, or a later generation,
-	// be written over (RestoreConfig.TakeOver).
+	// row is what the backup's database holds for it: the generation, the
+	// time recorded with it, and a write of it left pending. The zero row is
+	// a storage the tenant wrote no record on.
+	row tenant.StorageOwner
+	// takeOver lets a record naming another owner, or one that does not
+	// agree with row, be written over (RestoreConfig.TakeOver).
 	takeOver bool
 	// keys authenticates the record written, and checks the one found when
 	// it names this installation.
@@ -251,8 +300,8 @@ type ownerClaim struct {
 
 // restoreClaim is the claim a restore's, or a reconcile's, reconcile makes
 // on the storage named storage of the tenant whose id is tenantID.
-func restoreClaim(cfg RestoreConfig, installation, tenantID, storage string, held int64) ownerClaim {
-	c := ownerClaim{installation: installation, tenantID: tenantID, storage: storage, held: held, takeOver: cfg.TakeOver, keys: cfg.Keys}
+func restoreClaim(cfg RestoreConfig, installation, tenantID, storage string, row tenant.StorageOwner) ownerClaim {
+	c := ownerClaim{installation: installation, tenantID: tenantID, storage: storage, row: row, takeOver: cfg.TakeOver, keys: cfg.Keys}
 	if cfg.reconcileOnly {
 		c.what, c.command = "the restored database", "the reconcile"
 		c.again = "run the reconcile again with --take-over, so this installation owns it (a reconcile interrupted after it took the " +
@@ -434,6 +483,7 @@ func rebuildCatalog(ctx context.Context, cfg RestoreConfig, m master.Store, t op
 		OpenStorages: func(name string, p tenant.Pipeline) rebuild.Storages {
 			return checkedread.NewStores(opener, tenantID, p, name)
 		},
+		HeaderLimit:  settingvalue.Reader{Master: m}.HeaderLimit,
 		PollInterval: rebuildPoll,
 		Logger:       cfg.Log,
 		// A record that verifies was written by this installation, but may

@@ -100,6 +100,11 @@ var relations = map[string]relation{
 		usedBy:  "nothing depends on it; it finds the labels that patient show, study show, series show, holds and downloads take",
 		example: `  nopacs search lab1 'Modality == "MR"' --level study`,
 	},
+	"topic": {
+		needs:   "a patient, study or series to name (nopacs catalog patients lists the labels), and the writer role on the tenant to change a topic",
+		usedBy:  "nothing depends on it: a topic grants nothing and no rule reads it; a search finds the rows that carry one, and topics_changed events tell a platform",
+		example: `  nopacs topic add lab1 pat-0017/stu-01 to-check`,
+	},
 	"dataset": {
 		needs:   "the reader role on the tenant and the things to take: a patient, study or series, or a file of references",
 		usedBy:  "nothing; it is how data leaves for a person's own disk, checked as it arrives",
@@ -114,6 +119,11 @@ var relations = map[string]relation{
 		needs:   "archived data to change, and a reason in words",
 		usedBy:  "a hold stops a delete; undo brings a delete back during its grace period; purge removes the bytes for good",
 		example: `  nopacs correction relabel lab1 pat-3f9a --label pat-0042 --reason "wrong patient id at the scanner"`,
+	},
+	"rejection": {
+		needs:   "a DIMSE or stow receiver whose rejection policy lists the caller and the note's title",
+		usedBy:  "the corrections it makes, one per series it hides; correction undo or rejection undo shows the data again during the grace period",
+		example: `  nopacs receiver update lab1 scanner --rejection-caller CT1@10.0.0.0/24 --rejection-title quality`,
 	},
 	"hold": {
 		needs:   "a patient, study or series (or the whole tenant) to cover, and a reason",
@@ -137,7 +147,7 @@ var relations = map[string]relation{
 		example: `  nopacs deid check lab1 --wait`,
 	},
 	"key": {
-		needs:   "the admin role on the installation; a key may rotate itself",
+		needs:   "the admin role on the installation (to make a key or decide a key request); a key may rotate itself; asking for a key with key request needs none",
 		usedBy:  "grants give it roles; a stow receiver lists the keys it takes",
 		example: `  nopacs key create --holder "nightly export" --role reader --tenant lab1`,
 	},
@@ -171,6 +181,11 @@ var relations = map[string]relation{
 		needs:   "the admin role on the installation; a place on the server for the backup",
 		usedBy:  "nopacs-server backup verify and restore, run on the server's machine",
 		example: `  nopacs backup create --out /backups/nopacs-2026-11-24.backup`,
+	},
+	"mcp": {
+		needs:   "a masked key (nopacs key create --masked) with a grant on the tenants the assistant may read, saved in a context or a key file",
+		usedBy:  "an AI assistant's host, which starts nopacs mcp (nopacs mcp config prints how) or reaches its HTTPS gateway",
+		example: `  nopacs mcp config --format servers-json --context lab-agent`,
 	},
 	"context": {
 		needs:   "a server's address and, for the network, a key file",

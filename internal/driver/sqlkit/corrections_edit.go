@@ -340,14 +340,20 @@ func editRowsIn(ctx context.Context, tx SendingTx, id string) ([]editRow, error)
 // setInstanceBytes points an instance's row at a revision: its key (raw,
 // "" for the layout's), its archived checksum (none kept when it is the
 // received one) and size, and moves its reception's, series' and storage's
-// bytes by the change.
-func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow, storage, raw string, sum tenant.SHA256, size int64) error {
+// bytes by the change. The packages that hold the instance end with the
+// reason, since it is no longer what they were made from.
+func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow, storage, raw string, sum tenant.SHA256, size int64,
+	packageReason string) error {
 	var archived any
 	if sum != row.received {
 		archived = sum[:]
 	}
-	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?
-		WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
+	// The CRC-32 is of the bytes replaced: unknown until a read fills it.
+	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?,
+		crc32 = NULL WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
+		return err
+	}
+	if err := markPackagesGoneInstance(ctx, tx, row.UID, packageReason); err != nil {
 		return err
 	}
 	delta := size - row.size
@@ -376,6 +382,9 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 	if len(written) != len(rows) {
 		return fault.New(fault.Internal, "an edit's publish names the new revision of each of its instances")
 	}
+	// Each instance's search row, read from its new line (PS3.18 Annex F
+	// data set the metadata file keeps), by series.
+	lines := map[int64]map[string][]byte{}
 	for _, row := range rows {
 		w, ok := written[row.UID]
 		if !ok || w.SHA256.IsZero() || w.Size <= 0 {
@@ -392,18 +401,27 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 			row.OldRevision); err != nil {
 			return err
 		}
-		if err := k.setInstanceBytes(ctx, tx, row, row.Storage, key, w.SHA256, w.Size); err != nil {
+		if err := k.setInstanceBytes(ctx, tx, row, row.Storage, key, w.SHA256, w.Size, tenant.PackageGoneEdited); err != nil {
 			return err
 		}
 		if err := setProfileOfLine(ctx, tx, row.seriesID, row.UID, w.Line); err != nil {
 			return err
 		}
+		if lines[row.seriesID] == nil {
+			lines[row.seriesID] = map[string][]byte{}
+		}
+		lines[row.seriesID][row.UID] = w.Line
 		var line any
 		if len(w.Line) > 0 {
 			line = w.Line
 		}
 		if _, err := tx.Exec(ctx, `UPDATE correction_edits SET new_sha256 = ?, new_size = ?, new_line = ? WHERE correction_id = ? AND sop_instance_uid = ?`,
 			w.SHA256[:], w.Size, line, c.ID, row.UID); err != nil {
+			return err
+		}
+	}
+	for seriesID, l := range lines {
+		if err := writeInstanceLines(ctx, tx, seriesID, l); err != nil {
 			return err
 		}
 	}

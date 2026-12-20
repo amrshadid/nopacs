@@ -48,6 +48,10 @@ type SendingTx interface {
 	CheckFence(ctx context.Context, f tenant.WorkFence) error
 	// LockConfig serializes the tenant's changes of configuration.
 	LockConfig(ctx context.Context) error
+	// LockOwner serializes what owner (a key's id) makes of kind until the
+	// transaction ends, so a bound per owner counts every one made before:
+	// taken first in the change, before any row, and by such changes alone.
+	LockOwner(ctx context.Context, kind, owner string) error
 	// WriteEvents writes the events of the change, last but for its audit
 	// entry.
 	WriteEvents(ctx context.Context, events ...tenant.EventRecord) error
@@ -92,6 +96,14 @@ type SendingDialect struct {
 	// SkipLocked is the clause that locks the rows read and skips those
 	// another transaction holds (" FOR UPDATE SKIP LOCKED"), or "".
 	SkipLocked string
+	// HoldSearchWrites is a statement that waits for every transaction
+	// that has written a series' search row (search.SeriesTable) to end, and
+	// holds off any other from writing one until this transaction ends
+	// ("LOCK TABLE series_search IN SHARE MODE"), or "" where one writer
+	// runs at a time. A change of the tenant's extra search attributes runs
+	// it first: a writer reads the extra attributes after writing the row
+	// (WriteSearch), so each sees the change or ended before it.
+	HoldSearchWrites string
 	// NotEnded is the condition of the jobs that have not ended, written
 	// as the partial indexes of those jobs are ("ended = 0", "NOT ended"),
 	// so a planner that matches a condition by its text uses them.
@@ -153,6 +165,11 @@ var _ interface{ Scan(any) error } = (*DBTime)(nil)
 func Rebind(query string) string {
 	if v, ok := rebound.Load(query); ok {
 		return v.(string)
+	}
+	if !strings.Contains(query, "?") {
+		// Nothing to rewrite, and not remembered: a search's own text, which a
+		// caller chooses, already numbers its parameters.
+		return query
 	}
 	var b strings.Builder
 	n := 0

@@ -30,9 +30,12 @@ each include the ones before them:
 | look at a series' DICOM headers | reader | `nopacs series show lab1 PATIENT/STUDY/SERIES --metadata` |
 | download a series, a study, a set | reader | `nopacs dataset download lab1 PATIENT/STUDY --out DIR` |
 | download as a BagIt bag for preservation | reader | `nopacs dataset download lab1 PATIENT --out DIR --layout bagit` |
+| download as a DICOM file-set (a DICOMDIR and DICOM/ files, for a disc or a viewer) | reader | `nopacs dataset download lab1 PATIENT --out DIR --layout media` |
 | hand a tool a link that works for ten minutes | reader | `nopacs series link lab1 PATIENT/STUDY/SERIES` |
 | read from a viewer or a script | reader | DICOMweb under `/tenants/lab1/dicom-web` ([DICOMweb](../api/dicomweb.md)) |
 | upload a folder of DICOM files from my computer, and see what became of each | writer | `nopacs upload lab1 ./scans` ([uploading](uploading.md)) |
+| write down exactly which images a set is, to cite or to train on | operator | `nopacs dataset snapshot create lab1 --search 'Modality == "CT"'` ([dataset snapshots](datasets.md)) |
+| see what became of the images of a snapshot | reader | `nopacs dataset snapshot resolve lab1 ID` |
 | store files through the API | writer | STOW-RS `POST .../studies` into a STOW receiver |
 | add a scheduled procedure step to the worklist | writer | `nopacs worklist create lab1 --file STEP.json` |
 | watch what is arriving | reader | `nopacs reception list lab1 --in-progress`, `nopacs tenant watch lab1` |
@@ -43,6 +46,8 @@ each include the ones before them:
 | add a storage, a receiver, a route, a profile | admin | `nopacs storage create`, `receiver create`, `route create`, `profile create` |
 | let another key use my tenant | admin on the tenant | `nopacs grant set KEY --role reader --tenant lab1` |
 | read the tenant's audit log | admin | `nopacs audit list --tenant lab1` |
+| check that the tenant's audit log was not changed | admin on the tenant | `nopacs audit verify --tenant lab1` |
+| check that the installation's own audit log was not changed | admin on the installation | `nopacs audit verify` ([running](../operate/running.md#check-that-the-audit-log-was-not-changed)) |
 | make a tenant, make keys, back up | admin on the installation | `nopacs tenant create`, `nopacs key create`, `nopacs backup create` |
 
 A command that the key's role does not allow is refused (`permission denied`, exit
@@ -86,7 +91,7 @@ The home screen as a reader sees it: `nopacs` started with a reader's key over `
 
 ![The contexts screen: the saved context lab1 with its server, default tenant and a state of up](../images/screens/contexts.svg)
 
-Contexts: on the home screen choose Contexts and press enter, then tab and choose check servers. Each saved server is asked whether it is up; enter on a row switches to it.
+Contexts: on the home screen choose Contexts and press enter, then tab and choose check servers. Each saved server is asked whether it is up (before that, its state reads "not checked"); enter on a row switches to it, and tab, then make default, makes it the default that commands use.
 
 ## Reader
 
@@ -147,7 +152,8 @@ Browsing instead: on a tenant's screen choose catalog and press enter; enter on 
 2. `nopacs study ingest lab1 PATIENT/STUDY`: every time it arrived, and what became of
    each file.
 3. `nopacs series show lab1 PATIENT/STUDY/SERIES --metadata`: the DICOM header of every
-   instance.
+   instance, each element by its name (`Series Description`), keyword, tag, VR and
+   value; the terminal program labels each line of a header the same way.
 
 Terminal program: the catalog, enter to go down a level, and on a series the actions (tab) have its record.
 
@@ -195,7 +201,7 @@ curl -s https://archive.example.org:8443/tenants/lab1/dicom-web/studies \
   -H 'Accept: application/dicom+json'
 ```
 
-An empty tenant answers `204`. [DICOMweb](../api/dicomweb.md) lists what is served.
+A search that matches nothing, as on an empty tenant, answers `200` with an empty list (`[]`). [DICOMweb](../api/dicomweb.md) lists what is served.
 
 ## Writer
 
@@ -371,7 +377,7 @@ may set) ([what a tenant admin may grant](../concepts/security.md#what-a-tenant-
 6. `nopacs tenant status lab1` says what is still missing.
 
 Terminal program: a tenant's storages, receivers and senders are added as trials: the
-server tests each before it is saved. More: [running NoPACs](../operate/running.md),
+server tests each before it is saved. More: [running nopacs](../operate/running.md),
 [routing](routing.md), [profiles](profiles.md), [sending](sending.md).
 
 ![A tenant's receivers with name, port, AE title, storage and health](../images/screens/receivers.svg)

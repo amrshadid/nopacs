@@ -42,6 +42,9 @@ type result struct {
 	// revision is the revision of the instance the send carried; zero when
 	// not known (a result that is not a send).
 	revision int
+	// transcodedTo is the syntax an instance was converted to for the peer;
+	// empty when it went as stored.
+	transcodedTo string
 }
 
 // The fixed phrases of an instance's failure (JobFailure.detail).
@@ -63,6 +66,10 @@ const (
 	detailPixelRisk     = "not sent: a pixel rule accepted its image at risk of burned-in text, and the sender is not allowed identified data"
 	detailWholeRequest  = tenant.FailureDetailWholeRequest
 	detailWithoutStatus = "refused by the peer without a status"
+
+	detailTooLargeToTranscode = "not sent: its stored bytes or its pixels decoded are past transcode.max-bytes, and the peer accepted no context of its stored syntax"
+	detailNotConverted        = "not sent: it could not be converted to a syntax the peer accepted"
+	detailNotDecoded          = "not sent: its stored syntax is not one the archive decodes, and the peer accepted no context of it"
 )
 
 // sent, warned, refused and owed make the results of each kind.
@@ -120,6 +127,12 @@ func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 		b.Warned, b.WarnedBytes = b.Warned+1, b.WarnedBytes+in.Size
 	case resultRefused:
 		b.Refused, b.RefusedBytes = b.Refused+1, b.RefusedBytes+in.Size
+	}
+	if res.transcodedTo != "" && (res.kind == resultSent || res.kind == resultWarned) {
+		if b.Tallies == nil {
+			b.Tallies = map[string]int64{}
+		}
+		b.Tallies[jobmeet.TallyTranscodedPrefix+res.transcodedTo]++
 	}
 	if res.revision >= tenant.MinReplacedRevision && (res.kind == resultSent || res.kind == resultWarned) {
 		if b.Revisions == nil {

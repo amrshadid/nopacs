@@ -26,11 +26,12 @@ const maxListed = 20
 
 // newUpload builds "upload".
 func (a *app) newUpload() *cobra.Command {
-	var receiver, reportFile string
-	var dryRun, noWait, quiet bool
+	var receiver, reportFile, dicomdirPath string
+	var dryRun, noWait, quiet, tree bool
+	var selection []string
 	var parallel int
 	cmd := &cobra.Command{
-		Use:   "upload <tenant> PATH... [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet]",
+		Use:   "upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet]",
 		Short: "Upload DICOM files from this computer to a tenant, and see what became of each",
 		Long: `Upload the DICOM files of the files and folders named (folders are walked
 whole) to a tenant, through one of its STOW-RS receivers (PS3.18 10.5), and
@@ -59,6 +60,30 @@ the archive counts an instance it already holds as a duplicate. Ctrl-C lets
 the request in flight be answered and stops; running the same command again
 sends the rest, and what was already sent comes back as duplicates.
 
+A disc: a folder that holds a DICOMDIR (PS3.10 8), or the file named with
+--dicomdir, is read as the file-set it indexes. The rest of the folder is
+walked as always, at any depth, each file found by the DICM prefix of PS3.10
+7.1 and never by its name, so files with no extension are found. --tree
+shows what the DICOMDIR holds before any byte is sent (no key or tenant is
+used): its patients, studies and series, each with the ordinal to select it
+by (P1, P1.ST2, P1.ST2.SE3), its UID, study date and modality, and how many
+image records, files found on the disc and bytes it covers. It shows no
+patient name, ID or description: the index holds them, and they are the
+patient's; a UID, date or modality is shown only when it is what the
+attribute holds (a modality only as a defined term of PS3.3 C.7.3.1.1.1, any
+other as "other"). --select takes ordinals, Study or Series Instance UIDs,
+comma separated or repeated, or @FILE with one per line, and uploads only the
+files of those records, of that disc alone (no other path beside it); the
+DICOM files the index does not name are then left out, and without --select
+they are sent with the rest. The disc --dicomdir names is uploaded with any
+other paths named. A folder whose DICOMDIR cannot be read is uploaded as a
+plain folder, the reason told, unless --dicomdir, --tree or --select asked
+for the disc. Reported either way: a file
+the index names that the disc lacks, and a record whose File ID PS3.10 8.5
+does not allow (it is never followed; a File ID cannot leave the disc), and a
+file reached through a symbolic link (not followed). The DICOMDIR is read
+within the bounds the import receiver reads one: 256 MiB and 500,000 records.
+
 Following: the receptions the upload made are followed until each settles
 (the receiver's quiet period, then archiving), so the report says what was
 archived, ignored as a duplicate or quarantined, and where it was filed
@@ -77,9 +102,15 @@ missing; 5 when the --report file exists.`,
 		Example: `  nopacs upload lab1 ./scans
   nopacs upload lab1 ./scans --dry-run
   nopacs upload lab1 ./ct ./mr/one.dcm --receiver web --report upload-report.json
-  nopacs upload lab1 ./scans --no-wait --json`,
-		Args: rangeArgs(2, 10000),
+  nopacs upload lab1 ./scans --no-wait --json
+  nopacs upload lab1 /media/disc --tree
+  nopacs upload lab1 /media/disc --select P1.ST2 --dry-run
+  nopacs upload lab1 --dicomdir /media/disc/DICOMDIR --select @chosen.txt`,
+		Args: rangeArgs(1, 10000),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if len(args) == 1 && dicomdirPath == "" {
+				return fault.New(fault.Invalid, "name at least one file or folder to upload, or a DICOMDIR with --dicomdir; usage: "+cmd.UseLine())
+			}
 			if parallel < 1 || parallel > upload.MaxParallel {
 				return fault.New(fault.Invalid, fmt.Sprintf("--parallel %d is not from 1 to %d", parallel, upload.MaxParallel))
 			}
@@ -89,7 +120,7 @@ missing; 5 when the --report file exists.`,
 				}
 			}
 			return a.upload(ctx, cmd, uploadArgs{tenant: args[0], paths: args[1:], receiver: receiver, report: reportFile,
-				dryRun: dryRun, noWait: noWait, quiet: quiet, parallel: parallel})
+				dryRun: dryRun, noWait: noWait, quiet: quiet, parallel: parallel, dicomdir: dicomdirPath, tree: tree, selection: selection})
 		}),
 	}
 	f := cmd.Flags()
@@ -98,6 +129,9 @@ missing; 5 when the --report file exists.`,
 	f.BoolVar(&noWait, "no-wait", false, "end once every file is sent, without following the receptions to the end")
 	f.StringVar(&reportFile, "report", "", "also write the report as a JSON document to this new file, readable by you alone; it never replaces a file")
 	f.IntVar(&parallel, "parallel", upload.DefaultParallel, fmt.Sprintf("how many requests are in flight at once, from 1 to %d", upload.MaxParallel))
+	f.StringVar(&dicomdirPath, "dicomdir", "", "the DICOMDIR of a disc, or the folder that holds it: read as a file-set, its folder uploaded (a folder that holds one among the PATHs is recognized without this)")
+	f.BoolVar(&tree, "tree", false, "show the DICOMDIR's patients, studies and series with the ordinal to select each by, their UIDs, dates, modalities, counts and sizes, and send nothing; no tenant or key is used")
+	f.StringSliceVar(&selection, "select", nil, "upload only these records of the disc: ordinals of --tree (P1, P1.ST2, P1.ST2.SE3), Study or Series Instance UIDs, comma separated or repeated, or @FILE with one per line")
 	f.BoolVar(&quiet, "quiet", false, "show neither the plan nor the progress on standard error; the report is still written")
 	return cmd
 }
@@ -108,11 +142,23 @@ type uploadArgs struct {
 	paths                    []string
 	dryRun, noWait, quiet    bool
 	parallel                 int
+	// dicomdir, tree and selection are the disc's flags.
+	dicomdir  string
+	tree      bool
+	selection []string
 }
 
 // upload runs the steps of an upload (package upload) and writes the plan,
 // the progress and the report.
 func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) error {
+	discs, sel, err := a.openDiscs(ctx, u)
+	if err != nil {
+		return err
+	}
+	defer closeDiscs(discs)
+	if u.tree {
+		return a.discTree(discs)
+	}
 	c, closeClient, err := a.open(cmd)
 	if err != nil {
 		return err
@@ -132,7 +178,7 @@ func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) erro
 	}
 	show := !u.quiet && !a.opts.json
 	prog := &uploadProgress{w: a.env.Stderr, on: show && output.IsTerminal(a.env.Stderr)}
-	plan, err := upload.Scan(ctx, u.paths, upload.ScanOptions{OnFile: prog.scanned})
+	plan, err := upload.ScanDiscs(ctx, u.paths, discs, sel, upload.ScanOptions{OnFile: prog.scanned})
 	prog.end()
 	if err != nil {
 		return err
@@ -185,7 +231,7 @@ func (a *app) upload(ctx context.Context, cmd *cobra.Command, u uploadArgs) erro
 		return runErr
 	}
 	if !rep.Whole() {
-		return &exitCodedError{code: 1, err: fault.New(fault.Internal, "upload: "+uploadShort(rep)+"; the report says what to do")}
+		return &exitCodedError{code: 1, err: fault.New(fault.Precondition, "upload: "+uploadShort(rep)+"; the report says what to do")}
 	}
 	return nil
 }
@@ -277,6 +323,9 @@ func (a *app) planText(w io.Writer, r *upload.Report, dry bool) error {
 			return err
 		}
 	}
+	if err := discText(w, r.Disc); err != nil {
+		return err
+	}
 	return skippedText(w, r.Skipped)
 }
 
@@ -357,6 +406,9 @@ func (a *app) reportText(w io.Writer, r *upload.Report) error {
 		return err
 	}
 	if err := heldText(w, r); err != nil {
+		return err
+	}
+	if err := discText(w, r.Disc); err != nil {
 		return err
 	}
 	if err := skippedText(w, r.Skipped); err != nil {

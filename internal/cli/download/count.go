@@ -3,6 +3,12 @@
 package download
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"slices"
+	"time"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
 
@@ -20,9 +26,20 @@ type Plan struct {
 	// ExcludedFiles and ExcludedBytes are the files the references name that
 	// an exclusion took out.
 	ExcludedFiles, ExcludedBytes int64
+	// Frozen says the set is a search's, frozen at FrozenAt; RemovedFiles
+	// and ChangedFiles count the files of a frozen set resumed after the
+	// archive changed: no longer held, and held with another SHA-256.
+	Frozen                     bool
+	FrozenAt                   time.Time
+	RemovedFiles, ChangedFiles int64
 	// Unmatched are the exclusions that took nothing out, as written: most
 	// often a mistyped label, so they are said rather than passed over.
 	Unmatched []string
+	// Digest, when Options.Digest asks for it, is the hex SHA-256 of the
+	// set's files as a sorted list of lines "patient/study/series/instance
+	// SHA-256": two plans with the same digest name the same files with the
+	// same announced bytes, whatever order the archive listed them in.
+	Digest string
 }
 
 // count makes the plan as the listing goes, and holds the exclusions. The
@@ -36,12 +53,18 @@ type count struct {
 	studies  map[string]bool
 	series   map[string]bool
 	plan     Plan
+	// digest says the plan carries its Digest; lines are the lines it is
+	// made of, kept only then, since a set of millions of files would hold
+	// them all in memory for nothing.
+	digest bool
+	lines  []string
 }
 
-// newCount returns the count of a set with the exclusions given.
-func newCount(excludes [][]string) *count {
+// newCount returns the count of a set with the exclusions given; digest
+// asks for the plan's Digest.
+func newCount(excludes [][]string, digest bool) *count {
 	return &count{excludes: excludes, hits: make([]bool, len(excludes)), excluded: map[string]bool{},
-		patients: map[string]bool{}, studies: map[string]bool{}, series: map[string]bool{}}
+		patients: map[string]bool{}, studies: map[string]bool{}, series: map[string]bool{}, digest: digest}
 }
 
 // parts are the four names of an announced file.
@@ -75,6 +98,9 @@ func (c *count) add(f *v1.ArchivedFile) {
 	c.series[p[0]+"/"+p[1]+"/"+p[2]] = true
 	c.plan.Files++
 	c.plan.Bytes += f.GetLength()
+	if c.digest {
+		c.lines = append(c.lines, refText(p[:])+" "+f.GetSha256())
+	}
 }
 
 // whole counts a file of the set already whole on disk.
@@ -92,6 +118,15 @@ func (c *count) result() Plan {
 		if !c.hits[i] {
 			p.Unmatched = append(p.Unmatched, refText(ex))
 		}
+	}
+	if c.digest {
+		lines := slices.Clone(c.lines)
+		slices.Sort(lines)
+		h := sha256.New()
+		for _, l := range lines {
+			_, _ = io.WriteString(h, l+"\n")
+		}
+		p.Digest = hex.EncodeToString(h.Sum(nil))
 	}
 	return p
 }

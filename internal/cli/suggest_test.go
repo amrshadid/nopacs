@@ -19,6 +19,7 @@ func TestTyposGetDidYouMean(t *testing.T) {
 		{[]string{"tenat", "list"}, `unknown command "tenat" for "nopacs"; did you mean tenant?`},
 		{[]string{"tenant", "lst"}, `unknown command "lst" for "nopacs tenant"; did you mean list?`},
 		{[]string{"storage", "shw", "lab1", "main"}, `did you mean show or`},
+		{[]string{"completion", "zhs"}, `unknown command "zhs" for "nopacs completion"; did you mean zsh?`},
 		{[]string{"tenant", "list", "--josn"}, `unknown flag: --josn; did you mean --json?`},
 	} {
 		res := r.run(c.args...)

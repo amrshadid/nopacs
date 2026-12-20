@@ -95,8 +95,8 @@ func nodeLimitFields(n *v1.Node) []formField {
 	}
 	return []formField{
 		filled(lblSAssoc, "optional: the most studies pulled at once, 1 to 16 (default 2)", assoc),
-		filled(lblSConnect, "optional: how long to wait for a connection, such as 30s (default 30s)", spanText(n.GetConnectTimeout())),
-		filled(lblSAnswer, "optional: how long to wait for the node's answer, such as 5m (default 5m)", spanText(n.GetResponseTimeout())),
+		withKind(kindDuration, filled(lblSConnect, "optional: how long to wait for a connection, such as 30s (default 30s)", spanText(n.GetConnectTimeout()))),
+		withKind(kindDuration, filled(lblSAnswer, "optional: how long to wait for the node's answer, such as 5m (default 5m)", spanText(n.GetResponseTimeout()))),
 	}
 }
 
@@ -125,12 +125,12 @@ func nodeFields(set choiceSet, n *v1.Node, web bool) []formField {
 		fields = append(fields,
 			filled(lblSHost, "the node's name or address", d.GetHost()),
 			filled(lblPort, "the node's port, such as 104", port),
-			filled(lblSCalled, "the node's AE title", d.GetCalledAeTitle()),
-			filled(lblSCalling, "the title this server calls the node with", d.GetCallingAeTitle()),
+			withKind(kindAE, filled(lblSCalled, "the node's AE title", d.GetCalledAeTitle())),
+			aePicker(lblSCalling, "the title this server calls the node with: a receiver's is offered", receiverAETItems(set), d.GetCallingAeTitle()),
 			formField{label: lblNModel, choices: nodeModels, sel: model, hint: "study root asks at study level; patient root also names the Patient ID"},
 			formField{label: lblNMethod, choices: nodeMethods, sel: method, hint: "move: the node sends to the receiver's AE title; get: the node sends back on this association"},
 			nodeReceiverField(set, false, n.GetReceiver()),
-			filled(lblNStore, "move only: the AE title the node calls the receiver with; empty: the node's own title", d.GetStoreAeTitle()))
+			aePicker(lblNStore, "move only: the AE title the node calls the receiver with, one of the receivers' is offered; nothing picked: the node's own title", receiverAETItems(set), d.GetStoreAeTitle()))
 	}
 	fields = append(fields, nodeLimitFields(n)...)
 	tls := n.GetDimse().GetTls()

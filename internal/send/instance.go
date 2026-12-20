@@ -132,6 +132,9 @@ func (s *stream) failed() error {
 // meta is what an instance's file meta information says of its data set.
 type meta struct {
 	sopClass, sopInstance, syntax string
+	// start is where the data set begins in the file: the length of the
+	// preamble and meta group, which the start of the stream holds.
+	start int
 }
 
 // metaStart is where a Part 10 file's meta group's first element begins:
@@ -170,7 +173,7 @@ func dataSetOf(s *stream, size int64, prefix []byte) (meta, io.Reader, error) {
 		return meta{}, nil, errNoMeta
 	}
 	trim := func(v string) string { return strings.TrimRight(v, "\x00 ") }
-	m := meta{sopClass: trim(fm.MediaStorageSOPClassUID), sopInstance: trim(fm.MediaStorageSOPInstanceUID), syntax: trim(fm.TransferSyntaxUID)}
+	m := meta{sopClass: trim(fm.MediaStorageSOPClassUID), sopInstance: trim(fm.MediaStorageSOPInstanceUID), syntax: trim(fm.TransferSyntaxUID), start: int(start)}
 	if !validUID(m.sopClass) || !validUID(m.syntax) {
 		return meta{}, nil, errNoMeta
 	}

@@ -21,7 +21,7 @@ func TestNewTenantIsMadeAndSelected(t *testing.T) {
 		address := "postgres://u:" + "hunter2-not-real" + "@db.example/lab"
 		t.Setenv("LAB_DB_ADDRESS", address)
 		r := newRig(t, w, h, func(f *fakeserver.Server) { addTenants(f, 2) })
-		r.key("1", "n")
+		r.key("1", "a")
 		r.expect("New tenant", "$ nopacs tenant create NAME")
 		r.typeText("lab9")
 		r.key("shift+tab", "enter")
@@ -33,7 +33,7 @@ func TestNewTenantIsMadeAndSelected(t *testing.T) {
 		} else if row, _ := sel.selected(); row.cells[0] != "lab9" {
 			t.Errorf("the new tenant is not selected: %v", row.cells)
 		}
-		r.key("n")
+		r.key("a")
 		r.typeText("lab10")
 		r.key("tab", "right", "tab")
 		r.typeText("LAB_DB_ADDRESS")
@@ -66,7 +66,7 @@ func TestNewTenantAddressFileIsBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newRig(t, 120, 40, func(f *fakeserver.Server) { addTenants(f, 1) })
-	r.key("1", "n")
+	r.key("1", "a")
 	r.typeText("lab8")
 	r.key("tab", "right", "right", "tab")
 	r.typeText(huge)

@@ -30,7 +30,7 @@ func addReceiverPanel(t *testing.T, public string) string {
 	r.pick(lblStorage, "fast")
 	r.pick(lblDeid, "basic@1")
 	r.put(lblAET, "CT9")
-	r.put(lblPort, "11300")
+	r.pick(lblPort, "11300")
 	r.put(lblCallers, "CT9")
 	r.submit()
 	r.expect("Every step passed; nothing is saved yet.")

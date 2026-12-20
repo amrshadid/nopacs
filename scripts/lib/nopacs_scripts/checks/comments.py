@@ -105,9 +105,6 @@ PATH_RULES = [
 # The text must cover the whole match, so an entry lets through that phrase
 # on that file's lines and nothing else.
 ALLOWED = [
-    ("website/app/icon.svg", "M4.5 27V5", "SVG path data: a move-to command, not a milestone"),
-    ("website/public/logo.svg", "M4.5 27V5", "SVG path data: a move-to command, not a milestone"),
-    ("website/components/logo.tsx", "M4.5 27V5", "SVG path data: a move-to command, not a milestone"),
     ("website/components/go-logo.tsx", "M1.811 10.231", "SVG path data: a move-to command, not a milestone"),
 ]
 

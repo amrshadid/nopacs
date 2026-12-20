@@ -32,6 +32,10 @@ const (
 	// outcome before its final response, so the bound is only met when it
 	// is stuck sending the last instance to a peer that takes nothing.
 	closeWait = 2 * time.Minute
+	// decodeWait bounds the wait of a C-MOVE, or of one instance of a
+	// C-GET, for its place among the server's transcodes: the requestor is
+	// sent nothing while it waits.
+	decodeWait = 30 * time.Second
 )
 
 // errNotPlanned is an instance whose SOP class or transfer syntax neither
@@ -43,18 +47,14 @@ var errNotPlanned = errors.New("qr: the instance's SOP class or transfer syntax 
 // it was planned on is not the one its bytes need.
 var errDisagrees = errors.New("qr: the instance's file meta information disagrees with its series' metadata")
 
-// errTooLargeToTranscode is an instance the peer accepted no context of its
-// stored syntax for, too large to be decoded or re-encoded for it: the
-// library would read it whole into memory (qr.transcode-max-bytes).
-var errTooLargeToTranscode = errors.New("qr: the instance is larger than qr.transcode-max-bytes and cannot be sent in its stored syntax")
-
 // The fixed phrases a retrieve's job failure says why with: never a value
 // of the instance, nor an error's own text.
 const (
 	whyNotPlanned        = "its SOP class or transfer syntax is not known"
 	whyDisagrees         = "its file meta information disagrees with its series' metadata"
 	whyNoReadSlot        = "too many reads of archived bytes were open"
-	whyTooLarge          = "larger than qr.transcode-max-bytes, and the peer accepted no context of its stored syntax"
+	whyNoDecodeSlot      = "no place to hold the instance decoded was free, with too many instances being converted"
+	whyTooLarge          = "larger than transcode.max-bytes, and the peer accepted no context of its stored syntax"
 	whyDamaged           = "its stored bytes do not match their checksum"
 	whyNoClassContext    = "the peer accepted no presentation context for its SOP class"
 	whyNoSyntaxContext   = "the peer accepted no presentation context for its SOP class in its stored syntax"
@@ -118,6 +118,13 @@ func (s *Service) Run(ctx context.Context, rv *Retrieval, emit func(Item) error)
 	if err != nil {
 		return err
 	}
+	// A C-MOVE takes no place among the server's transcodes: its
+	// destination's accepted contexts, and so which of its instances are
+	// converted, are seen by the DICOM library alone, so a place held for
+	// the whole run would be held by every move, converting or not, and
+	// starve the C-GETs and DICOMweb retrieves that convert. A move converts
+	// one instance at a time, each held to transcode.max-bytes by the
+	// library (Item.MaxBytes), and qr.max-retrieves bounds how many run.
 	stores := s.cfg.Stores(rv.p)
 	defer stores.Close()
 	tr := &tracker{s: s, p: rv.p, job: job.ID, kept: kept, last: s.cfg.Now(), items: make([]itemState, rv.Count()),
@@ -133,6 +140,9 @@ func (s *Service) Run(ctx context.Context, rv *Retrieval, emit func(Item) error)
 		}
 	}
 	tr.wait(s.closeWait())
+	for i := range tr.items {
+		tr.giveDecode(i)
+	}
 	// The job's end is written however the request ended: a canceled
 	// retrieve's context is over, and its record is not.
 	end := context.WithoutCancel(ctx)
@@ -186,6 +196,14 @@ func (s *Service) closeWait() time.Duration {
 	return closeWait
 }
 
+// decodeWait is the bound of the wait for a place among the transcodes.
+func (s *Service) decodeWait() time.Duration {
+	if s.seams.decodeWait > 0 {
+		return s.seams.decodeWait
+	}
+	return decodeWait
+}
+
 // acquire takes one of the receiver's retrieves, or reports false at limit.
 func (s *Service) acquire(limit int) bool {
 	s.mu.Lock()
@@ -211,6 +229,9 @@ type itemState struct {
 	code   tenant.JobFailureCode
 	detail string
 	done   bool
+	// give gives back the instance's place among the server's transcodes,
+	// while it holds one.
+	give func()
 }
 
 // counts are what a retrieve's instances came to.
@@ -233,7 +254,7 @@ type tracker struct {
 	get bool
 	// transcode says the plan lets the library decode or re-encode an
 	// instance for a peer that accepted no context of its stored syntax;
-	// transcodeMax is qr.transcode-max-bytes.
+	// transcodeMax is transcode.max-bytes.
 	transcode    bool
 	transcodeMax int64
 
@@ -301,7 +322,11 @@ func (t *tracker) wait(bound time.Duration) {
 // item returns the Item of the i-th planned instance.
 func (t *tracker) item(ctx context.Context, stores *checkedread.Stores, items []planned, i int) Item {
 	pl := items[i]
-	return Item{SOPClassUID: pl.class, SOPInstanceUID: pl.in.SOPInstanceUID, TransferSyntaxUID: pl.syntax,
+	maxBytes := int64(0)
+	if t.transcode {
+		maxBytes = t.transcodeMax
+	}
+	return Item{SOPClassUID: pl.class, SOPInstanceUID: pl.in.SOPInstanceUID, TransferSyntaxUID: pl.syntax, MaxBytes: maxBytes,
 		Open: func(octx context.Context, asStored bool) (io.ReadCloser, error) {
 			fail := func(code tenant.JobFailureCode, detail string, err error) (io.ReadCloser, error) {
 				t.mark(i, code, detail)
@@ -310,10 +335,13 @@ func (t *tracker) item(ctx context.Context, stores *checkedread.Stores, items []
 			if pl.class == "" || pl.syntax == "" {
 				return fail(tenant.FailureMetaUnreadable, whyNotPlanned, errNotPlanned)
 			}
-			if t.get && t.transcode && pl.held() > t.transcodeMax && !asStored {
-				// The library would read it whole to decode or re-encode it;
-				// it is refused before anything is read.
-				return fail(tenant.FailureSyntaxNotAccepted, whyTooLarge, errTooLargeToTranscode)
+			if t.get && t.transcode && !asStored {
+				// The library holds the instance whole, decoded, until its
+				// sub-operation ends: that takes one of the places the
+				// server's transcodes share, waited for as a C-MOVE waits.
+				if err := t.takeDecode(octx, i); err != nil {
+					return fail(tenant.FailureNotOnline, whyNoDecodeSlot, err)
+				}
 			}
 			release, err := t.s.cfg.Reads.Take(t.s.owner())
 			if err != nil {
@@ -336,7 +364,50 @@ func (t *tracker) item(ctx context.Context, stores *checkedread.Stores, items []
 				}
 			}}, nil
 		},
-		Done: func(o Outcome) { t.outcome(ctx, i, pl, o) },
+		Done: func(o Outcome) {
+			t.giveDecode(i)
+			t.outcome(ctx, i, pl, o)
+		},
+	}
+}
+
+// takeDecode waits up to decodeWait for a place among the server's
+// transcodes and holds it for the i-th instance until its outcome. An
+// instance that already holds one takes no second.
+func (t *tracker) takeDecode(ctx context.Context, i int) error {
+	t.mu.Lock()
+	held := t.items[i].give != nil
+	t.mu.Unlock()
+	if held {
+		return nil
+	}
+	wctx, cancel := context.WithTimeout(ctx, t.s.decodeWait())
+	defer cancel()
+	give, err := t.s.cfg.Reads.TakeDecode(wctx)
+	if err != nil {
+		return err
+	}
+	t.holdDecode(i, give)
+	return nil
+}
+
+// holdDecode keeps the place the i-th instance holds among the server's
+// transcodes until its sub-operation's outcome (giveDecode).
+func (t *tracker) holdDecode(i int, give func()) {
+	t.mu.Lock()
+	t.items[i].give = give
+	t.mu.Unlock()
+}
+
+// giveDecode gives back the place the i-th instance holds, when it holds
+// one.
+func (t *tracker) giveDecode(i int) {
+	t.mu.Lock()
+	give := t.items[i].give
+	t.items[i].give = nil
+	t.mu.Unlock()
+	if give != nil {
+		give()
 	}
 }
 
@@ -416,6 +487,8 @@ func (t *tracker) reason(why NotSent) (tenant.JobFailureCode, string) {
 		return tenant.FailureSyntaxNotAccepted, whyNoSyntaxContext
 	case why == Undecodable:
 		return tenant.FailureSyntaxNotAccepted, whyUndecoded
+	case why == TooLarge:
+		return tenant.FailureTooLargeToTranscode, whyTooLarge
 	case why == DestinationUnreachable:
 		return tenant.FailurePeerUnaccounted, whyDestination
 	case why == Canceled:

@@ -34,8 +34,20 @@ type SearchReader[T any] struct {
 	Dialect query.Dialect
 }
 
-// SearchAttributes implements tenant.Searching.
+// SearchAttributes implements tenant.Searching. The instance rows' state
+// (search.InstanceRows) is kept beside the attributes' but names none, and
+// is not listed.
 func (r SearchReader[T]) SearchAttributes(ctx context.Context) ([]tenant.SearchAttributeState, error) {
+	states, err := r.states(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(states, func(s tenant.SearchAttributeState) bool { return s.Field == search.InstanceRows }), nil
+}
+
+// states returns the state of each attribute and of the instance rows, as
+// the search attributes' table keeps them.
+func (r SearchReader[T]) states(ctx context.Context) ([]tenant.SearchAttributeState, error) {
 	states, err := rows(ctx, r.Run, "the search attributes cannot be read", CatalogRead{SQL: `SELECT field, state FROM search_attributes ORDER BY field`},
 		func(row Row, s *tenant.SearchAttributeState) error {
 			var state string
@@ -70,9 +82,10 @@ func (r SearchReader[T]) SearchAttributes(ctx context.Context) ([]tenant.SearchA
 	return states, nil
 }
 
-// notReady returns the attributes whose column is still being filled.
+// notReady returns the attributes whose column is still being filled, and
+// search.InstanceRows while the instance rows are.
 func (r SearchReader[T]) notReady(ctx context.Context) (map[string]bool, error) {
-	states, err := r.SearchAttributes(ctx)
+	states, err := r.states(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +102,19 @@ func (r SearchReader[T]) notReady(ctx context.Context) (map[string]bool, error) 
 // archived as received, written for the table under alias: a series with no
 // instance that records no profile version, a study with no such series
 // (the catalog's own rule of the rows archived as received, read from the
-// rows' as_received columns, never from the instances). A patient is
-// archived under a label the archive gave, never a value read from a file,
-// but its totals count every study it holds: a patient none of whose
-// studies is seen is hidden, and one with some is seen with the totals of
-// those studies alone (seenTotals).
+// rows' as_received columns, never from the instances), an instance of a
+// series that is seen. A series mixing instances archived as received with
+// de-identified ones hides them all, as the DICOMweb search of instances
+// does: the de-identified ones of such a series may carry the same
+// original values (a UID the profile kept, a date a later file shares).
+// A patient is archived under a label the archive gave, never a value read
+// from a file, but its totals count every study it holds: a patient none
+// of whose studies is seen is hidden, and one with some is seen with the
+// totals of those studies alone (seenTotals).
 func Hidden(level query.Level, alias string) string {
 	switch level {
+	case query.LevelInstance:
+		return "NOT " + receivedOf(seriesReceivedSQL, alias+".parent_series_id")
 	case query.LevelSeries:
 		return "NOT " + receivedOf(seriesReceivedSQL, alias+".series_id")
 	case query.LevelStudy:
@@ -106,45 +125,28 @@ func Hidden(level query.Level, alias string) string {
 	return ""
 }
 
+// Concealed reports whether a caller held to Hidden may not learn whether a
+// row it sees at level from holds hidden rows at level to (the compiler's
+// Concealed): below a patient. A patient it sees may hold studies archived
+// as received, and series, whose existence its totals keep from it
+// (seenTotals). A study or a series it sees holds none (Hidden), nor
+// instances it may not see, and the study or the patient above a series or
+// an instance it sees shows whether it is hidden: the fields of a study
+// archived as received are left out of the values of the rows below it,
+// and a patient with no study the caller sees is hidden.
+func Concealed(from, to query.Level) bool {
+	return from == query.LevelPatient && to != query.LevelPatient
+}
+
 // Search implements tenant.Searching.
 func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tenant.SearchResult, error) {
 	var out tenant.SearchResult
 	if err := q.Page.Validate(); err != nil {
 		return out, err
 	}
-	switch q.Level {
-	case query.LevelPatient, query.LevelStudy, query.LevelSeries:
-	default:
-		return out, fault.New(fault.Invalid, "a search lists patients, studies or series")
-	}
-	if q.Condition != nil {
-		used := map[string]bool{}
-		for _, f := range query.Fields(q.Condition) {
-			used[f] = true
-		}
-		if q.Facet != nil {
-			used[query.FieldString(*q.Facet)] = true
-		}
-		building, err := r.notReady(ctx)
-		if err != nil {
-			return out, err
-		}
-		for _, f := range slices.Sorted(maps.Keys(used)) {
-			if building[f] {
-				return out, fault.New(fault.Precondition, f+" is still being filled for the series already archived; search it when the fill ends")
-			}
-		}
-	}
-	if _, err := wantedFields(q.Level, q.Fields); err != nil {
-		return out, err
-	}
-	c := query.Compiler{Registry: search.Registry(), Dialect: r.Dialect, Now: q.Now}
-	if q.Hide {
-		c.Restrict = Hidden
-	}
-	sq, err := c.Compile(q.Condition, q.Level)
+	sq, reg, err := r.compiled(ctx, q)
 	if err != nil {
-		return out, searchError(err)
+		return out, err
 	}
 	if q.StudyUID != "" {
 		if q.Level != query.LevelSeries {
@@ -155,33 +157,15 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		sq.Where = "(" + sq.Where + ") AND " + sq.Alias + ".parent_study_id IN (SELECT id FROM studies WHERE study_uid = " +
 			r.Dialect.Placeholder(len(sq.Args)) + ")"
 	}
-	reg, _ := search.Registry().Table(q.Level)
-	key := sq.Alias + "." + reg.Key
-	binding := r.Run.Binding(string(q.Level), query.Print(q.Condition), strconv.FormatBool(q.Hide), q.StudyUID)
-	after := int64(0)
-	if q.Page.Cursor != "" {
-		f, err := DecodeCursor(q.Page.Cursor, ListSearch, binding, 1)
-		if err != nil {
-			return out, err
-		}
-		if after, err = DecodeCursorInt(f[0]); err != nil {
-			return out, err
-		}
+	parts := []string{string(q.Level), query.Print(q.Condition), strconv.FormatBool(q.Hide), q.StudyUID}
+	var ids []int64
+	if len(q.Order) > 0 {
+		ids, out.Next, err = r.sortedPage(ctx, q, sq, parts)
+	} else {
+		ids, out.Next, err = r.idPage(ctx, q, sq, parts)
 	}
-	args := slices.Clone(sq.Args)
-	where := sq.Where
-	if after > 0 {
-		args = append(args, after)
-		where = "(" + where + ") AND " + key + " > " + r.Dialect.Placeholder(len(args))
-	}
-	text := "SELECT " + key + " FROM " + sq.From + " WHERE " + where + " ORDER BY " + key + " LIMIT " + strconv.Itoa(q.Page.Limit+1) // #nosec G202 -- the compiler's text: registry names and placeholders; the limit a validated int.
-	ids, err := rows(ctx, r.Run, "the search cannot be run", CatalogRead{SQL: text, Args: args}, func(row Row, id *int64) error { return row.Scan(id) })
 	if err != nil {
 		return out, err
-	}
-	ids, _, more := Cut(ids, q.Page.Limit)
-	if more {
-		out.Next = EncodeCursor(ListSearch, binding, strconv.FormatInt(ids[len(ids)-1], 10))
 	}
 	if err := r.load(ctx, q.Level, ids, q.Fields, q.Hide, &out); err != nil {
 		return out, err
@@ -194,18 +178,121 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		}
 		if q.Count {
 			out.Total, out.Counted, out.AtLeast = min(n, bound), true, n > bound
+			if q.PatientFloor > 0 {
+				if out.PatientCount, err = r.patientsUpTo(ctx, q.Level, sq, q.PatientFloor); err != nil {
+					return out, err
+				}
+			}
 		}
 		if q.Facet != nil {
 			if n > bound {
 				return out, fault.New(fault.Precondition, "the search matches more than "+strconv.FormatInt(bound, 10)+
 					" rows, which a facet is not made of; narrow the search, or ask the tenant's admin to raise search.facet-rows")
 			}
-			if out.Facet, err = r.facet(ctx, q, sq); err != nil {
+			if out.Facet, err = r.facet(ctx, reg, q, sq); err != nil {
 				return out, err
 			}
 		}
 	}
 	return out, nil
+}
+
+// compiled checks a search and compiles its condition: its level, the
+// instance rows' readiness when it lists or reaches instances, the fields it
+// names (a condition's, an order's and a facet's) against the tenant's
+// registry and those still being filled, and the fields it asks the values
+// of; it returns the compiled condition, with a masked caller's restriction
+// when q.Hide, and the registry. Search and a change of topics by search
+// (TopicBatches) both read rows through it, so they find the same rows.
+func (r SearchReader[T]) compiled(ctx context.Context, q tenant.SearchQuery) (query.SQL, *query.Registry, error) {
+	switch q.Level {
+	case query.LevelPatient, query.LevelStudy, query.LevelSeries, query.LevelInstance:
+	default:
+		return query.SQL{}, nil, fault.New(fault.Invalid, "a search lists patients, studies, series or instances")
+	}
+	if err := r.instanceRowsReady(ctx, q); err != nil {
+		return query.SQL{}, nil, err
+	}
+	// The tenant's registry: the built-in fields and its extra attributes,
+	// those still being filled refused like a built-in one being filled.
+	reg, filling, err := r.searchRegistry(ctx)
+	if err != nil {
+		return query.SQL{}, nil, err
+	}
+	// A facet alone counts the values of its field: one being filled would
+	// count only the series filled so far.
+	if q.Condition != nil || len(q.Order) > 0 || q.Facet != nil {
+		used := map[string]bool{}
+		for _, f := range query.Fields(q.Condition) {
+			used[f] = true
+		}
+		if q.Facet != nil {
+			used[query.FieldString(*q.Facet)] = true
+		}
+		// A field being filled holds no value yet for the series archived
+		// before it, which would sort them last as if absent.
+		if order, err := reg.ResolveOrder(q.Order, q.Level); err == nil {
+			for _, o := range order {
+				used[query.FieldString(o.Field)] = true
+			}
+		}
+		building, err := r.notReady(ctx)
+		if err != nil {
+			return query.SQL{}, nil, err
+		}
+		for _, f := range slices.Sorted(maps.Keys(used)) {
+			if building[f] || filling[f] {
+				return query.SQL{}, nil, fault.New(fault.Precondition, f+" is still being filled for the series already archived; search it when the fill ends")
+			}
+		}
+	}
+	if _, err := wantedFields(q.Level, q.Fields); err != nil {
+		return query.SQL{}, nil, err
+	}
+	c := query.Compiler{Registry: reg, Dialect: r.Dialect, Now: q.Now}
+	if q.Hide {
+		c.Restrict, c.Concealed = Hidden, Concealed
+	}
+	sq, err := c.Compile(q.Condition, q.Level)
+	if err != nil {
+		return query.SQL{}, nil, searchError(err)
+	}
+	return sq, reg, nil
+}
+
+// idPage reads the ids of one page of a search without an order, in the
+// order of the ids, and the cursor of the next page, empty after the last;
+// the cursor is bound to parts.
+func (r SearchReader[T]) idPage(ctx context.Context, q tenant.SearchQuery, sq query.SQL, parts []string) ([]int64, string, error) {
+	reg, _ := search.Registry().Table(q.Level)
+	key := sq.Alias + "." + reg.Key
+	binding := r.Run.Binding(parts...)
+	after := int64(0)
+	if q.Page.Cursor != "" {
+		f, err := DecodeCursor(q.Page.Cursor, ListSearch, binding, 1)
+		if err != nil {
+			return nil, "", err
+		}
+		if after, err = DecodeCursorInt(f[0]); err != nil {
+			return nil, "", err
+		}
+	}
+	args := slices.Clone(sq.Args)
+	where := sq.Where
+	if after > 0 {
+		args = append(args, after)
+		where = "(" + where + ") AND " + key + " > " + r.Dialect.Placeholder(len(args))
+	}
+	text := "SELECT " + key + " FROM " + sq.From + " WHERE " + where + " ORDER BY " + key + " LIMIT " + strconv.Itoa(q.Page.Limit+1) // #nosec G202 -- the compiler's text: registry names and placeholders; the limit a validated int.
+	ids, err := rows(ctx, r.Run, "the search cannot be run", CatalogRead{SQL: text, Args: args}, func(row Row, id *int64) error { return row.Scan(id) })
+	if err != nil {
+		return nil, "", err
+	}
+	ids, _, more := Cut(ids, q.Page.Limit)
+	if !more {
+		return ids, "", nil
+	}
+	return ids, EncodeCursor(ListSearch, binding, strconv.FormatInt(ids[len(ids)-1], 10)), nil
 }
 
 // searchError returns the error of a refused condition as the contract's
@@ -223,14 +310,43 @@ func (r SearchReader[T]) countUpTo(ctx context.Context, sq query.SQL, bound int6
 	return n, err
 }
 
+// patientColumn returns the column of a level's search table that holds the
+// id of a row's patient: the patient's own id at the patient level.
+func patientColumn(level query.Level) string {
+	t, _ := search.Registry().Table(level)
+	if level == query.LevelPatient {
+		return t.Key
+	}
+	return t.Parents[query.LevelPatient]
+}
+
+// patientsUpTo counts the patients the rows a compiled search matches
+// belong to, reading at most floor of them: a caller needs to know only
+// whether the floor is reached.
+func (r SearchReader[T]) patientsUpTo(ctx context.Context, level query.Level, sq query.SQL, floor int64) (int64, error) {
+	pc := sq.Alias + "." + patientColumn(level)
+	text := "SELECT count(*) FROM (SELECT DISTINCT " + pc + " FROM " + sq.From + " WHERE " + sq.Where + " LIMIT " + // #nosec G202 -- as in Search.
+		strconv.FormatInt(floor, 10) + ") AS counted"
+	var n int64
+	err := r.Run.One(ctx, "the search", "the search's patients cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error { return row.Scan(&n) })
+	return n, err
+}
+
 // facet counts the rows of a compiled search by the values of one field.
-func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq query.SQL) ([]tenant.FacetCount, error) {
-	col, ok := search.Registry().Column(*q.Facet)
+func (r SearchReader[T]) facet(ctx context.Context, fields *query.Registry, q tenant.SearchQuery, sq query.SQL) ([]tenant.FacetCount, error) {
+	// A field held at several levels counts the values of the level
+	// searched, or of the nearest above it.
+	col, ok := fields.ColumnNear(*q.Facet, q.Level)
 	if !ok {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is not a search attribute")
 	}
 	if col.Level != q.Level {
 		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is held at level "+string(col.Level)+", not "+string(q.Level))
+	}
+	if col.Type == query.TypeTimestamp {
+		// Nearly every row's moment is its own: a count by it would be a
+		// list of the rows, one each.
+		return nil, fault.New(fault.Invalid, "facet: "+query.FieldString(*q.Facet)+" is the moment a row was archived; sort by it instead")
 	}
 	reg, _ := search.Registry().Table(q.Level)
 	from, value, count := sq.From, sq.Alias+"."+col.Exact, "count(*)"
@@ -242,25 +358,39 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 	// absent, or whose key the values table does not hold.
 	none := "NOT (" + held + ")"
 	if col.Values != "" {
-		from += " JOIN " + col.Values + " fv ON fv." + reg.Key + " = " + sq.Alias + "." + reg.Key
+		// A values table shared by several attributes holds this one's rows
+		// under its number (query.Column.PickColumn).
+		vk := col.KeyIn(reg)
+		from += " JOIN " + col.Values + " fv ON " + col.PickWhere("fv") + "fv." + vk + " = " + sq.Alias + "." + reg.Key
 		value, count = "fv."+col.Exact, "count(DISTINCT "+sq.Alias+"."+reg.Key+")"
 		held = value + " IS NOT NULL"
-		none = "NOT EXISTS (SELECT 1 FROM " + col.Values + " nv WHERE nv." + reg.Key + " = " + sq.Alias + "." + reg.Key + ")"
+		none = "NOT EXISTS (SELECT 1 FROM " + col.Values + " nv WHERE " + col.PickWhere("nv") + "nv." + vk + " = " + sq.Alias + "." + reg.Key + ")"
 	}
-	text := "SELECT " + value + ", " + count + " FROM " + from + " WHERE (" + sq.Where + ") AND " + held + " GROUP BY " + value + // #nosec G202 -- as in Search.
+	// With a floor, each value's rows are also counted by their patients,
+	// in the same read (SearchQuery.PatientFloor).
+	patients, nonePatients := "", ""
+	if q.PatientFloor > 0 {
+		patients = ", count(DISTINCT " + sq.Alias + "." + patientColumn(q.Level) + ")"
+		nonePatients = patients
+	}
+	text := "SELECT " + value + ", " + count + patients + " FROM " + from + " WHERE (" + sq.Where + ") AND " + held + " GROUP BY " + value + // #nosec G202 -- as in Search.
 		" ORDER BY " + count + " DESC, " + value + " LIMIT " + strconv.Itoa(tenant.MaxFacetValues)
 	var out []tenant.FacetCount
 	err := r.Run.Rows(ctx, "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error {
 		var f tenant.FacetCount
+		counts := []any{&f.Count}
+		if patients != "" {
+			counts = append(counts, &f.Patients)
+		}
 		if col.Type == query.TypeNumber {
 			var v sql.NullFloat64
-			if err := row.Scan(&v, &f.Count); err != nil {
+			if err := row.Scan(append([]any{&v}, counts...)...); err != nil {
 				return err
 			}
 			f.Value = strconv.FormatFloat(v.Float64, 'g', -1, 64)
 		} else {
 			var v sql.NullString
-			if err := row.Scan(&v, &f.Count); err != nil {
+			if err := row.Scan(append([]any{&v}, counts...)...); err != nil {
 				return err
 			}
 			f.Value = v.String
@@ -271,12 +401,18 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 	if err != nil {
 		return nil, err
 	}
-	var missing int64
-	text = "SELECT count(*) FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + none // #nosec G202 -- as in Search.
-	if err := r.Run.One(ctx, "the facet", "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error { return row.Scan(&missing) }); err != nil {
+	var missing tenant.FacetCount
+	text = "SELECT count(*)" + nonePatients + " FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + none // #nosec G202 -- as in Search.
+	err = r.Run.One(ctx, "the facet", "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error {
+		if nonePatients != "" {
+			return row.Scan(&missing.Count, &missing.Patients)
+		}
+		return row.Scan(&missing.Count)
+	})
+	if err != nil {
 		return nil, err
 	}
-	return tenant.WithNoValue(out, missing), nil
+	return tenant.WithNone(out, missing), nil
 }
 
 // load reads the rows of the ids from the catalog's tables, in the order
@@ -299,6 +435,8 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 		order[id] = i
 	}
 	switch level {
+	case query.LevelInstance:
+		return r.loadInstances(ctx, ids, fields, hide, out)
 	case query.LevelSeries:
 		got, err := rows(ctx, r.Run, "the series cannot be read", b.one(SeriesColumns, "series"), r.scanSeries)
 		if err != nil {
@@ -346,10 +484,13 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 	}
 }
 
-// addValues reads the values of the fields asked for the rows just loaded,
-// whose ids are keys in their order, into out.Values; it does nothing when
-// no field was asked.
+// addValues reads the topics of the rows just loaded, whose ids are keys in
+// their order, into out.Topics (addTopics), and the values of the fields
+// asked into out.Values, which it leaves empty when no field was asked.
 func (r SearchReader[T]) addValues(ctx context.Context, level query.Level, keys []int64, fields []string, hide bool, out *tenant.SearchResult) error {
+	if err := r.addTopics(ctx, level, keys, out); err != nil {
+		return err
+	}
 	if len(fields) == 0 {
 		return nil
 	}

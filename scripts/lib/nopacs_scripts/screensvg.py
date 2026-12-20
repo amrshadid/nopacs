@@ -20,9 +20,10 @@ from nopacs_scripts.ptyterm import PLAIN, Style
 # (editor.background, editor.foreground).
 BG = "#1e1e1e"
 FG = "#d4d4d4"
-# The window bar's text and its rule, and the dot in it.
+# The window bar's rule.
 BAR_RULE = "#3c3c3c"
-BAR_DOT = "#f14c4c"
+# The green of the logo on a dark ground (docs/images/nopacs-dark.svg).
+BAR_MARK = "#8edd9b"
 FONT = "Menlo, ui-monospace, SF Mono, Consolas, monospace"
 
 # The sixteen terminal colors: the ANSI colors of VS Code's integrated terminal
@@ -161,9 +162,14 @@ def render(screen, title="", rows=None):
         '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s" role="img" aria-label="%s">'
         % (_n(width), _n(height), _n(width), _n(height), escape(title or "The program's screen", {'"': "&quot;"})),
         "<title>%s</title>" % escape(title or "The program's screen"),
-        '<rect x=".5" y=".5" width="%s" height="%s" rx="6" fill="%s" stroke="%s"/>' % (_n(width - 1), _n(height - 1), BG, BAR_RULE),
+        # Square corners: the documentation site draws every frame square,
+        # images included, and a rounded frame inside its square border
+        # leaves the page's background in the corners.
+        '<rect x=".5" y=".5" width="%s" height="%s" fill="%s" stroke="%s"/>' % (_n(width - 1), _n(height - 1), BG, BAR_RULE),
         '<path d="M.5 %sH%s" stroke="%s"/>' % (_n(BAR_H), _n(width - .5), BAR_RULE),
-        '<circle cx="18" cy="%s" r="5" fill="%s"/>' % (_n(BAR_H / 2), BAR_DOT),
+        # The mark of the logo (docs/images/nopacs-dark.svg), small.
+        '<path transform="translate(%s %s) scale(.075)" fill="none" stroke="%s" stroke-width="18" stroke-linecap="round" '
+        'stroke-linejoin="round" d="M128 36L212 89L128 141L44 89ZM45 130L128 181L211 130M45 169L128 220L211 169"/>' % (_n(9), _n(BAR_H / 2 - 9.6), BAR_MARK),
         '<text x="34" y="%s" fill="%s" font-family="%s" font-size="13" font-weight="700">%s</text>'
         % (_n(BAR_H / 2 + 4.5), FG, FONT, escape(title)),
     ]

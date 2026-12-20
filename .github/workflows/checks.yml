@@ -1,22 +1,30 @@
 name: Checks
 
-# Every pull request, whatever branch it targets, and every push to the two
-# branches that keep history. A feature branch is checked by its pull request,
-# so a push to one does not run this twice.
+# Every pull request into develop or main, and every push to develop (each the
+# merge of a pull request: develop's own record, and the run that saves the Go
+# caches the pull requests restore, since a pull request's caches serve only
+# itself). A change of documentation only runs the documentation checks and
+# skips the Go suite (.github/actions/changes). A pull request into develop
+# runs the fast lane: the static checks, the race tests of the packages its
+# change can affect, and the jobs of the areas it touches; every other run
+# is full (docs/develop/gates.md). A pull request is checked
+# again when its base branch changes ("edited"): what it changes depends on
+# the base it would merge into.
 on:
   pull_request:
-  push:
     branches: [develop, main]
-  # By hand on any branch: how a change to this file is tried before it
-  # reaches develop.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [develop]
+  # By hand on any branch: the whole suite, whatever changed.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 # A new push to a pull request makes the run for the previous one worthless;
-# cancel it rather than spend the private repository's minutes finishing it.
-# Pushes to develop and main are never cancelled, so each merge is checked.
+# it is cancelled. A push to develop is never cancelled, so each merge saves
+# its caches and its record.
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -35,21 +43,81 @@ defaults:
 # Actions are pinned to a commit, with the release in the comment: a tag can be
 # moved to other code, a commit cannot.
 jobs:
+  # What the change holds: documentation only, or code as well. Every job
+  # of the Go suite waits for it and runs only for code.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.kind.outputs.code }}
+      full: ${{ steps.kind.outputs.full }}
+      postgres: ${{ steps.kind.outputs.postgres }}
+      s3: ${{ steps.kind.outputs.s3 }}
+      contract: ${{ steps.kind.outputs.contract }}
+      reception: ${{ steps.kind.outputs.reception }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Documentation only, or code
+        id: kind
+        uses: ./.github/actions/changes
+
+  # The documentation's own checks, for every change: links and anchors
+  # resolve, the generated reference pages match the code, and no page or
+  # comment cites a note outside the repository. A few minutes with its
+  # cache (the reference generator links the database drivers), so a change
+  # to documentation alone is checked without the Go suite.
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/testkit/cmd/refdocs/*.go
+
+      - name: Links and anchors in README.md and docs/
+        run: make check-doc-links PYTHON=python3
+
+      - name: No overclaiming phrase in README.md, docs/ or the site
+        run: make check-doc-wording PYTHON=python3
+
+      - name: The generated reference pages match the code
+        run: make check-docs
+
+      - name: Comments and pages cite nothing outside the repository
+        run: make check-comments PYTHON=python3
+
   linux:
     name: Linux - Go ${{ matrix.go }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # A run that hangs is stopped long before GitHub's six hours. With its
     # cache restored this job takes about five minutes; with no cache (a new
     # key, or the first run on a branch whose base has none) it compiles
     # everything and takes about fifteen. The limit must leave room for
     # that: a cold run that is stopped saves no cache, so the next run is
-    # cold too and is stopped again, for good. The Go 1.27 leg also runs the
-    # whole tree's tests for linux/386, about 26 minutes of it on a runner.
+    # cold too and is stopped again, for good.
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        go: ['1.26', '1.27']
+        go: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["1.26", "1.27"]' || '["1.27"]') }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,7 +128,7 @@ jobs:
       # and build caches are kept, keyed on go.sum (and, by setup-go, on the
       # Go version and the system): most of a job's time
       # was compiling modernc.org/sqlite's translation of SQLite, once for
-      # each of vet, vet on 386, lint, the race build, the 386 tests and the
+      # each of vet, vet on 386, lint, the race build and the
       # five static builds, and that output does not change until go.sum
       # does. The Makefile is named too, which gives this job a key apart
       # from the thin cache the Postgres jobs once saved under go.sum alone
@@ -97,13 +165,21 @@ jobs:
       - name: govulncheck
         run: make vuln
 
+      # Every module the programs link has a license on the allowed list.
+      - name: Licenses of the linked modules
+        run: make check-licenses PYTHON=python3
+
       # The race tests run in the race job, in shards: the whole tree takes
       # longer than this job's limit on one runner.
+      #
+      # The steps below run on a full run only (a push to develop, a pull
+      # request into main): a pull request into develop gets the static
+      # checks above, and its merge runs the rest before any release.
 
       # The registry at 1,000 tenants, once per run, without the race
       # detector (the race and 32-bit steps skip it).
       - name: The registry at 1,000 tenants
-        if: matrix.go == '1.27'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make test-scale
 
       # The sealed-secret format checked against another implementation:
@@ -111,29 +187,25 @@ jobs:
       # with their hashes, so a changed file on the package index is refused
       # (.github/actions/python-tools).
       - name: Python tools
+        if: needs.changes.outputs.full == 'true'
         id: python
         uses: ./.github/actions/python-tools
         with:
           requirements: scripts/requirements/check-seal.txt
 
       - name: Outside check, sealing against Python cryptography
+        if: needs.changes.outputs.full == 'true'
         env:
           VENV_PYTHON: ${{ steps.python.outputs.python }}
         run: |
           "$VENV_PYTHON" -c 'import cryptography; print("cryptography", cryptography.__version__)'
           make check-seal PYTHON="$VENV_PYTHON"
 
-      # The tests as 32-bit binaries, which an x86-64 Linux runs natively:
-      # int is 32 bits there and the SQLite library is translated for it.
-      # One Go only, to spend fewer minutes.
-      - name: go test, linux/386
-        if: matrix.go == '1.27'
-        run: make test-386
-
       # The SQLite master database read back by SQLite's own command line
       # tool: tables, rows, integrity and foreign key checks, and a dump
       # searched for the sample key's secret (absent) and hash (present).
       - name: Outside check, the SQLite master read by sqlite3
+        if: needs.changes.outputs.full == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install --yes --no-install-recommends sqlite3 > /dev/null
@@ -143,15 +215,18 @@ jobs:
       # its bash completion script by bash -n. Neither needs more than the
       # runner has: the script uses only Python's standard library.
       - name: Outside check, command line JSON parsed by Python
+        if: needs.changes.outputs.full == 'true'
         run: make check-json PYTHON=python3
 
       - name: Outside check, bash completion parsed by bash -n
+        if: needs.changes.outputs.full == 'true'
         run: make check-completion
 
       # A tenant's SQLite database, created by the registry as the server
       # will, read back by the same tool: where its file is and its mode,
       # tables, rows, integrity, and the master's row and state change.
       - name: Outside check, a SQLite tenant read by sqlite3
+        if: needs.changes.outputs.full == 'true'
         run: make check-tenant-sqlite
 
       # The interactive program, run as built under a pseudo-terminal by
@@ -160,12 +235,13 @@ jobs:
       # terminal checked to have been restored. Standard library only; Linux
       # and macOS, since Windows has no pty module.
       - name: Outside check, interactive program under a pseudo-terminal
+        if: needs.changes.outputs.full == 'true'
         run: make check-tui PYTHON=python3
 
       # Each fuzz target for ten seconds, on one Go only: the inputs it finds
       # do not depend on the Go release, and the minutes are limited.
       - name: Fuzzing, 10 seconds a target
-        if: matrix.go == '1.27'
+        if: matrix.go == '1.27' && needs.changes.outputs.full == 'true'
         run: make fuzz FUZZTIME=10s
 
   # The static builds, their sizes and the check that the Linux binary is
@@ -173,46 +249,90 @@ jobs:
   # serve links the SQLite driver, each of the five targets compiles
   # modernc.org/sqlite's translation of SQLite, which took the Linux job past
   # its 15 minutes when the builds were its last steps.
-  # go test -race over the whole tree, split by package into six shards that
+  # go test -race over the whole tree, split by package into eight shards that
   # run side by side: on one runner it takes far longer than an hour. Each
-  # shard takes every sixth package of go list, so a package added later
-  # lands in a shard without a change here. The newest Go only; the older Go
-  # builds and vets in the Linux job.
+  # shard's packages are dealt by scripts/lib/sh/shard.sh, the longest ones
+  # apart, so a package added later lands in a shard without a change here.
+  # The newest Go only; the older Go builds and vets in the Linux job. A pull
+  # request into develop runs only the packages its change affects. A shard
+  # tests two packages at a time, not one for each processor: defacing a head
+  # takes every processor it finds, and beside three more packages it left
+  # tests that wait for a reception, or for a tenant's database to open in its
+  # ten seconds, without the time to do it. The longest package, internal/api,
+  # took an hour on a slow machine and its own tests then waited past their
+  # databases' deadlines, so its tests are dealt by name to two machines that
+  # run nothing else (api-1, api-2).
   race:
-    name: Race tests ${{ matrix.shard }}/6
+    name: Race tests ${{ matrix.shard }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, api-1, api-2]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge and its first parent, to compare them.
+          fetch-depth: 2
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
           go-version: '1.27'
 
+      # A pull request into develop tests the packages its change can
+      # affect (scripts/lib/sh/affected.sh: those with a changed file and
+      # every package whose code or tests import one); a full run, every
+      # package.
       - name: go test -race, this shard's packages
         env:
           SHARD: ${{ matrix.shard }}
+          FULL: ${{ needs.changes.outputs.full }}
         run: |
-          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 6 == k % 6')
+          if [ "$FULL" = true ]; then
+            all=$(go list ./...)
+          else
+            all=$(scripts/lib/sh/affected.sh HEAD^1)
+            [ "$all" = "./..." ] && all=$(go list ./...)
+          fi
+          api=$(go list ./internal/api)
+          if [ "${SHARD#api-}" != "$SHARD" ]; then
+            if ! grep -qx "$api" <<< "$all"; then
+              echo "The change does not affect $api."
+              exit 0
+            fi
+            listed=$(go test -race -list . "$api")
+            names=$(grep -E '^(Test|Example|Fuzz)' <<< "$listed" | awk -v k="${SHARD#api-}" 'NR % 2 == k - 1' | paste -sd '|' -)
+            if [ -z "$names" ]; then
+              echo "No test of $api was listed, so none would run." >&2
+              exit 1
+            fi
+            go test -race -count=1 -timeout 80m -run "^($names)\$" "$api"
+            exit 0
+          fi
+          pkgs=$({ grep -vx "$api" <<< "$all" || true; } | scripts/lib/sh/shard.sh "$SHARD" 8)
+          if [ -z "$pkgs" ]; then
+            echo "No package of this shard is affected by the change."
+            exit 0
+          fi
           echo "$pkgs"
-          go test -race -count=1 -timeout 50m $pkgs
+          go test -race -count=1 -p 2 -timeout 80m $pkgs
 
   builds:
     name: Builds - Go ${{ matrix.go }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        go: ['1.26', '1.27']
+        go: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["1.26", "1.27"]' || '["1.27"]') }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,6 +378,8 @@ jobs:
   # refuses a newer server).
   postgres:
     name: Postgres ${{ matrix.postgres }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.postgres == 'true'
     runs-on: ubuntu-latest
     # The driver's race tests, the plans at millions of rows and the outside checks: 11 to 15 minutes on a runner.
     timeout-minutes: 30
@@ -349,6 +471,8 @@ jobs:
   # needs sudo, which the runner has without a password.
   server:
     name: Server - outside checks
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -398,13 +522,19 @@ jobs:
 
   # The proof of this version (scripts/prove/run.sh): the binaries built as make
   # build builds them, the Linux one started for real, and every claim of this
-  # version shown by tools that are not NoPACs. Postgres is a service
+  # version shown by tools that are not nopacs. Postgres is a service
   # container the script uses for its tenant databases, and stops and starts
   # again to show that a tenant stops alone; the second operating system user
   # is made with sudo. NOPACS_PROVE_STRICT=1: nothing may be skipped here,
   # so a check that could not run fails the job instead of passing unseen.
+  # It runs on full runs only (a push to develop, a pull request into main):
+  # it takes about thirteen minutes and was the longest job of a pull
+  # request's fast lane, while the reception proof and the race tests of the
+  # changed packages still run there.
   proof:
     name: 'Proof: the installed binary, from outside'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -471,6 +601,49 @@ jobs:
             sed -n '/^| Check |/,$p' "$RUNNER_TEMP/proof.log" 2> /dev/null || echo "no summary: the proof did not reach its end"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The pictures and the transcript of the AI assistant features, made again
+  # from the binary this change builds on a public chest CT series and
+  # synthetic studies, and compared byte for byte with the committed ones
+  # (make check-docs-showcase): a change to what a masked key or nopacs mcp
+  # answers fails here until the documentation shows it.
+  docs-showcase:
+    name: 'Docs: the AI assistant pictures match the program'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+
+      - name: Python tools
+        id: python
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: scripts/requirements/prove-reading.txt
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends dcmtk > /dev/null
+          /usr/bin/storescu --version | head -1
+
+      # pydicom's own wheel holds the small test files the synthetic studies
+      # are made from.
+      - name: The pictures
+        env:
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+        run: |
+          corpus="$("$VENV_PYTHON" -c 'import os, pydicom; print(os.path.join(os.path.dirname(pydicom.__file__), "data", "test_files"))')"
+          make check-docs-showcase PYTHON="$VENV_PYTHON" DCMTK=/usr/bin PYDICOM_CORPUS="$corpus"
+
   # The proof of reception (make prove-reception): the real program receives
   # public studies from dcmtk and pynetdicom, and dcmdump, pydicom, hashlib
   # and sqlite3 check what it archived, quarantined and counted, through
@@ -479,6 +652,8 @@ jobs:
   # exact versions with their hashes.
   proof-reception:
     name: 'Proof: reception, from outside'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -539,6 +714,8 @@ jobs:
   # fetched so the base commit is there.
   bench:
     name: 'Speed: reception against the base'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.reception == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -558,14 +735,16 @@ jobs:
           BASE: ${{ github.base_ref || 'develop' }}
         run: make bench-gate BENCH_BASE="origin/$BASE"
 
-  # there on every pull request. The newest Go only: Windows minutes count
-  # double against a private repository, and the older Go is tested on Linux.
+  # Windows for every pull request that changes code: paths, file locking and
+  # timing differ there. The newest Go only; the older Go is tested on Linux.
   # The tests run about eleven times slower there than on a laptop (SQLite
   # syncs every commit to disk), so the tree is split by package into four
-  # shards that run side by side, every fourth package of go list each, as the
+  # shards that run side by side, dealt by scripts/lib/sh/shard.sh, as the
   # race job does.
   windows:
     name: Windows - Go 1.27 ${{ matrix.shard }}/4
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -596,19 +775,19 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 4 == k % 4')
+          pkgs=$(go list ./... | scripts/lib/sh/shard.sh "$SHARD" 4)
           echo "$pkgs"
           go test -count=1 -timeout 50m $pkgs
 
-  # macOS only after a merge: a macOS minute counts as ten against a private
-  # repository, and the work is done on macOS, where the tests run before every
-  # pull request. When the repository is public this joins the pull requests.
+  # macOS for every pull request that changes code: the repository is public,
+  # so its minutes cost nothing, and a timing fault once showed there first.
   macos:
     name: macOS - Go 1.27
-    if: github.event_name == 'push'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
-    # The whole tree's tests: past 12 minutes on a runner.
-    timeout-minutes: 30
+    # The whole tree's tests: 12 minutes on a runner, over 20 on a slow one.
+    timeout-minutes: 50
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -624,8 +803,10 @@ jobs:
       - name: Go version
         run: go version
 
+      # Go stops a package after 10 minutes unless told otherwise, and the
+      # face removal tests take that long on a slow runner.
       - name: go test
-        run: go test -count=1 -v ./...
+        run: go test -count=1 -timeout 40m -v ./...
 
   # The S3 storage driver against two real servers: Silo, the maintained fork
   # of MinIO, and RustFS, a separate implementation, since one server's
@@ -637,6 +818,8 @@ jobs:
   # failure, so a green job means the suite ran.
   s3:
     name: S3 (${{ matrix.server }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.s3 == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -687,6 +870,8 @@ jobs:
   # files. Linux only: none of it depends on the system.
   contract:
     name: API contract
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.contract == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -713,6 +898,9 @@ jobs:
       - name: Comments cite nothing outside the repository
         run: make check-comments
 
+      - name: Both client packages carry the version of VERSION
+        run: make client-versions-check
+
       - name: buf lint
         run: make proto-lint
 
@@ -728,6 +916,8 @@ jobs:
         run: |
           if [ -n "$BASE_REF" ]; then
             make proto-breaking PROTO_BASE="origin/$BASE_REF"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            make proto-breaking PROTO_BASE=origin/develop
           elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
             if git cat-file -e "$BEFORE^{commit}" 2> /dev/null; then
               make proto-breaking PROTO_BASE="$BEFORE"
@@ -793,6 +983,78 @@ jobs:
         continue-on-error: true
         run: make client-ts-audit
 
+  # The crash tests: a server or a worker stopped at a named step, in builds
+  # with the tag "interrupt" that no other job compiles, then started again and
+  # finished (make test-interrupt), on SQLite and Postgres.
+  crash:
+    name: Crash and recovery
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-password
+          POSTGRES_DB: nopacs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nopacs_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NOPACS_TEST_POSTGRES: postgres://postgres:ci-throwaway-password@127.0.0.1:5432/nopacs_test?sslmode=disable
+      NOPACS_REQUIRE_POSTGRES: '1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A cache of its own: the tag and the race detector make other builds
+      # than any other job's.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/interrupt/on.go
+
+      - name: Stopped at each step, then finished
+        run: make test-interrupt
+
+  # The tests as 32-bit binaries, which an x86-64 Linux runs natively: int is
+  # 32 bits there and the SQLite library is translated for it. One Go only, to
+  # spend fewer minutes, and a job of its own: beside the checks of the Linux
+  # job it took that job to its limit on a slow runner. On a full run only.
+  bits32:
+    name: Tests on 32 bits
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A cache of its own: no other job builds the tests for linux/386.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache-dependency-path: |
+            go.sum
+            internal/deface/race_off_test.go
+
+      - name: go test, linux/386
+        run: make test-386
+
   # The one check the rulesets require. A ruleset that listed every job would
   # pass a job renamed or removed here, because nothing would report under the
   # old name; one gate that depends on every job keeps that list in this file,
@@ -804,10 +1066,15 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
+      - changes
+      - docs
+      - docs-showcase
       - linux
+      - bits32
       - race
       - builds
       - postgres
+      - crash
       - server
       - proof
       - proof-reception

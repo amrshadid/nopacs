@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"google.golang.org/protobuf/proto"
 
@@ -19,6 +20,35 @@ const (
 	HealthCheckProcedure = "/grpc.health.v1.Health/Check"
 	HealthWatchProcedure = "/grpc.health.v1.Health/Watch"
 )
+
+// The procedures a person who holds no key calls to ask for one and to
+// follow the request: the only methods judged without a key besides the
+// public health service. They are served only while key requests are on
+// (KeylessChecker); otherwise a call to them is judged as any call without
+// a key is, and answered the same. Their requirement is the server's, so
+// the method table need not list them.
+const (
+	AccessServiceRequestKeyProcedure       = "/nopacs.v1.AccessService/RequestKey"
+	AccessServiceKeyRequestStatusProcedure = "/nopacs.v1.AccessService/KeyRequestStatus"
+)
+
+// keylessProcedures are the procedures judged without a key.
+var keylessProcedures = []string{AccessServiceRequestKeyProcedure, AccessServiceKeyRequestStatusProcedure}
+
+// KeylessChecker is what a Checker also does when it serves key requests;
+// *access.Access is one. A Checker that is not one serves no keyless call.
+type KeylessChecker interface {
+	// KeyRequestsOpen reports whether the keyless calls are served now.
+	KeyRequestsOpen(ctx context.Context) bool
+	// RecordKeyless writes the entry of a keyless call that wrote none.
+	RecordKeyless(facts access.Request, reason string)
+}
+
+// The access check the server is given in production serves key requests.
+var _ KeylessChecker = (*access.Access)(nil)
+
+// keylessRule is the rule of the keyless procedures.
+var keylessRule = rule{keyless: true}
 
 // Methods is the method-to-requirement table of the API, which package
 // internal/api owns and tests against the contract. The server asks it
@@ -83,15 +113,18 @@ func (noMethods) Requirement(string, proto.Message) (access.Requirement, access.
 // rule is what the request path needs to know of one request's method:
 //
 //   - public: no credential at all; only the health service;
+//   - keyless: no key is checked; the call's handler judges it through the
+//     access package (keylessPass); only the keyless procedures;
 //   - newMsg: when set, the requirement depends on the request, and the
 //     first message is read into newMsg() (bounded by the 4 MiB limit)
 //     before the check; when nil, nothing is read before the check;
 //   - need: the requirement and the audit facts, given the message read,
 //     or nil.
 type rule struct {
-	public bool
-	newMsg func() proto.Message
-	need   func(proto.Message) (access.Requirement, access.Request)
+	public  bool
+	keyless bool
+	newMsg  func() proto.Message
+	need    func(proto.Message) (access.Requirement, access.Request)
 }
 
 // readsMessage reports whether the rule needs the request's message.
@@ -117,10 +150,14 @@ func on(req access.Requirement) rule {
 var publicRule = rule{public: true}
 
 // ruleFor returns the rule of an RPC's procedure, and whether the procedure
-// is one the server knows (a method of Methods or the health service).
+// is one the server knows (a method of Methods, the health service or a
+// keyless procedure).
 func (s *Server) ruleFor(procedure string) (rule, bool) {
 	if procedure == HealthCheckProcedure || procedure == HealthWatchProcedure {
 		return publicRule, true
+	}
+	if slices.Contains(keylessProcedures, procedure) {
+		return keylessRule, true
 	}
 	msg, known := s.methods.RequestFor(procedure)
 	if !known {

@@ -205,6 +205,7 @@ progress, and a masked key. --rewrite-identity and --preview are a move's.`,
 		}),
 	}
 	cmd.Flags().StringVar(&into, "into", "", "the label or id of the patient it merges into (required)")
+	setFieldFlags(cmd, "", fieldFlags{"to_patient_label": {"into"}})
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the merge would do, and change nothing")
 	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other patient's archived Patient ID and issuer")

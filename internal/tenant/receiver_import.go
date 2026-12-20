@@ -27,8 +27,8 @@ type ImportReceiver struct {
 	// directory its jobs read. That the root exists and is allotted to the
 	// tenant is the caller's to check.
 	Root string
-	// Layout is how a file's path is read: importpath.Plain or
-	// importpath.Pattern.
+	// Layout is how a file's path is read: importpath.Plain,
+	// importpath.Pattern or importpath.DICOMDIR.
 	Layout importpath.Kind
 	// Pattern is a pattern layout's RE2 pattern over a file's path, empty
 	// for plain (importpath.New).

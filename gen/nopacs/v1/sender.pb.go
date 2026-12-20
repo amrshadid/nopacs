@@ -30,6 +30,64 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Transcode is whether an instance is re-encoded for a peer that does not
+// accept its stored transfer syntax. Only lossless re-encoding is ever done.
+type Transcode int32
+
+const (
+	// Unspecified in a request: the default, TRANSCODE_LOSSLESS. Never
+	// answered.
+	Transcode_TRANSCODE_UNSPECIFIED Transcode = 0
+	// Decoded, or re-encoded losslessly, into a syntax the peer accepts; the
+	// same instance (UID and samples), other bytes, counted transcoded with
+	// the syntax sent.
+	Transcode_TRANSCODE_LOSSLESS Transcode = 1
+	// The archived bytes only: an instance whose syntax the peer does not
+	// accept is not sent.
+	Transcode_TRANSCODE_NEVER Transcode = 2
+)
+
+// Enum value maps for Transcode.
+var (
+	Transcode_name = map[int32]string{
+		0: "TRANSCODE_UNSPECIFIED",
+		1: "TRANSCODE_LOSSLESS",
+		2: "TRANSCODE_NEVER",
+	}
+	Transcode_value = map[string]int32{
+		"TRANSCODE_UNSPECIFIED": 0,
+		"TRANSCODE_LOSSLESS":    1,
+		"TRANSCODE_NEVER":       2,
+	}
+)
+
+func (x Transcode) Enum() *Transcode {
+	p := new(Transcode)
+	*p = x
+	return p
+}
+
+func (x Transcode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Transcode) Descriptor() protoreflect.EnumDescriptor {
+	return file_nopacs_v1_sender_proto_enumTypes[0].Descriptor()
+}
+
+func (Transcode) Type() protoreflect.EnumType {
+	return &file_nopacs_v1_sender_proto_enumTypes[0]
+}
+
+func (x Transcode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Transcode.Descriptor instead.
+func (Transcode) EnumDescriptor() ([]byte, []int) {
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{0}
+}
+
 // StowAuthentication is how a stow sender's requests prove who sends them.
 // A kind added in a later version is a new value.
 type StowAuthentication int32
@@ -77,11 +135,11 @@ func (x StowAuthentication) String() string {
 }
 
 func (StowAuthentication) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_sender_proto_enumTypes[0].Descriptor()
+	return file_nopacs_v1_sender_proto_enumTypes[1].Descriptor()
 }
 
 func (StowAuthentication) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_sender_proto_enumTypes[0]
+	return &file_nopacs_v1_sender_proto_enumTypes[1]
 }
 
 func (x StowAuthentication) Number() protoreflect.EnumNumber {
@@ -90,7 +148,7 @@ func (x StowAuthentication) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StowAuthentication.Descriptor instead.
 func (StowAuthentication) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{0}
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{1}
 }
 
 // SenderState is whether a sender reaches its peer now.
@@ -137,11 +195,11 @@ func (x SenderState) String() string {
 }
 
 func (SenderState) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_sender_proto_enumTypes[1].Descriptor()
+	return file_nopacs_v1_sender_proto_enumTypes[2].Descriptor()
 }
 
 func (SenderState) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_sender_proto_enumTypes[1]
+	return &file_nopacs_v1_sender_proto_enumTypes[2]
 }
 
 func (x SenderState) Number() protoreflect.EnumNumber {
@@ -150,7 +208,7 @@ func (x SenderState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SenderState.Descriptor instead.
 func (SenderState) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{1}
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{2}
 }
 
 // SenderDownReason is why a sender is down. A reason added in a later
@@ -207,11 +265,11 @@ func (x SenderDownReason) String() string {
 }
 
 func (SenderDownReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_sender_proto_enumTypes[2].Descriptor()
+	return file_nopacs_v1_sender_proto_enumTypes[3].Descriptor()
 }
 
 func (SenderDownReason) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_sender_proto_enumTypes[2]
+	return &file_nopacs_v1_sender_proto_enumTypes[3]
 }
 
 func (x SenderDownReason) Number() protoreflect.EnumNumber {
@@ -220,7 +278,7 @@ func (x SenderDownReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SenderDownReason.Descriptor instead.
 func (SenderDownReason) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{2}
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{3}
 }
 
 // SenderFault is why a connection to a sender's peer, or a step of
@@ -302,11 +360,11 @@ func (x SenderFault) String() string {
 }
 
 func (SenderFault) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_sender_proto_enumTypes[3].Descriptor()
+	return file_nopacs_v1_sender_proto_enumTypes[4].Descriptor()
 }
 
 func (SenderFault) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_sender_proto_enumTypes[3]
+	return &file_nopacs_v1_sender_proto_enumTypes[4]
 }
 
 func (x SenderFault) Number() protoreflect.EnumNumber {
@@ -315,7 +373,7 @@ func (x SenderFault) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SenderFault.Descriptor instead.
 func (SenderFault) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{3}
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{4}
 }
 
 // SenderTestStep is one step of TestSender.
@@ -375,11 +433,11 @@ func (x SenderTestStep) String() string {
 }
 
 func (SenderTestStep) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_sender_proto_enumTypes[4].Descriptor()
+	return file_nopacs_v1_sender_proto_enumTypes[5].Descriptor()
 }
 
 func (SenderTestStep) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_sender_proto_enumTypes[4]
+	return &file_nopacs_v1_sender_proto_enumTypes[5]
 }
 
 func (x SenderTestStep) Number() protoreflect.EnumNumber {
@@ -388,7 +446,7 @@ func (x SenderTestStep) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SenderTestStep.Descriptor instead.
 func (SenderTestStep) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{4}
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{5}
 }
 
 // SenderTestOutcome is how one step of TestSender ended.
@@ -433,11 +491,11 @@ func (x SenderTestOutcome) String() string {
 }
 
 func (SenderTestOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_nopacs_v1_sender_proto_enumTypes[5].Descriptor()
+	return file_nopacs_v1_sender_proto_enumTypes[6].Descriptor()
 }
 
 func (SenderTestOutcome) Type() protoreflect.EnumType {
-	return &file_nopacs_v1_sender_proto_enumTypes[5]
+	return &file_nopacs_v1_sender_proto_enumTypes[6]
 }
 
 func (x SenderTestOutcome) Number() protoreflect.EnumNumber {
@@ -446,7 +504,7 @@ func (x SenderTestOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SenderTestOutcome.Descriptor instead.
 func (SenderTestOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{5}
+	return file_nopacs_v1_sender_proto_rawDescGZIP(), []int{6}
 }
 
 // Sender is one destination a tenant's archived data may be sent to, and
@@ -707,7 +765,15 @@ type DimseSender struct {
 	// none: associations are then in plain TCP, and every instance crosses
 	// the network unencrypted, which is fit only for a network the site
 	// trusts. With TLS a DIMSE sender's ca_file is required.
-	Tls           *SenderTls `protobuf:"bytes,5,opt,name=tls,proto3" json:"tls,omitempty"`
+	Tls *SenderTls `protobuf:"bytes,5,opt,name=tls,proto3" json:"tls,omitempty"`
+	// Whether an instance stored in a transfer syntax the peer does not accept
+	// is sent re-encoded: TRANSCODE_LOSSLESS (the default; unspecified in
+	// CreateSender is stored as it) decodes it, or re-encodes it losslessly
+	// into a syntax the peer accepted, and counts it transcoded in the job;
+	// TRANSCODE_NEVER sends the stored bytes only, and such an instance fails
+	// as JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED. A lossy instance is never made
+	// (PS3.3 C.7.6.1.1.5: a lossy copy is a new instance).
+	Transcode     Transcode `protobuf:"varint,6,opt,name=transcode,proto3,enum=nopacs.v1.Transcode" json:"transcode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -775,6 +841,13 @@ func (x *DimseSender) GetTls() *SenderTls {
 		return x.Tls
 	}
 	return nil
+}
+
+func (x *DimseSender) GetTranscode() Transcode {
+	if x != nil {
+		return x.Transcode
+	}
+	return Transcode_TRANSCODE_UNSPECIFIED
 }
 
 // StowSender is a DICOMweb service the server stores instances into by
@@ -865,9 +938,18 @@ type StowSender struct {
 	// a token in its path, and the URL has more than its origin; false for an
 	// admin on the installation or the tenant whose key is not masked, who is answered it
 	// whole. Answered by the server; ignored in a request.
-	UrlWithheld   bool `protobuf:"varint,10,opt,name=url_withheld,json=urlWithheld,proto3" json:"url_withheld,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UrlWithheld bool `protobuf:"varint,10,opt,name=url_withheld,json=urlWithheld,proto3" json:"url_withheld,omitempty"`
+	// Whether an instance is sent re-encoded when its stored syntax is not
+	// among accepted_syntaxes; as DimseSender.transcode.
+	Transcode Transcode `protobuf:"varint,11,opt,name=transcode,proto3,enum=nopacs.v1.Transcode" json:"transcode,omitempty"`
+	// The transfer syntax UIDs the peer takes, in the order to prefer. Empty
+	// (the default) sends every instance as stored. An instance in another
+	// syntax is re-encoded into the first one it can reach losslessly, or
+	// fails as JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED when none can be reached
+	// (or transcode is TRANSCODE_NEVER). At most 32, each a UID (PS3.5 9.1).
+	AcceptedSyntaxes []string `protobuf:"bytes,12,rep,name=accepted_syntaxes,json=acceptedSyntaxes,proto3" json:"accepted_syntaxes,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StowSender) Reset() {
@@ -968,6 +1050,20 @@ func (x *StowSender) GetUrlWithheld() bool {
 		return x.UrlWithheld
 	}
 	return false
+}
+
+func (x *StowSender) GetTranscode() Transcode {
+	if x != nil {
+		return x.Transcode
+	}
+	return Transcode_TRANSCODE_UNSPECIFIED
+}
+
+func (x *StowSender) GetAcceptedSyntaxes() []string {
+	if x != nil {
+		return x.AcceptedSyntaxes
+	}
+	return nil
 }
 
 // SenderTls is how a sender verifies its peer, and the certificate it shows
@@ -2046,13 +2142,14 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"updateTime\x12\x12\n" +
 	"\x04etag\x18\r \x01(\tR\x04etag\x12)\n" +
 	"\x10allow_identified\x18\f \x01(\bR\x0fallowIdentifiedB\x06\n" +
-	"\x04type\"\xaf\x01\n" +
+	"\x04type\"\xe3\x01\n" +
 	"\vDimseSender\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\x05R\x04port\x12&\n" +
 	"\x0fcalled_ae_title\x18\x03 \x01(\tR\rcalledAeTitle\x12(\n" +
 	"\x10calling_ae_title\x18\x04 \x01(\tR\x0ecallingAeTitle\x12&\n" +
-	"\x03tls\x18\x05 \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\"\xa0\x03\n" +
+	"\x03tls\x18\x05 \x01(\v2\x14.nopacs.v1.SenderTlsR\x03tls\x122\n" +
+	"\ttranscode\x18\x06 \x01(\x0e2\x14.nopacs.v1.TranscodeR\ttranscode\"\x81\x04\n" +
 	"\n" +
 	"StowSender\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12E\n" +
@@ -2068,7 +2165,9 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x19max_instances_per_request\x18\b \x01(\x05R\x16maxInstancesPerRequest\x12*\n" +
 	"\x11max_request_bytes\x18\t \x01(\x03R\x0fmaxRequestBytes\x12!\n" +
 	"\furl_withheld\x18\n" +
-	" \x01(\bR\vurlWithheld\"\x9a\x01\n" +
+	" \x01(\bR\vurlWithheld\x122\n" +
+	"\ttranscode\x18\v \x01(\x0e2\x14.nopacs.v1.TranscodeR\ttranscode\x12+\n" +
+	"\x11accepted_syntaxes\x18\f \x03(\tR\x10acceptedSyntaxes\"\x9a\x01\n" +
 	"\tSenderTls\x12\x17\n" +
 	"\aca_file\x18\x01 \x01(\tR\x06caFile\x12)\n" +
 	"\x10certificate_file\x18\x02 \x01(\tR\x0fcertificateFile\x12(\n" +
@@ -2135,7 +2234,11 @@ const file_nopacs_v1_sender_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"c\n" +
 	"\x12TestSenderResponse\x12\x16\n" +
 	"\x06passed\x18\x01 \x01(\bR\x06passed\x125\n" +
-	"\aresults\x18\x02 \x03(\v2\x1b.nopacs.v1.SenderTestResultR\aresults*\xb6\x01\n" +
+	"\aresults\x18\x02 \x03(\v2\x1b.nopacs.v1.SenderTestResultR\aresults*S\n" +
+	"\tTranscode\x12\x19\n" +
+	"\x15TRANSCODE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12TRANSCODE_LOSSLESS\x10\x01\x12\x13\n" +
+	"\x0fTRANSCODE_NEVER\x10\x02*\xb6\x01\n" +
 	"\x12StowAuthentication\x12#\n" +
 	"\x1fSTOW_AUTHENTICATION_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18STOW_AUTHENTICATION_NONE\x10\x01\x12\x1d\n" +
@@ -2199,86 +2302,89 @@ func file_nopacs_v1_sender_proto_rawDescGZIP() []byte {
 	return file_nopacs_v1_sender_proto_rawDescData
 }
 
-var file_nopacs_v1_sender_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_nopacs_v1_sender_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
 var file_nopacs_v1_sender_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_nopacs_v1_sender_proto_goTypes = []any{
-	(StowAuthentication)(0),       // 0: nopacs.v1.StowAuthentication
-	(SenderState)(0),              // 1: nopacs.v1.SenderState
-	(SenderDownReason)(0),         // 2: nopacs.v1.SenderDownReason
-	(SenderFault)(0),              // 3: nopacs.v1.SenderFault
-	(SenderTestStep)(0),           // 4: nopacs.v1.SenderTestStep
-	(SenderTestOutcome)(0),        // 5: nopacs.v1.SenderTestOutcome
-	(*Sender)(nil),                // 6: nopacs.v1.Sender
-	(*DimseSender)(nil),           // 7: nopacs.v1.DimseSender
-	(*StowSender)(nil),            // 8: nopacs.v1.StowSender
-	(*SenderTls)(nil),             // 9: nopacs.v1.SenderTls
-	(*SenderHealth)(nil),          // 10: nopacs.v1.SenderHealth
-	(*SenderTestResult)(nil),      // 11: nopacs.v1.SenderTestResult
-	(*CreateSenderRequest)(nil),   // 12: nopacs.v1.CreateSenderRequest
-	(*CreateSenderResponse)(nil),  // 13: nopacs.v1.CreateSenderResponse
-	(*GetSenderRequest)(nil),      // 14: nopacs.v1.GetSenderRequest
-	(*GetSenderResponse)(nil),     // 15: nopacs.v1.GetSenderResponse
-	(*ListSendersRequest)(nil),    // 16: nopacs.v1.ListSendersRequest
-	(*ListSendersResponse)(nil),   // 17: nopacs.v1.ListSendersResponse
-	(*UpdateSenderRequest)(nil),   // 18: nopacs.v1.UpdateSenderRequest
-	(*UpdateSenderResponse)(nil),  // 19: nopacs.v1.UpdateSenderResponse
-	(*DeleteSenderRequest)(nil),   // 20: nopacs.v1.DeleteSenderRequest
-	(*DeleteSenderResponse)(nil),  // 21: nopacs.v1.DeleteSenderResponse
-	(*TestSenderRequest)(nil),     // 22: nopacs.v1.TestSenderRequest
-	(*TestSenderResponse)(nil),    // 23: nopacs.v1.TestSenderResponse
-	(*durationpb.Duration)(nil),   // 24: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil), // 26: google.protobuf.FieldMask
+	(Transcode)(0),                // 0: nopacs.v1.Transcode
+	(StowAuthentication)(0),       // 1: nopacs.v1.StowAuthentication
+	(SenderState)(0),              // 2: nopacs.v1.SenderState
+	(SenderDownReason)(0),         // 3: nopacs.v1.SenderDownReason
+	(SenderFault)(0),              // 4: nopacs.v1.SenderFault
+	(SenderTestStep)(0),           // 5: nopacs.v1.SenderTestStep
+	(SenderTestOutcome)(0),        // 6: nopacs.v1.SenderTestOutcome
+	(*Sender)(nil),                // 7: nopacs.v1.Sender
+	(*DimseSender)(nil),           // 8: nopacs.v1.DimseSender
+	(*StowSender)(nil),            // 9: nopacs.v1.StowSender
+	(*SenderTls)(nil),             // 10: nopacs.v1.SenderTls
+	(*SenderHealth)(nil),          // 11: nopacs.v1.SenderHealth
+	(*SenderTestResult)(nil),      // 12: nopacs.v1.SenderTestResult
+	(*CreateSenderRequest)(nil),   // 13: nopacs.v1.CreateSenderRequest
+	(*CreateSenderResponse)(nil),  // 14: nopacs.v1.CreateSenderResponse
+	(*GetSenderRequest)(nil),      // 15: nopacs.v1.GetSenderRequest
+	(*GetSenderResponse)(nil),     // 16: nopacs.v1.GetSenderResponse
+	(*ListSendersRequest)(nil),    // 17: nopacs.v1.ListSendersRequest
+	(*ListSendersResponse)(nil),   // 18: nopacs.v1.ListSendersResponse
+	(*UpdateSenderRequest)(nil),   // 19: nopacs.v1.UpdateSenderRequest
+	(*UpdateSenderResponse)(nil),  // 20: nopacs.v1.UpdateSenderResponse
+	(*DeleteSenderRequest)(nil),   // 21: nopacs.v1.DeleteSenderRequest
+	(*DeleteSenderResponse)(nil),  // 22: nopacs.v1.DeleteSenderResponse
+	(*TestSenderRequest)(nil),     // 23: nopacs.v1.TestSenderRequest
+	(*TestSenderResponse)(nil),    // 24: nopacs.v1.TestSenderResponse
+	(*durationpb.Duration)(nil),   // 25: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 26: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil), // 27: google.protobuf.FieldMask
 }
 var file_nopacs_v1_sender_proto_depIdxs = []int32{
-	7,  // 0: nopacs.v1.Sender.dimse:type_name -> nopacs.v1.DimseSender
-	8,  // 1: nopacs.v1.Sender.stow:type_name -> nopacs.v1.StowSender
-	24, // 2: nopacs.v1.Sender.connect_timeout:type_name -> google.protobuf.Duration
-	24, // 3: nopacs.v1.Sender.response_timeout:type_name -> google.protobuf.Duration
-	10, // 4: nopacs.v1.Sender.health:type_name -> nopacs.v1.SenderHealth
-	25, // 5: nopacs.v1.Sender.create_time:type_name -> google.protobuf.Timestamp
-	25, // 6: nopacs.v1.Sender.update_time:type_name -> google.protobuf.Timestamp
-	9,  // 7: nopacs.v1.DimseSender.tls:type_name -> nopacs.v1.SenderTls
-	0,  // 8: nopacs.v1.StowSender.authentication:type_name -> nopacs.v1.StowAuthentication
-	9,  // 9: nopacs.v1.StowSender.tls:type_name -> nopacs.v1.SenderTls
-	1,  // 10: nopacs.v1.SenderHealth.state:type_name -> nopacs.v1.SenderState
-	2,  // 11: nopacs.v1.SenderHealth.down_reason:type_name -> nopacs.v1.SenderDownReason
-	3,  // 12: nopacs.v1.SenderHealth.fault:type_name -> nopacs.v1.SenderFault
-	25, // 13: nopacs.v1.SenderHealth.since:type_name -> google.protobuf.Timestamp
-	25, // 14: nopacs.v1.SenderHealth.next_try_time:type_name -> google.protobuf.Timestamp
-	25, // 15: nopacs.v1.SenderHealth.last_success_time:type_name -> google.protobuf.Timestamp
-	4,  // 16: nopacs.v1.SenderTestResult.step:type_name -> nopacs.v1.SenderTestStep
-	5,  // 17: nopacs.v1.SenderTestResult.outcome:type_name -> nopacs.v1.SenderTestOutcome
-	24, // 18: nopacs.v1.SenderTestResult.duration:type_name -> google.protobuf.Duration
-	3,  // 19: nopacs.v1.SenderTestResult.fault:type_name -> nopacs.v1.SenderFault
-	6,  // 20: nopacs.v1.CreateSenderRequest.sender:type_name -> nopacs.v1.Sender
-	6,  // 21: nopacs.v1.CreateSenderResponse.sender:type_name -> nopacs.v1.Sender
-	23, // 22: nopacs.v1.CreateSenderResponse.test:type_name -> nopacs.v1.TestSenderResponse
-	6,  // 23: nopacs.v1.GetSenderResponse.sender:type_name -> nopacs.v1.Sender
-	6,  // 24: nopacs.v1.ListSendersResponse.senders:type_name -> nopacs.v1.Sender
-	6,  // 25: nopacs.v1.UpdateSenderRequest.sender:type_name -> nopacs.v1.Sender
-	26, // 26: nopacs.v1.UpdateSenderRequest.update_mask:type_name -> google.protobuf.FieldMask
-	6,  // 27: nopacs.v1.UpdateSenderResponse.sender:type_name -> nopacs.v1.Sender
-	23, // 28: nopacs.v1.UpdateSenderResponse.test:type_name -> nopacs.v1.TestSenderResponse
-	6,  // 29: nopacs.v1.DeleteSenderResponse.sender:type_name -> nopacs.v1.Sender
-	11, // 30: nopacs.v1.TestSenderResponse.results:type_name -> nopacs.v1.SenderTestResult
-	12, // 31: nopacs.v1.SenderService.CreateSender:input_type -> nopacs.v1.CreateSenderRequest
-	14, // 32: nopacs.v1.SenderService.GetSender:input_type -> nopacs.v1.GetSenderRequest
-	16, // 33: nopacs.v1.SenderService.ListSenders:input_type -> nopacs.v1.ListSendersRequest
-	18, // 34: nopacs.v1.SenderService.UpdateSender:input_type -> nopacs.v1.UpdateSenderRequest
-	20, // 35: nopacs.v1.SenderService.DeleteSender:input_type -> nopacs.v1.DeleteSenderRequest
-	22, // 36: nopacs.v1.SenderService.TestSender:input_type -> nopacs.v1.TestSenderRequest
-	13, // 37: nopacs.v1.SenderService.CreateSender:output_type -> nopacs.v1.CreateSenderResponse
-	15, // 38: nopacs.v1.SenderService.GetSender:output_type -> nopacs.v1.GetSenderResponse
-	17, // 39: nopacs.v1.SenderService.ListSenders:output_type -> nopacs.v1.ListSendersResponse
-	19, // 40: nopacs.v1.SenderService.UpdateSender:output_type -> nopacs.v1.UpdateSenderResponse
-	21, // 41: nopacs.v1.SenderService.DeleteSender:output_type -> nopacs.v1.DeleteSenderResponse
-	23, // 42: nopacs.v1.SenderService.TestSender:output_type -> nopacs.v1.TestSenderResponse
-	37, // [37:43] is the sub-list for method output_type
-	31, // [31:37] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	8,  // 0: nopacs.v1.Sender.dimse:type_name -> nopacs.v1.DimseSender
+	9,  // 1: nopacs.v1.Sender.stow:type_name -> nopacs.v1.StowSender
+	25, // 2: nopacs.v1.Sender.connect_timeout:type_name -> google.protobuf.Duration
+	25, // 3: nopacs.v1.Sender.response_timeout:type_name -> google.protobuf.Duration
+	11, // 4: nopacs.v1.Sender.health:type_name -> nopacs.v1.SenderHealth
+	26, // 5: nopacs.v1.Sender.create_time:type_name -> google.protobuf.Timestamp
+	26, // 6: nopacs.v1.Sender.update_time:type_name -> google.protobuf.Timestamp
+	10, // 7: nopacs.v1.DimseSender.tls:type_name -> nopacs.v1.SenderTls
+	0,  // 8: nopacs.v1.DimseSender.transcode:type_name -> nopacs.v1.Transcode
+	1,  // 9: nopacs.v1.StowSender.authentication:type_name -> nopacs.v1.StowAuthentication
+	10, // 10: nopacs.v1.StowSender.tls:type_name -> nopacs.v1.SenderTls
+	0,  // 11: nopacs.v1.StowSender.transcode:type_name -> nopacs.v1.Transcode
+	2,  // 12: nopacs.v1.SenderHealth.state:type_name -> nopacs.v1.SenderState
+	3,  // 13: nopacs.v1.SenderHealth.down_reason:type_name -> nopacs.v1.SenderDownReason
+	4,  // 14: nopacs.v1.SenderHealth.fault:type_name -> nopacs.v1.SenderFault
+	26, // 15: nopacs.v1.SenderHealth.since:type_name -> google.protobuf.Timestamp
+	26, // 16: nopacs.v1.SenderHealth.next_try_time:type_name -> google.protobuf.Timestamp
+	26, // 17: nopacs.v1.SenderHealth.last_success_time:type_name -> google.protobuf.Timestamp
+	5,  // 18: nopacs.v1.SenderTestResult.step:type_name -> nopacs.v1.SenderTestStep
+	6,  // 19: nopacs.v1.SenderTestResult.outcome:type_name -> nopacs.v1.SenderTestOutcome
+	25, // 20: nopacs.v1.SenderTestResult.duration:type_name -> google.protobuf.Duration
+	4,  // 21: nopacs.v1.SenderTestResult.fault:type_name -> nopacs.v1.SenderFault
+	7,  // 22: nopacs.v1.CreateSenderRequest.sender:type_name -> nopacs.v1.Sender
+	7,  // 23: nopacs.v1.CreateSenderResponse.sender:type_name -> nopacs.v1.Sender
+	24, // 24: nopacs.v1.CreateSenderResponse.test:type_name -> nopacs.v1.TestSenderResponse
+	7,  // 25: nopacs.v1.GetSenderResponse.sender:type_name -> nopacs.v1.Sender
+	7,  // 26: nopacs.v1.ListSendersResponse.senders:type_name -> nopacs.v1.Sender
+	7,  // 27: nopacs.v1.UpdateSenderRequest.sender:type_name -> nopacs.v1.Sender
+	27, // 28: nopacs.v1.UpdateSenderRequest.update_mask:type_name -> google.protobuf.FieldMask
+	7,  // 29: nopacs.v1.UpdateSenderResponse.sender:type_name -> nopacs.v1.Sender
+	24, // 30: nopacs.v1.UpdateSenderResponse.test:type_name -> nopacs.v1.TestSenderResponse
+	7,  // 31: nopacs.v1.DeleteSenderResponse.sender:type_name -> nopacs.v1.Sender
+	12, // 32: nopacs.v1.TestSenderResponse.results:type_name -> nopacs.v1.SenderTestResult
+	13, // 33: nopacs.v1.SenderService.CreateSender:input_type -> nopacs.v1.CreateSenderRequest
+	15, // 34: nopacs.v1.SenderService.GetSender:input_type -> nopacs.v1.GetSenderRequest
+	17, // 35: nopacs.v1.SenderService.ListSenders:input_type -> nopacs.v1.ListSendersRequest
+	19, // 36: nopacs.v1.SenderService.UpdateSender:input_type -> nopacs.v1.UpdateSenderRequest
+	21, // 37: nopacs.v1.SenderService.DeleteSender:input_type -> nopacs.v1.DeleteSenderRequest
+	23, // 38: nopacs.v1.SenderService.TestSender:input_type -> nopacs.v1.TestSenderRequest
+	14, // 39: nopacs.v1.SenderService.CreateSender:output_type -> nopacs.v1.CreateSenderResponse
+	16, // 40: nopacs.v1.SenderService.GetSender:output_type -> nopacs.v1.GetSenderResponse
+	18, // 41: nopacs.v1.SenderService.ListSenders:output_type -> nopacs.v1.ListSendersResponse
+	20, // 42: nopacs.v1.SenderService.UpdateSender:output_type -> nopacs.v1.UpdateSenderResponse
+	22, // 43: nopacs.v1.SenderService.DeleteSender:output_type -> nopacs.v1.DeleteSenderResponse
+	24, // 44: nopacs.v1.SenderService.TestSender:output_type -> nopacs.v1.TestSenderResponse
+	39, // [39:45] is the sub-list for method output_type
+	33, // [33:39] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_nopacs_v1_sender_proto_init() }
@@ -2295,7 +2401,7 @@ func file_nopacs_v1_sender_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nopacs_v1_sender_proto_rawDesc), len(file_nopacs_v1_sender_proto_rawDesc)),
-			NumEnums:      6,
+			NumEnums:      7,
 			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,

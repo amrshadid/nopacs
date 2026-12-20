@@ -12,14 +12,20 @@
 //   - Closed apart from storing. A request from a caller the receiver's
 //     Query/Retrieve block does not list is refused before anything is
 //     read (Unable to process, with the Error Comment "not permitted").
-//   - Hierarchical matching only (PS3.4 C.4.1.2.2), by the library's one
-//     reading of the hierarchy (matching.CheckHierarchyWith): a key of a
-//     level below the one asked, or a unique key above it given as a list
-//     or a wildcard, is refused A900; a C-FIND without the unique key of a
-//     level above (a relational query, which is not negotiated) is refused
+//   - Hierarchical matching (PS3.4 C.4.1.2.2) unless the association agreed
+//     otherwise, by the library's one reading of the hierarchy
+//     (matching.CheckHierarchyWith): a key of a level below the one asked,
+//     or a unique key above it given as a list or a wildcard, is refused
+//     A900; a C-FIND without the unique key of a level above is refused
 //     Unable to process with an Error Comment. A C-FIND key of a level
 //     above, which viewers send, is matched against and answered from that
 //     level (viewer.go). A retrieve's identifier is checked strictly.
+//   - More only where agreed (PS3.4 C.5.1.1; agreed.go): a C-FIND whose
+//     association agreed to relational queries holds keys of any level, one
+//     agreed to combined date and time matching matches the two ranges as
+//     one period, and one agreed to fuzzy matching matches names by their
+//     beginnings. The search then narrows the rows by what it is sure of,
+//     and the library's matcher decides on each.
 //   - One reading of C.2.2.2. Each key's value is read by the leaf builder
 //     a QIDO-RS search uses (query.FromCFind), compiled to SQL over the
 //     search tables where an index serves it; every row the database
@@ -44,8 +50,11 @@
 //     syntaxes), the library decodes or re-encodes the instance, losslessly,
 //     on the best context the peer accepted for its class; the archive's
 //     copy is never changed. Such an instance is read whole into memory,
-//     one at a time, so one past qr.transcode-max-bytes is not sent; one in
-//     a syntax the library does not decode (a video syntax, or JPEG XL
+//     one at a time, each held to transcode.max-bytes (its stored bytes and
+//     its pixels decoded): one past it fails alone, in a C-MOVE as in a
+//     C-GET, and the rest are sent (PS3.4 C.4.2.1.5). The library marks an
+//     instance it decoded from a lossy syntax as lossy (PS3.3 C.7.6.1.1.5).
+//     One in a syntax the library does not decode (a video syntax, or JPEG XL
 //     using a coding feature it refuses) fails alone, as does one its peer took no context of its class for.
 //   - Counted as the peer answered. An instance counts sent when the peer
 //     answered its C-STORE Success, warned on a warning, refused otherwise,
@@ -61,8 +70,11 @@
 //     damage. A wrong line sends nothing wrong: each instance's own bytes
 //     are checked, and an instance whose file meta information names
 //     another class or syntax than its line fails alone.
-//   - Bounded. A C-FIND answers at most qr.max-matches and then ends A700
-//     asking to narrow the query; a retrieve plans at most as many
+//   - Bounded. A key's values are held to the condition language's bounds
+//     before any is matched, whoever matches it (bounds.go). A C-FIND
+//     answers at most qr.max-matches, reads at most examineFactor times as
+//     many rows, and then ends A700 asking to narrow the query; a canceled
+//     one ends at the row it has reached. A retrieve plans at most as many
 //     instances; at most qr.max-retrieves retrieves of a receiver run at
 //     once, one past it refused A702; every read takes one of the server's
 //     read slots.

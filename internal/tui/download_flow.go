@@ -100,7 +100,7 @@ func downloadForm(c *ctx, heading string, fields []formField, setOf func(c *ctx,
 		heading: heading,
 		intro: []string{
 			"The files are written to <directory>/<patient>/<study>/<series>/<instance>.dcm, each checked against its SHA-256 as it arrives.",
-			"They hold what the sender sent, identifying data included. The next screen says how many files and bytes that is, and nothing is fetched until you choose it there.",
+			downloadWhat(c) + " The next screen says how many files and bytes that is, and nothing is fetched until you choose it there.",
 		},
 		fields:  fields,
 		verb:    "plan",
@@ -132,6 +132,16 @@ func downloadForm(c *ctx, heading string, fields []formField, setOf func(c *ctx,
 		return newDownloadPlan(c, m), nil, true
 	}
 	return f
+}
+
+// downloadWhat says what the files hold for this caller: the archive keeps
+// each file as its receiver left it, de-identified or as the sender sent it,
+// and a masked key is given only what is de-identified.
+func downloadWhat(c *ctx) string {
+	if c.acc.maskedKey() {
+		return "Your key is masked: you receive the de-identified files, and a series archived as received, which holds what the sender sent, is refused."
+	}
+	return "They hold what the archive keeps: de-identified where the receiver de-identified them, and as the sender sent them, identifying data included, where it archived as received."
 }
 
 // directoryField is the form's first field: where the files go.
@@ -244,6 +254,7 @@ func newDownloadPlan(c *ctx, m downloadPlanMsg) screen {
 		crumbText: "plan",
 		cmd:       downloadCommand(m.set, m.dir, true, false),
 		topic:     topicDownload,
+		purpose:   "What the download will fetch, counted from the server's listing. Nothing has been fetched yet: choose download below to fetch it, change the selection, or write the references to a file; esc leaves with nothing fetched.",
 	}
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		m, _ := ref.(downloadPlanMsg)

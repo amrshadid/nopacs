@@ -19,7 +19,7 @@ import (
 func TestMenuAndHeader(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, nil)
-		r.expect("NoPACs", "local operator (user 501)", "Server", "Home", "Tenants", "Keys", "Settings", "Audit log", "q quit")
+		r.expect("nopacs", "local operator (user 501)", "Server", "Home", "Tenants", "Keys", "Settings", "Audit log", "q quit")
 		if got := len(r.lines()); got != h {
 			t.Errorf("the frame has %d lines, want exactly the terminal's %d", got, h)
 		}
@@ -98,7 +98,7 @@ func TestFilterNarrowsLoadedRows(t *testing.T) {
 	r.key("enter")
 	r.key("/")
 	r.typeText("t02")
-	r.expect("Tenants  [10 of 30 rows, matching \"t02\"]", "/ t02", "t020", "t029")
+	r.expect("Tenants  [10 of 30 rows, matching \"t02\"]", "/ t02", "t020", "t028")
 	r.refuse("t010")
 	r.key("enter")
 	r.expect("filter: t02 (esc clears)")

@@ -407,6 +407,8 @@ type PipelineParts interface {
 	WorkReclaim
 	SeriesContents
 	CatalogReads
+	InstanceCRCs
+	InstanceSeriesPaths
 	StorageSeriesReads
 	Searching
 	SeriesValueFill
@@ -416,6 +418,7 @@ type PipelineParts interface {
 	Sending
 	Routing
 	Deidentification
+	SeriesDefacings
 	Importing
 	Scrubbing
 	Rebuilding
@@ -429,6 +432,7 @@ type PipelineParts interface {
 	Disposal
 	DeleteBatches
 	SearchBackfills
+	SearchExtras
 	DeidCoverages
 	QueryRetrieveJobs
 	Transfers
@@ -439,4 +443,11 @@ type PipelineParts interface {
 	Commitments
 	Worklists
 	MPPSRecords
+	SavedSearches
+	Topics
+	TopicBatches
+	MaskedSeen
+	Packages
+	StudyLinks
+	Datasets
 }

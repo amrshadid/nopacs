@@ -39,6 +39,14 @@ type ReceptionStepReached struct {
 	// RetryOf is the failed reception it runs again, empty unless it was
 	// made by RetryReception.
 	RetryOf string `json:"retry_of"`
+	// SeriesDefaced is, on the archived step, how many of the series the
+	// reception put instances in have their face removed (the catalog's
+	// series defacing); 0 on every other step and where defacing is off.
+	SeriesDefaced int64 `json:"series_defaced,omitempty"`
+	// Deidentified says the receiver de-identified what it received when the
+	// event was written (the store fills it, FillEventIDs); false in an event
+	// written before it was kept, whose receiver's profile then is not known.
+	Deidentified bool `json:"deidentified,omitempty"`
 }
 
 // EventCounts are a reception's totals as an event carries them, the
@@ -85,6 +93,9 @@ func (p *ReceptionStepReached) validate() error {
 			return invalid("an event's labels are valid labels")
 		}
 	}
+	if p.SeriesDefaced < 0 {
+		return invalid("a reception's defaced series are not negative")
+	}
 	if p.RetryOf != "" {
 		return master.ValidateID("retried reception id", p.RetryOf)
 	}
@@ -95,9 +106,16 @@ func (p *ReceptionStepReached) validate() error {
 // step from the state previous (empty for its first), at the step's time.
 // Its study's UID is not in it.
 func ReceptionStepEvent(previous reception.State, r Reception) (EventRecord, error) {
+	return ReceptionStepEventDefaced(previous, r, 0)
+}
+
+// ReceptionStepEventDefaced is ReceptionStepEvent for a reception that
+// reached archived, saying how many of its series were defaced
+// (ReceptionStepReached.SeriesDefaced).
+func ReceptionStepEventDefaced(previous reception.State, r Reception, seriesDefaced int64) (EventRecord, error) {
 	return NewEvent(&ReceptionStepReached{
 		Reception: r.ID, Receiver: r.Receiver, Arrival: r.Arrival, Step: r.State, PreviousStep: previous, Counts: EventCounts(r.Counts),
-		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, RetryOf: r.RetryOf,
+		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, RetryOf: r.RetryOf, SeriesDefaced: seriesDefaced,
 	}, r.StepTime)
 }
 
@@ -130,6 +148,10 @@ type ReceptionProgressed struct {
 	Step reception.State `json:"step"`
 	// Counts are its totals now.
 	Counts EventCounts `json:"counts"`
+	// Deidentified says the receiver de-identified what it received when the
+	// event was written (the store fills it, FillEventIDs); false in an event
+	// written before it was kept, whose receiver's profile then is not known.
+	Deidentified bool `json:"deidentified,omitempty"`
 }
 
 // EventType implements EventPayload.
@@ -214,6 +236,11 @@ type FileQuarantined struct {
 	// HeldBytes are the bytes kept for the files held, as
 	// QuarantineTotals counts them.
 	HeldBytes int64 `json:"held_bytes"`
+	// Deidentified says the record was made at a receiver that de-identifies
+	// (QuarantinedFile.Deidentified) and the receiver still did when the event
+	// was written (the store clears it otherwise, FillEventIDs); false in an
+	// event written before it was kept.
+	Deidentified bool `json:"deidentified,omitempty"`
 }
 
 // EventType implements EventPayload.
@@ -245,7 +272,7 @@ func (p *FileQuarantined) validate() error {
 // quarantine's totals after it, at its quarantine time.
 func FileQuarantinedEvent(q QuarantinedFile, heldFiles, heldBytes int64) (EventRecord, error) {
 	return NewEvent(&FileQuarantined{File: q.ID, Reception: q.ReceptionID, Receiver: q.Receiver, Reason: q.Reason,
-		SizeBytes: q.Size, HeldFiles: heldFiles, HeldBytes: heldBytes}, q.Quarantined)
+		SizeBytes: q.Size, HeldFiles: heldFiles, HeldBytes: heldBytes, Deidentified: q.Deidentified}, q.Quarantined)
 }
 
 // QuarantineDecided is a quarantined file released or rejected, the
@@ -264,6 +291,10 @@ type QuarantineDecided struct {
 	HeldFiles int64 `json:"held_files"`
 	// HeldBytes are the bytes kept for the files held after it.
 	HeldBytes int64 `json:"held_bytes"`
+	// Deidentified says the record was made at a receiver that de-identifies
+	// (QuarantinedFile.Deidentified); false in an event written before it was
+	// kept.
+	Deidentified bool `json:"deidentified,omitempty"`
 }
 
 // EventType implements EventPayload.
@@ -301,5 +332,5 @@ func (p *QuarantineDecided) validate() error {
 // rejected, with the quarantine's totals after it, at its decision time.
 func QuarantineDecidedEvent(q QuarantinedFile, heldFiles, heldBytes int64) (EventRecord, error) {
 	return NewEvent(&QuarantineDecided{File: q.ID, State: q.State, ReleaseMode: q.ReleaseMode,
-		ReleaseReception: q.ReleaseReception, HeldFiles: heldFiles, HeldBytes: heldBytes}, q.Decided)
+		ReleaseReception: q.ReleaseReception, HeldFiles: heldFiles, HeldBytes: heldBytes, Deidentified: q.Deidentified}, q.Decided)
 }

@@ -139,9 +139,9 @@ class RetentionServiceStub:
 
     Who sees a hold. That a hold exists, its id and what it covers are
     shown wherever it stops something: a delete's refusal and preview, a due
-    study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-    person's words about a patient, is answered only to an operator or more
-    (GetHold, ListHolds).
+    study marked held, the EVENT_TYPE_HOLD_CHANGED event (which a masked key
+    is never sent). Its reason, a person's words about a patient, is answered
+    only to an operator or more (GetHold, ListHolds).
 
     Every method acts inside one tenant, named by the request's tenant field
     (ConfirmClock by its scope, which may be the installation), so a request
@@ -331,9 +331,9 @@ class RetentionServiceServicer:
 
     Who sees a hold. That a hold exists, its id and what it covers are
     shown wherever it stops something: a delete's refusal and preview, a due
-    study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-    person's words about a patient, is answered only to an operator or more
-    (GetHold, ListHolds).
+    study marked held, the EVENT_TYPE_HOLD_CHANGED event (which a masked key
+    is never sent). Its reason, a person's words about a patient, is answered
+    only to an operator or more (GetHold, ListHolds).
 
     Every method acts inside one tenant, named by the request's tenant field
     (ConfirmClock by its scope, which may be the installation), so a request
@@ -828,9 +828,9 @@ class RetentionService:
 
     Who sees a hold. That a hold exists, its id and what it covers are
     shown wherever it stops something: a delete's refusal and preview, a due
-    study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-    person's words about a patient, is answered only to an operator or more
-    (GetHold, ListHolds).
+    study marked held, the EVENT_TYPE_HOLD_CHANGED event (which a masked key
+    is never sent). Its reason, a person's words about a patient, is answered
+    only to an operator or more (GetHold, ListHolds).
 
     Every method acts inside one tenant, named by the request's tenant field
     (ConfirmClock by its scope, which may be the installation), so a request

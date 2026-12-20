@@ -1,6 +1,6 @@
-# Running NoPACs
+# Running nopacs
 
-<!-- description: Install and operate a NoPACs server: make an installation, get a TLS certificate, serve, make the first key, and run it as a service. -->
+<!-- description: Install and operate a nopacs server: make an installation, get a TLS certificate, serve, make the first key, and run it as a service. -->
 
 [Documentation index](../README.md) · [A first archive](../start/first-archive.md) · [The command line](../use/command-line.md) · [Settings](settings.md) · [Backup](backup.md) · [Is the server up](health.md)
 
@@ -23,6 +23,18 @@ installation. The data directory also holds `tenants/` (a SQLite file per tenant
 the incoming area, and `run/` (the local socket `nopacs.sock` and the lock that
 keeps a second server away).
 
+`init` asks nothing and never waits for a terminal, so a script, a container or a
+provisioning tool runs it as it is. With `--json` it prints one JSON document
+instead of the text: `schemaVersion`, `dataDir`, `keyFile` (the path, never the
+key), `master` (`kind` is `sqlite` with its `path`, or `external` with the name of
+the environment variable that holds the address, never the address) and
+`serveCommand`. A script reads the key file's place from it, and the exit status
+tells whether the installation was made:
+
+```sh
+nopacs-server init --data-dir /var/lib/nopacs --json
+```
+
 To keep the master database in Postgres instead, name an environment variable
 that holds its address: `MASTER_DB='postgres://...' nopacs-server init --data-dir ...
 --master-env MASTER_DB`, and pass the same `--master-env` to `serve`. An address
@@ -38,9 +50,11 @@ nopacs-server serve --data-dir /var/lib/nopacs --listen 0.0.0.0:8443 --tls-cert 
 Without `--listen` the server answers only on the local socket. Its flags are
 `--listen`, `--tls-cert` and `--tls-key` (a renewed certificate in the same files
 is picked up without a restart), `--master-env`, `--log-format json|text`,
-`--log-level`, and `--drain` (how long requests in flight may run after a stop
-signal, 15 seconds by default). Logs and metrics (`/metrics`) are described in
-[obs](../../internal/obs/doc.go). Which changes need a restart is in
+`--log-level`, the `--log-*` flags of [where the log goes](logging.md) (standard
+error, a rotated file, syslog), and `--drain` (how long requests in flight may
+run after a stop signal, 15 seconds by default). Every field and event of the
+log is in the [log reference](../reference/log.md); metrics (`/metrics`) are
+described in [obs](../../internal/obs/doc.go). Which changes need a restart is in
 [Settings](settings.md#which-changes-take-effect-without-a-restart).
 
 To keep it running, run it as a service: [a systemd unit](../start/install.md#run-it-as-a-service-on-linux) is in the install page, and
@@ -229,8 +243,41 @@ nopacs audit verify                            # the installation's log
 nopacs audit verify --tenant lab1 --expect-seq 120344
 nopacs audit checkpoints --limit 5
 nopacs audit export --tenant lab1 --out lab1-audit.jsonl
+nopacs audit export --tenant lab1 --format dicom --split lab1-audit-messages
 python3 scripts/prove/audit_verify.py lab1-audit.jsonl --public-key 1=audit-key-1.pem
 ```
+
+The first example, on a tenant's log sealed once with nothing written since:
+
+```text
+Log:             the audit log of tenant lab1
+Status:          verified: 1 entry, 1 checkpoint
+Checked:         1 entry, 1 checkpoint
+Last checkpoint: seq 1 to 1, 2026-12-06 14:36:48 +02:00
+Its digest:      f9a66cf3bcfbc912d1ef2ea0aee38c48da707d01935e0a2833d680669e5a3788
+```
+
+The second, on the installation's log with two entries written after the last
+seal:
+
+```text
+Log:             the installation's audit log
+Status:          verified: 9 entries, 2 checkpoints
+Checked:         9 entries, 2 checkpoints
+Unsealed:        2 (sealed at the next pass; no verification covers them)
+Last checkpoint: seq 3 to 9, 2026-12-06 14:36:48 +02:00
+Its digest:      1c306954fb9076adcc2dac4e3dcefe3b2549248ec9466b3f36bacfe77b8d9e5d
+```
+
+The `Status` line has three outcomes. `verified: N entries, M checkpoints`: that
+much was recomputed and checked, and nothing was wrong. `nothing verified yet:
+no entry is sealed`, with the count of entries that wait for the next seal: the
+log has no checkpoint yet (a new tenant before its first pass), so no
+verification covers anything; the command exits 0, because nothing is wrong, but
+this is not a pass, and a check that needs a positive count says so with
+`--expect-seq`. `NOT intact: P problems`, with the problems listed below and exit
+1. The `Unsealed` line appears only when entries are waiting; they are covered by
+no verification until the next seal.
 
 `verify` recomputes the chain and checks each checkpoint's signature with the
 public keys of the key file, the anchors the installation's log and each
@@ -256,6 +303,27 @@ installation is not checked against the keys of the installation it came from
 ([backup](backup.md#what-stays-weak) says why), so `audit public-key
 --installation` with another installation's id answers not found (exit 4). Keep
 the source's public key before a tenant is moved.
+
+`export --format dicom` writes the entries that have a DICOM audit message as
+Audit Trail Messages ([PS3.15 A.5](https://dicom.nema.org/medical/dicom/current/output/chtml/part15/sect_A.5.html)),
+the XML an IHE ATNA audit record repository takes: a read of instances, a
+search, a retrieve, a job's transfer, a reception that ended, an import or
+export, a deletion, a correction, a worklist step, a change of keys, grants,
+networks or settings, a refusal, a use of the audit log, and the server's
+start and stop. Without `--out` it writes one message per line; `--out FILE`
+writes the same lines to a new file as above, and `--split DIR` writes a file
+for each message (`0000000001.xml`, in a new or empty directory, each file readable
+by its owner alone). Each message names the sealed
+entry it came from, by its seq and the digest of the checkpoint that covers
+it, so the message can be traced back to a log that `verify` has checked. An
+entry with no DICOM message (a webhook test, a monitor watch, a scrub request
+and the like) is counted by method in the summary, never dropped without a
+word. The default, `--format jsonl`, is unchanged. A message holds the
+archive's identifiers only: the patient and study labels (the study's archived
+Study Instance UID when the key that exports may read it), the key's id and
+the name of its holder, a DICOM caller's AE titles, the network address. It
+never holds an original identifier, a secret, a path of a disk or a value of a
+query. The interactive program's Audit export screen offers the same format.
 
 ## Make a tenant that receives
 

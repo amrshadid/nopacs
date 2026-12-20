@@ -12,6 +12,12 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
+class Transcode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TRANSCODE_UNSPECIFIED: _ClassVar[Transcode]
+    TRANSCODE_LOSSLESS: _ClassVar[Transcode]
+    TRANSCODE_NEVER: _ClassVar[Transcode]
+
 class StowAuthentication(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     STOW_AUTHENTICATION_UNSPECIFIED: _ClassVar[StowAuthentication]
@@ -63,6 +69,9 @@ class SenderTestOutcome(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     SENDER_TEST_OUTCOME_PASSED: _ClassVar[SenderTestOutcome]
     SENDER_TEST_OUTCOME_FAILED: _ClassVar[SenderTestOutcome]
     SENDER_TEST_OUTCOME_SKIPPED: _ClassVar[SenderTestOutcome]
+TRANSCODE_UNSPECIFIED: Transcode
+TRANSCODE_LOSSLESS: Transcode
+TRANSCODE_NEVER: Transcode
 STOW_AUTHENTICATION_UNSPECIFIED: StowAuthentication
 STOW_AUTHENTICATION_NONE: StowAuthentication
 STOW_AUTHENTICATION_BASIC: StowAuthentication
@@ -129,21 +138,23 @@ class Sender(_message.Message):
     def __init__(self, name: _Optional[str] = ..., dimse: _Optional[_Union[DimseSender, _Mapping]] = ..., stow: _Optional[_Union[StowSender, _Mapping]] = ..., enabled: _Optional[bool] = ..., max_associations: _Optional[int] = ..., max_bytes_per_second: _Optional[int] = ..., connect_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., response_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., health: _Optional[_Union[SenderHealth, _Mapping]] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
 
 class DimseSender(_message.Message):
-    __slots__ = ("host", "port", "called_ae_title", "calling_ae_title", "tls")
+    __slots__ = ("host", "port", "called_ae_title", "calling_ae_title", "tls", "transcode")
     HOST_FIELD_NUMBER: _ClassVar[int]
     PORT_FIELD_NUMBER: _ClassVar[int]
     CALLED_AE_TITLE_FIELD_NUMBER: _ClassVar[int]
     CALLING_AE_TITLE_FIELD_NUMBER: _ClassVar[int]
     TLS_FIELD_NUMBER: _ClassVar[int]
+    TRANSCODE_FIELD_NUMBER: _ClassVar[int]
     host: str
     port: int
     called_ae_title: str
     calling_ae_title: str
     tls: SenderTls
-    def __init__(self, host: _Optional[str] = ..., port: _Optional[int] = ..., called_ae_title: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ...) -> None: ...
+    transcode: Transcode
+    def __init__(self, host: _Optional[str] = ..., port: _Optional[int] = ..., called_ae_title: _Optional[str] = ..., calling_ae_title: _Optional[str] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ..., transcode: _Optional[_Union[Transcode, str]] = ...) -> None: ...
 
 class StowSender(_message.Message):
-    __slots__ = ("url", "authentication", "username", "header_name", "credential", "credential_set", "tls", "max_instances_per_request", "max_request_bytes", "url_withheld")
+    __slots__ = ("url", "authentication", "username", "header_name", "credential", "credential_set", "tls", "max_instances_per_request", "max_request_bytes", "url_withheld", "transcode", "accepted_syntaxes")
     URL_FIELD_NUMBER: _ClassVar[int]
     AUTHENTICATION_FIELD_NUMBER: _ClassVar[int]
     USERNAME_FIELD_NUMBER: _ClassVar[int]
@@ -154,6 +165,8 @@ class StowSender(_message.Message):
     MAX_INSTANCES_PER_REQUEST_FIELD_NUMBER: _ClassVar[int]
     MAX_REQUEST_BYTES_FIELD_NUMBER: _ClassVar[int]
     URL_WITHHELD_FIELD_NUMBER: _ClassVar[int]
+    TRANSCODE_FIELD_NUMBER: _ClassVar[int]
+    ACCEPTED_SYNTAXES_FIELD_NUMBER: _ClassVar[int]
     url: str
     authentication: StowAuthentication
     username: str
@@ -164,7 +177,9 @@ class StowSender(_message.Message):
     max_instances_per_request: int
     max_request_bytes: int
     url_withheld: bool
-    def __init__(self, url: _Optional[str] = ..., authentication: _Optional[_Union[StowAuthentication, str]] = ..., username: _Optional[str] = ..., header_name: _Optional[str] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ..., max_instances_per_request: _Optional[int] = ..., max_request_bytes: _Optional[int] = ..., url_withheld: _Optional[bool] = ...) -> None: ...
+    transcode: Transcode
+    accepted_syntaxes: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, url: _Optional[str] = ..., authentication: _Optional[_Union[StowAuthentication, str]] = ..., username: _Optional[str] = ..., header_name: _Optional[str] = ..., credential: _Optional[str] = ..., credential_set: _Optional[bool] = ..., tls: _Optional[_Union[SenderTls, _Mapping]] = ..., max_instances_per_request: _Optional[int] = ..., max_request_bytes: _Optional[int] = ..., url_withheld: _Optional[bool] = ..., transcode: _Optional[_Union[Transcode, str]] = ..., accepted_syntaxes: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class SenderTls(_message.Message):
     __slots__ = ("ca_file", "certificate_file", "private_key_file", "server_name")

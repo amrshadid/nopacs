@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' metadata answers against pydicom.
+"""Check nopacs' metadata answers against pydicom.
 
 Input: the path of a JSON file, a list of
   {"file": <path of a DICOM file as it was received>,
@@ -14,10 +14,9 @@ same file, member for member, with these differences only, each checked here:
   * A member the answer holds as a BulkDataURI (PS3.18 F.2.2) must name, by
     its offset and length in the file, exactly the bytes pydicom holds for
     that value: its InlineBinary decoded, or its text.
-  * Specific Character Set (0008,0005) is answered as ISO_IR 192 where
-    pydicom keeps the file's own: go-dicom decodes every text value into
-    UTF-8, which is what a JSON string holds (RFC 8259), and says so. The
-    values themselves must still equal pydicom's, which are decoded too.
+  * Specific Character Set (0008,0005) is answered as the file has it, as
+    pydicom gives it: it says what the source was in, kept to rebuild the
+    file, while every text value is UTF-8 (PS3.18 F.2.2 Note 3, RFC 8259).
   * A member left out because the file is deflated (omitted) must be one
     pydicom holds as a value over 1 KiB (binary) or over 64 KiB.
 
@@ -84,8 +83,6 @@ def compare(ours, theirs, data, omitted, where, problems):
                 continue
             for i, (a, b) in enumerate(zip(oi, ti)):
                 compare(a, b, data, omitted, f"{at}/{i}/", problems)
-            continue
-        if k == "00080005" and where == "" and o.get("Value") == ["ISO_IR 192"] and t.get("Value"):
             continue
         if o != t:
             problems.append(f"{at}: {json.dumps(o)[:120]} against {json.dumps(t)[:120]}")

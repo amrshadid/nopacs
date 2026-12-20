@@ -12,18 +12,56 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amrshadid/go-dicom/tag"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/download"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/cli/tagname"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // downloadAction is the key that downloads what a list row or a series stands
 // for: ref says the patient, then the study and series when they apply.
-func downloadAction(tenant string, ref func(any) []string) action {
+//
+// withheld, when given, says whether what a row stands for was archived as
+// received: a masked key is refused its files, so the key says why and opens
+// no form that could only fail.
+func downloadAction(tenant string, ref func(any) []string, withheld ...func(any) bool) action {
 	return action{key: "D", help: "download", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
+		for _, w := range withheld {
+			if c.acc.maskedKey() && w(r) {
+				return say(maskedDownloadWhy)
+			}
+		}
 		return push(newDownloadForm(c, tenant, ref(r)), nil)
 	}}
+}
+
+// maskedAsReceived says a masked key holder is refused the files of a series:
+// it was archived as received, so its files hold original values, which the
+// server never answers to a masked key.
+func maskedAsReceived(c *ctx, s *v1.Series) bool {
+	return c.acc.maskedKey() && s.GetValuesWithheld()
+}
+
+// The sentences said where a masked key holder asks for what the server
+// refuses: they give the server's reason and what is still shown.
+const (
+	maskedInstancesWhy = "no instances list: a masked key is never answered an original value"
+	maskedDownloadWhy  = "no download: a masked key is never answered an original value"
+)
+
+// seriesWithheld says what a catalog or search row stands for was archived as
+// received: a series or a study the server marks with withheld values.
+func seriesWithheld(r any) bool {
+	switch v := r.(type) {
+	case *v1.Series:
+		return v.GetValuesWithheld()
+	case *v1.Study:
+		return v.GetValuesWithheld()
+	}
+	return false
 }
 
 // editAction is the key of a catalog list that opens the header edit form for
@@ -62,11 +100,22 @@ func newSeriesDetail(c *ctx, tenant string, s *v1.Series) screen {
 	d.actions = []action{
 		{key: "m", help: "instances and DICOM headers", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Series)
+			if maskedAsReceived(c, s) {
+				return say(maskedInstancesWhy)
+			}
 			ns, cmd := newHeaderList(c, tenant, s)
+			return push(ns, cmd)
+		}},
+		{key: "k", help: "topics", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
+			s, _ := ref.(*v1.Series)
+			ns, cmd := newTopicRowList(c, tenant, s.GetPatientLabel()+"/"+s.GetStudyLabel()+"/"+s.GetLabel())
 			return push(ns, cmd)
 		}},
 		{key: "D", help: "download", group: "Data out", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			s, _ := ref.(*v1.Series)
+			if maskedAsReceived(c, s) {
+				return say(maskedDownloadWhy)
+			}
 			return push(newDownloadForm(c, tenant, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()}), nil)
 		}},
 		{key: "e", help: "edit headers", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
@@ -88,7 +137,7 @@ func newSeriesDetail(c *ctx, tenant string, s *v1.Series) screen {
 // header shown is the one the archive holds for that instance now.
 func newInstanceHeader(c *ctx, tenant string, s *v1.Series, instance string) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Header of " + clean(instance), ref: &v1.InstanceMetadata{InstanceId: instance}, panels: headerPanels,
-		crumbText: "header", topic: topicCatalog,
+		crumbText: "header", topic: topicCatalog, purpose: placePurposes["tenant/series/header"],
 		cmd: "nopacs series show " + clean(tenant) + " " + clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel()) + " --metadata"}
 	d.refetch = func(c *ctx, id int, _ any) tea.Cmd { return getInstanceMetadata(c, id, tenant, s, instance) }
 	return fetched(d, nil)
@@ -121,18 +170,26 @@ func headerPairs(in *v1.InstanceMetadata) []pair {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		ps = append(ps, pair{tagLabel(k), attributeText(tags[k])})
+		ps = append(ps, pair{tagLabel(k, tags), attributeText(tags[k])})
 	}
 	return ps
 }
 
-// tagLabel writes a tag key of the DICOM JSON model, eight hexadecimal digits,
-// as (gggg,eeee).
-func tagLabel(k string) string {
-	if len(k) == 8 {
-		return "(" + k[:4] + "," + k[4:] + ")"
+// tagLabel labels a tag key of the DICOM JSON model, eight hexadecimal
+// digits, by the element's name and the tag as (gggg,eeee): "Patient ID
+// (0010,0020)", so a person reads what each line is. tags is the header the
+// key is in, where a private element's creator is found (tagname.Of); an
+// element no dictionary names shows its tag alone.
+func tagLabel(k string, tags map[string]json.RawMessage) string {
+	t, err := tag.ParseTag(k)
+	if err != nil {
+		return output.Clean(k)
 	}
-	return k
+	name, _ := tagname.Of(t, func(key string) string { return firstValue(tags, key) })
+	if name == tagname.None {
+		return t.String()
+	}
+	return name + " " + t.String()
 }
 
 // attributeText writes one attribute: its value representation and its
@@ -251,6 +308,13 @@ func (s downloadScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 // title names the screen.
 func (s downloadScreen) title(*ctx) string { return downloadTitle(s.set) }
 
+// ownPurpose says what the download screen is for: it is opened by the plan,
+// not as a place of its own.
+func (s downloadScreen) ownPurpose() string { return downloadRunPurpose }
+
+// downloadRunPurpose is what the screen of a running download says it is for.
+const downloadRunPurpose = "The download as it runs: each file is written and checked against its SHA-256. esc stops it and keeps the files that are whole; running it again continues where it stopped."
+
 // command is the command of the command line that does the same download.
 func (s downloadScreen) command(*ctx) string { return downloadCommand(s.set, s.dir, false, true) }
 
@@ -265,7 +329,7 @@ func overallProgress(p download.Progress) string {
 	if p.Phase == download.PhaseListing {
 		return fmt.Sprintf("listing the files: %d found", p.FilesTotal)
 	}
-	text := fmt.Sprintf("%d of %d files, %s of %s", p.Finished(), p.FilesTotal, output.Human(p.Bytes), output.Human(p.BytesTotal))
+	text := fmt.Sprintf("%d of %s, %s of %s", p.Finished(), plural(int(p.FilesTotal), "file"), output.Human(p.Bytes), output.Human(p.BytesTotal))
 	if p.Rate > 0 {
 		text += ", " + output.Human(int64(p.Rate)) + "/s"
 		if p.Remaining >= 0 {
@@ -298,7 +362,7 @@ func (s downloadScreen) view(c *ctx) []string {
 		files, skipped, bytes = s.res.Files, s.res.Skipped, s.res.Bytes
 	}
 	lines = append(lines, "",
-		fmt.Sprintf("%d files fetched, %d already complete, %s received", files, skipped, output.Human(bytes)))
+		plural(int(files), "file")+" fetched, "+num(skipped)+" already complete, "+output.Human(bytes)+" received")
 	if !s.done && p.FilesTotal > 0 {
 		lines = append(lines, overallProgress(p))
 	}

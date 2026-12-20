@@ -22,6 +22,18 @@
 //     HTTP method, whether anything serves the path, or the body, which is
 //     not read. So such a caller learns nothing from the server, not even
 //     which methods it serves, and cannot hold one path longer than another.
+//     There is a third kind of path, keyless but judged: the two calls a
+//     person who holds no key makes to ask for one and to follow the
+//     request (AccessServiceRequestKeyProcedure,
+//     AccessServiceKeyRequestStatusProcedure). They are judged after the
+//     installation's networks and a blocked address, as every request is,
+//     and before any key is read; no key is checked, their body is bounded
+//     to 4 KiB within the body's read bound, and their handler judges them
+//     through the access package, which writes their entry and says
+//     whether they count as failed calls (a correct poll never does). While
+//     key requests are off (the installation lists no tenant in
+//     key.request.tenants) they are judged as any request is, so a caller
+//     without a key gets the same refusal as on any other path.
 //  3. The router, for an authenticated caller (or a public path). A served
 //     procedure goes to its handler from the one connect.Server built with
 //     the interceptor, and a plain route's path to its route, by exact
@@ -189,7 +201,8 @@
 //
 // The limits on failed calls (failures.go, guard.go) count only refusals:
 // per address (an IPv6 address by its /64) the requests refused for their
-// credential, per key the requests of a good key refused for its grants.
+// credential, and the keyless calls the access package refused, per key the
+// requests of a good key refused for its grants.
 // Past access.failure-limit in access.failure-window a refusal is held a
 // second before it is answered; at twice the limit the address or the key is
 // blocked for access.block-time, and every request from it is refused and

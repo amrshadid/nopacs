@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // DefaultMaxImageResult is the default bound of the images of one tool
@@ -87,6 +89,18 @@ func (s *Server) safeAnswer(ctx context.Context, t *toolEntry, args Args) (parts
 // answer cut in part would show the model a series it did not see whole
 // without saying so.
 func (s *Server) contentResult(t *toolEntry, parts []Content) map[string]any {
+	if !t.Static {
+		// The one place text read from the archive is made safe to hand to a
+		// model; see cleanText. Pictures pass as they are.
+		clean := make([]Content, len(parts))
+		for i, p := range parts {
+			if !p.isImage() {
+				p.Text = cleanText(p.Text, s.MaxValue, t.OwnMembers)
+			}
+			clean[i] = p
+		}
+		parts = clean
+	}
 	textBytes, imageBytes := 0, 0
 	for _, p := range parts {
 		if !p.isImage() {
@@ -113,8 +127,28 @@ func (s *Server) contentResult(t *toolEntry, parts []Content) map[string]any {
 		if p.isImage() {
 			content = append(content, map[string]any{"type": "image", "mimeType": p.MIMEType, "data": base64.StdEncoding.EncodeToString(p.Data)})
 		} else {
-			content = append(content, map[string]any{"type": "text", "text": p.Text})
+			part := map[string]any{"type": "text", "text": p.Text}
+			if !t.Static {
+				part["_meta"] = map[string]any{untrustedKey: untrustedLabel}
+			}
+			content = append(content, part)
 		}
 	}
-	return map[string]any{"content": content, "isError": false}
+	res := map[string]any{"content": content, "isError": false}
+	if len(t.OutputSchema) > 0 && len(parts) == 1 && !parts[0].isImage() {
+		// The same document as the text, read back from the cleaned text, so
+		// the two never differ and the structured part carries no value the
+		// cleaning removed (MCP 2026-07-28: a tool with an outputSchema
+		// answers structuredContent and, for older clients, the same JSON as
+		// text).
+		// Numbers are kept as written: a 64-bit count must not pass through a
+		// float.
+		dec := json.NewDecoder(strings.NewReader(parts[0].Text))
+		dec.UseNumber()
+		var doc map[string]any
+		if dec.Decode(&doc) == nil && doc != nil && !dec.More() {
+			res["structuredContent"] = doc
+		}
+	}
+	return res
 }

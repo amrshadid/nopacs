@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/query"
 )
@@ -18,7 +19,7 @@ import (
 // column's type, and the example is read by the condition language as a
 // value of that kind in a comparison of the field.
 func TestDescriptionsCoverTheRegistry(t *testing.T) {
-	kinds := []string{KindText, KindCode, KindPersonName, KindNumber, KindDate, KindTime, KindDateTime}
+	kinds := []string{KindText, KindCode, KindPersonName, KindNumber, KindDate, KindTime, KindDateTime, KindUID}
 	seen := map[string]bool{}
 	for _, d := range Descriptions() {
 		if seen[d.Field] {
@@ -41,11 +42,22 @@ func TestDescriptionsCoverTheRegistry(t *testing.T) {
 		if col.Type != query.TypeText && d.Kind != columnKind(col.Type) {
 			t.Errorf("%s is held as %s and described as %s", d.Field, columnKind(col.Type), d.Kind)
 		}
+		if col.UID != (d.Kind == KindUID) {
+			t.Errorf("%s is a UID column %v and described as %s", d.Field, col.UID, d.Kind)
+		}
 		if d.Text == "" || strings.ContainsAny(d.Text, "\n\t") || !strings.HasSuffix(d.Text, ".") || len(d.Text) > 120 {
 			t.Errorf("%s has the description %q, want one short line ending with a full stop", d.Field, d.Text)
 		}
 		if d.Example == "" || d.Level == "" {
 			t.Errorf("%s lacks an example or a level", d.Field)
+			continue
+		}
+		if col.Type == query.TypeTimestamp {
+			// No condition compares a moment of the catalog: its example is
+			// the form an answer shows it in, RFC 3339 in UTC.
+			if ts, err := time.Parse(time.RFC3339, d.Example); err != nil || ts.Location() != time.UTC {
+				t.Errorf("the example %q of %s is not a moment in RFC 3339 in UTC (%v)", d.Example, d.Field, err)
+			}
 			continue
 		}
 		value := d.Example

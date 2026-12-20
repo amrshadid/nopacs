@@ -231,6 +231,22 @@ func (p CorrectionPrepare) Validate() error {
 			return invalid("a batch's target is named by its place, 1 to " + strconv.Itoa(MaxDeleteBatchTargets))
 		}
 	}
+	if o := p.Rejection; o != nil {
+		if p.Kind != record.KindDelete || p.Retention != nil || p.Batch != nil || p.OverrideRetention || p.Target.Study == "" {
+			return invalid("a rejection makes a delete of a series or an instance, never over retention")
+		}
+		if err := ValidateCorrectionID(o.ID); err != nil {
+			return invalid("a rejection's id is a ULID in lowercase")
+		}
+		if o.Note != (len(o.Ords) == 0) || len(o.Ords) > MaxRejectionTargets {
+			return invalid("a rejection's delete covers 1 to " + strconv.Itoa(MaxRejectionTargets) + " of its targets, or is the note's own")
+		}
+		for _, ord := range o.Ords {
+			if ord < 1 || ord > MaxRejectionTargets {
+				return invalid("a rejection's target is named by its place, 1 to " + strconv.Itoa(MaxRejectionTargets))
+			}
+		}
+	}
 	return p.validateRetention()
 }
 

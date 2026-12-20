@@ -244,3 +244,51 @@ func TestScreensDrawNoKeyThatDoesNothing(t *testing.T) {
 		})
 	}
 }
+
+// TestNoKeySwitchPairsAnArrowWithALetter guards the one rule of movement: a
+// switch case that names an arrow ("up", "down", "left", "right") names no
+// letter beside it, so no widget moves on j, k, h or l.
+func TestNoKeySwitchPairsAnArrowWithALetter(t *testing.T) {
+	fset := token.NewFileSet()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	arrows := map[string]bool{"up": true, "down": true, "left": true, "right": true}
+	for _, name := range paths {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			cc, ok := n.(*ast.CaseClause)
+			if !ok {
+				return true
+			}
+			var words []string
+			for _, e := range cc.List {
+				if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if s, err := strconv.Unquote(lit.Value); err == nil {
+						words = append(words, s)
+					}
+				}
+			}
+			hasArrow, letter := false, ""
+			for _, w := range words {
+				if arrows[w] {
+					hasArrow = true
+				}
+				if len(w) == 1 && unicode.IsLetter(rune(w[0])) {
+					letter = w
+				}
+			}
+			if hasArrow && letter != "" {
+				t.Errorf("%s: a case pairs an arrow with the letter %q", fset.Position(cc.Pos()), letter)
+			}
+			return true
+		})
+	}
+}

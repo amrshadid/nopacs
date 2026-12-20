@@ -11,10 +11,10 @@ def run(scene):
     s = scene.program()
     scene.expect(s, "Audit log", "the home screen is drawn")
     s.press("\r")
-    scene.expect(s, "NoPACs › Tenants", "enter on Tenants opens the list")
+    scene.expect(s, "nopacs › Tenants", "enter on Tenants opens the list")
     scene.expect(s, "lab", "the tenant lab is listed")
     s.press("\r")
-    scene.expect(s, "NoPACs › Tenants › lab", "enter opens the tenant lab")
+    scene.expect(s, "nopacs › Tenants › lab", "enter opens the tenant lab")
     scene.choose(s, "catalog")
     # One patient per patient id sent so far: the seed's two, and any an earlier scenario sent.
     n = len(scene.sent)
@@ -30,7 +30,7 @@ def run(scene):
     scene.expect(s, "Instances of ser-", "enter lists the series' instances")
     scene.expect(s, "[3 rows]", "three instances")
     path = s.screen.text().split("\n")[0]
-    scene.require(re.fullmatch(r"NoPACs › Tenants › lab › catalog › pat-\w+ › stu-\w+ › ser-\w+\s*", path) is not None,
+    scene.require(re.fullmatch(r"nopacs › Tenants › lab › catalog › pat-\w+ › stu-\w+ › ser-\w+\s*", path) is not None,
                   "the path line names tenant, patient, study and series (%r)" % path.strip(), s)
     # The UID column is cut, so each row is checked by its prefix against the UIDs pydicom reads from the files sent.
     sent = sop_uids(scene.sent["TUI-A"])

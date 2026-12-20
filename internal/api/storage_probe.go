@@ -190,9 +190,7 @@ func directoryFault(err error) v1.StorageFault {
 // S3 driver keeps none of the SDK's or the network's text, and marks each
 // cause a caller tells apart with one of its classes (internal/blob/s3,
 // errors.go), which are read here, never its words; what it marks with none
-// is a store that could not be reached or did not answer in time. A TLS
-// failure is among what could not be reached, so it is answered
-// unreachable: TLS_FAILED needs the driver to tell it apart.
+// is a store that could not be reached or did not answer in time.
 func s3Fault(err error) v1.StorageFault {
 	switch {
 	case errors.Is(err, errWrongAnswer):
@@ -201,6 +199,8 @@ func s3Fault(err error) v1.StorageFault {
 		return v1.StorageFault_STORAGE_FAULT_UNREACHABLE
 	case errors.Is(err, s3.ErrAddressNotAllowed):
 		return v1.StorageFault_STORAGE_FAULT_ADDRESS_NOT_ALLOWED
+	case errors.Is(err, s3.ErrTLSFailed):
+		return v1.StorageFault_STORAGE_FAULT_TLS_FAILED
 	case fault.KindOf(err) == fault.NotFound, errors.Is(err, s3.ErrBucketMissing):
 		return v1.StorageFault_STORAGE_FAULT_NOT_FOUND
 	case errors.Is(err, s3.ErrRefused), fault.KindOf(err) == fault.Precondition:

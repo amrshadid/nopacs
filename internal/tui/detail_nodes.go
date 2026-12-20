@@ -23,9 +23,11 @@ const serverDefault = "the server's default"
 func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, recent *recentEvents) []panelSpec {
 	// A block's key is named in its panel only to who may press it: an
 	// admin on the tenant whose key is not masked.
-	adds := func(key string) string {
+	adds := func(words string) string {
 		if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
-			return "; " + key + " adds the service"
+			// The block's action has no letter on the screen: it is reached
+			// by the arrows, from the list of actions below.
+			return "; choose " + words + " under Answers below to add the service"
 		}
 		return ""
 	}
@@ -42,11 +44,11 @@ func receiverPanels(c *ctx, tenant string, rc *v1.Receiver, seen *qrRefusals, re
 		rowsPanel(c, "Limits", receiverLimits(rc)),
 	}
 	if dm := rc.GetDimse(); dm != nil {
-		ps = append(ps, qrPanel(c, dm, adds("Q")))
+		ps = append(ps, qrPanel(c, dm, adds("Query/Retrieve")))
 		if dm.GetQueryRetrieve() != nil || (seen != nil && seen.total > 0) {
 			ps = append(ps, qrRefusalPanel(c, seen))
 		}
-		ps = append(ps, wlPanel(c, dm, adds("W")), commitPanel(c, dm, adds("M")))
+		ps = append(ps, wlPanel(c, dm, adds("worklist")), commitPanel(c, dm, adds("commitment")))
 		if dm.GetCommitment() != nil || (recent != nil && len(recent.lines) > 0) {
 			ps = append(ps, recentPanel(c, recent))
 		}
@@ -147,7 +149,7 @@ func intoPairs(rc *v1.Receiver) []pair {
 		rules = "version " + itoa(int64(v)) + " (choose versions to list them)"
 	}
 	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Namespace", rc.GetNamespace()},
-		{"De-identify", deid}, {"Rule set", rules}}
+		{"De-identify", deid}, {"Deface", defaceWords(rc.GetDeface())}, {"Rule set", rules}}
 }
 
 // receiverLimits are a receiver's bounds: how long a study stays open, the
@@ -244,11 +246,21 @@ func destinationPairs(s *v1.Sender) []pair {
 		return []pair{{"Type", "DICOMweb (STOW-RS)"}, {"URL", output.PeerURL(st.GetUrl(), st.GetUrlWithheld())},
 			{"Sign-in", strings.ToLower(strings.TrimPrefix(st.GetAuthentication().String(), "STOW_AUTHENTICATION_"))},
 			{"User", st.GetUsername()}, {"Header", st.GetHeaderName()}, {"Credential", held}, {"TLS", tlsWords(st.GetTls())},
-			{"Per request", per}, {"Max request", size}}
+			{"Per request", per}, {"Max request", size}, {"Transcoding", transcodeWords(st.GetTranscode())},
+			{"Takes", orWords(strings.Join(st.GetAcceptedSyntaxes(), ", "), "every syntax, as stored")}}
 	}
 	d := s.GetDimse()
 	return []pair{{"Type", "DICOM (DIMSE)"}, {"Host", d.GetHost()}, {"Port", itoa(int64(d.GetPort()))},
-		{"Called AE", d.GetCalledAeTitle()}, {"Calling AE", orWords(d.GetCallingAeTitle(), serverDefault)}, {"TLS", tlsWords(d.GetTls())}}
+		{"Called AE", d.GetCalledAeTitle()}, {"Calling AE", orWords(d.GetCallingAeTitle(), serverDefault)}, {"TLS", tlsWords(d.GetTls())},
+		{"Transcoding", transcodeWords(d.GetTranscode())}}
+}
+
+// transcodeWords is a sender's transcoding mode in words.
+func transcodeWords(t v1.Transcode) string {
+	if t == v1.Transcode_TRANSCODE_NEVER {
+		return "never: stored bytes only"
+	}
+	return "lossless, when the peer needs another syntax"
 }
 
 // senderLimits are how hard a sender may push its peer: associations at once,

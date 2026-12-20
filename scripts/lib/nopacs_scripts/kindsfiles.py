@@ -6,7 +6,7 @@ no two receivers meet the same instance; values planted where a profile
 must find them; a number that tells the file again once its UIDs are
 remapped), and the pairing of what was sent with what was archived by the
 elements of both, which pydicom reads. Plain functions; nothing here imports
-NoPACs' code.
+nopacs' code.
 """
 
 import hashlib

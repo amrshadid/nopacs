@@ -44,6 +44,9 @@ type trialSpec struct {
 	// noun is what is added, for the choices: "storage".
 	noun  string
 	topic topic
+	// purpose is the form's first line: what the thing is for, before what
+	// the form does.
+	purpose string
 	// intro are lines the form says after its own: what the test does and how
 	// long it may take, for a kind whose test reaches a peer.
 	intro []string
@@ -117,9 +120,13 @@ func (fl trialFlow) form(c *ctx) formScreen {
 	if fl.spec.change {
 		intro = "Change the values, then enter tests the change on the server; nothing is saved until you choose to after the test."
 	}
+	lead := []string{intro}
+	if fl.spec.purpose != "" {
+		lead = []string{fl.spec.purpose, intro}
+	}
 	return formScreen{
-		base: base{id: c.newID()}, heading: fl.spec.heading, intro: append([]string{intro}, fl.spec.intro...), fields: fields,
-		verb: "test", topic: fl.spec.topic, refusal: true,
+		base: base{id: c.newID()}, heading: fl.spec.heading, intro: append(lead, fl.spec.intro...), fields: fields,
+		verb: "test", topic: fl.spec.topic, refusal: true, askLeave: true,
 	}
 }
 
@@ -133,7 +140,7 @@ func (fl trialFlow) bind(f formScreen) formScreen {
 		}
 		prev := formValues(f)
 		f.fields = append([]formField{f.fields[i]}, fl.spec.fieldsFor(c, f.value(i), prev)...)
-		f.focus = 0
+		f.focus, f.initial = 0, nil
 		return f, nil
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {

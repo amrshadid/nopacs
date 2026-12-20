@@ -13,6 +13,10 @@ import (
 // about the thing on the screen and not only about the keys.
 type topic string
 
+// helpKey opens the help of a screen that takes text, where "?" is a letter
+// to type. It is the key nano uses for the same.
+const helpKey = "ctrl+g"
+
 // helpPage is what "?" shows for a feature: what it is and why a person uses
 // it, each key with what it changes and whether it asks first, the commands of
 // the command line that do the same, and where to read more.
@@ -94,10 +98,14 @@ func commonKeys(below screen) []keyHelp {
 func newHelp(c *ctx, stack []screen) helpScreen {
 	below := stack[len(stack)-1]
 	page := pageFor(topicOf(stack))
-	// What the page says about a key is added to the screen's own words for it.
-	// The keys are the screen's, so a caller whose grants leave a key out is not
-	// told about it; a page key written with a parenthesis, such as "r (on a
-	// file)", is about a screen opened from this one and is always shown.
+	// Each key is explained by the screen's own words for it and by nothing
+	// else: a page serves every screen of its feature, and one letter means
+	// another thing on another screen of it (a rule added in the editor, a
+	// version made in the list), so the page's words for a letter would
+	// describe a different screen's key. The keys are the screen's, so a
+	// caller whose grants leave a key out is not told about it; a page key
+	// written with a parenthesis, such as "r (on a file)", is about a screen
+	// opened from this one and is always shown.
 	notes := map[string]string{}
 	var opened []keyHelp
 	for _, k := range page.keys {
@@ -107,25 +115,21 @@ func newHelp(c *ctx, stack []screen) helpScreen {
 			notes[k.key] = k.what
 		}
 	}
-	var entries []keyHelp
-	for _, k := range below.keys() {
-		// On a screen with an action list, enter and the arrows work the
-		// list: the page's words for them are about its list screen.
-		if note, ok := notes[k.key]; ok && !below.editing() && !actionListKey(k) {
-			k.what += ": " + note
-		}
-		entries = append(entries, k)
-	}
+	entries := append([]keyHelp{}, below.keys()...)
 	if ph, ok := below.(interface{ placeHelp() []placeEntry }); ok {
 		for _, pe := range ph.placeHelp() {
-			// The page's words about the action are keyed by the letter the
-			// action has in the code, though the screen draws none.
+			// An action the screen draws with no letter is told by the page's
+			// words about it, keyed by the letter it has in the code, in place
+			// of the screen's, never joined to them.
 			what := pe.via + ": " + pe.how
 			if note, ok := notes[pe.letter]; ok && !below.editing() {
 				what = note
 			}
 			entries = append(entries, keyHelp{pe.words, what})
 		}
+	}
+	if _, guarded := below.(guard); below.editing() && !guarded {
+		entries = append(entries, keyHelp{helpKey, "this help, on a screen where ? is a letter to type"})
 	}
 	if !below.editing() {
 		entries = append(entries, opened...)
@@ -216,9 +220,9 @@ func (h helpScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return h, nil
 	}
 	switch k.String() {
-	case "up", "k":
+	case "up":
 		h.scroll = max(h.scroll-1, 0)
-	case "down", "j":
+	case "down":
 		h.scroll = min(h.scroll+1, h.maxScroll(c))
 	case "pgup":
 		h.scroll = max(h.scroll-(c.bodyHeight()-1), 0)

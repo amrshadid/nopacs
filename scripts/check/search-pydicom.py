@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check NoPACs' search answers against a reference filter over the files, read with pydicom.
+"""Check nopacs' search answers against a reference filter over the files, read with pydicom.
 
 The work is in nopacs_scripts.checks.search_pydicom; this file only starts it.
 """

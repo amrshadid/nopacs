@@ -136,8 +136,13 @@ const (
 // states. A Role line not here fails the test, so a change of the proto
 // text is a change of this table, made on purpose.
 var rolePhrases = map[string]roleShape{
-	"admin on the installation.":                 fixedAdmin,
-	"none; any caller the server authenticates.": fixedAuthenticated,
+	"admin on the installation.": fixedAdmin,
+	// A masked admin is refused by package access, after the table's
+	// requirement of an admin on the installation (TestEveryMethod's tables
+	// for the three methods).
+	"admin on the installation, not masked: a masked key is answered permission denied with the message \"a masked key may not make this decision; a person does\".": fixedAdmin,
+	"admin on the installation, not masked (as ListKeyRequests).": fixedAdmin,
+	"none; any caller the server authenticates.":                  fixedAuthenticated,
 	// The table lets any authenticated caller reach RotateKey; package access
 	// decides admin or the key itself before anything else (TestRotateKey*
 	// there, and the API's own test of a key rotating another).
@@ -251,10 +256,9 @@ var destinationWhen = map[string]func(proto.Message) bool{
 	nopacsv1connect.CorrectionServiceMoveProcedure:         nil,
 	nopacsv1connect.CorrectionServiceMergeProcedure:        nil,
 	nopacsv1connect.TransferServiceCreateTransferProcedure: nil,
-	nopacsv1connect.JobServiceCreateJobProcedure: func(m proto.Message) bool {
-		r, _ := m.(*v1.CreateJobRequest)
-		return r.GetSend() != nil
-	},
+	// A send job is not here: a masked key may make one to a sender its
+	// tenant lists for it, which the handler judges, so the requirement
+	// lets it through (TestMaskedKeySendsOnlyToListedSenders).
 	nopacsv1connect.ReceiverServiceCreateReceiverProcedure: func(m proto.Message) bool {
 		r, _ := m.(*v1.CreateReceiverRequest)
 		return forwards(r.GetReceiver()) || r.GetReceiver().GetDimse().GetQueryRetrieve() != nil ||
@@ -317,11 +321,12 @@ var writesValues = map[string]bool{
 }
 
 // deletesInBulk names the methods whose every request deletes many targets
-// at once, or lets such a deletion go on, which a masked key is refused
-// (access.Requirement.DeletesInBulk). A method not here never does.
+// at once, which a masked key is refused (access.Requirement.DeletesInBulk).
+// A method not here never does by its request alone: ResumeJob lets a batch
+// delete go on or a send, which only the job says, and refuses the first to a
+// masked key itself.
 var deletesInBulk = map[string]bool{
 	nopacsv1connect.CorrectionServiceDeleteBatchProcedure:            true,
-	nopacsv1connect.JobServiceResumeJobProcedure:                     true,
 	nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: true,
 }
 
@@ -341,6 +346,10 @@ var personsDecision = map[string]bool{
 	nopacsv1connect.TenantServiceDeleteTenantProcedure:      true,
 	nopacsv1connect.CorrectionServiceAllowArrivalsProcedure: true,
 	nopacsv1connect.TenantServiceRestoreTenantProcedure:     true,
+	// What the tenant's search tables keep, and the job over every series
+	// that fills or empties them.
+	nopacsv1connect.SearchServiceAddSearchAttributeProcedure:    true,
+	nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: true,
 }
 
 // keepsIdentified says whether a request decides whether or how identified
@@ -468,6 +477,15 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 		}
 	}
 	for proc, text := range lines {
+		// The two methods a caller without a key makes are judged by the
+		// server's front step, not by the method table (keylessProcedures);
+		// their Role lines say none.
+		if keylessProcedures[proc] {
+			if !strings.HasPrefix(text, "none; ") {
+				t.Errorf("%s is called without a key, but its Role line is %q", proc, text)
+			}
+			continue
+		}
 		var m requirementTable = api.Methods{}
 		if inServices(notServed, proc) {
 			// What is not served is left out of contractMethods, which

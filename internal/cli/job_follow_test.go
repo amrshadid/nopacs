@@ -56,6 +56,21 @@ func TestJobWatchFollowsWhenTheServerEndsTheStream(t *testing.T) {
 	}
 }
 
+// TestRebuildReplaceWaitFollowsIntoTheNewHistory guards "job rebuild --mode
+// replace --wait": replacing the catalog begins a new event history, so the
+// server refuses the cursor the command follows from. The command goes on
+// from the feed's position now and ends as the job ends, not with the
+// refusal of its cursor.
+func TestRebuildReplaceWaitFollowsIntoTheNewHistory(t *testing.T) {
+	r := jobRig(t)
+	r.fake.FailAfter(nopacsv1connect.MonitorServiceWatchProcedure, 0, connect.CodeOutOfRange, "EVENT_HISTORY_CHANGED: the cursor belongs to another history of the tenant's event feed")
+	finishLater(t, r, "job_1", v1.JobState_JOB_STATE_DONE)
+	res := r.run("job", "rebuild", "lab1", "--mode", "replace", "--yes", "--wait")
+	if res.code != 0 || res.stderr != "" || field(res.stdout, "State") != "done" {
+		t.Fatalf("a replace followed into the feed's new history: %+v", res)
+	}
+}
+
 // TestJobCreateWait guards "job create --wait": it follows the job it made
 // as "job watch" does, across streams the server ends, and its exit code
 // says how the job ended: 0 done, 1 for any other end.

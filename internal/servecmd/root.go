@@ -72,8 +72,8 @@ func Command(env Env) *cobra.Command {
 	}
 	root := &cobra.Command{
 		Use:   ProgramName,
-		Short: "Run a NoPACs installation, and the commands that touch its data directory while the server is stopped",
-		Long: `nopacs-server runs a NoPACs installation: init makes the data directory, the
+		Short: "Run a nopacs installation, and the commands that touch its data directory while the server is stopped",
+		Long: `nopacs-server runs a nopacs installation: init makes the data directory, the
 key file and the master database; serve runs the server; backup, tenant import
 and the rest touch the data directory with the server stopped. Everything else
 is done through the server's API with the nopacs command line.
@@ -107,7 +107,7 @@ missing or damaged).`,
 		},
 	}
 	tenant.AddCommand(TenantImport(opts))
-	root.AddCommand(versionCommand(env), licensesCommand(env), Init(opts), Serve(opts), Backup(opts), tenant)
+	root.AddCommand(versionCommand(env), licensesCommand(env), Init(opts), Serve(opts), Backup(opts), Key(opts), tenant)
 	own(root)
 	return root
 }
@@ -144,7 +144,8 @@ func licensesCommand(env Env) *cobra.Command {
 		Use:   "licenses",
 		Short: "Print the third-party licenses of this program",
 		Long: `Print the license of Go and of every module this program is built from, in
-full, as their terms require to accompany the program. NoPACs itself is under
+full, as their terms require to accompany the program, and the notice of the
+head template the defacing of head MR and CT series uses. nopacs itself is under
 the Apache License, Version 2.0. It is the same text the nopacs command line
 prints.`,
 		Example: `  nopacs-server licenses`,

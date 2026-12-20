@@ -137,6 +137,20 @@ func (c *Confirmations) IssueKeeping(patient, kept string) (string, time.Time, e
 // differ by mistake does not cost the person the preview they read. It
 // returns what IssueKeeping kept with the token.
 func (c *Confirmations) Redeem(token, patient string) (string, error) {
+	return c.check(token, patient, true)
+}
+
+// Peek is Redeem that leaves the token usable: a tool checks the token, and
+// reads what was kept with it, before it asks the person to approve the
+// change (Approver), and redeems it only once they have, so a question that
+// is declined or never answered does not spend a token that was never
+// good.
+func (c *Confirmations) Peek(token, patient string) (string, error) {
+	return c.check(token, patient, false)
+}
+
+// check is Redeem, which spends the token when spend is set, and Peek.
+func (c *Confirmations) check(token, patient string, spend bool) (string, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) != tokenLen {
 		return "", ErrTokenMalformed
@@ -163,7 +177,9 @@ func (c *Confirmations) Redeem(token, patient string) (string, error) {
 	if !ok {
 		return "", ErrTokenUsed
 	}
-	delete(c.pending, nonce)
+	if spend {
+		delete(c.pending, nonce)
+	}
 	return p.kept, nil
 }
 

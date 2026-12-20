@@ -14,6 +14,7 @@ import { file_nopacs_v1_backup } from "../src/gen/nopacs/v1/backup_pb.js";
 import { file_nopacs_v1_catalog } from "../src/gen/nopacs/v1/catalog_pb.js";
 import { file_nopacs_v1_correction } from "../src/gen/nopacs/v1/correction_pb.js";
 import { file_nopacs_v1_data } from "../src/gen/nopacs/v1/data_pb.js";
+import { file_nopacs_v1_dataset } from "../src/gen/nopacs/v1/dataset_pb.js";
 import { file_nopacs_v1_deid } from "../src/gen/nopacs/v1/deid_pb.js";
 import { file_nopacs_v1_job } from "../src/gen/nopacs/v1/job_pb.js";
 import { file_nopacs_v1_metadata } from "../src/gen/nopacs/v1/metadata_pb.js";
@@ -21,6 +22,8 @@ import { file_nopacs_v1_monitor } from "../src/gen/nopacs/v1/monitor_pb.js";
 import { file_nopacs_v1_profile } from "../src/gen/nopacs/v1/profile_pb.js";
 import { file_nopacs_v1_quarantine } from "../src/gen/nopacs/v1/quarantine_pb.js";
 import { file_nopacs_v1_receiver } from "../src/gen/nopacs/v1/receiver_pb.js";
+import { file_nopacs_v1_rejection } from "../src/gen/nopacs/v1/rejection_pb.js";
+import { file_nopacs_v1_download } from "../src/gen/nopacs/v1/download_pb.js";
 import { file_nopacs_v1_reception } from "../src/gen/nopacs/v1/reception_pb.js";
 import { file_nopacs_v1_replica } from "../src/gen/nopacs/v1/replica_pb.js";
 import { file_nopacs_v1_retention } from "../src/gen/nopacs/v1/retention_pb.js";
@@ -31,8 +34,10 @@ import { file_nopacs_v1_transfer } from "../src/gen/nopacs/v1/transfer_pb.js";
 import { file_nopacs_v1_webhook } from "../src/gen/nopacs/v1/webhook_pb.js";
 import { file_nopacs_v1_node } from "../src/gen/nopacs/v1/node_pb.js";
 import { file_nopacs_v1_worklist } from "../src/gen/nopacs/v1/worklist_pb.js";
+import { file_nopacs_v1_topic } from "../src/gen/nopacs/v1/topic_pb.js";
 import { file_nopacs_v1_settings, SettingSource } from "../src/gen/nopacs/v1/settings_pb.js";
 import { file_nopacs_v1_storage } from "../src/gen/nopacs/v1/storage_pb.js";
+import { file_nopacs_v1_study_link } from "../src/gen/nopacs/v1/study_link_pb.js";
 import { DatabaseType, file_nopacs_v1_tenant, TenantState } from "../src/gen/nopacs/v1/tenant_pb.js";
 import { freePort, Server, silentServer } from "./server.js";
 
@@ -45,6 +50,7 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   CatalogService: "catalog",
   CorrectionService: "corrections",
   DataService: "data",
+  DatasetService: "datasets",
   DeidService: "deid",
   JobService: "jobs",
   MetadataService: "metadata",
@@ -52,6 +58,8 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   NodeService: "nodes",
   ProfileService: "profiles",
   QuarantineService: "quarantine",
+  RejectionService: "rejections",
+  DownloadService: "downloads",
   ReceiverService: "receivers",
   ReceptionService: "receptions",
   ReplicaService: "replicas",
@@ -61,7 +69,9 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   SenderService: "senders",
   SettingsService: "settings",
   StorageService: "storages",
+  StudyLinkService: "studyLinks",
   TenantService: "tenants",
+  TopicService: "topics",
   TransferService: "transfers",
   WebhookService: "webhooks",
   WorklistService: "worklist",
@@ -74,7 +84,9 @@ const FILES = [
   file_nopacs_v1_quarantine, file_nopacs_v1_receiver, file_nopacs_v1_reception, file_nopacs_v1_replica,
   file_nopacs_v1_retention, file_nopacs_v1_route, file_nopacs_v1_search, file_nopacs_v1_sender,
   file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant, file_nopacs_v1_transfer,
-  file_nopacs_v1_webhook, file_nopacs_v1_node, file_nopacs_v1_worklist,
+  file_nopacs_v1_webhook, file_nopacs_v1_node, file_nopacs_v1_worklist, file_nopacs_v1_topic,
+  file_nopacs_v1_rejection, file_nopacs_v1_download, file_nopacs_v1_study_link,
+  file_nopacs_v1_dataset,
 ];
 const SERVICES = FILES.flatMap((f) => f.services);
 

@@ -2,7 +2,7 @@
 
 # API reference
 
-<!-- description: Every service and method of the NoPACs API, from its protobuf contract: paths, streaming, the role each needs, and what it does. -->
+<!-- description: Every service and method of the nopacs API, from its protobuf contract: paths, streaming, the role each needs, and what it does. -->
 
 This page lists every service and method of the API, made from the contract in `api/proto/nopacs/v1`: its
 paths, whether it streams, the role it needs and what it does. The contract's own comments, which this page
@@ -90,7 +90,7 @@ console.log(await nopacs.access.whoAmI({}));
 
 **Not on this page.** DICOMweb (`/tenants/<tenant>/dicom-web`, [DICOMweb](../api/dicomweb.md)), the FHIR
 ImagingStudy feed ([FHIR](../use/fhir.md)), the MCP server ([AI assistants over MCP](../use/mcp.md)), the download
-links ([links](../use/links.md)) and the health service ([Is the server up](../operate/health.md)) are served
+links ([links](../use/links.md)), the download package links ([packages](../use/packages.md)), the DICOMweb root of a study link ([study links](../use/study-links.md)) and the health service ([Is the server up](../operate/health.md)) are served
 beside this API and are not methods of the contract.
 
 ## Services and methods
@@ -117,6 +117,11 @@ AccessService manages keys and the grants that give them roles, and tells a call
 | `ExtendKey` | `/nopacs.v1.AccessService/ExtendKey` | no | admin on the installation | ExtendKey moves the end of a key that works and does expire to a later time, in place: its id, its secret, its grants and its rules stay, so whoever holds it changes nothing. |
 | `SetKeyRules` | `/nopacs.v1.AccessService/SetKeyRules` | no | admin on the installation | SetKeyRules replaces where a key may be used from: its networks and the client certificate it must come with. |
 | `ReinstateKeys` | `/nopacs.v1.AccessService/ReinstateKeys` | no | admin on the installation | ReinstateKeys lets suspended keys work again off the local socket (Key.suspended). |
+| `RequestKey` | `/nopacs.v1.AccessService/RequestKey` | no | none; the caller holds no key | RequestKey asks for a key by a person who holds none: the one method, with KeyRequestStatus, that a request without a key may call. |
+| `KeyRequestStatus` | `/nopacs.v1.AccessService/KeyRequestStatus` | no | none; the key of the request, pending or not | KeyRequestStatus answers the asker of a request where it stands. |
+| `ListKeyRequests` | `/nopacs.v1.AccessService/ListKeyRequests` | no | admin on the installation, not masked: a masked key is answered permission denied with the message "a masked key may not make this decision; a person does" | ListKeyRequests answers the key requests, oldest first, without their codes or hashes. |
+| `ApproveKeyRequest` | `/nopacs.v1.AccessService/ApproveKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | ApproveKeyRequest makes the key a pending request asks for, with one grant on its tenant, when the code the asker read out matches. |
+| `RefuseKeyRequest` | `/nopacs.v1.AccessService/RefuseKeyRequest` | no | admin on the installation, not masked (as ListKeyRequests) | RefuseKeyRequest refuses one pending request, or every pending one (all_pending), on one tenant or on all, with a reason the asker is shown by KeyRequestStatus. |
 
 ### AuditService
 
@@ -190,6 +195,19 @@ DataService answers the archived instances of a tenant: the DICOM files of an in
 | `ReadFiles` | `/nopacs.v1.DataService/ReadFiles` | server | reader on the tenant | ReadFiles streams the instances of one instance, one series, one study or one patient, in the order of the tuple (study label, series label, instance id). |
 | `MakeLinks` | `/nopacs.v1.DataService/MakeLinks` | no | reader on the tenant | MakeLinks makes download links: for one instance, or for each instance of a series, a URL that any HTTP client fetches without a key (a browser, a tool. |
 
+### DatasetService
+
+DatasetService makes dataset snapshots: the list, never changed once made, of the instances a search or a list of UIDs named at one moment, each with the SHA-256 of its bytes.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreateDataset` | `/nopacs.v1.DatasetService/CreateDataset` | no | operator on the tenant | CreateDataset makes a snapshot of the instances a search finds, of those under the UIDs given, or of both together, each once. |
+| `GetDataset` | `/nopacs.v1.DatasetService/GetDataset` | no | reader on the tenant | GetDataset answers a snapshot: its moment, its totals and its digest. |
+| `ListDatasets` | `/nopacs.v1.DatasetService/ListDatasets` | no | reader on the tenant | ListDatasets answers a page of the tenant's snapshots, newest first. |
+| `ListDatasetMembers` | `/nopacs.v1.DatasetService/ListDatasetMembers` | no | reader on the tenant | ListDatasetMembers answers a page of a snapshot's members, in the order of the digest's lines, as they were at its moment. |
+| `ResolveDataset` | `/nopacs.v1.DatasetService/ResolveDataset` | no | reader on the tenant | ResolveDataset answers a page of a snapshot's members with what became of each, and how many of the page are in each state. |
+| `DeleteDataset` | `/nopacs.v1.DatasetService/DeleteDataset` | no | operator on the tenant | DeleteDataset removes a snapshot: its list, and no file. |
+
 ### DeidService
 
 DeidService reaches what a tenant's de-identification keeps that is keyed by an original value.
@@ -206,6 +224,18 @@ DeidService reaches what a tenant's de-identification keeps that is keyed by an 
 | `DeletePixelTemplate` | `/nopacs.v1.DeidService/DeletePixelTemplate` | no | admin on the tenant | DeletePixelTemplate removes the template of one device, size and SOP class. |
 | `ListPixelTemplates` | `/nopacs.v1.DeidService/ListPixelTemplates` | no | operator on the tenant | ListPixelTemplates answers a page of the tenant's pixel templates, in order of manufacturer, model, rows, columns, SOP class and station, each as it was written. |
 
+### DownloadService
+
+DownloadService makes download packages.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreatePackage` | `/nopacs.v1.DownloadService/CreatePackage` | no | reader on the tenant | CreatePackage resolves a set to its instances, freezes it as a package and answers the package, its token (once) and the URL path of each part. |
+| `PlanPackage` | `/nopacs.v1.DownloadService/PlanPackage` | no | reader on the tenant | PlanPackage answers what CreatePackage would make from the same request, and writes nothing. |
+| `GetPackage` | `/nopacs.v1.DownloadService/GetPackage` | no | reader on the tenant | GetPackage answers a package: its state, its totals and what it left out. |
+| `ListPackages` | `/nopacs.v1.DownloadService/ListPackages` | no | reader on the tenant | ListPackages answers a page of the packages the caller may see, newest first. |
+| `RevokePackage` | `/nopacs.v1.DownloadService/RevokePackage` | no | reader on the tenant | RevokePackage ends a package's link now: its next request, and the next range of a download in progress, is answered 410 Gone. |
+
 ### JobService
 
 JobService makes, reads, cancels and retries a tenant's jobs.
@@ -217,7 +247,7 @@ JobService makes, reads, cancels and retries a tenant's jobs.
 | `ListJobs` | `/nopacs.v1.JobService/ListJobs` | no | reader on the tenant | ListJobs answers a tenant's jobs, newest first by their create_time, filtered by state, sender and time. |
 | `CancelJob` | `/nopacs.v1.JobService/CancelJob` | no | operator on the tenant | CancelJob ends a queued or running job as canceled. |
 | `PauseJob` | `/nopacs.v1.JobService/PauseJob` | no | operator on the tenant | PauseJob pauses a queued or running job: it stays in its state, with Job.paused set and its reason "paused", and starts no more work until ResumeJob. |
-| `ResumeJob` | `/nopacs.v1.JobService/ResumeJob` | no | operator on the tenant, never a masked key: a person decides how much of the archive goes at once, and where | ResumeJob lets a paused job go on from where it stopped. |
+| `ResumeJob` | `/nopacs.v1.JobService/ResumeJob` | no | operator on the tenant | ResumeJob lets a paused job go on from where it stopped. |
 | `RetryJob` | `/nopacs.v1.JobService/RetryJob` | no | operator on the tenant | RetryJob sends again what an ended job did not send: its refused instances and those it never sent, once their cause is mended (a peer that takes the SOP class now, say). |
 | `ListJobFailures` | `/nopacs.v1.JobService/ListJobFailures` | no | reader on the tenant | ListJobFailures answers the instances a job's peer refused, or that were refused before they reached it, each with its reason. |
 | `ListImportFiles` | `/nopacs.v1.JobService/ListImportFiles` | no | operator on the tenant | ListImportFiles answers the files of an import job that did not reach the archive, each by its path under the root, with why. |
@@ -313,6 +343,16 @@ ReceptionService reads a tenant's receptions, and settles those that failed.
 | `RetryReception` | `/nopacs.v1.ReceptionService/RetryReception` | no | operator on the tenant | RetryReception runs a failed reception's files again, once its cause is mended (a storage that answers again, say). |
 | `DiscardReception` | `/nopacs.v1.ReceptionService/DiscardReception` | no | operator on the tenant | DiscardReception removes a failed reception's files that were not archived from the server's incoming area, for good, with a reason that must be given. |
 
+### RejectionService
+
+RejectionService reads the rejection notes a tenant applied and undoes them.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `ListRejections` | `/nopacs.v1.RejectionService/ListRejections` | no | reader on the tenant | ListRejections answers the tenant's rejections, newest first. |
+| `GetRejection` | `/nopacs.v1.RejectionService/GetRejection` | no | reader on the tenant | GetRejection answers one rejection with its targets. |
+| `UndoRejection` | `/nopacs.v1.RejectionService/UndoRejection` | no | writer on the tenant | UndoRejection undoes every correction the rejection made that is still undoable, with the reason given; FailedPrecondition when none is (all purged). |
+
 ### ReplicaService
 
 ReplicaService keeps second copies of a tenant's archive.
@@ -363,13 +403,19 @@ RouteService keeps each receiver's routing rule sets: which storage and profile 
 
 ### SearchService
 
-SearchService finds the patients, studies and series of a tenant by a condition on the values their files hold, in the condition language a receiver's routing rules are written in.
+SearchService finds the patients, studies, series and instances of a tenant by a condition on the values their files hold.
 
 | Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
 |---|---|---|---|---|
-| `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies or series of a tenant that meet a condition, with a count and the values of one field when asked. |
+| `Search` | `/nopacs.v1.SearchService/Search` | no | reader on the tenant | Search answers a page of the patients, studies, series or instances of a tenant that meet a condition, with a count and the values of one field when asked. |
 | `ListSearchAttributes` | `/nopacs.v1.SearchService/ListSearchAttributes` | no | reader on the tenant | ListSearchAttributes answers the attributes the search tables hold and whether each is ready to search. |
 | `BackfillAttribute` | `/nopacs.v1.SearchService/BackfillAttribute` | no | admin on the tenant | BackfillAttribute makes the job (SearchBackfillJob) that fills the search tables for the series archived before an attribute was added. |
+| `AddSearchAttribute` | `/nopacs.v1.SearchService/AddSearchAttribute` | no | admin on the tenant | AddSearchAttribute adds a DICOM attribute outside the built-in list to what the tenant's searches can name. |
+| `RemoveSearchAttribute` | `/nopacs.v1.SearchService/RemoveSearchAttribute` | no | admin on the tenant | RemoveSearchAttribute removes an extra attribute the tenant added. |
+| `SaveSearch` | `/nopacs.v1.SearchService/SaveSearch` | no | reader on the tenant | SaveSearch keeps a search by name in the tenant: its level, condition, order and a description, which SearchRequest.saved_search runs in their place. |
+| `GetSavedSearch` | `/nopacs.v1.SearchService/GetSavedSearch` | no | reader on the tenant | GetSavedSearch answers a saved search the caller may see: its own, one a key it was rotated from made, a shared one, or any for an admin of the tenant. |
+| `ListSavedSearches` | `/nopacs.v1.SearchService/ListSavedSearches` | no | reader on the tenant | ListSavedSearches answers a page of the saved searches the caller may see, as GetSavedSearch answers each, in order of name. |
+| `DeleteSavedSearch` | `/nopacs.v1.SearchService/DeleteSavedSearch` | no | reader on the tenant | DeleteSavedSearch removes a saved search: one's own private one as a reader, a shared one as a writer, any as an admin of the tenant. |
 
 ### SenderService
 
@@ -409,6 +455,17 @@ StorageService adds, reads, changes, removes and tests a tenant's storages.
 | `DeleteStorage` | `/nopacs.v1.StorageService/DeleteStorage` | no | admin on the tenant | DeleteStorage removes a storage's configuration from a tenant. |
 | `TestStorage` | `/nopacs.v1.StorageService/TestStorage` | no | admin on the tenant | TestStorage writes one small object of random bytes to the storage, reads it back, compares its SHA-256 with what was written, and removes it, and reports each step. |
 
+### StudyLinkService
+
+StudyLinkService makes study links: a link lets its holder's DICOMweb viewer read one study of a tenant, read-only, until the link expires or is revoked.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `CreateStudyLink` | `/nopacs.v1.StudyLinkService/CreateStudyLink` | no | reader on the tenant | CreateStudyLink makes a link to one study and answers it with its token, once, and the DICOMweb root that holds the token. |
+| `GetStudyLink` | `/nopacs.v1.StudyLinkService/GetStudyLink` | no | reader on the tenant | GetStudyLink answers a link: the study it opens as the tenant holds it now, its state and its times. |
+| `ListStudyLinks` | `/nopacs.v1.StudyLinkService/ListStudyLinks` | no | reader on the tenant | ListStudyLinks answers a page of the links the caller may see, newest first. |
+| `RevokeStudyLink` | `/nopacs.v1.StudyLinkService/RevokeStudyLink` | no | reader on the tenant | RevokeStudyLink ends a link now: its next request is refused, and an answer in progress is cut within seconds. |
+
 ### TenantService
 
 TenantService creates, reads, lists and removes tenants: the independent archives of an installation, each with its own database.
@@ -421,6 +478,18 @@ TenantService creates, reads, lists and removes tenants: the independent archive
 | `DeleteTenant` | `/nopacs.v1.TenantService/DeleteTenant` | no | admin on the installation | DeleteTenant unregisters a tenant. |
 | `ReclaimTenant` | `/nopacs.v1.TenantService/ReclaimTenant` | no | admin on the installation | ReclaimTenant undoes a hand-off whose import never happened (BackupService.ExportTenant): a moved tenant becomes ready again here, and writes again. |
 | `RestoreTenant` | `/nopacs.v1.TenantService/RestoreTenant` | no | admin on the installation | RestoreTenant registers again a tenant DeleteTenant removed, from the database its removal left in place, under the id it had. |
+
+### TopicService
+
+TopicService keeps the topics of a tenant's patients, studies and series.
+
+| Method | gRPC path (Connect: `POST` the same) | Streams | Role and scope | What it does |
+|---|---|---|---|---|
+| `AddTopics` | `/nopacs.v1.TopicService/AddTopics` | no | writer on the tenant | AddTopics adds topics to a patient, a study or a series. |
+| `RemoveTopics` | `/nopacs.v1.TopicService/RemoveTopics` | no | writer on the tenant | RemoveTopics removes topics from a patient, a study or a series. |
+| `GetTopics` | `/nopacs.v1.TopicService/GetTopics` | no | reader on the tenant | GetTopics answers the topics of a patient, a study or a series, each with when it was added and by which key. |
+| `ListTopicNames` | `/nopacs.v1.TopicService/ListTopicNames` | no | reader on the tenant | ListTopicNames answers a page of the topic names in use, each with its level and how many rows of that level hold it, by level (patient, study, series) and then name. |
+| `ChangeTopicsBySearch` | `/nopacs.v1.TopicService/ChangeTopicsBySearch` | no | writer on the tenant | ChangeTopicsBySearch adds or removes names on every patient, study or series a search finds (SearchService.Search's query language), up to 100000 rows. |
 
 ### TransferService
 
@@ -462,4 +531,4 @@ WorklistService keeps a tenant's worklist.
 | `GetStep` | `/nopacs.v1.WorklistService/GetStep` | no | operator on the tenant | GetStep answers one step with its values: its attributes as DICOM JSON, its Study Instance UID and its scheduled start. |
 | `ListSteps` | `/nopacs.v1.WorklistService/ListSteps` | no | reader on the tenant; operator on the tenant to filter by Study Instance UID, since looking a study up by an identifier the caller already holds is a search for a person's data | ListSteps answers a page of the tenant's steps, ordered by id, without their values or scheduled start (and, below operator or to a masked key. |
 
-The contract has 27 services and 174 methods.
+The contract has 32 services and 208 methods.

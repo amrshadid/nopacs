@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -48,10 +49,10 @@ func mcpCall[T any](ctx context.Context, t *mcpTools, what string, fn func(conte
 func (t *mcpTools) fail(err error) error {
 	var ce *client.CallError
 	isCall := errors.As(err, &ce)
-	// The server sends its request id with every answer, refusals included;
-	// a call without one never reached it.
-	_, detailed := client.DetailOf(err)
-	if (isCall && ce.RequestID == "") || (!isCall && !detailed) {
+	// The server sends its request id with every answer to a call, refusals
+	// included; a stream's refusal carries none, and is told by the error
+	// the server sent. Anything else never reached it.
+	if !client.Answered(err) && (!isCall || ce.RequestID == "") {
 		what := "the call"
 		if isCall {
 			what = ce.What
@@ -59,6 +60,13 @@ func (t *mcpTools) fail(err error) error {
 		t.a.line("mcp: " + what + ": " + fault.Message(err))
 		return errors.New("UNAVAILABLE: " + what + ": the archive did not answer; try again")
 	}
+	return mcpRefusal(err)
+}
+
+// mcpRefusal words an answer the server sent, as fail describes.
+func mcpRefusal(err error) error {
+	var ce *client.CallError
+	isCall := errors.As(err, &ce)
 	code := codes.Code(fault.KindOf(err))
 	reason := ""
 	var retry float64
@@ -393,7 +401,41 @@ func (t *mcpTools) studyCompletion(ctx context.Context, args mcp.Args) (string, 
 	return rowsAnswer("arrivals", rows, "", map[string]any{"settled": res.GetSettled(), "arrivalsTruncated": res.GetArrivalsTruncated()})
 }
 
-// agentGuide answers agent_guide.
+// agentGuide answers agent_guide: the text that tells a program how to use the
+// command line, then each command no tool of this server runs, with its reason,
+// for the person to run.
 func (t *mcpTools) agentGuide(context.Context, mcp.Args) (string, error) {
-	return guideText(t.root)
+	text, err := guideText(t.root)
+	if err != nil {
+		return "", err
+	}
+	return text + "\n" + mcpHandOverGuide(t.root), nil
+}
+
+// mcpHandOverGuide lists every command no tool runs, with the command line for
+// the person to run themselves and the reason, so an assistant that meets a
+// refusal or a request outside its tools has the answer to give.
+func mcpHandOverGuide(root *cobra.Command) string {
+	paths := make([]string, 0, len(mcpCommands))
+	for path, c := range mcpCommands {
+		if c.tool == "" {
+			paths = append(paths, path)
+		}
+	}
+	slices.Sort(paths)
+	var b strings.Builder
+	b.WriteString("COMMANDS NO TOOL OF THIS SERVER RUNS\n\nGive the person the command line and the reason; they run it themselves with their own key.\n")
+	for _, path := range paths {
+		cmd := commandAt(root, path)
+		if cmd == nil {
+			continue
+		}
+		c := mcpCommands[path]
+		fmt.Fprintf(&b, "- nopacs %s: %s", mcpUsage(cmd), c.why)
+		if c.note != "" {
+			b.WriteString(": " + c.note)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }

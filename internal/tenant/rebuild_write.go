@@ -64,7 +64,9 @@ type RebuiltInstance struct {
 	// Offset and Length place it in the object; Size is its file's size.
 	Offset, Length, Size int64
 	// ReceivedSHA256 is the checksum it was received with, ArchivedSHA256
-	// that of the object.
+	// that of the object. Its CRC-32 is not recorded: the series' metadata
+	// file and manifest do not hold it, so a rebuilt instance has it
+	// unknown until FillInstanceCRC32 makes it known.
 	ReceivedSHA256, ArchivedSHA256 SHA256
 	// Profile is the profile version that de-identified it; zero for one
 	// archived as received.
@@ -76,6 +78,11 @@ type RebuiltInstance struct {
 	// Reception names the reception that confirmed it; HeldAt is when.
 	Reception string
 	HeldAt    time.Time
+	// Search is its instance search row, read from its own line of the
+	// series' metadata (search.ExtractInstanceJSON of the data set the line
+	// keeps), as the archive step wrote it; the zero row, the catalog's
+	// columns only, for a line that keeps none. The activation writes it.
+	Search search.InstanceRow
 }
 
 // RebuildSeriesWrite is one write of a build (RebuildSeries).

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 
@@ -22,13 +21,9 @@ import (
 // instanceLine is what an instance's line of its series' metadata file says
 // that the catalog's row does not: its SOP class and Instance Number, as
 // its archived header holds them, the transfer syntax its file is stored
-// in, and the size of its pixels decoded.
+// in.
 type instanceLine struct {
 	sopClass, instanceNumber, syntax string
-	// decoded is Rows × Columns × Number of Frames × Samples per Pixel ×
-	// the bytes of Bits Allocated (PS3.3 C.7.6.3, C.7.6.6), the bytes its
-	// pixels take decoded; zero for a line without them.
-	decoded int64
 }
 
 // errNoMetadata is a series whose metadata file is missing or not in its
@@ -114,44 +109,20 @@ func lineOf(in sidecar.Instance) instanceLine {
 	}
 	l.sopClass = firstText(members["00080016"].Value)
 	l.instanceNumber = firstText(members["00200013"].Value)
-	number := func(key string, absent int64) int64 {
-		n, err := strconv.ParseInt(firstText(members[key].Value), 10, 64)
-		if err != nil {
-			return absent
-		}
-		return n
-	}
-	l.decoded = decodedSize(number("00280010", 0), number("00280011", 0), number("00280008", 1),
-		number("00280002", 1), number("00280100", 0))
 	return l
 }
 
-// decodedSize returns the bytes of pixels of the given rows, columns,
-// frames, samples per pixel and bits allocated, decoded: zero when one is
-// not positive, and the largest int64 when the product passes it, so a
-// header that claims too much is taken at its word, never wrapped.
-func decodedSize(rows, columns, frames, samples, bits int64) int64 {
-	factors := []int64{rows, columns, frames, samples, (bits + 7) / 8}
-	n := int64(1)
-	for _, f := range factors {
-		if f <= 0 {
-			return 0
-		}
-		if n > math.MaxInt64/f {
-			return math.MaxInt64
-		}
-		n *= f
-	}
-	return n
-}
-
-// personNames reads the first line of a series' metadata file and returns
+// personNames reads the line of the instance uid, the lowest the catalog
+// shows of a series, in the series' metadata file and returns
 // the values of the person-name attributes tags as the archived header
 // holds them: each value's component groups joined by "=" (PS3.5 6.2,
 // PS3.18 F.2.2), several values by "\". The search tables keep each group
 // apart, without their order, so an answer of a name is read here. An
-// attribute the line lacks is left out.
-func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries, tags []uint32) (map[uint32]string, error) {
+// attribute the line lacks is left out; nil is a line that cannot say, its
+// data set omitted for its length (namesOf) or the file holding no such line.
+// The lines before it are of instances a delete hides, which stay until the
+// purge: the names of those are not the series' any more.
+func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries, uid string, tags []uint32) (map[uint32]string, error) {
 	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	key, err := layout.MetadataKey(path)
 	if err != nil {
@@ -165,20 +136,41 @@ func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.Cata
 		return nil, err
 	}
 	defer func() { _ = rc.Close() }()
-	in, _, err := sidecar.NewReader(rc).Next()
-	switch {
-	case errors.Is(err, io.EOF), errors.Is(err, sidecar.ErrFormat), errors.Is(err, sidecar.ErrOrder):
-		return nil, errNoMetadata
-	case err != nil:
-		return nil, err
+	return namesIn(rc, uid, tags)
+}
+
+// namesIn is personNames over the metadata file read from r.
+func namesIn(r io.Reader, uid string, tags []uint32) (map[uint32]string, error) {
+	rd := sidecar.NewReader(r)
+	for read := 0; ; read++ {
+		in, _, err := rd.Next()
+		switch {
+		case errors.Is(err, io.EOF) && read > 0:
+			return nil, nil
+		case errors.Is(err, io.EOF), errors.Is(err, sidecar.ErrFormat), errors.Is(err, sidecar.ErrOrder):
+			return nil, errNoMetadata
+		case err != nil:
+			return nil, err
+		}
+		if in.SOPInstanceUID == uid {
+			return namesOf(in, tags), nil
+		}
+	}
+}
+
+// namesOf returns the person names of a line as personNames describes them.
+// A line whose data set was omitted (sidecar.MaxDataset: a long header, as
+// an enhanced multi-frame image or a key object of thousands of references
+// has) says nothing of any name, which is nil and not an empty map: read as
+// "has no name", it would drop the study from every search by name.
+func namesOf(in sidecar.Instance, tags []uint32) map[uint32]string {
+	if len(in.Dataset) == 0 {
+		return nil
 	}
 	out := map[uint32]string{}
-	if len(in.Dataset) == 0 {
-		return out, nil
-	}
 	var members map[string]json.RawMessage
 	if json.Unmarshal(in.Dataset, &members) != nil {
-		return out, nil
+		return out
 	}
 	for _, t := range tags {
 		raw, ok := members[strings.ToUpper(strconv.FormatUint(uint64(t)|1<<32, 16)[1:])]
@@ -203,7 +195,7 @@ func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.Cata
 			out[t] = strings.Join(values, `\`)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // firstText returns the first value of a DICOM JSON member as text: a

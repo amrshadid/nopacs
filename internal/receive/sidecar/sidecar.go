@@ -233,6 +233,17 @@ type Instance struct {
 	DatasetOmitted bool `json:"dataset_omitted,omitempty"`
 }
 
+// KeptDataset returns the data set text the instance's line keeps once
+// written: Dataset, or nil when it is longer than MaxDataset, as Writer.Add
+// omits it. A reader of the line before it is written (the instance's
+// search row at archive) reads what a reader of the written file reads.
+func (in Instance) KeptDataset() json.RawMessage {
+	if len(in.Dataset) > MaxDataset {
+		return nil
+	}
+	return in.Dataset
+}
+
 // The errors of this package.
 var (
 	// ErrFormat is a sidecar that is not in the one form this package

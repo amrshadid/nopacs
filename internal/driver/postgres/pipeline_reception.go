@@ -405,7 +405,13 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		// The step's event, whatever hook the caller gave: a step is never
 		// taken without it. It is written after the hook, last in the
 		// transaction, so the feed's lock is held only to the commit.
-		e, err := tenant.ReceptionStepEvent(before.State, after)
+		var defaced int64
+		if after.State == reception.Archived {
+			if defaced, err = (sqlkit.Sending{D: sendingDialect}).ReceptionSeriesDefaced(ctx, sendingTx{tx: tx}, step.ID); err != nil {
+				return err
+			}
+		}
+		e, err := tenant.ReceptionStepEventDefaced(before.State, after, defaced)
 		if err != nil {
 			return err
 		}

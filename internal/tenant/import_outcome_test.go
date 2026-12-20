@@ -209,3 +209,41 @@ func TestImportSkipBadName(t *testing.T) {
 		t.Error("a job that skipped a bad name does not end partial")
 	}
 }
+
+// TestImportSkipsOfAFileSet guards the skips a DICOMDIR import adds: a File ID
+// the standard's rule refuses, a listed file that is not there and a file the
+// DICOMDIR does not list. Each is taken in the list of codes, each but the
+// last may hide a DICOM file (so the job ends partial), and a bad File ID or an
+// unlisted file is kept under its folder, the row of a missing file under the
+// path the DICOMDIR names.
+func TestImportSkipsOfAFileSet(t *testing.T) {
+	fence := tenant.WorkFence{ID: "imp-1", Attempt: 1}
+	now := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	have := map[tenant.ImportSkipCode]bool{}
+	for _, c := range tenant.ImportSkipCodes() {
+		have[c] = true
+	}
+	for _, c := range []tenant.ImportSkipCode{tenant.SkipBadFileID, tenant.SkipMissingFile, tenant.SkipNotInDICOMDIR, tenant.SkipDICOMDIRUnreadable} {
+		if !have[c] {
+			t.Errorf("%s is not among the skip codes", c)
+		}
+	}
+	for c, want := range map[tenant.ImportSkipCode]bool{tenant.SkipBadFileID: true, tenant.SkipMissingFile: true, tenant.SkipDICOMDIRUnreadable: true, tenant.SkipNotInDICOMDIR: false} {
+		if c.MayHideDICOM() != want {
+			t.Errorf("%s may hide DICOM: %v, want %v", c, c.MayHideDICOM(), want)
+		}
+	}
+	for p, want := range map[string]string{"DICOM/AB/CD": "DICOM/AB", "TOP": ""} {
+		for _, c := range []tenant.ImportSkipCode{tenant.SkipBadFileID, tenant.SkipNotInDICOMDIR} {
+			if got := (tenant.ImportSkip{Path: p, Code: c}).RowPath(); got != want {
+				t.Errorf("a %s at %q is kept under %q, want %q", c, p, got, want)
+			}
+		}
+	}
+	if err := (tenant.ImportSkip{Fence: fence, Path: "DICOM/AB/ct:9", Code: tenant.SkipBadFileID, Now: now}).Validate(); err != nil {
+		t.Errorf("a bad file ID under a folder is refused: %v", err)
+	}
+	if err := (tenant.ImportSkip{Fence: fence, Path: "DICOM/a\x00b", Code: tenant.SkipBadFileID, Now: now}).Validate(); err == nil {
+		t.Error("a bad file ID holding NUL was taken")
+	}
+}

@@ -47,6 +47,12 @@ const (
 	// as received, and no pixel rule matches it; Failure.RiskCause says
 	// why it is at risk. Its reason is ReasonBurnedIn.
 	CauseBurnedInRisk Cause = "burned_in_risk"
+	// CauseUnreadable: the data set is in a transfer syntax the standard
+	// does not hold (PS3.6 Table A-1), a vendor's private one. How it is
+	// encoded is then a guess, and a value read by a guess is not known to
+	// be found, nor what is written known to be without it, so the file is
+	// never de-identified.
+	CauseUnreadable Cause = "unreadable"
 	// CausePixelsTooLarge: the image needs work on its pixels and its
 	// decoded size passes Image.Limit.
 	CausePixelsTooLarge Cause = "pixels_too_large"

@@ -200,6 +200,16 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 		if err := k.copyShadowSearch(ctx, tx, sp); err != nil {
 			return err
 		}
+		// Topics are no file's: each follows its row by the row's stable id,
+		// and a row the new catalog does not hold takes its topics with it.
+		if err := RelinkTopicsInTx(ctx, tx); err != nil {
+			return err
+		}
+		// A download package is no file's either, and its bytes are fixed:
+		// one whose member the new catalog does not hold as archived ends.
+		if err := markPackagesGoneUnheld(ctx, tx); err != nil {
+			return err
+		}
 		// What corrections own and have not purged is counted again with
 		// the catalog's totals, so a rebuild makes every running total of
 		// a tenant's use (tenant.Quotas) right.

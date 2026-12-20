@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Move the time of a NoPACs server built for testing, so a proof sees a purge
+"""Move the time of a nopacs server built for testing, so a proof sees a purge
 after thirty days or a record kept for ten years without waiting.
 
     clock_offset.py set FILE [--days D] [--hours H] [--seconds S]
@@ -19,7 +19,7 @@ zero; FILE is written whole, through a staging file renamed over it, so the
 server never reads half of it.
 
 Exit status: 0 and a line on standard output; 2 for a mistake in the command
-line or a FILE that cannot be read. Nothing of NoPACs' is used.
+line or a FILE that cannot be read. Nothing of nopacs' is used.
 """
 
 import argparse

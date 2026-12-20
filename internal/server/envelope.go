@@ -82,6 +82,8 @@ func newRequestID() string { return randid.Base32(10) }
 //     refusal, error or panic alike;
 //   - it sets the CORS headers for a page whose origin the installation
 //     allows, and Vary: Origin on every answer (cors.go);
+//   - it sets the headers that keep a path holding a link's token out of a
+//     cache and of a Referer header, whatever the answer (tokenPathHeaders);
 //   - it refuses new work once the server is stopping, with UNAVAILABLE,
 //     except the health service's Check, which answers NOT_SERVING then;
 //   - it counts the request in flight, for the drain on stop;
@@ -110,6 +112,9 @@ func (s *Server) envelope(next http.Handler) http.Handler {
 		// Before anything can answer, so every answer to an allowed page,
 		// a refusal or a stop included, is one its page can read.
 		corsAllowed := s.cors.decorate(w.Header(), r)
+		if s.holdsToken(r) {
+			tokenPathHeaders(w.Header())
+		}
 		mark := &pathMark{}
 		// "PRI * HTTP/2.0" sent on an HTTP/1 connection (the HTTP/2 preface
 		// where none is spoken) names HTTP/2 but is answered over HTTP/1.

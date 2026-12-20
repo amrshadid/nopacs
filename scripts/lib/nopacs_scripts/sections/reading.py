@@ -6,7 +6,7 @@ run.sh, in the work directory's rd/), so the main server's audit log keeps
 only the requests of its ledger. A tenant on SQLite, and one on Postgres
 when the runner has a Postgres, each with a directory storage, receive
 public studies from dcmtk's storescu; every later section reads what they
-archived, with a tool that is not NoPACs, and compares it with what pydicom
+archived, with a tool that is not nopacs, and compares it with what pydicom
 reads of the archived files:
 
   setup     13: the tenants (one more on an S3 bucket when --s3 names one),
@@ -319,7 +319,7 @@ def cmd_metadata(work, args):
         work.result("15.1 every series' metadata in %s (%s) equals pydicom's to_json_dict of its files, but for bulk data" % (name, t["db"]),
                     rc == 0 and not problems,
                     "%d instances over %d pages of two, each with its transfer syntax; metadata-pydicom.py (each BulkDataURI's "
-                    "offset and length read back from the file; Specific Character Set as ISO_IR 192): %s" % (
+                    "offset and length read back from the file; Specific Character Set as the file has it): %s" % (
                         len(entries), n_pages, rk.last_line(out)), problems + full.splitlines()[-20:])
     return 0
 

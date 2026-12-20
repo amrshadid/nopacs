@@ -296,8 +296,14 @@ func TestLeaseLostMidStepStopsTheStep(t *testing.T) {
 	lost := make(chan struct{}, 4)
 	e.p.hook = func(point string) {
 		if point == "step.lease-lost:"+kindArchive {
-			// Never block the worker: a slow runner loses the lease more
-			// than once, and a blocked hook would hang the pipeline's Stop.
+			// The lease is lost once: the renewals are answered again here,
+			// in the step's own goroutine, before the unit is claimed
+			// again. Left to the test's poll, a slow runner claimed it again
+			// and lost each new lease too, until every attempt was spent and
+			// the reception failed.
+			db.leaseLost.Store(false)
+			// Never block the worker: a blocked hook would hang the
+			// pipeline's Stop.
 			select {
 			case lost <- struct{}{}:
 			default:

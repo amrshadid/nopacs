@@ -62,10 +62,23 @@ func TestDryRunMatchesLiveRouting(t *testing.T) {
 	}
 	mustCall[*v1.CreateRuleSetResponse](t, "version 2", createRuleSet("scanner1", &v1.RuleSet{
 		ArchiveRules: []*v1.ArchiveRule{{Name: "mr", Storage: "main", When: `Modality == "MR"`}},
+		ForwardRules: []*v1.ForwardRule{{Name: "smart", Series: `SeriesDescription contains "smartscore"`, Senders: []string{"pacs"}}},
 	}, false)(f.as(local)))
-	changed := dry(2)
-	if changed.GetChanged() != 1 || changed.GetStudies()[0].GetArchiveRule() != "" {
-		t.Errorf("a version that routes otherwise: %v", changed)
+	// Version 2 chooses no rule for the study, so it would go to the
+	// receiver's own storage, main: where the rule it was routed by sent it.
+	// A study whose target does not change is not counted as changed.
+	moved := dry(2)
+	if moved.GetSame() != 1 || moved.GetChanged() != 0 || moved.GetStudies()[0].GetArchiveRule() != "" {
+		t.Errorf("a version that sends the study where it already is: %v", moved)
+	}
+	mustCall[*v1.CreateStorageResponse](t, "add other", createStorage("lab1", dirStorage("other", "fast", "other"))(f.as(local)))
+	mustCall[*v1.CreateRuleSetResponse](t, "version 3", createRuleSet("scanner1", &v1.RuleSet{
+		ArchiveRules: []*v1.ArchiveRule{{Name: "ct-other", Storage: "other", When: `Modality == "CT"`}},
+		ForwardRules: []*v1.ForwardRule{{Name: "smart", Series: `SeriesDescription contains "smartscore"`, Senders: []string{"pacs"}}},
+	}, false)(f.as(local)))
+	changed := dry(3)
+	if changed.GetChanged() != 1 || changed.GetSame() != 0 || changed.GetStudies()[0].GetArchiveRule() != "ct-other" {
+		t.Errorf("a version that sends the study to another storage: %v", changed)
 	}
 	f.run(t, []tcase{{name: "a reader dry-runs", as: f.lab1Reader, call: func(c clients) outcome {
 		return call(c.routes.DryRunRoutes, &v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1"})

@@ -42,7 +42,7 @@ const correctionColumns = `id, kind, level, state, records_state, origin, patien
 // too), then those a later change gave a default.
 const correctionSelect = correctionColumns + `, swept, retention_rule, retention_due, override_retention, override_reason,
 	copies_in_flight_until, rewrite_identity, identity_refused, identity_move, target_patient_ref, target_study_ref, target_series_ref,
-	to_ref`
+	to_ref, rejection_id, manual_purge`
 
 // scanCorrection reads one row of correctionSelect.
 func scanCorrection(row Row) (tenant.Correction, error) {
@@ -56,7 +56,8 @@ func scanCorrection(row Row) (tenant.Correction, error) {
 		&c.InstanceSize, &c.RestoreLine, &c.ArrivalsAllowed, &c.UndoReason, &c.Unresolved, &c.Counts.Patients,
 		&c.Counts.Studies, &c.Counts.Series, &c.Counts.Instances, &c.Counts.Bytes, &c.Counts.ObjectsCopied,
 		&c.Counts.ObjectsSuperseded, &c.Swept, &c.RetentionRule, &due, &c.OverrideRetention, &c.OverrideReason, &inFlight,
-		&c.RewriteIdentity, &c.IdentityRefused, &c.IdentityMove, &c.TargetIDs.Patient, &c.TargetIDs.Study, &c.TargetIDs.Series, &c.ToID)
+		&c.RewriteIdentity, &c.IdentityRefused, &c.IdentityMove, &c.TargetIDs.Patient, &c.TargetIDs.Study, &c.TargetIDs.Series, &c.ToID,
+		&c.RejectionID, &c.ManualPurge)
 	c.Kind, c.State, c.RecordsState = corr.Kind(kind), corr.State(state), corr.State(records)
 	c.Created, c.CommitTime, c.PurgeAfter, c.Ended, c.RetentionDue = created.T, committed.T, purgeAfter.T, ended.T, due.T
 	c.CopiesInFlightUntil = inFlight.T
@@ -465,6 +466,74 @@ func overlapIn(ctx context.Context, tx SendingTx, path label.Path, except string
 	}
 	if len(ids) > 0 {
 		return tenant.OverlapError(ids...)
+	}
+	return nil
+}
+
+// checkInstanceOverlap is checkOverlap for a delete of one instance, which
+// may stand beside a published delete of another instance of the same
+// series: each hides and shows only its own instance's rows, its purge
+// rewrites the series' manifest only while the catalog still names the one
+// it read (FinishPurge), and a delete of the series' last instance is a
+// delete of the series, checked again in full once resolved. A delete still
+// prepared is refused, so the level each resolved at stays the level it
+// publishes at. A rejection note naming some instances of a series makes one
+// such delete per instance, each waiting for a person's purge.
+func checkInstanceOverlap(ctx context.Context, tx SendingTx, path label.Path, except, instance string) error {
+	return overlapExcept(ctx, tx, path, except, func(o standingDelete) bool {
+		return o.instanceDelete() && (o.state == corr.StateCommitted || o.state == corr.StatePurging) && o.uid != instance
+	})
+}
+
+// checkLastInstanceOverlap is checkOverlap for a rejection's delete of the
+// last instance its series shows, which is a delete of the series: it may
+// stand beside the committed deletes of the series' other instances that
+// rejections made, so two rejection notes naming parts of one series both
+// hide what they name. The ways the two would meet are each refused while
+// the series delete stands: an undo of such an instance's delete (its series
+// row is hidden; StartPurge and UndoCorrection check it) and its purge (its
+// manifest is rewritten only once the series is purged, and then not at
+// all). A delete of an instance still purging waits.
+func checkLastInstanceOverlap(ctx context.Context, tx SendingTx, path label.Path, except string) error {
+	return overlapExcept(ctx, tx, path, except, func(o standingDelete) bool {
+		return o.instanceDelete() && o.state == corr.StateCommitted && o.rejection != ""
+	})
+}
+
+// standingDelete is what overlapExcept reads of a correction not ended.
+type standingDelete struct {
+	kind, level, uid, rejection string
+	state                       corr.State
+}
+
+// instanceDelete reports whether o is a delete of one instance.
+func (o standingDelete) instanceDelete() bool {
+	return o.kind == string(corr.KindDelete) && o.level == corr.LevelInstance
+}
+
+// overlapExcept is checkOverlap leaving out the corrections allowed says may
+// stand beside it.
+func overlapExcept(ctx context.Context, tx SendingTx, path label.Path, except string, allowed func(standingDelete) bool) error {
+	ids, err := overlapping(ctx, tx, path, except, false)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	var blocking []string
+	for _, id := range ids {
+		var o standingDelete
+		var state string
+		if _, err := tx.QueryRow(ctx, `SELECT kind, level, state, instance_uid, rejection_id FROM corrections WHERE id = ?`, []any{id},
+			&o.kind, &o.level, &state, &o.uid, &o.rejection); err != nil {
+			return err
+		}
+		o.state = corr.State(state)
+		if allowed(o) {
+			continue
+		}
+		blocking = append(blocking, id)
+	}
+	if len(blocking) > 0 {
+		return tenant.OverlapError(blocking...)
 	}
 	return nil
 }

@@ -112,7 +112,7 @@ func newTransferBatchPreview(c *ctx, m transferBatchPreviewMsg) screen {
 				rowsPanel(c, "Transfer", []pair{
 					{"Mode", transferMode(r.GetMove()) + " to " + r.GetTargetTenant()},
 					{"Targets", num(int64(len(m.items)))}, {"Instances", num(instances)}, {"Bytes", output.Human(bytes)},
-					{"Instances it would refuse", num(refused)},
+					{"Instances it would refuse", num(refused)}, {"Topics", transferTopics}, {"Snapshots", transferDatasets},
 				}),
 				panel,
 			}

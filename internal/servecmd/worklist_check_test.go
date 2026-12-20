@@ -114,7 +114,7 @@ type wlUIDs struct {
 
 // TestWorklistWithPynetdicom guards a DIMSE receiver's Modality Worklist
 // and MPPS services (PS3.4 Annexes K and F) against tools that are not
-// NoPACs', on a real server process: a synthetic worklist made through
+// nopacs', on a real server process: a synthetic worklist made through
 // WorklistService is queried by pynetdicom (the station filter, single
 // value keys, combined start date and time, names without regard to case
 // and a space as "^", the empty SPS item answered whole, a step with no
@@ -314,7 +314,7 @@ func (w *worklistSite) originalsNowhere(t *testing.T) {
 	t.Helper()
 	mr, ct := w.uids["MR_small.dcm"], w.uids["CT_small.dcm"]
 	originals := []string{mr.Study, mr.Series, mr.SOP}
-	log := w.child.stderr.String()
+	log := w.child.logText()
 	for _, u := range originals {
 		if strings.Contains(log, u) {
 			t.Errorf("the server's log names a UID MR_small.dcm was sent with")

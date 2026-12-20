@@ -1,8 +1,8 @@
 # Choosing a database
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Backup, restore and moving a tenant](backup.md) · [Settings](settings.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Backup, restore and moving a tenant](backup.md) · [Settings](settings.md)
 
-NoPACs keeps its records in two kinds of database, and each can be SQLite or
+nopacs keeps its records in two kinds of database, and each can be SQLite or
 Postgres:
 
 - the **master database**, one for the installation: tenants, keys (as hashes),
@@ -93,6 +93,6 @@ restore prints before you rely on it.
 ## What is not decided here
 
 Postgres version support, sizing and tuning, and replication of the database are the
-site's. NoPACs needs a database that keeps what it was told to keep: take backups of it
-as you do of any database, as well as the `backup` command, which holds the
+site's. nopacs needs a database that keeps what it was told to keep: take backups of it
+as you do of any database (and, for a second host, [a replica](standby.md)), as well as the `backup` command, which holds the
 configuration and not the catalog (which is rebuilt from the storages).

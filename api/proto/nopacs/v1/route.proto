@@ -276,6 +276,12 @@ message ArchiveRule {
   // receiver's own rule is, and a receiver that de-identifies may run only
   // one that puts no value into a label unhashed.
   NamingRule naming = 5;
+
+  // Whether the series the rule chooses are defaced, over the receiver's
+  // choice (Receiver.deface) and the tenant's setting `deface`;
+  // unspecified follows them. OFF or ON where the tenant says required
+  // needs an admin of the installation.
+  DefaceMode deface = 6;
 }
 
 // ForwardRule is one rule of a rule set's forward phase.

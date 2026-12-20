@@ -13,7 +13,7 @@ with examples. Each program also has the commands `help` and `completion`, which
 
 ## nopacs
 
-NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,
+nopacs is a medical imaging archive. It receives DICOM, de-identifies it,
 keeps it whole, and gives it back to people and programs with keys. nopacs is
 its command line.
 
@@ -66,6 +66,8 @@ Print a short description of every command and its JSON, for an AI agent to read
 
 Usage: `nopacs agent-guide`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `agent_guide`.
+
 ### `nopacs audit`
 
 Read, verify and export the audit log
@@ -78,6 +80,8 @@ List an audit log's signed checkpoints, newest first
 
 Usage: `nopacs audit checkpoints [--tenant NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_audit`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -87,15 +91,19 @@ Usage: `nopacs audit checkpoints [--tenant NAME] [flags]`
 
 #### `nopacs audit export`
 
-Export an audit log's sealed entries and checkpoints as JSON lines
+Export an audit log's sealed entries and checkpoints as JSON lines, or as DICOM audit messages
 
-Usage: `nopacs audit export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--out FILE] [flags]`
+Usage: `nopacs audit export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--format jsonl|dicom] [--out FILE | --split DIR] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--format` | string | `jsonl` | jsonl: the sealed entries as JSON lines (the evidence); dicom: DICOM audit messages (PS3.15 A.5), XML, one a line |
 | `--from-seq` | int |  | the first seq to export; moved back to the start of the checkpoint that covers it (default: the first kept) |
 | `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
 | `--out` | string |  | write the export to this file, never replacing one (default: standard output) |
+| `--split` | string |  | with --format dicom, write each message to a file of its own in this new or empty directory |
 | `--tenant` | string |  | export this tenant's log (default: the installation's log) |
 | `--to-seq` | int |  | the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry) |
 
@@ -104,6 +112,8 @@ Usage: `nopacs audit export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--o
 List audit entries, newest first
 
 Usage: `nopacs audit list [--tenant NAME] [--key-id ID] [--outcome done|refused|failed] [--since TIME] [--until TIME] [--exclude-reads] [--request-id ID] [--object PATIENT[/STUDY[/SERIES]]] [--method NAME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_audit`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -126,6 +136,8 @@ Write the public key that checks the audit logs' signatures, as PEM
 
 Usage: `nopacs audit public-key [--version N [--installation ID]] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_audit`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | string |  | the installation whose key it is, once a tenant import brings another's (default: this one) |
@@ -136,6 +148,8 @@ Usage: `nopacs audit public-key [--version N [--installation ID]] [flags]`
 Recompute an audit log's hash chain and check its signed checkpoints
 
 Usage: `nopacs audit verify [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--expect-seq N] [--expect-digest HEX] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `verify_audit`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -158,6 +172,8 @@ Write an encrypted backup of the running installation to a file
 
 Usage: `nopacs backup create --out FILE [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--out` | string |  | the file to write the backup to, never replacing one |
@@ -174,6 +190,8 @@ List a tenant's patients, newest first or by label
 
 Usage: `nopacs catalog patients <tenant> [--label-prefix P] [--since T --until T] [--order O] [--limit N | --all] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `list_patients`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -188,6 +206,8 @@ Usage: `nopacs catalog patients <tenant> [--label-prefix P] [--since T --until T
 List a tenant's series, a patient's, or a study's
 
 Usage: `nopacs catalog series <tenant> [<patient>[/<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `list_series`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -206,6 +226,8 @@ Usage: `nopacs catalog series <tenant> [<patient>[/<study>] | <id>] [--modality 
 List a tenant's studies, or one patient's
 
 Usage: `nopacs catalog studies <tenant> [<patient>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--changed-since T] [--order O] [--limit N | --all] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `list_studies`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -233,6 +255,8 @@ Save a context after checking its key against the server
 
 Usage: `nopacs context add <name> --server URL (--key-file PATH | --key-stdin) [--ca-file PATH] [--tls-client-cert PATH --tls-client-key PATH] [--tenant NAME] [--replace] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--key-stdin` | bool |  | read the key from standard input, up to its end, instead of --key-file: it is kept in NAME.key beside the contexts file, readable only by you |
@@ -245,6 +269,8 @@ List the contexts, the current one marked
 
 Usage: `nopacs context list [--check] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `contexts`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--check` | bool |  | ask every context's server whether it is up (up, not serving, down, key refused), and who its key is: the key, its grants and the server's version |
@@ -255,17 +281,23 @@ Remove a context
 
 Usage: `nopacs context remove <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
 #### `nopacs context show`
 
 Show one context
 
 Usage: `nopacs context show <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `contexts`.
+
 #### `nopacs context use`
 
 Make a context the current one
 
 Usage: `nopacs context use <name>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `contexts`.
 
 ### `nopacs correction`
 
@@ -278,6 +310,8 @@ Usage: `nopacs correction`
 Let one value a purged delete holds arrive again
 
 Usage: `nopacs correction allow <tenant> <id> (--patient LABEL | --study UID | --series UID | --instance UID) --reason TEXT [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -293,6 +327,8 @@ List a batch delete job's targets and what became of each
 
 Usage: `nopacs correction batch-targets <tenant> <job> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -303,6 +339,8 @@ Usage: `nopacs correction batch-targets <tenant> <job> [flags]`
 Delete a patient, a study, a series or one instance, after a preview
 
 Usage: `nopacs correction delete <tenant> <patient>[/<study>[/<series>]] [--instance UID] --reason TEXT [--preview] [--yes] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_corrections`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -319,6 +357,8 @@ Delete many patients, studies or series with one reason, as a job
 
 Usage: `nopacs correction delete-batch <tenant> (--file LIST | --from-search QUERY) --reason TEXT [--preview] [--yes] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (acts in bulk); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--file` | string |  | a file of targets, one <patient>[/<study>[/<series>]] per line; - reads standard input |
@@ -332,6 +372,8 @@ Usage: `nopacs correction delete-batch <tenant> (--file LIST | --from-search QUE
 Set, change or remove header values of archived instances
 
 Usage: `nopacs correction edit <tenant> <patient>[/<study>[/<series>]] [--instance UID] (--set Tag=Value | --remove Tag)... --reason TEXT [--preview] [--show-values] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -348,6 +390,8 @@ List a tenant's corrections, newest first
 
 Usage: `nopacs correction list <tenant> [--kind KIND] [--state STATE] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -360,6 +404,8 @@ Usage: `nopacs correction list <tenant> [--kind KIND] [--state STATE] [flags]`
 Merge a patient into another
 
 Usage: `nopacs correction merge <tenant> <patient> --into <patient> --reason TEXT [--preview] [--rewrite-identity] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -374,6 +420,8 @@ File a study under another patient
 
 Usage: `nopacs correction move <tenant> <patient>/<study> --to <patient> --reason TEXT [--preview] [--rewrite-identity] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--preview` | bool |  | show what the move would do, and change nothing |
@@ -387,6 +435,8 @@ Purge a correction's hidden or superseded bytes now, before its grace period end
 
 Usage: `nopacs correction purge <tenant> <id> [--wait] [--yes] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_corrections`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--wait` | bool |  | wait until the purge ends |
@@ -397,6 +447,8 @@ Usage: `nopacs correction purge <tenant> <id> [--wait] [--yes] [flags]`
 Give a patient, a study or a series a new label
 
 Usage: `nopacs correction relabel <tenant> <patient>[/<study>[/<series>]] --label LABEL --reason TEXT [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_corrections`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -410,6 +462,8 @@ Put a corrected file held in quarantine in place of the archived instance
 
 Usage: `nopacs correction replace <tenant> <quarantined-file-id> --reason TEXT [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_corrections`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--reason` | string |  | why, in your own words, kept with the correction (required) |
@@ -420,11 +474,15 @@ Show one correction, with how far it got
 
 Usage: `nopacs correction show <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
 #### `nopacs correction undo`
 
 Undo a delete or an edit in its grace period, or stop a relabel still copying
 
 Usage: `nopacs correction undo <tenant> <id> --reason TEXT [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_corrections`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -432,7 +490,7 @@ Usage: `nopacs correction undo <tenant> <id> --reason TEXT [flags]`
 
 ### `nopacs dataset`
 
-Download a set of files from the archive, and check one against it
+Download a set of files, make it a package, write down exactly which files it is, and check one
 
 Usage: `nopacs dataset`
 
@@ -442,18 +500,25 @@ Say which files of a downloaded bag the tenant still serves as they are
 
 Usage: `nopacs dataset check <tenant> <manifest>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
 #### `nopacs dataset download`
 
 Download chosen patients, studies, series or instances, checked as they arrive
 
-Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
+Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out <dir> [--exclude REF]... [--refs-file F | series filters | --search COND [--level L] [--refresh]] [--plan] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit|media|bagit,media] [--media-syntax explicit] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `download_data`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
 | `--exclude` | stringArray |  | take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more) |
-| `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out |
+| `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --out; bagit: a BagIt bag (RFC 8493) in --out; media: a DICOM file-set with a DICOMDIR (PS3.10); bagit,media: the file-set inside the bag |
+| `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each row is downloaded whole, an instance row being one file |
 | `--limit-rate` | string |  | the most bytes per second all streams receive together, such as 10MiB (default: no bound) |
+| `--media-max-instances` | int | `100000` | with --layout media: the most instances a file-set may hold; a larger set is refused before any byte |
+| `--media-syntax` | string | `stored` | with --layout media: stored (the archived bytes) or explicit (a lossless copy in Explicit VR Little Endian of each instance stored in another syntax, which the server makes) |
 | `--modality` | string |  | download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference) |
 | `--out` | string |  | the directory to download into (made when missing) |
 | `--parallel` | int | `4` | how many streams to hold open at once, from 1 to 16; lowered by itself when the server refuses one |
@@ -461,10 +526,162 @@ Usage: `nopacs dataset download <tenant> [<patient>[/<study>[/<series>[/<instanc
 | `--progress` | string | `auto` | auto (a line on a terminal), text, json (one JSON document per line on standard error) or none |
 | `--quiet` | bool |  | show no progress on standard error (the same as --progress none) |
 | `--receiver` | string |  | download every series first archived through the receiver of this name (the filter of catalog series; names no reference) |
+| `--refresh` | bool |  | with --search, search again and freeze a new set into the same directory: files still in it stay, new ones are fetched, and files no longer in it are named and kept on disk |
 | `--refs-file` | string |  | a file of references to download, one <patient>[/<study>[/<series>[/<instance>]]] per line, a line !REF taking that part out, blank lines and lines starting with # ignored; - reads standard input |
-| `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again |
+| `--search` | string |  | download every series (or instance, study or patient, see --level) a search condition finds, written as in the search command; the set is frozen in the selection file before the first byte, so a rerun with --selection alone fetches that set and no other |
+| `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again; with --search it also holds the frozen set, and defaults to <out>.selection.json |
 | `--since` | string |  | download only series first archived at or after this time: a date such as 2026-12-01, a time with its offset, or an age (a number and s, m, h, d or w) such as 7d (with a series filter; the same as catalog series) |
 | `--until` | string |  | download only series first archived before this time, written like --since (with a series filter) |
+
+#### `nopacs dataset package`
+
+Freeze a set as one archive behind one link, for a platform's users
+
+Usage: `nopacs dataset package`
+
+##### `nopacs dataset package create`
+
+Freeze a set as one archive and print the link that serves it, once
+
+Usage: `nopacs dataset package create <tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] [--exclude REF]... [--search COND | --snapshot ID] [--format tar|zip] [--layout plain|bagit] [--path-template T] [--part-bytes SIZE] [--lifetime 7d] [--description TEXT] [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the package is for, in words that hold no patient's name (at most 256 bytes) |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--exclude` | stringArray |  | take a patient, study, series or instance out of the set (repeatable) |
+| `--format` | string | `tar` | the archive: tar, or zip of stored (uncompressed) files, which needs every member's CRC-32 |
+| `--layout` | string | `plain` | plain: the files and a manifest-sha256.txt that sha256sum -c reads; bagit: a BagIt bag (RFC 8493), the files under data/; media: a DICOM file-set with a DICOMDIR (PS3.10), which takes no --path-template |
+| `--lifetime` | string |  | how long the package lives, such as 12h or 7d (at most the tenant's download.package-lifetime; default that setting) |
+| `--link-file` | string |  | write each part's link to this new file (private to you, never overwritten) and print only where it is, so a link need not pass through a terminal log or an assistant's conversation |
+| `--metadata` | string | `none` | a table of the files beside them, the rows of an export: none, csv (metadata.csv) or jsonl (metadata.jsonl); never an identifying attribute |
+| `--part-bytes` | string |  | cut the set at file boundaries into archives of at most this size, each with its own link, such as 4GiB (at least 64MiB; default one archive) |
+| `--path-template` | string |  | where each file sits, from {patient} {study} {series} {modality} {series_number} {series_description} {instance_number} {instance} (default {patient}/{study}/{series}/{instance}.dcm) |
+| `--search` | string |  | add the series a search finds, in the language of the search command, read at the series level |
+| `--snapshot` | string |  | export this dataset snapshot (its id, see "dataset snapshot"): its members' own bytes and its list, dataset-members.txt; a member replaced or deleted since is left out and named. Takes no reference, --exclude or --search |
+| `--transfer-syntax` | string |  | the transfer syntax UID the files are served in (not served yet: leave empty for the files as archived) |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs dataset package list`
+
+List a tenant's download packages, newest first
+
+Usage: `nopacs dataset package list <tenant> [--key-id KEY_ID] [--state ready|preparing|gone] [--expired] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--expired` | bool |  | list packages past their end too |
+| `--key-id` | string |  | only the packages this key (its id) made; an admin may name any key, another caller only its own |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--state` | string |  | only packages in this state: ready, preparing or gone |
+
+##### `nopacs dataset package revoke`
+
+End a package's link now
+
+Usage: `nopacs dataset package revoke <tenant> <id> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs dataset package show`
+
+Show one download package: where it stands, what it holds and what it left out
+
+Usage: `nopacs dataset package show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_packages`.
+
+#### `nopacs dataset snapshot`
+
+Write down exactly which instances a set is, and later say what became of each
+
+Usage: `nopacs dataset snapshot`
+
+##### `nopacs dataset snapshot create`
+
+Write down which instances a search or a list of UIDs names now
+
+Usage: `nopacs dataset snapshot create <tenant> [<uid>...] [--search COND [--level series|study|patient|instance]] [--uids-file FILE] [--description TEXT] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the snapshot is for, in words that hold no patient's name (at most 256 bytes) |
+| `--level` | string |  | the level --search lists: series (the default), study, patient or instance; each is taken whole |
+| `--search` | string |  | the instances of what this condition finds, written as in the search command |
+| `--uids-file` | string |  | a file of Study, Series or SOP Instance UIDs, one per line, blank lines and lines starting with # ignored; - reads standard input |
+
+##### `nopacs dataset snapshot delete`
+
+Delete a snapshot: the list, and no file
+
+Usage: `nopacs dataset snapshot delete <tenant> <id> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs dataset snapshot list`
+
+List a tenant's dataset snapshots, newest first
+
+Usage: `nopacs dataset snapshot list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+##### `nopacs dataset snapshot members`
+
+List a snapshot's instances as they were, or write the list its digest is of
+
+Usage: `nopacs dataset snapshot members <tenant> <id> [--lines] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--lines` | bool |  | write the whole list, a tab-separated line an instance, exactly as the digest is computed over it |
+
+##### `nopacs dataset snapshot resolve`
+
+Say what became of each instance of a snapshot
+
+Usage: `nopacs dataset snapshot resolve <tenant> <id> [--catalog-only] [--counts] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--catalog-only` | bool |  | ask the catalog alone and no storage: faster, and no instance is then called offline |
+| `--counts` | bool |  | print only how many instances are in each state, not which |
+
+##### `nopacs dataset snapshot show`
+
+Show one snapshot: its moment, its totals and its digest
+
+Usage: `nopacs dataset snapshot show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_datasets`.
 
 ### `nopacs deid`
 
@@ -478,6 +695,8 @@ Verify archived instances against the profile version each records
 
 Usage: `nopacs deid check <tenant> [<patient>[/<study>[/<series>]]] [--wait] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
@@ -487,6 +706,8 @@ Usage: `nopacs deid check <tenant> [<patient>[/<study>[/<series>]]] [--wait] [fl
 Find the codes the archive gives one value, such as a patient's label from its Patient ID
 
 Usage: `nopacs deid code <tenant> (--patient-id VALUE|- | --attribute NAME --value VALUE|-) [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -503,6 +724,8 @@ List the elements archived files held that no rule of their profile named
 
 Usage: `nopacs deid coverage <tenant> [--refresh] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--refresh` | bool |  | build the report again first: make the job and wait for it to end |
@@ -512,6 +735,8 @@ Usage: `nopacs deid coverage <tenant> [--refresh] [flags]`
 Run a profile version over archived instances and say what it would hold
 
 Usage: `nopacs deid dry-run <tenant> (<profile>[@<version>] | --own) [<patient>[/<study>[/<series>]]] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -523,6 +748,8 @@ Usage: `nopacs deid dry-run <tenant> (<profile>[@<version>] | --own) [<patient>[
 Run a newer profile version over archived data, a new revision of each file it changes
 
 Usage: `nopacs deid rerun <tenant> [<patient>[/<study>[/<series>]]] (--profile <name>[@<version>] [--preview] | --pixels) --reason TEXT [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -544,6 +771,8 @@ Create one pixel template
 
 Usage: `nopacs deid template create <tenant> --manufacturer M --model M --rows N --columns N --rect x,y,w,h... [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--columns` | int |  | the image's Columns, matched exactly |
@@ -562,6 +791,8 @@ Delete one pixel template
 
 Usage: `nopacs deid template delete <tenant> --manufacturer M --model M --rows N --columns N [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--columns` | int |  | the template's columns |
@@ -577,6 +808,8 @@ Import pixel templates from a JSON or CSV file
 
 Usage: `nopacs deid template import <tenant> FILE [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
@@ -586,6 +819,8 @@ Usage: `nopacs deid template import <tenant> FILE [flags]`
 List a tenant's pixel templates
 
 Usage: `nopacs deid template list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -597,6 +832,8 @@ Usage: `nopacs deid template list <tenant> [flags]`
 Change one pixel template in a single step
 
 Usage: `nopacs deid template update <tenant> --manufacturer M --model M --rows N --columns N [--sop-class UID] [--station S] --rect x,y,w,h... [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -621,6 +858,8 @@ List the grants of one key, or the grants on one scope
 
 Usage: `nopacs grant list (<key-id> | --tenant NAME | --installation) [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -634,6 +873,8 @@ Set a key's role on a scope
 
 Usage: `nopacs grant set <key-id> --role ROLE (--tenant NAME | --installation) [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_grants`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | the installation itself the role acts on, not a tenant |
@@ -645,6 +886,8 @@ Usage: `nopacs grant set <key-id> --role ROLE (--tenant NAME | --installation) [
 Take back a key's grant on a scope
 
 Usage: `nopacs grant unset <key-id> (--tenant NAME | --installation) [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_grants`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -658,6 +901,8 @@ Usage: `nopacs grant unset <key-id> (--tenant NAME | --installation) [--yes | --
 Ask the server's health service whether it serves; sends no key
 
 Usage: `nopacs health [--service NAME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_tenant`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -675,6 +920,8 @@ List a tenant's holds, newest first
 
 Usage: `nopacs hold list <tenant> [--state active|released]... [--patient LABEL] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_retention`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -688,6 +935,8 @@ Place a hold on a patient, a study, a series or the whole tenant
 
 Usage: `nopacs hold place <tenant> (<patient>[/<study>[/<series>]] | --whole-tenant) --reason TEXT [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
@@ -700,6 +949,8 @@ Release a hold, so what it held may be deleted and purged again
 
 Usage: `nopacs hold release <tenant> <id> --reason TEXT [--yes] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--reason` | string |  | why, in your own words, kept in the audit entry (required) |
@@ -710,6 +961,8 @@ Usage: `nopacs hold release <tenant> <id> --reason TEXT [--yes] [flags]`
 Show one hold with its reason
 
 Usage: `nopacs hold show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_retention`.
 
 ### `nopacs job`
 
@@ -723,11 +976,15 @@ End a queued or running job as canceled
 
 Usage: `nopacs job cancel <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
+
 #### `nopacs job create`
 
 Send a patient, a study or a series, or many of them, to a sender
 
 Usage: `nopacs job create <tenant> --sender NAME (<patient>[/<study>[/<series>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `send_data`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -744,6 +1001,8 @@ List the instances a job did not send, with the peer's reason
 
 Usage: `nopacs job failures <tenant> <id> [--warnings] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `job_details`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -755,6 +1014,8 @@ Usage: `nopacs job failures <tenant> <id> [--warnings] [flags]`
 List the files of an import job that did not reach the archive, by path
 
 Usage: `nopacs job files <tenant> <id> [--kind KIND]... [--unit ID] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `job_details`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -769,11 +1030,15 @@ Show one scrub finding: what was expected and what was found
 
 Usage: `nopacs job finding <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `job_details`.
+
 #### `nopacs job findings`
 
 List what scrubs found wrong with the stored objects
 
 Usage: `nopacs job findings <tenant> [--kind KIND]... [--storage NAME] [--cleared] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `job_details`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -788,6 +1053,8 @@ Usage: `nopacs job findings <tenant> [--kind KIND]... [--storage NAME] [--cleare
 Hand the files of a directory under an import root to an import receiver
 
 Usage: `nopacs job import <tenant> <receiver> [<path>] [--map-file PATH | --map-csv FILE] [--wait] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -807,6 +1074,8 @@ List a tenant's jobs, newest first
 
 Usage: `nopacs job list <tenant> [--state STATE]... [--in-progress] [--sender NAME] [--since TIME] [--until TIME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `list_jobs`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -823,11 +1092,15 @@ Pause a send job or a batch delete job until it is resumed
 
 Usage: `nopacs job pause <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
+
 #### `nopacs job rebuild`
 
 Build the catalog again from the storages: compare it, or replace the one in use
 
 Usage: `nopacs job rebuild <tenant> --mode compare|replace [--from-storage NAME] [--scratch-schema NAME] [--yes] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -843,6 +1116,8 @@ Show what a job found: a retrieve job study by study, a send job's replaced inst
 
 Usage: `nopacs job report <tenant> <id> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `job_report`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -854,17 +1129,23 @@ Let a paused send job or batch delete job go on
 
 Usage: `nopacs job resume <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
+
 #### `nopacs job retry`
 
 Send what an ended job did not send, as a new job
 
 Usage: `nopacs job retry <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
+
 #### `nopacs job scrub`
 
 Read every stored object again and compare it with the catalog
 
 Usage: `nopacs job scrub <tenant> [--storage NAME] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -877,11 +1158,15 @@ Show one job with its progress now
 
 Usage: `nopacs job show <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `get_job`.
+
 #### `nopacs job units`
 
 List the units of an import job, each folder with its counts
 
 Usage: `nopacs job units <tenant> <id> [--state STATE]... [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `job_details`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -895,17 +1180,40 @@ Follow a job's events until it ends
 
 Usage: `nopacs job watch <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (follows a stream); the assistant gives the person the command line.
+
 ### `nopacs key`
 
-Create, list, show, rotate, restrict, revoke and reinstate keys
+Create, list, show, rotate, extend, set, revoke and reinstate keys
 
 Usage: `nopacs key`
+
+#### `nopacs key approve`
+
+Approve a key request with the code its asker told you
+
+Usage: `nopacs key approve <id> [--code CODE] [--role ROLE] [--expires 90d] [--holder TEXT] [--masked] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--client-cert` | string |  | a PEM file of the TLS client certificate the key must come with |
+| `--client-cert-sha256` | string |  | the SHA-256 of the TLS client certificate the key must come with, in hexadecimal |
+| `--code` | string |  | the code the asker told you, such as BCDF-GHJK (default: asked on a terminal) |
+| `--expires` | string |  | how long the key works: a number and s, m, h, d or w, such as 30d (default: the installation's setting key.default-lifetime) |
+| `--holder` | string |  | replace the holder the asker gave, at most 256 bytes |
+| `--masked` | bool |  | make the key masked though it was not asked so: never answered an original value |
+| `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
+| `--role` | string |  | give this role instead of the one asked, never a higher one: reader, writer or operator |
 
 #### `nopacs key create`
 
 Make a key and show it once
 
 Usage: `nopacs key create --holder TEXT [--role ROLE [--tenant NAME]]... [--installation-role ROLE]... [--masked] [--expires 90d | --no-expiry] [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers a secret); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -928,6 +1236,8 @@ Move the end of a key to a later time, in place
 
 Usage: `nopacs key extend <id> (--by 30d | --until TIME) [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_keys`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--by` | string |  | add this length of time to the key's present end: a number and s, m, h, d or w, such as 30d |
@@ -939,11 +1249,29 @@ List every key, revoked and expired ones included, or the keys of one tenant
 
 Usage: `nopacs key list [--tenant NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 | `--tenant` | string |  | list only the keys that hold a grant on this tenant |
+
+#### `nopacs key refuse`
+
+Refuse a key request, or every pending one, with a reason its asker is shown
+
+Usage: `nopacs key refuse (<id> | --all-pending [--tenant NAME]) --reason TEXT [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all-pending` | bool |  | refuse every pending request instead of one |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--reason` | string |  | why, as the asker is shown it: 1 to 500 bytes (required) |
+| `--tenant` | string |  | with --all-pending, only the requests for this tenant |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 #### `nopacs key reinstate`
 
@@ -951,15 +1279,64 @@ Let keys a restore suspended work again
 
 Usage: `nopacs key reinstate (--all | <id>...) [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (local operator only); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | reinstate every suspended key, once they have been reviewed |
+
+#### `nopacs key request`
+
+Ask for a key for yourself; an administrator approves it
+
+Usage: `nopacs key request --server URL --tenant NAME --role ROLE --holder TEXT [--why TEXT] [--masked] [--context NAME] [--no-wait] [--replace] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--holder` | string |  | who will hold the key, such as your name or the system's: at most 256 bytes (required) |
+| `--masked` | bool |  | ask for a masked key, for an AI agent or another outside service: never answered an original value |
+| `--no-wait` | bool |  | show the code and return; follow the request later with: nopacs key request status |
+| `--replace` | bool |  | replace a context of the same name and the key file it keeps |
+| `--role` | string |  | the role asked: reader, writer or operator (required; what each allows: nopacs help roles) |
+| `--tenant` | string |  | the tenant the key is for (required) |
+| `--why` | string |  | why you want the key, for the administrator who decides: at most 500 bytes |
+
+##### `nopacs key request status`
+
+Ask where your key request stands, and finish it when it is decided
+
+Usage: `nopacs key request status [--wait] [--context NAME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `key_request_status`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | keep asking until the request is decided |
+
+#### `nopacs key requests`
+
+List the key requests people made, the pending ones by default
+
+Usage: `nopacs key requests [--state pending|approved|refused|expired|all] [--tenant NAME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--state` | string | `pending` | only the requests in this state: pending, approved, refused, expired, or all |
+| `--tenant` | string |  | only the requests for this tenant |
 
 #### `nopacs key revoke`
 
 End a key for good
 
 Usage: `nopacs key revoke <id> [--with-successors] [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_keys`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -973,6 +1350,8 @@ Replace a key with a new one, with no gap
 
 Usage: `nopacs key rotate <id> [--overlap 24h] [--out FILE] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers a secret); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--out` | string |  | save the new key in this file, readable only by you, instead of printing it; it may be the key file in use, replaced once the new key is written whole |
@@ -983,6 +1362,8 @@ Usage: `nopacs key rotate <id> [--overlap 24h] [--out FILE] [flags]`
 Set where a key may be used from
 
 Usage: `nopacs key set <id> [--network CIDR]... [--client-cert FILE | --client-cert-sha256 HEX] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_keys`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -996,11 +1377,15 @@ Show one key
 
 Usage: `nopacs key show <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
 ### `nopacs licenses`
 
 Print the third-party licenses of this program
 
 Usage: `nopacs licenses`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 ### `nopacs mcp`
 
@@ -1008,17 +1393,33 @@ Serve the archive to an AI assistant over the Model Context Protocol (stdio, or 
 
 Usage: `nopacs mcp [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--allow-origin` | stringArray |  | an Origin a browser-based client may send, such as https://app.example.org; repeat for more (requests without an Origin, as from a provider's servers, are not checked) |
 | `--allow-unmasked` | bool |  | also accept a key that is not masked, which can read original values and would hand them to the assistant's provider; refused by default |
+| `--folder` | string |  | the one folder of this computer the assistant may read a disc from (upload a DICOMDIR's records through dicomdir_tree and upload_selection) and download into (a new subfolder, through download_data), opened once at start; nothing outside it is read or written, no link is followed, and no name, ID, description, UID, date or path on the disc is answered; without it those three tools answer that no folder was named |
 | `--gateway-key-file` | string |  | path of the gateway's own key, which seals its tokens (not a key of the archive); made, private to you, on first start (default: mcp-gateway.key beside the contexts file); a new file signs every assistant out |
+| `--links-dir` | string |  | the folder the links of download packages and the study links made through the assistant are written to, one new private file each, never answered into the conversation (default: package-links beside the contexts file) |
 | `--listen` | string |  | serve MCP over HTTP at this HOST:PORT instead of standard input and output, for an assistant that connects from its provider's cloud; without --tls-cert only a loopback address such as 127.0.0.1:8765 |
 | `--lookup-budget` | int | `8` | how many keys the archive may refuse in a minute before the gateway stops asking it and answers 429, half for keys it knows and half for new ones (2 to 1000); keep it below the archive's access.failure-limit, which blocks the gateway's address for everyone at twice that |
 | `--public-url` | string |  | the address the assistants' providers reach the gateway at, such as https://mcp.example.org:8765, named in its sign-in documents (default: the --listen address, for a loopback one) |
 | `--redirect-uri` | stringArray |  | the callback an assistant's provider sends a person back to after signing in, exactly as the provider publishes it, such as https://assistant.example.org/oauth/callback; repeat for more (default: none, so only a key sent as a bearer header works) |
 | `--tls-cert` | string |  | path of the PEM certificate (with its chain) the gateway serves HTTPS with; needs --tls-key |
 | `--tls-key` | string |  | path of the PEM private key of --tls-cert |
+
+#### `nopacs mcp config`
+
+Print the text that tells an assistant's host to start this program with a context
+
+Usage: `nopacs mcp config --format FORMAT --context NAME [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--format` | string |  | the shape to print: servers-json, entry-json, toml, command |
 
 ### `nopacs node`
 
@@ -1031,6 +1432,8 @@ Usage: `nopacs node`
 Add a node: a DICOM peer or a DICOMweb service the tenant pulls studies in from
 
 Usage: `nopacs node create <tenant> <name> --receiver NAME (--host H --port P --called-aet AE --calling-aet AE | --url URL --authentication A) [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1067,6 +1470,8 @@ Remove a node and its credential
 
 Usage: `nopacs node delete <tenant> <name> [--yes | --dry-run] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--dry-run` | bool |  | say what the command would do and send nothing |
@@ -1078,11 +1483,15 @@ Try a node: a C-ECHO, or a QIDO-RS search for one study
 
 Usage: `nopacs node echo <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_peers`.
+
 #### `nopacs node list`
 
 List a tenant's nodes, by name
 
 Usage: `nopacs node list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1094,6 +1503,8 @@ Usage: `nopacs node list <tenant> [flags]`
 Ask a node which studies, series or instances match; its answers are original values
 
 Usage: `nopacs node query <tenant> <node> ['<condition>'] [--level study|series|image] [--fields K,...] [--limit N] [--hide K,...] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1107,6 +1518,8 @@ Usage: `nopacs node query <tenant> <node> ['<condition>'] [--level study|series|
 Pull whole studies in from a node, as a job
 
 Usage: `nopacs node retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances] [--wait] [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1123,11 +1536,15 @@ Show one node; never its credential
 
 Usage: `nopacs node show <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs node update`
 
 Change a node's fields; only the flags given change
 
 Usage: `nopacs node update <tenant> <name> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1170,6 +1587,8 @@ Show one patient with its studies, instances and size
 
 Usage: `nopacs patient show <tenant> <patient|id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
+
 ### `nopacs profile`
 
 Make, read, try, explain and compare a tenant's de-identification profiles
@@ -1182,11 +1601,15 @@ List the bases a profile document may name
 
 Usage: `nopacs profile bases`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
+
 #### `nopacs profile create`
 
 Store a document as the next version of a profile
 
 Usage: `nopacs profile create <tenant> <name> (--base BASE [--base BASE] | --document FILE|-) [--note TEXT] [--expect-latest N] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_profiles`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1204,6 +1627,8 @@ Say in plain words what a version or a document does, with its method record and
 
 Usage: `nopacs profile describe <tenant> (<name>[@<version>] | --document FILE|-) [--no-rules | --effective] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_profiles`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--document` | string |  | an unsaved document's file, or - to read it from standard input |
@@ -1216,11 +1641,15 @@ Show what changes from one version to another
 
 Usage: `nopacs profile diff <tenant> <name>[@<version>] <name>[@<version>]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_profiles`.
+
 #### `nopacs profile edit`
 
 Change a profile in an editor; it is checked, compared and stored as the next version
 
 Usage: `nopacs profile edit <tenant> <name> [--note TEXT] [--yes] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1232,6 +1661,8 @@ Usage: `nopacs profile edit <tenant> <name> [--note TEXT] [--yes] [flags]`
 Show which rule decides each element of a file, and why
 
 Usage: `nopacs profile explain <tenant> (--profile NAME[@VERSION] | --document FILE|-) (FILE | --record ID) [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1248,6 +1679,8 @@ Write a version's document in its file form, or a template to start one from
 
 Usage: `nopacs profile export (<tenant> <name>[@<version>] | --example) [--out FILE] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--example` | bool |  | write a commented template to start a document from, instead of a version's document |
@@ -1258,6 +1691,8 @@ Usage: `nopacs profile export (<tenant> <name>[@<version>] | --example) [--out F
 List a tenant's profiles with their latest versions
 
 Usage: `nopacs profile list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1276,11 +1711,15 @@ Import chosen codes into a lookup table from a CSV of value,code[,issuer[,namesp
 
 Usage: `nopacs profile lookup import <tenant> <table> FILE|-`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
+
 ##### `nopacs profile lookup list`
 
 List a tenant's lookup tables with how many codes each holds
 
 Usage: `nopacs profile lookup list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1293,6 +1732,8 @@ Show one version of a profile
 
 Usage: `nopacs profile show <tenant> <name>[@<version>] [--full] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--full` | bool |  | answer the expanded form too |
@@ -1302,6 +1743,8 @@ Usage: `nopacs profile show <tenant> <name>[@<version>] [--full] [flags]`
 Run a profile over sample files and show what it would do, storing nothing
 
 Usage: `nopacs profile try (<tenant> (--profile NAME[@VERSION] | --document FILE|-) [FILE|DIR ...] [--record ID ...] | --local --document FILE|- FILE|DIR ...) [--show-values] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1323,6 +1766,8 @@ Check a document without storing it
 
 Usage: `nopacs profile validate <tenant> --document FILE|- [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_profiles`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--document` | string |  | the document's file, or - to read it from standard input |
@@ -1332,6 +1777,8 @@ Usage: `nopacs profile validate <tenant> --document FILE|- [flags]`
 List the versions of a profile, newest first
 
 Usage: `nopacs profile versions <tenant> <name> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_profiles`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1349,6 +1796,8 @@ Usage: `nopacs quarantine`
 List a tenant's quarantined files, newest first
 
 Usage: `nopacs quarantine list <tenant> [--state STATE] [--quarantine-reason REASON] [--from-receiver NAME] [--reception ID] [--since TIME] [--until TIME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1373,6 +1822,8 @@ Remove a held file's bytes for good, and keep its record
 
 Usage: `nopacs quarantine reject <tenant> (<id> | --all [filters]) --reason TEXT [--yes] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | reject every held file the filters select, in place of one file named by its id |
@@ -1396,6 +1847,8 @@ Usage: `nopacs quarantine reject <tenant> (<id> | --all [filters]) --reason TEXT
 Run a held file through the pipeline again
 
 Usage: `nopacs quarantine release <tenant> (<id> | --all [filters]) [--receiver NAME] [--storage NAME] [--profile NAME@VERSION] [--reason TEXT] [--yes] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1424,6 +1877,8 @@ Show one quarantined file's record, and its DICOM header on request
 
 Usage: `nopacs quarantine show <tenant> <id> [--header [--show-values]] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--header` | bool |  | also show the file's DICOM header as JSON, without bulk data or values (needs the operator role; refused to a masked key) |
@@ -1440,6 +1895,8 @@ Usage: `nopacs receiver`
 Create a receiver in a tenant
 
 Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root NAME --layout plain|pattern [--pattern RE --unit-depth N] [--enabled] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 **Needed for a first receiver**
 
@@ -1474,7 +1931,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
+| `--layout` | string |  | import: how a file's path is read for labels: plain (not read), pattern (--pattern and --unit-depth) or dicomdir (the root holds a DICOM file-set: the DICOMDIR names the files, and a file it does not list is skipped as not_in_dicomdir) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
 | `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
 | `--map-key-column` | stringArray |  | import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8 |
@@ -1489,6 +1946,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
+| `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-extract` | stringArray |  | read named parts the templates use out of an attribute, written ATTRIBUTE=PATTERN with an RE2 pattern that matches the whole value, such as 'PatientComments=(?P<subject>[^^]+)\^(?P<visit>.+)'; ATTRIBUTE?=PATTERN gives empty parts when the attribute is missing or does not match; repeat for up to 8 |
@@ -1511,6 +1969,7 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
+| `--qr-transcode` | string |  | whether a C-MOVE or C-GET converts an instance without loss for a destination or caller that does not take its stored syntax (lossless, the default) or sends stored bytes only, an instance of another syntax failing with syntax_not_accepted (never) |
 
 **Worklist and MPPS**
 
@@ -1530,6 +1989,15 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--commit-protected` | bool |  | commit an instance only once every replica of its storage holds it too |
 | `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
 | `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
+
+**Rejection notes (IHE IOCM)**
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
+| `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
 **TLS**
 
@@ -1561,6 +2029,8 @@ Stop a receiver and delete its configuration
 
 Usage: `nopacs receiver delete <tenant> <name> [--yes | --dry-run] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--dry-run` | bool |  | say what the command would do and send nothing |
@@ -1571,6 +2041,8 @@ Usage: `nopacs receiver delete <tenant> <name> [--yes | --dry-run] [flags]`
 List a tenant's receivers with their health
 
 Usage: `nopacs receiver list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1589,11 +2061,15 @@ List the ready-made naming rules, each with its templates
 
 Usage: `nopacs receiver naming presets <tenant>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 ##### `nopacs receiver naming test`
 
 Show the labels a naming rule gives sample files or values, writing nothing
 
 Usage: `nopacs receiver naming test <tenant> <receiver> [FILE...] [--value ATTRIBUTE=VALUE...] [--naming-* flags] [--show-values] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1611,11 +2087,15 @@ Show one receiver with its health now
 
 Usage: `nopacs receiver show <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs receiver try-profile`
 
 Try a profile version over what a receiver last received, before pointing it at the version
 
 Usage: `nopacs receiver try-profile <tenant> <receiver> --profile <name>[@<version>] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1626,6 +2106,8 @@ Usage: `nopacs receiver try-profile <tenant> <receiver> --profile <name>[@<versi
 Change some fields of a receiver
 
 Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 **Most changed**
 
@@ -1661,7 +2143,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
+| `--layout` | string |  | import: how a file's path is read for labels: plain (not read), pattern (--pattern and --unit-depth) or dicomdir (the root holds a DICOM file-set: the DICOMDIR names the files, and a file it does not list is skipped as not_in_dicomdir) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
 | `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
 | `--map-key-column` | stringArray |  | import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8 |
@@ -1676,6 +2158,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
+| `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--default-naming` | bool |  | return to the default naming rule, which carries no value the sender gave |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
 | `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
@@ -1699,6 +2182,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--qr-patient-root` | bool |  | answer the Patient Root model (default, with neither model flag: both) |
 | `--qr-require-tls` | bool |  | refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS |
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
+| `--qr-transcode` | string |  | whether a C-MOVE or C-GET converts an instance without loss for a destination or caller that does not take its stored syntax (lossless, the default) or sends stored bytes only, an instance of another syntax failing with syntax_not_accepted (never) |
 
 **Worklist and MPPS**
 
@@ -1718,6 +2202,16 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--commit-protected` | bool |  | commit an instance only once every replica of its storage holds it too |
 | `--commit-require-tls` | bool |  | refuse a storage commitment request on plain TCP; needs the receiver's TLS |
 | `--commit-wait` | string |  | how long to hold a request to answer it on its own association, a number and s or m, at most 60s (default: never) |
+
+**Rejection notes (IHE IOCM)**
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--no-rejections` | bool |  | remove the rejection policy: every rejection note is then archived as a document |
+| `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
+| `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
 **TLS**
 
@@ -1760,6 +2254,8 @@ Remove a failed reception's files that were not archived, for good
 
 Usage: `nopacs reception discard <tenant> <id> --reason TEXT [--yes] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--reason` | string |  | why the files are removed, in words for whoever reads the record later (required) |
@@ -1770,6 +2266,8 @@ Usage: `nopacs reception discard <tenant> <id> --reason TEXT [--yes] [flags]`
 List a tenant's receptions, newest first
 
 Usage: `nopacs reception list <tenant> [--receiver NAME] [--step STEP]... [--in-progress] [--since TIME] [--until TIME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1788,6 +2286,8 @@ Run a failed reception's files again, once its cause is mended
 
 Usage: `nopacs reception retry <tenant> <id> [--receiver NAME] [--wait] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_quarantine`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--receiver` | string |  | the receiver whose storage and naming rule the new reception runs by (default: the failed reception's own) |
@@ -1798,6 +2298,47 @@ Usage: `nopacs reception retry <tenant> <id> [--receiver NAME] [--wait] [flags]`
 Show one reception, the series it archived and the other arrivals of its study
 
 Usage: `nopacs reception show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
+### `nopacs rejection`
+
+Follow the rejection notes a sender sent, and undo one
+
+Usage: `nopacs rejection`
+
+#### `nopacs rejection list`
+
+List a tenant's rejection notes, newest first
+
+Usage: `nopacs rejection list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs rejection show`
+
+Show one rejection note, with what it did to each instance it names
+
+Usage: `nopacs rejection show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_held`.
+
+#### `nopacs rejection undo`
+
+Show again what a rejection note hid, during the grace period
+
+Usage: `nopacs rejection undo <tenant> <id> --reason TEXT [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--reason` | string |  | why it is undone, kept with each correction (required) |
 
 ### `nopacs replica`
 
@@ -1810,6 +2351,8 @@ Usage: `nopacs replica`
 Make an empty storage a replica of a primary and copy what the primary holds
 
 Usage: `nopacs replica attach <tenant> <storage> --primary NAME [--tier online|archive] [--recall-days N] [--recall-tier standard|bulk|expedited] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1825,6 +2368,8 @@ Copy to a replica every object of its primary it does not hold verified
 
 Usage: `nopacs replica backfill <tenant> <replica> [--wait] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--wait` | bool |  | follow the copy job until it ends, as "job watch" does, with its exit codes |
@@ -1834,6 +2379,8 @@ Usage: `nopacs replica backfill <tenant> <replica> [--wait] [flags]`
 Make a replica an ordinary storage again; it deletes no file
 
 Usage: `nopacs replica detach <tenant> <replica> [--abandon-purges --reason TEXT] [--yes] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1847,6 +2394,8 @@ List a tenant's replicas and how far each is from its primary
 
 Usage: `nopacs replica list <tenant> [--primary NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_storage`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -1858,6 +2407,8 @@ Usage: `nopacs replica list <tenant> [--primary NAME] [flags]`
 Bring a patient's, study's or series' objects back from an archive tier
 
 Usage: `nopacs replica recall <tenant> <patient>[/<study>[/<series>]] [--storage NAME] [--days N] [--dry-run] [--yes] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1871,6 +2422,8 @@ Usage: `nopacs replica recall <tenant> <patient>[/<study>[/<series>]] [--storage
 Put a primary's missing or damaged objects back from a replica
 
 Usage: `nopacs replica repair <tenant> <storage> (--finding ID... | --instance ID... | --all) [--from REPLICA] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1886,6 +2439,8 @@ Make a replica the primary, under the primary's name, in one step
 
 Usage: `nopacs replica switch <tenant> <primary> <replica> (--validate | --confirm TOKEN) [--skip-verification --reason TEXT] [--drain-timeout DURATION] [--wait] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--confirm` | string |  | the confirm token that --validate showed, to do the switch |
@@ -1900,6 +2455,8 @@ Usage: `nopacs replica switch <tenant> <primary> <replica> (--validate | --confi
 List a random sample of a storage's objects to check with tools outside the server
 
 Usage: `nopacs replica verify <tenant> <storage> [--count N] [--seed S] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1918,6 +2475,8 @@ Show a tenant's retention state, or confirm the time after a clock jump
 
 Usage: `nopacs retention clock <tenant> [--confirm TIME --reason TEXT] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--confirm` | string |  | the time you read from a clock you trust, with its offset (RFC 3339), to end a pause for a clock jump |
@@ -1928,6 +2487,8 @@ Usage: `nopacs retention clock <tenant> [--confirm TIME --reason TEXT] [flags]`
 Delete the studies due under a rule, exactly as a preview listed them
 
 Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--study PATIENT/STUDY ...] [--max-studies N] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1944,6 +2505,8 @@ Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview |
 List the studies that are due now, or coming due by a date, oldest due first
 
 Usage: `nopacs retention due <tenant> [--rule NAME] [--held] [--before WHEN] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_retention`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1965,6 +2528,8 @@ Create a retention rule in a tenant
 
 Usage: `nopacs retention rule create <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete] [--test-only] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--action` | string |  | what is done with due studies: review (list them for a person, the default) or delete (the daily pass deletes them) |
@@ -1983,6 +2548,8 @@ Delete a retention rule
 
 Usage: `nopacs retention rule delete <tenant> <name> [--yes] [--test-only] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first studies whose due time it moves; save nothing |
@@ -1993,6 +2560,8 @@ Usage: `nopacs retention rule delete <tenant> <name> [--yes] [--test-only] [flag
 List a tenant's retention rules
 
 Usage: `nopacs retention rule list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_retention`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2005,11 +2574,15 @@ Show one retention rule
 
 Usage: `nopacs retention rule show <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_retention`.
+
 ##### `nopacs retention rule update`
 
 Change some fields of a retention rule
 
 Usage: `nopacs retention rule update <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete] [--test-only] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_retention`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2034,6 +2607,8 @@ Make a receiver run one of its rule set versions, or none (0)
 
 Usage: `nopacs route activate <tenant> <receiver> <version> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--force` | bool |  | run a profile version that was not tried or whose trial held files; needs --force-reason |
@@ -2044,6 +2619,8 @@ Usage: `nopacs route activate <tenant> <receiver> <version> [flags]`
 Make a receiver's next rule set version from a file, and activate it
 
 Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate] [--comment TEXT] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2060,6 +2637,8 @@ Try a rule set version on a receiver's latest studies
 
 Usage: `nopacs route dry-run <tenant> <receiver> [--version N] [--studies N] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--studies` | int | `100` | how many of the latest studies to try it on, 1 to 1000 |
@@ -2070,6 +2649,8 @@ Usage: `nopacs route dry-run <tenant> <receiver> [--version N] [--studies N] [fl
 Show what a rule set decides for one file, rule by rule
 
 Usage: `nopacs route explain <tenant> <receiver> (--file FILE.dcm [--calling-aet AE] [--called-aet AE] | --instance PATIENT/STUDY/SERIES[/UID]) [--version N] [--show-values] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2086,6 +2667,8 @@ Write a receiver's rule set to a file, to edit and give to create
 
 Usage: `nopacs route export <tenant> <receiver> [--version N] [--out FILE] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--out` | string |  | the file to write; standard output when not given |
@@ -2097,6 +2680,8 @@ Show the rule set a receiver runs, or one of its versions
 
 Usage: `nopacs route get <tenant> <receiver> [--version N] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--version` | int |  | the version to show; 0, the default, for the one the receiver runs |
@@ -2106,6 +2691,8 @@ Usage: `nopacs route get <tenant> <receiver> [--version N] [flags]`
 Count the receptions each rule routed
 
 Usage: `nopacs route hits <tenant> <receiver> [--version N] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2117,6 +2704,8 @@ List a receiver's rule set versions, the newest first
 
 Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_routes`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -2124,18 +2713,53 @@ Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 
 ### `nopacs search`
 
-Find series, studies or patients by the values their files hold
+Find instances, series, studies or patients by the values their files hold
 
-Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+Usage: `nopacs search <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--saved NAME] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `search`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--count` | bool |  | also count the rows that match, up to the tenant's search.facet-rows |
 | `--facet` | string |  | list the values of this field with how many rows have each |
-| `--level` | string |  | what to list: series (default), study or patient |
+| `--level` | string |  | what to list: series (default), study, patient or instance |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--refs` | bool |  | write each row's reference alone, one per line, the form dataset download --refs-file reads |
+| `--saved` | string |  | run the saved search of this name, in place of a condition, --level and --order |
+
+#### `nopacs search attribute`
+
+Add or remove an extra search attribute of a tenant
+
+Usage: `nopacs search attribute`
+
+##### `nopacs search attribute add`
+
+Make a DICOM attribute searchable for a tenant
+
+Usage: `nopacs search attribute add <tenant> <keyword-or-tag> [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+
+##### `nopacs search attribute remove`
+
+Remove an extra search attribute of a tenant
+
+Usage: `nopacs search attribute remove <tenant> <keyword> [--yes] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+| `--yes` | bool |  | remove without asking for the keyword to be typed again |
 
 #### `nopacs search attributes`
 
@@ -2143,11 +2767,15 @@ List the fields a search can name, with what each holds
 
 Usage: `nopacs search attributes <tenant>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `search_attributes`.
+
 #### `nopacs search backfill`
 
 Fill a search attribute added after series were archived
 
 Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_jobs`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2157,17 +2785,63 @@ Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
+Usage: `nopacs search export <tenant> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
 | `--force` | bool |  | with --out, replace a file already there |
 | `--format` | string |  | csv (default) or jsonl |
-| `--level` | string |  | what each row is: series (default), study or patient |
+| `--level` | string |  | what each row is: series (default), study, patient or instance |
 | `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
 | `--out` | string |  | write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
+
+#### `nopacs search save`
+
+Keep a search by name in a tenant
+
+Usage: `nopacs search save <tenant> <name> [<condition>] [--level instance|series|study|patient] [--order 'FIELD [desc], ...'] [--description TEXT] [--shared] [--replace [--if-match ETAG]] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `saved_searches`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the search is for, in your words (at most 256 bytes) |
+| `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
+| `--level` | string |  | what the search lists: series (default), study, patient or instance |
+| `--order` | string |  | sort by up to three fields, each FIELD [asc\|desc], comma separated, such as 'study.date desc, SeriesNumber' (default: the order rows were archived) |
+| `--replace` | bool |  | change the saved search of that name instead of making one |
+| `--shared` | bool |  | share it with every key that has a grant on the tenant (needs the writer role); without it only this key runs it |
+
+#### `nopacs search saved`
+
+List the saved searches of a tenant, or show one
+
+Usage: `nopacs search saved <tenant> [<name>] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `saved_searches`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs search unsave`
+
+Remove a saved search
+
+Usage: `nopacs search unsave <tenant> <name> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `saved_searches`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
 
 ### `nopacs sender`
 
@@ -2180,6 +2854,8 @@ Usage: `nopacs sender`
 Create a sender in a tenant
 
 Usage: `nopacs sender create <tenant> <name> --host H --port N --called-aet T [--calling-aet T] [--enabled] | --url URL --authentication KIND [--credential-file F] [--enabled] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 **Kind and switch**
 
@@ -2234,15 +2910,19 @@ Usage: `nopacs sender create <tenant> <name> --host H --port N --called-aet T [-
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accepted-syntaxes` | stringSlice |  | stow: the transfer syntaxes the peer takes, as UIDs separated by commas, most wanted first (up to 32); an instance in one of them is sent as stored, any other is converted without loss into the first of them a coder reaches; empty, the default, sends every instance as stored |
 | `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included; the credential, which the server never answers, is not compared), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--test-only` | bool |  | check everything the change checks and try the peer as "sender test" does (a DICOM echo, or a stow sender's search of its studies), and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
+| `--transcode` | string |  | whether an instance in a transfer syntax the peer does not take is converted without loss (lossless, the default) or fails with syntax_not_accepted and is never converted (never) |
 
 #### `nopacs sender delete`
 
 Delete a sender's configuration and its sealed credential
 
 Usage: `nopacs sender delete <tenant> <name> [--yes | --dry-run] [--cancel-jobs] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_peers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2256,6 +2936,8 @@ List a tenant's senders with their health
 
 Usage: `nopacs sender list <tenant> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -2267,17 +2949,23 @@ Show one sender with its health now
 
 Usage: `nopacs sender show <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs sender test`
 
 Try the sender's peer as a send would reach it, sending no instance
 
 Usage: `nopacs sender test <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_peers`.
+
 #### `nopacs sender update`
 
 Change some fields of a sender
 
 Usage: `nopacs sender update <tenant> <name> [flags of the fields to change] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 **Kind and switch**
 
@@ -2331,9 +3019,11 @@ Usage: `nopacs sender update <tenant> <name> [flags of the fields to change] [fl
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accepted-syntaxes` | stringSlice |  | stow: the transfer syntaxes the peer takes, as UIDs separated by commas, most wanted first (up to 32); an instance in one of them is sent as stored, any other is converted without loss into the first of them a coder reaches; empty, the default, sends every instance as stored |
 | `--if-match` | string |  | the etag a read printed (show --verbose, or --json): change only that version, refused (exit 5) when another change came since |
 | `--no-tls` | bool |  | turn TLS off |
 | `--test-only` | bool |  | check everything the change checks and try the peer as the change would leave it, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
+| `--transcode` | string |  | whether an instance in a transfer syntax the peer does not take is converted without loss (lossless, the default) or fails with syntax_not_accepted and is never converted (never) |
 
 ### `nopacs series`
 
@@ -2347,6 +3037,8 @@ Make download links that fetch a series' files without a key, for a few minutes
 
 Usage: `nopacs series link <tenant> <patient>/<study>/<series> [--instance ID] [--lifetime 10m] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--instance` | string |  | make the link of this instance only |
@@ -2357,6 +3049,8 @@ Usage: `nopacs series link <tenant> <patient>/<study>/<series> [--instance ID] [
 Show a series' catalog row, and its instances' DICOM headers on request
 
 Usage: `nopacs series show <tenant> <patient>/<study>/<series> [--metadata] [--instance ID] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2375,6 +3069,8 @@ Put one item in a list setting
 
 Usage: `nopacs setting add <name> <item> [--tenant NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_settings`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
@@ -2386,6 +3082,8 @@ Show the value of a setting as it applies to a scope
 
 Usage: `nopacs setting get <name> [--tenant NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_settings`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
@@ -2396,6 +3094,8 @@ Usage: `nopacs setting get <name> [--tenant NAME] [flags]`
 List the installation's settings, or a tenant's overrides
 
 Usage: `nopacs setting list [--tenant NAME] [--definitions] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_settings`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2411,6 +3111,8 @@ Take one item out of a list setting
 
 Usage: `nopacs setting remove <name> <item> [--tenant NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_settings`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
@@ -2422,6 +3124,8 @@ Set the installation's value of a setting, or a tenant's override
 
 Usage: `nopacs setting set <name> <value> [--tenant NAME] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_settings`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | act on the installation itself, not a tenant (without --tenant this is the default, unless the selected context names a tenant) |
@@ -2432,6 +3136,8 @@ Usage: `nopacs setting set <name> <value> [--tenant NAME] [flags]`
 Remove the installation's value of a setting, or a tenant's override
 
 Usage: `nopacs setting unset <name> [--tenant NAME] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_settings`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2449,6 +3155,8 @@ Usage: `nopacs storage`
 Create a storage in a tenant
 
 Usage: `nopacs storage create <tenant> <name> --type dir --root NAME [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH) [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 **Both**
 
@@ -2497,6 +3205,8 @@ Delete a storage's configuration (no file is deleted)
 
 Usage: `nopacs storage delete <tenant> <name> [--yes | --dry-run] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--dry-run` | bool |  | say what the command would do and send nothing |
@@ -2507,6 +3217,8 @@ Usage: `nopacs storage delete <tenant> <name> [--yes | --dry-run] [flags]`
 List a tenant's storages
 
 Usage: `nopacs storage list <tenant> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_storage`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2519,11 +3231,15 @@ Show one storage
 
 Usage: `nopacs storage show <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_storage`.
+
 #### `nopacs storage status`
 
 Show a tenant's storages now: space, tier, replicas, switch, encryption and scrub coverage
 
 Usage: `nopacs storage status <tenant> [<name>]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_storage`.
 
 #### `nopacs storage test`
 
@@ -2531,11 +3247,15 @@ Write, read back, compare and remove one test object
 
 Usage: `nopacs storage test <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_storages`.
+
 #### `nopacs storage update`
 
 Change some fields of a storage
 
 Usage: `nopacs storage update <tenant> <name> [--capacity SIZE] [directory or S3 flags] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 **Both**
 
@@ -2578,7 +3298,7 @@ Usage: `nopacs storage update <tenant> <name> [--capacity SIZE] [directory or S3
 
 ### `nopacs study`
 
-Show a study, and how it arrived
+Show a study, how it arrived, and open it in an outside viewer
 
 Usage: `nopacs study`
 
@@ -2588,15 +3308,78 @@ List every arrival of a study, with its step and what it brought
 
 Usage: `nopacs study ingest <tenant> <patient>/<study>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `study_completion`.
+
+#### `nopacs study link`
+
+Open one study in an outside DICOMweb viewer, until the link ends
+
+Usage: `nopacs study link`
+
+##### `nopacs study link create`
+
+Make a link that opens one study in a DICOMweb viewer, and print it, once
+
+Usage: `nopacs study link create <tenant> (<patient>/<study> | --study-uid UID) [--lifetime 2d] [--description TEXT] [--link-file FILE] [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--description` | string |  | what the link is for, in words that hold no patient's name (at most 256 bytes) |
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--lifetime` | string |  | how long the link lives, such as 12h or 7d (from 1m to the tenant's study-link.lifetime; default that setting) |
+| `--link-file` | string |  | write the link and its token to this new file (private to you, never overwritten) and print only where it is |
+| `--study-uid` | string |  | the study by its Study Instance UID as the archive holds it, instead of <patient>/<study> |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs study link list`
+
+List a tenant's study links, newest first
+
+Usage: `nopacs study link list <tenant> [<patient>/<study>] [--key-id KEY_ID] [--ended] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--ended` | bool |  | list links revoked or expired too |
+| `--key-id` | string |  | only the links this key (its id) made; an admin may name any key, another caller only its own |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+##### `nopacs study link revoke`
+
+End a study link now
+
+Usage: `nopacs study link revoke <tenant> <id> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--dry-run` | bool |  | say what the command would do and send nothing |
+| `--yes` | bool |  | do not ask for the name to be typed again |
+
+##### `nopacs study link show`
+
+Show one study link: the study it opens now, where it stands and when it ends
+
+Usage: `nopacs study link show <tenant> <id>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_study_links`.
+
 #### `nopacs study show`
 
 Show one study with its UID, series, instances and size
 
 Usage: `nopacs study show <tenant> <patient>/<study>|<id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `show_record`.
+
 ### `nopacs tenant`
 
-Create, list, show, check, watch, delete, restore and hand off tenants
+Create, list, show, watch, delete, restore and hand off tenants
 
 Usage: `nopacs tenant`
 
@@ -2605,6 +3388,8 @@ Usage: `nopacs tenant`
 Create a tenant
 
 Usage: `nopacs tenant create <name> [--db-env VAR | --db-file PATH] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `manage_tenants`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2619,6 +3404,8 @@ Unregister a tenant (its data is left where it is)
 
 Usage: `nopacs tenant delete <name> [--yes | --dry-run] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--dry-run` | bool |  | say what the command would do and send nothing |
@@ -2629,6 +3416,8 @@ Usage: `nopacs tenant delete <name> [--yes | --dry-run] [flags]`
 Hand a tenant to another installation: write its export and its transfer key
 
 Usage: `nopacs tenant export <name> --out FILE --key-out FILE [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (works on this computer); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2641,6 +3430,8 @@ List the tenants this caller may see
 
 Usage: `nopacs tenant list [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `list_tenants`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -2652,11 +3443,15 @@ Take back a tenant whose export no import followed
 
 Usage: `nopacs tenant reclaim <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (local operator only); the assistant gives the person the command line.
+
 #### `nopacs tenant restore`
 
 Bring back a deleted tenant from the database it left
 
 Usage: `nopacs tenant restore <name> [--tenant-id ID] [--db-env VAR | --db-file PATH] [--preview | --yes] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (refused to masked keys); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2673,11 +3468,15 @@ Show one tenant, whatever its state
 
 Usage: `nopacs tenant show <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_tenant`.
+
 #### `nopacs tenant status`
 
 Show a tenant's state now: receivers, storages, jobs and senders
 
 Usage: `nopacs tenant status <tenant>`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_tenant`.
 
 #### `nopacs tenant watch`
 
@@ -2685,12 +3484,76 @@ Follow a tenant's events, or the installation's, as they happen
 
 Usage: `nopacs tenant watch {<tenant> | --installation} [--type TYPE]... [--cursor CURSOR] [--count N] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (follows a stream); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--count` | int |  | end after this many events; zero follows until interrupted |
 | `--cursor` | string |  | start after this position of the feed, as an event or a status gave it, instead of now |
 | `--installation` | bool |  | follow the installation's own feed (keys, grants, tenants, configuration) instead of a tenant's |
 | `--type` | stringArray |  | follow only events of this type; repeat to follow more types |
+
+### `nopacs topic`
+
+Add, remove, show and list the topics on patients, studies and series
+
+Usage: `nopacs topic`
+
+#### `nopacs topic add`
+
+Add topics to a patient, a study or a series
+
+Usage: `nopacs topic add <tenant> <patient>[/<study>[/<series>]] <topic>...`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `add_topics`.
+
+#### `nopacs topic change`
+
+Add or remove topics on every patient, study or series a search finds, as a job
+
+Usage: `nopacs topic change <tenant> --level patient|study|series [--query SEARCH] [--add NAMES] [--remove NAMES] [--preview] [--yes] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `change_topics_by_search`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--add` | stringSlice |  | the topics to add to each row, separated by commas |
+| `--level` | string |  | the level of the rows changed: patient, study or series (required) |
+| `--preview` | bool |  | show how many rows the search finds and the first of them, and change nothing |
+| `--query` | string |  | the search that finds the rows, as "nopacs search" reads it (default every row of the level) |
+| `--remove` | stringSlice |  | the topics to remove from each row, separated by commas |
+| `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
+| `--yes` | bool |  | do not ask for the tenant's name to be typed |
+
+#### `nopacs topic list`
+
+List the topic names in use in a tenant, with how many rows hold each
+
+Usage: `nopacs topic list <tenant> [--level patient|study|series] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_topics`.
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--level` | string |  | only this level's names: patient, study or series (default every level) |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+
+#### `nopacs topic remove`
+
+Remove topics from a patient, a study or a series
+
+Usage: `nopacs topic remove <tenant> <patient>[/<study>[/<series>]] <topic>...`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `remove_topics`.
+
+#### `nopacs topic show`
+
+Show the topics of a patient, a study or a series
+
+Usage: `nopacs topic show <tenant> <patient>[/<study>[/<series>]]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_topics`.
 
 ### `nopacs transfer`
 
@@ -2703,6 +3566,8 @@ Usage: `nopacs transfer`
 Copy or move a patient or a study into another tenant, as a job
 
 Usage: `nopacs transfer create <tenant> <patient>[/<study>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2721,6 +3586,8 @@ List a tenant's transfers, newest first
 
 Usage: `nopacs transfer list <tenant> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -2732,26 +3599,35 @@ Show one transfer: where it goes, its step and how many instances are in each st
 
 Usage: `nopacs transfer show <tenant> <id>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 ### `nopacs upload`
 
 Upload DICOM files from this computer to a tenant, and see what became of each
 
-Usage: `nopacs upload <tenant> PATH... [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
+Usage: `nopacs upload <tenant> [PATH...] [--dicomdir PATH] [--tree] [--select ORDINAL|UID...] [--receiver NAME] [--dry-run] [--no-wait] [--report FILE] [--parallel N] [--quiet] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (moves data); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--dicomdir` | string |  | the DICOMDIR of a disc, or the folder that holds it: read as a file-set, its folder uploaded (a folder that holds one among the PATHs is recognized without this) |
 | `--dry-run` | bool |  | scan the files and show the plan: what would be sent and what is left out; nothing is sent |
 | `--no-wait` | bool |  | end once every file is sent, without following the receptions to the end |
 | `--parallel` | int | `2` | how many requests are in flight at once, from 1 to 8 |
 | `--quiet` | bool |  | show neither the plan nor the progress on standard error; the report is still written |
 | `--receiver` | string |  | the STOW-RS receiver to upload through, when more than one lists your key |
 | `--report` | string |  | also write the report as a JSON document to this new file, readable by you alone; it never replaces a file |
+| `--select` | stringSlice |  | upload only these records of the disc: ordinals of --tree (P1, P1.ST2, P1.ST2.SE3), Study or Series Instance UIDs, comma separated or repeated, or @FILE with one per line |
+| `--tree` | bool |  | show the DICOMDIR's patients, studies and series with the ordinal to select each by, their UIDs, dates, modalities, counts and sizes, and send nothing; no tenant or key is used |
 
 ### `nopacs version`
 
 Print the version of this program
 
 Usage: `nopacs version`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_tenant`.
 
 ### `nopacs webhook`
 
@@ -2764,6 +3640,8 @@ Usage: `nopacs webhook`
 Make a webhook and show its secret once
 
 Usage: `nopacs webhook create <tenant> <name> <url> [--type TYPE]... [--format fhir-imagingstudy [--fhir-server [--credential-file F]]] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2784,6 +3662,8 @@ Remove a webhook and its secrets
 
 Usage: `nopacs webhook delete <tenant> <name> [--yes | --dry-run] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--dry-run` | bool |  | say what the command would do and send nothing |
@@ -2794,6 +3674,8 @@ Usage: `nopacs webhook delete <tenant> <name> [--yes | --dry-run] [flags]`
 List a webhook's recent delivery attempts
 
 Usage: `nopacs webhook deliveries <tenant> <name> [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2806,6 +3688,8 @@ List a tenant's webhooks with where their delivery stands
 
 Usage: `nopacs webhook list <tenant> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -2817,11 +3701,15 @@ Stop a webhook's deliveries, keeping its place
 
 Usage: `nopacs webhook pause <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 #### `nopacs webhook resume`
 
 Make a webhook deliver again
 
 Usage: `nopacs webhook resume <tenant> <name> [--from-now] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2833,6 +3721,8 @@ Make a webhook's next secret and show it once
 
 Usage: `nopacs webhook rotate <tenant> <name> [--overlap SPAN] [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--overlap` | string |  | how long the secret before keeps signing beside the new one, a number and s, m, h, d or w, 0s to 7d (default 24h) |
@@ -2843,11 +3733,15 @@ Show one webhook and where its delivery stands
 
 Usage: `nopacs webhook show <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs webhook skip`
 
 Move a webhook past the one event its platform refuses
 
 Usage: `nopacs webhook skip <tenant> <name> [--yes | --dry-run] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2860,11 +3754,15 @@ Make one test delivery and show what the platform answered
 
 Usage: `nopacs webhook test <tenant> <name>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
+
 #### `nopacs webhook update`
 
 Change a webhook's URL, event types, body or FHIR server token
 
 Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--all-types] [--format F] [--fhir-server[=false]] [--credential-file F | --no-credential] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destination); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2887,6 +3785,8 @@ Show who the server takes this caller to be, and what it may do
 
 Usage: `nopacs whoami`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_access`.
+
 ### `nopacs worklist`
 
 Add, change, cancel, show and list a tenant's scheduled procedure steps
@@ -2899,11 +3799,15 @@ Cancel a step: no modality is answered it again
 
 Usage: `nopacs worklist cancel <tenant> <step>`
 
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
+
 #### `nopacs worklist create`
 
 Add a scheduled procedure step to a tenant's worklist
 
 Usage: `nopacs worklist create <tenant> --file STEP.json [--idempotency-key KEY] [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2917,6 +3821,8 @@ List a tenant's steps, without their values
 
 Usage: `nopacs worklist list <tenant> [flags]`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
@@ -2929,11 +3835,15 @@ Show one step with its values (operator, never a masked key)
 
 Usage: `nopacs worklist show <tenant> <step>`
 
+In an assistant ([over MCP](../use/mcp.md)): the tool `read_endpoints`.
+
 #### `nopacs worklist update`
 
 Replace a step's attributes whole
 
 Usage: `nopacs worklist update <tenant> <step> --file STEP.json [flags]`
+
+In an assistant ([over MCP](../use/mcp.md)): no tool runs it (answers or writes values); the assistant gives the person the command line.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2942,7 +3852,7 @@ Usage: `nopacs worklist update <tenant> <step> --file STEP.json [flags]`
 
 ## nopacs-server
 
-nopacs-server runs a NoPACs installation: init makes the data directory, the
+nopacs-server runs a nopacs installation: init makes the data directory, the
 key file and the master database; serve runs the server; backup, tenant import
 and the rest touch the data directory with the server stopped. Everything else
 is done through the server's API with the nopacs command line.
@@ -2993,7 +3903,7 @@ Usage: `nopacs-server backup restore FILE | --reconcile-only [flags]`
 | `--s3-endpoint` | stringArray |  | URL=URL: move an S3 endpoint the installation lists, and every S3 storage at it, to another, a copy's (repeatable) |
 | `--scratch-schema` | string |  | the Postgres schema the catalog of a tenant on Postgres is rebuilt in |
 | `--skip-object-check` | bool |  | do not ask each object the rebuilt catalog names for its size on its storage; run a scrub instead |
-| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, or a later generation than the backup's (or the restored database's); for another installation's, only when its claim is known to be stale |
+| `--take-over` | bool |  | take a storage over even when its owner record names another installation or tenant, a later generation than the backup's (or the restored database's), or a record that database did not write there, or when it holds none where that database wrote one; for another installation's, only when its claim is known to be stale |
 
 #### `nopacs-server backup verify`
 
@@ -3010,6 +3920,31 @@ Usage: `nopacs-server backup verify FILE [flags]`
 Make a new installation: its data directory, key file and master database
 
 Usage: `nopacs-server init [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--json` | bool |  | print one JSON document of what was made instead of the text, for a script |
+| `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
+
+### `nopacs-server key`
+
+Rotate the installation key file, or see which version seals what, on this machine
+
+#### `nopacs-server key rotate`
+
+Add a new version to the installation key file and seal every secret again under it
+
+Usage: `nopacs-server key rotate [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
+
+#### `nopacs-server key status`
+
+Show how many secrets each version of the key file seals, per tenant
+
+Usage: `nopacs-server key status [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -3031,8 +3966,16 @@ Usage: `nopacs-server serve [flags]`
 |---|---|---|---|
 | `--drain` | duration | `15s` | how long requests in flight may run after a stop signal |
 | `--listen` | string |  | the network address to serve, HOST:PORT; none unless given |
-| `--log-format` | string | `json` | json or text |
-| `--log-level` | string | `info` | debug, info, warn or error |
+| `--log-file` | string |  | the log file, with file in --log-output; default <data-dir>/logs/nopacs-server.log (NOPACS_LOG_FILE) |
+| `--log-file-keep` | int | `8` | how many rotated log files are kept, named .1 to .N (NOPACS_LOG_FILE_KEEP) |
+| `--log-file-max-size` | int | `64` | the size in MiB at which the log file is rotated (NOPACS_LOG_FILE_MAX_SIZE) |
+| `--log-format` | string | `json` | json or text (NOPACS_LOG_FORMAT) |
+| `--log-level` | string | `info` | debug, info, warn or error (NOPACS_LOG_LEVEL) |
+| `--log-output` | string | `stderr` | where the log goes, a comma list of stderr, file and syslog (NOPACS_LOG_OUTPUT) |
+| `--log-syslog-address` | string |  | the syslog server, HOST:PORT, with syslog in --log-output; the port is 6514 for tls, 514 otherwise (NOPACS_LOG_SYSLOG_ADDRESS) |
+| `--log-syslog-ca` | string |  | the PEM file of the authorities that signed the syslog server's certificate, instead of the system's (NOPACS_LOG_SYSLOG_CA) |
+| `--log-syslog-facility` | string | `local0` | the syslog facility: kern, user, daemon, auth, authpriv, local0 to local7 and the others of RFC 5424 (NOPACS_LOG_SYSLOG_FACILITY) |
+| `--log-syslog-transport` | string | `tls` | tls, tcp or udp (NOPACS_LOG_SYSLOG_TRANSPORT) |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 | `--tls-cert` | string |  | the PEM file of the network listener's certificate |
 | `--tls-key` | string |  | the PEM file of the certificate's private key |
@@ -3052,10 +3995,11 @@ Usage: `nopacs-server tenant import FILE --transfer-key FILE [flags]`
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--db-env` | string |  | the name of an environment variable holding the address of the empty Postgres schema to load the tenant into; without it the tenant is SQLite in the data directory |
+| `--drop-unopened-values` | bool |  | import without the sealed values the transfer key does not open, left by an export of an earlier version: each is named, and what held it is turned off or ended; never the tenant's own secrets or a storage's credential |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 | `--scratch-schema` | string |  | the Postgres schema a tenant on Postgres has its catalog rebuilt in |
 | `--source-audit-key` | string |  | the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source) |
-| `--take-over` | bool |  | take a storage over even when its owner record names another installation than the exporting one, or a later generation |
+| `--take-over` | bool |  | take a storage over even when its owner record names another installation than the exporting one, a later generation, or a record the exporting database did not write there, or when it holds none where that database wrote one |
 | `--transfer-key` | string |  | the file holding the export's transfer key |
 | `--unverified-source` | bool |  | import without --source-audit-key: the file is checked only against itself, which proves nothing of who made it; the import's audit entry records it |
 

@@ -5,8 +5,10 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,15 +101,20 @@ func isPath(r *http.Request, p string) bool {
 //
 //  1. A public path (public) goes straight to the router, unauthenticated,
 //     as the health service has always been.
-//  2. Otherwise the credential is read from the request's headers alone (a
-//     bearer key, else the local operator on the local socket, else none)
-//     and Authenticate judges it, reading the key once.
+//  2. Otherwise the installation's networks and a blocked address are
+//     judged. A keyless call (keylessOpen: asking for a key, or following
+//     the request, while key requests are on) then goes to the router
+//     without a key, with its own body bound, and its handler judges it
+//     (serveKeyless). Any other request's credential is read from its
+//     headers alone (a bearer key, else the local operator on the local
+//     socket, else none) and Authenticate judges it, reading the key once.
 //  3. A caller who is not authenticated is answered at once, by
 //     writeWireError, with a refusal chosen by the request's protocol
 //     family alone (wireOf): not by the path, the HTTP method, whether
 //     anything serves the path, or the body, which is never read.
-//  4. Only an authenticated caller reaches the router (route), with the
-//     accepted credential in its context, which the request path then uses.
+//  4. Only an authenticated caller, or a keyless call, reaches the router
+//     (route), with the accepted credential in its context, which the
+//     request path then uses.
 //
 // Each request writes exactly one audit entry, but for those deliberately
 // not audited: a request to a public path (the health service), a request
@@ -119,6 +126,9 @@ func isPath(r *http.Request, p string) bool {
 //     whose check could not finish (failed);
 //   - notServed, for a path nothing serves (failed, served=false);
 //   - the check, for a caller it refuses;
+//   - the access package, for a keyless call its handler took up; or pass,
+//     when such a call wrote none (keylessPass); or serveKeyless, when the
+//     RPC library answered it before its handler ran;
 //   - the handler, for a request the check allowed; or pass, when such a
 //     request ends without one (its message could not be read or came too
 //     late, the handler failed, panicked, was canceled or ran past its
@@ -137,17 +147,17 @@ func (s *Server) front(next http.Handler) http.Handler {
 		id, _ := requestIDFrom(ctx)
 		method, metric := s.nameOf(r)
 		x := exchange{method: method, metric: metric}
+		m, matched := s.matchPattern(r)
 		refuse := func(err error) {
 			ce := s.answer(err)
 			writeWireError(w, wireOf(r), ce.Code(), ce.Message())
 			if r.ProtoMajor == 1 {
-				// The answer says Connection: close, but net/http reads what
-				// is left of a body (up to 256 KiB) looking for its end
-				// before it closes, which a body that never ends stretches
-				// to the read bound. Nothing of this request is read: the
-				// read deadline is moved to now, so the connection closes as
-				// soon as the refusal is written.
-				_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+				// The answer says Connection: close, and net/http reads what
+				// is left of the body looking for its end before it closes:
+				// long enough for the client to finish sending and read the
+				// refusal, never as long as the read bound a body that never
+				// ends would stretch it to.
+				lingerAfterRefusal(ctx, w)
 			}
 			s.finish(ctx, x, &Call{RequestID: id, Method: method}, start, err)
 		}
@@ -185,22 +195,89 @@ func (s *Server) front(next http.Handler) http.Handler {
 			return
 		}
 		cred := s.credentialOf(r, local, isLocal)
+		linkToken, shaped := "", false
+		if matched {
+			linkToken, shaped = m.linkToken(r)
+		}
 		if !o.local && o.addr.IsValid() {
 			// A blocked address is often shared (a NAT, a proxy): a block
 			// that refused every request from it would let anyone behind it
 			// lock the others out with a stream of junk values. So a value
 			// of a key's exact form is still checked, and a good key with
 			// its grant is served; a refused one counts against the address
-			// again below. Anything else is refused here, on its characters
-			// alone, without a read of the master.
-			if blocked, _ := s.guard.addresses.blocked(addressKey(o.addr), s.guard.now()); blocked && !cred.KeyShaped() {
+			// again below. So is a value of the exact form of a link's token
+			// on a route that says it (PatternRoute.Shaped). Anything else is
+			// refused here, on its characters alone, without a read of a
+			// database.
+			if blocked, _ := s.guard.addresses.blocked(addressKey(o.addr), s.guard.now()); blocked && !cred.KeyShaped() && !shaped {
 				refuse(s.access.RecordRefusal(facts, "", access.RuleAddressBlocked, false, time.Time{}))
 				return
 			}
 		}
+		switch {
+		case matched && shaped && m.route.Bearer != nil:
+			m.values(r)
+			c, err := m.route.Bearer(ctx, r.WithContext(ctx), linkToken)
+			if err != nil {
+				s.lookupFailed(ctx, facts, err)
+				c = access.UnreadLink()
+			}
+			cred = c
+		case matched && m.route.Token != nil:
+			c, miss, err := s.tokenCredential(ctx, r, m)
+			switch {
+			case err != nil:
+				s.lookupFailed(ctx, facts, err)
+				if m.route.RetryLookup {
+					// Audited and slowed as below, and answered as what it is.
+					_, _ = s.access.Authenticate(ctx, access.UnreadLink(), facts)
+					if s.failUnread(o, rules) {
+						s.guard.wait(ctx)
+					}
+					refuse(err)
+					return
+				}
+				c = access.UnreadLink()
+			case miss:
+				// Counted and slowed as a bad key is, and audited as the
+				// refusal of a key that names nothing; the answer is 404
+				// (RFC 9110 15.5.5), as for any link that names nothing.
+				_, authErr := s.access.Authenticate(ctx, access.APIKey(malformedKey), facts)
+				if s.failAddress(o, rules, facts) {
+					s.guard.wait(ctx)
+				}
+				x.metric = m.route.Pattern
+				writeWireError(w, wireOf(r), connect.CodeNotFound, "not found")
+				s.finish(ctx, x, &Call{RequestID: id, Method: method}, start, authErr)
+				return
+			}
+			cred = c
+		}
+		if k, ok := s.keylessOpen(ctx, r); ok {
+			if compressedRequest(r) {
+				// Answered as a call without a key, before any of its body is
+				// read: the answer says nothing of the feature or a tenant,
+				// and the call is counted and slowed as a bad key is.
+				k.RecordKeyless(facts, reasonKeylessCompressed)
+				if s.failAddress(o, rules, facts) {
+					s.guard.wait(ctx)
+				}
+				refuse(errKeylessCompressed)
+				return
+			}
+			s.serveKeyless(w, r.WithContext(ctx), next, k, facts, o, rules)
+			return
+		}
 		accepted, err := s.access.Authenticate(ctx, cred, facts)
 		if err != nil {
-			if fault.KindOf(err) == fault.Unauthenticated && s.failAddress(o, rules, facts) {
+			slow := false
+			switch {
+			case cred.Unread():
+				slow = s.failUnread(o, rules)
+			case fault.KindOf(err) == fault.Unauthenticated:
+				slow = s.failAddress(o, rules, facts)
+			}
+			if slow {
 				s.guard.wait(ctx)
 			}
 			refuse(err)
@@ -234,6 +311,129 @@ func (s *Server) front(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// lookupFailed writes to the operational log why a link's token could not be
+// looked up, which neither the answer nor the audit entry says: whoever sent
+// it has shown nothing yet, and a tenant's state is not theirs to learn.
+func (s *Server) lookupFailed(ctx context.Context, facts access.Request, err error) {
+	s.log.LogAttrs(ctx, slog.LevelWarn, "a link's token could not be looked up; the request is refused as one with a forged token",
+		slog.String("request_id", facts.RequestID), slog.String("method", facts.Method),
+		slog.String("kind", s.kindOf(err)), slog.String("error", err.Error()))
+}
+
+// KeylessBodyBytes bounds the message of a keyless call, both as sent and
+// as decoded: a key request's fields (a holder of 256 bytes, a
+// justification of 500, a hash of 32) fit in 4 KiB with room to spare, and a
+// caller with no key gets no more of the server's memory for its message
+// than that (OWASP API4:2023). The body is bounded as sent (serveKeyless);
+// a compressed body, which could decode to many times its size, is never
+// read (compressedRequest); and the RPC library reads no keyless message
+// past this bound whatever its form (keylessReadBound). The read still ends
+// at the body's read bound.
+const KeylessBodyBytes = 4 << 10
+
+// The request headers and the query parameter that name a request's
+// compression, in each wire form the RPC library reads: the Connect
+// protocol's unary (Content-Encoding, or the compression parameter of a GET)
+// and streaming forms, and gRPC's and gRPC-Web's (Grpc-Encoding).
+const (
+	headerContentEncoding        = "Content-Encoding"
+	headerConnectContentEncoding = "Connect-Content-Encoding"
+	headerGRPCEncoding           = "Grpc-Encoding"
+	queryCompression             = "compression"
+	// identityEncoding is the one encoding that is no compression.
+	identityEncoding = "identity"
+)
+
+// compressedRequest reports whether r names any compression of its body
+// other than identity, in any of the forms the RPC library reads. A gzip
+// body of 4 KiB decodes to some 4 MB, which the library would decode before
+// any handler could judge the call; a keyless call with one is refused
+// before its body is read.
+func compressedRequest(r *http.Request) bool {
+	for _, name := range []string{headerContentEncoding, headerConnectContentEncoding, headerGRPCEncoding} {
+		for _, v := range r.Header.Values(name) {
+			if v = strings.TrimSpace(v); v != "" && v != identityEncoding {
+				return true
+			}
+		}
+	}
+	for _, v := range r.URL.Query()[queryCompression] {
+		if v != "" && v != identityEncoding {
+			return true
+		}
+	}
+	return false
+}
+
+// reasonKeylessCompressed is the reason of the entry of a keyless call
+// refused because it named a compression of its body.
+const reasonKeylessCompressed = "a keyless call's body may not be compressed"
+
+// errKeylessCompressed answers a keyless call that named a compression of
+// its body: the answer any call without a key gets.
+var errKeylessCompressed = fault.New(fault.Unauthenticated, access.MessageUnauthenticated)
+
+// keylessFrontKey is the context key that marks a request the front step
+// let through as a keyless call; its value is a *keylessFront.
+type keylessFrontKey struct{}
+
+// keylessOpen reports whether r is a keyless call to serve now: its path is
+// exactly one of the keyless procedures, a handler serves it, and the
+// access check serves key requests and says they are on. It returns the
+// check as a KeylessChecker. A keyless procedure while key requests are off
+// is judged as any request without a key is, so an installation without
+// the feature answers nothing new.
+func (s *Server) keylessOpen(ctx context.Context, r *http.Request) (KeylessChecker, bool) {
+	if r.URL.RawPath != "" || !slices.Contains(keylessProcedures, r.URL.Path) {
+		return nil, false
+	}
+	if _, served := s.procs[r.URL.Path]; !served {
+		return nil, false
+	}
+	k, ok := s.access.(KeylessChecker)
+	if !ok || !k.KeyRequestsOpen(ctx) {
+		return nil, false
+	}
+	return k, true
+}
+
+// serveKeyless lets a keyless call through to the router without a key:
+// its body bounded to KeylessBodyBytes, its read bound kept (it is never
+// lifted, as a check lifts it, and its HTTP/1 connection is not kept), and
+// the request marked so the request path runs it as one (keylessPass). The
+// call's handler judges it through the access package and writes its one
+// entry. A call the RPC library answered before the handler ran (its form
+// refused) has its entry written here, failed with the HTTP status, and is
+// counted against the address as a failed call.
+func (s *Server) serveKeyless(w http.ResponseWriter, r *http.Request, next http.Handler, k KeylessChecker, facts access.Request, o origin, rules AccessRules) {
+	front := &keylessFront{w: newKeylessWriter(w), wire: wireOf(r), http1: r.ProtoMajor == 1}
+	ctx := context.WithValue(r.Context(), keylessFrontKey{}, front)
+	r.Body = http.MaxBytesReader(w, r.Body, KeylessBodyBytes)
+	defer func() {
+		if m, ok := ctx.Value(pathMarkKey{}).(*pathMark); ok && m.audited.Load() {
+			return
+		}
+		f := facts
+		if sw, ok := w.(*statusWriter); ok {
+			f.Details = map[string]string{statusDetail: strconv.Itoa(sw.Status())}
+		}
+		reason := uncheckedReason
+		switch {
+		case errors.Is(ctx.Err(), context.Canceled):
+			reason = reasonCanceled
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			reason = reasonDeadline
+		}
+		k.RecordKeyless(f, reason)
+		if reason == uncheckedReason {
+			// The answer is already written, so the call is counted and not
+			// held.
+			s.failAddress(o, rules, facts)
+		}
+	}()
+	next.ServeHTTP(front.w, r.WithContext(ctx))
 }
 
 // errRulesUnread answers a request when the installation's access settings
@@ -327,6 +527,12 @@ func (s *Server) nameOf(r *http.Request) (method, metric string) {
 	if pattern, ok := s.plain[p]; ok {
 		return pattern, pattern
 	}
+	// A path under a pattern route's first segment that no route served (a
+	// part or a tenant missing) may hold that route's token or a tenant's
+	// label in what looks like a method's name: it is never kept as one.
+	if head, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/"); s.patternHeads[head] {
+		return unnamedMethod, unknownMetric
+	}
 	return methodName(p), unknownMetric
 }
 
@@ -411,4 +617,55 @@ func plainPattern(pattern string) (string, bool) {
 		return "", false
 	}
 	return p, true
+}
+
+// tokenCredential reads the credential of a request for a route that
+// carries its secret in its path (PatternRoute.Token). A request that also
+// presents an Authorization header or a LinkParam, or whose path values are
+// malformed, gets a malformed key, which Authenticate refuses. On a route
+// that knows its token's form (PatternRoute.Shaped) a malformed value beside
+// the token does not: the token is judged first, and a good one's holder is
+// told the path names nothing (servePattern), so a viewer that asks for a
+// path with a trailing slash is not counted as a bad key. miss is true for a
+// token that names nothing.
+func (s *Server) tokenCredential(ctx context.Context, r *http.Request, m patternMatch) (cred access.Credential, miss bool, err error) {
+	if clean := m.values(r); (!clean && m.route.Shaped == nil) || len(r.Header["Authorization"]) != 0 {
+		return access.APIKey(malformedKey), false, nil
+	}
+	if tokens, bad := linkTokens(r.URL.RawQuery); bad || len(tokens) != 0 {
+		return access.APIKey(malformedKey), false, nil
+	}
+	cred, found, err := m.route.Token(ctx, r.WithContext(ctx))
+	if err != nil {
+		return access.Credential{}, false, err
+	}
+	return cred, !found, nil
+}
+
+// linkToken returns the token r presents that has the exact form of the
+// route's (PatternRoute.Shaped): the one bearer token of its header on a
+// Bearer route, the path's {token} on a Token one. Nothing is decoded and no
+// database read.
+func (m patternMatch) linkToken(r *http.Request) (string, bool) {
+	if m.route.Shaped == nil {
+		return "", false
+	}
+	token := ""
+	if m.route.Bearer != nil {
+		h := r.Header["Authorization"]
+		if len(h) != 1 {
+			return "", false
+		}
+		token, _ = bearerOf(h[0])
+	} else {
+		for i, p := range m.route.segs {
+			if p.name == tokenWildcard {
+				token = m.segs[i]
+			}
+		}
+	}
+	if token == "" || !m.route.Shaped(token) {
+		return "", false
+	}
+	return token, true
 }

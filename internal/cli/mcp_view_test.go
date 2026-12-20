@@ -273,10 +273,19 @@ type viewAnswer struct {
 	raw     string
 }
 
-// callView calls a view tool and decodes its parts, failing on a part that
-// is not text or a JPEG.
+// viewModes maps the name each way of looking had as a tool of its own to the
+// mode of view_images that does it now.
+var viewModes = map[string]string{"view_series": "series", "view_instance": "instance", "contact_sheet": "sheet", "image_attributes": "attributes"}
+
+// callView calls view_images in the mode its older name says and decodes its
+// parts, failing on a part that is not text or a JPEG.
 func callView(t *testing.T, m *mcpClient, name, args string) viewAnswer {
 	t.Helper()
+	// The four ways of looking are the modes of one tool; the tests keep the
+	// older name of each as the way to say which.
+	if mode, ok := viewModes[name]; ok {
+		name, args = "view_images", `{"mode":"`+mode+`",`+strings.TrimPrefix(args, "{")
+	}
 	res := m.request("tools/call", fmt.Sprintf(`"name":%q,"arguments":%s`, name, args))
 	raw, _ := json.Marshal(res)
 	a := viewAnswer{isError: res["isError"].(bool), raw: string(raw)}
@@ -494,7 +503,7 @@ func TestMCPImageAttributes(t *testing.T) {
 	r, _ := viewRig(t)
 	m := startMCP(t, r.env)
 	defer m.close()
-	text, isErr := m.tool("image_attributes", `{"tenant":"lab1","patient":"pat-v","study":"stu-v","series":"enh","frame":10,"frame_count":5}`)
+	text, isErr := m.tool("view_images", `{"mode":"attributes","tenant":"lab1","patient":"pat-v","study":"stu-v","series":"enh","frame":10,"frame_count":5}`)
 	var doc struct {
 		Attributes     map[string]json.RawMessage `json:"attributes"`
 		PerFrameGroups []struct {

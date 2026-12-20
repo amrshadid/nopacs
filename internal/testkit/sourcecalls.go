@@ -22,18 +22,22 @@ var (
 	// clientCall is a method of the client itself, called on a variable
 	// with a context first ("cl.Watch(ctx"), never a field of something
 	// else ("x.y.Watch(") nor a URL's query ("u.Query()").
-	clientCall  = regexp.MustCompile(`(?:^|[^.\w])[a-z]\w*\.(Query|Watch)\(ctx\b`)
-	packageCall = regexp.MustCompile(`\b(download\.Run|auditexport\.ToFile|backupfile\.ToFile)\(`)
+	clientCall = regexp.MustCompile(`(?:^|[^.\w])[a-z]\w*\.(Query|Watch)\(ctx\b`)
+	// exportWriter is one of the audit export writers named, called or
+	// chosen into a variable first ("write := auditexport.ToFile").
+	exportWriter = regexp.MustCompile(`\b(auditexport\.(?:ToFile|DICOMFile))\b`)
+	packageCall  = regexp.MustCompile(`\b(download\.Run|backupfile\.ToFile)\(`)
 )
 
 // wrappedCalls are the API methods behind the client's own streaming methods
 // and the shared helpers: what a scan of source must count for them.
 var wrappedCalls = map[string]string{
-	"Query":              "NodeService.Query",
-	"Watch":              "MonitorService.Watch",
-	"download.Run":       "DataService.ReadFiles",
-	"auditexport.ToFile": "AuditSealService.ExportAudit",
-	"backupfile.ToFile":  "BackupService.CreateBackup",
+	"Query":                 "NodeService.Query",
+	"Watch":                 "MonitorService.Watch",
+	"download.Run":          "DataService.ReadFiles",
+	"auditexport.ToFile":    "AuditSealService.ExportAudit",
+	"auditexport.DICOMFile": "AuditSealService.ExportAudit",
+	"backupfile.ToFile":     "BackupService.CreateBackup",
 }
 
 // SourceCalls finds, in the Go files of dir and the directories under it
@@ -59,7 +63,7 @@ func SourceCalls(dir string) (map[string]bool, error) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return err
 		}
-		b, err := os.ReadFile(p) //nolint:gosec // G304: a source file of the tree being scanned.
+		b, err := os.ReadFile(p) //nolint:gosec // G304, G122: a source file of the tree being scanned, read only.
 		if err != nil {
 			return err
 		}
@@ -70,6 +74,9 @@ func SourceCalls(dir string) (map[string]bool, error) {
 			}
 		}
 		for _, m := range clientCall.FindAllStringSubmatch(src, -1) {
+			out[wrappedCalls[m[1]]] = true
+		}
+		for _, m := range exportWriter.FindAllStringSubmatch(src, -1) {
 			out[wrappedCalls[m[1]]] = true
 		}
 		for _, m := range packageCall.FindAllStringSubmatch(src, -1) {

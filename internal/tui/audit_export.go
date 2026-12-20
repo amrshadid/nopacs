@@ -30,6 +30,15 @@ const (
 	lblExportFrom = "From seq"
 	lblExportTo   = "To seq"
 	lblExportFile = "File"
+	// lblExportFormat is the choice between the JSON lines and DICOM audit
+	// messages.
+	lblExportFormat = "Format"
+)
+
+// The words of the export's format choice.
+const (
+	exportJSONLines = "JSON lines (the evidence)"
+	exportDICOM     = "DICOM audit messages (XML, one a line)"
 )
 
 // auditExportedMsg is the answer of an export written whole.
@@ -63,6 +72,7 @@ func newAuditExportForm(c *ctx, scope *v1.Scope) screen {
 			{label: lblExportFile, hint: "a new file to write, such as audit.jsonl; a file already there is never replaced"},
 			{label: lblExportFrom, hint: "optional: the first seq, moved back to the start of the checkpoint that covers it"},
 			{label: lblExportTo, hint: "optional: the last seq; the export ends with the checkpoint that covers it"},
+			{label: lblExportFormat, choices: []string{exportJSONLines, exportDICOM}},
 		},
 		verb:    "export",
 		refusal: true,
@@ -96,7 +106,7 @@ func newAuditExportForm(c *ctx, scope *v1.Scope) screen {
 		if err := newfile.Absent(out, "export"); err != nil {
 			return nil, err
 		}
-		return exportAudit(c, f.id, req, out), nil
+		return exportAudit(c, f.id, req, out, f.valueOf(lblExportFormat) == exportDICOM), nil
 	}
 	f.result = func(c *ctx, _ formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
 		m, ok := msg.(auditExportedMsg)
@@ -123,10 +133,14 @@ func seqField(text, name string) (int64, error) {
 // exportAudit writes the export through auditexport, the writer the command
 // line's --out uses. No deadline is applied: a long log takes as long as it
 // takes, and esc cancels.
-func exportAudit(c *ctx, owner int, req *v1.ExportAuditRequest, out string) tea.Cmd {
+func exportAudit(c *ctx, owner int, req *v1.ExportAuditRequest, out string, dicom bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		sum, err := auditexport.ToFile(ctx, cl, req, out)
+		write := auditexport.ToFile
+		if dicom {
+			write = auditexport.DICOMFile
+		}
+		sum, err := write(ctx, cl, req, out)
 		if err != nil {
 			return failMsg{err}
 		}
@@ -142,14 +156,29 @@ func auditExportPanels(c *ctx, ref any) []panelSpec {
 	if s.LastDigest != "" {
 		last = s.LastDigest
 	}
+	holds := []pair{
+		{"Log", s.Log + ", installation " + s.InstallationID},
+		{"Seq", fmt.Sprintf("%d to %d", s.FromSeq, s.ToSeq)},
+		{"Entries", num(s.Entries)},
+		{"Checkpoints", num(s.Checkpoints) + " (" + num(s.Pruned) + " pruned)"},
+	}
+	if s.Format == string(auditexport.FormatDICOM) {
+		mapped := 0
+		for _, n := range s.Mapped {
+			mapped += n
+		}
+		holds = append(holds, pair{"DICOM messages", num(s.Messages) + " written, for " + num(int64(mapped)) + " entries"})
+		if len(s.Unmapped) > 0 {
+			n := 0
+			for _, v := range s.Unmapped {
+				n += v
+			}
+			holds = append(holds, pair{"No DICOM message", num(int64(n)) + " entries of " + num(int64(len(s.Unmapped))) + " methods; they are only in the JSON lines (the command line lists them)"})
+		}
+	}
 	return []panelSpec{
 		rowsPanel(c, "File", []pair{{"Path", s.File}, {"Written", "a new file; none is ever replaced"}, {"Mode", "readable by you alone"}}),
-		rowsPanel(c, "What it holds", []pair{
-			{"Log", s.Log + ", installation " + s.InstallationID},
-			{"Seq", fmt.Sprintf("%d to %d", s.FromSeq, s.ToSeq)},
-			{"Entries", num(s.Entries)},
-			{"Checkpoints", num(s.Checkpoints) + " (" + num(s.Pruned) + " pruned)"},
-		}),
+		rowsPanel(c, "What it holds", holds),
 		rowsPanel(c, "Keep outside the installation", []pair{
 			{"Last digest", last},
 			{"Check it with", "nopacs audit verify --expect-digest, and the public keys (tab on the audit log, then public keys)"},

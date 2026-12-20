@@ -43,7 +43,7 @@ func sendersPage(c *ctx, owner, gen int, token, tenant string) tea.Cmd {
 		return answer(res, err, func(r *v1.ListSendersResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetSenders()))
 			for _, s := range r.GetSenders() {
-				rows = append(rows, row{cells: []string{s.GetName(), output.SenderType(s), output.SenderWhere(s), yesNoWord(s.GetEnabled()), output.SenderHealth(s.GetHealth())}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetName(), output.SenderType(s), output.SenderWhere(s), yesNoWord(s.GetEnabled()), nodeHealth(nodeRef{sender: s})}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -81,7 +81,7 @@ type senderTest struct {
 
 // jobRow is a job as the cells of a row, its progress drawn as a bar.
 func jobRow(j *v1.Job, when string) row {
-	cn := j.GetCounts()
+	cn := output.JobCountsOf(j)
 	by, what := j.GetSend().GetSender(), output.JobTarget(j.GetSend())
 	switch k := j.GetKind().(type) {
 	case *v1.Job_ImportJob:
@@ -99,11 +99,22 @@ func jobRow(j *v1.Job, when string) row {
 		by, what = "dispose", "rule "+k.Dispose.GetRule()
 	case *v1.Job_DeleteBatch:
 		by, what = "delete batch", itoa(k.DeleteBatch.GetTargets())+" targets"
+	case *v1.Job_TopicsBatch:
+		by, what = "topics "+k.TopicsBatch.GetLevel(), itoa(j.GetCounts().GetSeries())+" rows of a search"
 	case *v1.Job_Retrieve:
 		by, what = "retrieve "+k.Retrieve.GetNode(), studiesWords(int(k.Retrieve.GetStudies()))
+	case *v1.Job_Rejection:
+		by, what = "rejection", "note "+k.Rejection.GetRejectionId()
+	case *v1.Job_Transfer:
+		by, what = "transfer", "another tenant"
+	}
+	progress := output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%"
+	if j.GetState() == v1.JobState_JOB_STATE_DONE && cn.GetInstances() == 0 {
+		// A scrub of an empty storage is done: "0%" would say it did not begin.
+		progress = "nothing to do"
 	}
 	return row{cells: []string{j.GetId(), by, what, output.JobState(j.GetState()),
-		output.JobBar(cn, 22) + " " + itoa(int64(output.JobPercent(cn))) + "%", itoa(cn.GetInstancesSent() + cn.GetInstancesWarned()), itoa(cn.GetInstancesRefused()), when}, ref: j}
+		progress, itoa(cn.GetInstancesSent() + cn.GetInstancesWarned()), itoa(cn.GetInstancesRefused()), when}, ref: j}
 }
 
 // jobsPage asks for one page of a tenant's jobs, newest first.

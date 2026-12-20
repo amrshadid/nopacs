@@ -23,6 +23,8 @@ times are whole microseconds since 1970-01-01T00:00:00Z in either database; the
 output says nothing of which database it came from, so a SQLite catalog and a
 Postgres one compare too.
 
+The crc32 of an instance is left out: a download fills it, when it happens.
+
 --skip-times drops every time column (created, updated, held_at, claimed_at,
 latest_created): a rebuilt catalog is made at another time. --skip-receptions
 drops reception_id and the reception_series table: a rebuild has no reception.
@@ -50,7 +52,10 @@ CATALOG = ("catalog_totals", "instances", "reception_series", "series", "study_m
 LOOKUP = ("profile_versions",)
 # The column that holds catalog_totals to one row, named differently by the two databases.
 SINGLETON_KEYS = ("one", "only_row")
-TIME_COLUMNS =("created", "updated", "held_at", "claimed_at", "latest_created")
+# The column a download package fills the first time it reads an instance: it
+# says what was downloaded, not what the archive holds, so it is never dumped.
+DERIVED_COLUMNS = ("crc32",)
+TIME_COLUMNS = ("created", "updated", "held_at", "claimed_at", "latest_created")
 
 
 class Unreadable(Exception):
@@ -148,7 +153,7 @@ def canonical(source, skip_times=False, skip_receptions=False):
         for row in as_dicts[name]:
             new = {}
             for column, value in row.items():
-                if column == "id" or (name == "catalog_totals" and column in SINGLETON_KEYS) or (skip_times and column in TIME_COLUMNS) or (skip_receptions and column == "reception_id"):
+                if column == "id" or column in DERIVED_COLUMNS or (name == "catalog_totals" and column in SINGLETON_KEYS) or (skip_times and column in TIME_COLUMNS) or (skip_receptions and column == "reception_id"):
                     continue
                 if column in refs:
                     label, table = refs[column]

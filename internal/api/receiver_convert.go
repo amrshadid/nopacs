@@ -32,6 +32,7 @@ var receiverMask = maskRules{
 		string(tenant.FieldDIMSESyntaxes), string(tenant.FieldSTOWKeys), string(tenant.FieldSTOWMaxRequest),
 		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification), string(tenant.FieldDIMSEQueryRetrieve),
 		string(tenant.FieldDIMSECommitment), string(tenant.FieldDIMSEWorklist),
+		string(tenant.FieldDIMSERejections), string(tenant.FieldSTOWRejections), string(tenant.FieldDeface),
 	}, importMaskFields...),
 	refused: map[string]string{
 		"dimse":            "names a type's whole message: name its fields one by one",
@@ -105,7 +106,7 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 			}
 			q := &tenant.QueryRetrieve{Find: qm.GetFind(), Move: qm.GetMove(), Get: qm.GetGet(), PatientRoot: qm.GetPatientRoot(),
 				StudyRoot: qm.GetStudyRoot(), Destinations: qm.GetDestinations(), AllowIdentified: qm.GetAllowIdentified(),
-				RequireTLS: qm.GetRequireTls()}
+				RequireTLS: qm.GetRequireTls(), TranscodeNever: qm.GetTranscode() == v1.Transcode_TRANSCODE_NEVER}
 			for _, cr := range qm.GetCallers() {
 				q.Callers = append(q.Callers, tenant.CallerRule{CallingAETitle: trimAE(cr.GetCallingAeTitle()), AddressRange: cr.GetAddressRange(),
 					CertificateSHA256: cr.GetCertificateSha256()})
@@ -122,6 +123,9 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 			return r, false, false, err
 		}
 		r.DIMSE.Worklist = w
+		if r.DIMSE.Rejections, err = rejectionPolicyValues(field+".dimse.rejections", dm.GetRejections()); err != nil {
+			return r, false, false, err
+		}
 	}
 	if sm := m.GetStow(); sm != nil {
 		if len(sm.GetKeyIds()) > tenant.MaxSTOWKeys {
@@ -129,6 +133,9 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 		}
 		r.Type = tenant.ReceiverSTOW
 		r.STOW = tenant.STOWReceiver{Keys: sm.GetKeyIds(), MaxRequestBytes: sm.GetMaxRequestBytes()}
+		if r.STOW.Rejections, err = rejectionPolicyValues(field+".stow.rejections", sm.GetRejections()); err != nil {
+			return r, false, false, err
+		}
 	}
 	if im := m.GetImporter(); im != nil {
 		r.Type = tenant.ReceiverImport
@@ -149,6 +156,9 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 			return r, false, false, err
 		}
 		r.Naming = &spec
+	}
+	if r.Deface, err = defaceModeValue(field+".deface", m.GetDeface()); err != nil {
+		return r, false, false, err
 	}
 	if r.QuietPeriod, quiet, err = wholeSeconds(field+".quiet_period", m.GetQuietPeriod()); err != nil {
 		return r, false, false, err
@@ -324,7 +334,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		Name: r.Name, Enabled: r.Enabled, Storage: r.Storage,
 		QuietPeriod: seconds(r.QuietPeriod), MaxOpenTime: seconds(r.MaxOpenTime), MaxFileBytes: r.MaxFileBytes,
 		Health: healthMessage(h), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
-		ForwardTo: r.ForwardTo, Namespace: r.Namespace,
+		ForwardTo: r.ForwardTo, Namespace: r.Namespace, Deface: defaceModeMessage(r.Deface),
 	}
 	m.Naming = namingRuleMessage(r.Naming)
 	if r.Type == tenant.ReceiverDIMSE {
@@ -348,7 +358,8 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		}
 		if q := r.DIMSE.QueryRetrieve; q != nil {
 			qm := &v1.QueryRetrieve{Find: q.Find, Move: q.Move, Get: q.Get, PatientRoot: q.PatientRoot, StudyRoot: q.StudyRoot,
-				Destinations: q.Destinations, AllowIdentified: q.AllowIdentified, RequireTls: q.RequireTLS}
+				Destinations: q.Destinations, AllowIdentified: q.AllowIdentified, RequireTls: q.RequireTLS,
+				Transcode: transcodeMessage(q.TranscodeNever)}
 			for _, cr := range q.Callers {
 				qm.Callers = append(qm.Callers, &v1.CallerRule{CallingAeTitle: cr.CallingAETitle, AddressRange: cr.AddressRange,
 					CertificateSha256: cr.CertificateSHA256})
@@ -357,10 +368,12 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		}
 		d.Commitment = commitmentMessage(r.DIMSE.Commitment)
 		d.Worklist = worklistMessage(r.DIMSE.Worklist)
+		d.Rejections = rejectionPolicyMessage(r.DIMSE.Rejections)
 		m.Type = &v1.Receiver_Dimse{Dimse: d}
 	}
 	if r.Type == tenant.ReceiverSTOW {
-		m.Type = &v1.Receiver_Stow{Stow: &v1.StowReceiver{KeyIds: r.STOW.Keys, MaxRequestBytes: r.STOW.MaxRequestBytes}}
+		m.Type = &v1.Receiver_Stow{Stow: &v1.StowReceiver{KeyIds: r.STOW.Keys, MaxRequestBytes: r.STOW.MaxRequestBytes,
+			Rejections: rejectionPolicyMessage(r.STOW.Rejections)}}
 	}
 	if r.Type == tenant.ReceiverImport {
 		// The map file is a path: receiverService.message adds it for a

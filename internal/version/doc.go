@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package version says which build of NoPACs is running: its version, the
+// Package version says which build of nopacs is running: its version, the
 // commit it was built from and the Go release that compiled it.
 //
 // A report about an archive is only useful when it names the build that wrote

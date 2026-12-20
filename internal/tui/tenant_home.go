@@ -32,6 +32,7 @@ func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Tenant " + clean(t.GetName()), ref: t}
 	d.crumbText = t.GetName()
 	d.topic = topicTenant
+	d.purpose = placePurposes["tenant"]
 	d.autoRefresh = c.refresh > 0
 	d.cmd = "nopacs tenant show " + clean(t.GetName()) + "     (and: nopacs tenant status " + clean(t.GetName()) + ")"
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
@@ -132,7 +133,7 @@ func (s tenantScreen) dashboard(c *ctx, ref any) []string {
 	lines = append(lines, panelGrid(c, []panelSpec{
 		holdsPanel(c, s.status),
 		spacePanel(c, s.status, quota, false),
-		nodesPanel(c, s.status, s.nodes, s.nodesLoaded, s.has),
+		nodesPanel(c, s.status, s.nodes, s.nodesLoaded, s.has, tenantNodesShown(c), c.h < tallTenantHeight),
 		waitingPanel(c, s.status, quota, s.has),
 	}, c.w)...)
 	return lines

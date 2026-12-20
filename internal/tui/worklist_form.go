@@ -146,20 +146,6 @@ func worklistStations(receivers []*v1.Receiver) []pickItem {
 	return out
 }
 
-// checkStationAE refuses an AE title no modality can have (PS3.5 6.2: 1 to 16
-// printable ASCII characters other than a backslash).
-func checkStationAE(s string) error {
-	if s == "" || len(s) > 16 || strings.ContainsRune(s, '\\') {
-		return fault.New(fault.Invalid, "a station AE title is 1 to 16 characters, without a backslash")
-	}
-	for _, r := range s {
-		if r < 0x20 || r > 0x7e {
-			return fault.New(fault.Invalid, "a station AE title is printable ASCII")
-		}
-	}
-	return nil
-}
-
 // checkModality refuses a modality that is not a code string (PS3.5 6.2:
 // capitals, digits, space and underscore, 1 to 16).
 func checkModality(s string) error {
@@ -194,7 +180,10 @@ func readStepValues(f formScreen, loc *time.Location, now time.Time) (stepFields
 	if err := checkModality(v.modality); err != nil {
 		return v, err
 	}
-	if err := checkStationAE(v.station); err != nil {
+	if v.station == "" {
+		return v, fault.New(fault.Invalid, "pick the station, or type its AE title")
+	}
+	if err := checkAETitle(v.station); err != nil {
 		return v, err
 	}
 	start, err := time.ParseInLocation(stepStartLayout, f.valueOf(lblStepStart), loc)
@@ -217,8 +206,8 @@ func newStepFieldsFlow(c *ctx, tenant string) tea.Cmd {
 // newStepFields makes the form of a step's common attributes; stations are the
 // ones a receiver's worklist answers, and others may be typed.
 func newStepFields(c *ctx, tenant string, stations []pickItem) formScreen {
-	station := pickerField(lblStepStation, "the modality's AE title; choose one a receiver's worklist answers, or type another", "station", stations, "")
-	station.pick.typed = checkStationAE
+	station := withKind(kindAE, pickerField(lblStepStation, "the modality's AE title; choose one a receiver's worklist answers, or type another", "station", stations, ""))
+	station.pick.typed = checkAETitle
 	modality := pickerField(lblStepModality, "the scanner's kind of equipment; type another code if it is not listed", "modality", stepModalities, "")
 	modality.pick.typed = checkModality
 	start := formField{label: lblStepStart, hint: "the day and hour the exam is scheduled, in this program's time zone, such as " +

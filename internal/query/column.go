@@ -28,7 +28,9 @@ func ColumnValue(t ColumnType, v string) (text string, num float64, ok bool) {
 		text, ok = normalDate(v)
 	case TypeTime:
 		text, ok = normalTime(v)
-	case TypeDateTime:
+	case TypeDateTime, TypeTimestamp:
+		// No header holds a timestamp (the archive records it); one written
+		// as text reads as a date-time does.
 		text, ok = normalDateTime(v)
 	}
 	return text, 0, ok

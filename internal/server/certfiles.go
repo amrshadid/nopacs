@@ -122,10 +122,10 @@ func (c *certFiles) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	cert, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
 		c.log.Warn("server: the TLS certificate files changed but do not load; the certificate loaded before is still served",
-			"cert", c.certPath, "key", c.keyPath, "error", err)
+			"cert_file", c.certPath, "key_file", c.keyPath, "error", err)
 		return c.cert, nil
 	}
 	c.cert = &cert
-	c.log.Info("server: the TLS certificate was loaded again from its files", "cert", c.certPath)
+	c.log.Info("server: the TLS certificate was loaded again from its files", "cert_file", c.certPath)
 	return c.cert, nil
 }

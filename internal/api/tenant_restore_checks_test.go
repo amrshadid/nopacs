@@ -4,7 +4,6 @@ package api_test
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"os"
@@ -295,10 +294,7 @@ func TestRestoreRefusals(t *testing.T) {
 
 	// A schema this binary does not know: the baseline's checksum is not
 	// this binary's.
-	db, err := sql.Open("sqlite", f.file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openSQLite(t, f.file)
 	if _, err := db.Exec(`UPDATE schema_migrations SET checksum = x'00' WHERE version = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -409,6 +405,49 @@ func TestRestoreOwnerGenerationsFit(t *testing.T) {
 	}
 }
 
+// TestRestoreOfATenantRemovedByAnEarlierVersion guards a restore of a tenant
+// whose database an earlier version left, before it kept the time of the
+// record an owner write replaces: the preview reads the owner rows as they
+// are and leaves the schema alone, and the restore upgrades it, takes the
+// owner records further and registers the tenant.
+func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
+	f := newPlaceFixture(t)
+	f.handoffs.mu.Lock()
+	f.handoffs.owners = &backup.OwnerCheck{Installation: testInstallation, Keys: f.keys,
+		Opener: place.Opener{Values: settingvalue.Reader{Master: f.master}, Keys: f.keys, StaleUploadAge: -1}}
+	f.handoffs.mu.Unlock()
+	if o := createStorage("lab2", dirStorage("main", "fast", "main"))(f.as(local)); o.err != nil {
+		t.Fatal(o.err)
+	}
+	if o := call(f.as(local).tenants.DeleteTenant, &v1.DeleteTenantRequest{Name: "lab2", ConfirmName: "lab2"}); o.err != nil {
+		t.Fatal(o.err)
+	}
+	db := openSQLite(t, filepath.Join(f.data, "tenants", "lab2.db"))
+	for _, q := range []string{`ALTER TABLE storage_owners DROP COLUMN previous`, `DROP TABLE dataset_members`, `DROP TABLE datasets`,
+		`DELETE FROM schema_migrations WHERE version >= 16`} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	o := call(f.as(f.instAdmin).tenants.RestoreTenant, &v1.RestoreTenantRequest{Name: "lab2", ValidateOnly: true})
+	if o.err != nil {
+		t.Fatalf("the preview: %v", o.err)
+	}
+	if found := o.res.(*v1.RestoreTenantResponse).GetFound(); found.GetSchemaVersion() != 15 || len(found.GetStorages()) != 1 || found.GetStorages()[0].GetProblem() != "" {
+		t.Errorf("the preview answered %v, want schema 15 and one storage with no problem", found)
+	}
+	o = call(f.as(f.instAdmin).tenants.RestoreTenant, &v1.RestoreTenantRequest{Name: "lab2"})
+	if o.err != nil {
+		t.Fatalf("the restore: %v", o.err)
+	}
+	if v := o.res.(*v1.RestoreTenantResponse).GetFound().GetSchemaVersion(); v != 15 {
+		t.Errorf("the restore found schema %d, want the 15 the preview left", v)
+	}
+}
+
 // TestRestoreRefusesAnOlderCopyAfterAReception guards the removal's change
 // mark: a DIMSE reception writes no audit entry, so a copy taken before it
 // holds the same audit log as the database the removal left, and only the
@@ -461,11 +500,7 @@ func TestRestoreRefusesAnOlderCopyAfterAReception(t *testing.T) {
 // a removal whose database did not answer leaves it.
 func (f restoreFixture) stripHead(t *testing.T) {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(f.data, "master.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, filepath.Join(f.data, "master.db"))
 	args := []any{}
 	for _, k := range []string{registry.DetailChangeMark, registry.DetailAuditEntry, registry.DetailAuditEntryTime, registry.DetailAuditSeq,
 		registry.DetailAuditDigest, registry.DetailAnchorSeq, registry.DetailAnchorDigest} {
@@ -535,10 +570,7 @@ func TestRestoreChecksTheCheckpointSignature(t *testing.T) {
 	f.set(t, "40d")
 	cp := f.seal("lab2")
 	f.remove(t)
-	db, err := sql.Open("sqlite", f.file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openSQLite(t, f.file)
 	res, err := db.ExecContext(ctx, `UPDATE audit_checkpoints SET signature = zeroblob(64) WHERE to_seq = ?`, cp.To)
 	if cerr := db.Close(); err == nil {
 		err = cerr

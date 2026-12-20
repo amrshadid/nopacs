@@ -164,6 +164,11 @@ func New(kind Kind, message string) error {
 	return &Error{kind: kind, message: message}
 }
 
+// ErrStreamEnd is the cause of an Unavailable that is the normal end of a
+// stream with no end of its own: the caller left, or the server is stopping.
+// The server's log tells it from a failure by it.
+var ErrStreamEnd = errors.New("a normal end")
+
 // Wrap returns an error of the given kind that wraps cause. The message is
 // what the caller is shown; cause is kept for the log and for errors.Is and
 // errors.As, and is never part of the caller's message. Wrap of a nil cause

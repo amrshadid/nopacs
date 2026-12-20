@@ -105,6 +105,91 @@ func TestVerifyFindsTampering(t *testing.T) {
 	}
 }
 
+// sealedBetween is a log that is sealed, two entries more, just before the
+// verification's read number at, as a server's sealing pass does while a
+// person verifies.
+type sealedBetween struct {
+	master.AuditSeals
+	seal      func()
+	at, reads int
+}
+
+// read counts a read, and seals before the one chosen.
+func (l *sealedBetween) read() {
+	if l.reads++; l.reads == l.at {
+		l.seal()
+	}
+}
+
+func (l *sealedBetween) CountUnsealedAudit(ctx context.Context) (int64, error) {
+	l.read()
+	return l.AuditSeals.CountUnsealedAudit(ctx)
+}
+
+func (l *sealedBetween) UnsealedAudit(ctx context.Context, after master.AuditPosition, limit int) ([]master.AuditEntry, error) {
+	l.read()
+	return l.AuditSeals.UnsealedAudit(ctx, after, limit)
+}
+
+func (l *sealedBetween) AuditCheckpoints(ctx context.Context, from int64, limit int) ([]master.AuditCheckpoint, error) {
+	l.read()
+	return l.AuditSeals.AuditCheckpoints(ctx, from, limit)
+}
+
+func (l *sealedBetween) RecentAuditCheckpoints(ctx context.Context, before int64, limit int) ([]master.AuditCheckpoint, error) {
+	l.read()
+	return l.AuditSeals.RecentAuditCheckpoints(ctx, before, limit)
+}
+
+func (l *sealedBetween) SealedAudit(ctx context.Context, from int64, limit int) ([]master.SealedAuditEntry, error) {
+	l.read()
+	return l.AuditSeals.SealedAudit(ctx, from, limit)
+}
+
+// TestVerifyWhileTheLogIsSealed guards a verification beside the server's
+// sealing pass: whichever of its reads a seal falls before, in a log sealed
+// before and in one never sealed, the log is intact, since what was sealed
+// meanwhile has its checkpoint. A sealed entry is a problem only when no
+// checkpoint covers it (TestVerifyFindsTampering), also after such a seal.
+func TestVerifyWhileTheLogIsSealed(t *testing.T) {
+	for name, before := range map[string]int{"sealed before": 3, "never sealed": 0} {
+		t.Run(name, func(t *testing.T) {
+			keys := keyFile(t, 1)
+			pub, err := PublicKeys(keys, testInstallation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			signer := signerOf(t, keys, 1)
+			for at := 1; ; at++ {
+				log := sqliteBackend(t).master
+				seal := func() {
+					write(t, log, 2, 0)
+					if _, _, err := SealLog(context.Background(), log, testInstallation, master.MasterAuditLog, signer, time.Now, nil); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for range before {
+					seal()
+				}
+				l := &sealedBetween{AuditSeals: log, seal: seal, at: at}
+				r, err := Verify(context.Background(), l, VerifyOptions{Installation: testInstallation, Log: master.MasterAuditLog, Keys: pub})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !r.Intact {
+					t.Errorf("sealed before read %d: problems %+v, want none", at, r.Problems)
+				}
+				if l.reads < at {
+					if at < 4 {
+						t.Fatalf("a verification makes %d reads: the test proves little", l.reads)
+					}
+					return
+				}
+			}
+		})
+	}
+}
+
 // TestVerifyAnchorsAndOutsideValues guards what the chain alone cannot
 // show: a tenant's log cut back to an earlier checkpoint, entries and
 // checkpoints together, verifies on its own but is rolled back past the

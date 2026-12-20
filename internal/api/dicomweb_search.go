@@ -87,10 +87,13 @@ func (x *webRequest) search(ctx context.Context) error {
 		ans searchAnswer
 		err error
 	)
-	switch q.Level {
-	case dicomweb.Study:
+	// Bound after the query was judged, so a query the protocol refuses is
+	// refused alike however it came.
+	switch open := x.bindSearch(&q); {
+	case !open:
+	case q.Level == dicomweb.Study:
 		ans, err = x.searchStudies(ctx, q, ls)
-	case dicomweb.Series:
+	case q.Level == dicomweb.Series:
 		ans, err = x.searchSeries(ctx, q, ls)
 	default:
 		ans, err = x.searchInstances(ctx, q, ls)
@@ -109,6 +112,10 @@ func (x *webRequest) search(ctx context.Context) error {
 	if err != nil {
 		return x.fail(err)
 	}
+	masked, err := x.c.maskApplies(ctx, x.d, x.st)
+	if err != nil {
+		return x.fail(err)
+	}
 	h := x.w.Header()
 	// The Warnings are of a success: set with its status, so an answer
 	// that fails before it begins carries none.
@@ -122,11 +129,27 @@ func (x *webRequest) search(ctx context.Context) error {
 		if ans.more {
 			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnMore))
 		}
+		if masked {
+			h.Add("Warning", dicomweb.Warning(x.r, dicomweb.WarnMasked))
+		}
 	}
 	if ans.n == 0 {
-		// No match is a success with nothing in it (PS3.18 10.6.3.2).
+		// No match is a success with nothing in it: 200 with an empty
+		// array, not 204 (PS3.18 10.6.3, as CP-2473 corrects it). A client
+		// reads the body as the list it asked for; a 204 is a status some
+		// of them take for a failure.
+		if err := x.stillOpen(ctx); err != nil {
+			return x.c.toAPI(x.d, err)
+		}
 		warn()
-		x.w.WriteHeader(http.StatusNoContent)
+		h.Set("Content-Type", media)
+		x.w.WriteHeader(http.StatusOK)
+		if x.r.Method != http.MethodHead {
+			if _, err := io.WriteString(x.w, "[]"); err != nil {
+				x.c.record(x.d, x.st, master.OutcomeFailed, "the answer ended before its last byte", x.facts(map[string]string{detailResults: "0"}))
+				return nil
+			}
+		}
 		x.done(0)
 		return nil
 	}
@@ -149,6 +172,9 @@ func (x *webRequest) search(ctx context.Context) error {
 	sent := 0
 	sep := "["
 	err = ans.each(stream.ctx, func(r *dicomweb.Result) error {
+		if x.c.seams.resultMade != nil {
+			x.c.seams.resultMade()
+		}
 		b, err := json.Marshal(r)
 		if err != nil {
 			return fault.Wrap(fault.Internal, err, "api: a search's result cannot be written as DICOM JSON")
@@ -264,32 +290,34 @@ func (x *webRequest) fillStudy(ctx context.Context, r *dicomweb.Result, s tenant
 	return x.fillFrom(ctx, r, got.Items[0], want, ls)
 }
 
-// fillFrom puts the attributes want names that r does not hold, from the
-// first line of the series' metadata file.
+// fillFrom puts the attributes want names that r does not hold, from the line
+// of the series' metadata file of the lowest instance the catalog shows, or
+// from where the values are when the line omitted them for their length
+// (fillOmitted). It is not always the file's first line: that of an instance
+// a delete hides stays until the purge, and its values, a patient's name
+// among them, are not the series' any more.
 func (x *webRequest) fillFrom(ctx context.Context, r *dicomweb.Result, s tenant.CatalogSeries, want map[tag.Tag]bool, ls *lines) error {
-	if x.d.Masked() {
-		// The first line is the first instance's, in order of UID, as the
-		// catalog lists them: one archived as received holds the sender's
-		// values, which a masked key is refused. Read only for such a key.
-		held, _, err := x.p.ListHeldInstances(ctx, pathOf(s), master.Page{Limit: 1})
-		if err != nil {
-			return err
-		}
-		for _, in := range held {
-			if err := refuseAsReceived(x.d, in); err != nil {
-				return err
-			}
-		}
+	held, _, err := x.p.ListHeldInstances(ctx, pathOf(s), master.Page{Limit: 1})
+	if err != nil || len(held) == 0 {
+		return err
+	}
+	// One archived as received holds the sender's values, which a masked key
+	// is refused.
+	if err := refuseAsReceived(x.d, held[0]); err != nil {
+		return err
 	}
 	sl, err := ls.of(ctx, s)
 	if err != nil {
 		return err
 	}
-	set, err := sl.first(ctx)
+	in, err := sl.lowest(ctx, held[0].SOPInstanceUID)
 	if err != nil {
 		return err
 	}
-	r.FromDataset(set, func(key string) bool { return wantKey(want, key) })
+	if in.DatasetOmitted {
+		return x.fillOmitted(ctx, r, s, in.SOPInstanceUID, want, sl)
+	}
+	r.FromDataset(datasetMembers(in.Dataset), func(key string) bool { return wantKey(want, key) })
 	return nil
 }
 
@@ -379,6 +407,9 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	}
 	studies := studiesOf(x)
 	keep := func(s tenant.CatalogSeries) (bool, error) {
+		if !x.opensRow(s.StudyID) {
+			return false, nil
+		}
 		if x.d.Masked() {
 			// A series that holds an instance archived as received, or sits
 			// in a study that does, is left out of a masked key's search: the

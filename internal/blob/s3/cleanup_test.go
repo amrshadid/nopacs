@@ -40,13 +40,13 @@ func TestCleanupNeverFailsOpen(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeS3(t)
 			setup(f)
-			f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 				if r.Method == http.MethodDelete && r.URL.Query().Get("uploadId") == "u1" {
 					xmlError(w, c.status, c.code, "secret-server-words")
 					return true
 				}
 				return false
-			}
+			})
 			for i := range 2 { // And again, as a restart would.
 				first := i == 0
 				s, err := Open(context.Background(), f.config())
@@ -65,13 +65,13 @@ func TestCleanupNeverFailsOpen(t *testing.T) {
 	}
 	t.Run("the listing fails", func(t *testing.T) {
 		f := newFakeS3(t)
-		f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+		f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 			if r.Method == http.MethodGet && r.URL.Query().Has("uploads") {
 				xmlError(w, 403, "AccessDenied", "secret-server-words")
 				return true
 			}
 			return false
-		}
+		})
 		s, err := Open(context.Background(), f.config())
 		if err != nil {
 			t.Fatalf("Open = %v", err)
@@ -86,13 +86,13 @@ func TestCleanupNeverFailsOpen(t *testing.T) {
 	t.Run("an abort that fails exactly", func(t *testing.T) {
 		f := newFakeS3(t)
 		setup(f)
-		f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+		f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 			if r.Method == http.MethodDelete && r.URL.Query().Has("uploadId") {
 				xmlError(w, 500, "InternalError", "x")
 				return true
 			}
 			return false
-		}
+		})
 		s, err := Open(context.Background(), f.config())
 		if err != nil {
 			t.Fatal(err)
@@ -289,7 +289,7 @@ func TestCleanupIsWholeOnlyWhenItSawAndAbortedAll(t *testing.T) {
 			f.listMode = "honor"
 			f.stale = []fakeUpload{{"old/a", "u1", old}, {"young/b", "u2", time.Now()}}
 		}, true},
-		{"the listing refused", func(f *fakeS3) { f.hook = refuse(http.MethodGet, "uploads") }, false},
+		{"the listing refused", func(f *fakeS3) { f.setHook(refuse(http.MethodGet, "uploads")) }, false},
 		{"cut at its bound", func(f *fakeS3) {
 			f.listMode = "paging-only"
 			f.stale = uploadsFor("a/", sweepPages*sweepPageSize+500, old)
@@ -297,7 +297,7 @@ func TestCleanupIsWholeOnlyWhenItSawAndAbortedAll(t *testing.T) {
 		{"an abort failed", func(f *fakeS3) {
 			f.listMode = "honor"
 			f.stale = []fakeUpload{{"old/a", "u1", old}}
-			f.hook = refuse(http.MethodDelete, "uploadId")
+			f.setHook(refuse(http.MethodDelete, "uploadId"))
 		}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

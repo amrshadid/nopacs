@@ -1,6 +1,6 @@
 # Query/Retrieve: viewers and workstations that ask the archive
 
-<!-- description: DICOM Query/Retrieve in NoPACs: answer C-FIND, C-MOVE and C-GET from viewers, workstations and other archives. -->
+<!-- description: DICOM Query/Retrieve in nopacs: answer C-FIND, C-MOVE and C-GET from viewers, workstations and other archives. -->
 
 [Documentation index](../README.md) · [Receiving](receiving.md) · [Searching a tenant](searching.md) · [Sending data on](sending.md) · [Settings](../operate/settings.md) · [Commands](../reference/commands.md)
 
@@ -216,9 +216,35 @@ of other levels as keys it does not support (C.4.1.2.2.1):
 - Patient ID in a Study Root C-MOVE or C-GET (Slicer sends one) is checked
   against the patient of what the identifier names: a mismatch is `A900`.
 - A unique key above the level that is a list or a pattern stays `A900`.
-  Relational queries are not negotiated: a PATIENT query on Study Root, and
-  a SERIES or IMAGE query without its study's UID, are answered `C000` with
-  an Error Comment saying so, as dcmqrscp answers them.
+  A PATIENT query on Study Root, and a SERIES or IMAGE query without its
+  study's UID, are answered `C000` with an Error Comment saying so, as
+  dcmqrscp answers them, unless the viewer agreed relational queries with the
+  archive (below).
+
+### What a viewer can agree with the archive
+
+A viewer may propose more than this when it connects (Extended Negotiation,
+PS3.4 C.5.1.1). Nothing is configured on the archive: it agrees to each of
+these, for C-FIND, with a viewer that asks for it, and changes nothing for
+one that does not.
+
+- **Relational queries.** A query may hold keys of any level and leave out the
+  unique keys above: every MR series of a day, or one image by its UID alone.
+  A key of a level below selects the studies that have such a series or image
+  and is answered empty. A PATIENT query on Study Root stays refused, now
+  `A900`: that model has no patient level.
+- **Combined date and time.** A range of Study Date and one of Study Time are
+  one period: 1 January to 2 January with 22:00 to 02:00 is those four hours.
+  Both ends are in the period, compared with the fraction of a second they
+  and the study hold; an end written without one covers its whole second.
+  Without it each is matched alone, and "the last hours" asked just after
+  midnight finds nothing.
+- **Fuzzy names.** A name is matched without accents, family and given name in
+  either order, each by its beginning: `doe^jo` and `john doe` both find
+  `DÖE^JOHN`. A single name (`doe`), or one typed with a space instead of
+  `^` (`john doe`), is compared with every study the other keys leave: in an
+  archive of more than ten times `qr.max-matches` studies, add a date, or the
+  query ends `A700` asking to narrow it. The search narrows `doe^john` first.
 
 Every refusal carries an Error Comment (0000,0902) that says why; a viewer
 shows it as the reason.
@@ -233,8 +259,13 @@ matches no row without a value. The keys are matched on the catalog and the
 search tables, and every row they find is matched again by the DICOM
 library's own matcher, so what is answered is exactly what the keys say. A
 date, a time or a number is compared by value, as a QIDO-RS search compares
-it: Instance Number `06` matches instance 6, and a Study Time with a fraction
-is compared to the second the archive keeps.
+it: Instance Number `06` matches instance 6, and a Study Time is
+compared with its fraction of a second, which the archive keeps.
+
+A key holds at most 64 values (100 for a list of UIDs) of at most 1024 bytes
+each. Past that the query is refused `C000` before anything is read, with the
+key and the bound in the Error Comment (`PatientName: more than 64 values`).
+Sending it again does not help; asking for fewer does.
 
 | Level | Matched on |
 |---|---|
@@ -261,7 +292,11 @@ A C-FIND answers at most `qr.max-matches` (10,000 by default) and then ends
 times that many rows: a key no index serves (a pattern that begins with `*` on
 an attribute with no trigram index) is matched on each row the other keys
 find, and a query that reads that many for fewer matches ends `A700` "too
-many rows examined; narrow the query". A `C-CANCEL` stops it.
+many rows examined; narrow the query". A relational IMAGE query reads every
+image of each series its keys select: a key of the images (Instance Number,
+SOP Class UID) leaves out the series with no such image, but in a series that
+has one, every image counts toward that bound. A date, a modality or a study
+narrows such a query best. A `C-CANCEL` stops it at the row it has reached.
 
 ## Using a desktop viewer
 
@@ -293,14 +328,14 @@ searches the archived values: the patient's label is the Patient ID.
 **Weasis**: a DICOM node of the receiver's AE title, host and port, Study
 Root. Its search, its levels and its C-GET (a context per syntax, with the
 SCP role) work as they are; its "limit" sends C-CANCEL and is answered
-`FE00`. Fuzzy matching is not offered; Weasis says so and queries anyway.
+`FE00`. Its fuzzy matching option, when turned on, is agreed to.
 
 **3D Slicer**: in the DICOM module's Query/Retrieve, a server of the
 receiver's AE title, address and port. The classic dialog works, its C-GET
 with it (it offers uncompressed syntaxes only: an instance stored compressed
 is sent decoded). The visual browser's PATIENT
 search on Study Root and its series search without a study are relational
-and answered `C000`; search by study instead.
+and answered `C000`, since it does not propose them; search by study instead.
 
 **RadiAnt**: a PACS node of the receiver's AE title, address and port; its
 leading and trailing `*` and carets work. C-MOVE needs its listener added
@@ -343,15 +378,23 @@ then another uncompressed syntax, then a lossless compressed one. Lossy
 encoding is never chosen. The archive's copy is never changed; the
 retrieve's audit entry counts, by syntax, the instances that went out in
 another syntax than their stored one (its `transcoded` detail).
+`--qr-transcode never` on the receiver turns this off: an instance the peer
+does not take fails `syntax_not_accepted`.
 
-- **Memory.** An instance sent decoded is read whole into memory first, one
-  at a time per retrieve, where one sent as stored streams. An instance
-  larger than `qr.transcode-max-bytes` (1 GiB by default, set on the
+- **Memory.** An instance sent decoded is read whole into memory first, where
+  one sent as stored streams, and, for a C-GET or a DICOMweb read, holds one
+  of the server's `transcode.max-concurrent` places (a C-MOVE takes none: it
+  converts one instance at a time).
+  An instance larger than `transcode.max-bytes` (1 GiB by default, set on the
   installation), counted as the larger of its stored bytes and its pixels
-  decoded, is not decoded: for a C-GET it fails, listed with that reason; a
-  C-MOVE holding one sends every instance of that move as stored, or fails
-  it, since which contexts its destination takes is not known before the
-  instances are read.
+  decoded, is not decoded: for a C-GET or a C-MOVE it fails alone,
+  `too_large_to_transcode`, listed with that reason, and the rest of the
+  retrieve is sent; the final answer is B000 with the completed and failed
+  counts. It is never sent as stored in its place.
+- **Lossy images.** An instance decoded from a lossy syntax (JPEG baseline,
+  lossy JPEG 2000 and the like) is sent with Lossy Image Compression
+  (0028,2110) `01` and its method (0028,2114), whether its header had them
+  or not (PS3.3 C.7.6.1.1.5).
 - **What cannot be decoded.** The video syntaxes (MPEG-2, MPEG-4 AVC/H.264,
   HEVC/H.265), and a JPEG XL image that uses a coding feature the library refuses
   (splines, blended or cropped frames, floating-point samples, the HLG transfer

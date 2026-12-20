@@ -181,6 +181,7 @@ func newDisposeConfirm(c *ctx, tenant string, m disposePreviewMsg) screen {
 		verb:     "delete",
 		pop:      2,
 		topic:    topicRetention,
+		result:   landOnJobPop(tenant),
 		cmd:      disposeCommand(tenant, m.rule, m.chosen, m.res.GetConfirm()),
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {

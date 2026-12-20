@@ -1,12 +1,12 @@
 # The security model
 
-<!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in NoPACs, and what the record proves. -->
+<!-- description: Keys, grants and roles, the audit log, network rules and encrypted secrets: who may do what in nopacs, and what the record proves. -->
 
-[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running NoPACs](../operate/running.md) · [De-identification](deidentification.md)
+[Documentation index](../README.md) · [What an archive is made of](archive.md) · [Running nopacs](../operate/running.md) · [De-identification](deidentification.md)
 
 Who may do what, how that is recorded, and what the record can and cannot prove.
 The commands are in [the command line](../use/command-line.md); the contract of
-every method says which role it needs. NoPACs is built to meet the technical
+every method says which role it needs. nopacs is built to meet the technical
 requirements of HIPAA and GDPR (access control, audit, de-identification,
 encryption of its own secrets and backups); it makes no legal claim, and whether a
 deployment is compliant is its institution's to say.
@@ -126,12 +126,16 @@ from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
 study or series archived as received, and an order by one lists them last.
+In the interactive program a masked key's holder who opens such a series is told
+why it has no instances list and no download ("a masked key is never answered an
+original value"), instead of meeting an empty list or a failed download.
 Its DICOMweb search of studies and series, with or without a condition, leaves
 out every study that holds an instance archived as received and every series in
 or of one, so pages and counts never show what was left out; its DICOMweb search
-of instances and its retrieve and metadata requests are refused
-(`403`) when they reach such data, and `ReadFiles` of such data is refused before
-its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
+of instances leaves such data out too, and a retrieve, metadata, rendered,
+thumbnail, frame or bulk data request naming a UID of such data is answered
+`404`, exactly as one naming a UID the tenant never held; `ReadFiles` of such
+data is refused before its first message. So a masked key cannot learn a value by guessing it. The server's log never holds a request or an
 answer, at any level: its debug lines give the procedure, the request id and the
 size of each message.
 
@@ -154,10 +158,26 @@ A masked key also never chooses where archived data goes: a send job, attaching 
 filling a replica, adding or changing a storage or a sender, and a receiver made to
 forward (`forward_to` or a route's senders) are refused to it (`PERMISSION_DENIED`,
 "a masked key may not choose where archived data goes; a person does"), each refusal
-in the audit log. Where data goes is a person's choice. Nor does it delete in
+in the audit log. Where data goes is a person's choice. The one exception is
+a choice a person made beforehand: a tenant's setting `mask.send-to` lists the
+senders its masked keys may make a send job to (empty by default, so none), a
+listed sender marked `--allow-identified` is still refused, and only a person
+changes the list ([Sending](../use/sending.md#sending-with-a-masked-key)). A send job's retry and
+resume are held to the same list. Nor does it delete in
 bulk: a batch delete, its preview and the resume of one are refused to it
 (`PERMISSION_DENIED`, "a masked key may not delete in bulk; a person does"); how
 much of the archive goes at once is a person's choice too.
+
+A masked key's stream of events, live or replayed, of one tenant or of every
+tenant, tells it nothing its other requests withhold. An event that names a
+patient, a study or a series, whatever its type, is left out unless the key may
+see every row it names: not a series or study archived as received, nor a row
+deleted or merged away since. An event of a reception or of a quarantined file
+is left out unless the receiver de-identified what it received when the event
+was written, and, once its study is named, unless the catalog holds that study;
+events written by a version that did not record what the receiver did are left
+out. A correction of a whole patient, and a merge, are told without their counts,
+which cover studies the key may not see.
 
 Nor does a masked key, even an admin's, decide whether identified data enters
 the archive: a receiver that keeps files as received or has no profile, a
@@ -177,7 +197,8 @@ the archive keeps to answer for itself: `access.trusted-proxies`,
 `access.forwarded-header`, `access.allowed-networks`,
 `access.denied-networks`, `access.tenant-networks`, `access.failure-limit`,
 `access.failure-window`, `access.block-time`, `api.cors-origins`,
-`key.max-lifetime`, `download.link-lifetime`, `import.roots`,
+`key.max-lifetime`, `download.link-lifetime`, `study-link.enabled`,
+`study-link.lifetime`, `study-link.per-key`, `import.roots`,
 `import.allowed-roots`, `sender.destinations`, `sender.allow-plain-http`,
 `webhook.destinations`, `webhook.allow-plain-http`,
 `storage.directory-roots`, `download.direct`, `audit.retention`,
@@ -206,7 +227,11 @@ sets no naming rule with a plain placeholder (`{PatientID}`; a hashed one,
 `{#PatientID}`, is allowed), since labels are never withheld, and sets,
 changes or clears no TLS, since what arrives on a receiver's wire is the
 sender's original. It lets no value a delete holds arrive again
-(`correction allow`). A STOW-RS sender's URL and a DICOMweb node's, like a
+(`correction allow`), and sets or changes no rejection policy
+(`--rejection-caller`): which caller may take data back is a person's
+decision. A rejection note's record (`nopacs rejection`) does not exist for a
+masked key, nor does its job or its events: the instances a sender took back
+are named by their original UIDs. A STOW-RS sender's URL and a DICOMweb node's, like a
 webhook's, are answered whole only to an admin whose key is not masked, and
 audited by origin and keyed digest.
 
@@ -300,6 +325,30 @@ installation's key file and never stored. `nopacs audit verify` recomputes the c
 and checks each signature; `nopacs audit export` writes the log as JSON lines that
 standard tools can check without the server.
 
+**DICOM audit messages.** `nopacs audit export --format dicom` turns the
+entries that have a counterpart in the standard's Audit Trail Message Format
+(PS3.15 A.5.3) into XML messages, for a system that already collects them (an
+IHE ATNA record repository, a SIEM that reads them). A read or an edit of
+instances is DICOM Instances Accessed; a search is Query; a retrieve or a job's
+transfer is DICOM Instances Transferred or Begin Transferring; an import and an
+export are Data Import and Data Export; a deletion is DICOM Study Deleted or
+Patient Record; a worklist step is Procedure Record; a change of keys, grants,
+networks, storage or settings, and a refusal, is Security Alert (the access
+control is the one that failed); a read of the audit log is Audit Log Used; the
+server's start and stop are Application Activity. Two entries exist for this:
+`reception.ended`, written once when a reception ends (receiver, caller AE
+titles and address or key, study labels, and the counts of files archived, held
+and duplicate), and `server/started` and `server/stopped`. A message carries
+the identifiers of the archive and nothing taken from a file: never an original
+patient name or identifier, a secret, a disk path or a query's values. What
+differs from a deployment that audits at the node: the Query participant holds
+the keys the search used as text, not the encoded query data set, which the
+audit does not keep; a retrieve by DICOM names no study; a reception has no
+network address when the files came through a key. Each message names its
+sealed entry and checkpoint, so it traces back to a log `verify` checked. The
+messages are checked against the schema printed in A.5.1.1 with jing and
+`xmllint --relaxng` (`make check-audit-dicom`).
+
 **Finding who touched a patient.** An entry about catalog data names it by its
 labels in the archive (`patient`, `patient/study`, `patient/study/series`),
 never by an original identifier. `--object PATIENT[/STUDY[/SERIES]]` matches
@@ -335,8 +384,10 @@ prints. See [running](../operate/running.md#check-that-the-audit-log-was-not-cha
 Secrets the installation holds (a tenant database's address, an S3 credential, the
 naming, UID and date-shift secrets of a tenant) are sealed with the installation's
 key file. A backup and a tenant export are encrypted. **Image data is not encrypted
-by NoPACs**: the storage does that (an encrypted disk or volume, S3 server-side
-encryption). Keep the key file apart from the backups.
+by nopacs**: the storage does that (an encrypted disk or volume, S3 server-side
+encryption). Keep the key file apart from the backups. `nopacs-server key rotate` gives
+it a new version and seals the secrets again ([rotating the key
+file](../operate/key-rotation.md), with what that does not protect).
 
 No flag takes a secret: a key comes from `NOPACS_KEY` or `--key-file`, a database
 address from a variable (`--db-env`, `--master-env`), a storage credential from
@@ -366,3 +417,12 @@ it came ([de-identification](deidentification.md)).
   one read of the master database each, counts against the address and, past
   the limit, is held for a second before it is answered. Anything else from a
   blocked address is refused without a read.
+- Key requests, when an installation turns them on (`key.request.tenants`), can
+  be denied by a flood from many addresses: each address is held to
+  `key.request.per-address` an hour, but the waiting list is shared, and when it
+  is full a real asker is answered as if requests were off. Nothing else is
+  affected, and an administrator clears the list with `nopacs key refuse
+  --all-pending`. What tells a stranger that a tenant takes requests is a request
+  that succeeds, which makes a waiting request the administrator sees; the answers
+  and their time (at least 250 ms) are otherwise the same for a tenant that is not
+  listed, one that does not exist and one that is full.

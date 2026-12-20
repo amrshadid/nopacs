@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/amrshadid/go-dicom/sr"
+
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/check"
@@ -102,8 +104,11 @@ func (p *Pipeline) prepareOne(ctx context.Context, r tenant.Reception, rcv tenan
 		return wr, &q, nil
 	case !wr.f.Deidentified:
 		// Its bytes are compared with the row's checksum when they are
-		// put (putIncoming), before any byte reaches the storage.
-		return wr, nil, nil
+		// put (putIncoming), before any byte reaches the storage. A
+		// rejection note is read from it as it is (rejection.go).
+		note, err := p.noteAsReceived(ctx, rcv, wr.f)
+		wr.note = note
+		return wr, nil, err
 	case !rcv.Deidentifies():
 		return hold("no_profile")
 	}
@@ -212,6 +217,18 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	if err != nil {
 		return hold(tenant.QuarantineDeidFailed, map[string]string{"cause": "unreadable"})
 	}
+	// A rejection note is read before the profile runs, its UIDs mapped as
+	// the file's were: the profile may dummy the references, and only the
+	// mapped values leave this step (rejection.go).
+	if wr.f.SOPClassUID == sr.KeyObjectSelectionSOPClassUID {
+		keys, err := p.deidKeys(ctx)
+		if err != nil {
+			return wr, nil, err
+		}
+		if wr.note, err = p.noteOf(ctx, rcv, wr.f, ds, keys); err != nil {
+			return wr, nil, err
+		}
+	}
 	facts := engine.Reception{
 		Receiver: r.Receiver, CallingAETitle: wr.f.Caller.CallingAETitle, CalledAETitle: wr.f.Caller.CalledAETitle,
 		CharacterSet: h.CharacterSet(),
@@ -274,7 +291,8 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	if size != wr.size {
 		return wr, nil, fault.New(fault.Internal, "a de-identified file changed after it was written")
 	}
-	_, err = p.cfg.Check(rcv.MaxFileBytes+checkHeadroom+grown(rec)).CheckWritten(ctx, out, size, rec.Needles, rec.Written, h.CharacterSet())
+	wr.recheck = &recheck{needles: rec.Needles, written: rec.Written, charset: h.CharacterSet(), bound: rcv.MaxFileBytes + checkHeadroom + grown(rec)}
+	_, err = p.cfg.Check(wr.recheck.bound).CheckWritten(ctx, out, size, rec.Needles, rec.Written, h.CharacterSet())
 	if reason, details, held := checkHold(err); held {
 		wr.made = false
 		_ = p.area.RemoveDerived(wr.f.Incoming)

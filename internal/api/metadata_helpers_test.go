@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive"
@@ -43,19 +44,48 @@ func corpusFile(t testing.TB, name string) []byte {
 // instance of the same series.
 func reUID(t testing.TB, file []byte, last byte) []byte {
 	t.Helper()
+	return reUIDOf(t, file, header.SOPInstanceUID, last)
+}
+
+// reUIDOf is reUID for any UID of the file's header (its SOP Instance UID,
+// Series Instance UID or Study Instance UID): the file with that UID
+// replaced everywhere by one of the same length ending in the digit last, so
+// a copy of an archived file is another instance, another series or another
+// study.
+func reUIDOf(t testing.TB, file []byte, which header.Attribute, last byte) []byte {
+	t.Helper()
 	h, err := header.Read(bytes.NewReader(file), int64(len(file)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _ := h.UID(header.SOPInstanceUID)
+	old, _ := h.UID(which)
 	if old == "" {
-		t.Fatal("the file has no SOP Instance UID")
+		t.Fatalf("the file has no UID %v", which)
 	}
 	changed := old[:len(old)-1] + string(last)
 	if changed == old {
 		t.Fatalf("the UID already ends in %c", last)
 	}
 	return bytes.ReplaceAll(file, []byte(old), []byte(changed))
+}
+
+// otherUID returns the file with the UID which of its header replaced, as
+// reUIDOf does, by one that differs from it in its last digit, whatever
+// that digit is.
+func otherUID(t testing.TB, file []byte, which header.Attribute) []byte {
+	t.Helper()
+	h, err := header.Read(bytes.NewReader(file), int64(len(file)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, _ := h.UID(which)
+	if old == "" {
+		t.Fatalf("the file has no UID %v", which)
+	}
+	if old[len(old)-1] == '9' {
+		return reUIDOf(t, file, which, '8')
+	}
+	return reUIDOf(t, file, which, '9')
 }
 
 // explicitLong is an element in Explicit VR Little Endian with a 32-bit
@@ -204,7 +234,9 @@ type archive struct {
 
 // receiveArchive makes lab1 receive and archive files, each a whole DICOM
 // file, through the reception pipeline over lab1's real database and its
-// directory storage, and waits until every one is held.
+// directory storage, and waits until every one is held. The receiver is
+// "scanner1", which archives as received, and the labels are made with a
+// fixed naming key.
 func receiveArchive(t *testing.T, f *placeFixture, files [][]byte) *archive {
 	t.Helper()
 	return receiveArchiveVia(t, f, files, nil)
@@ -215,17 +247,46 @@ func receiveArchive(t *testing.T, f *placeFixture, files [][]byte) *archive {
 // returned holds lab1's own.
 func receiveArchiveVia(t *testing.T, f *placeFixture, files [][]byte, wrap func(tenant.Pipeline) tenant.Pipeline) *archive {
 	t.Helper()
-	if _, err := f.pipelineOf("lab1").Receiver(context.Background(), "scanner1"); fault.KindOf(err) == fault.NotFound {
-		// A test that set the receiver up itself (with a rule set) keeps it.
-		f.receiving(t)
-	}
+	f.ensureReceiving(t)
+	a := startArchive(t, f, wrap, false)
+	a.send(t, "scanner1", files...)
+	return a
+}
+
+// receiveArchiveAt makes lab1 receive and archive files through receiver,
+// as a server's reception does: the labels are made with the tenant's own
+// naming key and a receiver that names a profile de-identifies with the
+// tenant's own keys and checks the result. The receiver is one of lab1's
+// (scanner1, which archives as received, or one made by deidReceiver); the
+// archive returned keeps its pipeline running, so a test can receive more
+// through the same or another receiver with its send. Every file reaches
+// the catalog or the test fails.
+func receiveArchiveAt(t *testing.T, f *placeFixture, receiver string, files [][]byte) *archive {
+	t.Helper()
+	a := startArchive(t, f, nil, true)
+	a.send(t, receiver, files...)
+	return a
+}
+
+// startArchive runs a reception pipeline over lab1's database and its
+// directory storage, with nothing yet received. With tenantKeys the
+// pipeline names with the tenant's naming key and de-identifies with the
+// tenant's keys as a server does; without, it names with a fixed key and
+// de-identifies nothing.
+func startArchive(t *testing.T, f *placeFixture, wrap func(tenant.Pipeline) tenant.Pipeline, tenantKeys bool) *archive {
+	t.Helper()
 	store, err := dir.Open(filepath.Join(f.root, "lab1", "mri"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	p := f.pipelineOf("lab1")
-	hasher, err := naming.NewHasher(bytes.Repeat([]byte{9}, naming.MinKeyLength))
+	var hasher naming.Hasher
+	if tenantKeys {
+		hasher, err = f.registry.NamingHasher(ctx, "lab1")
+	} else {
+		hasher, err = naming.NewHasher(bytes.Repeat([]byte{9}, naming.MinKeyLength))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,11 +295,16 @@ func receiveArchiveVia(t *testing.T, f *placeFixture, files [][]byte, wrap func(
 	if wrap != nil {
 		given = wrap(p)
 	}
-	pipe, err := receive.New(receive.Config{
+	cfg := receive.Config{
 		Tenant: "lab1", Store: given, Hasher: hasher, Clock: wait.clock, Wake: wait.Wake, IncomingRoot: filepath.Join(f.dir, "incoming"),
 		OpenStorage: func(context.Context, string) (blob.Store, error) { return store, nil },
 		Lease:       10 * time.Minute,
-	})
+	}
+	if tenantKeys {
+		cfg.DeidKeys = func(ctx context.Context) (engine.Keys, error) { return f.registry.DeidKeys(ctx, "lab1") }
+		cfg.Check = newCheck
+	}
+	pipe, err := receive.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,8 +312,19 @@ func receiveArchiveVia(t *testing.T, f *placeFixture, files [][]byte, wrap func(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pipe.Stop(context.Background()) })
-	a := &archive{f: f, store: store, p: p, sent: map[string][]byte{}, pipe: pipe, wait: wait}
 	f.pipe.Store(pipe)
+	return &archive{f: f, store: store, p: p, sent: map[string][]byte{}, pipe: pipe, wait: wait}
+}
+
+// send makes the archive's pipeline receive files through receiver, as a
+// caller of AE title PRISMA1 sends them, and waits until the catalog holds
+// every one, those received before counted.
+func (a *archive) send(t *testing.T, receiver string, files ...[]byte) {
+	t.Helper()
+	totals, err := a.p.CatalogTotals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, b := range files {
 		h, err := header.Read(bytes.NewReader(b), int64(len(b)))
 		if err != nil {
@@ -255,14 +332,85 @@ func receiveArchiveVia(t *testing.T, f *placeFixture, files [][]byte, wrap func(
 		}
 		uid, _ := h.UID(header.SOPInstanceUID)
 		a.sent[uid] = b
-		out := pipe.Accept(context.Background(), receive.Arrival{Receiver: "scanner1", Body: bytes.NewReader(b),
+		out := a.pipe.Accept(context.Background(), receive.Arrival{Receiver: receiver, Body: bytes.NewReader(b),
 			Caller: tenant.Caller{CallingAETitle: "PRISMA1", Address: "10.20.0.31:50288"}})
 		if out.Status != receive.Received {
 			t.Fatalf("a file was %v (%s), want received", out.Status, out.Reason)
 		}
 	}
-	wait.await(t, pipe, p, len(files))
-	return a
+	a.wait.await(t, a.pipe, a.p, int(totals.Instances)+len(files))
+}
+
+// ensureReceiving sets lab1 up to receive (storage "main", receiver
+// "scanner1") unless a test already did, with a rule set or otherwise.
+func (f *placeFixture) ensureReceiving(t *testing.T) {
+	t.Helper()
+	if _, err := f.pipelineOf("lab1").Receiver(context.Background(), "scanner1"); fault.KindOf(err) == fault.NotFound {
+		f.receiving(t)
+	}
+}
+
+// deidReceiver adds to lab1 a receiver called name, on port, archiving to
+// the storage "main" and de-identifying with a profile of that name made
+// from doc (version 1), and returns the receiver's name for receiveArchiveAt.
+// lab1 is set up to receive first if a test has not. Each tweak changes the
+// receiver (its defacing, for one) before it is added.
+func (f *placeFixture) deidReceiver(t *testing.T, name string, port int32, doc *v1.ProfileDocument, tweak ...func(*v1.Receiver)) string {
+	t.Helper()
+	f.ensureReceiving(t)
+	storeVersion(t, f.env, name, doc)
+	r := dimseReceiver(name, "main", port)
+	r.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: name, Version: 1}}
+	for _, change := range tweak {
+		change(r)
+	}
+	mustCall[*v1.CreateReceiverResponse](t, "add "+name, createReceiver("lab1", r)(f.as(local)))
+	return name
+}
+
+// archivedUIDs returns the UIDs an instance of lab1 is archived under after
+// a receiver de-identified the file: the tenant's UID key replaces each of
+// its three, the same way every time, so the answer is the one a catalog
+// read gives.
+func (f *placeFixture) archivedUIDs(t testing.TB, file []byte) uids {
+	t.Helper()
+	keys, err := f.registry.DeidKeys(ctx, "lab1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := uidsOfFile(t, file)
+	return uids{studyUID: engine.RemapUID(keys.UID, u.studyUID), seriesUID: engine.RemapUID(keys.UID, u.seriesUID), sop: engine.RemapUID(keys.UID, u.sop)}
+}
+
+// bytesOf reads the archived file of an instance the catalog holds, as it is
+// stored.
+func (a *archive) bytesOf(t testing.TB, in tenant.SeriesInstance) []byte {
+	t.Helper()
+	rc, err := a.store.Read(context.Background(), in.Key, in.Offset, in.Length)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	var b bytes.Buffer
+	if _, err := b.ReadFrom(rc); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// heldBySOP returns the instance of lab1's catalog that has the SOP
+// Instance UID sop, wherever it is held.
+func (a *archive) heldBySOP(t *testing.T, sop string) (label.Path, tenant.SeriesInstance) {
+	t.Helper()
+	for _, p := range a.seriesList(t) {
+		for _, in := range a.held(t, p) {
+			if in.SOPInstanceUID == sop {
+				return p, in
+			}
+		}
+	}
+	t.Fatalf("lab1 holds no instance %s", sop)
+	return label.Path{}, tenant.SeriesInstance{}
 }
 
 // series returns the paths of lab1's series, by label.

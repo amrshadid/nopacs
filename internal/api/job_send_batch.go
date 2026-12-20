@@ -12,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/query"
+	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -35,12 +36,33 @@ func sendBatchDetails(b *v1.SendBatchJob) map[string]string {
 	}
 	d[detailSource] = "search"
 	d[detailLevel] = clip(b.GetLevel(), 16)
-	if n, err := query.Parse(b.GetQuery()); err != nil || len(b.GetQuery()) > maxSearchQuery {
+	if n, err := batchCondition(b); err != nil {
 		d[detailFields] = invalidValue
 	} else if fields := query.Fields(n); len(fields) > 0 {
 		d[detailFields] = clip(strings.Join(fields, ","), 512)
 	}
 	return d
+}
+
+// batchCondition reads a batch send's search, resolved at its level
+// (resolveCondition), so an alias is searched and logged as the catalog
+// field it names and a value that is not a UID is refused.
+func batchCondition(b *v1.SendBatchJob) (query.Node, error) {
+	if len(b.GetQuery()) > maxSearchQuery {
+		return nil, invalid("send_batch.query", "is at most 4096 bytes")
+	}
+	node, err := query.Parse(b.GetQuery())
+	if err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, "send_batch.query: "+err.Error())
+	}
+	level, err := sendBatchLevel(b.GetLevel())
+	if err != nil {
+		return nil, err
+	}
+	if node, err = search.Registry().Resolve(node, level); err != nil {
+		return nil, fault.Wrap(fault.Invalid, err, "send_batch.query: "+err.Error())
+	}
+	return node, nil
 }
 
 // sendBatchLevel reads a batch's level word: "patient", "study" or
@@ -58,8 +80,10 @@ func sendBatchLevel(l string) (query.Level, error) {
 }
 
 // createSendBatch makes one send job per target of a batch send, in one
-// transaction, with one audit entry.
-func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, req *v1.CreateJobRequest) (*v1.CreateJobResponse, error) {
+// transaction, with one audit entry; masked is what that entry adds of a
+// masked key's send (maskedSend), nil for any other caller.
+func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, req *v1.CreateJobRequest,
+	masked map[string]string) (*v1.CreateJobResponse, error) {
 	c := s.c
 	b := req.GetSendBatch()
 	if err := senderName("send_batch.sender", b.GetSender()); err != nil {
@@ -69,7 +93,7 @@ func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p te
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	targets, err := s.batchTargets(ctx, d, p, b, limit)
+	targets, err := s.batchTargets(ctx, d, p, st, req.GetTenant(), b, limit)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -89,7 +113,7 @@ func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p te
 		jobs[i] = tenant.NewJob{ID: id, Sender: b.GetSender(), Created: now, Target: t}
 		paths[i] = labelPath(t.PatientLabel, t.StudyLabel, t.SeriesLabel)
 	}
-	details := access.WithLists(sendBatchDetails(b), access.DetailList{Key: detailTargets, Items: paths})
+	details := access.WithLists(withDetails(sendBatchDetails(b), masked), access.DetailList{Key: detailTargets, Items: paths})
 	details[detailJobs] = strconv.Itoa(len(jobs))
 	made, err := sb.CreateSendJobs(ctx, jobs, changeEntry(d, access.Facts{Object: jobs[0].ID, Details: details}), c.roleGuard(d, master.RoleOperator))
 	if err != nil {
@@ -109,7 +133,8 @@ func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p te
 // twice kept once at its first place: those listed, or the rows its
 // search matches now. More than limit is a precondition failure naming
 // the setting; none is NotFound.
-func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenant.Pipeline, b *v1.SendBatchJob, limit int) ([]tenant.JobTarget, error) {
+func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, tenantName string, b *v1.SendBatchJob,
+	limit int) ([]tenant.JobTarget, error) {
 	var out []tenant.JobTarget
 	seen := map[tenant.JobTarget]bool{}
 	add := func(t tenant.JobTarget) error {
@@ -148,7 +173,7 @@ func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenan
 			}
 		}
 	case b.GetQuery() != "":
-		if err := s.searchTargets(ctx, d, p, b, add); err != nil {
+		if err := s.searchTargets(ctx, d, p, st, tenantName, b, add); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 {
@@ -162,13 +187,17 @@ func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenan
 
 // searchTargets calls add with each row a batch's search matches now, a
 // page of 1000 at a time, until add refuses one.
-func (s jobService) searchTargets(ctx context.Context, d access.Decision, p tenant.Pipeline, b *v1.SendBatchJob, add func(tenant.JobTarget) error) error {
-	if len(b.GetQuery()) > maxSearchQuery {
-		return invalid("send_batch.query", "is at most 4096 bytes")
-	}
-	node, err := query.Parse(b.GetQuery())
+//
+// A masked key's search is judged as its search through SearchService is,
+// under the tenant's mask: with the mask on, a condition on a field the
+// mask withholds is refused and the search counts against the key's bound
+// per hour, since which rows a batch takes would otherwise tell the values
+// the mask hides; with it off, rows archived as received match nothing.
+func (s jobService) searchTargets(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, tenantName string, b *v1.SendBatchJob,
+	add func(tenant.JobTarget) error) error {
+	node, err := batchCondition(b)
 	if err != nil {
-		return fault.Wrap(fault.Invalid, err, "send_batch.query: "+err.Error())
+		return err
 	}
 	level, err := sendBatchLevel(b.GetLevel())
 	if err != nil {
@@ -176,6 +205,16 @@ func (s jobService) searchTargets(ctx context.Context, d access.Decision, p tena
 	}
 	q := tenant.SearchQuery{Level: level, Condition: node, Hide: originalsFor(d) == tenant.OriginalsHidden, Now: s.c.now(),
 		Page: master.Page{Limit: 1000}}
+	m, err := s.c.maskFor(ctx, d, st, tenantName)
+	if err != nil {
+		return err
+	}
+	if m != nil {
+		command := "nopacs job create " + tenantName + " --sender " + b.GetSender() + " --from-search '<the same condition>' --level " + string(level)
+		if _, _, err := s.c.maskSearch(d, m, &q, command); err != nil {
+			return err
+		}
+	}
 	for {
 		got, err := p.Search(ctx, q)
 		if err != nil {

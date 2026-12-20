@@ -164,7 +164,7 @@ func (w *worklistSite) cancel(t *testing.T) {
 // same steps as .wl files, dcmtk's own example queries and IHE RAD-5's
 // Patient Based and Broad queries; each answers the same steps (by Patient
 // ID). The queries are those whose answers the two must agree on: what
-// NoPACs answers differently (names without regard to case, a station
+// nopacs answers differently (names without regard to case, a station
 // filter per caller, answers in a set the query did not ask) is checked by
 // queries above.
 func (w *worklistSite) compareWithDcmtk(t *testing.T) {

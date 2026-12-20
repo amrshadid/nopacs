@@ -1252,6 +1252,10 @@ message Correction {
   // gave. False for every other caller, and whenever holds is not
   // answered (ListCorrections).
   bool holds_withheld = 34;
+
+  // The rejection whose note made this correction (RejectionService);
+  // empty for a correction a person made.
+  string rejection_id = 35;
 }
 
 // DeleteRequest names what to delete, why, and, unless only a preview is

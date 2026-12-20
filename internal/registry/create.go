@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -404,16 +405,16 @@ func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry,
 // the driver remove what the creation made at the tenant's location,
 // keeping what was there when found was taken; the driver removes nothing
 // that another tenant claimed or that was there before. It reports whether
-// that was done. It is
-// not done while an open that outlived its deadline is still running, since
-// that open may still be writing there; the failure is logged, and a retry
-// of the name is then refused until a person moves the remains aside. The
-// caller holds e.op.
+// that was done. An open that outlived its deadline may still be writing
+// there, so it is waited for, up to lateOpenWait: on a slow disk it ends
+// with the write it was in. Nothing is removed while it still runs after
+// that; the failure is logged, and a retry of the name is then refused until
+// a person moves the remains aside. The caller holds e.op.
 func (r *Registry) discard(e *entry, drv Driver, address string, found Found) bool {
 	if found.Occupied {
 		return false
 	}
-	if e.opening.Load() {
+	if !r.lateOpenEnded(e) {
 		r.log.Warn("a failed creation's database is left in place: its open is still running", "tenant", e.name)
 		return false
 	}
@@ -427,6 +428,28 @@ func (r *Registry) discard(e *entry, drv Driver, address string, found Found) bo
 		r.log.Warn("a failed creation's database could not be removed", "tenant", e.name,
 			"kind", fault.KindOf(err).String(), "message", fault.Message(err))
 		return false
+	}
+	return true
+}
+
+// lateOpenWait is how long the undoing of a failed creation waits for an
+// open that outlived its deadline: enough for a slow disk to finish a write,
+// short enough that the request for a database that hangs is still answered.
+const lateOpenWait = 5 * time.Second
+
+// lateOpenEnded waits until no open of e that outlived its deadline is
+// running, at most lateOpenWait, and reports whether none is.
+func (r *Registry) lateOpenEnded(e *entry) bool {
+	ctx, cancel := context.WithTimeout(r.ctx, lateOpenWait)
+	defer cancel()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for e.opening.Load() {
+		select {
+		case <-ctx.Done():
+			return !e.opening.Load()
+		case <-tick.C:
+		}
 	}
 	return true
 }

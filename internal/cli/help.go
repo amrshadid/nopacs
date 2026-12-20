@@ -12,12 +12,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// rootLong is the page a person reads first: what NoPACs is, how its things
+// rootLong is the page a person reads first: what nopacs is, how its things
 // connect, and where to begin. How to reach a server and what the exit codes
 // mean are asked for by name (helpTopics), because they are not what a person
 // needs before the first command. The map is indented four spaces so a
 // Markdown page made from this text shows it as it is.
-const rootLong = `NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,
+const rootLong = `nopacs is a medical imaging archive. It receives DICOM, de-identifies it,
 keeps it whole, and gives it back to people and programs with keys. nopacs is
 its command line.
 
@@ -111,10 +111,10 @@ var commandGroups = []struct {
 	commands  []string
 }{
 	{groupSetup, "Set up a tenant:", []string{"tenant", "storage", "profile", "receiver", "route", "setting"}},
-	{groupFind, "Find and read:", []string{"catalog", "search", "patient", "study", "series"}},
+	{groupFind, "Find and read:", []string{"catalog", "search", "topic", "patient", "study", "series"}},
 	{groupMove, "Move data in and out:", []string{"dataset", "upload", "sender", "job", "node", "transfer"}},
 	{groupWatch, "Watch arrivals:", []string{"reception", "quarantine"}},
-	{groupKeep, "Change and keep:", []string{"correction", "hold", "retention", "replica", "deid"}},
+	{groupKeep, "Change and keep:", []string{"correction", "rejection", "hold", "retention", "replica", "deid"}},
 	{groupAccess, "Access:", []string{"key", "grant", "whoami", "context"}},
 	{groupConnect, "Connect other systems:", []string{"webhook", "worklist", "mcp"}},
 	{groupInstall, "The installation:", []string{"audit", "backup", "health", "version"}},

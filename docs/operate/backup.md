@@ -1,8 +1,8 @@
 # Backup, restore and moving a tenant
 
-<!-- description: Back up a NoPACs installation while it runs, restore it onto an empty directory, schedule backups, and move one tenant to another installation. -->
+<!-- description: Back up a nopacs installation while it runs, restore it onto an empty directory, schedule backups, and move one tenant to another installation. -->
 
-[Documentation index](../README.md) · [The command line](../use/command-line.md) · [Running NoPACs](running.md) · [Correcting archived data](../use/correcting.md)
+[Documentation index](../README.md) · [The command line](../use/command-line.md) · [Running nopacs](running.md) · [Correcting archived data](../use/correcting.md)
 
 Three jobs share this page: a **backup** of a whole installation, a **restore**
 of it onto an empty data directory (or the reconcile of databases a site
@@ -150,7 +150,9 @@ directory. The data directory is `--data-dir` or `NOPACS_DATA_DIR`.
 key file (`key` in the data directory), so it opens only with that file, and the
 sealed secrets inside it are useless without that file anyway. Keep a copy of
 the key file **apart from** the backup: with the backup alone nothing can be read,
-and with the backup but not the key file nothing can be restored.
+and with the backup but not the key file nothing can be restored. After [a rotation of the
+key file](key-rotation.md), copy it again: the new file opens earlier backups too, the old
+one opens none made since.
 
 ### Check a backup
 
@@ -205,7 +207,7 @@ while the machine was off:
 ```ini
 # nopacs-backup.service
 [Unit]
-Description=NoPACs backup
+Description=nopacs backup
 After=nopacs.service
 
 [Service]
@@ -218,7 +220,7 @@ ExecStart=/usr/local/bin/nopacs-backup.sh
 ```ini
 # nopacs-backup.timer
 [Unit]
-Description=NoPACs backup, every night
+Description=nopacs backup, every night
 
 [Timer]
 OnCalendar=*-*-* 02:30:00
@@ -254,7 +256,7 @@ one; the file is written on the host:
 docker run --rm --user "$(id -u nopacs)" \
   -v /etc/nopacs/backup.key:/key:ro -v /etc/nopacs/ca.pem:/ca.pem:ro \
   -v /var/backups/nopacs:/backups \
-  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.1 backup create \
+  --entrypoint nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 backup create \
   --server https://archive.example.org:8443 --key-file /key --ca-file /ca.pem \
   --out /backups/nopacs-$(date -u +%Y-%m-%dT%H%M%SZ).backup
 ```
@@ -292,14 +294,15 @@ live storages.
 > record over, and the live installation then serves nothing of that tenant
 > (`State: fenced`) until it is taken back. A restored installation started
 > later where it reaches an original storage is fenced instead, and writes
-> nothing there, but serves nothing of that tenant either; the one case it
-> cannot tell apart is described under [The original reachable
-> later](#keep-the-restore-away-from-the-live-storages). A rehearsal or a
+> nothing there, but serves nothing of that tenant either ([The original
+> reachable later](#keep-the-restore-away-from-the-live-storages)). A rehearsal or a
 > test restore is therefore safe only like this:
 >
 > 1. Copy the storages with their own tools (a directory's copy, a bucket's
 >    versioned copy).
-> 2. Restore on a machine that has no route to the originals, or name every
+> 2. Restore on a machine that has no route to the originals ([Rehearse a
+>    restore on an isolated network](#rehearse-a-restore-on-an-isolated-network)
+>    is a complete example), or name every
 >    copy at the restore with `--directory-root`, `--s3-endpoint` or
 >    `--s3-bucket`; once one copy is named, a storage given none is refused
 >    by name.
@@ -565,6 +568,18 @@ back: the successor is shown once, holds the same grants, holder, networks and
 client certificate, and is not suspended, while the old key stays refused. Use
 it for a key whose secret may have leaked while the installation was down.
 
+### Open links are ended
+
+A [study link](../use/study-links.md) or a [download package's
+link](../use/packages.md) is opened without a key, and one revoked after the
+backup would otherwise open again. So the restore **revokes every link of both
+kinds that the backup holds open**, in each tenant it brings back; a reconcile
+(below) and a `tenant import` do the same. The report counts them for each tenant,
+and so does the audit entry (`links_revoked`). An ended link is never opened
+again: make new ones, with the keys you reinstated, for the people who still need
+them. Links of one instance ([download links](../use/links.md)) are not kept in
+the database and live for minutes; they end with the key they were made by.
+
 ## Prove a restore is whole
 
 A restore that ends with exit 0 says the databases came back, the catalog was
@@ -575,6 +590,9 @@ on from where it stood. This walkthrough shows both, on a spare machine,
 against a manifest kept outside the installation. It was run as written on a
 disposable installation with synthetic data (2 patients, 2 studies, 4 series,
 12 instances); the outputs below are that run's, shortened.
+[Rehearse a restore on an isolated network](#rehearse-a-restore-on-an-isolated-network)
+does the same in containers, with PostgreSQL and an S3 server over TLS, from
+the backup to every check.
 
 ### Before the backup: keep a manifest outside the installation
 
@@ -616,7 +634,7 @@ Last digest: e81a37ad920f1d81333ce00881a4adc74dd92e48bb6e9c7e4a0aa8c3dbcb5d27 (k
 
 The public key is derived from the key file and is never stored in a database,
 so a copy kept in `/safe` is what an outsider checks the signatures with
-([Running NoPACs](running.md#check-that-the-audit-log-was-not-changed)).
+([Running nopacs](running.md#check-that-the-audit-log-was-not-changed)).
 Then make the backup and check it with the key file kept apart:
 
 ```sh
@@ -711,16 +729,19 @@ endpoints. What happens when a restore reads an original, seen in the run:
   every record is written with the time the database records beside its
   generation, and a record of that generation written at another time is
   another copy's.
-  A record behind the database is accepted only one generation behind and
-  only while the database marks that generation's write pending, which only
-  an export or a reclaim stopped between its database write and its record's
-  write leaves; a restore never leaves the mark. That acceptance is the one
-  case not fenced: when the restored installation's own export or reclaim
-  was stopped in that way, and the original happens to sit exactly one
-  generation behind, the restored installation cannot tell the original from
-  its copy, and its next export or reclaim there writes the original's
-  record. Keep the originals out of reach, as below. The fenced tenant serves
-  nothing until the restored installation reads its own copies again. So
+  A record behind the database is accepted only while the database marks a
+  generation's write pending, which only an export, a reclaim or a storage
+  switch stopped between its database write and its record's write leaves,
+  and only when it is the very record that write was to replace: the database
+  keeps that record's time beside the mark. The original one generation
+  behind was written at another time, so it is fenced too. A write that an
+  earlier version left unfinished has no such time: unless that write
+  reached the storage after all, or is at generation 1, the storage's first,
+  the tenant is fenced after the upgrade until `backup restore
+  --reconcile-only --take-over` takes its storage back. A fenced tenant serves
+  nothing, and the fence stays once its cause is gone: point the restored
+  installation at its own copies (or take the storage back), then run
+  `nopacs tenant reclaim <tenant>`. So
   restore onto copies with `--directory-root`, `--s3-endpoint` or
   `--s3-bucket` (the restored installation then reads the copies' own places
   from then on), check the places with `--dry-run` first, and keep the
@@ -745,7 +766,7 @@ holds:
 | Counts and identifiers | `nopacs catalog patients\|studies\|series lab1 --json $R`, compared with the files kept | the patients, studies, series, instances, labels, UIDs, sizes and series manifest digests are the same |
 | Every object, same bytes | `nopacs dataset download lab1 --modality MR --out /safe/after-bag --layout bagit $R`, then `diff <(sort /safe/before-bag/manifest-sha256.txt) <(sort /safe/after-bag/manifest-sha256.txt)` | the download exits 0 and the two manifests are equal |
 | Bytes against the catalog | `nopacs job scrub lab1 --wait --data-dir /var/lib/nopacs` | it ends `done` with no finding (`nopacs job findings lab1`) |
-| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | `Intact: yes`, exit 0 |
+| Audit continuity | `nopacs audit verify --tenant lab1 --expect-seq 77 --expect-digest e81a37ad... $A`, and with `--data-dir` for the installation's log and its own kept values | exit 0 and a `Status:` of `verified:` with a positive number of entries (`nothing verified yet` is not a pass: no entry was sealed, so nothing was checked) |
 | Audit, outside the server | `nopacs audit export --tenant lab1 --out /safe/after-audit-lab1.jsonl $A`, then `python3 scripts/prove/audit_verify.py /safe/after-audit-lab1.jsonl --public-key 1=/safe/audit-key-1.pem --expect-seq 77 --expect-digest e81a37ad...` | `audit_verify: ok`, every signature checked by openssl with the key kept, not the one in the file |
 
 `nopacs dataset check lab1 /safe/before-bag $R` answers whether the restored
@@ -781,6 +802,286 @@ by the download's digests or by the scrub. `--skip-object-check` leaves the
 restore's check out (`objects: NOT checked (--skip-object-check)` in the
 report), for a storage too large to ask object by object before the server
 starts; run the scrub then.
+
+## Rehearse a restore on an isolated network
+
+The surest rehearsal restores the backup where nothing can reach the live
+storages: a second host, or containers on a network with no route out. The
+copies then take the live names (the backup's PostgreSQL and S3 addresses
+resolve to the copies), so no `--s3-endpoint` or `--directory-root` is
+needed, and a mistake cannot touch the live installation. This section is one
+complete example with Docker, every step in order. It was run as written on
+one machine (an Apple silicon Mac, Docker 29 in Colima, `linux/arm64`), the
+live site on a network of its own, with synthetic data: 2 patients, 4
+studies, 8 series, 48 instances, an S3 storage over TLS with a private
+authority, the master and the tenant on PostgreSQL. The outputs below are
+that run's, shortened. `scripts/prove/restore-rehearsal.sh` (`make
+prove-restore-rehearsal`) runs the same steps, the live site included, and
+removes everything it made.
+
+### What the rehearsal needs
+
+| From the live site | How it reaches the rehearsal | Its acceptance |
+|---|---|---|
+| The server's version and image | The same image, pulled by digest or loaded from a saved copy (below) | `nopacs version` prints the same version and commit on both |
+| The backup | Copied as a file: `nopacs backup create`, then `docker cp` or `scp` | `nopacs-server backup verify` on the rehearsal says `is whole`, and the file's SHA-256 is the one printed when it was made |
+| The installation key file | Copied apart from the backup, by another way | The verify opens the file with it |
+| Every bucket of every tenant the backup holds | A copy made with the S3 server's own tools (`mc mirror`, a replication, a versioned copy) | The copy's object count is the source's; the restore's check finds every object at its size |
+| The S3 identities and their policies | An export of the S3 server's identities (`mc admin cluster iam export` on a MinIO-compatible server), or the same identities made again by hand. **The export holds every identity's secret key: treat it as a secret.** | The storage answers at the dry run with the credentials the backup holds |
+| The PostgreSQL roles and their passwords | From your own secret store: the tenants' addresses in the backup keep their user and password | The restore loads every tenant's database |
+| The CA's public certificate, when the S3 server's certificate is a private authority's | A copy of the public certificate only, never its key | The dry run says `answers: yes` |
+| What the restore is judged against | Kept outside the installation before the backup ([Before the backup](#before-the-backup-keep-a-manifest-outside-the-installation)) | The checks below |
+
+A full backup holds every tenant, and a restore reconciles every tenant's
+storages: a storage it cannot open stops the whole restore before any key
+is suspended or any storage is taken. Rehearsing one tenant of many therefore
+needs the buckets (or directories) of all of them, each under the name the
+backup saved. To move one tenant alone, use an [export and an
+import](#moving-a-tenant-to-another-installation) instead.
+
+### Record the images
+
+Record the image ID and platform of every service image the rehearsal uses,
+and keep an authorized copy of each: a registry may stop serving a pinned tag
+or digest (a third-party S3 image did), and the rehearsal must be repeatable
+with the same bytes.
+
+```sh
+for i in ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20; do
+  docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}} {{index .RepoTags 0}}' "$i"
+done
+docker save -o rehearsal-images.tar ghcr.io/amrshadid/nopacs:0.1.0-rc.2 postgres:17 "$S3_IMAGE" alpine:3.20
+```
+
+The run's images (the nopacs image was built from the checkout with `make
+image`; use the released one in a real rehearsal):
+
+```text
+sha256:fb8c38a9d07431c753688671e5a4c31d3030077ea1c8dcbe65332623e07feb56 linux/arm64 nopacs:rehearsal
+sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac linux/arm64 postgres:17
+sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329 linux/arm64 pgsty/silo@sha256:c20d1123...
+sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc linux/arm64 alpine:3.20
+```
+
+On the rehearsal host, `docker load -i rehearsal-images.tar`, then run the
+same `docker image inspect` and compare: the IDs must be the same, and the
+platform the host's (an `amd64` image loaded on an `arm64` host runs under
+emulation, if at all).
+
+### On the live site, before the backup
+
+Keep the manifest, the catalog and the newest audit checkpoints as
+[Before the backup](#before-the-backup-keep-a-manifest-outside-the-installation)
+says; here, on the server's local socket:
+
+```sh
+docker exec nopacs nopacs catalog series lab1 --all --json > keep/series.json
+docker exec nopacs nopacs dataset download lab1 --receiver tree --layout bagit --out /tmp/before-bag
+docker cp nopacs:/tmp/before-bag keep/before-bag
+docker exec nopacs nopacs audit verify --tenant lab1       # Last checkpoint: seq ..., Its digest: ...
+docker exec nopacs nopacs audit verify                     # the installation's log, the same two values
+```
+
+Keep the `Last checkpoint` seq and `Its digest` of each log. Then the
+backup, the key file apart, the bucket's objects and the identities:
+
+```sh
+docker exec nopacs nopacs backup create --out /var/lib/nopacs/nopacs.backup
+docker cp nopacs:/var/lib/nopacs/nopacs.backup transfer/backup/
+docker cp nopacs:/var/lib/nopacs/key transfer/key/nopacs.key    # carried apart from the backup
+mc mirror live/nopacs-lab1 transfer/nopacs-lab1                  # every bucket of every tenant
+mc admin cluster iam export live                                 # s3-iam-info.zip: a secret
+```
+
+```text
+Backup:       /var/lib/nopacs/nopacs.backup: 297.3 KiB, SHA-256 6420a1f2442815ffd9276de80b0c326d16ad14dc07effdd49fadf0980dc07572
+Tenant lab1:  as of 2026-12-06 14:33:10 +00:00: 134 tables, 415 rows
+```
+
+### 1. An internal network, checked first
+
+```sh
+docker network create --internal rehearsal
+docker network inspect -f '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}' rehearsal
+```
+
+`--internal` gives the network no route out and no published port. Check
+again once the services run: `true` and only the rehearsal's containers,
+and `docker port NAME` empty for each.
+
+```text
+true rehearsal-s3 rehearsal-postgres
+```
+
+### 2. PostgreSQL under the saved name
+
+The tenants' addresses in the backup name the host `postgres`, so the
+service takes that alias. The master's database and each tenant's are
+empty, each owned by the role its saved address logs in as, at the same
+password; the scratch schema a tenant on PostgreSQL rebuilds its catalog in
+is made in the tenant's database, owned by its role.
+
+```sh
+docker run -d --name rehearsal-postgres --network rehearsal --network-alias postgres \
+  -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" postgres:17
+docker exec rehearsal-postgres pg_isready -U postgres -h 127.0.0.1     # again until it answers
+docker exec -i rehearsal-postgres psql -v ON_ERROR_STOP=1 -U postgres <<SQL
+CREATE ROLE nopacs LOGIN PASSWORD '$MASTER_PASSWORD';
+CREATE DATABASE nopacs OWNER nopacs;
+CREATE ROLE lab1 LOGIN PASSWORD '$LAB1_PASSWORD';
+CREATE DATABASE lab1 OWNER lab1;
+SQL
+docker exec rehearsal-postgres psql -U lab1 -d lab1 -c 'CREATE SCHEMA rebuild'
+```
+
+### 3. The S3 server over TLS, with the copied bucket and identities
+
+The storage's endpoint in the backup is `https://s3`, so the copy answers
+the name `s3` on port 443 with a certificate for that name, issued by the
+same private authority (`public.crt` and `private.key` in the volume
+`rehearsal-s3-certs`). The example's server is MinIO-compatible, so its
+own client copies the bucket in and imports the identities; `transfer` is a
+volume holding the bucket's copy and the export.
+
+```sh
+docker run -d --name rehearsal-s3 --network rehearsal --network-alias s3 \
+  -e MINIO_ROOT_USER=rehearsal-root -e MINIO_ROOT_PASSWORD="$COPY_ROOT_PASSWORD" \
+  -v rehearsal-s3-certs:/certs:ro -v rehearsal-s3-data:/data "$S3_IMAGE" server /data --address :443 --certs-dir /certs
+alias mc='docker run --rm --network rehearsal -w /transfer -e SSL_CERT_FILE=/ca/ca.crt \
+  -e MC_HOST_s3=https://rehearsal-root:$COPY_ROOT_PASSWORD@s3 \
+  -v rehearsal-ca:/ca:ro -v rehearsal-transfer:/transfer --entrypoint mc $S3_IMAGE'
+mc mb s3/nopacs-lab1
+mc mirror nopacs-lab1 s3/nopacs-lab1
+mc admin cluster iam import s3 s3-iam-info.zip
+```
+
+The import brings back each identity with its policy: here `lab1-writer`,
+which may use the bucket `nopacs-lab1` and no other. Then write a marker
+that only the copy holds, so you can tell which server answers the name:
+
+```sh
+mc mb s3/rehearsal-marker
+mc cp marker.txt s3/rehearsal-marker/marker.txt     # "the copy, made 2026-12-06T14:33:15Z"
+```
+
+### 4. The key, the authority and the backup, for user 65532
+
+The image runs as user 65532. The key file and its directory must belong to
+it and be private to it, and the CA's certificate, a public file, must be
+readable by it; each goes on a volume of its own, mounted read only:
+
+```sh
+docker run --rm -v rehearsal-keys:/v alpine:3.20 sh -c \
+  'chown -R 65532:65532 /v && chmod 0700 /v && chmod 0400 /v/nopacs.key'
+docker run --rm -v rehearsal-ca:/v alpine:3.20 sh -c 'chown 0:0 /v/ca.crt && chmod 0444 /v/ca.crt'
+docker run --rm -v rehearsal-backup:/v alpine:3.20 sh -c \
+  'chown 65532:65532 /v/nopacs.backup && chmod 0400 /v/nopacs.backup'
+```
+
+(Each file was copied into its volume first, with `docker cp` into a
+container that mounts it.) The restore's data directory is a new, empty
+volume, `rehearsal-data`: mounted on `/var/lib/nopacs` it takes the image's
+owner and mode. Every command below runs in a container of its own with
+these mounts:
+
+```sh
+alias rehearse='docker run --rm --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
+  -v rehearsal-ca:/ca:ro -v rehearsal-keys:/keys:ro -v rehearsal-backup:/backup:ro \
+  -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2'
+export MASTER_DB="postgres://nopacs:$MASTER_PASSWORD@postgres:5432/nopacs?sslmode=disable"
+```
+
+### 5. Verify, dry run, restore, serve
+
+```sh
+rehearse backup verify /backup/nopacs.backup --key-file /keys/nopacs.key
+rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
+  --master-env MASTER_DB --scratch-schema rebuild --dry-run
+```
+
+```text
+The backup /backup/nopacs.backup of installation mzfw4tqneqxspykcijn6zag4mq, made at 2026-12-06T14:33:10Z, is whole: ...
+...
+Tenant lab1:
+  storage main (s3)
+    read at:      https://s3, bucket nopacs-lab1
+    answers:      yes
+    owner record: none
+    the backup holds owner generation none
+    the restore would: take it over at owner generation 1
+
+The restore would proceed: ...
+```
+
+The dry run prints the same endpoint and bucket as the live site would, since
+the names are the same: the names alone do not prove which server answered.
+The marker does, read through the same name from inside the network, and so
+does the copy's owner record after the restore (below):
+
+```sh
+mc cat s3/rehearsal-marker/marker.txt       # the copy, made 2026-12-06T14:33:15Z
+```
+
+When the CA's certificate cannot be read by user 65532 (here `chmod 0400`,
+still owned by root), the dry run says so instead of only that the storage
+could not be reached:
+
+```text
+    answers:      NO: the storage main cannot be opened: opening the storage failed: the storage's TLS certificate is
+      not trusted (signed by an unknown authority); SSL_CERT_FILE /ca/ca.crt cannot be read by user 65532: permission denied
+      (read once per process; restart after changing it)
+The restore would REFUSE before writing anything; the reason follows this report.
+```
+
+Make it readable again (`chmod 0444`), then restore and serve:
+
+```sh
+rehearse backup restore /backup/nopacs.backup --data-dir /var/lib/nopacs --key-file /keys/nopacs.key \
+  --master-env MASTER_DB --scratch-schema rebuild
+docker run -d --name rehearsal-nopacs --network rehearsal -e MASTER_DB -e SSL_CERT_FILE=/ca/ca.crt \
+  -v rehearsal-ca:/ca:ro -v rehearsal-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs:0.1.0-rc.2 serve --master-env MASTER_DB
+alias restored='docker exec rehearsal-nopacs nopacs'
+```
+
+```text
+Tenant lab1:
+  storage main taken over at owner generation 1
+  correction records read: 0
+  catalog rebuilt from the storages by job restore... (done)
+  objects: all 48 the catalog names are on their storages at their recorded size (... read by scrub job
+    restore-scrub-89c018c144a807b2, queued to run when the server starts)
+```
+
+The restore copied the key file into the data directory; the server, on the
+same volume, needs no `--key-file`. The checks below run on its local socket,
+where no key is needed (the keys came back suspended).
+
+### 6. The checks
+
+Each against what was kept on the live site:
+
+| Check | Command | The run |
+|---|---|---|
+| The same version | `restored version`, and `nopacs version` on the live site | the same version and commit |
+| The tenant ready, on PostgreSQL | `restored tenant list --json` | `lab1`: `TENANT_STATE_READY`, `DATABASE_TYPE_POSTGRES` |
+| Every series the same | `restored catalog series lab1 --all --json > after.json`, then compare each series of `keep/series.json` by `patientLabel`, `studyLabel`, `label`, `seriesInstanceUid`, `instanceCount`, `sizeBytes` and `manifestSha256` (`scripts/prove/rehearsal.py series keep/series.json after.json` does it) | 8 of 8 the same |
+| The scrub the restore queued | `restored job list lab1`, the job `restore-scrub-...`; `restored job findings lab1` | `done`, 48 instances read, 0 warned, 0 refused; no finding |
+| Every object, same bytes | `restored dataset download lab1 --receiver tree --layout bagit --out /tmp/after-bag`, `docker cp` it out, then `diff <(sort keep/before-bag/manifest-sha256.txt) <(sort after-bag/manifest-sha256.txt)` | 48 files, 0 missing, 0 extra, 0 changed |
+| One object per patient, byte for byte | `cmp keep/before-bag/data/PATIENT/.../X.dcm after-bag/data/PATIENT/.../X.dcm` for one file of each patient | equal for both patients |
+| Audit continuity | `restored audit verify --tenant lab1 --expect-seq 15 --expect-digest HEX`, and `restored audit verify --expect-seq 12 --expect-digest HEX` for the installation's log, with the values kept | `Status: verified: 59 entries, 2 checkpoints` and `verified: 16 entries, 3 checkpoints`, exit 0 |
+| Which server was written | `mc cat s3/nopacs-lab1/meta/.owner.json` on the copy; `mc stat` of the same object on the live server | the copy's record at generation 1, written at the restore; the live bucket holds none |
+
+### 7. Remove everything
+
+```sh
+docker rm -f rehearsal-nopacs rehearsal-s3 rehearsal-postgres
+docker volume rm rehearsal-data rehearsal-keys rehearsal-ca rehearsal-backup rehearsal-transfer \
+  rehearsal-s3-certs rehearsal-s3-data
+docker network rm rehearsal
+```
+
+Delete the copies of the key file and the identity export where they were
+carried, as you would any secret.
 
 ## Reconcile a site's own point-in-time recovery
 
@@ -855,7 +1156,11 @@ does: configuration changed after the point, receptions unfinished at it, events
 and audit entries after it. The incoming area is in place, so a held
 quarantined file whose bytes are there, of the recorded size and SHA-256, stays
 held and can still be released; one whose bytes are missing or different is
-marked incoming lost. The data directory's id file is written if it is missing.
+marked incoming lost. A file in the incoming area that no row names any more,
+because its row was written after the copy, is the only copy of a file whose
+sender was told it was kept: the server's next start takes it in again
+([When the database lost the last rows](../use/receiving.md#when-the-database-lost-the-last-rows)).
+The data directory's id file is written if it is missing.
 
 A reconcile stopped half way leaves a marker the server refuses to start on, as
 do `backup create` and `tenant import`. Run the reconcile again: each step reads
@@ -879,7 +1184,24 @@ storage, so the restore refuses a storage whose record:
 - names another tenant, or this installation at a later generation than the
   backup (or the restored database) holds: a restore or a reconcile since took
   it over. Stop whatever else uses it, then run again with `--take-over` if the
-  storage is yours to take back.
+  storage is yours to take back;
+- names this installation, but is not the record its database wrote there: one
+  at an earlier generation, or at the same one written at another time. This is
+  another copy of the storage: the original that a restored installation
+  reaches, which the live installation may still write, or a copy older than
+  the backup. Point the storage at the right place. Give `--take-over` only if
+  this is that place and nothing else writes it. Rarely it is the tenant's own
+  record: when the write of the record failed twice in a row (an S3 storage that
+  stopped answering) and the first one arrived after the second was tried, it
+  cannot be told from a copy's, so the tenant is fenced with nothing
+  lost, and the reason says that a write was not finished. If nothing else
+  writes the storage, `--reconcile-only --take-over` and a reclaim end it.
+
+It refuses in the same way a storage that holds **no owner record** where the
+backup (or the restored database) says the tenant wrote one: the original of an
+installation that never exported, reclaimed or restored the tenant has none, and
+neither does a copy made without the `meta/` folder. Give `--take-over` only if
+this is the place the tenant must write and nothing else writes it.
 
 Do not use it to get past the refusal without knowing why it came.
 
@@ -902,7 +1224,7 @@ directory storage does this with a lock among the processes of one host; an S3
 storage with `If-Match` and `If-None-Match` on `PutObject`.
 
 An S3 server must therefore **enforce** those two headers. The first time the
-server is asked to write an owner record, NoPACs checks it, once per opening of
+server is asked to write an owner record, nopacs checks it, once per opening of
 the storage: it puts an object named `.blob-cas-probe-` and twelve hexadecimal
 digits under the storage's prefix (a name no key can have, and no listing shows),
 puts it again with `If-None-Match: *`, then with an `If-Match` that is not its
@@ -913,7 +1235,7 @@ enforce the condition; any other failure (a timeout, a 5xx, a 409
 `OperationAborted`) decides nothing, and the check is made again at the next
 write.
 
-On a server that does not enforce the condition NoPACs **refuses to take the
+On a server that does not enforce the condition nopacs **refuses to take the
 owner record** rather than write it without the condition. The refusal reads:
 
 ```text
@@ -1033,7 +1355,7 @@ upgrade. An export whose source installation id is not a valid id is refused
 before anything is written.
 
 The flags are `--transfer-key` (required), `--source-audit-key` (required
-unless `--unverified-source`), `--unverified-source`, `--master-env`, `--db-env` (the
+unless `--unverified-source`), `--unverified-source`, `--drop-unopened-values` (below), `--master-env`, `--db-env` (the
 variable holding the address of an *empty* Postgres schema to load the tenant
 into; without it the tenant is SQLite in the data directory), `--scratch-schema`
 (for a Postgres tenant's catalog) and `--take-over`.
@@ -1057,11 +1379,43 @@ written if that fails. Then:
 - the tenant is registered last, with an audit entry, so a tenant the server
   opens was taken over whole.
 
+An export an earlier version made may hold sealed values its transfer key does
+not open: those of webhooks, nodes, retrieves, commitment requests and worklist
+steps were left under the source's key file, where nothing on the target could use
+them. The import then names them and writes nothing. Bring the source to this
+version, [take the tenant back](#take-a-tenant-back-reclaim) there and export it
+again.
+
+When the source cannot export again, give the import `--drop-unopened-values`. It
+imports the tenant without those values, and nothing that held one runs without it:
+
+| What lost its value | What the import does | How it is given again |
+|---|---|---|
+| A sender's credential | turns the sender off | `nopacs sender update TENANT NAME --credential-file FILE --enabled` |
+| A node's credential | keeps the node and its sign-in; a retrieve from it is refused | `nopacs node update TENANT NAME --credential-file FILE` |
+| A webhook's credential | pauses the webhook | `nopacs webhook update TENANT NAME --credential-file FILE`, then `nopacs webhook resume` |
+| A webhook's secret | pauses the webhook and puts a secret nobody holds in its place | `nopacs webhook rotate TENANT NAME --overlap 0s`, then `nopacs webhook resume` |
+| A retrieve's selection | cancels the retrieve | `nopacs node retrieve` with the studies |
+| A commitment request | ends it as undelivered | the device asks again |
+| A worklist step | removes the step | `nopacs worklist create TENANT --file STEP.json` |
+
+A webhook that lost both is resumed only after both are given: resumed without its credential,
+it calls the FHIR server without one. The output names each value with its command, the import's
+audit entry lists them, and the tenant's own log holds an entry for each. The tenant's naming, UID
+and date secrets and the credentials of its storages are never left out: an export in which one of
+them does not open is refused with the flag too.
+
+If an earlier version already imported such an export, see
+[when a value does not open](key-rotation.md#when-a-value-does-not-open).
+
 A tenant of the same name or id on the target refuses the import. A storage whose
-owner record names an installation other than the source, or a later generation
-than the export's, is refused unless `--take-over` is given. An import stopped half
-way leaves the tenant's database, named in the message, and no tenant: remove that
-database and run the import again.
+owner record names an installation other than the source, is at a later generation
+than the export's, or is not the record the source wrote there, and one that holds
+none where the source wrote one, are refused unless `--take-over` is given. Every
+storage is judged before the first is taken. An import stopped half way leaves the
+tenant's database, named in the message, and no tenant: remove that database and
+run the import again, with `--take-over` if it says a storage names this
+installation already, since the first run had taken it.
 
 A tenant's manifests verify wherever the tenant's UID key is held: after a
 restore with the same key file, and after an export and import into another
@@ -1097,9 +1451,12 @@ another program".
 
 A tenant is *fenced* when the owner record on one of its storages names another
 installation, another tenant, a later generation than the tenant's database
-holds, or names this installation but does not verify under its key file. That
-means another installation has taken the storage over (an import or a restore),
-or the record is not one this installation wrote. A fenced tenant **serves no
+holds, or names this installation but does not verify under its key file; when
+it is not the record the database says was written there (an earlier generation,
+or the same one written at another time); or when there is none and the database
+says the tenant wrote one. That means another installation has taken the storage
+over (an import or a restore), or the storage is another copy than the one this
+tenant writes. A fenced tenant **serves no
 data and writes nothing**: every request into it, a read of its catalog,
 metadata, files (download, DICOMweb, `ReadFiles`), settings, audit or events as
 well as a change, is refused as FAILED_PRECONDITION with a message that begins
@@ -1115,6 +1472,24 @@ relabel or a replace made there never reaches this installation's catalog.
 Serving from it would keep handing out what the new owner withdrew (the files
 stay on the storage until its purge, after the grace), to keys the new owner
 cannot revoke.
+
+A storage's name outlives the storage: the database keeps what it wrote for a
+name after `storage delete`. An empty storage may be deleted and added again
+under its name, or pointed elsewhere, all the same, at a place that holds
+nothing. It may go back to the place it was at, with its owner record still there
+(a bucket; a directory must be empty), only while no record was written elsewhere
+since: once an export or a reclaim wrote one at its new place, or tried to, the
+old place is refused, since the database no longer holds what tells it from
+another copy's. A place that holds another installation's record, or another
+copy's, or files and no record, or that cannot be read, is refused before
+anything is saved, and the tenant goes on serving. A name that never had a record
+is refused a place that holds one; a place with files and no record, or one that
+does not answer yet, is taken.
+
+A backup made while a storage's record waited to be written (a storage just
+given an empty place, an export or a reclaim that could not write it) does not
+take that storage from the installation it was made from: its restore is refused
+the record written since, unless told `--take-over`.
 
 The server checks the owner records when a tenant starts, every 30 seconds, and
 before each purge, relabel and replace step. A fence is kept in the master
@@ -1183,10 +1558,10 @@ state is `fenced` and the reason names the storage and why. What to do:
 - Restore and import are local commands by design.
 - **A reconcile of a site's own copy knows no time.** Its recovery point is the
   newest rows each database holds; when the copy was taken is the site's to
-  know. Files left in the incoming area are not taken back: held quarantined
-  files are marked incoming lost even when their bytes are still on the disk,
-  since the incoming area is not part of the copy and may hold another
-  moment's files.
+  know. The incoming area is not part of the copy and may hold another
+  moment's files: the start after it takes in the files no row names, and a
+  file whose arrival is known only from a lost row (its caller, its path under
+  an import's root) is taken in without it.
 - **Storages are not part of a backup.** What a backup cannot bring back, the
   storages' own backups must.
 - **A restore reads the storages where they were, unless told.** A storage not

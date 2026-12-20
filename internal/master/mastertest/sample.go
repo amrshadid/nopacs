@@ -37,7 +37,7 @@ const (
 // (one revoked, one with a Unicode holder, one with networks and a client
 // certificate and used from an address, one made by rotating another),
 // grants on the installation and on a tenant, settings, and the audit
-// entries of each change, so that a tool other than NoPACs can read what the
+// entries of each change, so that a tool other than nopacs can read what the
 // driver wrote.
 func WriteSample(tb testing.TB, s master.Store) {
 	tb.Helper()

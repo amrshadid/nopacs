@@ -21,6 +21,11 @@ type KeySuspension interface {
 	// and no value a backup carries can leave a key working), and writes
 	// audit with the count in its details (DetailSuspended), both or
 	// neither. It returns how many keys it suspended: every key.
+	//
+	// In the same transaction every pending key request is expired at now,
+	// and their count is in the entry too (DetailRequestsExpired): a code
+	// may have been read out since the backup was made, and approving the
+	// request it ties to would make a key no one reviewed after the restore.
 	SuspendKeys(ctx context.Context, now time.Time, audit AuditEntry) (int64, error)
 }
 

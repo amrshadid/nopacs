@@ -46,7 +46,7 @@ others need the reader role. A send job and a batch delete pause and resume.`,
 
 // jobDetails lists one job as labeled values.
 func (a *app) jobDetails(j *v1.Job) []output.Pair {
-	cn := j.GetCounts()
+	cn := output.JobCountsOf(j)
 	pairs := []output.Pair{
 		{Label: "ID", Value: j.GetId()},
 		{Label: "State", Value: output.JobState(j.GetState())},
@@ -78,6 +78,9 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 	if sb := j.GetSearchBackfill(); sb != nil {
 		pairs = append(pairs, searchBackfillDetails(sb)...)
 	}
+	if tb := j.GetTopicsBatch(); tb != nil {
+		pairs = append(pairs, topicsBatchDetails(tb)...)
+	}
 	if dc := j.GetDeidCoverage(); dc != nil {
 		pairs = append(pairs, deidCoverageDetails(dc)...)
 	}
@@ -97,16 +100,28 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 	}
 	pairs = append(pairs, output.ReplicationJobPairs(j)...)
 	sentLabel, refusedLabel := countLabels(j)
+	totalLabel, warnedLabel := "Instances", "Warned"
+	if j.GetTopicsBatch() != nil {
+		totalLabel, warnedLabel = "Rows", "Unchanged"
+	}
 	if j.GetReason() != "" {
 		pairs = append(pairs, output.Pair{Label: "Reason", Value: j.GetReason()})
 	}
+	// A change of topics counts rows, which have no size: its lines carry
+	// the number alone.
+	count := func(n, bytes int64) string {
+		if j.GetTopicsBatch() != nil {
+			return strconv.FormatInt(n, 10)
+		}
+		return fmt.Sprintf("%d, %s", n, output.Human(bytes))
+	}
 	pairs = append(pairs,
 		output.Pair{Label: "Progress", Value: output.JobBar(cn, 22) + " " + output.JobProgressOf(j)},
-		output.Pair{Label: "Instances", Value: fmt.Sprintf("%d, %s", cn.GetInstances(), output.Human(cn.GetBytes()))},
-		output.Pair{Label: sentLabel, Value: fmt.Sprintf("%d, %s", cn.GetInstancesSent(), output.Human(cn.GetBytesSent()))},
-		output.Pair{Label: "Warned", Value: fmt.Sprintf("%d, %s", cn.GetInstancesWarned(), output.Human(cn.GetBytesWarned()))},
-		output.Pair{Label: refusedLabel, Value: fmt.Sprintf("%d, %s", cn.GetInstancesRefused(), output.Human(cn.GetBytesRefused()))},
-		output.Pair{Label: "Remaining", Value: fmt.Sprintf("%d, %s", cn.GetInstancesRemaining(), output.Human(cn.GetBytesRemaining()))},
+		output.Pair{Label: totalLabel, Value: count(cn.GetInstances(), cn.GetBytes())},
+		output.Pair{Label: sentLabel, Value: count(cn.GetInstancesSent(), cn.GetBytesSent())},
+		output.Pair{Label: warnedLabel, Value: count(cn.GetInstancesWarned(), cn.GetBytesWarned())},
+		output.Pair{Label: refusedLabel, Value: count(cn.GetInstancesRefused(), cn.GetBytesRefused())},
+		output.Pair{Label: "Remaining", Value: count(cn.GetInstancesRemaining(), cn.GetBytesRemaining())},
 		output.Pair{Label: "Created by", Value: output.MakerOr(j.GetCreatedByKeyId(), forwardMaker(j.GetSend()))},
 		output.Pair{Label: "Created", Value: a.when(j.GetCreateTime())},
 		output.Pair{Label: "Started", Value: a.whenOr(j.GetStartTime(), "-")},
@@ -317,7 +332,7 @@ is inclusive and --until is exclusive.`,
 			return listOut(a, "jobs", jobs, more, func() error {
 				rows := make([][]string, 0, len(jobs))
 				for _, j := range jobs {
-					cn := j.GetCounts()
+					cn := output.JobCountsOf(j)
 					by, what := jobKindText(j)
 					rows = append(rows, []string{
 						j.GetId(), by, what, output.JobState(j.GetState()),
@@ -609,8 +624,9 @@ func forwardMaker(s *v1.SendJob) string {
 // a job that ended with no instance to count (a scrub of an empty storage), so
 // "done, 0%" never reads as work left undone.
 func jobPercentText(j *v1.Job) string {
-	if j.GetCounts().GetInstances() <= 0 && j.GetState() == v1.JobState_JOB_STATE_DONE {
+	cn := output.JobCountsOf(j)
+	if cn.GetInstances() <= 0 && j.GetState() == v1.JobState_JOB_STATE_DONE {
 		return "-"
 	}
-	return strconv.Itoa(output.JobPercent(j.GetCounts())) + "%"
+	return strconv.Itoa(output.JobPercent(cn)) + "%"
 }

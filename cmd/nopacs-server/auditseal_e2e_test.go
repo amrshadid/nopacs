@@ -33,7 +33,7 @@ var lastDigest = regexp.MustCompile(`Last digest: ([0-9a-f]{64})`)
 // and a tenant's, stops (its last pass seals every entry), starts again,
 // and the commands verify both logs, export them and write the public key;
 // then scripts/prove/audit_verify.py, which is Python's hashlib and openssl
-// and nothing of NoPACs', checks each export with that key alone and exits
+// and nothing of nopacs', checks each export with that key alone and exits
 // 0, accepts the digest the export said to keep, and refuses a copy with one
 // entry's method changed, naming that entry's seq.
 func TestAuditExportChecksOutside(t *testing.T) {

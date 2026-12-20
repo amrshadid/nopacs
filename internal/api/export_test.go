@@ -3,15 +3,19 @@
 package api
 
 import (
+	"context"
 	"strconv"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/dirimport"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/snapshot"
+	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/trial"
 )
 
@@ -36,6 +40,14 @@ func HoldServerReads(h Handlers) func() {
 // SetExportPage makes the bulk export of h read n rows a page instead of the
 // most a page holds.
 func SetExportPage(h Handlers, n int) { h.c.seams.exportPage = n }
+
+// SetSortRows makes the searches and exports of h bound an order the
+// database sorts by n rows instead of the tenant's search.sort-rows.
+func SetSortRows(h Handlers, n int64) { h.c.seams.sortRows = n }
+
+// SetSortRowsRead makes the services of h tell read the search.sort-rows
+// each sorted search or export reads from the tenant's settings.
+func SetSortRowsRead(h Handlers, read func(n int64)) { h.c.seams.sortRowsRead = read }
 
 // SetPortProbe makes the services of h probe a port with probe instead of
 // binding it, so a test sees each port tried and on which address.
@@ -66,6 +78,14 @@ func SetBackupLimit(h Handlers, limit time.Duration) { h.c.seams.backupLimit = l
 // results in place of the 64 MiB it holds.
 func SetWebMaxAnswer(h Handlers, n int64) { h.c.seams.maxAnswer = n }
 
+// SetWebDecodeWait makes a DICOMweb read by h wait at most d for a place
+// among the server's transcodes in place of the 30 seconds it waits.
+func SetWebDecodeWait(h Handlers, d time.Duration) { h.c.seams.decodeWait = d }
+
+// SetWebResultMade makes made run as each result of a DICOMweb search by h
+// is made, before it is written.
+func SetWebResultMade(h Handlers, made func()) { h.c.seams.resultMade = made }
+
 // SetWebMaxPassed makes every DICOMweb search by h pass over at most n rows
 // it does not keep, in place of the 10,000 it passes over.
 func SetWebMaxPassed(h Handlers, n int) { h.c.seams.maxPassed = n }
@@ -73,6 +93,31 @@ func SetWebMaxPassed(h Handlers, n int) { h.c.seams.maxPassed = n }
 // SetRecheck makes every stream by h check its caller's key again each
 // every, in place of RecheckInterval.
 func SetRecheck(h Handlers, every time.Duration) { h.c.seams.recheck = every }
+
+// SetBeforeLinkCheck makes run run just before h judges an answer by a study
+// link for its first byte, when the answer is planned and nothing of it sent.
+func SetBeforeLinkCheck(h Handlers, run func()) { h.c.seams.beforeLinkCheck = run }
+
+// SetLinkLookupFails makes each check of a study link by h after the one its
+// request arrives with meet the error fails returns, when it returns one,
+// instead of the database's answer.
+func SetLinkLookupFails(h Handlers, fails func() error) { h.c.seams.linkLookupFails = fails }
+
+// SetLayoutBuilt makes built run each time h lays out a package part.
+func SetLayoutBuilt(h Handlers, built func()) { h.c.seams.layoutBuilt = built }
+
+// SetPackageRead makes read run before each read of a package member's bytes
+// by h, with the request's context.
+func SetPackageRead(h Handlers, read func(ctx context.Context)) { h.c.seams.packageRead = read }
+
+// SetPackageLookupFails makes each check of a package during a transfer by
+// h meet the error fails returns, when it returns one, instead of the
+// database's answer.
+func SetPackageLookupFails(h Handlers, fails func() error) { h.c.seams.packageLookupFails = fails }
+
+// SetCRCFilled makes filled run each time h reads an instance to fill its
+// CRC-32 for a ZIP package.
+func SetCRCFilled(h Handlers, filled func()) { h.c.seams.crcFilled = filled }
 
 // SetGuarding makes the guard of every delete by h that lifts retention,
 // and of every clock's confirmation on the installation, run fn first,
@@ -169,3 +214,41 @@ var EncryptionMessage = encryptionMessage
 // catalog also holds (modality, description, number) from the catalog's
 // lists instead of the search tables.
 func SetSeriesFromCatalog(h Handlers, on bool) { h.c.seams.seriesFromCatalog = on }
+
+// PackageEnded is packageEnded, for the test of what each state of a package
+// answers.
+func PackageEnded(pk tenant.Package, now time.Time) (string, int) { return packageEnded(pk, now) }
+
+// ReadFailsClosed is readFailsClosed, for the test of which callers a failed
+// read of a retried job ends.
+func ReadFailsClosed(masked bool, err error) bool { return readFailsClosed(masked, err) }
+
+// JudgeMasked returns the judge of one stream by h of the masked key of d:
+// which of the events given of a tenant, of the types it judges, the stream
+// carries, by cursor. What the stream keeps of one call serves the next.
+func JudgeMasked(h Handlers, d access.Decision) func(ctx context.Context, tenantName string, st tenant.Store, evs []tenant.Event) map[string]bool {
+	return newMaskedFeed(h.c, d).decide
+}
+
+// LeftHidden is leftHidden, what a masked key is told of the members it may
+// not read.
+const LeftHidden = leftHidden
+
+// PackageMessage is packageMessage, for the test of how long an answer may be.
+func PackageMessage(p tenant.Package, left []tenant.PackageLeftOut) *v1.DownloadPackage {
+	return packageMessage(p, left)
+}
+
+// GroupLeftOut is groupLeftOut, for the test of what the answer of a package
+// of a snapshot holds whatever the number of instances it lacks.
+func GroupLeftOut(id string, rows []tenant.PackageLeftOut) []tenant.PackageLeftOut {
+	return groupLeftOut(id, rows)
+}
+
+// AskFiles asks stat for the files of members with one worker and returns why
+// each cannot be read now.
+func AskFiles(members []tenant.DatasetMemberNow, stat func(tenant.DatasetMemberNow) (blob.Info, error)) []string {
+	out := make([]string, len(members))
+	askFiles(members, 1, out, func() (fileAsk, func()) { return stat, func() {} })
+	return out
+}

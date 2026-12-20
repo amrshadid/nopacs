@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amrshadid/nopacs/internal/testkit/disc"
 )
 
 // uploadFiles writes the corpus's CT file and a text file into a new
@@ -73,5 +75,78 @@ func TestUploadRefusesAReportFileThatExists(t *testing.T) {
 		if strings.HasSuffix(req.URL, "/WhoAmI") {
 			t.Errorf("the server was asked before the report file was checked")
 		}
+	}
+}
+
+// discFolder lays out a disc of four corpus files in three patients, each
+// File ID without an extension, and the DICOMDIR that indexes them.
+func discFolder(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	src := func(n string) string { return filepath.Join("..", "receive", "testdata", n) }
+	disc.Make(t, root, []disc.File{
+		{ID: "DICOM/P0000001/S0000001/R0000001/I0000001", Source: src("ct2n-6293.dcm")},
+		{ID: "DICOM/P0000001/S0000001/R0000001/I0000002", Source: src("ct2n-6924.dcm")},
+		{ID: "DICOM/P0000002/S0000001/R0000001/I0000001", Source: src("MR_small.dcm")},
+		{ID: "DICOM/P0000003/S0000001/R0000001/I0000001", Source: src("liver_1frame.dcm")},
+	})
+	return root
+}
+
+// TestUploadTreeShowsTheDiscWithoutAServer guards --tree: the patients,
+// studies and series of a DICOMDIR with the ordinals to select them by, their
+// counts and sizes, in text and in JSON, with no server asked and none of
+// the patient's name, ID or descriptions the index holds.
+func TestUploadTreeShowsTheDiscWithoutAServer(t *testing.T) {
+	r := newArchiveRig(t)
+	dir := discFolder(t)
+	before := len(r.fake.SeenRequests())
+	res := r.run("upload", "lab1", dir, "--tree")
+	if res.code != 0 {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	for _, want := range []string{"3 patients", "4 image records", "P1.ST1.SE1", "P3", "SELECT AS", "--select"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("the tree lacks %q:\n%s", want, res.stdout)
+		}
+	}
+	js := r.run("upload", "lab1", dir, "--tree", "--json")
+	if js.code != 0 || !strings.Contains(js.stdout, `"ordinal": "P2"`) && !strings.Contains(js.stdout, `"ordinal":"P2"`) {
+		t.Errorf("--json: exit %d:\n%s", js.code, js.stdout)
+	}
+	for _, name := range []string{"CompressedSamples", "CT1", "Anonymous"} {
+		if strings.Contains(res.stdout+js.stdout, name) {
+			t.Errorf("the tree shows %q, a value the index holds of the patient", name)
+		}
+	}
+	if seen := r.fake.SeenRequests(); len(seen) != before {
+		t.Errorf("the tree asked the server: %v", seen[before:])
+	}
+}
+
+// TestUploadSelectPlansOnlyTheChosenRecords guards --select: a patient by its
+// ordinal, a study by its UID read from the tree, and a file of tokens each
+// plan only their own records; a token the tree lacks, and a selection with no
+// disc, are refused with exit 2.
+func TestUploadSelectPlansOnlyTheChosenRecords(t *testing.T) {
+	r := newArchiveRig(t)
+	dir := discFolder(t)
+	res := r.run("upload", "lab1", dir, "--select", "p1", "--dry-run")
+	if res.code != 3 || !strings.Contains(res.stdout, "2 files in 1 study") || !strings.Contains(res.stdout, "2 records selected") {
+		t.Errorf("--select p1: exit %d:\n%s%s", res.code, res.stdout, res.stderr)
+	}
+	file := filepath.Join(t.TempDir(), "chosen.txt")
+	if err := os.WriteFile(file, []byte("# the second and third patients\nP2\nP3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = r.run("upload", "lab1", "--dicomdir", filepath.Join(dir, "DICOMDIR"), "--select", "@"+file, "--dry-run")
+	if res.code != 3 || !strings.Contains(res.stdout, "2 files in 2 studies") {
+		t.Errorf("--select @file with --dicomdir: exit %d:\n%s%s", res.code, res.stdout, res.stderr)
+	}
+	if res = r.run("upload", "lab1", dir, "--select", "P9", "--dry-run"); res.code != 2 || !strings.Contains(res.stderr, "names no patient, study or series") {
+		t.Errorf("--select P9: exit %d: %s", res.code, res.stderr)
+	}
+	if res = r.run("upload", "lab1", uploadFiles(t), "--select", "P1", "--dry-run"); res.code != 2 || !strings.Contains(res.stderr, "no DICOMDIR") {
+		t.Errorf("--select with no disc: exit %d: %s", res.code, res.stderr)
 	}
 }

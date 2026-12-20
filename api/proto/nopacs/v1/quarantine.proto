@@ -497,6 +497,17 @@ enum QuarantineReason {
   // through the pipeline again, once what refused it is mended. No
   // details.
   QUARANTINE_REASON_RECORD_REFUSED = 21;
+
+  // The instance was rejected by a rejection note (quality, patient safety
+  // or incorrect worklist entry; a retention-expired one while still
+  // hidden) and is sent again: held, its bytes not kept (IHE RAD IOCM).
+  QUARANTINE_REASON_WAS_REJECTED = 22;
+
+  // Defacing is required for the series (DefaceMode REQUIRED) and could
+  // not be done; the detail names why in a fixed word (fit_too_poor,
+  // mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
+  // contours_reference_defaced for an RT Structure Set.
+  QUARANTINE_REASON_DEFACE_FAILED = 23;
 }
 
 // QuarantineState is what has been decided about a quarantined file.

@@ -253,6 +253,7 @@ func pagesData() map[topic]helpPage {
 				{"g", "merges a patient into another; previews first and asks"},
 				{"S", "sends the row to one of the tenant's senders as a send job, after a summary of its size (rows marked go too if you choose, one job each); the job opens after, live"},
 				{"i", "on a study, how it arrived: its receptions in order; on a series, its record"},
+				{"k", "the row's topics: short names put on it to mark it; add and remove them there (a writer)"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs catalog patients <tenant>", "the patients"),
@@ -284,18 +285,59 @@ func pagesData() map[topic]helpPage {
 			name: "search results",
 			what: []string{
 				"Search finds series, studies or patients whose headers match conditions you wrote, such as Modality = MR. The result is a list at the level you chose, with how many rows match.",
-				"Facet values count the matches by one attribute, for example how many of each modality.",
+				"Facet values count the matches by one attribute, for example how many of each modality. The rows come in the order chosen in the builder (up to three fields, each ascending or descending), named under the list.",
 			},
 			keys: []keyHelp{
-				{"f", "change the search: back to the builder; changes nothing"},
+				{"f", "change the search: back to the builder, where the order is changed; changes nothing"},
 				{"v", "facet values: counts of a chosen attribute among the matches"},
 				{"space", "marks a row for the selection; tab then download (with a plan first), send, transfer (an admin) or selection shows the selection"},
 				{"E", "writes the rows to a file as CSV or JSON Lines; kept only when the server proves it reached the last row; the condition is not shown again"},
+				{"n", "keeps this search by name (its level, condition and order), to run again from the saved searches"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs search <tenant> \"Modality = MR\" --level series", "the same search"),
 				cmd("nopacs search export <tenant> CONDITION --level series --format csv --out FILE", "the rows written to a file"),
 				cmd("nopacs search <tenant> --count --facet Modality", "counts by one attribute"),
+			},
+			more: "docs/use/searching.md",
+		},
+		topicSavedSearches: {
+			name: "saved searches",
+			what: []string{
+				"A saved search is a search kept by name in a tenant: its level, its condition, its order and a description. It is private to the key that made it unless shared; a shared one is seen and run by every key with a grant on the tenant, and sharing needs the writer role. An admin of the tenant sees them all.",
+				"A run is always under your own key, with your grants and your mask, never its author's. A key that may not see original values is not shown the condition of a search it did not write (withheld), but may still run it. Names are not secret and never hold a value. A page of a run no longer opens once the saved search is replaced or removed.",
+			},
+			keys: []keyHelp{
+				{"enter", "runs the saved search under your own key and shows its rows, with the count; changes nothing"},
+				{"d", "asks you to type the name, then removes the saved search (your own private one, or a shared one as a writer; an admin may remove any)"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs search saved <tenant>", "the saved searches you may see"),
+				cmd("nopacs search <tenant> --saved <name> --count", "run one"),
+				cmd("nopacs search save <tenant> <name> \"<condition>\" --shared", "keep a search by name, shared"),
+				cmd("nopacs search unsave <tenant> <name> --yes", "remove one"),
+			},
+			more: "docs/use/searching.md",
+		},
+		topicTopics: {
+			name: "topics",
+			what: []string{
+				"A topic is a short name put on a patient, a study or a series, so a platform can mark records and find them again: 1 to 64 of a-z, 0-9, \".\", \"_\" and \"-\", at most 32 on a row. Names are never free text, so a topic cannot hold a person's name.",
+				"A topic grants nothing and does nothing: no route, retention rule, hold, send or de-identification reads one, and no topic widens or narrows what a key may read. It is not inherited by the rows below. Adding and removing need the writer role; a key that may not see original values may do both on the rows it may see.",
+				"A backup and a tenant's export carry topics, and a rebuild of the catalog keeps them; a catalog rebuilt from the storages without the tenant's database does not bring them back.",
+			},
+			keys: []keyHelp{
+				{"k", "in the catalog: opens the topics of the row under the cursor"},
+				{"a", "adds topics: pick names already in use at this level, or type new ones; each is checked before anything is sent"},
+				{"d", "removes topics: pick among the names the row holds, the one under the cursor marked"},
+				{"T", "in the results of a search at the patient, study or series level (a writer): adds and removes topics on every row the search finds, up to 100000, as a job; pick names in use or type new ones, see how many rows and the first of them, then type the tenant's name to confirm"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs topic show <tenant> <patient>[/<study>[/<series>]]", "a row's topics"),
+				cmd("nopacs topic add <tenant> <row> <name>...", "add topics"),
+				cmd("nopacs topic remove <tenant> <row> <name>...", "remove topics"),
+				cmd("nopacs topic list <tenant> [--level study]", "the names in use, with how many rows hold each"),
+				cmd("nopacs topic change <tenant> --level study --query \"<search>\" --add <name>", "add or remove topics on every row a search finds, as a job"),
 			},
 			more: "docs/use/searching.md",
 		},
@@ -308,11 +350,15 @@ func pagesData() map[topic]helpPage {
 			keys: []keyHelp{
 				{"s", "type a condition, for example Modality = MR; checked as you press enter"},
 				{"r", "run the search and count the matches; reads only"},
-				{"l", "choose the level: series, study or patient"},
+				{"l", "choose the level: series, study or patient; the order starts again, since each level sorts by its own fields"},
+				{"a", "add a field to sort by: pick one the server says can sort this level and the direction with left and right; up to three"},
+				{"d", "removes the last field to sort by"},
 				{"x", "removes the last condition"},
 				{"c", "clears all the conditions"},
 				{"w", "worked examples in plain words"},
 				{"v", "values of the selected attribute"},
+				{"n", "keeps the search being built by name, with a description; shared with every key that has a grant on the tenant only if you are a writer and choose it"},
+				{"o", "opens the saved searches of the tenant: yours and the shared ones"},
 				{"b", "backfill the selected attribute that is still being filled: you type its name, then the job opens live; one runs at a time (an admin)"},
 			},
 			cmds: []keyHelp{

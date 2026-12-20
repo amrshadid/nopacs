@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/query"
@@ -16,7 +17,7 @@ import (
 )
 
 // levelRank is a level's place from the top: patient 0, study 1, series 2,
-// and -1 for any other.
+// instance 3, and -1 for any other.
 func levelRank(l query.Level) int {
 	switch l {
 	case query.LevelPatient:
@@ -25,6 +26,8 @@ func levelRank(l query.Level) int {
 		return 1
 	case query.LevelSeries:
 		return 2
+	case query.LevelInstance:
+		return 3
 	}
 	return -1
 }
@@ -47,7 +50,7 @@ func wantedFields(level query.Level, fields []string) ([]wantedField, error) {
 			return nil, fault.Wrap(fault.Invalid, err, "fields: "+err.Error())
 		}
 		name := query.FieldString(f)
-		col, ok := search.Registry().Column(f)
+		col, ok := search.Registry().ColumnNear(f, level)
 		if !ok {
 			return nil, fault.New(fault.Invalid, "fields: "+name+" is not a search field")
 		}
@@ -86,7 +89,7 @@ func (r SearchReader[T]) values(ctx context.Context, level query.Level, keys []i
 	if err != nil {
 		return nil, err
 	}
-	for _, lv := range []query.Level{query.LevelPatient, query.LevelStudy, query.LevelSeries} {
+	for _, lv := range []query.Level{query.LevelPatient, query.LevelStudy, query.LevelSeries, query.LevelInstance} {
 		var here []wantedField
 		for _, w := range want {
 			if w.col.Level == lv {
@@ -156,35 +159,35 @@ func (r SearchReader[T]) ancestors(ctx context.Context, level query.Level, keys 
 	}
 	b := &builder{c: r.SQL}
 	var read CatalogRead
-	if level == query.LevelSeries {
+	switch level {
+	case query.LevelInstance:
+		b.where(r.SQL.InIDs(search.InstanceKey, "%s"), list)
+		read = b.one(search.InstanceKey+", parent_series_id, parent_study_id, parent_patient_id", search.InstanceView)
+	case query.LevelSeries:
 		b.where(r.SQL.InIDs("series_id", "%s"), list)
-		read = b.one("series_id, parent_study_id, parent_patient_id", search.SeriesView)
-	} else {
+		read = b.one("series_id, 0, parent_study_id, parent_patient_id", search.SeriesView)
+	default:
 		b.where(r.SQL.InIDs("id", "%s"), list)
-		read = b.one("id, patient_id", "studies")
+		read = b.one("id, 0, 0, patient_id", "studies")
 	}
-	study, patient := map[int64]int64{}, map[int64]int64{}
+	series, study, patient := map[int64]int64{}, map[int64]int64{}, map[int64]int64{}
 	err = r.Run.Rows(ctx, "the search rows' parents cannot be read", read, func(row Row) error {
 		var id int64
-		var ses, sub sql.NullInt64
-		if level == query.LevelSeries {
-			if err := row.Scan(&id, &ses, &sub); err != nil {
-				return err
-			}
-			study[id], patient[id] = ses.Int64, sub.Int64
-			return nil
-		}
-		if err := row.Scan(&id, &sub); err != nil {
+		var ser, ses, sub sql.NullInt64
+		if err := row.Scan(&id, &ser, &ses, &sub); err != nil {
 			return err
 		}
-		patient[id] = sub.Int64
+		series[id], study[id], patient[id] = ser.Int64, ses.Int64, sub.Int64
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, k := range keys {
-		if level == query.LevelSeries {
+		if level == query.LevelInstance {
+			owners[query.LevelSeries] = append(owners[query.LevelSeries], series[k])
+		}
+		if level != query.LevelStudy {
 			owners[query.LevelStudy] = append(owners[query.LevelStudy], study[k])
 		}
 		owners[query.LevelPatient] = append(owners[query.LevelPatient], patient[k])
@@ -233,11 +236,15 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 			var id int64
 			texts := make([]sql.NullString, len(single))
 			nums := make([]sql.NullFloat64, len(single))
+			times := make([]DBTime, len(single))
 			dest := []any{&id}
 			for i, w := range single {
-				if w.col.Type == query.TypeNumber {
+				switch w.col.Type {
+				case query.TypeNumber:
 					dest = append(dest, &nums[i])
-				} else {
+				case query.TypeTimestamp:
+					dest = append(dest, &times[i])
+				default:
 					dest = append(dest, &texts[i])
 				}
 			}
@@ -245,11 +252,18 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 				return err
 			}
 			for i, w := range single {
-				if w.col.Type == query.TypeNumber {
+				switch {
+				case w.col.Type == query.TypeNumber:
 					if nums[i].Valid {
 						add(id, w.name, strconv.FormatFloat(nums[i].Float64, 'g', -1, 64))
 					}
-				} else if texts[i].Valid {
+				case w.col.Type == query.TypeTimestamp:
+					// The same text from either database (RFC 3339, UTC, to
+					// the microsecond both keep); DBTime reads NULL as zero.
+					if !times[i].T.IsZero() {
+						add(id, w.name, times[i].T.Format(time.RFC3339Nano))
+					}
+				case texts[i].Valid:
 					add(id, w.name, texts[i].String)
 				}
 			}
@@ -261,6 +275,28 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 	}
 	for _, w := range want {
 		if w.col.Values == "" {
+			continue
+		}
+		if w.col.ValuesKey != "" {
+			// A table keyed under the level's own name (a row's topics) holds
+			// a set of names, not a file's values in their order: they come in
+			// order of name.
+			b := &builder{c: r.SQL}
+			b.where(r.SQL.InIDs(w.col.ValuesKey, "%s"), list)
+			read := b.one(w.col.ValuesKey+", "+w.col.Exact, w.col.Values)
+			read.SQL += " ORDER BY " + w.col.ValuesKey + ", " + w.col.Exact
+			err := r.Run.Rows(ctx, "the search values cannot be read", read, func(row Row) error {
+				var id int64
+				var v string
+				if err := row.Scan(&id, &v); err != nil {
+					return err
+				}
+				add(id, w.name, v)
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
 			continue
 		}
 		// Each row's place and group give the values back in the order the

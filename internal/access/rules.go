@@ -64,6 +64,14 @@ const (
 	// key.expiry-warning; Event.Until is its expiry. It is raised once a
 	// day per key while that holds.
 	EventKeyExpiring EventKind = "key.expiring"
+	// EventKeyRequested is a key asked for by a person who holds none:
+	// Event.KeyID is the request's id (the id the key will have if it is
+	// approved), Event.Tenant the tenant asked on, Event.Role and
+	// Event.Masked what was asked. It never carries the holder or the
+	// justification, which are a caller's text with no key behind it and
+	// would reach chat and ticket systems as they were written. An approval
+	// raises the key's own creation as any new key does.
+	EventKeyRequested EventKind = "key.requested"
 )
 
 // Event is one thing about access the installation's admin is told of as it
@@ -94,6 +102,11 @@ type Event struct {
 	Until time.Time
 	// Detail is the successor's id of a rotation; empty otherwise.
 	Detail string
+	// Role is the role a key request asks, for EventKeyRequested; empty
+	// otherwise.
+	Role master.Role
+	// Masked says a key request asks a masked key, for EventKeyRequested.
+	Masked bool
 	// AuditEntry is the id of the audit entry that records what the event
 	// tells: the refusal of EventRefused and EventBlocked, the rotation of
 	// EventKeyRotated; empty for EventKeyExpiring, which no request made.
@@ -232,13 +245,34 @@ func CachedTenantNetworks(read TenantNetworks, every time.Duration, now func() t
 func LogEvents(log *slog.Logger) Events {
 	return func(e Event) {
 		attrs := []slog.Attr{slog.String("event", string(e.Kind))}
-		for _, f := range []struct{ k, v string }{
-			{"rule", e.Rule}, {"key_id", e.KeyID}, {"remote", e.Address}, {"tenant", e.Tenant},
-			{"method", e.Method}, {"detail", e.Detail}, {"audit_id", e.AuditEntry},
-		} {
-			if f.v != "" {
-				attrs = append(attrs, slog.String(f.k, f.v))
-			}
+		// Each key is written out where it is used, so a search of the source
+		// for a log key finds every line that carries it.
+		if e.Rule != "" {
+			attrs = append(attrs, slog.String("rule", e.Rule))
+		}
+		if e.KeyID != "" {
+			attrs = append(attrs, slog.String("key_id", e.KeyID))
+		}
+		if e.Address != "" {
+			attrs = append(attrs, slog.String("remote", e.Address))
+		}
+		if e.Tenant != "" {
+			attrs = append(attrs, slog.String("tenant", e.Tenant))
+		}
+		if e.Method != "" {
+			attrs = append(attrs, slog.String("method", e.Method))
+		}
+		if e.Detail != "" {
+			attrs = append(attrs, slog.String("detail", e.Detail))
+		}
+		if e.AuditEntry != "" {
+			attrs = append(attrs, slog.String("audit_id", e.AuditEntry))
+		}
+		if e.Role != "" {
+			attrs = append(attrs, slog.String("role", string(e.Role)))
+		}
+		if e.Kind == EventKeyRequested {
+			attrs = append(attrs, slog.Bool("masked", e.Masked))
 		}
 		if !e.Until.IsZero() {
 			attrs = append(attrs, slog.Time("until", e.Until))

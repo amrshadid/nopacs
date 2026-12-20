@@ -356,7 +356,13 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		// The step's event, in the step's transaction, whatever hook the
 		// caller gave: a step is never taken without it. The hook runs
 		// after, so a hook that fails undoes both.
-		e, err := tenant.ReceptionStepEvent(before.State, after)
+		var defaced int64
+		if after.State == reception.Archived {
+			if defaced, err = (sqlkit.Sending{D: sendingDialect}).ReceptionSeriesDefaced(ctx, sendingTx{tx: tx}, step.ID); err != nil {
+				return err
+			}
+		}
+		e, err := tenant.ReceptionStepEventDefaced(before.State, after, defaced)
 		if err != nil {
 			return err
 		}

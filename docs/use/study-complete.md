@@ -1,12 +1,12 @@
 # Knowing a study has arrived
 
-<!-- description: Know when a study has arrived in NoPACs: settled receptions, the study_settled event, and how a pipeline waits for them. -->
+<!-- description: Know when a study has arrived in nopacs: settled receptions, the study_settled event, and how a pipeline waits for them. -->
 
 [Documentation index](../README.md) · [A reception, end to end](receiving.md) · [The command line](command-line.md) · [Receiving through the API](../api/reception-walkthrough.md) · [Events](../reference/events.md)
 
-A platform built on NoPACs usually waits for a study before it starts work: a
+A platform built on nopacs usually waits for a study before it starts work: a
 pipeline that runs when the series are all there, a viewer that lists a study
-once it can be opened. DICOM does not say how many files a study has, so NoPACs
+once it can be opened. DICOM does not say how many files a study has, so nopacs
 cannot say when a study is *whole*. It says when an arrival is *settled*: a
 reception reached an end, which happens once the sender went quiet for the
 receiver's quiet period and every file was archived, held or ignored as a
@@ -61,7 +61,7 @@ sends on. The second arrival writes its own `study_settled`, with
 `first_arrival` false. A platform that needs the study whole chooses its own rule
 on top: act on the first event and again on each later one (the labels name the
 same study, and `instances_in_series_now` is the series' total after the arrival),
-or wait for a time of its own after the last event. Nothing in NoPACs holds a
+or wait for a time of its own after the last event. Nothing in nopacs holds a
 study back from being settled again.
 
 ## When a series comes after the study settled

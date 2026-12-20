@@ -5,7 +5,7 @@ It builds and runs the real program, sets it up with its own command line,
 archives public and synthetic studies sent by dcmtk's storescu, and sends
 them on with the program's senders and jobs to an Orthanc server, by DIMSE
 (C-STORE) and by STOW-RS at its /dicom-web. What arrived is read back only
-with tools that are not NoPACs: Orthanc's REST API (each instance's file as
+with tools that are not nopacs: Orthanc's REST API (each instance's file as
 Orthanc keeps it), pydicom, Python's sqlite3 on the tenant's catalog, and a
 pynetdicom peer that answers each C-STORE with a status the proof chooses.
 Each check prints one line, "ok", "FAIL" or "skip", with what it saw; the

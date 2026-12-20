@@ -265,6 +265,8 @@ func (h receiverHandler) UpdateReceiver(_ context.Context, req *v1.UpdateReceive
 			next.MaxOpenTime = in.GetMaxOpenTime()
 		case "max_file_bytes":
 			next.MaxFileBytes = in.GetMaxFileBytes()
+		case "deface":
+			next.Deface = in.GetDeface()
 		case "deidentification":
 			if err := s.checkTrial(req); err != nil {
 				return nil, err

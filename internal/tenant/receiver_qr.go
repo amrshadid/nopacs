@@ -47,6 +47,11 @@ type QueryRetrieve struct {
 	// answered: a DIMSE caller has no key to be masked by. A tenant that
 	// holds or receives such data may have a block without it.
 	AllowIdentified bool
+	// TranscodeNever sends a C-MOVE or C-GET sub-operation only in the
+	// syntax the instance is stored in: one the destination does not accept
+	// fails. False, the default, re-encodes it losslessly for the
+	// destination, within transcode.max-bytes.
+	TranscodeNever bool
 }
 
 // FieldDIMSEQueryRetrieve is the receiver field that sets a DIMSE
@@ -96,7 +101,7 @@ func (q *QueryRetrieve) Equal(o *QueryRetrieve) bool {
 		return q == o
 	}
 	return q.Find == o.Find && q.Move == o.Move && q.Get == o.Get && q.PatientRoot == o.PatientRoot && q.StudyRoot == o.StudyRoot &&
-		q.AllowIdentified == o.AllowIdentified && q.RequireTLS == o.RequireTLS && slices.Equal(q.Callers, o.Callers) &&
+		q.AllowIdentified == o.AllowIdentified && q.RequireTLS == o.RequireTLS && q.TranscodeNever == o.TranscodeNever && slices.Equal(q.Callers, o.Callers) &&
 		slices.Equal(q.Destinations, o.Destinations)
 }
 

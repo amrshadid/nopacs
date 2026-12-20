@@ -151,7 +151,13 @@ func (s transferService) serveCreateTransfer(ctx context.Context, req *v1.Create
 	// nobody who may not list every tenant.
 	trow, err := c.master.TenantByName(ctx, req.GetTargetTenant())
 	if fault.KindOf(err) == fault.NotFound {
-		return nil, c.failWith(d, st, facts, noTenant(d))
+		// Named by its field, or a caller who gave two tenants could not tell
+		// which one is missing.
+		err := noTenant(d)
+		if fault.KindOf(err) == fault.NotFound {
+			err = fault.New(fault.NotFound, "target_tenant: "+fault.Message(err))
+		}
+		return nil, c.failWith(d, st, facts, err)
 	}
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)

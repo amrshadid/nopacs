@@ -151,9 +151,9 @@ type Recall struct {
 var ErrRecallRefused = errors.New("the storage would not take the recall as asked")
 
 // EncryptionState is what a storage says of whether it encrypts what it
-// holds. NoPACs does not encrypt image data itself: a storage does, or the
+// holds. nopacs does not encrypt image data itself: a storage does, or the
 // volume under it, and this is the storage's own word on it, recorded and
-// shown, never a claim of NoPACs.
+// shown, never a claim of nopacs.
 type EncryptionState uint8
 
 // The encryption states. EncryptionUnknown is the zero value: a store that

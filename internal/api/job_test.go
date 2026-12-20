@@ -3,6 +3,7 @@
 package api_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -393,5 +395,22 @@ func TestJobChangesWakeTheSenders(t *testing.T) {
 	mustCall[*v1.RetryJobResponse](t, "retry", retryJob(j.GetId())(d.f.as(local)))
 	if n := sending.changes(); n != 3 {
 		t.Errorf("%d notices after RetryJob, want 3", n)
+	}
+}
+
+// TestRetryEndsOnAFailedReadOnlyForAMaskedKey guards the retry of a job: a
+// masked key's retry is judged by the job it reads, so a read that fails for
+// any reason refuses the retry rather than letting it reach the port unjudged.
+func TestRetryEndsOnAFailedReadOnlyForAMaskedKey(t *testing.T) {
+	for _, err := range []error{errors.New("database is closed"), fault.New(fault.NotFound, "no job")} {
+		if !api.ReadFailsClosed(true, err) {
+			t.Errorf("a masked key's retry went on after the read failed: %v", err)
+		}
+		if api.ReadFailsClosed(false, err) {
+			t.Errorf("another caller's retry ended on the read: %v", err)
+		}
+	}
+	if api.ReadFailsClosed(true, nil) {
+		t.Error("a masked key's retry ended though the read succeeded")
 	}
 }

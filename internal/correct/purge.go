@@ -167,6 +167,26 @@ func (e *Engine) purge(ctx context.Context, c tenant.Correction) (tenant.Correct
 	return e.finish(ctx, c, tenant.SHA256{}, tenant.SHA256{})
 }
 
+// seriesGone reports whether the catalog no longer holds the series of an
+// instance's delete being purged, as itself (its Series Instance UID): the
+// store starts such a purge while the series shows, or once the delete that
+// hid it with its last instance is purged, never between, and nothing else
+// takes a series away while a delete of one of its instances stands.
+func (e *Engine) seriesGone(ctx context.Context, s tenant.CorrectionSeries) (bool, error) {
+	sr, ok := e.cfg.Store.(seriesReader)
+	if !ok {
+		return false, nil
+	}
+	got, err := sr.CatalogSeries(ctx, s.Path)
+	switch {
+	case fault.KindOf(err) == fault.NotFound:
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	return got.SeriesUID != s.SeriesUID, nil
+}
+
 // purgeInstance purges one instance's delete under its series' lock: its
 // object from every copy, then the series' manifest and metadata written
 // again without it on every copy and their older versions removed, then
@@ -198,6 +218,20 @@ func (e *Engine) purgeInstance(ctx context.Context, c tenant.Correction, s tenan
 	defer unlock()
 	if err := e.purgeTargets(ctx, c, copies); err != nil {
 		return c, err
+	}
+	gone, err := e.seriesGone(ctx, s)
+	if err != nil {
+		return c, err
+	}
+	if gone {
+		// The series went with a rejection's delete of its last instance,
+		// purged first (its purge removed the manifest and metadata, and
+		// the store let this purge start only then): the instance's object
+		// is all there is left to remove.
+		for _, name := range copies.of(s.Storage) {
+			e.pruneDirs(ctx, name, s.Path)
+		}
+		return e.finish(ctx, c, tenant.SHA256{}, tenant.SHA256{})
 	}
 	before, after, metaSum, err := e.rewriteMetaLocked(ctx, s.Storage, s.Path, c.Target.Instance, nil, nil)
 	if err != nil {

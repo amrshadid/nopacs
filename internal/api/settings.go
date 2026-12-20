@@ -259,6 +259,17 @@ func (s settingsService) SetSetting(ctx context.Context, req *v1.SetSettingReque
 		return nil, c.failWith(d, st, facts, err)
 	}
 	facts.Details = settingChangeDetails(scope, def, was, wasSet, value, true)
+	if name == settings.Deface && value == settings.DefaceRequired && st != nil {
+		p, err := c.pipeline(st)
+		var gives access.DetailList
+		if err == nil {
+			gives, err = defaceGivesWay(ctx, p)
+		}
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		facts.Details = access.WithLists(facts.Details, gives)
+	}
 	entry := d.Entry(master.OutcomeDone, "", facts)
 	if st == nil {
 		if err := c.master.SetSetting(ctx, name, value, entry, d.Actor(master.Installation, master.RoleAdmin)); err != nil {
@@ -331,7 +342,17 @@ var maskedSettingMessages = map[settings.MaskedReason]string{
 	settings.MaskedDestination: access.MessageMaskedDestination,
 	settings.MaskedRecord:      messageRecordMasked,
 	settings.MaskedSafeguard:   messageSafeguardMasked,
+	settings.MaskedFace:        messageFaceMasked,
+	settings.MaskedMask:        messageMaskMasked,
 }
+
+// messageMaskMasked refuses a masked key the settings of the mask that
+// holds it.
+const messageMaskMasked = "what the mask shows a masked key of data archived as received, and how it may search it, is decided by a person, never by a masked key"
+
+// messageFaceMasked refuses a masked key the setting that would let it be
+// drawn pictures of heads not defaced.
+const messageFaceMasked = "whether pictures of heads not defaced may be drawn for a masked key is decided by a person, never by a masked key"
 
 // messageSafeguardMasked refuses a masked key a setting that stands between
 // a change and its effect, or between damage and its discovery.

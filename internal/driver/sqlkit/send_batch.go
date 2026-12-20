@@ -61,7 +61,7 @@ func (k Sending) CreateSendJobs(ctx context.Context, jobs []tenant.NewJob, audit
 				return notFound("target " + strconv.Itoa(i+1) + ": the tenant holds no " + targetLevel(j.Target) + " with these labels")
 			}
 			job, e, err := k.insertJob(ctx, tx, newJob{kind: tenant.JobSend, id: j.ID, sender: j.Sender, keyID: audit.KeyID,
-				target: j.Target, created: j.Created, bound: j.Created, retryListed: true})
+				target: j.Target, created: j.Created, bound: j.Created, retryListed: true, masked: tenant.MaskedJob(audit)})
 			if err != nil {
 				return err
 			}
@@ -141,6 +141,15 @@ func (k Sending) PauseSendJob(ctx context.Context, id string, paused bool, now t
 				if _, err := tx.Exec(ctx, `UPDATE work SET due = ?, updated = ? WHERE state = 'queued' AND due >= ? AND `+sendJobUnits,
 					k.D.Time(now), k.D.Time(now), k.D.Time(tenant.PausedUntil), id, id, k.D.Bool(false)); err != nil {
 					return err
+				}
+				if tenant.MaskedJob(audit) && !r.job.Masked {
+					// The data goes again because a masked key asked, so its
+					// sender is held to the key's rule from here on, as a
+					// retry's is.
+					if _, err := tx.Exec(ctx, `UPDATE jobs SET masked = ? WHERE id = ?`, k.D.Bool(true), id); err != nil {
+						return err
+					}
+					out.Masked = true
 				}
 			}
 			out.Paused = paused

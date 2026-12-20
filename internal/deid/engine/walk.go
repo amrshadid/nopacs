@@ -329,6 +329,10 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 		c.rule = ruleLabel(dec)
 	}
 	act := dec.Action
+	if dec.Rule < 0 && act.Kind == ActKeep && r.overlayGoes(loc) {
+		act = Action{Kind: ActRemove}
+		e.Action, e.Reason = act.Kind.String(), "the rest of an overlay whose Overlay Data the profile does not keep (PS3.3 C.9.2)"
+	}
 	if why := floorReason(uint32(t), vr, nvr); why != "" {
 		c.floor = true
 		if fa, changed := floorAction(act, t.Group()%2 == 1); changed {

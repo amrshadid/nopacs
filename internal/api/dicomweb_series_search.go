@@ -39,7 +39,7 @@ func indexedKey(k dicomweb.Key) bool {
 	if err != nil {
 		return false
 	}
-	col, ok := search.Registry().Column(f)
+	col, ok := search.Registry().ColumnNear(f, query.LevelSeries)
 	return ok && col.Level == query.LevelSeries
 }
 

@@ -32,7 +32,10 @@ var sendingDialect = sqlkit.SendingDialect{
 	ShareAll:   " FOR SHARE",
 	LockDelete: " FOR UPDATE",
 	SkipLocked: " FOR UPDATE SKIP LOCKED",
-	NotEnded:   "NOT ended",
+	// SHARE conflicts with the ROW EXCLUSIVE lock every write of a table
+	// takes, and not with itself.
+	HoldSearchWrites: "LOCK TABLE series_search IN SHARE MODE",
+	NotEnded:         "NOT ended",
 	// A rebuild's shadow is tables in a scratch schema of the tenant's
 	// database, which the job names.
 	ScratchRequired: true,
@@ -112,6 +115,16 @@ func (x sendingTx) CheckFence(ctx context.Context, f tenant.WorkFence) error {
 
 // LockConfig implements sqlkit.SendingTx.
 func (x sendingTx) LockConfig(ctx context.Context) error { return lockConfig(ctx, x.tx) }
+
+// LockOwner implements sqlkit.SendingTx with an advisory lock of the
+// schema, the kind and the owner, held to the end of the transaction: under
+// read committed the count that follows it sees what the holder before it
+// committed.
+func (x sendingTx) LockOwner(ctx context.Context, kind, owner string) error {
+	_, err := x.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('nopacs/owner/' || current_schema() || '/' || $1::text || '/' || $2::text, 0))`,
+		kind, owner)
+	return err
+}
 
 // WriteEvents implements sqlkit.SendingTx: the feed's lock is taken here,
 // last in the change but for its audit entry, and held to the commit.
@@ -234,6 +247,11 @@ func (t *Tenant) EndJobSeries(ctx context.Context, p tenant.JobProgress) (tenant
 // ReleaseJobUnit implements tenant.JobWork.
 func (t *Tenant) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due time.Time, reason string, now time.Time) error {
 	return t.sending().ReleaseJobUnit(ctx, fence, due, reason, now)
+}
+
+// StopJobUnit implements tenant.JobWork.
+func (t *Tenant) StopJobUnit(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time, audit master.AuditEntry) (tenant.Job, error) {
+	return t.sending().StopJobUnit(ctx, fence, reason, now, audit)
 }
 
 // giveUpJobUnit ends what a unit held as failed carried for a job, in the

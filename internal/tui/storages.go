@@ -50,6 +50,11 @@ func newStorageList(c *ctx, tenant string) (screen, tea.Cmd) {
 type storageRef struct {
 	storage *v1.Storage
 	use     *v1.StorageStatus
+	// replicas are the replicas of this storage as the tenant's status
+	// lists them; moveRead says the status was read, so an empty list means
+	// none and not unknown.
+	replicas []*v1.ReplicaStatus
+	moveRead bool
 }
 
 // newStorageDetail makes the screen of one storage: its panels and its
@@ -84,11 +89,15 @@ func newStorageDetail(c *ctx, tenant string, sr storageRef) (screen, tea.Cmd) {
 		{key: "a", help: "add a replica of it", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return newAttachReplicaFlow(c, tenant, name)
 		}},
+		{key: "m", help: "move to another storage", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			s, cmd := newMoveScreen(c, tenant, name)
+			return push(s, cmd)
+		}},
 		{key: "d", help: "remove", group: "Remove", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return newDeleteStorageFlow(c, tenant, name, 2)
 		}},
 	})
-	if sr.use == nil {
+	if !sr.moveRead {
 		return fetched(d, nil)
 	}
 	return d, nil
@@ -122,6 +131,12 @@ func readStorage(ctx context.Context, cl *client.Client, tenant, name string) (s
 				sr.use = s
 			}
 		}
+		for _, r := range st.GetTenants()[0].GetReplicas() {
+			if r.GetPrimary() == name {
+				sr.replicas = append(sr.replicas, r)
+			}
+		}
+		sr.moveRead = true
 	}
 	return sr, nil
 }
@@ -191,6 +206,7 @@ func storagePanels(c *ctx, sr storageRef) []panelSpec {
 			{"Tier", output.StorageTier(st.GetTier())}, {"Replica of", st.GetReplicaOf()}}),
 		rowsPanel(c, "Space", nil, space),
 		rowsPanel(c, "Care", nil, func(inner int) []string { return measureRows(c, meters, care, inner) }),
+		movePanel(c, sr),
 	}
 }
 

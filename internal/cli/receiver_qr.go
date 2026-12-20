@@ -23,11 +23,12 @@ type qrFlags struct {
 	callers, destinations    []string
 	allowIdentified, removed bool
 	requireTLS               bool
+	transcode                string
 }
 
 // qrFlagNames are the flags that give the block.
 var qrFlagNames = []string{"qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified",
-	"qr-require-tls"}
+	"qr-require-tls", "qr-transcode"}
 
 // add registers the flags; --no-qr on set only.
 func (f *qrFlags) add(cmd *cobra.Command, forSet bool) {
@@ -42,6 +43,8 @@ func (f *qrFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.BoolVar(&f.requireTLS, "qr-require-tls", false, "refuse Query/Retrieve to a caller on plain TCP; needs the receiver's TLS")
 	fl.StringArrayVar(&f.destinations, "qr-destination", nil, "the name of one of the tenant's DIMSE senders a C-MOVE may send to, found by its called AE title; repeat for more")
 	fl.BoolVar(&f.allowIdentified, "qr-allow-identified", false, "answer and send what the tenant archived as received too; without it such data is left out of every answer")
+	fl.StringVar(&f.transcode, "qr-transcode", "", "whether a C-MOVE or C-GET converts an instance without loss for a destination or caller that does not take its stored syntax (lossless, the default) or sends stored bytes only, an instance of another syntax failing with syntax_not_accepted (never)")
+	_ = cmd.RegisterFlagCompletionFunc("qr-transcode", cobra.FixedCompletions([]string{"lossless", "never"}, cobra.ShellCompDirectiveNoFileComp))
 	if forSet {
 		fl.BoolVar(&f.removed, "no-qr", false, "remove the Query/Retrieve block: the receiver answers no query or retrieve")
 		for _, n := range qrFlagNames {
@@ -75,6 +78,13 @@ func (f *qrFlags) block(cmd *cobra.Command) (*v1.QueryRetrieve, bool, error) {
 	}
 	q := &v1.QueryRetrieve{Find: f.find, Move: f.move, Get: f.get, PatientRoot: f.patientRoot, StudyRoot: f.studyRoot,
 		Destinations: nonEmpty(f.destinations), AllowIdentified: f.allowIdentified, RequireTls: f.requireTLS}
+	switch f.transcode {
+	case "", "lossless":
+	case "never":
+		q.Transcode = v1.Transcode_TRANSCODE_NEVER
+	default:
+		return nil, true, fault.New(fault.Invalid, fmt.Sprintf("--qr-transcode %q is not a mode; use lossless or never", output.Clean(f.transcode)))
+	}
 	if !q.Find && !q.Move && !q.Get {
 		return nil, true, fault.New(fault.Invalid, "a Query/Retrieve block answers at least one of --qr-find, --qr-move and --qr-get; --no-qr removes it")
 	}
@@ -128,6 +138,9 @@ func qrDetails(q *v1.QueryRetrieve) []output.Pair {
 	}
 	if q.GetRequireTls() {
 		pairs = append(pairs, output.Pair{Label: "Q/R over", Value: "TLS only"})
+	}
+	if q.GetTranscode() == v1.Transcode_TRANSCODE_NEVER {
+		pairs = append(pairs, output.Pair{Label: "Q/R transcoding", Value: "never (stored bytes only)"})
 	}
 	if q.GetAllowIdentified() {
 		pairs = append(pairs, output.Pair{Label: "Q/R as received", Value: "answered (allow_identified)"})

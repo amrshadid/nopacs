@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package tenant
+
+import (
+	"context"
+	"math"
+	"slices"
+	"strings"
+)
+
+// DefaceMode is whether head MR and CT series have their face and ears
+// removed at reception, as the tenant's setting `deface`, a receiver and an
+// archive rule say it. Its text is what a store keeps.
+type DefaceMode string
+
+// The modes.
+const (
+	// DefaceFollow follows the level above: an archive rule follows its
+	// receiver, a receiver its tenant. Never the tenant's own value.
+	DefaceFollow DefaceMode = ""
+	// DefaceOff archives every series as it comes.
+	DefaceOff DefaceMode = "off"
+	// DefaceOn defaces each head volume that can be; one that cannot is
+	// archived as it came, with the reason recorded (SeriesDefacing).
+	DefaceOn DefaceMode = "on"
+	// DefaceRequired defaces each head volume, and holds one that cannot
+	// be (QuarantineDefaceFailed), never archiving it with a face.
+	DefaceRequired DefaceMode = "required"
+)
+
+// FieldDeface is the receiver field that sets Receiver.Deface.
+const FieldDeface ReceiverField = "deface"
+
+// Valid reports whether m is one of the modes, DefaceFollow among them.
+func (m DefaceMode) Valid() bool {
+	switch m {
+	case DefaceFollow, DefaceOff, DefaceOn, DefaceRequired:
+		return true
+	}
+	return false
+}
+
+// Below reports whether m lowers what a tenant whose setting is tenantMode
+// asks: a receiver or rule that turns defacing off, or to on, where the
+// tenant requires it. Turning it down there is a decision the installation's
+// admin makes, not the tenant's, since the tenant's own setting is set by
+// the installation.
+func (m DefaceMode) Below(tenantMode DefaceMode) bool {
+	if tenantMode != DefaceRequired {
+		return false
+	}
+	return m == DefaceOff || m == DefaceOn
+}
+
+// DefaceLevel is the defacing choice of a receiver or an archive rule: its
+// mode, and whether an admin of the installation set it.
+type DefaceLevel struct {
+	Mode DefaceMode
+	// ByInstallation says an admin of the installation set Mode.
+	ByInstallation bool
+}
+
+// Decides reports whether l names a mode that stands whatever the tenant's
+// setting is: required, or a mode an admin of the installation set. Any
+// other mode it names gives way to the tenant's required (EffectiveDeface).
+func (l DefaceLevel) Decides() bool {
+	return l.Mode == DefaceRequired || (l.ByInstallation && l.Mode.Valid() && l.Mode != DefaceFollow)
+}
+
+// EffectiveDeface returns the mode a series is defaced by: its archive
+// rule's when the rule names one, else its receiver's when it names one,
+// else the tenant's; DefaceOff when none says. The tenant's required is a
+// floor: a rule's or receiver's off or on below it counts only when an
+// admin of the installation set it (DefaceLevel.ByInstallation), since only
+// they set the tenant's setting. A mode a tenant's admin set while the
+// tenant did not require defacing would otherwise keep overriding the
+// requirement the installation set later.
+func EffectiveDeface(tenantMode DefaceMode, receiver, rule DefaceLevel) DefaceMode {
+	for _, l := range []DefaceLevel{rule, receiver} {
+		if l.Mode == DefaceFollow || !l.Mode.Valid() {
+			continue
+		}
+		if tenantMode == DefaceRequired && !l.Decides() {
+			return DefaceRequired
+		}
+		return l.Mode
+	}
+	if tenantMode != DefaceFollow && tenantMode.Valid() {
+		return tenantMode
+	}
+	return DefaceOff
+}
+
+// ReceiverDeface is the defacing choice of receiver r.
+func ReceiverDeface(r Receiver) DefaceLevel {
+	return DefaceLevel{Mode: r.Deface, ByInstallation: r.DefaceByInstallation}
+}
+
+// RouteDeface is the defacing choice of the archive rule route records.
+func RouteDeface(r ReceptionRoute) DefaceLevel {
+	return DefaceLevel{Mode: r.Deface, ByInstallation: r.DefaceByInstallation}
+}
+
+// validateDeface returns an Invalid error unless m can be kept on a
+// receiver or rule.
+func validateDeface(at string, m DefaceMode) error {
+	if !m.Valid() {
+		return invalid(at + ": defacing is off, on or required, or empty to follow the level above")
+	}
+	return nil
+}
+
+// DefaceCauses are the fixed words a deface_failed record names under
+// "cause": each reason the defacing engine turns down a head volume for
+// (a stack it cannot assemble, a fit too poor, a mask off the face or in
+// the brain, pixels it cannot read or fill, a series too large to hold),
+// unwritable for defaced data sets that cannot be written as files again,
+// contours_reference_defaced for an RT Structure Set whose contours
+// reference a defaced series (its body outline draws the face),
+// awaiting_series for a part of a series too short to be a volume yet, and
+// partly_defaced for a part that would leave a series with some instances
+// defaced and others not. partly_defaced is also the reason a series'
+// record names when its instances are archived so (SeriesDefacing).
+var DefaceCauses = []string{"missing_geometry", "mixed_geometry", "duplicate_position", "gap", "uneven_spacing", "tilt",
+	"too_large", "partial_head", "unsupported_pixels", "pixels_unreadable", "no_head", "fit_too_poor", "mask_outside_head",
+	"mask_in_brain", "fill_not_representable", DefaceCauseUnwritable, DefaceCauseContours,
+	"no_slices", "not_a_head", "localizer", "not_a_volume", DefaceCauseAwaiting, DefaceCausePartly}
+
+// DefaceCauseContours is the cause of an RT Structure Set held because it
+// references a defaced series.
+const DefaceCauseContours = "contours_reference_defaced"
+
+// DefaceCauseAwaiting is the cause of a part of a head MR or CT series held
+// where defacing is required because, alone, it is too short to be a volume
+// (or its slices too far apart): the rest of the series, when it comes, is
+// decided with it as one volume (DefaceGathers).
+const DefaceCauseAwaiting = "awaiting_series"
+
+// DefaceCausePartly is the cause of a part held where defacing is required
+// because archiving it would leave its series partly defaced, and the reason
+// a series' record names when it holds defaced and undefaced instances.
+const DefaceCausePartly = "partly_defaced"
+
+// DefaceGathers reports whether a file held deface_failed for cause is taken
+// up again, with the series' other held parts, when a later reception of
+// its series comes: every cause a later part could change, which is every
+// cause of a series' images. An RT Structure Set held for its contours is
+// not: its series is its own, and it stays held while its images stay
+// defaced.
+func DefaceGathers(cause string) bool {
+	return cause != DefaceCauseContours && slices.Contains(DefaceCauses, cause)
+}
+
+// DefaceCauseUnwritable is the cause of a series whose defaced data sets
+// cannot be written as files again.
+const DefaceCauseUnwritable = "unwritable"
+
+// QuarantineDefaceFailed is a file of a series its defacing setting
+// requires defaced (DefaceRequired) that could not be: the reason under
+// "cause" (DefaceCauses). Its bytes are kept; a release runs it again, and
+// the setting may be lowered by the installation's admin for it.
+const QuarantineDefaceFailed QuarantineReason = "deface_failed"
+
+// SeriesDefacing is what defacing did to one series, kept with its archiving
+// and answered with the series.
+type SeriesDefacing struct {
+	// Defaced says the face was removed.
+	Defaced bool
+	// Reason is why not, one of DefaceCauses; empty when defaced.
+	Reason string
+	// Method names the method and its version, as the series' files record
+	// it in De-identification Method (0012,0063).
+	Method string
+	// HeadOverlap is the Dice overlap, 0 to 1, of the series' head outline
+	// and the fitted template's.
+	HeadOverlap float64
+	// MaskInView is the share, 0 to 1, of the template's face the series'
+	// field of view holds.
+	MaskInView float64
+	// VoxelsChanged counts the voxels set to the background.
+	VoxelsChanged int64
+}
+
+// MaxDefacingMethod bounds the method's text: one value of VR LO, 64
+// characters (PS3.5 6.2).
+const MaxDefacingMethod = 64
+
+// Validate returns an Invalid error unless d can be kept.
+func (d SeriesDefacing) Validate() error {
+	if d.Defaced != (d.Reason == "") {
+		return invalid("a series' defacing names a reason exactly when it was not defaced")
+	}
+	if d.Reason != "" && !slices.Contains(DefaceCauses, d.Reason) {
+		return invalid("a series' defacing names a reason defacing gives")
+	}
+	if d.Method == "" || len(d.Method) > MaxDefacingMethod || strings.ContainsAny(d.Method, "\\\x00\n\r") {
+		return invalid("a series' defacing names its method in one value of at most 64 characters")
+	}
+	for _, v := range []float64{d.HeadOverlap, d.MaskInView} {
+		if math.IsNaN(v) || v < 0 || v > 1 {
+			return invalid("a series' defacing measures overlaps from 0 to 1")
+		}
+	}
+	if d.VoxelsChanged < 0 {
+		return invalid("a series' defacing counts no fewer than no voxels")
+	}
+	return nil
+}
+
+// SeriesDefacings reads what defacing did to the catalog's series, by Series
+// Instance UID as the catalog holds it: the reception pipeline asks it
+// whether an RT Structure Set references a defaced series, and whether a
+// later part of a series was defaced before.
+type SeriesDefacings interface {
+	// SeriesDefacing returns the series' defacing, nil when the catalog
+	// holds no record of it (not defaced, or out of the defacing's scope).
+	SeriesDefacing(ctx context.Context, seriesUID string) (*SeriesDefacing, error)
+	// SeriesDefacings returns the defacing of each series of seriesUIDs the
+	// catalog holds a record of, by Series Instance UID: a page of series
+	// read at once. At most MaxDefacingBatch UIDs.
+	SeriesDefacings(ctx context.Context, seriesUIDs []string) (map[string]SeriesDefacing, error)
+}
+
+// MaxDefacingBatch bounds the series one SeriesDefacings reads: the
+// largest page of series a catalog read answers.
+const MaxDefacingBatch = 1000

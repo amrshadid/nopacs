@@ -164,3 +164,25 @@ func TestInteractiveColorFollowsTheCommands(t *testing.T) {
 		}
 	}
 }
+
+// TestInteractiveOnAWaitingContextOpensWithoutAClient guards the start of the
+// program with a current context that waits for a key request's approval: the
+// program is opened with no client and the context's name as the one waiting,
+// not refused with an error, and the key is sent to no server.
+func TestInteractiveOnAWaitingContextOpensWithoutAClient(t *testing.T) {
+	r := newRequestRig(t)
+	if res := r.ask(r.requestArgs("--no-wait", "--context", "prod")...); res.code != 0 {
+		t.Fatalf("request: %+v", res)
+	}
+	before := len(r.fake.AuthorizationHeaders())
+	got := runInteractive(r.asker, true, nil)
+	if got.opened != 1 || got.code != 0 || got.stderr != "" {
+		t.Fatalf("%+v", got)
+	}
+	if got.options.Client != nil || got.options.Waiting != "prod" || got.options.Context != "" {
+		t.Errorf("the program was given client %v, waiting %q, context %q; want no client, waiting prod", got.options.Client, got.options.Waiting, got.options.Context)
+	}
+	if n := len(r.fake.AuthorizationHeaders()); n != before {
+		t.Errorf("starting the program sent %d calls for a waiting context", n-before)
+	}
+}

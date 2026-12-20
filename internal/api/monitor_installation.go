@@ -16,14 +16,17 @@ import (
 // eventTenant is the tenant an event of the feed named name is told of: a
 // tenant's own name; in the installation's feed (named
 // events.InstallationFeed by a stream, empty by a webhook), the tenant a
-// copied change of configuration was made in, and none for a change of the
-// installation itself.
+// copied change of configuration was made in, the tenant a key is asked on,
+// and none for a change of the installation itself.
 func eventTenant(name string, e tenant.Event) string {
 	if name != events.InstallationFeed && name != "" {
 		return name
 	}
-	if c, ok := e.Payload.(*tenant.ConfigChanged); ok {
-		return c.Tenant
+	switch p := e.Payload.(type) {
+	case *tenant.ConfigChanged:
+		return p.Tenant
+	case *tenant.KeyChanged:
+		return p.Tenant
 	}
 	return ""
 }
@@ -93,7 +96,8 @@ func installationEventMessage(m *v1.Event, p tenant.EventPayload) {
 	case *tenant.KeyChanged:
 		m.Payload = &v1.Event_KeyChanged{KeyChanged: &v1.KeyChanged{Key: p.Key,
 			Change:    v1.KeyChange(word("KEY_CHANGE_", string(p.Change), v1.KeyChange_value)),
-			Successor: p.Successor, Until: timestamp(p.Until), ActorKey: p.Actor, AuditEntry: p.AuditEntry}}
+			Successor: p.Successor, Until: timestamp(p.Until), ActorKey: p.Actor, AuditEntry: p.AuditEntry,
+			Tenant: p.Tenant, Role: v1.Role(word("ROLE_", string(p.Role), v1.Role_value)), Masked: p.Masked}}
 	case *tenant.GrantChanged:
 		m.Payload = &v1.Event_GrantChanged{GrantChanged: &v1.GrantChanged{Key: p.Key, Tenant: p.Tenant, TenantId: p.TenantID,
 			Change:       v1.GrantChange(word("GRANT_CHANGE_", string(p.Change), v1.GrantChange_value)),

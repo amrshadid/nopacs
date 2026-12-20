@@ -101,7 +101,12 @@ var (
 type StorageServiceClient interface {
 	// CreateStorage adds a storage to a tenant. For a directory storage the
 	// server makes the directory, which must be absent or empty; for an S3
-	// storage it touches nothing. TestStorage checks that the storage can be
+	// storage it writes nothing, but reads whose owner record is at the place,
+	// for at most 10 seconds. A place that holds one is refused, and a name
+	// whose storage had an owner record before is given only a place that holds
+	// nothing, or the one it was at with that record on it while no record was
+	// written, or its write stopped, at another place since: after an export
+	// elsewhere the way back is refused. TestStorage checks that the storage can be
 	// written to, and GetStatus reports its space. A storage added with
 	// replica_of is a replica from the start, and the server queues a
 	// replicate job that copies what its primary already holds
@@ -126,7 +131,11 @@ type StorageServiceClient interface {
 	// bucket in the host name at an endpoint whose entry allows private
 	// addresses; with replica_of, a primary the tenant does not have, one that
 	// is itself a replica, of the archive tier, or that has two replicas
-	// already; the archive tier without replica_of), precondition (also
+	// already; the archive tier without replica_of; a place that holds an owner
+	// record this tenant did not leave there for that name; for a name that had
+	// an owner record before, a place that holds files and no record, or cannot
+	// be read; an S3 place changed while it was read, which is asked again),
+	// precondition (also
 	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
 	// request within the last day), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
@@ -200,7 +209,8 @@ type StorageServiceClient interface {
 	// credentials, and every rule CreateStorage checks on a field), not found (the tenant has no storage with that
 	// name; a tenant that does not exist, for a caller who may list every
 	// tenant), precondition (a change of where the files are on a storage
-	// that holds files, is a replica or has replicas; a change of tier to
+	// that holds files, is a replica or has replicas; a change of it to a
+	// place CreateStorage refuses for its owner record; a change of tier to
 	// archive on a storage that is not a replica; and every precondition
 	// CreateStorage checks: a directory
 	// whose path on the server would pass 1023 bytes; a root that lies at,
@@ -273,7 +283,12 @@ func NewStorageServiceClient(client *connect.Client) StorageServiceClient {
 type StorageServiceHandler interface {
 	// CreateStorage adds a storage to a tenant. For a directory storage the
 	// server makes the directory, which must be absent or empty; for an S3
-	// storage it touches nothing. TestStorage checks that the storage can be
+	// storage it writes nothing, but reads whose owner record is at the place,
+	// for at most 10 seconds. A place that holds one is refused, and a name
+	// whose storage had an owner record before is given only a place that holds
+	// nothing, or the one it was at with that record on it while no record was
+	// written, or its write stopped, at another place since: after an export
+	// elsewhere the way back is refused. TestStorage checks that the storage can be
 	// written to, and GetStatus reports its space. A storage added with
 	// replica_of is a replica from the start, and the server queues a
 	// replicate job that copies what its primary already holds
@@ -298,7 +313,11 @@ type StorageServiceHandler interface {
 	// bucket in the host name at an endpoint whose entry allows private
 	// addresses; with replica_of, a primary the tenant does not have, one that
 	// is itself a replica, of the archive tier, or that has two replicas
-	// already; the archive tier without replica_of), precondition (also
+	// already; the archive tier without replica_of; a place that holds an owner
+	// record this tenant did not leave there for that name; for a name that had
+	// an owner record before, a place that holds files and no record, or cannot
+	// be read; an S3 place changed while it was read, which is asked again),
+	// precondition (also
 	// IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
 	// request within the last day), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
@@ -372,7 +391,8 @@ type StorageServiceHandler interface {
 	// credentials, and every rule CreateStorage checks on a field), not found (the tenant has no storage with that
 	// name; a tenant that does not exist, for a caller who may list every
 	// tenant), precondition (a change of where the files are on a storage
-	// that holds files, is a replica or has replicas; a change of tier to
+	// that holds files, is a replica or has replicas; a change of it to a
+	// place CreateStorage refuses for its owner record; a change of tier to
 	// archive on a storage that is not a replica; and every precondition
 	// CreateStorage checks: a directory
 	// whose path on the server would pass 1023 bytes; a root that lies at,

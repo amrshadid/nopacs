@@ -117,49 +117,57 @@ func (m *Master) CreateKeyWithGrants(ctx context.Context, k master.Key, grants [
 		if err := checkActor(ctx, tx, by, tenantLock{}); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, insertKeySQL,
-			k.ID, k.Hash, k.Holder, micros(k.Created), nullMicros(k.Expires), k.Rules.Networks.String(), k.Rules.ClientCert, k.Masked)
-		if isUniqueViolation(err) {
-			return fault.Wrap(fault.Conflict, m.red.scrub(err), "a key with this id exists")
-		}
-		if err != nil {
-			return err
-		}
-		events := make([]tenant.EventRecord, 0, len(grants))
-		for _, g := range grants {
-			if _, err := lockGrantTargets(ctx, tx, k.ID, g.Scope); err != nil {
-				return err
-			}
-			inst, err := installationRole(ctx, tx, k.ID)
-			if err != nil {
-				return err
-			}
-			if err := master.CheckGrantChange(by, k.ID, g.Scope, "", g.Role, inst); err != nil {
-				return err
-			}
-			_, err = tx.Exec(ctx, `INSERT INTO grants (key_id, scope, tenant_id, role) VALUES ($1, $2, $3, $4)`,
-				k.ID, g.Scope.TenantID, sqlkit.NullText(g.Scope.TenantID), string(g.Role))
-			if isForeignKeyViolation(err) {
-				return fault.Wrap(fault.NotFound, m.red.scrub(err), "no such tenant")
-			}
-			if err != nil {
-				return err
-			}
-			ge, err := tenant.GrantEvent(audit, k.ID, g.Scope, g.TenantName, "", g.Role)
-			if err != nil {
-				return err
-			}
-			events = append(events, ge)
-		}
-		e, err := tenant.KeyEvent(audit, k.ID, tenant.KeyCreated, "", k.Expires)
-		if err != nil {
-			return err
-		}
-		if err := m.auditWithEvent(ctx, tx, audit, e); err != nil {
-			return err
-		}
-		return writeEvents(ctx, tx, events...)
+		return m.addKeyWithGrants(ctx, tx, k, grants, audit, by)
 	})
+}
+
+// addKeyWithGrants adds k and its grants, their events and the one audit
+// entry in tx, whose actor is checked: CreateKeyWithGrants and the approval
+// of a key request both make a key through it, so a key made either way
+// meets the same rules and takes the same locks.
+func (m *Master) addKeyWithGrants(ctx context.Context, tx pgx.Tx, k master.Key, grants []master.Grant, audit master.AuditEntry, by master.Actor) error {
+	_, err := tx.Exec(ctx, insertKeySQL,
+		k.ID, k.Hash, k.Holder, micros(k.Created), nullMicros(k.Expires), k.Rules.Networks.String(), k.Rules.ClientCert, k.Masked)
+	if isUniqueViolation(err) {
+		return fault.Wrap(fault.Conflict, m.red.scrub(err), "a key with this id exists")
+	}
+	if err != nil {
+		return err
+	}
+	events := make([]tenant.EventRecord, 0, len(grants))
+	for _, g := range grants {
+		if _, err := lockGrantTargets(ctx, tx, k.ID, g.Scope); err != nil {
+			return err
+		}
+		inst, err := installationRole(ctx, tx, k.ID)
+		if err != nil {
+			return err
+		}
+		if err := master.CheckGrantChange(by, k.ID, g.Scope, "", g.Role, inst); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO grants (key_id, scope, tenant_id, role) VALUES ($1, $2, $3, $4)`,
+			k.ID, g.Scope.TenantID, sqlkit.NullText(g.Scope.TenantID), string(g.Role))
+		if isForeignKeyViolation(err) {
+			return fault.Wrap(fault.NotFound, m.red.scrub(err), "no such tenant")
+		}
+		if err != nil {
+			return err
+		}
+		ge, err := tenant.GrantEvent(audit, k.ID, g.Scope, g.TenantName, "", g.Role)
+		if err != nil {
+			return err
+		}
+		events = append(events, ge)
+	}
+	e, err := tenant.KeyEvent(audit, k.ID, tenant.KeyCreated, "", k.Expires)
+	if err != nil {
+		return err
+	}
+	if err := m.auditWithEvent(ctx, tx, audit, e); err != nil {
+		return err
+	}
+	return writeEvents(ctx, tx, events...)
 }
 
 // Key implements master.Store: one read of the primary key's index.

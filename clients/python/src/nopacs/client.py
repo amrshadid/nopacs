@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The channel to a NoPACs server and the stubs of its services."""
+"""The channel to a nopacs server and the stubs of its services."""
 
 import ipaddress
 import re
@@ -17,7 +17,9 @@ from nopacs.v1 import (
     catalog_pb2_grpc,
     correction_pb2_grpc,
     data_pb2_grpc,
+    dataset_pb2_grpc,
     deid_pb2_grpc,
+    download_pb2_grpc,
     job_pb2_grpc,
     metadata_pb2_grpc,
     monitor_pb2_grpc,
@@ -26,6 +28,7 @@ from nopacs.v1 import (
     quarantine_pb2_grpc,
     receiver_pb2_grpc,
     reception_pb2_grpc,
+    rejection_pb2_grpc,
     replica_pb2_grpc,
     retention_pb2_grpc,
     route_pb2_grpc,
@@ -33,7 +36,9 @@ from nopacs.v1 import (
     sender_pb2_grpc,
     settings_pb2_grpc,
     storage_pb2_grpc,
+    study_link_pb2_grpc,
     tenant_pb2_grpc,
+    topic_pb2_grpc,
     transfer_pb2_grpc,
     webhook_pb2_grpc,
     worklist_pb2_grpc,
@@ -205,7 +210,7 @@ def _raising(stream: Iterable) -> Iterator:
 
 
 class Client:
-    """A connection to one NoPACs server, with a stub for each service.
+    """A connection to one nopacs server, with a stub for each service.
 
     A unary call returns the response message; a server-streaming call
     returns an iterator of messages. A failure of either raises nopacs.Error.
@@ -290,6 +295,7 @@ class Client:
         self.catalog = stub(catalog_pb2_grpc, "CatalogServiceStub")
         self.corrections = stub(correction_pb2_grpc, "CorrectionServiceStub")
         self.data = stub(data_pb2_grpc, "DataServiceStub")
+        self.datasets = stub(dataset_pb2_grpc, "DatasetServiceStub")
         self.deid = stub(deid_pb2_grpc, "DeidServiceStub")
         self.jobs = stub(job_pb2_grpc, "JobServiceStub")
         self.metadata = stub(metadata_pb2_grpc, "MetadataServiceStub")
@@ -299,6 +305,8 @@ class Client:
         self.quarantine = stub(quarantine_pb2_grpc, "QuarantineServiceStub")
         self.receivers = stub(receiver_pb2_grpc, "ReceiverServiceStub")
         self.receptions = stub(reception_pb2_grpc, "ReceptionServiceStub")
+        self.rejections = stub(rejection_pb2_grpc, "RejectionServiceStub")
+        self.downloads = stub(download_pb2_grpc, "DownloadServiceStub")
         self.replicas = stub(replica_pb2_grpc, "ReplicaServiceStub")
         self.retention = stub(retention_pb2_grpc, "RetentionServiceStub")
         self.routes = stub(route_pb2_grpc, "RouteServiceStub")
@@ -306,7 +314,9 @@ class Client:
         self.senders = stub(sender_pb2_grpc, "SenderServiceStub")
         self.settings = stub(settings_pb2_grpc, "SettingsServiceStub")
         self.storages = stub(storage_pb2_grpc, "StorageServiceStub")
+        self.study_links = stub(study_link_pb2_grpc, "StudyLinkServiceStub")
         self.tenants = stub(tenant_pb2_grpc, "TenantServiceStub")
+        self.topics = stub(topic_pb2_grpc, "TopicServiceStub")
         self.transfers = stub(transfer_pb2_grpc, "TransferServiceStub")
         self.webhooks = stub(webhook_pb2_grpc, "WebhookServiceStub")
         self.worklist = stub(worklist_pb2_grpc, "WorklistServiceStub")

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package retryafter reads the Retry-After header of an HTTP answer (RFC
-// 9110 10.2.3), the one reading every client of NoPACs that waits on a busy
+// 9110 10.2.3), the one reading every client of nopacs that waits on a busy
 // peer uses: a webhook's delivery and an upload's STOW-RS requests.
 package retryafter
 

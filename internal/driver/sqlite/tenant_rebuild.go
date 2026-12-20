@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -64,7 +65,18 @@ var shadowOwnTables = []string{
 		series_uid TEXT NOT NULL PRIMARY KEY,
 		content    TEXT NOT NULL
 	) STRICT, WITHOUT ROWID`,
+	fmt.Sprintf(shadowInstancesTable, ""),
 }
+
+// shadowInstancesTable holds what the instance search table holds of each
+// instance the build found, as JSON, by its SOP Instance UID: the
+// activation writes it under the series the catalog in use holds the
+// instance in; %s is the schema's prefix. A shadow an earlier release made
+// lacks it, and is given it when attached (Open), so its build goes on.
+const shadowInstancesTable = `CREATE TABLE IF NOT EXISTS %ssearch_shadow_instances (
+	sop_instance_uid TEXT NOT NULL PRIMARY KEY,
+	content          TEXT NOT NULL
+) STRICT, WITHOUT ROWID`
 
 // rebuild returns the rebuilds' implementation on t.
 func (t *Tenant) rebuild() sqlkit.Rebuild { return sqlkit.Rebuild{Sending: t.sending()} }
@@ -116,6 +128,19 @@ func (h shadowHost) Open(ctx context.Context, _ string) error {
 	}
 	if _, err := t.p.write.ExecContext(ctx, `ATTACH DATABASE ? AS `+shadowSchema, t.shadowPath()); err != nil {
 		return t.fail(ctx, err, "the rebuild's shadow cannot be attached")
+	}
+	// A shadow whose tables are made (Create makes them with rebuild_state,
+	// in one transaction) but lack the instance rows' table, which an
+	// earlier release did not make, is given it.
+	var made int
+	if err := t.p.write.QueryRowContext(ctx, `SELECT count(*) FROM `+shadowSchema+`.sqlite_master WHERE type = 'table' AND name = 'rebuild_state'`).
+		Scan(&made); err != nil {
+		return t.fail(ctx, err, "the rebuild's shadow cannot be read")
+	}
+	if made > 0 {
+		if _, err := t.p.write.ExecContext(ctx, fmt.Sprintf(shadowInstancesTable, shadowSchema+".")); err != nil {
+			return t.fail(ctx, err, "the rebuild's shadow cannot be made")
+		}
 	}
 	return nil
 }

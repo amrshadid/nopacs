@@ -107,12 +107,25 @@ LDFLAGS := -s -w $(if $(VERSION),-X $(MODULE)/internal/version.Version=$(VERSION
 
 check: check-comments fmt vet lint vuln test build size
 
+.PHONY: check-quick
+# The check before a push, the same as a pull request's checks: the
+# comments, gofmt, go vet on 64 bits, linux/386 and windows, lint, and the
+# race tests of the packages the branch's change can affect since BASE
+# (scripts/lib/sh/affected.sh), uncommitted files included. A few minutes;
+# the full suite runs on GitHub when the pull request is merged.
+BASE ?= origin/develop
+check-quick: check-comments fmt vet lint
+	@pkgs="$$(scripts/lib/sh/affected.sh $(BASE))"; \
+	if [ -z "$$pkgs" ]; then echo "check-quick: no Go package is affected by the change"; exit 0; fi; \
+	echo "check-quick: race tests of"; echo "$$pkgs"; \
+	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m $$pkgs
+
 .PHONY: gates
 # The gates before each push, and never a scale test: the comments, gofmt,
 # go vet on 64 bits, linux/386 and windows, lint, and the race tests of every
 # package. The scale variables are emptied, so a value left in the shell does
 # not turn a scale test on.
-gates: check-comments check-docs check-doc-links check-licenses check-spdx fmt vet lint
+gates: check-comments check-docs check-doc-links check-doc-wording check-licenses check-spdx fmt vet lint
 	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m ./...
 
 # The reference pages of docs/reference are written from the code that defines
@@ -125,12 +138,12 @@ gates: check-comments check-docs check-doc-links check-licenses check-spdx fmt v
 # itself fails on a page without a summary for search engines.
 .PHONY: site site-check
 site:
-	cd website && npm ci --no-audit --no-fund && NEXT_PUBLIC_BASE_PATH=/nopacs npm run build
+	cd website && npm ci --no-audit --no-fund && npm run build
 
 site-check: site
 	cd website && npm run types:check && node scripts/check-llms.mjs
 
-.PHONY: docs check-docs check-doc-links
+.PHONY: docs check-docs check-doc-links check-doc-wording
 docs:
 	$(GO) run ./internal/testkit/cmd/refdocs
 
@@ -143,6 +156,14 @@ check-doc-links:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-doc-links: no interpreter $(PYTHON)" >&2; exit 1; }
 	$(PYTHON) -I scripts/check/doc-links.py --self-test
 	$(PYTHON) -I scripts/check/doc-links.py
+
+# No public page, the README or the site claims more than nopacs does
+# ("HIPAA-compliant", "anonymized", "never leaves your site" and the like);
+# the checker is tried first on a tree of its own with planted phrases.
+check-doc-wording:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-doc-wording: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/doc-wording.py --self-test
+	$(PYTHON) -I scripts/check/doc-wording.py
 
 # Every comment, document and script message says its reason itself; one that
 # points at a note a reader of the repository cannot see explains nothing. The
@@ -201,7 +222,7 @@ lint: $(filter $(TOOLS)/%,$(GOLANGCI_LINT))
 	$(GOLANGCI_LINT) run ./...
 	GOOS=windows $(GOLANGCI_LINT) run ./...
 	GOOS=darwin $(GOLANGCI_LINT) run ./...
-	$(GOLANGCI_LINT) run --build-tags interrupt ./internal/interrupt/... ./internal/correct/... ./internal/rebuild/... ./internal/replicate/... ./internal/storageswitch/... ./internal/repair/... ./internal/holds/... ./internal/servecmd/... ./internal/testkit/...
+	$(GOLANGCI_LINT) run --build-tags interrupt ./internal/interrupt/... ./internal/correct/... ./internal/rebuild/... ./internal/replicate/... ./internal/storageswitch/... ./internal/repair/... ./internal/holds/... ./internal/keyrotate/... ./internal/servecmd/... ./internal/testkit/...
 	$(GOLANGCI_LINT) run --build-tags clock ./internal/clock/...
 
 vuln: $(filter $(TOOLS)/%,$(GOVULNCHECK))
@@ -295,7 +316,7 @@ check-seal:
 # scripts/check/backup-cipher.py derives the keys with hmac and hashlib,
 # opens a backup Go wrote with the cryptography package, refuses it cut,
 # reordered, changed and extended, and writes one that Go then opens.
-.PHONY: check-backup-cipher check-auditchain check-record-mac check-webhook-signature check-edit
+.PHONY: check-audit-dicom check-backup-cipher check-auditchain check-record-mac check-webhook-signature check-edit
 check-backup-cipher:
 	@test -n "$(PYTHON)" || { echo "check-backup-cipher: PYTHON is empty; name an interpreter that has the cryptography package" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-backup-cipher: no interpreter $(PYTHON)" >&2; exit 1; }
@@ -340,6 +361,22 @@ check-auditchain:
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestChainChecksInPython$$' ./internal/core/auditchain
 	NOPACS_CHECK_AUDITCHAIN_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDITCHAIN_OPENSSL="$(OPENSSL)" $(GO) test -count=1 -v -run '^TestSealChecksOutside$$' ./internal/auditseal
 
+# The audit export in DICOM's format, checked outside nopacs: every Audit
+# Trail Message the converter writes is validated with jing and with xmllint
+# against the RELAX NG schema of PS3.15 A.5.1.1 (fetched from
+# dicom.nema.org and cached), and searched for the original values planted
+# in the entries. JING and TRANG are the commands of the jingtrang package.
+JING ?= pyjing
+TRANG ?= pytrang
+XMLLINT ?= xmllint
+check-audit-dicom:
+	@test -n "$(PYTHON)" || { echo "check-audit-dicom: PYTHON is empty; name a Python interpreter" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-audit-dicom: no interpreter $(PYTHON)" >&2; exit 1; }
+	@command -v "$(JING)" > /dev/null || { echo "check-audit-dicom: no jing $(JING) (pip install jingtrang: pyjing)" >&2; exit 1; }
+	@command -v "$(TRANG)" > /dev/null || { echo "check-audit-dicom: no trang $(TRANG) (pip install jingtrang: pytrang)" >&2; exit 1; }
+	@command -v "$(XMLLINT)" > /dev/null || { echo "check-audit-dicom: no xmllint $(XMLLINT)" >&2; exit 1; }
+	NOPACS_CHECK_AUDIT_DICOM_PYTHON="$(PYTHON)" NOPACS_CHECK_AUDIT_DICOM_JING="$(JING)" NOPACS_CHECK_AUDIT_DICOM_TRANG="$(TRANG)" NOPACS_CHECK_AUDIT_DICOM_XMLLINT="$(XMLLINT)" $(GO) test -count=1 -v -run '^TestMessagesValidateAgainstTheStandard$$' ./internal/auditmsg
+
 # The outside checks of reading the archive, each the Go test that runs a
 # script of scripts/check against what the server answers: the Metadata
 # service against pydicom's to_json_dict, the Catalog service against what
@@ -376,7 +413,7 @@ check-dicomweb:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-dicomweb: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_CHECK_DICOMWEB_PYTHON="$(PYTHON)" $(CHECK_READING_ENV) $(GO) test -count=1 -v -run '^(TestDICOMwebWithDicomwebClient|TestDICOMwebPicturesWithDicomwebClient)$$' ./internal/api
 
-# Search against tools that are not NoPACs. check-search runs Search over a
+# Search against tools that are not nopacs. check-search runs Search over a
 # tenant of synthetic files archived by reception and compares its rows, counts
 # and facets with a reference filter over the same files read with pydicom
 # (PYTHON needs pydicom). check-search-dicomweb makes QIDO-RS searches of studies
@@ -394,13 +431,42 @@ check-search-dicomweb:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-search-dicomweb: no interpreter $(PYTHON)" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_SEARCH_DICOMWEB_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^TestSearchWithDicomwebClient$$' ./internal/servecmd
 
-# Query/Retrieve against tools that are not NoPACs: a real server process whose
+# Query/Retrieve against tools that are not nopacs: a real server process whose
 # tenant is sent public corpus files (PYDICOM_CORPUS) and synthetic ones made
 # from them, unchanged, then queried by dcmtk's findscu and by pynetdicom in both
 # models and compared with a reference filter over the same files; a study moved
 # by movescu and every study got by pynetdicom must come back byte for byte;
 # refusals, a cancel, the jobs and the audit are checked (PYTHON needs pynetdicom
 # and pydicom; DCMTK=dir names dcmtk's programs).
+.PHONY: check-transcode
+# Lossless transcoding checked outside nopacs: pynetdicom peers that accept
+# only Explicit VR Little Endian, a STOW-RS peer that takes only JPEG-LS
+# lossless, and dcmtk getscu with its defaults receive every corpus
+# instance with samples equal to pydicom's decoding of the stored file; with
+# transcode never each is refused; dicomweb-client reads decoded, stored and
+# refused (406) answers. PYTHON needs the prove-kinds requirements (pydicom,
+# pynetdicom, dicomweb-client and the pylibjpeg, pyjpegls decoders).
+check-transcode:
+	@test -n "$(PYTHON)" || { echo "check-transcode: PYTHON is empty; name an interpreter with the prove-kinds requirements" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-transcode: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodingWithOutsideTools$$' ./internal/servecmd
+	NOPACS_CHECK_TRANSCODE_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestTranscodedReadsWithDicomwebClient$$' ./internal/api
+
+.PHONY: check-media
+# DICOM media checked outside nopacs: a file-set that "download --layout
+# media" writes is read by pydicom's FileSet and dcmtk's dcmdump, appended to
+# by dcmmkdir +A, and, with --media-syntax explicit, indexed whole by
+# dcmmkdir -Pgp (the same files as stored claim no profile and dcmmkdir
+# refuses them); file-sets made by dcmmkdir and pydicom's dicomdirtests (the
+# index and its variants without offsets, reordered, implicit, big-endian and
+# with invalid patient records) import through the dicomdir layout. PYTHON
+# needs pydicom.
+check-media:
+	@test -n "$(PYTHON)" || { echo "check-media: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-media: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_CHECK_MEDIA_PYTHON="$(PYTHON)" NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^(TestMediaSetsWithOutsideTools|TestExplicitMediaSetIsAcceptedByTheGeneralPurposeProfile)$$' ./internal/cli/download
+	NOPACS_DCMTK="$(DCMTK)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestFileSetsMadeByOutsideToolsImport$$' ./internal/dirimport
+
 .PHONY: check-qr
 check-qr:
 	@test -n "$(PYTHON)" || { echo "check-qr: PYTHON is empty; name an interpreter that has pynetdicom and pydicom" >&2; exit 1; }
@@ -408,12 +474,15 @@ check-qr:
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-qr: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_QR_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestQueryRetrieveWithDcmtk$$' ./internal/servecmd
 
-# The changing tools of "nopacs mcp" against a real server with a masked
-# admin key: previews, confirm tokens, a refused forward, a held file
-# rejected, and the audit log (PYTHON with pydicom; DCMTK names dcmtk's programs).
+# The tools of "nopacs mcp" against a real server with a masked admin key:
+# previews, confirm tokens, a refused forward, a held file rejected, the
+# audit log, and the reading and file tools (search, download, upload of a
+# folder and of a disc) against the command line, pydicom and dcmtk (PYTHON
+# with pydicom; DCMTK names dcmtk's programs; PYDICOM_CORPUS names pydicom's
+# test_files).
 .PHONY: check-mcp
 check-mcp:
-	$(PYTHON) scripts/check/mcp-changes.py "$(GO)" "$(DCMTK)"
+	$(PYTHON) scripts/check/mcp-changes.py "$(GO)" "$(DCMTK)" "$(PYDICOM_CORPUS)"
 
 # The FHIR ImagingStudy webhook against HAPI FHIR in a container made for the
 # run and removed after: a CT study sent by dcmtk's storescu through a
@@ -451,6 +520,66 @@ check-worklist:
 check-links:
 	NOPACS_DCMTK="$(DCMTK)" $(GO) test -count=1 -v -run '^TestDownloadLinksThroughServe$$' ./internal/servecmd
 
+# The install recipes of the container and systemd pages, run on clean storage
+# from install to one study received and read back. They need Docker, dcmtk's
+# storescu, jq and a Python with pydicom; each removes what it made.
+.PHONY: check-install-container check-install-systemd
+check-install-container:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-container: no interpreter $(PYTHON)" >&2; exit 1; }
+	PYTHON=$(PYTHON) scripts/check/install-container.sh
+
+check-install-systemd:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-systemd: no interpreter $(PYTHON)" >&2; exit 1; }
+	PYTHON=$(PYTHON) scripts/check/install-systemd.sh
+
+# An upgrade of a whole installation, from the version tagged UPGRADE_FROM to
+# this tree (scripts/check/upgrade.py): the old version built from its tag,
+# its installation upgraded and compared by sqlite3, psql, shasum and
+# pydicom, a server killed while it migrates, a migration that fails, and the
+# way back. PROVE_POSTGRES with PROVE_PSQL adds the same on Postgres; needs
+# dcmtk, curl, shasum and the tag in this clone.
+UPGRADE_FROM ?= v0.1.0-rc.1
+.PHONY: check-upgrade
+check-upgrade:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
+		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)")
+
+# A second server that takes over an installation on Postgres whose host is
+# lost (scripts/check/standby.py): two Postgres servers of its own in Docker,
+# one streaming to the other, the first host killed in the middle of a send,
+# every acknowledged file counted as archived, held or lost, and the first
+# server started again by mistake. STANDBY_CASES runs some cases only, such as
+# "synchronous,shared behind,lost"; needs Docker, dcmtk, curl, openssl, shasum.
+STANDBY_CASES ?=
+.PHONY: check-standby
+check-standby:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-standby: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/standby.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" \
+		$(foreach c,$(STANDBY_CASES),--case "$(c)")
+
+# nopacs beside other DICOM products (scripts/check/compatibility.py): the same
+# public files moved in and out with dcmtk, pynetdicom, dicomweb-client, Orthanc
+# and dcm4chee-arc, the last two in Docker, each compared by pydicom, and the
+# tables of docs/reference/compatibility.md compared with the run.
+# COMPATIBILITY_WRITE=1 writes them there. Needs make fetch-corpus, Docker,
+# dcmtk, curl and a PYTHON with scripts/requirements/prove-kinds.txt.
+COMPATIBILITY_WRITE ?=
+.PHONY: check-compatibility
+check-compatibility:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-compatibility: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/compatibility.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" $(if $(COMPATIBILITY_WRITE),--write)
+
+# The runbooks of docs/operate/runbooks, run as they are written
+# (scripts/check/runbooks.py): each marked block taken from its page, each
+# check compared with what the page shows. Needs Docker, jq, curl, openssl,
+# dcmtk, the tag UPGRADE_FROM in this clone, and a PYTHON with pydicom.
+.PHONY: check-runbooks
+check-runbooks:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-runbooks: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/runbooks.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" --tag "$(UPGRADE_FROM)" \
+		--s3-image "$(S3_RUSTFS_IMAGE)" $(if $(PYDICOM_CORPUS),--corpus "$(PYDICOM_CORPUS)")
+
 # Download links and the reading proof against each S3 server s3-up started.
 # The bucket is made first with curl's SigV4 (a server never makes one).
 .PHONY: check-links-s3 prove-reading-s3
@@ -475,6 +604,50 @@ prove-reading-s3:
 			GO="$(GO)" PYTHON="$(PYTHON)" GRPCURL="$(GRPCURL)" SQLITE3="$(SQLITE3)" DCMTK="$(DCMTK)" bash scripts/prove/run.sh; \
 	done
 
+# The restore rehearsal docs/operate/backup.md walks through, run whole
+# (scripts/prove/restore-rehearsal.sh): a live site in containers
+# (PostgreSQL, the S3 server below over TLS with a private authority and a
+# bucket-scoped identity, nopacs from IMAGE) imports 48 synthetic instances
+# made from PYDICOM_CORPUS and is backed up; the backup is verified, dry-run
+# (once with the authority's certificate unreadable by the image's user),
+# restored and served on an internal network into fresh services under the
+# saved names, and checked: every series, the restore's scrub, every
+# object's SHA-256, both audit logs against the checkpoints kept before the
+# backup, and which bucket the restore wrote. Needs docker, openssl, jq,
+# IMAGE built (make image) and a PYTHON with pydicom. Every container,
+# volume and network it makes is removed after.
+.PHONY: prove-restore-rehearsal
+prove-restore-rehearsal:
+	@$(docker-answers)
+	@test -n "$(PYDICOM_CORPUS)" || { echo "prove-restore-rehearsal: set PYDICOM_CORPUS to pydicom's data/test_files" >&2; exit 2; }
+	DOCKER="$(DOCKER)" IMAGE="$(IMAGE)" S3_IMAGE="$(S3_SILO_IMAGE)" PYTHON="$(PYTHON)" CORPUS="$(PYDICOM_CORPUS)" \
+		$(if $(TEST_RUN),RUN="$(TEST_RUN)") bash scripts/prove/restore-rehearsal.sh
+
+# Download packages against curl, tar, unzip, shasum, bagit.py and dcmdump on a
+# real server process (scripts/check/download-package.py).
+.PHONY: check-download-package
+check-download-package:
+	@test -n "$(PYTHON)" || { echo "check-download-package: PYTHON is empty; name an interpreter that has bagit.py" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^Test(Download(Packages|PreparedPackages)|DatasetSnapshots)WithOutsideTools$$' ./internal/servecmd
+
+# Study links against curl, pydicom and dicomweb-client on a real server
+# process (scripts/check/study-link.py).
+.PHONY: check-study-link
+check-study-link:
+	@test -n "$(PYTHON)" || { echo "check-study-link: PYTHON is empty; name an interpreter with pydicom and dicomweb-client" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-study-link: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_CHECK_STUDY_LINK_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestStudyLinksWithOutsideTools$$' ./internal/servecmd
+
+# A disc uploaded from its DICOMDIR, whole and by a selection, against dcmtk's
+# dcmmkdir and dcmdump, pydicom and shasum, on a real server process
+# (scripts/check/disc-instances.py).
+.PHONY: check-disc-upload
+check-disc-upload:
+	@test -n "$(PYTHON)" || { echo "check-disc-upload: PYTHON is empty; name an interpreter with pydicom" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-disc-upload: no interpreter $(PYTHON)" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_DISC_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestUploadADiscWithOutsideTools$$' ./internal/servecmd
+
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
 # failed after commitment.timeout, a receiver that de-identifies answered on
@@ -485,6 +658,49 @@ check-commitment:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-commitment: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-commitment: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
 	NOPACS_CHECK_COMMIT_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -run '^TestStorageCommitmentWithPynetdicom$$' ./internal/servecmd
+
+# Defacing at reception on real public head scans (scripts/check/deface.py):
+# the real program built, served and given each series by dcmtk's storescu at
+# three tenants (deface off, on, required); what it archived is compared with
+# pydeface's result on the same volume, a brain mask from HD-BET, and the skin
+# surface rendered before and after and given to deepface's face detector. The
+# scans are public downloads the caller makes (docs/develop/testing.md, "Head
+# scans for the defacing check"): IXI_DIR, CQ500_DIR and OPENNEURO_DIR name
+# them (IXI_DIR may be a parent holding both T1 and T2 folders);
+# DEFACE_TOOLS is the bin directory of the environment that has pydeface,
+# hd-bet and deepface, DEFACE_FSL a directory with flirt in its bin, and
+# DEFACE_CACHE where each series' results and rendered views are kept (outside
+# the repository). DEFACE_ARGS passes more, such as --only NAME,NAME,
+# --table-only or --hdbet-device mps. A run takes a few hours on an Apple
+# silicon laptop.
+IXI_DIR       ?=
+CQ500_DIR     ?=
+OPENNEURO_DIR ?=
+DEFACE_TOOLS  ?=
+DEFACE_FSL    ?=
+DEFACE_CACHE  ?=
+DEFACE_ARGS   ?=
+.PHONY: check-deface
+check-deface:
+	@test -n "$(DEFACE_TOOLS)" || { echo "check-deface: DEFACE_TOOLS is empty; name the bin directory of the environment that has pydeface, hd-bet and deepface" >&2; exit 1; }
+	@test -x "$(DEFACE_TOOLS)/python" || { echo "check-deface: no $(DEFACE_TOOLS)/python" >&2; exit 1; }
+	@test -n "$(DEFACE_FSL)" || { echo "check-deface: DEFACE_FSL is empty; name a directory that has flirt in its bin" >&2; exit 1; }
+	@test -n "$(DEFACE_CACHE)" || { echo "check-deface: DEFACE_CACHE is empty; name a directory outside the repository for the results" >&2; exit 1; }
+	@test -n "$(IXI_DIR)$(CQ500_DIR)$(OPENNEURO_DIR)" || { echo "check-deface: name at least one of IXI_DIR, CQ500_DIR and OPENNEURO_DIR" >&2; exit 1; }
+	@set -e; bin=$$(mktemp -d /tmp/nopacs-deface.XXXXXX); trap 'rm -rf "$${bin:?}"' EXIT; \
+		$(GO) build -o "$$bin/nopacs" ./cmd/nopacs; $(GO) build -o "$$bin/nopacs-server" ./cmd/nopacs-server; \
+		"$(DEFACE_TOOLS)/python" -I scripts/check/deface.py --server "$$bin/nopacs-server" --nopacs "$$bin/nopacs" \
+			--dcmtk "$(DCMTK)" --tools "$(DEFACE_TOOLS)" --fsl "$(DEFACE_FSL)" --cache "$(DEFACE_CACHE)" \
+			$(if $(IXI_DIR),--ixi "$(IXI_DIR)") $(if $(CQ500_DIR),--cq500 "$(CQ500_DIR)") $(if $(OPENNEURO_DIR),--openneuro "$(OPENNEURO_DIR)") $(DEFACE_ARGS)
+
+# Rejection notes (IHE IOCM) against highdicom, pynetdicom, dicomweb-client and
+# dcmtk's findscu on a real server process (scripts/check/rejections.py).
+.PHONY: check-rejections
+check-rejections:
+	@test -n "$(PYTHON)" || { echo "check-rejections: PYTHON is empty; name an interpreter that has highdicom, pynetdicom, pydicom and dicomweb-client" >&2; exit 1; }
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-rejections: no interpreter $(PYTHON)" >&2; exit 1; }
+	@test -n "$(PYDICOM_CORPUS)" || { echo "check-rejections: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
 
 # Pulling studies from other nodes, against Orthanc in a container made for the
 # run and removed after: Orthanc is loaded with the public corpus (PYDICOM_CORPUS)
@@ -547,6 +763,16 @@ SQLITE3 ?= sqlite3
 check-master-sqlite:
 	SQLITE3="$(SQLITE3)" GO="$(GO)" bash scripts/check/master-sqlite.sh
 
+# Key requests against the built server, with curl and the command line:
+# the uniform 401 with the feature off, a request, its code, an approval,
+# slow_down, five wrong codes, the per-address bound, and a search of the
+# log, the audit and the event feed for the secret, its hash and the code.
+# The script builds both programs; CHECK_CLI and CHECK_SERVER_BIN name ready
+# ones. About 25 seconds (it waits out the settings cache and one poll interval).
+.PHONY: check-key-request
+check-key-request:
+	GO="$(GO)" $(PYTHON) -I scripts/check/key-request.py
+
 # The outside check of the server: curl, grpcurl (GRPCURL=... names one) and
 # Python's grpcio (PYTHON=... names an interpreter with
 # scripts/requirements/check-server.txt) against a real server process with
@@ -568,7 +794,7 @@ check-e2e:
 
 # The proof of this version (scripts/prove/run.sh): the binary built as make
 # build builds it, started for real, and every claim of this version shown by
-# tools that are not NoPACs (curl, grpcurl, openssl, sqlite3, psql and
+# tools that are not nopacs (curl, grpcurl, openssl, sqlite3, psql and
 # pg_dump in a Postgres container, Python's grpcio, and for reading the
 # archive dcmtk's storescu, pydicom and dicomweb-client), each as a named
 # check, with a table of the results and what they measured. It needs docker
@@ -675,7 +901,8 @@ PROVE_VIEWER_SHOTS  ?=
 prove-viewer:
 	"$(PYTHON)" scripts/prove/viewer.py --go "$(GO)" --dcmtk "$(DCMTK)" \
 		$(if $(PROVE_DOCKER_HOST),--docker-host "$(PROVE_DOCKER_HOST)") \
-		$(if $(PROVE_VIEWER_SHOTS),--keep-shots "$(PROVE_VIEWER_SHOTS)")
+		$(if $(PROVE_VIEWER_SHOTS),--keep-shots "$(PROVE_VIEWER_SHOTS)") \
+		$(if $(PROVE_VIEWER_STUDY_LINK),--study-link)
 
 # The public files the proof of each kind of imaging uses
 # (scripts/tools/fetch-corpus.py): each fetched from its source and checked
@@ -690,7 +917,7 @@ fetch-corpus:
 # MG, NM, PET, XA, ultrasound, enhanced multi-frame, breast tomosynthesis, SR,
 # PDF, key objects, presentation states, RT, segmentations, video and
 # whole-slide images, each received at several de-identifying receivers and
-# over STOW-RS, then judged by tools that are not NoPACs (pydicom, highdicom,
+# over STOW-RS, then judged by tools that are not nopacs (pydicom, highdicom,
 # dicomweb-client, dcmtk, ffprobe, pynetdicom peers): de-identified, cataloged,
 # read back, sent, deleted and purged. Needs make fetch-corpus, DCMTK=dir,
 # ffprobe, and a PYTHON with scripts/requirements/prove-kinds.txt.
@@ -720,6 +947,33 @@ PROVE_IMPORT_ONLY ?=
 .PHONY: prove-import
 prove-import:
 	"$(PYTHON)" scripts/prove/importing.py --go "$(GO)" --only "$(PROVE_IMPORT_ONLY)" \
+		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+# The proof of searching and changing by topic (scripts/prove/search.py): the
+# real program built, served and set up with its own commands; eight series of
+# the public corpus imported, topics put on some with topic add, and the
+# search by topic (==, =, in, prefix, like, present, has, facet) and the
+# change by search (topic change --yes --wait) compared with what pydicom reads
+# from the same files, and a CSV export's topics column read with Python's csv
+# module. No container and no dcmtk; a PYTHON with pydicom.
+.PHONY: prove-search
+prove-search:
+	"$(PYTHON)" scripts/prove/search.py --go "$(GO)" \
+		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+# The proof of download packages (scripts/prove/downloads.py): the real
+# program built, served and set up with its own commands; public-corpus
+# studies imported (two as received, one de-identified); a series, a study and
+# a search result each made into a package, fetched with curl, cut and resumed
+# with curl -C -, extracted with the system's tar readers (the run says which)
+# and checked with sha256sum -c and bagit.py --validate; a ZIP read by unzip,
+# Python's zipfile and 7-Zip when installed; revoked, expired and purged
+# packages refused; masked-key and template refusals. A member over 4 GiB is
+# not made (internal/pack's tests cover it). It waits about a minute for a
+# package to expire. PYTHON needs pydicom; BAGIT_PYTHON needs bagit.
+.PHONY: prove-downloads
+prove-downloads:
+	"$(PYTHON)" scripts/prove/downloads.py --go "$(GO)" --python "$(or $(BAGIT_PYTHON),$(PYTHON))" \
 		$(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 # The proof that the archive is kept whole (scripts/prove/whole.py): the real
@@ -767,7 +1021,7 @@ PROVE_INTERRUPT_ONLY ?=
 # with the tag, so the untagged race run never compiles them.
 .PHONY: test-interrupt
 test-interrupt:
-	$(GO) test -tags interrupt -race -count=1 -timeout 30m ./internal/interrupt/... ./internal/replicate/... ./internal/storageswitch/... ./internal/repair/... ./internal/holds/...
+	$(GO) test -tags interrupt -race -count=1 -timeout 30m ./internal/interrupt/... ./internal/replicate/... ./internal/storageswitch/... ./internal/repair/... ./internal/holds/... ./internal/keyrotate/...
 	$(GO) test -tags interrupt -race -count=1 -timeout 30m -run Crash ./internal/servecmd/
 
 .PHONY: prove-interrupt
@@ -777,7 +1031,7 @@ prove-interrupt:
 
 # The outside check of an audit export through the real program: a server
 # seals its logs, the commands export them and write the public key, and
-# scripts/prove/audit_verify.py (hashlib and openssl, nothing of NoPACs')
+# scripts/prove/audit_verify.py (hashlib and openssl, nothing of nopacs')
 # accepts each export and refuses a changed one, naming the seq.
 .PHONY: check-audit-export
 check-audit-export:
@@ -834,9 +1088,11 @@ check-tenant-postgres:
 
 # The tests on 32 bits, where int is 32 bits and the SQLite library is a
 # different translation of SQLite's C. Without -race, which 386 lacks. It runs
-# natively on a Linux x86-64 machine (CI); macOS cannot run 386 binaries.
+# natively on a Linux x86-64 machine (CI); macOS cannot run 386 binaries. The
+# time is a package's: the reception tests took over go test's own limit of
+# ten minutes on a slow runner.
 test-386:
-	GOOS=linux GOARCH=386 CGO_ENABLED=0 $(GO) test -count=1 ./...
+	GOOS=linux GOARCH=386 CGO_ENABLED=0 $(GO) test -count=1 -timeout 40m ./...
 
 # Every fuzz target, as package:function. go test fuzzes one target at a
 # time, so each is a run of its own; -run '^$$' keeps the other tests out.
@@ -944,6 +1200,24 @@ client-python-check:
 client-python-test:
 	$(PYTHON) -m pytest clients/python/tests
 
+# The version of both client packages is the file VERSION's: client-versions
+# writes it, client-versions-check fails when one carries another.
+.PHONY: client-versions client-versions-check
+client-versions:
+	python3 scripts/tools/client-versions.py
+
+client-versions-check:
+	python3 scripts/tools/client-versions.py --check
+
+# Both client packages as a person gets them: built into CLIENT_PACKAGES (a new
+# folder), what they hold looked at, installed outside the repository, and
+# used against this tree's server. PYTHON needs the packages of
+# scripts/requirements/client-python.txt.
+CLIENT_PACKAGES ?= bin/client-packages
+.PHONY: check-client-packages
+check-client-packages:
+	$(PYTHON) scripts/check/client-packages.py --out "$(CLIENT_PACKAGES)"
+
 # The generated TypeScript client, the same two checks. Its packages come from
 # its own lockfile, so each target installs them with npm ci first, without
 # running any package's install script. The tests build and start the server,
@@ -989,6 +1263,15 @@ END { print "proto-breaking: reading the base's $$ENV{OLD} as ", ($$ENV{NEW} eq 
 endef
 export PROTO_RENAME_METHODS_PL
 
+# Gives the method NAME of the base, which carries no options, the mark of a
+# read, as api/marked-reads.txt says the head does.
+define PROTO_MARK_READS_PL
+my ($$svc, $$m) = (split /\./, $$ENV{NAME})[-2, -1];
+$$hit += s/(^service \Q$$svc\E \{\n(?:(?!^\}).)*?\brpc \Q$$m\E\([\w.]+\) returns \([\w.]+\));/$$1 {\n    option idempotency_level = NO_SIDE_EFFECTS;\n  }/ms;
+END { print "proto-breaking: reading the base's $$ENV{NAME} as a read (api/marked-reads.txt)\n" if $$hit; }
+endef
+export PROTO_MARK_READS_PL
+
 # A base with no proto files has no contract to break; the check says so and
 # passes rather than comparing against nothing. The base is read with git
 # archive, so the check works the same in a clone, a worktree and CI. Each
@@ -1027,6 +1310,13 @@ proto-breaking: $(BUF)
 				$$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
 		done; \
 	fi; \
+	if [ -f api/marked-reads.txt ]; then \
+		grep -v '^#' api/marked-reads.txt | while read -r name; do \
+			[ -n "$$name" ] || continue; \
+			NAME="$$name" perl -0777 -pi -e "$$PROTO_MARK_READS_PL" \
+				$$(find "$(PROTO_TMP)/base/api/proto" -name '*.proto'); \
+		done; \
+	fi; \
 	status=0; $(BUF) breaking --against $(PROTO_TMP)/base || status=$$?; \
 	rm -rf $(PROTO_TMP); \
 	if [ $$status -ne 0 ]; then echo "proto-breaking: the contract breaks what $$mb published" >&2; exit $$status; fi; \
@@ -1052,7 +1342,7 @@ $(PROTOC_GEN_CONNECT_GO):
 	GOBIN=$(@D) GOTOOLCHAIN=auto $(GO) install connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@$(PROTOC_GEN_CONNECT_GO_VERSION)
 
 # ---------------------------------------------------------------------------
-# The command line (internal/cli): two checks by tools that are not NoPACs.
+# The command line (internal/cli): two checks by tools that are not nopacs.
 #
 #   make check-json        every command with --json against the in-process
 #                          server, each output parsed by Python's json module
@@ -1086,7 +1376,7 @@ check-completion:
 
 # ---------------------------------------------------------------------------
 # The interactive program (internal/tui): an outside check by Python's pty
-# module, which is not NoPACs' code.
+# module, which is not nopacs' code.
 #
 #   make check-tui   builds the binary and a test helper that serves the
 #                    in-process fake server on a temporary socket, then runs
@@ -1127,6 +1417,17 @@ docs-screens:
 check-docs-screens:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-docs-screens: no interpreter $(PYTHON)" >&2; exit 1; }
 	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --check --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
+
+# The pictures and the session transcript of the AI assistant features alone
+# (masked keys beside plain ones, the audit of a masked key, nopacs mcp
+# refusing a plain key, an assistant's session): fetches the public chest CT
+# series they show, then fails when one differs from what the program does.
+SHOWCASE_SCENES := masked-catalog,masked-study,masked-refused,masked-audit,mcp-plain-key,mcp-session
+.PHONY: check-docs-showcase
+check-docs-showcase:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-docs-showcase: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" -I scripts/tools/fetch-corpus.py --kind chest-ct
+	@CGO_ENABLED=0 $(PYTHON) scripts/tools/docs_screens.py --check --only $(SHOWCASE_SCENES) --go "$(GO)" $(if $(DCMTK),--dcmtk "$(DCMTK)") $(if $(PYDICOM_CORPUS),--pydicom-corpus "$(PYDICOM_CORPUS)")
 
 check-tui-real:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-tui-real: no interpreter $(PYTHON)" >&2; exit 1; }
@@ -1385,6 +1686,25 @@ outside: $(CHECK_TOOLS)
 	else \
 		echo "outside: skipped check-master-postgres and check-tenant-postgres: no Postgres (make pg-up, or set NOPACS_TEST_POSTGRES)"; \
 	fi
+
+# The outside checks of one service each, one after another, with one
+# interpreter (scripts/requirements/prove-kinds.txt, prove-downloads.txt and
+# check-webhook.txt): those "outside" leaves out because each needs dcmtk or
+# DICOM packages. check-audit-dicom is not among them: it needs Java. All
+# run, though one fails; the names that failed end it.
+SERVICE_CHECKS := check-backup-cipher check-record-mac check-webhook-signature check-edit check-auditchain \
+	check-metadata check-catalog check-frames check-dicomweb check-stow check-search \
+	check-search-dicomweb check-transcode check-media check-qr check-mcp check-fhir check-worklist check-links \
+	check-download-package check-study-link check-disc-upload check-commitment check-rejections check-deid \
+	check-j2k check-send check-key-request
+.PHONY: outside-services
+outside-services:
+	@failed=""; for check in $(SERVICE_CHECKS); do \
+		echo; echo "==> make $$check"; \
+		$(MAKE) --no-print-directory $$check PYTHON="$(PYTHON)" DCMTK="$(DCMTK)" OPENJPEG="$(OPENJPEG)" PYDICOM_CORPUS="$(PYDICOM_CORPUS)" || failed="$$failed $$check"; \
+	done; \
+	[ -z "$$failed" ] || { echo "outside-services: failed:$$failed" >&2; exit 1; }; \
+	echo "outside-services: $(words $(SERVICE_CHECKS)) checks passed"
 
 # make ci: every job of checks.yml, one after another, cheapest first so a
 # mistake fails in seconds, not after the tests: the comments, formatting,

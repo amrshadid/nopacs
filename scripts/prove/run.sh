@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The proof of this version: it shows, from outside, that the installed binary
-# does what this version of NoPACs claims (an installation made and served,
+# does what this version of nopacs claims (an installation made and served,
 # keys, grants and tenants on SQLite and Postgres, refusals, secrets kept
 # sealed, crash safety, the audit log, the local socket, both command line
 # forms and the static builds, and reading the archive: the catalog, the
 # headers, downloads, DICOMweb and STOW-RS, the Python client and refusals
 # on every way in to what a tenant holds). It builds the real binary as "make build"
-# does, starts it, and checks each claim with tools that are not NoPACs.
+# does, starts it, and checks each claim with tools that are not nopacs.
 # Nothing here reaches into a Go package: it drives the installed thing from outside, with the binary's own commands,
 # grpcurl, curl, openssl, sqlite3, psql, pg_dump and a Python grpcio client
 # (scripts/prove/steps.py).

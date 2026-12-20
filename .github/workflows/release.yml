@@ -1,6 +1,6 @@
 name: Release
 
-# Every merge into main publishes a release of the version in the file VERSION:
+# Every merge into main that names a new version in the file VERSION publishes:
 # the two programs for each system with their checksums, the server's
 # container image, and a GitHub release that carries the tag v<VERSION>.
 #
@@ -10,8 +10,9 @@ name: Release
 # built here too, from the same commit.
 #
 # The branch policy refuses a pull request into main whose VERSION is already
-# released, so each merge publishes. A run whose tag exists anyway (started
-# again by hand) publishes nothing and says so.
+# released, unless it changes documentation only: such a merge finds its tag
+# and builds and publishes nothing (the documentation site workflow publishes
+# the pages). A run whose tag exists anyway says so.
 #
 # Started by hand (workflow_dispatch), or by a pull request that changes this
 # file, the Dockerfile or the Makefile, it builds the binaries and the image
@@ -88,6 +89,7 @@ jobs:
   binaries:
     name: Build the programs
     needs: decide
+    if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -134,9 +136,76 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # One software bill of materials for each program file, made from the
+  # finished file itself (its Go build information lists every module linked
+  # in), and attested to that file, so a site can learn what is inside a
+  # download and prove the list came from this run. SPDX JSON, because GitHub
+  # reads it. syft is Apache-2.0; it is told not to look for a newer version
+  # of itself, which is the only thing it would send out.
+  sbom:
+    name: SBOM for ${{ matrix.program }}-${{ matrix.target }}
+    needs: [decide, binaries]
+    if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        program: [nopacs, nopacs-server]
+        target: [linux-amd64, linux-arm64, linux-386, darwin-amd64, darwin-arm64, windows-amd64]
+    env:
+      SYFT_CHECK_FOR_APP_UPDATE: 'false'
+    steps:
+      - name: Fetch the programs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: bin
+
+      - name: Install syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.58.0
+
+      - name: Make the SBOM
+        id: make
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          PROGRAM: ${{ matrix.program }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          file="$PROGRAM-$TARGET"
+          [ "$TARGET" = windows-amd64 ] && file="$file.exe"
+          mkdir sbom
+          "$SYFT" scan "file:bin/$file" -o "spdx-json=sbom/$file.spdx.json"
+          # An SBOM that lists no Go module would attest nothing useful.
+          grep -q '"pkg:golang/' "sbom/$file.spdx.json" || { echo "::error::the SBOM of $file lists no Go module"; exit 1; }
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Attest the SBOM to the file
+        if: needs.decide.outputs.publish == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: bin/${{ steps.make.outputs.file }}
+          sbom-path: sbom/${{ steps.make.outputs.file }}.spdx.json
+
+      - name: Keep the SBOM for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ steps.make.outputs.file }}
+          path: sbom/
+          if-no-files-found: error
+          retention-days: 7
+
   image:
     name: Build the image
     needs: decide
+    if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     # Two architectures, the arm64 one compiled on the amd64 runner without
     # emulation (see the Dockerfile): a build takes a few minutes.
@@ -181,6 +250,43 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The commit as the binaries name it, its first twelve characters, so a
+      # client compares the image's build with its own in one form.
+      - name: The short commit
+        id: commit
+        env:
+          SHA: ${{ github.sha }}
+        run: echo "short=${SHA:0:12}" >> "$GITHUB_OUTPUT"
+
+      # The image is scanned before it is pushed: a known critical
+      # vulnerability that has a fix fails the run, so such an image is never
+      # published. The scan is of the amd64 build; the arm64 build differs
+      # only in the compiled program. grype (Apache-2.0) downloads its
+      # vulnerability database from Anchore and sends nothing about the image;
+      # the check for a newer grype is turned off.
+      - name: Build the image to scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: nopacs-scan:local
+          build-args: |
+            VERSION=v${{ needs.decide.outputs.version }}
+            COMMIT=${{ steps.commit.outputs.short }}
+
+      - name: Scan the image for known vulnerabilities
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: 'false'
+        with:
+          image: nopacs-scan:local
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+
       - name: Build, and push when publishing
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -192,7 +298,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
-            COMMIT=${{ github.sha }}
+            COMMIT=${{ steps.commit.outputs.short }}
           # The SBOM and the build's provenance are stored beside the image in
           # the registry, one per architecture.
           sbom: ${{ needs.decide.outputs.publish == 'true' }}
@@ -208,7 +314,7 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [decide, binaries, image]
+    needs: [decide, binaries, image, sbom]
     if: needs.decide.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -224,6 +330,13 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: binaries
+          path: bin
+
+      - name: Fetch the SBOMs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sbom-*
+          merge-multiple: true
           path: bin
 
       # The notes are the changelog's first section up to its list of what
@@ -254,6 +367,17 @@ jobs:
             echo "sha256sum -c SHA256SUMS --ignore-missing   # shasum -a 256 -c on macOS"
             echo "docker pull ghcr.io/${GITHUB_REPOSITORY}:${VERSION}"
             echo '```'
+            echo
+            echo "## Verify where it was built"
+            echo
+            echo "Each program file has a signed statement that this repository's release workflow built it from this commit, and a second that its software bill of materials (the file with the same name and \`.spdx.json\`, SPDX) is the bill of that file. The image has the first, and its bill is stored in the registry beside it. With the GitHub command line:"
+            echo
+            echo '```sh'
+            echo "gh attestation verify nopacs-server-linux-amd64 --repo ${GITHUB_REPOSITORY}"
+            echo "gh attestation verify nopacs-server-linux-amd64 --repo ${GITHUB_REPOSITORY} --predicate-type https://spdx.dev/Document/v2.3"
+            echo "gh attestation verify oci://ghcr.io/${GITHUB_REPOSITORY}:${VERSION} --repo ${GITHUB_REPOSITORY}"
+            echo "docker buildx imagetools inspect ghcr.io/${GITHUB_REPOSITORY}:${VERSION} --format '{{ json .SBOM }}'"
+            echo '```'
           } >> notes.txt
           size=$(wc -c < notes.txt)
           if [ "$size" -gt 120000 ]; then
@@ -263,4 +387,4 @@ jobs:
           flags=()
           [ "$PRE" = true ] && flags+=(--prerelease)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
-            --target "$SHA" --title "NoPACs v$VERSION" --notes-file notes.txt "${flags[@]}"
+            --target "$SHA" --title "nopacs v$VERSION" --notes-file notes.txt "${flags[@]}"

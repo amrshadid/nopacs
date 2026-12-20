@@ -30,7 +30,7 @@ type Owners interface {
 	// SetStorageOwnerPending records generation for storage before its
 	// owner record is written, marked pending until SetStorageOwner
 	// records the write (tenant.Restoring.SetStorageOwnerPending).
-	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error
+	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error
 }
 
 // DB is what a Switcher needs of the tenant's database.

@@ -58,6 +58,12 @@ const (
 	evQuota               = v1.EventType_EVENT_TYPE_QUOTA
 	evStudyMoved          = v1.EventType_EVENT_TYPE_STUDY_MOVED
 	evPatientMerged       = v1.EventType_EVENT_TYPE_PATIENT_MERGED
+	evTopicsChanged       = v1.EventType_EVENT_TYPE_TOPICS_CHANGED
+	evRejectionReceived   = v1.EventType_EVENT_TYPE_REJECTION_RECEIVED
+	evRejectionApplied    = v1.EventType_EVENT_TYPE_REJECTION_APPLIED
+	evRejectionIgnored    = v1.EventType_EVENT_TYPE_REJECTION_IGNORED
+	evRejectionWithdrawn  = v1.EventType_EVENT_TYPE_REJECTION_WITHDRAWN
+	evRejectionExpired    = v1.EventType_EVENT_TYPE_REJECTION_EXPIRED
 	evStudySettled        = v1.EventType_EVENT_TYPE_STUDY_SETTLED
 	evWebhookHealth       = v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH
 	evQRRefused           = v1.EventType_EVENT_TYPE_QR_REFUSED
@@ -79,6 +85,13 @@ const (
 	evGrantChanged        = v1.EventType_EVENT_TYPE_GRANT_CHANGED
 	evTenantChanged       = v1.EventType_EVENT_TYPE_TENANT_CHANGED
 	evConfigChanged       = v1.EventType_EVENT_TYPE_CONFIG_CHANGED
+	evDownloadReady       = v1.EventType_EVENT_TYPE_DOWNLOAD_READY
+	evDownloadExpired     = v1.EventType_EVENT_TYPE_DOWNLOAD_EXPIRED
+	evDownloadRevoked     = v1.EventType_EVENT_TYPE_DOWNLOAD_REVOKED
+	evDownloadGone        = v1.EventType_EVENT_TYPE_DOWNLOAD_GONE
+	evStudyLinkMade       = v1.EventType_EVENT_TYPE_STUDY_LINK_MADE
+	evStudyLinkRevoked    = v1.EventType_EVENT_TYPE_STUDY_LINK_REVOKED
+	evStudyLinkExpired    = v1.EventType_EVENT_TYPE_STUDY_LINK_EXPIRED
 )
 
 // tenantEventGroups are the types a tenant's webhook may deliver, each once,
@@ -90,9 +103,12 @@ var tenantEventGroups = []eventGroup{
 	{"Quarantine", []v1.EventType{evFileQuarantined, evQuarantineDecided, evQuarantineAging}},
 	{"Jobs", []v1.EventType{evJobStep, evJobProgress}},
 	{"Sending and Q/R", []v1.EventType{evSenderHealth, evSenderIdentified, evCommitmentRequested, evCommitmentAnswered}},
-	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged}},
+	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged, evTopicsChanged}},
+	{"Rejection notes", []v1.EventType{evRejectionReceived, evRejectionApplied, evRejectionIgnored, evRejectionWithdrawn, evRejectionExpired}},
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
 	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
+	{"Download packages", []v1.EventType{evDownloadReady, evDownloadExpired, evDownloadRevoked, evDownloadGone}},
+	{"Study links", []v1.EventType{evStudyLinkMade, evStudyLinkRevoked, evStudyLinkExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
 	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
 }
@@ -144,6 +160,12 @@ var eventMeaning = map[v1.EventType]string{
 	evQuota:               "what is held against the storage quota passed its warning or bound",
 	evStudyMoved:          "a study was filed under another patient",
 	evPatientMerged:       "a patient was merged into another",
+	evTopicsChanged:       "topics were added to or removed from a patient, study or series",
+	evRejectionReceived:   "a sender's rejection note (IHE IOCM) arrived from a listed caller and waits to be applied",
+	evRejectionApplied:    "a rejection note was applied: the instances it named are hidden by deletes",
+	evRejectionIgnored:    "a rejection note came from a caller or with a title the receiver's policy does not list, and was archived as a document",
+	evRejectionWithdrawn:  "a rejection note's deletes were undone, by a person or by a later withdrawal note",
+	evRejectionExpired:    "a rejection note's instances not archived yet stopped being waited for",
 	evStudySettled:        "a reception reached an end: what the arrival brought, once per arrival",
 	evWebhookHealth:       "a webhook was paused, expired, disabled or active again",
 	evQRRefused:           "a receiver refused Query/Retrieve attempts of a caller",
@@ -161,10 +183,65 @@ var eventMeaning = map[v1.EventType]string{
 	evMppsExpired:         "a procedure step was removed at its keep time before its study was complete",
 	evStudyCompleted:      "a completed procedure step's images are all archived or quarantined",
 	evRetentionDue:        "a study became due under a retention rule",
-	evKeyChanged:          "a key was made, renewed, extended, revoked or reinstated",
+	evKeyChanged:          "a key was asked for, made, renewed, extended, revoked or reinstated",
 	evGrantChanged:        "a grant was set or removed",
 	evTenantChanged:       "a tenant was made, changed or removed",
 	evConfigChanged:       "a setting, receiver, storage or webhook changed",
+	evDownloadReady:       "a download package that had to be prepared became ready",
+	evDownloadExpired:     "a download package reached its end without being revoked",
+	evDownloadRevoked:     "a download package's link was revoked",
+	evDownloadGone:        "a download package will never serve: a member was deleted, replaced or edited, or its preparation failed",
+	evStudyLinkMade:       "a study link was made: someone outside may read a study",
+	evStudyLinkRevoked:    "a study link was revoked",
+	evStudyLinkExpired:    "a study link reached its end without being revoked",
+}
+
+// groupAbout says, by group name, when its types fire and what a platform does
+// with them, so a person marks a group knowing what will be delivered.
+var groupAbout = map[string]string{
+	"Reception":                 "A reception is one incoming transfer. These fire when one reaches a step, such as stored or done, and when a receiver goes up or down.",
+	"Archive and study settled": "These fire when an arrival ends and its study is settled, a storage fills or switches, a replica falls behind, a scrub finds something or a quota is passed.",
+	"Quarantine":                "These fire when a file is held back, when someone releases or rejects it, and when what is held grows old or large.",
+	"Jobs":                      "These fire when a background job is made or changes state, and, when named, with its running counts.",
+	"Sending and Q/R":           "These fire when a sender goes up or down, its allow-identified mark changes, or a storage commitment is asked for or answered.",
+	"Corrections":               "These fire when a correction changes what the catalog shows: a study filed under another patient, or patients merged; and when topics are added to or removed from a row.",
+	"Rejection notes":           "These fire when a sender's rejection note (IHE IOCM) arrives, is applied, ignored or undone, or stops waiting for instances not archived yet. They name the note and its study's label, never a UID.",
+	"Retention and holds":       "These fire when a hold is placed or released, the retention clock pauses or resumes, or a study becomes due.",
+	"Worklist and MPPS":         "These fire for a scanner's procedure steps: a step made, updated, canceled or removed, and a modality starting, completing or dropping one.",
+	"Download packages":         "These fire for a download package a platform asked for: ready when a prepared one can be fetched, then expired, revoked, or gone when it can never serve, so a platform waits for an event instead of asking again.",
+	"Study links":               "These fire when a link that opens a study in an outside viewer is made, revoked or expires. They name the link's id alone, so a platform knows who may read what from outside without asking again.",
+	"Network refusals":          "These fire when a receiver turns a caller away: a failed association, or a refused Query/Retrieve, storage commitment or worklist request.",
+	"Configuration":             "These fire when a setting, receiver, storage or webhook changes, and when a webhook itself is paused, expired or active again.",
+	"The installation's feed":   "These fire when a key is made or changed, a grant set or removed, a tenant made or changed, or the configuration changes.",
+}
+
+// presetAbout says, by preset name, what marking it picks and when it fires.
+var presetAbout = map[string]string{
+	"a study is archived and settled":  "Marks study-settled alone. It fires once when a study's arrival has ended: the usual cue that the study can be read.",
+	"anything that failed or was held": "Marks the types that report trouble: a held file, a refused caller, a scrub finding, a replica behind, a full storage or quota, a sender, receiver or webhook that went down.",
+	"configuration changes":            "Marks the types that report a changed setting, receiver, storage or webhook, or a sender's allow-identified mark.",
+	"keys, grants and tenants":         "Marks key-changed, grant-changed and tenant-changed: who may call the API, and which tenants exist.",
+}
+
+// eventRowAbout is the line under the screen about the row under the cursor:
+// what marking it does and when it fires.
+func (s eventTypesScreen) eventRowAbout(r eventRow) string {
+	switch r.kind {
+	case rowPreset:
+		p := eventPresetsFor(s.inst)[r.index]
+		text := presetAbout[p.name]
+		if p.name == "configuration changes" && s.inst {
+			text = "Marks config-changed: a setting, receiver, storage or webhook changed."
+		}
+		return "Preset: " + text + " It replaces what is marked now (" + plural(len(p.types), "type") + ")."
+	case rowEvery:
+		return "Every type: marks none, so the webhook delivers every type, with no limit, and types added to the archive later too. Reception progress is sent only when it is named."
+	case rowGroup:
+		g := eventGroupsFor(s.inst)[r.index]
+		return g.name + ": " + groupAbout[g.name] + " Marking the group marks its " + itoa(int64(len(g.types))) + " types now; a type added to the group later is not added to a webhook made before it."
+	}
+	t := v1.EventType(v1.EventType_value[eventTypePrefix+strings.ToUpper(strings.ReplaceAll(r.word, "-", "_"))])
+	return r.word + ": " + eventMeaning[t] + "."
 }
 
 // eventGroupsFor are the groups offered to a webhook of a tenant or of the
@@ -297,7 +374,7 @@ func (s eventTypesScreen) command(c *ctx) string { return s.form.command(c) }
 
 // keys lists the screen's keys.
 func (eventTypesScreen) keys() []keyHelp {
-	return []keyHelp{{"up/down", "move"}, {"space", "mark or unmark"}, {"enter", "done"}, {"esc", "keep what the form had"}}
+	return []keyHelp{{"up/down", "move"}, {"space", "mark or unmark"}, {"enter", "keep the marks"}, {"esc", "leave as it was"}}
 }
 
 // count is how many types are marked.
@@ -370,9 +447,9 @@ func (s eventTypesScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, nil
 	}
 	switch k.String() {
-	case "up", "k":
+	case "up":
 		s.cursor = max(s.cursor-1, 0)
-	case "down", "j":
+	case "down":
 		s.cursor = min(s.cursor+1, len(s.rows)-1)
 	case "pgup":
 		s.cursor = max(s.cursor-c.bodyHeight()/2, 0)
@@ -440,12 +517,21 @@ func (s eventTypesScreen) view(c *ctx) []string {
 			nameW = max(nameW, width(r.word))
 		}
 	}
-	count := "every type is delivered"
+	count := "every type is delivered (none is marked, and there is no limit)"
 	if n := s.count(); n > 0 {
-		count = itoa(int64(n)) + " of " + itoa(maxWebhookTypes) + " types marked"
+		count = itoa(int64(n)) + " of " + itoa(maxWebhookTypes) + " types marked (a webhook names at most " + itoa(maxWebhookTypes) + ")"
 	}
-	head := append(wrap(count+". The body of each type is in the events reference (docs/reference/events.md).", c.w), "")
-	room := max(c.bodyHeight()-len(head)-2, 3)
+	head := append(wrap(count+". Space marks the row under the cursor; the body of each type is in docs/reference/events.md.", c.w), "")
+	// What the row under the cursor does stays at the bottom, so each preset,
+	// group and type is explained where it is chosen.
+	foot := []string{""}
+	for _, l := range wrap(s.eventRowAbout(s.rows[s.cursor]), c.w) {
+		foot = append(foot, c.st.faint(l))
+	}
+	if s.msg != "" {
+		foot = append(foot, c.st.bad(trunc(s.msg, c.w)))
+	}
+	room := max(c.bodyHeight()-len(head)-len(foot), 3)
 	from := max(min(s.cursor-room/2, len(s.rows)-room), 0)
 	lines := slices.Clone(head)
 	for i := from; i < min(from+room, len(s.rows)); i++ {
@@ -455,8 +541,8 @@ func (s eventTypesScreen) view(c *ctx) []string {
 			lines = append(lines, "  "+s.rowText(c.st, c.w-2, s.rows[i], nameW))
 		}
 	}
-	if s.msg != "" {
-		lines = append(lines, "", c.st.bad(trunc(s.msg, c.w)))
+	for len(lines) < len(head)+room {
+		lines = append(lines, "")
 	}
-	return lines
+	return append(lines, foot...)
 }

@@ -214,6 +214,12 @@ func (h senderHandler) CreateSender(_ context.Context, req *v1.CreateSenderReque
 			sd.GetStow().MaxRequestBytes = 1 << 28
 		}
 	}
+	if sd.GetStow() != nil && sd.GetStow().GetTranscode() == v1.Transcode_TRANSCODE_UNSPECIFIED {
+		sd.GetStow().Transcode = v1.Transcode_TRANSCODE_LOSSLESS
+	}
+	if sd.GetDimse() != nil && sd.GetDimse().GetTranscode() == v1.Transcode_TRANSCODE_UNSPECIFIED {
+		sd.GetDimse().Transcode = v1.Transcode_TRANSCODE_LOSSLESS
+	}
 	if sd.GetMaxAssociations() == 0 {
 		sd.MaxAssociations = 2
 	}
@@ -354,6 +360,12 @@ func (h senderHandler) UpdateSender(_ context.Context, req *v1.UpdateSenderReque
 			next.GetStow().MaxInstancesPerRequest = in.GetStow().GetMaxInstancesPerRequest()
 		case "stow.max_request_bytes":
 			next.GetStow().MaxRequestBytes = in.GetStow().GetMaxRequestBytes()
+		case "stow.transcode":
+			next.GetStow().Transcode = in.GetStow().GetTranscode()
+		case "stow.accepted_syntaxes":
+			next.GetStow().AcceptedSyntaxes = in.GetStow().GetAcceptedSyntaxes()
+		case "dimse.transcode":
+			next.GetDimse().Transcode = in.GetDimse().GetTranscode()
 		default:
 			return nil, fault.New(fault.Invalid, "update_mask: "+p+" names no field that can change")
 		}

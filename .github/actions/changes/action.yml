@@ -1,0 +1,91 @@
+# What a change holds: documentation only, or code as well. Written once, for
+# the checks (which skip the Go suite for documentation alone) and for the
+# branch policy (which lets such a change into main without a new version,
+# publishing the site and no release).
+#
+# Documentation is docs/, website/, README.md, CHANGELOG.md and the issue and
+# pull request templates. Anything else is code: a workflow (a change to how
+# the checks run is checked by them), and CONFORMANCE.md, whose tables Go
+# tests compare with the archive.
+#
+# The change is read from a merge commit: the checkout of a pull request is
+# its merge with the base, and a push to develop is the merge of a pull
+# request, so the difference from the commit's first parent is exactly what
+# the merge brought. A commit that is not a merge (a run started by hand, a
+# direct push) counts as code. The checkout needs fetch-depth 2 at least.
+name: Changes
+description: Whether a change holds documentation only.
+outputs:
+  code:
+    description: "'true' when the change touches anything but documentation."
+    value: ${{ steps.kind.outputs.code }}
+  full:
+    description: "'true' when every check runs: a push to develop, a pull request into main, a run by hand, or a change to the module, the workflows, the Makefile or the shared test kit."
+    value: ${{ steps.areas.outputs.full }}
+  postgres:
+    description: "'true' when the change touches the database port or its drivers."
+    value: ${{ steps.areas.outputs.postgres }}
+  s3:
+    description: "'true' when the change touches the storage port or its drivers."
+    value: ${{ steps.areas.outputs.s3 }}
+  contract:
+    description: "'true' when the change touches the contract, the clients or the API handlers they drive."
+    value: ${{ steps.areas.outputs.contract }}
+  reception:
+    description: "'true' when the change touches reception: the receivers, the pipeline, the server that runs them."
+    value: ${{ steps.areas.outputs.reception }}
+runs:
+  using: composite
+  steps:
+    - name: Compare the merge with its first parent
+      id: kind
+      shell: bash
+      run: |
+        if ! git rev-parse -q --verify HEAD^2 > /dev/null; then
+          echo "Not a merge: everything is checked."
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # --no-renames: a moved file is listed at both of its names, so a
+        # Go file moved under docs/ still counts as a change to code.
+        files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+        printf 'Changed:\n%s\n' "$files"
+        docs='^(docs/|website/|README\.md$|CHANGELOG\.md$|\.github/ISSUE_TEMPLATE/|\.github/PULL_REQUEST_TEMPLATE\.md$)'
+        # A here-string, not a pipe: grep -q stops at its first match, and
+        # under pipefail the writer it leaves behind could fail the test and
+        # call a change to code documentation only.
+        if [ -n "$files" ] && ! grep -Evq "$docs" <<< "$files"; then
+          echo "Documentation only: the Go suite is skipped."
+          echo "code=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    # Which areas a pull request into develop touches, so its checks run the
+    # jobs that prove those areas and leave the rest to the full run after
+    # the merge. Every other run is full.
+    - name: The areas the change touches
+      id: areas
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE: ${{ github.base_ref }}
+      run: |
+        full=false
+        if [ "$EVENT" != pull_request ] || [ "$BASE" != develop ] || ! git rev-parse -q --verify HEAD^2 > /dev/null; then
+          full=true
+          files=""
+        else
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          if grep -Eq '^(go\.mod|go\.sum|Makefile|\.github/|internal/testkit/)' <<< "$files"; then
+            full=true
+          fi
+        fi
+        area() { [ "$full" = true ] || grep -Eq "$1" <<< "$files" && echo true || echo false; }
+        {
+          echo "full=$full"
+          echo "postgres=$(area '^internal/(driver|tenant|master|registry)/')"
+          echo "s3=$(area '^internal/blob/')"
+          echo "contract=$(area '^(api/|gen/|clients/|internal/api/)')"
+          echo "reception=$(area '^(internal/(receive|servecmd|server|core/reception)/|cmd/|scripts/prove/)')"
+        } | tee -a "$GITHUB_OUTPUT"

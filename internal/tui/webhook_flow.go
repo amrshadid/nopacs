@@ -69,7 +69,7 @@ func (wf *webhookFlow) inst() bool { return isInstallationHooks(wf.tenant) }
 func (wf *webhookFlow) spec() trialSpec {
 	s := trialSpec{
 		heading: "Add a webhook to " + hooksOf(wf.tenant), noun: "webhook", topic: topicWebhooks,
-		intro: wf.intro(),
+		purpose: wf.purpose(), intro: wf.intro(),
 		fieldsFor: func(c *ctx, _ string, prev map[string]string) []formField {
 			fs := wf.fields(c)
 			if prev != nil {
@@ -98,18 +98,23 @@ func (wf *webhookFlow) intro() []string {
 	if wf.w != nil {
 		signed = "signed with this webhook's own secret, so an endpoint that checks the signature accepts it, as it does a real delivery."
 	}
-	url := "The test makes one delivery to the URL, in the form of a real one (an id, a fresh timestamp and a v1 signature) but " + signed + " It carries no event of the archive. The URL is https (http only where the installation allows it) and its host must be in webhook.destinations. Do not put a secret in the URL: a reader of the tenant sees it."
-	switch {
-	case wf.w != nil && !wf.inst():
+	url := "The test makes one delivery, in the form of a real one but " + signed + " The URL is https and its host must be in webhook.destinations; put no secret in it, a reader of the tenant sees it."
+	if wf.w != nil && !wf.inst() {
 		return []string{url, "A FHIR server's bearer token is set on the command line only (nopacs webhook update " + clean(wf.tenant) + " " + clean(wf.w.GetName()) +
 			" --credential-file FILE), never typed here."}
-	case wf.w != nil:
-		return []string{url}
-	case wf.inst():
-		return []string{"An installation's webhook delivers each event of the installation's feed from now on (keys, grants, tenants and every change of configuration) to a platform's URL, as event JSON, one signed HTTP POST at a time, in order.", url}
 	}
-	return []string{"A webhook delivers each event of the tenant committed from now on to a platform's URL, one signed HTTP POST at a time, in order; a failed delivery is tried again for about three days.", url,
-		"A FHIR body is an ImagingStudy of each completed study (mark study-settled, study-completed or none); on a FHIR server the URL is the server's base. Its bearer token is given on the command line only (nopacs webhook update --credential-file), never typed into a screen."}
+	if wf.w != nil || wf.inst() {
+		return []string{url}
+	}
+	return []string{url, "A FHIR body is an ImagingStudy of each completed study; its bearer token is set on the command line only, never typed into a screen."}
+}
+
+// purpose says what the webhook is for: what it delivers, to whom and how.
+func (wf *webhookFlow) purpose() string {
+	if wf.inst() {
+		return "An installation's webhook delivers each event of the installation's feed from now on (keys, grants, tenants, configuration) to a platform's URL: one signed HTTP POST at a time, in order."
+	}
+	return "A webhook delivers each event of the tenant committed from now on to a platform's URL: one signed HTTP POST at a time, in order; a failed one is tried again for about three days."
 }
 
 // fields are the form's fields for an add, or for a change filled with what
@@ -123,7 +128,7 @@ func (wf *webhookFlow) fields(c *ctx) []formField {
 			eventsField(lblHookTypes, inst, nil),
 		}
 		if !inst {
-			fs = append(fs, formField{label: lblHookBody, choices: webhookBodyWords()})
+			fs = append(fs, formField{label: lblHookBody, choices: webhookBodyWords(), hint: bodyHint})
 			if mayMarkHook(c, wf.tenant) {
 				fs = append(fs, formField{label: lblHookIdent, choices: hookIdentWords, hint: identHint})
 			}

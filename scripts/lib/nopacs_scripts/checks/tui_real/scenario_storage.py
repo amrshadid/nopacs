@@ -38,7 +38,7 @@ def to_storages(s, scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "storages")
     scene.expect(s, "Storages of lab", "choosing storages opens the tenant's storages")
 
@@ -100,7 +100,7 @@ def run(scene):
     port = free_ports(1)[0]
     scene.m("setting", "set", "receiver.ports", "%d,%d,%d" % (scene.raw_port, scene.deid_port, port), "--tenant", "lab")
     s.press(ESC)
-    scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
+    scene.expect(s, "nopacs › Tenants › lab", "esc returns to the tenant")
     scene.choose(s, "receivers")
     scene.expect(s, "Receivers of lab", "choosing receivers opens the tenant's receivers")
     scene.require(names(scene, LIST_RECEIVERS, "receivers") == ["deid", "raw"], "lab holds the receivers raw and deid before")
@@ -112,18 +112,17 @@ def run(scene):
     s.press(TAB)
     s.press(RIGHT)  # the storage: main, the first by name
     s.press(TAB)
-    s.press(RIGHT * 2)  # the de-identification: basic@1, then as received
-    scene.expect(s, "as received", "the tenant allows archiving as received, which is picked")
+    s.press(RIGHT)  # the de-identification: the tenant's one profile is picked first, then as received
+    scene.expect(s, "as received (no de-identification)", "the tenant allows archiving as received, which is picked")
     s.press(TAB)  # the naming rule: the default preset is kept
     s.press(TAB)
     s.press("ARCHIVE")
-    s.press(TAB)
-    s.press(str(port))
+    s.press(TAB)  # the port: the only allotted port still free is already picked
     s.press(TAB)
     s.press(TAB)
     s.press("STORESCU")
     scene.expect(s, "--aet ARCHIVE --port %d --allow-aet STORESCU" % port, "the command line shows the AE title, the port and the caller")
-    for _ in range(2):
+    for _ in range(3):  # the faces, the sample file and the switch are kept
         s.press(TAB)
     s.press(ENTER)
     scene.expect(s, "Every step passed; nothing is saved yet.", "the receiver's test passed")

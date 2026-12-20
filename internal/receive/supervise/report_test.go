@@ -4,6 +4,7 @@ package supervise_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,5 +69,33 @@ func TestManyHostsAreFoldedTogether(t *testing.T) {
 	folded := r.failed()[64]
 	if folded.Caller != nil || folded.Count != 6 || folded.Hosts != 6 {
 		t.Fatalf("folded event %+v, want 6 failures of 6 hosts and no caller", folded)
+	}
+}
+
+// TestACallerWithNoContextIsNamedWithItsClasses guards that the event of a
+// caller with no acceptable presentation context holds the SOP classes it
+// proposed, the first failure's in the event at the end of the minute too,
+// and that a failure of another kind holds none.
+func TestACallerWithNoContextIsNamedWithItsClasses(t *testing.T) {
+	r := newRig(t)
+	r.add("ct", 11112, true)
+	r.start()
+	r.waitFor("ct up", r.isUp("ct"))
+	spec := r.running("ct")[0].spec
+	caller := tenant.GroupCaller{CallingAETitle: "VIEWER", CalledAETitle: "ARCHIVE", Address: "192.0.2.7"}
+	const find = "1.2.840.10008.5.1.4.1.2.2.1"
+	spec.NoContext(caller, []string{find})
+	spec.NoContext(caller, []string{"1.2.840.10008.5.1.4.1.1.2"})
+	spec.Report(tenant.FailureCallerNotAllowed, caller)
+	r.clock.advance(time.Minute + time.Second)
+	r.waitFor("the events", func() bool { return len(r.failed()) == 3 })
+	for _, e := range r.failed() {
+		want := ""
+		if e.Failure == tenant.FailureNoAcceptableContext {
+			want = find
+		}
+		if got := strings.Join(e.SOPClasses, ","); got != want {
+			t.Errorf("%s (%d) names %q, want %q", e.Failure, e.Count, got, want)
+		}
 	}
 }

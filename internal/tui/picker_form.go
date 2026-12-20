@@ -63,6 +63,13 @@ func (f formScreen) openPicker(c *ctx, text string) tea.Cmd {
 	if fld.pick.catalog != nil {
 		return f.openCatalogPicker(c, *fld.pick.catalog)
 	}
+	if c.opening != 0 {
+		// A picker is already on its way: a word typed fast reaches the form
+		// before the list is on screen, and every letter after the first
+		// belongs to that list's filter, not to a second list.
+		c.ahead += text
+		return nil
+	}
 	if fld.pick.reading {
 		return say("the choices of " + strings.ToLower(fld.label) + " are still being read")
 	}
@@ -74,6 +81,7 @@ func (f formScreen) openPicker(c *ctx, text string) tea.Cmd {
 	p.filter = field{}.set(text)
 	p = p.refilter()
 	p.cursor = max(slices.IndexFunc(p.shown, func(i int) bool { return i == fld.sel }), 0)
+	c.opening, c.ahead = p.id, ""
 	return push(p, p.narrowCmd(c))
 }
 

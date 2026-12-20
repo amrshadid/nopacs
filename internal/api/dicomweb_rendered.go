@@ -8,10 +8,12 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strconv"
 
 	gdweb "github.com/amrshadid/go-dicom/dicomweb"
 
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -63,6 +65,20 @@ func (x *webRequest) pictures(ctx context.Context) error {
 	want, err := gdweb.ParseRender(x.r, thumbnail)
 	if err != nil {
 		return x.refuse(pictureRefusal(err))
+	}
+	// The annotation parameter (PS3.18 8.3.5.1.1) burns text read from the
+	// archived header into the picture: patient draws Patient's Name, ID,
+	// Birth Date and Sex, technique the Study Date. A masked key is never
+	// shown those, so it is refused any annotation, never drawn one.
+	if x.d.Masked() && want.Annotation() != 0 {
+		return x.refuse(&dicomweb.Error{Status: http.StatusForbidden, Message: messageAnnotationMasked})
+	}
+	// Overlay planes (PS3.3 C.9.2) are drawn by default, and a device may
+	// write text into one, or into the unused high bits of the samples,
+	// which the judgment of burned-in text does not read. A masked key's
+	// pictures leave every overlay out.
+	if x.d.Masked() {
+		want.SetOverlays(false)
 	}
 	if !thumbnail && len(x.res.FrameNumbers) > MaxPictureFrames {
 		return x.refuse(pictureTooLarge("the request names more than " + strconv.Itoa(MaxPictureFrames) + " frames"))
@@ -211,7 +227,7 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		if err != nil {
 			return nil, err
 		}
-		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+		if perr := x.maskedPictureRefusal(ctx, src); perr != nil {
 			return nil, perr
 		}
 		numbers := x.res.FrameNumbers
@@ -236,6 +252,12 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 			return nil, perr
 		}
 		return []pictureItem{{row: instanceRow{series: t.series, held: *t.instance}, src: src, numbers: numbers}}, nil
+	}
+	if thumbnail {
+		items, found, err := x.planThumbnail(ctx, t, ls, &budget)
+		if found || err != nil {
+			return items, err
+		}
 	}
 	var items []pictureItem
 	it := x.instancesOf(t)
@@ -265,7 +287,7 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 		}
 		// Refused, not passed over, even for a thumbnail: the request ends
 		// with the reason a person can act on.
-		if perr := maskedPictureRefusal(x.d.Masked(), src); perr != nil {
+		if perr := x.maskedPictureRefusal(ctx, src); perr != nil {
 			return nil, perr
 		}
 		n := src.count()
@@ -317,16 +339,40 @@ func (x *webRequest) planPictures(ctx context.Context, t target, ls *lines, thum
 //     Image Type names a screen save or capture, a dose page or a report
 //     (engine.ScreenImageRisk) is stored under its scanner's SOP class and
 //     drawn with the person's name on it, so it is refused unless Burned In
-//     Annotation says NO.
+//     Annotation says NO;
+//   - its face: an MR or CT image that may be a slice of a head, or a
+//     rendering of one (deface.MayShowFace), not recorded as defaced
+//     (engine.Defaced)
+//     is refused unless the tenant's deface.masked-pictures allows it,
+//     since a slice through the head, or a sheet of them stacked again,
+//     shows the shape of the face a person can be recognized by.
 //
-// Anything else (an MR or CT image of its scanner, a reconstruction typed
-// DERIVED\SECONDARY) is shown. A header without Pixel Data, which the
+// Anything else (an MR or CT image of its scanner of another part of the
+// body, or of a head defaced, a reconstruction typed DERIVED\SECONDARY of
+// either) is shown. A header without Pixel Data, which the
 // judgment would read as no risk, is refused: openPixels found pixels, so
 // the header read is not the image's.
-func maskedPictureRefusal(masked bool, src *pixelSource) *dicomweb.Error {
-	if !masked {
+func (x *webRequest) maskedPictureRefusal(ctx context.Context, src *pixelSource) error {
+	if !x.d.Masked() {
 		return nil
 	}
+	if x.headPictures == nil {
+		on, err := x.c.values().OnTenant(x.st).DefaceMaskedPictures(ctx)
+		if err != nil {
+			return err
+		}
+		x.headPictures = &on
+	}
+	if perr := maskedPictureFault(src, *x.headPictures); perr != nil {
+		return perr
+	}
+	return nil
+}
+
+// maskedPictureFault is the judgment of maskedPictureRefusal for a masked
+// key, heads saying whether the tenant allows pictures of heads not
+// defaced.
+func maskedPictureFault(src *pixelSource, heads bool) *dicomweb.Error {
 	refuse := func(why, fix string) *dicomweb.Error {
 		return &dicomweb.Error{Status: http.StatusForbidden, Message: why + ", so its pixels are not known free of burned-in text and no picture of it is drawn for a masked key; " + fix}
 	}
@@ -362,8 +408,18 @@ func maskedPictureRefusal(masked bool, src *pixelSource) *dicomweb.Error {
 	if value, risk := engine.ScreenImageRisk(src.attrs); risk {
 		return refuse("the instance's archived Image Type (0008,0008) says "+value+", a picture of a screen or a page, which is drawn with the person's details"+unsaid, fix)
 	}
+	if !heads && deface.MayShowFace(src.attrs) && !engine.Defaced(src.attrs) {
+		return &dicomweb.Error{Status: http.StatusForbidden, Message: messageHeadNotDefaced}
+	}
 	return nil
 }
+
+// messageAnnotationMasked refuses a masked key a picture with text burned in.
+const messageAnnotationMasked = "the annotation parameter draws the patient's name, identifier, birth date and sex, or the study date, into the picture, which a masked key is never shown; ask for the picture without annotation"
+
+// messageHeadNotDefaced refuses a masked key the picture of an MR or CT
+// image that may show a face, and says what changes it.
+const messageHeadNotDefaced = "the instance is an MR or CT image whose Body Part Examined (0018,0015) names the head or neck, or no other part, or a rendering of the head, and its record holds no defacing (code 113102 in De-identification Method Code Sequence (0012,0064)), so a picture of it can show the face and none is drawn for a masked key; an administrator of the installation can turn on defacing for the tenant (setting deface), which removes the face from head series received from then on (series already archived keep it and stay refused), or allow such pictures for masked keys of the tenant (setting deface.masked-pictures true)"
 
 // fixAbsent is what an administrator can do for an image at risk whose
 // header lost Burned In Annotation (0028,0301).
@@ -394,4 +450,100 @@ func pictureRefusal(err error) *dicomweb.Error {
 		return &dicomweb.Error{Status: re.Status(), Message: re.Error()}
 	}
 	return &dicomweb.Error{Status: http.StatusBadRequest, Message: "the request's rendering parameters cannot be read"}
+}
+
+// thumbnailCandidate is an instance a thumbnail may be drawn from, with what
+// its catalog line says of its pixels.
+type thumbnailCandidate struct {
+	row     instanceRow
+	decoded int64
+	tiled   bool
+}
+
+// planThumbnail finds the one picture a thumbnail of a study or a series
+// stands for, from what the catalog's lines say alone, so no header is read
+// but the chosen one's (PS3.18 10.4.1.1.6 leaves the choice to the server):
+// of a whole slide image the level with the fewest pixels, its first tile,
+// which keeps the work within transcode.max-bytes however large the slide;
+// otherwise the middle instance, its middle frame when it has several, which
+// shows more of the anatomy than the first slice. found is false when no line
+// says it, a line written without the image attributes, and the caller
+// draws the first instance that can be drawn.
+func (x *webRequest) planThumbnail(ctx context.Context, t target, ls *lines, budget *pictureBudget) (items []pictureItem, found bool, err error) {
+	var cands []thumbnailCandidate
+	it := x.instancesOf(t)
+	for {
+		row, ok, err := it.next(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		if !ok {
+			break
+		}
+		sl, err := ls.of(ctx, row.series)
+		if err != nil {
+			return nil, false, err
+		}
+		line, err := sl.line(ctx, row.held.SOPInstanceUID)
+		if err != nil {
+			return nil, false, err
+		}
+		if d := line.DecodedBytes(); d > 0 {
+			cands = append(cands, thumbnailCandidate{row: row, decoded: d, tiled: line.Tiled()})
+		}
+	}
+	if len(cands) == 0 {
+		return nil, false, nil
+	}
+	cands = orderThumbnailCandidates(cands)
+	for _, c := range cands {
+		sl, err := ls.of(ctx, c.row.series)
+		if err != nil {
+			return nil, false, err
+		}
+		src, err := x.openPixels(ctx, sl, c.row.series, c.row.held)
+		if _, refused := asWebError(err); refused {
+			continue
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		if perr := x.maskedPictureRefusal(ctx, src); perr != nil {
+			return nil, false, perr
+		}
+		frame := 1
+		if !c.tiled {
+			frame = src.count()/2 + 1
+		}
+		if perr := budget.add(src, 1); perr != nil {
+			return nil, false, perr
+		}
+		return []pictureItem{{row: c.row, src: src, numbers: []int{frame}}}, true, nil
+	}
+	return nil, false, nil
+}
+
+// orderThumbnailCandidates puts the instances a thumbnail may be drawn from in
+// the order they are tried: for a whole slide image (any candidate tiled) the
+// levels of its pyramid from the fewest pixels to the most, the instances that
+// are not tiled (a label, an overview) left out; otherwise the middle
+// instance first and the others after it in order.
+func orderThumbnailCandidates(cands []thumbnailCandidate) []thumbnailCandidate {
+	if slices.ContainsFunc(cands, func(c thumbnailCandidate) bool { return c.tiled }) {
+		cands = slices.DeleteFunc(slices.Clone(cands), func(c thumbnailCandidate) bool { return !c.tiled })
+		slices.SortStableFunc(cands, func(a, b thumbnailCandidate) int {
+			switch {
+			case a.decoded < b.decoded:
+				return -1
+			case a.decoded > b.decoded:
+				return 1
+			}
+			return 0
+		})
+		return cands
+	}
+	if mid := len(cands) / 2; mid > 0 {
+		return append([]thumbnailCandidate{cands[mid]}, slices.Delete(slices.Clone(cands), mid, mid+1)...)
+	}
+	return cands
 }

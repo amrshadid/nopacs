@@ -46,13 +46,15 @@ type senderFlags struct {
 	maxBytesPerSec  string
 	connectTimeout  string
 	responseTimeout string
+	transcode       string
+	acceptedSyntax  []string
 }
 
 // dimseSenderFlags and stowSenderFlags are the flags of one type each, so a
 // command that mixes them is refused before anything is sent.
 var (
 	dimseSenderFlags = []string{"host", "port", "called-aet", "calling-aet"}
-	stowSenderFlags  = []string{"url", "authentication", "username", "header-name", "credential-env", "credential-file", "credential-stdin", "max-instances-per-request", "max-request-size"}
+	stowSenderFlags  = []string{"url", "authentication", "username", "header-name", "credential-env", "credential-file", "credential-stdin", "max-instances-per-request", "max-request-size", "accepted-syntaxes"}
 	senderTLSFlags   = []string{"tls-ca-file", "tls-certificate-file", "tls-private-key-file", "tls-server-name"}
 )
 
@@ -71,6 +73,7 @@ var senderFieldFlags = fieldFlags{
 	"stow.tls.server_name": {"tls-server-name"}, "stow.tls.certificate_file": {"tls-certificate-file"},
 	"stow.tls.private_key_file":      {"tls-private-key-file"},
 	"stow.max_instances_per_request": {"max-instances-per-request"}, "stow.max_request_bytes": {"max-request-size"},
+	"dimse.transcode": {"transcode"}, "stow.transcode": {"transcode"}, "stow.accepted_syntaxes": {"accepted-syntaxes"},
 }
 
 // add registers the flags on a command. The type is chosen on add and follows
@@ -96,6 +99,9 @@ func (f *senderFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.BoolVar(&f.credStdin, "credential-stdin", false, "stow: read the credential from standard input, up to its end")
 	fl.IntVar(&f.maxInstances, "max-instances-per-request", 0, "stow: the most instances in one request, from 1 to 1000 (default 64)")
 	fl.StringVar(&f.maxRequestSize, "max-request-size", "", "stow: the most bytes of files in one request, a size such as 256MiB, from 1MiB to 64GiB (default 256MiB)")
+	fl.StringSliceVar(&f.acceptedSyntax, "accepted-syntaxes", nil, "stow: the transfer syntaxes the peer takes, as UIDs separated by commas, most wanted first (up to 32); an instance in one of them is sent as stored, any other is converted without loss into the first of them a coder reaches; empty, the default, sends every instance as stored")
+	fl.StringVar(&f.transcode, "transcode", "", "whether an instance in a transfer syntax the peer does not take is converted without loss (lossless, the default) or fails with syntax_not_accepted and is never converted (never)")
+	_ = cmd.RegisterFlagCompletionFunc("transcode", cobra.FixedCompletions([]string{"lossless", "never"}, cobra.ShellCompDirectiveNoFileComp))
 	fl.StringVar(&f.tlsCAFile, "tls-ca-file", "", "the name of the PEM file of certificate authorities the peer's certificate must chain to, in the tenant's TLS directory on the server; required for a dimse sender with TLS")
 	fl.StringVar(&f.tlsCertificate, "tls-certificate-file", "", "the name of the PEM certificate chain the server shows the peer, in the tenant's TLS directory; goes with --tls-private-key-file")
 	fl.StringVar(&f.tlsPrivateKey, "tls-private-key-file", "", "the name of the PEM private key file of that certificate, in the tenant's TLS directory; it is a file name, not the key")
@@ -384,6 +390,24 @@ func (f *senderFlags) sender(cmd *cobra.Command, name, tlsType string) (s *v1.Se
 	prefix := "dimse"
 	if typ == "stow" {
 		prefix = "stow"
+	}
+	if touch("transcode", prefix+".transcode") {
+		mode := v1.Transcode_TRANSCODE_LOSSLESS
+		switch f.transcode {
+		case "lossless":
+		case "never":
+			mode = v1.Transcode_TRANSCODE_NEVER
+		default:
+			return nil, nil, fault.New(fault.Invalid, fmt.Sprintf("--transcode %q is not a mode; use lossless or never", output.Clean(f.transcode)))
+		}
+		if typ == "stow" {
+			st.Transcode = mode
+		} else {
+			dimse.Transcode = mode
+		}
+	}
+	if touch("accepted-syntaxes", "stow.accepted_syntaxes") {
+		st.AcceptedSyntaxes = f.acceptedSyntax
 	}
 	if tls != nil {
 		if typ == "stow" {

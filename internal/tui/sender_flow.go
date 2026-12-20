@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	tenantrules "github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // This file is the flow that adds and changes a sender: a DICOM peer reached
@@ -98,9 +99,10 @@ func (sf *senderFlow) addFields(typ string) []formField {
 		fs = append(fs,
 			formField{label: lblSHost, hint: "the peer's name or address"},
 			formField{label: lblPort, hint: "the peer's port, such as 104"},
-			formField{label: lblSCalled, hint: "the peer's AE title"},
-			formField{label: lblSCalling, hint: "the title this server calls with, which the peer commonly admits by; offered: a receiver's", in: field{}.set(sf.ourAET())})
+			formField{label: lblSCalled, hint: "the peer's AE title", kind: kindAE},
+			aePicker(lblSCalling, "the title this server calls with, which the peer commonly admits by; offered: a receiver's", receiverAETItems(sf.set), sf.ourAET()))
 	}
+	fs = append(fs, transcodeFields(typ == senderStow, v1.Transcode_TRANSCODE_LOSSLESS, nil)...)
 	fs = append(fs, tlsFields(nil, "peer")...)
 	return append(fs, formField{label: lblEnabled, choices: []string{"no", "yes"}, hint: "yes: its queued jobs start sending as soon as it is added"})
 }
@@ -109,7 +111,8 @@ func (sf *senderFlow) addFields(typ string) []formField {
 func (sf *senderFlow) spec() trialSpec {
 	s := trialSpec{
 		heading: "Add a sender to " + clean(sf.tenant), noun: "sender", topic: topicSenders,
-		intro: []string{"The test connects from the server to the peer: a DICOM echo (C-ECHO), or for DICOMweb a search of one study. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
+		purpose: "A sender is a place this tenant sends studies to: a DICOM peer or a DICOMweb server.",
+		intro:   []string{"The test connects from the server to the peer: a DICOM echo (C-ECHO), or for DICOMweb a search of one study. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
 		fieldsFor: func(_ *ctx, typ string, prev map[string]string) []formField {
 			if sf.sd != nil {
 				return senderEditFields(sf.sd)
@@ -142,6 +145,7 @@ var senderFlagOf = map[string]string{
 	lblSAssoc: "--max-associations", lblSRate: "--max-bytes-per-second", lblSConnect: "--connect-timeout", lblSAnswer: "--response-timeout",
 	lblSTLSCA: "--tls-ca-file", lblSTLSCert: "--tls-certificate-file", lblSTLSKey: "--tls-private-key-file", lblSTLSName: "--tls-server-name",
 	lblSFile: "--credential-file", lblSCred: "--credential-file", lblEnabled: "--enabled",
+	lblSTranscode: "--transcode", lblSSyntaxes: "--accepted-syntaxes",
 }
 
 // flagWords writes a form's values as the flags of the command line, by the
@@ -175,7 +179,7 @@ func flagWords(v trialValues, flags map[string]string, add bool) []string {
 			}
 			continue
 		}
-		if val == "" || (add && len(fld.choices) > 0 && fld.pick == nil && fld.sel == 0 && fld.label != lblSAuth) {
+		if val == "" || (add && len(fld.choices) > 0 && !fld.multi && fld.pick == nil && fld.sel == 0 && fld.label != lblSAuth) {
 			continue
 		}
 		if fld.label == lblNModel {
@@ -276,6 +280,15 @@ func (sf *senderFlow) fromAdd(v trialValues) (sd *v1.Sender, credFile, typed str
 	}
 	if _, err := tlsEdit(f, given, prefix, setTLS); err != nil {
 		return nil, "", "", err
+	}
+	mode := transcodeModes[f.fields[f.index(lblSTranscode)].sel]
+	if st := sd.GetStow(); st != nil {
+		st.Transcode = mode
+		if st.AcceptedSyntaxes = commaList(f.valueOf(lblSSyntaxes)); len(st.AcceptedSyntaxes) > tenantrules.MaxAcceptedSyntaxes {
+			return nil, "", "", fault.New(fault.Invalid, "a sender names at most 32 transfer syntaxes")
+		}
+	} else {
+		sd.GetDimse().Transcode = mode
 	}
 	return sd, credFile, typed, nil
 }

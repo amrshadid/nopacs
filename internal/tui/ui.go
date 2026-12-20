@@ -43,6 +43,11 @@ func (s styler) good(t string) string {
 	return s.apply(lipgloss.NewStyle().Foreground(lipgloss.Color("2")), t)
 }
 
+// brand paints the big letters of the name in the green of the logo.
+func (s styler) brand(t string) string {
+	return s.apply(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("2")), t)
+}
+
 // width is the number of terminal cells a string takes, ignoring escape
 // sequences and counting wide characters as two.
 func width(s string) int { return lipgloss.Width(s) }

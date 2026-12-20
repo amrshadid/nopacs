@@ -257,7 +257,7 @@ func (r *Runner) admit(ctx context.Context, rj tenant.RetrieveJob) (bool, error)
 	if len(reason) > tenant.MaxFailureLength {
 		reason = reason[:tenant.MaxFailureLength]
 	}
-	r.log.Warn("retrieve: a job stopped: the key that made it may no longer run it", "job", rj.Job.ID, "key", rj.Job.CreatedByKeyID)
+	r.log.Warn("retrieve: a job stopped: the key that made it may no longer run it", "job", rj.Job.ID, "key_id", rj.Job.CreatedByKeyID)
 	_, err = r.cfg.Store.EndRetrieve(ctx, rj.Job.ID, tenant.JobFailed, reason, r.now())
 	return true, err
 }

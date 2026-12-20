@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -50,6 +51,10 @@ type Call struct {
 	// is http.ErrAbortHandler with its cause), so the request's log line
 	// names that failure: pass returns no error when the abort unwinds it.
 	cut error
+	// answered is the status of an error answer the handler wrote itself and
+	// returned no error for (a link's 410 or 503), so the request's log line
+	// and metric carry that status, not "ok".
+	answered int
 }
 
 // callKey is the context key of a request's Call.
@@ -144,6 +149,16 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 		call.Facts.Local = true
 	}
 
+	if x.rule.keyless {
+		if front, ok := ctx.Value(keylessFrontKey{}).(*keylessFront); ok {
+			return s.keylessPass(ctx, o, judged, call, front, next)
+		}
+		// Key requests were off when the front step judged the request, so
+		// it was judged as any request is: its caller holds a good key and
+		// is answered as for a method nothing serves.
+		s.access.RecordUnchecked(call.Credential, call.Facts, reasonKeylessOff)
+		return errNoSuchMethod
+	}
 	if !x.rule.public {
 		var msg proto.Message
 		if x.rule.readsMessage() && x.readMessage != nil {
@@ -233,13 +248,76 @@ func (s *Server) pass(ctx context.Context, x exchange, next func(context.Context
 	return err
 }
 
+// keylessPass runs a keyless call's handler, which judges the call through
+// the access package without a key and writes its one entry
+// (access.KeylessCall). No check runs and no Decision is made. A call
+// whose handler wrote no entry (its message could not be read, it
+// panicked, it was canceled) has it written here, failed. The call is
+// counted against its address as a failed call when the access package
+// says so (a request not valid or refused, an unknown request, a wrong
+// secret), or when its message could not be read; a correct poll and a
+// request made are never counted, so a person waiting on a request is never
+// blocked for it. A call refused as a caller without a key is answered by
+// front.takeOver, the bytes any request without a key is answered.
+func (s *Server) keylessPass(ctx context.Context, o origin, judged bool, call *Call, front *keylessFront, next func(context.Context) error) error {
+	ctx = access.KeylessCall(ctx, call.Credential, call.Facts)
+	ctx = context.WithValue(ctx, callKey{}, call)
+	var err error
+	if cerr := ctx.Err(); cerr != nil {
+		err = cerr
+	} else {
+		err = s.run(ctx, call, next)
+	}
+	s.at(ctx, pointHandled)
+	if err != nil {
+		if ce := s.answer(err); ce.Code() == connect.CodeUnauthenticated {
+			front.takeOver(ctx, ce.Message())
+		}
+	}
+	recorded, failed := access.KeylessOutcome(ctx)
+	if !recorded {
+		reason := reasonKeylessUnrecorded
+		if err != nil {
+			reason = s.unrecordedReason(ctx, call, err)
+		}
+		if k, ok := s.access.(KeylessChecker); ok {
+			k.RecordKeyless(call.Facts, reason)
+		}
+		failed = call.unreadable.Load()
+	}
+	if failed && judged {
+		// The hold outlives a context a failed read canceled.
+		wctx := context.WithoutCancel(ctx)
+		if rules, ok := s.guard.current(wctx); ok && s.failAddress(o, rules, call.Facts) {
+			s.guard.wait(wctx)
+		}
+	}
+	return err
+}
+
+// The reasons of the entries the request path writes for a keyless call.
+const (
+	// reasonKeylessOff is a keyless procedure called with a good key while
+	// key requests were off.
+	reasonKeylessOff = "key requests are off: the method is not served"
+	// reasonKeylessUnrecorded is a keyless call whose handler succeeded
+	// without writing its entry.
+	reasonKeylessUnrecorded = "the keyless call ended without its entry"
+)
+
 // countFailure counts a request the check refused: by its key when the key
 // was good and lacked the grant (Denied), by its address when the key was
 // no good (Unauthenticated, such as a key revoked since the front step or
-// refused by a network rule). It reports whether the refusal is to be
-// slowed. A request the check allowed is never counted.
+// refused by a network rule), or when a link stood for the key: whoever holds
+// a link must not be able to get the key blocked for its own holder. It
+// reports whether the refusal is to be slowed. A request the check allowed is
+// never counted.
 func (s *Server) countFailure(ctx context.Context, o origin, call *Call, err error) bool {
-	switch fault.KindOf(err) {
+	kind := fault.KindOf(err)
+	if kind == fault.Denied && call.Credential.ByLink() {
+		kind = fault.Unauthenticated
+	}
+	switch kind {
 	case fault.Denied:
 		return s.failKey(ctx, o, call.Credential.KeyID(), call.Facts)
 	case fault.Unauthenticated:
@@ -344,6 +422,9 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 	}
 	took := time.Since(start)
 	code := codeName(s.code(err))
+	if err == nil && call.answered >= http.StatusBadRequest {
+		code = "http_" + strconv.Itoa(call.answered)
+	}
 	s.metrics.Observe(x.metric, code, took)
 
 	attrs := []slog.Attr{
@@ -371,6 +452,12 @@ func (s *Server) finish(ctx context.Context, x exchange, call *Call, start time.
 		switch c := s.code(err); c {
 		case connect.CodeInternal, connect.CodeUnknown, connect.CodeDataLoss, connect.CodeUnavailable:
 			level = slog.LevelError
+			if errors.Is(err, fault.ErrStreamEnd) {
+				// An alert on errors must not fire for a stream's normal
+				// end. That the caller has left is not enough: one that
+				// gave up waiting on a failing storage leaves too.
+				level = slog.LevelInfo
+			}
 			attrs = append(attrs, slog.String("error", err.Error()))
 		}
 	}
@@ -446,11 +533,8 @@ const malformedKey = "malformed"
 
 func credential(authorization string, local localPeer, isLocal bool) access.Credential {
 	if authorization != "" {
-		scheme, token, found := strings.Cut(strings.TrimSpace(authorization), " ")
-		if found && strings.EqualFold(scheme, "Bearer") {
-			if t := strings.TrimSpace(token); t != "" {
-				return access.APIKey(t)
-			}
+		if t, ok := bearerOf(authorization); ok {
+			return access.APIKey(t)
 		}
 		return access.APIKey(malformedKey)
 	}
@@ -458,4 +542,16 @@ func credential(authorization string, local localPeer, isLocal bool) access.Cred
 		return access.LocalOperator(local.user)
 	}
 	return access.APIKey("")
+}
+
+// bearerOf returns the token of an Authorization header of the Bearer scheme,
+// the scheme compared without regard to case (RFC 6750 2.1), and false for
+// any other header or one with no token.
+func bearerOf(authorization string) (string, bool) {
+	scheme, token, found := strings.Cut(strings.TrimSpace(authorization), " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	t := strings.TrimSpace(token)
+	return t, t != ""
 }

@@ -20,7 +20,7 @@ import (
 )
 
 // What an edit may change, and how a change is made: through the DICOM
-// library's data set, never by NoPACs' own encoding.
+// library's data set, never by nopacs' own encoding.
 
 // MaxEditChanges is the most attributes one edit names: a correction of a
 // few header values, each judged on every instance it reaches.

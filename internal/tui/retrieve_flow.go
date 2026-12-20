@@ -46,20 +46,6 @@ func newRetrieveFlow(c *ctx, tenant, first string, uids []string) tea.Cmd {
 		func(c *ctx, set choiceSet) screen { return newRetrieveForm(c, tenant, first, uids, set) })
 }
 
-// studyUIDWord says whether text is shaped as a UID (PS3.5 9.1): digit
-// components separated by dots, at most 64 characters.
-func studyUIDWord(text string) bool {
-	if text == "" || len(text) > 64 || strings.HasPrefix(text, ".") || strings.HasSuffix(text, ".") || strings.Contains(text, "..") {
-		return false
-	}
-	for _, r := range text {
-		if r != '.' && (r < '0' || r > '9') {
-			return false
-		}
-	}
-	return true
-}
-
 // studiesWords says how many studies.
 func studiesWords(n int) string {
 	if n == 1 {
@@ -70,14 +56,10 @@ func studiesWords(n int) string {
 
 // typedUIDs reads the UIDs typed in a field, separated by commas or spaces.
 func typedUIDs(text string) ([]string, error) {
-	var out []string
-	for _, u := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
-		if !studyUIDWord(u) {
-			return nil, fault.New(fault.Invalid, "\""+clean(u)+"\" is not a Study Instance UID: digits and dots, such as 1.2.840.113619.2.55.3.4")
-		}
-		out = append(out, u)
+	if err := checkUIDs(text); err != nil {
+		return nil, err
 	}
-	return out, nil
+	return strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }), nil
 }
 
 // retrieveStartedMsg is the answer of a retrieve job made.
@@ -97,7 +79,7 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 			hint: "their UIDs are the node's own: sent to the server and kept sealed there until the job ends"})
 	}
 	fields = append(fields,
-		formField{label: lblRTyped, hint: "optional: Study Instance UIDs as the node holds them, separated by commas or spaces"},
+		formField{label: lblRTyped, hint: "optional: Study Instance UIDs as the node holds them, separated by commas or spaces", kind: kindUIDs},
 		formField{label: lblRVerify, choices: []string{"no", "yes"}, hint: "yes: ask the node for each study's instances and list those the catalog lacks, by archived UID"},
 		formField{label: lblRReason, hint: "why, in your own words: kept with the job and in the audit log"})
 	f := formScreen{

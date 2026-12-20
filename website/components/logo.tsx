@@ -1,36 +1,34 @@
-import { useId, type SVGProps } from 'react';
+import { useId } from 'react';
 
-// The NoPACs mark: an N and a P sharing one stem, drawn as the marks of the
-// site's family are: solid ink above the red section line, hatched below it.
-// The colors follow the site's theme, so the mark turns with dark mode.
-export function Logo(props: SVGProps<SVGSVGElement>) {
-  // Several marks can be on one page; each needs ids of its own.
-  const id = useId().replace(/:/g, '');
-  const ink = 'var(--color-fd-foreground)';
-  const glyph = `${id}g`;
+// The mark: three stacked layers, the first whole. Its colors are the
+// stylesheet's (.mark-N-from and -to), so it follows the page's light or dark
+// theme, which an image file cannot: it knows only the system's. The same
+// The layers settle into place once when a page opens, and again under the
+// pointer (.mark-layer). The same shapes are in docs/images/nopacs.svg and
+// nopacs-dark.svg; app/icon.svg is a bolder cut of them for a browser's tab.
+export function Logo({ className }: { className?: string }) {
+  const id = useId();
   return (
-    <svg viewBox="0 0 32 32" role="img" aria-label="NoPACs" {...props}>
+    <svg viewBox="28 20 200 216" className={`mark ${className ?? ''}`} aria-hidden focusable="false">
       <defs>
-        <path
-          id={glyph}
-          fillRule="evenodd"
-          d="M4.5 27V5H9.2L14.8 16.6V5H19.2V27H14.6L8.9 15.4V27Z M19.2 5H23.4C26.8 5 28.6 7.3 28.6 10.2C28.6 13.1 26.8 15.4 23.4 15.4H19.2Z M19.2 8.4H22.9C24.1 8.4 24.7 9.1 24.7 10.2C24.7 11.3 24.1 12 22.9 12H19.2Z"
-        />
-        <pattern id={`${id}h`} width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="3" stroke={ink} strokeWidth="1" />
-        </pattern>
-        <clipPath id={`${id}a`}>
-          <rect width="32" height="16" />
-        </clipPath>
-        <clipPath id={`${id}b`}>
-          <rect y="16" width="32" height="16" />
-        </clipPath>
+        <linearGradient id={`${id}0`} gradientUnits="userSpaceOnUse" x1="44" y1="36" x2="212" y2="141">
+          <stop className="mark-0-from" />
+          <stop offset="1" className="mark-0-to" />
+        </linearGradient>
+        <linearGradient id={`${id}1`} gradientUnits="userSpaceOnUse" x1="44" y1="130" x2="212" y2="181">
+          <stop className="mark-1-from" />
+          <stop offset="1" className="mark-1-to" />
+        </linearGradient>
+        <linearGradient id={`${id}2`} gradientUnits="userSpaceOnUse" x1="44" y1="169" x2="212" y2="220">
+          <stop className="mark-2-from" />
+          <stop offset="1" className="mark-2-to" />
+        </linearGradient>
       </defs>
-      <rect width="32" height="32" fill="var(--color-fd-background)" />
-      <use href={`#${glyph}`} fill={ink} clipPath={`url(#${id}a)`} />
-      <use href={`#${glyph}`} fill={`url(#${id}h)`} clipPath={`url(#${id}b)`} />
-      <use href={`#${glyph}`} fill="none" stroke={ink} strokeWidth="1" clipPath={`url(#${id}b)`} />
-      <line x1="1.5" y1="16" x2="30.5" y2="16" stroke="var(--color-fd-primary)" strokeWidth="1.6" strokeDasharray="5 1.5 1.5 1.5" />
+      <g fill="none" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round">
+        <path className="mark-layer" stroke={`url(#${id}0)`} d="M 128 36 L 212 88.7 L 128 141 L 44 88.7 Z" />
+        <path className="mark-layer" stroke={`url(#${id}1)`} d="M 45 129.5 L 128 180.5 L 211 129.5" />
+        <path className="mark-layer" stroke={`url(#${id}2)`} d="M 45 169 L 128 220 L 211 169" />
+      </g>
     </svg>
   );
 }

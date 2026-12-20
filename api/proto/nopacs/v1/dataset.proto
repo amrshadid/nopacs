@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/timestamp.proto";
+import "nopacs/v1/search.proto";
+
+// DatasetService makes dataset snapshots: the list, never changed once made,
+// of the instances a search or a list of UIDs named at one moment, each with
+// the SHA-256 of its bytes. A model is trained, or an analysis run, on a set
+// of images; months later someone asks which images, exactly. A snapshot is
+// that answer: its digest names the whole set in 64 characters, and anyone
+// who kept the list checks it without the archive.
+//
+// What a snapshot is. CreateDataset reads the members and stores them in one
+// transaction that sees one state of the catalog, so the members are exactly
+// those the tenant held at create_time: what is archived, replaced or deleted
+// meanwhile is wholly in or wholly out. Each member keeps its UIDs as
+// archived, its patient's stable id, its revision, the SHA-256 and size of
+// its bytes, and the profile version that de-identified it. Nothing of a
+// snapshot is ever changed; to change a set, make another.
+//
+// What it is not. A snapshot holds no file and keeps none: a delete, a purge,
+// a hold and a retention rule act on its members as if it did not exist, and
+// a member that was purged is gone. To keep the bytes, export the snapshot
+// (DownloadService.CreatePackage with dataset). It is not a project or a
+// folder either: nothing is filed in it, and it is scoped to one tenant.
+//
+// The digest. Written as a line each, in ascending byte order of their SOP
+// Instance UIDs, the members are
+//
+//	sha256 TAB size TAB sop_instance_uid TAB revision TAB series_uid TAB study_uid TAB patient_id TAB profile LF
+//
+// with the SHA-256 in lowercase hexadecimal, the numbers in decimal, and the
+// profile as name@version, or "-" for an instance archived as received. The
+// digest is the SHA-256 of those lines in UTF-8, so "sha256sum" of the file
+// that holds them (dataset-members.txt in an export) prints it. This form
+// never changes.
+//
+// What became of a member. ResolveDataset answers each member current (the
+// tenant serves the very bytes the snapshot names, and they can be read now),
+// superseded (it serves another revision), withdrawn (it serves nothing under
+// that UID) or offline (the same bytes, which cannot be read at once).
+// Another revision is never served in place of the one a snapshot names.
+//
+// Access is checked at every read, against the catalog as it is then, and a
+// snapshot never gives more than the catalog does. A key of another tenant is
+// refused as on every method. A masked key (access.proto, masked keys) is
+// answered only the members it may read now: one archived as received, one
+// whose series holds such an instance and one no longer served are left out,
+// the SHA-256 and size of a superseded one are empty, and a UID or a patient's
+// id the catalog no longer answers for the instance is empty. No place is given
+// and a page token names the last member answered, so neither counts what was
+// left out. While it may not read every value of every member, the
+// snapshot says withheld and gives neither its totals, its digest nor its
+// description, which would tell of them.
+//
+// Where it is kept. In the tenant's database: a backup, a restore and a
+// tenant's export and import carry it, and a rebuild of the catalog leaves it
+// as it is. A transfer of data to another tenant does not carry it.
+//
+// Settings. The tenant's dataset.members (200,000 by default, 1,000,000 at
+// most) bounds the members of one snapshot, and dataset.snapshots how many a
+// tenant holds.
+service DatasetService {
+  // CreateDataset makes a snapshot of the instances a search finds, of those
+  // under the UIDs given, or of both together, each once. Every UID must name
+  // something: a list with one that does not is refused, so no snapshot
+  // silently lacks what was asked for.
+  //
+  // Role: operator on the tenant.
+  // Audit: one entry in the tenant's log, with the snapshot's id, whether a
+  // search was given, how many UIDs, and the number of members; never the
+  // search, a UID or a label.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (no
+  // search and no UID, a search that does not parse, a UID not well formed or
+  // more than 60,000 of them, a description too long, a set that holds
+  // nothing), not found (a UID the tenant holds nothing under, or nothing a
+  // masked key may read; a tenant that does not exist, for a caller who may
+  // list every tenant), failed precondition (more members than
+  // dataset.members, with how many; as many snapshots as dataset.snapshots; a
+  // search of a field still being filled; the tenant is moved or fenced, with
+  // the reason TENANT_MOVED or TENANT_FENCED), resource exhausted (another
+  // snapshot is being made in this tenant: nothing is wrong with the request,
+  // ask again when that one ends), unavailable.
+  rpc CreateDataset(CreateDatasetRequest) returns (CreateDatasetResponse);
+
+  // GetDataset answers a snapshot: its moment, its totals and its digest.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, naming the snapshot's id.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // id that is not one), not found (no such snapshot; a tenant that does not
+  // exist, for a caller who may list every tenant), unavailable.
+  rpc GetDataset(GetDatasetRequest) returns (GetDatasetResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListDatasets answers a page of the tenant's snapshots, newest first. To a
+  // masked key each is answered as withheld: GetDataset judges one.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (a
+  // page size or token not this list's), not found (a tenant that does not
+  // exist, for a caller who may list every tenant), unavailable.
+  rpc ListDatasets(ListDatasetsRequest) returns (ListDatasetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListDatasetMembers answers a page of a snapshot's members, in the order
+  // of the digest's lines, as they were at its moment. It says nothing of
+  // what became of them: ResolveDataset does.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, naming the snapshot's id.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // id that is not one, a page size or token not this list's), not found (no
+  // such snapshot; a tenant that does not exist, for a caller who may list
+  // every tenant), unavailable.
+  rpc ListDatasetMembers(ListDatasetMembersRequest) returns (ListDatasetMembersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ResolveDataset answers a page of a snapshot's members with what became of
+  // each, and how many of the page are in each state. It asks the storage of
+  // each member the tenant still serves whether its file can be read now,
+  // unless catalog_only is set.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, naming the snapshot's id.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // id that is not one, a page size or token not this list's), not found (no
+  // such snapshot; a tenant that does not exist, for a caller who may list
+  // every tenant), resource exhausted (the caller holds all the reads it may
+  // have open), unavailable.
+  rpc ResolveDataset(ResolveDatasetRequest) returns (ResolveDatasetResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DeleteDataset removes a snapshot: its list, and no file. It cannot be
+  // undone, and the same list cannot be made again once the catalog changed.
+  //
+  // Role: operator on the tenant.
+  // Audit: one entry in the tenant's log, naming the snapshot's id.
+  // Errors: unauthenticated, permission denied (no grant; also a tenant that
+  // does not exist, for a caller who may not list every tenant), invalid (an
+  // id that is not one), not found (no such snapshot; a tenant that does not
+  // exist, for a caller who may list every tenant), failed precondition (the
+  // tenant is moved or fenced, with the reason TENANT_MOVED or
+  // TENANT_FENCED), unavailable.
+  rpc DeleteDataset(DeleteDatasetRequest) returns (DeleteDatasetResponse);
+}
+
+// DatasetMemberState is what became of a member since its snapshot.
+enum DatasetMemberState {
+  // Never answered.
+  DATASET_MEMBER_STATE_UNSPECIFIED = 0;
+  // The tenant serves the bytes the snapshot names, and, unless only the
+  // catalog was asked, they can be read now.
+  DATASET_MEMBER_STATE_CURRENT = 1;
+  // The tenant serves other bytes under the UID: the instance was replaced or
+  // edited. The bytes the snapshot names are not served.
+  DATASET_MEMBER_STATE_SUPERSEDED = 2;
+  // The tenant serves nothing under the UID: the instance was deleted.
+  DATASET_MEMBER_STATE_WITHDRAWN = 3;
+  // The tenant holds the bytes the snapshot names, and they cannot be read at
+  // once: in an archive tier, missing or damaged on the storage, or on a
+  // storage that does not answer or answers with an error. detail says which.
+  DATASET_MEMBER_STATE_OFFLINE = 4;
+}
+
+// CreateDatasetRequest names the members of a snapshot.
+message CreateDatasetRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // What the snapshot is for, in a person's words, at most 256 bytes. It is
+  // shown to every reader of the tenant, so it holds no patient's name.
+  string description = 2;
+
+  // A search's condition, in the language of SearchService (at most 4096
+  // bytes). The instances of what it finds are members. This, uids or both
+  // are required.
+  string search = 3;
+
+  // The level the search is read at: what it finds is patients, studies,
+  // series or instances, each with all its instances. Unspecified is series,
+  // as a download package reads one.
+  SearchLevel level = 4;
+
+  // Study, Series and SOP Instance UIDs as archived, at most 60,000: each
+  // adds the instances it names.
+  repeated string uids = 5;
+}
+
+// CreateDatasetResponse is the snapshot made.
+message CreateDatasetResponse {
+  // The snapshot.
+  Dataset dataset = 1;
+}
+
+// Dataset is a dataset snapshot.
+message Dataset {
+  // The snapshot's id.
+  string id = 1;
+
+  // The moment whose catalog the members are.
+  google.protobuf.Timestamp create_time = 2;
+
+  // What it is for. Empty while withheld.
+  string description = 3;
+
+  // How many members it holds. 0 while withheld.
+  int64 members = 4;
+
+  // The sum of the members' sizes in bytes. 0 while withheld.
+  int64 bytes = 5;
+
+  // The digest of the members' lines, as DatasetService says, in lowercase
+  // hexadecimal. Empty while withheld.
+  string digest = 6;
+
+  // The id of the key that made it, empty for the local operator.
+  string key_id = 7;
+
+  // Whether a masked key made it.
+  bool masked = 8;
+
+  // Whether something of it is kept from the caller, a masked key that may
+  // not read every value of every member now.
+  bool withheld = 9;
+}
+
+// DatasetMember is one instance of a snapshot, as it was at its moment.
+message DatasetMember {
+  // The member's place, from 0, in the order of the digest's lines. Absent
+  // for a masked key: the places it would see count the members left out.
+  optional int64 place = 1;
+
+  // Its SOP Instance UID as archived.
+  string sop_instance_uid = 2;
+
+  // Its Series Instance UID as archived. Empty for a masked key when the
+  // catalog no longer answers this UID for the instance.
+  string series_uid = 3;
+
+  // Its Study Instance UID as archived. Empty for a masked key when the study
+  // holds an instance archived as received, or the catalog no longer answers
+  // this UID for the instance.
+  string study_uid = 4;
+
+  // The archive's stable id of its patient. A snapshot keeps no label: a
+  // label may be changed because it named a person. Empty for a masked key
+  // when another patient holds the instance now.
+  string patient_id = 5;
+
+  // The revision the tenant served.
+  int32 revision = 6;
+
+  // The SHA-256 of its bytes, in lowercase hexadecimal. Empty for a masked
+  // key when the tenant no longer serves these bytes.
+  string sha256 = 7;
+
+  // The size of its bytes. 0 when sha256 is empty.
+  int64 size = 8;
+
+  // The profile version that de-identified it, as name@version. Empty for an
+  // instance archived as received.
+  string profile = 9;
+}
+
+// GetDatasetRequest names a snapshot.
+message GetDatasetRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The snapshot's id. Required.
+  string id = 2;
+}
+
+// GetDatasetResponse is a snapshot.
+message GetDatasetResponse {
+  // The snapshot.
+  Dataset dataset = 1;
+}
+
+// ListDatasetsRequest asks for a page of the tenant's snapshots.
+message ListDatasetsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 2;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 3;
+}
+
+// ListDatasetsResponse is a page of snapshots.
+message ListDatasetsResponse {
+  // The snapshots, newest first.
+  repeated Dataset datasets = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// ListDatasetMembersRequest asks for a page of a snapshot's members.
+message ListDatasetMembersRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The snapshot's id. Required.
+  string id = 2;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 3;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 4;
+}
+
+// ListDatasetMembersResponse is a page of members.
+message ListDatasetMembersResponse {
+  // The members, in the order of the digest's lines.
+  repeated DatasetMember members = 1;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 2;
+}
+
+// ResolveDatasetRequest asks what became of a snapshot's members.
+message ResolveDatasetRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The snapshot's id. Required.
+  string id = 2;
+
+  // How many members at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 3;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 4;
+
+  // Ask the catalog alone and no storage: faster, and no member is then
+  // answered as offline.
+  bool catalog_only = 5;
+}
+
+// ResolvedDatasetMember is a member with what became of it.
+message ResolvedDatasetMember {
+  // The member, as it was.
+  DatasetMember member = 1;
+
+  // What became of it.
+  DatasetMemberState state = 2;
+
+  // For a superseded member, the revision the tenant serves now; 0 otherwise.
+  int32 current_revision = 3;
+
+  // For a superseded or withdrawn member, the id of the correction that
+  // replaced or deleted it. Empty for a masked key, and when the tenant holds
+  // no record of it.
+  string correction = 4;
+
+  // For an offline member, why its bytes cannot be read now.
+  string detail = 5;
+}
+
+// DatasetMemberCount is how many members are in a state.
+message DatasetMemberCount {
+  // The state.
+  DatasetMemberState state = 1;
+
+  // How many.
+  int64 members = 2;
+}
+
+// ResolveDatasetResponse is a page of members with what became of each.
+message ResolveDatasetResponse {
+  // The members, in the order of the digest's lines.
+  repeated ResolvedDatasetMember members = 1;
+
+  // How many of this page's members are in each state, only the states it
+  // holds. A caller adds up the pages for the snapshot's.
+  repeated DatasetMemberCount counts = 2;
+
+  // The token of the next page, empty after the last.
+  string next_page_token = 3;
+}
+
+// DeleteDatasetRequest names a snapshot to remove.
+message DeleteDatasetRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The snapshot's id. Required.
+  string id = 2;
+}
+
+// DeleteDatasetResponse says the snapshot is gone.
+message DeleteDatasetResponse {}

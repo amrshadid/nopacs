@@ -63,7 +63,7 @@ func TestStatOnlineState(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeS3(t)
 			s := openFake(t, f, nil)
-			f.hook = headAs("k", c.headers)
+			f.setHook(headAs("k", c.headers))
 			info, err := s.Stat(ctx, "k")
 			if err != nil {
 				t.Fatal(err)
@@ -103,13 +103,13 @@ func TestStatStoreChecksum(t *testing.T) {
 		"short":              {"x-amz-checksum-sha256": "AAAA"},
 		"not base64":         {"x-amz-checksum-sha256": "%%%"},
 	} {
-		f.hook = headAs("k", h)
+		f.setHook(headAs("k", h))
 		info, err := s.Stat(ctx, "k")
 		if err != nil || info.HasSHA256 || info.SHA256 != ([sha256.Size]byte{}) {
 			t.Errorf("%s: Stat = %+v, %v; want no checksum", name, info, err)
 		}
 	}
-	f.hook = headAs("k", map[string]string{"x-amz-checksum-sha256": whole, "x-amz-checksum-type": "FULL_OBJECT"})
+	f.setHook(headAs("k", map[string]string{"x-amz-checksum-sha256": whole, "x-amz-checksum-type": "FULL_OBJECT"}))
 	if info, err := s.Stat(ctx, "k"); err != nil || !info.HasSHA256 {
 		t.Errorf("a full-object checksum: Stat = %+v, %v; want it", info, err)
 	}
@@ -169,15 +169,15 @@ func TestChecksumsTrustedOnlyWhenChecked(t *testing.T) {
 	})
 	t.Run("another refusal", func(t *testing.T) {
 		f := newFakeS3(t)
-		f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+		f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 			if r.Method == http.MethodPut && r.Header.Get("x-amz-checksum-sha256") != sha256b64(mustRead(r)) {
 				xmlError(w, http.StatusBadRequest, "InvalidRequest", "secret-server-words")
 				return true
 			}
 			return false
-		}
+		})
 		s := openFake(t, f, nil)
-		f.hook = nil
+		f.setHook(nil)
 		check(t, s, f, false)
 	})
 	t.Run("for reading", func(t *testing.T) {
@@ -276,7 +276,7 @@ func TestRecall(t *testing.T) {
 			f := newFakeS3(t)
 			s := openFake(t, f, nil)
 			h := c.hook
-			f.hook = h.serve
+			f.setHook(h.serve)
 			ans, err := s.Recall(ctx, "k", c.req)
 			if c.kind != 0 {
 				if fault.KindOf(err) != c.kind || errors.Is(err, blob.ErrRecallRefused) != c.refused {
@@ -393,7 +393,7 @@ func TestEncryption(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeS3(t)
 			s := openFake(t, f, nil)
-			f.hook = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			f.setHook(func(w http.ResponseWriter, r *http.Request, _ int) bool {
 				if r.Method != http.MethodGet || !r.URL.Query().Has("encryption") {
 					return false
 				}
@@ -404,7 +404,7 @@ func TestEncryption(t *testing.T) {
 				w.WriteHeader(c.status)
 				fmt.Fprint(w, c.body)
 				return true
-			}
+			})
 			got, err := s.Encryption(ctx)
 			if c.fails {
 				if fault.KindOf(err) != fault.Unavailable {

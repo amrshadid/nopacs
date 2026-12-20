@@ -73,6 +73,11 @@ func withoutKeyVariable(getenv func(string) string) func(string) string {
 // who the key is. Whatever goes wrong is the answer for this context alone.
 func (a *app) checkContext(ctx context.Context, timeout time.Duration, name string, c contexts.Context, current bool) checkDoc {
 	doc := checkDoc{contextDoc: docOf(name, c, current), Grants: []checkGrantDoc{}}
+	if c.Pending {
+		doc.State = contexts.StatePending
+		doc.Error = "an administrator has not decided the key request yet; nopacs key request status --context " + name + " asks"
+		return doc
+	}
 	res := contexts.Check(ctx, client.New, client.Config{
 		Server: c.Server, KeyFile: c.KeyFile, CAFile: c.CAFile, ClientCert: c.TLSClientCert, ClientKey: c.TLSClientKey,
 		Getenv: withoutKeyVariable(a.env.Getenv), Timeout: timeout,
@@ -129,8 +134,9 @@ func (a *app) checkOut(docs []checkDoc, current, path string) error {
 			failed++
 		}
 		if d.State == contexts.StateUp && d.VersionDiffers {
-			a.line("warning: the server of context " + d.Name + " is " + d.ServerVersion + " and this program is " +
-				version.Get().Version + "; they may not understand each other (see nopacs version)")
+			local, remote := version.Names(version.Get(), version.Info{Version: d.ServerVersion, Commit: d.ServerCommit})
+			a.line("warning: the server of context " + d.Name + " is " + output.Clean(remote) + " and this program is " +
+				local + "; they may not understand each other (see nopacs version)")
 		}
 	}
 	var err error

@@ -3,11 +3,13 @@
 package server
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect/v2"
 
@@ -196,6 +198,37 @@ func writeWireError(w http.ResponseWriter, p wire, code connect.Code, msg string
 	default:
 		writeHTTPError(w, ce)
 	}
+}
+
+// refusalLinger bounds how long a refused HTTP/1 request's body is still
+// read, after its refusal is written, before the connection closes: the
+// length of net/http's own delay against a reset on close
+// (rstAvoidanceDelay), about a round trip around the planet. A body that
+// has not ended by then is cut, and net/http adds that delay of its own
+// before the close, so such a connection is held about twice this.
+const refusalLinger = 500 * time.Millisecond
+
+// lingerAfterRefusal bounds the read of what is left of a refused HTTP/1
+// request's body to refusalLinger, or to the request's read bound when that
+// ends sooner. The answer says Connection: close. Were the connection closed
+// at once, while the client is still sending its body, the client's TCP
+// stack would take the close (a FIN, then a reset for the bytes the server
+// never read) before it had read the refusal: Node's HTTP client then
+// reports "write EPIPE" and a Connect client a transport failure in place of
+// UNAUTHENTICATED. So net/http goes on reading the body, up to 256 KiB,
+// until it ends or the bound passes, and only then closes, as RFC 9112 9.6
+// asks of a server that closes ("continues to read from the connection
+// until it receives a corresponding close by the client, or until the
+// server is reasonably certain that its own TCP stack has received the
+// client's acknowledgement"). A body that never ends holds the connection
+// no longer than the bound; one past 256 KiB is not read at all, and
+// net/http closes its writing side first and waits the same delay.
+func lingerAfterRefusal(ctx context.Context, w http.ResponseWriter) {
+	end := time.Now().Add(refusalLinger)
+	if b, ok := ctx.Value(readBoundKey{}).(readBound); ok && b.end.Before(end) {
+		end = b.end
+	}
+	_ = http.NewResponseController(w).SetReadDeadline(end)
 }
 
 // grpcWebTrailers returns the gRPC-Web trailer frame carrying ce's code,

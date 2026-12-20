@@ -13,6 +13,13 @@ import _ "embed"
 //go:embed third_party.txt
 var text string
 
-// Text returns the third-party notices, as generated from the modules the
-// binaries link.
-func Text() string { return text }
+// template is the notice of the head template the server's defacing
+// compiles in (data, not a Go module, so the generated file cannot list
+// it): its permission holds only while the notice appears in every copy.
+//
+//go:embed mni_template.txt
+var template string
+
+// Text returns the third-party notices: those generated from the modules
+// the binaries link, then the head template's.
+func Text() string { return text + "\n" + template }

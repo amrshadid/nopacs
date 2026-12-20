@@ -47,6 +47,8 @@ type receiverFlags struct {
 	forwardTo     []string
 	profile       string
 	asReceived    bool
+	// deface is the receiver's defacing mode (receiver_deface.go).
+	deface string
 	// imp are an import receiver's flags (receiver_import.go).
 	imp importFlags
 	// qr are a DIMSE receiver's Query/Retrieve flags (receiver_qr.go).
@@ -56,6 +58,9 @@ type receiverFlags struct {
 	commit commitFlags
 	// wl are a DIMSE receiver's worklist flags (receiver_worklist.go).
 	wl wlFlags
+	// rej are a DIMSE or stow receiver's rejection policy flags
+	// (receiver_rejection.go).
+	rej rejectionFlags
 }
 
 // receiverFieldFlags is the flag of each field of a receiver the server can
@@ -71,7 +76,7 @@ var receiverFieldFlags = fieldFlags{
 	"naming":                   {"naming-patient", "naming-study", "naming-series"},
 	"naming.patient":           {"naming-patient"}, "naming.study": {"naming-study"}, "naming.series": {"naming-series"},
 	"naming.extractors": {"naming-extract"}, "naming.preset": {"naming-preset"},
-	"deidentification": {"profile", "as-received"},
+	"deidentification": {"profile", "as-received"}, "deface": {"deface"},
 }
 
 // add registers the flags on a command. The flags that only make sense when
@@ -87,6 +92,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	f.qr.add(cmd, forSet)
 	f.commit.add(cmd, forSet)
 	f.wl.add(cmd, forSet)
+	f.rej.add(cmd, forSet)
 	fl.StringArrayVar(&f.allowKeys, "allow-key", nil, "stow: take requests made with the key of this id, which must also hold writer or more on the tenant; repeat for more keys")
 	fl.StringVar(&f.maxRequestSize, "max-request-size", "", "stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB)")
 	fl.StringVar(&f.storage, "storage", "", "the name of the tenant's storage that what arrives is archived to")
@@ -112,6 +118,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.profile, "profile", "", "de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3")
 	fl.BoolVar(&f.asReceived, "as-received", false, "archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it")
 	cmd.MarkFlagsMutuallyExclusive("profile", "as-received")
+	fl.StringVar(&f.deface, "deface", "", defaceFlagHelp)
 	if forSet {
 		fl.BoolVar(&f.noKeys, "no-keys", false, "stow: take requests from no key; the receiver stays closed until keys are listed again")
 		cmd.MarkFlagsMutuallyExclusive("allow-key", "no-keys")
@@ -325,6 +332,17 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 		dimse.Worklist = w
 		paths = append(paths, "dimse.worklist")
 	}
+	rp, given, err := f.rej.policy(cmd)
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case given && isStow:
+		stow.Rejections = rp
+		paths = append(paths, "stow.rejections")
+	case given:
+		dimse.Rejections = rp
+		paths = append(paths, "dimse.rejections")
+	}
 	n, err := f.naming.rule(cmd)
 	switch {
 	case err != nil:
@@ -337,6 +355,11 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 	}
 	if touch("namespace", "namespace") {
 		r.Namespace = f.namespace
+	}
+	if touch("deface", "deface") {
+		if r.Deface, err = parseDeface(f.deface); err != nil {
+			return nil, nil, err
+		}
 	}
 	if touch("quiet-period", "quiet_period") {
 		if r.QuietPeriod, err = parseDuration("quiet-period", f.quietPeriod); err != nil {
@@ -366,7 +389,7 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 var dimseFlags = []string{
 	"port", "bind-address", "aet", "allow-aet", "allow-from", "allow-aet-from", "any-caller", "no-callers",
 	"tls-certificate-file", "tls-private-key-file", "tls-client-ca-file", "no-tls", "sop-class", "transfer-syntax",
-	"qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "no-qr",
+	"qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "qr-transcode", "no-qr",
 }
 
 // isStow reports whether the flags describe a stow receiver: its --type on

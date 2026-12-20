@@ -27,6 +27,10 @@ var examplesDoNotReach = map[string]bool{
 	"MonitorService.Watch": true, "NodeService.UpdateNode": true, "ProfileService.ExplainProfile": true,
 	"QuarantineService.DecideQuarantinedFiles": true, "SenderService.TestSender": true, "TenantService.ReclaimTenant": true,
 	"WebhookService.SkipWebhookEvent": true, "WorklistService.CreateStep": true, "WorklistService.UpdateStep": true,
+	// A request is made to a server with no key, a request's status is asked
+	// with the key that request made, and an approval needs a request and its
+	// code: keyrequest_test.go runs all three against the fake.
+	"AccessService.RequestKey": true, "AccessService.KeyRequestStatus": true, "AccessService.ApproveKeyRequest": true,
 }
 
 // TestSurfacesAreCalledByTheirCommand guards the surfaces table's claim that

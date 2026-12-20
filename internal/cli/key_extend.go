@@ -86,6 +86,7 @@ the new end and the one it replaces.`,
 	}
 	cmd.Flags().StringVar(&by, "by", "", "add this length of time to the key's present end: a number and s, m, h, d or w, such as 30d")
 	cmd.Flags().StringVar(&until, "until", "", "the new end: a date (2027-01-31) or a time with its offset (RFC 3339)")
+	setFieldFlags(cmd, "", fieldFlags{"expire_time": {"until"}})
 	return cmd
 }
 

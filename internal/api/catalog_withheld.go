@@ -56,24 +56,63 @@ func withholdStudy(m *v1.Study) {
 }
 
 // seriesMessageFor returns s as the contract writes it for the caller: for a
-// masked key, without the values of a series archived as received. A series
+// masked key, without the values of a series archived as received, or with
+// those the tenant's mask m shows when it is on (nil when off). A series
 // whose instances are mixed counts: its values come from whichever file the
 // catalog read them from first, which may be the unprotected one. The row
 // says whether it was (CatalogSeries.AsReceived), so no instance is read.
-func seriesMessageFor(masked bool, s tenant.CatalogSeries) *v1.Series {
-	m := seriesMessage(s)
-	if masked && s.AsReceived {
-		withholdSeries(m)
+func seriesMessageFor(masked bool, m *readMask, s tenant.CatalogSeries) *v1.Series {
+	if m != nil && s.AsReceived {
+		m.series(&s, false)
+		out := seriesMessage(s)
+		out.ValuesWithheld = true
+		return out
 	}
-	return m
+	out := seriesMessage(s)
+	if masked && s.AsReceived {
+		withholdSeries(out)
+	}
+	return out
 }
 
 // studyMessageFor is seriesMessageFor for a study: one with a series archived
 // as received counts.
-func studyMessageFor(masked bool, s tenant.CatalogStudy) *v1.Study {
-	m := studyMessage(s)
-	if masked && s.AsReceived {
-		withholdStudy(m)
+func studyMessageFor(masked bool, m *readMask, s tenant.CatalogStudy) *v1.Study {
+	if m != nil && s.AsReceived {
+		m.study(&s, false)
+		out := studyMessage(s)
+		out.ValuesWithheld = true
+		return out
 	}
-	return m
+	out := studyMessage(s)
+	if masked && s.AsReceived {
+		withholdStudy(out)
+	}
+	return out
+}
+
+// listOriginals returns how a catalog list treats the rows archived as
+// received for the caller of d under the tenant's mask m: every row when
+// shown says the mask shows each value the list filters or sorts by, so the
+// rows that match, and their order, are what the caller could make of the
+// answers; the rows after the rest, in label order, otherwise; as
+// originalsFor when the mask is off.
+func listOriginals(d access.Decision, m *readMask, shown bool) tenant.Originals {
+	switch {
+	case m == nil:
+		return originalsFor(d)
+	case shown:
+		return tenant.OriginalsAll
+	}
+	return tenant.OriginalsHidden
+}
+
+// patientMessageFor returns s as the contract writes it for the caller:
+// under the tenant's mask m (nil when off), with its times as the mask
+// shows dates.
+func patientMessageFor(m *readMask, s tenant.CatalogPatient) *v1.Patient {
+	if m != nil {
+		m.patient(&s, false)
+	}
+	return patientMessage(s)
 }

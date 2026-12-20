@@ -424,8 +424,10 @@ func TestUnauthenticatedAnswerIsTheProtocols(t *testing.T) {
 		}
 	}
 	// Ready when every id has an entry, or the ids still without one are no
-	// more than the refusals the server says it dropped: waiting ten
-	// seconds for an entry that was dropped would only slow the run.
+	// more than the entries the server says it lost (dropped from a full
+	// queue, or taken and given up): waiting for an entry that was lost
+	// would only slow the run.
+	lost := func() uint64 { st := e.access.AuditStats(); return st.DroppedRefusals + st.DroppedWrites }
 	entries := allAudit(t, e, func(es []master.AuditEntry) bool {
 		seen := make(map[string]bool, len(es))
 		for _, en := range es {
@@ -437,7 +439,7 @@ func TestUnauthenticatedAnswerIsTheProtocols(t *testing.T) {
 				absent++
 			}
 		}
-		return absent <= e.access.AuditStats().DroppedRefusals
+		return absent <= lost()
 	})
 	byID := map[string][]master.AuditEntry{}
 	for _, en := range entries {
@@ -447,7 +449,12 @@ func TestUnauthenticatedAnswerIsTheProtocols(t *testing.T) {
 	// overwhelmed (a loaded machine fills the queue), and the server counts
 	// each one it drops: an entry may be missing only as often as the count
 	// says, so a lost entry that nothing counted still fails.
-	dropped := e.access.AuditStats().DroppedRefusals
+	dropped := lost()
+	defer func() {
+		if t.Failed() {
+			t.Logf("the audit writer's counts: %+v", e.access.AuditStats())
+		}
+	}()
 	var missing uint64
 	for _, c := range cells {
 		got := byID[c.got.id]
@@ -486,7 +493,10 @@ func TestUnauthenticatedAnswerIsTheProtocols(t *testing.T) {
 // late beside the expected ones is counted too.
 func allAudit(t *testing.T, e *env, ready func([]master.AuditEntry) bool) []master.AuditEntry {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	// The refusals' entries are written in batches behind the requests: a
+	// loaded runner writes thousands of them well after the last answer, so
+	// the wait is long, and it ends as soon as ready says they are there.
+	deadline := time.Now().Add(60 * time.Second)
 	for {
 		out := readAudit(t, e)
 		if ready == nil || ready(out) {

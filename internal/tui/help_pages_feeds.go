@@ -8,6 +8,12 @@ const (
 	topicWorklist   topic = "worklist"
 	topicInstEvents topic = "installationevents"
 	topicLinks      topic = "links"
+	// topicPackages is the page of download packages.
+	topicPackages topic = "packages"
+	// topicDatasets is the page of dataset snapshots.
+	topicDatasets topic = "datasets"
+	// topicStudyLinks is the page of study links.
+	topicStudyLinks topic = "studylinks"
 )
 
 // pagesFeeds are the pages of the screens that schedule a modality's work,
@@ -76,6 +82,68 @@ func pagesFeeds() map[topic]helpPage {
 				cmd("nopacs series link <tenant> <patient>/<study>/<series> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
 			},
 			more: "docs/use/links.md",
+		},
+		topicPackages: {
+			name: "download packages",
+			what: []string{
+				"A download package is a set (a patient, a study, a series, or what a search finds) frozen when it is made and served as one archive, a tar or a ZIP of stored files, behind one link that needs no key. A platform built on the archive hands the link to its user's browser or tool, which fetches straight from the archive and resumes a cut transfer by range.",
+				"A package is made in steps: pick what it holds and its shape, then a plan shows the files, the bytes and the exact length of each archive the server will serve, and what it leaves out; only then is the package made, and its link drawn once on a screen of its own. The server keeps only the link's hash, so a link that is lost cannot be shown again: make another package.",
+				"A package is ready (served), preparing (its bytes are being written; its link answers 503 until it is ready), gone (a member was deleted, replaced or edited since: its link answers 410 and a new package is made), revoked or ended. A key sees the packages it made; an admin on the tenant sees every package. The local socket's operator holds no key, so it makes none.",
+			},
+			keys: []keyHelp{
+				{"a", "make a package: asks what it holds and its shape, then shows the plan before anything is made"},
+				{"enter", "the selected package: where it stands, what it holds, its life and what it left out"},
+				{"r", "revoke the selected package: asks for its id; its link answers 410 Gone at once and a transfer under way is cut"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs dataset package create <tenant> <patient>/<study> --lifetime 2d", "make a package, with its plan first"),
+				cmd("nopacs dataset package list <tenant>", "the packages"),
+				cmd("nopacs dataset package revoke <tenant> <id> --yes", "end a link now"),
+			},
+			more: "docs/use/packages.md",
+		},
+		topicDatasets: {
+			name: "dataset snapshots",
+			what: []string{
+				"A dataset snapshot is a list that never changes: the instances a search or a list of UIDs named at one moment, each with the SHA-256 and size of its bytes, its revision and the profile that de-identified it. Make one before a model is trained or a study run, and which images it used has an exact answer later.",
+				"One digest stands for the whole list. Put it in a paper or beside the model: whoever keeps the list checks it with sha256sum, without the archive.",
+				"A snapshot copies no file and keeps none. A delete, a purge, a hold and a retention rule act as if it did not exist. Its instances are current (the same bytes are served), superseded (replaced or edited since), withdrawn (deleted) or offline (the same bytes, out of reach now). To keep the files, export the snapshot: a download package of those very bytes, which names what it lacks.",
+			},
+			keys: []keyHelp{
+				{"a", "make a snapshot of what a search finds (operator)"},
+				{"enter", "the selected snapshot: its moment, its size, its digest and its making"},
+				{"i", "on a snapshot: its instances, and what became of each"},
+				{"e", "on a snapshot: export its files as a download package, with the plan first"},
+				{"d", "on a snapshot: delete the list, and no file; asks for its id (operator)"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs dataset snapshot create <tenant> --search 'Modality == \"MR\"'", "make one"),
+				cmd("nopacs dataset snapshot resolve <tenant> <id>", "what became of each instance"),
+				cmd("nopacs dataset snapshot members <tenant> <id> --lines", "the list, as its digest is of it"),
+				cmd("nopacs dataset package create <tenant> --snapshot <id> --layout bagit", "export the files"),
+			},
+			more: "docs/use/datasets.md",
+		},
+		topicStudyLinks: {
+			name: "study links",
+			what: []string{
+				"A study link opens one study, read-only, in a DICOMweb viewer outside the archive, until it ends or is revoked. A platform built on the archive makes it with its own key and gives it to its user's viewer, so the platform's key never reaches a browser.",
+				"The link is drawn once, on a screen of its own: the server keeps only its SHA-256. A viewer takes it as its DICOMweb root, or takes the tenant's root with the token in a header. It opens the study as the archive holds it: a series that arrives later is seen, a relabel keeps the link, a deleted study is not found.",
+				"Links are off until an admin of the tenant sets study-link.enabled to true in the tenant's settings. Set back to false, it stops every open link at once, and those that have not expired open again when it is turned on.",
+				"A link is open, revoked or expired, and is listed for a day after its end. It reads as the key that made it and ends with that key. A key sees the links it made; an admin on the tenant sees every link.",
+			},
+			keys: []keyHelp{
+				{"a", "make a link: asks for the study, how long and what for, then draws the link once"},
+				{"enter", "the selected link: where it stands, the study it opens and its life"},
+				{"r", "revoke the selected link: asks for its id; its viewer is refused at once"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs setting set study-link.enabled true --tenant <tenant>", "let the tenant make and serve links"),
+				cmd("nopacs study link create <tenant> <patient>/<study> --lifetime 2d", "make a link"),
+				cmd("nopacs study link list <tenant> <patient>/<study>", "who may read a study from outside now"),
+				cmd("nopacs study link revoke <tenant> <id> --yes", "end a link now"),
+			},
+			more: "docs/use/study-links.md",
 		},
 	}
 }

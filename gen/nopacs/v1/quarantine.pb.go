@@ -303,6 +303,15 @@ const (
 	// through the pipeline again, once what refused it is mended. No
 	// details.
 	QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED QuarantineReason = 21
+	// The instance was rejected by a rejection note (quality, patient safety
+	// or incorrect worklist entry; a retention-expired one while still
+	// hidden) and is sent again: held, its bytes not kept (IHE RAD IOCM).
+	QuarantineReason_QUARANTINE_REASON_WAS_REJECTED QuarantineReason = 22
+	// Defacing is required for the series (DefaceMode REQUIRED) and could
+	// not be done; the detail names why in a fixed word (fit_too_poor,
+	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
+	// contours_reference_defaced for an RT Structure Set.
+	QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED QuarantineReason = 23
 )
 
 // Enum value maps for QuarantineReason.
@@ -330,6 +339,8 @@ var (
 		19: "QUARANTINE_REASON_WAS_DELETED",
 		20: "QUARANTINE_REASON_REPAIRS_DAMAGED",
 		21: "QUARANTINE_REASON_RECORD_REFUSED",
+		22: "QUARANTINE_REASON_WAS_REJECTED",
+		23: "QUARANTINE_REASON_DEFACE_FAILED",
 	}
 	QuarantineReason_value = map[string]int32{
 		"QUARANTINE_REASON_UNSPECIFIED":            0,
@@ -354,6 +365,8 @@ var (
 		"QUARANTINE_REASON_WAS_DELETED":            19,
 		"QUARANTINE_REASON_REPAIRS_DAMAGED":        20,
 		"QUARANTINE_REASON_RECORD_REFUSED":         21,
+		"QUARANTINE_REASON_WAS_REJECTED":           22,
+		"QUARANTINE_REASON_DEFACE_FAILED":          23,
 	}
 )
 
@@ -1965,7 +1978,7 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x12QuarantineDecision\x12#\n" +
 	"\x1fQUARANTINE_DECISION_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_DECISION_RELEASE\x10\x01\x12\x1e\n" +
-	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\xbe\x06\n" +
+	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\x87\a\n" +
 	"\x10QuarantineReason\x12!\n" +
 	"\x1dQUARANTINE_REASON_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_REASON_NOT_DICOM\x10\x01\x12,\n" +
@@ -1989,7 +2002,9 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	" QUARANTINE_REASON_BURNED_IN_RISK\x10\x12\x12!\n" +
 	"\x1dQUARANTINE_REASON_WAS_DELETED\x10\x13\x12%\n" +
 	"!QUARANTINE_REASON_REPAIRS_DAMAGED\x10\x14\x12$\n" +
-	" QUARANTINE_REASON_RECORD_REFUSED\x10\x15*\x8c\x01\n" +
+	" QUARANTINE_REASON_RECORD_REFUSED\x10\x15\x12\"\n" +
+	"\x1eQUARANTINE_REASON_WAS_REJECTED\x10\x16\x12#\n" +
+	"\x1fQUARANTINE_REASON_DEFACE_FAILED\x10\x17*\x8c\x01\n" +
 	"\x0fQuarantineState\x12 \n" +
 	"\x1cQUARANTINE_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15QUARANTINE_STATE_HELD\x10\x01\x12\x1d\n" +

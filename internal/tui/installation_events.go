@@ -261,8 +261,11 @@ func newInstallationEvents(c *ctx) (screen, tea.Cmd) {
 	l.paneRows, l.pane = 9, instPane
 	l.onMsg = instOnMsg
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
-		gen, rows := l.gen, instRows(c, instParamsOf(l))
-		return func() tea.Msg { return pageMsg{gen: gen, rows: rows, whole: true} }
+		// No call answers here, so the page is addressed to this screen: one
+		// sent bare reaches none, and a feed with no event yet would read
+		// "loading" until its first.
+		page := deliverMsg{to: l.id, msg: pageMsg{gen: l.gen, rows: instRows(c, instParamsOf(l)), whole: true}}
+		return func() tea.Msg { return page }
 	}
 	l.open = func(c *ctx, l listScreen, r row) tea.Cmd {
 		e, _ := r.ref.(*v1.Event)

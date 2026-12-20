@@ -237,6 +237,16 @@ type Handlers struct {
 	Nodes nopacsv1connect.NodeServiceHandler
 	// Worklist is WorklistService.
 	Worklist nopacsv1connect.WorklistServiceHandler
+	// Topics is TopicService.
+	Topics nopacsv1connect.TopicServiceHandler
+	// Rejections is RejectionService.
+	Rejections nopacsv1connect.RejectionServiceHandler
+	// Downloads is DownloadService.
+	Downloads nopacsv1connect.DownloadServiceHandler
+	// StudyLinks is StudyLinkService.
+	StudyLinks nopacsv1connect.StudyLinkServiceHandler
+	// Datasets is DatasetService.
+	Datasets nopacsv1connect.DatasetServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -266,6 +276,7 @@ func New(cfg Config) (Handlers, error) {
 		handoffs: cfg.Handoffs, cleanups: cfg.StorageCleanups, sealPause: cfg.SealPause,
 		switches: cfg.Switches, storageReports: cfg.StorageReports, holds: cfg.Holds, webhooks: cfg.Webhooks,
 		nodes: cfg.Nodes, tlsDir: cfg.TLSDir,
+		plans: &checkedread.Slots{Limits: func() (int, int) { return maxPlansPerCaller, maxPlansAtOnce }},
 	}
 	if c.webhooks == nil {
 		c.webhooks = noWebhooks{}
@@ -337,6 +348,11 @@ func New(cfg Config) (Handlers, error) {
 		Webhooks:    webhookService{c},
 		Nodes:       nodeService{c},
 		Worklist:    worklistService{c},
+		Topics:      topicService{c},
+		Rejections:  rejectionService{c},
+		Downloads:   downloadService{c},
+		StudyLinks:  studyLinkService{c},
+		Datasets:    datasetService{c},
 		c:           c,
 	}, nil
 }
@@ -370,6 +386,11 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterWebhookServiceHandler(srv, h.Webhooks)
 	nopacsv1connect.RegisterNodeServiceHandler(srv, h.Nodes)
 	nopacsv1connect.RegisterWorklistServiceHandler(srv, h.Worklist)
+	nopacsv1connect.RegisterTopicServiceHandler(srv, h.Topics)
+	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
+	nopacsv1connect.RegisterDownloadServiceHandler(srv, h.Downloads)
+	nopacsv1connect.RegisterStudyLinkServiceHandler(srv, h.StudyLinks)
+	nopacsv1connect.RegisterDatasetServiceHandler(srv, h.Datasets)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -429,6 +450,14 @@ type core struct {
 	// bounds holds the buckets that bound forward lookups and lookup
 	// imports (DeidService).
 	bounds rateBuckets
+	// layouts holds the layouts of the package parts being served.
+	layouts layoutCache
+	// plans counts the download packages being planned or made now, per
+	// caller and in all (maxPlansPerCaller, maxPlansAtOnce).
+	plans *checkedread.Slots
+	// makingDatasets holds the name of each tenant a dataset snapshot is being
+	// made in now (oneDataset).
+	makingDatasets sync.Map
 	// trials holds a place for each trial run or explanation running, at
 	// most MaxTrialsAtOnce, since each holds its files in memory.
 	trials chan struct{}
@@ -501,6 +530,12 @@ type core struct {
 		// exportPage, when positive, stands for the rows of a page of a
 		// bulk export, so a small tenant is read in several pages.
 		exportPage int
+		// sortRows, when positive, stands for the tenant's search.sort-rows,
+		// whose least value is far more rows than a test archives.
+		sortRows int64
+		// sortRowsRead, when set, is told the search.sort-rows read for a
+		// sorted search, so a test sees a tenant's own value reach it.
+		sortRowsRead func(n int64)
 		// probe, when set, stands for place.SystemProbe in the choice of a
 		// free port.
 		probe place.Probe
@@ -522,8 +557,30 @@ type core struct {
 		directoryProbe time.Duration
 		// backupLimit, when not zero, stands for backup.max-duration.
 		backupLimit time.Duration
+		// beforeLinkCheck, when set, runs just before an answer by a study
+		// link is judged for its first byte, so a test can end the link
+		// while the answer is planned.
+		beforeLinkCheck func()
+		// linkLookupFails, when set, is the error each later check of a
+		// study link meets, when it returns one, instead of the database's
+		// answer.
+		linkLookupFails func() error
 		// recheck, when not zero, stands for RecheckInterval in watchKey.
 		recheck time.Duration
+		// layoutBuilt, when set, is told each time a package part's layout
+		// is built, so a test sees a cached layout reused.
+		layoutBuilt func()
+		// packageRead, when set, runs before each read of a package member's
+		// bytes from the storage, with the request's context, so a test can
+		// hold a transfer open while it changes the package.
+		packageRead func(ctx context.Context)
+		// packageLookupFails, when set, is the error each check of a
+		// package during its transfer meets instead of the database's
+		// answer, so a test can make the lookup fail as a passing fault.
+		packageLookupFails func() error
+		// crcFilled, when set, is told each time a ZIP's plan reads an
+		// instance for its CRC-32.
+		crcFilled func()
 		// seriesFromCatalog, when set, serves a search of series by the
 		// keys the catalog also holds (modality, description, number) from
 		// the catalog's lists, as the search tables did not exist, so a test
@@ -540,6 +597,14 @@ type core struct {
 		// maxPassed, when positive, stands for webMaxPassed, so a test
 		// meets the bound on rows a search passes over with a few rows.
 		maxPassed int
+		// resultMade, when set, runs as each result of a DICOMweb search
+		// is made, before it is written, so a test counts how many a
+		// search has made while its client waits.
+		resultMade func()
+		// decodeWait, when positive, stands for decodeWait, so a test
+		// meets the bound of a DICOMweb read's wait for a place among the
+		// server's transcodes without waiting it out.
+		decodeWait time.Duration
 	}
 }
 
@@ -642,8 +707,14 @@ const (
 // request that did not complete with err. A refusal is refused; anything else
 // the caller was allowed to try is failed. The reason is the message the
 // caller may see, except for an internal fault, whose cause is only in the
-// log, under the same request id.
+// log, under the same request id, and an error that names the reason to
+// record in place of its message (recordedAs).
 func outcomeOf(err error) (master.Outcome, string) {
+	var r *recordedError
+	if errors.As(err, &r) {
+		outcome, _ := outcomeOf(r.error)
+		return outcome, r.reason
+	}
 	switch fault.KindOf(err) {
 	case fault.Denied:
 		return master.OutcomeRefused, fault.Message(err)
@@ -713,6 +784,11 @@ func (c *core) done(d access.Decision, st tenant.Store) {
 // same message as for no grant, so a later lookup cannot undo what the check
 // decided (access.proto, "A tenant that does not exist").
 func noTenant(d access.Decision) error {
+	if _, linked := d.Principal().StudyLink(); linked {
+		// A study link's holder is told what a bad key is told, as the check
+		// tells it of a tenant that is gone.
+		return fault.New(fault.Unauthenticated, access.MessageUnauthenticated)
+	}
 	if d.Principal().CanListTenants() {
 		return fault.New(fault.NotFound, access.MessageNoTenant)
 	}

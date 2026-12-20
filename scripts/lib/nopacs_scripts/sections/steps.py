@@ -2,7 +2,7 @@
 """The parts of scripts/prove/run.sh that are easier to say in Python.
 
 Each subcommand is one step of the proof, run by scripts/prove/run.sh against the
-real binary it started; none imports anything of NoPACs'. They share the
+real binary it started; none imports anything of nopacs'. They share the
 script's work directory:
 
   results.tsv  one line per named check: name, ok / FAIL / skipped, numbers
@@ -68,6 +68,9 @@ READ_PREFIXES = ("Get", "List", "WhoAmI")
 INIT_METHOD = "nopacs init"
 STARTED_METHOD = "nopacs.registry/CreateTenantStarted"
 STATE_METHOD = "nopacs.registry/SetTenantState"
+# What the server writes of itself when it starts serving and when it begins
+# to stop: one pair per run of the server, never a caller's request.
+LIFECYCLE_METHODS = ("server/started", "server/stopped")
 
 
 class Work:
@@ -134,6 +137,11 @@ def outcome_of(code):
 REQUEST_OF = {}
 FIELD1 = {}
 OPEN_METHODS = set()
+# The methods a caller without a key calls (a key request and its status):
+# their Role line says "none" and names no key. While key requests are off,
+# as in this proof, a caller with a valid key is answered as by a method
+# nothing serves.
+KEYLESS_METHODS = set()
 
 
 def block(text, start):
@@ -157,14 +165,16 @@ def contract_methods(proto_dir):
         with open(os.path.join(pkg_dir, name)) as f:
             raw_text = f.read()
         text = re.sub(r"//[^\n]*", "", raw_text)
-        open_names = set()
+        open_names, keyless_names = set(), set()
         for msg in re.finditer(r"\bmessage\s+(\w+)\s*\{", text):
             body = block(text, msg.end())
             f1 = re.search(r"(?:\b(repeated)\s+)?\b([\w.]+)\s+\w+\s*=\s*1\s*[;\[]", body)
             FIELD1[msg.group(1)] = ((f1.group(1) + " " if f1.group(1) else "") + f1.group(2)) if f1 else None
         # A method is open when the comment right above it says "Role: none;".
         for rpc in re.finditer(r"((?:[ \t]*//[^\n]*\n)+)[ \t]*rpc\s+(\w+)\s*\(", raw_text):
-            if re.search(r"Role:\s*none\s*;", rpc.group(1)):
+            if re.search(r"Role:\s*none\s*;\s*the\s+(caller\s+holds\s+no\s+key|key\s+of\s+the\s+request)", rpc.group(1)):
+                keyless_names.add(rpc.group(2))
+            elif re.search(r"Role:\s*none\s*;", rpc.group(1)):
                 open_names.add(rpc.group(2))
         for svc in re.finditer(r"service\s+(\w+)\s*\{", text):
             for rpc in re.finditer(r"\brpc\s+(\w+)\s*\(\s*(\w+)\s*\)\s*returns\s*\((\s*stream\b)?", block(text, svc.end())):
@@ -172,6 +182,8 @@ def contract_methods(proto_dir):
                 REQUEST_OF[key] = rpc.group(2)
                 if rpc.group(1) in open_names:
                     OPEN_METHODS.add(key)
+                if rpc.group(1) in keyless_names:
+                    KEYLESS_METHODS.add(key)
                 out.append(("nopacs.v1." + svc.group(1), rpc.group(1), "nopacs/v1/" + name, bool(rpc.group(3))))
     return out
 
@@ -693,7 +705,9 @@ def matrix(work, cl, methods, unserved, keys, args):
             # authenticated caller may ask, ListTenants, which lists the
             # tenants the key holds a grant on (none), and every other method
             # whose Role line says "none", read from the proto files.
-            if "%s/%s" % (svc, m) in OPEN_METHODS and m != "WhoAmI":
+            if "%s/%s" % (svc, m) in KEYLESS_METHODS:
+                send(client, svc, m, proto, {}, b"", "Bearer " + nogrant_key, nogrant_id, "keyless-keyed")
+            elif "%s/%s" % (svc, m) in OPEN_METHODS and m != "WhoAmI":
                 send(client, svc, m, proto, {}, b"", "Bearer " + nogrant_key, nogrant_id, "open-nogrant")
             elif m == "WhoAmI":
                 send(client, svc, m, proto, {}, b"", "Bearer " + nogrant_key, nogrant_id, "whoami-nogrant")
@@ -730,13 +744,14 @@ def matrix(work, cl, methods, unserved, keys, args):
     after = db_state(args.data_dir, args.lite_tenant)
 
     want = {"unauthenticated": UNAUTH_MESSAGE, "permission denied": DENIED_MESSAGE, "tenant-denied": DENIED_MESSAGE,
-            "not-found": NOT_FOUND_MESSAGE, "whoami-nogrant": "", "list-nogrant": "", "open-nogrant": "",
+            "not-found": NOT_FOUND_MESSAGE, "whoami-nogrant": "", "list-nogrant": "", "open-nogrant": "", "keyless-keyed": "no such method",
             "ns-unauthenticated": UNAUTH_MESSAGE, "ns-unimplemented": NO_SERVICE_MESSAGE}
     want_code = {"unauthenticated": "unauthenticated", "permission denied": "permissiondenied", "tenant-denied": "permissiondenied",
-                 "not-found": "notfound", "whoami-nogrant": "ok", "list-nogrant": "ok", "open-nogrant": "ok",
+                 "not-found": "notfound", "whoami-nogrant": "ok", "list-nogrant": "ok", "open-nogrant": "ok", "keyless-keyed": "unimplemented",
                  "ns-unauthenticated": "unauthenticated", "ns-unimplemented": "unimplemented"}
     n_methods = len(methods)
     n_open = len([1 for svc, m, _ in methods if "%s/%s" % (svc, m) in OPEN_METHODS and m != "WhoAmI"])
+    n_keyless = len([1 for svc, m, _ in methods if "%s/%s" % (svc, m) in KEYLESS_METHODS])
     names = {"grpcurl": "4.1", "python": "4.2", "curl": "4.3"}
     for client in clients:
         kinds = seen[client]
@@ -763,7 +778,7 @@ def matrix(work, cl, methods, unserved, keys, args):
         work.result(name, ok, detail, evidence)
 
     kind_check("4.4 a key with no grant: one permission-denied answer", "permission denied",
-               "%d served methods x 3 clients, one answer per client: PermissionDenied %r" % (n_methods - 2 - n_open, DENIED_MESSAGE))
+               "%d served methods x 3 clients, one answer per client: PermissionDenied %r" % (n_methods - 2 - n_open - n_keyless, DENIED_MESSAGE))
     open_ok = n_open > 0
     open_ev = []
     for client in clients:
@@ -774,6 +789,9 @@ def matrix(work, cl, methods, unserved, keys, args):
     work.result("4.16 a key with no grant may call the methods open to any authenticated caller", open_ok,
                 "%d methods whose Role line is none (%s) answered OK by 3 clients"
                 % (n_open, ", ".join(sorted(k.split("/")[1] for k in OPEN_METHODS if not k.endswith("/WhoAmI")))), open_ev)
+    kind_check("4.17 a key request's methods, called with a valid key while key requests are off, answer as a method nothing serves",
+               "keyless-keyed", "%d methods whose Role line names no key (%s) answered Unimplemented 'no such method', 3 clients"
+               % (n_keyless, ", ".join(sorted(k.split("/")[1] for k in KEYLESS_METHODS))), n_keyless > 0)
     kind_check("4.5 a key with no grant may still ask who it is", "whoami-nogrant", "WhoAmI answered OK to the key with no grant, 3 clients")
     # The list must hold no tenant: an empty message, whatever the client.
     empty = {"grpcurl": "Response contents:\n{}\n", "python": "|body=b''", "curl": "\n{}"}
@@ -1015,7 +1033,7 @@ def cmd_audit(work, args):
     for e in entries:
         if id(e) in used and e.get("method") == "/nopacs.v1.TenantService/CreateTenant":
             started.add(e.get("requestId"))
-    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "tui": 0, "after the stop": 0, "command reads": 0}
+    unexpected, counts = [], {"init": 0, "started": 0, "state": 0, "lifecycle": 0, "tui": 0, "after the stop": 0, "command reads": 0}
     # Reads a command of the command line makes beside its own request, by the
     # method the ledger names for the command: "setting set" reads the
     # setting's definition to check the value before setting it, and "key
@@ -1049,6 +1067,8 @@ def cmd_audit(work, args):
             counts["init"] += 1
         elif m == STARTED_METHOD and e.get("requestId") in started:
             counts["started"] += 1
+        elif m in LIFECYCLE_METHODS and e.get("localUserId") == "server" and e.get("details", {}).get("listen"):
+            counts["lifecycle"] += 1
         elif m == STATE_METHOD:
             counts["state"] += 1
             d = e.get("details", {})
@@ -1072,8 +1092,8 @@ def cmd_audit(work, args):
     if tui is not None and not tui_lists:
         ev.append("no ListTenants by the interactive program in its window")
     work.result("8.2 nothing in the audit log that the proof did not do", ok,
-                "%d entries in %d log(s); beside the proof's requests: %d by init, %d creation-started, %d state changes (%s), %d by the interactive program (%d ListTenants), %d reads after the stop, %d reads made by commands; %d unexpected"
-                % (len(entries), len(set(e["log"] for e in entries)), counts["init"], counts["started"], counts["state"],
+                "%d entries in %d log(s); beside the proof's requests: %d by init, %d creation-started, %d server starts and stops, %d state changes (%s), %d by the interactive program (%d ListTenants), %d reads after the stop, %d reads made by commands; %d unexpected"
+                % (len(entries), len(set(e["log"] for e in entries)), counts["init"], counts["started"], counts["lifecycle"], counts["state"],
                    ", ".join(states) or "none", counts["tui"], tui_lists, counts["after the stop"], counts["command reads"], len(unexpected)), ev)
     return 1 if work.failed else 0
 

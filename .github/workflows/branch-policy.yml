@@ -9,7 +9,10 @@ name: Branch policy
 #
 # A pull request into main also names a version no release has yet: each merge
 # into main publishes a release of the version in the file VERSION, so a merge
-# that kept an old version would publish nothing.
+# that kept an old version would publish nothing. One exception: a pull
+# request that changes documentation only (.github/actions/changes) may keep
+# the released version; its merge publishes the documentation site and no
+# release, so a fix to a page goes live without a new version.
 #
 # It also runs on pull requests into develop, where it always passes. A check
 # belongs to a commit, not to a pull request: a pull request refused here and
@@ -55,7 +58,8 @@ jobs:
 
       # Only for main: the release workflow publishes v<VERSION> when main
       # moves, and a version already tagged would make the merge publish
-      # nothing. The pull request's own files are read, never run.
+      # nothing. The source is develop of this repository (checked above),
+      # so the files read here have been merged after their own checks.
       - name: Check out
         if: github.base_ref == 'main'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,8 +68,15 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: VERSION names a version with no release yet
+      - name: What the pull request changes
         if: github.base_ref == 'main'
+        id: changes
+        uses: ./.github/actions/changes
+
+      - name: VERSION names a version with no release yet, or only documentation changes
+        if: github.base_ref == 'main'
+        env:
+          CODE: ${{ steps.changes.outputs.code }}
         run: |
           v=$(tr -d '[:space:]' < VERSION)
           if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
@@ -73,7 +84,11 @@ jobs:
             exit 1
           fi
           if git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
-            echo "::error::v$v is released already. Raise VERSION on develop before merging into main."
+            if [ "$CODE" = false ]; then
+              echo "v$v is released already and this changes documentation only: the merge publishes the site, no release."
+              exit 0
+            fi
+            echo "::error::v$v is released already. Raise VERSION on develop before merging into main, or change documentation only."
             exit 1
           fi
           echo "This merge publishes v$v."

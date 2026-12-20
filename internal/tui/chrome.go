@@ -51,7 +51,7 @@ func crumbOf(c *ctx, s screen) string {
 
 // path is the parts of the path from the menu to the screen on top.
 func (m model) path() []string {
-	parts := []string{"NoPACs"}
+	parts := []string{"nopacs"}
 	for _, s := range m.stack[1:] {
 		parts = append(parts, crumbOf(m.c, s))
 	}
@@ -88,7 +88,8 @@ func serverTexts(c *ctx) []string {
 	long := short
 	if versionWarning(c.server) != "" {
 		local := clean(version.Get().Version)
-		long = short + " (this program is " + local + ": they may not understand each other)"
+		l, r := version.Names(version.Get(), c.server)
+		long = "server " + clean(r) + " (this program is " + clean(l) + ": they may not understand each other)"
 		short = short + " (differs from " + local + ")"
 		return []string{where + "  " + long, where + "  " + short, short, "server " + ver + " (differs)"}
 	}
@@ -415,5 +416,11 @@ func (m model) hints() string {
 	}
 	_, guarded := m.top().(guard)
 	help := !m.top().editing() && !guarded
-	return c.st.faint(fitKeys(m.top().keys(), c.w, help))
+	keys := m.top().keys()
+	if m.top().editing() && !guarded {
+		// A screen taking text has the letters, ? among them, so its help is
+		// one key that is no letter.
+		keys = append(keys[:len(keys):len(keys)], keyHelp{helpKey, "help"})
+	}
+	return c.st.faint(fitKeys(keys, c.w, help))
 }

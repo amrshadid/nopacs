@@ -1,10 +1,10 @@
 # Is the server up
 
-<!-- description: Check a NoPACs server step by step: does it answer, does it take your key, is the archive healthy, and what is it doing. -->
+<!-- description: Check a nopacs server step by step: does it answer, does it take your key, is the archive healthy, and what is it doing. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Troubleshooting](troubleshooting.md) · [Install](../start/install.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Troubleshooting](troubleshooting.md) · [Install](../start/install.md)
 
-This page is for an operator who needs to know whether a NoPACs server is up.
+This page is for an operator who needs to know whether a nopacs server is up.
 Four questions come one after another, and each has its own answer: does the
 server answer at all, does it take my key, is the archive it serves healthy, and
 what is it doing. This page asks them in that order. Every command below was run
@@ -54,7 +54,7 @@ what a probe reads:
 | 2 | Wrong usage, such as naming no server. |
 | 4 | The service named with `--service` is not one the server knows. |
 | 5 | The server's certificate is not one the command trusts (give `--ca-file`). |
-| 9 | Nothing answered: no socket, a refused connection, or not a NoPACs server. One line on standard error says why. |
+| 9 | Nothing answered: no socket, a refused connection, or not a nopacs server. One line on standard error says why. |
 
 ```sh
 $ nopacs health --data-dir /srv/demo/data
@@ -173,7 +173,7 @@ no answer from 127.0.0.1:18443: failed to connect to all addresses; last error: 
 The first exits 0, the second 2 (1 would be `NOT_SERVING`).
 
 A bare gRPC call of the standard's method over TLS, made with `grpcio` and no
-NoPACs code, answers the two bytes of `HealthCheckResponse{status: SERVING}`:
+nopacs code, answers the two bytes of `HealthCheckResponse{status: SERVING}`:
 
 ```sh
 $ python3 -c '
@@ -196,7 +196,7 @@ It exits 0 when the server is `SERVING` and non-zero otherwise.
 ## In Kubernetes and in a container
 
 The native gRPC probe of Kubernetes (`grpc:` in a probe) makes an unencrypted
-call, and the network listener of NoPACs speaks TLS (plain HTTP only on a
+call, and the network listener of nopacs speaks TLS (plain HTTP only on a
 loopback address), so that probe cannot reach it. Use an `exec` probe that asks
 the server on its local socket from inside the container, with the program the
 image already holds. `nopacs health` needs no key and no network, and it asks
@@ -216,7 +216,7 @@ readinessProbe:
 ```
 
 This probe was **not run** in a cluster. The image's `HEALTHCHECK`, which is the
-same command ([Running NoPACs in a container](containerization.md)), was run in a
+same command ([Running nopacs in a container](containerization.md)), was run in a
 container: `docker ps` showed `(healthy)` once the server was up. The command
 itself was run against a real server, on its local socket and over TLS, with the
 outputs shown [above](#ask-it-with-the-command-line). A server that is draining
@@ -263,7 +263,7 @@ $ echo $?
 |---|---|---|
 | `up` | The server serves and took the key. | Nothing. |
 | `not serving` | The health service answered `NOT_SERVING`: a stop signal came and the server is draining. No key was sent to it. | Wait a moment, then check again; it is rarely seen, because the listeners close at once. |
-| `down: <reason>` | No answer to the health service: nothing listens, the connection or its certificate failed, the address is not a NoPACs server (`the server has no health service`), or something in front of it refused the call (`the server refused the health call: ...`). | Is the server running (`systemctl status nopacs`)? Is the address right? Is `--ca-file` the authority that made the certificate? |
+| `down: <reason>` | No answer to the health service: nothing listens, the connection or its certificate failed, the address is not a nopacs server (`the server has no health service`), or something in front of it refused the call (`the server refused the health call: ...`). | Is the server running (`systemctl status nopacs`)? Is the address right? Is `--ca-file` the authority that made the certificate? |
 | `key refused: <reason>` | The server serves and did not take the key: unknown, expired, revoked, or used from a network it is not limited to; or the key file or the TLS client certificate file cannot be read, or the key file is not private. The health call carries no client certificate (the server asks for one on a connection but requires none), so an unreadable certificate file shows here, after the server was found serving. | Make a new key and `nopacs context add --replace`, or fix the file the reason names. |
 
 Both questions share one deadline, 5 seconds for a context (`--timeout` changes
@@ -310,7 +310,7 @@ no sender
 A tenant whose database does not answer shows that line instead of counts, while
 the receivers and senders, which the server holds in memory, are still shown.
 `nopacs tenant watch <tenant>` follows the changes as they happen
-([Running NoPACs](running.md#make-a-tenant-that-receives)).
+([Running nopacs](running.md#make-a-tenant-that-receives)).
 
 ## What it is doing
 

@@ -26,7 +26,7 @@ const jobColumns = `id, kind, sender, patient_label, study_label, series_label, 
 	created_by_key, created, started, state_at, ended_at, retry_of, retry_job, listed, series, series_done, instances, bytes,
 	sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_not_listed,
 	bound_at, list_work, retry_listed, target_listed, retry_after, list_study, list_series, list_id, failures_listed,
-	progress_at, progress_mark, deid_mode, profile_name, profile_version`
+	progress_at, progress_mark, deid_mode, profile_name, profile_version, masked`
 
 // jobRow is a job as its row holds it: what a read answers, and how far its
 // listing got.
@@ -57,7 +57,7 @@ func scanJob(row Row) (jobRow, error) {
 		&j.RetryOf, &j.RetryJob, &c.Listed, &c.Series, &c.SeriesDone, &c.Instances, &c.Bytes, &c.InstancesSent, &c.BytesSent,
 		&c.InstancesWarned, &c.BytesWarned, &c.InstancesRefused, &c.BytesRefused, &j.FailuresNotListed,
 		&bound, &r.listWork, &r.retryListed, &r.targetListed, &r.retryAfter, &r.listStudy, &r.listSeries, &r.listID,
-		&r.listed, &progressAt, &r.progressMark, &mode, &j.Profile.Name, &j.Profile.Version)
+		&r.listed, &progressAt, &r.progressMark, &mode, &j.Profile.Name, &j.Profile.Version, &j.Masked)
 	j.Kind, j.State, j.Mode = tenant.JobKind(kind), tenant.JobState(state), tenant.DeidMode(mode)
 	j.Created, j.Started, j.StateTime, j.Ended = created.T, started.T, stateAt.T, endedAt.T
 	r.bound, r.progressAt = bound.T, progressAt.T
@@ -98,6 +98,8 @@ type newJob struct {
 	retryListed, targetListed bool
 	listStudy, listSeries     string
 	listID                    int64
+	// masked says a masked key made it (tenant.Job.Masked).
+	masked bool
 }
 
 // insertJob writes a new job, queued, and queues its listing unit; it
@@ -113,13 +115,13 @@ func (k Sending) insertJob(ctx context.Context, tx SendingTx, n newJob) (tenant.
 		receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
 		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
 		series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
-		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
+		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version, masked)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?,
-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, ?, ?, ?) ON CONFLICT (unique_key) DO NOTHING`,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, ?, ?, ?, ?) ON CONFLICT (unique_key) DO NOTHING`,
 		n.id, string(n.kind), n.sender, n.target.PatientLabel, n.target.StudyLabel, n.target.SeriesLabel, n.receptionID, n.receiver, key,
 		k.D.Bool(false), n.keyID, k.D.Time(n.created), k.D.Time(n.created), k.D.Time(n.bound), n.retryOf, listWork,
 		k.D.Bool(false), k.D.Bool(n.retryListed), k.D.Bool(n.targetListed), n.listStudy, n.listSeries, n.listID,
-		string(n.mode), n.profile.Name, n.profile.Version)
+		string(n.mode), n.profile.Name, n.profile.Version, k.D.Bool(n.masked))
 	if err != nil || changed == 0 {
 		return tenant.Job{}, nil, err
 	}
@@ -236,7 +238,7 @@ func (k Sending) CreateJob(ctx context.Context, j tenant.NewJob, audit master.Au
 			}
 		}
 		job, e, err := k.insertJob(ctx, tx, newJob{kind: kind, mode: j.Mode, profile: j.Profile, id: j.ID, sender: j.Sender,
-			keyID: audit.KeyID, target: j.Target, created: j.Created, bound: j.Created, retryListed: true})
+			keyID: audit.KeyID, target: j.Target, created: j.Created, bound: j.Created, retryListed: true, masked: tenant.MaskedJob(audit)})
 		if err != nil {
 			return err
 		}
@@ -285,7 +287,7 @@ func (k Sending) jobBinding(f tenant.JobFilter) string {
 		states[i] = string(s)
 	}
 	return k.Host.Binding(strings.Join(states, ","), strconv.FormatBool(f.InProgress), f.Sender, MicrosText(f.Since),
-		MicrosText(f.Until))
+		MicrosText(f.Until), strconv.FormatBool(f.HideUnmaskedTopicsBatch))
 }
 
 // JobsQuery returns the statement and arguments of one page of ListJobs.
@@ -311,6 +313,17 @@ func (d SendingDialect) JobsQuery(f tenant.JobFilter, after *TimePosition, limit
 	}
 	if !f.Until.IsZero() {
 		where, args = append(where, "created < ?"), append(args, d.Time(f.Until))
+	}
+	if f.HideUnmaskedTopicsBatch {
+		// A scalar subquery, never an IN or EXISTS the planner may hash
+		// whole: each job's check is a probe of the part's key. A
+		// topics_batch job whose part is missing compares null and is left
+		// out, so the rule fails closed.
+		where, args = append(where, "(kind <> 'topics_batch' OR (SELECT t.masked FROM topics_batch_jobs t WHERE t.job_id = jobs.id) = ?)"),
+			append(args, d.Bool(true))
+		// A rejection's job is never a masked key's (the key that asks for
+		// the list hides changes of topics by search, so it is masked).
+		where = append(where, "kind <> 'rejection'")
 	}
 	if after != nil {
 		where, args = append(where, "(created, id) < (?, ?)"), append(args, d.Time(after.At), after.ID)
@@ -528,6 +541,12 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 		if first.job.Kind == tenant.JobSearchBackfill {
 			return tenant.Precondition("a search backfill job is not retried; a new one fills the attributes still building")
 		}
+		if first.job.Kind == tenant.JobRejection {
+			return tenant.Precondition("a rejection's job is not retried; the rejection's targets left are applied by the server")
+		}
+		if first.job.Kind == tenant.JobTopicsBatch {
+			return tenant.Precondition("a change of topics by search is not retried; a new one changes the rows its search still finds")
+		}
 		if first.job.Kind == tenant.JobDeleteBatch {
 			return tenant.Precondition("a batch delete job is not retried; a new preview and batch delete what is still to delete")
 		}
@@ -586,7 +605,7 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 			id: newID, sender: old.job.Sender, keyID: audit.KeyID,
 			target: old.job.Target, receptionID: old.job.ReceptionID, receiver: old.job.Receiver, created: now,
 			bound: old.bound, retryOf: id, targetListed: c.Listed, listStudy: old.listStudy, listSeries: old.listSeries,
-			listID: old.listID})
+			listID: old.listID, masked: old.job.Masked || tenant.MaskedJob(audit)})
 		if err != nil {
 			return err
 		}

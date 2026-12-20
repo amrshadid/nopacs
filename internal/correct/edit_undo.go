@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"io"
 	"slices"
@@ -171,8 +170,8 @@ func oldSeriesOf(edits []tenant.EditedInstance) ([]*oldSeries, error) {
 			if len(kept.raw) == 0 {
 				continue
 			}
-			var line sidecar.Instance
-			if err := json.Unmarshal(kept.raw, &line); err != nil {
+			line, err := sidecar.ParseInstance(kept.raw)
+			if err != nil {
 				return nil, fault.Wrap(fault.Internal, err, "an edit's kept line cannot be read")
 			}
 			kept.into[in.UID] = line

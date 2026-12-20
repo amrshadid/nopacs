@@ -8,7 +8,7 @@ Usage:
 The key is read from the environment variable NOPACS_STOW_KEY, never from
 the command line, and sent as a bearer token.
 
-store, with dicomweb-client, a client that is not NoPACs':
+store, with dicomweb-client, a client that is not nopacs':
 
   * stores every file in one request into the study the UID names
     (DICOMwebClient.store_instances, PS3.18 10.5) and checks the answer's

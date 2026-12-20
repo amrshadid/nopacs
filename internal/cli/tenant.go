@@ -29,7 +29,7 @@ func (a *app) whenOr(ts *timestamppb.Timestamp, absent string) string {
 
 // newTenant builds the tenant noun.
 func (a *app) newTenant() *cobra.Command {
-	return group("tenant", "Create, list, show, check, watch, delete, restore and hand off tenants",
+	return group("tenant", "Create, list, show, watch, delete, restore and hand off tenants",
 		`A tenant is an independent archive inside an installation, with its own
 database. These commands need the admin role on the installation, except list
 and show, which need the reader role, and status and watch, which need the
@@ -93,7 +93,7 @@ environment variable or the file that holds the database's address (a
 connection URI with its login and password). The address is a secret, so it is
 never an argument: it is read from the variable or the file, sent to the server
 over the connection, and never printed. The database and its login must exist
-before this command runs; NoPACs makes only the tables.
+before this command runs; nopacs makes only the tables.
 
 A tenant's name is 1 to 63 lowercase letters, digits and hyphens, starting with
 a letter. It is used in paths on the server, so nothing else is accepted.

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
@@ -63,6 +64,12 @@ const (
 	// quarantine.warn-age or quarantine.warn-bytes, or recovering
 	// (quarantine_aging.go).
 	EventQuarantineAging EventType = "quarantine_aging"
+	// EventHoldChanged is a hold placed, released, or found on a storage and
+	// made active (event_retention.go).
+	EventHoldChanged EventType = "hold_changed"
+	// EventRetentionClock is retention paused for its clock, or resumed
+	// (event_retention.go).
+	EventRetentionClock EventType = "retention_clock"
 )
 
 // EventTypes returns every event type, in the contract's order.
@@ -70,11 +77,14 @@ func EventTypes() []EventType {
 	return []EventType{EventAssociationFailed, EventReceptionStep, EventFileQuarantined, EventQuarantineDecided,
 		EventReceiverHealth, EventStorageSpace, EventFramesAdded, EventJobStep, EventJobProgress, EventSenderHealth,
 		EventScrubFinding, EventCatalogChanged, EventCatalogRebuilt, EventReplicaBehind, EventStorageSwitched,
-		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventStudyMoved, EventPatientMerged, EventStudySettled,
+		EventHoldChanged, EventRetentionClock, EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventStudyMoved, EventPatientMerged, EventStudySettled,
 		EventWebhookHealth, EventQRRefused, EventCommitmentRequested, EventCommitmentAnswered, EventCommitmentRefused,
 		EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled, EventWorklistStepRemoved, EventWorklistRefused,
 		EventMPPSInProgress, EventMPPSCompleted, EventMPPSDiscontinued, EventStudyCompleted, EventRetentionDue,
-		EventKeyChanged, EventGrantChanged, EventTenantChanged, EventConfigChanged, EventMPPSExpired, EventReceptionProgress}
+		EventKeyChanged, EventGrantChanged, EventTenantChanged, EventConfigChanged, EventMPPSExpired, EventReceptionProgress, EventTopicsChanged,
+		EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired,
+		EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone,
+		EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired}
 }
 
 // Valid reports whether t is one of EventTypes.
@@ -97,7 +107,11 @@ func ValidateEventTypes(types []EventType) error {
 	}
 	for _, t := range types {
 		if !t.Valid() {
-			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, study_moved, patient_merged, study_settled, webhook_health, qr_refused, commitment_requested, commitment_answered, commitment_refused, worklist_step_created, worklist_step_updated, worklist_step_canceled, worklist_step_removed, worklist_refused, mpps_in_progress, mpps_completed, mpps_discontinued, study_completed, retention_due, key_changed, grant_changed, tenant_changed, config_changed, mpps_expired, reception_progress")
+			names := make([]string, len(EventTypes()))
+			for i, known := range EventTypes() {
+				names[i] = string(known)
+			}
+			return invalid("an event type is one of " + strings.Join(names, ", "))
 		}
 	}
 	return nil
@@ -184,95 +198,115 @@ func NewEvent(p EventPayload, at time.Time) (EventRecord, error) {
 // (EventPage.Unreadable). A reader skips both and takes their cursor, so one
 // row never stops a feed.
 func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
-	var p EventPayload
-	switch t {
-	case EventAssociationFailed:
-		p = &AssociationFailed{}
-	case EventReceptionStep:
-		p = &ReceptionStepReached{}
-	case EventReceptionProgress:
-		p = &ReceptionProgressed{}
-	case EventFileQuarantined:
-		p = &FileQuarantined{}
-	case EventQuarantineDecided:
-		p = &QuarantineDecided{}
-	case EventReceiverHealth:
-		p = &ReceiverHealthChanged{}
-	case EventStorageSpace:
-		p = &StorageSpaceChanged{}
-	case EventFramesAdded:
-		p = &FramesAdded{}
-	case EventJobStep:
-		p = &JobStepReached{}
-	case EventJobProgress:
-		p = &JobProgressed{}
-	case EventSenderHealth:
-		p = &SenderHealthChanged{}
-	case EventScrubFinding:
-		p = &ScrubFindingChanged{}
-	case EventCatalogChanged:
-		p = &CatalogChanged{}
-	case EventCatalogRebuilt:
-		p = &CatalogRebuilt{}
-	case EventStorageSwitched:
-		p = &StorageSwitched{}
-	case EventReplicaBehind:
-		p = &ReplicaBehind{}
-	case EventQuarantineAging:
-		p = &QuarantineAgingChanged{}
-	case EventSenderAllowIdentified:
-		p = &SenderAllowIdentifiedChanged{}
-	case EventStudyMoved:
-		p = &StudyMoved{}
-	case EventPatientMerged:
-		p = &PatientMerged{}
-	case EventQuota:
-		p = &QuotaChanged{}
-	case EventStudySettled:
-		p = &StudySettled{}
-	case EventWebhookHealth:
-		p = &WebhookHealthChanged{}
-	case EventQRRefused:
-		p = &QRRefused{}
-	case EventCommitmentRequested:
-		p = &CommitmentRequested{}
-	case EventCommitmentAnswered:
-		p = &CommitmentAnswered{}
-	case EventCommitmentRefused:
-		p = &CommitmentRefused{}
-	case EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled:
-		p = &WorklistStepChanged{typ: t}
-	case EventWorklistStepRemoved:
-		p = &WorklistStepRemoved{}
-	case EventWorklistRefused:
-		p = &WorklistRefused{}
-	case EventMPPSInProgress:
-		p = &MPPSInProgressEvent{}
-	case EventMPPSCompleted:
-		p = &MPPSCompletedEvent{}
-	case EventMPPSDiscontinued:
-		p = &MPPSDiscontinuedEvent{}
-	case EventMPPSExpired:
-		p = &MPPSExpiredEvent{}
-	case EventStudyCompleted:
-		p = &StudyCompleted{}
-	case EventRetentionDue:
-		p = &RetentionDue{}
-	case EventKeyChanged:
-		p = &KeyChanged{}
-	case EventGrantChanged:
-		p = &GrantChanged{}
-	case EventTenantChanged:
-		p = &LifecycleChanged{}
-	case EventConfigChanged:
-		p = &ConfigChanged{}
-	default:
+	p := NewEventPayload(t)
+	if p == nil {
 		return nil, true
 	}
 	if err := json.Unmarshal([]byte(payload), p); err != nil || p.validate() != nil {
 		return nil, false
 	}
 	return p, true
+}
+
+// NewEventPayload returns an empty payload of the type the events of type t
+// carry, or nil for a type this version does not know: the one list of which
+// payload belongs to which type.
+func NewEventPayload(t EventType) EventPayload {
+	switch t {
+	case EventAssociationFailed:
+		return &AssociationFailed{}
+	case EventReceptionStep:
+		return &ReceptionStepReached{}
+	case EventReceptionProgress:
+		return &ReceptionProgressed{}
+	case EventFileQuarantined:
+		return &FileQuarantined{}
+	case EventQuarantineDecided:
+		return &QuarantineDecided{}
+	case EventReceiverHealth:
+		return &ReceiverHealthChanged{}
+	case EventStorageSpace:
+		return &StorageSpaceChanged{}
+	case EventFramesAdded:
+		return &FramesAdded{}
+	case EventJobStep:
+		return &JobStepReached{}
+	case EventJobProgress:
+		return &JobProgressed{}
+	case EventSenderHealth:
+		return &SenderHealthChanged{}
+	case EventScrubFinding:
+		return &ScrubFindingChanged{}
+	case EventCatalogChanged:
+		return &CatalogChanged{}
+	case EventCatalogRebuilt:
+		return &CatalogRebuilt{}
+	case EventStorageSwitched:
+		return &StorageSwitched{}
+	case EventReplicaBehind:
+		return &ReplicaBehind{}
+	case EventQuarantineAging:
+		return &QuarantineAgingChanged{}
+	case EventHoldChanged:
+		return &HoldChanged{}
+	case EventRetentionClock:
+		return &RetentionClockChanged{}
+	case EventSenderAllowIdentified:
+		return &SenderAllowIdentifiedChanged{}
+	case EventStudyMoved:
+		return &StudyMoved{}
+	case EventPatientMerged:
+		return &PatientMerged{}
+	case EventQuota:
+		return &QuotaChanged{}
+	case EventStudySettled:
+		return &StudySettled{}
+	case EventWebhookHealth:
+		return &WebhookHealthChanged{}
+	case EventQRRefused:
+		return &QRRefused{}
+	case EventCommitmentRequested:
+		return &CommitmentRequested{}
+	case EventCommitmentAnswered:
+		return &CommitmentAnswered{}
+	case EventCommitmentRefused:
+		return &CommitmentRefused{}
+	case EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled:
+		return &WorklistStepChanged{typ: t}
+	case EventWorklistStepRemoved:
+		return &WorklistStepRemoved{}
+	case EventWorklistRefused:
+		return &WorklistRefused{}
+	case EventMPPSInProgress:
+		return &MPPSInProgressEvent{}
+	case EventMPPSCompleted:
+		return &MPPSCompletedEvent{}
+	case EventMPPSDiscontinued:
+		return &MPPSDiscontinuedEvent{}
+	case EventMPPSExpired:
+		return &MPPSExpiredEvent{}
+	case EventStudyCompleted:
+		return &StudyCompleted{}
+	case EventRetentionDue:
+		return &RetentionDue{}
+	case EventKeyChanged:
+		return &KeyChanged{}
+	case EventGrantChanged:
+		return &GrantChanged{}
+	case EventTenantChanged:
+		return &LifecycleChanged{}
+	case EventConfigChanged:
+		return &ConfigChanged{}
+	case EventTopicsChanged:
+		return &TopicsChanged{}
+	case EventRejectionReceived, EventRejectionApplied, EventRejectionIgnored, EventRejectionWithdrawn, EventRejectionExpired:
+		return &RejectionChanged{typ: t}
+	case EventDownloadReady, EventDownloadExpired, EventDownloadRevoked, EventDownloadGone:
+		return &DownloadChanged{typ: t}
+	case EventStudyLinkMade, EventStudyLinkRevoked, EventStudyLinkExpired:
+		return &StudyLinkChanged{typ: t}
+	}
+	return nil
 }
 
 // AssociationFailure is why a receiver turned a caller away, the contract's
@@ -328,7 +362,18 @@ type AssociationFailed struct {
 	Count int64 `json:"count"`
 	// Hosts is how many distinct hosts it stands for: 1 with a caller.
 	Hosts int64 `json:"hosts"`
+	// SOPClasses are the SOP classes the caller proposed, with
+	// no_acceptable_context and a caller: the first MaxProposedClasses of
+	// them that are well-formed UIDs, as the first failure of the group
+	// proposed them. Empty for every other failure, and in an event written
+	// before they were kept.
+	SOPClasses []string `json:"sop_classes,omitempty"`
 }
+
+// MaxProposedClasses is the most SOP classes an AssociationFailed names: a
+// caller may propose 128 (PS3.8 9.3.2.2), and the first of them say what it
+// is.
+const MaxProposedClasses = 16
 
 // EventType implements EventPayload.
 func (*AssociationFailed) EventType() EventType { return EventAssociationFailed }
@@ -343,6 +388,14 @@ func (p *AssociationFailed) validate() error {
 	}
 	if p.Count < 1 || p.Hosts < 1 {
 		return invalid("a failed association's count and hosts are at least 1")
+	}
+	if len(p.SOPClasses) > 0 && (p.Failure != FailureNoAcceptableContext || p.Caller == nil || len(p.SOPClasses) > MaxProposedClasses) {
+		return invalid("the SOP classes proposed are of one caller with no acceptable context, at most 16")
+	}
+	for _, c := range p.SOPClasses {
+		if !isUID(c) {
+			return invalid("a SOP class proposed is a UID")
+		}
 	}
 	if c := p.Caller; c != nil {
 		if p.Hosts != 1 {

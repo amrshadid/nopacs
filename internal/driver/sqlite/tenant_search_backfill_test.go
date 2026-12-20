@@ -76,5 +76,32 @@ func TestSearchBackfillContract(t *testing.T) {
 				})
 				return n
 			},
+			Select: func(tb testing.TB, p tenant.Pipeline, query string, args ...any) [][]any {
+				var out [][]any
+				write(tb, p, func(ctx context.Context, tx *sql.Tx) error {
+					rows, err := tx.QueryContext(ctx, query, args...)
+					if err != nil {
+						return err
+					}
+					defer func() { _ = rows.Close() }()
+					cols, err := rows.Columns()
+					if err != nil {
+						return err
+					}
+					for rows.Next() {
+						vals := make([]any, len(cols))
+						dest := make([]any, len(cols))
+						for i := range vals {
+							dest[i] = &vals[i]
+						}
+						if err := rows.Scan(dest...); err != nil {
+							return err
+						}
+						out = append(out, vals)
+					}
+					return rows.Err()
+				})
+				return out
+			},
 		})
 }

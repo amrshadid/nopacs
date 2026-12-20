@@ -147,5 +147,15 @@ func transferPreviewLines(c *ctx, ref any) []pair {
 		{"Transfers", what + " as a " + transferMode(m.req.GetMove()) + " to " + m.req.GetTargetTenant()},
 		{"Studies", itoa(p.GetStudies())}, {"Series", itoa(p.GetSeries())}, {"Instances", itoa(p.GetInstances())}, {"Bytes", output.Bytes(p.GetBytes())},
 		{"Through the receiver", p.GetReceiver()}, {"The receiver de-identifies", deid}, {"Instances it would refuse", refused},
+		{"Topics", transferTopics}, {"Snapshots", transferDatasets},
 	}
 }
+
+// transferDatasets is what a transfer's preview and result say of dataset
+// snapshots, which the target has none of.
+const transferDatasets = "not carried: dataset snapshots stay in the source and, after a move, name these instances as withdrawn"
+
+// transferTopics is what a transfer's preview and result say of topics: the
+// target's rows start with none, and a person must learn it before a move
+// deletes the source's.
+const transferTopics = "not carried: the target's rows start with none"

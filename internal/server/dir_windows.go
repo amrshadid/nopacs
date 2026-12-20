@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 )
 
 // Windows keeps a directory's permissions in an access list (DACL), not in
@@ -46,17 +47,17 @@ const (
 // peer_windows.go). The parent must exist.
 func EnsurePrivateDir(dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return fault.Wrap(fault.Internal, err, "server: cannot make the directory "+dir)
+		return fault.Wrap(fault.Internal, err, "server: cannot make the directory "+dir+fileerr.Why(err))
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "server: cannot look at "+dir)
+		return fault.Wrap(fault.Internal, err, "server: cannot look at "+dir+fileerr.Why(err))
 	}
 	if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
 		return fault.New(fault.Invalid, "server: "+dir+" is not a directory (a link is not accepted); move it away")
 	}
 	if err := setPrivateDACL(dir); err != nil {
-		return fault.Wrap(fault.Internal, err, "server: cannot make "+dir+" private to the user running nopacs")
+		return fault.Wrap(fault.Internal, err, "server: cannot make "+dir+" private to the user running nopacs: "+err.Error())
 	}
 	return nil
 }

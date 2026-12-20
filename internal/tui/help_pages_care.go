@@ -57,7 +57,7 @@ func pagesCare() map[topic]helpPage {
 				"The columns say how many series are in step and how many are waiting. Switch makes a replica the primary; its receivers refuse new data while it switches.",
 			},
 			keys: []keyHelp{
-				{"a", "attach a replica to a storage: asks for the primary and the tier"},
+				{"a", "attach a replica: the Storage list offers only a storage that is no replica, is named by no receiver and holds nothing, and the form says why it leaves the others out; a summary of what the copy reads comes before anything is attached (from a storage's own screen, a presets it as the primary)"},
 				{"d", "detach the selected replica, after asking"},
 				{"r", "repairs what differs from the primary; asks first"},
 				{"s", "makes the replica the primary; its receivers refuse new data while it switches; asks first"},
@@ -191,15 +191,17 @@ func pagesCare() map[topic]helpPage {
 		topicRuleSets: {
 			name: "rule sets",
 			what: []string{
-				"A rule set is one version of a receiver's routing rules. A new version is checked and then made the running one by activating it; the earlier ones are kept so a change can be undone by activating one again.",
+				"A rule set is one version of a receiver's routing rules. A new version is made from the one under the cursor by adding, changing, moving and removing its archive rules: each rule is a match (a field of the file, a test and a value), a storage and, if you choose, a profile version, all picked from what the tenant holds. A version made is stored and not running.",
+				"Running one is a second step: try it on the receiver's latest studies, read what it would have done, then run it by typing the receiver's name. Forcing past a profile version not tried over the receiver's last receptions is its own choice, with a reason. Every version is kept, so activating an earlier one undoes a change.",
 			},
 			keys: []keyHelp{
-				{"n", "make a new version from a file; does not run it yet"},
-				{"a", "activate the selected version: it starts routing new files; asks first"},
-				{"f", "force activate: activates even when the check warns; asks first"},
+				{"v", "make a new version from the one under the cursor, as a list of rules to add, change, move and remove; not running yet"},
+				{"n", "make a new version from a file; not running yet"},
+				{"a", "activate the selected version: it starts routing new files; the receiver's name is typed first"},
+				{"f", "force activate: although a profile version was not tried; a reason is asked and the receiver's name typed first"},
 				{"x", "says which rule a file would take, and why; reads only"},
-				{"d", "runs the version over archived studies to see what it would have done; reads only"},
-				{"z", "run none: stops routing by rules; asks first"},
+				{"d", "dry run: the version over the latest studies, to see what it would have done; the result offers to run it"},
+				{"z", "run none: stops routing by rules; the receiver's name is typed first"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs route create <tenant> <receiver> FILE --comment TEXT", "make a version"),
@@ -257,8 +259,10 @@ func pagesCare() map[topic]helpPage {
 			name: "storage switch",
 			what: []string{
 				"A switch makes a replica the primary storage. While it runs, the receivers that write to the old primary refuse new data, so nothing is written to the storage being left. The screen reads the switch's progress.",
+				"Moving a tenant to another storage is five steps: attach an empty storage as a replica, copy what it lacks, wait until it is in step, preview the switch, confirm it. The storage's screen names the next step; choose \"move to another storage\" there. The program keeps no note of where you stopped: the step is worked out from what the server says each time, so you can leave at any step and come back, even from another machine.",
+				"Before the confirmation nothing is lost: undo an attach by detaching the replica. After it, the names stay and the places swap; switching again swaps them back.",
 			},
-			keys: []keyHelp{{"r", "read the status again"}},
+			keys: []keyHelp{{"r", "read the status again"}, {"u", "on the move screen: undo the attach by detaching the replica"}},
 			cmds: []keyHelp{cmd("nopacs job list <tenant>", "the jobs, the switch among them")},
 			more: "docs/operate/moving-off-a-storage.md",
 		},

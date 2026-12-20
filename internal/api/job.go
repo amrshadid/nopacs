@@ -85,6 +85,15 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 		}
 		return m
 	}
+	if j.Kind == tenant.JobTopicsBatch {
+		m := jobMessage(j, "")
+		if tb, ok := v.p.(tenant.TopicBatches); ok {
+			if tj, err := tb.TopicsBatchJob(ctx, j.ID); err == nil {
+				m.Kind = &v1.Job_TopicsBatch{TopicsBatch: topicsBatchJobMessage(tj)}
+			}
+		}
+		return m
+	}
 	if j.Kind == tenant.JobDeidCoverage {
 		m := jobMessage(j, "")
 		if cj, err := v.p.DeidCoverageJob(ctx, j.ID); err == nil {
@@ -157,6 +166,17 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 	if err != nil {
 		return nil, err
 	}
+	// Who the caller is decides first, so a masked key is refused, and
+	// recorded, the same whatever else the request holds.
+	var masked map[string]string
+	if sender, sends := sendsTo(req); sends {
+		if masked, err = c.maskedSend(ctx, d, p, st, sender); err != nil {
+			// A refusal goes to the installation's log, as the check's own
+			// do: a refused caller causes no write in a tenant's database.
+			facts := access.Facts{TenantName: req.GetTenant(), Details: withDetails(createJobDetails(req), masked)}
+			return nil, c.failWith(d, refusalSink(err, st), facts, err)
+		}
+	}
 	// A request that only validates makes nothing, so it neither claims an
 	// idempotency key nor is answered by one; only a deid job has a preview.
 	if req.GetValidateOnly() {
@@ -200,7 +220,7 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 		return s.createScrubJob(ctx, d, p, st, req)
 	}
 	if req.GetSendBatch() != nil {
-		return s.createSendBatch(ctx, d, p, st, req)
+		return s.createSendBatch(ctx, d, p, st, req, masked)
 	}
 	send := req.GetSend()
 	if send == nil {
@@ -230,7 +250,11 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 	if err := nj.Validate(); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := p.CreateJob(ctx, nj, changeEntry(d, access.Facts{Object: id}), c.roleGuard(d, master.RoleOperator))
+	facts := access.Facts{Object: id}
+	if masked != nil {
+		facts.Details = withDetails(createJobDetails(req), masked)
+	}
+	out, err := p.CreateJob(ctx, nj, changeEntry(d, facts), c.roleGuard(d, master.RoleOperator))
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -250,6 +274,9 @@ func (s jobService) GetJob(ctx context.Context, req *v1.GetJobRequest) (*v1.GetJ
 		return nil, err
 	}
 	if err := serverID("id", req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	out, err := lookupJob(ctx, p, req.GetId())
@@ -321,6 +348,9 @@ func (s jobService) ListJobs(ctx context.Context, req *v1.ListJobsRequest) (*v1.
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	// A job a masked key may not see is left out by the store itself, so a
+	// page is full and its token leads to jobs the key may read.
+	filter.HideUnmaskedTopicsBatch = d.Masked()
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -351,6 +381,9 @@ func (s jobService) CancelJob(ctx context.Context, req *v1.CancelJobRequest) (*v
 		return nil, err
 	}
 	if err := serverID("id", req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	out, err := p.CancelJob(ctx, req.GetId(), c.now(), changeEntry(d, access.Facts{}), c.roleGuard(d, master.RoleOperator))
@@ -384,10 +417,26 @@ func (s jobService) RetryJob(ctx context.Context, req *v1.RetryJobRequest) (*v1.
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	// An import job's retry reads the file system and the receiver as a
-	// new import job does, so it has its own path.
-	if j, err := p.Job(ctx, req.GetId()); err == nil && j.Kind == tenant.JobImport {
+	// new import job does, so it has its own path. A masked key's retry of
+	// a send job chooses where data goes again, so it is judged as a new
+	// send job is.
+	j, jerr := p.Job(ctx, req.GetId())
+	if readFailsClosed(d.Masked(), jerr) {
+		if fault.KindOf(jerr) == fault.NotFound {
+			jerr = fault.Wrap(fault.NotFound, jerr, messageNoJob)
+		}
+		return nil, c.failIn(d, st, jerr)
+	}
+	if jerr == nil && j.Kind == tenant.JobImport {
 		return s.retryImportJob(ctx, d, p, st, req)
+	} else if jerr == nil {
+		if err := c.refuseMaskedSendOf(ctx, d, p, st, req.GetTenant(), j); err != nil {
+			return nil, err
+		}
 	}
 	newID := c.newID()
 	if master.ValidateID("job id", newID) != nil {
@@ -420,6 +469,9 @@ func (s jobService) ListJobFailures(ctx context.Context, req *v1.ListJobFailures
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -438,4 +490,12 @@ func (s jobService) ListJobFailures(ctx context.Context, req *v1.ListJobFailures
 		out.Failures = append(out.Failures, w.jobFailure(it))
 	}
 	return out, nil
+}
+
+// readFailsClosed reports whether a failed read of the job a retry names ends
+// the retry. A masked key's retry is judged by the job's kind and sender, so a
+// read that failed leaves nothing to judge by and the retry is refused; any
+// other caller's retry goes on to the port, which answers a missing job itself.
+func readFailsClosed(masked bool, err error) bool {
+	return masked && err != nil
 }

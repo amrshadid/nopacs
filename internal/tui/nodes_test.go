@@ -70,7 +70,7 @@ func TestAddANodeWalksThroughTheDirection(t *testing.T) {
 	r.expect("Add a receiver to lab1", "Callers")
 	r.put(lblName, "ct-2")
 	r.put(lblAET, "CT2")
-	r.put(lblPort, "11200")
+	r.pick(lblPort, "11200")
 	r.put(lblCallers, "CT2")
 	r.submit()
 	r.expect("Every step passed", "port 11200 can be bound")
@@ -121,13 +121,13 @@ func openNodes(t *testing.T, grants []keyGrant, setup func(*fakeserver.Server)) 
 // offered test alone; a masked admin may switch a receiver and add one, but
 // is refused, before any call, a sender, where the server refuses it.
 func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
-	keys := []string{"switch on or off", "add a node:", "test:", "change:", "remove:"}
+	keys := []string{"switch on or off", "add a node", "test", "change", "remove"}
 
 	r := openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse("add a node:", "change:", "remove:")
+	r.refuse("add a node", "change", "remove")
 	requirePlaces(t, r, false, "switch on or off")
-	r.expect("test:")
+	r.expect("test")
 	r.key("esc", "s")
 	r.refuse("Switch")
 	r.key("e")
@@ -138,10 +138,10 @@ func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
 	for _, k := range keys {
-		if strings.HasSuffix(k, ":") {
-			r.expect(k)
-		} else {
+		if k == "switch on or off" {
 			requirePlaces(t, r, true, k)
+		} else {
+			r.expect(k)
 		}
 	}
 	r.key("esc", "a")

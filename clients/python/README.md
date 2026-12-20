@@ -1,11 +1,11 @@
 # nopacs
 
-The Python client of a NoPACs archive's API. Its code is generated from the
+The Python client of a nopacs archive's API. Its code is generated from the
 protobuf contract in `api/proto` with `grpcio-tools`, so it has every service
 and message the contract has; a thin layer on top opens the connection, sends
 the key and turns failures into one exception.
 
-NoPACs' server speaks gRPC, and this client uses `grpcio`.
+nopacs' server speaks gRPC, and this client uses `grpcio`.
 
 ## Install
 
@@ -55,9 +55,9 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   for none. A server stream (`monitor.Watch`) has no deadline unless you pass
   `timeout=` to that call.
 - One attribute per service: `access`, `audit`, `audit_seal`, `backups`,
-  `catalog`, `corrections`, `data`, `deid`, `jobs`, `metadata`, `monitor`,
+  `catalog`, `corrections`, `data`, `datasets`, `deid`, `jobs`, `metadata`, `monitor`,
   `nodes`, `profiles`, `quarantine`, `receivers`, `receptions`, `replicas`, `retention`,
-  `routes`, `search`, `senders`, `settings`, `storages`, `tenants`,
+  `routes`, `search`, `senders`, `settings`, `storages`, `study_links`, `tenants`,
   `transfers`, `webhooks`, `worklist`. Each method takes the request message and returns
   the response message; a server-streaming method returns an iterator of
   messages. A test compares these with every `service` in `api/proto`, so a

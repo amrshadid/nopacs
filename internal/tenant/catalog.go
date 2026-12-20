@@ -46,12 +46,22 @@ type ConfirmedInstance struct {
 	Size int64
 	// ArchivedSHA256 is the checksum of what was written and read back.
 	ArchivedSHA256 SHA256
+	// CRC32 is the CRC-32 of the same bytes, computed in the pass that read
+	// them back; unknown when the committer did not read them (it is
+	// then filled later, FillInstanceCRC32).
+	CRC32 CRC32
 	// Profile is the profile version that de-identified the file, which
 	// the tenant must have; the zero ref for a file archived as received.
 	Profile ProfileRef
 	// PixelRiskAccepted says the file's image was at risk of burned-in text
 	// and a pixel rule of Profile accepted it as it is; only with Profile.
 	PixelRiskAccepted bool
+	// Search is what the instance search table holds of the instance, read
+	// from its line of the series' metadata file written with this commit
+	// (search.ExtractInstanceJSON). The commit writes it with the instance's
+	// catalog row; the zero row gives the row the catalog's columns only, as
+	// a line that keeps no data set does.
+	Search search.InstanceRow
 }
 
 // SeriesCommit is the catalog rows of one series, or of a part of one, that a
@@ -98,6 +108,15 @@ type SeriesCommit struct {
 	Search search.Row
 	// Instances are the instances confirmed, at most MaxSeriesCommit.
 	Instances []ConfirmedInstance
+	// Notes are the rejection notes among Instances (RejectionNote): each
+	// is recorded (Rejections) in the commit's transaction when the commit
+	// confirms its instance, with its event, so a note and its rejection
+	// are archived together or not at all.
+	Notes []RejectionNote
+	// Defacing, when not nil, is what defacing did to the series, kept in
+	// the commit's transaction in place of what the series had (a later
+	// part of it defaced again); nil leaves the series' record as it is.
+	Defacing *SeriesDefacing
 	// At is when the commit is made.
 	At time.Time
 	// Fence, when not nil, is the lease of the worker committing: the
@@ -161,6 +180,19 @@ func (c SeriesCommit) Validate() error {
 		}
 		if in.ArchivedSHA256.IsZero() {
 			return invalid("a confirmed instance has its archived checksum")
+		}
+	}
+	for _, n := range c.Notes {
+		if err := n.Validate(); err != nil {
+			return err
+		}
+		if !seen[n.SOPInstanceUID] {
+			return invalid("a rejection note is one of the instances its commit confirms")
+		}
+	}
+	if c.Defacing != nil {
+		if err := c.Defacing.Validate(); err != nil {
+			return err
 		}
 	}
 	if err := master.ValidateTime("commit time", c.At); err != nil {

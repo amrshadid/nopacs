@@ -154,12 +154,18 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	for i := range all {
 		writeSeed(t, dir, &all[i])
 	}
+	note := noteSeed()
+	writeNote(t, dir, &note, all[0])
+	all = append(all, note)
 	s := newSite(t, bin)
 	w := s.setUp(t, all)
 	needles := needlesOf(all)
 	needles = s.checkArchive(t, w, all, needles)
 
 	rec := &recorder{}
+	for _, a := range w.answers {
+		rec.add("api/rejection answer", "local-operator", a)
+	}
 	keysFrom := len(s.log.String())
 	known := contract()
 	start := time.Now()
@@ -179,7 +185,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	codes, edits := runCLICases(t, bin, s.listen, w, f, keys, rec)
 	checkProfileEdit(t, s, bin, w, f, edits)
 	t.Logf("the command line: %v", time.Since(start).Round(time.Second))
-	leaves := guideLeaves(t, bin)
+	leaves, listed := guideLeaves(t, bin)
 	covered := map[string]bool{}
 	for n := range cliCases(w, f, "x") {
 		covered[n] = true
@@ -190,7 +196,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 		}
 	}
 	for n := range covered {
-		if !contains(leaves, n) {
+		if !contains(listed, n) {
 			t.Errorf("a case for %q, which the program's guide does not list", n)
 		}
 	}
@@ -198,6 +204,7 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 	drainAudit(t, s, w, rec)
 	s.stop()
 	addLog(rec, s.log.String(), keysFrom)
+	checkLogCopies(t, s)
 	readDatabases(t, s, rec)
 
 	rec.mu.Lock()

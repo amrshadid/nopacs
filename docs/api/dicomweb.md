@@ -77,19 +77,28 @@ window, then color converted to RGB):
   only a bare picture for several frames is refused with `406`. Other types, such as
   `image/gif`, are `406`.
 - **Thumbnail** (`.../thumbnail`): one picture that stands for the resource: the first
-  frame of the instance named, or of the first instance of the series or study that
-  can be drawn, fitted to 128 pixels without being enlarged.
+  frame of the instance named; for a series or study the middle frame of the middle
+  instance (so a thumbnail shows more of the anatomy than the first slice), or, for
+  a whole slide image, the first tile of the level with the fewest pixels, so the
+  work stays within `transcode.max-bytes` however large the slide. Fitted to 128
+  pixels without being enlarged.
 - **Query parameters** (PS3.18 8.3.5.1): `window=center,width,function` (`linear`,
   `linear-exact` or `sigmoid`), `viewport=vw,vh` (and `sx,sy,sw,sh` for a rendered
   region; at most 8192 pixels a side), `quality` (1 to 100, JPEG only, 90 when not
   given), `iccprofile` (`no`, `yes`, `srgb`, `adobergb`, `rommrgb`, `displayp3`) and
-  `annotation` (understood and not drawn: the answer carries a `Warning` header). A
-  value not well formed is `400`.
+  `annotation` (`patient`, `technique` or both, burned into the picture: the
+  patient's name, identifier, birth date and sex; the modality, study date,
+  series and image numbers, window and slice; a masked key is refused it with
+  `403`). A value not well formed is `400`.
 - **Decoded frames**: a compressed frame asked as
   `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
   (or with no transfer syntax) is sent decoded, its samples pixel after pixel, little
-  endian. A frame is never encoded into another compressed syntax: asking a JPEG
-  frame as `image/jls` is `406`.
+  endian. A frame asked in a compressed type it is not stored in (`image/jls`,
+  `image/jp2`, `image/dicom-rle`, ...) is decoded and encoded without loss in that
+  type's lossless syntax; it is encoded into a lossy syntax only when the request
+  names it with `transfer-syntax` and the frame has not lost detail already. A frame
+  that has (a JPEG frame asked as `image/jls`) is `406`, as is one no coder writes,
+  and one larger than `transcode.max-bytes` decoded is `413`.
 - An instance without pixel data is `501` for its own rendered or thumbnail
   resource, as is a study or series with none. Float pixel data is `501`. Frames
   that are not byte ranges of the file (a deflated data set, 1-bit pixels), frames in
@@ -103,8 +112,9 @@ window, then color converted to RGB):
   frames in each request. The frames are read by range and checked against their
   SHA-256 as frames sent as stored are.
 - What a retrieve refuses a key, a rendered picture or thumbnail refuses it too, with
-  the same status: a masked key is refused every picture of an instance archived as
-  received, and of a series or study that holds one.
+  the same status: a masked key is answered every picture of an instance archived
+  as received, and of a series or study that holds one, as not held (`404`), the
+  same as a UID the tenant never held.
 - **A masked key is drawn only pixels known clean.** A picture shows any text
   burned into the pixels, which no header rule removes (PS3.15 E.3.1), so a
   rendered picture or thumbnail of an instance, a frame or a series is refused a
@@ -129,9 +139,19 @@ window, then color converted to RGB):
 
 ## What it does not do
 
-- **No transcoding into another compressed syntax.** An instance is answered as it
-  is stored, and a frame as stored or decoded (above), or refused with `406` when the
-  request accepts only another transfer syntax.
+- **No lossy transcoding of an instance.** An instance is answered as it is stored
+  when the request accepts its transfer syntax. Otherwise, it is converted without
+  loss into the first syntax the request names that a coder writes (Explicit VR
+  Little Endian, Implicit VR Little Endian, RLE, JPEG-LS lossless, JPEG lossless, JPEG
+  2000 lossless): `transfer-syntax=1.2.840.10008.1.2.1` gets every instance decoded,
+  `*` gets the stored bytes, and a request that names only a lossy syntax is `406`
+  (`206` when some instances were kept); an instance whose header marks it
+  lossy, asked for in a compressed syntax, is left out the same way, and a
+  conversion that finds no free place within 30 seconds is `503` with
+  `Retry-After`. An instance larger than
+  `transcode.max-bytes` is left out the same way, and `413` when it was the only
+  cause. The audit entry's `transcoded_to` detail lists the syntaxes and how many
+  instances went in each.
 - **No fuzzy matching of person names.** A request that asks for it is matched
   as any other (without regard to case), and a `Warning` header says so.
 - **No matching inside a sequence.** A key with a dotted path is refused with `400`.
@@ -153,9 +173,17 @@ never takes it as whole.
 ## Using a viewer
 
 A viewer is a browser page, so it needs the server to list its origin
-(`api.cors-origins`) and a key it can send. A viewer should be given a short-lived
-**reader** key made for it, not an operator's. A key that works only with a TLS client
-certificate is possible too. A recipe for a viewer behind a login is not written yet.
+(`api.cors-origins`) and something that opens the archive.
+
+- **To show one study to a person outside**, make a [study link](../use/study-links.md):
+  a DICOMweb root of its own, `/study-links/<tenant>/<token>/dicom-web`, that answers
+  the searches and retrieves of this page for that one study and needs no header, or
+  its token as `Authorization: Bearer` on the tenant's root. It is read-only and ends by
+  itself. Links are off until an admin of the tenant sets `study-link.enabled` to
+  `true`. The page has the least OHIF needs.
+- **For a viewer of your own staff**, a short-lived **reader** key made for it, not an
+  operator's: it reads the whole tenant. A key that works only with a TLS client
+  certificate is possible too.
 
 ## Checked against
 

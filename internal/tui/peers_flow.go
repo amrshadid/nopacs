@@ -25,7 +25,7 @@ func receiverFix(h *v1.ReceiverHealth) string {
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_TLS:
 		return "its TLS files could not be used: check the certificate and key paths"
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_NEARLY_FULL:
-		return "its storage is nearly full: free space or add capacity (status shows the use)"
+		return "less space is free than the setting storage.reserve keeps: free space, add capacity, or lower the setting"
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_INCOMING_LIMIT:
 		return "the tenant holds too much unarchived data: wait for archiving, or raise incoming.limit"
 	case v1.ReceiverDownReason_RECEIVER_DOWN_REASON_TENANT_NOT_READY:
@@ -84,7 +84,7 @@ func senderPane(c *ctx, l listScreen, sel *row) []string {
 		return nil
 	}
 	s, _ := sel.ref.(*v1.Sender)
-	ps := []pair{{"Health", output.SenderHealth(s.GetHealth())}, {"Sends to", output.SenderWhere(s)}}
+	ps := []pair{{"Health", nodeHealth(nodeRef{sender: s})}, {"Sends to", output.SenderWhere(s)}}
 	switch {
 	case !s.GetEnabled():
 		ps = append(ps, pair{"Next", "it is switched off: choose switch on or off to switch it on"})

@@ -59,6 +59,12 @@ func Whole(r io.ReaderAt, size, bound int64) (*Content, error) {
 	return &Content{file: df}, nil
 }
 
+// Dataset returns the file's data set with every value in memory, the pixel
+// data among them, for a writer that changes the pixels and writes the file
+// again without the file it came from (filewriter needs no value source).
+// Each call makes its own data set.
+func (c *Content) Dataset() *dataset.Dataset { return c.file.GetDataset() }
+
 // tagPixelData is Pixel Data (7FE0,0010), the element a compressed transfer
 // syntax encodes (PS3.5 8.2), which SameElements leaves to DecodedPixels;
 // tagTrailingPadding is Data Set Trailing Padding (FFFC,FFFC), which a

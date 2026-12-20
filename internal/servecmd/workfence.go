@@ -165,6 +165,14 @@ func (d fencedDB) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now 
 	return d.tenantDB.StartJobUnit(ctx, fence, now)
 }
 
+// StopJobUnit asks the fence, then stops the unit's job.
+func (d fencedDB) StopJobUnit(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time, audit master.AuditEntry) (tenant.Job, error) {
+	if err := d.fence(); err != nil {
+		return tenant.Job{}, err
+	}
+	return d.tenantDB.StopJobUnit(ctx, fence, reason, now, audit)
+}
+
 // CreateJob asks the fence, then makes the job.
 func (d fencedDB) CreateJob(ctx context.Context, j tenant.NewJob, audit master.AuditEntry, guard tenant.Guard) (tenant.Job, error) {
 	if err := d.fence(); err != nil {
@@ -354,6 +362,19 @@ func (s fencedStore) Purge(ctx context.Context, key string) ([]blob.Removal, err
 		return nil, err
 	}
 	return s.Store.Purge(ctx, key)
+}
+
+// RemoveEmptyDirs asks the fence, then removes the empty directories of a
+// storage that keeps them (blob.DirPruner); a storage that keeps none has
+// nothing to remove, so the fenced store answers for both.
+func (s fencedStore) RemoveEmptyDirs(ctx context.Context, dir string) error {
+	if err := s.fence(); err != nil {
+		return err
+	}
+	if p, ok := s.Store.(blob.DirPruner); ok {
+		return p.RemoveEmptyDirs(ctx, dir)
+	}
+	return nil
 }
 
 // fencedRecaller is a fencedStore of a store that takes recalls.

@@ -110,6 +110,16 @@ func (e AuditEntry) Validate() error {
 	return nil
 }
 
+// DetailMaskedCaller is the detail every audit entry of a masked key's
+// request carries, set to "true" by the access check on each, so the log
+// shows what an outside service did, and a store keeping what such a
+// change made can tell a masked key's work from a person's.
+const DetailMaskedCaller = "masked"
+
+// MaskedCaller reports whether e is the entry of a masked key's request
+// (DetailMaskedCaller).
+func (e AuditEntry) MaskedCaller() bool { return e.Details[DetailMaskedCaller] == "true" }
+
 // WithRoleChange returns a copy of e whose details also say the role a grant
 // had before a change and the role it has after, "none" for no grant. A
 // driver calls it inside the change, where the old role is known, so the

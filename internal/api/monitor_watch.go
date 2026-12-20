@@ -85,6 +85,11 @@ func watchDetails(r *v1.WatchRequest) map[string]string {
 // once the same way, and the client recovers the same way, from a new
 // status. The events of the old history stay in the database, never
 // answered, until the next pruning removes them.
+//
+// A masked key's stream, live and from a cursor alike, carries an event
+// only when everything it names is something that key may read elsewhere
+// (maskedFeed); the cursors it is given are the feed's own, past the
+// events left out.
 func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream nopacsv1connect.MonitorServiceWatchServerStream) error {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.MonitorServiceWatchProcedure)
@@ -153,13 +158,25 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		return nil
 	}
 	send = withholdConfig(own || seesConfigChanges(d, scope), send)
+	// A masked key's stream carries only what the key may read elsewhere
+	// (monitor_masked.go): each page judged as it is read, the events
+	// judged hidden left out as they are sent.
+	var tenants events.Tenants = feedTenants{c}
+	if d.Masked() {
+		mf := newMaskedFeed(c, d)
+		send = mf.send(send)
+		tenants = maskedTenants{feedTenants: feedTenants{c}, f: mf}
+		if !scope.IsInstallation() {
+			feed = mf.reader(scope.Tenant, st, feed)
+		}
+	}
 	owner := ownerOf(d)
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailStream: "opened"}})
 	switch {
 	case own:
 		err = c.feeds.Watch(ctx, events.Watch{Tenant: events.InstallationFeed, Owner: owner, Reader: feed, Cursor: req.GetCursor(), Types: types}, send)
 	case scope.IsInstallation():
-		err = c.feeds.WatchAll(ctx, events.WatchAll{Owner: owner, Tenants: feedTenants{c}, Cursors: req.GetTenantCursors(),
+		err = c.feeds.WatchAll(ctx, events.WatchAll{Owner: owner, Tenants: tenants, Cursors: req.GetTenantCursors(),
 			Resume: req.GetResume(), Types: types}, send)
 	default:
 		err = c.feeds.Watch(ctx, events.Watch{Tenant: scope.Tenant, Owner: owner, Reader: feed, Cursor: req.GetCursor(), Types: types}, send)
@@ -170,6 +187,12 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		return c.toAPI(d, refusal)
 	}
 	switch cause := context.Cause(ctx); {
+	case errors.Is(err, events.ErrClosed):
+		// The server is stopping, which is this stream's normal end. The
+		// error is returned as it is: its cause keeps the log from calling
+		// it a failure, and the caller reads that it may come back.
+		c.record(d, st, master.OutcomeDone, "", end)
+		return err
 	case err == nil, errors.Is(err, context.Canceled):
 		// The client went away, or the server is stopping: the stream ends
 		// as the contract says a stream may end at any time.
@@ -177,7 +200,7 @@ func (s monitorService) Watch(ctx context.Context, req *v1.WatchRequest, stream 
 		if ctx.Err() == nil || cause == nil {
 			return nil
 		}
-		return fault.New(fault.Unavailable, "the stream ended; resume from its last cursors")
+		return fault.Wrap(fault.Unavailable, fault.ErrStreamEnd, "the stream ended; resume from its last cursors")
 	}
 	return c.failWith(d, st, end, watchError(err))
 }
@@ -287,7 +310,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 		Type: v1.EventType(word("EVENT_TYPE_", string(e.Type), v1.EventType_value))}
 	switch p := e.Payload.(type) {
 	case *tenant.AssociationFailed:
-		a := &v1.AssociationFailed{Receiver: p.Receiver, Count: p.Count, Hosts: p.Hosts,
+		a := &v1.AssociationFailed{Receiver: p.Receiver, Count: p.Count, Hosts: p.Hosts, SopClasses: p.SOPClasses,
 			Failure: v1.AssociationFailure(word("ASSOCIATION_FAILURE_", string(p.Failure), v1.AssociationFailure_value))}
 		if p.Caller != nil {
 			a.Caller = &v1.Caller{CallingAeTitle: p.Caller.CallingAETitle, CalledAeTitle: p.Caller.CalledAETitle, Address: p.Caller.Address}
@@ -298,6 +321,7 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 			Reception: p.Reception, Receiver: p.Receiver, Arrival: int32(p.Arrival), //nolint:gosec // G115: an arrival is a study's count of receptions, far below 2^31.
 			Step: stepOf(p.Step), PreviousStep: stepOf(p.PreviousStep), PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, RetryOf: p.RetryOf,
 			PatientId: p.PatientID, StudyId: p.StudyID, Counts: eventReceptionCounts(p.Counts),
+			SeriesDefaced: p.SeriesDefaced,
 		}}
 	case *tenant.ReceptionProgressed:
 		m.Payload = &v1.Event_ReceptionProgress{ReceptionProgress: &v1.ReceptionProgressed{
@@ -369,6 +393,16 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 	case *tenant.SenderAllowIdentifiedChanged:
 		m.Payload = &v1.Event_SenderAllowIdentified{SenderAllowIdentified: &v1.SenderAllowIdentifiedChanged{
 			Sender: p.Sender, AllowIdentified: p.AllowIdentified}}
+	case *tenant.HoldChanged:
+		m.Payload = &v1.Event_HoldChanged{HoldChanged: &v1.HoldChanged{Hold: p.Hold,
+			State: enumOf[v1.HoldState](v1.HoldState_value, "HOLD_STATE_", string(p.State)), PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel,
+			SeriesLabel: p.SeriesLabel, WholeTenant: p.WholeTenant, FoundOnStorage: p.FoundOnStorage}}
+	case *tenant.RetentionClockChanged:
+		rc := &v1.RetentionClock{Paused: p.Paused, LastPassTime: timestamp(p.Trusted)}
+		if p.Paused {
+			rc.ClockStep = durationpb.New(time.Duration(p.StepMicros) * time.Microsecond)
+		}
+		m.Payload = &v1.Event_RetentionClock{RetentionClock: rc}
 	case *tenant.StudyMoved:
 		m.Payload = &v1.Event_StudyMoved{StudyMoved: &v1.StudyMoved{Correction: p.Correction, State: correctionStates[p.State],
 			FromPatientLabel: p.FromPatient, ToPatientLabel: p.ToPatient, StudyLabel: p.StudyLabel, Series: p.Series, Instances: p.Instances,
@@ -398,10 +432,15 @@ func eventMessage(name string, e tenant.Event) *v1.Event {
 	case *tenant.RetentionDue:
 		m.Payload = &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel, Rule: p.Rule,
 			PatientId: p.PatientID, StudyId: p.StudyID}}
+	case *tenant.TopicsChanged:
+		m.Payload = topicsChangedMessage(p)
 	default:
 		commitmentEventMessage(m, e.Payload)
 		worklistEventMessage(m, e.Payload)
 		installationEventMessage(m, e.Payload)
+		rejectionEventMessage(m, e.Payload)
+		downloadEventMessage(m, e.Payload)
+		studyLinkEventMessage(m, e.Payload)
 	}
 	return m
 }

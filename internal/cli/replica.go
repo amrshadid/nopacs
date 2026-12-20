@@ -26,8 +26,10 @@ relabeled on the primary to its replicas, behind the reception, so until a serie
 is in step its only copy is the primary's. A read that finds the primary's
 object damaged, missing or out of reach turns to a replica that is in step for
 that series, and the bytes from it are checked against the catalog as the
-primary's are. A storage becomes a replica when it is added with --replica-of or
-attached here; it must hold nothing yet. A replica of the archive tier (an S3
+primary's are. Damage nobody had found yet is found by the read itself: that read
+ends with an error, the instance is marked, and the next read uses the replica. A storage becomes a replica when it is added with --replica-of or
+attached here; it must hold no archived data of its
+own. A replica of the archive tier (an S3
 cold storage class) may hold objects that must be recalled before they read.
 
 Every command takes the tenant first. Listing needs the reader role on the
@@ -300,6 +302,7 @@ undone, so it asks for the replica's name to be typed again on a terminal (or
 		}),
 	}
 	cmd.Flags().BoolVar(&abandon, "abandon-purges", false, "detach even while corrections count the replica among their copies; they record its objects as unknown")
+	setFieldFlags(cmd, "", fieldFlags{"abandon_purges": {"abandon-purges"}})
 	cmd.Flags().StringVar(&reason, "reason", "", "why the purges are abandoned, in your own words, kept in the audit entry (with --abandon-purges)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --abandon-purges: do not ask for the replica's name to be typed again")
 	return cmd

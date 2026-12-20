@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/localsock"
@@ -114,6 +115,7 @@ func masterAddress(dir, envName string, getenv func(string) string) (address str
 func Init(opts Options) *cobra.Command {
 	opts = opts.withDefaults()
 	var masterEnv string
+	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Make a new installation: its data directory, key file and master database",
@@ -122,11 +124,20 @@ to you), the key file that seals every secret the installation keeps, the
 master database (SQLite in the directory unless --master-env names an
 environment variable holding another database's address), tenants/ and run/.
 
+For production use Postgres: give its address with --master-env. SQLite is for
+development, tests and small trials.
+
 A directory that already holds an installation is refused. Losing the key
 file loses every secret: back it up as soon as it is made.
 
-The data directory is --data-dir, or NOPACS_DATA_DIR.`,
+The data directory is --data-dir, or NOPACS_DATA_DIR.
+
+init asks nothing, on any path: it never reads a terminal, so a script or a
+container runs it as it is. With --json it prints one JSON document of what
+it made (the data directory, the key file's path, the master database's
+kind and place) and never the key or a database address.`,
 		Example: `  nopacs-server init --data-dir /var/lib/nopacs
+  nopacs-server init --data-dir /var/lib/nopacs --json
   MASTER_DB='postgres://...' nopacs-server init --data-dir /var/lib/nopacs --master-env MASTER_DB`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -134,11 +145,39 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 			if err != nil {
 				return err
 			}
-			return runInit(cmd.Context(), opts, dir, masterEnv)
+			return runInit(cmd.Context(), opts, dir, masterEnv, asJSON)
 		},
 	}
 	cmd.Flags().StringVar(&masterEnv, "master-env", "", "the name of an environment variable holding the master database's address, when it is not SQLite in the data directory")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print one JSON document of what was made instead of the text, for a script")
 	return cmd
+}
+
+// initReport is what "init --json" prints: where the installation is, with
+// no secret in it (not the key, not a database address, which may hold a
+// password).
+type initReport struct {
+	// DataDir is the absolute data directory.
+	DataDir string `json:"dataDir"`
+	// KeyFile is the installation key file's path; losing the file loses
+	// every secret.
+	KeyFile string `json:"keyFile"`
+	// Master says where the master database is.
+	Master initMaster `json:"master"`
+	// ServeCommand is the command that starts the server on this directory.
+	ServeCommand string `json:"serveCommand"`
+}
+
+// initMaster is the master database in an initReport.
+type initMaster struct {
+	// Kind is "sqlite" for the file in the data directory, "external" for a
+	// database named by --master-env.
+	Kind string `json:"kind"`
+	// Path is the SQLite file, empty for an external database.
+	Path string `json:"path,omitempty"`
+	// Env is the environment variable that holds the external database's
+	// address (the name only), empty for SQLite.
+	Env string `json:"env,omitempty"`
 }
 
 // installationMarks are the names whose presence means a directory already
@@ -183,7 +222,7 @@ func writeIdentity(ctx context.Context, m master.Store, dir string, keys *secret
 // runInit makes the installation in dir. When a step fails, what this run
 // made is removed again, so a failed init can be run again; what existed
 // before is never touched.
-func runInit(ctx context.Context, opts Options, dir, masterEnv string) (err error) {
+func runInit(ctx context.Context, opts Options, dir, masterEnv string, asJSON bool) (err error) {
 	// serve refuses a data directory whose socket path is too long, so init
 	// refuses it first, in the same words, before it makes anything.
 	if err := localsock.CheckPath(server.SocketPath(dir)); err != nil {
@@ -265,6 +304,21 @@ func runInit(ctx context.Context, opts Options, dir, masterEnv string) (err erro
 		return fault.Wrap(fault.Internal, err, "cannot make the lock file in "+server.RunDir(dir))
 	}
 
+	if asJSON {
+		report := initReport{DataDir: dir, KeyFile: keyPath, ServeCommand: "nopacs-server serve --data-dir " + dir}
+		if masterEnv == "" {
+			report.Master = initMaster{Kind: "sqlite", Path: filepath.Join(dir, MasterFileName)}
+		} else {
+			report.Master = initMaster{Kind: "external", Env: masterEnv}
+			report.ServeCommand += " --master-env " + masterEnv
+		}
+		if err = output.JSONValue(opts.Stdout, report); err != nil {
+			// The installation is whole; only the report failed.
+			made = nil
+			return fault.Wrap(fault.Internal, err, "the installation in "+dir+" was made, but the report about it could not be written")
+		}
+		return nil
+	}
 	_, err = fmt.Fprintf(opts.Stdout, `Made a new installation in %s.
 
 The key file is %s.

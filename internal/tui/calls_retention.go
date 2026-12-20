@@ -227,7 +227,7 @@ func dispose(c *ctx, owner int, tenant, rule, reason, token string, chosen []*v1
 			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, Confirm: token, Studies: chosen})
 		})
 		return answer(res, err, func(r *v1.DisposeResponse) tea.Msg {
-			return actionDoneMsg{note: "disposal queued as job " + r.GetJob().GetId()}
+			return jobQueuedMsg{job: r.GetJob().GetId(), note: "disposal queued as job " + r.GetJob().GetId() + ": each study is deleted as a correction you can undo during its grace period"}
 		})
 	})
 }

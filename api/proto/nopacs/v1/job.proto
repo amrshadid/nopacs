@@ -9,6 +9,7 @@ package nopacs.v1;
 
 import "google/protobuf/timestamp.proto";
 import "nopacs/v1/quarantine.proto";
+import "nopacs/v1/rejection.proto";
 
 // JobService makes, reads, cancels and retries a tenant's jobs. A job is a
 // piece of work a person or a rule asks for, kept in the tenant's database
@@ -669,13 +670,19 @@ service JobService {
   // anything changes and answered permission denied to an operator. A
   // send job resumed sends again, which an operator may ask, as making it.
   //
-  // Role: operator on the tenant, never a masked key: a person decides how
-  // much of the archive goes at once, and where.
+  // A masked key (Key.masked) resumes a send job as it makes one: to a
+  // sender the tenant's setting mask.send-to lists and that is not marked
+  // allow_identified; from then on the job is held to that rule while it
+  // sends, whoever made it, and is canceled when its sender no longer passes.
+  // It never resumes a batch delete: how much of the
+  // archive goes at once is a person's decision.
+  //
+  // Role: operator on the tenant.
   // Audit: one entry in the tenant's log, with the job's id as its object.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant; a masked
-  // key, which never deletes or sends in bulk; an operator resuming a batch
-  // delete), invalid, not found (the tenant has no
+  // key resuming a batch delete, or a send job to a sender it may not send
+  // to; an operator resuming a batch delete), invalid, not found (the tenant has no
   // job with that id; a tenant that does not exist, for a caller who may
   // list every tenant), precondition (the job is of a kind that does not
   // pause, or has ended; a tenant moved or fenced, with ErrorInfo reason
@@ -1574,11 +1581,41 @@ message RetrieveReport {
 // ready to search once it ended done or partial.
 message SearchBackfillJob {
   // The attributes, by keyword, the job makes ready: every attribute still
-  // being filled when it was made.
+  // being filled when it was made. A job that removes an extra attribute
+  // (SearchService.RemoveSearchAttribute) names it "remove:" and its
+  // keyword, and deletes its values instead of reading any metadata.
   repeated string fields = 1;
 
   // The series whose metadata could not be read.
   int64 series_skipped = 2;
+}
+
+// TopicsBatchJob is a job that adds or removes topics on every patient,
+// study or series a search finds (TopicService.ChangeTopicsBySearch, which
+// makes it; never CreateJob). Its counts read: series, the rows the search
+// found when it was made, grown when a page reaches a row that matches only
+// since; series_done, the rows reached; sent, the rows changed; warned,
+// those left unchanged (holding the change already, or deleted since);
+// refused, those left because they would hold more than 32 topics. It ends
+// done, partial when any row was left full, and failed, with its reason,
+// when its search no longer runs (an extra attribute it names was removed).
+// It cannot be retried; a new change by search is made instead.
+message TopicsBatchJob {
+  // The level of its rows: "patient", "study" or "series".
+  string level = 1;
+
+  // Its search, as the server keeps it. Empty for every row of the level.
+  string query = 2 [debug_redact = true];
+
+  // The topics added to each row.
+  repeated string add = 3;
+
+  // The topics removed from each row.
+  repeated string remove = 4;
+
+  // Whether a masked key made it: it reaches only the rows that key may
+  // see.
+  bool masked = 5;
 }
 
 // DeidCoverageJob is a job that builds the tenant's coverage report
@@ -1749,6 +1786,22 @@ enum ImportSkipCode {
   // be DICOM the archive lacks; renaming the entry and making a job again
   // imports it.
   IMPORT_SKIP_CODE_BAD_NAME = 10;
+
+  // A DICOMDIR record names a File ID that breaks PS3.10 8.2 (a component
+  // longer than 8 characters, a character outside A-Z, 0-9 and "_", more
+  // than 8 components, or ".."): nothing is opened for it.
+  IMPORT_SKIP_CODE_BAD_FILE_ID = 11;
+
+  // A DICOMDIR record names a file that is not under the job's path.
+  IMPORT_SKIP_CODE_MISSING_FILE = 12;
+
+  // A file under the job's path that no DICOMDIR record names; counted,
+  // not listed, and not handed in.
+  IMPORT_SKIP_CODE_NOT_IN_DICOMDIR = 13;
+
+  // The DICOMDIR could not be read (not a DICOMDIR, cut, past the bound of
+  // records, or a cycle of records): the job fails before any file.
+  IMPORT_SKIP_CODE_DICOMDIR_UNREADABLE = 14;
 }
 
 // ImportSkipCount is how many files an import job skipped for one reason.
@@ -1879,6 +1932,11 @@ message JobTally {
   int64 count = 2;
 }
 
+// TransferJob says that a job is a transfer. What goes where is the
+// transfer's own (TransferService.GetTransfer, by the job's id), which names
+// the other tenant only to a caller who may read it.
+message TransferJob {}
+
 // Job is one piece of work in a tenant, and how far it got.
 message Job {
   // The job's id, made by the server, unique in the tenant. Opaque, at most
@@ -1937,6 +1995,17 @@ message Job {
     // Whole studies pulled in from one of the tenant's nodes
     // (NodeService.Retrieve).
     RetrieveJob retrieve = 29;
+
+    // Topics added to or removed from every row a search finds
+    // (TopicService.ChangeTopicsBySearch).
+    TopicsBatchJob topics_batch = 30;
+
+    // A rejection note's targets made into delete corrections
+    // (RejectionService).
+    RejectionJob rejection = 31;
+
+    // Copies or moves a patient or a study to another tenant.
+    TransferJob transfer = 32;
   }
 
   // Where it is.
@@ -2106,6 +2175,12 @@ enum JobFailureCode {
   // its pixels show was not removed, and the sender's allow_identified is
   // not set. Never read.
   JOB_FAILURE_CODE_PIXEL_RISK_ACCEPTED = 17;
+
+  // The instance would have to be re-encoded for the peer, and its decoded
+  // size (Rows x Columns x Samples per Pixel x Bits Allocated x Number of
+  // Frames, read from its header) is past the server's transcode.max-bytes
+  // bound. It fails alone; the job's other instances are sent.
+  JOB_FAILURE_CODE_TOO_LARGE_TO_TRANSCODE = 18;
 }
 
 // JobFailure is one instance of a job that was refused, or sent with a

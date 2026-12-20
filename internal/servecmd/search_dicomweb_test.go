@@ -54,7 +54,7 @@ var qidoCases = []struct {
 }
 
 // TestSearchWithDicomwebClient guards that a tenant's QIDO-RS searches, as
-// dicomweb-client (a client that is not NoPACs') makes them against a real
+// dicomweb-client (a client that is not nopacs') makes them against a real
 // server process, find the same studies and series as "nopacs search" does
 // for the same conditions. A tenant of synthetic files made with go-dicom
 // is sent by dcmtk's storescu to a DIMSE receiver of the server, and
@@ -159,7 +159,7 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 		archived := 0
 		for _, r := range list.Receptions {
 			if r.Step == "RECEPTION_STEP_FAILED" {
-				t.Fatalf("a reception failed:\n%s", child.stderr.String())
+				t.Fatalf("a reception failed:\n%s", child.logText())
 			}
 			if r.Step != "RECEPTION_STEP_DONE" {
 				return false

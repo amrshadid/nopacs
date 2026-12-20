@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/search"
 )
 
 // Restoring is what a restore asks of a tenant's database beyond loading
@@ -30,8 +31,11 @@ type Restoring interface {
 	// check accepts a storage with no record only while that mark is held,
 	// so a first record whose write failed (a read-only storage, an S3
 	// error) leaves the tenant writable and its retry allowed, while a
-	// record removed after it was written still fences the tenant.
-	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error
+	// record removed after it was written still fences the tenant. previous
+	// is the time of the owner record found on the storage, which the write
+	// replaces, or the zero time when it held none
+	// (StorageOwner.Previous).
+	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error
 	// AdoptCorrection brings the database's row of the correction a
 	// storage's record names up to the record (AdoptCorrection's rules
 	// below), and answers what it did.
@@ -108,6 +112,12 @@ type Restoring interface {
 	// it found there, with their recorded checksum. It answers how many it
 	// marked.
 	MarkQuarantineLost(ctx context.Context, keep []string) (int64, error)
+	// EndOpenLinks revokes, at now and with the event of a revocation, every
+	// study link and every link of a download package that is open, and
+	// answers how many of each. A link revoked after a copy was made is open
+	// in the copy, and no one is left who knows it must not be: a restore
+	// ends them all, and the platform makes again those it needs.
+	EndOpenLinks(ctx context.Context, now time.Time) (studyLinks, packages int64, err error)
 }
 
 // JobReasonEndedByRestore is the reason of a rebuild job EndRebuilds ended.
@@ -125,9 +135,21 @@ type StorageOwner struct {
 	// Pending says the database recorded the generation before the owner
 	// record at it was written (SetStorageOwnerPending), and no write of
 	// the record has been recorded since: the storage may hold no record,
-	// or one a generation behind, until the write is made again.
+	// or the one the write was to replace, until the write is made again.
 	Pending bool
+	// Previous is, while Pending, when the owner record the pending write
+	// replaces was written, or the zero time when the storage held none. It
+	// tells that record from one another copy of this installation left at
+	// the same generation on another place. OwnerPreviousUnknown is a write
+	// left pending by a version that kept no such time.
+	Previous time.Time
 }
+
+// OwnerPreviousUnknown is the StorageOwner.Previous of a write left pending
+// by a version that did not keep the time: the epoch, which the schema's
+// upgrade writes and no owner record holds, so no record is taken for the
+// one that write was to replace.
+var OwnerPreviousUnknown = time.Unix(0, 0).UTC()
 
 // Hidden is what HideDeletes hid: how many of the deletes that hid
 // something are unresolved, and the series they hid whole or some
@@ -140,9 +162,15 @@ type Hidden struct {
 // DeleteToHide is a delete HideDeletes hides, with what was read of its
 // series' manifest and metadata on the storages, by Series Instance UID,
 // which its purge may remove while their bytes are these.
+//
+// Search is, for a delete of one instance, by Series Instance UID, the
+// search row read from the lowest instance the series still holds once the
+// deletes are hidden, as CorrectionCommit.Search is for a publish; a series
+// it does not name is left with no search value of the hidden file.
 type DeleteToHide struct {
 	ID        string
 	Snapshots map[string]SeriesSnapshot
+	Search    map[string]search.Row
 }
 
 // Adopted is what AdoptCorrection did.

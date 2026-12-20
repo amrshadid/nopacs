@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/uid"
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive/header"
@@ -48,6 +49,11 @@ type Pipeline struct {
 	manifestKey tenantkey.Cache
 	// quota admits new files against the tenant's quota (quota.go).
 	quota quotaGate
+	// rejections keeps the count of pending rejection targets and the
+	// bound on a note's targets (rejection.go).
+	rejections rejectionState
+	// defacing keeps the tenant's setting deface last read (deface.go).
+	defacing defaceState
 
 	// mu guards stopping and accepting, so Stop's wait cannot pass an
 	// Accept, or a decision (enterDecision), that has just begun.
@@ -64,7 +70,7 @@ type Pipeline struct {
 	// write that lands after a release came in, its retry after a lost
 	// commit answer, a second release's refusal) leaves the file recorded
 	// with only a released row keeping it, which a crash before its check
-	// turns into a file the next start removes as let go.
+	// leaves looking like a file let go, for the next start to tell apart.
 	//
 	// It is taken before any database transaction, and nothing that holds
 	// a transaction, mu or the batcher's lock waits on it.
@@ -100,6 +106,12 @@ type Pipeline struct {
 	// test that stops the process there or watches the steps
 	// (export_test.go).
 	hook func(point string)
+	// seams are what a test of this package sets beside hook.
+	seams struct {
+		// defaceTemplate is the head the defacing engine fits; nil is the
+		// embedded template.
+		defaceTemplate *deface.Template
+	}
 }
 
 // Stats are the pipeline's running counts since it started.

@@ -211,7 +211,7 @@ func (s *stowSite) waitArchived() int {
 		archived = 0
 		for _, r := range list.Receptions {
 			if r.Step == "RECEPTION_STEP_FAILED" {
-				s.t.Fatalf("a reception failed:\n%s", s.child.stderr.String())
+				s.t.Fatalf("a reception failed:\n%s", s.child.logText())
 			}
 			if r.Step != "RECEPTION_STEP_DONE" {
 				return false
@@ -382,7 +382,7 @@ func TestAStudyStoredBySTOWIsArchived(t *testing.T) {
 const stowPythonEnv = "NOPACS_CHECK_STOW_PYTHON"
 
 // TestSTOWWithDicomwebClient guards STOW-RS against a client that is not
-// NoPACs', in a real server process: scripts/check/stow-dicomweb-client.py
+// nopacs', in a real server process: scripts/check/stow-dicomweb-client.py
 // stores the CT study with dicomweb-client and checks the answer (each
 // instance listed with its WADO-RS Retrieve URL; an instance of another
 // study refused 409 with A900H), and once the reception is done compares

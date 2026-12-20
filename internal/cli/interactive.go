@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tui"
 )
 
@@ -41,8 +42,14 @@ func (a *app) canOpenInteractive() bool { return a.terminal() }
 // is a usage error, with the pointer to the help, as for a command.
 func (a *app) openInteractive(cmd *cobra.Command) error {
 	c, err := a.client(cmd)
-	where := ""
+	where, waiting := "", ""
+	sel, selErr := a.selectContext(cmd)
 	switch {
+	case err != nil && selErr == nil && sel != nil && sel.Pending && fault.KindOf(err) == fault.Precondition:
+		// The context in use is waiting for a key request nobody has decided:
+		// its key is not sent. The program opens on the contexts screen and says
+		// so, instead of ending with an error.
+		c, waiting = nil, sel.name
 	case errors.Is(err, errNoServer):
 		// No server is known: the program opens on the screen that connects
 		// to one and saves the context, instead of ending with a usage error.
@@ -61,7 +68,7 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 	// contexts screen; none when the server was named by flags or the
 	// environment. The client was made from this selection, so it holds.
 	context := ""
-	if sel, err := a.selectContext(cmd); err == nil && sel != nil {
+	if selErr == nil && sel != nil && waiting == "" {
 		context = sel.name
 	}
 	err = run(cmd.Context(), tui.Options{
@@ -75,6 +82,7 @@ func (a *app) openInteractive(cmd *cobra.Command) error {
 		Getenv:   a.env.Getenv,
 		Timeout:  a.opts.timeout,
 		Context:  context,
+		Waiting:  waiting,
 		// The data directory the server's container image and its documentation
 		// use, where the first screen looks for a local socket.
 		LocalDirs: localDataDirs(runtime.GOOS),

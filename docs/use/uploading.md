@@ -1,6 +1,6 @@
 # Uploading files from your computer
 
-<!-- description: Upload DICOM files from a folder on your computer into a NoPACs tenant with nopacs upload, and see what became of each file. -->
+<!-- description: Upload DICOM files from a folder on your computer into a nopacs tenant with nopacs upload, and see what became of each file. -->
 
 [Documentation index](../README.md) · [The archive by role](by-role.md) · [A reception, end to end](receiving.md) · [The command line on another machine](../start/remote-cli.md)
 
@@ -18,7 +18,8 @@ The command does five things, in order:
 1. **Scan.** It reads the header of every file under the paths you name (a
    folder is read with its subfolders) and groups the files by study. Nothing
    is sent. A file that is not DICOM, is empty, is a DICOMDIR, has no valid
-   UIDs, or repeats another file is left out, each with its reason.
+   UIDs, or repeats another file is left out, each with its reason. A folder
+   that holds a DICOMDIR is also read as a disc ([below](#a-disc-and-its-dicomdir)).
 2. **Choose the receiver.** It finds the tenant's STOW-RS receiver that lists
    your key. When several do, you name one with `--receiver`.
 3. **Send.** It sends each study's files through the receiver's STOW-RS service
@@ -57,8 +58,10 @@ de-identifies them with its profile, or archives them as they were sent.
   only. Upload with `--server` and a key, or a context
   ([the command line on another machine](../start/remote-cli.md)).
 
-`nopacs mcp` offers no upload tool: which files on a computer enter the archive is
-a person's decision.
+`nopacs mcp` uploads only a disc inside the one folder the person starts it with
+(`--folder`), and only after the person has seen its plan
+([a disc through an assistant](mcp.md#bringing-in-a-disc)): which files on a
+computer enter the archive is otherwise a person's decision.
 
 A program can do the same through the Python and TypeScript clients' `store`
 helper, which sends files to the same STOW-RS service and answers, for each
@@ -117,6 +120,9 @@ What the scan leaves out, and why:
 | could not be read | the file cannot be opened or read on this computer |
 | header too large to read | a header past the bound the server also keeps |
 | a DICOMDIR (an index, not an image) | the index of a CD; the images it names are sent from their own files |
+| named by the DICOMDIR, not on the disc | a disc's index names a file the disc does not hold |
+| a DICOMDIR record whose File ID is not allowed | a File ID that PS3.10 8.5 does not allow (one to eight components of one to eight capital letters, digits or underscores): it names no file and is never followed, so no File ID can lead out of the disc |
+| a DICOM file the DICOMDIR does not name (not selected) | with `--select`, a DICOM file of the disc that no chosen record names |
 | no SOP Instance UID or Study Instance UID | the file cannot be placed in a study |
 | a UID that is not valid | not a DICOM UID (PS3.5 9.1) |
 | larger than the receiver takes | past the receiver's largest file |
@@ -124,6 +130,84 @@ What the scan leaves out, and why:
 | not a regular file | a device, a socket, a pipe |
 | a copy of another file here (sent once) | the same instance with the same bytes: sent once |
 | same instance as another file here, other bytes | two files claim one SOP Instance UID with different content: the first found is sent and this one is left out; check which is right, and send it alone if it is this one |
+
+## A disc and its DICOMDIR
+
+A folder that holds a DICOMDIR (a CD or DVD copied to disk, a USB stick, the
+folder `nopacs download --layout media` makes) is read as the file-set the index
+describes (DICOM PS3.10 chapter 8). The command reads it the way the import
+receiver does, with the same bounds: an index of at most 256 MiB and 500,000
+records; a File ID is matched to the names the disc really has, in any case and
+with an ISO 9660 version suffix; a record marked not in use is ignored with
+everything below it.
+
+`--tree` shows what the index holds, before any byte is sent, without a tenant
+or a key:
+
+```text
+$ nopacs upload lab1 /media/cd-01 --tree
+DICOMDIR: 2 patients, 3 studies, 4 series, 31 image records (31 files found, 87.4 KiB)
+
+SELECT AS   UID                                           STUDY DATE  MODALITY  RECORDS  FILES  SIZE
+P1          -                                             -           -         7        7      21.6 KiB
+P1.ST1      1.3.6.1.4.1.5962.1.1.0.0.0.1196527414.5534.0.1  2001-01-01  CR        3        3      6.7 KiB
+P1.ST1.SE1  1.3.6.1.4.1.5962.1.1.0.0.0.1196527414.5534.0.10 -           CR        1        1      2.2 KiB
+...
+```
+
+Each row has the handle that selects it: `P1` a patient, `P1.ST2` its second
+study, `P1.ST2.SE3` that study's third series. The tree shows no patient name,
+patient ID or description: the index holds them and they are the patient's own,
+as the plan keeps to dates, modalities and counts. A value is shown only when it
+is what its attribute holds: a valid UID, an eight-digit date, and a modality
+that is a defined term of PS3.3 C.7.3.1.1.1 (any other modality shows as
+`other`), so a name written into a record never shows. Records nested deeper
+than patient, study and series go are counted and placed under a patient of
+their own. `--tree --json` writes the same tree as a document.
+
+`--select` uploads only some records: handles of the tree, Study or Series
+Instance UIDs, comma separated or repeated, or `@FILE` with one a line (blank
+lines and lines that start with `#` are left out):
+
+```sh
+nopacs upload lab1 /media/cd-01 --select P1.ST2 --dry-run
+nopacs upload lab1 /media/cd-01 --select P1.ST2,1.3.6.1.4.1.5962.1.1.0.0.0.1196527414.5534.0.1
+nopacs upload lab1 --dicomdir /media/cd-01/DICOMDIR --select @chosen.txt
+```
+
+A token the tree does not hold is refused, so a typo never uploads less than was
+asked. `--dicomdir` names the DICOMDIR (or the folder that holds it) when it is
+not among the paths; its disc is uploaded with the other paths named. With
+`--select`, name only the disc's folder (or `--dicomdir` alone): another file or
+folder beside a selection is refused. Only the files of the chosen records are
+scanned, planned and sent, so duplicates, the receiver's rules and the report
+are as for any upload.
+
+A folder named without `--dicomdir`, `--tree` or `--select` whose DICOMDIR
+cannot be read (not a DICOMDIR, a symbolic link, past the bounds) is uploaded as
+a plain folder, with the reason on standard error; with one of those flags the
+reason ends the command.
+
+The rest of the folder is still walked as for any upload: at any depth, each
+file recognized by its `DICM` prefix (PS3.10 7.1) and never by its name, so
+files with no extension, as `dcmmkdir` writes them, are found. The plan says
+what the index and the disc disagree on:
+
+- a file the index names and the disc lacks (`named by the DICOMDIR, not on the
+  disc`);
+- a record whose File ID PS3.10 8.5 does not allow, which names no file and is
+  never followed, so a File ID that climbs out of the disc reaches nothing;
+- a file reached through a symbolic link, which is not followed, and an index
+  that is itself a link;
+- a DICOM file no record names: sent with the rest when nothing is selected,
+  left out when something is (`a DICOM file the DICOMDIR does not name (not
+  selected)`);
+- records marked not in use, in `--tree`.
+
+An upload from a disc is bounded as any: a folder holds at most 500,000 files.
+The disc's folder is opened once and every file of it is read through that open
+folder; a file is sent only if it is still the very file the plan looked at, so
+a file swapped since (another file, a link, a pipe) is reported not sent.
 
 ## The report
 

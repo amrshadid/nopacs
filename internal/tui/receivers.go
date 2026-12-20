@@ -49,6 +49,7 @@ func newReceiverDetail(c *ctx, tenant string, rc *v1.Receiver) (screen, tea.Cmd)
 		return receiverPanels(c, tenant, rc, seen, recent)
 	}}
 	d.topic = topicReceivers
+	d.purpose = placePurposes["tenant/receiver"]
 	d.cmd = "nopacs receiver show " + clean(tenant) + " " + clean(rc.GetName())
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
 		rc, _ := ref.(*v1.Receiver)

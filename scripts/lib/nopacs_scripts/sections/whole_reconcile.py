@@ -5,7 +5,7 @@ databases copied while the server runs by the sqlite3 program's .backup
 (SQLite's online backup API), then a delete and a key revocation, then the
 copies put back with the server stopped and nopacs-server backup restore
 --reconcile-only run on the installation in place. Each outcome is read
-with tools that are not NoPACs: sqlite3, curl, catalog_dump.py, os.walk and
+with tools that are not nopacs: sqlite3, curl, catalog_dump.py, os.walk and
 the event feed read by Python's standard library.
 
   reconcile  the delete made after the copy applied (its patient hidden, the

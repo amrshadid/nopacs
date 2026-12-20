@@ -62,7 +62,7 @@ type fhirResource struct {
 }
 
 // TestFHIRWithHAPI guards the FHIR ImagingStudy webhook against a FHIR
-// server that is not NoPACs, on a real server process: the CT study sent
+// server that is not nopacs, on a real server process: the CT study sent
 // by dcmtk's storescu through a receiver that de-identifies settles, and
 // the webhook puts its ImagingStudy on the server by a conditional update,
 // answered 201; the rest of the study sent after settles again, and the
@@ -313,7 +313,7 @@ func fhirDeliveries(t *testing.T, hc *http.Client, tenantName string, n int, c *
 		codes = codes[:0]
 		for _, d := range log.Deliveries {
 			if d.Code < 200 || d.Code > 299 {
-				t.Fatalf("a delivery was answered %d, %q\n%s", d.Code, d.Phrase, c.stderr.String())
+				t.Fatalf("a delivery was answered %d, %q\n%s", d.Code, d.Phrase, c.logText())
 			}
 			codes = append(codes, d.Code)
 		}

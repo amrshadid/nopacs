@@ -19,18 +19,42 @@ import (
 // corrections and storage_owners tables of each driver's tenant baseline
 // schema (migrations/tenant/0001_baseline.sql).
 
-// StorageOwners implements tenant.Restoring.
+// ownerPreviousVersion is the tenant schema version, the same on each driver,
+// that keeps the time of the record a pending owner write replaces
+// (migrations/tenant/0016_owner_previous.sql).
+const ownerPreviousVersion = 16
+
+// StorageOwners implements tenant.Restoring. A database older than that
+// column is read as its migration would leave it, since a removed tenant's is
+// read before it is migrated: a write left pending past generation 1 is to
+// replace a record of unknown time.
 func (k Sending) StorageOwners(ctx context.Context) ([]tenant.StorageOwner, error) {
 	var out []tenant.StorageOwner
 	err := k.Host.Read(ctx, "the storages' owners cannot be read", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT storage, generation, written, pending FROM storage_owners ORDER BY storage`, nil, func(r Row) error {
+		var version int64
+		if _, err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) FROM schema_migrations`, nil, &version); err != nil {
+			return err
+		}
+		columns, known := "storage, generation, written, pending, previous", version >= ownerPreviousVersion
+		if !known {
+			columns = "storage, generation, written, pending"
+		}
+		// #nosec G202 -- the columns are one of the two constants above.
+		return tx.Query(ctx, `SELECT `+columns+` FROM storage_owners ORDER BY storage`, nil, func(r Row) error {
 			var o tenant.StorageOwner
-			var w DBTime
-			if err := r.Scan(&o.Storage, &o.Generation, &w, &o.Pending); err != nil {
+			var w, prev DBTime
+			into := []any{&o.Storage, &o.Generation, &w, &o.Pending}
+			if known {
+				into = append(into, &prev)
+			}
+			if err := r.Scan(into...); err != nil {
 				return err
 			}
-			o.Written = w.T
+			o.Written, o.Previous = w.T, prev.T
+			if !known && o.Pending && o.Generation > 1 {
+				o.Previous = tenant.OwnerPreviousUnknown
+			}
 			out = append(out, o)
 			return nil
 		})
@@ -40,17 +64,18 @@ func (k Sending) StorageOwners(ctx context.Context) ([]tenant.StorageOwner, erro
 
 // SetStorageOwner implements tenant.Restoring.
 func (k Sending) SetStorageOwner(ctx context.Context, storage string, generation int64, now time.Time) error {
-	return k.setStorageOwner(ctx, storage, generation, now, false)
+	return k.setStorageOwner(ctx, storage, generation, now, false, time.Time{})
 }
 
 // SetStorageOwnerPending implements tenant.Restoring.
-func (k Sending) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now time.Time) error {
-	return k.setStorageOwner(ctx, storage, generation, now, true)
+func (k Sending) SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error {
+	return k.setStorageOwner(ctx, storage, generation, now, true, previous)
 }
 
 // setStorageOwner records generation for the storage, with its pending
-// mark set to pending, in one write.
-func (k Sending) setStorageOwner(ctx context.Context, storage string, generation int64, now time.Time, pending bool) error {
+// mark set to pending and the time of the record a pending write replaces,
+// in one write.
+func (k Sending) setStorageOwner(ctx context.Context, storage string, generation int64, now time.Time, pending bool, previous time.Time) error {
 	if err := tenant.ValidateName("storage", storage); err != nil {
 		return err
 	}
@@ -59,6 +84,11 @@ func (k Sending) setStorageOwner(ctx context.Context, storage string, generation
 	}
 	if err := master.ValidateTime("time", now); err != nil {
 		return err
+	}
+	if !previous.IsZero() {
+		if err := master.ValidateTime("previous", previous); err != nil {
+			return err
+		}
 	}
 	return k.Host.Write(ctx, "the storage's owner cannot be recorded", func(tx SendingTx) error {
 		var held int64
@@ -70,14 +100,39 @@ func (k Sending) setStorageOwner(ctx context.Context, storage string, generation
 			return tenant.Precondition("the database holds a later owner generation for this storage")
 		}
 		if found {
-			_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ? WHERE storage = ?`, generation, k.D.Time(now),
-				k.D.Bool(pending), storage)
+			_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ?, previous = ? WHERE storage = ?`, generation, k.D.Time(now),
+				k.D.Bool(pending), k.nullTime(previous), storage)
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending) VALUES (?, ?, ?, ?)`, storage, generation,
-			k.D.Time(now), k.D.Bool(pending))
+		_, err = tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending, previous) VALUES (?, ?, ?, ?, ?)`, storage, generation,
+			k.D.Time(now), k.D.Bool(pending), k.nullTime(previous))
 		return err
 	})
+}
+
+// SettleStorageOwner applies, in the transaction that adds the storage of name
+// or moves its files elsewhere, what its new place makes of the owner row the
+// database holds for the name (tenant.OwnerSettle), or refuses the change. No
+// row is changed when there is none, and nothing is judged without s.
+func (k Sending) SettleStorageOwner(ctx context.Context, tx SendingTx, name string, s *tenant.OwnerSettle) error {
+	if s == nil {
+		return nil
+	}
+	held := tenant.StorageOwner{Storage: name}
+	var w, prev DBTime
+	found, err := tx.QueryRow(ctx, `SELECT generation, written, pending, previous FROM storage_owners WHERE storage = ?`+k.D.Lock, []any{name},
+		&held.Generation, &w, &held.Pending, &prev)
+	if err != nil {
+		return err
+	}
+	held.Written, held.Previous = w.T, prev.T
+	next, err := s.Settle(held)
+	if err != nil || !found || next == held {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storage_owners SET generation = ?, written = ?, pending = ?, previous = ? WHERE storage = ?`, next.Generation,
+		k.D.Time(next.Written), k.D.Bool(next.Pending), k.nullTime(next.Previous), name)
+	return err
 }
 
 // adoptedRow is what a correction's row says when a record is adopted.
@@ -136,7 +191,7 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 			if err != nil {
 				return err
 			}
-			if err := k.undoDeleteIn(ctx, tx, &c, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
+			if err := k.undoDeleteIn(ctx, tx, &c, nil, reasonUndoneByRecord, tenant.StateReasonFromRecord, now); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `UPDATE corrections SET records_state = ? WHERE id = ?`, string(rec.State), rec.ID)
@@ -393,6 +448,11 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 			if err := k.hideTarget(ctx, tx, id, r, d.Snapshots); err != nil {
 				return err
 			}
+			if r.instance != nil {
+				if err := applyDeleteSearch(ctx, tx, id, r, d.Search); err != nil {
+					return err
+				}
+			}
 			// As the delete's publish does: a series hidden whole leaves the
 			// replicas' rows, one an instance delete changed is queued
 			// again. The restore's step carries no time; a replica's
@@ -499,8 +559,9 @@ func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Corre
 	if rec.TargetIDs != nil {
 		ids = *rec.TargetIDs
 	}
-	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ? WHERE id = ?`,
-		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ?,
+		rejection_id = ?, manual_purge = ? WHERE id = ?`,
+		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.RejectionID, k.D.Bool(rec.ManualPurge), rec.ID); err != nil {
 		return err
 	}
 	switch {
@@ -584,8 +645,9 @@ func (k Sending) adoptSeries(ctx context.Context, tx SendingTx, rec corr.Correct
 // rows they hang from, by name, after a restore rebuilt the catalog under
 // new ids: a hidden row whose parent the same delete hid keeps its id (the
 // parent comes back with it at an undo); one whose parent stayed in the
-// catalog (a study's patient, a series' study, an instance's series, a
-// study's modalities and a reception's counts of a series that stayed)
+// catalog (a study's patient, a series' study, an instance's series and its
+// search row, a study's modalities and a reception's counts of a series that
+// stayed)
 // takes the id that parent has now. The modalities go first, while the
 // hidden series still hold the old study ids that name their study.
 var relinkStatements = []string{
@@ -601,6 +663,12 @@ var relinkStatements = []string{
 		AND (SELECT count(*) FROM correction_series AS c WHERE c.correction_id = hidden_instances.correction_id) = 1
 		AND EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = (SELECT min(c.series_uid) FROM correction_series AS c
 			WHERE c.correction_id = hidden_instances.correction_id))`,
+	// An instance's hidden search row follows its hidden catalog row, which
+	// the statement before relinked: an undo puts both back under one series.
+	`UPDATE hidden_instance_search SET series_id = (SELECT h.series_id FROM hidden_instances AS h
+		WHERE h.correction_id = hidden_instance_search.correction_id AND h.sop_instance_uid = hidden_instance_search.sop_instance_uid)
+	WHERE EXISTS (SELECT 1 FROM hidden_instances AS h WHERE h.correction_id = hidden_instance_search.correction_id
+		AND h.sop_instance_uid = hidden_instance_search.sop_instance_uid AND h.series_id <> hidden_instance_search.series_id)`,
 	`UPDATE hidden_reception_series SET series_id = (SELECT s.id FROM series AS s WHERE s.series_uid =
 		(SELECT min(c.series_uid) FROM correction_series AS c WHERE c.correction_id = hidden_reception_series.correction_id))
 	WHERE series_id NOT IN (SELECT h.id FROM hidden_series AS h WHERE h.correction_id = hidden_reception_series.correction_id)

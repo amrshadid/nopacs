@@ -267,11 +267,20 @@ func TestARequestWaitsForTheTenantsFirstRecover(t *testing.T) {
 	}
 	blocked.Store(false)
 	close(gate)
-	_, release, err := es.Use(r.ctx, "lab", r.p.(tenant.Store))
-	if err != nil {
-		t.Fatalf("a request once Recover can finish: %v", err)
+	// Recover then runs to its end, which on a loaded runner can outlast
+	// one request's wait: a request answered unavailable meanwhile is sent
+	// again, as the answer asks, until Recover has finished.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		_, release, err := es.Use(r.ctx, "lab", r.p.(tenant.Store))
+		if err == nil {
+			release()
+			break
+		}
+		if fault.KindOf(err) != fault.Unavailable || time.Now().After(deadline) {
+			t.Fatalf("a request once Recover can finish: %v", err)
+		}
 	}
-	release()
 	if c := r.onlyCorrection(); c.State != record.StateAbandoned {
 		t.Errorf("the delete a stop left is %s, want abandoned by Recover", c.State)
 	}

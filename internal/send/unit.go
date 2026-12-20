@@ -70,6 +70,10 @@ type unitRun struct {
 	// sends each as archived. copier makes the copies; nil refuses them.
 	profile tenant.ProfileRef
 	copier  Copier
+	// job is the unit's job as it started; maskRead is when the rule of a
+	// masked key's job (masked.go) was last asked.
+	job      tenant.Job
+	maskRead time.Time
 }
 
 // work works one claimed unit to its end or until it is given back.
@@ -121,16 +125,11 @@ func (w *worker) work(p tenant.Pipeline, unit tenant.Work) {
 		return
 	}
 	u.log = u.log.With("job", start.Job.ID)
+	u.job = start.Job
 	defer sup.cfg.Wake(sr.t.name)
 	if start.Job.State.Ended() {
 		// Canceled meanwhile: the unit is ended at once.
-		if start.Listing {
-			u.write("CompleteWork", p.CompleteWork(ctx, u.fence, sup.cfg.Now(), nil))
-		} else {
-			_, err := p.EndJobSeries(ctx, tenant.JobProgress{Fence: u.fence, From: start.Series.Cursor, To: start.Series.Cursor,
-				FailuresKept: int(sr.t.kept.Load()), Now: sup.cfg.Now()})
-			u.write("EndJobSeries", err)
-		}
+		u.endAtOnce(start)
 		return
 	}
 	if start.Job.Paused {
@@ -138,6 +137,20 @@ func (w *worker) work(p tenant.Pipeline, unit tenant.Work) {
 		// for the resume (the store keeps it past any claim until then).
 		u.write("ReleaseJobUnit", p.ReleaseJobUnit(ctx, u.fence, tenant.PausedUntil, tenant.ReasonPaused, sup.cfg.Now()))
 		return
+	}
+	if start.Job.Masked {
+		// A masked key's job: its sender is judged as stored now, before
+		// the listing or a series' first instance.
+		switch u.maskedCheck(row) {
+		case maskLost:
+			return
+		case maskStopped:
+			u.endAtOnce(start)
+			return
+		case maskUnread:
+			u.write("ReleaseJobUnit", p.ReleaseJobUnit(ctx, u.fence, sup.cfg.Now().Add(sup.cfg.Interval), reasonMaskUnread, sup.cfg.Now()))
+			return
+		}
 	}
 	if start.Listing {
 		u.list()
@@ -160,6 +173,19 @@ func (w *worker) work(p tenant.Pipeline, unit tenant.Work) {
 		out = u.sendDIMSE(start.Series, rec)
 	}
 	u.finish(rec, out)
+}
+
+// endAtOnce ends a unit whose job has ended before it sent anything: a
+// listing is completed, a series ended where its cursor stands.
+func (u *unitRun) endAtOnce(start tenant.JobUnit) {
+	now := u.sup.cfg.Now()
+	if start.Listing {
+		u.write("CompleteWork", u.p.CompleteWork(u.ctx, u.fence, now, nil))
+		return
+	}
+	_, err := u.p.EndJobSeries(u.ctx, tenant.JobProgress{Fence: u.fence, From: start.Series.Cursor, To: start.Series.Cursor,
+		FailuresKept: int(u.sr.t.kept.Load()), Now: now})
+	u.write("EndJobSeries", err)
 }
 
 // renew renews the unit's lease every renew interval until ctx ends, and
@@ -288,7 +314,8 @@ func (u *unitRun) finish(rec *recorder, out outcome) {
 
 // stopping returns the outcome of a unit that must end before its next
 // instance (its sender disabled or removed, the pool shrunk, the server
-// stopping), and whether it must.
+// stopping, a masked key's job whose sender it may no longer send to), and
+// whether it must.
 func (u *unitRun) stopping() (outcome, bool) {
 	select {
 	case <-u.w.stop:
@@ -302,7 +329,10 @@ func (u *unitRun) stopping() (outcome, bool) {
 	if u.ctx.Err() != nil {
 		return outcome{stopped: true}, true
 	}
-	return u.tenantStopped()
+	if out, stop := u.tenantStopped(); stop {
+		return out, true
+	}
+	return u.maskedAgain()
 }
 
 // checkpoint writes the batch when it is due, and reports whether the
@@ -331,6 +361,9 @@ func (u *unitRun) checkpoint(rec *recorder, force bool) (outcome, bool) {
 		}
 		return outcome{stopped: true}, true
 	}
+	// A masked key may have resumed the job while the unit sent, before the
+	// unit saw its pause: its sender is judged from the next instance on.
+	u.job.Masked = u.job.Masked || wrote && job.Masked
 	if wrote && job.Paused {
 		// Paused while the unit sent: what the peer answered is recorded
 		// (this write), and the unit is given back from its cursor.

@@ -52,7 +52,10 @@ func TestDeidJobStartsAfterASummaryOfWhatItReads(t *testing.T) {
 		r.key("enter", "enter")
 		r.submitPicker()
 		r.key("s")
-		r.expect("Jobs of t000", "check job job_1 queued")
+		// The job's own screen opens over the list it came from, with the note.
+		r.expect("Job job_1", "check job job_1 queued", "queued")
+		r.key("esc")
+		r.expect("Jobs of t000")
 		req, _ := r.fake.LastRequest("/nopacs.v1.JobService/CreateJob").(*v1.CreateJobRequest)
 		if dj := req.GetDeid(); dj.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_CHECK || dj.GetPatientLabel() != "pat-a" || dj.GetProfile() != "" {
 			t.Fatalf("the check asked for: %v", req)
@@ -69,7 +72,7 @@ func TestDeidJobStartsAfterASummaryOfWhatItReads(t *testing.T) {
 		r.key("enter")
 		r.expect("Start: dry run of a profile version", "every archived instance of the tenant", "research@2")
 		r.key("s")
-		r.expect("Jobs of t000", "dry-run job job_2 queued")
+		r.expect("Job job_2", "dry-run job job_2 queued")
 		req, _ = r.fake.LastRequest("/nopacs.v1.JobService/CreateJob").(*v1.CreateJobRequest)
 		if dj := req.GetDeid(); dj.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN || dj.GetProfile() != "research" || dj.GetProfileVersion() != 2 || dj.GetPatientLabel() != "" {
 			t.Fatalf("the dry run asked for: %v", req)

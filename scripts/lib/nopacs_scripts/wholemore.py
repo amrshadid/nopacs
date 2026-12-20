@@ -5,7 +5,7 @@ container of its own, read by boto3; a second tenant on the same
 installation; a DICOM peer of pynetdicom; the event feed and the ReadFiles
 stream read over the Connect protocol by Python's standard library; the series
 sidecars read from a directory storage; and dcmtk's storescu with the
-arguments a group chooses. Nothing here imports NoPACs' code.
+arguments a group chooses. Nothing here imports nopacs' code.
 """
 
 import base64

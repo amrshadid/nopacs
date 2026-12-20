@@ -69,18 +69,20 @@ class RuleSet(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., version: _Optional[int] = ..., archive_rules: _Optional[_Iterable[_Union[ArchiveRule, _Mapping]]] = ..., quarantine_unmatched: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[_Union[ForwardRule, _Mapping]]] = ..., comment: _Optional[str] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_by_key: _Optional[str] = ..., active: _Optional[bool] = ...) -> None: ...
 
 class ArchiveRule(_message.Message):
-    __slots__ = ("name", "when", "storage", "profile", "naming")
+    __slots__ = ("name", "when", "storage", "profile", "naming", "deface")
     NAME_FIELD_NUMBER: _ClassVar[int]
     WHEN_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     NAMING_FIELD_NUMBER: _ClassVar[int]
+    DEFACE_FIELD_NUMBER: _ClassVar[int]
     name: str
     when: str
     storage: str
     profile: _receiver_pb2.ProfileVersionRef
     naming: _receiver_pb2.NamingRule
-    def __init__(self, name: _Optional[str] = ..., when: _Optional[str] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., naming: _Optional[_Union[_receiver_pb2.NamingRule, _Mapping]] = ...) -> None: ...
+    deface: _receiver_pb2.DefaceMode
+    def __init__(self, name: _Optional[str] = ..., when: _Optional[str] = ..., storage: _Optional[str] = ..., profile: _Optional[_Union[_receiver_pb2.ProfileVersionRef, _Mapping]] = ..., naming: _Optional[_Union[_receiver_pb2.NamingRule, _Mapping]] = ..., deface: _Optional[_Union[_receiver_pb2.DefaceMode, str]] = ...) -> None: ...
 
 class ForwardRule(_message.Message):
     __slots__ = ("name", "when", "series", "senders", "destination_profile")

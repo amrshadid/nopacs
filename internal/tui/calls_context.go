@@ -46,6 +46,32 @@ func withoutKeyVariable(getenv func(string) string) func(string) string {
 	}
 }
 
+// waitingText says what a context waiting for approval is and what to do. A
+// key that was asked for and not approved is unknown to the server, and each
+// call with it counts as a failed call of this computer's address and can get
+// the address blocked, so the program sends it nowhere until the request is
+// decided.
+func waitingText(name string) string {
+	return "context " + clean(name) + " is waiting for approval: its key was asked for and no administrator has decided yet, so the key does not work and the program sends it nowhere. " +
+		"Ask where the request stands with nopacs key request status --context " + clean(name) + ", or wait; an administrator approves it with the request's code"
+}
+
+// waitingNote is the line under the Contexts table for a waiting context: it
+// fits 80 columns, so the rest is said by waitingRefusal and waitingText.
+func waitingNote(name string) string {
+	return "key not sent; run nopacs key request status --context " + clean(name) + ", or wait"
+}
+
+// waitingRefusal is the screen that answers a choice of a waiting context to
+// connect to or make default, before any call.
+func waitingRefusal(c *ctx, name string) screen {
+	return noticeScreen{base: base{c.newID()}, heading: "Context " + clean(name) + " is waiting for approval", lines: []string{
+		"This context holds a key that was asked for with nopacs key request, and no administrator has decided the request yet.",
+		"The server does not know the key yet, and every call with it counts as a failed call of this computer's address, so the program sends it nowhere: nothing was asked of any server and nothing was changed.",
+		"To see where the request stands: nopacs key request status --context " + clean(name) + ". Or wait: an administrator approves it with the request's code, and the context works from then on.",
+	}}
+}
+
 // contextsCheckMsg tells the contexts screen to ask every context's server
 // whether it is up. It is sent by the screen's own key: the screen asks
 // nothing of any server on its own, since a key goes to each server it asks.
@@ -110,11 +136,20 @@ func contextsPage(c *ctx, owner, gen int, check bool) tea.Cmd {
 		}
 		names := file.Names()
 		found := make([]*contexts.Result, len(names))
+		for i, name := range names {
+			if file.Contexts[name].Pending {
+				// Known from the file alone: the key is never sent to say so.
+				found[i] = &contexts.Result{State: contexts.StatePending}
+			}
+		}
 		if check {
 			sem := make(chan struct{}, contextsCheckParallel)
 			var wg sync.WaitGroup
 			for i, name := range names {
 				cx := file.Contexts[name]
+				if cx.Pending {
+					continue
+				}
 				wg.Add(1)
 				sem <- struct{}{}
 				go func() {
@@ -162,6 +197,9 @@ func switchContext(c *ctx, owner int, name string, seen contexts.Context) tea.Cm
 			// The person confirmed the address the list showed; dialing another
 			// would send a key somewhere they did not agree to.
 			return actionDoneMsg{note: "context " + clean(name) + " changed in the file since the list was made (the server, a file path or the tenant); the list is read again, choose again"}
+		}
+		if cx.Pending {
+			return failMsg{fault.New(fault.Precondition, waitingText(name))}
 		}
 		cl, err := dial(client.Config{
 			Server: cx.Server, KeyFile: cx.KeyFile, CAFile: cx.CAFile, ClientCert: cx.TLSClientCert, ClientKey: cx.TLSClientKey,

@@ -156,13 +156,14 @@ func TestPixelFillIsFrameByFrame(t *testing.T) {
 		peak := stop()
 		grew := float64(peak) - float64(base.HeapAlloc)
 		t.Logf("rle %v: %d frames, %d MiB decoded, decoded %v; the live heap grew by %.1f MiB", rle, w.Frames, w.DecodedBytes>>20, w.Decoded, grew/(1<<20))
-		if w.Frames != frames || w.Decoded != rle {
+		if w.Frames != frames || w.Decoded {
 			t.Errorf("pixel work %+v", w)
 		}
 		out, err := os.ReadFile(filepath.Join(dir, "out.dcm")) // #nosec G304 -- the test's own temporary file.
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Logf("rle %v: the file written is %d KiB", rle, len(out)>>10)
 		px := pixelBytes(t, decoded(t, out))
 		for _, f := range []int{0, frames - 1} {
 			frame := px[f*rows*cols : (f+1)*rows*cols]
@@ -219,7 +220,7 @@ func TestTrialShowsPixelWork(t *testing.T) {
 	}
 	w := tr.Pixels
 	if w == nil || w.Rule != "bar" || w.Action != "redact" || !w.AtRisk || w.RiskCause != "modality" || w.Frames != 3 ||
-		w.DecodedBytes != 240*320*3*3 || !w.Decoded || len(w.Regions) != 1 || w.Regions[0] != (dataset.PixelRegion{Width: 320, Height: 20}) {
+		w.DecodedBytes != 240*320*3*3 || !w.Decoded || w.DecodedWhy != engine.DecodedLossySyntax || len(w.Regions) != 1 || w.Regions[0] != (dataset.PixelRegion{Width: 320, Height: 20}) {
 		t.Errorf("pixel work %+v", w)
 	}
 	accept := &v1.PixelRule{Name: "ct-only", Action: &v1.PixelRule_Accept{Accept: &v1.AcceptPixels{}}, Reason: "reviewed",

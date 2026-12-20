@@ -27,7 +27,9 @@ attributes are ready). The job reads each archived series' metadata file, writes
 as the archive writes it, then makes every attribute still being filled ready
 to search and analyzes the table.
 
-<attribute> is the DICOM keyword of an attribute being filled. The job
+<attribute> is the DICOM keyword of an attribute being filled, or "instance"
+for the instance rows (what "search --level instance" lists) of files archived
+before they were kept: "search attributes" shows whether they are ready. The job
 resumes where it stood after a restart, one runs at a time (exit 5 while
 another has not ended), and "job cancel" stops it, the attributes staying
 unready. A series whose metadata cannot be read keeps no value for the

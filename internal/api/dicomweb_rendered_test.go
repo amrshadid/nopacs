@@ -255,8 +255,8 @@ func TestDICOMwebPicturesRefuseAMaskedKeyAsFramesDo(t *testing.T) {
 	}
 	for _, level := range []string{series, "studies/" + sess.StudyUID} {
 		retrieve := web.get(t, http.MethodGet, webPath(level), masked, "Accept", acceptStored)
-		if retrieve.status != http.StatusForbidden {
-			t.Fatalf("%s retrieved by the masked key: %d, the test needs it refused", level, retrieve.status)
+		if retrieve.status != http.StatusNotFound {
+			t.Fatalf("%s retrieved by the masked key: %d, the test needs it answered as one the tenant does not hold", level, retrieve.status)
 		}
 		for _, kind := range []string{"/rendered", "/thumbnail"} {
 			got := web.get(t, http.MethodGet, webPath(level+kind), masked)
@@ -346,8 +346,8 @@ func TestDICOMwebPicturesAndDecodedFramesNegotiate(t *testing.T) {
 	}
 	annotated := get(m + "/frames/1/rendered?annotation=patient")
 	decodedImage(t, annotated, "image/jpeg")
-	if w := annotated.header.Get("Warning"); !strings.HasPrefix(w, "299 ") || !strings.Contains(w, "annotation") {
-		t.Errorf("annotation, which is not drawn: Warning %q", w)
+	if plain := get(m + "/frames/1/rendered"); bytes.Equal(annotated.body, plain.body) {
+		t.Error("annotation=patient drew the same picture as none: the text is not burned in")
 	}
 	head := web.get(t, http.MethodHead, webPath(m+"/frames/1/rendered"), f.lab1Reader)
 	if head.status != http.StatusOK || head.header.Get("Content-Type") != "image/jpeg" || len(head.body) != 0 {
@@ -383,15 +383,19 @@ func TestDICOMwebPicturesAndDecodedFramesNegotiate(t *testing.T) {
 	if len(stored) != 1 || bytes.Equal(stored[0].body, samples) {
 		t.Error("a frame asked with no type is not its stored JPEG 2000 bytes")
 	}
-	if a := get(j+"/frames/1", "Accept", `multipart/related; type="image/jls"`); a.status != http.StatusNotAcceptable {
-		t.Errorf("a JPEG 2000 frame asked as JPEG-LS: %d %q, want 406", a.status, clipBody(a.body))
+	// A lossless frame asked in another compressed type is encoded in that
+	// type's lossless syntax: the answer is a JPEG-LS stream (its SOI and
+	// SOF55 markers) named by its type and syntax.
+	jls := partsOf(t, get(j+"/frames/1", "Accept", `multipart/related; type="image/jls"`), "image/jls")
+	if len(jls) != 1 || jls[0].contentType != "image/jls; transfer-syntax=1.2.840.10008.1.2.4.80" || !bytes.HasPrefix(jls[0].body, []byte{0xFF, 0xD8, 0xFF, 0xF7}) {
+		t.Errorf("a JPEG 2000 frame asked as JPEG-LS: %d parts, %q", len(jls), clipBody(jls[0].body))
 	}
-	for _, first := range []string{"image/jxl", "image/jpx"} {
-		accept := `multipart/related; type="` + first + `", multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
-		later := partsOf(t, get(j+"/frames/1", "Accept", accept), "application/octet-stream")
-		if len(later) != 1 || !bytes.Equal(later[0].body, samples) {
-			t.Errorf("%s listed before octet-stream: the frame is not answered decoded", first)
-		}
+	// A frame asked in a type no coder writes (a video), listed before octet-stream,
+	// is answered in the form the client also accepts.
+	accept := `multipart/related; type="video/mp4", multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`
+	later := partsOf(t, get(j+"/frames/1", "Accept", accept), "application/octet-stream")
+	if len(later) != 1 || !bytes.Equal(later[0].body, samples) {
+		t.Error("video/mp4 listed before octet-stream: the frame is not answered decoded")
 	}
 }
 

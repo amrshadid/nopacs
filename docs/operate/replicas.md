@@ -2,7 +2,7 @@
 
 <!-- description: Keep byte-identical copies of a tenant's storage on a replica: attach one, watch it keep up, repair damaged copies, and know the cost. -->
 
-[Documentation index](../README.md) · [Running NoPACs](running.md) · [Settings](settings.md) · [Moving off a storage](moving-off-a-storage.md) · [Scrub coverage](scrub-coverage.md) · [Correcting archived data](../use/correcting.md)
+[Documentation index](../README.md) · [Running nopacs](running.md) · [Settings](settings.md) · [Moving off a storage](moving-off-a-storage.md) · [Scrub coverage](scrub-coverage.md) · [Correcting archived data](../use/correcting.md)
 
 A **replica** is a second storage of a tenant that holds byte-identical copies of what
 another storage, its **primary**, holds, under the same keys. A primary is the storage a
@@ -203,7 +203,7 @@ raise it if repairs of large objects keep being retried.
 ## Cold (archive-tier) replicas and recall
 
 A replica on S3 may be marked **archive tier**: the site's own bucket rule moves the `data/`
-objects to a cold storage class and leaves `meta/` online. NoPACs does not set a bucket's
+objects to a cold storage class and leaves `meta/` online. nopacs does not set a bucket's
 storage class or lifecycle; it only knows the replica is cold.
 
 ```

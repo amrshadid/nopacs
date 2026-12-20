@@ -171,7 +171,8 @@ func (s *Supervisor) probeStow(ctx context.Context, tenantName string, p tenant.
 // its HTTP status: GET <url>/studies?limit=1 with Accept
 // application/dicom+json, a search for studies (PS3.18 10.6, the
 // SearchForStudies transaction), which a DICOMweb service answers 200 with
-// at most one match or 204 with none. Unlike an OPTIONS request, which a
+// at most one match, or with none 200 and an empty list (PS3.18 10.6.3 after
+// CP-2473) or 204 from a service older than that. Unlike an OPTIONS request, which a
 // service need not serve (Orthanc answers it 404), it tells a URL that
 // names a DICOMweb service from one that names nothing (404). It reads no
 // more than 64 KiB of the answer.
@@ -252,6 +253,9 @@ type item struct {
 	rev int
 	// settle says it is owed to the unit and tried again by name.
 	settle bool
+	// transcodedTo is the syntax the instance was converted to for the
+	// peer; empty when it is sent as stored.
+	transcodedTo string
 }
 
 // sendStow sends a series' instances after its cursor by STOW-RS, a request
@@ -484,8 +488,26 @@ func (u *unitRun) stowRequest(peer *stowPeer, req []*item) *outcome {
 				storageErr = err
 				return nil, err
 			}
+			var body io.Reader = st
+			var give func()
+			if len(u.row.STOW.AcceptedSyntaxes) > 0 {
+				// The peer's syntaxes are named: the instance is sent as
+				// stored when it is in one, and otherwise converted to
+				// the first it can reach without loss.
+				var res *result
+				body, give, x.transcodedTo, res, err = u.stowPart(st, x)
+				if err != nil {
+					storageErr = err
+					return nil, err
+				}
+				if res != nil {
+					_ = st.Close()
+					x.res = res
+					continue
+				}
+			}
 			opened = append(opened, x)
-			return &partReader{st: st, x: x, r: &paced{ctx: ctx, r: st, rate: &u.sr.rate}, damaged: func(x *item) {
+			return &partReader{st: st, x: x, give: give, r: &paced{ctx: ctx, r: body, rate: &u.sr.rate}, damaged: func(x *item) {
 				u.dataLoss(detailDamaged)
 				r := refused(tenant.FailureDamagedInStorage, 0, detailDamaged)
 				x.res = &r
@@ -524,6 +546,7 @@ func (u *unitRun) stowRequest(peer *stowPeer, req []*item) *outcome {
 		if x.res != nil && (x.res.kind == resultSent || x.res.kind == resultWarned) {
 			x.res.superseded = u.supersededByReplace(x.in.SOPInstanceUID, x.rev)
 			x.res.revision = x.rev
+			x.res.transcodedTo = x.transcodedTo
 		}
 	}
 	return out
@@ -642,17 +665,32 @@ func isDialFailure(err error) bool {
 // when the read ends early, the instance marked damaged (the request is
 // cut with errDamaged) or the storage's failure kept.
 type partReader struct {
-	st      *stream
-	x       *item
-	r       io.Reader
+	st *stream
+	x  *item
+	r  io.Reader
+	// give, when set, gives back the place a converted instance holds among
+	// the server's transcodes, once its part ends or is closed.
+	give    func()
 	damaged func(*item)
 	failed  func(error)
 	ended   bool
+	gave    bool
+}
+
+// release gives back the instance's place among the transcodes, once.
+func (p *partReader) release() {
+	if p.give != nil && !p.gave {
+		p.gave = true
+		p.give()
+	}
 }
 
 // Read reads the instance's bytes.
 func (p *partReader) Read(b []byte) (int, error) {
 	n, err := p.r.Read(b)
+	if err != nil {
+		p.release()
+	}
 	if err != nil && err != io.EOF && !p.ended {
 		p.ended = true
 		_ = p.st.Close()
@@ -669,4 +707,7 @@ func (p *partReader) Read(b []byte) (int, error) {
 }
 
 // Close stops the read of the instance.
-func (p *partReader) Close() error { return p.st.Close() }
+func (p *partReader) Close() error {
+	p.release()
+	return p.st.Close()
+}

@@ -30,6 +30,16 @@ func (c Correction) validIDs() error {
 	if c.ToID != "" && c.ToID[:4] != label.PatientIDPrefix && c.ToID[:4] != label.StudyIDPrefix {
 		return bad("to_id is not a patient's or a study's id")
 	}
+	if c.RejectionID != "" {
+		if c.Kind != KindDelete {
+			return bad("only a delete is a rejection's")
+		}
+		if err := layout.ValidOperationID(c.RejectionID); err != nil {
+			return bad("rejection_id: %v", err)
+		}
+	} else if c.ManualPurge {
+		return bad("only a rejection's delete has manual_purge")
+	}
 	return nil
 }
 

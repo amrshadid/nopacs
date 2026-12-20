@@ -41,7 +41,7 @@ func TestClaimBesideACommitIsDropped(t *testing.T) {
 	e.ok("begin A", err)
 	defer func() { _ = txA.Rollback(e.ctx) }()
 	_, err = txA.Exec(e.ctx, confirmSQL, seriesID, micros(cT0), []string{uid}, []int64{0}, []int64{fa[1].Size},
-		[]int64{fa[1].Size}, [][]byte{sumBytes(fa[1].SHA256)}, ra.ID, studyUID, fa[1].SeriesUID)
+		[]int64{fa[1].Size}, [][]byte{sumBytes(fa[1].SHA256)}, ra.ID, studyUID, fa[1].SeriesUID, []int64{-1})
 	e.ok("A's confirmation", err)
 
 	type result struct {

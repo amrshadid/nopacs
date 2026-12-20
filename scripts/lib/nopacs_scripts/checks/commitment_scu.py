@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A storage commitment requestor (PS3.4 Annex J) made with pynetdicom, to
 check a DIMSE receiver's Storage Commitment service with a program that is
-not NoPACs'.
+not nopacs'.
 
 Usage:
   commitment-scu.py store <spec.json>
@@ -12,8 +12,12 @@ The spec names the receiver ("host", "port", "aet"), the files to store
 name): each a Calling AE Title ("calling"), the references to ask about
 ("references", from the stored files by file name, and "missing", made up
 UIDs the archive cannot hold), where the report is awaited ("on": the
-request's own "association", or a "new" association to "report_port"), and
-how long to wait for it ("wait", seconds).
+request's own "association", or a "new" association to "report_port"),
+"other_class" (stored files asked about under a SOP class other than the
+one they were stored with: a Class / Instance conflict, PS3.4 J.3.3), and
+how long to wait for it ("wait", seconds). "report_address" is the address
+to listen on for a report on a new association, for an archive that does not
+reach this machine's loopback address; 127.0.0.1 when it is not given.
 
 "store" sends each file on a context of its own SOP class and transfer
 syntax and prints nothing on success. "ask" sends one N-ACTION (action type
@@ -43,6 +47,11 @@ PUSH_INSTANCE = "1.2.840.10008.1.20.1.1"
 # The reference class a made-up UID is asked about under: CT Image Storage.
 MISSING_CLASS = "1.2.840.10008.5.1.4.1.1.2"
 
+# The classes a stored file is asked about under when its reference must
+# name another than its own: MR Image Storage, or CT Image Storage for an MR.
+OTHER_CLASS = "1.2.840.10008.5.1.4.1.1.4"
+OTHER_CLASS_FOR_MR = "1.2.840.10008.5.1.4.1.1.2"
+
 
 def store(spec):
     """Sends each file to the receiver on a context of exactly its own SOP
@@ -67,12 +76,17 @@ def store(spec):
 
 def references(spec, request):
     """Returns the references a request asks about: each stored file's SOP
-    class and instance as it was sent, then the made-up ones."""
+    class and instance as it was sent, then stored files under another
+    class, then the made-up ones."""
     refs = []
     by_name = {os.path.basename(p): p for p in spec["files"]}
     for name in request.get("references", []):
         ds = pydicom.dcmread(by_name[name], stop_before_pixels=True)
         refs.append([str(ds.SOPClassUID), str(ds.SOPInstanceUID)])
+    for name in request.get("other_class", []):
+        ds = pydicom.dcmread(by_name[name], stop_before_pixels=True)
+        cls = OTHER_CLASS_FOR_MR if str(ds.SOPClassUID) == OTHER_CLASS else OTHER_CLASS
+        refs.append([cls, str(ds.SOPInstanceUID)])
     for uid in request.get("missing", []):
         refs.append([MISSING_CLASS, uid])
     return refs
@@ -134,7 +148,7 @@ def ask(spec, name):
         # role, whose part the N-EVENT-REPORT is, and refuses the archive as
         # an SCU, as a requestor that holds to the roles does.
         ae.add_supported_context(StorageCommitmentPushModel, scu_role=False, scp_role=True)
-        server = ae.start_server(("127.0.0.1", request["report_port"]), block=False,
+        server = ae.start_server((request.get("report_address", "127.0.0.1"), request["report_port"]), block=False,
                                  evt_handlers=[(evt.EVT_N_EVENT_REPORT, lambda e: on_report(e, "new"))])
     out = {"status": None, "refused": None, "references": refs}
     try:

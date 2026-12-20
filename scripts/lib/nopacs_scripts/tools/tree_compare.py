@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compare two storage trees object by object, from outside NoPACs: by key,
+"""Compare two storage trees object by object, from outside nopacs: by key,
 size and SHA-256 (computed here, by reading every object).
 
     tree_compare.py A B [--ignore PATTERN ...] [--json] [S3 options]
@@ -24,7 +24,7 @@ secret key, so it is not on a command line), --s3-region (default
 us-east-1). Path-style addressing is used.
 
 Exit status: 0 when the trees are equal; 1 when they differ; 2 for a mistake
-in the command line or a tree that cannot be read. Nothing of NoPACs' is used.
+in the command line or a tree that cannot be read. Nothing of nopacs' is used.
 """
 
 import argparse

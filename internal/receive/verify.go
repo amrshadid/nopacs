@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/label"
@@ -43,9 +44,12 @@ import (
 //  4. Remove the incoming copy of each file the catalog holds under its UID
 //     with the same checksum (confirmed by this reception or, for a
 //     duplicate, by another), unless a held quarantine record of the
-//     reception keeps it. Every other copy stays. A removal that a crash
-//     undoes leaves a recorded name with no row once the reception is done,
-//     which a restart removes.
+//     reception keeps it; and the copy of each file counted a duplicate by
+//     its content under another checksum (removeCopies), of which the
+//     finish step leaves no word. Every other copy stays. A removal that a
+//     crash undoes leaves a recorded name with no row once the reception is
+//     done, which a restart removes when the catalog holds its bytes
+//     (unkept).
 //  5. Take the finish step, which releases the claims the reception did not
 //     confirm, and complete the unit with nothing after it, in that order; a
 //     crash between them is taken up by 1 and 4.
@@ -68,6 +72,9 @@ func (p *Pipeline) verify(ctx context.Context, w tenant.Work) error {
 	case reception.Verified:
 	default:
 		if r.State.Ended() {
+			if err := p.recordEnded(ctx, r); err != nil {
+				return err
+			}
 			return p.complete(ctx, w, nil)
 		}
 		return fault.New(fault.Internal, "a verify unit names a reception that is not archived")
@@ -253,37 +260,75 @@ func manifestHeld(files []manifest.File, held map[string]tenant.SeriesInstance) 
 	return nil
 }
 
-// readSum reads an object as a stream through SHA-256.
-func readSum(ctx context.Context, store blob.Store, key string) (tenant.SHA256, error) {
+// readSum reads an object as a stream through SHA-256 and CRC-32 at once.
+func readSum(ctx context.Context, store blob.Store, key string) (tenant.SHA256, uint32, error) {
 	rc, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
 		if fault.KindOf(err) == fault.NotFound {
-			return tenant.SHA256{}, err
+			return tenant.SHA256{}, 0, err
 		}
-		return tenant.SHA256{}, storageError(err, "an archived file cannot be read back")
+		return tenant.SHA256{}, 0, storageError(err, "an archived file cannot be read back")
 	}
 	defer func() { _ = rc.Close() }()
-	sum, err := sumReader(rc)
+	sum, crc, err := sumReaderCRC(rc)
 	if err != nil {
-		return tenant.SHA256{}, storageError(err, "an archived file cannot be read back")
+		return tenant.SHA256{}, 0, storageError(err, "an archived file cannot be read back")
 	}
-	return sum, nil
+	return sum, crc, nil
 }
 
 // removeCopies removes the incoming copies the catalog no longer needs (see
 // verify, step 4).
+//
+// A file the archive step found to be the instance held, written with
+// another File Meta Information or in another transfer syntax (sameAsHeld),
+// has a checksum the catalog does not hold, and no record. Left here, it
+// would be taken for a file whose row was lost, and taken in again at every
+// start. It is known by what it is not: not held as received, and named by
+// no record of the reception, whatever was decided of that record. The
+// copies go only when the reception counted at least as many duplicates as
+// they and the files another reception archived come to; otherwise
+// something else explains them, and they stay.
 func (p *Pipeline) removeCopies(ctx context.Context, r tenant.Reception) error {
 	kept, err := p.heldPaths(ctx, r.ID)
 	if err != nil {
 		return err
 	}
-	return p.eachJudged(ctx, r.ID, func(j judged) error {
+	var differ []string
+	var elsewhere int64
+	if err := p.eachJudged(ctx, r.ID, func(j judged) error {
+		if j.d.Kind == tenant.DifferentFile {
+			differ = append(differ, j.f.Incoming)
+		}
 		if j.d.Kind != tenant.SameFile || kept[j.f.Incoming] {
 			return nil
 		}
+		if j.d.HeldBy != r.ID {
+			elsewhere++
+		}
 		p.at("verify.before-remove")
 		return p.area.Remove(j.f.Incoming)
-	})
+	}); err != nil {
+		return err
+	}
+	if len(differ) == 0 {
+		return nil
+	}
+	recorded, err := p.recordedPaths(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	byContent := slices.DeleteFunc(differ, func(path string) bool { return recorded[path] })
+	if int64(len(byContent))+elsewhere > r.Counts.FilesDuplicate {
+		return nil
+	}
+	for _, path := range byContent {
+		p.at("verify.before-remove")
+		if err := p.area.Remove(path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // heldPaths returns the incoming paths the reception's held quarantine

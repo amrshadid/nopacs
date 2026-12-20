@@ -277,6 +277,10 @@ type Job struct {
 	// (master.AuditEntry.KeyID); empty for the local operator and for a
 	// forward.
 	CreatedByKeyID string
+	// Masked says a masked key made it, or let it go on after a pause
+	// (MaskedJob): such a send job sends only while its sender stays one the
+	// key may send to (MaskedSendRefusal), and so does a retry of it.
+	Masked bool
 	// Created is when it was made; Started when its first work started,
 	// zero until then; StateTime when it reached its state; Ended when it
 	// ended, zero while it runs.
@@ -397,6 +401,11 @@ type JobFilter struct {
 	// Since keeps the jobs made at or after it; Until those made before
 	// it.
 	Since, Until time.Time
+	// HideUnmaskedTopicsBatch leaves out the changes of topics by search
+	// that an unmasked key made, so a masked key's page is filled from the
+	// jobs it may see and its next-page token never leads to an empty
+	// page.
+	HideUnmaskedTopicsBatch bool
 }
 
 // Validate returns an Invalid error when f cannot be applied.
@@ -449,6 +458,11 @@ const (
 	FailureUndecided       JobFailureCode = "undecided"
 	FailureNotDeidentified JobFailureCode = "not_deidentified"
 	FailureTooLarge        JobFailureCode = "too_large"
+	// FailureTooLargeToTranscode is an instance that would have to be
+	// re-encoded for the peer and whose decoded size is past
+	// transcode.max-bytes: it fails alone, and is never sent as stored in
+	// its place.
+	FailureTooLargeToTranscode JobFailureCode = "too_large_to_transcode"
 	// FailureDeletedInArchive is an instance a correction deleted after
 	// the job was made: a job never sends or reads data a person asked to
 	// delete, so the unit counts it refused and goes on.
@@ -463,7 +477,7 @@ const (
 var jobFailureCodes = []JobFailureCode{FailurePeerRefused, FailurePeerWarning, FailureClassNotAccepted,
 	FailureSyntaxNotAccepted, FailurePeerUnaccounted, FailureDamagedInStorage, FailureMetaUnreadable,
 	FailureWouldHold, FailureCheckFailed, FailureUndecided, FailureNotDeidentified, FailureTooLarge,
-	FailureDeletedInArchive, FailureNotOnline, FailureAsReceived, FailureNoProfileProvenance, FailurePixelRiskAccepted}
+	FailureDeletedInArchive, FailureNotOnline, FailureTooLargeToTranscode, FailureAsReceived, FailureNoProfileProvenance, FailurePixelRiskAccepted}
 
 // Refused reports whether an instance with code c was refused, not sent
 // with a warning (for a deid job: did not pass, rather than passed with a
@@ -511,7 +525,7 @@ func (f JobFailure) Validate() error {
 		return err
 	}
 	if !slices.Contains(jobFailureCodes, f.Code) {
-		return invalid("a job failure's code is one of peer_refused, peer_warning, class_not_accepted, syntax_not_accepted, peer_unaccounted, damaged_in_storage, meta_unreadable, would_hold, check_failed, undecided, not_deidentified, too_large, deleted_in_archive, not_online, as_received, no_profile_provenance, pixel_risk_accepted")
+		return invalid("a job failure's code is one of peer_refused, peer_warning, class_not_accepted, syntax_not_accepted, peer_unaccounted, damaged_in_storage, meta_unreadable, would_hold, check_failed, undecided, not_deidentified, too_large, too_large_to_transcode, deleted_in_archive, not_online, as_received, no_profile_provenance, pixel_risk_accepted")
 	}
 	if f.SOPClassUID != "" {
 		if err := validateUID("SOP Class UID", f.SOPClassUID); err != nil {

@@ -36,7 +36,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 ARG VERSION=
 ARG COMMIT=
 ARG BUILD_TIME=
-LABEL org.opencontainers.image.title="NoPACs" \
+LABEL org.opencontainers.image.title="nopacs" \
       org.opencontainers.image.description="medical imaging archive" \
       org.opencontainers.image.source="https://github.com/amrshadid/nopacs" \
       org.opencontainers.image.url="https://github.com/amrshadid/nopacs" \

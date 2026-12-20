@@ -80,6 +80,8 @@ type Report struct {
 	Studies []StudyReport `json:"studies"`
 	// Skipped are the files the scan left out.
 	Skipped []Skip `json:"skipped"`
+	// Disc says what the DICOMDIRs among the paths held, when they held one.
+	Disc *DiscSummary `json:"disc,omitempty"`
 	// Receptions are the receptions followed, by when they started.
 	Receptions []Reception `json:"receptions"`
 	// Followed says the receptions were followed; false with --no-wait,
@@ -98,7 +100,7 @@ type Report struct {
 // report. sent and followed may be nil: a dry run sent nothing, and an
 // upload with --no-wait followed nothing.
 func Build(tenant string, rc Receiver, plan *Plan, sent *Sent, followed *Followed) *Report {
-	r := &Report{Tenant: tenant, Receiver: rc, Studies: []StudyReport{}, Skipped: plan.Skipped, Receptions: []Reception{}, DryRun: sent == nil}
+	r := &Report{Tenant: tenant, Receiver: rc, Studies: []StudyReport{}, Skipped: plan.Skipped, Disc: plan.Disc, Receptions: []Reception{}, DryRun: sent == nil}
 	if r.Skipped == nil {
 		r.Skipped = []Skip{}
 	}

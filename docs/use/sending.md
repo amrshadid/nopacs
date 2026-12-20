@@ -1,12 +1,12 @@
 # Sending data on
 
-<!-- description: Send archived patients, studies and series to a PACS, an Orthanc or another NoPACs, by hand or by forwarding each reception. -->
+<!-- description: Send archived patients, studies and series to a PACS, an Orthanc or another nopacs, by hand or by forwarding each reception. -->
 
 [Documentation index](../README.md) · [The command line](command-line.md) · [Settings](../operate/settings.md) · [A reception, end to end](receiving.md)
 
 This page is for operators and administrators who send archived data out of a
 tenant. A *sender* is a place archived data may be sent to: a PACS, an Orthanc,
-another NoPACs. A *job* is the work of sending one patient, study or series to a sender.
+another nopacs. A *job* is the work of sending one patient, study or series to a sender.
 Nothing is sent by itself: a person makes a job, or a receiver that lists the
 sender in its `forward-to` makes one for each reception it completes. The rules
 are in [send](../../internal/send/doc.go) (how the work is carried out and made safe
@@ -35,9 +35,41 @@ Two kinds of sender:
   credential is read from a file, standard input or a variable, never from an
   argument; the server seals it and never answers it.
 
-Both send the archived bytes as they are stored. Nothing is decoded or
-re-encoded, so a peer that does not take an instance's transfer syntax refuses it
-and the job lists it as a failure; it is never sent in another syntax.
+Both send the archived bytes as they are stored when the peer takes the
+instance's transfer syntax. When it does not, the instance is converted without
+loss and sent in a syntax the peer takes; the archive's copy is never changed.
+
+### When the peer does not take the stored syntax
+
+- **dimse.** The association proposes a context for the stored syntax of each
+  instance class, and, beside it, Explicit VR Little Endian and Implicit VR Little
+  Endian. An instance whose syntax the peer refused is decoded and sent on the
+  uncompressed context it accepted, the first of those two. The samples are the
+  ones the stored syntax decodes to (pydicom and pylibjpeg agree), and the job's
+  tallies count the instances sent in another syntax (`transcoded:<syntax>`).
+- **stow.** A STOW-RS service does not negotiate, so the sender takes the syntaxes
+  the peer takes from `--accepted-syntaxes` (UIDs, most wanted first, up to 32). An
+  instance in one of them is sent as stored; any other is converted without loss
+  into the first of them a coder writes: Explicit VR Little Endian, Implicit VR
+  Little Endian, or a lossless compressed syntax (RLE, JPEG-LS lossless, JPEG
+  lossless, JPEG 2000 lossless). Left empty, every instance is sent as stored.
+- **Never lossy.** An instance is never re-encoded into a syntax that loses detail,
+  and one that has lost detail already (JPEG baseline, a lossy JPEG 2000, Lossy
+  Image Compression `01`) is only decoded to an uncompressed syntax, never
+  compressed again: the copy would hide its loss or add another. A lossy copy is a
+  new instance, which the archive does not invent.
+- **Memory.** An instance is converted whole in memory, where one sent as stored
+  streams. The server holds at most `transcode.max-concurrent` instances decoded
+  at once for every send, C-GET and DICOMweb read together (a C-MOVE takes
+  none; the number of CPUs when
+  empty), each of at most `transcode.max-bytes` (1 GiB), counted as the larger of
+  its stored bytes and its pixels decoded. An instance past it fails alone,
+  `too_large_to_transcode`, listed with why, and is never sent as stored in its
+  place; a conversion waits for a place and never takes memory past the bound.
+- **Opt out.** `--transcode never` keeps a sender to the stored bytes: an instance
+  the peer does not take fails `syntax_not_accepted`, as before.
+- What cannot be converted (the video syntaxes, a syntax no coder writes) fails
+  alone, `syntax_not_accepted`, listed with why.
 
 ## Where a sender may send
 
@@ -198,14 +230,61 @@ target, all in one transaction or none, at most the tenant's
 `job.send-batch-max` (10,000 by default; set on a tenant by the installation's
 admin). Their ids are the batch's id followed by `-1`, `-2` and so on. The audit
 entry names the number of targets and their list, or, for a long one, its count
-and SHA-256; a search's fields, never its values. A masked key is refused, as
-for one send.
+and SHA-256; a search's fields, never its values. A masked key may make such
+a batch only to a sender its tenant lists for it, as for one send (below).
+
+## Sending with a masked key
+
+A masked key (an AI assistant's, an outside service's) never chooses where
+archived data goes, but a person may choose it once for every masked key of a
+tenant: the tenant's setting `mask.send-to` lists the senders such a key may
+make a send job to, one job or a batch.
+
+```sh
+nopacs setting set mask.send-to research,registry --tenant lab1
+```
+
+With the setting empty, as it is by default, a masked key may send nowhere. A
+send job to a sender not listed is refused (`PERMISSION_DENIED`, "a masked key
+may not choose where archived data goes; a person does"), and so is one to a
+listed sender marked `--allow-identified`: such a sender also sends what was
+archived as received, and the key would move identified data it may not read
+("a masked key may not send to a sender marked allow-identified ..."). A person
+sends to such a sender, or clears its mark. A listed sender sends what it sends
+for anyone: the instances archived de-identified; any archived as received is
+refused at its transfer and named in `job failures`, never sent.
+
+The rule holds for as long as the job sends, not only when it is made. If a
+person takes the sender off `mask.send-to`, or marks it `--allow-identified`,
+after the job was made, the server stops the job before its next series, or
+within a second (one batch) of a series being sent: the job ends `canceled`
+with the reason "canceled: its sender is no longer one a masked key may send
+to", what the peer had already answered stays counted (so what was being sent in that last second may still go out, and never a series archived as received), and the audit log holds
+the server's entry `send.masked_stopped` with the sender, why (`not_listed` or
+`allow_identified`) and the key that made the job. A retry of such a job,
+whoever asks for it, is held to the same rule, and a masked key's retry is
+refused at once, as its new send job would be.
+
+The key never reads the files it sends. A batch made from a search runs the
+search under the tenant's mask, as `nopacs search` does for the key: a condition
+on a field the mask hides is refused, and the searches count toward
+`mask.searches-per-hour`. What the key is answered about its jobs (`job show`,
+`job list`, `job failures`, `job report`) holds labels, counts and reasons,
+never a value the mask withholds.
+
+Only a person changes the list: a masked key, even an installation admin's, is
+refused `mask.send-to` like the tenant's other mask settings. Each send job a
+masked key makes, and each it is refused, is in the audit log with the details
+`mask=send-to` and the sender. Through MCP the tool `send_data` makes the same
+jobs, previewed and confirmed (see [the MCP page](mcp.md)).
 
 `nopacs job pause lab1 <id>` pauses a send job: its series not started wait,
 spending no attempt, and a series being sent stops at its next record of progress
 (at most 64 instances or a second), keeping what the peer answered;
 `job resume` lets it go on from there. Both need the operator role; a masked
-key cannot resume.
+key resumes a send job only to a sender `mask.send-to` lists and that is not
+marked `--allow-identified`, as it makes one, and the job stops if its sender is
+taken off that list, or marked, after.
 
 ## Where to see it
 
@@ -228,7 +307,9 @@ key cannot resume.
   trusts. DIMSE user identity is not offered.
 - A peer that keeps both copies of an instance sent twice keeps both: the same
   SOP Instance UID with the same bytes is a repeat to every peer tried, but not
-  to every peer there is.
+  to every peer there is. One that refuses a repeat (status `0111`) holds the
+  instance, yet the job lists it as refused and ends partial; its failures show the
+  status.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.

@@ -47,6 +47,8 @@ from pynetdicom.sop_class import (
     StudyRootQueryRetrieveInformationModelMove as MOVE,
 )
 
+from nopacs_scripts.checks.qr_agreed import check_agreed
+from nopacs_scripts.checks.qr_random import check_random
 from nopacs_scripts.checks.qr_scu import build_role, records, store, text
 
 # The syntaxes Horos proposes in one context per storage class.
@@ -281,6 +283,10 @@ def main(argv):
            studies(recs, lambda r: like("*" + family[:3] + "*", r["PatientName"], True)))
     search("radiant name with a caret", ident("STUDY", PatientName="*" + fold(family) + "^" + fold(given[:2]) + "*", StudyInstanceUID=""),
            studies(recs, lambda r: like("*" + family + "^" + given[:2] + "*", r["PatientName"], True)))
+
+    # What a requestor may agree to beyond the hierarchical queries above.
+    check_agreed(spec, recs, ident, find, check)
+    check_random(spec, recs, ident, find, check)
 
     # Last, as it adds a study the searches above do not know.
     compressed_study(spec, check)

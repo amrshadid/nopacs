@@ -39,6 +39,12 @@ type Dialect interface {
 	// run of literal text: a contains term, a word of words, or one run
 	// of a pattern between its wildcards.
 	TrigramServes(text string) bool
+	// OuterJoinsFixed reports whether the database keeps the order of a
+	// view's outer joins, so a condition on a column an outer join gives
+	// is read row by row of the table the join starts from: a "has" is
+	// then written through the level's link (Table.Through), where it has
+	// one.
+	OuterJoinsFixed() bool
 }
 
 // TextMatch is a text match a dialect writes.
@@ -108,12 +114,23 @@ type Compiler struct {
 	Now time.Time
 	// Restrict, when not nil, returns a condition of fixed text, with no
 	// parameter, that every row of a level must meet to be seen by the
-	// search, written on the table under alias: it is added to the search's
-	// own rows and to the rows of each "has" and "every", so a row it hides
-	// takes no part in what matches. It is how a caller that may not learn
-	// some rows' values is kept from learning them by what a condition
-	// matches. "" for no restriction at that level.
+	// search, written on the table under alias; "" for no restriction at
+	// that level. It is how a caller that may not learn some rows' values
+	// is kept from learning them by what a condition matches. The search's
+	// own rows are those that meet it. A row of another level that a "has"
+	// or "every" reaches and that it hides is neither matched nor taken for
+	// absent: its values are unknown, and the search answers a row only
+	// when the condition holds whatever they are (sure.go). So the answer
+	// is never a row the unrestricted search would not answer, and never
+	// depends on a hidden row's values.
 	Restrict func(level Level, alias string) string
+	// Concealed, when not nil beside Restrict, reports whether a caller
+	// held to Restrict may not learn whether a row it sees at level from
+	// holds rows at level to that Restrict hides: a "has" of level to from
+	// level from is then never surely false, nor an "every" surely true,
+	// as if such a row were always there, so the answer says nothing of
+	// whether one is.
+	Concealed func(from, to Level) bool
 }
 
 // restricted returns where with the restriction of the level's rows under
@@ -129,10 +146,14 @@ func (c Compiler) restricted(where string, level Level, alias string) string {
 }
 
 // Compile compiles a condition into the WHERE clause of a search over the
-// rows of one level. The condition is checked (Check); every field must be
+// rows of one level. The condition's aliases are resolved (Registry.Resolve,
+// without its check of UID values) and it is checked (Check); every field
+// must be
 // in the registry at the level it is compared at (a field of another
-// level is reached through "has"); its values must be of the column's
-// type. A condition no index serves is refused with a *NotServedError:
+// level is reached through "has"; a field held at several levels is the
+// column of the level it is compared at); its values must be of the
+// column's type, and a timestamp is compared by none. A condition no index
+// serves is refused with a *NotServedError:
 // a leaf is served by an index of the kind its operator needs, an "and" by
 // one served child, an "or" by every child, a "has" by its child; a "not"
 // alone never, "absent" of a multi-valued attribute never (it holds for
@@ -158,6 +179,14 @@ func (c Compiler) Compile(n Node, level Level) (SQL, error) {
 	if n == nil {
 		out.Where = c.restricted("1 = 1", level, "t0")
 		return out, nil
+	}
+	// Aliases are resolved here too, so a condition naming one compiles
+	// whether or not its caller resolved it first (the values of a UID are
+	// checked by Resolve alone); the answer is checked again, a rewrite
+	// adding a level of "has".
+	n, err := c.Registry.resolveTree(n, level, false)
+	if err != nil {
+		return SQL{}, err
 	}
 	if err := Check(n); err != nil {
 		return SQL{}, err
@@ -228,16 +257,22 @@ func (c Compiler) served(n Node, level Level) (bool, *NotServedError, error) {
 	return false, nil, invalid("a node is missing")
 }
 
-// column returns a leaf's column, refusing a field the registry does not
-// have, one held at another level, and values of another type.
+// column returns a leaf's column at the level it is compared at, refusing a
+// field the registry does not have, one held only at other levels, and
+// values of another type. A field held at several levels is the column of
+// the level compared: inside "has" the other level's, outside it this one's.
 func (c Compiler) column(l *Leaf, level Level) (Column, error) {
 	name := FieldString(l.Field)
-	col, ok := c.Registry.Column(l.Field)
+	col, ok := c.Registry.ColumnAt(l.Field, level)
 	if !ok {
-		return Column{}, &fieldError{field: name, why: "it is not a search attribute; it must be added to the search table and indexed", unknown: true}
+		held := c.Registry.Levels(l.Field)
+		if len(held) == 0 {
+			return Column{}, &fieldError{field: name, why: "it is not a search attribute; it must be added to the search table and indexed", unknown: true}
+		}
+		return Column{}, &fieldError{field: name, why: "it is held at level " + heldAt(held) + "; compare it inside has " + string(held[0]) + " (...)"}
 	}
-	if col.Level != level {
-		return Column{}, &fieldError{field: name, why: "it is held at level " + string(col.Level) + "; compare it inside has " + string(col.Level) + " (...)"}
+	if col.Type == TypeTimestamp {
+		return Column{}, &fieldError{field: name, why: "it is the moment a row was archived, which a search is sorted by and no condition compares"}
 	}
 	if l.Op == OpMatches {
 		return col, nil

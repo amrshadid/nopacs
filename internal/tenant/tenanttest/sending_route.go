@@ -14,13 +14,13 @@ import (
 )
 
 // suiteRuleSet is a rule set of receiver recv with archive rules (one with
-// a profile), its default, and forward rules (one filtered, one with a
-// destination profile).
+// a profile and a defacing mode an admin of the installation set), its
+// default, and forward rules (one filtered, one with a destination profile).
 func suiteRuleSet() tenant.RuleSet {
 	return tenant.RuleSet{Receiver: "recv", QuarantineUnmatched: true, Comment: "split by site",
 		Archive: []tenant.ArchiveRule{
 			{Name: "lab-a", When: `calling_ae == "LAB A" and Modality in ("CT", "MR")`, Storage: "other",
-				Profile: tenant.ProfileRef{Name: "strict", Version: 2},
+				Profile: tenant.ProfileRef{Name: "strict", Version: 2}, Deface: tenant.DefaceRequired, DefaceByInstallation: true,
 				Naming: &naming.Spec{Patient: "sub-{#PatientIdentity}", Study: "ses-{@visit:2}-{#site}", Series: "{#SeriesInstanceUID}_run-{@run:2}",
 					Extractors: []naming.Extractor{{Attribute: "PatientComments", Pattern: "(?P<site>[A-Z]+)"}}}},
 			{Name: "rest", Storage: "store"},
@@ -77,6 +77,13 @@ func testRuleSets(e *senv) {
 	e.ok("Receiver", err)
 	if !sameRules(rcv.Routing, want) {
 		e.Errorf("the receiver runs %+v, want version 1", rcv.Routing)
+	}
+	// A receiver's defacing reads back with the mark of who set it.
+	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", Deface: tenant.DefaceOff, DefaceByInstallation: true},
+		[]tenant.ReceiverField{tenant.FieldDeface}, at(11), e.audit(), nil)
+	e.ok("UpdateReceiver deface", err)
+	if rcv, err = e.p.Receiver(e.ctx, "recv"); err != nil || rcv.Deface != tenant.DefaceOff || !rcv.DefaceByInstallation {
+		e.Errorf("the receiver reads defacing %q, by the installation %v (%v), want off set by the installation", rcv.Deface, rcv.DefaceByInstallation, err)
 	}
 	second := suiteRuleSet()
 	second.Archive = second.Archive[1:]
@@ -376,7 +383,7 @@ func testStudyKeepsRoute(e *senv) {
 	e.createReceiver("recv", "store", 11112)
 	e.createSender("pacs")
 	chosen := tenant.ReceptionRoute{RuleSet: 2, Route: "lab-a", Profile: tenant.ProfileRef{Name: "strict", Version: 2},
-		ForwardRuleSet: 2, Forwards: []tenant.ForwardChoice{{Rule: "all", Senders: []string{"pacs"}}}, CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}
+		Deface: tenant.DefaceOff, DefaceByInstallation: true, ForwardRuleSet: 2, Forwards: []tenant.ForwardChoice{{Rule: "all", Senders: []string{"pacs"}}}, CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}
 	a := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "stu-1", chosen)
 	c, err := e.p.CatalogLabels(e.ctx, a.r.StudyUID, nil)
 	e.ok("CatalogLabels", err)

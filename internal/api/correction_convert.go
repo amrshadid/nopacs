@@ -147,8 +147,11 @@ func correctionMessage(c tenant.Correction, withHolds bool) *v1.Correction {
 	}
 	// A purge time is set from the commit on, and said only while the
 	// correction can still reach its purge, never for one unresolved.
+	// A rejection's delete that only a person purges has no purge time to
+	// say (its stored one is a time no clock reaches).
+	m.RejectionId = c.RejectionID
 	if c.State == record.StateCommitted || c.State == record.StatePurging || c.State == record.StatePurged {
-		if !c.Unresolved {
+		if !c.Unresolved && (!c.ManualPurge || c.State != record.StateCommitted) {
 			m.PurgeTime = timestamp(c.PurgeAfter)
 		}
 	}

@@ -1,11 +1,11 @@
 # Reading the archive
 
-<!-- description: Read the archive back through the NoPACs API: catalog, files, metadata, frames and downloads, each read audited. -->
+<!-- description: Read the archive back through the nopacs API: catalog, files, metadata, frames and downloads, each read audited. -->
 
 [Documentation index](../README.md) · [Architecture](../develop/architecture.md) · [A reception, end to end](receiving.md) · [Receiving through the API](../api/reception-walkthrough.md)
 
 This page is for people and programs that read archived data back: a reader on
-a tenant, or a developer of a platform built on NoPACs. Everything archived is
+a tenant, or a developer of a platform built on nopacs. Everything archived is
 read back through the API, with a key that holds a grant on the tenant, and
 every read is audited. The contract is in `api/proto/nopacs/v1`; the handlers
 are [internal/api](../../internal/api/doc.go).

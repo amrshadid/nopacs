@@ -61,7 +61,7 @@ func (t *mcpTools) callChange(ctx context.Context, tool string, args mcp.Args) (
 	if cc.reads() {
 		run, err := t.runArgv(ctx, cc.path, cc.argv(), cc.stdin())
 		if err != nil {
-			return "", err
+			return "", cc.handOver(err)
 		}
 		return runAnswer(cc, nil, run, false)
 	}
@@ -71,37 +71,62 @@ func (t *mcpTools) callChange(ctx context.Context, tool string, args mcp.Args) (
 		extra := []string{"--" + cc.meta.preview}
 		run, err := t.runArgv(ctx, cc.path, cc.argv(extra...), cc.stdin())
 		if err != nil {
-			return "", err
+			return "", cc.handOver(err)
 		}
 		return runAnswer(cc, extra, run, false)
 	}
 	if token == "" {
 		return t.preview(ctx, cc)
 	}
-	kept, err := t.confirms.Redeem(token, cc.patient())
-	if err != nil {
-		return "", errors.New("INVALID_ARGUMENT: " + err.Error())
-	}
-	extra := cc.runExtra(kept)
-	run, err := t.runArgv(ctx, cc.path, cc.argv(extra...), cc.stdin())
+	kept, err := t.redeemApproved(ctx, token, cc.patient(), "INVALID_ARGUMENT", func(string) (string, error) {
+		return cc.approveMessage(), nil
+	})
 	if err != nil {
 		return "", err
 	}
+	extra := cc.runExtra(kept)
+	if linkNext[cc.path] != "" {
+		file, err := t.packageLinkFile()
+		if err != nil {
+			return "", err
+		}
+		extra = append(extra, "--link-file="+file)
+	}
+	run, err := t.runArgv(ctx, cc.path, cc.argv(extra...), cc.stdin())
+	if err != nil {
+		return "", cc.handOver(err)
+	}
 	return runAnswer(cc, extra, run, true)
+}
+
+// handOver adds, to a refusal of this key (PERMISSION_DENIED: what a masked
+// key may not do), the command line the person runs themselves, so the
+// assistant never leaves a refusal as a dead end. Any other error is the
+// command's own and stays as it is.
+func (cc *mcpCommandCall) handOver(err error) error {
+	if err == nil || !strings.HasPrefix(err.Error(), "PERMISSION_DENIED") {
+		return err
+	}
+	return errors.New(err.Error() + "; the person can run it themselves: " + commandLine(cc.words("")))
 }
 
 // readCall reads a call's action, arguments, flags and document, refusing
 // what the tool does not take before anything runs. It reads only what was
 // read from the command tree when the tools were built.
 func (t *mcpTools) readCall(tool string, args mcp.Args) (*mcpCommandCall, error) {
-	path, err := mcpText(args, "action")
+	selector := mcpSelector(tool)
+	path, err := mcpText(args, selector)
 	if err != nil {
 		return nil, err
 	}
 	c, ok := mcpCommands[path]
 	m := t.meta[path]
 	if !ok || c.tool != tool || m == nil {
-		return nil, mcpInvalid("%q is not an action of %s; its description lists them", clip(path, 64), tool)
+		article := "an"
+		if selector != "action" {
+			article = "a"
+		}
+		return nil, mcpInvalid("%q is not %s %s of %s; its description lists them", clip(path, 64), article, selector, tool)
 	}
 	cc := &mcpCommandCall{tool: tool, path: path, cover: c, meta: m, flags: map[string][]string{}}
 	if cc.args, err = args.Strings("args", mcpMaxArgs, mcpMaxText); err != nil {
@@ -320,6 +345,11 @@ func withJSON(words []string) []string {
 // commandLine is a command line as a person would type it: "nopacs" and its
 // words, each quoted for a POSIX shell where it needs to be.
 func commandLine(words []string) string {
+	// A command with no argument ends in the "--" that ends its flags; typed,
+	// it would only be noise.
+	if n := len(words); n > 0 && words[n-1] == "--" {
+		words = words[:n-1]
+	}
 	out := make([]string, 0, len(words)+1)
 	out = append(out, "nopacs")
 	for _, w := range words {
@@ -398,7 +428,7 @@ func (t *mcpTools) preview(ctx context.Context, cc *mcpCommandCall) (string, err
 		if err != nil {
 			doc["currentError"] = err.Error()
 		} else {
-			current = parsedOutput(run.stdout)
+			current = withoutMembers(parsedOutput(run.stdout), mcpCommands[cc.cover.show].omit)
 			doc["current"] = current
 		}
 	}
@@ -525,6 +555,30 @@ func dig(v any, keys ...string) (any, bool) {
 	return v, true
 }
 
+// mcpLocalVariables are the variables a command of this computer's own files
+// reads to find them: where the contexts file is (the file's variable, the
+// configuration folder's, the home folder's).
+var mcpLocalVariables = map[string]bool{"NOPACS_CONFIG": true, "XDG_CONFIG_HOME": true, "AppData": true, "HOME": true}
+
+// withoutMembers returns v, a decoded JSON document, without the members
+// named, at any depth.
+func withoutMembers(v any, names []string) any {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, n := range names {
+			delete(x, n)
+		}
+		for k, e := range x {
+			x[k] = withoutMembers(e, names)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = withoutMembers(e, names)
+		}
+	}
+	return v
+}
+
 // mcpRun is what a command wrote.
 type mcpRun struct {
 	stdout, stderr string
@@ -545,6 +599,18 @@ func (t *mcpTools) runArgv(ctx context.Context, path string, argv []string, stdi
 	env := t.a.env
 	env.Stdout, env.Stderr, env.Stdin = out, errs, nil
 	env.Getenv = func(string) string { return "" }
+	if mcpCommands[path].local {
+		// A command of this computer's own files finds them by these
+		// variables and no others: the key, the server and every other
+		// variable stay unread.
+		outer := t.a.env.Getenv
+		env.Getenv = func(name string) string {
+			if mcpLocalVariables[name] {
+				return outer(name)
+			}
+			return ""
+		}
+	}
 	if stdin != nil {
 		env.Stdin = strings.NewReader(*stdin)
 	}
@@ -553,7 +619,12 @@ func (t *mcpTools) runArgv(ctx context.Context, path string, argv []string, stdi
 	sub := &app{env: env, args: argv, shared: t.c}
 	root := sub.newRoot()
 	root.SetArgs(argv)
-	if _, err := root.ExecuteContextC(ctx); err != nil {
+	var said *answeredError
+	if _, err := root.ExecuteContextC(ctx); errors.As(err, &said) {
+		// The command answered whole and only its exit code says what the
+		// answer holds; a note says it here.
+		_, _ = io.WriteString(errs, "\n"+said.Error()+"\n")
+	} else if err != nil {
 		return mcpRun{}, t.commandError(path, err)
 	}
 	return mcpRun{stdout: out.String(), stderr: errs.String(), cut: out.cut}, nil
@@ -572,6 +643,16 @@ func (t *mcpTools) commandError(path string, err error) error {
 	if _, detailed := client.DetailOf(err); detailed || errors.As(err, &ce) {
 		return t.fail(err)
 	}
+	if mcpCommands[path].local {
+		// What a command of this computer's own files says names those files
+		// (a key file, the contexts file) and so the person's account and
+		// home folder, which the assistant's provider needs neither of: it is
+		// answered the command and the kind of failure, and the person reads
+		// the full text here.
+		t.a.line("mcp: " + path + ": " + fault.Message(err))
+		kind := fault.KindOf(err)
+		return errors.New(codes.General(codes.Code(kind)) + ": " + path + " failed (" + kind.String() + "); its full reason is on this computer's standard error, where the person reads it")
+	}
 	return errors.New(codes.General(codes.Code(fault.KindOf(err))) + ": " + path + ": " + fault.Message(err))
 }
 
@@ -579,9 +660,12 @@ func (t *mcpTools) commandError(path string, err error) error {
 // output, the notes it wrote for a person, and, for a confirmed change,
 // that it was done.
 func runAnswer(cc *mcpCommandCall, extra []string, run mcpRun, confirmed bool) (string, error) {
-	doc := map[string]any{"action": cc.path, "commandLine": commandLine(cc.words("", extra...)), "answer": parsedOutput(run.stdout)}
+	doc := map[string]any{"action": cc.path, "commandLine": commandLine(cc.words("", extra...)), "answer": withoutMembers(parsedOutput(run.stdout), cc.cover.omit)}
 	if confirmed {
 		doc["done"] = true
+	}
+	if next := linkNext[cc.path]; confirmed && next != "" {
+		doc["next"] = next
 	}
 	if cc.cover.serverConfirm && !cc.has("confirm") {
 		doc["next"] = `This is the server's preview; nothing changed. To make the change, call again with the same arguments and flags.confirm set to the confirm token it shows: that call is previewed and confirmed as any change.`

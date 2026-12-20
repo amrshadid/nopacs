@@ -29,3 +29,8 @@ func (t *Tenant) Search(ctx context.Context, q tenant.SearchQuery) (tenant.Searc
 func (t *Tenant) SearchAttributes(ctx context.Context) ([]tenant.SearchAttributeState, error) {
 	return t.search().SearchAttributes(ctx)
 }
+
+// SearchInstanceRows implements tenant.Searching.
+func (t *Tenant) SearchInstanceRows(ctx context.Context) (tenant.SearchAttributeState, error) {
+	return t.search().SearchInstanceRows(ctx)
+}

@@ -208,7 +208,7 @@ func (k Sending) IdentityRewritten(ctx context.Context, id string) error {
 // IdentityRefused implements tenant.Moves.
 func (k Sending) IdentityRefused(ctx context.Context, id, why string) error {
 	if why != tenant.IdentityRefusedProfile && why != tenant.IdentityRefusedCharset && why != tenant.IdentityRefusedNoID &&
-		why != tenant.IdentityRefusedTooLarge {
+		why != tenant.IdentityRefusedTooLarge && why != tenant.IdentityRefusedUnreadable {
 		return fault.New(fault.Invalid, "an identity rewrite is refused for one of the server's phrases")
 	}
 	return k.stepRow(ctx, id, "the move's identity rewrite cannot be recorded", func(tx SendingTx, c *tenant.Correction) error {
@@ -388,6 +388,9 @@ func (k Sending) publishMove(ctx context.Context, tx SendingTx, c tenant.Correct
 	if _, err := tx.Exec(ctx, `INSERT INTO merged_refs (ref, into_ref, correction_id) VALUES (?, ?, ?)`, absorbed, dest.ref, c.ID); err != nil {
 		return err
 	}
+	if err := k.mergeTopicsIn(ctx, tx, c.ID, r.patientID, dest); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM patients WHERE id = ?`, r.patientID); err != nil {
 		return err
 	}
@@ -481,6 +484,14 @@ func (k Sending) undoMoveIn(ctx context.Context, tx SendingTx, c *tenant.Correct
 	}
 	if err := fileStudies(ctx, tx, ids, src); err != nil {
 		return err
+	}
+	if err := markPackagesGoneRelabeled(ctx, tx, c.ID); err != nil {
+		return err
+	}
+	if c.Level == corr.LevelPatient {
+		if err := undoMergeTopicsIn(ctx, tx, c.ID, src); err != nil {
+			return err
+		}
 	}
 	for _, s := range seriesList {
 		var id int64

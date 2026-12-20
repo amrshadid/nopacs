@@ -17,7 +17,7 @@ import (
 // pydicomTransferScript reads every DICOM file under the directory given with
 // pydicom and prints, one line per file, whether it still holds a patient
 // name and the SOP Instance UID it holds, so the files a transfer put in the
-// target are read by a tool that is not NoPACs.
+// target are read by a tool that is not nopacs.
 const pydicomTransferScript = `
 import os, sys, pydicom
 for d, _, names in os.walk(sys.argv[1]):
@@ -155,7 +155,7 @@ func TestTransferMoveThroughServe(t *testing.T) {
 	})
 	if tr.Transfer.Job.State != "JOB_STATE_DONE" || tr.Transfer.Items.Confirmed != count || tr.Transfer.Items.Failed != "" && tr.Transfer.Items.Failed != "0" ||
 		tr.Transfer.Delete == "" {
-		t.Fatalf("the transfer ended %+v, want done with %s confirmed and the source's delete recorded\n%s", tr.Transfer, count, child.stderr.String())
+		t.Fatalf("the transfer ended %+v, want done with %s confirmed and the source's delete recorded\n%s", tr.Transfer, count, child.logText())
 	}
 	// The target answers the instances under its own label; the source none.
 	var got struct {

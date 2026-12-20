@@ -129,7 +129,7 @@ func (s statusScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 func statusBody(c *ctx, ref any) []string {
 	st, _ := ref.(*v1.TenantStatus)
 	lines := []string{c.st.bold("Database") + "  " + c.st.state(withDot(output.State(st.GetDatabaseState())))}
-	panels := []panelSpec{holdsPanel(c, st), flowPanel(c, st), spacePanel(c, st, st.GetQuota(), true), nodesPanel(c, st, nil, false, noKeys)}
+	panels := []panelSpec{holdsPanel(c, st), flowPanel(c, st), spacePanel(c, st, st.GetQuota(), true), nodesPanel(c, st, nil, false, noKeys, maxPanelNodes, false)}
 	if len(st.GetReplicas()) > 0 || st.GetRetention() != nil {
 		panels = append(panels, carePanel(c, st))
 	}

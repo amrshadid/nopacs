@@ -376,3 +376,40 @@ func TestContextScreenReloadDialsNothingUntilCIsPressedAgain(t *testing.T) {
 		t.Fatal("a second c dialed nothing")
 	}
 }
+
+// TestContextScreenMakesAContextTheDefault guards the default chosen from the
+// program: "make default" (m) saves the context under the cursor as the file's current one, as
+// "nopacs context use" does, the list marks it "the default" and the one in
+// use keeps only "in use", and the program stays connected where it was, with
+// no server dialed. Before any check, the line under the table says what
+// "not checked" means and which key checks.
+func TestContextScreenMakesAContextTheDefault(t *testing.T) {
+	r := newContextRig(t, 160, 30)
+	r.key("6")
+	r.expect("Contexts  [3 rows]", "STATE not checked: no server has been asked yet")
+	r.key("down", "down")
+	r.key("m")
+	r.expect("context second is now the default")
+	notes := map[string]string{}
+	l, _ := r.m.top().(listScreen)
+	for _, row := range l.rows {
+		notes[row.cells[0]] = row.cells[4]
+	}
+	if notes["second"] != "the default" || notes["first"] != "in use" {
+		t.Errorf("notes after make default = %v; want second the default and first in use", notes)
+	}
+	loc, err := contexts.Locate(r.m.c.getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := contexts.Load(loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.Current != "second" {
+		t.Errorf("the file's current context is %q, want second", file.Current)
+	}
+	if len(r.dialed) != 0 {
+		t.Errorf("making a default dialed servers: %v", r.dialed)
+	}
+}

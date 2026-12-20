@@ -222,7 +222,7 @@ const takeClaimSQL = `DELETE FROM instance_claims WHERE sop_instance_uid = ? AND
 // kept only when it is not the received one; it records no profile
 // version, as an instance archived as received.
 const insertHeldSQL = `INSERT INTO instances (series_id, sop_instance_uid, reception_id, sha256, archived_sha256, storage_key,
-	byte_offset, byte_length, size, held_at) VALUES (?1, ?2, ?3, ?4, CASE WHEN ?5 = ?4 THEN NULL ELSE ?5 END, '', ?6, ?7, ?8, ?9)`
+	byte_offset, byte_length, size, held_at, crc32) VALUES (?1, ?2, ?3, ?4, CASE WHEN ?5 = ?4 THEN NULL ELSE ?5 END, '', ?6, ?7, ?8, ?9, ?10)`
 
 // insertDeidentifiedSQL is insertHeldSQL for an instance a profile version
 // de-identified: it records the version's id, and whether a pixel rule of
@@ -230,8 +230,8 @@ const insertHeldSQL = `INSERT INTO instances (series_id, sop_instance_uid, recep
 // received is written by insertHeldSQL, the row it was before the catalog
 // had the columns.
 const insertDeidentifiedSQL = `INSERT INTO instances (series_id, sop_instance_uid, reception_id, sha256, archived_sha256, storage_key,
-	byte_offset, byte_length, size, held_at, profile_version_id, pixel_risk_accepted)
-	VALUES (?1, ?2, ?3, ?4, CASE WHEN ?5 = ?4 THEN NULL ELSE ?5 END, '', ?6, ?7, ?8, ?9, ?10, ?11)`
+	byte_offset, byte_length, size, held_at, profile_version_id, pixel_risk_accepted, crc32)
+	VALUES (?1, ?2, ?3, ?4, CASE WHEN ?5 = ?4 THEN NULL ELSE ?5 END, '', ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
 
 // CommitSeries implements tenant.Pipeline.
 func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenant.Series, error) {
@@ -239,7 +239,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		return tenant.Series{}, err
 	}
 	var out tenant.Series
-	err := t.write(ctx, "the series cannot be committed", func(tx *sql.Tx, _ *tenantStatements) error {
+	err := t.write(ctx, "the series cannot be committed", func(tx *sql.Tx, s *tenantStatements) error {
 		if c.Fence != nil {
 			if err := checkFence(ctx, tx, *c.Fence); err != nil {
 				return err
@@ -296,6 +296,7 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		// series and its study are then archived as received (as_received).
 		var newInstances, newBytes, newPlain int64
 		var confirmed []sqlkit.ArchivedFile
+		var searched []sqlkit.InstanceSearch
 		for _, in := range c.Instances {
 			var by string
 			var archived []byte
@@ -333,12 +334,19 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			} else {
 				newPlain++
 			}
+			// The CRC-32 is the last parameter of either statement; NULL when unknown.
+			args = append(args, sqlkit.CRC32Value(in.CRC32))
 			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 				return err
 			}
 			newInstances++
 			newBytes += in.Size
 			confirmed = append(confirmed, sqlkit.ArchivedFile{UID: in.SOPInstanceUID, Sum: sqlkit.ToSHA256(sum)})
+			searched = append(searched, sqlkit.InstanceSearch{UID: in.SOPInstanceUID, Row: in.Search})
+		}
+		// Each new instance's search row, with its catalog row.
+		if err := sqlkit.WriteArchivedInstanceSearch(ctx, sendingTx{tx: tx}, seriesID, searched); err != nil {
+			return err
 		}
 		// The retention start an import gave, read before the outcome of its
 		// files decides their arrivals.
@@ -352,6 +360,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 			return k.ImportArchived(ctx, x, c.ReceptionID, confirmed, c.At)
 		})
 		if err != nil {
+			return err
+		}
+		// The rejection notes archived by this commit, with it, so a note
+		// archived is never one the runner does not know of.
+		notes, refused, err := (sqlkit.Sending{D: sendingDialect}).RecordRejectionNotes(ctx, sendingTx{tx: tx}, c, receiver)
+		if err != nil {
+			return err
+		}
+		importEvents = append(importEvents, notes...)
+		// What defacing did to the series, with the instances it did it to.
+		if err := (sqlkit.Sending{D: sendingDialect}).KeepSeriesDefacingInTx(ctx, sendingTx{tx: tx}, c); err != nil {
 			return err
 		}
 		if newInstances > 0 {
@@ -443,8 +462,17 @@ func (t *Tenant) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenan
 		}
 		out.ManifestSHA256 = sqlkit.ToSHA256(sum)
 		// The events of the import jobs the commit ended, and the
-		// reception's progress, last.
-		return writeImportEvents(ctx, tx, importEvents)
+		// reception's progress, last but for the audit entries of the notes
+		// it ignored.
+		if err := writeImportEvents(ctx, tx, importEvents); err != nil {
+			return err
+		}
+		for _, a := range refused {
+			if err := audited(ctx, tx, s, a, nil); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return tenant.Series{}, err

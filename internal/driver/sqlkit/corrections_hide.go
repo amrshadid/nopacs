@@ -101,6 +101,9 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	if err != nil {
 		return err
 	}
+	if err := markPackagesGoneHidden(ctx, tx, id); err != nil {
+		return err
+	}
 	if _, err := k.hideRows(ctx, tx, id, "reception_series", in, arg); err != nil {
 		return err
 	}
@@ -111,11 +114,21 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 			return err
 		}
 	}
+	if err := k.hideInstanceSearch(ctx, tx, id, in, arg); err != nil {
+		return err
+	}
+	// The topics of each row hidden go with it, and come back with it.
+	if err := k.hideTopicRows(ctx, tx, id, tenant.TopicSeries, in, arg); err != nil {
+		return err
+	}
 	if _, err := k.hideRows(ctx, tx, id, "series", `id IN `+scope, arg); err != nil {
 		return err
 	}
 	for _, s := range r.studiesGone {
 		if _, err := k.hideRows(ctx, tx, id, "study_modalities", `study_id = ?`, s); err != nil {
+			return err
+		}
+		if err := k.hideTopicRows(ctx, tx, id, tenant.TopicStudy, `study_id = ?`, s); err != nil {
 			return err
 		}
 		if _, err := k.hideRows(ctx, tx, id, "studies", `id = ?`, s); err != nil {
@@ -124,6 +137,9 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	}
 	patients := int64(0)
 	if r.patientGone {
+		if err := k.hideTopicRows(ctx, tx, id, tenant.TopicPatient, `patient_id = ?`, r.patientID); err != nil {
+			return err
+		}
 		if patients, err = k.hideRows(ctx, tx, id, "patients", `id = ?`, r.patientID); err != nil {
 			return err
 		}
@@ -191,6 +207,12 @@ func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r ta
 	if n != 1 {
 		return fault.New(fault.Internal, "the instance a delete names is not held")
 	}
+	if err := markPackagesGoneHidden(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := k.hideInstanceSearch(ctx, tx, id, `series_id = ? AND sop_instance_uid = ?`, in.seriesID, in.uid); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE reception_series SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
 		AND series_id = ?`, in.size, in.receptionID, in.seriesID); err != nil {
 		return err
@@ -206,6 +228,20 @@ func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r ta
 		return err
 	}
 	return moveStorageBytes(ctx, tx, r.seriesList[0].storage, -in.size)
+}
+
+// hideInstanceSearch moves the instance search rows of the instances where
+// selects (a condition on the instance search table's columns, a constant of
+// this file) into the hidden tables under the correction id: a search never
+// finds an instance a delete hid, and an undo puts its row back. The values
+// tables go first, since they are reached through the rows' ids.
+func (k Sending) hideInstanceSearch(ctx context.Context, tx SendingTx, id, where string, args ...any) error {
+	for _, t := range search.InstanceTables() {
+		if _, err := k.hideRows(ctx, tx, id, t, search.InstanceScope(t, where), args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // recountAfter gives the series of an instance delete, and the studies and
@@ -357,8 +393,9 @@ func checkFree(ctx context.Context, tx SendingTx, id string) error {
 }
 
 // showTarget puts back every row a delete hid, and moves the running
-// totals back; it returns the counts it put back.
-func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correction) error {
+// totals back. line is the line of the series' metadata of the instance a
+// delete of one hid, nil for another delete or a line not read.
+func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correction, line []byte) error {
 	id := c.ID
 	if err := checkFree(ctx, tx, id); err != nil {
 		return err
@@ -368,7 +405,8 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 		return err
 	}
 	for _, s := range patients {
-		if _, err := k.restoreParent(ctx, tx, id, "patients", s, [][2]string{{"studies", "patient_id"}}); err != nil {
+		if _, err := k.restoreParent(ctx, tx, id, "patients", s, [][2]string{{"studies", "patient_id"},
+			{"patient_topics", "patient_id"}}); err != nil {
 			return err
 		}
 	}
@@ -378,7 +416,7 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	}
 	for _, s := range studies {
 		if _, err := k.restoreParent(ctx, tx, id, "studies", s, [][2]string{{"series", "study_id"},
-			{"study_modalities", "study_id"}}); err != nil {
+			{"study_modalities", "study_id"}, {"study_topics", "study_id"}}); err != nil {
 			return err
 		}
 	}
@@ -387,7 +425,8 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 		return err
 	}
 	for _, s := range seriesList {
-		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}}
+		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}, {search.InstanceTable, "series_id"},
+			{"series_topics", "series_id"}}
 		for _, t := range search.Tables() {
 			children = append(children, [2]string{t, "series_id"})
 		}
@@ -395,7 +434,8 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 			return err
 		}
 	}
-	for _, table := range append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...) {
+	shown := append(append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...), TopicTables()...)
+	for _, table := range append(shown, search.InstanceTables()...) {
 		list, _, err := k.columnList(ctx, tx, table)
 		if err != nil {
 			return err
@@ -451,8 +491,19 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	}); err != nil {
 		return err
 	}
-	if err := RestoreEditSearch(ctx, tx, id); err != nil {
+	// The series' values are read again from the file shown again, when the
+	// delete took the series' row from it.
+	var restored map[string][]byte
+	if line != nil {
+		restored = map[string][]byte{c.Target.Instance: line}
+	}
+	if err := RestoreEditSearch(ctx, tx, id, restored); err != nil {
 		return err
+	}
+	if len(seriesList) == 0 && c.Target.Instance != "" {
+		if err := showInstanceSearch(ctx, tx, id, c.Target.Instance, line); err != nil {
+			return err
+		}
 	}
 	return dropHidden(ctx, tx, id)
 }
@@ -503,11 +554,12 @@ func dropHidden(ctx context.Context, tx SendingTx, id string) error {
 	if err := dropHiddenSeriesRowsInTx(ctx, tx, id); err != nil {
 		return err
 	}
-	for _, table := range append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, search.Tables()...) {
+	tables := append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, search.Tables()...)
+	for _, table := range append(tables, search.InstanceTables()...) {
 		// #nosec G202 -- table is a constant.
 		if _, err := tx.Exec(ctx, `DELETE FROM hidden_`+table+` WHERE correction_id = ?`, id); err != nil {
 			return err
 		}
 	}
-	return nil
+	return dropTopicsKeptBy(ctx, tx, id)
 }

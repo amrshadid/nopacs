@@ -265,7 +265,27 @@ func OverlapError(ids ...string) error {
 		msg += ": " + strings.Join(shown, ", ") + more +
 			"; purge a committed one now with: nopacs correction purge TENANT ID, or wait until its grace period ends"
 	}
-	return fault.Wrap(fault.Precondition, ErrOverlap, msg)
+	return fault.Wrap(fault.Precondition, overlapCause{ids: ids}, msg)
+}
+
+// overlapCause is the cause of OverlapError: ErrOverlap, carrying the ids of
+// the blocking corrections for OverlapBlockers.
+type overlapCause struct{ ids []string }
+
+// Error implements error.
+func (c overlapCause) Error() string { return ErrOverlap.Error() }
+
+// Is reports the cause as ErrOverlap.
+func (c overlapCause) Is(target error) bool { return target == ErrOverlap }
+
+// OverlapBlockers returns the ids, in order, of the corrections an
+// OverlapError in err's chain names, all of them; none for any other error.
+func OverlapBlockers(err error) []string {
+	var c overlapCause
+	if errors.As(err, &c) {
+		return c.ids
+	}
+	return nil
 }
 
 // DisposeJobEndedError returns the precondition failure of a disposal's

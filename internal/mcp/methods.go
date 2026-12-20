@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,16 +30,24 @@ func (s *Server) answerNow(m message, era string) (map[string]any, *rpcError) {
 		if era != ModernVersion {
 			return nil, &rpcError{Code: codeMethodNotFound, Message: "server/discover belongs to " + ModernVersion + "; this client opened with initialize"}
 		}
-		return cacheable(map[string]any{"supportedVersions": supported(), "capabilities": capabilities(), "instructions": s.Instructions}, era), nil
+		return cacheable(map[string]any{"supportedVersions": supported(), "capabilities": s.capabilities(), "instructions": s.Instructions}, era), nil
 	case "tools/list":
 		tools := make([]map[string]any, 0, len(s.Tools))
 		for _, t := range s.Tools {
-			tools = append(tools, map[string]any{
+			def := map[string]any{
 				"name": t.Name, "title": t.Title, "description": t.Description, "inputSchema": t.InputSchema,
 				"annotations": annotations(t),
-			})
+			}
+			if len(t.OutputSchema) > 0 {
+				def["outputSchema"] = t.OutputSchema
+			}
+			tools = append(tools, def)
 		}
 		return cacheable(map[string]any{"tools": tools}, era), nil
+	case "prompts/list":
+		return s.listPrompts(era)
+	case "prompts/get":
+		return s.getPrompt(m)
 	case "resources/templates/list":
 		ts := make([]map[string]any, 0, len(s.Templates))
 		for _, t := range s.Templates {
@@ -61,6 +70,10 @@ func (s *Server) initialize(m message) (map[string]any, *rpcError) {
 	fixed := s.legacy
 	if fixed == "" {
 		s.legacy = version
+		// What the client can be asked is fixed with the version: a form,
+		// when it declared elicitation (MCP 2025-06-18, "Elicitation",
+		// Capabilities).
+		s.legacyElicit = capabilityOf(m.Params["capabilities"])
 	}
 	s.mu.Unlock()
 	if fixed != "" {
@@ -84,7 +97,7 @@ func negotiate(m message) string {
 
 // initialized is the result of an initialize answered with version.
 func (s *Server) initialized(version string) map[string]any {
-	return map[string]any{"protocolVersion": version, "capabilities": capabilities(), "serverInfo": s.info(), "instructions": s.Instructions}
+	return map[string]any{"protocolVersion": version, "capabilities": s.capabilities(), "serverInfo": s.info(), "instructions": s.Instructions}
 }
 
 // annotations are a tool's hints (MCP 2025-03-26, ToolAnnotations). A tool
@@ -124,7 +137,7 @@ func noCursor(m message) *rpcError {
 func (s *Server) answerLater(ctx context.Context, m message, era string) (map[string]any, *rpcError, string) {
 	switch m.Method {
 	case "tools/call":
-		res, err, tool := s.callTool(ctx, m)
+		res, err, tool := s.callTool(ctx, m, era)
 		return res, err, tool
 	case "resources/list":
 		if err := noCursor(m); err != nil {
@@ -176,8 +189,10 @@ func notFound(uri string) *rpcError {
 // callTool runs one tool. An unknown tool or a call that is not shaped as
 // one is a protocol error; arguments the tool refuses, and every failure of
 // the tool itself, are a tool error the assistant reads and can act on (MCP
-// 2026-07-28, "Tools", Error Handling).
-func (s *Server) callTool(ctx context.Context, m message) (map[string]any, *rpcError, string) {
+// 2026-07-28, "Tools", Error Handling). A tool that asks the person to
+// approve its change (ApproverFrom) of a 2026-07-28 client is answered the
+// question as an InputRequiredResult.
+func (s *Server) callTool(ctx context.Context, m message, era string) (map[string]any, *rpcError, string) {
 	var name string
 	if raw, ok := m.Params["name"]; !ok || json.Unmarshal(raw, &name) != nil || name == "" {
 		return nil, &rpcError{Code: codeInvalidParams, Message: `"name" must be the name of a tool`}, ""
@@ -190,10 +205,19 @@ func (s *Server) callTool(ctx context.Context, m message) (map[string]any, *rpcE
 	if err != nil {
 		return toolText(err.Error(), true), nil, name
 	}
-	parts, err := s.safeAnswer(ctx, t, args)
+	ap, rerr := s.approverFor(m, era, name, args)
+	if rerr != nil {
+		return nil, rerr, name
+	}
+	parts, err := s.safeAnswer(context.WithValue(ctx, approverKey{}, ap), t, args)
+	var ask *inputRequired
+	if errors.As(err, &ask) && era == ModernVersion {
+		res, rerr := s.inputRequiredResult(name, args, ask)
+		return res, rerr, name
+	}
 	if err != nil {
 		if ctx.Err() != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return toolText(fmt.Sprintf("the call took longer than %s and was stopped; ask for less (a smaller limit or a narrower condition)", s.Timeout), true), nil, name
+			return toolText(fmt.Sprintf("the call took longer than %s and was stopped; ask for less (a smaller limit or a narrower condition)", cmp.Or(t.Timeout, s.Timeout)), true), nil, name
 		}
 		return toolText(err.Error(), true), nil, name
 	}
@@ -222,5 +246,9 @@ func quoteName(name string) string {
 
 // toolText is a tool's answer of one text block.
 func toolText(text string, isError bool) map[string]any {
+	if isError {
+		// A refusal may name a label or a value the archive holds.
+		text = cleanLines(text, DefaultMaxValue*4)
+	}
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isError}
 }

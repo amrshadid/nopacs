@@ -144,7 +144,7 @@ func (s *Server) pauseJob(tenant, id string, paused bool) (*v1.Job, error) {
 	}
 	if j.GetSend() != nil && !jobEnded(j.GetState()) {
 		if !paused {
-			if err := s.refuseMasked(messageMaskedBulk); err != nil {
+			if err := s.refuseMasked(messageMaskedDestination); err != nil {
 				return nil, err
 			}
 		}

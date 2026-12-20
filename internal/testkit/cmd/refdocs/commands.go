@@ -56,6 +56,9 @@ func writeCommands(b *strings.Builder, parent *cobra.Command, level int) {
 		if c.Runnable() {
 			fmt.Fprintf(b, "Usage: `%s`\n\n", c.UseLine())
 		}
+		if c.Runnable() && parent.Root().Name() == "nopacs" {
+			b.WriteString(assistantLine(strings.TrimPrefix(c.CommandPath(), "nopacs ")))
+		}
 		b.WriteString(commandFlags(c))
 		writeCommands(b, c, level+1)
 	}
@@ -124,4 +127,19 @@ func flagTable(set *pflag.FlagSet) string {
 		return ""
 	}
 	return "| Flag | Type | Default | What it does |\n|---|---|---|---|\n" + strings.Join(rows, "\n") + "\n"
+}
+
+// assistantLine says which tool of the AI assistant's server runs the command,
+// or why none does. It is empty for a path the table does not know, which the
+// program's own test refuses.
+func assistantLine(path string) string {
+	tool, reason, found := cli.MCPCommandLine(path)
+	switch {
+	case !found:
+		return ""
+	case tool != "":
+		return fmt.Sprintf("In an assistant ([over MCP](../use/mcp.md)): the tool `%s`.\n\n", tool)
+	default:
+		return fmt.Sprintf("In an assistant ([over MCP](../use/mcp.md)): no tool runs it (%s); the assistant gives the person the command line.\n\n", reason)
+	}
 }

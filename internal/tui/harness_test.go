@@ -26,7 +26,16 @@ func testSettings() *settings.Table {
 		_, err := settings.ParseDuration(v)
 		return err
 	}
-	t, err := settings.New(append(settings.Builtin(),
+	defs := settings.Builtin()
+	for i := range defs {
+		if defs[i].Name == settings.ReceiverPorts {
+			// The ports the fake allots every tenant: where it chooses the
+			// port of a receiver added with none, and the ports the tests
+			// type.
+			defs[i].Default = "11120-11139,11200,11300-11309"
+		}
+	}
+	t, err := settings.New(append(defs,
 		settings.Definition{Name: "test.retention", Default: "365d", TenantOverride: true, Validate: period})...)
 	if err != nil {
 		panic(err)

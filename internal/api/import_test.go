@@ -259,3 +259,31 @@ func TestImportJobRetentionStart(t *testing.T) {
 		}
 	}
 }
+
+// TestImportReceiverTakesTheDICOMDIRLayout guards the layout that reads a
+// DICOM file-set: a receiver of it is added with no pattern and no naming
+// parts, is answered with the layout it was given, and a pattern, a unit depth
+// or a naming part (a DICOMDIR path gives none) is refused. Without the layout
+// in the API's table the request would be refused as an unknown layout.
+func TestImportReceiverTakesTheDICOMDIRLayout(t *testing.T) {
+	t.Parallel()
+	f := newImportFixture(t)
+	disc := func(mut func(r *v1.Receiver)) outcome {
+		r := &v1.Receiver{Name: "from-disc", Storage: "main", Enabled: true,
+			Type:             &v1.Receiver_Importer{Importer: &v1.ImportReceiver{Root: "src", Layout: v1.ImportLayout_IMPORT_LAYOUT_DICOMDIR}},
+			Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}}
+		mut(r)
+		return createReceiver("lab1", r)(f.as(local))
+	}
+	wantCode(t, "a pattern", disc(func(r *v1.Receiver) { r.GetImporter().PathPattern = `^(?P<a>[^/]+)$` }), connect.CodeInvalidArgument, "")
+	wantCode(t, "a unit depth", disc(func(r *v1.Receiver) { r.GetImporter().UnitDepth = 2 }), connect.CodeInvalidArgument, "")
+	wantCode(t, "a naming part", disc(func(r *v1.Receiver) { r.Naming = &v1.NamingRule{Patient: "{project}_{patient}"} }), connect.CodeInvalidArgument, "")
+	got := mustCall[*v1.CreateReceiverResponse](t, "add from-disc", disc(func(*v1.Receiver) {}))
+	if got.GetReceiver().GetImporter().GetLayout() != v1.ImportLayout_IMPORT_LAYOUT_DICOMDIR {
+		t.Errorf("the receiver answered holds %v", got.GetReceiver().GetImporter())
+	}
+	read := mustCall[*v1.GetReceiverResponse](t, "get from-disc", call(f.as(local).receivers.GetReceiver, &v1.GetReceiverRequest{Tenant: "lab1", Name: "from-disc"}))
+	if read.GetReceiver().GetImporter().GetLayout() != v1.ImportLayout_IMPORT_LAYOUT_DICOMDIR {
+		t.Errorf("the receiver read holds %v", read.GetReceiver().GetImporter())
+	}
+}

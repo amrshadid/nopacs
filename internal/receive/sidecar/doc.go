@@ -104,7 +104,7 @@
 // the profile was stacked over, only when the tenant had one), "reception" and "held_at" (always there: the
 // reception that confirmed the revision, and when the instance was first
 // held, which a later revision keeps), "received_form" ("dimse"
-// for a data set NoPACs wrapped in its own Part 10 header, "part10" for a file
+// for a data set nopacs wrapped in its own Part 10 header, "part10" for a file
 // taken as sent), "received_syntax" (the Transfer Syntax UID it arrived in),
 // "nopacs_version" (the build that wrote the line), "unnamed" (for an
 // instance a profile de-identified, the elements of the file as received that

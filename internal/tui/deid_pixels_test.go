@@ -38,7 +38,7 @@ func TestPixelRerunAsksWhyBeforeItWrites(t *testing.T) {
 	r.expect("say why the pixels are blanked again")
 	r.typeText("the template now covers the date line")
 	r.key("enter")
-	r.expect("re-run job job_1 queued")
+	r.expect("Job job_1", "re-run job job_1 queued")
 	req, _ := r.fake.LastRequest("/nopacs.v1.JobService/CreateJob").(*v1.CreateJobRequest)
 	dj := req.GetDeid()
 	if req.GetValidateOnly() || dj.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS || dj.GetPatientLabel() != "pat-a" ||

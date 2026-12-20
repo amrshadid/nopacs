@@ -159,7 +159,7 @@ func TestSelectionScreenPlansAnExclusionThenFetchesNothingOnEsc(t *testing.T) {
 	}
 	r.typeText(dir)
 	r.key("enter")
-	r.expect("Download plan for t000", "Excluded", "2 files", "To fetch", "1 files", "--exclude pat-a/stu-1")
+	r.expect("Download plan for t000", "Excluded", "2 files", "To fetch", "1 file", "--exclude pat-a/stu-1")
 	r.key("esc")
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("leaving the plan left a directory behind")
@@ -185,7 +185,7 @@ func TestSearchResultsAreMarkedAndExported(t *testing.T) {
 	r.expect("Selection of t000", "pat-a/stu-1/ser-000", "series")
 	r.key("esc")
 	r.key("E")
-	r.expect("Export the rows of the search of t000", "File", "Format", "$ nopacs search export t000 CONDITION --level series --format csv --out ./nopacs-search.csv")
+	r.expect("Export the rows of the search of t000", "File", "Format", `$ nopacs search export t000 'Modality == "MR"' --level series --format csv --out ./nopacs-search.csv`)
 }
 
 // TestExportIsKeptOnlyWhenTheServerProvedItWhole guards the export's check:

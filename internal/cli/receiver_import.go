@@ -43,7 +43,7 @@ var importFlagNames = [][2]string{
 func (f *importFlags) add(cmd *cobra.Command) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.root, "root", "", "import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read")
-	fl.StringVar(&f.layout, "layout", "", "import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth)")
+	fl.StringVar(&f.layout, "layout", "", "import: how a file's path is read for labels: plain (not read), pattern (--pattern and --unit-depth) or dicomdir (the root holds a DICOM file-set: the DICOMDIR names the files, and a file it does not list is skipped as not_in_dicomdir)")
 	fl.StringVar(&f.pattern, "pattern", "", "import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$")
 	fl.IntVar(&f.unitDepth, "unit-depth", 0, "import: how many folders from the root make one unit of work, 1 to 16 (the pattern layout's)")
 	fl.StringVar(&f.mapFile, "map-file", "", "import: the map file, a CSV under the root, by its path under the root (shown to operators only)")

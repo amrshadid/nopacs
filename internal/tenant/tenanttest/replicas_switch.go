@@ -134,16 +134,17 @@ func testSwitchSwaps(e *renv) {
 	}
 	// A generation recorded before its owner record is marked pending
 	// until the record's write is recorded; a lower one is refused.
-	e.ok("SetStorageOwnerPending", rs.SetStorageOwnerPending(e.ctx, "store", 2, at(20)))
-	if owners, err := rs.StorageOwners(e.ctx); err != nil || len(owners) != 1 || owners[0].Generation != 2 || !owners[0].Pending {
+	e.ok("SetStorageOwnerPending", rs.SetStorageOwnerPending(e.ctx, "store", 2, at(20), at(5)))
+	if owners, err := rs.StorageOwners(e.ctx); err != nil || len(owners) != 1 || owners[0].Generation != 2 || !owners[0].Pending ||
+		!owners[0].Previous.Equal(at(5)) {
 		e.Errorf("a generation recorded pending reads %+v, %v", owners, err)
 	}
 	e.ok("SetStorageOwner", rs.SetStorageOwner(e.ctx, "store", 3, at(21)))
-	if owners, err := rs.StorageOwners(e.ctx); err != nil || len(owners) != 1 || owners[0].Generation != 3 || owners[0].Pending {
+	if owners, err := rs.StorageOwners(e.ctx); err != nil || len(owners) != 1 || owners[0].Generation != 3 || owners[0].Pending || !owners[0].Previous.IsZero() {
 		e.Errorf("a record's write recorded after the mark reads %+v, %v", owners, err)
 	}
-	e.ok("SetStorageOwnerPending", rs.SetStorageOwnerPending(e.ctx, "copy", 5, at(22)))
-	e.wantPrecondition("SetStorageOwnerPending below the generation held", rs.SetStorageOwnerPending(e.ctx, "copy", 4, at(23)))
+	e.ok("SetStorageOwnerPending", rs.SetStorageOwnerPending(e.ctx, "copy", 5, at(22), at(6)))
+	e.wantPrecondition("SetStorageOwnerPending below the generation held", rs.SetStorageOwnerPending(e.ctx, "copy", 4, at(23), time.Time{}))
 	// The scrub after the series' commits, which are at their step time.
 	e.createScrub("sj-1", "store", at(200))
 	e.listScrub(at(200))

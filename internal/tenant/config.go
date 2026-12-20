@@ -71,6 +71,12 @@ type Storage struct {
 	// stored storage still has it. A field of its own, never Updated, so a
 	// caller that changes a storage it read is not held to that read unasked.
 	IfUpdated time.Time
+	// Settle, in a storage given to CreateStorage and in a change given to
+	// UpdateStorage that moves its files, is what becomes of the owner row
+	// the name left (OwnerSettle). Nil leaves the row as it is, so a place
+	// that does not hold the record it describes is fenced. Never set on a
+	// storage read.
+	Settle *OwnerSettle
 	// ReplicaOf is the name of the primary this storage is a replica of,
 	// empty for a storage that is not one. CreateStorage takes it, under the
 	// rules of an attach (CheckAttach); AttachReplica sets it and

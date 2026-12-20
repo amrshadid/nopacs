@@ -29,7 +29,7 @@ func fillSending(tb testing.TB, path string) {
 		 INSERT INTO jobs SELECT 'j' || i, 'send', CASE i % 100 WHEN 7 THEN 's1' ELSE 's' || (i % 50 + 2) END, 'pat-1', 'stu-1', '', '', '',
 		   NULL, CASE WHEN i % 100 = 5 THEN 'failed' WHEN i % 100 = 9 THEN 'queued' WHEN i % 10 = 3 THEN 'running' ELSE 'done' END,
 		   CASE WHEN i % 100 <> 9 AND i % 10 <> 3 THEN 1 ELSE 0 END, '', '', i * 1000000, NULL, i * 1000000, NULL,
-		   i * 1000000, '', '', 'l' || i, 1, 1, 1, 0, '', '', 0, 1, 1, 10, 100, 10, 100, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0 FROM n`,
+		   i * 1000000, '', '', 'l' || i, 1, 1, 1, 0, '', '', 0, 1, 1, 10, 100, 10, 100, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0, 0 FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO job_tallies SELECT 'j' || (i % 200 + 1), 'rule|r' || i || '|remove', i FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)

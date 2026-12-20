@@ -249,6 +249,8 @@ type Server struct {
 	// under none of them is not split.
 	patterns     []*patternRoute
 	patternHeads map[string]bool
+	// tokenHeads are those of patternHeads whose paths hold a link's token.
+	tokenHeads map[string]bool
 	// cors is the policy of answers to pages in a browser.
 	cors *corsPolicy
 	// guard holds the access rules and the counts of failed calls.
@@ -395,6 +397,7 @@ func (s *Server) buildRoutes() error {
 		connecthttp.WithReadMaxBytes(MaxMessageBytes),
 		connecthttp.WithSendMaxBytes(MaxMessageBytes),
 		connecthttp.WithConditionalOptions(s.uncompressedLong),
+		connecthttp.WithConditionalOptions(keylessReadBound),
 	)
 	routes := append([]HTTPRoute{{Pattern: MetricsPattern, Need: access.OnInstallation(master.RoleReader), Handler: s.serveMetrics}}, s.cfg.HTTPRoutes...)
 	for _, r := range routes {

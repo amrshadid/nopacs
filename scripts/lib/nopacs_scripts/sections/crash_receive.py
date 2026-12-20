@@ -6,7 +6,7 @@ A receiver answers success only once the file is whole and synced in the
 server's incoming area; the promise to a sender is that it may delete its copy
 from then on, whatever happens to the server. This part of section 7 of
 scripts/prove/run.sh tests that promise from outside, with the real binaries
-and tools that are not NoPACs:
+and tools that are not nopacs:
 
   * dcmtk's storescu sends four public CT files in one association; the
     moment it reports the fourth success the server gets SIGKILL;

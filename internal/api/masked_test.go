@@ -368,14 +368,17 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	seriesUID := "studies/" + sess.StudyUID + "/series/" + sc.SeriesUID
-	for _, p := range []string{
-		downloadPath(path, in.SOPInstanceUID),
-		webPath(seriesUID + "/metadata"),
-		webPath(seriesUID + "/instances/" + in.SOPInstanceUID),
-		webPath("studies/" + sess.StudyUID),
+	// The plain download names the instance by labels and refuses; DICOMweb
+	// names it by UID, and a UID archived as received is answered as one the
+	// tenant does not hold, so a guessed original UID is never confirmed.
+	for p, want := range map[string]int{
+		downloadPath(path, in.SOPInstanceUID):                  http.StatusForbidden,
+		webPath(seriesUID + "/metadata"):                       http.StatusNotFound,
+		webPath(seriesUID + "/instances/" + in.SOPInstanceUID): http.StatusNotFound,
+		webPath("studies/" + sess.StudyUID):                    http.StatusNotFound,
 	} {
 		got := s.get(t, http.MethodGet, p, masked, "Accept", "*/*")
-		if got.status != http.StatusForbidden || strings.Contains(string(got.body), in.SOPInstanceUID) {
+		if got.status != want || strings.Contains(string(got.body), in.SOPInstanceUID) {
 			t.Errorf("%s, masked: %d %q", p, got.status, clipBody(got.body))
 		}
 		if plain := s.get(t, http.MethodGet, p, f.lab1Reader, "Accept", "*/*"); plain.status != http.StatusOK {
@@ -386,8 +389,9 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 	// key, answered as a series the tenant does not hold, so the answer does
 	// not say the series exists.
 	search := webPath(seriesUID + "/instances")
-	if got := s.get(t, http.MethodGet, search, masked, "Accept", "application/dicom+json"); got.status != http.StatusNoContent || len(got.body) != 0 {
-		t.Errorf("%s, masked: %d %q, want 204 with no byte", search, got.status, clipBody(got.body))
+	if got := s.get(t, http.MethodGet, search, masked, "Accept", "application/dicom+json"); got.status != http.StatusOK ||
+		strings.TrimSpace(string(got.body)) != "[]" || got.header.Get("Content-Type") != "application/dicom+json" {
+		t.Errorf("%s, masked: %d %q, want 200 with an empty list", search, got.status, clipBody(got.body))
 	}
 	if plain := s.get(t, http.MethodGet, search, f.lab1Reader, "Accept", "application/dicom+json"); plain.status != http.StatusOK || !strings.Contains(string(plain.body), in.SOPInstanceUID) {
 		t.Errorf("%s, plain reader: %d %q", search, plain.status, clipBody(plain.body))

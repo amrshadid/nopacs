@@ -75,6 +75,9 @@ func (s jobService) GetJobReport(ctx context.Context, req *v1.GetJobReportReques
 	if err := serverID("id", req.GetId()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if err := noJobFor(ctx, d, p, req.GetId()); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, c.failIn(d, st, err)

@@ -1,0 +1,10 @@
+# Methods of nopacs.v1 that were published without idempotency_level
+# NO_SIDE_EFFECTS although they only read, and carry it now. The mark changes
+# no message and no path, so a client made before it still works; it decides
+# what the audit log counts as a read and what a read-only tenant answers.
+#
+# Each line is a method's full name. make proto-breaking gives the method the
+# mark in the base commit's files before it compares, so that adding it is not
+# taken for a breaking change; removing a mark still is.
+nopacs.v1.TransferService.GetTransfer
+nopacs.v1.TransferService.ListTransfers

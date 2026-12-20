@@ -17,7 +17,7 @@ import (
 const dicomwebPythonEnv = "NOPACS_CHECK_DICOMWEB_PYTHON"
 
 // TestDICOMwebWithDicomwebClient guards DICOMweb against a client that is
-// not NoPACs': scripts/check/dicomweb-client.py searches every study,
+// not nopacs': scripts/check/dicomweb-client.py searches every study,
 // series and instance of an archive made by reception with
 // dicomweb-client, retrieves each instance, its metadata, its bulk data
 // and frames, and compares each with pydicom's reading of the file

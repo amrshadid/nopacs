@@ -11,7 +11,7 @@ in every script the corpus has, identifiers, dates in written forms, UIDs,
 addresses, private elements with and without a creator and as UN, names
 ten sequences deep, burned-in text in the pixels, a JPEG comment segment.
 What was archived, held and logged is then read only with tools that are
-not NoPACs: pydicom, dcmtk's dcmdump and dcmdjpeg, Python's sqlite3 and the
+not nopacs: pydicom, dcmtk's dcmdump and dcmdjpeg, Python's sqlite3 and the
 sqlite3 tool, and a byte search written here. Each check prints one line,
 "ok", "FAIL" or "skip", with what it saw; the run ends with the numbers it
 measured and the counts, and exits 1 when one failed.
@@ -26,7 +26,7 @@ minutes; the setup and the main study always run, and more also runs faults.
 --orthanc adds a last step: a de-identified study sent to that Orthanc
 by DIMSE and read back through its REST API (each instance's file), which
 must carry no planted value; only the studies the step adds are deleted
-after. Orthanc must admit the calling AE title NoPACs. Without it the step
+after. Orthanc must admit the calling AE title NOPACS. Without it the step
 is skipped.
 
 Needs: Go, dcmtk, the sqlite3 tool, and a Python with pydicom 2, numpy and

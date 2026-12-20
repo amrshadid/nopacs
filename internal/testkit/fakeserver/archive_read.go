@@ -113,6 +113,37 @@ func (s *Server) AddSeries(tenant string, series *v1.Series, instances ...*Insta
 	s.read.insts[path] = append(s.read.insts[path], instances...)
 }
 
+// RemoveSeries takes a series out of a tenant's catalog with its instances, as
+// a deletion does.
+func (s *Server) RemoveSeries(tenant, patient, study, series string) {
+	s.read.mu.Lock()
+	defer s.read.mu.Unlock()
+	s.read.ensure()
+	list := s.read.seriesList[tenant]
+	kept := list[:0:0]
+	for _, x := range list {
+		if x.GetPatientLabel() != patient || x.GetStudyLabel() != study || x.GetLabel() != series {
+			kept = append(kept, x)
+		}
+	}
+	s.read.seriesList[tenant] = kept
+	delete(s.read.insts, tenant+"/"+patient+"/"+study+"/"+series)
+}
+
+// RemoveInstance takes one instance out of a series, as a deletion does.
+func (s *Server) RemoveInstance(tenant, patient, study, series, id string) {
+	s.read.mu.Lock()
+	defer s.read.mu.Unlock()
+	path := tenant + "/" + patient + "/" + study + "/" + series
+	kept := s.read.insts[path][:0:0]
+	for _, in := range s.read.insts[path] {
+		if in.ID != id {
+			kept = append(kept, in)
+		}
+	}
+	s.read.insts[path] = kept
+}
+
 // SetChunkSize makes ReadFiles send chunks of at most n bytes.
 func (s *Server) SetChunkSize(n int) {
 	s.read.mu.Lock()

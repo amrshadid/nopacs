@@ -1,6 +1,6 @@
 # Retention rules and holds
 
-<!-- description: Keep a tenant's studies for as long as rules say and stop deletion with holds: how retention rules and holds work in NoPACs. -->
+<!-- description: Keep a tenant's studies for as long as rules say and stop deletion with holds: how retention rules and holds work in nopacs. -->
 
 [Documentation index](../README.md) · [Correcting archived data](correcting.md) · [Settings](../operate/settings.md) · [The security model](../concepts/security.md) · [Replica storages](../operate/replicas.md)
 
@@ -11,7 +11,7 @@ and on nothing above them: there is no grouping by label, modality or collection
 that has its own collections places holds and deletes by patient through the API.
 
 A rule does what it says and nothing more. Whether it meets a law, a consent form or a
-contract is the institution's to judge; NoPACs makes no legal claim for any rule. The rules
+contract is the institution's to judge; nopacs makes no legal claim for any rule. The rules
 are in the comments of
 [`retention.proto`](../../api/proto/nopacs/v1/retention.proto) and in
 [tenant](../../internal/tenant/doc.go).
@@ -130,13 +130,15 @@ delivers them (`--type retention-due`, see [Webhooks](webhooks.md)).
 
 ## The trusted clock
 
-Retention depends on the server's clock, so a wrong clock must not delete data. NoPACs asks
+Retention depends on the server's clock, so a wrong clock must not delete data. nopacs asks
 no clock outside the server, since asking would send data out. It trusts the clock **forward
 in small steps**: once a day, and before any purge started by its time, and at least every
 hour, it compares the clock with the last time it trusted. If the clock moved forward by
 more than `retention.max-clock-step` (2 days by default, from `1h` to `30d`; one value for
-the installation, since the clock is the server's) the tenant's retention **pauses** with the reason "clock jumped" and a
-`RETENTION_CLOCK` event is written ([events](../reference/events.md)). While paused nothing
+the installation, since the clock is the server's) the tenant's retention **pauses** with the reason "clock jumped", which
+`nopacs retention clock` shows, and a `RETENTION_CLOCK` event is written
+([events](../reference/events.md)), as one is when it resumes. A server that was off for longer
+than that pauses too when it starts again, since it cannot tell a long stop from a wrong clock. While paused nothing
 becomes due, the daily disposal does not run, and no purge starts because its time came
 (only a purge a person asks for goes on). A clock moved **back** never pauses it: the trusted
 time stays the latest one, so going back only delays what is due. That the clock slowly
@@ -273,8 +275,8 @@ reserves its count first, then rewrites the record as released.
   recorded as `retained` until the time the store states ([correcting](correcting.md#what-purged-means)).
 
 That a hold exists, its id and what it covers are shown wherever it stops something (a
-delete's refusal and preview, a due study marked held, the `HOLD_CHANGED` event). Its
-reason, which may say something about a person, is shown only to an operator or more.
+delete's refusal and preview, a due study marked held, and the `HOLD_CHANGED` event, which
+a masked key is never sent). Its reason, which may say something about a person, is shown only to an operator or more.
 
 ### Holds outlive a lost database
 

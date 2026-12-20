@@ -50,7 +50,10 @@ type fakeS3 struct {
 	aborted int
 	nextID  int
 
-	// hook, when set, may answer a request, returning true when it did.
+	// hook, when set, may answer a request, returning true when it did. It
+	// is set through setHook and read under mu: a request the driver still
+	// has in flight (a part's retry, an upload's abort) may reach serve
+	// while a test sets the next hook.
 	hook   func(w http.ResponseWriter, r *http.Request, n int) bool
 	secure bool
 	// badCRC makes every GET carry a CRC32 that is not the object's.
@@ -449,4 +452,11 @@ func openFake(tb testing.TB, f *fakeS3, mod func(*Config)) *Store {
 	}
 	tb.Cleanup(func() { _ = s.Close() })
 	return s
+}
+
+// setHook sets the hook under mu, which serve reads it under.
+func (f *fakeS3) setHook(h func(w http.ResponseWriter, r *http.Request, n int) bool) {
+	f.mu.Lock()
+	f.hook = h
+	f.mu.Unlock()
 }

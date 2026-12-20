@@ -44,6 +44,8 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildActivationRefused", testRebuildActivationRefused},
 		{"RebuildTradesLabels", testRebuildTradesLabels},
 		{"RebuildRemakesSearch", testRebuildRemakesSearch},
+		{"RebuildKeepsTopics", testRebuildKeepsTopics},
+		{"RebuildRelinksTopics", testRebuildRelinksTopics},
 		{"RebuildStudyReceiver", testRebuildStudyReceiver},
 		{"StudyOriginAgreesWithRebuild", testStudyOriginAgreesWithRebuild},
 		{"RebuildPauseUntilActivated", testRebuildPauseUntilActivated},
@@ -52,6 +54,9 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildHoldsPurges", testRebuildHoldsPurges},
 		{"QuotaRebuilt", testQuotaRebuilt},
 		{"RebuildDropsGoneIdentities", testRebuildDropsGoneIdentities},
+		{"RebuildEndsPackages", testRebuildEndsPackages},
+		{"RebuildKeepsStudyLinks", testRebuildKeepsStudyLinks},
+		{"RebuildKeepsDatasets", testRebuildKeepsDatasets},
 		{"RebuildDropsGoneDevices", testRebuildDropsGoneDevices},
 	}
 	for _, tt := range tests {

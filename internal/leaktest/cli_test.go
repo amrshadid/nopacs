@@ -116,6 +116,9 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"correction replace": {last("correction", "replace", T, w.quarantined[0], "--reason", "x")},
 		"correction show":    {c("correction", "show", T, ulid)},
 		"correction undo":    {c("correction", "undo", T, ulid, "--reason", "x")},
+		"rejection list":     {c("rejection", "list", T)},
+		"rejection show":     {c("rejection", "show", T, ulid), c("rejection", "show", T, w.rejection)},
+		"rejection undo":     {c("rejection", "undo", T, ulid, "--reason", "x")},
 		"deid check":         {c("deid", "check", T, path(s))},
 		"deid code":          {c("deid", "code", T, "--patient-id", seedIDForCode), c("deid", "code", T, "--attribute", "AccessionNumber", "--value", seedAccession)},
 		"deid dry-run":       {c("deid", "dry-run", T, "research@1", path(s)), c("deid", "dry-run", T, "--own", path(s))},
@@ -127,42 +130,57 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"deid template list":   {c("deid", "template", "list", T)},
 		"deid template update": {c("deid", "template", "set", T, "--manufacturer", "Agent Co", "--model", "A1", "--rows", "64", "--columns", "64",
 			"--rect", "0,0,64,16")},
-		"deid template delete": {c("deid", "template", "remove", T, "--manufacturer", "Agent Co", "--model", "A1", "--rows", "64", "--columns", "64")},
-		"dataset download":     {c("dataset", "download", T, path(s), "--out", filepath.Join(f.out, "dl-"+key), "--quiet"), c("dataset", "download", T, path(r), "--out", filepath.Join(f.out, "dlraw-"+key), "--quiet")},
-		"grant list":           {c("grant", "list", "--installation"), c("grant", "list", "--tenant", T), c("grant", "list", "--key-id", w.victim.id)},
-		"grant unset":          {c("grant", "remove", w.victim.id, "--tenant", T)},
-		"grant set":            {c("grant", "set", w.victim.id, "--role", "reader", "--tenant", T)},
-		"hold list":            {c("hold", "list", T)},
-		"hold place":           {c("hold", "place", T, path(s), "--reason", "x")},
-		"hold release":         {c("hold", "release", T, ulid, "--reason", "x", "--yes")},
-		"hold show":            {c("hold", "show", T, w.holdID), c("hold", "show", T, ulid)},
-		"job cancel":           {c("job", "cancel", T, "j1")},
-		"job create":           {c("job", "create", T, "--sender", "pacs", path(s))},
-		"job failures":         {c("job", "failures", T, w.jobID)},
-		"job files":            {c("job", "files", T, w.jobID)},
-		"job finding":          {c("job", "finding", T, ulid)},
-		"job findings":         {c("job", "findings", T)},
-		"job import":           {c("job", "import", T, "ser-deid", f.out)},
-		"job list":             {c("job", "list", T), c("job", "list", T, "--in-progress")},
-		"job pause":            {c("job", "pause", T, w.jobID)},
-		"job rebuild":          {c("job", "rebuild", T, "--mode", "compare")},
-		"job resume":           {c("job", "resume", T, w.jobID)},
-		"job retry":            {c("job", "retry", T, "j1")},
-		"job scrub":            {c("job", "scrub", T, "--storage", "main")},
-		"job show":             {c("job", "show", T, w.jobID)},
-		"job units":            {c("job", "units", T, w.jobID)},
-		"job watch":            {c("job", "watch", T, w.jobID)},
-		"key create":           {c("key", "create", "--holder", "agent made", "--masked", "--no-expiry"), c("key", "create", "--holder", "agent made")},
-		"key list":             {c("key", "list"), c("key", "list", "--tenant", T)},
-		"key reinstate":        {c("key", "reinstate", w.victim.id)},
-		"key revoke":           {last("key", "revoke", w.victim.id), last("key", "revoke", w.plainVictim.id)},
-		"key rotate":           {c("key", "rotate", w.victim.id), c("key", "rotate", w.plainVictim.id)},
-		"key set":              {c("key", "set", w.victim.id, "--network", "127.0.0.1/32")},
-		"key show":             {c("key", "show", w.victim.id), c("key", "show", w.plainVictim.id)},
-		"profile create":       {c("profile", "create", T, "agent-profile", "--document", f.basic), c("profile", "create", T, "research", "--document", f.lists)},
-		"profile describe":     {c("profile", "describe", T, "research@1"), c("profile", "describe", T, "--document", f.basic), c("profile", "describe", T, "--document", f.lists)},
-		"profile edit":         {edit("research"), edit("no-such-profile")},
-		"profile diff":         {c("profile", "diff", T, "research@1", "research@1")},
+		"deid template delete":     {c("deid", "template", "remove", T, "--manufacturer", "Agent Co", "--model", "A1", "--rows", "64", "--columns", "64")},
+		"dataset download":         {c("dataset", "download", T, path(s), "--out", filepath.Join(f.out, "dl-"+key), "--quiet"), c("dataset", "download", T, path(r), "--out", filepath.Join(f.out, "dlraw-"+key), "--quiet")},
+		"dataset package create":   {c("dataset", "package", "create", T, path(s), "--yes", "--link-file", filepath.Join(f.out, "pk-"+key+".txt")), c("dataset", "package", "create", T, path(r), "--yes", "--link-file", filepath.Join(f.out, "pkraw-"+key+".txt"))},
+		"dataset snapshot create":  {c("dataset", "snapshot", "create", T, s.seriesUID), c("dataset", "snapshot", "create", T, r.seriesUID, "--json")},
+		"dataset snapshot list":    {c("dataset", "snapshot", "list", T)},
+		"dataset snapshot show":    {c("dataset", "snapshot", "show", T, w.dataset)},
+		"dataset snapshot members": {c("dataset", "snapshot", "members", T, w.dataset), c("dataset", "snapshot", "members", T, w.dataset, "--lines")},
+		"dataset snapshot resolve": {c("dataset", "snapshot", "resolve", T, w.dataset), c("dataset", "snapshot", "resolve", T, w.dataset, "--json")},
+		"dataset snapshot delete":  {last("dataset", "snapshot", "delete", T, "nosuchsnapshot", "--yes")},
+		"study link create": {c("study", "link", "create", T, s.patient+"/"+s.study, "--yes", "--link-file", filepath.Join(f.out, "sl-"+key+".txt")),
+			c("study", "link", "create", T, r.patient+"/"+r.study, "--yes", "--link-file", filepath.Join(f.out, "slraw-"+key+".txt"))},
+		"study link list":        {c("study", "link", "list", T, "--ended"), c("study", "link", "list", T, r.patient+"/"+r.study)},
+		"study link show":        {c("study", "link", "show", T, "nosuchlink")},
+		"study link revoke":      {last("study", "link", "revoke", T, "nosuchlink", "--yes")},
+		"dataset package list":   {c("dataset", "package", "list", T)},
+		"dataset package show":   {c("dataset", "package", "show", T, "nosuchpackage")},
+		"dataset package revoke": {last("dataset", "package", "revoke", T, "nosuchpackage", "--yes")},
+		"grant list":             {c("grant", "list", "--installation"), c("grant", "list", "--tenant", T), c("grant", "list", "--key-id", w.victim.id)},
+		"grant unset":            {c("grant", "remove", w.victim.id, "--tenant", T)},
+		"grant set":              {c("grant", "set", w.victim.id, "--role", "reader", "--tenant", T)},
+		"hold list":              {c("hold", "list", T)},
+		"hold place":             {c("hold", "place", T, path(s), "--reason", "x")},
+		"hold release":           {c("hold", "release", T, ulid, "--reason", "x", "--yes")},
+		"hold show":              {c("hold", "show", T, w.holdID), c("hold", "show", T, ulid)},
+		"job cancel":             {c("job", "cancel", T, "j1")},
+		"job create":             {c("job", "create", T, "--sender", "pacs", path(s))},
+		"job failures":           {c("job", "failures", T, w.jobID)},
+		"job files":              {c("job", "files", T, w.jobID)},
+		"job finding":            {c("job", "finding", T, ulid)},
+		"job findings":           {c("job", "findings", T)},
+		"job import":             {c("job", "import", T, "ser-deid", f.out)},
+		"job list":               {c("job", "list", T), c("job", "list", T, "--in-progress")},
+		"job pause":              {c("job", "pause", T, w.jobID)},
+		"job rebuild":            {c("job", "rebuild", T, "--mode", "compare")},
+		"job resume":             {c("job", "resume", T, w.jobID)},
+		"job retry":              {c("job", "retry", T, "j1")},
+		"job scrub":              {c("job", "scrub", T, "--storage", "main")},
+		"job show":               {c("job", "show", T, w.jobID)},
+		"job units":              {c("job", "units", T, w.jobID)},
+		"job watch":              {c("job", "watch", T, w.jobID)},
+		"key create":             {c("key", "create", "--holder", "agent made", "--masked", "--no-expiry"), c("key", "create", "--holder", "agent made")},
+		"key list":               {c("key", "list"), c("key", "list", "--tenant", T)},
+		"key reinstate":          {c("key", "reinstate", w.victim.id)},
+		"key revoke":             {last("key", "revoke", w.victim.id), last("key", "revoke", w.plainVictim.id)},
+		"key rotate":             {c("key", "rotate", w.victim.id), c("key", "rotate", w.plainVictim.id)},
+		"key set":                {c("key", "set", w.victim.id, "--network", "127.0.0.1/32")},
+		"key show":               {c("key", "show", w.victim.id), c("key", "show", w.plainVictim.id)},
+		"profile create":         {c("profile", "create", T, "agent-profile", "--document", f.basic), c("profile", "create", T, "research", "--document", f.lists)},
+		"profile describe":       {c("profile", "describe", T, "research@1"), c("profile", "describe", T, "--document", f.basic), c("profile", "describe", T, "--document", f.lists)},
+		"profile edit":           {edit("research"), edit("no-such-profile")},
+		"profile diff":           {c("profile", "diff", T, "research@1", "research@1")},
 		"profile explain": {c("profile", "explain", T, "--document", f.basic, f.own), c("profile", "explain", T, "--profile", "research@1", f.own),
 			c("profile", "explain", T, "--document", f.basic, "--record", w.quarantined[0])},
 		"profile export":        {c("profile", "export", T, "research@1")},
@@ -221,19 +239,46 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"retention rule show":   {c("retention", "rule", "show", T, "agent-rule")},
 		// "search" itself has the verb "backfill", so the list of leaf
 		// commands names the verb: its cases hold the searches too.
-		"search backfill":   {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality")},
+		"search backfill": {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality"),
+			c("search", T, "--saved", "leak-probe-"+key)},
 		"search attributes": {c("search", "attributes", T)},
-		"search export":     {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
-		"key extend":        {c("key", "extend", w.victim.id, "--by", "30d")},
-		"study show":        {c("study", "show", T, s.patient+"/"+s.study), c("study", "show", T, r.patient+"/"+r.study), c("study", "show", T, "pat-nosuch/stu-nosuch")},
-		"patient show":      {c("patient", "show", T, s.patient), c("patient", "show", T, r.patient), c("patient", "show", T, "pat-nosuchsubject")},
-		"dataset check":     {c("dataset", "check", T, filepath.Join(f.out, "no-such-manifest.json"))},
-		"job report":        {c("job", "report", T, w.jobID)},
-		"series link":       {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
-		"mcp":               {c("mcp")},
-		"profile bases":     {c("profile", "bases")},
-		"node query":        {c("node", "query", T, "peer", "PatientName = X")},
-		"node retrieve":     {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
+		// An extra attribute: every key meets the add, its refusal (a masked
+		// key, a role below admin) or "already exists", and the removal.
+		"search attribute add":    {c("search", "attribute", "add", T, "ContrastBolusAgent")},
+		"search attribute remove": {c("search", "attribute", "remove", T, "ContrastBolusAgent", "--yes")},
+		// A saved search is named for the key that makes it, so every key meets
+		// its own and the others' answers (already exists, not found, withheld).
+		"search save":   {c("search", "save", T, "leak-probe-"+key, `Modality == "MR"`, "--description", "probe")},
+		"search saved":  {c("search", "saved", T), c("search", "saved", T, "leak-probe-"+key)},
+		"search unsave": {last("search", "unsave", T, "leak-probe-"+key, "--yes")},
+		// Topics on the seeded patient and series: every key meets the change,
+		// the read and the list, or its refusal, with the seeded labels.
+		"topic add":    {c("topic", "add", T, s.patient+"/"+s.study+"/"+s.series, "leak-probe")},
+		"topic show":   {c("topic", "show", T, s.patient), c("topic", "show", T, s.patient+"/"+s.study+"/"+s.series)},
+		"topic list":   {c("topic", "list", T), c("topic", "list", T, "--level", "series")},
+		"topic remove": {c("topic", "remove", T, s.patient+"/"+s.study+"/"+s.series, "leak-probe")},
+		// A change by search meets every key's own rows: its preview and job
+		// count, or its refusal, never a value the key may not see.
+		"topic change":  {c("topic", "change", T, "--level", "series", "--query", "Modality present", "--add", "leak-probe", "--yes"), c("topic", "change", T, "--level", "study", "--remove", "leak-probe", "--preview")},
+		"search export": {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
+		"key extend":    {c("key", "extend", w.victim.id, "--by", "30d")},
+		// No key request is pending in the world, so these meet the list, the
+		// not-found answers and the refusals; a waiting context does not
+		// exist either.
+		"key requests":       {c("key", "requests"), c("key", "requests", "--state", "all")},
+		"key approve":        {c("key", "approve", "nosuchreqid1", "--code", "BCDF-GHJK")},
+		"key refuse":         {c("key", "refuse", "nosuchreqid1", "--reason", "x"), c("key", "refuse", "--all-pending", "--tenant", T, "--dry-run")},
+		"key request status": {c("key", "request", "status", "--context", "nosuch")},
+		"study show":         {c("study", "show", T, s.patient+"/"+s.study), c("study", "show", T, r.patient+"/"+r.study), c("study", "show", T, "pat-nosuch/stu-nosuch")},
+		"patient show":       {c("patient", "show", T, s.patient), c("patient", "show", T, r.patient), c("patient", "show", T, "pat-nosuchsubject")},
+		"dataset check":      {c("dataset", "check", T, filepath.Join(f.out, "no-such-manifest.json"))},
+		"job report":         {c("job", "report", T, w.jobID)},
+		"series link":        {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
+		"mcp":                {c("mcp")},
+		"mcp config":         {c("mcp", "config"), c("mcp", "config", "--format", "toml"), c("mcp", "config", "--context", "nosuch")},
+		"profile bases":      {c("profile", "bases")},
+		"node query":         {c("node", "query", T, "peer", "PatientName = X")},
+		"node retrieve":      {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
 		"node create": {c("node", "create", T, "peer", "--receiver", "ser-deid", "--host", "127.0.0.1", "--port", "1", "--called-aet", "PACS",
 			"--calling-aet", "NOPACS")},
 		"node list":          {c("node", "list", T)},
@@ -308,8 +353,10 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 var seedAccession = func() string { _, _, _, acc, _, _, _, _, _ := seedValues(1); return acc }()
 
 // guideLeaves returns the commands the program's own guide lists that have no
-// command under them: what an agent could run.
-func guideLeaves(t *testing.T, bin string) []string {
+// command under them, each of which a case must run, and every command it
+// lists: a command with commands under it may run too ("mcp" serves, "mcp
+// config" prints), so a case may name it.
+func guideLeaves(t *testing.T, bin string) (leaves, paths []string) {
 	t.Helper()
 	out, err := exec.CommandContext(t.Context(), filepath.Join(bin, "nopacs"), "agent-guide", "--json").Output() // #nosec G204 -- the test's own binary.
 	if err != nil {
@@ -321,11 +368,9 @@ func guideLeaves(t *testing.T, bin string) []string {
 	if err := json.Unmarshal(out, &g); err != nil {
 		t.Fatal(err)
 	}
-	var paths []string
 	for _, c := range g.Commands {
 		paths = append(paths, strings.TrimPrefix(c.Path, "nopacs "))
 	}
-	var leaves []string
 	for _, p := range paths {
 		leaf := true
 		for _, q := range paths {
@@ -338,7 +383,7 @@ func guideLeaves(t *testing.T, bin string) []string {
 		}
 	}
 	sort.Strings(leaves)
-	return leaves
+	return leaves, paths
 }
 
 // runCLI runs the command line with args as a caller of the server at addr

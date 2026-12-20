@@ -32,9 +32,10 @@ var (
 	// recallPreviewPanels: what a recall reads, its objects, its confirmation.
 	recallPreviewPanels = splitBy("Recall", recallLines,
 		cut{at: "Objects", title: "Objects"}, cut{at: "Confirm token", title: "Confirm"})
-	// transferPreviewPanels: what a transfer copies, its size, its receiver.
+	// transferPreviewPanels: what a transfer copies, its size, its receiver,
+	// what it leaves behind.
 	transferPreviewPanels = splitBy("Transfer", transferPreviewLines,
-		cut{at: "Studies", title: "Size"}, cut{at: "Through the receiver", title: "Receiver"})
+		cut{at: "Studies", title: "Size"}, cut{at: "Through the receiver", title: "Receiver"}, cut{at: "Topics", title: "Left behind"})
 	// disposePreviewPanels: a disposal's counts, then every study listed.
 	disposePreviewPanels = splitBy("Disposal", disposePairs,
 		cut{at: "Studies listed", title: "Studies listed", wide: true})

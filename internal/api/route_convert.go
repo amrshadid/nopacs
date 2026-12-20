@@ -26,6 +26,10 @@ func ruleSetValues(field, receiver string, m *v1.RuleSet) (tenant.RuleSet, error
 	}
 	for i, a := range m.GetArchiveRules() {
 		rule := tenant.ArchiveRule{Name: a.GetName(), When: a.GetWhen(), Storage: a.GetStorage(), Profile: profileRefOf(a.GetProfile())}
+		var err error
+		if rule.Deface, err = defaceModeValue(field+".archive_rules["+strconv.Itoa(i)+"].deface", a.GetDeface()); err != nil {
+			return out, err
+		}
 		if n := a.GetNaming(); n != nil {
 			spec, err := namingSpecOf(field+".archive_rules["+strconv.Itoa(i)+"].naming", n)
 			if err != nil {
@@ -72,7 +76,7 @@ func ruleSetMessage(rs tenant.RuleSet, active int32) *v1.RuleSet {
 		CreateTime: timestamp(rs.Created), CreatedByKey: rs.CreatedBy, Active: rs.Version != 0 && rs.Version == active}
 	for _, a := range rs.Archive {
 		m.ArchiveRules = append(m.ArchiveRules, &v1.ArchiveRule{Name: a.Name, When: a.When, Storage: a.Storage, Profile: profileRefMessage(a.Profile),
-			Naming: namingRuleMessage(a.Naming)})
+			Naming: namingRuleMessage(a.Naming), Deface: defaceModeMessage(a.Deface)})
 	}
 	for _, f := range rs.Forward {
 		m.ForwardRules = append(m.ForwardRules, &v1.ForwardRule{Name: f.Name, When: f.When, Series: f.Series, Senders: f.Senders,

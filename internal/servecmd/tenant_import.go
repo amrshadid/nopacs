@@ -25,7 +25,7 @@ import (
 // importFlags are the flags of "tenant import".
 type importFlags struct {
 	transferKey, masterEnv, dbEnv, scratch, sourceAuditKey string
-	takeOver, unverifiedSource                             bool
+	takeOver, unverifiedSource, dropUnopened               bool
 }
 
 // TenantImport returns the "tenant import" command, which runs on this
@@ -42,10 +42,22 @@ must be stopped: the command takes the data directory's lock.
 
 The whole file is read and checked under the transfer key first; nothing is
 written if any of it fails. Then the tenant's database is loaded, every sealed
-value in it (the naming, UID and date secrets, storage and sender
-credentials) opened with the transfer key and sealed again with this
-installation's key file, so labels, remapped UIDs and date shifts stay the
-same. The tenant keeps its name and its id.
+value in it (the naming, UID and date secrets, the credentials of storages,
+senders, nodes and webhooks, and what worklist steps, retrieves and
+commitment requests hold) opened with the transfer key and sealed again with
+this installation's key file, so labels, remapped UIDs and date shifts stay
+the same. The tenant keeps its name and its id. An export an earlier version
+made may hold values its transfer key does not open: it is refused, each
+value named, and is made again by this version at the exporting installation.
+
+When that installation cannot export again, --drop-unopened-values imports
+without those values. Each is left out, and what held it cannot run without
+it: a sender is turned off, a webhook paused, a node refused every retrieve, a
+retrieve canceled, a commitment request ended as undelivered, a worklist step
+removed. The output names each with the command that gives it again, and the
+audit logs name it too. The tenant's own naming, UID and date secrets and the
+credentials of its storages are never left out: an export in which one does
+not open is refused.
 
 Its storages stay where they are: this installation must list their roots
 (storage.directory-roots, by the same root names) or their endpoints. Before
@@ -53,8 +65,9 @@ the tenant opens, each storage is taken over: its owner record is written
 naming this installation, one generation past the export's, so the exporting
 installation, started again against the same storages, fences the tenant
 (read only) rather than writing beside this one. A storage whose owner record
-names another installation than the exporting one, or a later generation, is
-refused unless --take-over is given. Every correction record is written again
+names another installation than the exporting one, a later generation, or is
+not the record the exporting database wrote there, is refused unless
+--take-over is given, before any storage is taken. Every correction record is written again
 under this installation's key, the catalog is rebuilt from the storages, and
 a new event history begins. Keys and grants stay with the exporting
 installation: give this installation's keys grants on the tenant. The
@@ -113,7 +126,8 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	fl.StringVar(&f.scratch, "scratch-schema", "", "the Postgres schema a tenant on Postgres has its catalog rebuilt in")
 	fl.StringVar(&f.sourceAuditKey, "source-audit-key", "", "the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source)")
 	fl.BoolVar(&f.unverifiedSource, "unverified-source", false, "import without --source-audit-key: the file is checked only against itself, which proves nothing of who made it; the import's audit entry records it")
-	fl.BoolVar(&f.takeOver, "take-over", false, "take a storage over even when its owner record names another installation than the exporting one, or a later generation")
+	fl.BoolVar(&f.dropUnopened, "drop-unopened-values", false, "import without the sealed values the transfer key does not open, left by an export of an earlier version: each is named, and what held it is turned off or ended; never the tenant's own secrets or a storage's credential")
+	fl.BoolVar(&f.takeOver, "take-over", false, "take a storage over even when its owner record names another installation than the exporting one, a later generation, or a record the exporting database did not write there, or when it holds none where that database wrote one")
 	return cmd
 }
 
@@ -162,7 +176,7 @@ func runTenantImport(ctx context.Context, opts Options, dir, file string, f impo
 		return err
 	}
 	cfg := backup.ImportConfig{File: file, TransferKey: key, Keys: keys, Installation: id, Master: m, DataDir: dir, Scratch: f.scratch, TakeOver: f.takeOver,
-		Areas: tenantAreas(dir), SourceAuditKey: f.sourceAuditKey, UnverifiedSource: f.unverifiedSource}
+		Areas: tenantAreas(dir), SourceAuditKey: f.sourceAuditKey, UnverifiedSource: f.unverifiedSource, DropUnopened: f.dropUnopened}
 	if f.dbEnv != "" {
 		cfg.Driver, cfg.Address = master.PostgresDriver, opts.Getenv(f.dbEnv)
 		if cfg.Address == "" {
@@ -203,6 +217,7 @@ func printImport(w io.Writer, dir string, rep backup.ImportReport) error {
 	if rep.Result.QuarantineMarked > 0 {
 		fmt.Fprintf(&b, "  %d quarantined files' bytes stayed in the other installation's incoming area; their records say so\n", rep.Result.QuarantineMarked)
 	}
+	b.WriteString(rep.Result.LinksText())
 	for _, name := range rep.DroppedSettings {
 		if _, known := settings.MustBuiltin().Lookup(name); !known {
 			fmt.Fprintf(&b, "  setting %s dropped: this version does not know it (a later version's, from installation %s); "+
@@ -211,6 +226,9 @@ func printImport(w io.Writer, dir string, rep backup.ImportReport) error {
 		}
 		fmt.Fprintf(&b, "  setting %s dropped: the tenant's value was installation %s's to give; this installation's admin sets it here "+
 			"(nopacs setting set %s VALUE --tenant %s)\n", c(name), c(rep.From), c(name), c(rep.Tenant))
+	}
+	for _, v := range rep.DroppedValues {
+		fmt.Fprintf(&b, "  %s left out, since it does not open: %s. To give it again: %s\n", c(v.Name), v.Done, c(v.Again))
 	}
 	b.WriteString(backup.CredentialsText(rep.Result.Credentials))
 	b.WriteString("Keys and grants stayed with the other installation: grant this installation's keys on the tenant.\n")

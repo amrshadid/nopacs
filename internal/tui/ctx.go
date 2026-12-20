@@ -52,6 +52,9 @@ type ctx struct {
 	// hintRows is how many lines the screen on top shows its command on (0:
 	// none), so its body is that many lines shorter.
 	hintRows int
+	// purposeRows is how many lines under the title say what the screen on
+	// top is for (0: none).
+	purposeRows int
 	// acc is what the caller may do, from who-am-I; nil until known.
 	acc *access
 	// marked holds the references marked in the catalog and in search
@@ -99,6 +102,12 @@ type ctx struct {
 	// id; nextPlace is the place of the screen a flow is about to open.
 	places    map[int]placeRef
 	nextPlace *placeRef
+	// opening is the id of a picker being opened over a form: it is on its
+	// way to the stack as a command's answer, and the letters typed meanwhile
+	// reach the form, which keeps them in ahead until the picker is there to
+	// take them.
+	opening int
+	ahead   string
 	// names holds the names the lists and choices have read, for the bar;
 	// recent are the last places opened, newest first.
 	names  nameCache
@@ -121,7 +130,7 @@ func (c *ctx) newID() int {
 
 // bodyHeight is the number of lines a screen may draw.
 func (c *ctx) bodyHeight() int {
-	return max(c.h-chrome-c.hintRows, 1)
+	return max(c.h-chrome-c.hintRows-c.purposeRows, 1)
 }
 
 // call makes the command for one API call owned by a screen. The function runs

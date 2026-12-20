@@ -26,6 +26,12 @@ const (
 	MaxPageSize = master.MaxPageLimit
 	// MaxPageTokenLength bounds page_token, in bytes.
 	MaxPageTokenLength = access.MaxPageTokenLength
+	// MaxSearchPageTokenLength bounds a search's page_token, in bytes
+	// (search.proto, SearchRequest.page_token). An ordered search's token is
+	// a sealed database cursor holding up to three stored values of 256
+	// bytes: at most 1,152 bytes (secret.MaxCursorPlaintext), 1,189 sealed,
+	// 1,586 in base64, which the bound of every other list would refuse.
+	MaxSearchPageTokenLength = 2 << 10
 	// MaxDatabaseAddressLength bounds CreateTenantRequest.database_address,
 	// in bytes.
 	MaxDatabaseAddressLength = 4 << 10
@@ -46,14 +52,20 @@ func invalid(field, rule string) error {
 // token over MaxPageTokenLength is invalid. The token itself is checked by the
 // store that made it, with the same arguments as the list it came from.
 func pageOf(size int32, token string) (master.Page, error) {
+	return pageWithin(size, token, MaxPageTokenLength, "is at most 1 KiB")
+}
+
+// pageWithin is pageOf with the token's bound and the rule a longer one is
+// refused with: a search's token has its own (MaxSearchPageTokenLength).
+func pageWithin(size int32, token string, maxToken int, rule string) (master.Page, error) {
 	if size < 0 || size > MaxPageSize {
 		return master.Page{}, invalid("page_size", "is 0 to "+strconv.Itoa(MaxPageSize)+"; 0 asks for "+strconv.Itoa(DefaultPageSize))
 	}
 	if size == 0 {
 		size = DefaultPageSize
 	}
-	if len(token) > MaxPageTokenLength {
-		return master.Page{}, invalid("page_token", "is at most 1 KiB")
+	if len(token) > maxToken {
+		return master.Page{}, invalid("page_token", rule)
 	}
 	return master.Page{Cursor: token, Limit: int(size)}, nil
 }

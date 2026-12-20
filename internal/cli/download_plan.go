@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/cli/download"
 	"github.com/amrshadid/nopacs/internal/cli/output"
@@ -28,6 +29,12 @@ type planJSON struct {
 	Excluded planCount `json:"excluded"`
 	// UnmatchedExclusions are the exclusions that took nothing out.
 	UnmatchedExclusions []string `json:"unmatchedExclusions"`
+	// FrozenAt is when a search's set was frozen, with the files of it the
+	// archive no longer holds and those that changed since; absent for a set
+	// chosen by references.
+	FrozenAt string `json:"frozenAt,omitempty"`
+	Removed  int64  `json:"removed,omitempty"`
+	Changed  int64  `json:"changed,omitempty"`
 }
 
 // planCount is a number of files and their bytes.
@@ -43,7 +50,15 @@ func planDoc(p download.Plan) planJSON {
 		unmatched = []string{}
 	}
 	return planJSON{Patients: p.Patients, Studies: p.Studies, Series: p.Series, Files: p.Files, Bytes: p.Bytes,
-		Whole: planCount{p.WholeFiles, p.WholeBytes}, Excluded: planCount{p.ExcludedFiles, p.ExcludedBytes}, UnmatchedExclusions: unmatched}
+		Whole: planCount{p.WholeFiles, p.WholeBytes}, Excluded: planCount{p.ExcludedFiles, p.ExcludedBytes}, UnmatchedExclusions: unmatched, Removed: p.RemovedFiles, Changed: p.ChangedFiles, FrozenAt: frozenAt(p)}
+}
+
+// frozenAt is when the plan's set was frozen, or empty for a set that was not.
+func frozenAt(p download.Plan) string {
+	if !p.Frozen {
+		return ""
+	}
+	return p.FrozenAt.UTC().Format(time.RFC3339)
 }
 
 // fileCountText is a number of files with their size, such as "12 files (3.0 MiB)".
@@ -66,6 +81,9 @@ func nounCount(n int64, one, many string) string {
 // planLine is the plan in one line, shown on standard error before the bytes.
 func planLine(p download.Plan) string {
 	text := fmt.Sprintf("plan: %s, %s, %d series, %s", nounCount(p.Patients, "patient", "patients"), nounCount(p.Studies, "study", "studies"), p.Series, fileCountText(p.Files, p.Bytes))
+	if p.Frozen {
+		text = fmt.Sprintf("frozen at %s: %s; a file archived after this is not in the set", p.FrozenAt.UTC().Format(time.RFC3339), strings.TrimPrefix(text, "plan: "))
+	}
 	if p.ExcludedFiles > 0 {
 		text += "; " + fileCountText(p.ExcludedFiles, p.ExcludedBytes) + " excluded"
 	}
@@ -92,6 +110,9 @@ func planPairs(tenant, dir string, p download.Plan) []output.Pair {
 		{Label: "Excluded", Value: fileCountText(p.ExcludedFiles, p.ExcludedBytes)},
 		{Label: "Already whole", Value: fileCountText(p.WholeFiles, p.WholeBytes) + " in " + dir},
 		{Label: "To fetch", Value: fileCountText(p.Files-p.WholeFiles, p.Bytes-p.WholeBytes)},
+	}
+	if p.Frozen {
+		pairs = append(pairs, output.Pair{Label: "Frozen", Value: p.FrozenAt.UTC().Format(time.RFC3339) + "; a file archived after this is not in the set"})
 	}
 	if len(p.Unmatched) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Took nothing out", Value: strings.Join(p.Unmatched, ", ")})

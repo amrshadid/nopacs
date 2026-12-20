@@ -5,10 +5,10 @@ The reading installation the proof builds is described by a state file in
 its data directory, written once it is set up and read by every later
 section: the server's address, the tenants and their storages, the files
 sent, and where each key is kept. Every request here is made by a tool that
-is not NoPACs: Python's http.client in the Connect protocol (JSON both ways,
+is not nopacs: Python's http.client in the Connect protocol (JSON both ways,
 https://connectrpc.com/docs/protocol), curl, sqlite3, and the binary's own
 command line only to set the installation up and to download as a person
-does. Nothing imports NoPACs' code but the Python client, in its own section.
+does. Nothing imports nopacs' code but the Python client, in its own section.
 """
 
 import glob

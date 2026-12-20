@@ -99,12 +99,13 @@ func (k Sending) swapPlaces(ctx context.Context, tx SendingTx, primary, replica 
 		generation int64
 		written    DBTime
 		pending    bool
+		previous   DBTime
 	}
 	owners := map[string]*owner{primary: {}, replica: {}}
 	for _, name := range []string{primary, replica} {
 		o := owners[name]
-		if o.found, err = tx.QueryRow(ctx, `SELECT generation, written, pending FROM storage_owners WHERE storage = ?`+k.D.Lock, []any{name},
-			&o.generation, &o.written, &o.pending); err != nil {
+		if o.found, err = tx.QueryRow(ctx, `SELECT generation, written, pending, previous FROM storage_owners WHERE storage = ?`+k.D.Lock, []any{name},
+			&o.generation, &o.written, &o.pending, &o.previous); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM storage_owners WHERE storage = ?`, name); err != nil {
@@ -113,8 +114,8 @@ func (k Sending) swapPlaces(ctx context.Context, tx SendingTx, primary, replica 
 	}
 	for _, x := range [][2]string{{primary, replica}, {replica, primary}} {
 		if o := owners[x[1]]; o.found {
-			if _, err := tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending) VALUES (?, ?, ?, ?)`, x[0], o.generation,
-				k.D.Time(o.written.T), k.D.Bool(o.pending)); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO storage_owners (storage, generation, written, pending, previous) VALUES (?, ?, ?, ?, ?)`, x[0], o.generation,
+				k.D.Time(o.written.T), k.D.Bool(o.pending), k.nullTime(o.previous.T)); err != nil {
 				return err
 			}
 		}

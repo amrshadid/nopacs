@@ -150,7 +150,7 @@ func (c *Catalog) Proto() []*v1.ProfileBase {
 // E.3). They are generated from the standard's tables, which the DICOM
 // library holds: each column of Table E.1-1 by annexEDocument, and the
 // Retain Safe Private option from Table E.3.10-1 (safePrivateDocument).
-// NoPACs keeps no copy of either, which would drift from the library's.
+// nopacs keeps no copy of either, which would drift from the library's.
 //
 // A base is named with the edition of the standard its tables are, and is
 // frozen with it: a version stores its rules expanded, so a later build
@@ -158,8 +158,11 @@ func (c *Catalog) Proto() []*v1.ProfileBase {
 // tables is a new base name beside this one. Should the library's tables
 // be of another edition than AnnexEEdition, every Annex E base is refused
 // as unavailable rather than built from tables that are not the edition
-// its name says; the package's tests hold each base's checksum, so a
-// change of the library's table under the same edition fails the build.
+// its name says, unless that edition is listed in rowsOfAnnexEEdition: a
+// later edition whose two tables are row for row those of AnnexEEdition
+// (the standard reissues a table it did not change). The package's tests
+// hold each base's checksum, so a change of the library's table, under
+// the same edition or a listed one, fails the build.
 //
 // A name of an earlier edition (2026c) is not in the catalog and is
 // refused as unknown: no build that could store a version naming one was
@@ -172,6 +175,21 @@ const (
 	// which this build does not do.
 	reasonVisualFeatures = "it removes recognizable visual features such as faces from the pixels, which this build does not do"
 )
+
+// rowsOfAnnexEEdition lists the later editions of PS3.15 whose Tables
+// E.1-1 and E.3.10-1 are row for row those of AnnexEEdition. 2026e
+// reissued both tables unchanged (every row compared with the library's
+// 2026d tables), so a library holding the 2026e tables builds the 2026d
+// bases; the bases' checksums in the tests fail the build should a listed
+// edition ever differ.
+var rowsOfAnnexEEdition = []string{"2026e"}
+
+// HoldsAnnexERows reports whether a table of the DICOM library, of the
+// given edition, holds the rows of AnnexEEdition: that edition itself or
+// one listed in rowsOfAnnexEEdition.
+func HoldsAnnexERows(edition string) bool {
+	return edition == AnnexEEdition || slices.Contains(rowsOfAnnexEEdition, edition)
+}
 
 // annexEKind is where an Annex E base's rules come from.
 type annexEKind int
@@ -243,7 +261,12 @@ func AnnexEName(name string) (option, edition string, ok bool) {
 // De-identification Method Code Sequence (0012,0064) (PS3.15 E.1.1). Clean
 // Pixel Data's code is not among them: it says the pixels of the file were
 // cleaned, which is true only of a file a pixel rule filled, and the engine
-// adds it to that file alone (CleanPixelDataCode).
+// adds it to that file alone (CleanPixelDataCode). Nor is Clean Structured
+// Content's (113104): PS3.15 E.3.4 asks for the content items of Table
+// E.3.4-1 to be cleaned by the concept each one names, and the base applies
+// the option's column of Table E.1-1, by element and VR. A name or a UID in
+// an item is replaced, and the text a person typed in one stays, so a file
+// under it is not what the code claims.
 func MethodCodes(bases []string) []anonymize.MethodCode {
 	have := map[string]bool{}
 	for _, b := range bases {
@@ -253,7 +276,7 @@ func MethodCodes(bases []string) []anonymize.MethodCode {
 	}
 	var out []anonymize.MethodCode
 	for _, b := range annexE {
-		if have[b.name] && b.kind != annexECleanPixels {
+		if have[b.name] && b.kind != annexECleanPixels && b.code != anonymize.MethodCleanStructuredContent {
 			out = append(out, b.code.Code())
 		}
 	}
@@ -294,10 +317,10 @@ func annexEBase(name, description string, kind annexEKind, column anonymize.Prof
 	case kind == annexECleanPixels:
 		b.Document = &v1.ProfileDocument{}
 		return b
-	case anonymize.ProfileTableEdition != AnnexEEdition:
+	case !HoldsAnnexERows(anonymize.ProfileTableEdition):
 		b.Unavailable = fmt.Sprintf("the DICOM library's Table E.1-1 is of edition %s, not %s", anonymize.ProfileTableEdition, AnnexEEdition)
 		return b
-	case kind == annexESafePrivate && anonymize.SafePrivateEdition != AnnexEEdition:
+	case kind == annexESafePrivate && !HoldsAnnexERows(anonymize.SafePrivateEdition):
 		b.Unavailable = fmt.Sprintf("the DICOM library's Table E.3.10-1 is of edition %s, not %s", anonymize.SafePrivateEdition, AnnexEEdition)
 		return b
 	}
@@ -371,7 +394,7 @@ func shippedBases() []Base {
 // Admission ID, of the Specimen and Container Identifiers) is removed or
 // emptied there. A site's namespace in it is often the very issuer those
 // rows took out, so the check after finds it again and holds the file:
-// NoPACs' own bases take it out with the identifier it qualifies. The
+// nopacs' own bases take it out with the identifier it qualifies. The
 // annex-e bases stay exactly the table of their edition.
 func issuerOfAccessionRule() *v1.ProfileRule {
 	return &v1.ProfileRule{

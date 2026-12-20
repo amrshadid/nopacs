@@ -9,6 +9,7 @@ import { BackupService } from "./gen/nopacs/v1/backup_pb.js";
 import { CatalogService } from "./gen/nopacs/v1/catalog_pb.js";
 import { CorrectionService } from "./gen/nopacs/v1/correction_pb.js";
 import { DataService } from "./gen/nopacs/v1/data_pb.js";
+import { DatasetService } from "./gen/nopacs/v1/dataset_pb.js";
 import { DeidService } from "./gen/nopacs/v1/deid_pb.js";
 import { JobService } from "./gen/nopacs/v1/job_pb.js";
 import { MetadataService } from "./gen/nopacs/v1/metadata_pb.js";
@@ -16,6 +17,8 @@ import { MonitorService } from "./gen/nopacs/v1/monitor_pb.js";
 import { NodeService } from "./gen/nopacs/v1/node_pb.js";
 import { ProfileService } from "./gen/nopacs/v1/profile_pb.js";
 import { QuarantineService } from "./gen/nopacs/v1/quarantine_pb.js";
+import { RejectionService } from "./gen/nopacs/v1/rejection_pb.js";
+import { DownloadService } from "./gen/nopacs/v1/download_pb.js";
 import { ReceiverService } from "./gen/nopacs/v1/receiver_pb.js";
 import { ReceptionService } from "./gen/nopacs/v1/reception_pb.js";
 import { ReplicaService } from "./gen/nopacs/v1/replica_pb.js";
@@ -25,7 +28,9 @@ import { SearchService } from "./gen/nopacs/v1/search_pb.js";
 import { SenderService } from "./gen/nopacs/v1/sender_pb.js";
 import { SettingsService } from "./gen/nopacs/v1/settings_pb.js";
 import { StorageService } from "./gen/nopacs/v1/storage_pb.js";
+import { StudyLinkService } from "./gen/nopacs/v1/study_link_pb.js";
 import { TenantService } from "./gen/nopacs/v1/tenant_pb.js";
+import { TopicService } from "./gen/nopacs/v1/topic_pb.js";
 import { TransferService } from "./gen/nopacs/v1/transfer_pb.js";
 import { WebhookService } from "./gen/nopacs/v1/webhook_pb.js";
 import { WorklistService } from "./gen/nopacs/v1/worklist_pb.js";
@@ -106,6 +111,8 @@ export interface NopacsClients {
   readonly corrections: Client<typeof CorrectionService>;
   /** Pixel and other bulk data of a tenant. */
   readonly data: Client<typeof DataService>;
+  /** Dataset snapshots: frozen lists of instances, what became of them and their digest. */
+  readonly datasets: Client<typeof DatasetService>;
   /** The forward lookup of a value's codes, and the lookup tables of a tenant. */
   readonly deid: Client<typeof DeidService>;
   /** Jobs of a tenant, such as sending a study to a sender or importing a directory, and their failures. */
@@ -120,6 +127,10 @@ export interface NopacsClients {
   readonly profiles: Client<typeof ProfileService>;
   /** Files set aside with a reason. */
   readonly quarantine: Client<typeof QuarantineService>;
+  /** Rejection notes (IHE IOCM) a tenant's receivers applied, and their undo. */
+  readonly rejections: Client<typeof RejectionService>;
+  /** Download packages: a set of instances served by one link as one archive. */
+  readonly downloads: Client<typeof DownloadService>;
   /** The receivers of a tenant. */
   readonly receivers: Client<typeof ReceiverService>;
   /** Receptions in progress or finished. */
@@ -138,8 +149,12 @@ export interface NopacsClients {
   readonly settings: Client<typeof SettingsService>;
   /** The storages of a tenant. */
   readonly storages: Client<typeof StorageService>;
+  /** Study links: one study opened read-only in an outside DICOMweb viewer, until the link ends. */
+  readonly studyLinks: Client<typeof StudyLinkService>;
   /** Tenants. */
   readonly tenants: Client<typeof TenantService>;
+  /** Topics: short names people attach to patients, studies and series. */
+  readonly topics: Client<typeof TopicService>;
   /** Copies or moves a patient or a study into another tenant of the installation. */
   readonly transfers: Client<typeof TransferService>;
   /** Webhooks: where a tenant's events are delivered, and their control. */
@@ -317,6 +332,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     catalog: make(CatalogService),
     corrections: make(CorrectionService),
     data: make(DataService),
+    datasets: make(DatasetService),
     deid: make(DeidService),
     jobs: make(JobService),
     metadata: make(MetadataService),
@@ -324,6 +340,8 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     nodes: make(NodeService),
     profiles: make(ProfileService),
     quarantine: make(QuarantineService),
+    rejections: make(RejectionService),
+    downloads: make(DownloadService),
     receivers: make(ReceiverService),
     receptions: make(ReceptionService),
     replicas: make(ReplicaService),
@@ -333,7 +351,9 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     senders: make(SenderService),
     settings: make(SettingsService),
     storages: make(StorageService),
+    studyLinks: make(StudyLinkService),
     tenants: make(TenantService),
+    topics: make(TopicService),
     transfers: make(TransferService),
     webhooks: make(WebhookService),
     worklist: make(WorklistService),

@@ -69,6 +69,10 @@ type viewSeries struct {
 	images                 []viewImage
 	// detailLeft is what the call may still read of whole headers.
 	detailLeft int
+	// defacing is what defacing did to the series, nil when it holds no
+	// record; a model reading the images is told whether a face was
+	// removed rather than left to judge it from the pixels.
+	defacing *v1.Defacing
 }
 
 // viewInstance is the summary of one instance the view tools keep: the
@@ -142,7 +146,7 @@ func (t *mcpTools) loadSeries(ctx context.Context, ref seriesRef, w *webCall) (*
 		return nil, err
 	}
 	s := &viewSeries{patient: se.GetPatientLabel(), study: se.GetStudyLabel(), series: se.GetLabel(),
-		studyUID: st.GetStudy().GetStudyInstanceUid(), seriesUID: se.GetSeriesInstanceUid(), detailLeft: mcpViewDetailBytes}
+		studyUID: st.GetStudy().GetStudyInstanceUid(), seriesUID: se.GetSeriesInstanceUid(), detailLeft: mcpViewDetailBytes, defacing: se.GetDefacing()}
 	if s.studyUID == "" || s.seriesUID == "" {
 		return nil, errors.New("FAILED_PRECONDITION: the catalog holds no UIDs for the series, so its images cannot be named to the archive")
 	}
@@ -517,6 +521,9 @@ func (s *viewSeries) summary(ref seriesRef) map[string]any {
 		"order": "instances by Instance Number, then each instance's frames"}
 	if u := s.unknownFrames(); len(u) > 0 {
 		out["framesUnknown"] = fmt.Sprintf("the archive's answer did not give the frame count of %d instances (the first at position %d); each is shown as one image, so the series is never complete", len(u), u[0])
+	}
+	if s.defacing != nil {
+		out["defacing"] = defacingText(s.defacing)
 	}
 	for k, v := range ref.names() {
 		out[k] = v

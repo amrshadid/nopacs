@@ -492,7 +492,9 @@ func TestSettingCommands(t *testing.T) {
 		"Name:  test.retention\nValue: 400d\nFrom:  installation\n", "")
 	expect(t, r.run("setting", "list", "--tenant", "lab1"), 0,
 		"NAME            VALUE  FROM\ntest.retention  90d    tenant lab1 (override)\n", "")
-	expect(t, r.run("setting", "list"), 0,
+	// More settings exist than one page of a list holds by default, so the
+	// whole list is asked for.
+	expect(t, r.run("setting", "list", "--all"), 0,
 		"NAME                            VALUE            FROM\n"+
 			"access.allowed-networks                          built-in default\n"+
 			"access.block-time               15m              built-in default\n"+
@@ -509,6 +511,10 @@ func TestSettingCommands(t *testing.T) {
 			"backup.max-duration             6h               built-in default\n"+
 			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
+			"dataset.members                 200000           built-in default\n"+
+			"dataset.snapshots               1000             built-in default\n"+
+			"deface                          off              built-in default\n"+
+			"deface.masked-pictures          false            built-in default\n"+
 			"deid.base-profile                                built-in default\n"+
 			"deid.change-trial-studies       20               built-in default\n"+
 			"deid.list-cache-bytes           256MiB           built-in default\n"+
@@ -517,6 +523,10 @@ func TestSettingCommands(t *testing.T) {
 			"delete.grace                    7d               built-in default\n"+
 			"download.direct                 false            built-in default\n"+
 			"download.link-lifetime          15m              built-in default\n"+
+			"download.package-bytes          1TiB             built-in default\n"+
+			"download.package-lifetime       7d               built-in default\n"+
+			"download.packages-per-key       100              built-in default\n"+
+			"download.prepared-bytes         100GiB           built-in default\n"+
 			"events.retention                90d              built-in default\n"+
 			"import.allowed-roots                             built-in default\n"+
 			"import.max-dir-entries          200000           built-in default\n"+
@@ -529,12 +539,21 @@ func TestSettingCommands(t *testing.T) {
 			"key.default-lifetime            90d              built-in default\n"+
 			"key.expiry-warning              7d               built-in default\n"+
 			"key.max-lifetime                3650d            built-in default\n"+
+			"key.request.lifetime            8h               built-in default\n"+
+			"key.request.open                100              built-in default\n"+
+			"key.request.open-per-tenant     20               built-in default\n"+
+			"key.request.per-address         5                built-in default\n"+
+			"key.request.tenants                              built-in default\n"+
+			"mask                            off              built-in default\n"+
+			"mask.exact-lookup               false            built-in default\n"+
+			"mask.keep                                        built-in default\n"+
+			"mask.searches-per-hour          600              built-in default\n"+
+			"mask.send-to                                     built-in default\n"+
 			"mpps.keep                       30d              built-in default\n"+
 			"qr.caller-associations          8                built-in default\n"+
 			"qr.caller-finds-per-minute      600              built-in default\n"+
 			"qr.max-matches                  10000            built-in default\n"+
 			"qr.max-retrieves                4                built-in default\n"+
-			"qr.transcode-max-bytes          1GiB             built-in default\n"+
 			"quarantine.warn-age             30d              built-in default\n"+
 			"quarantine.warn-bytes           0                built-in default\n"+
 			"quota.bytes                                      built-in default\n"+
@@ -548,6 +567,7 @@ func TestSettingCommands(t *testing.T) {
 			"receiver.header-limit           256MiB           built-in default\n"+
 			"receiver.ports                                   built-in default\n"+
 			"receiver.start-limit            15m              built-in default\n"+
+			"rejection.max-targets           10000            built-in default\n"+
 			"replica.lag-alert               1h               built-in default\n"+
 			"replica.rate                    0                built-in default\n"+
 			"replica.repair                  manual           built-in default\n"+
@@ -560,6 +580,7 @@ func TestSettingCommands(t *testing.T) {
 			"scrub.interval                  30d              built-in default\n"+
 			"scrub.rate                      64MiB            built-in default\n"+
 			"search.facet-rows               1000000          built-in default\n"+
+			"search.sort-rows                100000           built-in default\n"+
 			"sender.allow-plain-http         false            built-in default\n"+
 			"sender.destinations                              built-in default\n"+
 			"sender.max-associations         32               built-in default\n"+
@@ -568,7 +589,12 @@ func TestSettingCommands(t *testing.T) {
 			"storage.directory-roots                          built-in default\n"+
 			"storage.reserve                 10%,10GiB        built-in default\n"+
 			"storage.s3-endpoints                             built-in default\n"+
+			"study-link.enabled              false            built-in default\n"+
+			"study-link.lifetime             7d               built-in default\n"+
+			"study-link.per-key              100              built-in default\n"+
 			"test.retention                  400d             installation\n"+
+			"transcode.max-bytes             1GiB             built-in default\n"+
+			"transcode.max-concurrent                         built-in default\n"+
 			"transfer.wait                   24h              built-in default\n"+
 			"webhook.allow-plain-http        false            built-in default\n"+
 			"webhook.destinations                             built-in default\n"+
@@ -587,7 +613,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 82 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 100 { // The default page; more are behind its token.
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))

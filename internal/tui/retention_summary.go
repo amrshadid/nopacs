@@ -237,7 +237,7 @@ func newClockList(c *ctx) (screen, tea.Cmd) {
 // typed in, never filled from the server, and a reason, to resume one tenant.
 func newConfirmClock(c *ctx, tenant string) screen {
 	return newConfirmClockOf(c, tenantScope(tenant), "Confirm the time for "+clean(tenant), []string{
-		"Retention paused because the server's clock jumped. Read the time from a clock you trust and type it with its offset.",
+		"Retention paused because the clock moved on by more than retention.max-clock-step since the last check: it jumped, or the server was off that long. Read the time from a clock you trust and type it with its offset.",
 		"The server takes its own clock as right from then, and refuses a time more than five minutes from its own.",
 	})
 }

@@ -21,9 +21,9 @@ RIGHT, ESC, TAB, ENTER = "\x1b[C", "\x1b", "\t", "\r"
 # the model, the method, the receiver, the store AE title, three limits and the
 # five TLS fields.
 NODE_FIELDS_AFTER_TITLES = 12
-# The fields of a DICOM sender's form after the peer's AE title: ours, the five
-# TLS fields and the switch.
-SENDER_FIELDS_AFTER_TITLES = 7
+# The fields of a DICOM sender's form after the peer's AE title: ours, the
+# transcoding, the five TLS fields and the switch.
+SENDER_FIELDS_AFTER_TITLES = 8
 
 # What a one-study search must never carry: the person's name, identifier or
 # birth date, which the test asks for nothing of.
@@ -43,7 +43,7 @@ def to_nodes(s, scene):
     s.press(ENTER)
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
-    scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
+    scene.expect(s, "nopacs › Tenants › lab", "the tenant is open")
     scene.choose(s, "nodes")
     scene.expect(s, "DICOM nodes of lab", "choosing nodes opens the tenant's nodes")
 
@@ -57,11 +57,20 @@ def fill_node(s, scene, name, port):
     s.press(ENTER)
     scene.expect(s, "Add a node to lab", "the node's own flow opens")
     scene.expect(s, "[DICOM peer]", "the first field is the type, a DICOM peer")
-    for text in (name, "127.0.0.1", str(port), "PEERQ", "NOPACS"):
+    for text in (name, "127.0.0.1", str(port), "PEERQ"):
         s.press(TAB)
         s.press(text)
+    # Our AE title is a picker of the receivers' titles; this one is none of
+    # them, so it is typed into the picker and accepted as typed, which moves
+    # on to the next field.
+    s.press(TAB)
+    s.press(ENTER)
+    scene.expect(s, "Pick an AE title", "enter opens the list of AE titles")
+    s.press("NOPACS")
+    scene.expect(s, "use this as typed", "a title that is none of the receivers' is offered as typed")
+    s.press(ENTER)
     scene.expect(s, "[move]", "the node is pulled by move, the first method")
-    for _ in range(NODE_FIELDS_AFTER_TITLES):
+    for _ in range(NODE_FIELDS_AFTER_TITLES - 1):
         s.press(TAB)
     s.press(ENTER)
 
@@ -169,7 +178,7 @@ def run(scene):
     s.press(ESC)
     scene.expect(s, "DICOM nodes of lab", "esc returns to the nodes list")
     s.press(ESC)
-    scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
+    scene.expect(s, "nopacs › Tenants › lab", "esc returns to the tenant")
 
     # A series of the catalog, marked and sent to the sender: the peer holds every file of it.
     scene.choose(s, "catalog")

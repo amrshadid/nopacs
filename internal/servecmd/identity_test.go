@@ -14,6 +14,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/servecmd"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -83,6 +84,35 @@ func TestServeRefusesAnotherMaster(t *testing.T) {
 	defer func() { _ = m.Close() }()
 	if v, err := m.Version(context.Background()); err != nil || v != 0 {
 		t.Fatalf("the refused serve changed the empty master: version %d, %v", v, err)
+	}
+}
+
+// TestServeNamesTheMasterItCannotMigrate guards what an operator reads when
+// the start stops on the master: the error names the database, not only the
+// version or the file, since a tenant's may stop the same way, and keeps the
+// kind the exit status comes from. The master here records a version this
+// binary has no file for, as one a newer program upgraded does.
+func TestServeNamesTheMasterItCannotMigrate(t *testing.T) {
+	dir := shortDir(t)
+	path := filepath.Join(filepath.Dir(dir), "newer.db")
+	env := map[string]string{"M": "sqlite:" + path}
+	if _, err := run(t, env, "init", "--data-dir", dir, "--master-env", "M"); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO schema_migrations SELECT max(version) + 1, '9999_future.sql', zeroblob(32), 1 FROM schema_migrations`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = run(t, env, "serve", "--data-dir", dir, "--master-env", "M")
+	if err == nil || fault.KindOf(err) != fault.Conflict || !strings.Contains(err.Error(), "the master database cannot be migrated") ||
+		!strings.Contains(err.Error(), "a newer binary has upgraded it") {
+		t.Fatalf("serve on a master of a newer version = %v, want Conflict naming the master and the version", err)
 	}
 }
 
@@ -185,7 +215,11 @@ func TestDrainMustBePositive(t *testing.T) {
 // earlierBuildMaster turns a master made by init into one an earlier
 // development build made: its first recorded migration is the first file of
 // the chain the baseline replaced, and a later file is recorded after it.
+// The records past the first are removed first: a master made by init
+// records every migration this binary has, and the earlier chain's second
+// file takes their place.
 var earlierBuildMaster = []string{
+	"DELETE FROM schema_migrations WHERE version > 1",
 	"UPDATE schema_migrations SET name = '0001_init.sql' WHERE version = 1",
 	"INSERT INTO schema_migrations (version, name, checksum, applied) SELECT 2, '0002_key_rules.sql', checksum, applied FROM schema_migrations WHERE version = 1",
 }

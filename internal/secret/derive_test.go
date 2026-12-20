@@ -48,6 +48,37 @@ var knownDerived = []struct {
 	{2, RequestFingerprint, "38dd81435898e56faff8ba2468190c8e40a1ae3c10e8e7c164f53c235e146e1e", ""},
 	{1, RetrieveStudy, "8ec1d10d6369e65c2fad3fa69312640cd0d02a0b4d9764186c77d7fae1efd5d7", ""},
 	{2, RetrieveStudy, "cc206aa1efa90bb7825980901b64155e1c54bfcd1e84332534c95b421710faee", ""},
+	{1, SearchCursor, "caa10a14ca64c84ecc137d022447eb8a715073e23a5f0552633682cba421a466", ""},
+	{2, SearchCursor, "c15d5f2348c91ee6bbf8ab1fc7c48c1b85e5a4cd976c1b431e12c1891ccb540f", ""},
+	{1, MaskDateShift, "1f4933c38d743c67132f575f6d562d678e745e92a84853208166a9dc205b66c0", ""},
+	{2, MaskDateShift, "97e3b260ddb1946b91abcd87d79be71b32bc77af29040612d0801713989d537a", ""},
+}
+
+// TestMaskShiftSecretKnownAnswer guards that MaskShiftSecret is
+// HMAC-SHA-256 under the key derived for MaskDateShift from the lowest
+// version the file holds: Python's hmac.new(okm, message, hashlib.sha256)
+// with okm computed as above from version 1, whether the file holds version
+// 1 alone or versions 1 and 2, so a key's shift survives a rotation.
+func TestMaskShiftSecretKnownAnswer(t *testing.T) {
+	const want = "26ac21b70dcdfb53a769bccbff4e485abf8434e074cd44c411f55f8cd65ec019"
+	msg := []byte("tenant-1\x00K1234567890a")
+	for _, file := range []string{keyLine(1, 1), keyLine(1, 1) + keyLine(2, 2)} {
+		got, err := mustKeys(t, file).MaskShiftSecret(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hex.EncodeToString(got) != want {
+			t.Errorf("MaskShiftSecret = %x, want %s", got, want)
+		}
+	}
+	only2, err := mustKeys(t, keyLine(2, 2)).MaskShiftSecret(msg)
+	if err != nil || hex.EncodeToString(only2) != "49e83195b05bf52b94651806fd5cd8f786db8d4c075eb5279d0b5b0565fa6722" {
+		t.Errorf("a file of version 2 alone gives %x (%v)", only2, err)
+	}
+	var none *Keys
+	if _, err := none.MaskShiftSecret(msg); fault.KindOf(err) != fault.Internal {
+		t.Errorf("no key: %v, want Internal", err)
+	}
 }
 
 // TestFingerprintMACKnownAnswer guards that FingerprintMAC is HMAC-SHA-256
@@ -98,13 +129,14 @@ func TestURLMACKnownAnswer(t *testing.T) {
 // TestLinkMACKnownAnswer guards that LinkMAC is HMAC-SHA-256 under the key
 // derived for DownloadLink from the version named: each value equals
 // Python's hmac.new(okm, message, hashlib.sha256) with okm computed as
-// above, and differs from a hold record's MAC of the same message.
+// above, and differs from a hold record's MAC of the same message. Each
+// version is the newest of its file, the only one a link is signed under.
 func TestLinkMACKnownAnswer(t *testing.T) {
-	keys := mustKeys(t, keyLine(1, 1)+keyLine(2, 2))
 	for v, want := range map[uint32]string{
 		1: "ab9a882d11900e06e405da39416587b248bde87f0a0e65265fd011271e634683",
 		2: "f69ad4094d543ea964f2b6596cb4c76eabdf31163f0c97f913904bea0e6aedf6",
 	} {
+		keys := mustKeys(t, keyLine(v, byte(v))) //nolint:gosec // G115: 1 or 2.
 		got, err := keys.LinkMAC(v, []byte("link message"))
 		if err != nil {
 			t.Fatal(err)
@@ -117,7 +149,7 @@ func TestLinkMACKnownAnswer(t *testing.T) {
 			t.Errorf("version %d: a link's MAC equals a hold record's", v)
 		}
 	}
-	if _, err := keys.LinkMAC(3, []byte("x")); fault.KindOf(err) != fault.NotFound {
+	if _, err := mustKeys(t, keyLine(1, 1)).LinkMAC(3, []byte("x")); fault.KindOf(err) != fault.NotFound {
 		t.Errorf("a version the file does not hold: err = %v, want NotFound", err)
 	}
 }
@@ -344,7 +376,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, RetrieveStudy + 1, 255} {
+	for _, p := range []Purpose{0, MaskDateShift + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}

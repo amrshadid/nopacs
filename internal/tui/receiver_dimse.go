@@ -236,7 +236,7 @@ func commitFields(set choiceSet, s *v1.StorageCommitment) []formField {
 		fields = append(fields, multiOf(lblCMDest, "space marks the DICOM senders a report may go to: the one whose called AE title is the requestor's", set.dimseSenders, labels, s.GetDestinations()))
 	}
 	return append(fields,
-		filled(lblCMWait, "how long to hold a request to answer on its association, 0s to 60s; 0s or empty: never", wait),
+		withKind(kindDurationOrZero, filled(lblCMWait, "how long to hold a request to answer on its association, 0s to 60s; 0s or empty: never", wait)),
 		formField{label: lblCMWhen, choices: cmWhenWords, sel: protected},
 		formField{label: lblCMOver, choices: qrOverWords, sel: over, hint: "TLS only needs the receiver's TLS"},
 	)

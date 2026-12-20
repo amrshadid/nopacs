@@ -8,7 +8,7 @@ from the command line, and sent as a bearer token. Each file is a DICOM
 file as it was sent to the archive; together they are everything the
 tenant holds.
 
-With dicomweb-client, a client that is not NoPACs', it:
+With dicomweb-client, a client that is not nopacs', it:
 
   * searches every study (QIDO-RS) and checks that the studies are exactly
     those of the files, each with its counts of series and instances;
@@ -19,8 +19,7 @@ With dicomweb-client, a client that is not NoPACs', it:
   * retrieves each instance's metadata and checks it equals pydicom's
     Dataset.to_json_dict() of the file, member for member, but for Data
     Set Trailing Padding (FFFC,FFFC), which is not answered (PS3.5 7.1.3),
-    Specific Character Set, which is answered as ISO_IR 192 since every
-    text is UTF-8 in JSON (RFC 8259), and each BulkDataURI, which it
+    and each BulkDataURI, which it
     retrieves with dicomweb-client and checks is pydicom's bytes (for
     encapsulated pixel data, pydicom's value and then the Sequence
     Delimitation Item, as the file holds it);
@@ -91,8 +90,11 @@ def compare(client, ours, theirs, where, problems):
                                 f"({[len(g) for g in got]} bytes, want {None if want is None else len(want)})")
             continue
         if where == "" and k == CHARSET:
-            if o.get("Value") != ["ISO_IR 192"]:
-                problems.append(f"{at}: Specific Character Set is {o.get('Value')}")
+            # PS3.18 F.2.2 Note 3: the member keeps the source's character
+            # set, as metadata to rebuild the file; the JSON is UTF-8
+            # whatever it says.
+            if o.get("Value") != t.get("Value"):
+                problems.append(f"{at}: Specific Character Set is {o.get('Value')}, the file's {t.get('Value')}")
             continue
         if o.get("vr") != t.get("vr"):
             problems.append(f"{at}: vr {o.get('vr')} != {t.get('vr')}")

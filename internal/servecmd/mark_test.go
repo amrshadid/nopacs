@@ -31,7 +31,7 @@ func TestWriteMarkNamesTheVersionAndTheAddresses(t *testing.T) {
 	writeMark(&colored, true, f)
 	// The socket is shown as the operating system spells its path.
 	socket := "local socket " + filepath.Join("/data", "run", "nopacs.sock")
-	for _, want := range []string{"NoPACs", "medical imaging archive", "version ", "███╗   ██╗", socket, "network      https://127.0.0.1:8443"} {
+	for _, want := range []string{"nopacs", "medical imaging archive", "version ", "███╗   ██╗", socket, "network      https://127.0.0.1:8443"} {
 		if !strings.Contains(plain.String(), want) {
 			t.Errorf("the mark lacks %q:\n%s", want, plain.String())
 		}
@@ -39,7 +39,7 @@ func TestWriteMarkNamesTheVersionAndTheAddresses(t *testing.T) {
 	if strings.Contains(plain.String(), "\x1b") {
 		t.Errorf("the plain mark has an escape sequence: %q", plain.String())
 	}
-	if !strings.Contains(colored.String(), "\x1b[1m") {
+	if !strings.Contains(colored.String(), "\x1b[1;32m") {
 		t.Errorf("the colored mark is not bold: %q", colored.String())
 	}
 	var local bytes.Buffer

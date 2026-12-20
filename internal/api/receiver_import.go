@@ -33,8 +33,9 @@ var importMaskFields = []string{
 
 // importLayouts maps the contract's layouts to the port's.
 var importLayouts = map[v1.ImportLayout]importpath.Kind{
-	v1.ImportLayout_IMPORT_LAYOUT_PLAIN:   importpath.Plain,
-	v1.ImportLayout_IMPORT_LAYOUT_PATTERN: importpath.Pattern,
+	v1.ImportLayout_IMPORT_LAYOUT_PLAIN:    importpath.Plain,
+	v1.ImportLayout_IMPORT_LAYOUT_PATTERN:  importpath.Pattern,
+	v1.ImportLayout_IMPORT_LAYOUT_DICOMDIR: importpath.DICOMDIR,
 }
 
 // importReceiverValues returns the import configuration a request gives,
@@ -199,11 +200,11 @@ func listenerlessHealth(r tenant.Receiver) Health {
 // no layout, naming the field, before the port's rule of a layout.
 func checkImportLayoutGiven(field string, m *v1.Receiver) error {
 	if im := m.GetImporter(); im != nil && im.GetLayout() == v1.ImportLayout_IMPORT_LAYOUT_UNSPECIFIED {
-		return invalid(field+".importer.layout", "is required: IMPORT_LAYOUT_PLAIN or IMPORT_LAYOUT_PATTERN")
+		return invalid(field+".importer.layout", "is required: IMPORT_LAYOUT_PLAIN, IMPORT_LAYOUT_PATTERN or IMPORT_LAYOUT_DICOMDIR")
 	}
 	if im := m.GetImporter(); im != nil {
 		if _, ok := importLayouts[im.GetLayout()]; !ok {
-			return invalid(field+".importer.layout", "is a layout the contract defines: IMPORT_LAYOUT_PLAIN or IMPORT_LAYOUT_PATTERN")
+			return invalid(field+".importer.layout", "is a layout the contract defines: IMPORT_LAYOUT_PLAIN, IMPORT_LAYOUT_PATTERN or IMPORT_LAYOUT_DICOMDIR")
 		}
 	}
 	return nil

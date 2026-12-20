@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+// Package nopacs.v1: what holds for the whole package (callers, roles, error
+// kinds, limits, paging, secrets, partial updates) is said on the package in
+// access.proto.
+package nopacs.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// RejectionService reads the rejection notes a tenant applied and undoes
+// them. A rejection note is a Key Object Selection document whose title is
+// one of PS3.16 CID 7010's rejection codes (IHE RAD IOCM, RAD-66), sent by
+// a caller a receiver's RejectionPolicy lists. It is archived as any
+// instance, and the instances it names in the same study become ordinary
+// delete corrections (Correction.rejection_id), so holds, retention, undo
+// and purge apply to them as to any delete. A note from a caller not
+// listed, with the policy off, or with a title not enabled changes nothing
+// and is archived as a document. Only the archive's UIDs are kept: at a
+// de-identifying receiver the note's references are mapped as its profile
+// maps UIDs before anything is written.
+//
+// A reader of the tenant lists and reads; a writer undoes. A masked
+// key reads no rejection: every method answers NotFound to it, as for an id
+// that does not exist, since a rejection's targets and caller cover rows a
+// masked key may not see.
+service RejectionService {
+  // ListRejections answers the tenant's rejections, newest first.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log.
+  // Errors: unauthenticated, permission denied (no grant), invalid (a page
+  // size or token not this list's), not found (a tenant that does not
+  // exist; every rejection for a masked key), unavailable.
+  rpc ListRejections(ListRejectionsRequest) returns (ListRejectionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetRejection answers one rejection with its targets.
+  //
+  // Role: reader on the tenant.
+  // Audit: one entry in the tenant's log, with the rejection's id as its
+  // object.
+  // Errors: unauthenticated, permission denied (no grant), invalid, not
+  // found (an id the tenant does not hold, or any id for a masked key),
+  // unavailable.
+  rpc GetRejection(GetRejectionRequest) returns (GetRejectionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UndoRejection undoes every correction the rejection made that is still
+  // undoable, with the reason given; FailedPrecondition when none is (all
+  // purged). A rejection-withdrawn note (CID 7010 131360) from a listed
+  // caller does the same.
+  //
+  // Role: writer on the tenant.
+  // Audit: one entry in the tenant's log, with the rejection's id as its
+  // object and the reason in its details, written with the undo; each
+  // correction's undo writes its own.
+  // Errors: unauthenticated, permission denied (no grant), invalid (no
+  // reason, or one past 1024 bytes), not found (as GetRejection), failed
+  // precondition (nothing left to undo: every correction purged), aborted
+  // (another change of these rows was being written), unavailable.
+  rpc UndoRejection(UndoRejectionRequest) returns (UndoRejectionResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// RejectionPolicy is a receiver's rule for rejection notes; absent or with
+// no title enabled, a note is archived as an ordinary document. Setting it
+// needs an admin of the tenant, never a masked key: a note that hides data
+// is a delete, and a peer allowed to store must not thereby delete.
+message RejectionPolicy {
+  // The callers whose notes are applied, each "TITLE@CIDR", "@CIDR" or a
+  // certificate's SHA-256 in hex, never an AE title alone. At most 64.
+  repeated string callers = 1;
+
+  // The rejection titles applied; any other title is archived as a
+  // document. Each enabled one by one.
+  repeated RejectionTitle titles = 2;
+
+  // Which instances a note may reach.
+  RejectionScope scope = 3;
+
+  // How long a reference to an instance not archived yet waits for it, 0 to
+  // 24 hours. Absent is 1 hour.
+  google.protobuf.Duration before_storage = 4;
+}
+
+// RejectionTitle is a rejection title of PS3.16 CID 7010.
+enum RejectionTitle {
+  // Never answered; refused in a policy.
+  REJECTION_TITLE_UNSPECIFIED = 0;
+
+  // 113001 Rejected for Quality Reasons: hidden, purged only by a person.
+  REJECTION_TITLE_QUALITY = 1;
+
+  // 113037 Rejected for Patient Safety Reasons: hidden, purged only by a
+  // person.
+  REJECTION_TITLE_PATIENT_SAFETY = 2;
+
+  // 113038 Incorrect Modality Worklist Entry: hidden, purged only by a
+  // person.
+  REJECTION_TITLE_INCORRECT_WORKLIST_ENTRY = 3;
+
+  // 113039 Data Retention Policy Expired: deleted after the tenant's
+  // delete grace, the note with them.
+  REJECTION_TITLE_RETENTION_EXPIRED = 4;
+
+  // 131360 Rejection withdrawn (CP-2507): undoes each rejection whose
+  // instances it names, while undoable.
+  REJECTION_TITLE_WITHDRAWN = 5;
+}
+
+// RejectionScope is which archived instances a note may reach.
+enum RejectionScope {
+  // Unspecified in a request is RECEIVER. Never answered.
+  REJECTION_SCOPE_UNSPECIFIED = 0;
+
+  // Only instances that arrived through the receiver the note arrived
+  // through.
+  REJECTION_SCOPE_RECEIVER = 1;
+
+  // Any instance of the tenant in the note's study.
+  REJECTION_SCOPE_TENANT = 2;
+}
+
+// RejectionState is where a rejection stands.
+enum RejectionState {
+  // Never answered.
+  REJECTION_STATE_UNSPECIFIED = 0;
+
+  // Archived, its targets being matched and their corrections made.
+  REJECTION_STATE_APPLYING = 1;
+
+  // Every target matched or decided; some may still wait (PENDING) until
+  // before_storage ends.
+  REJECTION_STATE_APPLIED = 2;
+
+  // Undone by UndoRejection or a withdrawn note.
+  REJECTION_STATE_UNDONE = 3;
+
+  // Not applied: the caller, the policy or the title did not allow it, or
+  // it named more than rejection.max-targets instances.
+  REJECTION_STATE_IGNORED = 4;
+}
+
+// RejectionOutcome is what became of one target of a rejection.
+enum RejectionOutcome {
+  // Never answered.
+  REJECTION_OUTCOME_UNSPECIFIED = 0;
+
+  // Not archived yet; waits until before_storage ends.
+  REJECTION_OUTCOME_PENDING = 1;
+
+  // Hidden or deleted by its correction.
+  REJECTION_OUTCOME_APPLIED = 2;
+
+  // Not archived when before_storage ended.
+  REJECTION_OUTCOME_NOT_FOUND = 3;
+
+  // In another study than the note's: refused.
+  REJECTION_OUTCOME_OTHER_STUDY = 4;
+
+  // Archived through another receiver under scope RECEIVER: refused.
+  REJECTION_OUTCOME_OTHER_RECEIVER = 5;
+
+  // A hold covers it: nothing hidden.
+  REJECTION_OUTCOME_HELD = 6;
+
+  // A retention rule keeps it: nothing hidden.
+  REJECTION_OUTCOME_RETENTION_MINIMUM = 7;
+
+  // Its correction was undone.
+  REJECTION_OUTCOME_UNDONE = 8;
+
+  // Not hidden: another correction a person made on the same instances
+  // still stood when the note's before-storage time ran out.
+  REJECTION_OUTCOME_BLOCKED = 9;
+}
+
+// Rejection is one rejection note a tenant received under a policy.
+message Rejection {
+  // The rejection's id, made by the server: a ULID in lowercase.
+  string id = 1;
+
+  // The note's title.
+  RejectionTitle title = 2;
+
+  // The note's archived SOP Instance UID.
+  string note_instance_uid = 3;
+
+  // The receiver it arrived through, by name.
+  string receiver = 4;
+
+  // The caller's AE title (DIMSE) or key id (STOW-RS), and address.
+  string caller_ae_title = 5;
+  // The caller's key id, for STOW-RS.
+  string caller_key_id = 6;
+  // The caller's address.
+  string caller_address = 7;
+
+  // Where it stands.
+  RejectionState state = 8;
+
+  // Why it was ignored, a fixed phrase; empty unless IGNORED.
+  string ignored_reason = 9;
+
+  // Counts of its targets by outcome.
+  repeated RejectionOutcomeCount counts = 10;
+
+  // The corrections it made, by id.
+  repeated string correction_ids = 11;
+
+  // When it was received and last changed.
+  google.protobuf.Timestamp received = 12;
+  // When it last changed.
+  google.protobuf.Timestamp changed = 13;
+}
+
+// RejectionOutcomeCount is how many targets of a rejection had one outcome.
+message RejectionOutcomeCount {
+  // The outcome.
+  RejectionOutcome outcome = 1;
+
+  // How many.
+  int64 count = 2;
+}
+
+// RejectionTarget is one instance, series or study a rejection names, by
+// the archive's UID.
+message RejectionTarget {
+  // The level: "study", "series" or "instance".
+  string level = 1;
+
+  // The archive's UID at that level (mapped at a de-identifying receiver).
+  string uid = 2;
+
+  // The archive's labels of the matched row, when matched.
+  string patient_label = 3;
+  // The study's label.
+  string study_label = 4;
+  // The series' label.
+  string series_label = 5;
+
+  // What became of it.
+  RejectionOutcome outcome = 6;
+
+  // The delete that hid this instance; for a target blocked, the
+  // correction that blocked it.
+  string correction_id = 7;
+}
+
+// ListRejectionsRequest asks for a tenant's rejections.
+message ListRejectionsRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // How many at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 2;
+
+  // The next_page_token of the previous page. Empty for the first.
+  string page_token = 3;
+}
+
+// ListRejectionsResponse is one page of rejections.
+message ListRejectionsResponse {
+  // The rejections, newest first, without targets.
+  repeated Rejection rejections = 1;
+
+  // The token of the next page; empty on the last.
+  string next_page_token = 2;
+}
+
+// GetRejectionRequest asks for one rejection.
+message GetRejectionRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The rejection's id. Required.
+  string id = 2;
+
+  // How many targets at most, from 1 to 1000. Absent or zero is 100.
+  int32 page_size = 3;
+
+  // The next_page_token of the previous page of targets.
+  string page_token = 4;
+}
+
+// GetRejectionResponse is one rejection and a page of its targets.
+message GetRejectionResponse {
+  // The rejection.
+  Rejection rejection = 1;
+
+  // A page of its targets, in the note's order.
+  repeated RejectionTarget targets = 2;
+
+  // The token of the next page of targets; empty on the last.
+  string next_page_token = 3;
+}
+
+// UndoRejectionRequest asks to undo a rejection.
+message UndoRejectionRequest {
+  // The tenant, by name. Required.
+  string tenant = 1;
+
+  // The rejection's id. Required.
+  string id = 2;
+
+  // Why, for the audit and each correction's undo. Required, at most 1024
+  // bytes.
+  string reason = 3;
+}
+
+// UndoRejectionResponse is the rejection after its undo.
+message UndoRejectionResponse {
+  // The rejection, UNDONE.
+  Rejection rejection = 1;
+}
+
+// RejectionJob is a job that applies one rejection: its targets become
+// delete corrections, one per series when the note names every instance
+// of it, else one per instance. Its counts are of targets: instances the
+// targets, sent those applied, refused those refused (other study, other
+// receiver, held, kept).
+message RejectionJob {
+  // The rejection's id.
+  string rejection_id = 1;
+
+  // The note's title.
+  RejectionTitle title = 2;
+}
+
+// RejectionChanged is an event of a rejection: received, applied (with its
+// counts), ignored (with the reason), withdrawn, or expired (pending targets
+// not found when before_storage ended). It carries the archive's labels and
+// UIDs only, never a value of the note's original references.
+message RejectionChanged {
+  // The rejection's id.
+  string rejection_id = 1;
+
+  // The note's title.
+  RejectionTitle title = 2;
+
+  // The receiver it arrived through.
+  string receiver = 3;
+
+  // The study's label, when its study is in the catalog.
+  string study_label = 4;
+
+  // Where it stands now.
+  RejectionState state = 5;
+
+  // Why it was ignored; empty otherwise.
+  string ignored_reason = 6;
+
+  // Counts by outcome.
+  repeated RejectionOutcomeCount counts = 7;
+}

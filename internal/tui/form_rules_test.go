@@ -26,7 +26,7 @@ var thingWords = []string{
 // fixedWordLists are the expressions a choice field may take its words from
 // and still be an inline choice: a few words fixed in the program, not a list
 // of things read from the server.
-var fixedWordLists = map[string]bool{"roleChoices": true, "grantRoles": true, "keyRoles": true}
+var fixedWordLists = map[string]bool{"roleChoices": true, "grantRoles": true, "keyRoles": true, "approveRoles": true}
 
 // pickerMakers are the functions that make a picker field.
 var pickerMakers = map[string]bool{"pickerField": true, "catalogField": true, "nodePickField": true}
@@ -81,12 +81,101 @@ func TestNoFreeTextNamesAThing(t *testing.T) {
 	}
 }
 
+// kindWords are the words that, in a field's label, say the field takes an AE
+// title, a UID, a date, a length of time or a size: such a field must have a
+// kind, so the form checks its text with the server's parser before any call.
+var kindWords = map[string]string{
+	"ae": "an AE title", "uid": "a UID", "uids": "a UID",
+	"date": "a date", "since": "a date", "until": "a date",
+	"wait": "a length of time", "timeout": "a length of time", "period": "a length of time", "duration": "a length of time",
+	"size": "a size", "bytes": "a size", "filter": "a filter with dates",
+}
+
+// kindPhrases are phrases that name a kind where no one word does.
+var kindPhrases = map[string]string{
+	"keep at least": "a period", "due after": "a period", "retention start": "a date",
+}
+
+// notKindLabels are labels, by "function/label", that hold a kind's word and
+// are not text of that kind, each with what the field takes. The list only
+// shrinks.
+var notKindLabels = map[string]string{
+	"keyFlow.details/Date":         "read, and refused when wrong, only while the expiry choice is \"a date\": checking it in place would refuse a stale text under another choice",
+	"optionFields/Date shift days": "a whole number of days a date is shifted by, a count and not a date",
+}
+
+// kindMakers are the functions that make a field whose text is checked as a
+// kind.
+var kindMakers = map[string]bool{"withKind": true, "aePicker": true}
+
+// kindOfLabel says what a label asks for when it names a kind, else "".
+func kindOfLabel(label string) string {
+	l := strings.ToLower(label)
+	for p, what := range kindPhrases {
+		if strings.Contains(l, p) {
+			return what
+		}
+	}
+	for w := range strings.FieldsFuncSeq(l, func(r rune) bool { return r < 'a' || r > 'z' }) {
+		if what, ok := kindWords[w]; ok {
+			return what
+		}
+	}
+	return ""
+}
+
+// TestTypedNamesAreChecked guards the rule that a field typed with an AE
+// title, UID, date, length of time or size is checked in the form with the
+// server's parser: every form field of the package whose label names one has
+// a kind (a literal's kind, withKind, or aePicker), or is excused here with
+// its reason.
+func TestTypedNamesAreChecked(t *testing.T) {
+	consts, makers := sourceFacts(t)
+	var bad []string
+	named := 0
+	for _, f := range parsedSource(t) {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			for _, fld := range formFieldsIn(fd, consts, makers) {
+				what := kindOfLabel(fld.label)
+				if what == "" {
+					continue
+				}
+				named++
+				key := funcName(fd) + "/" + fld.label
+				if fld.kinded || notKindLabels[key] != "" {
+					continue
+				}
+				bad = append(bad, key+" asks for "+what)
+			}
+		}
+	}
+	if named < 10 {
+		t.Fatalf("only %d fields name a kind; the parser did not read them", named)
+	}
+	sort.Strings(bad)
+	for _, b := range bad {
+		t.Errorf("%s and has no kind: give it kind: (validate_names.go), withKind or aePicker", b)
+	}
+	for key := range notKindLabels {
+		if !strings.Contains(key, "/") {
+			t.Errorf("notKindLabels key %q is not function/label", key)
+		}
+	}
+}
+
 // formFieldInfo is one form field found in the source: its label, whether it
 // passes the rule, and what it is when it does not.
 type formFieldInfo struct {
 	label   string
 	allowed bool
 	why     string
+	// kinded says the field has a kind: its text is checked as an AE title, a
+	// UID, a date, a length of time or a size.
+	kinded bool
 }
 
 // formFieldsIn finds the form fields a function makes: composite literals of
@@ -109,8 +198,16 @@ func formFieldsIn(fd *ast.FuncDecl, consts map[string]string, pkg map[string]boo
 		}
 		return "", false
 	}
+	// A field wrapped in withKind has a kind whatever made it.
+	wrapped := map[ast.Node]bool{}
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok && isIdent(call.Fun, "withKind") && len(call.Args) == 2 {
+			wrapped[call.Args[1]] = true
+		}
+		return true
+	})
 	literal := func(cl *ast.CompositeLit) {
-		info := formFieldInfo{why: "text"}
+		info := formFieldInfo{why: "text", kinded: wrapped[cl]}
 		hasLabel := false
 		for _, el := range cl.Elts {
 			kv, ok := el.(*ast.KeyValueExpr)
@@ -124,6 +221,8 @@ func formFieldsIn(fd *ast.FuncDecl, consts map[string]string, pkg map[string]boo
 			switch k.Name {
 			case "label":
 				info.label, hasLabel = label(kv.Value)
+			case "kind":
+				info.kinded = true
 			case "pick":
 				info.allowed = true
 			case "empty":
@@ -158,7 +257,7 @@ func formFieldsIn(fd *ast.FuncDecl, consts map[string]string, pkg map[string]boo
 				return true
 			}
 			if l, ok := label(v.Args[0]); ok {
-				info := formFieldInfo{label: l, why: "made by " + id.Name}
+				info := formFieldInfo{label: l, why: "made by " + id.Name, kinded: wrapped[v] || kindMakers[id.Name]}
 				info.allowed = pickerMakers[id.Name] || id.Name == "emptyChoice"
 				out = append(out, info)
 			}

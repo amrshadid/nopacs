@@ -3,12 +3,10 @@
 package api_test
 
 import (
-	"database/sql"
 	"strings"
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
-	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
@@ -160,15 +158,7 @@ func TestMaskedCatalogListsReadNoInstances(t *testing.T) {
 	if len(paths) < 2 {
 		t.Fatalf("the archive holds %d series, want several", len(paths))
 	}
-	file, err := driver.SQLiteTenants{DataDir: f.data}.Path("lab1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
+	db := openSQLite(t, tenantSQLiteFile(t, f.data, "lab1"))
 	db.SetMaxOpenConns(1)
 	for _, stmt := range []string{`PRAGMA busy_timeout = 10000`, `PRAGMA legacy_alter_table = ON`, `ALTER TABLE instances RENAME TO instances_set_aside`} {
 		if _, err := db.Exec(stmt); err != nil {

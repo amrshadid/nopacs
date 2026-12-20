@@ -185,6 +185,9 @@ func TestStudyIsArchivedByteForByte(t *testing.T) {
 	if len(e.held()) != 0 {
 		t.Fatalf("files were held: %+v", e.held())
 	}
+	// The senders are told after the step that made the reception done
+	// commits, so the count is waited for, not read at once.
+	e.waitFor("the senders to be told", 0, func() bool { return forwarded.Load() >= 1 })
 	if n := forwarded.Load(); n != 1 {
 		t.Errorf("the senders were told of %d finished receptions, want 1", n)
 	}

@@ -30,6 +30,9 @@ type Verified struct {
 	// which a restore's relocation is checked against before anything is
 	// written.
 	places places
+	// unopened are the sealed values of a tenant's export its transfer key
+	// does not open; nil for a backup, which the key file that made it opens.
+	unopened *unopenedRows
 }
 
 // TenantLoss is what a restore cannot bring back of one tenant: the files
@@ -75,9 +78,15 @@ func Verify(r io.Reader, keys *secret.Keys) (Verified, error) {
 			loss.row(table, cols, values)
 		}
 		where.row(table, cols, values)
+		if v.unopened != nil {
+			v.unopened.row(table, cols, values)
+		}
 	}
 	if v.Header, err = rd.readHeader(); err != nil {
 		return Verified{}, err
+	}
+	if v.Header.Format == ExportFormat {
+		v.unopened = &unopenedRows{keys: keys}
 	}
 	for {
 		start, ok, err := rd.nextSection()
@@ -92,6 +101,9 @@ func Verify(r io.Reader, keys *secret.Keys) (Verified, error) {
 		if start.Database == DatabaseTenant {
 			loss = &lossCounter{byReceiver: map[string]*ReceptionLoss{}}
 			where.begin(start.Tenant)
+		}
+		if v.unopened != nil {
+			v.unopened.tenantID = start.TenantID
 		}
 		end, sum, err := rd.endSection()
 		if err != nil {

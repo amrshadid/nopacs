@@ -184,7 +184,9 @@ func TestNewRefuses(t *testing.T) {
 		field   string
 	}{
 		{0, "", 0, "kind"},
-		{3, "(?P<a>x)", 1, "kind"},
+		{DICOMDIR + 1, "(?P<a>x)", 1, "kind"},
+		{DICOMDIR, "x", 0, "pattern"},
+		{DICOMDIR, "", 1, "unit depth"},
 		{Plain, "x", 0, "pattern"},
 		{Plain, "", 1, "unit depth"},
 		{Pattern, "", 1, "pattern"},
@@ -201,6 +203,23 @@ func TestNewRefuses(t *testing.T) {
 		if !errors.As(err, &ce) || ce.Field != tc.field {
 			t.Errorf("New(%v, %.20q, %d) = %v, want field %q", tc.k, tc.pattern, tc.depth, err, tc.field)
 		}
+	}
+}
+
+// TestDICOMDIRLayoutReadsNoLabelsAndHasNoUnitDepth guards the layout that
+// takes the files a DICOMDIR names: it is made with neither a pattern nor a
+// depth, says its name, and yields no unit from a path, since the job reads
+// the whole root as one set.
+func TestDICOMDIRLayoutReadsNoLabelsAndHasNoUnitDepth(t *testing.T) {
+	l, err := New(DICOMDIR, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Kind() != DICOMDIR || l.Kind().String() != "dicomdir" {
+		t.Errorf("the layout is %v", l.Kind())
+	}
+	if u, ok := l.Unit("DICOM/AB/CD"); ok || u != "" {
+		t.Errorf("a path of a file-set has the unit %q", u)
 	}
 }
 

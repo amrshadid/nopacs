@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 
 	"github.com/amrshadid/go-dicom/network"
@@ -22,6 +23,15 @@ func SetStall(l *Listener, d time.Duration) { l.seams.stall = d }
 // SetAnyPort makes l listen on a port the system picks, so tests never
 // contend for one.
 func SetAnyPort(l *Listener) { l.seams.anyPort = true }
+
+// SetAccessAlone leaves what l's callers may negotiate to its access policy.
+func SetAccessAlone(l *Listener) { l.seams.accessAlone = true }
+
+// AccessPolicy exposes the library's access policy of a receiver.
+func AccessPolicy(d tenant.DIMSEReceiver) *network.AccessPolicy { return accessPolicy(d) }
+
+// ProposedClasses exposes the SOP classes an event names of those proposed.
+func ProposedClasses(proposed []string) []string { return proposedClasses(proposed) }
 
 // SetNow sets the clock a certificate's validity is read against.
 func SetNow(l *Listener, now func() time.Time) { l.seams.now = now }
@@ -94,6 +104,12 @@ func CallerOn(l *Listener, info *network.AssociationInfo) qr.Caller { return l.c
 // sub-operation.
 func OutcomeOf(o network.RetrieveOutcome) qr.Outcome { return outcomeOf(o) }
 
+// RetrieveItemOf exposes the library's item for one instance of a retrieve.
+func RetrieveItemOf(it qr.Item) network.RetrieveItem {
+	var fromMemory atomic.Bool
+	return retrieveItem(it, func() {}, &fromMemory)
+}
+
 // AcceptedAsStored exposes whether an association accepted a context of
 // exactly a class and syntax.
 func AcceptedAsStored(ctx context.Context, class, syntax string) bool {
@@ -110,4 +126,21 @@ func CommitmentSyntaxes(d tenant.DIMSEReceiver, abstract []string) []string {
 // commitment request.
 func HandleStorageCommitment(l *Listener, ctx context.Context, req *network.StorageCommitmentRequest) (*network.StorageCommitmentResult, error) { //nolint:revive // the listener first, as the other exposures take it.
 	return (&handler{l: l}).HandleStorageCommitment(ctx, req)
+}
+
+// ListenerNetwork exposes listenerNetwork.
+func ListenerNetwork(maxFileBytes int64) network.NetworkConfig { return listenerNetwork(maxFileBytes) }
+
+// MaxSeenClasses exposes the bound of the unknown classes a listener
+// remembers.
+const MaxSeenClasses = maxSeenClasses
+
+// SeenClasses remembers n classes, named by name, and returns those still
+// remembered and how many the set holds.
+func SeenClasses(n int, name func(i int) string) ([]string, int) {
+	var s seenClasses
+	for i := range n {
+		s.add(name(i))
+	}
+	return s.list(), len(s.have)
 }

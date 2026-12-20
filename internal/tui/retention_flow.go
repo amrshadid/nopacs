@@ -351,8 +351,8 @@ func (fl ruleFlow) periodsForm(c *ctx, first ruleValues) formScreen {
 			"review: the due studies are listed for a person to decide. delete: the daily pass queues their deletion, undoable in the grace period.",
 		},
 		fields: []formField{
-			{label: lblRuleKeep, hint: "until then a delete is refused", in: field{}.set(periodText(fl.old.GetKeepAtLeast()))},
-			{label: lblRuleDue, hint: "not shorter than the keep period", in: field{}.set(periodText(fl.old.GetDisposeAfter()))},
+			{label: lblRuleKeep, hint: "until then a delete is refused", in: field{}.set(periodText(fl.old.GetKeepAtLeast())), kind: kindPeriod},
+			{label: lblRuleDue, hint: "not shorter than the keep period", in: field{}.set(periodText(fl.old.GetDisposeAfter())), kind: kindPeriod},
 			{label: lblRuleAction, choices: []string{"review", "delete"}, sel: action},
 		},
 	}

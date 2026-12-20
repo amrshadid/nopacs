@@ -32,6 +32,8 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"RetentionImportStartLater", testRetentionImportStartLater},
 		{"RetentionImportStartLatest", testRetentionImportStartLatest},
 		{"RetentionClock", testRetentionClock},
+		{"RetentionClockEvents", testClockEvents},
+		{"HoldEvents", testHoldEvents},
 		{"RetentionClockSetBack", testRetentionClockSetBack},
 		{"RetentionClockDrift", testRetentionClockDrift},
 		{"RetentionDueNote", testRetentionDueNote},

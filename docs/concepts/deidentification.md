@@ -1,12 +1,12 @@
 # De-identification
 
-<!-- description: How NoPACs de-identifies DICOM at the door: profiles, the check after, burned-in text, and quarantine when a removed value is found again. -->
+<!-- description: How nopacs de-identifies DICOM at the door: profiles, the check after, burned-in text, and quarantine when a removed value is found again. -->
 
 [Documentation index](../README.md) · [The security model](security.md) · [Profiles, trials and lookup tables](../use/profiles.md) · [A reception, end to end](../use/receiving.md)
 
 **De-identification** removes or replaces what identifies a person in a DICOM file:
 names, identifiers, dates, UIDs and, where it can be found, text burned into the
-pixels. NoPACs does it at the door: a receiver de-identifies every file before any
+pixels. nopacs does it at the door: a receiver de-identifies every file before any
 byte of it reaches a storage, then reads the result again for the values it
 removed, and holds the file in quarantine when it cannot show they are gone. It
 *fails closed*: nothing is archived de-identified that was not checked.
@@ -75,10 +75,20 @@ label and overview images, or a slide declared `YES`, are.
 Radiographs (DX, CR) are not held by kind: their markers are rarely the person,
 and a profile writes a pixel rule for a device known to stamp identity. An image
 with only Float or Double Float Pixel Data is not judged by the gate. Pixel data
-inside a sequence item, and the Icon Image Sequence, are always removed. A pixel
+inside a sequence item, and the Icon Image Sequence, are always removed. An
+overlay embedded in the unused high bits of uncompressed pixels (a retired form
+with no Overlay Data of its own) follows the profile's rule for its group's
+Overlay Data: the basic profile removes Overlay Data, so the overlay's bit is
+cleared in every sample and the record says which bit. What no rule names of an
+overlay whose Overlay Data the profile does not keep (its description, its label,
+its rows and columns) is removed with it: the table names only the data and the
+comments, and the description is free text. An overlay in a group the standard
+does not define (6020 to 60FE) is removed too, unless a rule of the profile names
+it or the profile keeps every overlay. A pixel
 rule: `redact` fills rectangles in every frame
-(the image is then written uncompressed), `detect` fills what the text detector
-finds (opt-in, and slow: every frame is decoded and searched), `redact_by_template`
+(an image stored in a lossless syntax keeps it; one in a lossy syntax is written
+uncompressed, and its record says so), `detect` fills what the text detector
+finds (opt-in, and slow: every frame is decoded and searched), `redactByTemplate`
 fills the rectangles the tenant keeps for the device and image size
 ([pixel templates](../use/pixel-templates.md); an image at risk with no template
 is held as `no_pixel_template`), `accept` archives it as it is, with a reason. Comment and application segments of JPEG
@@ -114,6 +124,19 @@ retrieve or a send job, can be received again and matches what C-FIND and QIDO
 answer. A Patient ID the profile sets to a value of its own (a lookup or a hash)
 is kept as the profile wrote it. A label longer than 64 characters, the limit of
 the attribute's type, is not written.
+
+## The face in a head scan
+
+A head MR or CT holds the shape of the face, which a rendering of the skin can
+draw whatever the header says. A tenant whose setting `deface` is `on` or
+`required`, or a receiver that says so, fills the face and ears of each head
+series with the background after the profile and the check after, records
+the method in De-identification Method (0012,0063) with code 113102 (Clean
+Recognizable Visual Features) in a file the profile de-identified (a file
+archived as received keeps no such record; its series' record says it was
+defaced), and under `required` holds a series it cannot deface
+(`deface_failed`). It is off by default and never promises a head
+cannot be recognized: see [defacing](../use/defacing.md).
 
 ## Who a patient is
 

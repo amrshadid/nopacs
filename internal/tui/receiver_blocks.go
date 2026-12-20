@@ -50,5 +50,5 @@ func blockActionsOf(tenant string) []action {
 
 // blockCommand is the command that sets the same block.
 func blockCommand(tenant string, rc *v1.Receiver, b receiverBlock) string {
-	return "nopacs receiver update " + clean(tenant) + " " + clean(rc.GetName()) + " " + blockWords[b].flags
+	return "nopacs receiver update " + shellArg(tenant) + " " + shellArg(rc.GetName()) + " " + blockWords[b].flags
 }

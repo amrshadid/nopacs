@@ -258,4 +258,8 @@ type Store interface {
 	// KeyReinstatement lets suspended keys work again (suspend.go). It is
 	// the local operator's alone and refuses every other Actor.
 	KeyReinstatement
+
+	// KeyRequests holds the keys asked for and not yet decided
+	// (keyrequest.go).
+	KeyRequests
 }

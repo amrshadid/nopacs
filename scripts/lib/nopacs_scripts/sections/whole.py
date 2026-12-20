@@ -4,7 +4,7 @@
 It builds and runs the real program, sets it up with its own command line,
 receives studies built from the public corpus with dcmtk's storescu, changes
 the archive on purpose with the correction commands, damages it by hand, and
-reads everything back only with tools that are not NoPACs: hashlib and os.walk
+reads everything back only with tools that are not nopacs: hashlib and os.walk
 on the storage directory, Python's sqlite3 on the tenant's catalog, pydicom,
 curl, dcmtk, scripts/prove/catalog_dump.py and scripts/prove/backup_open.py.
 Each check prints one line, "ok" or "FAIL", with what it saw; the run ends
@@ -390,7 +390,7 @@ def group_restore(p):
     p.m("backup", "create", "--out", backup)
     subprocess.run(["cp", os.path.join(p.data, "key"), keyfile], check=True)
     opened = subprocess.run([p.args.python, os.path.join(PROVE, "backup_open.py"), backup, "--key-file", keyfile, "--sections"], capture_output=True, text=True)
-    p.result("6 the backup opens with backup_open.py (AES-GCM chunks, every section's SHA-256), nothing of NoPACs'", opened.returncode == 0,
+    p.result("6 the backup opens with backup_open.py (AES-GCM chunks, every section's SHA-256), nothing of nopacs'", opened.returncode == 0,
              "exit %d: %s" % (opened.returncode, (opened.stdout.strip().splitlines() or [opened.stderr.strip()])[-1][:120]))
     p.serve()
     p.wait_receivers()

@@ -17,7 +17,7 @@ const anyArchive = "every archive-tier storage that holds it"
 
 // newRecallFlow reads the tenant's storages, then opens the recall form.
 func newRecallFlow(c *ctx, tenant string) tea.Cmd {
-	return withChoices(c, tenant, "Recall from an archive tier in "+clean(tenant), "nopacs storage recall "+clean(tenant)+" TARGET [--storage S] [--days N]", choiceWant{storages: true},
+	return withChoices(c, tenant, "Recall from an archive tier in "+clean(tenant), "nopacs replica recall "+clean(tenant)+" TARGET [--storage S] [--days N]", choiceWant{storages: true},
 		func(c *ctx, set choiceSet) screen { return newRecallForm(c, tenant, set) })
 }
 
@@ -47,6 +47,16 @@ func newRecallForm(c *ctx, tenant string, set choiceSet) screen {
 		verb:    "preview",
 		pop:     1,
 		refusal: true,
+		cmdOf: func(f formScreen) string {
+			cmd := "nopacs replica recall " + clean(tenant) + " " + orWords(clean(f.value(0)), "TARGET")
+			if st := archiveOf(f.value(1)); st != "" {
+				cmd += " --storage " + clean(st)
+			}
+			if d := f.value(2); d != "" {
+				cmd += " --days " + clean(d)
+			}
+			return cmd + " --dry-run"
+		},
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		t, err := parseTarget(f.value(0), "")
@@ -106,38 +116,71 @@ func newRecallConfirm(c *ctx, m recallPreviewMsg) screen {
 	return f
 }
 
+// newVerifyFlow reads the tenant's storages, then opens the sample form with
+// a picker for the storage: the way in from the / bar, which names none.
+func newVerifyFlow(c *ctx, tenant string) tea.Cmd {
+	return withChoices(c, tenant, "Sample a storage of "+clean(tenant), "nopacs replica verify "+clean(tenant)+" STORAGE [--count N] [--seed S]", choiceWant{storages: true},
+		func(c *ctx, set choiceSet) screen { return newVerifyFormOf(c, tenant, "", set.picks[pickStorage]) })
+}
+
 // newVerifyForm asks how many objects of a storage to sample, and a seed to
 // draw the same sample again.
 func newVerifyForm(c *ctx, tenant, storage string) screen {
+	return newVerifyFormOf(c, tenant, storage, nil)
+}
+
+// newVerifyFormOf is the sample form: with a storage it samples that one;
+// with none it first asks which, picked among storages.
+func newVerifyFormOf(c *ctx, tenant, storage string, storages []pickItem) screen {
+	fields := []formField{
+		filled("Count", "how many objects, 1 to 10000", "200"),
+		{label: "Seed", hint: "optional: the same seed draws the same sample again"},
+	}
+	heading := "Sample " + clean(storage)
+	if storage == "" {
+		heading = "Sample a storage of " + clean(tenant)
+		fields = append([]formField{pickerField("Storage", "the storage whose objects are sampled", "storage", storages, "")}, fields...)
+	}
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Sample " + clean(storage),
+		heading: heading,
 		intro: []string{
 			"A random sample of the objects the storage holds is listed with each one's key, size and SHA-256 as the catalog holds them, so a tool outside the server can read them, hash them and compare.",
-			"The server reads no object itself. The keys hold identifiers as received: keep what you read with the care the archive needs.",
+			"The server reads no object itself. The keys hold identifiers as received: keep what you read with the care the archive needs. The next screen is the list; esc returns here.",
 		},
-		fields: []formField{
-			filled("Count", "how many objects, 1 to 10000", "200"),
-			{label: "Seed", hint: "optional: the same seed draws the same sample again"},
-		},
+		fields:  fields,
 		verb:    "sample",
 		pop:     1,
 		refusal: true,
+		cmdOf: func(f formScreen) string {
+			cmd := "nopacs replica verify " + clean(tenant) + " " + clean(orWords(storage, orWords(f.valueOf("Storage"), "STORAGE")))
+			if n := f.valueOf("Count"); n != "" {
+				cmd += " --count " + clean(n)
+			}
+			if sd := f.valueOf("Seed"); sd != "" {
+				cmd += " --seed " + clean(sd)
+			}
+			return cmd
+		},
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		n, err := wholeIn(f.value(0), "count", 1, 10000)
+		st := orWords(storage, f.valueOf("Storage"))
+		if st == "" {
+			return nil, fault.New(fault.Invalid, "pick the storage to sample")
+		}
+		n, err := wholeIn(f.valueOf("Count"), "count", 1, 10000)
 		if err != nil {
 			return nil, err
 		}
 		var seed *int64
-		if f.value(1) != "" {
-			v, err := strconv.ParseInt(f.value(1), 10, 64)
+		if sd := f.valueOf("Seed"); sd != "" {
+			v, err := strconv.ParseInt(sd, 10, 64)
 			if err != nil {
 				return nil, fault.New(fault.Invalid, "the seed is a whole number")
 			}
 			seed = &v
 		}
-		start := startSampleMsg{count: n, seed: seed}
+		start := startSampleMsg{storage: st, count: n, seed: seed}
 		return func() tea.Msg { return deliverMsg{to: f.id, msg: start} }, nil
 	}
 	f.result = func(c *ctx, _ formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
@@ -145,7 +188,7 @@ func newVerifyForm(c *ctx, tenant, storage string) screen {
 		if !ok {
 			return nil, nil, false
 		}
-		s, cmd := newSampleList(c, tenant, storage, m.count, m.seed)
+		s, cmd := newSampleList(c, tenant, m.storage, m.count, m.seed)
 		return s, cmd, true
 	}
 	return f
@@ -154,8 +197,9 @@ func newVerifyForm(c *ctx, tenant, storage string) screen {
 // startSampleMsg is what a sample's form hands the root once its fields are
 // good: no call has been made yet, the list it opens makes it.
 type startSampleMsg struct {
-	count int32
-	seed  *int64
+	storage string
+	count   int32
+	seed    *int64
 }
 
 // newSampleList makes the list of a sample of a storage's objects.

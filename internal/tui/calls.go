@@ -126,14 +126,50 @@ func grantsPage(c *ctx, owner, gen int, token string, f grantFilter) tea.Cmd {
 		res, err := client.Call(ctx, cl, "grant list", func(ctx context.Context) (*v1.ListGrantsResponse, error) {
 			return cl.Access.ListGrants(ctx, req)
 		})
+		var holders map[string]string
+		if err == nil && f.scope != nil {
+			holders = readHolders(ctx, cl, f.scope.GetTenant())
+		}
 		return answer(res, err, func(r *v1.ListGrantsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetGrants()))
 			for _, g := range r.GetGrants() {
-				rows = append(rows, row{cells: []string{g.GetKeyId(), output.Scope(g.GetScope()), output.Role(g.GetRole())}, ref: g})
+				cells := []string{g.GetKeyId(), output.Scope(g.GetScope()), output.Role(g.GetRole())}
+				if f.scope != nil {
+					cells = []string{g.GetKeyId(), orWords(clean(holders[g.GetKeyId()]), "-"), output.Scope(g.GetScope()), output.Role(g.GetRole())}
+				}
+				rows = append(rows, row{cells: cells, ref: g})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
 	})
+}
+
+// maxHolderPages bounds how many pages of keys are read to name the holders of
+// a list of grants.
+const maxHolderPages = 5
+
+// readHolders names the holder of each key that may hold a grant on a tenant
+// (every key of the installation when the tenant is empty), as the grants list
+// shows them beside the key ids. A caller who may not list keys gets none and
+// the list shows a dash: the server's refusal is not an error of the grants.
+func readHolders(ctx context.Context, cl *client.Client, tenant string) map[string]string {
+	out := map[string]string{}
+	token := ""
+	for range maxHolderPages {
+		res, err := client.Call(ctx, cl, "key list", func(ctx context.Context) (*v1.ListKeysResponse, error) {
+			return cl.Access.ListKeys(ctx, &v1.ListKeysRequest{Tenant: tenant, PageSize: pageSize, PageToken: token})
+		})
+		if err != nil {
+			return out
+		}
+		for _, k := range res.GetKeys() {
+			out[k.GetId()] = k.GetHolder()
+		}
+		if token = res.GetNextPageToken(); token == "" {
+			break
+		}
+	}
+	return out
 }
 
 // settingsPage asks for one page of the settings set on a scope.

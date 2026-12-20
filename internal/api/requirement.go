@@ -223,6 +223,13 @@ var rules = map[string]rule{
 	nopacsv1connect.AccessServiceRotateKeyProcedure: fixed(access.Authenticated()),
 	// "Role: none; any caller the server authenticates."
 	nopacsv1connect.AccessServiceWhoAmIProcedure: fixed(access.Authenticated()),
+	// The decisions on key requests: admin on the installation, further
+	// kept from a masked key by package access. RequestKey and
+	// KeyRequestStatus are not here: no key is checked for them, and the
+	// server judges them before any line of this table is read.
+	nopacsv1connect.AccessServiceListKeyRequestsProcedure:   fixed(installationAdmin),
+	nopacsv1connect.AccessServiceApproveKeyRequestProcedure: fixed(installationAdmin),
+	nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  fixed(installationAdmin),
 
 	// TenantService.
 	nopacsv1connect.TenantServiceCreateTenantProcedure: fixed(installationAdmin),
@@ -531,6 +538,67 @@ var rules = map[string]rule{
 	nopacsv1connect.SearchServiceBackfillAttributeProcedure: byMessage(func(r *v1.BackfillAttributeRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Details: map[string]string{detailAttribute: clip(r.GetAttribute(), 128)}}
 	}),
+	// An extra attribute changes what the tenant's search tables keep and
+	// starts a job over every series: admin, and a person's decision, never a
+	// masked key's. The object is the keyword, the details its tag and kind,
+	// never the text as typed.
+	nopacsv1connect.SearchServiceAddSearchAttributeProcedure: byMessage(func(r *v1.AddSearchAttributeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), extraAttributeRequest(r.GetAttribute())
+	}),
+	nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: byMessage(func(r *v1.RemoveSearchAttributeRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleAdmin).PersonsDecision(), extraAttributeRequest(r.GetAttribute())
+	}),
+	// Saved searches: reader on the tenant; the handler asks for writer or
+	// admin by the search a change meets (tenant.SavedSearchViewer). The
+	// object is the name, the details a save's level, fields and order,
+	// never a value.
+	nopacsv1connect.SearchServiceSaveSearchProcedure: byMessage(func(r *v1.SaveSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName()), Details: savedDetails(r)}
+	}),
+	nopacsv1connect.SearchServiceGetSavedSearchProcedure: byMessage(func(r *v1.GetSavedSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
+	}),
+	nopacsv1connect.SearchServiceListSavedSearchesProcedure: byMessage(func(r *v1.ListSavedSearchesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: byMessage(func(r *v1.DeleteSavedSearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: savedObject(r.GetName())}
+	}),
+
+	// TopicService: writer on the tenant to add and remove topics (a change
+	// of what the catalog says of a row, never of its files), reader to read
+	// them. The object is the row's labels; a change's details the names
+	// asked, which are not secret by their alphabet.
+	nopacsv1connect.TopicServiceAddTopicsProcedure: byMessage(func(r *v1.AddTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: topicObject(r.GetTarget()), Details: topicDetails(r.GetTopics())}
+	}),
+	nopacsv1connect.TopicServiceRemoveTopicsProcedure: byMessage(func(r *v1.RemoveTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: topicObject(r.GetTarget()), Details: topicDetails(r.GetTopics())}
+	}),
+	nopacsv1connect.TopicServiceGetTopicsProcedure: byMessage(func(r *v1.GetTopicsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: topicObject(r.GetTarget())}
+	}),
+	nopacsv1connect.TopicServiceListTopicNamesProcedure: byMessage(func(r *v1.ListTopicNamesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: topicLevelDetail(r.GetLevel())}
+	}),
+	// A change by search changes rows as AddTopics and RemoveTopics do, so
+	// it needs what they need; its details are the level, the fields its
+	// search compares (never a value) and the names asked.
+	nopacsv1connect.TopicServiceChangeTopicsBySearchProcedure: byMessage(func(r *v1.ChangeTopicsBySearchRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Details: topicsBatchDetails(r)}
+	}),
+
+	// RejectionService: a reader lists and reads, a writer undoes; the
+	// object is the rejection.
+	nopacsv1connect.RejectionServiceListRejectionsProcedure: byMessage(func(r *v1.ListRejectionsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.RejectionServiceGetRejectionProcedure: byMessage(func(r *v1.GetRejectionRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.RejectionServiceUndoRejectionProcedure: byMessage(func(r *v1.UndoRejectionRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleWriter), access.Request{Object: jobObject(r.GetId())}
+	}),
 
 	// DataService: reader on the tenant. The object is the path of labels
 	// the request names; an instance id and a position are recorded only
@@ -542,6 +610,65 @@ var rules = map[string]rule{
 	// read, so making one needs what the fetch does: reader on the tenant.
 	nopacsv1connect.DataServiceMakeLinksProcedure: byMessage(func(r *v1.MakeLinksRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId()), Details: makeLinksDetails(r)}
+	}),
+
+	// DownloadService: reader on the tenant, as making a download link is;
+	// a package acts for the key that made it, never beyond that key's reach.
+	// The object is the package's id when it has the form of one; the details
+	// are counts and shapes, never a label or a condition.
+	nopacsv1connect.DownloadServiceCreatePackageProcedure: byMessage(func(r *v1.CreatePackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: askDetails(askOfCreate(r), false)}
+	}),
+	nopacsv1connect.DownloadServicePlanPackageProcedure: byMessage(func(r *v1.PlanPackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: askDetails(askOfPlan(r), true)}
+	}),
+	nopacsv1connect.DownloadServiceGetPackageProcedure: byMessage(func(r *v1.GetPackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DownloadServiceListPackagesProcedure: byMessage(func(r *v1.ListPackagesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.DownloadServiceRevokePackageProcedure: byMessage(func(r *v1.RevokePackageRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+
+	// StudyLinkService: reader on the tenant, since a link reads as the key
+	// that made it and never more. The object is the link's id when it has
+	// the form of one. The study a request names is not recorded here: the
+	// entry of a link made holds its stable id, never a label or a UID.
+	nopacsv1connect.StudyLinkServiceCreateStudyLinkProcedure: byMessage(func(r *v1.CreateStudyLinkRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.StudyLinkServiceGetStudyLinkProcedure: byMessage(func(r *v1.GetStudyLinkRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.StudyLinkServiceListStudyLinksProcedure: byMessage(func(r *v1.ListStudyLinksRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.StudyLinkServiceRevokeStudyLinkProcedure: byMessage(func(r *v1.RevokeStudyLinkRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+
+	// DatasetService: operator on the tenant to make and delete a snapshot,
+	// reader to read one. The object is the snapshot's id when it has the form
+	// of one; a search or a UID a request gives is never recorded.
+	nopacsv1connect.DatasetServiceCreateDatasetProcedure: byMessage(func(r *v1.CreateDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{}
+	}),
+	nopacsv1connect.DatasetServiceGetDatasetProcedure: byMessage(func(r *v1.GetDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DatasetServiceListDatasetsProcedure: byMessage(func(r *v1.ListDatasetsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.DatasetServiceListDatasetMembersProcedure: byMessage(func(r *v1.ListDatasetMembersRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DatasetServiceResolveDatasetProcedure: byMessage(func(r *v1.ResolveDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DatasetServiceDeleteDatasetProcedure: byMessage(func(r *v1.DeleteDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
 	}),
 
 	// SenderService: admin on the tenant to change or test a sender, reader
@@ -617,10 +744,12 @@ var rules = map[string]rule{
 	}),
 
 	nopacsv1connect.JobServiceCreateJobProcedure: byMessage(func(r *v1.CreateJobRequest) (access.Requirement, access.Request) {
+		// A send chooses where data goes, which a masked key may do only
+		// to a sender its tenant lists for it (mask.send-to): the list
+		// lives in the tenant's database, so the handler judges it
+		// (maskedSend) before anything else, and refuses every other
+		// sender as the check would.
 		need := onTenantNamed(r.GetTenant(), master.RoleOperator)
-		if r.GetSend() != nil || r.GetSendBatch() != nil {
-			need = need.ChoosesDestination()
-		}
 		// A profile or pixel re-run rewrites what the archive's files say,
 		// by a rule or a template a person chose, in bulk: admin on the
 		// tenant, never a masked key (a preview counts what the files hold,
@@ -647,9 +776,11 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
 	}),
 	nopacsv1connect.JobServiceResumeJobProcedure: byMessage(func(r *v1.ResumeJobRequest) (access.Requirement, access.Request) {
-		// Operator here, as a send job resumes for an operator; the
-		// handler asks admin of a batch delete before it changes anything.
-		return onTenantNamed(r.GetTenant(), master.RoleOperator).DeletesInBulk(), access.Request{Object: jobObject(r.GetId())}
+		// Operator here, as a send job resumes for an operator. The kind of
+		// the job is not in the request, so the handler, before it changes
+		// anything, asks admin of a batch delete and refuses one to a
+		// masked key, and judges a masked key's send by its sender.
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
 	}),
 	nopacsv1connect.JobServiceRetryJobProcedure: byMessage(func(r *v1.RetryJobRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}

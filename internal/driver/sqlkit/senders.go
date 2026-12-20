@@ -36,6 +36,8 @@ type senderConfig struct {
 	HeaderName             string           `json:"header_name,omitempty"`
 	MaxInstancesPerRequest int              `json:"max_instances_per_request,omitempty"`
 	MaxRequestBytes        int64            `json:"max_request_bytes,omitempty"`
+	AcceptedSyntaxes       []string         `json:"accepted_syntaxes,omitempty"`
+	TranscodeNever         bool             `json:"transcode_never,omitempty"`
 	TLS                    *senderTLSConfig `json:"tls,omitempty"`
 }
 
@@ -52,10 +54,12 @@ func senderConfigText(s tenant.Sender) (string, error) {
 	c := senderConfig{Host: s.DIMSE.Host, Port: s.DIMSE.Port, CalledAETitle: s.DIMSE.CalledAETitle,
 		CallingAETitle: s.DIMSE.CallingAETitle, URL: s.STOW.URL, Authentication: string(s.STOW.Authentication),
 		Username: s.STOW.Username, HeaderName: s.STOW.HeaderName, MaxInstancesPerRequest: s.STOW.MaxInstancesPerRequest,
-		MaxRequestBytes: s.STOW.MaxRequestBytes}
+		MaxRequestBytes: s.STOW.MaxRequestBytes, AcceptedSyntaxes: s.STOW.AcceptedSyntaxes}
 	t := s.DIMSE.TLS
+	c.TranscodeNever = s.DIMSE.TranscodeNever
 	if s.Type == tenant.SenderSTOW {
 		t = s.STOW.TLS
+		c.TranscodeNever = s.STOW.TranscodeNever
 	}
 	if t != nil {
 		tc := senderTLSConfig(*t)
@@ -89,11 +93,12 @@ func scanSender(row Row) (tenant.Sender, error) {
 	}
 	switch s.Type {
 	case tenant.SenderDIMSE:
-		s.DIMSE = tenant.DIMSESender{Host: c.Host, Port: c.Port, CalledAETitle: c.CalledAETitle, CallingAETitle: c.CallingAETitle, TLS: t}
+		s.DIMSE = tenant.DIMSESender{Host: c.Host, Port: c.Port, CalledAETitle: c.CalledAETitle, CallingAETitle: c.CallingAETitle, TLS: t,
+			TranscodeNever: c.TranscodeNever}
 	case tenant.SenderSTOW:
 		s.STOW = tenant.STOWSender{URL: c.URL, Authentication: tenant.StowAuthentication(c.Authentication), Username: c.Username,
 			HeaderName: c.HeaderName, CredentialSet: set, TLS: t, MaxInstancesPerRequest: c.MaxInstancesPerRequest,
-			MaxRequestBytes: c.MaxRequestBytes}
+			MaxRequestBytes: c.MaxRequestBytes, AcceptedSyntaxes: c.AcceptedSyntaxes, TranscodeNever: c.TranscodeNever}
 	}
 	return s, nil
 }

@@ -194,9 +194,11 @@ func TestRouteStudyElsewhereHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The first receiver is quiet for longer, so the second's reception,
-	// which opens later, is identified first.
-	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", QuietPeriod: 30 * time.Second},
-		[]tenant.ReceiverField{tenant.FieldQuietPeriod}, t0, e.audit(), nil); err != nil {
+	// which opens later, is identified first. Ten minutes is more than the
+	// clock moves in the whole wait for the second's identify below, so a
+	// slow machine cannot bring the first there before it.
+	if _, err := e.store.UpdateReceiver(e.ctx, tenant.Receiver{Name: "dimse", QuietPeriod: 10 * time.Minute, MaxOpenTime: time.Hour},
+		[]tenant.ReceiverField{tenant.FieldQuietPeriod, tenant.FieldMaxOpenTime}, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{Name: "second", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main",
@@ -208,10 +210,20 @@ func TestRouteStudyElsewhereHeld(t *testing.T) {
 		true, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
+	// A lease longer than the clock moves here, so the held reception is
+	// not given to another worker while the first ends.
+	if err := e.p.Stop(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.cfg.Lease = 3 * time.Hour
+	e.start()
+	// Registered after the environment's, so run before its stop, which
+	// waits for the held worker.
+	t.Cleanup(free)
 	studyUID := studyOf(t, corpus(t, studyFiles[0]))
 	e.sendTo("dimse", "LAB-A", corpora(t, studyFiles[:3]...)...)
 	e.sendTo("second", "OTHER", corpora(t, studyFiles[3:5]...)...)
-	e.waitReal("the second reception's identify", time.Second, func() bool {
+	e.waitReal("the second reception's identify", 250*time.Millisecond, func() bool {
 		select {
 		case <-blocked:
 			return true
@@ -219,7 +231,7 @@ func TestRouteStudyElsewhereHeld(t *testing.T) {
 			return false
 		}
 	})
-	e.waitReal("the first reception to end", 2*time.Second, func() bool { return e.receptionState(studyUID, 1) == reception.Done })
+	e.waitReal("the first reception to end", 5*time.Second, func() bool { return e.receptionState(studyUID, 1) == reception.Done })
 	free()
 	rs := e.settle(2)
 	first, second := receptionOf(t, rs, studyUID, 1), receptionOf(t, rs, studyUID, 2)

@@ -36,7 +36,7 @@ func newCreateTenant(c *ctx) screen {
 		heading: "New tenant",
 		intro: []string{
 			"A tenant is one archive inside the installation: its own catalog, storages, receivers, keys' grants and settings.",
-			"With SQLite the server keeps the database as a file in its data directory. For Postgres the database and its login must exist; NoPACs makes only the tables.",
+			"With SQLite the server keeps the database as a file in its data directory. For Postgres the database and its login must exist; nopacs makes only the tables.",
 		},
 		fields: []formField{
 			{label: "Name", hint: "1 to 63 lowercase letters, digits and hyphens, starting with a letter, such as lab1"},
@@ -225,9 +225,9 @@ func (s tenantSetup) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return s, s.read(c)
 	case tea.KeyPressMsg:
 		switch msg.String() {
-		case "up", "k":
+		case "up":
 			s.cursor = max(s.cursor-1, 0)
-		case "down", "j":
+		case "down":
 			s.cursor = min(s.cursor+1, setupOpen)
 		case "esc":
 			return s, func() tea.Msg {

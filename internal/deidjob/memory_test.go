@@ -159,8 +159,15 @@ func TestDryRunMemoryOfAMultiFrameFile(t *testing.T) {
 	// file would add all of it, so a quarter of the file tells the two
 	// apart. On 32-bit the sampled peak of that run swings from 1.4 to 1.6
 	// times the file from one run to the next, too far for the comparison,
-	// so there only the bound of 2.5 times holds.
-	if without > 5*size/2 || (strconv.IntSize == 64 && without > with+size/4) {
+	// so there only the bound of 2.5 times holds. A peak of zero means the
+	// sampler saw none of the run (on Windows a sleep lasts a millisecond or
+	// more, and the second run can end between two samples), so there is
+	// nothing to compare against.
+	compare := strconv.IntSize == 64 && with > 0
+	if !compare {
+		t.Logf("the two peaks are not compared (sampled with values: %d bytes)", with)
+	}
+	if without > 5*size/2 || (compare && without > with+size/4) {
 		t.Errorf("a dry run holds %d bytes over a %d-byte file (with values %d)", without, size, with)
 	}
 }

@@ -72,8 +72,8 @@ func (e *Engine) Replace(ctx context.Context, r ReplaceRequest) (tenant.Correcti
 	if err != nil {
 		return tenant.Correction{}, err
 	}
-	var was sidecar.Instance
-	if err := json.Unmarshal(restore, &was); err != nil {
+	was, err := sidecar.ParseInstance(restore)
+	if err != nil {
 		return tenant.Correction{}, fault.Wrap(fault.Internal, err, "an instance's line cannot be read back")
 	}
 	now := e.now()
@@ -177,15 +177,20 @@ func (e *Engine) Replace(ctx context.Context, r ReplaceRequest) (tenant.Correcti
 	// The row takes the new revision's provenance from the line written for
 	// it, so the catalog and the metadata say the same of the bytes.
 	replaced := line.Provenance()
-	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{seriesUID: meta.after}, Replaced: &replaced}
+	// So does its search row, from the data set the line keeps once written.
+	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{seriesUID: meta.after}, Replaced: &replaced,
+		ReplacedSearch: search.ExtractInstanceJSON(line.KeptDataset())}
 	if !meta.metadata.IsZero() {
 		cc.Sidecars = map[string]tenant.SHA256{seriesUID: meta.metadata}
 	}
 	// The series' search row takes the new header when it was read from this
-	// instance (or from one with a higher UID).
-	if len(line.Dataset) > 0 {
-		cc.Search = map[string]search.Row{seriesUID: search.ExtractJSON(line.Dataset, r.UID)}
+	// instance (or from one with a higher UID), read from the new file when
+	// the line holds none of it: the old file's values never stay.
+	row, err := e.revisedSearchRow(ctx, st, c.ID, line)
+	if err != nil {
+		return abandon(reasonStorage, err)
 	}
+	cc.Search = map[string]search.Row{seriesUID: row}
 	return e.published(ctx, c, func() (tenant.Correction, string, error) { return e.commit(ctx, cc) }, release)
 }
 
@@ -257,8 +262,8 @@ func (e *Engine) rollbackReplace(ctx context.Context, c tenant.Correction) error
 	// back must land where the replace wrote.
 	return e.gated(ctx, s.Storage, func(st blob.Store) error {
 		if len(c.RestoreLine) > 0 {
-			var old sidecar.Instance
-			if err := json.Unmarshal(c.RestoreLine, &old); err != nil {
+			old, err := sidecar.ParseInstance(c.RestoreLine)
+			if err != nil {
 				return fault.Wrap(fault.Internal, err, "a replace's kept line cannot be read")
 			}
 			file := manifest.File{Key: c.InstanceKey, Length: c.InstanceSize, Size: c.InstanceSize, SHA256: sha256Text(c.OldSHA256),

@@ -10,6 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -153,6 +154,30 @@ type Config struct {
 	// restart. Nil, or a read that fails before any has succeeded, is
 	// DefaultPixelLimit.
 	PixelLimit Limit
+	// RejectionTargets reads the most instances a rejection note may name
+	// and still be applied (the setting rejection.max-targets); read again at
+	// most every HeaderLimitInterval. Nil, or a read that fails before any
+	// has succeeded, is tenant.DefaultRejectionTargets.
+	RejectionTargets Limit
+	// Deface reads the tenant's setting deface (off, on or required), the
+	// mode a series is defaced by when neither its archive rule nor its
+	// receiver names one; read again at most every HeaderLimitInterval.
+	// Nil is off. A read that fails keeps the mode last read; one that
+	// fails before any has succeeded fails the step, which is tried again:
+	// a tenant that requires defacing never archives a face because its
+	// setting could not be read.
+	Deface DefaceSetting
+	// DefaceMemory is the server's bound on de-identification's memory
+	// (deid.memory), which defacing a series takes its pixels' memory
+	// from: a series that does not fit beside other work waits, and one
+	// larger than the whole bound is turned down as too_large. Nil bounds
+	// each series by the engine's own limit alone.
+	DefaceMemory check.Memory
+	// Rejections is, when not nil, called after a commit archived an
+	// instance while the tenant had a rejection target pending
+	// (Pipeline.SetPendingRejections), so the rejection's runner hides it
+	// at once; it must not block.
+	Rejections func()
 	// Workers is the most steps run at once; 0 is DefaultWorkers.
 	Workers int
 	// Lease is how long a worker holds a unit between renewals; 0 is

@@ -7,9 +7,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/tenant/tenanttest"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // TestSearchBackfillContract runs the contract of the search backfill, and of
@@ -72,6 +75,54 @@ func TestSearchBackfillContract(t *testing.T) {
 					n += c
 				}
 				return n
+			},
+			Select: func(tb testing.TB, p tenant.Pipeline, query string, args ...any) [][]any {
+				rows, err := p.(*Tenant).pool.Query(ctx, sqlkit.Rebind(query), args...)
+				if err != nil {
+					tb.Fatal(err)
+				}
+				defer rows.Close()
+				var out [][]any
+				for rows.Next() {
+					vals, err := rows.Values()
+					if err != nil {
+						tb.Fatal(err)
+					}
+					out = append(out, vals)
+				}
+				if err := rows.Err(); err != nil {
+					tb.Fatal(err)
+				}
+				return out
+			},
+			Scratch: func(tb testing.TB) string {
+				s, ok := testkit.PostgresScratch(tb)
+				if !ok {
+					tb.Skip("no Postgres to make a scratch schema in")
+				}
+				return s
+			},
+			Hold: func(tb testing.TB, p tenant.Pipeline, d time.Duration, stmts ...tenanttest.HeldStatement) func() {
+				tx, err := p.(*Tenant).pool.Begin(ctx)
+				if err != nil {
+					tb.Fatal(err)
+				}
+				for _, s := range stmts {
+					if _, err := tx.Exec(ctx, sqlkit.Rebind(s.Query), s.Args...); err != nil {
+						_ = tx.Rollback(ctx)
+						tb.Fatal(err)
+					}
+				}
+				done := make(chan error, 1)
+				go func() {
+					time.Sleep(d)
+					done <- tx.Commit(ctx)
+				}()
+				return func() {
+					if err := <-done; err != nil {
+						tb.Errorf("the held transaction did not commit: %v", err)
+					}
+				}
 			},
 		})
 }

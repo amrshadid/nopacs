@@ -131,7 +131,29 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 					}
 					return values.OnTenant(src).PixelLimit(ctx)
 				},
-				LowDisk: g.LowDisk, OverLimit: g.OverLimit, Pause: pause, Wake: committed,
+				// rejection.max-targets as it applies on the tenant, read live;
+				// a note archived, or an instance while a rejection target
+				// waits, wakes the tenant's rejections.
+				RejectionTargets: func(ctx context.Context) (int64, error) {
+					src, ok := st.(settingvalue.Source)
+					if !ok {
+						return 0, fault.New(fault.Internal, "the tenant's database keeps no settings")
+					}
+					return values.OnTenant(src).RejectionMaxTargets(ctx)
+				},
+				// deface as it applies on the tenant, read live; defacing a
+				// series takes its memory from de-identification's bound.
+				Deface: func(ctx context.Context) (tenant.DefaceMode, error) {
+					src, ok := st.(settingvalue.Source)
+					if !ok {
+						return "", fault.New(fault.Internal, "the tenant's database keeps no settings")
+					}
+					mode, err := values.OnTenant(src).Deface(ctx)
+					return tenant.DefaceMode(mode), err
+				},
+				DefaceMemory: memory,
+				Rejections:   func() { work.WakeRejections(name) },
+				LowDisk:      g.LowDisk, OverLimit: g.OverLimit, Pause: pause, Wake: committed,
 				// The tenant's storage quota as it applies on it, read live.
 				Quota: func(ctx context.Context) (tenant.QuotaBounds, error) {
 					src, ok := st.(settingvalue.Source)
@@ -184,7 +206,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			return dimse.New(dimse.Config{
 				Receiver: spec.Receiver, BindAddress: spec.BindAddress, Sink: spec.Sink,
 				TLSDir:  server.TLSDir(d.DataDir, spec.Tenant),
-				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), Refused: dimse.Refused(spec.Refused),
+				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), NoContext: dimse.NoContext(spec.NoContext), Refused: dimse.Refused(spec.Refused),
 				Audit:  refusalAudit(d, reg, spec.Tenant),
 				Logger: log.With("tenant", spec.Tenant),
 				QR:     qrw.config(spec.Tenant), Tenant: spec.Tenant, Senders: qrw.outbounds,

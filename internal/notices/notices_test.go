@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/nopacs/internal/deface"
 	"github.com/amrshadid/nopacs/internal/notices"
 )
 
@@ -25,5 +26,29 @@ func TestTextNamesWhatIsLinked(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("notices do not contain %q", want)
 		}
+	}
+}
+
+// TestTextCarriesTheTemplateNotice guards the notice of the head template
+// the server's defacing compiles in: its permission holds only while the
+// notice travels with every copy, so the licenses the binaries print carry
+// it word for word, as the template ships it. Without it the template
+// would be distributed against its terms.
+func TestTextCarriesTheTemplateNotice(t *testing.T) {
+	// Trailing spaces of a line are not words of the notice (the template
+	// ships one after its last word), nor is a carriage return a Windows
+	// checkout adds to the line ends of an embedded text file.
+	trim := func(s string) string {
+		lines := strings.Split(s, "\n")
+		for i, l := range lines {
+			lines[i] = strings.TrimRight(l, " \r")
+		}
+		return strings.Join(lines, "\n")
+	}
+	if !strings.Contains(trim(notices.Text()), trim(deface.TemplateNotice)) {
+		t.Fatal("the notices do not carry the head template's notice as it ships")
+	}
+	if !strings.Contains(notices.Text(), "Module: github.com/amrshadid/go-dicom") {
+		t.Fatal("the generated notices are no longer in the text")
 	}
 }

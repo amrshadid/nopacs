@@ -127,6 +127,15 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 	if err := maskedPlainNaming(d, in); err != nil {
 		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
 	}
+	if err := maskedRejections(d, nil, in); err != nil {
+		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
+	}
+	defaceMarks, err := c.checkDeface(ctx, d, p, nil, &in)
+	if fault.KindOf(err) == fault.Denied {
+		return nil, c.markRefused(d, req.GetTenant(), err)
+	} else if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	// The refusals of who the caller is come before the name is looked up,
 	// so a masked key or an admin who may not mark identified data is
 	// refused, and recorded, the same whether or not the name is taken.
@@ -172,6 +181,12 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 		return nil, c.failIn(d, st, err)
 	}
 	guard := c.adminGuard(d)
+	if defaceMarks {
+		// Defacing set below the tenant's required was allowed above; it is
+		// written under the guard that checks the installation's admin
+		// again.
+		guard = c.markGuard(d)
+	}
 	details := receiverDetails(in, true)
 	if q := in.DIMSE.QueryRetrieve; q != nil {
 		// A block that marks was allowed above; its change is written under
@@ -358,6 +373,18 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 			return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant(), Details: map[string]string{"widened": strings.Join(widened, ",")}}, err)
 		}
 	}
+	if err := maskedRejections(d, &stored, result); err != nil {
+		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
+	}
+	defaceMarks, err := c.checkDeface(ctx, d, p, &stored, &result)
+	if fault.KindOf(err) == fault.Denied {
+		return nil, c.markRefused(d, req.GetTenant(), err)
+	} else if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	// The store applies the change again in its transaction: it carries the
+	// mark of who set the mode.
+	change.DefaceByInstallation = result.DefaceByInstallation
 	if err := c.checkReceiverPlace(ctx, st, result); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -395,6 +422,9 @@ func (s receiverService) UpdateReceiver(ctx context.Context, req *v1.UpdateRecei
 		return nil, c.failIn(d, st, err)
 	}
 	guard := c.adminGuard(d)
+	if defaceMarks {
+		guard = c.markGuard(d)
+	}
 	var qr []access.DetailList
 	if slices.Contains(fields, tenant.FieldDIMSEQueryRetrieve) {
 		before, after := stored.DIMSE.QueryRetrieve, result.DIMSE.QueryRetrieve

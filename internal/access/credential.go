@@ -16,6 +16,14 @@ type Credential struct {
 	local     bool
 	// link is the token of a presented download link (LinkToken).
 	link string
+	// owner is the id of a key whose standing a token the server itself
+	// checked vouches for (ForKey).
+	owner string
+	// study is a presented study link, as the server found it by its token
+	// (ForStudyLink).
+	study *StudyLink
+	// unread marks a link's token that could not be looked up (UnreadLink).
+	unread bool
 	// accepted is the caller Authenticate found good; nil for a credential
 	// that has not been through it. Only Authenticate sets it, so no other
 	// package can make a credential that skips the reading of its key.
@@ -54,10 +62,18 @@ func (c Credential) String() string {
 		return "access.LocalOperator(" + strconv.QuoteToASCII(c.accepted.local) + ", accepted)"
 	case c.accepted != nil && c.accepted.link != nil:
 		return "access.Credential(link, accepted)"
+	case c.accepted != nil && c.accepted.study != nil:
+		return "access.Credential(study link, accepted)"
 	case c.accepted != nil:
 		return "access.Credential(key, accepted)"
 	case c.link != "":
 		return "access.Credential(link)"
+	case c.study != nil:
+		return "access.Credential(study link)"
+	case c.unread:
+		return "access.Credential(link not read)"
+	case c.owner != "":
+		return "access.Credential(owner)"
 	case c.local:
 		return "access.LocalOperator(" + strconv.QuoteToASCII(c.localUser) + ")"
 	case c.key == "":
@@ -83,6 +99,18 @@ func (c Credential) Reread() Credential {
 // GoString is String, for the %#v verb.
 func (c Credential) GoString() string { return c.String() }
 
+// UnreadLink is the credential of a request whose link's token has the form
+// of one and could not be looked up: the tenant's database does not answer, or
+// another installation holds the tenant. It is refused as a forged token is,
+// so the answer says nothing of the tenant, and the audit entry says the token
+// was not judged. The server slows the caller as it does for a forged token
+// and never blocks its address for it (Unread).
+func UnreadLink() Credential { return Credential{unread: true} }
+
+// Unread reports whether c is UnreadLink: a refusal of it says nothing about
+// who sent it.
+func (c Credential) Unread() bool { return c.unread }
+
 // KeyShaped reports whether c is a presented key of a key's exact form,
 // nopacs_, an id and a secret of their lengths in base58
 // (secret.ParseAPIKey), judged on its characters alone: no store is read.
@@ -91,11 +119,20 @@ func (c Credential) GoString() string { return c.String() }
 // out the good keys behind it, while anything else from that address is
 // refused without costing a read.
 func (c Credential) KeyShaped() bool {
-	if c.local || c.link != "" || c.key == "" {
+	if c.local || c.link != "" || c.owner != "" || c.study != nil || c.key == "" {
 		return false
 	}
 	_, _, err := secret.ParseAPIKey(c.key)
 	return err == nil
+}
+
+// ByLink reports whether Authenticate accepted c for a link (a study link, a
+// download package's, one file's) and not for the key itself: the request
+// acts for the key, and whoever sent it need not hold the key. The server
+// counts such a request, refused for a grant the key lost, against the
+// address and never against the key, which its own holder goes on using.
+func (c Credential) ByLink() bool {
+	return c.accepted != nil && (c.accepted.link != nil || c.accepted.study != nil || c.accepted.vouched)
 }
 
 // KeyID returns the id of the key Authenticate accepted in c, or "" for a

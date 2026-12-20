@@ -73,6 +73,8 @@ type Client struct {
 	AuditSeal nopacsv1connect.AuditSealServiceClient
 	// Corrections is the CorrectionService.
 	Corrections nopacsv1connect.CorrectionServiceClient
+	// Rejections is the RejectionService.
+	Rejections nopacsv1connect.RejectionServiceClient
 	// Replicas is the ReplicaService.
 	Replicas nopacsv1connect.ReplicaServiceClient
 	// Retention is the RetentionService.
@@ -83,6 +85,8 @@ type Client struct {
 	Transfers nopacsv1connect.TransferServiceClient
 	// Search is the SearchService.
 	Search nopacsv1connect.SearchServiceClient
+	// Topics is the TopicService.
+	Topics nopacsv1connect.TopicServiceClient
 	// Webhooks is the WebhookService.
 	Webhooks nopacsv1connect.WebhookServiceClient
 	// Nodes is the NodeService.
@@ -91,6 +95,12 @@ type Client struct {
 	Worklist nopacsv1connect.WorklistServiceClient
 	// Backups is the BackupService.
 	Backups nopacsv1connect.BackupServiceClient
+	// Downloads is the DownloadService.
+	Downloads nopacsv1connect.DownloadServiceClient
+	// StudyLinks is the StudyLinkService.
+	StudyLinks nopacsv1connect.StudyLinkServiceClient
+	// Datasets is the DatasetService.
+	Datasets nopacsv1connect.DatasetServiceClient
 
 	// health asks the standard health service. Its connect client has no
 	// interceptor, so a call through it never carries the key: the service is
@@ -214,14 +224,19 @@ func New(cfg Config) (*Client, error) {
 		// The correction service's client.
 		Corrections: nopacsv1connect.NewCorrectionServiceClient(c),
 		Backups:     nopacsv1connect.NewBackupServiceClient(c),
+		Rejections:  nopacsv1connect.NewRejectionServiceClient(c),
 		Replicas:    nopacsv1connect.NewReplicaServiceClient(c),
 		Retention:   nopacsv1connect.NewRetentionServiceClient(c),
 		Routes:      nopacsv1connect.NewRouteServiceClient(c),
 		Transfers:   nopacsv1connect.NewTransferServiceClient(c),
 		Search:      nopacsv1connect.NewSearchServiceClient(c),
+		Topics:      nopacsv1connect.NewTopicServiceClient(c),
 		Webhooks:    nopacsv1connect.NewWebhookServiceClient(c),
 		Nodes:       nopacsv1connect.NewNodeServiceClient(c),
 		Worklist:    nopacsv1connect.NewWorklistServiceClient(c),
+		Downloads:   nopacsv1connect.NewDownloadServiceClient(c),
+		StudyLinks:  nopacsv1connect.NewStudyLinkServiceClient(c),
+		Datasets:    nopacsv1connect.NewDatasetServiceClient(c),
 		health:      grpchealth.NewClient(connect.NewClient(transport)),
 		base:        strings.TrimSuffix(base, "/"),
 		key:         bearerK,
@@ -237,7 +252,7 @@ func New(cfg Config) (*Client, error) {
 // whether the server serves; an empty service names the whole process. The
 // service needs no key and the call sends none, whatever the client holds. A
 // server that is stopping answers NOT_SERVING; a server that
-// cannot be reached, or that is not a NoPACs server, is an error as any
+// cannot be reached, or that is not a nopacs server, is an error as any
 // call's is.
 func (c *Client) Health(ctx context.Context, service string) (grpchealth.Status, error) {
 	res, err := Call(ctx, c, "health check", func(ctx context.Context) (*grpchealth.CheckResponse, error) {
@@ -490,13 +505,14 @@ func (c *Client) classify(ctx context.Context, err error) error {
 		return remoteError(ce)
 	}
 	var (
-		unknown x509.UnknownAuthorityError
-		invalid x509.CertificateInvalidError
-		host    x509.HostnameError
-		op      *net.OpError
+		// Every failed verification is this error; what is inside it depends
+		// on the system's verifier, and macOS gives a plain error for some
+		// certificates it does not trust.
+		verify *tls.CertificateVerificationError
+		op     *net.OpError
 	)
 	switch {
-	case errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host):
+	case errors.As(err, &verify):
 		// Not Unavailable: trying again reaches the same certificate, so a
 		// script must not retry; the trust (--ca-file) is changed first.
 		return fault.Wrap(fault.Precondition, err, "refusing to connect to "+c.target+": its certificate is not trusted by "+c.trust+" ("+tlsReason(err)+")")
@@ -611,6 +627,16 @@ type Detail struct {
 	Naming *v1.NamingFault
 }
 
+// Answered reports whether the chain of err holds an error the server sent
+// (a refusal, with its code and details), as opposed to a call that got no
+// answer: a connection refused or cut, a certificate, a deadline. A stream's
+// error carries no request id, so this is how its refusal is told from
+// silence.
+func Answered(err error) bool {
+	var ce *connect.Error
+	return errors.As(err, &ce) && ce.IsRemote()
+}
+
 // DetailOf returns the Detail of the API error found anywhere in the chain
 // of err, and false when err holds no API error (a failure before an
 // answer came: a connection, a certificate, a deadline of this program).
@@ -645,6 +671,10 @@ func tlsReason(err error) string {
 		return "not valid for the address used"
 	case errors.As(err, &invalid):
 		return invalid.Error()
+	}
+	var verify *tls.CertificateVerificationError
+	if errors.As(err, &verify) && verify.Err != nil {
+		return verify.Err.Error()
 	}
 	return err.Error()
 }

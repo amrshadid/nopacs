@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nopacs"
-version = "0.0.0"
-description = "Python client for the NoPACs medical imaging archive's API"
+version = "0.1.0rc2"
+description = "Python client for the nopacs medical imaging archive's API"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -16,6 +16,13 @@ dependencies = [
     "grpcio>=1.85.1",
     "protobuf>=7.35.1,<8",
 ]
+
+[project.urls]
+Homepage = "https://github.com/amrshadid/nopacs"
+Documentation = "https://nopacs.shadid.dev/"
+Source = "https://github.com/amrshadid/nopacs/tree/main/clients/python"
+Issues = "https://github.com/amrshadid/nopacs/issues"
+Changelog = "https://github.com/amrshadid/nopacs/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest"]

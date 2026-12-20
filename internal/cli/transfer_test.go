@@ -14,7 +14,8 @@ import (
 // names how to follow it; a move without --yes and with no terminal moves
 // nothing (exit 2), and with --yes starts; a second transfer of the patient
 // while one runs is refused (exit 5); show and list answer what was made, in
-// a table and as JSON.
+// a table and as JSON. The preview, the answer and show each say that topics
+// are not carried.
 func TestTransferCommands(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
@@ -37,11 +38,19 @@ func TestTransferCommands(t *testing.T) {
 	if res.code != 0 || !strings.Contains(res.stdout, "Instances") || !strings.Contains(res.stdout, "xfer") || !strings.Contains(res.stdout, "de-identifies") {
 		t.Errorf("a preview: %+v", res)
 	}
+	const topics = "not carried: the rows in the target start with none"
+	if !strings.Contains(res.stdout, topics) {
+		t.Errorf("a preview does not say that topics are not carried: %s", res.stdout)
+	}
+	if !strings.Contains(res.stdout, "Dataset snapshots:") || !strings.Contains(res.stdout, "not carried: they stay in the source") {
+		t.Errorf("a preview does not say that dataset snapshots are not carried: %s", res.stdout)
+	}
 	if out := mustOut(r, "transfer", "list", "lab1"); strings.Contains(out, "pat-a") {
 		t.Errorf("a preview made a transfer: %s", out)
 	}
 	out := mustOut(r, "transfer", "create", "lab1", "pat-a/stu-1", "--to", "lab2", "--via", "from-lab1", "--reason", "study belongs to lab2")
-	if !strings.Contains(out, "transfer job_1 is queued: 3 instances to tenant lab2") || !strings.Contains(out, "nopacs transfer show lab1 job_1") {
+	if !strings.Contains(out, "transfer job_1 is queued: 3 instances to tenant lab2") || !strings.Contains(out, "nopacs transfer show lab1 job_1") ||
+		!strings.Contains(out, "topics are "+topics) {
 		t.Errorf("the transfer said %q", out)
 	}
 	if res := r.run("transfer", "create", "lab1", "pat-a", "--to", "lab2", "--move", "--reason", "x", "--yes"); res.code != 5 {
@@ -60,7 +69,7 @@ func TestTransferCommands(t *testing.T) {
 		t.Errorf("a second transfer of the patient: %+v, want exit 5", res)
 	}
 	show := mustOut(r, "transfer", "show", "lab1", "job_2")
-	for _, want := range []string{"pat-b as a move to lab3 through xfer", "listing", "Delete of the source"} {
+	for _, want := range []string{"pat-b as a move to lab3 through xfer", "listing", "Delete of the source", topics} {
 		if !strings.Contains(show, want) {
 			t.Errorf("transfer show holds no %q:\n%s", want, show)
 		}

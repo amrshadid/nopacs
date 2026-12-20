@@ -60,6 +60,44 @@ func TestCorrectionIDs(t *testing.T) {
 	}
 }
 
+// TestCorrectionRejection guards that a rejection's delete keeps its
+// rejection and that only a person purges it through its record, under the
+// MAC, and that a record says neither of another correction, nor names a
+// rejection by what is no operation id.
+func TestCorrectionRejection(t *testing.T) {
+	c := deleteRec()
+	c.RejectionID, c.ManualPurge = "01j00000000000000000000fff", true
+	b, err := encode(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := decodeRec(bytes.NewReader(b))
+	if err != nil || back.RejectionID != c.RejectionID || !back.ManualPurge {
+		t.Fatalf("read back rejection %q, manual purge %v (%v)", back.RejectionID, back.ManualPurge, err)
+	}
+	forged := strings.Replace(string(b), `"manual_purge":true,`, "", 1)
+	if forged == string(b) {
+		t.Fatal("the record does not hold manual_purge")
+	}
+	if _, err := decodeRec(strings.NewReader(forged)); err == nil {
+		t.Fatal("a record whose manual_purge was taken out was taken")
+	}
+	for name, change := range map[string]func(*Correction){
+		"a manual purge of no rejection": func(c *Correction) { c.RejectionID = "" },
+		"a rejection that is no id":      func(c *Correction) { c.RejectionID = "../x" },
+		"a relabel of a rejection": func(c *Correction) {
+			c.Kind, c.Level, c.Instances = KindRelabel, "", nil
+			c.Relabel = &Relabel{Level: LevelPatient, From: c.Series[0].Patient, To: "other"}
+		},
+	} {
+		bad := c
+		change(&bad)
+		if _, err := encode(bad); err == nil {
+			t.Errorf("%s: written", name)
+		}
+	}
+}
+
 // TestCorrectionDestinationIsAPatientOrAStudy guards to_id's level: a move
 // or a merge goes to a patient or a study, so a record naming a series' id,
 // which has an id's shape, as its destination is refused when written, with

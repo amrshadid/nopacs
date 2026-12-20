@@ -305,5 +305,50 @@ func markedWanted(f formScreen) bool {
 
 // sizeSummary words a count of instances and their bytes.
 func sizeSummary(instances, bytes int64) string {
-	return num(instances) + " instance(s), " + output.Human(bytes)
+	return plural(int(instances), "instance") + ", " + output.Human(bytes)
+}
+
+// selTotals is what a selection holds, counted once: the instances and bytes
+// of the references that lie under no other included one, less those of the
+// parts left out of them, and how many of each were marked on a row that gave
+// no counts.
+type selTotals struct {
+	instances, bytes int64
+	// unknown are included references with no counts; leftUnknown are the
+	// parts left out with none.
+	unknown, leftUnknown int
+}
+
+// totals counts a tenant's selection as a union: a series marked and then
+// its study is the study's files once, not twice, and a part left out is
+// taken off once even when marks lie inside it.
+func (s *selection) totals(tenant string) selTotals {
+	var t selTotals
+	if s.tenant != tenant {
+		return t
+	}
+	top := func(e selEntry) bool {
+		return !slices.ContainsFunc(s.entries, func(o selEntry) bool {
+			return o.excluded == e.excluded && o.ref != e.ref && within(e.ref, o.ref)
+		})
+	}
+	for _, e := range s.entries {
+		if !top(e) {
+			continue
+		}
+		sign := int64(1)
+		if e.excluded {
+			sign = -1
+		}
+		switch {
+		case !e.known && e.excluded:
+			t.leftUnknown++
+		case !e.known:
+			t.unknown++
+		default:
+			t.instances += sign * e.instances
+			t.bytes += sign * e.bytes
+		}
+	}
+	return t
 }

@@ -154,6 +154,7 @@ func (d SendingDialect) Plans() []SendingPlan {
 	add("ListJobs of a state", "jobs_by_state", tenant.JobFilter{States: []tenant.JobState{tenant.JobFailed}})
 	add("ListJobs of states", "jobs_by_state", tenant.JobFilter{States: []tenant.JobState{tenant.JobFailed, tenant.JobQueued}})
 	add("ListJobs of a sender", "jobs_by_sender", tenant.JobFilter{Sender: "s1"})
+	add("ListJobs without unmasked topics changes", "jobs_by_created", tenant.JobFilter{HideUnmaskedTopicsBatch: true})
 	add("ListJobs in progress", "jobs_in_progress", tenant.JobFilter{InProgress: true})
 	fsql, fargs := d.FailuresQuery("j1", false, []string{"pat-1", "stu-1", "ser-1", "2.25.3.5"}, 101)
 	// The refused alone: job_failures_by_kind, or the key with the warnings

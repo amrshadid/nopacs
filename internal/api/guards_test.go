@@ -49,6 +49,15 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 		"ReinstateKeys": func(c clients) outcome {
 			return call(c.access.ReinstateKeys, &v1.ReinstateKeysRequest{KeyIds: []string{f.noGrantID}})
 		},
+		"ListKeyRequests": func(c clients) outcome {
+			return call(c.access.ListKeyRequests, &v1.ListKeyRequestsRequest{})
+		},
+		"ApproveKeyRequest": func(c clients) outcome {
+			return call(c.access.ApproveKeyRequest, &v1.ApproveKeyRequestRequest{Id: f.noGrantID, Code: "BBBB-BBBB"})
+		},
+		"RefuseKeyRequest": func(c clients) outcome {
+			return call(c.access.RefuseKeyRequest, &v1.RefuseKeyRequestRequest{Id: f.noGrantID, Reason: "r"})
+		},
 		"CreateTenant": createTenant("lab9", sqliteType, ""),
 		"GetTenant":    func(c clients) outcome { return call(c.tenants.GetTenant, &v1.GetTenantRequest{Name: "lab1"}) },
 		"ListTenants":  func(c clients) outcome { return call(c.tenants.ListTenants, &v1.ListTenantsRequest{}) },
@@ -84,6 +93,51 @@ func everyMethod(f *fixture) map[string]func(clients) outcome {
 			return outcome{err: x.err, requestID: x.requestID}
 		},
 		"CreateBackup": func(c clients) outcome { return createBackup(c).outcome() },
+		"CreatePackage": func(c clients) outcome {
+			return call(c.downloads.CreatePackage, &v1.CreatePackageRequest{Tenant: "lab1", References: []string{"nothere"}})
+		},
+		"PlanPackage": func(c clients) outcome {
+			return call(c.downloads.PlanPackage, &v1.PlanPackageRequest{Tenant: "lab1", References: []string{"nothere"}})
+		},
+		"GetPackage": func(c clients) outcome {
+			return call(c.downloads.GetPackage, &v1.GetPackageRequest{Tenant: "lab1", Id: "nopackage"})
+		},
+		"ListPackages": func(c clients) outcome {
+			return call(c.downloads.ListPackages, &v1.ListPackagesRequest{Tenant: "lab1"})
+		},
+		"RevokePackage": func(c clients) outcome {
+			return call(c.downloads.RevokePackage, &v1.RevokePackageRequest{Tenant: "lab1", Id: "nopackage"})
+		},
+		"CreateStudyLink": func(c clients) outcome {
+			return call(c.studyLinks.CreateStudyLink, &v1.CreateStudyLinkRequest{Tenant: "lab1", Study: "not/here"})
+		},
+		"GetStudyLink": func(c clients) outcome {
+			return call(c.studyLinks.GetStudyLink, &v1.GetStudyLinkRequest{Tenant: "lab1", Id: "nolink"})
+		},
+		"ListStudyLinks": func(c clients) outcome {
+			return call(c.studyLinks.ListStudyLinks, &v1.ListStudyLinksRequest{Tenant: "lab1"})
+		},
+		"RevokeStudyLink": func(c clients) outcome {
+			return call(c.studyLinks.RevokeStudyLink, &v1.RevokeStudyLinkRequest{Tenant: "lab1", Id: "nolink"})
+		},
+		"CreateDataset": func(c clients) outcome {
+			return call(c.datasets.CreateDataset, &v1.CreateDatasetRequest{Tenant: "lab1", Uids: []string{"2.25.1"}})
+		},
+		"GetDataset": func(c clients) outcome {
+			return call(c.datasets.GetDataset, &v1.GetDatasetRequest{Tenant: "lab1", Id: "nodataset"})
+		},
+		"ListDatasets": func(c clients) outcome {
+			return call(c.datasets.ListDatasets, &v1.ListDatasetsRequest{Tenant: "lab1"})
+		},
+		"ListDatasetMembers": func(c clients) outcome {
+			return call(c.datasets.ListDatasetMembers, &v1.ListDatasetMembersRequest{Tenant: "lab1", Id: "nodataset"})
+		},
+		"ResolveDataset": func(c clients) outcome {
+			return call(c.datasets.ResolveDataset, &v1.ResolveDatasetRequest{Tenant: "lab1", Id: "nodataset"})
+		},
+		"DeleteDataset": func(c clients) outcome {
+			return call(c.datasets.DeleteDataset, &v1.DeleteDatasetRequest{Tenant: "lab1", Id: "nodataset"})
+		},
 		"ReclaimTenant": func(c clients) outcome {
 			return call(c.tenants.ReclaimTenant, &v1.ReclaimTenantRequest{Name: "lab1"})
 		},
@@ -301,6 +355,39 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"BackfillAttribute": func(c clients) outcome {
 			return call(c.search.BackfillAttribute, &v1.BackfillAttributeRequest{Tenant: name, Attribute: "Modality"})
 		},
+		"AddSearchAttribute": func(c clients) outcome {
+			return call(c.search.AddSearchAttribute, &v1.AddSearchAttributeRequest{Tenant: name, Attribute: "ContrastBolusAgent"})
+		},
+		"RemoveSearchAttribute": func(c clients) outcome {
+			return call(c.search.RemoveSearchAttribute, &v1.RemoveSearchAttributeRequest{Tenant: name, Attribute: "ContrastBolusAgent"})
+		},
+		"SaveSearch": func(c clients) outcome {
+			return call(c.search.SaveSearch, &v1.SaveSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"GetSavedSearch": func(c clients) outcome {
+			return call(c.search.GetSavedSearch, &v1.GetSavedSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"ListSavedSearches": func(c clients) outcome {
+			return call(c.search.ListSavedSearches, &v1.ListSavedSearchesRequest{Tenant: name})
+		},
+		"DeleteSavedSearch": func(c clients) outcome {
+			return call(c.search.DeleteSavedSearch, &v1.DeleteSavedSearchRequest{Tenant: name, Name: "guard"})
+		},
+		"AddTopics": func(c clients) outcome {
+			return call(c.topics.AddTopics, &v1.AddTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}, Topics: []string{"guard"}})
+		},
+		"RemoveTopics": func(c clients) outcome {
+			return call(c.topics.RemoveTopics, &v1.RemoveTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}, Topics: []string{"guard"}})
+		},
+		"GetTopics": func(c clients) outcome {
+			return call(c.topics.GetTopics, &v1.GetTopicsRequest{Tenant: name, Target: &v1.TopicTarget{PatientLabel: "P1"}})
+		},
+		"ListTopicNames": func(c clients) outcome {
+			return call(c.topics.ListTopicNames, &v1.ListTopicNamesRequest{Tenant: name})
+		},
+		"ChangeTopicsBySearch": func(c clients) outcome {
+			return call(c.topics.ChangeTopicsBySearch, &v1.ChangeTopicsBySearchRequest{Tenant: name, Level: v1.TopicLevel_TOPIC_LEVEL_SERIES, Add: []string{"guard"}})
+		},
 		"CreatePixelTemplates": func(c clients) outcome {
 			return call(c.deid.CreatePixelTemplates, &v1.CreatePixelTemplatesRequest{Tenant: name, Templates: []*v1.PixelTemplate{validTemplate("Guard Co", "G1", 32, 32)}})
 		},
@@ -362,6 +449,15 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		},
 		"UndoCorrection": func(c clients) outcome {
 			return call(c.corrections.UndoCorrection, &v1.UndoCorrectionRequest{Tenant: name, Id: correctionULID, Reason: "x"})
+		},
+		"ListRejections": func(c clients) outcome {
+			return call(c.rejections.ListRejections, &v1.ListRejectionsRequest{Tenant: name})
+		},
+		"GetRejection": func(c clients) outcome {
+			return call(c.rejections.GetRejection, &v1.GetRejectionRequest{Tenant: name, Id: correctionULID})
+		},
+		"UndoRejection": func(c clients) outcome {
+			return call(c.rejections.UndoRejection, &v1.UndoRejectionRequest{Tenant: name, Id: correctionULID, Reason: "x"})
 		},
 		"PurgeCorrection": func(c clients) outcome {
 			return call(c.corrections.PurgeCorrection, &v1.PurgeCorrectionRequest{Tenant: name, Id: correctionULID})

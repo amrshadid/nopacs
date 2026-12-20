@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Open a NoPACs backup file outside NoPACs: with the installation's key file,
+"""Open a nopacs backup file outside nopacs: with the installation's key file,
 Python's hmac and hashlib (HKDF, RFC 5869) and the cryptography package's
 AES-256-GCM, checking every chunk, and refusing a changed file; with
 --sections, read the plaintext's layout too and check every section's SHA-256.
@@ -39,7 +39,7 @@ Exit status: 0 and a summary on standard output; 1 and
 "backup_open: refused: <reason>" on standard error for a file that does not
 open, whose layout or a section's SHA-256 does not hold (with --sections), or
 whose plaintext SHA-256 is not --expect-sha256; 2 for a mistake in the command
-line or the key file. Nothing of NoPACs' is used.
+line or the key file. Nothing of nopacs' is used.
 """
 
 import argparse
@@ -235,7 +235,7 @@ def open_file(keys, data, out=None, expect=None, sections=False):
 
 
 def main(argv):
-    p = argparse.ArgumentParser(description="Open a NoPACs backup with the installation's key file; "
+    p = argparse.ArgumentParser(description="Open a nopacs backup with the installation's key file; "
                                 "see this tool's docstring.")
     p.add_argument("backup", nargs="?", help="the backup file")
     p.add_argument("--key-file", help="the installation key file (nopacs-key-v1 lines)")

@@ -29,15 +29,31 @@ type Standins struct {
 	Access *access.Access
 	// Delay is how long ListTenants holds a request for the token "wait".
 	Delay time.Duration
-	// Finished counts the requests of the token "wait" that ran to the end,
-	// so a test can show that every request in flight finished.
+	// Finished counts the requests of the tokens "wait" and "held" that ran
+	// to the end, so a test can show that every request in flight finished.
 	Finished atomic.Int64
 	// Ran counts every handler call, so a test can show a refused request
 	// never ran one.
 	Ran atomic.Int64
 	// Release ends the requests of the token "stuck", which ignore their
-	// context and wait for it alone; a test closes it when it is done.
+	// context and wait for it alone, and lets those of the token "held"
+	// finish; a test closes it when it is done.
 	Release chan struct{}
+	// Keyless, when set, serves the two calls made without a key; unset,
+	// they are answered unimplemented. A test stores it before its first
+	// request.
+	Keyless atomic.Pointer[KeylessHandlers]
+}
+
+// KeylessHandlers serve the two calls made without a key: each is given the
+// Call the request path made, judges it through the access package as the
+// API's handlers do, and returns its error; the stand-in then answers an
+// empty message.
+type KeylessHandlers struct {
+	// RequestKey serves AccessService.RequestKey.
+	RequestKey func(ctx context.Context, call *server.Call) error
+	// KeyRequestStatus serves AccessService.KeyRequestStatus.
+	KeyRequestStatus func(ctx context.Context, call *server.Call) error
 }
 
 // PanicSecret is the database address the "panic-secret", "panic-proto" and
@@ -76,6 +92,38 @@ func (h *Standins) call(ctx context.Context) (*server.Call, error) {
 type accessService struct {
 	nopacsv1connect.UnimplementedAccessServiceHandler
 	h *Standins
+}
+
+// RequestKey runs the test's KeylessHandlers.RequestKey.
+func (s *accessService) RequestKey(ctx context.Context, _ *nopacsv1.RequestKeyRequest) (*nopacsv1.RequestKeyResponse, error) {
+	k := s.h.Keyless.Load()
+	if k == nil || k.RequestKey == nil {
+		return s.UnimplementedAccessServiceHandler.RequestKey(ctx, nil)
+	}
+	c, err := s.h.call(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.RequestKey(ctx, c); err != nil {
+		return nil, err
+	}
+	return &nopacsv1.RequestKeyResponse{}, nil
+}
+
+// KeyRequestStatus runs the test's KeylessHandlers.KeyRequestStatus.
+func (s *accessService) KeyRequestStatus(ctx context.Context, _ *nopacsv1.KeyRequestStatusRequest) (*nopacsv1.KeyRequestStatusResponse, error) {
+	k := s.h.Keyless.Load()
+	if k == nil || k.KeyRequestStatus == nil {
+		return s.UnimplementedAccessServiceHandler.KeyRequestStatus(ctx, nil)
+	}
+	c, err := s.h.call(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.KeyRequestStatus(ctx, c); err != nil {
+		return nil, err
+	}
+	return &nopacsv1.KeyRequestStatusResponse{}, nil
 }
 
 // CreateKey makes a key through the access package.
@@ -189,6 +237,13 @@ func (s *tenantService) ListTenants(ctx context.Context, req *nopacsv1.ListTenan
 		defer t.Stop()
 		select {
 		case <-t.C:
+			s.h.Finished.Add(1)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	case "held":
+		select {
+		case <-s.h.Release:
 			s.h.Finished.Add(1)
 		case <-ctx.Done():
 			return nil, ctx.Err()

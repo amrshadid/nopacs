@@ -22,7 +22,7 @@ const DeidBaseProfile = "deid.base-profile"
 
 // MaxBaseProfileVersion is the largest version number of a profile, the
 // profile language's bound restated here because the core imports nothing of
-// NoPACs'.
+// nopacs'.
 const MaxBaseProfileVersion = 1<<31 - 1
 
 // ParseBaseProfile reads deid.base-profile: "" for no base, or "name@version"

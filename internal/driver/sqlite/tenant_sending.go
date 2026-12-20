@@ -110,6 +110,9 @@ func (x sendingTx) CheckFence(ctx context.Context, f tenant.WorkFence) error {
 // change of configuration has no other in flight.
 func (sendingTx) LockConfig(context.Context) error { return nil }
 
+// LockOwner implements sqlkit.SendingTx, as LockConfig.
+func (sendingTx) LockOwner(context.Context, string, string) error { return nil }
+
 // WriteEvents implements sqlkit.SendingTx.
 func (x sendingTx) WriteEvents(ctx context.Context, events ...tenant.EventRecord) error {
 	for _, e := range events {
@@ -257,6 +260,11 @@ func (t *Tenant) EndJobSeries(ctx context.Context, p tenant.JobProgress) (tenant
 // ReleaseJobUnit implements tenant.JobWork.
 func (t *Tenant) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due time.Time, reason string, now time.Time) error {
 	return t.sending().ReleaseJobUnit(ctx, fence, due, reason, now)
+}
+
+// StopJobUnit implements tenant.JobWork.
+func (t *Tenant) StopJobUnit(ctx context.Context, fence tenant.WorkFence, reason string, now time.Time, audit master.AuditEntry) (tenant.Job, error) {
+	return t.sending().StopJobUnit(ctx, fence, reason, now, audit)
 }
 
 // giveUpJobUnit ends what a unit held as failed carried for a job, and

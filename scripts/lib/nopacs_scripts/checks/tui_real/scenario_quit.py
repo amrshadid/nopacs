@@ -10,7 +10,7 @@ def run(scene):
     s = scene.program()
     scene.expect(s, "Audit log", "the home screen is drawn")
     s.press("\r")
-    scene.expect(s, "NoPACs › Tenants", "the tenant list is open")
+    scene.expect(s, "nopacs › Tenants", "the tenant list is open")
     scene.quit(s, "q")
 
     s = scene.program(cols=80, rows=24)

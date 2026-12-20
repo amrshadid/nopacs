@@ -18,7 +18,7 @@ import (
 // "Searching a tenant", cut to what a condition can say; a tenant's own
 // fields come from search_attributes, so nothing here goes stale with the
 // registry.
-const mcpConditions = "# The condition language of a NoPACs search\n\n" +
+const mcpConditions = "# The condition language of a nopacs search\n\n" +
 	"A condition chooses rows by the values their archived (de-identified) files hold. Examples:\n\n" +
 	"```\n" +
 	"Modality == \"MR\" and SliceThickness < 1.5\n" +
@@ -40,6 +40,10 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 	"A field is a DICOM keyword (`SeriesDescription`) or tag (`(0008,103E)`) the tenant indexes, or a catalog field: " +
 	"`study.date`, `study.receiver`, `calling_ae`, `called_ae` (of the study) and `patient.label`. " +
 	"Call search_attributes for the fields a tenant indexes, each with its kind and an example value; a field it does not list is refused.\n\n" +
+	"A catalog field may also be named by the DICOM keyword or tag of its value: `StudyInstanceUID` is `study.study_uid`, " +
+	"`SeriesInstanceUID` is `series.series_uid`, `StudyDate` is `study.date`; `ModalitiesInStudy == \"MR\"` at level study means " +
+	"`has series (Modality == \"MR\")`. search_attributes lists each field's aliases. A UID is compared exactly, `=` as `==`, " +
+	"and a value that is not a UID (digits and dots, at most 64 bytes) is refused.\n\n" +
 	"An attribute a file does not hold makes a comparison false, never an error. A field with several values " +
 	"(ImageType, PatientName, ...) matches when one of them does. PatientID and PatientName are the archived, de-identified values.\n\n" +
 	"## Levels\n\n" +
@@ -70,7 +74,7 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 // read by its URI).
 func (t *mcpTools) resources(ctx context.Context) ([]mcp.Resource, error) {
 	out := []mcp.Resource{
-		{URI: mcpGuideURI, Name: "agent-guide", Title: "NoPACs agent guide", MIMEType: "text/plain",
+		{URI: mcpGuideURI, Name: "agent-guide", Title: "nopacs agent guide", MIMEType: "text/plain",
 			Description: "The tools that show a series' images, then every command of the nopacs command line with its flags, the shape of its JSON and its exit codes."},
 		{URI: mcpConditionsURI, Name: "condition-language", Title: "The condition language", MIMEType: "text/markdown",
 			Description: "How to write the condition of a search: comparisons, fields, levels, and what is refused."},
@@ -102,7 +106,7 @@ func (t *mcpTools) read(ctx context.Context, uri string) (mcp.Contents, error) {
 		if err != nil {
 			return mcp.Contents{}, fmt.Errorf("INTERNAL: the agent guide could not be written: %w", err)
 		}
-		return mcp.Contents{MIMEType: "text/plain", Text: t.imageToolsGuide() + "\n" + text}, nil
+		return mcp.Contents{MIMEType: "text/plain", Text: flowsGuide() + t.imageToolsGuide() + "\n" + text + "\n" + mcpHandOverGuide(t.root)}, nil
 	case mcpConditionsURI:
 		return mcp.Contents{MIMEType: "text/markdown", Text: mcpConditions}, nil
 	}

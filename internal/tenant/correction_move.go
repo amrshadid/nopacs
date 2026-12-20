@@ -74,8 +74,8 @@ type Moves interface {
 	IdentityRewritten(ctx context.Context, id string) error
 	// IdentityRefused records that the identity rewrite a move asked for
 	// is refused for good, for one of the fixed phrases (IdentityRefusedProfile,
-	// IdentityRefusedCharset, IdentityRefusedNoID, IdentityRefusedTooLarge): the rewrite is owed no
-	// more, and the phrase is answered with the correction. Any other
+	// IdentityRefusedCharset, IdentityRefusedNoID, IdentityRefusedTooLarge,
+	// IdentityRefusedUnreadable): the rewrite is owed no more, and the phrase is answered with the correction. Any other
 	// phrase is Invalid; a correction that is not a move is a precondition
 	// failure.
 	IdentityRefused(ctx context.Context, id, why string) error
@@ -108,6 +108,11 @@ const (
 	// instances than one edit changes (MaxEditInstances); a study of
 	// several series is rewritten a series at a time.
 	IdentityRefusedTooLarge = "a series holds more instances than one edit changes"
+	// IdentityRefusedUnreadable is a rewrite for which a file's header had
+	// to be read, its line of the metadata keeping no data set for its
+	// length, and the file gives none (missing, damaged, its header past the
+	// bound, or held in a tier that cannot be read at once).
+	IdentityRefusedUnreadable = "a file's header cannot be read for the patient's identity"
 )
 
 // MovePreview is what a move would do.
@@ -191,7 +196,7 @@ func ValidateMove(target CorrectionTarget, to string) error {
 		return invalid("a move's destination patient label passes the label rule")
 	}
 	if label.Fold(to) == label.Fold(target.Patient) {
-		return invalid("a move files its studies under another patient")
+		return invalid("the studies are already under this patient: name another one")
 	}
 	return nil
 }

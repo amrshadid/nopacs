@@ -50,8 +50,12 @@ func quarantineWhy(r v1.QuarantineReason) string {
 		return "no routing rule chose where it goes; fix the rules or name a storage when releasing"
 	case v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK:
 		return "its pixels may carry burned-in text and no pixel rule covers it; add a pixel template, then release it"
+	case v1.QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED:
+		return "defacing was required and could not be done, so it was kept out; check the series is a head scan, then release it"
 	case v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED:
 		return "it matches a file that was deleted on purpose; allow it with a correction, or reject it"
+	case v1.QuarantineReason_QUARANTINE_REASON_WAS_REJECTED:
+		return "a sender's rejection note took this instance back; undo the rejection if it was a mistake, or reject it"
 	case v1.QuarantineReason_QUARANTINE_REASON_REPAIRS_DAMAGED:
 		return "it is the same file as an archived instance a scrub marked damaged or missing, so sending it again can repair it; replace the instance with it, or reject it"
 	case v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED:

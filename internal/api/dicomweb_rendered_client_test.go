@@ -11,7 +11,7 @@ import (
 )
 
 // picturesClientCheck asks for rendered frames, thumbnails and decoded
-// frames with clients that are not NoPACs', dicomweb-client for what it
+// frames with clients that are not nopacs', dicomweb-client for what it
 // has methods for and curl for the thumbnails it has none for, and
 // compares each answer with pydicom's reading of the file received. It
 // prints one line a check and a last line with how many differ.
@@ -89,7 +89,7 @@ sys.exit(1 if failures else 0)
 `
 
 // TestDICOMwebPicturesWithDicomwebClient guards rendered frames,
-// thumbnails and decoded frames against clients that are not NoPACs':
+// thumbnails and decoded frames against clients that are not nopacs':
 // dicomweb-client's retrieve_instance_rendered (a CT frame with a window,
 // compared with pydicom's own windowing of the file),
 // retrieve_instance_frames_rendered (a frame of a three-frame JPEG as PNG,

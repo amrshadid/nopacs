@@ -34,6 +34,19 @@ func keepStudyID() *v1.ProfileDocument {
 	return doc
 }
 
+// keepingDocument is basicDocument with a rule that keeps each attribute
+// named by keyword, for a test whose archived header must still hold what the
+// basic profile removes or empties (the study's date, Burned In Annotation).
+func keepingDocument(keywords ...string) *v1.ProfileDocument {
+	doc := basicDocument()
+	for _, k := range keywords {
+		doc.Rules = append(doc.Rules, &v1.ProfileRule{Name: "keep-" + strings.ToLower(k), Reason: "the archive's header keeps " + k,
+			Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: k}},
+			Action:   &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}}})
+	}
+	return doc
+}
+
 // createVersion is a CreateProfileVersion call into lab1.
 func createVersion(name string, doc *v1.ProfileDocument, expect *int32) func(clients) outcome {
 	return func(c clients) outcome {

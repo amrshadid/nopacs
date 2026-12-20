@@ -108,7 +108,9 @@ func BlankStored(ds *dataset.Dataset, regions []dataset.PixelRegion, params data
 	if !ok {
 		return out, errors.New("engine: the image's pixel data is not held in memory")
 	}
-	if err := scratch.DecompressRedactingRegions(regions...); err != nil {
+	// The scratch is native by now, so the fill is in place and its syntax is
+	// kept (the answer is always true): the coder below writes it back.
+	if _, err := scratch.RecompressRedactingRegionsWith(dataset.RedactOptions{}, regions...); err != nil {
 		return out, fmt.Errorf("engine: blanking the stored pixels: %w", err)
 	}
 	after, ok := pixelBytes(scratch)

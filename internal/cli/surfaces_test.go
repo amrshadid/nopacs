@@ -41,13 +41,13 @@ type surface struct {
 // Which surfaces every method must name, or give a reason for. The
 // commands are required, and so is a screen of the interactive program: each
 // method names the place of the program's map that calls it, or says why the
-// program has none. The tool of a command an assistant runs is required only
-// where the entry names one; when the last constant turns true a tool becomes
-// required for every method too, so the table stays the one list of what
-// serves each method.
+// program has none. A tool of "nopacs mcp" is required too: each method
+// names the tool that serves it, or the reason in its entry, or its command
+// has a reason in the assistant's own table (mcpCommands), so no method is
+// left without an answer to "can an assistant do this, and if not, why".
 const (
 	surfacesNeedScreen  = true
-	surfacesNeedMCPTool = false
+	surfacesNeedMCPTool = true
 )
 
 // surfaces is every method of every service of the API, by "Service.Method",
@@ -67,6 +67,14 @@ var surfaces = map[string]surface{
 	"AccessService.ExtendKey":     {Command: "key extend", Screen: "keys/key/extend", MCPTool: "manage_keys"},
 	"AccessService.SetKeyRules":   {Command: "key set", Screen: "keys/key/rules", MCPTool: "manage_keys"},
 	"AccessService.ReinstateKeys": {Command: "key reinstate", Screen: "keys/key/reinstate"},
+	// A person with no key has no program to open: they ask from the command
+	// line, which writes the key file the program then uses.
+	"AccessService.RequestKey":       {Command: "key request", Reason: "the program needs a key to open, so a person who holds none asks from the command line, which writes the key file the program then uses"},
+	"AccessService.KeyRequestStatus": {Command: "key request status", Reason: "follows the pending key file of this computer, which no program can open until the request is approved"},
+	"AccessService.ListKeyRequests":  {Command: "key requests", Screen: "keys/requests"},
+	// Approving and refusing are a person's decisions: no tool of "nopacs mcp".
+	"AccessService.ApproveKeyRequest": {Command: "key approve", Screen: "keys/requests"},
+	"AccessService.RefuseKeyRequest":  {Command: "key refuse", Screen: "keys/requests"},
 	// AuditService.
 	"AuditService.ListAuditEntries": {Command: "audit list", Screen: "audit"},
 	// AuditSealService.
@@ -98,11 +106,21 @@ var surfaces = map[string]surface{
 	"CorrectionService.UndoCorrection":         {Command: "correction undo", Screen: "tenant/correction/undo", MCPTool: "manage_corrections"},
 	"CorrectionService.PurgeCorrection":        {Command: "correction purge", Screen: "tenant/correction/purge", MCPTool: "manage_corrections"},
 	"CorrectionService.AllowArrivals":          {Command: "correction allow", Screen: "tenant/correction/allow"},
-	"CorrectionService.ListScrubFindings":      {Command: "job findings", Screen: "tenant/findings"},
-	"CorrectionService.ResolveInstances":       {Command: "dataset check", Screen: "tenant/bag"},
+	// RejectionService.
+	"RejectionService.ListRejections":     {Command: "rejection list", Screen: "tenant/rejections", MCPTool: "read_held"},
+	"RejectionService.GetRejection":       {Command: "rejection show", Screen: "tenant/rejection", MCPTool: "read_held"},
+	"RejectionService.UndoRejection":      {Command: "rejection undo", Screen: "tenant/rejection/undo"},
+	"CorrectionService.ListScrubFindings": {Command: "job findings", Screen: "tenant/findings"},
+	"CorrectionService.ResolveInstances":  {Command: "dataset check", Screen: "tenant/bag"},
 	// DataService.
-	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download"},
+	"DataService.ReadFiles": {Command: "dataset download", Screen: "tenant/download", MCPTool: "download_data"},
 	"DataService.MakeLinks": {Command: "series link", Screen: "tenant/series/links"},
+	// DownloadService.
+	"DownloadService.CreatePackage": {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},
+	"DownloadService.PlanPackage":   {Command: "dataset package create", Screen: "tenant/package/new", MCPTool: "manage_packages"},
+	"DownloadService.GetPackage":    {Command: "dataset package show", Screen: "tenant/package", MCPTool: "manage_packages"},
+	"DownloadService.ListPackages":  {Command: "dataset package list", Screen: "tenant/packages", MCPTool: "manage_packages"},
+	"DownloadService.RevokePackage": {Command: "dataset package revoke", Screen: "tenant/package/revoke", MCPTool: "manage_packages"},
 	// DeidService.
 	"DeidService.Code":                 {Command: "deid code", Screen: "tenant/deid/code"},
 	"DeidService.ImportLookupCodes":    {Command: "profile lookup import", Screen: "tenant/lookup/add"},
@@ -126,7 +144,7 @@ var surfaces = map[string]surface{
 	"JobService.ListImportUnits": {Command: "job units", Screen: "tenant/job/units"},
 	"JobService.GetJobReport":    {Command: "job report", Screen: "tenant/job/report", MCPTool: "job_report"},
 	// MetadataService.
-	"MetadataService.GetSeriesMetadata":   {Command: "series show", Screen: "tenant/series/instances", MCPTool: "series_metadata"},
+	"MetadataService.GetSeriesMetadata":   {Command: "series show --metadata", Screen: "tenant/series/instances", MCPTool: "series_metadata"},
 	"MetadataService.GetInstanceMetadata": {Command: "series show --instance", Screen: "tenant/series/header"},
 	// MonitorService.
 	"MonitorService.GetStatus": {Command: "tenant status", Screen: "tenant/status"},
@@ -203,9 +221,21 @@ var surfaces = map[string]surface{
 	"RouteService.DryRunRoutes":    {Command: "route dry-run", Screen: "tenant/receiver/route/dryrun", MCPTool: "manage_routes"},
 	"RouteService.GetRouteHits":    {Command: "route hits", Screen: "tenant/receiver/route/hits"},
 	// SearchService.
-	"SearchService.Search":               {Command: "search", Screen: "tenant/search", MCPTool: "search"},
-	"SearchService.ListSearchAttributes": {Command: "search attributes", Screen: "tenant/search", MCPTool: "search_attributes"},
-	"SearchService.BackfillAttribute":    {Command: "search backfill", Screen: "tenant/search/backfill", MCPTool: "manage_jobs"},
+	"SearchService.Search":                {Command: "search", Screen: "tenant/search", MCPTool: "search"},
+	"SearchService.ListSearchAttributes":  {Command: "search attributes", Screen: "tenant/search", MCPTool: "search_attributes"},
+	"SearchService.BackfillAttribute":     {Command: "search backfill", Screen: "tenant/search/backfill", MCPTool: "manage_jobs"},
+	"SearchService.AddSearchAttribute":    {Command: "search attribute add", Screen: "tenant/search/attribute/add", Reason: "the server refuses it to every masked key, the only keys the assistant's server runs with: an added attribute widens what original values a search reaches, which is a person's decision"},
+	"SearchService.RemoveSearchAttribute": {Command: "search attribute remove", Screen: "tenant/search/attribute/remove", Reason: "the server refuses it to every masked key, the only keys the assistant's server runs with: removing an added attribute changes what the tenant exposes to search, which is a person's decision"},
+	"SearchService.SaveSearch":            {Command: "search save", Screen: "tenant/search/save", MCPTool: "saved_searches"},
+	"SearchService.GetSavedSearch":        {Command: "search saved", Screen: "tenant/search/save", MCPTool: "saved_searches"},
+	"SearchService.ListSavedSearches":     {Command: "search saved", Screen: "tenant/search/saved", MCPTool: "saved_searches"},
+	"SearchService.DeleteSavedSearch":     {Command: "search unsave", Screen: "tenant/search/unsave", MCPTool: "saved_searches"},
+	// TopicService.
+	"TopicService.AddTopics":            {Command: "topic add", Screen: "tenant/topic/add", MCPTool: "add_topics"},
+	"TopicService.RemoveTopics":         {Command: "topic remove", Screen: "tenant/topic/remove", MCPTool: "remove_topics"},
+	"TopicService.GetTopics":            {Command: "topic show", Screen: "tenant/topic", MCPTool: "read_topics"},
+	"TopicService.ListTopicNames":       {Command: "topic list", Screen: "tenant/topics", MCPTool: "read_topics"},
+	"TopicService.ChangeTopicsBySearch": {Command: "topic change", Screen: "tenant/search/topics", MCPTool: "change_topics_by_search"},
 	// SenderService.
 	"SenderService.CreateSender": {Command: "sender create", Screen: "tenant/sender/add"},
 	"SenderService.GetSender":    {Command: "sender show", Screen: "tenant/sender"},
@@ -219,6 +249,18 @@ var surfaces = map[string]surface{
 	"SettingsService.UnsetSetting":           {Command: "setting unset", Screen: "settings", MCPTool: "manage_settings"},
 	"SettingsService.ListSettings":           {Command: "setting list", Screen: "settings", MCPTool: "manage_settings"},
 	"SettingsService.ListSettingDefinitions": {Command: "setting list --definitions", Screen: "settings", MCPTool: "manage_settings"},
+	// DatasetService.
+	"DatasetService.CreateDataset":      {Command: "dataset snapshot create", Screen: "tenant/dataset/new", MCPTool: "manage_datasets"},
+	"DatasetService.GetDataset":         {Command: "dataset snapshot show", Screen: "tenant/dataset", MCPTool: "manage_datasets"},
+	"DatasetService.ListDatasets":       {Command: "dataset snapshot list", Screen: "tenant/datasets", MCPTool: "manage_datasets"},
+	"DatasetService.ListDatasetMembers": {Command: "dataset snapshot members", Screen: "tenant/dataset/members", MCPTool: "manage_datasets", Reason: "the screen asks ResolveDataset, which answers the same instances with what became of each"},
+	"DatasetService.ResolveDataset":     {Command: "dataset snapshot resolve", Screen: "tenant/dataset/members", MCPTool: "manage_datasets"},
+	"DatasetService.DeleteDataset":      {Command: "dataset snapshot delete", Screen: "tenant/dataset/delete", MCPTool: "manage_datasets"},
+	// StudyLinkService.
+	"StudyLinkService.CreateStudyLink": {Command: "study link create", Screen: "tenant/study-link/new", MCPTool: "manage_study_links"},
+	"StudyLinkService.GetStudyLink":    {Command: "study link show", Screen: "tenant/study-link", MCPTool: "manage_study_links"},
+	"StudyLinkService.ListStudyLinks":  {Command: "study link list", Screen: "tenant/study-links", MCPTool: "manage_study_links"},
+	"StudyLinkService.RevokeStudyLink": {Command: "study link revoke", Screen: "tenant/study-link/revoke", MCPTool: "manage_study_links"},
 	// StorageService.
 	"StorageService.CreateStorage": {Command: "storage create", Screen: "tenant/storage/add"},
 	"StorageService.GetStorage":    {Command: "storage show", Screen: "tenant/storage"},
@@ -263,7 +305,8 @@ var surfaces = map[string]surface{
 // lacks; each entry names a command or says why it has none; a command named
 // is one of the tree, with the flag named, and the command line's code calls
 // the method; a tool named is one "nopacs mcp" lists, and the tool its
-// command runs under; a screen named is not blank.
+// command runs under; a screen named is not blank; and a method with no tool
+// has a reason, its own or the one its command has in the assistant's table.
 func TestSurfacesServeEveryMethod(t *testing.T) {
 	methods := contractMethods(t)
 	if len(methods) < 150 {
@@ -304,17 +347,18 @@ func TestSurfacesServeEveryMethod(t *testing.T) {
 			if !tools[s.MCPTool] {
 				t.Errorf("%s: the tool %q is not one nopacs mcp lists", m, s.MCPTool)
 			}
-			path, _, _ := strings.Cut(s.Command, " --")
-			if c, ok := mcpCommands[path]; ok && c.tool != "" && c.tool != s.MCPTool {
+			// A command that names a flag may be served by another tool for
+			// that flag (series show reads a series' row, and with --metadata
+			// its header, which series_metadata answers).
+			path, _, hasFlag := strings.Cut(s.Command, " --")
+			if c, ok := mcpCommands[path]; ok && c.tool != "" && c.tool != s.MCPTool && !hasFlag {
 				t.Errorf("%s: names the tool %q, but %q runs under %q", m, s.MCPTool, path, c.tool)
 			}
 		}
-		// A command an assistant runs through a tool names that tool here
-		// too, so the table and the assistant's own table never disagree.
+		// A command an assistant runs through a tool is served by that tool
+		// when the entry names none, so the assistant's own table is the one
+		// place that says which.
 		path, _, _ := strings.Cut(s.Command, " --")
-		if c, ok := mcpCommands[path]; ok && c.tool != "" && s.MCPTool == "" {
-			t.Errorf("%s: %q runs under the tool %q, which the entry does not name", m, path, c.tool)
-		}
 		if s.Screen != "" && strings.TrimSpace(s.Screen) != s.Screen {
 			t.Errorf("%s: the screen %q has spaces around it", m, s.Screen)
 		}
@@ -330,8 +374,12 @@ func TestSurfacesServeEveryMethod(t *testing.T) {
 		if surfacesNeedScreen && s.Screen == "" && s.Reason == "" {
 			t.Errorf("%s: no screen serves it and no reason says why", m)
 		}
+		// With no tool, the assistant's own table says why none runs the
+		// command, so the reason is stated once, there.
 		if surfacesNeedMCPTool && s.MCPTool == "" && s.Reason == "" {
-			t.Errorf("%s: no tool serves it and no reason says why", m)
+			if c, ok := mcpCommands[path]; !ok || (c.tool == "") == (c.why == "") {
+				t.Errorf("%s: no tool serves it and no reason says why (the table's, or the why of %q in mcpCommands)", m, path)
+			}
 		}
 	}
 }

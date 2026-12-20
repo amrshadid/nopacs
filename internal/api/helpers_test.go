@@ -44,6 +44,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // TestMain runs the package's tests, then fails if goroutines are left
@@ -330,6 +331,9 @@ type env struct {
 	// decide, when false, makes the stand-in skip putting the Decision in
 	// the context, as a server that forgot would.
 	decide atomic.Bool
+	// keylessUnmarked, when true, makes the stand-in pass a keyless call to
+	// its handler without the mark the server gives it.
+	keylessUnmarked atomic.Bool
 	// known is the list of settings the handlers are given: the server's,
 	// with the test's own added.
 	known *settings.Table
@@ -381,7 +385,10 @@ func newEnv(t testing.TB) *env { return newEnvChecking(t, 20*time.Millisecond) }
 func newEnvChecking(t testing.TB, interval time.Duration) *env {
 	t.Helper()
 	ctx := context.Background()
-	dir := t.TempDir()
+	// testkit.TempDir, not t.TempDir: on Windows a tenant's database can
+	// still be held for a moment after the server closes it, and Go's own
+	// cleanup gives up after about two seconds.
+	dir := testkit.TempDir(t)
 	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a directory needs its execute bit.
 		t.Fatal(err)
 	}
@@ -420,8 +427,9 @@ func newEnvChecking(t testing.TB, interval time.Duration) *env {
 		Drivers: map[string]registry.Driver{master.SQLiteDriver: driver.SQLiteTenants{DataDir: e.data}, master.PostgresDriver: e.pg},
 		Now:     e.now,
 		// Generous deadlines: a real SQLite open, or a ping of one, on a
-		// loaded runner can take seconds, and no test here is about them.
-		Interval: interval, OpenTimeout: 30 * time.Second, PingTimeout: 10 * time.Second, MaxOpening: 4,
+		// loaded runner can take seconds, a tenant made from nothing there
+		// took more than thirty, and no test here is about them.
+		Interval: interval, OpenTimeout: 2 * time.Minute, PingTimeout: 10 * time.Second, MaxOpening: 4,
 		Log: logger, NewID: e.newID,
 	})
 	if err != nil {
@@ -605,6 +613,14 @@ func (r *replay) Receive(dst any) error {
 	return nil
 }
 
+// keylessProcedures are the two calls a caller without a key makes: the
+// server judges them without the method table, so api.Methods does not know
+// them and the stand-in passes them on marked, as the server does.
+var keylessProcedures = map[string]bool{
+	nopacsv1connect.AccessServiceRequestKeyProcedure:       true,
+	nopacsv1connect.AccessServiceKeyRequestStatusProcedure: true,
+}
+
 // standIn is the test's stand-in for the server's path, and the only
 // middleware: it sets the request id, reads the credential, asks
 // api.Methods for the requirement and the audit facts, calls the real
@@ -617,6 +633,18 @@ func (e *env) standIn(next connect.ServerFunc) connect.ServerFunc {
 		id := fmt.Sprintf("req-%06d", e.requests.Add(1))
 		info.ResponseHeader().Set(api.RequestIDHeader, id)
 
+		if keylessProcedures[spec.Procedure] {
+			// The two calls without a key: no check runs and no Decision is
+			// made; the call is marked with its credential and facts, as the
+			// server marks it, and its handler judges it through package
+			// access. A test that sets e.keylessUnmarked sends one unmarked.
+			cred := access.APIKey(strings.TrimPrefix(info.RequestHeader().Get("Authorization"), "Bearer "))
+			facts := access.Request{Method: spec.Procedure, RequestID: id, RemoteAddress: "127.0.0.1:1"}
+			if !e.keylessUnmarked.Load() {
+				ctx = access.KeylessCall(ctx, cred, facts)
+			}
+			return next(ctx, spec, stream)
+		}
 		var methods api.Methods
 		msg, known := methods.RequestFor(spec.Procedure)
 		if !known {
@@ -704,6 +732,16 @@ type clients struct {
 	nodes nopacsv1connect.NodeServiceClient
 	// worklist is WorklistService's client.
 	worklist nopacsv1connect.WorklistServiceClient
+	// topics is TopicService's client.
+	topics nopacsv1connect.TopicServiceClient
+	// rejections is RejectionService's client.
+	rejections nopacsv1connect.RejectionServiceClient
+	// downloads is DownloadService's client.
+	downloads nopacsv1connect.DownloadServiceClient
+	// studyLinks is StudyLinkService's client.
+	studyLinks nopacsv1connect.StudyLinkServiceClient
+	// datasets is DatasetService's client.
+	datasets nopacsv1connect.DatasetServiceClient
 }
 
 // as returns clients that call as c.
@@ -751,6 +789,11 @@ func (e *env) as(c caller) clients {
 		webhooks:    nopacsv1connect.NewWebhookServiceClient(cl),
 		nodes:       nopacsv1connect.NewNodeServiceClient(cl),
 		worklist:    nopacsv1connect.NewWorklistServiceClient(cl),
+		topics:      nopacsv1connect.NewTopicServiceClient(cl),
+		rejections:  nopacsv1connect.NewRejectionServiceClient(cl),
+		downloads:   nopacsv1connect.NewDownloadServiceClient(cl),
+		studyLinks:  nopacsv1connect.NewStudyLinkServiceClient(cl),
+		datasets:    nopacsv1connect.NewDatasetServiceClient(cl),
 	}
 }
 
@@ -866,10 +909,11 @@ func (e *env) tenant(name string) {
 }
 
 // flush waits until the access package's audit writer has written what it
-// holds.
+// holds. Its deadline is long: many parallel tests share a loaded runner's
+// disk, and a slow write there once took the flush past five seconds.
 func (e *env) flush() {
 	e.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := e.access.FlushAudit(ctx); err != nil {
 		e.t.Fatal(err)
@@ -916,6 +960,22 @@ func (e *env) tenantLog(name string) []master.AuditEntry {
 			return out
 		}
 		page.Cursor = next
+	}
+}
+
+// readEntries returns the entries of a tenant's log with this request id,
+// waiting up to five seconds for the first: a read's entry is queued when
+// its handler returns, which can be after the client has the whole body, so
+// one look right after the response can come before it.
+func (e *env) readEntries(tenant, requestID string) []master.AuditEntry {
+	e.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		en := entriesOf(e.tenantLog(tenant), requestID)
+		if len(en) > 0 || time.Now().After(deadline) {
+			return en
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

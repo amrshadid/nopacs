@@ -4,6 +4,7 @@
 against its SHA-256 pin, and builds the files no public source has.
 
   fetch-corpus.py [--optional] [--no-build] [--ffmpeg PATH]        (make fetch-corpus)
+  fetch-corpus.py --kind KIND ...                                   (only those files, nothing built)
 
 The cache is NOPACS_KINDS_CORPUS, or ~/.cache/nopacs/kinds. Needs pydicom,
 numpy and highdicom (scripts/requirements/prove-kinds.txt), and ffmpeg with
@@ -26,14 +27,17 @@ def main(argv):
     ap.add_argument("--optional", action="store_true", help="also fetch the optional files (a 48 MB tomosynthesis volume)")
     ap.add_argument("--no-build", action="store_true", help="fetch only; do not build the generated files")
     ap.add_argument("--ffmpeg", default="ffmpeg", help="the ffmpeg program for the video files")
+    ap.add_argument("--kind", action="append", default=[], help="fetch only the files of this kind (repeatable), and build nothing")
     args = ap.parse_args(argv)
     cache = corpus.cache_dir()
     print("the cache: %s" % cache)
-    problems = corpus.fetch(cache, optional=args.optional)
+    problems = corpus.fetch(cache, optional=args.optional, kinds=tuple(args.kind))
     if problems:
         raise Failure("the corpus is not whole:\n  " + "\n  ".join(problems))
     for lic, files in sorted(corpus.licenses(args.optional).items()):
         print("%-10s %d files" % (lic, len(files)))
+    if args.kind:
+        return 0
     if not args.no_build:
         from nopacs_scripts import corpusbuild
         for line in corpusbuild.build_all(cache, args.ffmpeg):

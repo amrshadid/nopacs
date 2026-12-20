@@ -196,8 +196,11 @@ func (p *Pipeline) runUnit(w tenant.Work) {
 		p.due.note(p.now().Add(p.cfg.Lease))
 	} else {
 		// Due again after its retry delay, unless it gave up.
-		if failed.State == tenant.WorkQueued {
+		switch failed.State {
+		case tenant.WorkQueued:
 			p.due.note(failed.Due)
+		case tenant.WorkFailed:
+			p.recordFailed(context.WithoutCancel(ctx), w)
 		}
 		// A unit that gave up fails its reception in the same transaction,
 		// which writes an event.
@@ -256,10 +259,15 @@ func (p *Pipeline) step(ctx context.Context, w tenant.Work, s tenant.ReceptionSt
 	r, err := p.store.StepReception(ctx, s, p.cfg.StepHook)
 	var refusal *reception.Refusal
 	if errors.As(err, &refusal) && refusal.Kind == reception.Already {
-		r, _, err = p.store.Reception(ctx, s.ID)
-		return r, err
+		if r, _, err = p.store.Reception(ctx, s.ID); err != nil {
+			return r, err
+		}
+		return r, p.recordEnded(ctx, r)
 	}
 	if err != nil {
+		return tenant.Reception{}, err
+	}
+	if err := p.recordEnded(ctx, r); err != nil {
 		return tenant.Reception{}, err
 	}
 	p.wake()

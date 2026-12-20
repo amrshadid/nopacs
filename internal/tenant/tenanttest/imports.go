@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/importpath"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -37,6 +38,8 @@ func runImporting(t *testing.T, open OpenEvents) {
 		{"ImportCrashResumes", testImportCrashResumes},
 		{"ImportCanceled", testImportCanceled},
 		{"ImportUnitFails", testImportUnitFails},
+		{"ImportUnitFailsOnAnUnreadableIndex", testImportUnitFailsOnAnUnreadableIndex},
+		{"ImportDICOMDIRReceiver", testImportDICOMDIRReceiver},
 		{"ImportUnitGivesUp", testImportUnitGivesUp},
 		{"ImportSettlingTimesOut", testImportSettlingTimesOut},
 		{"ImportFilesBounded", testImportFilesBounded},
@@ -82,6 +85,24 @@ const importReceiver = "imp"
 func (e *ienv) setupImport() {
 	e.Helper()
 	e.createReceiver(importReceiver, "store", 11112)
+}
+
+// testImportDICOMDIRReceiver guards the storing of the file-set layout: a
+// receiver of it is kept with that layout and no pattern or depth, and read
+// back the same, so a restart reads the files by the index and not by the
+// path.
+func testImportDICOMDIRReceiver(e *ienv) {
+	e.createStorage("store")
+	r := tenant.Receiver{Name: "disc", Type: tenant.ReceiverImport, Storage: "store",
+		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes,
+		Import: tenant.ImportReceiver{Root: "old", Layout: importpath.DICOMDIR}}
+	_, err := e.p.CreateReceiver(e.ctx, r, T0, e.audit(), nil)
+	e.ok("CreateReceiver of a file-set import receiver", err)
+	got, err := e.p.Receiver(e.ctx, "disc")
+	e.ok("Receiver", err)
+	if got.Import.Layout != importpath.DICOMDIR || got.Import.Pattern != "" || got.Import.UnitDepth != 0 {
+		e.Errorf("the receiver reads back as %+v, want the dicomdir layout with no pattern and no unit depth", got.Import)
+	}
 }
 
 // newImport makes an import job of the path, at T0, keeping 100 files.

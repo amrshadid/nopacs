@@ -5,6 +5,7 @@ package events
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -122,8 +123,10 @@ var ErrTooManyWatches = errors.New("too many watches are open")
 var ErrTooManyTenants = errors.New("too many tenants for one stream")
 
 // ErrClosed is in the chain of a watch ended or refused because its
-// Broadcaster is closed: the server is stopping. Its kind is Unavailable.
-var ErrClosed = errors.New("the event feed is closed")
+// Broadcaster is closed: the server is stopping. Its kind is Unavailable, and
+// it is a stream's normal end (fault.ErrStreamEnd), so no alert on errors
+// fires for a stop.
+var ErrClosed = fmt.Errorf("the event feed is closed: %w", fault.ErrStreamEnd)
 
 // Message is one message of a stream: an event or a keep-alive.
 type Message struct {

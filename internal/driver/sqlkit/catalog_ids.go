@@ -104,13 +104,14 @@ func CheckCommitIDs(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, pa
 	return nil
 }
 
-// FillEventIDs gives an event the ids of the rows it names, read in tx, the
+// FillEventIDs gives an event the ids of the rows it names, and whether its
+// receiver de-identifies (the receivers' key), read in tx, the
 // transaction that writes it (tenant.FillEventIDs), from the catalog in use
 // alone: a row by the unique index of labels of its table, a reception's
 // study by its study's UID (the receptions' key, then the studies'
 // unique study_uid).
 func FillEventIDs(ctx context.Context, tx SendingTx, e tenant.EventRecord) (tenant.EventRecord, error) {
-	if !tenant.NamesCatalogRows(e.Type()) {
+	if !tenant.NamesCatalogRows(e.Type()) && !tenant.TellsReceiverProfile(e.Type()) {
 		return e, nil
 	}
 	return tenant.FillEventIDs(e, eventRows{ctx: ctx, tx: tx})
@@ -147,6 +148,20 @@ func (r eventRows) OfReception(id string) (tenant.CatalogIDs, bool, error) {
 	found, err := r.tx.QueryRow(r.ctx, `SELECT s.patient_ref, s.ref FROM receptions AS r JOIN studies AS s ON s.study_uid = r.study_uid
 		WHERE r.id = ?`, []any{id}, &ids.Patient, &ids.Study)
 	return ids, found, err
+}
+
+// Deidentifies implements tenant.RowLookup.
+func (r eventRows) Deidentifies(receiver string) (bool, error) {
+	var config string
+	found, err := r.tx.QueryRow(r.ctx, ingestReceiverSQL, []any{receiver}, &config)
+	if err != nil || !found {
+		return false, err
+	}
+	var c dimseConfig
+	if err := FromJSON(config, &c); err != nil {
+		return false, err
+	}
+	return c.DeidProfile != "", nil
 }
 
 // CommitRefs returns the refs the rows a commit makes take: its ids, or

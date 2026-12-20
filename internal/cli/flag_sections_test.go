@@ -27,7 +27,7 @@ func TestReceiverCreateHelpGroupsFlagsByPurpose(t *testing.T) {
 	help := runWith(nil, "receiver", "create", "--help").stdout
 	headings := []string{
 		"Needed for a first receiver", "DICOM (DIMSE)", "STOW-RS", "Import", "De-identification and routing",
-		"Query/Retrieve", "Worklist and MPPS", "Storage commitment", "TLS", "Limits", "Other flags",
+		"Query/Retrieve", "Worklist and MPPS", "Storage commitment", "Rejection notes (IHE IOCM)", "TLS", "Limits", "Other flags",
 	}
 	last := -1
 	for _, h := range headings {
@@ -129,7 +129,7 @@ func TestBareNopacsPrintsTheNounMapOffATerminal(t *testing.T) {
 	if !strings.HasPrefix(res.stderr, "nopacs: no command (usage: ") {
 		t.Errorf("the usage line is not first: %q", res.stderr)
 	}
-	for _, want := range []string{"The commands, by task:", "Set up a tenant:", "tenant storage profile receiver", "Find and read:", "catalog search patient study series", "The installation:", "nopacs <noun> --help"} {
+	for _, want := range []string{"The commands, by task:", "Set up a tenant:", "tenant storage profile receiver", "Find and read:", "catalog search topic patient study series", "The installation:", "nopacs <noun> --help"} {
 		if !strings.Contains(res.stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, res.stderr)
 		}

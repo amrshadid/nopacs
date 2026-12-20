@@ -145,6 +145,14 @@ func Contract() Table {
 		nopacsv1connect.AccessServiceRotateKeyProcedure: fixed(access.Authenticated()),
 		// "Role: none; any caller the server authenticates."
 		nopacsv1connect.AccessServiceWhoAmIProcedure: fixed(access.Authenticated()),
+		// "Role: admin on the installation, not masked": package access
+		// refuses a masked key after the check. RequestKey and
+		// KeyRequestStatus ("Role: none; the caller holds no key") are not
+		// in the table: the server judges them without a key
+		// (KeylessProcedures).
+		nopacsv1connect.AccessServiceListKeyRequestsProcedure:   admin,
+		nopacsv1connect.AccessServiceApproveKeyRequestProcedure: admin,
+		nopacsv1connect.AccessServiceRefuseKeyRequestProcedure:  admin,
 
 		nopacsv1connect.TenantServiceCreateTenantProcedure: admin,
 		// "Role: reader on that tenant, or reader on the installation."
@@ -321,10 +329,60 @@ func Contract() Table {
 		nopacsv1connect.SearchServiceListSearchAttributesProcedure: onTenant(func() *nopacsv1.ListSearchAttributesRequest { return &nopacsv1.ListSearchAttributesRequest{} }, master.RoleReader),
 		// A backfill of a search attribute changes the tenant's search rows: admin.
 		nopacsv1connect.SearchServiceBackfillAttributeProcedure: onTenant(func() *nopacsv1.BackfillAttributeRequest { return &nopacsv1.BackfillAttributeRequest{} }, master.RoleAdmin),
+		// An extra search attribute, added or removed, changes what the
+		// tenant's search tables keep: admin.
+		nopacsv1connect.SearchServiceAddSearchAttributeProcedure:    onTenant(func() *nopacsv1.AddSearchAttributeRequest { return &nopacsv1.AddSearchAttributeRequest{} }, master.RoleAdmin),
+		nopacsv1connect.SearchServiceRemoveSearchAttributeProcedure: onTenant(func() *nopacsv1.RemoveSearchAttributeRequest { return &nopacsv1.RemoveSearchAttributeRequest{} }, master.RoleAdmin),
+		// Saved searches: reader on the tenant; the role a change of a shared
+		// or another key's search needs is asked by the handler.
+		nopacsv1connect.SearchServiceSaveSearchProcedure:        onTenant(func() *nopacsv1.SaveSearchRequest { return &nopacsv1.SaveSearchRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceGetSavedSearchProcedure:    onTenant(func() *nopacsv1.GetSavedSearchRequest { return &nopacsv1.GetSavedSearchRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceListSavedSearchesProcedure: onTenant(func() *nopacsv1.ListSavedSearchesRequest { return &nopacsv1.ListSavedSearchesRequest{} }, master.RoleReader),
+		nopacsv1connect.SearchServiceDeleteSavedSearchProcedure: onTenant(func() *nopacsv1.DeleteSavedSearchRequest { return &nopacsv1.DeleteSavedSearchRequest{} }, master.RoleReader),
+
+		// TopicService: writer on the tenant to add and remove topics (the
+		// catalog's metadata, never the files), reader to read them.
+		nopacsv1connect.TopicServiceAddTopicsProcedure:      onTenant(func() *nopacsv1.AddTopicsRequest { return &nopacsv1.AddTopicsRequest{} }, master.RoleWriter),
+		nopacsv1connect.TopicServiceRemoveTopicsProcedure:   onTenant(func() *nopacsv1.RemoveTopicsRequest { return &nopacsv1.RemoveTopicsRequest{} }, master.RoleWriter),
+		nopacsv1connect.TopicServiceGetTopicsProcedure:      onTenant(func() *nopacsv1.GetTopicsRequest { return &nopacsv1.GetTopicsRequest{} }, master.RoleReader),
+		nopacsv1connect.TopicServiceListTopicNamesProcedure: onTenant(func() *nopacsv1.ListTopicNamesRequest { return &nopacsv1.ListTopicNamesRequest{} }, master.RoleReader),
+		nopacsv1connect.TopicServiceChangeTopicsBySearchProcedure: onTenant(func() *nopacsv1.ChangeTopicsBySearchRequest {
+			return &nopacsv1.ChangeTopicsBySearchRequest{}
+		}, master.RoleWriter),
+
+		// RejectionService: reader on the tenant to list and read, writer to
+		// undo.
+		nopacsv1connect.RejectionServiceListRejectionsProcedure: onTenant(func() *nopacsv1.ListRejectionsRequest { return &nopacsv1.ListRejectionsRequest{} }, master.RoleReader),
+		nopacsv1connect.RejectionServiceGetRejectionProcedure:   onTenant(func() *nopacsv1.GetRejectionRequest { return &nopacsv1.GetRejectionRequest{} }, master.RoleReader),
+		nopacsv1connect.RejectionServiceUndoRejectionProcedure:  onTenant(func() *nopacsv1.UndoRejectionRequest { return &nopacsv1.UndoRejectionRequest{} }, master.RoleWriter),
 
 		// DataService: reader on the tenant for a stream of files.
 		nopacsv1connect.DataServiceReadFilesProcedure: onTenant(func() *nopacsv1.ReadFilesRequest { return &nopacsv1.ReadFilesRequest{} }, master.RoleReader),
 		nopacsv1connect.DataServiceMakeLinksProcedure: onTenant(func() *nopacsv1.MakeLinksRequest { return &nopacsv1.MakeLinksRequest{} }, master.RoleReader),
+
+		// DownloadService: reader on the tenant; a key sees and revokes the
+		// packages it made, an admin all of them.
+		nopacsv1connect.DownloadServiceCreatePackageProcedure: onTenant(func() *nopacsv1.CreatePackageRequest { return &nopacsv1.CreatePackageRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServicePlanPackageProcedure:   onTenant(func() *nopacsv1.PlanPackageRequest { return &nopacsv1.PlanPackageRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServiceGetPackageProcedure:    onTenant(func() *nopacsv1.GetPackageRequest { return &nopacsv1.GetPackageRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServiceListPackagesProcedure:  onTenant(func() *nopacsv1.ListPackagesRequest { return &nopacsv1.ListPackagesRequest{} }, master.RoleReader),
+		nopacsv1connect.DownloadServiceRevokePackageProcedure: onTenant(func() *nopacsv1.RevokePackageRequest { return &nopacsv1.RevokePackageRequest{} }, master.RoleReader),
+
+		// StudyLinkService: reader on the tenant; a key sees and revokes the
+		// links it made, an admin all of them.
+		nopacsv1connect.StudyLinkServiceCreateStudyLinkProcedure: onTenant(func() *nopacsv1.CreateStudyLinkRequest { return &nopacsv1.CreateStudyLinkRequest{} }, master.RoleReader),
+		nopacsv1connect.StudyLinkServiceGetStudyLinkProcedure:    onTenant(func() *nopacsv1.GetStudyLinkRequest { return &nopacsv1.GetStudyLinkRequest{} }, master.RoleReader),
+		nopacsv1connect.StudyLinkServiceListStudyLinksProcedure:  onTenant(func() *nopacsv1.ListStudyLinksRequest { return &nopacsv1.ListStudyLinksRequest{} }, master.RoleReader),
+		nopacsv1connect.StudyLinkServiceRevokeStudyLinkProcedure: onTenant(func() *nopacsv1.RevokeStudyLinkRequest { return &nopacsv1.RevokeStudyLinkRequest{} }, master.RoleReader),
+
+		// DatasetService: operator on the tenant to make or delete a snapshot,
+		// reader to read, resolve or export one.
+		nopacsv1connect.DatasetServiceCreateDatasetProcedure:      onTenant(func() *nopacsv1.CreateDatasetRequest { return &nopacsv1.CreateDatasetRequest{} }, master.RoleOperator),
+		nopacsv1connect.DatasetServiceGetDatasetProcedure:         onTenant(func() *nopacsv1.GetDatasetRequest { return &nopacsv1.GetDatasetRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceListDatasetsProcedure:       onTenant(func() *nopacsv1.ListDatasetsRequest { return &nopacsv1.ListDatasetsRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceListDatasetMembersProcedure: onTenant(func() *nopacsv1.ListDatasetMembersRequest { return &nopacsv1.ListDatasetMembersRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceResolveDatasetProcedure:     onTenant(func() *nopacsv1.ResolveDatasetRequest { return &nopacsv1.ResolveDatasetRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceDeleteDatasetProcedure:      onTenant(func() *nopacsv1.DeleteDatasetRequest { return &nopacsv1.DeleteDatasetRequest{} }, master.RoleOperator),
 
 		// WebhookService: "admin on the tenant." to make, change, control or
 		// test a webhook, "reader on the tenant." to read one.
@@ -558,11 +616,12 @@ func tenantRole(name string, role master.Role, operator bool) access.Requirement
 // the installation, whatever the scope. Restated from the server's list of
 // settings, so the table stays test data and its test compares the two.
 var installationSet = map[string]bool{"receiver.ports": true, "incoming.limit": true, "sender.tenant-max-associations": true, "job.send-batch-max": true,
-	"receiver.allow-as-received": true, "deid.pixel-limit": true, "download.direct": true,
+	"receiver.allow-as-received": true, "deid.pixel-limit": true, "download.direct": true, "deface.masked-pictures": true,
 	"import.allowed-roots": true, "import.max-units": true,
 	"retention.shorten-notice": true, "retention.max-per-pass": true,
 	"correction.batch-max": true, "quota.bytes": true, "quota.instances": true,
-	"receiver.start-limit": true, "qr.max-retrieves": true, "qr.caller-associations": true, "qr.caller-finds-per-minute": true}
+	"receiver.start-limit": true, "qr.max-retrieves": true, "qr.caller-associations": true, "qr.caller-finds-per-minute": true,
+	"deface": true}
 
 // settingChange is the requirement of a change of the setting named name
 // on scope.

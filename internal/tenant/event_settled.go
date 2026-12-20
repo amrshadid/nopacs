@@ -138,6 +138,10 @@ type StudySettled struct {
 	// RetryOf is the failed reception it runs again, empty unless made by
 	// RetryReception.
 	RetryOf string `json:"retry_of"`
+	// Deidentified says the receiver de-identified what it received when the
+	// event was written (the store fills it, FillEventIDs); false in an event
+	// written before it was kept, whose receiver's profile then is not known.
+	Deidentified bool `json:"deidentified,omitempty"`
 }
 
 // EventType implements EventPayload.

@@ -20,12 +20,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/incoming"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // t0 is the fake clock's start.
@@ -128,15 +130,21 @@ type envOptions struct {
 	// keys, when set, are the installation keys the pipeline seals each
 	// series' manifest under, for the tenant sealTenant.
 	keys record.Keyring
+	// deface, when set, is the tenant's setting deface the pipeline reads
+	// (Config.Deface), and defaceMemory its Config.DefaceMemory.
+	deface       tenant.DefaceMode
+	defaceMemory check.Memory
 }
 
 // sealTenant is the tenant id a pipeline given envOptions.keys seals for.
 const sealTenant = "T0000000000000000000000000000001"
 
-// newEnv makes a tenant, its storage and receiver, and a started pipeline.
+// newEnv makes a tenant, its storage and receiver, and a started pipeline,
+// in a directory testkit.TempDir removes: its SQLite file can stay held on
+// Windows a while after it is closed.
 func newEnv(t testing.TB, opts envOptions) *env {
 	t.Helper()
-	return newEnvAt(t, t.TempDir(), t0, opts)
+	return newEnvAt(t, testkit.TempDir(t), t0, opts)
 }
 
 // newEnvAt is newEnv in the data directory given, with the clock starting
@@ -223,6 +231,11 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 	if opts.keys != nil {
 		e.cfg.TenantID, e.cfg.Keys = sealTenant, opts.keys
 	}
+	if opts.deface != tenant.DefaceFollow {
+		mode := opts.deface
+		e.cfg.Deface = func(context.Context) (tenant.DefaceMode, error) { return mode, nil }
+	}
+	e.cfg.DefaceMemory = opts.defaceMemory
 	if opts.deid != nil {
 		e.setUpDeid(opts.deid)
 	}
@@ -365,8 +378,10 @@ func (e *env) waitFor(what string, step time.Duration, cond func() bool) {
 	if limit == 0 {
 		// A ceiling on a hang, not a measure of speed: the wait returns
 		// the moment the state holds, so a machine loaded with other test
-		// runs only needs the room.
-		limit = 3 * time.Minute
+		// runs only needs the room. A head series of 110 slices defaced
+		// under the race detector, beside three other packages on a
+		// four-core machine, has taken more than three minutes.
+		limit = 10 * time.Minute
 	}
 	deadline := time.Now().Add(limit)
 	for !cond() {

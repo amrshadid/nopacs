@@ -17,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/fileerr"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -127,7 +128,7 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	// same open file again, not whatever the path names by then.
 	f, err := os.Open(cfg.File) // #nosec G304 -- the file a person named on the command line.
 	if err != nil {
-		return Report{}, fault.Wrap(fault.Invalid, err, "backup: the backup "+cfg.File+" cannot be opened")
+		return Report{}, fault.Wrap(fault.Invalid, err, "backup: the backup "+cfg.File+" cannot be opened"+fileerr.Why(err))
 	}
 	defer func() { _ = f.Close() }()
 	v, err := Verify(f, cfg.Keys)
@@ -303,7 +304,7 @@ func checkEmptyDir(dir, keyFile string) error {
 		return nil
 	}
 	if err != nil {
-		return fault.Wrap(fault.Invalid, err, "backup: the data directory "+dir+" cannot be read")
+		return fault.Wrap(fault.Invalid, err, "backup: the data directory "+dir+" cannot be read"+fileerr.Why(err))
 	}
 	inside := keyFile != "" && filepath.Clean(keyFile) == filepath.Join(dir, keyFileName)
 	for _, e := range entries {
@@ -367,7 +368,7 @@ func (v Verified) CheckVersions() error {
 // writes the restore's marker before anything else.
 func lockDir(dir, keyFile string) (*server.Lock, error) {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { //nolint:gosec // G301: the parent of the data directory is the operator's; the data directory itself is private.
-		return nil, fault.Wrap(fault.Internal, err, "backup: the parent of "+dir+" cannot be made")
+		return nil, fault.Wrap(fault.Internal, err, "backup: the parent of "+dir+" cannot be made"+fileerr.Why(err))
 	}
 	if err := server.EnsurePrivateDir(dir); err != nil {
 		return nil, err
@@ -385,7 +386,7 @@ func lockDir(dir, keyFile string) (*server.Lock, error) {
 	}
 	if err := os.WriteFile(MarkerPath(dir), []byte("a restore writes this data directory\n"), 0o600); err != nil {
 		_ = lock.Release()
-		return nil, fault.Wrap(fault.Internal, err, "backup: the restore's marker cannot be written")
+		return nil, fault.Wrap(fault.Internal, err, "backup: the restore's marker cannot be written in "+dir+fileerr.Why(err))
 	}
 	return lock, nil
 }
@@ -409,10 +410,10 @@ func prepareDir(dir, keyFile string) error {
 	defer func() { _ = f.Close() }()
 	var b bytes.Buffer
 	if _, err := b.ReadFrom(f); err != nil {
-		return fault.Wrap(fault.Invalid, err, "backup: the key file cannot be read")
+		return fault.Wrap(fault.Invalid, err, "backup: the key file "+keyFile+" cannot be read"+fileerr.Why(err))
 	}
 	if err := os.WriteFile(dst, b.Bytes(), 0o600); err != nil {
-		return fault.Wrap(fault.Internal, err, "backup: the key file cannot be copied into the data directory")
+		return fault.Wrap(fault.Internal, err, "backup: the key file cannot be copied into the data directory "+dir+fileerr.Why(err))
 	}
 	return nil
 }

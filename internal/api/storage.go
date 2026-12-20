@@ -311,6 +311,19 @@ func (s storageService) serveCreateStorage(ctx context.Context, req *v1.CreateSt
 	}
 	ref, _ := d.Tenant()
 	validate := req.GetValidateOnly()
+	at := placeTenant(ref.ID, req.GetTenant(), p)
+	var judged judgedPlace
+	if in.Type == tenant.StorageS3 {
+		ep, err := c.allowS3(ctx, in.S3)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		in.S3.Endpoint = ep.URL
+		if in.S3.SealedSecret, err = place.SealSecret(c.keys, ref.ID, in.Name, secret); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		judged = c.judgeS3(ctx, at, st, in, in.S3.SealedSecret)
+	}
 	var release func()
 	if validate && in.Type == tenant.StorageDirectory {
 		// The write lock: a directory made for the test is removed after
@@ -329,8 +342,11 @@ func (s storageService) serveCreateStorage(ctx context.Context, req *v1.CreateSt
 		// A port refusal after this (a name taken, a path another storage
 		// holds) leaves the directory made, empty, which a later add on the
 		// same path accepts.
-		at, err := c.makeDirectory(ctx, p, req.GetTenant(), in)
-		made = &at
+		dir, err := c.makeDirectory(ctx, p, req.GetTenant(), in)
+		made = &dir
+		if err == nil {
+			in.Settle, err = c.settleOwner(ctx, at, st, in)
+		}
 		if err != nil {
 			if validate {
 				unmake(made)
@@ -338,12 +354,13 @@ func (s storageService) serveCreateStorage(ctx context.Context, req *v1.CreateSt
 			return nil, c.failIn(d, st, err)
 		}
 	case tenant.StorageS3:
+		// The endpoints allowed may have changed since they were read.
 		ep, err := c.allowS3(ctx, in.S3)
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 		in.S3.Endpoint = ep.URL
-		if in.S3.SealedSecret, err = place.SealSecret(c.keys, ref.ID, in.Name, secret); err != nil {
+		if in.Settle, err = judged.settle(in); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
@@ -466,6 +483,13 @@ func (s storageService) UpdateStorage(ctx context.Context, req *v1.UpdateStorage
 	}
 	ref, _ := d.Tenant()
 	validate := req.GetValidateOnly()
+	if newSecret {
+		if change.S3.SealedSecret, err = place.SealSecret(c.keys, ref.ID, in.GetName(), secret); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
+	at := placeTenant(ref.ID, req.GetTenant(), p)
+	judged := c.judgeMove(ctx, at, st, p, in.GetName(), change, fields)
 	var releasePlaces func()
 	if validate && (slices.Contains(fields, tenant.FieldDirectoryRoot) || slices.Contains(fields, tenant.FieldDirectoryPath)) {
 		// The write lock, for a directory made for the test and removed
@@ -490,11 +514,6 @@ func (s storageService) UpdateStorage(ctx context.Context, req *v1.UpdateStorage
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if newSecret {
-		if change.S3.SealedSecret, err = place.SealSecret(c.keys, ref.ID, in.GetName(), secret); err != nil {
-			return nil, c.failIn(d, st, err)
-		}
-	}
 	result, location, err := tenant.ApplyStorage(stored, change, fields)
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("storage", err))
@@ -508,9 +527,9 @@ func (s storageService) UpdateStorage(ctx context.Context, req *v1.UpdateStorage
 		}
 		change.S3.Endpoint = ep.URL
 	case result.Type == tenant.StorageDirectory && location:
-		at, err := c.makeDirectory(ctx, p, req.GetTenant(), result)
+		dir, err := c.makeDirectory(ctx, p, req.GetTenant(), result)
 		if validate {
-			made = &at
+			made = &dir
 			defer unmake(made)
 		}
 		if err != nil {
@@ -520,6 +539,16 @@ func (s storageService) UpdateStorage(ctx context.Context, req *v1.UpdateStorage
 	after := result
 	if result.Type == tenant.StorageS3 {
 		after.S3.Endpoint = change.S3.Endpoint
+	}
+	if location && tenant.StorageMoved(stored, after) {
+		if after.Type == tenant.StorageS3 {
+			change.Settle, err = judged.settle(after)
+		} else {
+			change.Settle, err = c.settleOwner(ctx, at, st, after)
+		}
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 	}
 	facts := access.Facts{Details: changeDetails(req.GetUpdateMask().GetPaths(), nil,
 		changesOf(storageMessage(stored), storageMessage(after), in, paths))}
@@ -619,34 +648,4 @@ func (s storageService) TestStorage(ctx context.Context, req *v1.TestStorageRequ
 	}
 	c.record(d, st, master.OutcomeDone, "", access.Facts{Details: map[string]string{detailPassed: strconv.FormatBool(out.GetPassed())}})
 	return out, nil
-}
-
-// makeDirectory checks the directory a directory storage s of the tenant
-// named tenantName, whose pipeline is p, is to be at (place.CheckDirectory,
-// against the tenant's other storages), makes it, and returns it, for a
-// test that is not saved to undo (unmake).
-func (c *core) makeDirectory(ctx context.Context, p tenant.Pipeline, tenantName string, s tenant.Storage) (place.Directory, error) {
-	roots, err := installationPlaces{c}.DirectoryRoots(ctx)
-	if err != nil {
-		return place.Directory{}, err
-	}
-	others, err := tenantStorages(ctx, p)
-	if err != nil {
-		return place.Directory{}, err
-	}
-	dir, err := place.CheckDirectory(roots, tenantName, s, others)
-	if err != nil {
-		return place.Directory{}, err
-	}
-	return dir, dir.Make()
-}
-
-// allowS3 returns the endpoint of an S3 storage's configuration as the
-// installation allows it (place.AllowS3).
-func (c *core) allowS3(ctx context.Context, s tenant.S3Storage) (place.Endpoint, error) {
-	entries, err := installationPlaces{c}.S3Endpoints(ctx)
-	if err != nil {
-		return place.Endpoint{}, err
-	}
-	return place.AllowS3(entries, s)
 }

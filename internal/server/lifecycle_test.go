@@ -4,9 +4,11 @@ package server_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -416,11 +418,11 @@ func TestCanceledCheckIsNotAStoreFailure(t *testing.T) {
 	}
 }
 
-// TestRefusalClosesConnectionAtOnce guards that a keyless caller's HTTP/1.1
-// connection is closed as soon as its refusal is written, whatever its body:
-// with a body that never ends, the server does not wait for it (net/http
+// TestRefusalBoundsTheBodyRead guards that a keyless caller's HTTP/1.1
+// connection is closed soon after its refusal is written, whatever its body:
+// with a body that never ends, the server waits for it only briefly (net/http
 // would otherwise read up to 256 KiB of it, until the read bound).
-func TestRefusalClosesConnectionAtOnce(t *testing.T) {
+func TestRefusalBoundsTheBodyRead(t *testing.T) {
 	e := newEnv(t, options{bodyRead: 5 * time.Second})
 	for _, length := range []string{"100", "1000000"} {
 		conn := rawTLS(t, e)
@@ -447,6 +449,58 @@ func TestRefusalClosesConnectionAtOnce(t *testing.T) {
 			t.Errorf("Content-Length %s: %d, closed %v after %v; want closed at once", length, resp.StatusCode, closed.Load(), took)
 		}
 	}
+}
+
+// TestRefusalWaitsForTheBodysEnd guards that a keyless caller still sending
+// its HTTP/1.1 body when its refusal is written can finish sending it and
+// read the refusal: the connection is not closed before the body ends. A
+// connection closed at once makes the client's stack take the close (and a
+// reset for the unread bytes) in place of the answer, which Node's HTTP
+// client reported as "write EPIPE" and a Connect client as a transport
+// failure instead of UNAUTHENTICATED.
+func TestRefusalWaitsForTheBodysEnd(t *testing.T) {
+	e := newEnv(t, options{bodyRead: 5 * time.Second})
+	conn := rawTLS(t, e)
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	// A Connect streaming request with a chunked body, whose first chunk (an
+	// empty message's envelope) is sent and whose last chunk is held back.
+	head := "POST " + servedProcedure + " HTTP/1.1\r\nHost: x\r\nContent-Type: application/connect+proto\r\n" +
+		"Transfer-Encoding: chunked\r\n\r\n5\r\n\x00\x00\x00\x00\x00\r\n"
+	if _, err := io.WriteString(conn, head); err != nil {
+		t.Fatal(err)
+	}
+	r := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !bytes.Contains(body, []byte(`"code":"unauthenticated"`)) || !resp.Close {
+		t.Fatalf("not the refusal: %d %v %q", resp.StatusCode, resp.Header, body)
+	}
+	// The body has not ended, so the connection must still be open.
+	_ = conn.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+	if _, err := r.ReadByte(); !isTimeout(err) {
+		t.Fatalf("the connection closed before the body ended: %v", err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(conn, "0\r\n\r\n"); err != nil {
+		t.Fatalf("the end of the body could not be sent: %v", err)
+	}
+	start := time.Now()
+	if _, err := r.ReadByte(); !errors.Is(err, io.EOF) {
+		t.Fatalf("after the body's end: %v, want the connection closed", err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("closed %v after the body's end, want at once", took)
+	}
+}
+
+// isTimeout reports whether err is a read that ran out of time.
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // TestPrefaceAsHTTP1RefusedAlike guards that the HTTP/2 preface sent as an
