@@ -410,6 +410,30 @@
    "sha256": "ff5fe243e35397b3b2f5da0e1b048f1de440433e2198199cc0824399749f66b2"
   },
   {
+   "id": "htj2k-lossless",
+   "kind": "htj2k",
+   "file": "HTJ2KLossless_08_RGB.dcm",
+   "url": "https://raw.githubusercontent.com/pydicom/pydicom-data/9bde4d24b2d4a666fa8c4e93c8bccb2a775ea536/data_store/data/HTJ2KLossless_08_RGB.dcm",
+   "license": "MIT",
+   "attribution": "pydicom-data, https://github.com/pydicom/pydicom-data/blob/master/LICENSE",
+   "optional": false,
+   "note": "High-Throughput JPEG 2000, lossless",
+   "size": 393228,
+   "sha256": "38f8e8adf46b928a12f1905df1405bc8a32c10286733c47562c75be84ceae00e"
+  },
+  {
+   "id": "htj2k",
+   "kind": "htj2k",
+   "file": "HTJ2K_08_RGB.dcm",
+   "url": "https://raw.githubusercontent.com/pydicom/pydicom-data/9bde4d24b2d4a666fa8c4e93c8bccb2a775ea536/data_store/data/HTJ2K_08_RGB.dcm",
+   "license": "MIT",
+   "attribution": "pydicom-data, https://github.com/pydicom/pydicom-data/blob/master/LICENSE",
+   "optional": false,
+   "note": "High-Throughput JPEG 2000, lossy",
+   "size": 235614,
+   "sha256": "9a7ae1960f18315c4d58876c2a8333a704e89ca3697edd5b69f600773220eb90"
+  },
+  {
    "id": "chest-ct-01",
    "kind": "chest-ct",
    "file": "chest-ct/01.dcm",

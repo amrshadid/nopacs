@@ -54,7 +54,7 @@ PACKAGE_STATE_PREPARING: PackageState
 PACKAGE_STATE_GONE: PackageState
 
 class CreatePackageRequest(_message.Message):
-    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax", "metadata")
+    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax", "metadata", "dataset")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     REFERENCES_FIELD_NUMBER: _ClassVar[int]
     EXCLUDE_FIELD_NUMBER: _ClassVar[int]
@@ -67,6 +67,7 @@ class CreatePackageRequest(_message.Message):
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     TRANSFER_SYNTAX_FIELD_NUMBER: _ClassVar[int]
     METADATA_FIELD_NUMBER: _ClassVar[int]
+    DATASET_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     references: _containers.RepeatedScalarFieldContainer[str]
     exclude: _containers.RepeatedScalarFieldContainer[str]
@@ -79,10 +80,11 @@ class CreatePackageRequest(_message.Message):
     description: str
     transfer_syntax: str
     metadata: PackageMetadata
-    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ...) -> None: ...
+    dataset: str
+    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ..., dataset: _Optional[str] = ...) -> None: ...
 
 class PlanPackageRequest(_message.Message):
-    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax", "metadata")
+    __slots__ = ("tenant", "references", "exclude", "search", "format", "layout", "path_template", "part_bytes", "lifetime", "description", "transfer_syntax", "metadata", "dataset")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     REFERENCES_FIELD_NUMBER: _ClassVar[int]
     EXCLUDE_FIELD_NUMBER: _ClassVar[int]
@@ -95,6 +97,7 @@ class PlanPackageRequest(_message.Message):
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     TRANSFER_SYNTAX_FIELD_NUMBER: _ClassVar[int]
     METADATA_FIELD_NUMBER: _ClassVar[int]
+    DATASET_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     references: _containers.RepeatedScalarFieldContainer[str]
     exclude: _containers.RepeatedScalarFieldContainer[str]
@@ -107,7 +110,8 @@ class PlanPackageRequest(_message.Message):
     description: str
     transfer_syntax: str
     metadata: PackageMetadata
-    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ...) -> None: ...
+    dataset: str
+    def __init__(self, tenant: _Optional[str] = ..., references: _Optional[_Iterable[str]] = ..., exclude: _Optional[_Iterable[str]] = ..., search: _Optional[str] = ..., format: _Optional[_Union[PackageFormat, str]] = ..., layout: _Optional[_Union[PackageLayout, str]] = ..., path_template: _Optional[str] = ..., part_bytes: _Optional[int] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., description: _Optional[str] = ..., transfer_syntax: _Optional[str] = ..., metadata: _Optional[_Union[PackageMetadata, str]] = ..., dataset: _Optional[str] = ...) -> None: ...
 
 class PackageLeftOut(_message.Message):
     __slots__ = ("reference", "reason")

@@ -14,6 +14,7 @@ import { file_nopacs_v1_backup } from "../src/gen/nopacs/v1/backup_pb.js";
 import { file_nopacs_v1_catalog } from "../src/gen/nopacs/v1/catalog_pb.js";
 import { file_nopacs_v1_correction } from "../src/gen/nopacs/v1/correction_pb.js";
 import { file_nopacs_v1_data } from "../src/gen/nopacs/v1/data_pb.js";
+import { file_nopacs_v1_dataset } from "../src/gen/nopacs/v1/dataset_pb.js";
 import { file_nopacs_v1_deid } from "../src/gen/nopacs/v1/deid_pb.js";
 import { file_nopacs_v1_job } from "../src/gen/nopacs/v1/job_pb.js";
 import { file_nopacs_v1_metadata } from "../src/gen/nopacs/v1/metadata_pb.js";
@@ -49,6 +50,7 @@ const SERVICE_ATTRIBUTES: Record<string, string> = {
   CatalogService: "catalog",
   CorrectionService: "corrections",
   DataService: "data",
+  DatasetService: "datasets",
   DeidService: "deid",
   JobService: "jobs",
   MetadataService: "metadata",
@@ -84,6 +86,7 @@ const FILES = [
   file_nopacs_v1_settings, file_nopacs_v1_storage, file_nopacs_v1_tenant, file_nopacs_v1_transfer,
   file_nopacs_v1_webhook, file_nopacs_v1_node, file_nopacs_v1_worklist, file_nopacs_v1_topic,
   file_nopacs_v1_rejection, file_nopacs_v1_download, file_nopacs_v1_study_link,
+  file_nopacs_v1_dataset,
 ];
 const SERVICES = FILES.flatMap((f) => f.services);
 

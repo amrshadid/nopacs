@@ -225,8 +225,10 @@ func newPackageForm(c *ctx, tenant, target string) screen {
 
 // packageSpec is the shape of a package as the form's fields hold it.
 type packageSpecs struct {
-	exclude                          []string
-	search, archive, layout, tmpl    string
+	exclude                       []string
+	search, archive, layout, tmpl string
+	// snapshot is the dataset snapshot the package is of, alone.
+	snapshot                         string
 	metadata                         string
 	partBytes, lifetime, description string
 }
@@ -271,8 +273,11 @@ func cmdWord(s string) string {
 // with a placeholder for what is not picked yet.
 func packageCommand(tenant string, refs []string, s packageSpecs) string {
 	cmd := "nopacs dataset package create " + clean(tenant)
-	if len(refs) == 0 && s.search == "" {
+	if len(refs) == 0 && s.search == "" && s.snapshot == "" {
 		cmd += " REFERENCE"
+	}
+	if s.snapshot != "" {
+		cmd += " --snapshot " + cmdWord(s.snapshot)
 	}
 	for _, r := range refs {
 		cmd += " " + cmdWord(r)
@@ -302,7 +307,7 @@ func packageCommand(tenant string, refs []string, s packageSpecs) string {
 
 // planRequest is the request the form's values make.
 func planRequest(tenant string, refs []string, s packageSpecs) (*v1.PlanPackageRequest, error) {
-	req := &v1.PlanPackageRequest{Tenant: tenant, References: refs, Exclude: s.exclude, Search: s.search, PathTemplate: s.tmpl, Description: s.description,
+	req := &v1.PlanPackageRequest{Tenant: tenant, References: refs, Exclude: s.exclude, Search: s.search, Dataset: s.snapshot, PathTemplate: s.tmpl, Description: s.description,
 		Format: v1.PackageFormat_PACKAGE_FORMAT_TAR, Layout: v1.PackageLayout_PACKAGE_LAYOUT_PLAIN}
 	if s.archive == archiveZip {
 		req.Format = v1.PackageFormat_PACKAGE_FORMAT_ZIP
@@ -372,7 +377,7 @@ type packageMadeMsg struct {
 // makePackage makes the package the plan was asked for.
 func makePackage(c *ctx, owner int, m packagePlanMsg) tea.Cmd {
 	cl := c.client
-	req := &v1.CreatePackageRequest{Tenant: m.tenant, References: m.req.GetReferences(), Exclude: m.req.GetExclude(), Search: m.req.GetSearch(), Format: m.req.GetFormat(),
+	req := &v1.CreatePackageRequest{Tenant: m.tenant, References: m.req.GetReferences(), Exclude: m.req.GetExclude(), Search: m.req.GetSearch(), Dataset: m.req.GetDataset(), Format: m.req.GetFormat(),
 		Layout: m.req.GetLayout(), PathTemplate: m.req.GetPathTemplate(), PartBytes: m.req.GetPartBytes(), Lifetime: m.req.GetLifetime(), Description: m.req.GetDescription(), Metadata: m.req.GetMetadata()}
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "dataset package create", func(ctx context.Context) (*v1.CreatePackageResponse, error) {

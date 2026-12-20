@@ -221,7 +221,7 @@ func ApplyEditSearch(ctx context.Context, tx SendingTx, correction, seriesUID st
 // added since the row was kept included. Otherwise the kept row is given
 // back, each attribute it was read without (keptRow) keeping what the
 // series holds then when that was read from the same file, and left with no
-// value when it was read from another: a value missing is found by an
+// value when it was read from another, or from the revision undone: a value missing is found by an
 // "absent", where another file's would be answered as the series' own.
 func RestoreEditSearch(ctx context.Context, tx SendingTx, correction string, restored map[string][]byte) error {
 	type kept struct{ seriesUID, text string }
@@ -276,7 +276,12 @@ func restoredRow(ctx context.Context, tx SendingTx, seriesID int64, kept keptRow
 	if err != nil || !held {
 		return row, err
 	}
-	if current.Source != kept.Source {
+	// A line put back that could not keep its header (a data set past the
+	// length a line holds) says the series' values now are the revision
+	// undone's, not the file's the row was read from, though both have one
+	// UID.
+	_, undone := restored[kept.Source]
+	if undone || current.Source != kept.Source {
 		// The kept row has no cell of an extra attribute it was read
 		// without, and an attribute not named keeps its rows
 		// (writeExtraRows): each is named, empty.

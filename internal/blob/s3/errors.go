@@ -112,7 +112,7 @@ func fail(ctx context.Context, err error, what string) error {
 	case errors.Is(err, context.Canceled):
 		// Not the caller's context: the driver ended the request itself, at
 		// the wait it allows for a first byte.
-		return fault.Wrap(fault.Unavailable, errTimedOut, what+" failed: the storage did not answer in time")
+		return fault.Wrap(fault.Unavailable, inClass(blob.ErrNoAnswer, errTimedOut), what+" failed: the storage did not answer in time")
 	case errors.Is(err, errAnswerTooLarge):
 		return fault.Wrap(fault.Unavailable, inClass(ErrWrongAnswer, errAnswerTooLarge), what+" failed: the storage's answer was longer than any answer should be")
 	case errors.Is(err, ErrAddressNotAllowed):
@@ -129,9 +129,9 @@ func fail(ctx context.Context, err error, what string) error {
 	var ne net.Error
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
-		return fault.Wrap(fault.Unavailable, errTimedOut, what+" failed: the storage did not answer in time")
+		return fault.Wrap(fault.Unavailable, inClass(blob.ErrNoAnswer, errTimedOut), what+" failed: the storage did not answer in time")
 	}
-	return fault.Wrap(fault.Unavailable, errUnreachable, what+" failed: the storage could not be reached")
+	return fault.Wrap(fault.Unavailable, inClass(blob.ErrNoAnswer, errUnreachable), what+" failed: the storage could not be reached")
 }
 
 // apiError returns the S3 error code and the HTTP status in err, either of

@@ -70,7 +70,7 @@ type Pipeline struct {
 	// write that lands after a release came in, its retry after a lost
 	// commit answer, a second release's refusal) leaves the file recorded
 	// with only a released row keeping it, which a crash before its check
-	// turns into a file the next start removes as let go.
+	// leaves looking like a file let go, for the next start to tell apart.
 	//
 	// It is taken before any database transaction, and nothing that holds
 	// a transaction, mu or the batcher's lock waits on it.

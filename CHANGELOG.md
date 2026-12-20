@@ -8,6 +8,44 @@ All notable changes to NoPACs are written here. The form is
 
 ### Added
 
+- `nopacs-server init --json` prints what it made (data directory, key file
+  path, master database) as one JSON document with no secret in it; `init`
+  never asks a question.
+- The release workflow makes an SPDX software bill of materials for each
+  program file and attests it to the file, scans the image for known
+  vulnerabilities before pushing it (a critical one with a fix fails the
+  release), and the release notes say how to verify both.
+- Dependency updates are proposed weekly, grouped, for the Go modules, the
+  workflows' actions, the container image's base and both clients' packages.
+- A security policy with response targets and the releases that get fixes.
+- The Python and TypeScript clients are ready to be published as `nopacs` on
+  PyPI and npm: they carry the release's version, and a workflow started by
+  hand on a release's tag builds them, installs and uses them against a real
+  server, and publishes them after an approval, with no stored token.
+- Two checks, `make check-install-container` and `make
+  check-install-systemd`, run the container and systemd install pages from a
+  clean machine to a study sent and read back.
+- An installation made by v0.1.0-rc.1 is upgraded in place when this version's
+  server starts, on SQLite and on Postgres. `make check-upgrade` proves it
+  from the old version's tag: every row and file compared before and after, a
+  server killed while it migrates, a migration that fails, and the way back
+  to the old version ([upgrading](docs/operate/upgrading.md)).
+- Ten runbooks for a site, from the installation to a name found after
+  archiving: each has its steps, the check that it worked, what to do if it
+  fails and how to undo it. `make check-runbooks` runs the commands from the
+  pages themselves.
+- New pages: [each claim and what proves it](docs/reference/evidence.md), what
+  de-identification checks for each kind of image, where original data is
+  kept, what to watch and when to act, a map of technical requirements to
+  features and their proof, what was measured and what was not, what is
+  supported, and a viewer behind a login.
+- A page says what happened when the same public files were moved in and out of
+  NoPACs with dcmtk, pynetdicom, dicomweb-client, Orthanc and dcm4chee-arc,
+  with the cause of each difference ([with other
+  products](docs/reference/compatibility.md)); `make check-compatibility` runs
+  it.
+- A workflow runs every proof of the archive on one commit, on the pull
+  request of a release, and writes one report.
 - `nopacs-server key rotate` gives the installation key file a new version and
   seals every secret again under it, in the master database and each tenant's,
   with the server stopped. It changes nothing if a value does not open, and
@@ -28,6 +66,11 @@ All notable changes to NoPACs are written here. The form is
   turned off or ended, and the output names it with the command that gives it
   again. The tenant's own secrets and its storages' credentials are never left
   out.
+- A page on keeping a second host ready for an installation on Postgres and
+  starting it by hand when the first is lost: what to copy, what is lost with
+  synchronous and asynchronous replication, and how to keep the old server
+  from writing ([a standby server](docs/operate/standby.md)). `make
+  check-standby` does it, with the first host killed in the middle of a send.
 - A DICOM receiver takes the retired storage classes by default.
 - C-FIND answers relational queries, a date and time matched as one period,
   and fuzzy person names to a caller that negotiates them (PS3.4 C.5.1.1);
@@ -646,6 +689,16 @@ All notable changes to NoPACs are written here. The form is
   refused, naming the field but not the value. The search attribute list
   names each field's aliases on the command line and the MCP tool, and lists
   the series' label and UID among the catalog fields.
+- Dataset snapshots: `nopacs dataset snapshot create` writes down exactly
+  which instances a search or a list of at most 60,000 UIDs names at one
+  moment, each with its SHA-256, revision and de-identification profile, under
+  one digest that `sha256sum` checks without the archive. `resolve` says later
+  which are current, superseded, withdrawn or offline, and `dataset package
+  create --snapshot` exports the set, as a BagIt bag if asked, naming what it
+  lacks and why. A snapshot copies no file and never holds up a delete or a
+  purge. Served by the API (`DatasetService`), the command line, the
+  interactive program, the assistant (`manage_datasets`) and both clients, and
+  bounded by the settings `dataset.members` and `dataset.snapshots`.
 
 ### Changed
 
@@ -681,6 +734,49 @@ All notable changes to NoPACs are written here. The form is
 
 ### Fixed
 
+- A tenant whose creation ran past its ten seconds on a slow disk can be
+  created again at once. The database file the late attempt had made stayed
+  behind, and every retry of the name was refused with TENANT_DATA_LEFT until
+  the file was moved aside by hand.
+- `nopacs job rebuild --mode replace --wait` follows the job to its end. It
+  stopped with EVENT_HISTORY_CHANGED (exit 6) when the catalog was replaced,
+  though the job went on and ended well.
+- A start that stops because the master database cannot be migrated, or was
+  upgraded by a newer version, says that it is the master database.
+- A held file released through a receiver that de-identifies, when the server
+  stopped before it checked the file, is checked by that receiver at the next
+  start. Before, a file held by a later step than its arrival was checked by
+  the receiver it first came to, which could archive it with its identifiers,
+  or, when an import or a transfer had brought it, was removed.
+- A received file whose database row was lost, by a failover to a replica that
+  was behind or a recovery to an earlier time, is no longer removed from the
+  incoming area at the next start. It is removed only when the latest decision
+  made of it let it go, or the catalog and the storage hold it in the form its
+  receiver archives in; otherwise it is taken in again, or held when the
+  archive has it only in the other form ([receiving](docs/use/receiving.md)).
+- A second copy of a received file is kept when the first one's bytes are gone.
+- One unreadable file in the incoming area no longer stops a tenant's start.
+- A file whose header is too long for its series' metadata file (over 1 MiB as
+  JSON, such as an enhanced multi-frame image) was treated as having no
+  attributes. C-FIND, DICOMweb searches of studies and series, a catalog
+  rebuild, the filling of a new search attribute and the explanation of a
+  route now read it. **An edit, a replaced file or a new run of a
+  de-identification profile on such a file left the old values, a patient's
+  name among them, in the search tables**; they are now replaced or emptied. A
+  delete left the series without search values, the undo of an edit of such a
+  file failed, and a move that rewrites the Patient ID could take the patient
+  for one without an ID; it now reads the ID from the file, and says so when
+  no file gives it. Rows an earlier version left wrong stay so
+  until the catalog is rebuilt: run `nopacs job rebuild <tenant> --mode
+  replace` once after the upgrade if you have edited such files.
+- A DICOMweb search of studies or series, and a C-FIND, no longer answer the
+  patient's name of a deleted file until its purge: they read the first file
+  the series still shows.
+- A send job no longer waits for minutes with nothing sending. In a tenant whose
+  senders together have more connections than
+  `sender.tenant-max-associations` (8 unless set), a new or retried job could
+  stay queued although its sender was free; it now starts as soon as a
+  connection ends.
 - Verifying an audit log while the server seals it no longer reports
   "a sealed entry lies past the last checkpoint" for an entry sealed during
   the check: its checkpoint is verified too. An entry no checkpoint covers is

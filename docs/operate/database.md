@@ -94,5 +94,5 @@ restore prints before you rely on it.
 
 Postgres version support, sizing and tuning, and replication of the database are the
 site's. NoPACs needs a database that keeps what it was told to keep: take backups of it
-as you do of any database, as well as the `backup` command, which holds the
+as you do of any database (and, for a second host, [a replica](standby.md)), as well as the `backup` command, which holds the
 configuration and not the catalog (which is rebuilt from the storages).

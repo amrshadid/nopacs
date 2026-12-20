@@ -99,6 +99,8 @@ type Client struct {
 	Downloads nopacsv1connect.DownloadServiceClient
 	// StudyLinks is the StudyLinkService.
 	StudyLinks nopacsv1connect.StudyLinkServiceClient
+	// Datasets is the DatasetService.
+	Datasets nopacsv1connect.DatasetServiceClient
 
 	// health asks the standard health service. Its connect client has no
 	// interceptor, so a call through it never carries the key: the service is
@@ -234,6 +236,7 @@ func New(cfg Config) (*Client, error) {
 		Worklist:    nopacsv1connect.NewWorklistServiceClient(c),
 		Downloads:   nopacsv1connect.NewDownloadServiceClient(c),
 		StudyLinks:  nopacsv1connect.NewStudyLinkServiceClient(c),
+		Datasets:    nopacsv1connect.NewDatasetServiceClient(c),
 		health:      grpchealth.NewClient(connect.NewClient(transport)),
 		base:        strings.TrimSuffix(base, "/"),
 		key:         bearerK,

@@ -28,7 +28,9 @@ curl -sS -X POST "$NOPACS_SERVER/nopacs.v1.DownloadService/CreatePackage" \
 
 `references` are `patient`, `patient/study`, `patient/study/series` or
 `patient/study/series/instance`, by the labels the archive shows; `exclude`
-leaves parts out; `search` adds the series a [search](searching.md) finds. The
+leaves parts out; `search` adds the series a [search](searching.md) finds.
+`dataset`, given alone, takes what a [dataset snapshot](datasets.md#export-the-files)
+names, with the very bytes it names, and lists what is no longer served so. The
 set is resolved once, now, to the instances the tenant holds, each kept with
 its SHA-256 and size as archived, so the same package always holds the same
 files. `PlanPackage` takes the same request and answers what would be made

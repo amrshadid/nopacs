@@ -34,6 +34,8 @@ each include the ones before them:
 | hand a tool a link that works for ten minutes | reader | `nopacs series link lab1 PATIENT/STUDY/SERIES` |
 | read from a viewer or a script | reader | DICOMweb under `/tenants/lab1/dicom-web` ([DICOMweb](../api/dicomweb.md)) |
 | upload a folder of DICOM files from my computer, and see what became of each | writer | `nopacs upload lab1 ./scans` ([uploading](uploading.md)) |
+| write down exactly which images a set is, to cite or to train on | operator | `nopacs dataset snapshot create lab1 --search 'Modality == "CT"'` ([dataset snapshots](datasets.md)) |
+| see what became of the images of a snapshot | reader | `nopacs dataset snapshot resolve lab1 ID` |
 | store files through the API | writer | STOW-RS `POST .../studies` into a STOW receiver |
 | add a scheduled procedure step to the worklist | writer | `nopacs worklist create lab1 --file STEP.json` |
 | watch what is arriving | reader | `nopacs reception list lab1 --in-progress`, `nopacs tenant watch lab1` |

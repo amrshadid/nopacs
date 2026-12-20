@@ -233,7 +233,7 @@ func (r *rig) archiveVia(receiver string, bodies ...[]byte) {
 }
 
 // corpusBytes reads corpus files.
-func corpusBytes(t *testing.T, names ...string) [][]byte {
+func corpusBytes(t testing.TB, names ...string) [][]byte {
 	t.Helper()
 	var out [][]byte
 	for _, n := range names {

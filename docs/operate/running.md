@@ -23,6 +23,18 @@ installation. The data directory also holds `tenants/` (a SQLite file per tenant
 the incoming area, and `run/` (the local socket `nopacs.sock` and the lock that
 keeps a second server away).
 
+`init` asks nothing and never waits for a terminal, so a script, a container or a
+provisioning tool runs it as it is. With `--json` it prints one JSON document
+instead of the text: `schemaVersion`, `dataDir`, `keyFile` (the path, never the
+key), `master` (`kind` is `sqlite` with its `path`, or `external` with the name of
+the environment variable that holds the address, never the address) and
+`serveCommand`. A script reads the key file's place from it, and the exit status
+tells whether the installation was made:
+
+```sh
+nopacs-server init --data-dir /var/lib/nopacs --json
+```
+
 To keep the master database in Postgres instead, name an environment variable
 that holds its address: `MASTER_DB='postgres://...' nopacs-server init --data-dir ...
 --master-env MASTER_DB`, and pass the same `--master-env` to `serve`. An address

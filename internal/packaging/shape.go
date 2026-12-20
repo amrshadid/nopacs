@@ -139,7 +139,7 @@ func (s Shape) room(r PartReserve, n int) []pack.Member {
 		return nil
 	}
 	name := ""
-	for _, f := range []string{tenant.PackageFileDICOMDIR, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL, tenant.PackageFileLeftOut} {
+	for _, f := range []string{tenant.PackageFileDICOMDIR, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL, tenant.PackageFileLeftOut, tenant.PackageFileDataset} {
 		if len(f) > len(name) {
 			name = f
 		}
@@ -322,7 +322,7 @@ func (s Shape) Rows(items []Item, t Template, crcs map[string]tenant.CRC32, room
 		if s.Layout != tenant.PackageBagIt {
 			// The manifest and the files the archive writes itself sit at the
 			// folder's top, where a member's own path could land.
-			reserved = []string{pack.PlainManifest, tenant.PackageFileLeftOut, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL}
+			reserved = []string{pack.PlainManifest, tenant.PackageFileLeftOut, tenant.PackageFileMetadataCSV, tenant.PackageFileMetadataJSONL, tenant.PackageFileDataset}
 		}
 		paths = pack.UniquePathsAvoiding(reserved, paths)
 	}

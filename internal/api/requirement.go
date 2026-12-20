@@ -649,6 +649,28 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
 	}),
 
+	// DatasetService: operator on the tenant to make and delete a snapshot,
+	// reader to read one. The object is the snapshot's id when it has the form
+	// of one; a search or a UID a request gives is never recorded.
+	nopacsv1connect.DatasetServiceCreateDatasetProcedure: byMessage(func(r *v1.CreateDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{}
+	}),
+	nopacsv1connect.DatasetServiceGetDatasetProcedure: byMessage(func(r *v1.GetDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DatasetServiceListDatasetsProcedure: byMessage(func(r *v1.ListDatasetsRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
+	}),
+	nopacsv1connect.DatasetServiceListDatasetMembersProcedure: byMessage(func(r *v1.ListDatasetMembersRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DatasetServiceResolveDatasetProcedure: byMessage(func(r *v1.ResolveDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
+	}),
+	nopacsv1connect.DatasetServiceDeleteDatasetProcedure: byMessage(func(r *v1.DeleteDatasetRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: jobObject(r.GetId())}
+	}),
+
 	// SenderService: admin on the tenant to change or test a sender, reader
 	// to read one; the object is the sender's name, recorded only when it
 	// passes the rule of a sender's name. JobService: operator on the tenant

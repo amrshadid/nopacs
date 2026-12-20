@@ -375,6 +375,15 @@ func Contract() Table {
 		nopacsv1connect.StudyLinkServiceListStudyLinksProcedure:  onTenant(func() *nopacsv1.ListStudyLinksRequest { return &nopacsv1.ListStudyLinksRequest{} }, master.RoleReader),
 		nopacsv1connect.StudyLinkServiceRevokeStudyLinkProcedure: onTenant(func() *nopacsv1.RevokeStudyLinkRequest { return &nopacsv1.RevokeStudyLinkRequest{} }, master.RoleReader),
 
+		// DatasetService: operator on the tenant to make or delete a snapshot,
+		// reader to read, resolve or export one.
+		nopacsv1connect.DatasetServiceCreateDatasetProcedure:      onTenant(func() *nopacsv1.CreateDatasetRequest { return &nopacsv1.CreateDatasetRequest{} }, master.RoleOperator),
+		nopacsv1connect.DatasetServiceGetDatasetProcedure:         onTenant(func() *nopacsv1.GetDatasetRequest { return &nopacsv1.GetDatasetRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceListDatasetsProcedure:       onTenant(func() *nopacsv1.ListDatasetsRequest { return &nopacsv1.ListDatasetsRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceListDatasetMembersProcedure: onTenant(func() *nopacsv1.ListDatasetMembersRequest { return &nopacsv1.ListDatasetMembersRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceResolveDatasetProcedure:     onTenant(func() *nopacsv1.ResolveDatasetRequest { return &nopacsv1.ResolveDatasetRequest{} }, master.RoleReader),
+		nopacsv1connect.DatasetServiceDeleteDatasetProcedure:      onTenant(func() *nopacsv1.DeleteDatasetRequest { return &nopacsv1.DeleteDatasetRequest{} }, master.RoleOperator),
+
 		// WebhookService: "admin on the tenant." to make, change, control or
 		// test a webhook, "reader on the tenant." to read one.
 		nopacsv1connect.WebhookServiceCreateWebhookProcedure:       onTenant(func() *nopacsv1.CreateWebhookRequest { return &nopacsv1.CreateWebhookRequest{} }, master.RoleAdmin),

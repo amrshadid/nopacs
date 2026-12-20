@@ -19,6 +19,7 @@ SERVICE_ATTRIBUTES = {
     "CatalogService": "catalog",
     "CorrectionService": "corrections",
     "DataService": "data",
+    "DatasetService": "datasets",
     "DeidService": "deid",
     "JobService": "jobs",
     "MetadataService": "metadata",

@@ -511,6 +511,8 @@ func TestSettingCommands(t *testing.T) {
 			"backup.max-duration             6h               built-in default\n"+
 			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
+			"dataset.members                 200000           built-in default\n"+
+			"dataset.snapshots               1000             built-in default\n"+
 			"deface                          off              built-in default\n"+
 			"deface.masked-pictures          false            built-in default\n"+
 			"deid.base-profile                                built-in default\n"+

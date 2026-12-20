@@ -365,7 +365,9 @@ the preview says why:
 
 ```text
 Refused: the tenant's profile research@1 takes SeriesDescription (0008,103E) out (remove, rule "e1-0008103e", from the base annex-e/basic:2026d): an edit does not put back what de-identification takes out
-``` Each instance gets a
+```
+
+Each instance gets a
 later revision written by the DICOM library, through the path a replace takes:
 its bytes read and checked against the catalog, the changes made on its data
 set, the new file judged, put at its revision key and read back, each series'
@@ -502,7 +504,8 @@ It stays owed, and is tried again at each pass of the server's corrections (and
 at a start), while a storage or the database does not answer or a hold covers
 the destination or a study; it is made once the hold is released. An edit the
 profile or its de-identification check refuses for good (or whose character set would not be
-kept), or a destination whose files hold no Patient ID, ends the rewrite: the
+kept), a destination whose files hold no Patient ID, or a file too damaged to
+read the Patient ID from, ends the rewrite: the
 move stands, and `nopacs correction show` and the API's correction answer it
 with `Identity rewrite: refused` and the reason (a fixed phrase, never a value).
 Each edit is recorded with the id of its move, so the rewrite finds it again

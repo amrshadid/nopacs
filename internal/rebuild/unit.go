@@ -48,6 +48,9 @@ type unitRun struct {
 	ctx  context.Context
 	lost atomic.Bool
 	job  tenant.Job
+	// headerLimit is the header bound as the build began (Config.HeaderLimit),
+	// 0 for the default.
+	headerLimit int64
 }
 
 // work works one claimed unit to its end, or until it must stop or an
@@ -376,6 +379,14 @@ func (u *unitRun) build() error {
 		return err
 	}
 	auth := recordAuth{tenantID: tenantID, keys: u.sup.cfg.Keys, manifestKey: u.manifestKeyOnce(tenantID)}
+	if limit := u.sup.cfg.HeaderLimit; limit != nil {
+		ctx, cancel := u.op()
+		u.headerLimit, err = limit(ctx)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
 	stores := u.sup.cfg.OpenStorages(u.t.name, u.p)
 	defer stores.Close()
 	for _, name := range names {
@@ -477,7 +488,7 @@ func (u *unitRun) build() error {
 // buildSeries reads one series and writes it into the shadow, or what of it was
 // left out and why.
 func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides, auth recordAuth, prog tenant.RebuildProgress) (tenant.RebuildProgress, error) {
-	r, err := readSeries(u.ctx, st, storage, k.path, h, auth)
+	r, err := readSeries(u.ctx, st, storage, k.path, h, auth, u.headerLimit)
 	if err != nil {
 		return prog, err
 	}
@@ -491,6 +502,10 @@ func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides
 		u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
 			"reason", r.unreadable)
 		return leaveOut(tenant.TallyLeftOutUnreadable, r.files, r.bytes)
+	}
+	if r.noValues {
+		u.log.Warn("rebuilds: a series is cataloged with no search values: they are in a file that is missing, damaged, not online or of a header past the limit",
+			"patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series)
 	}
 	key := hideKey(k.path, r.series.SeriesUID)
 	if h.seriesList[key] {

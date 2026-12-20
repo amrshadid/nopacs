@@ -340,7 +340,7 @@ func (a *Area) Commit(path string) error {
 const renameLooks = 3
 
 // Unrecord renames a recorded file back to its landed name, so a restart that
-// finds it with no row checks and records it again instead of removing it.
+// finds it with no row checks and records it again as one never recorded.
 // A file already landed is left as it is.
 func (a *Area) Unrecord(path string) error {
 	_, id, err := ParsePath(path)
@@ -411,7 +411,8 @@ func (a *Area) Exists(path string) (bool, error) {
 // Remove removes the file at a recorded path under both of its names, and
 // the file made from it (Derive); one left half written is found and
 // removed at the next start. A file that is not there is not an error. The removal is not synced: a file that
-// comes back after a crash has no row, and is removed again at start.
+// comes back after a crash has no row, and is removed again at start for
+// what the database shows of it.
 func (a *Area) Remove(path string) error {
 	if _, _, err := ParsePath(path); err != nil {
 		return err

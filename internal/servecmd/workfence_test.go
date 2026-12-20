@@ -146,8 +146,10 @@ func newRegistryRig(t *testing.T) *registryRig {
 	keys := testkit.InstallationKeys(t)
 	r.drv = &countingDriver{inner: driver.SQLiteTenants{DataDir: data}}
 	var work atomic.Pointer[tenantWork]
+	// Two minutes for a tenant made from nothing: a slow machine that syncs
+	// every commit of every migration took more than thirty seconds.
 	r.reg, err = registry.New(registry.Config{Master: m, Keys: keys, Drivers: map[string]registry.Driver{driver.SQLiteDriver: r.drv},
-		Now: time.Now, Interval: time.Hour, OpenTimeout: 30 * time.Second, PingTimeout: 10 * time.Second, MaxOpening: 2,
+		Now: time.Now, Interval: time.Hour, OpenTimeout: 2 * time.Minute, PingTimeout: 10 * time.Second, MaxOpening: 2,
 		Fence: fenceNotice(func(context.Context, string, string, tenant.Store) (string, error) {
 			r.fences.Add(1)
 			if r.fenced.Load() {

@@ -83,6 +83,23 @@ func (c candidate) values(v tenant.SearchValues, names []string) {
 	}
 }
 
+// setPersonNames puts the names of the attributes tags the candidate holds
+// as the archived header has them (personNames). With names nil the header
+// could not say, and the search tables' value stays: the same text, so the
+// row is matched and answered by it rather than lost.
+func (c candidate) setPersonNames(tags []uint32, names map[uint32]string) {
+	if names == nil {
+		return
+	}
+	for _, t := range tags {
+		if _, had := c[t]; !had {
+			continue
+		}
+		delete(c, t)
+		c.set(t, names[t])
+	}
+}
+
 // allValues puts every search attribute value v holds.
 func (c candidate) allValues(v tenant.SearchValues) {
 	for _, a := range search.Attributes() {

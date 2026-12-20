@@ -10,6 +10,8 @@ const (
 	topicLinks      topic = "links"
 	// topicPackages is the page of download packages.
 	topicPackages topic = "packages"
+	// topicDatasets is the page of dataset snapshots.
+	topicDatasets topic = "datasets"
 	// topicStudyLinks is the page of study links.
 	topicStudyLinks topic = "studylinks"
 )
@@ -99,6 +101,28 @@ func pagesFeeds() map[topic]helpPage {
 				cmd("nopacs dataset package revoke <tenant> <id> --yes", "end a link now"),
 			},
 			more: "docs/use/packages.md",
+		},
+		topicDatasets: {
+			name: "dataset snapshots",
+			what: []string{
+				"A dataset snapshot is a list that never changes: the instances a search or a list of UIDs named at one moment, each with the SHA-256 and size of its bytes, its revision and the profile that de-identified it. Make one before a model is trained or a study run, and which images it used has an exact answer later.",
+				"One digest stands for the whole list. Put it in a paper or beside the model: whoever keeps the list checks it with sha256sum, without the archive.",
+				"A snapshot copies no file and keeps none. A delete, a purge, a hold and a retention rule act as if it did not exist. Its instances are current (the same bytes are served), superseded (replaced or edited since), withdrawn (deleted) or offline (the same bytes, out of reach now). To keep the files, export the snapshot: a download package of those very bytes, which names what it lacks.",
+			},
+			keys: []keyHelp{
+				{"a", "make a snapshot of what a search finds (operator)"},
+				{"enter", "the selected snapshot: its moment, its size, its digest and its making"},
+				{"i", "on a snapshot: its instances, and what became of each"},
+				{"e", "on a snapshot: export its files as a download package, with the plan first"},
+				{"d", "on a snapshot: delete the list, and no file; asks for its id (operator)"},
+			},
+			cmds: []keyHelp{
+				cmd("nopacs dataset snapshot create <tenant> --search 'Modality == \"MR\"'", "make one"),
+				cmd("nopacs dataset snapshot resolve <tenant> <id>", "what became of each instance"),
+				cmd("nopacs dataset snapshot members <tenant> <id> --lines", "the list, as its digest is of it"),
+				cmd("nopacs dataset package create <tenant> --snapshot <id> --layout bagit", "export the files"),
+			},
+			more: "docs/use/datasets.md",
 		},
 		topicStudyLinks: {
 			name: "study links",

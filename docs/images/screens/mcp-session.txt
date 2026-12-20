@@ -32,13 +32,13 @@ this computer (take_data_to_this_computer): search, then download_data, then man
 "serverInfo": {"name": "nopacs", "version": "v0.0.0-dev"}}
   -> notifications/initialized
   -> tools/list
-<- 54 tools: list_tenants, list_patients, list_studies, list_series, search, search_attributes, series_metadata, study_completion,
+<- 55 tools: list_tenants, list_patients, list_studies, list_series, search, search_attributes, series_metadata, study_completion,
 list_jobs, get_job, job_report, export_search, agent_guide, show_record, job_details, read_storage, read_endpoints, read_profiles,
 read_routes, read_access, read_audit, read_retention, read_held, read_tenant, read_topics, view_images, contexts, key_request_status,
 dicomdir_tree, upload_selection, upload_files, download_data, send_data, manage_settings, manage_tenants, manage_keys, manage_grants,
 manage_storages, manage_receivers, manage_peers, manage_profiles, manage_routes, manage_retention, manage_quarantine, manage_corrections,
-manage_jobs, saved_searches, add_topics, remove_topics, change_topics_by_search, manage_packages, manage_study_links, verify_audit,
-command_help
+manage_jobs, saved_searches, add_topics, remove_topics, change_topics_by_search, manage_packages, manage_study_links, manage_datasets,
+verify_audit, command_help
    (29 of them only read; the rest are the manage_ tools that change settings, each in two calls: a preview, then the change)
   -> prompts/list
 <- {"prompts": [{"arguments": [], "description": "Five steps with the tools of this server: the tenants, the patients and counts, a search,

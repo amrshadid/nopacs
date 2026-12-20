@@ -38,11 +38,12 @@ func newRebuilds(d Deps, reg *registry.Registry, wake func(tenantName string), d
 		OpenStorages: func(name string, p tenant.Pipeline) rebuild.Storages {
 			return checkedread.NewStores(opener, tenantID, p, name)
 		},
-		Wake:     wake,
-		Logger:   d.Log,
-		Keys:     d.Keys,
-		TenantID: tenantID,
-		Drain:    drain.DrainForRebuild,
+		HeaderLimit: values.HeaderLimit,
+		Wake:        wake,
+		Logger:      d.Log,
+		Keys:        d.Keys,
+		TenantID:    tenantID,
+		Drain:       drain.DrainForRebuild,
 		// Each correction record is applied as its row says: a delete a
 		// stop left prepared, or one undone or abandoned whose record lags,
 		// hides nothing; the drain has settled those already, and this

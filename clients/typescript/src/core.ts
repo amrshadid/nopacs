@@ -9,6 +9,7 @@ import { BackupService } from "./gen/nopacs/v1/backup_pb.js";
 import { CatalogService } from "./gen/nopacs/v1/catalog_pb.js";
 import { CorrectionService } from "./gen/nopacs/v1/correction_pb.js";
 import { DataService } from "./gen/nopacs/v1/data_pb.js";
+import { DatasetService } from "./gen/nopacs/v1/dataset_pb.js";
 import { DeidService } from "./gen/nopacs/v1/deid_pb.js";
 import { JobService } from "./gen/nopacs/v1/job_pb.js";
 import { MetadataService } from "./gen/nopacs/v1/metadata_pb.js";
@@ -110,6 +111,8 @@ export interface NopacsClients {
   readonly corrections: Client<typeof CorrectionService>;
   /** Pixel and other bulk data of a tenant. */
   readonly data: Client<typeof DataService>;
+  /** Dataset snapshots: frozen lists of instances, what became of them and their digest. */
+  readonly datasets: Client<typeof DatasetService>;
   /** The forward lookup of a value's codes, and the lookup tables of a tenant. */
   readonly deid: Client<typeof DeidService>;
   /** Jobs of a tenant, such as sending a study to a sender or importing a directory, and their failures. */
@@ -329,6 +332,7 @@ export function createClients(transport: Transport, options: ClientsOptions = {}
     catalog: make(CatalogService),
     corrections: make(CorrectionService),
     data: make(DataService),
+    datasets: make(DatasetService),
     deid: make(DeidService),
     jobs: make(JobService),
     metadata: make(MetadataService),

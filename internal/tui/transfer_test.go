@@ -49,6 +49,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expectRow("The receiver de-identifies", "no: archived as received")
 	r.expectRow("Instances it would refuse", "0")
 	r.expectRow("Topics", "not carried")
+	r.expectRow("Snapshots", "not carried")
 
 	r.key("c")
 	r.expect("This copies 3 instances into t001")
@@ -67,6 +68,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expectRow("To tenant", "t001")
 	r.expectRow("Through", "xfer")
 	r.expectRow("Topics", "not carried")
+	r.expectRow("Snapshots", "not carried")
 	r.expectRow("Step", "○ listing")
 	r.expectWhole("0 of 0 instances found in the target")
 	r.expectRow("Failed", "0")

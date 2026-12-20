@@ -160,12 +160,21 @@ func (s *Server) packageOf(tenant string, refs, exclude []string, search string,
 	return p, parts, nil
 }
 
+// packageRefs is a request's references, or one that stands for the members of
+// the snapshot it names.
+func packageRefs(refs []string, dataset string) []string {
+	if dataset != "" {
+		return []string{"pat-01/stu-01/ser-01/" + dataset}
+	}
+	return refs
+}
+
 // PlanPackage answers what the request would make, and keeps nothing.
 func (h downloadHandler) PlanPackage(_ context.Context, req *v1.PlanPackageRequest) (*v1.PlanPackageResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	p, parts, err := h.s.packageOf(req.GetTenant(), req.GetReferences(), req.GetExclude(), req.GetSearch(), req.GetFormat(), req.GetLayout(), req.GetPathTemplate(), req.GetPartBytes(), req.GetDescription())
+	p, parts, err := h.s.packageOf(req.GetTenant(), packageRefs(req.GetReferences(), req.GetDataset()), req.GetExclude(), req.GetSearch(), req.GetFormat(), req.GetLayout(), req.GetPathTemplate(), req.GetPartBytes(), req.GetDescription())
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +190,7 @@ func (h downloadHandler) CreatePackage(_ context.Context, req *v1.CreatePackageR
 	if req.GetTransferSyntax() != "" {
 		return nil, fault.New(fault.Precondition, "a transfer syntax is not served")
 	}
-	p, parts, err := s.packageOf(req.GetTenant(), req.GetReferences(), req.GetExclude(), req.GetSearch(), req.GetFormat(), req.GetLayout(), req.GetPathTemplate(), req.GetPartBytes(), req.GetDescription())
+	p, parts, err := s.packageOf(req.GetTenant(), packageRefs(req.GetReferences(), req.GetDataset()), req.GetExclude(), req.GetSearch(), req.GetFormat(), req.GetLayout(), req.GetPathTemplate(), req.GetPartBytes(), req.GetDescription())
 	if err != nil {
 		return nil, err
 	}

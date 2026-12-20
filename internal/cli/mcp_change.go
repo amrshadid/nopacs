@@ -619,7 +619,12 @@ func (t *mcpTools) runArgv(ctx context.Context, path string, argv []string, stdi
 	sub := &app{env: env, args: argv, shared: t.c}
 	root := sub.newRoot()
 	root.SetArgs(argv)
-	if _, err := root.ExecuteContextC(ctx); err != nil {
+	var said *answeredError
+	if _, err := root.ExecuteContextC(ctx); errors.As(err, &said) {
+		// The command answered whole and only its exit code says what the
+		// answer holds; a note says it here.
+		_, _ = io.WriteString(errs, "\n"+said.Error()+"\n")
+	} else if err != nil {
 		return mcpRun{}, t.commandError(path, err)
 	}
 	return mcpRun{stdout: out.String(), stderr: errs.String(), cut: out.cut}, nil

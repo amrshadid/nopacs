@@ -4,10 +4,12 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -76,6 +78,25 @@ func discValues(t *testing.T, names ...string) []string {
 		t.Fatalf("found only %q in the corpus files: the test would prove little", out)
 	}
 	return out
+}
+
+// confirmTokenIn finds a preview's confirm token.
+var confirmTokenIn = regexp.MustCompile(`"confirmToken":"([^"]*)"`)
+
+// withoutConfirmTokens returns text with the value of each confirm token taken
+// out, and the bytes those tokens hold. A token is random bytes and a seal in
+// base64url, in which a word as short as "Uid" appears by chance, about once
+// in a thousand runs; what it holds is searched decoded instead.
+func withoutConfirmTokens(t *testing.T, text string) (rest, tokens string) {
+	t.Helper()
+	for _, m := range confirmTokenIn.FindAllStringSubmatch(text, -1) {
+		b, err := base64.RawURLEncoding.DecodeString(m[1])
+		if err != nil {
+			t.Fatalf("a confirm token that is not base64url: %v", err)
+		}
+		tokens += string(b) + "\n"
+	}
+	return confirmTokenIn.ReplaceAllString(text, `"confirmToken":""`), tokens
 }
 
 // TestMCPDiscTreeAnswersHandlesAndCountsOnly guards dicomdir_tree: the
@@ -162,9 +183,14 @@ func TestMCPDiscAnswersCarryNoValueOfTheDisc(t *testing.T) {
 	ask("a token of another disc", "upload_selection", `{"tenant":"lab1","path":"cd-01","select":["P1.ST1"],"confirm_token":"`+token+`"}`)
 	ask("no disc", "dicomdir_tree", `{"path":"cd-01/SUB"}`)
 	for name, text := range answers {
+		text, tokens := withoutConfirmTokens(t, text)
 		for _, s := range secrets {
 			if strings.Contains(text, s) {
 				t.Errorf("%s answers %q:\n%s", name, s, text)
+			}
+			// A short word can stand in random bytes by chance.
+			if len(s) >= 8 && strings.Contains(tokens, s) {
+				t.Errorf("%s answers a confirm token that holds %q", name, s)
 			}
 		}
 	}

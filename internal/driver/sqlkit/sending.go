@@ -166,6 +166,11 @@ func Rebind(query string) string {
 	if v, ok := rebound.Load(query); ok {
 		return v.(string)
 	}
+	if !strings.Contains(query, "?") {
+		// Nothing to rewrite, and not remembered: a search's own text, which a
+		// caller chooses, already numbers its parameters.
+		return query
+	}
 	var b strings.Builder
 	n := 0
 	for i := 0; i < len(query); i++ {

@@ -192,6 +192,10 @@ type lines struct {
 	// read is the bytes of metadata files read so far, and max its bound,
 	// 0 for none.
 	read, max int64
+	// headers is the bytes of data sets read from instances' files for the
+	// results of studies and series (seriesLines.ofFile), bounded apart from
+	// read by webMaxMetadataRead.
+	headers int64
 }
 
 // newLines returns the metadata files of a request, none open yet, read
@@ -336,17 +340,19 @@ func (sl *seriesLines) full(ctx context.Context, held tenant.SeriesInstance) (si
 	return in, nil
 }
 
-// first returns the data set of the first instance's line of the series'
-// metadata file, as DICOM JSON keyed by tag: what a search answers of a
-// study or a series beyond what the catalog holds. A line without its data
-// set (omitted for its size) answers nothing.
-func (sl *seriesLines) first(ctx context.Context) (map[string]json.RawMessage, error) {
+// lowest returns the line of the instance uid, the lowest the catalog shows
+// of the series: its data set is what a search answers of a study or a series
+// beyond what the catalog holds. It is the file's first line but when a
+// delete hides the instances before it, whose lines stay until the purge. A
+// line that omitted its data set for its length says nothing of what the
+// instance holds (fillOmitted).
+func (sl *seriesLines) lowest(ctx context.Context, uid string) (sidecar.Instance, error) {
 	rc, err := sl.src.store.Read(ctx, sl.src.key, 0, -1)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
-		return nil, fault.Wrap(fault.DataLoss, err, messageNoSidecar)
+		return sidecar.Instance{}, fault.Wrap(fault.DataLoss, err, messageNoSidecar)
 	case err != nil:
-		return nil, storageFailure(err, "the series' metadata file cannot be read")
+		return sidecar.Instance{}, storageFailure(err, "the series' metadata file cannot be read")
 	}
 	defer func() { _ = rc.Close() }()
 	// One line a result, and at most a page's results: not counted toward
@@ -355,11 +361,42 @@ func (sl *seriesLines) first(ctx context.Context) (map[string]json.RawMessage, e
 	in, _, err := sidecar.NewReader(rc).Next()
 	switch {
 	case errors.Is(err, io.EOF), errors.Is(err, sidecar.ErrFormat), errors.Is(err, sidecar.ErrOrder):
-		return nil, fault.Wrap(fault.DataLoss, err, messageBadSidecar)
+		return sidecar.Instance{}, fault.Wrap(fault.DataLoss, err, messageBadSidecar)
 	case err != nil:
-		return nil, storageFailure(err, "the series' metadata file cannot be read")
+		return sidecar.Instance{}, storageFailure(err, "the series' metadata file cannot be read")
 	}
-	return datasetMembers(in.Dataset), nil
+	if in.SOPInstanceUID == uid {
+		return in, nil
+	}
+	_, after, in, err := sl.src.lineOf(ctx, uid, nil)
+	if err != nil {
+		return in, err
+	}
+	_ = after.Close()
+	return in, nil
+}
+
+// ofFile returns the data set of the instance held read from its file, for
+// the result of a study or a series whose line omitted it. The headers one
+// request reads so are bounded together by webMaxMetadataRead: each is read
+// within what the ones before left, a header refused as too long counted as
+// all that was read of it. Past the bound it is errMetadataBudget, and the
+// caller answers from the search tables.
+func (sl *seriesLines) ofFile(ctx context.Context, held tenant.SeriesInstance) (map[string]json.RawMessage, error) {
+	left := webMaxMetadataRead - sl.owner.headers
+	if left <= 0 {
+		return nil, errMetadataBudget
+	}
+	js, err := sl.src.plainDataset(ctx, held, left)
+	var tooLarge *header.TooLargeError
+	if errors.As(err, &tooLarge) {
+		sl.owner.headers += min(left, sl.src.headerBound())
+	}
+	if err != nil {
+		return nil, err
+	}
+	sl.owner.headers += int64(len(js))
+	return datasetMembers(js), nil
 }
 
 // datasetMembers returns the members of a line's data set, or nil for a

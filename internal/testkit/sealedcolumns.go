@@ -25,6 +25,7 @@ var plainColumns = map[string]string{
 	"correction_edits.new_line":     "a manifest's line",
 	"correction_edits.restore_line": "a manifest's line",
 	"corrections.restore_line":      "a manifest's line",
+	"datasets.digest":               "a snapshot's SHA-256",
 	"import_arrivals.path_key":      "a path's digest",
 	"import_files.path_key":         "a path's digest",
 	"import_units.cursor_key":       "a path's digest",

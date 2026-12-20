@@ -233,7 +233,8 @@ type archivedInstance struct {
 
 // archivedFirst reads the header of the instance id of the series at path,
 // or of its first instance by SOP Instance UID for id "", from the series'
-// metadata file: one bounded read of one line. A series or instance the
+// metadata file: one bounded read of one line, and of the instance's own
+// header when the line omitted it for its length. A series or instance the
 // tenant does not hold is NotFound; a metadata file missing or damaged, or
 // one that does not hold the instance's header, is data loss.
 func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName string, path label.Path, id string, stores *checkedread.Stores) (archivedInstance, error) {
@@ -271,7 +272,14 @@ func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName 
 		return archivedInstance{}, err
 	}
 	_ = rc.Close()
-	if line.DatasetOmitted || len(line.Dataset) == 0 {
+	js := []byte(line.Dataset)
+	if line.DatasetOmitted {
+		// Too long for its line, not lost: the instance's file holds it.
+		if js, err = src.plainDataset(ctx, held, 0); err != nil {
+			return archivedInstance{}, err
+		}
+	}
+	if len(js) == 0 {
 		return archivedInstance{}, fault.New(fault.DataLoss, "the instance's header is not in its series' metadata file")
 	}
 	// The header was written by the archive and is read only to be shown:
@@ -280,7 +288,7 @@ func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName 
 	// on every dry run.
 	quiet := config.WithLogger(ctx, slog.New(slog.DiscardHandler))
 	ds := dataset.NewDataset()
-	if err := ds.FromDICOMJSONStringWithContext(quiet, string(line.Dataset)); err != nil {
+	if err := ds.FromDICOMJSONStringWithContext(quiet, string(js)); err != nil {
 		return archivedInstance{}, fault.New(fault.DataLoss, messageBadSidecar)
 	}
 	out := archivedInstance{held: held, ds: ds}

@@ -75,10 +75,10 @@ def make_study(corpus, out_dir, name, pid, sources, series_per=1):
 class Proof(Reporting, Programs):
     """The run: its work directory, the server it runs, and its results."""
 
-    def __init__(self, args, prefix="nopacs-whole."):
+    def __init__(self, args, prefix="nopacs-whole.", under="/tmp"):
         self.args = args
         # A short directory: the local socket's path must fit the 104 bytes a Unix socket address holds on macOS.
-        self.work = tempfile.mkdtemp(prefix=prefix, dir="/tmp")
+        self.work = tempfile.mkdtemp(prefix=prefix, dir=under)
         os.chmod(self.work, 0o700)
         self.data = os.path.join(self.work, "data")
         self.bin = os.path.join(self.work, "nopacs")

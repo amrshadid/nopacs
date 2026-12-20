@@ -37,6 +37,7 @@ var placeSamples = map[string]placeArgs{
 	"hold":       {name: "hold-1"},
 	"package":    {name: "pkg-1"},
 	"study link": {name: "slink-1"},
+	"snapshot":   {name: "snap-1"},
 	"rule":       {name: "review"},
 	"transfer":   {name: "xfer-1"},
 	"template":   {name: "ACME Imaging", other: "Scan One"},
@@ -63,6 +64,8 @@ func placeFixture(f *fakeserver.Server) {
 	f.AddPixelTemplate("lab1", &v1.PixelTemplate{Manufacturer: "ACME Imaging", Model: "Scan One", Rows: 480, Columns: 640,
 		Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 40}}})
 	f.AddHold("lab1", &v1.Hold{Id: "hold-1", Reason: "a study under review", State: v1.HoldState_HOLD_STATE_ACTIVE})
+	f.AddDataset("lab1", &v1.Dataset{Id: "snap-1", CreateTime: timestamp(-1), Description: "training set"},
+		&v1.ResolvedDatasetMember{State: v1.DatasetMemberState_DATASET_MEMBER_STATE_CURRENT, Member: &v1.DatasetMember{SopInstanceUid: "2.25.5", Revision: 1, Size: 10, Sha256: "ab"}})
 	f.AddStudyLink("lab1", &v1.StudyLink{Id: "slink-1", State: v1.StudyLinkState_STUDY_LINK_STATE_OPEN, Study: "pat-u7ltdkd4/stu-k9w0p4ra", StudyUid: "2.25.1",
 		CreateTime: timestamp(-1), ExpireTime: timestamp(24), KeyId: "k1"})
 	f.AddPackage("lab1", &v1.DownloadPackage{Id: "pkg-1", State: v1.PackageState_PACKAGE_STATE_READY, Format: v1.PackageFormat_PACKAGE_FORMAT_TAR, Files: 3, Bytes: 4096,

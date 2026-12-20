@@ -20,10 +20,9 @@ Both are static programs with no libraries to install.
 
 ## What exists today
 
-The first release, v0.1.0-rc.1, is a pre-release: it runs, but a later build may change
-the databases' schema with no way to carry data across
-([upgrading](../operate/upgrading.md)), so keep no data in it that you cannot send
-again. There are three ways to install: download the programs, pull the container
+The first release, v0.1.0-rc.1, is a pre-release: a later version
+upgrades an installation made with it in place, when its server starts
+([upgrading](../operate/upgrading.md)). Make a backup first, as before any upgrade. There are three ways to install: download the programs, pull the container
 image, or build from source.
 
 ## From a release binary
@@ -70,7 +69,7 @@ bin/nopacs-server version
 ```
 
 The two `version` lines are the same. `make build VERSION=v0.1.0` builds both
-for Linux (amd64, arm64 and 386), macOS (arm64) and Windows (amd64), with the
+for Linux (amd64, arm64 and 386), macOS (amd64 and arm64) and Windows (amd64), with the
 version stamped in, into `bin/`.
 
 Put the programs where your `PATH` finds them (`/usr/local/bin`, say).
@@ -245,12 +244,10 @@ Why each option is safe for this server, from what it writes and opens:
 - **The log** goes to the journal: `journalctl -u nopacs`, in JSON unless
   `--log-format text`.
 
-This unit was written from reading the server, not run under systemd: this page
-was written on a machine that has none, so `systemd-analyze verify
-nopacs.service` was not run either. Run it, and `systemd-analyze security
-nopacs.service`, before relying on it, and start with the options after
-`UMask` commented out if the server does not start, to find which one is wrong
-for your system. [Is the server up](../operate/health.md) says how to tell it
+`make check-install-systemd` runs this page under systemd on Debian 12, in a
+container: `systemd-analyze verify` accepts the unit, and a study is sent and
+read back. Other systems were not tried. If the server does not start on yours,
+comment out the options after `UMask` to find which one is wrong for it. [Is the server up](../operate/health.md) says how to tell it
 works.
 
 ## Run it in a container

@@ -56,7 +56,8 @@ docker volume create nopacs-archive
 docker run --name nopacs-init -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs init
 ```
 
-It prints where the key file is. `init` refuses a volume that already holds an
+It prints where the key file is; with `--json` after `init` it prints that place
+and the rest of what it made as one JSON document, for a script. `init` refuses a volume that already holds an
 installation, so a second run changes nothing. For a Postgres master database,
 give the address in an environment variable of your choosing and name it:
 `docker run ... -e MASTER_DB='postgres://...' IMAGE init --master-env MASTER_DB`
@@ -323,7 +324,9 @@ both, and the key file apart:
 
 ## Check what you pulled
 
-A release's image is signed by the workflow that built it. `gh attestation
+A release's image is signed by the workflow that built it, and the workflow
+scans it for known vulnerabilities before pushing it: a critical one that has a
+fix stops the release. `gh attestation
 verify oci://ghcr.io/amrshadid/nopacs:0.1.0-rc.1 --repo amrshadid/nopacs` checks
 that this digest was built from this repository by its release workflow;
 `docker buildx imagetools inspect ghcr.io/amrshadid/nopacs:0.1.0-rc.1` lists the two

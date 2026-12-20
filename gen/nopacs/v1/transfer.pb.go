@@ -298,7 +298,8 @@ func (x *Transfer) GetDeleteCorrectionId() string {
 }
 
 // TransferPreview is what a transfer would do, as the catalog and the
-// target's receiver stand now. Topics are never carried, so it counts none.
+// target's receiver stand now. Topics and dataset
+// snapshots are never carried, so it counts none.
 type TransferPreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The studies it covers in the source.

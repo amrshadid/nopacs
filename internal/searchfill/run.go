@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/receive/storedheader"
 	"github.com/amrshadid/nopacs/internal/search"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -39,6 +40,10 @@ type Config struct {
 	Store Store
 	// Storages opens the storages the series' metadata is read from.
 	Storages func(ctx context.Context) (Storages, error)
+	// HeaderLimit returns the most bytes of a file read as its header
+	// (receiver.header-limit), for a series whose metadata file omitted the
+	// data set its values are read from; nil is header.MaxHeader.
+	HeaderLimit func(ctx context.Context) (int64, error)
 	// Page is how many series one write holds, 1 to tenant.MaxSearchBackfillPage;
 	// zero is DefaultPage.
 	Page int
@@ -56,6 +61,13 @@ const MaxStalePages = 3
 // DefaultPage is the series one write holds when Config.Page is zero: a page
 // is one transaction of a few hundred rows, each a row and its values.
 const DefaultPage = 200
+
+// maxPageHeaders is the bytes of headers the rows of one page carry to their
+// write (search.Row.Header) before the page ends: a header a metadata file
+// holds is at most sidecar.MaxDataset long, but one read from its instance's
+// file may be as long as the header limit, and a page of those would hold
+// hundreds of them at once.
+const maxPageHeaders = 64 << 20
 
 // Runner runs search backfill jobs.
 type Runner struct {
@@ -128,7 +140,7 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			return res, nil
 		}
 		rows := make([]tenant.SearchBackfillRow, 0, len(seriesList))
-		carried := 0
+		carried, headers := 0, 0
 		for _, s := range seriesList {
 			row, lines, skipped, err := r.read(ctx, sts, s, instances)
 			if err != nil {
@@ -154,6 +166,9 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			carried += n
 			rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Correction: s.Correction, Manifest: s.Manifest, Lowest: s.Lowest, Row: row,
 				Skipped: skipped, Instances: lines})
+			if headers += len(row.Header); headers >= maxPageHeaders {
+				break
+			}
 		}
 		got, err := r.cfg.Store.ApplySearchBackfill(ctx, tenant.SearchBackfillApply{JobID: jobID, After: after, Rows: rows, Now: r.cfg.Now()})
 		if errors.Is(err, tenant.ErrSearchBackfillStale) && stale < MaxStalePages {
@@ -210,8 +225,12 @@ func (r *Runner) remove(ctx context.Context, jobID string) (Result, error) {
 // step reads it (search.ExtractInstanceJSON); a later line not in its form
 // ends the lines there, and the series keeps the row that line gave:
 // the instances no line read names are written with the catalog's columns
-// only, their values missing, never false. A storage that does not answer, or a metadata file that
-// cannot be read, is an error: the pass stops.
+// only, their values missing, never false. So is an instance whose line
+// omitted its data set for its length, as the archive step writes it, while
+// the series' row is read from that instance's file (rowOf): when the file
+// gives no header the series is skipped, or, with instances, keeps its row
+// and has its instances' written. A storage that does not answer, or a
+// metadata file that cannot be read, is an error: the pass stops.
 func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfillSeries, instances bool) (search.Row, []tenant.SearchBackfillInstance, bool, error) {
 	key, err := layout.MetadataKey(s.Path)
 	if err != nil {
@@ -248,13 +267,47 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfill
 		// and not always the first line: a deleted instance keeps its line
 		// until its purge, and its values are not the series' meanwhile.
 		if !found && (s.Lowest == "" || line.SOPInstanceUID == s.Lowest) {
-			found, row = true, search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
+			found = true
+			unread := false
+			if row, unread, err = r.rowOf(ctx, st, s, line); err != nil {
+				return search.Row{}, nil, false, err
+			}
 			if !instances {
-				return row, nil, false, nil
+				return row, nil, unread, nil
 			}
 		}
 		if instances {
 			lines = append(lines, tenant.SearchBackfillInstance{UID: line.SOPInstanceUID, Key: line.Key, Row: search.ExtractInstanceJSON(line.Dataset)})
 		}
 	}
+}
+
+// rowOf returns the search row of the series read from line, the line of the
+// file its values are read from. A data set the line omitted for its length
+// (sidecar.MaxDataset) is read from the file itself, as the archive step read
+// it, so the row is the one the archive made; read as "no attribute", it
+// would empty a row that has its values. True is a file that gives no header
+// (storedheader.Unreadable): the row returned is then the empty one, which
+// replaces no row read from a file.
+func (r *Runner) rowOf(ctx context.Context, st blob.Store, s tenant.SearchBackfillSeries, line sidecar.Instance) (search.Row, bool, error) {
+	if !line.DatasetOmitted {
+		return search.ExtractJSON(line.Dataset, line.SOPInstanceUID), false, nil
+	}
+	var bound int64
+	if r.cfg.HeaderLimit != nil {
+		var err error
+		if bound, err = r.cfg.HeaderLimit(ctx); err != nil {
+			return search.Row{}, false, err
+		}
+	}
+	js, err := storedheader.Dataset(ctx, st, line.Key, line.Size, bound)
+	switch {
+	case err == nil:
+		return search.ExtractJSON(js, line.SOPInstanceUID), false, nil
+	case !storedheader.Unreadable(err):
+		return search.Row{}, false, err
+	}
+	r.cfg.Log.Warn("search backfill: a series' values cannot be read from its file, whose header is too long for the series' metadata file; the series keeps the row it has",
+		"patient", s.Path.Patient, "study", s.Path.Study, "series", s.Path.Series, "kind", fault.KindOf(err).String())
+	return search.Row{}, true, nil
 }

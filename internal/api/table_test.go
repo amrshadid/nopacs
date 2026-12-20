@@ -134,6 +134,12 @@ var methodTests = map[string]func(t *testing.T){
 	nopacsv1connect.StudyLinkServiceGetStudyLinkProcedure:            testGetStudyLink,
 	nopacsv1connect.StudyLinkServiceListStudyLinksProcedure:          testListStudyLinks,
 	nopacsv1connect.StudyLinkServiceRevokeStudyLinkProcedure:         testRevokeStudyLink,
+	nopacsv1connect.DatasetServiceCreateDatasetProcedure:             testCreateDataset,
+	nopacsv1connect.DatasetServiceGetDatasetProcedure:                testGetDataset,
+	nopacsv1connect.DatasetServiceListDatasetsProcedure:              testListDatasets,
+	nopacsv1connect.DatasetServiceListDatasetMembersProcedure:        testListDatasetMembers,
+	nopacsv1connect.DatasetServiceResolveDatasetProcedure:            testResolveDataset,
+	nopacsv1connect.DatasetServiceDeleteDatasetProcedure:             testDeleteDataset,
 	nopacsv1connect.DataServiceReadFilesProcedure:                    testReadFiles,
 	nopacsv1connect.DataServiceMakeLinksProcedure:                    testMakeLinks,
 	nopacsv1connect.SenderServiceCreateSenderProcedure:               testCreateSender,
@@ -271,6 +277,7 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 		v1.File_nopacs_v1_rejection_proto,
 		v1.File_nopacs_v1_download_proto,
 		v1.File_nopacs_v1_study_link_proto,
+		v1.File_nopacs_v1_dataset_proto,
 	} {
 		for i := 0; i < f.Services().Len(); i++ {
 			s := f.Services().Get(i)
@@ -293,8 +300,8 @@ func contractMethods() map[string]protoreflect.MethodDescriptor {
 // here names a method the contract does not have.
 func TestEveryMethod(t *testing.T) {
 	methods := contractMethods()
-	if len(methods) != 200 {
-		t.Errorf("the contract has %d methods; this test was written for 200, so look at what changed", len(methods))
+	if len(methods) != 206 {
+		t.Errorf("the contract has %d methods; this test was written for 206, so look at what changed", len(methods))
 	}
 	var table api.Methods
 	for proc, md := range methods {

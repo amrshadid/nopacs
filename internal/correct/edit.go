@@ -194,17 +194,21 @@ func (e *Engine) writeEdit(ctx context.Context, c tenant.Correction, targets []t
 		}
 		// The series' search row, read from the new header of the changed file
 		// with the lowest SOP Instance UID: the publish applies it when the
-		// row was read from that file.
+		// row was read from that file. The values it replaces may be what the
+		// edit is made to remove, so the row is always given, read from the
+		// file when its line could not keep the header.
 		low := series[0].UID
 		for _, t := range series {
 			low = min(low, t.UID)
 		}
-		if js := lines[low].Dataset; len(js) > 0 {
-			if cc.Search == nil {
-				cc.Search = map[string]search.Row{}
-			}
-			cc.Search[series[0].SeriesUID] = search.ExtractJSON(js, low)
+		row, err := e.revisedSearchRow(ctx, st, c.ID, lines[low])
+		if err != nil {
+			return abandon(reasonStorage, err)
 		}
+		if cc.Search == nil {
+			cc.Search = map[string]search.Row{}
+		}
+		cc.Search[series[0].SeriesUID] = row
 		meta, err := e.rewriteMetaMany(ctx, st, series[0].Storage, series[0].Path, lines, files, change, nil)
 		if err != nil {
 			return abandon(reasonStorage, err)
@@ -267,8 +271,8 @@ func (e *Engine) editOne(ctx context.Context, st blob.Store, t tenant.EditTarget
 	if err != nil {
 		return none, manifest.File{}, tenant.EditWritten{}, reasonUnreadable, err
 	}
-	var was sidecar.Instance
-	if err := json.Unmarshal(in.RestoreLine, &was); err != nil {
+	was, err := sidecar.ParseInstance(in.RestoreLine)
+	if err != nil {
 		return none, manifest.File{}, tenant.EditWritten{}, reasonUnreadable, fault.Wrap(fault.Internal, err, "an instance's line cannot be read back")
 	}
 	line, err := receive.EditedLine(nb, was, sha256Text(sum), 0)

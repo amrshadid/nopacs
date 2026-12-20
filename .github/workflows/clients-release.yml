@@ -1,0 +1,217 @@
+name: Client packages
+
+# The Python client on PyPI and the TypeScript client on npm, both named
+# nopacs, at the version of a release that is already out.
+#
+# Started by hand on the release's tag (gh workflow run clients-release.yml
+# --ref v<VERSION>), after the release: the packages are built from the tag's
+# commit, tried on a clean machine against that commit's server, then
+# published once the environment "pypi" or "npm" is approved. The registries
+# know this workflow by its name and environment (trusted publishing), so no
+# token is stored anywhere. A package already published at this version is left
+# as it is: neither registry takes a version twice.
+#
+# On a pull request that changes a client or this file it builds and tries the
+# packages and publishes nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/clients-release.yml'
+      - 'clients/**'
+      - 'scripts/check/client-packages.py'
+      - 'scripts/lib/nopacs_scripts/client_packages.py'
+      - 'VERSION'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clients-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+# Actions are pinned to a commit, with the release in the comment: a tag can be
+# moved to other code, a commit cannot.
+jobs:
+  build:
+    name: Build both and try them
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      python: ${{ steps.v.outputs.python }}
+      npm-tag: ${{ steps.v.outputs.npm-tag }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # npm gives the tag "latest" to whatever is published without another
+      # one, and npm install takes "latest": a pre-release is tagged "next".
+      - name: The version, and whether this is its release
+        id: v
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          python=$(PYTHONPATH=scripts/lib python3 -c 'import sys; from nopacs_scripts.client_packages import pep440; print(pep440(sys.argv[1]))' "$version")
+          case $version in *-*) tag=next ;; *) tag=latest ;; esac
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+              echo "::error::started on $GITHUB_REF; start it on the release's tag, v$version"
+              exit 1
+            fi
+            gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null
+            publish=true
+          fi
+          {
+            echo "version=$version"
+            echo "python=$python"
+            echo "npm-tag=$tag"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "version $version, on PyPI $python, npm tag $tag, publish: $publish" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+          cache: ${{ github.event_name == 'pull_request' }}
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Python tools
+        id: python
+        uses: ./.github/actions/python-tools
+        with:
+          requirements: scripts/requirements/client-python.txt
+
+      - name: Build, install on clean ground and use against the server
+        env:
+          VENV_PYTHON: ${{ steps.python.outputs.python }}
+        run: make check-client-packages PYTHON="$VENV_PYTHON" CLIENT_PACKAGES="$RUNNER_TEMP/packages"
+
+      - name: Keep the Python package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python
+          path: |
+            ${{ runner.temp }}/packages/*.whl
+            ${{ runner.temp }}/packages/*.tar.gz
+          if-no-files-found: error
+
+      - name: Keep the npm package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm
+          path: ${{ runner.temp }}/packages/*.tgz
+          if-no-files-found: error
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/nopacs/${{ needs.build.outputs.python }}/
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python
+          path: dist
+
+      # Signs each file with this workflow's identity (PEP 740) and uploads it.
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  npm:
+    name: Publish to npm
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/nopacs/v/${{ needs.build.outputs.version }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: dist
+
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 carries.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.build.outputs.npm-tag }}
+        run: |
+          if [ "$(npm view "nopacs@$VERSION" version 2> /dev/null)" = "$VERSION" ]; then
+            echo "nopacs@$VERSION is on npm already; left as it is" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npm publish "./dist/nopacs-$VERSION.tgz" --ignore-scripts --access public --provenance --tag "$TAG"
+
+  # What a person gets from the registries, not what was built here.
+  published:
+    name: Install the published packages and use them
+    needs: [build, pypi, npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      # The released programs, not a build of this run.
+      - name: Fetch the released programs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          mkdir programs
+          for p in nopacs nopacs-server; do
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$p-linux-amd64" --output "programs/$p"
+          done
+          chmod +x programs/*
+
+      # A registry may take some minutes to serve a new version everywhere.
+      - name: Install and use them
+        run: |
+          for try in 1 2 3 4 5; do
+            python3 scripts/check/client-packages.py --programs programs --published && exit 0
+            echo "try $try failed; again in a minute"
+            sleep 60
+          done
+          exit 1

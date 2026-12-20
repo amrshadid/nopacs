@@ -520,6 +520,66 @@ check-worklist:
 check-links:
 	NOPACS_DCMTK="$(DCMTK)" $(GO) test -count=1 -v -run '^TestDownloadLinksThroughServe$$' ./internal/servecmd
 
+# The install recipes of the container and systemd pages, run on clean storage
+# from install to one study received and read back. They need Docker, dcmtk's
+# storescu, jq and a Python with pydicom; each removes what it made.
+.PHONY: check-install-container check-install-systemd
+check-install-container:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-container: no interpreter $(PYTHON)" >&2; exit 1; }
+	PYTHON=$(PYTHON) scripts/check/install-container.sh
+
+check-install-systemd:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-install-systemd: no interpreter $(PYTHON)" >&2; exit 1; }
+	PYTHON=$(PYTHON) scripts/check/install-systemd.sh
+
+# An upgrade of a whole installation, from the version tagged UPGRADE_FROM to
+# this tree (scripts/check/upgrade.py): the old version built from its tag,
+# its installation upgraded and compared by sqlite3, psql, shasum and
+# pydicom, a server killed while it migrates, a migration that fails, and the
+# way back. PROVE_POSTGRES with PROVE_PSQL adds the same on Postgres; needs
+# dcmtk, curl, shasum and the tag in this clone.
+UPGRADE_FROM ?= v0.1.0-rc.1
+.PHONY: check-upgrade
+check-upgrade:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-upgrade: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/upgrade.py --go "$(GO)" --dcmtk "$(DCMTK)" --tag "$(UPGRADE_FROM)" \
+		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)")
+
+# A second server that takes over an installation on Postgres whose host is
+# lost (scripts/check/standby.py): two Postgres servers of its own in Docker,
+# one streaming to the other, the first host killed in the middle of a send,
+# every acknowledged file counted as archived, held or lost, and the first
+# server started again by mistake. STANDBY_CASES runs some cases only, such as
+# "synchronous,shared behind,lost"; needs Docker, dcmtk, curl, openssl, shasum.
+STANDBY_CASES ?=
+.PHONY: check-standby
+check-standby:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-standby: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/standby.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" \
+		$(foreach c,$(STANDBY_CASES),--case "$(c)")
+
+# NoPACs beside other DICOM products (scripts/check/compatibility.py): the same
+# public files moved in and out with dcmtk, pynetdicom, dicomweb-client, Orthanc
+# and dcm4chee-arc, the last two in Docker, each compared by pydicom, and the
+# tables of docs/reference/compatibility.md compared with the run.
+# COMPATIBILITY_WRITE=1 writes them there. Needs make fetch-corpus, Docker,
+# dcmtk, curl and a PYTHON with scripts/requirements/prove-kinds.txt.
+COMPATIBILITY_WRITE ?=
+.PHONY: check-compatibility
+check-compatibility:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-compatibility: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/compatibility.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" $(if $(COMPATIBILITY_WRITE),--write)
+
+# The runbooks of docs/operate/runbooks, run as they are written
+# (scripts/check/runbooks.py): each marked block taken from its page, each
+# check compared with what the page shows. Needs Docker, jq, curl, openssl,
+# dcmtk, the tag UPGRADE_FROM in this clone, and a PYTHON with pydicom.
+.PHONY: check-runbooks
+check-runbooks:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-runbooks: no interpreter $(PYTHON)" >&2; exit 1; }
+	"$(PYTHON)" scripts/check/runbooks.py --go "$(GO)" --dcmtk "$(DCMTK)" --docker "$(DOCKER)" --tag "$(UPGRADE_FROM)" \
+		--s3-image "$(S3_RUSTFS_IMAGE)" $(if $(PYDICOM_CORPUS),--corpus "$(PYDICOM_CORPUS)")
+
 # Download links and the reading proof against each S3 server s3-up started.
 # The bucket is made first with curl's SigV4 (a server never makes one).
 .PHONY: check-links-s3 prove-reading-s3
@@ -569,7 +629,7 @@ prove-restore-rehearsal:
 check-download-package:
 	@test -n "$(PYTHON)" || { echo "check-download-package: PYTHON is empty; name an interpreter that has bagit.py" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-download-package: no interpreter $(PYTHON)" >&2; exit 1; }
-	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^TestDownload(Packages|PreparedPackages)WithOutsideTools$$' ./internal/servecmd
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_PACKAGE_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -timeout 10m -run '^Test(Download(Packages|PreparedPackages)|DatasetSnapshots)WithOutsideTools$$' ./internal/servecmd
 
 # Study links against curl, pydicom and dicomweb-client on a real server
 # process (scripts/check/study-link.py).
@@ -640,7 +700,7 @@ check-rejections:
 	@test -n "$(PYTHON)" || { echo "check-rejections: PYTHON is empty; name an interpreter that has highdicom, pynetdicom, pydicom and dicomweb-client" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-rejections: no interpreter $(PYTHON)" >&2; exit 1; }
 	@test -n "$(PYDICOM_CORPUS)" || { echo "check-rejections: PYDICOM_CORPUS is empty; name pydicom's test_files directory" >&2; exit 1; }
-	NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
+	NOPACS_REQUIRE_DCMTK=1 NOPACS_DCMTK="$(DCMTK)" NOPACS_CHECK_REJECTION_PYTHON="$(PYTHON)" NOPACS_PYDICOM_CORPUS="$(PYDICOM_CORPUS)" $(GO) test -count=1 -v -timeout 25m -run '^TestRejectionNotesWithHighdicom$$' ./internal/servecmd
 
 # Pulling studies from other nodes, against Orthanc in a container made for the
 # run and removed after: Orthanc is loaded with the public corpus (PYDICOM_CORPUS)
@@ -1140,6 +1200,24 @@ client-python-check:
 client-python-test:
 	$(PYTHON) -m pytest clients/python/tests
 
+# The version of both client packages is the file VERSION's: client-versions
+# writes it, client-versions-check fails when one carries another.
+.PHONY: client-versions client-versions-check
+client-versions:
+	python3 scripts/tools/client-versions.py
+
+client-versions-check:
+	python3 scripts/tools/client-versions.py --check
+
+# Both client packages as a person gets them: built into CLIENT_PACKAGES (a new
+# folder), what they hold looked at, installed outside the repository, and
+# used against this tree's server. PYTHON needs the packages of
+# scripts/requirements/client-python.txt.
+CLIENT_PACKAGES ?= bin/client-packages
+.PHONY: check-client-packages
+check-client-packages:
+	$(PYTHON) scripts/check/client-packages.py --out "$(CLIENT_PACKAGES)"
+
 # The generated TypeScript client, the same two checks. Its packages come from
 # its own lockfile, so each target installs them with npm ci first, without
 # running any package's install script. The tests build and start the server,
@@ -1592,6 +1670,25 @@ outside: $(CHECK_TOOLS)
 	else \
 		echo "outside: skipped check-master-postgres and check-tenant-postgres: no Postgres (make pg-up, or set NOPACS_TEST_POSTGRES)"; \
 	fi
+
+# The outside checks of one service each, one after another, with one
+# interpreter (scripts/requirements/prove-kinds.txt, prove-downloads.txt and
+# check-webhook.txt): those "outside" leaves out because each needs dcmtk or
+# DICOM packages. check-audit-dicom is not among them: it needs Java. All
+# run, though one fails; the names that failed end it.
+SERVICE_CHECKS := check-backup-cipher check-record-mac check-webhook-signature check-edit check-auditchain \
+	check-metadata check-catalog check-frames check-dicomweb check-stow check-search \
+	check-search-dicomweb check-transcode check-media check-qr check-mcp check-fhir check-worklist check-links \
+	check-download-package check-study-link check-disc-upload check-commitment check-rejections check-deid \
+	check-j2k check-send check-key-request
+.PHONY: outside-services
+outside-services:
+	@failed=""; for check in $(SERVICE_CHECKS); do \
+		echo; echo "==> make $$check"; \
+		$(MAKE) --no-print-directory $$check PYTHON="$(PYTHON)" DCMTK="$(DCMTK)" OPENJPEG="$(OPENJPEG)" PYDICOM_CORPUS="$(PYDICOM_CORPUS)" || failed="$$failed $$check"; \
+	done; \
+	[ -z "$$failed" ] || { echo "outside-services: failed:$$failed" >&2; exit 1; }; \
+	echo "outside-services: $(words $(SERVICE_CHECKS)) checks passed"
 
 # make ci: every job of checks.yml, one after another, cheapest first so a
 # mistake fails in seconds, not after the tests: the comments, formatting,

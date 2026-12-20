@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/dirimport"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/snapshot"
@@ -226,4 +227,22 @@ func ReadFailsClosed(masked bool, err error) bool { return readFailsClosed(maske
 // carries, by cursor. What the stream keeps of one call serves the next.
 func JudgeMasked(h Handlers, d access.Decision) func(ctx context.Context, tenantName string, st tenant.Store, evs []tenant.Event) map[string]bool {
 	return newMaskedFeed(h.c, d).decide
+}
+
+// LeftHidden is leftHidden, what a masked key is told of the members it may
+// not read.
+const LeftHidden = leftHidden
+
+// GroupLeftOut is groupLeftOut, for the test of what the answer of a package
+// of a snapshot holds whatever the number of instances it lacks.
+func GroupLeftOut(id string, rows []tenant.PackageLeftOut) []tenant.PackageLeftOut {
+	return groupLeftOut(id, rows)
+}
+
+// AskFiles asks stat for the files of members with one worker and returns why
+// each cannot be read now.
+func AskFiles(members []tenant.DatasetMemberNow, stat func(tenant.DatasetMemberNow) (blob.Info, error)) []string {
+	out := make([]string, len(members))
+	askFiles(members, 1, out, func() (fileAsk, func()) { return stat, func() {} })
+	return out
 }

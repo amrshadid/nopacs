@@ -126,6 +126,8 @@ func TestBuiltin(t *testing.T) {
 		DownloadPackageBytes:    {Ordinary, "1TiB", false},
 		DownloadPackagesPerKey:  {Ordinary, "100", false},
 		DownloadPreparedBytes:   {Ordinary, "100GiB", false},
+		DatasetMembers:          {Ordinary, "200000", false},
+		DatasetSnapshots:        {Ordinary, "1000", false},
 		StudyLinkEnabled:        {Ordinary, "false", false},
 		StudyLinkLifetime:       {Ordinary, "7d", false},
 		StudyLinksPerKey:        {Ordinary, "100", false},

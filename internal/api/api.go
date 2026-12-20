@@ -245,6 +245,8 @@ type Handlers struct {
 	Downloads nopacsv1connect.DownloadServiceHandler
 	// StudyLinks is StudyLinkService.
 	StudyLinks nopacsv1connect.StudyLinkServiceHandler
+	// Datasets is DatasetService.
+	Datasets nopacsv1connect.DatasetServiceHandler
 
 	// c is what the services share, kept for the test seams
 	// (export_test.go).
@@ -350,6 +352,7 @@ func New(cfg Config) (Handlers, error) {
 		Rejections:  rejectionService{c},
 		Downloads:   downloadService{c},
 		StudyLinks:  studyLinkService{c},
+		Datasets:    datasetService{c},
 		c:           c,
 	}, nil
 }
@@ -387,6 +390,7 @@ func (h Handlers) Register(srv *connect.Server) {
 	nopacsv1connect.RegisterRejectionServiceHandler(srv, h.Rejections)
 	nopacsv1connect.RegisterDownloadServiceHandler(srv, h.Downloads)
 	nopacsv1connect.RegisterStudyLinkServiceHandler(srv, h.StudyLinks)
+	nopacsv1connect.RegisterDatasetServiceHandler(srv, h.Datasets)
 }
 
 // decisionKey is the context key of the Decision. Unexported, so only
@@ -451,6 +455,9 @@ type core struct {
 	// plans counts the download packages being planned or made now, per
 	// caller and in all (maxPlansPerCaller, maxPlansAtOnce).
 	plans *checkedread.Slots
+	// makingDatasets holds the name of each tenant a dataset snapshot is being
+	// made in now (oneDataset).
+	makingDatasets sync.Map
 	// trials holds a place for each trial run or explanation running, at
 	// most MaxTrialsAtOnce, since each holds its files in memory.
 	trials chan struct{}

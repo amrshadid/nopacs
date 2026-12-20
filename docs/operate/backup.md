@@ -1156,7 +1156,11 @@ does: configuration changed after the point, receptions unfinished at it, events
 and audit entries after it. The incoming area is in place, so a held
 quarantined file whose bytes are there, of the recorded size and SHA-256, stays
 held and can still be released; one whose bytes are missing or different is
-marked incoming lost. The data directory's id file is written if it is missing.
+marked incoming lost. A file in the incoming area that no row names any more,
+because its row was written after the copy, is the only copy of a file whose
+sender was told it was kept: the server's next start takes it in again
+([When the database lost the last rows](../use/receiving.md#when-the-database-lost-the-last-rows)).
+The data directory's id file is written if it is missing.
 
 A reconcile stopped half way leaves a marker the server refuses to start on, as
 do `backup create` and `tenant import`. Run the reconcile again: each step reads
@@ -1554,10 +1558,10 @@ state is `fenced` and the reason names the storage and why. What to do:
 - Restore and import are local commands by design.
 - **A reconcile of a site's own copy knows no time.** Its recovery point is the
   newest rows each database holds; when the copy was taken is the site's to
-  know. Files left in the incoming area are not taken back: held quarantined
-  files are marked incoming lost even when their bytes are still on the disk,
-  since the incoming area is not part of the copy and may hold another
-  moment's files.
+  know. The incoming area is not part of the copy and may hold another
+  moment's files: the start after it takes in the files no row names, and a
+  file whose arrival is known only from a lost row (its caller, its path under
+  an import's root) is taken in without it.
 - **Storages are not part of a backup.** What a backup cannot bring back, the
   storages' own backups must.
 - **A restore reads the storages where they were, unless told.** A storage not

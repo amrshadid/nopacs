@@ -73,8 +73,8 @@ one synthetic test file.
 assistants, is <https://nopacs.shadid.dev/llms.txt>. The same pages are
 in [docs/](docs/README.md).
 
-**State: early development; v0.1.0-rc.1 is a pre-release.** It promises no upgrade
-path between builds yet ([upgrading](docs/operate/upgrading.md)). What runs today:
+**State: early development; v0.1.0-rc.1 is a pre-release.** A later
+version upgrades its installations in place ([upgrading](docs/operate/upgrading.md)). What runs today:
 
 - an installation made with `nopacs-server init` and served with
   `nopacs-server serve`, over TLS and a local socket;
@@ -119,6 +119,9 @@ path between builds yet ([upgrading](docs/operate/upgrading.md)). What runs toda
   prompt ([MCP](docs/use/mcp.md));
 - face removal for head MR and CT at reception, off unless a tenant asks for
   it ([defacing](docs/use/defacing.md)).
+
+[What proves each claim](docs/reference/evidence.md) is listed, with what
+nothing has proven yet.
 
 Until you have checked a profile on test data with `nopacs profile try`, send
 only synthetic or public test data.

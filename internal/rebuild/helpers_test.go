@@ -142,7 +142,7 @@ func (r *rig) archive(names ...string) {
 
 // archiveOn runs the corpus files named through the real pipeline, every
 // storage name answered with store, and waits until every reception is
-// done.
+// done. A name that is an absolute path is read from there.
 func (r *rig) archiveOn(store blob.Store, names ...string) {
 	r.t.Helper()
 	hasher, err := naming.NewHasher(bytes.Repeat([]byte{9}, naming.MinKeyLength))
@@ -162,7 +162,11 @@ func (r *rig) archiveOn(store blob.Store, names ...string) {
 	}
 	defer func() { _ = p.Stop(context.Background()) }()
 	for _, n := range names {
-		b, err := os.ReadFile(filepath.Join(corpusDir, n)) // #nosec G304 -- a test's own file names.
+		path := n
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(corpusDir, n)
+		}
+		b, err := os.ReadFile(path) // #nosec G304 -- a test's own file names.
 		if err != nil {
 			r.t.Fatal(err)
 		}

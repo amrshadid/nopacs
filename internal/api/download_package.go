@@ -74,12 +74,13 @@ type packageAsk struct {
 	description    string
 	transferSyntax string
 	metadata       v1.PackageMetadata
+	dataset        string
 }
 
 // askOfCreate reads a CreatePackageRequest.
 func askOfCreate(r *v1.CreatePackageRequest) packageAsk {
 	a := packageAsk{tenant: r.GetTenant(), references: r.GetReferences(), exclude: r.GetExclude(), search: r.GetSearch(), format: r.GetFormat(),
-		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax(), metadata: r.GetMetadata()}
+		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax(), metadata: r.GetMetadata(), dataset: r.GetDataset()}
 	if r.GetLifetime() != nil {
 		a.hasLife = true
 		a.life = r.GetLifetime().AsDuration()
@@ -90,7 +91,7 @@ func askOfCreate(r *v1.CreatePackageRequest) packageAsk {
 // askOfPlan reads a PlanPackageRequest.
 func askOfPlan(r *v1.PlanPackageRequest) packageAsk {
 	a := packageAsk{tenant: r.GetTenant(), references: r.GetReferences(), exclude: r.GetExclude(), search: r.GetSearch(), format: r.GetFormat(),
-		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax(), metadata: r.GetMetadata()}
+		layout: r.GetLayout(), template: r.GetPathTemplate(), partBytes: r.GetPartBytes(), description: r.GetDescription(), transferSyntax: r.GetTransferSyntax(), metadata: r.GetMetadata(), dataset: r.GetDataset()}
 	if r.GetLifetime() != nil {
 		a.hasLife = true
 		a.life = r.GetLifetime().AsDuration()
@@ -109,6 +110,9 @@ func askDetails(a packageAsk, plan bool) map[string]string {
 	}
 	if a.search != "" {
 		d[detailSearch] = presentValue
+	}
+	if a.dataset != "" {
+		d[detailDataset] = jobObject(a.dataset)
 	}
 	if a.transferSyntax != "" {
 		d[detailTransferSyntax] = a.transferSyntax

@@ -60,8 +60,9 @@ import "google/protobuf/timestamp.proto";
 // archive itself writes when the package's bytes are fixed: a DICOMDIR (layout
 // media), metadata.csv or metadata.jsonl (metadata), and left-out.txt, which
 // names each reference that was asked for and is not in the package, with the
-// reason, when there is any. Each is listed in the manifest (a BagIt bag lists
-// the last two as tag files), so the receiver checks them as the instances.
+// reason, when there is any. A package of a dataset snapshot holds
+// dataset-members.txt too, in its first part. Each is listed in the manifest
+// (a BagIt bag lists all but the DICOMDIR as tag files), so the receiver checks them as the instances.
 //
 // The link. CreatePackage answers a token once, and a URL path for each
 // part,
@@ -119,8 +120,9 @@ service DownloadService {
   // The set is the union of references, each patient[/study[/series
   // [/instance]]] by labels, and the instances the search finds (a
   // condition of SearchService's language, read at the series level),
-  // less those exclude names (the same form). At least one reference or a
-  // search is required. A reference that names nothing the tenant holds is
+  // less those exclude names (the same form); or it is what a dataset
+  // snapshot holds (dataset). At least one reference, a search or a dataset
+  // is required. A reference that names nothing the tenant holds is
   // refused as not found, and an empty result is refused as invalid; a
   // reference that names data a masked key may not read is listed in
   // left_out. For a ZIP every member's CRC-32 is needed before the first
@@ -137,12 +139,13 @@ service DownloadService {
   // identifier of a patient.
   // Errors: unauthenticated, permission denied (no grant; also a tenant
   // that does not exist, for a caller who may not list every tenant),
-  // invalid (a reference or a template that is not well formed, a
+  // invalid (a dataset given with references, exclusions, a search or a
+  // transfer syntax, a reference or a template that is not well formed, a
   // placeholder outside the list, a condition that does not parse, a
   // lifetime outside 1 minute to download.package-lifetime, part_bytes
   // above zero and under 64 MiB, or above zero with a transfer syntax, a
   // transfer syntax that is no UID or loses detail, a set that holds nothing
-  // or more than 1,000,000 instances), not found (a reference the tenant holds nothing of; a
+  // or more than 1,000,000 instances), not found (a reference the tenant holds nothing of, no such dataset; a
   // tenant that does not exist, for a caller who may list every tenant),
   // failed precondition (more bytes than download.package-bytes; the key
   // holds download.packages-per-key packages; the CRC-32s of a ZIP too many
@@ -335,6 +338,19 @@ message CreatePackageRequest {
   // instances). It holds archive values only: labels, ids and UIDs, never a
   // patient's name or an original identifier. At most 100,000 instances.
   PackageMetadata metadata = 12;
+
+  // The id of a dataset snapshot (DatasetService) the package is made of, in
+  // place of references, exclude and search. It holds each member whose bytes
+  // the tenant still serves as the snapshot names them, never another
+  // revision in their place. left-out.txt in its first part names every other
+  // with the reason; left_out holds one row for each reason with how many it
+  // is of, whose reference is "dataset " and the snapshot's id. A masked key
+  // is told that members it may not read are left out, and not how many.
+  // dataset-members.txt in its first part is the snapshot's list: its
+  // SHA-256 is the snapshot's digest (for a masked key, of the members it may
+  // read). The instances are served as archived, so no transfer_syntax is
+  // taken with it.
+  string dataset = 13;
 }
 
 // PlanPackageRequest asks what a package would be: the fields of CreatePackageRequest, with
@@ -375,11 +391,15 @@ message PlanPackageRequest {
 
   // As in CreatePackageRequest.
   PackageMetadata metadata = 12;
+
+  // As in CreatePackageRequest.
+  string dataset = 13;
 }
 
 // PackageLeftOut is a reference a package does not hold, and why.
 message PackageLeftOut {
-  // What was asked, as written (a label path, or an instance id).
+  // What was asked, as written (a label path, or an instance id), or
+  // "dataset " and the id of the snapshot the package is made of.
   string reference = 1;
 
   // Why it is not included.
@@ -439,7 +459,8 @@ message DownloadPackage {
   bool masked = 16;
 
   // The references it does not hold, with the reason, in the order given
-  // (at most 100,000).
+  // (at most 100,000). For a package of a dataset snapshot, one row for each
+  // reason instead, with its count: left-out.txt in the package names each.
   repeated PackageLeftOut left_out = 17;
 
   // The table of instances the package carries, as resolved (never

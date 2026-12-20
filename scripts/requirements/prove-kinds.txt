@@ -1,18 +1,69 @@
 # What scripts/prove/kinds.py and scripts/tools/fetch-corpus.py need: the
 # Python packages that judge each kind of imaging (pydicom, pynetdicom, the
 # DICOMweb client, highdicom for the objects built from public files, Pillow,
-# numpy, and pylibjpeg with its coders), each at the exact version the proof
-# was run with. Not hashed: unlike the packages the other proofs install in CI,
-# these are installed by hand on a developer's machine.
+# numpy, and pylibjpeg with its coders) and what those pull in, each at an
+# exact version with the hashes of its wheels. For Python 3.12 and 3.13:
+# pyjpegls has no wheel for a newer one. Made by
+# PYTHONS="3.12 3.13" scripts/requirements/hash.sh prove-kinds.
 #
-#   python3 -m venv ~/nopacs-venvs/kinds && ~/nopacs-venvs/kinds/bin/pip install -r scripts/requirements/prove-kinds.txt
-pydicom==3.0.2
-pynetdicom==3.0.4
-dicomweb-client==0.61.2
-highdicom==0.29.0
-numpy==2.4.6
-pillow==13.0.0
-pylibjpeg==2.1.0
-pylibjpeg-libjpeg==2.5.0
-pylibjpeg-openjpeg==2.6.0
-pylibjpeg-rle==2.2.0
+#   python3.12 -m venv ~/nopacs-venvs/kinds && ~/nopacs-venvs/kinds/bin/pip install --require-hashes -r scripts/requirements/prove-kinds.txt
+pydicom==3.0.2 \
+    --hash=sha256:abf971a5440f84dbaf42c4b6758e30e62480902584f8b270b9a5d146e278a07b
+pynetdicom==3.0.4 \
+    --hash=sha256:bc3f8869db4c90634336dfb02d7b6c249771e8b167e841254997a315d8e16f72
+dicomweb-client==0.61.2 \
+    --hash=sha256:3bc436065c8c5df78b7af50fd760172ebf1fc708c8a53cf02cc56b1e95a673fe
+highdicom==0.29.0 \
+    --hash=sha256:67c9dd217b75c122518b5995e1dcbb537386181d5538a399be4422c173ed0c28
+numpy==2.4.6 \
+    --hash=sha256:ebfb099f8dcf083deef3ac1ca4c1503f387cf76296fcb3816b66f5ecb5f54fdb \
+    --hash=sha256:3213d622a0283a39a93d188f3cf72b26862df52fbb4ca3697f51705016523d41 \
+    --hash=sha256:90f9849678c75fe7afa2d348ac842c168b0a4d3d61919687216dfc547976d853 \
+    --hash=sha256:bf162abab1c1a736333192707cef898e735a5ca00f38f27eeedf44b39d9e85eb \
+    --hash=sha256:a7830bab239b79cda9c08c2da014761cafb48da6150e1da17ac06283f43b6089
+pillow==13.0.0 \
+    --hash=sha256:fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52 \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
+    --hash=sha256:f11a3c1358bb3c68012a7b1f41b223c3db9f7bfde90b481df028cfe1c3363313 \
+    --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582
+pylibjpeg==2.1.0 \
+    --hash=sha256:25df9496a69e64e98c887fddee12a1271e275b5f74ba804f9bf98a08bb80993e
+pylibjpeg-libjpeg==2.5.0 \
+    --hash=sha256:8319091df623dc202cccd4f42c7c4466ca05dea8fb8bfde94854224abe88d758 \
+    --hash=sha256:68372d0ca72094b4d5081374d4e076c6d65e3cca8c6411bde43739b8ac0c4582 \
+    --hash=sha256:570cc6c3266ec0118b6718c1d24f37b33a448cd5ef1c6c30c545e6b63937b30f \
+    --hash=sha256:0c0cd959c4a806acbb6623b0efc2c67f3236a35721d5f9123243aacce3ea0f90
+pylibjpeg-openjpeg==2.6.0 \
+    --hash=sha256:0a48368ac27db8b0b9357d7d8f1a397ab9ca0e68abb817a61e4df98cd67c2d13 \
+    --hash=sha256:aa6b08327be6f6daf0814a61fd7410f53a08e8e0b35774c634d9907402ff4f1c \
+    --hash=sha256:b9540f6b51cca77cf18e9bbaaf61454376e1be75812439afb33ce4f0fce0290c \
+    --hash=sha256:3e8ee9e5bd3b62766ca98fc143cd340633e60bb14450162426f32688908ad9e8
+pylibjpeg-rle==2.2.0 \
+    --hash=sha256:1a945db095aedfc6f9293968549d751e33b8255405eca5fd3a5eab3c21adc820 \
+    --hash=sha256:1efa710f773d5d1e6420568d4fcc3c00fc8bb8147f9c6ef9f032483eb625d6f5 \
+    --hash=sha256:6e09a8a094fa396b25282f113592371d3b9f2c223de2c13069b7621fb707f9fb \
+    --hash=sha256:3ed4a5bd0e95266609c66773f01d0c1f769297f0f1a734cfeddb3e5da2a31259
+certifi==2026.11.20 \
+    --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+charset-normalizer==3.5.3 \
+    --hash=sha256:92bf85ecec3ad6374ae50d870bd1deb34de12bc1158b5fd09036d4c435c6f58c \
+    --hash=sha256:e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6 \
+    --hash=sha256:499e4bbeb1e79b14756311a1d12cb88112f244423e152d80981d9bcaff3279fa \
+    --hash=sha256:656b9744bac4493561d28b56d7d646afd7a8471254ef7004d849aa8368020037
+idna==3.22 \
+    --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pyjpegls==1.5.1 \
+    --hash=sha256:c3e6355a4bc9d3da46f7d4377793576b261bf60df297cea7167b3556adb98eb7 \
+    --hash=sha256:5e8c7257bfd1700d563c4fdc60a8794519e00da21798221d964271bc5a027a49 \
+    --hash=sha256:0080024c9e9e6be7bb0276ea54510488c28c8c9f2c0841049c64ab8b66d899f2 \
+    --hash=sha256:fb56f056868561a1e49995bcbbe7ba8c38d56838d5c975ef5a0ff887d9189230
+requests==2.34.2 \
+    --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+retrying==1.4.2 \
+    --hash=sha256:bbc004aeb542a74f3569aeddf42a2516efefcdaff90df0eb38fbfbf19f179f59
+typing-extensions==4.16.0 \
+    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+urllib3==2.8.1 \
+    --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435

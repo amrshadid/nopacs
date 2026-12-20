@@ -17,6 +17,12 @@ import (
 // it, and neither reports data loss.
 var ErrNotOnline = errors.New("the object is held in a tier the storage cannot read at once")
 
+// ErrNoAnswer is in the chain of the Unavailable error a store returns when
+// the storage behind it could not be reached or did not answer in time, as
+// opposed to one that answered with an error: the next call to it is likely
+// to end the same, whatever object it names.
+var ErrNoAnswer = errors.New("the storage did not answer")
+
 // Store is one storage: a flat set of objects, each named by a key and
 // holding a sequence of bytes. Keys look like paths ("data/s1/a/b/x.dcm"),
 // and List can show them one level at a time, but the storage holds objects

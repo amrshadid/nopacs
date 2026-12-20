@@ -5,8 +5,6 @@ package readat
 import (
 	"context"
 	"io"
-
-	"github.com/amrshadid/nopacs/internal/blob"
 )
 
 // MaxChunk is the most one fetch asks the storage for, and MinChunk the
@@ -16,11 +14,18 @@ const (
 	MinChunk = 512
 )
 
+// Store is what a Reader asks of a storage: its ranged reads (blob.Store's
+// Read).
+type Store interface {
+	// Read returns length bytes of the object at key from offset.
+	Read(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error)
+}
+
 // Reader reads one stored object at offsets. It is not safe for concurrent
 // use: it holds one chunk, which each read may replace.
 type Reader struct {
 	ctx   context.Context
-	store blob.Store
+	store Store
 	key   string
 	size  int64
 	// chunk holds the bytes from chunkAt on.
@@ -35,7 +40,7 @@ type Reader struct {
 // New returns a reader of the object at key on store, size bytes long (the
 // size the catalog holds for it: a read past it is io.EOF, whatever the
 // storage holds). Every fetch is made with ctx.
-func New(ctx context.Context, store blob.Store, key string, size int64) *Reader {
+func New(ctx context.Context, store Store, key string, size int64) *Reader {
 	return &Reader{ctx: ctx, store: store, key: key, size: size}
 }
 

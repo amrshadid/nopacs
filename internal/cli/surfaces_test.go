@@ -249,6 +249,13 @@ var surfaces = map[string]surface{
 	"SettingsService.UnsetSetting":           {Command: "setting unset", Screen: "settings", MCPTool: "manage_settings"},
 	"SettingsService.ListSettings":           {Command: "setting list", Screen: "settings", MCPTool: "manage_settings"},
 	"SettingsService.ListSettingDefinitions": {Command: "setting list --definitions", Screen: "settings", MCPTool: "manage_settings"},
+	// DatasetService.
+	"DatasetService.CreateDataset":      {Command: "dataset snapshot create", Screen: "tenant/dataset/new", MCPTool: "manage_datasets"},
+	"DatasetService.GetDataset":         {Command: "dataset snapshot show", Screen: "tenant/dataset", MCPTool: "manage_datasets"},
+	"DatasetService.ListDatasets":       {Command: "dataset snapshot list", Screen: "tenant/datasets", MCPTool: "manage_datasets"},
+	"DatasetService.ListDatasetMembers": {Command: "dataset snapshot members", Screen: "tenant/dataset/members", MCPTool: "manage_datasets", Reason: "the screen asks ResolveDataset, which answers the same instances with what became of each"},
+	"DatasetService.ResolveDataset":     {Command: "dataset snapshot resolve", Screen: "tenant/dataset/members", MCPTool: "manage_datasets"},
+	"DatasetService.DeleteDataset":      {Command: "dataset snapshot delete", Screen: "tenant/dataset/delete", MCPTool: "manage_datasets"},
 	// StudyLinkService.
 	"StudyLinkService.CreateStudyLink": {Command: "study link create", Screen: "tenant/study-link/new", MCPTool: "manage_study_links"},
 	"StudyLinkService.GetStudyLink":    {Command: "study link show", Screen: "tenant/study-link", MCPTool: "manage_study_links"},

@@ -165,6 +165,10 @@ jobs:
       - name: govulncheck
         run: make vuln
 
+      # Every module the programs link has a license on the allowed list.
+      - name: Licenses of the linked modules
+        run: make check-licenses PYTHON=python3
+
       # The race tests run in the race job, in shards: the whole tree takes
       # longer than this job's limit on one runner.
       #
@@ -254,10 +258,12 @@ jobs:
   # tests two packages at a time, not one for each processor: defacing a head
   # takes every processor it finds, and beside three more packages it left
   # tests that wait for a reception, or for a tenant's database to open in its
-  # ten seconds, without the time to do it. The longest package takes about 40
-  # minutes: hence 80 a run.
+  # ten seconds, without the time to do it. The longest package, internal/api,
+  # took an hour on a slow machine and its own tests then waited past their
+  # databases' deadlines, so its tests are dealt by name to two machines that
+  # run nothing else (api-1, api-2).
   race:
-    name: Race tests ${{ matrix.shard }}/8
+    name: Race tests ${{ matrix.shard }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -265,7 +271,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, api-1, api-2]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -294,7 +300,22 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          pkgs=$(scripts/lib/sh/shard.sh "$SHARD" 8 <<< "$all")
+          api=$(go list ./internal/api)
+          if [ "${SHARD#api-}" != "$SHARD" ]; then
+            if ! grep -qx "$api" <<< "$all"; then
+              echo "The change does not affect $api."
+              exit 0
+            fi
+            listed=$(go test -race -list . "$api")
+            names=$(grep -E '^(Test|Example|Fuzz)' <<< "$listed" | awk -v k="${SHARD#api-}" 'NR % 2 == k - 1' | paste -sd '|' -)
+            if [ -z "$names" ]; then
+              echo "No test of $api was listed, so none would run." >&2
+              exit 1
+            fi
+            go test -race -count=1 -timeout 80m -run "^($names)\$" "$api"
+            exit 0
+          fi
+          pkgs=$({ grep -vx "$api" <<< "$all" || true; } | scripts/lib/sh/shard.sh "$SHARD" 8)
           if [ -z "$pkgs" ]; then
             echo "No package of this shard is affected by the change."
             exit 0
@@ -765,8 +786,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
-    # The whole tree's tests: past 12 minutes on a runner.
-    timeout-minutes: 30
+    # The whole tree's tests: 12 minutes on a runner, over 20 on a slow one.
+    timeout-minutes: 50
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -782,8 +803,10 @@ jobs:
       - name: Go version
         run: go version
 
+      # Go stops a package after 10 minutes unless told otherwise, and the
+      # face removal tests take that long on a slow runner.
       - name: go test
-        run: go test -count=1 -v ./...
+        run: go test -count=1 -timeout 40m -v ./...
 
   # The S3 storage driver against two real servers: Silo, the maintained fork
   # of MinIO, and RustFS, a separate implementation, since one server's
@@ -874,6 +897,9 @@ jobs:
       # no comment, document or script refers to a note outside the repository.
       - name: Comments cite nothing outside the repository
         run: make check-comments
+
+      - name: Both client packages carry the version of VERSION
+        run: make client-versions-check
 
       - name: buf lint
         run: make proto-lint

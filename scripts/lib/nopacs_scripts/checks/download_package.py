@@ -38,6 +38,7 @@ Exit status 0 when everything agrees; the differences are printed otherwise.
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -99,7 +100,9 @@ def check_shape(cfg, work, problems, label, fmt, layout, template="", metadata="
                                                       "metadata": metadata or "PACKAGE_METADATA_NONE"})
     part = made["parts"][0]
     path, planned = part["url"], int(part["archiveBytes"])
-    expect("the token is 43 characters of base64url: %r" % len(made["token"]), len(made["token"]) == 43)
+    # A package link's token names its kind, then holds 43 characters.
+    expect("the token is nopacspkg_ and 43 characters of base64url, not one of %d characters" % len(made["token"]),
+           re.fullmatch(r"nopacspkg_[A-Za-z0-9_-]{43}", made["token"]) is not None)
 
     status, h, whole = fetch(cfg, work, label + ".whole", path)
     size = os.path.getsize(whole)

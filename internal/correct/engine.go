@@ -63,7 +63,7 @@ type Config struct {
 	// RemoveIncoming removes, from the incoming area, the bytes of the
 	// files a delete's purge cleared (tenant.Corrections.ClearWithdrawn);
 	// nil leaves them to the reception pipeline's start, which removes
-	// every file no row keeps.
+	// the file at every place the purge recorded.
 	RemoveIncoming func(ctx context.Context, correctionID string, paths []string) error
 	// Fence, when not nil, is asked before each step that writes to the
 	// tenant's storages (a delete's, a relabel's and a replace's start, a

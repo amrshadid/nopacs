@@ -449,4 +449,5 @@ type PipelineParts interface {
 	MaskedSeen
 	Packages
 	StudyLinks
+	Datasets
 }

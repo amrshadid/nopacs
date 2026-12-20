@@ -168,6 +168,9 @@ const (
 	PackageFileMetadataJSONL = "metadata.jsonl"
 	// PackageFileLeftOut lists what was asked for and is not in the package.
 	PackageFileLeftOut = "left-out.txt"
+	// PackageFileDataset is the list of the members of the dataset snapshot
+	// the package was made of (DatasetMember.Line), in its first part.
+	PackageFileDataset = "dataset-members.txt"
 	// MaxPackageFileBytes is the longest a computed file may be: a DICOMDIR
 	// or a table of MaxPartMembers instances is far below it.
 	MaxPackageFileBytes = 256 << 20
@@ -702,9 +705,9 @@ func ValidatePackageFiles(files []PackageFile, parts int) error {
 	seen := map[string]struct{}{}
 	for _, f := range files {
 		switch f.Name {
-		case PackageFileDICOMDIR, PackageFileMetadataCSV, PackageFileMetadataJSONL, PackageFileLeftOut:
+		case PackageFileDICOMDIR, PackageFileMetadataCSV, PackageFileMetadataJSONL, PackageFileLeftOut, PackageFileDataset:
 		default:
-			return invalid("a package's computed file is a DICOMDIR, metadata.csv, metadata.jsonl or left-out.txt")
+			return invalid("a package's computed file is a DICOMDIR, metadata.csv, metadata.jsonl, left-out.txt or dataset-members.txt")
 		}
 		if f.Part < 0 || f.Part >= parts {
 			return invalid("a package's computed file is in one of its parts")
