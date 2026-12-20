@@ -752,6 +752,9 @@ All notable changes to NoPACs are written here. The form is
   archive has it only in the other form ([receiving](docs/use/receiving.md)).
 - A second copy of a received file is kept when the first one's bytes are gone.
 - One unreadable file in the incoming area no longer stops a tenant's start.
+- A C-FIND by Patient's Name finds a study whose first instance has a very
+  long header (over 1 MiB as JSON: a key object with thousands of references),
+  and answers its name; it was answered empty, and the search found nothing.
 - Verifying an audit log while the server seals it no longer reports
   "a sealed entry lies past the last checkpoint" for an entry sealed during
   the check: its checkpoint is verified too. An entry no checkpoint covers is

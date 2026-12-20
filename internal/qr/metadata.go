@@ -117,7 +117,8 @@ func lineOf(in sidecar.Instance) instanceLine {
 // holds them: each value's component groups joined by "=" (PS3.5 6.2,
 // PS3.18 F.2.2), several values by "\". The search tables keep each group
 // apart, without their order, so an answer of a name is read here. An
-// attribute the line lacks is left out.
+// attribute the line lacks is left out; nil is a line that cannot say, its
+// data set omitted for its length (namesOf).
 func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries, tags []uint32) (map[uint32]string, error) {
 	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	key, err := layout.MetadataKey(path)
@@ -139,13 +140,22 @@ func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.Cata
 	case err != nil:
 		return nil, err
 	}
-	out := map[uint32]string{}
+	return namesOf(in, tags), nil
+}
+
+// namesOf returns the person names of a line as personNames describes them.
+// A line whose data set was omitted (sidecar.MaxDataset: a long header, as
+// an enhanced multi-frame image or a key object of thousands of references
+// has) says nothing of any name, which is nil and not an empty map: read as
+// "has no name", it would drop the study from every search by name.
+func namesOf(in sidecar.Instance, tags []uint32) map[uint32]string {
 	if len(in.Dataset) == 0 {
-		return out, nil
+		return nil
 	}
+	out := map[uint32]string{}
 	var members map[string]json.RawMessage
 	if json.Unmarshal(in.Dataset, &members) != nil {
-		return out, nil
+		return out
 	}
 	for _, t := range tags {
 		raw, ok := members[strings.ToUpper(strconv.FormatUint(uint64(t)|1<<32, 16)[1:])]
@@ -170,7 +180,7 @@ func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.Cata
 			out[t] = strings.Join(values, `\`)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // firstText returns the first value of a DICOM JSON member as text: a

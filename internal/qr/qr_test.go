@@ -483,6 +483,32 @@ func TestPlanRefusesAPatternOfAUniqueKey(t *testing.T) {
 	}
 }
 
+// TestANameIsAnsweredOfALongHeader guards that a study whose first
+// instance has a header too long for its series' metadata line keeps its
+// Patient's Name in a C-FIND: the line omits the data set, and the name was
+// then read as absent, so the answer held none and a search by that name
+// found no study. A line with its data set still has the last word, a name
+// it lacks included.
+func TestANameIsAnsweredOfALongHeader(t *testing.T) {
+	const name uint32 = 0x00100010
+	tags := []uint32{name}
+	for what, c := range map[string]struct {
+		line sidecar.Instance
+		want string
+	}{
+		"a data set omitted": {sidecar.Instance{DatasetOmitted: true}, "Doe^Jane"},
+		"a data set with the name": {sidecar.Instance{Dataset: json.RawMessage(
+			`{"00100010":{"vr":"PN","Value":[{"Alphabetic":"Doe^Jane","Ideographic":"山田"}]}}`)}, "Doe^Jane=山田"},
+		"a data set without the name": {sidecar.Instance{Dataset: json.RawMessage(`{"00080060":{"vr":"CS","Value":["KO"]}}`)}, ""},
+	} {
+		row := studyCandidate(tenant.CatalogStudy{StudyUID: "1.2.3"}, tenant.SearchValues{"PatientName": {"Doe^Jane"}})
+		row.setPersonNames(tags, namesOf(c.line, tags))
+		if row[name] != c.want {
+			t.Errorf("%s: answered %q, want %q", what, row[name], c.want)
+		}
+	}
+}
+
 // TestAnUnmatchedKeyFiltersNothing guards that an optional key a study's
 // answer does not hold (Body Part Examined, a series' attribute), which is
 // answered empty with FF01, is left out of the search too, so no study is

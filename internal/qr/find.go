@@ -514,13 +514,7 @@ func (f *finder) setNames(ctx context.Context, c candidate, sc tenant.CatalogSer
 	if err != nil {
 		return err
 	}
-	for _, t := range f.names {
-		if _, had := c[t]; !had {
-			continue
-		}
-		delete(c, t)
-		c.set(t, names[t])
-	}
+	c.setPersonNames(f.names, names)
 	return nil
 }
 
