@@ -149,7 +149,9 @@ def rejections(p, dcm4chee, work):
 
 def commitment_questions(p, dcm4chee, files, address):
     """{question: {archive: its answer}}: instances it holds, one it does not
-    hold, and one named with another SOP class than its own (PS3.4 J.3.3)."""
+    hold, and one named with another SOP class than its own (PS3.4 J.3.3). The
+    reports come to one port: NoPACs' over the loopback address, dcm4chee-arc's
+    over the containers' gateway where that is another address (Linux)."""
     ct, mr = (next(f for f in files if f.name == n) for n in ("CT", "MR"))
     names = [os.path.basename(f.path) for f in (ct, mr)]
     missing = generate_uid()
@@ -164,7 +166,7 @@ def commitment_questions(p, dcm4chee, files, address):
             peer.send(f.path)
         peer.settle()
         spec = {"host": "127.0.0.1", "port": peer.port, "aet": peer.aet, "files": [ct.path, mr.path], "requests": {
-            q: dict(r, calling="PYNET", on="new", report_port=p.report_port, report_address=address, wait=150) for q, r in requests.items()}}
+            q: dict(r, calling="PYNET", on="new", report_port=p.report_port, report_address="0.0.0.0" if address != "127.0.0.1" else address, wait=150) for q, r in requests.items()}}
         for q in requests:
             out.setdefault(q, {})[peer.name] = told(json.loads(commitment_scu.ask(spec, q)))
     return out

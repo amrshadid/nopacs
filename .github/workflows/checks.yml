@@ -258,10 +258,12 @@ jobs:
   # tests two packages at a time, not one for each processor: defacing a head
   # takes every processor it finds, and beside three more packages it left
   # tests that wait for a reception, or for a tenant's database to open in its
-  # ten seconds, without the time to do it. The longest package takes about 40
-  # minutes: hence 80 a run.
+  # ten seconds, without the time to do it. The longest package, internal/api,
+  # took an hour on a slow machine and its own tests then waited past their
+  # databases' deadlines, so its tests are dealt by name to two machines that
+  # run nothing else (api-1, api-2).
   race:
-    name: Race tests ${{ matrix.shard }}/8
+    name: Race tests ${{ matrix.shard }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -269,7 +271,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, api-1, api-2]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -298,7 +300,22 @@ jobs:
             all=$(scripts/lib/sh/affected.sh HEAD^1)
             [ "$all" = "./..." ] && all=$(go list ./...)
           fi
-          pkgs=$(scripts/lib/sh/shard.sh "$SHARD" 8 <<< "$all")
+          api=$(go list ./internal/api)
+          if [ "${SHARD#api-}" != "$SHARD" ]; then
+            if ! grep -qx "$api" <<< "$all"; then
+              echo "The change does not affect $api."
+              exit 0
+            fi
+            listed=$(go test -race -list . "$api")
+            names=$(grep -E '^(Test|Example|Fuzz)' <<< "$listed" | awk -v k="${SHARD#api-}" 'NR % 2 == k - 1' | paste -sd '|' -)
+            if [ -z "$names" ]; then
+              echo "No test of $api was listed, so none would run." >&2
+              exit 1
+            fi
+            go test -race -count=1 -timeout 80m -run "^($names)\$" "$api"
+            exit 0
+          fi
+          pkgs=$({ grep -vx "$api" <<< "$all" || true; } | scripts/lib/sh/shard.sh "$SHARD" 8)
           if [ -z "$pkgs" ]; then
             echo "No package of this shard is affected by the change."
             exit 0

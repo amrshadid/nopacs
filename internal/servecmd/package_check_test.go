@@ -193,7 +193,8 @@ func runTool(t *testing.T, ctx context.Context, dir, name string, args ...string
 func dcmValue(t *testing.T, ctx context.Context, dump, tag, file string) string {
 	t.Helper()
 	out := runTool(t, ctx, "", dump, "+P", tag, file)
-	m := regexp.MustCompile(`\) \w\w (\[[^\]]*\]|=\S+|[^#]*?)\s+#`).FindStringSubmatch(out)
+	// The element's own line: a warning dcmdump prints first may name a tag too.
+	m := regexp.MustCompile(`(?m)^\([0-9a-f]{4},[0-9a-f]{4}\) [A-Z]{2} (\[[^\]]*\]|=\S+|[^#]*?)\s+#`).FindStringSubmatch(out)
 	if m == nil {
 		return ""
 	}
