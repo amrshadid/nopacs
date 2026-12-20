@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -55,18 +56,26 @@ func (e *env) rememberDatabase(address string) func() {
 	return func() {
 		e.t.Helper()
 		if c, ok := e.store.(io.Closer); ok {
-			_ = c.Close()
-		}
-		b, err := os.ReadFile(earlier) // #nosec G304 -- the test's own copy.
-		if err != nil {
-			e.t.Fatal(err)
-		}
-		for _, end := range []string{"-wal", "-shm"} {
-			if err := os.Remove(file + end); err != nil && !os.IsNotExist(err) {
+			if err := c.Close(); err != nil {
 				e.t.Fatal(err)
 			}
 		}
-		if err := os.WriteFile(file, b, 0o600); err != nil { // #nosec G703 -- the test's own database.
+		// Close does not wait for a connection whose call is still ending.
+		// The last one to close writes the -wal file into the database and
+		// removes it: were the copy put there first, it would be damaged.
+		for end := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			if _, err := os.Stat(file + "-wal"); os.IsNotExist(err) {
+				break
+			}
+			if time.Now().After(end) {
+				e.t.Fatal("the closed database keeps its -wal file")
+			}
+		}
+		// A file of its own, not new bytes in the old one, for the same reason.
+		if err := os.Chmod(earlier, 0o600); err != nil {
+			e.t.Fatal(err)
+		}
+		if err := os.Rename(earlier, file); err != nil {
 			e.t.Fatal(err)
 		}
 		e.openStore()
