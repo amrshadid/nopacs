@@ -28,6 +28,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/servecmd"
 	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
 
@@ -58,7 +59,9 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(runChild(args))
 	}
-	os.Exit(m.Run())
+	// Away from the person's own contexts and settings, so no command line
+	// run here reaches a server the test did not start.
+	os.Exit(testkit.RunWithOwnHome(m))
 }
 
 // runChild runs the commands with stand-in handlers, as the stand-in
