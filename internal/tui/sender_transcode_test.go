@@ -64,7 +64,7 @@ func TestAddDimseSenderCanRefuseTranscoding(t *testing.T) {
 	openAddSender(r, senderDimse, "pacs2")
 	r.put(lblSHost, "pacs2.example.org")
 	r.put(lblPort, "11112")
-	r.put(lblSCalled, "PACS2")
+	r.putAET(lblSCalled, "PACS2")
 	f := r.formOnTop()
 	if f.index(lblSSyntaxes) >= 0 {
 		t.Error("a DICOM peer's form offers accepted syntaxes")

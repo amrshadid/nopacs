@@ -70,9 +70,33 @@ All notable changes to nopacs are written here. The form is
   copies. A set of moves is judged on where it ends, so two storages can
   swap buckets, and the records are read at the copies before anything is
   written.
+- The dry run of `nopacs study link create` says it would be refused when
+  `study-link.enabled` is off, and names the setting that allows it.
+- A refusal of a create or an update of a storage, retention rule, tenant,
+  transfer, key, study link or webhook names the command's flag
+  (`--root`), not the field's path in the request.
+- The program's line after an export or a references file keeps "readable
+  by you only" before a long path.
+- The program's grants list says "more keys than shown" in its HOLDER
+  column when it read only part of the keys.
+- Every screen of the program has a line saying what it is for, and the
+  screens page lists the actions each screen offers.
+- The program's search order form and pane say what each sort field holds.
 
 ### Added
 
+- The program's rules editor writes private-element, content-item and
+  value-pattern selectors and several or negated conditions; a rule whose
+  values a form field would not keep exactly (surrounding spaces, control
+  characters, more than a field holds) opens as its document, so opening and
+  saving a rule unchanged never changes it.
+- The AE title fields of nodes and senders in the program offer the titles
+  the tenant already knows.
+- Exporting a sorted search in the program can keep its order or use the
+  order of archiving.
+- `store` in the Python and TypeScript clients takes `on_wait` / `onWait`,
+  called with the reason and the seconds of each wait; with none, one
+  warning per call names the reason.
 - The quarantine reason `landing_unfinished`
   (`QUARANTINE_REASON_LANDING_UNFINISHED` in the API).
 

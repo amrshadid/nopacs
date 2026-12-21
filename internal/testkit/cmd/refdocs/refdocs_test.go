@@ -143,8 +143,13 @@ func TestScreensPageHasARowForEveryPlace(t *testing.T) {
 		if !strings.Contains(line, "| "+p.Audience()+" |") {
 			t.Errorf("%s: the row does not say who may open it (%s): %s", p.ID, p.Audience(), line)
 		}
-		if got := strings.Count(line, " | ") + 1; got != 7 {
-			t.Errorf("%s: the row has %d cells, want 7: %s", p.ID, got, line)
+		for _, a := range p.Actions {
+			if !strings.Contains(line, strings.ReplaceAll(a, "|", `\|`)) {
+				t.Errorf("%s: the row does not list the action %q: %s", p.ID, a, line)
+			}
+		}
+		if got := strings.Count(line, " | ") + 1; got != 8 {
+			t.Errorf("%s: the row has %d cells, want 8: %s", p.ID, got, line)
 		}
 	}
 }

@@ -28,6 +28,9 @@ func TestEveryMappedFieldNamesAFlagTheCommandHas(t *testing.T) {
 		{"receiver", "create"}, {"receiver", "update"},
 		{"node", "create"}, {"node", "update"},
 		{"correction", "delete"}, {"correction", "merge"}, {"key", "extend"}, {"replica", "detach"},
+		{"storage", "create"}, {"storage", "update"}, {"retention", "rule", "create"}, {"retention", "rule", "update"},
+		{"tenant", "create"}, {"transfer", "create"}, {"key", "create"}, {"study", "link", "create"},
+		{"webhook", "create"}, {"webhook", "update"},
 	} {
 		cmd := findCommand(t, path...)
 		table := fieldFlagsOf(cmd)
@@ -70,5 +73,56 @@ func TestWithFlagNames(t *testing.T) {
 		if got := withFlagNames(c.cmd, c.in); got != c.want {
 			t.Errorf("withFlagNames(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// TestRefusalsOfEveryCreateAndUpdateNameTheFlag guards the printing of a
+// refusal for the commands that make or change a thing: the server's
+// "<field path>: is required" reads "--root: is required" for each flag a
+// command maps, a path with no flag (the storage's name, an argument) is left
+// as the server wrote it, and a plain word that is not a path is not touched.
+func TestRefusalsOfEveryCreateAndUpdateNameTheFlag(t *testing.T) {
+	for _, path := range [][]string{
+		{"storage", "create"}, {"storage", "update"}, {"retention", "rule", "create"}, {"retention", "rule", "update"},
+		{"tenant", "create"}, {"transfer", "create"}, {"key", "create"}, {"study", "link", "create"},
+		{"webhook", "create"}, {"webhook", "update"},
+	} {
+		cmd := findCommand(t, path...)
+		table := fieldFlagsOf(cmd)
+		if len(table) == 0 {
+			t.Errorf("%v has no field table", path)
+		}
+		for field, flags := range table {
+			in, want := field+": is required", flagList(flags)+": is required"
+			if got := withFlagNames(cmd, in); got != want {
+				t.Errorf("%v: withFlagNames(%q) = %q, want %q", path, in, got, want)
+			}
+		}
+	}
+	create := findCommand(t, "storage", "create")
+	for _, c := range []struct{ in, want string }{
+		{"storage.directory.root: is required", "--root: is required"},
+		{"storage.s3.secret_access_key: is required", "--credential-env or --credential-file: is required"},
+		{"storage.name: is required", "storage.name: is required"},
+		{"the tier of the storage is wrong", "the tier of the storage is wrong"},
+	} {
+		if got := withFlagNames(create, c.in); got != c.want {
+			t.Errorf("withFlagNames(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	// A one-word field is a name only where a message or a clause starts with
+	// it and a colon follows; the same word inside a sentence is English.
+	key := findCommand(t, "key", "create")
+	for _, c := range []struct{ in, want string }{
+		{"networks: lists at most 64 networks", "--network: lists at most 64 networks"},
+		{"key rules, networks: is wrong", "key rules, --network: is wrong"},
+		{"a key with networks and expire_after unset", "a key with networks and expire_after unset"},
+	} {
+		if got := withFlagNames(key, c.in); got != c.want {
+			t.Errorf("withFlagNames(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	if got := withFlagNames(findCommand(t, "transfer", "create"), "the receiver, the reason and the move are fine"); got != "the receiver, the reason and the move are fine" {
+		t.Errorf("a plain sentence was rewritten: %q", got)
 	}
 }

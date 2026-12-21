@@ -121,6 +121,9 @@ study-link.enabled, which is false until an admin of the tenant sets it.`,
 				life = f.lifetime
 			}
 			effect := "make a link that lets whoever holds it read the study " + output.Clean(study) + " of " + output.Clean(args[0]) + " for " + output.Clean(life)
+			if f.dryRun {
+				return a.studyLinkDryRun(ctx, cmd, args[0], effect)
+			}
 			if ok, err := a.gate(f.confirmFlags, "the name of tenant", args[0], "made", effect); err != nil || !ok {
 				return err
 			}
@@ -150,6 +153,7 @@ study-link.enabled, which is false until an admin of the tenant sets it.`,
 			return a.writeStudyLink(c.Base(), args[0], f.linkFile, lf, res)
 		}),
 	}
+	setFieldFlags(cmd, "", fieldFlags{"study_uid": {"study-uid"}})
 	fl := cmd.Flags()
 	fl.StringVar(&f.uid, "study-uid", "", "the study by its Study Instance UID as the archive holds it, instead of <patient>/<study>")
 	fl.StringVar(&f.lifetime, "lifetime", "", "how long the link lives, such as 12h or 7d (from 1m to the tenant's study-link.lifetime; default that setting)")
@@ -157,6 +161,54 @@ study-link.enabled, which is false until an admin of the tenant sets it.`,
 	fl.StringVar(&f.linkFile, "link-file", "", "write the link and its token to this new file (private to you, never overwritten) and print only where it is")
 	f.add(cmd)
 	return cmd
+}
+
+// studyLinkOffNote is what a dry run says when the tenant's setting keeps
+// links off: the server refuses the real run for it, so the run would too.
+func studyLinkOffNote(tenant string) string {
+	return "study links are off for " + output.Clean(tenant) + " (study-link.enabled is false); turn them on with: nopacs setting set study-link.enabled true --tenant " + word(tenant)
+}
+
+// studyLinkDryRunJSON is the document of "study link create --dry-run --json".
+type studyLinkDryRunJSON struct {
+	DryRun       bool   `json:"dryRun"`
+	WouldSucceed bool   `json:"wouldSucceed"`
+	Effect       string `json:"effect"`
+	// Refusal is why the real run would be refused, when it would.
+	Refusal string `json:"refusal,omitempty"`
+}
+
+// studyLinkDryRun answers "study link create --dry-run". It reads the
+// tenant's study-link.enabled, which the server checks before it makes a
+// link, so a dry run does not promise a link the real run is refused. The
+// read is best effort: a key that may not read settings, or a server that
+// does not answer, leaves the server to decide, as the real run does. The
+// exit stays 0, since a dry run is a question and nothing was sent to make
+// a link.
+func (a *app) studyLinkDryRun(ctx context.Context, cmd *cobra.Command, tenant, effect string) error {
+	refusal := ""
+	if c, closeClient, err := a.open(cmd); err == nil {
+		res, gerr := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetSettingResponse, error) {
+			return c.Settings.GetSetting(ctx, &v1.GetSettingRequest{Name: "study-link.enabled", Scope: optionalScope(tenant)})
+		})
+		closeClient()
+		if gerr == nil && res.GetSetting().GetValue() != "true" {
+			refusal = studyLinkOffNote(tenant)
+		}
+	}
+	if a.opts.json {
+		return a.write(func(w io.Writer) error {
+			return output.JSONValue(w, studyLinkDryRunJSON{DryRun: true, WouldSucceed: refusal == "", Effect: effect, Refusal: refusal})
+		})
+	}
+	return a.write(func(w io.Writer) error {
+		if refusal != "" {
+			_, err := fmt.Fprintf(w, "dry run: this would be refused, so no link would be made: %s; nothing was sent\n", refusal)
+			return err
+		}
+		_, err := fmt.Fprintf(w, "dry run: this would %s; nothing was sent\n", output.Clean(effect))
+		return err
+	})
 }
 
 // madeStudyLinkJSON is the document of "study link create --json": the link

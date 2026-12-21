@@ -37,6 +37,17 @@ need the admin role on the tenant; list and show need the reader role.`,
 		a.newStorageCreate(), a.newStorageList(), a.newStorageShow(), a.newStorageUpdate(), a.newStorageDelete(), a.newStorageTest(), a.newStorageStatus())
 }
 
+// storageFieldFlags is the flag of each field of a storage the server can name
+// in a refusal, so the command line answers with what was typed (--root, not
+// storage.directory.root).
+var storageFieldFlags = fieldFlags{
+	"capacity_bytes": {"capacity"}, "replica_of": {"replica-of"}, "tier": {"tier"},
+	"directory.root": {"root"}, "directory.path": {"path"}, "directory.encrypted_at_rest_declared": {"encrypted-at-rest-declared"},
+	"s3.endpoint": {"endpoint"}, "s3.region": {"region"}, "s3.bucket": {"bucket"}, "s3.prefix": {"prefix"}, "s3.path_style": {"path-style"},
+	"s3.access_key_id": {"access-key-id"}, "s3.purge_versions": {"purge-versions"}, "s3.recall_days": {"recall-days"}, "s3.recall_tier": {"recall-tier"},
+	"s3.secret_access_key": {"credential-env", "credential-file"}, //nolint:gosec // G101: flag names, not a credential.
+}
+
 // storageFlags are the flags that describe a storage, for add and for set.
 type storageFlags struct {
 	typ         string
@@ -65,6 +76,7 @@ type storageFlags struct {
 // storage's type never changes.
 func (f *storageFlags) add(cmd *cobra.Command, forSet bool) {
 	fl := cmd.Flags()
+	setFieldFlags(cmd, "storage", storageFieldFlags)
 	if !forSet {
 		fl.StringVar(&f.typ, "type", "", "the storage's type: dir (a directory on the server) or s3 (a bucket) (required)")
 		_ = cmd.MarkFlagRequired("type")

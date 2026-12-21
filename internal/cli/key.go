@@ -268,6 +268,9 @@ installation itself is --installation-role.`,
 			return nil
 		}),
 	}
+	setFieldFlags(cmd, "", fieldFlags{
+		"expire_after": {"expires"}, "never_expire": {"no-expiry"}, "networks": {"network"}, "client_cert_sha256": {"client-cert", "client-cert-sha256"},
+	})
 	cmd.Flags().StringVar(&out, "out", "", "save the key in this new file, readable only by you, instead of printing it; a file already there is refused")
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
 	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants")

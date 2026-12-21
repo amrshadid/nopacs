@@ -27,8 +27,40 @@ func studyLinkRig(t *testing.T) *rig {
 	t.Helper()
 	r := newNetworkRig(t)
 	r.must("tenant", "create", "lab1")
+	r.must("setting", "set", "study-link.enabled", "true", "--tenant", "lab1")
 	r.fake.AddStudy("lab1", &v1.Study{PatientLabel: "pat-01", Label: "stu-01", StudyInstanceUid: "2.25.77"})
 	return r
+}
+
+// TestStudyLinkDryRunSaysWhenLinksAreOff guards "study link create
+// --dry-run": while study-link.enabled is false for the tenant the server
+// refuses the real run, so the dry run says it would be refused and names the
+// setting to change, in its text and in its JSON, exits 0 and sends nothing;
+// once the setting is true it describes the link as before.
+func TestStudyLinkDryRunSaysWhenLinksAreOff(t *testing.T) {
+	r := studyLinkRig(t)
+	r.must("setting", "set", "study-link.enabled", "false", "--tenant", "lab1")
+	res := r.run("study", "link", "create", "lab1", "pat-01/stu-01", "--dry-run")
+	for _, want := range []string{"this would be refused", "study links are off for lab1", "nopacs setting set study-link.enabled true --tenant lab1"} {
+		if res.code != 0 || !strings.Contains(res.stdout, want) {
+			t.Errorf("dry run with links off (exit %d) lacks %q:\n%s", res.code, want, res.stdout)
+		}
+	}
+	if strings.Contains(res.stdout, "would make a link") {
+		t.Errorf("a dry run promised a link the run is refused:\n%s", res.stdout)
+	}
+	doc := document(t, r.run("study", "link", "create", "lab1", "pat-01/stu-01", "--dry-run", "--json"))
+	if doc["dryRun"] != true || doc["wouldSucceed"] != false || !strings.Contains(fmt.Sprint(doc["refusal"]), "study-link.enabled") {
+		t.Errorf("dry run --json with links off: %v", doc)
+	}
+	r.must("setting", "set", "study-link.enabled", "true", "--tenant", "lab1")
+	doc = document(t, r.run("study", "link", "create", "lab1", "pat-01/stu-01", "--dry-run", "--json"))
+	if doc["wouldSucceed"] != true || doc["refusal"] != nil {
+		t.Errorf("dry run --json with links on: %v", doc)
+	}
+	if got := r.fake.LastRequest(callCreateStudyLink); got != nil {
+		t.Errorf("a dry run sent a link: %v", got)
+	}
 }
 
 // TestStudyLinkCreateAsksAndPrintsTheLinkOnce guards "study link create": a

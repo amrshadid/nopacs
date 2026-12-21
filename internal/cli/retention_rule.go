@@ -46,6 +46,10 @@ type ruleDefFlags struct {
 // add registers the flags on a command.
 func (f *ruleDefFlags) add(cmd *cobra.Command) {
 	fl := cmd.Flags()
+	setFieldFlags(cmd, "rule", fieldFlags{
+		"selector.receiver": {"receiver"}, "selector.route": {"route"}, "selector.storage": {"storage"},
+		"keep_at_least": {"keep-at-least"}, "dispose_after": {"dispose-after"}, "action": {"action"},
+	})
 	fl.StringVar(&f.receiver, "receiver", "", "match the studies archived through this receiver; empty for every study")
 	fl.StringVar(&f.route, "route", "", "with --receiver: match only the series archived by this route of it")
 	fl.StringVar(&f.storage, "storage", "", "match the studies archived first to this primary storage (not with --receiver)")

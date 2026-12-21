@@ -129,3 +129,23 @@ func TestPurposeGapsStayEmpty(t *testing.T) {
 		t.Fatalf("purposeGaps must stay empty, it lists %d places", len(purposeGaps))
 	}
 }
+
+// TestEveryPlaceHasAPurposeLine guards the line each place says it is for, the
+// one the screens reference page prints for it, whether the screen is a list
+// or a form: no place is left with "a form: it explains itself", and each is
+// a sentence.
+func TestEveryPlaceHasAPurposeLine(t *testing.T) {
+	var missing []string
+	for _, p := range registry() {
+		text := squash(p.Purpose)
+		switch {
+		case text == "":
+			missing = append(missing, p.ID)
+		case !strings.HasSuffix(text, "."):
+			t.Errorf("%s: its purpose %q is not a sentence", p.ID, text)
+		}
+	}
+	if len(missing) > 0 {
+		t.Errorf("%d places say nothing of what they are for: %s", len(missing), strings.Join(missing, ", "))
+	}
+}

@@ -153,7 +153,7 @@ try {
     SHA-256, and fetches only from the first one that is missing or damaged
     (`resumed` counts the files kept). A BagIt bag is what `nopacs dataset
     download` makes.
-  - `store({ baseUrl, key, tenant, files, maxParts?, maxBytes?, maxWaits?, nodeOptions? })`
+  - `store({ baseUrl, key, tenant, files, maxParts?, maxBytes?, maxWaits?, onWait?, nodeOptions? })`
     stores DICOM Part 10 files through the tenant's STOW-RS service
     (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
     [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable
@@ -167,7 +167,10 @@ try {
     `incoming_nearly_full` (a disk below its free-space reserve, which does not
     clear by itself): that throws a `StorageFullError` at once, a `NopacsError`
     with `Code.ResourceExhausted`, a message that says what to do (free space or
-    raise the reserve, then retry) and `refusalReason` holding the token. It
+    raise the reserve, then retry) and `refusalReason` holding the token. Before each
+    wait, `onWait(reason, seconds)` is called with the server's reason (`rebuilding`,
+    `switching`, `busy` when it named none) and the wait; with no callback one
+    `console.warn` per call names the reason. An exception thrown by `onWait` ends the call: earlier requests stay stored and the one waited for is not sent again. It
     resolves to `{ stored, refused, requests, unlisted }`: `stored` and
     `refused` list each instance the server answered by its `sopInstanceUid` (a
     refused one with its Failure Reason in `reason` and its words in

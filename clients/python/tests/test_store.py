@@ -285,6 +285,56 @@ def test_a_rebuild_or_a_switch_is_still_waited_out(stand_in):
     assert waits == [3.0, 4.0] and result.stored_count == 1
 
 
+def test_each_wait_names_its_reason_to_the_callback(stand_in):
+    """on_wait gets the reason and the seconds of every wait; a 429 and a 503 with no reason header are "busy"."""
+    _Stow.script = [
+        (503, {"Retry-After": "3", "Nopacs-Refusal-Reason": "rebuilding"}, b""),
+        (429, {"Retry-After": "2"}, b""),
+        (202, {"Content-Type": "application/dicom+json"}, _account(["1.2.3"], [])),
+    ]
+    told, waits = [], []
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    result = store_module.store(target, "t1", [b"AAAA"], sleep=waits.append, on_wait=lambda r, s: told.append((r, s)))
+    assert told == [("rebuilding", 3.0), ("busy", 2.0)] and waits == [3.0, 2.0] and result.stored_count == 1
+
+
+def test_with_no_callback_one_warning_per_call_names_the_reason(stand_in, caplog):
+    """Without on_wait a call that waits twice logs one warning, naming the reason of the first wait; a call that never waits logs none."""
+    _Stow.script = [
+        (503, {"Retry-After": "0", "Nopacs-Refusal-Reason": "switching"}, b""),
+        (503, {"Retry-After": "0", "Nopacs-Refusal-Reason": "switching"}, b""),
+        (202, {"Content-Type": "application/dicom+json"}, _account(["1.2.3"], [])),
+    ]
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    with caplog.at_level("WARNING", logger="nopacs"):
+        store_module.store(target, "t1", [b"AAAA"], sleep=lambda s: None)
+    warnings = [r.getMessage() for r in caplog.records if r.name == "nopacs"]
+    assert len(warnings) == 1 and "switching" in warnings[0]
+
+
+def test_a_disk_below_its_reserve_never_calls_the_wait_callback(stand_in):
+    """A nearly-full 503 raises at once: nothing is waited for, so on_wait is not called."""
+    _Stow.script = [(503, {"Nopacs-Refusal-Reason": "storage_nearly_full"}, b"")]
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+    told = []
+    with pytest.raises(nopacs.StorageFullError):
+        store_module.store(target, "t1", [b"AAAA"], on_wait=lambda r, s: told.append(r))
+    assert told == []
+
+
+def test_an_exception_from_the_wait_callback_ends_the_call(stand_in):
+    """What on_wait raises reaches the caller, and the request waited for is not sent again."""
+    _Stow.script = [(503, {"Retry-After": "0", "Nopacs-Refusal-Reason": "rebuilding"}, b"")]
+    target = nopacs.export.HttpTarget.of(f"127.0.0.1:{stand_in.server_address[1]}", "nopacs_a_b", False, None, 10.0)
+
+    def stop(reason, seconds):
+        raise RuntimeError("stop " + reason)
+
+    with pytest.raises(RuntimeError, match="stop rebuilding"):
+        store_module.store(target, "t1", [b"AAAA"], sleep=lambda s: None, on_wait=stop)
+    assert len(_Stow.seen) == 1
+
+
 def test_a_refusal_with_a_body_carries_the_servers_words_and_never_the_key(stand_in):
     """A 403 with a plain-text body raises PERMISSION_DENIED with the body's words, one line, and not the key."""
     _Stow.script = [(403, {}, b"the key is not\nlisted by a receiver")]

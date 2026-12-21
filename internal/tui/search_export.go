@@ -25,6 +25,13 @@ import (
 // It is drawn only in the command line shown beside the screen, where the
 // person who typed it reads the command they could run.
 
+// lblExportOrder is the export form's order field; exportAsArchived is the
+// choice that leaves the rows in the order they were archived in.
+const (
+	lblExportOrder   = "Order of rows"
+	exportAsArchived = "as archived"
+)
+
 // exportedMsg is the answer of an export that was written whole.
 type exportedMsg struct {
 	rows int
@@ -65,7 +72,28 @@ func newSearchExportForm(c *ctx, tenant string, p searchParams) screen {
 		refusal: true,
 		topic:   topicSearch,
 	}
-	f.cmdOf = func(f formScreen) string { return exportCommand(tenant, p, f.valueOf("Format"), f.valueOf("File")) }
+	// A search that is sorted exports in that order unless the person picks
+	// the order the rows were archived in: the choice is made here, where the
+	// file is named, not found afterwards in a file sorted another way.
+	asked := p
+	if len(p.order) > 0 {
+		f.fields = append(f.fields, formField{
+			label:   lblExportOrder,
+			choices: []string{"as sorted: " + clean(orderWords(p.order)), exportAsArchived},
+			hint:    "the order of the rows in the file",
+		})
+	}
+	pick := func(f formScreen) searchParams {
+		if len(p.order) > 0 && f.valueOf(lblExportOrder) == exportAsArchived {
+			asked.order = nil
+		} else {
+			asked.order = p.order
+		}
+		return asked
+	}
+	f.cmdOf = func(f formScreen) string {
+		return exportCommand(tenant, pick(f), f.valueOf("Format"), f.valueOf("File"))
+	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		path := f.valueOf("File")
 		if path == "" {
@@ -74,16 +102,51 @@ func newSearchExportForm(c *ctx, tenant string, p searchParams) screen {
 		if _, err := os.Lstat(path); err == nil {
 			return nil, fault.New(fault.Conflict, clean(path)+" exists: name a file that does not, so nothing is written over")
 		}
-		return runSearchExport(c, f.id, tenant, p, f.valueOf("Format"), path), nil
+		return runSearchExport(c, f.id, tenant, pick(f), f.valueOf("Format"), path), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
 		m, ok := msg.(exportedMsg)
 		if !ok {
 			return nil, nil, false
 		}
-		return f, backThen(1, "exported "+plural(m.rows, "row")+" to "+clean(m.path)+" (readable by you only); the condition is not kept", nil), true
+		return f, backThen(1, exportedNote(c.w, m.rows, m.path), nil), true
 	}
 	return f
+}
+
+// exportedNote is the line that says an export is whole. The status line cuts
+// what does not fit at its end, so the note that the file is readable by its
+// owner only comes before the path, and a path too long for the line is
+// shortened in its middle, keeping its start and the file's name.
+func exportedNote(w, rows int, path string) string {
+	head := "exported " + plural(rows, "row") + " (readable by you only) to "
+	tail := "; the condition is not kept"
+	return head + midTrunc(clean(path), max(w-width(head)-width(tail), 16)) + tail
+}
+
+// midTrunc cuts s to at most n cells by replacing its middle with an
+// ellipsis, keeping a third of what is left at the start and the rest at the
+// end: a path keeps where it begins and what it is called.
+func midTrunc(s string, n int) string {
+	if width(s) <= n {
+		return s
+	}
+	if n <= 1 {
+		return trunc(s, n)
+	}
+	runes := []rune(s)
+	keep := n - 1
+	head, tail := keep/3, keep-keep/3
+	// Wide characters count more than one cell: take fewer until it fits.
+	for ; head+tail > 0; tail-- {
+		if tail > len(runes)-head {
+			continue
+		}
+		if out := string(runes[:head]) + ellipsis + string(runes[len(runes)-tail:]); width(out) <= n {
+			return out
+		}
+	}
+	return ellipsis
 }
 
 // runSearchExport streams the export to a file beside path and renames it

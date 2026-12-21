@@ -223,6 +223,7 @@ exit codes.`,
 			})
 		}),
 	}
+	setFieldFlags(cmd, "", fieldFlags{"target_tenant": {"to"}})
 	cmd.Flags().StringVar(&to, "to", "", "the tenant to transfer into (required)")
 	cmd.Flags().StringVar(&via, "via", "", "the target's receiver of type job to go through; default its only enabled one")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job and with a move's delete (required)")

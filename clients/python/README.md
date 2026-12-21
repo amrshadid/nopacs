@@ -95,7 +95,7 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
   It returns a list of `nopacs.Link`, each with its URL, length, SHA-256 and end.
-- `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30)`
+- `client.store(tenant, files, max_parts=500, max_bytes=256 MiB, max_waits=30, on_wait=None)`
   stores DICOM Part 10 files through the tenant's STOW-RS service
   (`POST /tenants/<tenant>/dicom-web/studies`, PS3.18 10.5), as
   [`nopacs upload`](../../docs/use/uploading.md) does. `files` is any iterable of
@@ -109,7 +109,9 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   reserve, which does not clear by itself): that raises `nopacs.StorageFullError`
   at once, a `nopacs.Error` with code `RESOURCE_EXHAUSTED`, a message that says
   what to do (free space or raise the reserve, then retry) and `refusal_reason`
-  holding the token. It returns a `nopacs.StoreResult`: `stored` and `refused`
+  holding the token. Before each wait, `on_wait(reason, seconds)` is called with the
+  server's reason (`rebuilding`, `switching`, `busy` when it named none) and the wait;
+  with no callback one warning per call goes to the `nopacs` logger. An exception raised by the callback ends the call: earlier requests stay stored and the one waited for is not sent again. It returns a `nopacs.StoreResult`: `stored` and `refused`
   list each instance the server answered by its SOP Instance UID (a refused one
   with its Failure Reason in `reason` and its words in `reason_text`),
   `stored_count` and `refused_count` total them, and `unlisted` counts files the

@@ -512,6 +512,7 @@ class Client:
         max_parts: int = DEFAULT_MAX_PARTS,
         max_bytes: int = DEFAULT_MAX_BYTES,
         max_waits: int = DEFAULT_MAX_WAITS,
+        on_wait=None,
     ) -> StoreResult:
         """Store DICOM Part 10 files in a tenant through its STOW-RS service (PS3.18 10.5).
 
@@ -532,6 +533,14 @@ class Client:
                 larger than this goes alone.
             max_waits: how many times one request waits and tries again when
                 the server answers 429 or 503 with a ``Retry-After`` (30).
+            on_wait: optional ``on_wait(reason, seconds)``, called before each
+                wait with the server's reason (``"rebuilding"``,
+                ``"switching"``, ``"busy"`` when it named none, ...) and the
+                seconds about to be waited. With none, one warning for the
+                call is logged to the ``nopacs`` logger. A disk below its
+                reserve is not waited out: it raises StorageFullError. An exception
+                raised by the callback ends the call: the requests before it
+                stay stored, and the one being waited for is not sent again.
 
         Returns:
             a StoreResult: for each instance the server listed, its SOP
@@ -561,6 +570,7 @@ class Client:
             max_parts=max_parts,
             max_bytes=max_bytes,
             max_waits=max_waits,
+            on_wait=on_wait,
         )
 
     def close(self) -> None:

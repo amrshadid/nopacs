@@ -50,8 +50,9 @@ type senderFlow struct {
 
 // senderChoices are what the flow reads before it opens: the tenant's
 // receivers (the AE title this server may call with is the first one's) and
-// its senders, one of which is the sender as it is now.
-var senderChoices = choiceWant{receivers: true, senders: true}
+// its senders, one of which is the sender as it is now, and its nodes, whose
+// AE titles are offered beside the senders' for the peer's own.
+var senderChoices = choiceWant{receivers: true, senders: true, nodes: true}
 
 // newAddSenderFlow opens the flow that adds a sender of either type.
 func newAddSenderFlow(c *ctx, tenant string) tea.Cmd {
@@ -71,7 +72,7 @@ func newEditSenderFlow(c *ctx, tenant, name string) tea.Cmd {
 			for _, s := range set.senderList {
 				if s.GetName() == name {
 					sf := &senderFlow{tenant: tenant, set: set, sd: s}
-					sf.start = formScreen{fields: senderEditFields(s)}
+					sf.start = formScreen{fields: senderEditFields(s, set)}
 					return openTrial(c, sf.spec())
 				}
 			}
@@ -99,7 +100,7 @@ func (sf *senderFlow) addFields(typ string) []formField {
 		fs = append(fs,
 			formField{label: lblSHost, hint: "the peer's name or address"},
 			formField{label: lblPort, hint: "the peer's port, such as 104"},
-			formField{label: lblSCalled, hint: "the peer's AE title", kind: kindAE},
+			aePicker(lblSCalled, "the peer's AE title; offered: the titles of the tenant's other senders and nodes", peerAETItems(sf.set), ""),
 			aePicker(lblSCalling, "the title this server calls with, which the peer commonly admits by; offered: a receiver's", receiverAETItems(sf.set), sf.ourAET()))
 	}
 	fs = append(fs, transcodeFields(typ == senderStow, v1.Transcode_TRANSCODE_LOSSLESS, nil)...)
@@ -115,7 +116,7 @@ func (sf *senderFlow) spec() trialSpec {
 		intro:   []string{"The test connects from the server to the peer: a DICOM echo (C-ECHO), or for DICOMweb a search of one study. It waits as long as the connect wait and the answer wait allow (30 seconds and 5 minutes unless set) before a step fails; esc stops it."},
 		fieldsFor: func(_ *ctx, typ string, prev map[string]string) []formField {
 			if sf.sd != nil {
-				return senderEditFields(sf.sd)
+				return senderEditFields(sf.sd, sf.set)
 			}
 			return withValues(sf.addFields(typ), prev)
 		},

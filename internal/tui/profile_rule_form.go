@@ -19,11 +19,10 @@ import (
 // profile's options: what a rule selects (an element picked from the data
 // dictionary by its keyword, name or tag as typed, or a tag, a group, a VR or
 // a path written out), what it does with the action's one parameter, one
-// optional condition, and why; and the bases, the default for an element no
-// rule names and the largest date shift. A rule kind the form does not
-// write (a private creator's block, a content item, a value pattern, several
-// conditions) is kept as it is, so opening and saving a rule never loses
-// what the form cannot show.
+// conditions, and why; and the bases, the default for an element no rule
+// names and the largest date shift. A selector or a condition of a kind the
+// form does not know is kept as it is, so opening and saving a rule never
+// loses what the form cannot show.
 
 // The labels of the rule form's fields.
 const (
@@ -45,8 +44,10 @@ const (
 )
 
 // selectorKinds are the selectors the form writes: an element by keyword from
-// the dictionary, or a tag, group, VR or path written out.
-var selectorKinds = []string{selectsElement, "tag", "group", "VR", "path"}
+// the dictionary, a tag, group, VR or path written out, a private creator's
+// element or block, the value of the content items a concept names, or the
+// elements whose value matches a pattern.
+var selectorKinds = []string{selectsElement, "tag", "group", "VR", "path", selectsPrivate, selectsContent, selectsPattern}
 
 // actionKinds are the actions, as ProfileAction's fields name them, in the
 // order a person reaches for them.
@@ -104,20 +105,29 @@ var dictionaryItems = sync.OnceValue(func() []pickItem {
 // rule).
 func ruleFields(prev *v1.ProfileRule) []formField {
 	sel := prev.GetSelector()
-	kinds, kindAt, written, keyword := slices.Clone(selectorKinds), 0, "", ""
-	switch k := sel.GetKind().(type) {
-	case nil:
-	case *v1.ProfileSelector_Keyword:
-		keyword = k.Keyword
+	kinds, kindAt := slices.Clone(selectorKinds), 0
+	switch sel.GetKind().(type) {
+	case nil, *v1.ProfileSelector_Keyword:
 	case *v1.ProfileSelector_Tag:
-		kindAt, written = 1, k.Tag
+		kindAt = 1
 	case *v1.ProfileSelector_Group:
-		kindAt, written = 2, k.Group
+		kindAt = 2
 	case *v1.ProfileSelector_Vr:
-		kindAt, written = 3, k.Vr
+		kindAt = 3
 	case *v1.ProfileSelector_Path:
-		kindAt, written = 4, k.Path
+		kindAt = 4
+	case *v1.ProfileSelector_PrivateElement:
+		kindAt = 5
+	case *v1.ProfileSelector_ContentItem:
+		kindAt = 6
+	case *v1.ProfileSelector_ValuePattern:
+		kindAt = 7
 	default:
+		kinds = append(kinds, keptAsItIs)
+		kindAt = len(kinds) - 1
+	}
+	if kindAt >= 5 && kindAt < len(selectorKinds) && !selectorIsPlain(sel) {
+		// Text the form would trim or break is kept as written, not rewritten.
 		kinds = append(kinds, keptAsItIs)
 		kindAt = len(kinds) - 1
 	}
@@ -127,54 +137,54 @@ func ruleFields(prev *v1.ProfileRule) []formField {
 	}
 	fields := []formField{
 		filled(lblProfileRuleName, "optional, unique among the rules: 1 to 64 of a-z, 0-9, '.', '_' and '-'; required for quarantine, whose name is the reason", prev.GetName()),
-		{label: lblSelects, choices: kinds, sel: kindAt, hint: "an element from the dictionary, or a tag (8 hex digits), a group (such as 0010 or 60xx), a VR (such as PN) or a path written out"},
-		pickerField(lblElement, "the element, by keyword, name or tag as you type it: the data dictionary of PS3.6", "element", dictionaryItems(), keyword),
-		filled(lblSelector, "for a tag, a group, a VR or a path: what it selects, such as 00081030, 0010, PN or ReferencedStudySequence[*]/StudyDescription", written),
+		{label: lblSelects, choices: kinds, sel: kindAt, hint: "an element from the dictionary, a tag, a group, a VR or a path written out, a private creator's element or block, a structured report's content item, or the elements whose value matches a pattern"},
+	}
+	fields = append(fields, selectorFields(kinds[kindAt], sel)...)
+	fields = append(fields, []formField{
 		{label: lblProfileAction, choices: actionKinds, sel: max(slices.Index(actionKinds, act), 0), hint: "what happens to each element it selects"},
 		filled(lblRuleValue, valueHintOf(act), value),
-	}
+	}...)
 	fields = append(fields, conditionFields(prev.GetWhen())...)
 	return append(fields, filled(lblRuleReason, "why the rule exists, shown wherever its effect is shown", prev.GetReason()))
 }
 
-// conditionFields are the condition's three fields, preset from a rule's
-// conditions: none is "always"; several, or one negated, are kept as they are.
-func conditionFields(when []*v1.ProfileCondition) []formField {
-	subjects := []string{"always"}
-	for _, s := range conditionSubjects {
-		subjects = append(subjects, s.word)
+// untouched is what the rule holds, prev, when the form's text for it is prev
+// as the form shows it (trimmed): a value the person did not change is never
+// rewritten, though the form trims it. Otherwise it is the text written.
+func untouched(written, prev string) string {
+	if written == formText(prev) {
+		return prev
 	}
-	on, test, value := 0, 0, ""
-	switch {
-	case len(when) > 1 || len(when) == 1 && when[0].GetNegate():
-		subjects = append(subjects, keptAsItIs)
-		on = len(subjects) - 1
-	case len(when) == 1:
-		w := when[0]
-		for i, s := range conditionSubjects {
-			if s.s == w.GetSubject() {
-				on = i + 1
-			}
-		}
-		switch t := w.GetTest().(type) {
-		case *v1.ProfileCondition_Equals:
-			value = t.Equals
-		case *v1.ProfileCondition_Prefix:
-			test, value = 1, t.Prefix
-		case *v1.ProfileCondition_Pattern:
-			test, value = 2, t.Pattern
-		case *v1.ProfileCondition_Present:
-			test = 3
-			if !t.Present {
-				test = 4
-			}
-		}
+	return written
+}
+
+// formText is text as a form's text field holds it: trimmed, and with the
+// control characters the field cannot hold left out.
+func formText(s string) string {
+	return formScreen{fields: []formField{filled("", "", s)}}.value(0)
+}
+
+// selectorKindWord is the word of the "Selects" choice a selector is shown as.
+func selectorKindWord(sel *v1.ProfileSelector) string {
+	switch sel.GetKind().(type) {
+	case *v1.ProfileSelector_Keyword:
+		return selectsElement
+	case *v1.ProfileSelector_Tag:
+		return "tag"
+	case *v1.ProfileSelector_Group:
+		return "group"
+	case *v1.ProfileSelector_Vr:
+		return "VR"
+	case *v1.ProfileSelector_Path:
+		return "path"
+	case *v1.ProfileSelector_PrivateElement:
+		return selectsPrivate
+	case *v1.ProfileSelector_ContentItem:
+		return selectsContent
+	case *v1.ProfileSelector_ValuePattern:
+		return selectsPattern
 	}
-	return []formField{
-		{label: lblCondOn, choices: subjects, sel: on, hint: "always, or what of the file or its reception decides whether the rule applies"},
-		{label: lblCondTest, choices: conditionTests, sel: test},
-		filled(lblCondValue, "the text the test compares with; empty for is present and is absent", value),
-	}
+	return ""
 }
 
 // actionOf is an action's kind and its one parameter as the Value field
@@ -223,14 +233,30 @@ func valueHintOf(act string) string {
 	return "nothing: " + act + " takes no value"
 }
 
-// ruleFormChanged fits the Value field's hint to the action picked.
-func ruleFormChanged(f formScreen, i int) formScreen {
-	if f.fields[i].label != lblProfileAction {
-		return f
-	}
-	if j := f.index(lblRuleValue); j >= 0 {
-		f.fields = append([]formField{}, f.fields...)
-		f.fields[j].hint = valueHintOf(f.value(i))
+// ruleFormChanged fits the form to what was picked: the Value field's hint to
+// the action, and the fields that say what the rule selects to the kind of
+// selector, those of the old kind going and those of the new one coming, preset
+// from prev when it selected the same kind. What is written in a field the
+// new kind has too (a tag, a group, a VR and a path share one) stays.
+func ruleFormChanged(f formScreen, i int, prev *v1.ProfileRule) formScreen {
+	switch f.fields[i].label {
+	case lblProfileAction:
+		if j := f.index(lblRuleValue); j >= 0 {
+			f.fields = append([]formField{}, f.fields...)
+			f.fields[j].hint = valueHintOf(f.value(i))
+		}
+	case lblSelects:
+		from, to := i+1, f.index(lblProfileAction)
+		if to < from {
+			return f
+		}
+		block := selectorFields(f.value(i), prev.GetSelector())
+		for k := range block {
+			if old := f.index(block[k].label); old >= from && old < to && block[k].pick == nil && len(block[k].choices) == 0 {
+				block[k].in = block[k].in.set(f.fields[old].in.value())
+			}
+		}
+		f.fields = slices.Concat(f.fields[:from:from], block, f.fields[to:])
 	}
 	return f
 }
@@ -239,7 +265,7 @@ func ruleFormChanged(f formScreen, i int) formScreen {
 // prev is kept: a selector or conditions kept as they are, a clean's or a
 // redact's text lists, a redact's replacement, a lookup's missing value.
 func ruleFromForm(f formScreen, prev *v1.ProfileRule) (*v1.ProfileRule, error) {
-	r := &v1.ProfileRule{Name: f.valueOf(lblProfileRuleName), Reason: f.valueOf(lblRuleReason)}
+	r := &v1.ProfileRule{Name: untouched(f.valueOf(lblProfileRuleName), prev.GetName()), Reason: untouched(f.valueOf(lblRuleReason), prev.GetReason())}
 	written := f.valueOf(lblSelector)
 	switch f.valueOf(lblSelects) {
 	case selectsElement:
@@ -256,21 +282,38 @@ func ruleFromForm(f formScreen, prev *v1.ProfileRule) (*v1.ProfileRule, error) {
 		r.Selector = &v1.ProfileSelector{Kind: &v1.ProfileSelector_Vr{Vr: strings.ToUpper(written)}}
 	case "path":
 		r.Selector = &v1.ProfileSelector{Kind: &v1.ProfileSelector_Path{Path: written}}
+	case selectsPrivate, selectsContent, selectsPattern:
+		sel, err := detailSelectorFromForm(f, f.valueOf(lblSelects))
+		if err != nil {
+			return nil, err
+		}
+		r.Selector = sel
 	default:
 		r.Selector = prev.GetSelector()
 	}
 	if r.GetSelector().GetKind() == nil {
 		return nil, fault.New(fault.Invalid, "say what the rule selects")
 	}
-	if k := f.valueOf(lblSelects); k != selectsElement && k != keptAsItIs && written == "" {
+	if k := f.valueOf(lblSelects); slices.Contains([]string{"tag", "group", "VR", "path"}, k) && written == "" {
 		return nil, fault.New(fault.Invalid, "write the "+k+" the rule selects in "+lblSelector)
 	}
-	if prev.GetSelector() != nil && f.valueOf(lblSelects) != keptAsItIs {
+	// Private elements are selected too only with a group, a VR or a value
+	// pattern; every other kind refuses the setting, and a setting made for one
+	// kind says nothing of another, so it is carried over only when the rule
+	// keeps its kind.
+	if k := f.valueOf(lblSelects); prev.GetSelector() != nil && slices.Contains([]string{"group", "VR", selectsPattern}, k) && selectorKindWord(prev.GetSelector()) == k {
 		r.Selector.IncludePrivate = prev.GetSelector().GetIncludePrivate()
 	}
 	act, err := actionFromForm(f.valueOf(lblProfileAction), f.valueOf(lblRuleValue), prev.GetAction())
 	if err != nil {
 		return nil, err
+	}
+	// An action whose text the form trims (a value with spaces around it or a
+	// line break in it) is the rule's own again when the person left it alone.
+	if pa := prev.GetAction(); pa != nil {
+		if pk, pv := actionOf(pa); pk == f.valueOf(lblProfileAction) && untouched(f.valueOf(lblRuleValue), pv) == pv {
+			act = pa
+		}
 	}
 	r.Action = act
 	when, err := conditionFromForm(f, prev.GetWhen())
@@ -349,39 +392,6 @@ func actionFromForm(kind, value string, prev *v1.ProfileAction) (*v1.ProfileActi
 		return nil, fault.New(fault.Invalid, "pick an action")
 	}
 	return a, nil
-}
-
-// conditionFromForm is the rule's conditions: none for "always", the ones
-// it had for "as it is", else the one the three fields describe.
-func conditionFromForm(f formScreen, prev []*v1.ProfileCondition) ([]*v1.ProfileCondition, error) {
-	on := f.valueOf(lblCondOn)
-	switch on {
-	case "always":
-		return nil, nil
-	case keptAsItIs:
-		return prev, nil
-	}
-	w := &v1.ProfileCondition{}
-	for _, s := range conditionSubjects {
-		if s.word == on {
-			w.Subject = s.s
-		}
-	}
-	value, test := f.valueOf(lblCondValue), f.valueOf(lblCondTest)
-	if value == "" && test != "is present" && test != "is absent" {
-		return nil, fault.New(fault.Invalid, "the condition needs the text its test compares with")
-	}
-	switch test {
-	case "equals":
-		w.Test = &v1.ProfileCondition_Equals{Equals: value}
-	case "starts with":
-		w.Test = &v1.ProfileCondition_Prefix{Prefix: value}
-	case "matches":
-		w.Test = &v1.ProfileCondition_Pattern{Pattern: value}
-	default:
-		w.Test = &v1.ProfileCondition_Present{Present: test == "is present"}
-	}
-	return []*v1.ProfileCondition{w}, nil
 }
 
 // conditionText is one condition in words.

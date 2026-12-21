@@ -61,6 +61,15 @@ func orderFieldsCall(c *ctx, owner int, tenant string, level v1.SearchLevel) tea
 	})
 }
 
+// orderLabel is a field as the order form and the pane word it: the field the
+// search names, then what it holds, as the hint under the form's Field says.
+func orderLabel(field, meaning string) string {
+	if meaning == "" {
+		return clean(field)
+	}
+	return clean(field) + " (" + clean(meaning) + ")"
+}
+
 // orderDirections are the two ways a field sorts, as the form words them.
 var orderDirections = []string{"smallest first", "largest first"}
 
@@ -69,8 +78,10 @@ var orderDirections = []string{"smallest first", "largest first"}
 // holds. On enter it tells the search screen what was chosen.
 func newOrderForm(c *ctx, owner int, choices []orderChoice) screen {
 	names := make([]string, len(choices))
+	labels := make([]string, len(choices))
 	for i, ch := range choices {
 		names[i] = ch.field
+		labels[i] = orderLabel(ch.field, ch.meaning)
 	}
 	f := formScreen{
 		base:    base{c.newID()},
@@ -80,7 +91,7 @@ func newOrderForm(c *ctx, owner int, choices []orderChoice) screen {
 			"Left and right choose the field, then the direction; enter adds it.",
 		},
 		fields: []formField{
-			{label: "Field", choices: names, hint: choices[0].meaning},
+			{label: "Field", choices: names, labels: labels, hint: choices[0].meaning},
 			{label: "Direction", choices: orderDirections, hint: "text sorts without regard to case, numbers by value, dates by time"},
 		},
 		verb:  "add",
