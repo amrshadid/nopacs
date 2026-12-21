@@ -353,11 +353,17 @@ jobs:
         run: |
           awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > section.txt
           awk '/^### / && !/^### Known issues/{exit} {print}' section.txt > notes.txt
+          # A section with no "####" headings is a valid section: grep then
+          # finds nothing and returns 1, which under pipefail stopped this
+          # step with no message. The list is written only when it has lines.
+          features=$(grep '^#### ' section.txt | sed 's/^#### /- /' || true)
           {
-            echo
-            echo "## What it does"
-            echo
-            grep '^#### ' section.txt | sed 's/^#### /- /'
+            if [ -n "$features" ]; then
+              echo
+              echo "## What it does"
+              echo
+              echo "$features"
+            fi
             echo
             echo "The whole list: [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/v${VERSION}/CHANGELOG.md)."
             echo
