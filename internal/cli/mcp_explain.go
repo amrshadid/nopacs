@@ -139,7 +139,7 @@ var mcpOutputs = map[string][]string{
 	"list_patients":     {arrayMember("patients"), textMember("nextPageToken"), textMember("truncated")},
 	"list_studies":      {arrayMember("studies"), textMember("nextPageToken"), textMember("truncated")},
 	"list_series":       {arrayMember("series"), textMember("nextPageToken"), textMember("truncated")},
-	"search":            {arrayMember("patients"), arrayMember("studies"), arrayMember("series"), arrayMember("instances"), numberMember("totalCount"), boolMember("totalIsLowerBound"), arrayMember("facet"), textMember("nextPageToken"), textMember("truncated")},
+	"search":            {arrayMember("patients"), arrayMember("studies"), arrayMember("series"), arrayMember("instances"), numberMember("totalCount"), boolMember("totalIsLowerBound"), boolMember("originalsMayBeOmitted"), textMember("note"), arrayMember("facet"), textMember("nextPageToken"), textMember("truncated")},
 	"search_attributes": nil,
 	"series_metadata":   {arrayMember("instances"), textMember("nextPageToken"), textMember("truncated")},
 	"study_completion":  {arrayMember("arrivals"), boolMember("settled"), boolMember("arrivalsTruncated"), textMember("truncated")},

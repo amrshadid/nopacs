@@ -32,7 +32,7 @@ it is ready or failed, for the change of state), and the status shows it unreach
 | `QUARANTINE_DECIDED` | 4 | A quarantined file was released or rejected. |
 | `RECEIVER_HEALTH` | 5 | A receiver went up or down, or down for another reason. |
 | `STORAGE_SPACE` | 6 | A storage became nearly full, or recovered. |
-| `FRAMES_ADDED` | 7 | The pass that gives frame tables to the metadata of series archived before them rewrote a series' metadata, or ended. |
+| `FRAMES_ADDED` | 7 | The pass that gives frame tables to the metadata of series archived before them rewrote a series' metadata, or ended. A masked key's stream carries it only for a series archived de-identified, with that series' own count and the pass's totals (series_done, instances_done) left out as 0: they count the series archived as received too. |
 | `JOB_STEP` | 8 | A job was made or reached a state. |
 | `JOB_PROGRESS` | 9 | A running job's counts, at most once every 10 seconds per job. |
 | `SENDER_HEALTH` | 10 | A sender went up or down, or down for another reason. |

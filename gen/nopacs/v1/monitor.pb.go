@@ -122,7 +122,10 @@ const (
 	// A storage became nearly full, or recovered.
 	EventType_EVENT_TYPE_STORAGE_SPACE EventType = 6
 	// The pass that gives frame tables to the metadata of series archived
-	// before them rewrote a series' metadata, or ended.
+	// before them rewrote a series' metadata, or ended. A masked key's stream
+	// carries it only for a series archived de-identified, with that series'
+	// own count and the pass's totals (series_done, instances_done) left out
+	// as 0: they count the series archived as received too.
 	EventType_EVENT_TYPE_FRAMES_ADDED EventType = 7
 	// A job was made or reached a state.
 	EventType_EVENT_TYPE_JOB_STEP EventType = 8
@@ -3696,9 +3699,11 @@ type FramesAdded struct {
 	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// How many of the series' instances were given a table; 0 when finished.
 	Instances int64 `protobuf:"varint,4,opt,name=instances,proto3" json:"instances,omitempty"`
-	// The pass's total so far of series rewritten.
+	// The pass's total so far of series rewritten. 0 in a masked key's
+	// stream, whose events leave the pass's totals out.
 	SeriesDone int64 `protobuf:"varint,5,opt,name=series_done,json=seriesDone,proto3" json:"series_done,omitempty"`
-	// The pass's total so far of instances given a table.
+	// The pass's total so far of instances given a table. 0 in a masked
+	// key's stream, as series_done.
 	InstancesDone int64 `protobuf:"varint,6,opt,name=instances_done,json=instancesDone,proto3" json:"instances_done,omitempty"`
 	// Set on the event that ends a pass, every series of the tenant checked.
 	Finished bool `protobuf:"varint,7,opt,name=finished,proto3" json:"finished,omitempty"`

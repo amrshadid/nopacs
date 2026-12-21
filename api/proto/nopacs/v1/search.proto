@@ -502,6 +502,20 @@ message SearchResponse {
   // of fewer patients than this (five): the count is not answered, so a
   // condition that isolates a person tells no more than "fewer than five".
   int64 total_fewer_than = 10;
+
+  // True when the search left out, for this caller, every row archived as
+  // received (by a receiver that keeps files as they were sent), if the
+  // tenant holds any: the caller is a masked key (a key made for an AI
+  // agent) and the tenant's mask is off, so those rows, whose values are
+  // the sender's originals, match no condition and are not answered, and
+  // total_count and the facet do not count them. It says the answer may be
+  // short, not that it is: it is set whether or not the tenant holds such
+  // a row, and it never says how many were left out or which. A search
+  // that answers no row with this set does not mean the tenant holds none;
+  // a key that is not masked, with a grant on the tenant, searches every
+  // row. False for every other caller, and while the tenant's mask is on,
+  // which answers those rows masked (mask_notice).
+  bool originals_may_be_omitted = 11;
 }
 
 // FacetValue is a value of a facet and how many rows have it.

@@ -1473,14 +1473,16 @@ export type FramesAdded = Message<"nopacs.v1.FramesAdded"> & {
   instances: bigint;
 
   /**
-   * The pass's total so far of series rewritten.
+   * The pass's total so far of series rewritten. 0 in a masked key's
+   * stream, whose events leave the pass's totals out.
    *
    * @generated from field: int64 series_done = 5;
    */
   seriesDone: bigint;
 
   /**
-   * The pass's total so far of instances given a table.
+   * The pass's total so far of instances given a table. 0 in a masked
+   * key's stream, as series_done.
    *
    * @generated from field: int64 instances_done = 6;
    */
@@ -4431,7 +4433,10 @@ export enum EventType {
 
   /**
    * The pass that gives frame tables to the metadata of series archived
-   * before them rewrote a series' metadata, or ended.
+   * before them rewrote a series' metadata, or ended. A masked key's stream
+   * carries it only for a series archived de-identified, with that series'
+   * own count and the pass's totals (series_done, instances_done) left out
+   * as 0: they count the series archived as received too.
    *
    * @generated from enum value: EVENT_TYPE_FRAMES_ADDED = 7;
    */

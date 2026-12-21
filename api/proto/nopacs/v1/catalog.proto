@@ -240,6 +240,20 @@ message Patient {
   // empty in other answers (TopicService.GetTopics reads a row's topics
   // with who added each and when).
   repeated string topics = 8;
+
+  // True when study_count, instance_count and size_bytes are 0 because
+  // this answer leaves them out: the caller is a masked key (a key made
+  // for an AI agent), the tenant's mask is off, and a study of the patient
+  // holds a series a receiver that keeps files as received archived. Its
+  // totals count that study, which such a key's searches leave out, so they
+  // are not answered beside it. False for every other caller and patient,
+  // and while the tenant's mask is on. A search answers no patient with it:
+  // a masked key's search answers a patient the totals of the studies it
+  // finds. The patient's studies themselves are still listed
+  // (CatalogService.ListStudies, with their values withheld), so the
+  // number of its studies is not hidden: what is withheld is the totals
+  // over them.
+  bool counts_withheld = 9;
 }
 
 // Study is one study of a patient, as the catalog holds it.
@@ -325,6 +339,12 @@ message Study {
   // empty in other answers (TopicService.GetTopics reads a row's topics
   // with who added each and when).
   repeated string topics = 18;
+
+  // True when series_count, instance_count and size_bytes are 0 because
+  // this answer leaves them out: set with values_withheld for a masked key
+  // while the tenant's mask is off, as such a key's searches leave the
+  // study out whole. While the mask is on the counts are given.
+  bool counts_withheld = 19;
 }
 
 // Defacing is what removing the face did to one series, recorded with
@@ -439,6 +459,14 @@ message Series {
   // What defacing did to the series; absent when defacing did not apply
   // (off, or not a head volume).
   Defacing defacing = 21;
+
+  // True when instance_count and size_bytes are 0 because this answer
+  // leaves them out: set with values_withheld for a masked key while the
+  // tenant's mask is off, as such a key's searches leave the series out
+  // whole, and its study's and patient's counts are withheld beside it, so
+  // they cannot be added up from its series. While the mask is on the
+  // counts are given.
+  bool counts_withheld = 22;
 }
 
 // MaskNotice says an answer to a masked key went through the tenant's mask

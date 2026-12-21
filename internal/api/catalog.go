@@ -141,14 +141,18 @@ func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRe
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
-	c.done(d, st)
 	out := &v1.ListPatientsResponse{Patients: make([]*v1.Patient, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}
 	for _, it := range got.Items {
-		out.Patients = append(out.Patients, patientMessageFor(m, it))
+		pm, err := patientMessageFor(ctx, p, d.Masked(), m, it)
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		out.Patients = append(out.Patients, pm)
 	}
+	c.done(d, st)
 	return out, nil
 }
 
@@ -178,8 +182,12 @@ func (s catalogService) GetPatient(ctx context.Context, req *v1.GetPatientReques
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	pm, err := patientMessageFor(ctx, p, d.Masked(), m, got)
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
-	out := &v1.GetPatientResponse{Patient: patientMessageFor(m, got)}
+	out := &v1.GetPatientResponse{Patient: pm}
 	if m != nil {
 		out.MaskNotice = m.notice()
 	}

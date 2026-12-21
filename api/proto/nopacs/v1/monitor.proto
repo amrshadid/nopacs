@@ -651,7 +651,10 @@ enum EventType {
   EVENT_TYPE_STORAGE_SPACE = 6;
 
   // The pass that gives frame tables to the metadata of series archived
-  // before them rewrote a series' metadata, or ended.
+  // before them rewrote a series' metadata, or ended. A masked key's stream
+  // carries it only for a series archived de-identified, with that series'
+  // own count and the pass's totals (series_done, instances_done) left out
+  // as 0: they count the series archived as received too.
   EVENT_TYPE_FRAMES_ADDED = 7;
 
   // A job was made or reached a state.
@@ -1269,10 +1272,12 @@ message FramesAdded {
   // How many of the series' instances were given a table; 0 when finished.
   int64 instances = 4;
 
-  // The pass's total so far of series rewritten.
+  // The pass's total so far of series rewritten. 0 in a masked key's
+  // stream, whose events leave the pass's totals out.
   int64 series_done = 5;
 
-  // The pass's total so far of instances given a table.
+  // The pass's total so far of instances given a table. 0 in a masked
+  // key's stream, as series_done.
   int64 instances_done = 6;
 
   // Set on the event that ends a pass, every series of the tenant checked.

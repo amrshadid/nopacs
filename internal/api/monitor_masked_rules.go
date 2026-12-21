@@ -228,9 +228,15 @@ func maskedNamesOf(p tenant.EventPayload) maskedNames {
 // patient counts every study the patient holds, and a merge every study it
 // took, those archived as received among them, whose existence a patient's own
 // totals keep from the key: the counts are left out. A study the key sees holds
-// nothing it may not.
+// nothing it may not. A pass that gives frames tables counts in its running
+// totals every series it rewrote, those archived as received among them: a
+// masked key is told each series' own count, which it sees, and no totals.
 func maskedPayload(p tenant.EventPayload) tenant.EventPayload {
 	switch q := p.(type) {
+	case *tenant.FramesAdded:
+		c := *q
+		c.SeriesDone, c.InstancesDone = 0, 0
+		return &c
 	case *tenant.CatalogChanged:
 		if q.StudyLabel == "" {
 			c := *q

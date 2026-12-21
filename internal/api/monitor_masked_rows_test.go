@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -118,7 +120,8 @@ func (f *placeFixture) appendTo(t *testing.T, tenantName string, payloads ...ten
 // topics: a series given frame tables and a correction of the catalog are
 // carried of the de-identified rows and left out of the others, a row no
 // tenant holds among them, while what names no row is carried of every
-// tenant; an unmasked key's streams carry them all.
+// tenant; an unmasked key's streams carry them all. A masked key's frames
+// events carry no running totals of the pass (framesTotals).
 func TestMaskedWatchLeavesOutRowsArchivedAsReceived(t *testing.T) {
 	t.Parallel()
 	f, _, raw, clean := mixedSeries(t)
@@ -179,6 +182,35 @@ func TestMaskedWatchLeavesOutRowsArchivedAsReceived(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s names the rows %v, want %v", what, got, want)
+		}
+		framesTotals(t, what, evs, s.masked)
+	}
+}
+
+// framesTotals checks the frames events of a stream as they are written in
+// JSON: to a masked key each carries its series' own count and none of the
+// pass's running totals, which count the series archived as received too;
+// to any other key, the totals as written.
+func framesTotals(t *testing.T, what string, evs []*v1.Event, masked bool) {
+	t.Helper()
+	for _, e := range evs {
+		fa := e.GetFramesAdded()
+		if fa == nil {
+			continue
+		}
+		raw, err := protojson.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := string(raw)
+		totals := strings.Contains(doc, `"seriesDone"`) || strings.Contains(doc, `"instancesDone"`)
+		switch {
+		case masked && (totals || fa.GetSeriesDone() != 0 || fa.GetInstancesDone() != 0):
+			t.Errorf("%s tells a masked key the pass's totals: %s", what, doc)
+		case masked && !fa.GetFinished() && fa.GetInstances() != 1:
+			t.Errorf("%s lost the series' own count: %s", what, doc)
+		case !masked && !fa.GetFinished() && (fa.GetSeriesDone() != 1 || fa.GetInstancesDone() != 1):
+			t.Errorf("%s changed the totals of a key that is not masked: %s", what, doc)
 		}
 	}
 }

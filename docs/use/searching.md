@@ -662,8 +662,26 @@ received. Its search therefore never returns a series archived as received, nor 
 study that has one: the rows are the values of files that were read before any
 de-identification, so a row's presence would tell the key a value, whatever
 the condition. This is stricter than the catalog, which lists such rows with
-their values withheld. Counts and facets over a masked key's rows are exact over
-the rows it may see. A masked key's DICOMweb search of studies, series and instances
+their values withheld, and with their counts and sizes withheld too
+(`countsWithheld`): a patient that holds such a study is listed with no
+instance or byte totals, since they would count what the search leaves out
+(its studies are still listed, values withheld, so how many it has is not
+hidden). The tenant's own totals in its status (`nopacs status`) still
+count every series; they are not yet withheld from a masked key. Counts and facets over a masked key's rows are exact over
+the rows it may see.
+
+Every such answer says rows may have been left out: `originalsMayBeOmitted` is
+`true` in the answer (and in `nopacs search --json`), `nopacs search` writes a
+line saying so beside its table, and the assistant's `search` tool answers it
+with a `note`. It says the answer **may** be short, not that it is: it is set
+for every search of a masked key while the tenant's mask is off, whether or not
+the tenant holds a row archived as received, so it tells nothing of what the
+tenant holds, and it never says how many rows were left out or which. An answer
+with no row and this set does not mean nothing matches; a key that is not
+masked, with a grant on the tenant, searches every row. With the tenant's mask
+on (below) the rows are answered masked, and it is not set.
+
+A masked key's DICOMweb search of studies, series and instances
 leaves such rows out the same way (an instance archived as received, and every
 instance of a series or study that holds one); a retrieve of them, their
 metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).

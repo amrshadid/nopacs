@@ -3,8 +3,12 @@
 package api
 
 import (
+	"context"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -16,7 +20,10 @@ import (
 // downloads (refuseAsReceived). So a masked key reading the catalog is
 // answered such a series or study with those values left out and
 // values_withheld set; every other caller, and a masked key reading a series
-// archived de-identified, gets them.
+// archived de-identified, gets them. While the tenant's mask is off, such a
+// key's searches leave those rows out whole, so the catalog answers it their
+// counts no more than their values (counts_withheld), and a patient's
+// totals, which count them, neither.
 
 // originalsFor returns how the catalog's lists treat the rows archived as
 // received for the caller of d: for a masked key they never match a filter
@@ -41,18 +48,31 @@ func omittedFor(d access.Decision) tenant.Originals {
 	return tenant.OriginalsAll
 }
 
-// withholdSeries removes from m the values read from the series' files and
-// says so.
+// withholdSeries removes from m the values read from the series' files,
+// and its counts, and says so. A masked key's search leaves such a series
+// out whole (tenant.SearchQuery.Hide), so the catalog answers it no more
+// than its labels and times: its counts, added up, would be its study's and
+// patient's, which are withheld beside it.
 func withholdSeries(m *v1.Series) {
 	m.SeriesInstanceUid, m.Modality, m.SeriesDescription, m.SeriesNumber = "", "", "", nil
-	m.ValuesWithheld = true
+	m.InstanceCount, m.SizeBytes = 0, 0
+	m.ValuesWithheld, m.CountsWithheld = true, true
 }
 
-// withholdStudy removes from m the values read from the study's files
-// and says so.
+// withholdStudy removes from m the values read from the study's files,
+// and its counts, and says so, as withholdSeries does for a series.
 func withholdStudy(m *v1.Study) {
 	m.StudyInstanceUid, m.StudyDate, m.Modalities = "", "", nil
-	m.ValuesWithheld = true
+	m.SeriesCount, m.InstanceCount, m.SizeBytes = 0, 0, 0
+	m.ValuesWithheld, m.CountsWithheld = true, true
+}
+
+// withholdPatientCounts removes from m the totals of a patient a study of
+// which was archived as received, and says so: they count that study,
+// which a masked key's search leaves out.
+func withholdPatientCounts(m *v1.Patient) {
+	m.StudyCount, m.InstanceCount, m.SizeBytes = 0, 0, 0
+	m.CountsWithheld = true
 }
 
 // seriesMessageFor returns s as the contract writes it for the caller: for a
@@ -109,10 +129,40 @@ func listOriginals(d access.Decision, m *readMask, shown bool) tenant.Originals 
 
 // patientMessageFor returns s as the contract writes it for the caller:
 // under the tenant's mask m (nil when off), with its times as the mask
-// shows dates.
-func patientMessageFor(m *readMask, s tenant.CatalogPatient) *v1.Patient {
+// shows dates; for a masked key with the mask off, without its totals when
+// a study of it was archived as received (withholdPatientCounts).
+func patientMessageFor(ctx context.Context, p tenant.StudyReads, masked bool, m *readMask, s tenant.CatalogPatient) (*v1.Patient, error) {
 	if m != nil {
 		m.patient(&s, false)
+		return patientMessage(s), nil
 	}
-	return patientMessage(s)
+	out := patientMessage(s)
+	if !masked {
+		return out, nil
+	}
+	held, err := holdsAsReceived(ctx, p, s.Label)
+	if err != nil {
+		return nil, err
+	}
+	if held {
+		withholdPatientCounts(out)
+	}
+	return out, nil
+}
+
+// holdsAsReceived reports whether a study of the patient with this label
+// holds a series archived as received: one row of the patient's studies
+// that keeps only those (tenant.OriginalsOnly), read by the patient's own
+// index, never the tenant's. A patient that can no longer be read (deleted
+// or merged since its page was read) counts as one, so its totals are
+// withheld, never shown.
+func holdsAsReceived(ctx context.Context, p tenant.StudyReads, patientLabel string) (bool, error) {
+	got, err := p.ListStudies(ctx, tenant.StudyFilter{PatientLabel: patientLabel, Order: tenant.OrderLabel, Originals: tenant.OriginalsOnly}, master.Page{Limit: 1})
+	switch {
+	case fault.KindOf(err) == fault.NotFound:
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	return len(got.Items) > 0, nil
 }

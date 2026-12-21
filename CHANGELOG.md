@@ -14,6 +14,25 @@ All notable changes to nopacs are written here. The form is
   is answered unavailable with a retry delay, to try again shortly, instead
   of TENANT_DATA_LEFT. A server stopped before that open ended still leaves
   it, with the instructions TENANT_DATA_LEFT gives.
+- A masked key's search now says when the rows archived as received may
+  have been left out of its answer: `originals_may_be_omitted` in
+  `SearchResponse` (`originalsMayBeOmitted` in `nopacs search --json`), a
+  line beside `nopacs search`'s table, and a `note` in the assistant's
+  `search` tool. Before, the answer was only shorter, and an empty one read
+  as "nothing found". The flag says "may": it is set for every search of a
+  masked key while the tenant's mask is off, and never says how many rows
+  or which.
+- A masked key reading the catalog while the tenant's mask is off is no
+  longer answered, by the catalog's reads, counts that include what its
+  searches leave out: a
+  series or study archived as received is answered with its counts and
+  size as 0 and `counts_withheld`, and so is a patient holding such a
+  study.
+- A masked key's event stream no longer carries the running totals of the
+  pass that adds frame tables (`series_done` and `instances_done` are 0 in
+  `FRAMES_ADDED`): they counted series archived as received too.
+- A search's series rows now carry `defacing`, as `ListSeries` and
+  `GetSeries` do.
 
 ## [0.1.0-rc.2] - 2026-12-20
 

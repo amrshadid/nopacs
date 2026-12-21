@@ -85,6 +85,14 @@ A question that needs an original value (a patient's name, a date the profile
 removed) is refused, and the assistant can say so: the refusal names its
 reason.
 
+While the tenant's mask is off, the masked key's searches leave out every
+series archived as received, and every study that holds one. The `search`
+tool's answer then says so (`originalsMayBeOmitted` with a `note`), so an
+assistant answers "none of the rows this key may see" rather than "none": it
+is set for every such search, whether or not the tenant holds such a row, and
+never says how many were left out ([masked keys in
+searching](searching.md#masked-keys)).
+
 ## Other imaging servers with MCP
 
 Other imaging servers can be reached by an assistant over MCP too. What

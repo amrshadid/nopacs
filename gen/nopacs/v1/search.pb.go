@@ -638,8 +638,21 @@ type SearchResponse struct {
 	// of fewer patients than this (five): the count is not answered, so a
 	// condition that isolates a person tells no more than "fewer than five".
 	TotalFewerThan int64 `protobuf:"varint,10,opt,name=total_fewer_than,json=totalFewerThan,proto3" json:"total_fewer_than,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// True when the search left out, for this caller, every row archived as
+	// received (by a receiver that keeps files as they were sent), if the
+	// tenant holds any: the caller is a masked key (a key made for an AI
+	// agent) and the tenant's mask is off, so those rows, whose values are
+	// the sender's originals, match no condition and are not answered, and
+	// total_count and the facet do not count them. It says the answer may be
+	// short, not that it is: it is set whether or not the tenant holds such
+	// a row, and it never says how many were left out or which. A search
+	// that answers no row with this set does not mean the tenant holds none;
+	// a key that is not masked, with a grant on the tenant, searches every
+	// row. False for every other caller, and while the tenant's mask is on,
+	// which answers those rows masked (mask_notice).
+	OriginalsMayBeOmitted bool `protobuf:"varint,11,opt,name=originals_may_be_omitted,json=originalsMayBeOmitted,proto3" json:"originals_may_be_omitted,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *SearchResponse) Reset() {
@@ -740,6 +753,13 @@ func (x *SearchResponse) GetTotalFewerThan() int64 {
 		return x.TotalFewerThan
 	}
 	return 0
+}
+
+func (x *SearchResponse) GetOriginalsMayBeOmitted() bool {
+	if x != nil {
+		return x.OriginalsMayBeOmitted
+	}
+	return false
 }
 
 // FacetValue is a value of a facet and how many rows have it.
@@ -1895,7 +1915,7 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x1e\n" +
 	"\n" +
 	"descending\x18\x02 \x01(\bR\n" +
-	"descending\"\xee\x03\n" +
+	"descending\"\xa7\x04\n" +
 	"\x0eSearchResponse\x12.\n" +
 	"\bpatients\x18\x01 \x03(\v2\x12.nopacs.v1.PatientR\bpatients\x12*\n" +
 	"\astudies\x18\x02 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12)\n" +
@@ -1909,7 +1929,8 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\vmask_notice\x18\t \x01(\v2\x15.nopacs.v1.MaskNoticeR\n" +
 	"maskNotice\x12(\n" +
 	"\x10total_fewer_than\x18\n" +
-	" \x01(\x03R\x0etotalFewerThanB\x0e\n" +
+	" \x01(\x03R\x0etotalFewerThan\x127\n" +
+	"\x18originals_may_be_omitted\x18\v \x01(\bR\x15originalsMayBeOmittedB\x0e\n" +
 	"\f_total_count\"\\\n" +
 	"\n" +
 	"FacetValue\x12\x19\n" +

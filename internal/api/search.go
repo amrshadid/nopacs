@@ -136,6 +136,10 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 	if err != nil {
 		return nil, fail(listError(err, q.Page.Cursor))
 	}
+	// The series as read, before the mask empties the UIDs a series'
+	// defacing is found by: what defacing did names no value of a file, so
+	// it is answered as the catalog's reads answer it (withDefacing).
+	read := slices.Clone(got.Series)
 	if m != nil {
 		if err := m.page(ctx, &asReceived{p: p}, &got, exact); err != nil {
 			return nil, fail(err)
@@ -146,8 +150,12 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 			return nil, fail(err)
 		}
 	}
-	c.record(d, st, master.OutcomeDone, "", facts)
-	out := &v1.SearchResponse{NextPageToken: got.Next, TotalIsLowerBound: got.AtLeast}
+	// q.Hide still set says the search left out the rows archived as
+	// received. Whether the tenant holds one is not asked: no index answers
+	// it but by reading the tenant's series, and the answer, set from the
+	// key and the tenant's mask alone, tells the caller nothing it did not
+	// know.
+	out := &v1.SearchResponse{NextPageToken: got.Next, TotalIsLowerBound: got.AtLeast, OriginalsMayBeOmitted: q.Hide}
 	if got.Counted {
 		n := got.Total
 		out.TotalCount = &n
@@ -175,6 +183,10 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 		sm.Topics = rowTopics(got.Topics, i)
 		out.Series = append(out.Series, sm)
 	}
+	if err := withDefacing(ctx, p, read, out.Series); err != nil {
+		return nil, fail(err)
+	}
+	c.record(d, st, master.OutcomeDone, "", facts)
 	for _, it := range got.Instances {
 		im := searchInstanceMessage(it)
 		// A masked instance is the one whose UIDs the mask withheld.
