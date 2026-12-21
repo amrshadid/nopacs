@@ -4,6 +4,17 @@ All notable changes to nopacs are written here. The form is
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A tenant creation whose database open outlived its deadline no longer
+  leaves a database that refuses every retry of the name: what it made is
+  removed once the open ends, recorded in the audit, and a retry until then
+  is answered unavailable with a retry delay, to try again shortly, instead
+  of TENANT_DATA_LEFT. A server stopped before that open ended still leaves
+  it, with the instructions TENANT_DATA_LEFT gives.
+
 ## [0.1.0-rc.2] - 2026-12-20
 
 The second pre-release, for trying nopacs with synthetic or public test data.

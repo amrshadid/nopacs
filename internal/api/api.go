@@ -667,7 +667,9 @@ func (c *core) toAPI(d access.Decision, err error) error {
 // a storage being switched to its replica, STORAGE_SWITCHING, told to wait
 // for the swap; an object its storage cannot read at once, NOT_ONLINE, with
 // no delay, since waiting brings nothing back unless a recall runs, which a
-// read does not know of. Inside the precondition kind: a delete a hold
+// read does not know of; a creation of a tenant whose failed creation is
+// still being undone, the general UNAVAILABLE reason with a retry delay.
+// Inside the precondition kind: a delete a hold
 // covers, HELD with the hold's id; a person's delete a retention rule keeps,
 // RETENTION_MINIMUM with the time it keeps it until; a disposal that names
 // a study not due under its rule now, NOT_DUE, so a client tells it from
@@ -685,6 +687,8 @@ func withReason(err error) error {
 		return codes.WithReason(err, storageswitch.ReasonStorageSwitching, nil, storageswitch.RetryAfter)
 	case kind == fault.Unavailable && errors.Is(err, blob.ErrNotOnline):
 		return codes.WithReason(err, reasonNotOnline, nil, 0)
+	case kind == fault.Unavailable && errors.Is(err, registry.ErrCreationUndoing):
+		return codes.WithReason(err, codes.General(connect.CodeUnavailable), nil, registry.CreationUndoingRetryAfter)
 	case kind == fault.Precondition && errors.As(err, &held):
 		return codes.WithReason(err, reasonHeld, map[string]string{"hold": held.Hold}, 0)
 	case kind == fault.Precondition && errors.As(err, &kept):

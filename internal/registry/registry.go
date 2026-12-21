@@ -111,6 +111,13 @@ const (
 	// upgrading. It carries the request's id; the request's own entry is
 	// written when the creation settles.
 	StartMethod = "nopacs.registry/CreateTenantStarted"
+	// DiscardMethod records the removal, after the request was answered, of
+	// what a failed creation made at the tenant's location, once the open
+	// that outlived its deadline ended: outcome done when it was removed,
+	// failed with the reason when it was left in place. It carries the
+	// request's id and its entry's id (DetailRequestEntry), whose detail
+	// discarded said false.
+	DiscardMethod = "nopacs.registry/CreateTenantDiscarded"
 )
 
 // The details of the registry's audit entries.
@@ -119,7 +126,8 @@ const (
 	DetailDatabaseType = "database_type"
 	DetailLocation     = "data_location"
 	// DetailRequestEntry, on a StartMethod entry, is the id of the request's
-	// own entry, written when the creation settles.
+	// own entry, written when the creation settles; on a DiscardMethod
+	// entry, the id of the failed request's entry.
 	DetailRequestEntry = "request_entry"
 	// DetailCreationRequest, on the state change that finishes a creation a
 	// crash interrupted, is the id of the request that began it.
@@ -130,7 +138,9 @@ const (
 	// DetailDiscarded, on a failed creation's request entry, is "true" when
 	// what the creation made at the tenant's location (its SQLite file, the
 	// tables it made in its Postgres schema) was removed with its row, and
-	// "false" when it was left in place.
+	// "false" when it was left in place, or is removed later, once the open
+	// that outlived its deadline ends (DiscardMethod). On a DiscardMethod
+	// entry it says whether that later removal was done.
 	DetailDiscarded = "discarded"
 	// DetailTenantID, on a removal's entry, is the removed tenant's id, by
 	// which a restore finds it again.
@@ -258,6 +268,16 @@ type Registry struct {
 	// fileLimit returns the process's limit on open files, or -1 when it
 	// cannot be read; a test replaces it.
 	fileLimit func() int64
+	// lateWait is how long the undoing of a failed creation waits, in the
+	// request, for an open that outlived its deadline (lateOpenWait); a test
+	// shortens it.
+	lateWait time.Duration
+
+	// undoing holds the names and the locations (database type and
+	// Driver.Location) of the failed creations whose remains are removed
+	// once their late open ends (discardLater), under mu: a creation of one
+	// of them is answered "try again shortly" until then.
+	undoing map[string]bool
 }
 
 // entry is one tenant.
@@ -337,7 +357,7 @@ func New(cfg Config) (*Registry, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	r := &Registry{cfg: cfg, log: log, slots: make(chan struct{}, cfg.MaxOpening), fileLimit: openFileLimit}
+	r := &Registry{cfg: cfg, log: log, slots: make(chan struct{}, cfg.MaxOpening), fileLimit: openFileLimit, lateWait: lateOpenWait}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	empty := map[string]*entry{}
 	r.entries.Store(&empty)

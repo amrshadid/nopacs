@@ -136,7 +136,10 @@
 //     the reason STORAGE_SWITCHING, a write to a storage being switched to
 //     its replica waits for the swap (ReplicaService.SwitchStorage); it
 //     carries a google.rpc.RetryInfo detail, and STOW-RS a Retry-After
-//     header.
+//     header. A CreateTenant or RestoreTenant made while an earlier failed
+//     creation of the same name, or of any tenant in the same database (for
+//     Postgres, the same server and database, whatever the schema), is still
+//     being undone carries a google.rpc.RetryInfo detail; its message says so.
 //   - cursor expired: OUT_OF_RANGE (HTTP 400). Only MonitorService.Watch
 //     answers it, with one of two reasons: CURSOR_EXPIRED, the cursor points
 //     before the oldest event kept, so the events after it can no longer all

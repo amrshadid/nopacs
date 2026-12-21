@@ -237,7 +237,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 588 events.
+Every line the server can write, by message, with its level and the package that writes it. 592 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -248,8 +248,11 @@ Every line the server can write, by message, with its level and the package that
 | `a failed attempt could not be recorded; its lease ends on its own` | warn | `internal/receive` |
 | `a failed creation could not be undone` | warn | `internal/registry` |
 | `a failed creation's database could not be removed` | warn | `internal/registry` |
+| `a failed creation's database could not be removed after its open ended` | warn | `internal/registry` |
 | `a failed creation's database did not close cleanly` | warn | `internal/registry` |
-| `a failed creation's database is left in place: its open is still running` | warn | `internal/registry` |
+| `a failed creation's database is left in place until its open, still running, ends; it is removed then` | warn | `internal/registry` |
+| `a failed creation's database is left in place: the server stopped before its open ended` | warn | `internal/registry` |
+| `a failed creation's database was removed after its open ended` | info | `internal/registry` |
 | `a failed creation's request could not be recorded` | warn | `internal/registry` |
 | `a file a job handed in could not be checked; it is let go and handed in again` | warn | `internal/receive` |
 | `a file a job handed in could not be recorded; it is let go and handed in again` | warn | `internal/receive` |
@@ -782,6 +785,7 @@ Every line the server can write, by message, with its level and the package that
 | `the header of a new revision could not be read; its series keeps no search value until it is rebuilt` | warn | `internal/correct` |
 | `the incoming area was reconciled` | info | `internal/receive` |
 | `the landed copy of a file a job handed in could not be removed; a restart removes it` | warn | `internal/receive` |
+| `the later removal of a failed creation's database could not be recorded` | warn | `internal/registry` |
 | `the limit on open files may be too low for every tenant's database if they are all busy at once: raise it (ulimit -n, LimitNOFILE); a SQLite tenant's read connections that stand unused are closed after a minute and opened again when needed, but a served tenant keeps its write connection` | warn | `internal/registry` |
 | `the metadata of a series could not be read after a delete; if its search values were the deleted file's, it keeps none until it is rebuilt` | warn | `internal/correct` |
 | `the metadata of an instance shown again could not be read; its series keeps no value of an attribute filled since the delete` | warn | `internal/correct` |

@@ -319,6 +319,7 @@ var auditMethods = map[string]methodWords{
 	"nopacs backup restore":                  {"restored a backup", false},
 	"nopacs backup restore --reconcile-only": {"reconciled after a restore", false},
 	"nopacs.registry/CreateTenantStarted":    {"began making a tenant", false},
+	"nopacs.registry/CreateTenantDiscarded":  {"removed what a failed tenant creation left", false},
 	"nopacs.registry/SetTenantState":         {"changed a tenant's state", false},
 }
 

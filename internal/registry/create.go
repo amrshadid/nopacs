@@ -91,7 +91,11 @@ type NewTenant struct {
 // A new tenant, one whose row does not exist yet, is refused as
 // Precondition before anything is written when its database location
 // already holds a database or one of its areas holds a file (CheckUnused):
-// what a removed tenant of the same name left is never taken over.
+// what a removed tenant of the same name left is never taken over. A
+// creation of a name, or at a location, whose failed creation's remains are
+// still to be removed once its late open ends (discardLater) is refused
+// first, as Unavailable with ErrCreationUndoing, so a retry is told to wait
+// rather than to clean up by hand what this server made.
 func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditEntry, by master.Actor) (master.Tenant, bool, error) {
 	if err := r.enter(); err != nil {
 		return master.Tenant{}, false, err
@@ -136,7 +140,13 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 	// another name on the same database waits, so it neither finds the
 	// location free while this one migrates nor has its tables dropped
 	// when this one fails.
-	defer r.locations.lock(nt.Driver + "\x00" + loc)()
+	place := nt.Driver + "\x00" + loc
+	defer r.locations.lock(place)()
+	// Checked under both locks, which the later removal of a failed
+	// creation's remains also takes, so the answer cannot be stale.
+	if err := r.checkUndoing(nt.Name, place); err != nil {
+		return master.Tenant{}, false, err
+	}
 
 	row, wrote, found, err := r.findOrWrite(ctx, nt, audit, by, drv)
 	if err != nil {
@@ -218,7 +228,7 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 		}
 		return master.Tenant{}, recorded, fault.New(kind, "the tenant's database cannot be used: "+v.reason)
 	}
-	recorded, err := r.undo(ctx, e, failed.WithDetails(DetailUndone, "true"), drv, nt.Address, found)
+	recorded, err := r.undo(ctx, e, failed.WithDetails(DetailUndone, "true"), drv, nt.Address, place, found)
 	if err != nil {
 		return master.Tenant{}, false, fault.New(kind, "the tenant was not created, and its row could not be removed ("+
 			fault.Message(err)+"); it is "+string(v.state)+": "+v.reason)
@@ -378,9 +388,12 @@ func (r *Registry) recordRequest(ctx context.Context, audit master.AuditEntry) e
 // removed (discard), and the entry's detail discarded says whether it was:
 // the location held no tenant's database when the creation began (found),
 // so nothing a tenant used is removed, and a retry of the name is not
-// refused over the remains of this attempt.
-func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry, drv Driver, address string, found Found) (bool, error) {
-	failed = failed.WithDetails(DetailDiscarded, strconv.FormatBool(r.discard(e, drv, address, found)))
+// refused over the remains of this attempt. When an open that outlived its
+// deadline still runs, the removal is left to discardLater, started once the
+// row is gone; place is the location's key Create locked.
+func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry, drv Driver, address, place string, found Found) (bool, error) {
+	done, late := r.discard(e, drv, address, found)
+	failed = failed.WithDetails(DetailDiscarded, strconv.FormatBool(done))
 	recorded := true
 	err := r.cfg.Master.DeleteTenant(ctx, e.id, failed, master.Server())
 	switch {
@@ -392,12 +405,17 @@ func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry,
 				"kind", fault.KindOf(rerr).String(), "message", fault.Message(rerr))
 		}
 	default:
+		// The row stays, so its database is not removed later either: it
+		// is the registered tenant's while the master holds the row.
 		r.log.Warn("a failed creation could not be undone", "tenant", e.name,
 			"kind", fault.KindOf(err).String(), "message", fault.Message(err))
 		return false, err
 	}
 	r.unregister(e)
 	r.retireLocked(e)
+	if late {
+		r.discardLater(e, drv, address, place, found, failed)
+	}
 	return recorded, nil
 }
 
@@ -405,18 +423,17 @@ func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry,
 // the driver remove what the creation made at the tenant's location,
 // keeping what was there when found was taken; the driver removes nothing
 // that another tenant claimed or that was there before. It reports whether
-// that was done. An open that outlived its deadline may still be writing
-// there, so it is waited for, up to lateOpenWait: on a slow disk it ends
-// with the write it was in. Nothing is removed while it still runs after
-// that; the failure is logged, and a retry of the name is then refused until
-// a person moves the remains aside. The caller holds e.op.
-func (r *Registry) discard(e *entry, drv Driver, address string, found Found) bool {
+// that was done (done). An open that outlived its deadline may still be
+// writing there, so it is waited for, up to lateOpenWait: on a slow disk it
+// ends with the write it was in. Nothing is removed while it still runs
+// after that, and late says so: the caller leaves the removal to
+// discardLater, which does it when that open ends. The caller holds e.op.
+func (r *Registry) discard(e *entry, drv Driver, address string, found Found) (done, late bool) {
 	if found.Occupied {
-		return false
+		return false, false
 	}
 	if !r.lateOpenEnded(e) {
-		r.log.Warn("a failed creation's database is left in place: its open is still running", "tenant", e.name)
-		return false
+		return false, true
 	}
 	if err := e.closeStore(); err != nil {
 		r.log.Warn("a failed creation's database did not close cleanly", "tenant", e.name, "message", fault.Message(err))
@@ -427,22 +444,30 @@ func (r *Registry) discard(e *entry, drv Driver, address string, found Found) bo
 	if err := drv.Discard(ctx, e.id, e.name, address, found.Before); err != nil {
 		r.log.Warn("a failed creation's database could not be removed", "tenant", e.name,
 			"kind", fault.KindOf(err).String(), "message", fault.Message(err))
-		return false
+		return false, false
 	}
-	return true
+	return true, false
 }
 
-// lateOpenWait is how long the undoing of a failed creation waits for an
-// open that outlived its deadline: enough for a slow disk to finish a write,
-// short enough that the request for a database that hangs is still answered.
+// lateOpenWait is how long the undoing of a failed creation waits, in the
+// request, for an open that outlived its deadline: enough for a slow disk to
+// finish a write, short enough that the request for a database that hangs is
+// still answered.
 const lateOpenWait = 5 * time.Second
 
 // lateOpenEnded waits until no open of e that outlived its deadline is
-// running, at most lateOpenWait, and reports whether none is.
+// running, at most r.lateWait, and reports whether none is.
 func (r *Registry) lateOpenEnded(e *entry) bool {
-	ctx, cancel := context.WithTimeout(r.ctx, lateOpenWait)
+	ctx, cancel := context.WithTimeout(r.ctx, r.lateWait)
 	defer cancel()
-	tick := time.NewTicker(10 * time.Millisecond)
+	return openEnded(ctx, e, 10*time.Millisecond)
+}
+
+// openEnded waits until no open of e that outlived its deadline is running,
+// looking every interval, and reports whether none is; false when ctx ends
+// first.
+func openEnded(ctx context.Context, e *entry, every time.Duration) bool {
+	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for e.opening.Load() {
 		select {
