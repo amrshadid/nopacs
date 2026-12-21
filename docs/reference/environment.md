@@ -98,6 +98,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_INCOMING_CRASH_HIT` | The area's root, the step to stop at and on which hit |
 | `NOPACS_INCOMING_CRASH_POINT` | The area's root, the step to stop at and on which hit |
 | `NOPACS_INCOMING_CRASH_ROOT` | The area's root, the step to stop at and on which hit |
+| `NOPACS_KEEP_S3` | When set to `1`, the backup's liveness test on S3 (`TestALiveServerOnS3IsSeenByARestore`) leaves the storage's owner record and liveness record in the bucket, under the prefix it logs, so they can be read with another S3 client; whoever set it removes them. |
 | `NOPACS_KILL_CHILD_DB` | The database the child makes changes to until it is killed |
 | `NOPACS_KILL_RECEIVED_DB` | The tenant database the child records received files into, from many receptions at once, until it is killed |
 | `NOPACS_KINDS_CORPUS` | The directory of public files the proof of each kind of imaging reads, put there by `make fetch-corpus` (each file checked against the SHA-256 in `scripts/lib/nopacs_scripts/corpus_manifest.json`). |

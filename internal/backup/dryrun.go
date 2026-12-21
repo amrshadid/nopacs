@@ -82,6 +82,15 @@ type StoragePlan struct {
 	// ActionTake; Why is the reason of a refusal or of a fence.
 	TakeAt int64
 	Why    string
+	// AliveRun and AliveWritten are, for a storage the restore would take,
+	// the run and time of its liveness record, of this installation and
+	// tenant, whatever its time (the clocks need not agree): a server of
+	// this installation may still write the storage, and the restore
+	// would watch the record and refuse if it changes (watchAlive). Empty
+	// otherwise; AliveProblem is why the record could not be read.
+	AliveRun     string
+	AliveWritten time.Time
+	AliveProblem string
 }
 
 // OwnerSeen is an owner record as a dry run read it.
@@ -295,6 +304,9 @@ func planTenant(ctx context.Context, cfg RestoreConfig, opener place.Opener, v V
 				out.refusal = prefixed(err, "backup: the tenant "+name+" cannot be reconciled with its storages: ")
 			default:
 				sp.Action, sp.TakeAt = ActionTake, gen
+				if !cfg.TakeOver {
+					alivePlanned(ctx, cfg, opener, v.Header.Installation, pt, s, &sp)
+				}
 			}
 		}
 		out.Storages = append(out.Storages, sp)
@@ -321,6 +333,26 @@ func readPlanned(ctx context.Context, opener place.Opener, t place.Tenant, s ten
 	r, err := readOwner(ctx, bs, s.Name)
 	_ = bs.Close()
 	return r, err
+}
+
+// alivePlanned reads the liveness record of the storage s of t, which the
+// restore would take, and fills sp's AliveRun and AliveWritten when it
+// holds one of this installation and tenant: the restore would watch it
+// (watchAlive). A dry run does not wait to see it change. A storage whose
+// record cannot be read is said so.
+func alivePlanned(ctx context.Context, cfg RestoreConfig, opener place.Opener, installation string, t place.Tenant, s tenant.Storage, sp *StoragePlan) {
+	bs, err := opener.OpenForReading(ctx, t, s)
+	if err == nil {
+		var seen aliveSeen
+		seen, err = readAlive(ctx, bs, installation, t.ID, cfg.Keys)
+		_ = bs.Close()
+		if err == nil && seen.ok && !seen.record.Stopped {
+			sp.AliveRun, sp.AliveWritten = seen.record.Run, seen.record.Written
+		}
+	}
+	if err != nil {
+		sp.AliveProblem = fault.Message(err)
+	}
 }
 
 // placeOf returns where the storage s of the tenant named tenantName would

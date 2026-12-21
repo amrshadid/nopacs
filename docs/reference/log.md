@@ -237,7 +237,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 598 events.
+Every line the server can write, by message, with its level and the package that writes it. 600 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -306,6 +306,8 @@ Every line the server can write, by message, with its level and the package that
 | `a stopped relabel's copies could not be removed; they are removed at the next start` | error | `internal/correct` |
 | `a stopped relabel's copies on a replica could not be removed` | warn | `internal/correct` |
 | `a storage did not answer at the start; files whose objects it holds are kept in the incoming area` | warn | `internal/receive` |
+| `a storage's liveness record could not be renewed; it is tried again each minute` | warn | `internal/backup` |
+| `a storage's liveness record is renewed again` | info | `internal/backup` |
 | `a storage's purge_versions changed since the delete was made; its purge does what the delete recorded` | info | `internal/correct` |
 | `a study's identity could not be kept` | warn | `internal/receive` |
 | `a study's identity could not be read to keep it` | warn | `internal/receive` |

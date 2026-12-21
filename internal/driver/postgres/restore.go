@@ -114,6 +114,13 @@ func (t *Tenant) SetStorageOwnerPending(ctx context.Context, storage string, gen
 	return t.sending().SetStorageOwnerPending(ctx, storage, generation, now, previous)
 }
 
+var _ tenant.InPlaceRelocating = (*Tenant)(nil)
+
+// RelocateStorages implements tenant.InPlaceRelocating.
+func (t *Tenant) RelocateStorages(ctx context.Context, moves []tenant.StorageMove, now time.Time) error {
+	return t.sending().RelocateStorages(ctx, moves, now)
+}
+
 // AdoptCorrection implements tenant.Restoring.
 func (t *Tenant) AdoptCorrection(ctx context.Context, rec record.Correction, storage string, now time.Time) (tenant.Adopted, error) {
 	return t.sending().AdoptCorrection(ctx, rec, storage, now)

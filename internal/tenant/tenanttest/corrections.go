@@ -90,6 +90,8 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"SeenByMaskedOfRowsGone", testSeenByMaskedOfRowsGone},
 		{"EventsKeepReceiverProfile", testEventsKeepReceiverProfile},
 		{"StorageOwnerSettled", testStorageOwnerSettled},
+		{"StorageOwnerTried", testStorageOwnerTried},
+		{"RelocateStorages", testRelocateStorages},
 		{"TopicsConcurrent", testTopicsConcurrent},
 		{"SearchByTopic", testSearchByTopic},
 		{"SearchAnswersTopics", testSearchAnswersTopics},

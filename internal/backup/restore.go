@@ -22,6 +22,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -94,6 +95,14 @@ type restoreSeams struct {
 	// beforeCheck, when set, runs right before the check of each tenant's
 	// objects, after its rebuild: a test changes the storage there.
 	beforeCheck func()
+	// aliveWait, when set, is the wait before a liveness record is
+	// read again (watchAlive), in place of a sleep: a test renews the
+	// record there, or not.
+	aliveWait func(ctx context.Context, d time.Duration) error
+	// afterRelocate, when set, runs once a reconcile has written its
+	// relocation, and an error it returns stops the reconcile there: a
+	// test fails the step after the marker.
+	afterRelocate func() error
 }
 
 // DefaultRebuildTimeout bounds one tenant's rebuild at restore.
@@ -186,7 +195,7 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	// which takes every storage and fences the new owner's live tenant. A
 	// fenced tenant serves no data, so its catalog the backup does not hold
 	// is never read.
-	others, err := claimsOf(ctx, cfg, l.master, v.Header.Installation, l.tenants)
+	others, err := claimsOf(ctx, cfg, settingvalue.Reader{Master: l.master}, nil, v.Header.Installation, l.tenants)
 	if err != nil {
 		return rep, err
 	}

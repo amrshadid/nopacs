@@ -28,6 +28,7 @@ Each check prints one line, "ok" or "FAIL" with what it saw; the exit status is
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -81,10 +82,10 @@ def prepare(p, replication):
     add_tls(p)
     p.wait_receivers(("raw", "deid", "secure"))
     q = p.second(COPIED)
-    before = shasum(p.storage_root())
+    before = untouched(p.storage_root())
     code, said = q.refused()
     p.result("the second server, started while its Postgres is still a replica, refuses and changes nothing on the storage",
-             code not in (None, 0) and shasum(p.storage_root()) == before, "exit %s: %s" % (code, said))
+             code not in (None, 0) and untouched(p.storage_root()) == before, "exit %s: %s" % (code, said))
     if replication == "behind":
         p.pair.cut()
     return q
@@ -188,6 +189,23 @@ def catalog(p, q, c, replication):
         p.result("a de-identified patient %s keeps its label" % who, label == was, "%s before, %s after" % (was, label))
 
 
+ALIVE = ".owner-alive.json"
+
+
+def untouched(root):
+    """What a server that may not write the storage must leave as it was:
+    the SHA-256 of every file but the liveness record, and the run that
+    wrote that record. The server that holds the storage rewrites the
+    record each minute, so its bytes may change; only its writer may not."""
+    files = {k: v for k, v in shasum(root).items() if not k.endswith(os.sep + ALIVE)}
+    runs = []
+    for d, _, names in os.walk(root):
+        if ALIVE in names:
+            with open(os.path.join(d, ALIVE), encoding="utf-8") as f:
+                runs.append(json.load(f).get("run"))
+    return files, sorted(runs)
+
+
 def take_further(p, q):
     """The second host takes the storage's owner record further: an export of
     the tenant, which is thrown away, and a reclaim."""
@@ -212,14 +230,14 @@ def back_fenced(p, q):
     """The first server started again with its own Postgres, after the second
     took the owner record further."""
     take_further(p, q)
-    before = shasum(p.storage_root())
+    before = untouched(p.storage_root())
     p.pair.first_again()
     p.serve()
     state, why, took = p.until_fenced()
     code = p.curl("/tenants/%s/dicom-web/studies" % TENANT)[0]
     time.sleep(8)
     p.result("the first server, started again afterwards, finds its tenant fenced: it serves nothing of it and writes nothing to the storage",
-             state == "fenced" and code not in (200, 204) and shasum(p.storage_root()) == before, "%s after %.0f s: %s; a read: HTTP %d" % (state, took, why, code))
+             state == "fenced" and code not in (200, 204) and untouched(p.storage_root()) == before, "%s after %.0f s: %s; a read: HTTP %d" % (state, took, why, code))
 
 
 def back_writing(p, q):

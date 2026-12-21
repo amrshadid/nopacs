@@ -108,7 +108,13 @@ func APIServices(d Deps) (Built, error) {
 	// storage test's), so no later store removes the work in progress of
 	// one already writing there.
 	cleanups := &place.Cleanups{}
-	ownerCheck := backup.OwnerCheck{Installation: installation, Keys: d.Keys,
+	// The liveness records of the storages each passing check leaves, which
+	// its own timer renews (a runner below), whatever the checks do.
+	alive := backup.NewAlive(clock.Now, d.Log)
+	// Set when a step of the stop before the liveness records' last write
+	// fails to end, so they are not marked stopped (noteStop).
+	unclean := &atomic.Bool{}
+	ownerCheck := backup.OwnerCheck{Installation: installation, Keys: d.Keys, Alive: alive,
 		Opener: place.Opener{Values: settingvalue.Reader{Master: d.Master}, Keys: d.Keys, StaleUploadAge: -1, Cleanups: cleanups}}
 	reg, err := registry.New(registry.Config{
 		// A tenant a check fences stops its background work at once, not at
@@ -138,6 +144,8 @@ func APIServices(d Deps) (Built, error) {
 		// A tenant let go stops its sends at once, not at the senders'
 		// next reading of the tenants.
 		Unregistered: func(name string) {
+			// Nothing more is renewed in a tenant's places once it is let go.
+			alive.ReleaseName(name)
 			if s := sending.Load(); s != nil {
 				s.TenantRemoved(name)
 			}
@@ -376,9 +384,11 @@ func APIServices(d Deps) (Built, error) {
 		// (each giving its unit back), then the receivers and pipelines,
 		// then each tenant's background work and switches (a switch before
 		// its swap refused, once no pipeline writes), then the sealing
-		// pass's timer, then the feeds. The corrections'
+		// pass's timer, then the renewal of the storages' liveness records
+		// (kept to the last, since the server writes until then), then the
+		// feeds. The corrections'
 		// engines start with them but stop after the drain (AfterDrain).
-		Reception: runners{closer{feeds}, sealer, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
+		Reception: noteStop{failed: unclean, r: runners{closer{feeds}, alive.Renewer(servedTenant(reg)), sealer, work, sup, startOnly{engines}, senders, deids, scrubs, rebuilds, imports, hooks, events.NewKeeper(events.KeeperConfig{
 			Tenants: keptFeeds{tenants: registryTenants{master: d.Master, registry: reg}, registry: reg, values: settingvalue.Reader{Master: d.Master}},
 			Logger:  d.Log,
 		}),
@@ -391,7 +401,7 @@ func APIServices(d Deps) (Built, error) {
 			// The installation's own feed: the tenants' changes of
 			// configuration copied in, the keys expired told, and its
 			// retention kept.
-			installationRunners(d, reg, feeds)},
+			installationRunners(d, reg, feeds)}},
 		// Once the server has drained its requests: the corrections' pass
 		// and background work (each at its next step), whose storages a
 		// request in flight may still write through, so they are closed only
@@ -400,10 +410,51 @@ func APIServices(d Deps) (Built, error) {
 		// The confirms of reads' damage still running are ended and waited
 		// for while the tenants' databases are open, then the audit's last
 		// seal.
-		AfterDrain: stopThen(engines, func(ctx context.Context) error { return errors.Join(readCounts.Stop(ctx), sealer.Last(ctx)) }),
-		Counters:   func() []obs.Counter { return append(sealCounters(sealer.Stats()), readCounters(readCounts)...) },
-		Gauges:     func() []obs.Gauge { return append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...) },
+		// The storages' liveness records are marked stopped first, once no
+		// request writes, so a restore after this clean stop does not wait.
+		// They are left running when a stop before (the reception's, the
+		// engines') did not end within its bound, since its work may still
+		// write.
+		AfterDrain: stopThen(noteStop{r: engines, failed: unclean}, func(ctx context.Context) error {
+			return errors.Join(alive.Stop(ctx, !unclean.Load()), readCounts.Stop(ctx), sealer.Last(ctx))
+		}),
+		Counters: func() []obs.Counter { return append(sealCounters(sealer.Stats()), readCounters(readCounts)...) },
+		Gauges:   func() []obs.Gauge { return append(sealGauges(sealer.Stats(), time.Now()), copyGauges(work, scrubs)...) },
 	}, nil
+}
+
+// servedTenant answers, for the renewal of the storages' liveness records,
+// whether the tenant named name is open and served (ready, or moved and
+// still read), its id, and whether the registry knows it, from the registry's view
+// alone: it reads no database and takes no tenant's lock, so a renewal
+// never waits for a check, an open or a creation.
+func servedTenant(reg *registry.Registry) backup.AliveServed {
+	return func(name string) (bool, string, bool) {
+		id, known := reg.ID(name)
+		s, ok := reg.State(name)
+		return ok && (s.State == master.StateReady || s.State == master.StateMoved), id, known && ok
+	}
+}
+
+// noteStop is a runner whose stop is noted in failed when it returns an
+// error (a step that did not end within its bound): the server's last step
+// then leaves its storages' liveness records running, since that step's
+// work may still write (backup.Alive.Stop).
+type noteStop struct {
+	r      Runner
+	failed *atomic.Bool
+}
+
+// Start starts the runner.
+func (n noteStop) Start(ctx context.Context) error { return n.r.Start(ctx) }
+
+// Stop stops the runner and notes a failure.
+func (n noteStop) Stop(ctx context.Context) error {
+	err := n.r.Stop(ctx)
+	if err != nil {
+		n.failed.Store(true)
+	}
+	return err
 }
 
 // closeRegistry closes a registry that will not be served, within the

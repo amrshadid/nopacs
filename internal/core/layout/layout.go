@@ -201,8 +201,8 @@ func Parse(key string) (Key, error) {
 
 // The keys of the records a storage holds apart from the series' trees. A
 // label never starts with a dot (package label), so nothing under
-// meta/.corrections/ or meta/.holds/, or at meta/.owner.json, is ever a
-// patient's tree.
+// meta/.corrections/ or meta/.holds/, or at meta/.owner.json or
+// meta/.owner-alive.json, is ever a patient's tree.
 const (
 	// CorrectionsPrefix is the prefix under which a storage lists the
 	// correction records.
@@ -214,6 +214,9 @@ const (
 	HoldsPrefix = MetaRoot + ".holds/"
 	// OwnerKey is the key of the owner record.
 	OwnerKey = MetaRoot + ".owner.json"
+	// OwnerAliveKey is the key of the liveness record a running server
+	// renews beside the owner record.
+	OwnerAliveKey = MetaRoot + ".owner-alive.json"
 	// OperationIDLength is the length of an operation id, in bytes: a ULID.
 	OperationIDLength = 26
 )

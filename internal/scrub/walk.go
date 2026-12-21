@@ -467,7 +467,7 @@ func (u *unitRun) walkLevel(store Storage, storage, prefix string, labels []stri
 	}
 	for _, e := range entries {
 		if !strings.HasSuffix(e, "/") {
-			if e == layout.OwnerKey {
+			if e == layout.OwnerKey || e == layout.OwnerAliveKey {
 				continue
 			}
 			w.add(e)

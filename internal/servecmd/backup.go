@@ -349,9 +349,18 @@ or storage is read, kept by the restored installation, named in the report
 and in the restore's audit entry. Once any is given, every storage of every
 tenant must be pointed at a copy, or named with --leave-storage
 TENANT/STORAGE to be read where the backup names it; a storage left out is
-refused by name, before anything is written. A replica, or a primary with
-replicas, cannot be pointed at a copy. With --reconcile-only, only
---directory-root and --leave-storage.
+refused by name, before anything is written. A replica and a primary with
+replicas are pointed at copies the same way. With --reconcile-only too.
+
+A running server renews a liveness record beside each storage's owner record
+once a minute. A storage whose owner record the restore would take without
+--take-over, and that holds a liveness record of this installation not
+marked stopped (a server that stops cleanly marks its last one), is
+watched for three minutes, whatever time the record carries, before
+anything is written: renewed meanwhile, it is written by a
+running server of this installation, and the restore refuses, naming it,
+rather than take it and fence that server's tenant. Stop that server, or
+point the restore at copies; give --take-over only when no server writes it.
 
 --dry-run reads the backup with the key file and writes nothing: no data
 directory is made, no database loaded, no owner record written, and each

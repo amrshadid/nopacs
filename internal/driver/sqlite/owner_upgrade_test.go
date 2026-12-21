@@ -29,7 +29,8 @@ func TestAnUpgradeMarksAPendingOwnerWriteOfUnknownTime(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE storage_owners DROP COLUMN previous`, `DROP TABLE dataset_members`, `DROP TABLE datasets`,
+	for _, q := range []string{`ALTER TABLE storage_owners DROP COLUMN previous`, `ALTER TABLE storage_owners DROP COLUMN tried`,
+		`DROP TABLE dataset_members`, `DROP TABLE datasets`,
 		`DELETE FROM schema_migrations WHERE version >= 16`,
 		`INSERT INTO storage_owners (storage, generation, written, pending) VALUES ('first', 1, 1000, 1), ('pending', 2, 1000, 1), ('whole', 2, 1000, 0)`} {
 		if _, err := s.p.write.ExecContext(ctx, q); err != nil {

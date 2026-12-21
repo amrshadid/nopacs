@@ -2,6 +2,11 @@
 
 package tenant
 
+import (
+	"slices"
+	"time"
+)
+
 // OwnerSettle is what a storage added, or pointed elsewhere while it holds
 // nothing, makes of the owner row the database holds for its name: the row
 // outlives the storage it was written for (it says which record this
@@ -27,7 +32,8 @@ type OwnerSettle struct {
 // wrote it meanwhile).
 func (o OwnerSettle) Settle(held StorageOwner) (StorageOwner, error) {
 	switch {
-	case held.Generation != o.Held.Generation || held.Pending != o.Held.Pending || !held.Written.Equal(o.Held.Written) || !held.Previous.Equal(o.Held.Previous):
+	case held.Generation != o.Held.Generation || held.Pending != o.Held.Pending || !held.Written.Equal(o.Held.Written) || !held.Previous.Equal(o.Held.Previous) ||
+		!slices.EqualFunc(held.Tried[:], o.Held.Tried[:], time.Time.Equal):
 		return held, Precondition("the storage's owner generation changed while its new place was read; ask again")
 	case o.Refused != "":
 		return held, Precondition(o.Refused)

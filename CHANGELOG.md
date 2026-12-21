@@ -56,6 +56,20 @@ All notable changes to nopacs are written here. The form is
   directly or through earlier retries, ends done with that file counted a
   duplicate, no longer quarantined with the file held as lost.
 - The start reads the files the database does not name a few at a time.
+- `backup restore` and `--reconcile-only` no longer take a storage that a
+  running server of the same installation still writes. Each server renews
+  a signed liveness record on every storage once a minute, on its own timer,
+  and marks it stopped when it stops cleanly. A restore takes a storage
+  whose last server stopped cleanly at once; otherwise it watches the record
+  for three minutes, whatever time it carries, and refuses with nothing
+  written if it is renewed, unless `--take-over` is given.
+- When a storage's owner record write is tried twice and the first try
+  lands late, the tenant is no longer fenced.
+- `backup restore --reconcile-only` takes `--s3-endpoint` and
+  `--s3-bucket`, and replicas and primaries with replicas can be pointed at
+  copies. A set of moves is judged on where it ends, so two storages can
+  swap buckets, and the records are read at the copies before anything is
+  written.
 
 ### Added
 

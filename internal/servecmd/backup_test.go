@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/servecmd"
 	"github.com/amrshadid/nopacs/internal/server"
 )
@@ -106,8 +107,8 @@ func TestBackupCommands(t *testing.T) {
 // restore" at copies of the storages: a value not in its form is refused
 // naming the form, and a root or a storage to leave in place the backup's
 // installation does not name is refused before the data directory is
-// made; a reconcile in place refuses
-// the S3 flags before it reads anything, so it prints no report.
+// made; a reconcile in place takes the S3 flags too, and refuses an
+// endpoint the installation does not list before it writes anything.
 func TestRestoreCopyFlags(t *testing.T) {
 	dir := shortDir(t)
 	if _, err := run(t, nil, "init", "--data-dir", dir); err != nil {
@@ -140,11 +141,11 @@ func TestRestoreCopyFlags(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	root := newRoot(servecmd.Options{Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }})
 	root.SetArgs([]string{"backup", "restore", "--reconcile-only", "--data-dir", dir, "--s3-endpoint", "https://a.example.org=https://b.example.org"})
-	if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), "are for a restore from a backup") {
-		t.Fatalf("a reconcile with --s3-endpoint answered %v", err)
+	if err := root.ExecuteContext(context.Background()); err == nil || !strings.Contains(err.Error(), "does not list in storage.s3-endpoints") {
+		t.Fatalf("a reconcile with --s3-endpoint of an endpoint the installation does not list answered %v", err)
 	}
-	if stdout.Len()+stderr.Len() != 0 {
-		t.Fatalf("a reconcile refused for its S3 flag printed a report:\n%s%s", stdout.String(), stderr.String())
+	if backup.ReconcileInterrupted(dir) {
+		t.Fatal("a reconcile refused for its S3 flag wrote its marker")
 	}
 }
 

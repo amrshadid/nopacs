@@ -160,7 +160,10 @@ def restore_older(p, backup, keyfile, rows, made):
     p.result("delete killed at records, then not restarted: the server stopped there, its record left prepared", killed and rec == "prepared",
              "%s; the request answered exit %d; the record (json) says %s" % (seen, res.returncode, rec))
     subprocess.run(["rm", "-rf", p.data])
-    r = p.run("backup", "restore", backup, "--key-file", keyfile)
+    # The server ended at its step, not by a clean stop, so its storages'
+    # liveness records are not marked stopped: the restore watches them for
+    # three minutes before it takes them.
+    r = p.run("backup", "restore", backup, "--key-file", keyfile, timeout=420)
     restored = p.dump("restored.json")
     d = subprocess.run(["diff", live, restored], capture_output=True, text=True)
     held = p.held()

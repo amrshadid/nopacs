@@ -34,7 +34,9 @@ type Restoring interface {
 	// record removed after it was written still fences the tenant. previous
 	// is the time of the owner record found on the storage, which the write
 	// replaces, or the zero time when it held none
-	// (StorageOwner.Previous).
+	// (StorageOwner.Previous). Over a row already pending at generation, the
+	// row's time is kept with the times it kept (StorageOwner.Tried,
+	// NextTried); any other write keeps none.
 	SetStorageOwnerPending(ctx context.Context, storage string, generation int64, now, previous time.Time) error
 	// AdoptCorrection brings the database's row of the correction a
 	// storage's record names up to the record (AdoptCorrection's rules
@@ -143,6 +145,44 @@ type StorageOwner struct {
 	// the same generation on another place. OwnerPreviousUnknown is a write
 	// left pending by a version that kept no such time.
 	Previous time.Time
+	// Tried is, while Pending, the times of the earlier writes of the same
+	// generation that were tried and not known done, oldest first, the zero
+	// time past the last: SetStorageOwnerPending at the generation held
+	// marked pending keeps the time it replaces here. A write whose answer
+	// was lost (an S3 request timed out) may land after the write tried
+	// again, so the storage may hold the record of any of them; one written
+	// at a time kept here is this database's own, not another copy's. An
+	// array, not a slice, so a row stays comparable.
+	Tried [MaxOwnerTried]time.Time
+}
+
+// MaxOwnerTried bounds StorageOwner.Tried: a write tried more often than
+// that without an answer is a storage that does not answer, and a record
+// landing from a try older than these is judged as another copy's, which a
+// person takes back.
+const MaxOwnerTried = 4
+
+// NextTried returns the times a pending write of generation keeps
+// (StorageOwner.Tried), held being the row before it: held's own time added
+// after those it kept, when held is a pending write of that same
+// generation, the oldest dropped past MaxOwnerTried; none otherwise.
+func NextTried(held StorageOwner, generation int64) [MaxOwnerTried]time.Time {
+	var out [MaxOwnerTried]time.Time
+	if !held.Pending || held.Generation != generation || held.Written.IsZero() {
+		return out
+	}
+	kept := make([]time.Time, 0, MaxOwnerTried+1)
+	for _, t := range held.Tried {
+		if !t.IsZero() {
+			kept = append(kept, t)
+		}
+	}
+	kept = append(kept, held.Written.UTC().Truncate(time.Microsecond))
+	if len(kept) > MaxOwnerTried {
+		kept = kept[len(kept)-MaxOwnerTried:]
+	}
+	copy(out[:], kept)
+	return out
 }
 
 // OwnerPreviousUnknown is the StorageOwner.Previous of a write left pending

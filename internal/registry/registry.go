@@ -462,6 +462,18 @@ func (r *Registry) State(name string) (State, bool) {
 	return State{State: v.state, Reason: v.reason, Since: v.since}, true
 }
 
+// ID returns the id of the tenant the registry knows by the name name, and
+// whether it knows one, from its view alone: it reads no database and takes
+// no lock, so a caller on a timer (the renewal of the storages' liveness
+// records) never waits for a check, an open or a creation.
+func (r *Registry) ID(name string) (string, bool) {
+	e := (*r.entries.Load())[name]
+	if e == nil {
+		return "", false
+	}
+	return e.id, true
+}
+
 // enter counts a call in progress, so Close waits for it, or refuses it
 // once Close has begun. Checked under mu, where Close sets closed, so no
 // call is counted after Close starts waiting.
