@@ -1913,6 +1913,8 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-unknown-classes` | bool |  | also take a C-STORE of a SOP class the server does not know (a vendor's private class, a later edition's), kept as sent; off by default, and --accept-unknown-classes=false turns it off |
+| `--accept-unknown-syntaxes` | bool |  | also take a store in a transfer syntax the server does not know (a vendor's private one), kept as sent and never de-identified: a receiver that de-identifies quarantines such a file it cannot read; off by default |
 | `--allow-aet-from` | stringArray |  | admit the caller that gives this Calling AE Title and connects from this range, written TITLE@CIDR, such as PRISMA1@10.20.0.0/24; repeat for more |
 | `--allow-from` | stringArray |  | admit callers connecting from this address range in CIDR form, such as 10.20.0.0/24, with any AE title; repeat for more |
 | `--any-caller` | bool |  | admit every caller that reaches the port; a receiver is open to everyone only when this says so |
@@ -1945,6 +1947,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--forward-to` | stringArray |  | the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to "" on set stops forwarding |
@@ -2123,6 +2126,8 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--accept-unknown-classes` | bool |  | also take a C-STORE of a SOP class the server does not know (a vendor's private class, a later edition's), kept as sent; off by default, and --accept-unknown-classes=false turns it off |
+| `--accept-unknown-syntaxes` | bool |  | also take a store in a transfer syntax the server does not know (a vendor's private one), kept as sent and never de-identified: a receiver that de-identifies quarantines such a file it cannot read; off by default |
 | `--allow-aet-from` | stringArray |  | admit the caller that gives this Calling AE Title and connects from this range, written TITLE@CIDR, such as PRISMA1@10.20.0.0/24; repeat for more |
 | `--allow-from` | stringArray |  | admit callers connecting from this address range in CIDR form, such as 10.20.0.0/24, with any AE title; repeat for more |
 | `--any-caller` | bool |  | admit every caller that reaches the port; a receiver is open to everyone only when this says so |
@@ -2157,6 +2162,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--as-received` | bool |  | archive what it receives as received, without de-identification, where the tenant's setting receiver.allow-as-received allows it |
 | `--deface` | string |  | whether the face and ears of head MR and CT series it archives are removed: off; on, a series that cannot be is archived as it came with the reason; required, such a series is held (deface_failed), and so is an RT Structure Set drawn on a defaced series; follow, the default, takes the tenant's setting deface. Off or on where the tenant requires defacing is the installation's admin's to set |
 | `--default-naming` | bool |  | return to the default naming rule, which carries no value the sender gave |
@@ -2611,6 +2617,7 @@ In an assistant ([over MCP](../use/mcp.md)): no tool runs it (chooses a destinat
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--allow-identifying-labels` | bool |  | keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--force` | bool |  | run a profile version that was not tried or whose trial held files; needs --force-reason |
 | `--force-reason` | string |  | why the activation is forced; audited |
 
@@ -2625,6 +2632,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_routes`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--activate` | bool |  | make the receiver run the new version at once |
+| `--allow-identifying-labels` | bool |  | keep an archive rule's naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them |
 | `--comment` | string |  | why the version is made, at most 1024 bytes on one line |
 | `--exists-ok` | bool |  | when the receiver's latest version holds these same rules and comment (and, with --activate, is the one it runs), answer it, make no version and exit 0 |
 | `--force` | bool |  | with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason |

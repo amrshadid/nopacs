@@ -561,8 +561,19 @@ type CreateRuleSetRequest struct {
 	// reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
 	// answered what the first made.
 	IdempotencyKey string `protobuf:"bytes,7,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Keep an archive rule's naming rule that puts a value identifying a
+	// person (an attribute PS3.15 Table E.1-1 has the Basic Profile remove,
+	// empty or replace, or a private attribute) into the labels of a
+	// receiver that archives as received. A label is never withheld: every
+	// key that lists the archive reads it, a masked key's too, and so do the
+	// logs, events, audit entries and webhooks. Without it such a rule set is
+	// refused as FAILED_PRECONDITION naming the archive rule, the
+	// placeholders and their hashed forms ({#PatientID}); with it the audit
+	// entry records the placeholders (the detail identifying_labels). A
+	// masked key is refused any naming rule with a plain placeholder.
+	AllowIdentifyingLabels bool `protobuf:"varint,8,opt,name=allow_identifying_labels,json=allowIdentifyingLabels,proto3" json:"allow_identifying_labels,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateRuleSetRequest) Reset() {
@@ -642,6 +653,13 @@ func (x *CreateRuleSetRequest) GetIdempotencyKey() string {
 		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *CreateRuleSetRequest) GetAllowIdentifyingLabels() bool {
+	if x != nil {
+		return x.AllowIdentifyingLabels
+	}
+	return false
 }
 
 // CreateRuleSetResponse is the version stored.
@@ -948,9 +966,13 @@ type ActivateRuleSetRequest struct {
 	Force bool `protobuf:"varint,4,opt,name=force,proto3" json:"force,omitempty"`
 	// Why the change is forced: 1 to 1,000 characters, required with force and
 	// empty without it.
-	ForceReason   string `protobuf:"bytes,5,opt,name=force_reason,json=forceReason,proto3" json:"force_reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ForceReason string `protobuf:"bytes,5,opt,name=force_reason,json=forceReason,proto3" json:"force_reason,omitempty"`
+	// Keep an archive rule's naming rule whose labels would hold a value
+	// identifying a person as received, as CreateRuleSetRequest's field of
+	// the same name says; read only when a version is activated.
+	AllowIdentifyingLabels bool `protobuf:"varint,6,opt,name=allow_identifying_labels,json=allowIdentifyingLabels,proto3" json:"allow_identifying_labels,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ActivateRuleSetRequest) Reset() {
@@ -1016,6 +1038,13 @@ func (x *ActivateRuleSetRequest) GetForceReason() string {
 		return x.ForceReason
 	}
 	return ""
+}
+
+func (x *ActivateRuleSetRequest) GetAllowIdentifyingLabels() bool {
+	if x != nil {
+		return x.AllowIdentifyingLabels
+	}
+	return false
 }
 
 // ActivateRuleSetResponse is the version the receiver runs after.
@@ -2171,7 +2200,7 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\x04when\x18\x02 \x01(\tR\x04when\x12\x16\n" +
 	"\x06series\x18\x03 \x01(\tR\x06series\x12\x18\n" +
 	"\asenders\x18\x04 \x03(\tR\asenders\x12M\n" +
-	"\x13destination_profile\x18\x05 \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\x12destinationProfile\"\xf7\x01\n" +
+	"\x13destination_profile\x18\x05 \x01(\v2\x1c.nopacs.v1.ProfileVersionRefR\x12destinationProfile\"\xb1\x02\n" +
 	"\x14CreateRuleSetRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12-\n" +
@@ -2179,7 +2208,8 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\bactivate\x18\x04 \x01(\bR\bactivate\x12\x14\n" +
 	"\x05force\x18\x05 \x01(\bR\x05force\x12!\n" +
 	"\fforce_reason\x18\x06 \x01(\tR\vforceReason\x12'\n" +
-	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\"F\n" +
+	"\x0fidempotency_key\x18\a \x01(\tR\x0eidempotencyKey\x128\n" +
+	"\x18allow_identifying_labels\x18\b \x01(\bR\x16allowIdentifyingLabels\"F\n" +
 	"\x15CreateRuleSetResponse\x12-\n" +
 	"\brule_set\x18\x01 \x01(\v2\x12.nopacs.v1.RuleSetR\aruleSet\"a\n" +
 	"\x11GetRuleSetRequest\x12\x16\n" +
@@ -2196,13 +2226,14 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"page_token\x18\x04 \x01(\tR\tpageToken\"o\n" +
 	"\x14ListRuleSetsResponse\x12/\n" +
 	"\trule_sets\x18\x01 \x03(\v2\x12.nopacs.v1.RuleSetR\bruleSets\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x9f\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd9\x01\n" +
 	"\x16ActivateRuleSetRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x14\n" +
 	"\x05force\x18\x04 \x01(\bR\x05force\x12!\n" +
-	"\fforce_reason\x18\x05 \x01(\tR\vforceReason\"H\n" +
+	"\fforce_reason\x18\x05 \x01(\tR\vforceReason\x128\n" +
+	"\x18allow_identifying_labels\x18\x06 \x01(\bR\x16allowIdentifyingLabels\"H\n" +
 	"\x17ActivateRuleSetResponse\x12-\n" +
 	"\brule_set\x18\x01 \x01(\v2\x12.nopacs.v1.RuleSetR\aruleSet\"\xb3\x02\n" +
 	"\x13ExplainRouteRequest\x12\x16\n" +

@@ -166,6 +166,7 @@ func receiverLimits(rc *v1.Receiver) []pair {
 	}
 	if dm := rc.GetDimse(); dm != nil {
 		ps = append(ps, pair{"SOP classes", uidListWords(dm.GetSopClasses())}, pair{"Syntaxes", uidListWords(dm.GetTransferSyntaxes())})
+		ps = append(ps, unknownPairs(dm)...)
 	}
 	return ps
 }

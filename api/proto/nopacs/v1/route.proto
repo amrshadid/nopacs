@@ -373,6 +373,18 @@ message CreateRuleSetRequest {
   // reason IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
   // answered what the first made.
   string idempotency_key = 7;
+
+  // Keep an archive rule's naming rule that puts a value identifying a
+  // person (an attribute PS3.15 Table E.1-1 has the Basic Profile remove,
+  // empty or replace, or a private attribute) into the labels of a
+  // receiver that archives as received. A label is never withheld: every
+  // key that lists the archive reads it, a masked key's too, and so do the
+  // logs, events, audit entries and webhooks. Without it such a rule set is
+  // refused as FAILED_PRECONDITION naming the archive rule, the
+  // placeholders and their hashed forms ({#PatientID}); with it the audit
+  // entry records the placeholders (the detail identifying_labels). A
+  // masked key is refused any naming rule with a plain placeholder.
+  bool allow_identifying_labels = 8;
 }
 
 // CreateRuleSetResponse is the version stored.
@@ -447,6 +459,11 @@ message ActivateRuleSetRequest {
   // Why the change is forced: 1 to 1,000 characters, required with force and
   // empty without it.
   string force_reason = 5;
+
+  // Keep an archive rule's naming rule whose labels would hold a value
+  // identifying a person as received, as CreateRuleSetRequest's field of
+  // the same name says; read only when a version is activated.
+  bool allow_identifying_labels = 6;
 }
 
 // ActivateRuleSetResponse is the version the receiver runs after.

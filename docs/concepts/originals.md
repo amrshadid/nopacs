@@ -66,7 +66,11 @@ disks of the databases.
 The log, the events and the audit log carry the archive's own labels, never
 original names or numbers ([the security model](security.md)). An exception is
 yours: a label rule that writes a Patient ID as it is (`{PatientID}`), on a
-receiver that archives as received, puts it everywhere the label goes.
+receiver that archives as received, puts it everywhere the label goes. Such a
+rule is refused unless the person setting it says so (`--allow-identifying-labels`, or
+`allow_identifying_labels` in the API), the audit entry names the
+placeholders, and `receiver show` warns of it
+([naming rules](../use/receiving.md#naming-rules)).
 
 ## Copies outside the archive
 

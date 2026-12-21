@@ -116,7 +116,8 @@ func maskedPlainNaming(d access.Decision, r tenant.Receiver) error {
 }
 
 // asReceivedWidening returns the fields of fields that would widen what a
-// receiver that archives as received lets in: turning it on, its callers
+// receiver that archives as received lets in: turning it on, or its taking
+// of SOP classes and transfer syntaxes the server does not know, its callers
 // (who may send, or anyone) and the AE title they call (a caller rule may
 // name it, so another title admits callers set up for it), its STOW-RS
 // keys, its storage, where it listens, what kinds and sizes of file it
@@ -131,6 +132,16 @@ func asReceivedWidening(stored, result tenant.Receiver, fields []tenant.Receiver
 		switch f {
 		case tenant.FieldEnabled:
 			if result.Enabled && !stored.Enabled {
+				out = append(out, string(f))
+			}
+		// Taking classes or syntaxes the server does not know lets in what
+		// was refused at negotiation, kept as sent; turning it off is not.
+		case tenant.FieldDIMSEUnknownClasses:
+			if result.DIMSE.AcceptUnknownClasses && !stored.DIMSE.AcceptUnknownClasses {
+				out = append(out, string(f))
+			}
+		case tenant.FieldDIMSEUnknownSyntaxes:
+			if result.DIMSE.AcceptUnknownSyntaxes && !stored.DIMSE.AcceptUnknownSyntaxes {
 				out = append(out, string(f))
 			}
 		case tenant.FieldStorage, tenant.FieldDIMSECallers, tenant.FieldDIMSEAnyCaller, tenant.FieldDIMSEBindAddress,

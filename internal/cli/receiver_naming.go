@@ -15,6 +15,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 )
@@ -224,21 +225,79 @@ key is never shown. At most 20 samples.`,
 // (naming.SpecReads): a preset's rule as this program knows it, the
 // default rule for none.
 func namingReads(n *v1.NamingRule) func(naming.Tag) bool {
+	spec, ok := namingSpec(n)
+	if !ok {
+		return nil
+	}
+	return naming.SpecReads(spec)
+}
+
+// namingSpec returns the naming rule n as written: a preset's rule as this
+// program knows it, the default rule for none; false for a preset it does
+// not know.
+func namingSpec(n *v1.NamingRule) (naming.Spec, bool) {
 	if n == nil {
-		return naming.SpecReads(naming.DefaultSpec())
+		return naming.DefaultSpec(), true
 	}
 	if n.GetPreset() != "" {
-		spec, ok := naming.PresetSpec(n.GetPreset())
-		if !ok {
-			return nil
-		}
-		return naming.SpecReads(spec)
+		return naming.PresetSpec(n.GetPreset())
 	}
 	spec := naming.Spec{Patient: n.GetPatient(), Study: n.GetStudy(), Series: n.GetSeries()}
 	for _, e := range n.GetExtractors() {
 		spec.Extractors = append(spec.Extractors, naming.Extractor{Attribute: e.GetAttribute(), Pattern: e.GetPattern(), Optional: e.GetOptional()})
 	}
-	return naming.SpecReads(spec)
+	return spec, true
+}
+
+// identifyingPlaceholders returns the placeholders of the naming rule n that
+// put a value identifying a person into labels as received, as the server
+// judges them (naming.Rule.Identifying over PS3.15 Table E.1-1), and whether
+// the rule could be read here at all. The rule of an import receiver im is
+// read with the parts its path gives; a rule that uses parts im does not
+// show (a change that names no import), or a preset this program does not
+// know, is the server's alone to judge.
+func identifyingPlaceholders(n *v1.NamingRule, im *v1.ImportReceiver) ([]string, bool) {
+	spec, ok := namingSpec(n)
+	if !ok {
+		return nil, false
+	}
+	rule, err := naming.ParseWithParts(spec, naming.ImportGiven(im.GetPathPattern(), im.GetMapGives()))
+	if err != nil {
+		return nil, false
+	}
+	return rule.Identifying(func(t naming.Tag) bool { return profile.Identifies(uint32(t)) }), true
+}
+
+// identifyingWords says what a naming rule of a receiver that archives as
+// received lets every reader of its labels see, empty when it puts nothing
+// identifying into them: labels are never withheld, so a masked key, the
+// logs, events, audit entries and webhooks read them as they are.
+func identifyingWords(r *v1.Receiver) string {
+	if r.GetAsReceived() == nil || r.GetNaming() == nil {
+		return ""
+	}
+	names, _ := identifyingPlaceholders(r.GetNaming(), r.GetImporter())
+	if len(names) == 0 {
+		return ""
+	}
+	return "labels hold " + strings.Join(names, ", ") + " as received, read by every key that lists the archive, a masked key's too, " +
+		"and by the logs, events, audit entries and webhooks; a hashed placeholder, such as {#" + strings.SplitN(names[0], " of ", 2)[0] + "}, would not"
+}
+
+// noteIdentifying says on standard error, before a rule that --allow-identifying-labels lets
+// through is sent, what its labels will let every reader see. A rule this
+// program cannot read alone (an import's parts) is noted in general words.
+func (f *receiverFlags) noteIdentifying(a *app, r *v1.Receiver) {
+	if !f.allowIdentifying || r.GetNaming() == nil || r.GetProfile() != nil {
+		return
+	}
+	names, read := identifyingPlaceholders(r.GetNaming(), r.GetImporter())
+	switch {
+	case !read:
+		a.line("warning: --allow-identifying-labels keeps readable any placeholder of the naming rule that identifies a person; labels are never withheld")
+	case len(names) > 0:
+		a.line("warning: " + identifyingWords(&v1.Receiver{Naming: r.GetNaming(), Type: r.GetType(), Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}}))
+	}
 }
 
 // fileSample reads a DICOM file's text attributes as a sample, at most

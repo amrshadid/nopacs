@@ -101,12 +101,14 @@ func getRuleSet(c *ctx, owner int, tenant, receiver string, version int32) tea.C
 
 // activateRuleSet makes a receiver run one of its versions, or none (0). With
 // force it runs one whose profile version was not tried or whose trial held
-// files, and the reason, which the server audits, goes with it.
-func activateRuleSet(c *ctx, owner int, tenant, receiver string, version int32, force bool, reason string) tea.Cmd {
+// files, and the reason, which the server audits, goes with it. allow keeps
+// an archive rule's naming rule whose labels would hold a value identifying
+// a person as received (keepIdentifyingLabels asks for it first).
+func activateRuleSet(c *ctx, owner int, tenant, receiver string, version int32, force bool, reason string, allow bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "route activate", func(ctx context.Context) (*v1.ActivateRuleSetResponse, error) {
-			return cl.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: tenant, Receiver: receiver, Version: version, Force: force, ForceReason: reason})
+			return cl.Routes.ActivateRuleSet(ctx, &v1.ActivateRuleSetRequest{Tenant: tenant, Receiver: receiver, Version: version, Force: force, ForceReason: reason, AllowIdentifyingLabels: allow})
 		})
 		return answer(res, err, func(r *v1.ActivateRuleSetResponse) tea.Msg {
 			if r.GetRuleSet() == nil {
@@ -124,8 +126,11 @@ type ruleSetMadeMsg struct{ rs *v1.RuleSet }
 // createRuleSet makes a receiver's next rule set version from a file on this
 // machine, as "route create" does: the file is read here, in the command,
 // never in the screen's update. The version is made without activating it, so
-// it can be tried on the latest studies first.
-func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string) tea.Cmd {
+// it can be tried on the latest studies first, and never with the allow of
+// identifying labels: the rules read are kept in sent, so a person's yes to
+// that question sends these very rules (makeRuleSet), not the file read again,
+// which may have changed since they saw what it names.
+func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *string, sent **v1.RuleSet) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		rs, err := ruleset.ReadFile(path)
@@ -136,24 +141,25 @@ func createRuleSet(c *ctx, owner int, tenant, receiver, path string, comment *st
 		if comment != nil {
 			rs.Comment = *comment
 		}
-		return makeRuleSetCall(ctx, cl, tenant, receiver, rs)
+		*sent = rs
+		return makeRuleSetCall(ctx, cl, tenant, receiver, rs, false)
 	})
 }
 
 // makeRuleSet makes a receiver's next rule set version from the rules a
-// person built on a screen, not running.
-func makeRuleSet(c *ctx, owner int, tenant, receiver string, rs *v1.RuleSet) tea.Cmd {
+// person built on a screen, not running. allow is as activateRuleSet's.
+func makeRuleSet(c *ctx, owner int, tenant, receiver string, rs *v1.RuleSet, allow bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		return makeRuleSetCall(ctx, cl, tenant, receiver, rs)
+		return makeRuleSetCall(ctx, cl, tenant, receiver, rs, allow)
 	})
 }
 
 // makeRuleSetCall sends a rule set to be made the receiver's next version and
 // answers the version stored.
-func makeRuleSetCall(ctx context.Context, cl *client.Client, tenant, receiver string, rs *v1.RuleSet) tea.Msg {
+func makeRuleSetCall(ctx context.Context, cl *client.Client, tenant, receiver string, rs *v1.RuleSet, allow bool) tea.Msg {
 	res, err := client.Call(ctx, cl, "route create", func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
-		return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs})
+		return cl.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{Tenant: tenant, Receiver: receiver, RuleSet: rs, AllowIdentifyingLabels: allow})
 	})
 	return answer(res, err, func(r *v1.CreateRuleSetResponse) tea.Msg { return ruleSetMadeMsg{rs: r.GetRuleSet()} })
 }

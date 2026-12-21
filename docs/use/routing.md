@@ -50,7 +50,11 @@ their studies differently files each by its own rule. The rule that routes a
 study's first file names that study, and every later series of the study follows
 the same route, so a study is never labeled by two rules. The rule is kept with
 the version, is checked as the receiver's is, and on a receiver that
-de-identifies may put no value into a label unhashed.
+de-identifies may put no value into a label unhashed. On a receiver that
+archives as received, a rule that puts a value identifying a person into a
+label is refused unless `route create` or `route activate` is given
+`--allow-identifying-labels`, the audit entry then naming the placeholders,
+and a masked key may put no value into a label unhashed at all.
 
 ## Conditions
 

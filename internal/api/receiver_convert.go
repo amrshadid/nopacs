@@ -29,7 +29,8 @@ var receiverMask = maskRules{
 		string(tenant.FieldDIMSEPort), string(tenant.FieldDIMSEBindAddress), string(tenant.FieldDIMSEAETitle),
 		string(tenant.FieldDIMSECallers), string(tenant.FieldDIMSEAnyCaller), string(tenant.FieldDIMSETLS),
 		string(tenant.FieldDIMSETLSCert), string(tenant.FieldDIMSETLSKey), string(tenant.FieldDIMSETLSClientCA), string(tenant.FieldDIMSESOPClasses),
-		string(tenant.FieldDIMSESyntaxes), string(tenant.FieldSTOWKeys), string(tenant.FieldSTOWMaxRequest),
+		string(tenant.FieldDIMSESyntaxes), string(tenant.FieldDIMSEUnknownClasses), string(tenant.FieldDIMSEUnknownSyntaxes),
+		string(tenant.FieldSTOWKeys), string(tenant.FieldSTOWMaxRequest),
 		string(tenant.FieldForwardTo), string(tenant.FieldDeidentification), string(tenant.FieldDIMSEQueryRetrieve),
 		string(tenant.FieldDIMSECommitment), string(tenant.FieldDIMSEWorklist),
 		string(tenant.FieldDIMSERejections), string(tenant.FieldSTOWRejections), string(tenant.FieldDeface),
@@ -76,6 +77,7 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 		r.DIMSE = tenant.DIMSEReceiver{
 			Port: int(dm.GetPort()), BindAddress: dm.GetBindAddress(), AETitle: trimAE(dm.GetAeTitle()),
 			SOPClasses: dm.GetSopClasses(), TransferSyntaxes: dm.GetTransferSyntaxes(),
+			AcceptUnknownClasses: dm.GetAcceptUnknownClasses(), AcceptUnknownSyntaxes: dm.GetAcceptUnknownSyntaxes(),
 		}
 		switch c := dm.GetCallers().(type) {
 		case *v1.DimseReceiver_AnyCaller:
@@ -341,6 +343,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		d := &v1.DimseReceiver{
 			Port: int32(r.DIMSE.Port), BindAddress: r.DIMSE.BindAddress, AeTitle: r.DIMSE.AETitle, //nolint:gosec // G115: a port, 1 to 65535.
 			SopClasses: r.DIMSE.SOPClasses, TransferSyntaxes: r.DIMSE.TransferSyntaxes,
+			AcceptUnknownClasses: r.DIMSE.AcceptUnknownClasses, AcceptUnknownSyntaxes: r.DIMSE.AcceptUnknownSyntaxes,
 		}
 		if r.DIMSE.AnyCaller {
 			d.Callers = &v1.DimseReceiver_AnyCaller{AnyCaller: true}

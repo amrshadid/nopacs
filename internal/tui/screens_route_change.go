@@ -34,31 +34,41 @@ func newCreateRuleSetForm(c *ctx, tenant, receiver string) screen {
 		refusal: true,
 		cmd:     "nopacs route create " + clean(tenant) + " " + clean(receiver) + " FILE",
 	}
+	// sent holds the rules of the last read of the file, so a yes to the
+	// question on identifying labels sends what the person was asked about.
+	sent := new(*v1.RuleSet)
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		if f.value(0) == "" {
 			return nil, fault.New(fault.Invalid, "give the path of the rule set's file")
 		}
-		var comment *string
-		switch v := f.value(1); v {
-		case "":
-		case clearComment:
-			// An explicit empty comment, as --comment "" is: it replaces the
-			// file's own.
-			empty := ""
-			comment = &empty
-		default:
-			comment = &v
-		}
-		return createRuleSet(c, f.id, tenant, receiver, f.value(0), comment), nil
+		*sent = nil
+		return createRuleSet(c, f.id, tenant, receiver, f.value(0), ruleSetComment(f.value(1)), sent), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
-		m, ok := msg.(ruleSetMadeMsg)
-		if !ok {
-			return nil, nil, false
-		}
-		return f, madeVersion(c, tenant, m.rs, f.pop), true
+		return keepIdentifyingLabels(c, f, msg, func(c *ctx, owner int) tea.Cmd {
+			if *sent == nil {
+				return func() tea.Msg {
+					return failMsg{fault.New(fault.Invalid, "the rule set's file was not read; make it again")}
+				}
+			}
+			return makeRuleSet(c, owner, tenant, receiver, *sent, true)
+		}, madeVersionResult(tenant))
 	}
 	return f
+}
+
+// ruleSetComment is the comment a version is made with from what the
+// comment field holds: nil leaves the file's own, and clearComment sends an
+// explicit empty one, as --comment "" does, replacing it.
+func ruleSetComment(v string) *string {
+	switch v {
+	case "":
+		return nil
+	case clearComment:
+		empty := ""
+		return &empty
+	}
+	return &v
 }
 
 // clearComment is what the comment field holds to send an empty comment: the
@@ -125,7 +135,12 @@ func newForceActivateForm(c *ctx, tenant, receiver string, version int32, pop in
 		if f.value(1) == "" {
 			return nil, fault.New(fault.Invalid, "say why the activation is forced")
 		}
-		return activateRuleSet(c, f.id, tenant, receiver, version, true, f.value(1)), nil
+		return activateRuleSet(c, f.id, tenant, receiver, version, true, f.value(1), false), nil
+	}
+	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
+		return keepIdentifyingLabels(c, f, msg, func(c *ctx, owner int) tea.Cmd {
+			return activateRuleSet(c, owner, tenant, receiver, version, true, f.value(1), true)
+		}, nil)
 	}
 	return f
 }

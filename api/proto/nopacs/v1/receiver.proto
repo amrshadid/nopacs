@@ -797,6 +797,26 @@ message DimseReceiver {
   // The rule for rejection notes this receiver applies (RejectionService);
   // absent, a note is archived as an ordinary document.
   RejectionPolicy rejections = 12;
+
+  // Also take a C-STORE of a SOP class the server's version does not know: a
+  // vendor's private class, or a storage class of a later edition of the
+  // standard. False, the default, refuses its presentation context (PS3.8
+  // 9.3.3.2, "abstract-syntax-not-supported"). A context of such a class is
+  // for storing only: any other request on it is answered Unrecognized
+  // Operation (0211H). A known class the receiver does not take stays
+  // refused. Changed by the path "dimse.accept_unknown_classes"; turning it
+  // on for a receiver that archives as received is refused to a masked key.
+  bool accept_unknown_classes = 13;
+
+  // Also take a storage context in a transfer syntax the server's version
+  // does not know, such as a vendor's private one. False, the default,
+  // refuses the syntax (PS3.8 9.3.3.2, "transfer-syntaxes-not-supported").
+  // Such a file is kept in the syntax it was sent in and never
+  // de-identified: at a receiver that de-identifies, one that cannot be read
+  // is quarantined with its reason. Changed by the path
+  // "dimse.accept_unknown_syntaxes"; turning it on for a receiver that
+  // archives as received is refused to a masked key.
+  bool accept_unknown_syntaxes = 14;
 }
 
 // ModalityWorklist is the worklist of a DIMSE receiver: a modality asks for
@@ -1750,6 +1770,20 @@ message CreateReceiverRequest {
   // refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
   // two requests with the key at once are each answered what the first made.
   string idempotency_key = 4;
+
+  // Keep the receiver's naming rule although it puts a value that identifies
+  // a person into its labels as received. Without it, a receiver that
+  // archives as received whose rule has such a placeholder (a plain
+  // {PatientID}, {PatientName}, {AccessionNumber}, a part of one: any
+  // attribute PS3.15 Table E.1-1 has the Basic Profile remove, empty or
+  // replace) is refused as FAILED_PRECONDITION, the reason naming the
+  // placeholders and their hashed form ({#PatientID}). Labels are never
+  // withheld: they reach every key that lists the archive, a masked key's
+  // included, the logs, events, audit entries and webhooks. When it lets
+  // such a rule through, the audit entry names the placeholders under
+  // identifying_labels. A receiver that de-identifies takes no plain
+  // placeholder at all, whatever this says.
+  bool allow_identifying_labels = 5;
 }
 
 // CreateReceiverResponse is the receiver added.
@@ -1920,6 +1954,13 @@ message UpdateReceiverRequest {
   // changes a part of it and writes it back loses no change another made
   // meanwhile. Empty changes whatever is stored.
   string etag = 8;
+
+  // Keep a naming rule the change sets although it puts a value that
+  // identifies a person into labels as received, as
+  // CreateReceiverRequest.allow_identifying_labels says. Read only when the
+  // mask names "naming" on a receiver that archives as received; a rule
+  // already stored is never changed or refused for it.
+  bool allow_identifying_labels = 9;
 }
 
 // UpdateReceiverResponse is the receiver as changed.

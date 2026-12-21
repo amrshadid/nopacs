@@ -1472,8 +1472,20 @@ Not applicable: the archive displays no image.
 
 ### 8.5 Standard extended, specialized and private SOP classes
 
-None.
+A DIMSE receiver may take C-STORE of a SOP class this version does not know
+(a vendor's private class, or a storage class of a later edition), when its
+accept_unknown_classes option is on; it is off by default, and such a
+context is then refused at association negotiation (PS3.8 9.3.3.2). A
+context of an unknown class serves C-STORE only: any other request on it is
+answered Unrecognized Operation (0211H, PS3.7 C.5.8). The file is kept as
+sent and placed by its study, series and instance UIDs.
 
 ### 8.6 Private transfer syntaxes
 
-None.
+A DIMSE receiver may take a storage context in a transfer syntax this
+version does not know, such as a vendor's private one, when its
+accept_unknown_syntaxes option is on; it is off by default, and such a
+syntax is then refused at negotiation (PS3.8 9.3.3.2,
+transfer-syntaxes-not-supported). The file is kept byte for byte in that
+syntax and never de-identified: at a receiver that de-identifies it is
+quarantined (deid_failed).

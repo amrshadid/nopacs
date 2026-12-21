@@ -8,6 +8,7 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A naming rule that puts a value identifying a person (`{PatientID}`, an attribute PS3.15 Table E.1-1 removes, a private attribute) into the labels of a receiver that archives as received, its own or an archive rule's of a rule set, is refused unless `allow_identifying_labels` (`--allow-identifying-labels`, or the program's Save anyway) says it is meant; the assistant must name it in its call, so the person sees it in the preview. The audit entry names the placeholders, `receiver show` warns of such a rule, and a masked key is refused such a rule set at a receiver that archives as received.
 - A start no longer judges whether a quarantine record or a received file came after a release by the times the rows carry, which a wall clock set back or ahead dated on the wrong side, holding a file for a person or letting one go wrongly: each record, decision and file a release put back now carries the order the database gave its write, kept through a backup and a restore, and rows written before the upgrade are judged by their times as before.
 - A tenant creation whose database open outlived its deadline no longer
   leaves a database that refuses every retry of the name: what it made is
@@ -86,6 +87,7 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- Receivers take two new negotiation choices, off by default: `accept_unknown_classes` and `accept_unknown_syntaxes` (`--accept-unknown-classes`, `--accept-unknown-syntaxes`, and the receiver's form). They take a vendor's private storage class or transfer syntax and keep the file as sent; a file in an unknown syntax is never de-identified, and a masked key cannot turn them on at a receiver that archives as received.
 - The program's rules editor writes private-element, content-item and
   value-pattern selectors and several or negated conditions; a rule whose
   values a form field would not keep exactly (surrounding spaces, control

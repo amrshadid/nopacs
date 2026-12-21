@@ -221,3 +221,18 @@ func MaskAttribute(t uint32, boxes []MaskBox) MaskShow {
 func MaskBoxesExclude(a, b MaskBox) bool {
 	return a != b && (a == MaskFullDates && b == MaskModifiedDates || a == MaskModifiedDates && b == MaskFullDates)
 }
+
+// Identifies reports whether the Basic Application Level Confidentiality
+// Profile removes, empties or replaces the attribute of tag t, read from the
+// DICOM library's copy of PS3.15 Table E.1-1: one the table names with any
+// code but K, or a private attribute (an odd group), which the profile
+// removes. An attribute the table does not name, such as Modality or Series
+// Number, is not one; what the mask shows of it is MaskAttribute's to say.
+func Identifies(t uint32) bool {
+	tg := tag.Tag(t)
+	if tg.Group()%2 == 1 {
+		return true
+	}
+	e, ok := anonymize.LookupProfileEntry(tg)
+	return ok && e.Basic() != "" && e.Basic() != "K"
+}

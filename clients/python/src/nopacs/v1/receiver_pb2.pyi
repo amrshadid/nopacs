@@ -190,7 +190,7 @@ class ProfileVersionRef(_message.Message):
     def __init__(self, name: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
 
 class DimseReceiver(_message.Message):
-    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist", "rejections")
+    __slots__ = ("port", "bind_address", "ae_title", "allowed_callers", "any_caller", "tls", "sop_classes", "transfer_syntaxes", "query_retrieve", "commitment", "worklist", "rejections", "accept_unknown_classes", "accept_unknown_syntaxes")
     PORT_FIELD_NUMBER: _ClassVar[int]
     BIND_ADDRESS_FIELD_NUMBER: _ClassVar[int]
     AE_TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -203,6 +203,8 @@ class DimseReceiver(_message.Message):
     COMMITMENT_FIELD_NUMBER: _ClassVar[int]
     WORKLIST_FIELD_NUMBER: _ClassVar[int]
     REJECTIONS_FIELD_NUMBER: _ClassVar[int]
+    ACCEPT_UNKNOWN_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    ACCEPT_UNKNOWN_SYNTAXES_FIELD_NUMBER: _ClassVar[int]
     port: int
     bind_address: str
     ae_title: str
@@ -215,7 +217,9 @@ class DimseReceiver(_message.Message):
     commitment: StorageCommitment
     worklist: ModalityWorklist
     rejections: _rejection_pb2.RejectionPolicy
-    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ..., rejections: _Optional[_Union[_rejection_pb2.RejectionPolicy, _Mapping]] = ...) -> None: ...
+    accept_unknown_classes: bool
+    accept_unknown_syntaxes: bool
+    def __init__(self, port: _Optional[int] = ..., bind_address: _Optional[str] = ..., ae_title: _Optional[str] = ..., allowed_callers: _Optional[_Union[AllowedCallers, _Mapping]] = ..., any_caller: _Optional[bool] = ..., tls: _Optional[_Union[ReceiverTls, _Mapping]] = ..., sop_classes: _Optional[_Iterable[str]] = ..., transfer_syntaxes: _Optional[_Iterable[str]] = ..., query_retrieve: _Optional[_Union[QueryRetrieve, _Mapping]] = ..., commitment: _Optional[_Union[StorageCommitment, _Mapping]] = ..., worklist: _Optional[_Union[ModalityWorklist, _Mapping]] = ..., rejections: _Optional[_Union[_rejection_pb2.RejectionPolicy, _Mapping]] = ..., accept_unknown_classes: _Optional[bool] = ..., accept_unknown_syntaxes: _Optional[bool] = ...) -> None: ...
 
 class ModalityWorklist(_message.Message):
     __slots__ = ("find", "mpps", "callers", "require_tls")
@@ -480,16 +484,18 @@ class ReceiverHealth(_message.Message):
     def __init__(self, state: _Optional[_Union[ReceiverState, str]] = ..., down_reason: _Optional[_Union[ReceiverDownReason, str]] = ..., detail: _Optional[str] = ..., since: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CreateReceiverRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "validate_only", "idempotency_key")
+    __slots__ = ("tenant", "receiver", "validate_only", "idempotency_key", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: Receiver
     validate_only: bool
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class CreateReceiverResponse(_message.Message):
     __slots__ = ("receiver", "checks")
@@ -550,7 +556,7 @@ class ListReceiversResponse(_message.Message):
     def __init__(self, receivers: _Optional[_Iterable[_Union[Receiver, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class UpdateReceiverRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "update_mask", "force", "force_reason", "validate_only", "etag")
+    __slots__ = ("tenant", "receiver", "update_mask", "force", "force_reason", "validate_only", "etag", "allow_identifying_labels")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     UPDATE_MASK_FIELD_NUMBER: _ClassVar[int]
@@ -558,6 +564,7 @@ class UpdateReceiverRequest(_message.Message):
     FORCE_REASON_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     ETAG_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_IDENTIFYING_LABELS_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: Receiver
     update_mask: _field_mask_pb2.FieldMask
@@ -565,7 +572,8 @@ class UpdateReceiverRequest(_message.Message):
     force_reason: str
     validate_only: bool
     etag: str
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ...) -> None: ...
+    allow_identifying_labels: bool
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[_Union[Receiver, _Mapping]] = ..., update_mask: _Optional[_Union[_field_mask_pb2.FieldMask, _Mapping]] = ..., force: _Optional[bool] = ..., force_reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., etag: _Optional[str] = ..., allow_identifying_labels: _Optional[bool] = ...) -> None: ...
 
 class UpdateReceiverResponse(_message.Message):
     __slots__ = ("receiver", "checks")

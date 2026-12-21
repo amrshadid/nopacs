@@ -327,6 +327,60 @@ func commitWarning(s *v1.StorageCommitment, aets map[string]string) string {
 		", so a report to it could go nowhere; enter again saves it as it is, or add a destination or a wait"
 }
 
+// The labels and words of the edit form's choices of what a DICOM receiver
+// takes beyond the SOP classes and transfer syntaxes the server knows (a
+// vendor's private class or syntax, a later edition's class): refused at
+// negotiation by default (PS3.8 9.3.3.2), taken as sent when a person says
+// so.
+const (
+	lblUnknownClasses  = "Unknown classes"
+	lblUnknownSyntaxes = "Unknown syntaxes"
+)
+
+// unknownWords are the two choices of each, refusing first.
+var unknownWords = []string{"refuse (the default)", "take, kept as sent"}
+
+// unknownFields are the edit form's two choices, set from what the receiver
+// holds.
+func unknownFields(dm *v1.DimseReceiver) []formField {
+	sel := func(on bool) int {
+		if on {
+			return 1
+		}
+		return 0
+	}
+	return []formField{
+		{label: lblUnknownClasses, choices: unknownWords, sel: sel(dm.GetAcceptUnknownClasses()),
+			hint: "a SOP class the server does not know, such as a vendor's private one; a store on its context only"},
+		{label: lblUnknownSyntaxes, choices: unknownWords, sel: sel(dm.GetAcceptUnknownSyntaxes()),
+			hint: "a transfer syntax the server does not know; such a file is never de-identified, and a receiver that de-identifies holds one it cannot read"},
+	}
+}
+
+// unknownChange sets on dm the choices the form changed, with their paths.
+func unknownChange(f formScreen, changed func(string) bool, dm *v1.DimseReceiver, paths []string) []string {
+	if changed(lblUnknownClasses) {
+		dm.AcceptUnknownClasses, paths = f.valueOf(lblUnknownClasses) == unknownWords[1], append(paths, "dimse.accept_unknown_classes")
+	}
+	if changed(lblUnknownSyntaxes) {
+		dm.AcceptUnknownSyntaxes, paths = f.valueOf(lblUnknownSyntaxes) == unknownWords[1], append(paths, "dimse.accept_unknown_syntaxes")
+	}
+	return paths
+}
+
+// unknownPairs are the lines of a receiver's limits that say what it takes
+// beyond what the server knows; none when it takes neither.
+func unknownPairs(dm *v1.DimseReceiver) []pair {
+	var out []pair
+	if dm.GetAcceptUnknownClasses() {
+		out = append(out, pair{lblUnknownClasses, "taken, kept as sent"})
+	}
+	if dm.GetAcceptUnknownSyntaxes() {
+		out = append(out, pair{lblUnknownSyntaxes, "taken, kept as sent and never de-identified"})
+	}
+	return out
+}
+
 // maxRecent is how many commitment events a receiver's screen keeps.
 const maxRecent = 6
 

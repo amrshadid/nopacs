@@ -1353,9 +1353,27 @@ type DimseReceiver struct {
 	Worklist *ModalityWorklist `protobuf:"bytes,11,opt,name=worklist,proto3" json:"worklist,omitempty"`
 	// The rule for rejection notes this receiver applies (RejectionService);
 	// absent, a note is archived as an ordinary document.
-	Rejections    *RejectionPolicy `protobuf:"bytes,12,opt,name=rejections,proto3" json:"rejections,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Rejections *RejectionPolicy `protobuf:"bytes,12,opt,name=rejections,proto3" json:"rejections,omitempty"`
+	// Also take a C-STORE of a SOP class the server's version does not know: a
+	// vendor's private class, or a storage class of a later edition of the
+	// standard. False, the default, refuses its presentation context (PS3.8
+	// 9.3.3.2, "abstract-syntax-not-supported"). A context of such a class is
+	// for storing only: any other request on it is answered Unrecognized
+	// Operation (0211H). A known class the receiver does not take stays
+	// refused. Changed by the path "dimse.accept_unknown_classes"; turning it
+	// on for a receiver that archives as received is refused to a masked key.
+	AcceptUnknownClasses bool `protobuf:"varint,13,opt,name=accept_unknown_classes,json=acceptUnknownClasses,proto3" json:"accept_unknown_classes,omitempty"`
+	// Also take a storage context in a transfer syntax the server's version
+	// does not know, such as a vendor's private one. False, the default,
+	// refuses the syntax (PS3.8 9.3.3.2, "transfer-syntaxes-not-supported").
+	// Such a file is kept in the syntax it was sent in and never
+	// de-identified: at a receiver that de-identifies, one that cannot be read
+	// is quarantined with its reason. Changed by the path
+	// "dimse.accept_unknown_syntaxes"; turning it on for a receiver that
+	// archives as received is refused to a masked key.
+	AcceptUnknownSyntaxes bool `protobuf:"varint,14,opt,name=accept_unknown_syntaxes,json=acceptUnknownSyntaxes,proto3" json:"accept_unknown_syntaxes,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *DimseReceiver) Reset() {
@@ -1481,6 +1499,20 @@ func (x *DimseReceiver) GetRejections() *RejectionPolicy {
 		return x.Rejections
 	}
 	return nil
+}
+
+func (x *DimseReceiver) GetAcceptUnknownClasses() bool {
+	if x != nil {
+		return x.AcceptUnknownClasses
+	}
+	return false
+}
+
+func (x *DimseReceiver) GetAcceptUnknownSyntaxes() bool {
+	if x != nil {
+		return x.AcceptUnknownSyntaxes
+	}
+	return false
 }
 
 type isDimseReceiver_Callers interface {
@@ -3557,8 +3589,21 @@ type CreateReceiverRequest struct {
 	// refused as FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED;
 	// two requests with the key at once are each answered what the first made.
 	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Keep the receiver's naming rule although it puts a value that identifies
+	// a person into its labels as received. Without it, a receiver that
+	// archives as received whose rule has such a placeholder (a plain
+	// {PatientID}, {PatientName}, {AccessionNumber}, a part of one: any
+	// attribute PS3.15 Table E.1-1 has the Basic Profile remove, empty or
+	// replace) is refused as FAILED_PRECONDITION, the reason naming the
+	// placeholders and their hashed form ({#PatientID}). Labels are never
+	// withheld: they reach every key that lists the archive, a masked key's
+	// included, the logs, events, audit entries and webhooks. When it lets
+	// such a rule through, the audit entry names the placeholders under
+	// identifying_labels. A receiver that de-identifies takes no plain
+	// placeholder at all, whatever this says.
+	AllowIdentifyingLabels bool `protobuf:"varint,5,opt,name=allow_identifying_labels,json=allowIdentifyingLabels,proto3" json:"allow_identifying_labels,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateReceiverRequest) Reset() {
@@ -3617,6 +3662,13 @@ func (x *CreateReceiverRequest) GetIdempotencyKey() string {
 		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *CreateReceiverRequest) GetAllowIdentifyingLabels() bool {
+	if x != nil {
+		return x.AllowIdentifyingLabels
+	}
+	return false
 }
 
 // CreateReceiverResponse is the receiver added.
@@ -4069,9 +4121,15 @@ type UpdateReceiverRequest struct {
 	// ABORTED with the reason STALE_ETAG, so a caller that reads the receiver,
 	// changes a part of it and writes it back loses no change another made
 	// meanwhile. Empty changes whatever is stored.
-	Etag          string `protobuf:"bytes,8,opt,name=etag,proto3" json:"etag,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Etag string `protobuf:"bytes,8,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Keep a naming rule the change sets although it puts a value that
+	// identifies a person into labels as received, as
+	// CreateReceiverRequest.allow_identifying_labels says. Read only when the
+	// mask names "naming" on a receiver that archives as received; a rule
+	// already stored is never changed or refused for it.
+	AllowIdentifyingLabels bool `protobuf:"varint,9,opt,name=allow_identifying_labels,json=allowIdentifyingLabels,proto3" json:"allow_identifying_labels,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateReceiverRequest) Reset() {
@@ -4151,6 +4209,13 @@ func (x *UpdateReceiverRequest) GetEtag() string {
 		return x.Etag
 	}
 	return ""
+}
+
+func (x *UpdateReceiverRequest) GetAllowIdentifyingLabels() bool {
+	if x != nil {
+		return x.AllowIdentifyingLabels
+	}
+	return false
 }
 
 // UpdateReceiverResponse is the receiver as changed.
@@ -4740,7 +4805,7 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"AsReceived\"A\n" +
 	"\x11ProfileVersionRef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x05R\aversion\"\xbf\x04\n" +
+	"\aversion\x18\x02 \x01(\x05R\aversion\"\xad\x05\n" +
 	"\rDimseReceiver\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\x05R\x04port\x12!\n" +
 	"\fbind_address\x18\x02 \x01(\tR\vbindAddress\x12\x19\n" +
@@ -4760,7 +4825,9 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\bworklist\x18\v \x01(\v2\x1b.nopacs.v1.ModalityWorklistR\bworklist\x12:\n" +
 	"\n" +
 	"rejections\x18\f \x01(\v2\x1a.nopacs.v1.RejectionPolicyR\n" +
-	"rejectionsB\t\n" +
+	"rejections\x124\n" +
+	"\x16accept_unknown_classes\x18\r \x01(\bR\x14acceptUnknownClasses\x126\n" +
+	"\x17accept_unknown_syntaxes\x18\x0e \x01(\bR\x15acceptUnknownSyntaxesB\t\n" +
 	"\acallers\"\x90\x01\n" +
 	"\x10ModalityWorklist\x12\x12\n" +
 	"\x04find\x18\x01 \x01(\bR\x04find\x12\x12\n" +
@@ -4888,12 +4955,13 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\vdown_reason\x18\x02 \x01(\x0e2\x1d.nopacs.v1.ReceiverDownReasonR\n" +
 	"downReason\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x120\n" +
-	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xae\x01\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xe8\x01\n" +
 	"\x15CreateReceiverRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12/\n" +
 	"\breceiver\x18\x02 \x01(\v2\x13.nopacs.v1.ReceiverR\breceiver\x12#\n" +
 	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\x12'\n" +
-	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"|\n" +
+	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x128\n" +
+	"\x18allow_identifying_labels\x18\x05 \x01(\bR\x16allowIdentifyingLabels\"|\n" +
 	"\x16CreateReceiverResponse\x12/\n" +
 	"\breceiver\x18\x01 \x01(\v2\x13.nopacs.v1.ReceiverR\breceiver\x121\n" +
 	"\x06checks\x18\x02 \x01(\v2\x19.nopacs.v1.ReceiverChecksR\x06checks\"\x94\x01\n" +
@@ -4916,7 +4984,7 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"r\n" +
 	"\x15ListReceiversResponse\x121\n" +
 	"\treceivers\x18\x01 \x03(\v2\x13.nopacs.v1.ReceiverR\treceivers\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xab\x02\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe5\x02\n" +
 	"\x15UpdateReceiverRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12/\n" +
 	"\breceiver\x18\x02 \x01(\v2\x13.nopacs.v1.ReceiverR\breceiver\x12;\n" +
@@ -4925,7 +4993,8 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\x05force\x18\x05 \x01(\bR\x05force\x12!\n" +
 	"\fforce_reason\x18\x06 \x01(\tR\vforceReason\x12#\n" +
 	"\rvalidate_only\x18\a \x01(\bR\fvalidateOnly\x12\x12\n" +
-	"\x04etag\x18\b \x01(\tR\x04etagJ\x04\b\x04\x10\x05R\x14expected_update_time\"|\n" +
+	"\x04etag\x18\b \x01(\tR\x04etag\x128\n" +
+	"\x18allow_identifying_labels\x18\t \x01(\bR\x16allowIdentifyingLabelsJ\x04\b\x04\x10\x05R\x14expected_update_time\"|\n" +
 	"\x16UpdateReceiverResponse\x12/\n" +
 	"\breceiver\x18\x01 \x01(\v2\x13.nopacs.v1.ReceiverR\breceiver\x121\n" +
 	"\x06checks\x18\x02 \x01(\v2\x19.nopacs.v1.ReceiverChecksR\x06checks\"C\n" +

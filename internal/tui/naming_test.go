@@ -92,19 +92,27 @@ func TestNamingFormBuildsARuleFromAPresetToASavedChange(t *testing.T) {
 			t.Errorf("the test sent %v", &tested)
 		}
 
+		// The ready-made rule reads PatientComments, an attribute that names a
+		// person, into the labels of a receiver that archives as received: the
+		// test says so, and saving asks first and sends the choice.
 		r.key("s")
-		r.expect("Every step passed; nothing is saved yet.", "the rule names new patients, studies and series only", "> Save the change")
-		if cm, ok := r.m.top().(commander); !ok || !strings.Contains(cm.command(r.m.c), " --if-match ") {
-			t.Errorf("the command at the save does not carry the etag it was read with")
+		r.expect("The step labels failed; nothing is saved.", "the rule names new patients, studies and series only",
+			"PatientComments", "{#PatientID}")
+		r.refuse("> Save the change")
+		if cm, ok := r.m.top().(commander); !ok || !strings.Contains(cm.command(r.m.c), " --if-match ") || !strings.Contains(cm.command(r.m.c), " --allow-identifying-labels") {
+			t.Errorf("the command at the save does not carry the etag it was read with and --allow-identifying-labels")
 		}
-		r.saveChange()
+		r.key("down", "enter")
+		r.expect("The test failed at the step labels", "Save the change anyway?")
+		r.pick("Save anyway", "yes")
+		r.submit()
 		r.expect("naming scanner1 saved", "Receiver scanner1")
 		var req v1.UpdateReceiverRequest
 		lastRequest(t, r, "UpdateReceiver", &req)
 		if r.calls("UpdateReceiver") != 2 || req.GetValidateOnly() || req.GetEtag() == "" ||
 			strings.Join(req.GetUpdateMask().GetPaths(), ",") != "naming" ||
 			req.GetReceiver().GetNaming().GetPatient() != "{subject:clean}" || req.GetReceiver().GetNaming().GetStudy() != "{subject:clean}{@visit:2}" ||
-			len(req.GetReceiver().GetNaming().GetExtractors()) != 1 {
+			len(req.GetReceiver().GetNaming().GetExtractors()) != 1 || !req.GetAllowIdentifyingLabels() {
 			t.Fatalf("the save made %d UpdateReceiver, the last %v", r.calls("UpdateReceiver"), &req)
 		}
 	})

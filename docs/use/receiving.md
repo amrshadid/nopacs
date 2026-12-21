@@ -76,6 +76,13 @@ turns them on, take it instead:
 - **unknown transfer syntaxes**: a vendor's private encoding. The file is kept
   byte for byte, never converted.
 
+They are `--accept-unknown-classes` and `--accept-unknown-syntaxes` on
+`receiver create` and `receiver update` (`=false` turns one off again), and
+"Unknown classes" and "Unknown syntaxes" on the receiver's form in the
+interactive program; `receiver show` lists each one that is on. Changing
+either restarts the listener. A context of an unknown class is for storing
+only: any other request on it is answered Unrecognized Operation (0211H).
+
 A file whose encoding is not known is never de-identified: at a receiver that
 de-identifies, one in an unknown transfer syntax is held in quarantine
 (`deid_failed`, cause `unreadable`), however it arrived, since nothing can show
@@ -473,9 +480,32 @@ those the rule reads first (the rule the flags give, or the receiver's own),
 then the rest by tag.
 
 The `bids` preset puts the Series Description into the series label as
-received, so it suits a receiver that archives as received; a receiver that
-de-identifies refuses it, and takes the series template `series_run-{@run:2}`
-instead.
+received; a receiver that de-identifies refuses it, and takes the series
+template `series_run-{@run:2}` instead.
+
+**Labels that name a person are a choice someone makes.** A label is never
+withheld: every key that may list the archive reads it, a masked key's too,
+and so do the log, the events, the audit log and the webhooks. On a receiver
+that archives as received, a rule that puts a value identifying a person into
+a label as it is (an attribute the DICOM Basic Profile removes, empties or
+replaces, PS3.15 Table E.1-1: `{PatientID}`, `{PatientName}`,
+`{AccessionNumber}`, `{SeriesDescription}`, a year of birth, a part an
+extractor reads out of `PatientComments`, any private attribute) is refused
+with the placeholders named and their hashed forms (`{#PatientID}`). Give
+`--allow-identifying-labels` to keep it (`allow_identifying_labels` in the
+API): the command prints what will be readable, the audit entry records the
+placeholders (`identifying_labels`), and `receiver show` warns of it for as
+long as the rule stays. The flag has its own name, never `--yes`, so an
+assistant's confirmed change carries it only when it was asked for, and the
+person sees it in the command line they approve. The `bids` preset and the
+`subject-visit-comments` preset are such rules. In the interactive program
+the test fails at the step "labels", and Save anyway asks first, adding the
+flag to the command it shows. An archive rule's own naming rule is judged the
+same way when its rule set is made or run
+([routing](routing.md#a-routes-own-naming-rule)), and a masked key is refused
+any plain placeholder in either. A rule already stored is judged only when it
+is next changed. A part an import's path gives is not judged: it names no
+attribute.
 
 In the interactive program, open a receiver and choose "naming of labels"
 from its actions (the arrows and enter): the form starts from a

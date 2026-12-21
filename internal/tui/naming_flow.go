@@ -313,10 +313,13 @@ func (s namingScreen) validate(c *ctx) (screen, tea.Cmd) {
 	s.state.busy = true
 	cl, tenant, rule := c.client, s.tenant, s.state.rule
 	next := &v1.Receiver{Name: s.receiver, Naming: rule}
+	// Labels that would identify a person are tested as kept; the steps
+	// screen fails on them, so saving asks first (identifyingStep).
+	allow := len(identifyingLabels(s.rc, rule)) > 0
 	cmd := c.call(s.id, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "receiver update", func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
 			return cl.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Tenant: tenant, Receiver: next,
-				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, ValidateOnly: true})
+				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, ValidateOnly: true, AllowIdentifyingLabels: allow})
 		})
 		return namingValidatedMsg{res: res, err: err}
 	})
@@ -328,15 +331,19 @@ func (s namingScreen) validate(c *ctx) (screen, tea.Cmd) {
 // choice to save.
 func (s namingScreen) stepsScreen(c *ctx, res *v1.UpdateReceiverResponse) screen {
 	rule, tenant, name, etag := s.state.rule, s.tenant, s.receiver, s.rc.GetEtag()
+	identifying := identifyingLabels(s.rc, rule)
 	spec := trialSpec{
 		heading: "Naming of " + clean(name), noun: "naming", topic: topicReceivers, change: true, etag: etag,
 		cmdOf: func(_ trialValues, testOnly bool) string {
+			if len(identifying) > 0 {
+				return namingUpdateCommand(tenant, name, rule, etag, testOnly) + " --allow-identifying-labels"
+			}
 			return namingUpdateCommand(tenant, name, rule, etag, testOnly)
 		},
 		save: func(ctx context.Context, cl *client.Client, _ trialValues, etag, _ string) (string, error) {
 			_, err := client.Call(ctx, cl, "receiver update", func(ctx context.Context) (*v1.UpdateReceiverResponse, error) {
 				return cl.Receivers.UpdateReceiver(ctx, &v1.UpdateReceiverRequest{Tenant: tenant, Receiver: &v1.Receiver{Name: name, Naming: rule},
-					UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, Etag: etag})
+					UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"naming"}}, Etag: etag, AllowIdentifyingLabels: len(identifying) > 0})
 			})
 			if err != nil {
 				return "", err
@@ -349,6 +356,9 @@ func (s namingScreen) stepsScreen(c *ctx, res *v1.UpdateReceiverResponse) screen
 		},
 	}
 	out := receiverSteps(res.GetChecks(), res.GetReceiver())
+	if len(identifying) > 0 {
+		out.steps = append(out.steps, identifyingStep(identifying))
+	}
 	out.warnings = append(out.warnings,
 		"the rule names new patients, studies and series only: labels already made stay as they are (a correction relabels them)")
 	return trialStepsScreen{base: base{id: c.newID()}, flow: trialFlow{spec: spec}, form: formScreen{}, res: out}

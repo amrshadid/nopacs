@@ -42,7 +42,8 @@ func Presets() []Preset {
 		{
 			Name: PresetSubjectVisit,
 			About: "the subject and the visit an operator typed into Patient Comments as SUBJECT^VISIT; " +
-				"the series by its description, numbered when two share one",
+				"the series by its description, numbered when two share one; both hold values as received that can name a person, " +
+				"so a receiver that archives as received takes it only when a person allows identifying labels",
 			Spec: Spec{
 				Patient: "{subject:clean}",
 				Study:   "{subject:clean}_{visit:clean}",
@@ -56,8 +57,9 @@ func Presets() []Preset {
 		{
 			Name: PresetBIDS,
 			About: "sub-<hash of the patient>, ses-01, ses-02 by order of arrival, <description>_run-01 (the BIDS folder words); " +
-				"the series label holds the Series Description as received, so it suits a receiver that archives as received; " +
-				"a receiver that de-identifies takes no value unhashed into a label: give it the series template " + BIDSHashedSeries +
+				"the series label holds the Series Description as received, which can name a person (PS3.15 Table E.1-1), " +
+				"so a receiver that archives as received takes it only when a person allows identifying labels, and a receiver " +
+				"that de-identifies takes no value unhashed into a label: give either the series template " + BIDSHashedSeries +
 				" instead; adapt sub- to a part when the subject is typed into a header",
 			Spec: Spec{
 				Patient: "sub-{#" + IdentityPlaceholder + "}",

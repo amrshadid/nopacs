@@ -36,7 +36,14 @@ type receiverFlags struct {
 	noTLS            bool
 	sopClasses       []string
 	transferSyntaxes []string
+	unknownClasses   bool
+	unknownSyntaxes  bool
 	enabled          bool
+	// allowIdentifying keeps a naming rule whose labels hold identifying
+	// values as received (receiver_naming.go, noteIdentifying). It has its
+	// own name, not --yes: an assistant's confirmed change adds --yes to
+	// every command that takes it, and this choice must be made on purpose.
+	allowIdentifying bool
 	// naming are the naming rule's flags (receiver_naming.go).
 	naming        namingFlags
 	defaultNaming bool
@@ -72,6 +79,7 @@ var receiverFieldFlags = fieldFlags{
 	"stow.key_ids": {"allow-key"}, "stow.max_request_bytes": {"max-request-size"},
 	"dimse.port": {"port"}, "dimse.bind_address": {"bind-address"}, "dimse.ae_title": {"aet"},
 	"dimse.sop_classes": {"sop-class"}, "dimse.transfer_syntaxes": {"transfer-syntax"},
+	"dimse.accept_unknown_classes": {"accept-unknown-classes"}, "dimse.accept_unknown_syntaxes": {"accept-unknown-syntaxes"},
 	"dimse.tls.client_ca_file": {"tls-client-ca-file"},
 	"naming":                   {"naming-patient", "naming-study", "naming-series"},
 	"naming.patient":           {"naming-patient"}, "naming.study": {"naming-study"}, "naming.series": {"naming-series"},
@@ -109,7 +117,10 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.tlsClientCA, "tls-client-ca-file", "", "the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file \"\" on set stops asking for them")
 	fl.StringArrayVar(&f.sopClasses, "sop-class", nil, "accept this SOP Class UID; repeat for more (default: every storage class the server knows but objects of no patient, DICOS and DICONDE)")
 	fl.StringArrayVar(&f.transferSyntaxes, "transfer-syntax", nil, "accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows)")
+	fl.BoolVar(&f.unknownClasses, "accept-unknown-classes", false, "also take a C-STORE of a SOP class the server does not know (a vendor's private class, a later edition's), kept as sent; off by default, and --accept-unknown-classes=false turns it off")
+	fl.BoolVar(&f.unknownSyntaxes, "accept-unknown-syntaxes", false, "also take a store in a transfer syntax the server does not know (a vendor's private one), kept as sent and never de-identified: a receiver that de-identifies quarantines such a file it cannot read; off by default")
 	f.naming.bind(fl)
+	fl.BoolVar(&f.allowIdentifying, "allow-identifying-labels", false, "keep a naming rule that puts a value identifying a person (a plain {PatientID}, {PatientName}, {AccessionNumber}...) into the labels of a receiver that archives as received; labels are never withheld, so every key, log, event and webhook reads them")
 	fl.StringVar(&f.namespace, "namespace", "", "the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data")
 	fl.StringVar(&f.quietPeriod, "quiet-period", "", "how long without a file for a study before its reception is complete: a number and s, m, h, d or w, from 5s to 1h (default 60s)")
 	fl.StringVar(&f.maxOpenTime, "max-open-time", "", "the longest a reception stays receiving: a number and s, m, h, d or w, from 1m to 24h, not less than the quiet period (default 1h)")
@@ -308,6 +319,12 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 	if touch("transfer-syntax", "dimse.transfer_syntaxes") {
 		dimse.TransferSyntaxes = nonEmpty(f.transferSyntaxes)
 	}
+	if touch("accept-unknown-classes", "dimse.accept_unknown_classes") {
+		dimse.AcceptUnknownClasses = f.unknownClasses
+	}
+	if touch("accept-unknown-syntaxes", "dimse.accept_unknown_syntaxes") {
+		dimse.AcceptUnknownSyntaxes = f.unknownSyntaxes
+	}
 	q, given, err := f.qr.block(cmd)
 	if err != nil {
 		return nil, nil, err
@@ -389,7 +406,7 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 var dimseFlags = []string{
 	"port", "bind-address", "aet", "allow-aet", "allow-from", "allow-aet-from", "any-caller", "no-callers",
 	"tls-certificate-file", "tls-private-key-file", "tls-client-ca-file", "no-tls", "sop-class", "transfer-syntax",
-	"qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "qr-transcode", "no-qr",
+	"accept-unknown-classes", "accept-unknown-syntaxes", "qr-find", "qr-move", "qr-get", "qr-patient-root", "qr-study-root", "qr-caller", "qr-destination", "qr-allow-identified", "qr-require-tls", "qr-transcode", "no-qr",
 }
 
 // isStow reports whether the flags describe a stow receiver: its --type on

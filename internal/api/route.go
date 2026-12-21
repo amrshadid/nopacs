@@ -74,6 +74,19 @@ func (s routeService) serveCreateRuleSet(ctx context.Context, req *v1.CreateRule
 		return nil, c.failIn(d, st, err)
 	}
 	facts := access.Facts{Details: map[string]string{detailActivate: strconv.FormatBool(req.GetActivate())}}
+	if ruleSetNames(rs) {
+		rcv, err := lookupReceiver(ctx, p, req.GetReceiver())
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		identifying, err := checkRuleSetLabels(d, rcv, rs, req.GetAllowIdentifyingLabels())
+		if fault.KindOf(err) == fault.Denied {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		} else if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		facts.Details = withIdentifyingLabels(facts.Details, identifying)
+	}
 	if req.GetActivate() {
 		// Under the lock a change of a receiver's de-identification takes,
 		// so the profile the destination profiles are judged against is
@@ -250,10 +263,17 @@ func (s routeService) ActivateRuleSet(ctx context.Context, req *v1.ActivateRuleS
 		} else if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
+		identifying, err := checkRuleSetLabels(d, rcv, rs, req.GetAllowIdentifyingLabels())
+		if fault.KindOf(err) == fault.Denied {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		} else if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
 		forced, err = c.checkRuleSetChangeControl(ctx, p, rcv, rs, true, req.GetForce(), req.GetForceReason())
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
+		forced.Details = withIdentifyingLabels(forced.Details, identifying)
 	} else if _, err := c.checkRuleSetChangeControl(ctx, p, tenant.Receiver{}, tenant.RuleSet{}, false, req.GetForce(), req.GetForceReason()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
