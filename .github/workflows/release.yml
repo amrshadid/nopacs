@@ -41,6 +41,12 @@ defaults:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  # The Go release every published file is built with, written once: the
+  # programs and the image are one build of one version, so they must not
+  # differ in a runtime or standard library fix. Both jobs take its newest
+  # patch, and the publish job refuses a run whose two jobs resolved
+  # different patches.
+  GO_RELEASE: '1.27'
 
 # Actions are pinned to a commit, with the release in the comment: a tag can be
 # moved to other code, a commit cannot.
@@ -92,6 +98,8 @@ jobs:
     if: needs.decide.outputs.publish == 'true' || github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      go: ${{ steps.go.outputs.version }}
     permissions:
       contents: read
       id-token: write
@@ -105,8 +113,12 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/setup-go
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_RELEASE }}
           cache: 'false'
+
+      - name: The Go patch release
+        id: go
+        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
 
       # make build stamps the version given and writes bin/<program>-<os>-<arch>
       # for every system the Makefile lists; SHA256SUMS is in the format
@@ -210,6 +222,8 @@ jobs:
     # Two architectures, the arm64 one compiled on the amd64 runner without
     # emulation (see the Dockerfile): a build takes a few minutes.
     timeout-minutes: 45
+    outputs:
+      go: ${{ steps.go.outputs.version }}
     permissions:
       contents: read
       packages: write
@@ -220,6 +234,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The newest patch of GO_RELEASE, as the programs' job resolves it; the
+      # image is built from the golang image of exactly that patch.
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: ${{ env.GO_RELEASE }}
+          cache: 'false'
+
+      - name: The Go patch release
+        id: go
+        run: echo "version=$(go env GOVERSION | sed 's/^go//')" >> "$GITHUB_OUTPUT"
 
       # Tags: the full version, its major.minor and major, and latest. A
       # pre-release (1.0.0-rc.1) gets its own version tag only: a person who
@@ -275,6 +301,7 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
+            GO_VERSION=${{ steps.go.outputs.version }}
 
       - name: Scan the image for known vulnerabilities
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
@@ -299,6 +326,7 @@ jobs:
           build-args: |
             VERSION=v${{ needs.decide.outputs.version }}
             COMMIT=${{ steps.commit.outputs.short }}
+            GO_VERSION=${{ steps.go.outputs.version }}
           # The SBOM and the build's provenance are stored beside the image in
           # the registry, one per architecture.
           sbom: ${{ needs.decide.outputs.publish == 'true' }}
@@ -321,6 +349,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      # A new patch released between the two jobs' set-ups would give the
+      # programs and the image different Go; nothing is published then, and
+      # the run is started again.
+      - name: The programs and the image share one Go
+        env:
+          PROGRAMS: ${{ needs.binaries.outputs.go }}
+          IMAGE_GO: ${{ needs.image.outputs.go }}
+        run: |
+          echo "programs: go$PROGRAMS, image: go$IMAGE_GO"
+          if [ -z "$PROGRAMS" ] || [ "$PROGRAMS" != "$IMAGE_GO" ]; then
+            echo "::error::the programs and the image were built with different Go releases"
+            exit 1
+          fi
+
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
