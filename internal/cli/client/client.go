@@ -501,7 +501,7 @@ func (c *Client) classify(ctx context.Context, err error) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || (errors.As(err, &ce) && ce.Code() == connect.CodeDeadlineExceeded) {
 		return fault.Wrap(fault.Unavailable, err, noAnswerPrefix+c.target+" within "+c.timeout.String()+" (see --timeout)")
 	}
-	if errors.As(err, &ce) && ce.IsRemote() {
+	if errors.As(err, &ce) && sentByServer(ce) {
 		return remoteError(ce)
 	}
 	var (
@@ -519,7 +519,7 @@ func (c *Client) classify(ctx context.Context, err error) error {
 	case errors.As(err, &op):
 		return fault.Wrap(fault.Unavailable, err, "cannot reach the server at "+c.target+": "+op.Err.Error()+"; "+c.reachHint())
 	}
-	if ce != nil && !ce.IsRemote() && errors.Is(err, io.ErrUnexpectedEOF) {
+	if ce != nil && !sentByServer(ce) && errors.Is(err, io.ErrUnexpectedEOF) {
 		// The connection ended inside a message (a proxy or the network cut
 		// it): the server did not answer wrongly, it stopped answering, and
 		// trying again may work, as for any connection that failed.
@@ -634,7 +634,17 @@ type Detail struct {
 // silence.
 func Answered(err error) bool {
 	var ce *connect.Error
-	return errors.As(err, &ce) && ce.IsRemote()
+	return errors.As(err, &ce) && sentByServer(ce)
+}
+
+// sentByServer reports whether ce is an error the server sent, decoded from
+// its answer, as opposed to one the client's transport made (a refused or cut
+// connection, a certificate, a message cut short). The client marks both
+// remote, so IsRemote alone cannot tell them apart; an error decoded from the
+// wire has no cause, and every error the transport makes wraps the failure
+// that caused it.
+func sentByServer(ce *connect.Error) bool {
+	return ce.IsRemote() && ce.Unwrap() == nil
 }
 
 // DetailOf returns the Detail of the API error found anywhere in the chain
