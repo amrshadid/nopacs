@@ -51,6 +51,8 @@ type result struct {
 const (
 	detailRefused       = "refused by the peer"
 	detailWarning       = "kept by the peer with a warning"
+	detailHeldByPeer    = "the peer already holds an instance under this UID and kept its own copy"
+	detailHeldEarlier   = "the peer already holds an instance under this UID and kept its own copy, which may be an earlier revision: this revision did not reach it"
 	detailClass         = "not accepted: SOP class"
 	detailSyntax        = "not accepted: transfer syntax"
 	detailUnaccounted   = "left unaccounted by the peer twice"

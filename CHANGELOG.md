@@ -8,6 +8,11 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A C-GET or C-MOVE whose identifier carries Accession Number, as Orthanc sends it with a C-GET, is answered: an empty one is ignored, and one with another study's number is refused A900. Orthanc's C-GET now retrieves every file.
+- An IMAGE C-FIND key on an attribute with several values, such as Image Type, matches an image when one of its values does, and is answered with all of them instead of FF01.
+- A retrieve whose UID key lists more than 10,000 UIDs is refused C000 before anything is read.
+- A peer that answers a send with 0111 (Duplicate SOP Instance, over DIMSE or as a STOW Failure Reason) is counted as holding the instance when the stored file is its first revision: it is listed as a warning, and the job does not end partial for it. A later revision keeps its UID with other bytes, so the peer's copy may be an earlier one; it stays refused, with a phrase that says so.
+- On Linux, a DIMSE or DICOMweb sender's connection keeps about 64 KiB unsent in the kernel, so a large instance on a slow, steady link is not ended by the response timeout.
 - A naming rule that puts a value identifying a person (`{PatientID}`, an attribute PS3.15 Table E.1-1 removes, a private attribute) into the labels of a receiver that archives as received, its own or an archive rule's of a rule set, is refused unless `allow_identifying_labels` (`--allow-identifying-labels`, or the program's Save anyway) says it is meant; the assistant must name it in its call, so the person sees it in the preview. The audit entry names the placeholders, `receiver show` warns of such a rule, and a masked key is refused such a rule set at a receiver that archives as received.
 - A start no longer judges whether a quarantine record or a received file came after a release by the times the rows carry, which a wall clock set back or ahead dated on the wrong side, holding a file for a person or letting one go wrongly: each record, decision and file a release put back now carries the order the database gave its write, kept through a backup and a restore, and rows written before the upgrade are judged by their times as before.
 - A tenant creation whose database open outlived its deadline no longer

@@ -5,6 +5,7 @@ package qr
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -63,6 +64,44 @@ type prepared struct {
 	// patientID is a Study Root retrieve's Patient ID, set aside and checked
 	// against what the identifier names; empty for none.
 	patientID string
+	// accession is a retrieve's Accession Number, set aside and checked
+	// against the studies the identifier names; empty for none.
+	accession string
+}
+
+// tagAccessionNumber is Accession Number (0008,0050), a study's key that
+// is no unique key of either information model (PS3.4 C.6.1.1.3, C.6.2.1.2).
+const tagAccessionNumber uint32 = 0x00080050
+
+// maxListUIDs bounds the UIDs one key of an identifier lists. A list of
+// UIDs is matched as one comparison (PS3.4 C.2.2.2.2) and a retrieve names
+// its instances by one (C.4.2.1.4.1), but each of its values is compared
+// with every row read and planned: past the bound the identifier is refused
+// before it is matched or the catalog read, as the other bounds of a key
+// are (bounds.go).
+const maxListUIDs = 10_000
+
+// boundUIDLists returns the refusal of an identifier one of whose UID keys
+// lists more than maxListUIDs values, Unable to process with the key and
+// the bound, never a value (pastBounds).
+func boundUIDLists(ds *dataset.Dataset) error {
+	for _, e := range ds.GetAll() {
+		t, ok := e.Tag()
+		if !ok || e.GetVR() != dataelem.UI {
+			continue
+		}
+		n := 0
+		switch v := e.GetValue().(type) {
+		case string:
+			n = strings.Count(v, `\`) + 1
+		case []string:
+			n = len(v)
+		}
+		if n > maxListUIDs {
+			return pastBounds(uint32(t), "more than "+strconv.Itoa(maxListUIDs)+" UIDs")
+		}
+	}
+	return nil
 }
 
 // asideKey is a parent key taken out: its tag and its text.
@@ -83,7 +122,11 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 	if ident == nil {
 		ident = dataset.NewDataset()
 	}
-	id := prepared{ds: ident.CloneWithSequences(), agreed: agreed}
+	id := prepared{agreed: agreed}
+	if err := boundUIDLists(ident); err != nil {
+		return id, err
+	}
+	id.ds = ident.CloneWithSequences()
 	level, err := matching.QueryLevel(id.ds)
 	if err != nil {
 		return id, err
@@ -110,6 +153,18 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 		if text, ok := textValue(id.ds, tagPatientID); ok {
 			id.ds.Remove(tag.Tag(tagPatientID))
 			id.patientID = text
+		}
+	}
+	// Accession Number is no unique key of either model, so the library's
+	// strict check refuses a retrieve that holds it; a SCU that copies a
+	// study's answer into its C-GET or C-MOVE sends it, often empty. Empty
+	// it names nothing and is ignored; with a value it is checked against
+	// the studies the identifier names (namesWhat), so it narrows a
+	// retrieve and never widens one.
+	if op == matching.OperationRetrieve {
+		if text, ok := textValue(id.ds, tagAccessionNumber); ok {
+			id.ds.Remove(tag.Tag(tagAccessionNumber))
+			id.accession = text
 		}
 	}
 	spacesInNames(id.ds, agreed.FuzzyNames)
@@ -142,6 +197,24 @@ func prepare(ident *dataset.Dataset, model matching.Model, op matching.Operation
 		id.aside = append(id.aside, asideKey{tag: uint32(t), text: text})
 	}
 	return id, nil
+}
+
+// namesWhat checks the keys a retrieve set aside against the series its
+// unique keys name: a Patient ID in a Study Root retrieve (Slicer sends one)
+// must be the patient of each, and an Accession Number with a value the
+// one each holds, as archived. A mismatch is refused A900 (PS3.4
+// C.4.2.1.5), never ignored, so a key set aside only narrows what is
+// retrieved.
+func (id prepared) namesWhat(seriesList []seriesAt) error {
+	for _, sc := range seriesList {
+		if id.patientID != "" && sc.series.PatientLabel != id.patientID {
+			return &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "Patient ID (0010,0020) is not the named study's patient"}
+		}
+		if id.accession != "" && first(sc.values["AccessionNumber"]) != id.accession {
+			return &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "Accession Number (0008,0050) is not the named study's"}
+		}
+	}
+	return nil
 }
 
 // textValue returns an attribute's text, without its padding, and whether

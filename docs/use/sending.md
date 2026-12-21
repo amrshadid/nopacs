@@ -205,6 +205,13 @@ worker tries the peer again (C-ECHO, or a search for studies for a stow sender)
 until it answers. What is sent is at least once: if the server stops midway, at
 most one batch per unit is sent again.
 
+On a slow link, the connection to a peer (DIMSE or DICOMweb) holds at most
+about 64 KiB not yet sent in the system's buffer, on Linux
+(`TCP_NOTSENT_LOWAT`): each write then waits for the link, so a large
+instance on a slow but steady link is not ended by the response timeout for
+bytes the system had taken long before. Other systems keep their own send
+buffer, which this does not bound.
+
 A job in which no instance was sent and every one was refused ends `partial`,
 not `failed`: `partial` is the end of a job whose every instance was answered
 with some refused, and `failed` is kept for a job whose attempts ran out with
@@ -307,9 +314,20 @@ taken off that list, or marked, after.
   trusts. DIMSE user identity is not offered.
 - A peer that keeps both copies of an instance sent twice keeps both: the same
   SOP Instance UID with the same bytes is a repeat to every peer tried, but not
-  to every peer there is. One that refuses a repeat (status `0111`) holds the
-  instance, yet the job lists it as refused and ends partial; its failures show the
-  status.
+  to every peer there is. One that answers a repeat with `0111` (Duplicate SOP
+  Instance, PS3.7 Annex C; a stow peer's Failure Reason `0111`, PS3.18 10.5.3)
+  holds an instance under that UID. The copy it kept may be an earlier
+  revision (a correction keeps an instance's UID and changes its bytes), or
+  another sender's instance under that UID, such as the modality's original
+  when the profile keeps UIDs: check it with the peer. What is checked is the
+  revision of the stored file. When the stored file is the instance's first
+  revision, the job counts it as sent with a warning, lists it among the
+  warnings with that status (`--warnings`), and does not end partial for it;
+  an edit undone puts the first revision back, so its send counts so too, even
+  where the peer kept the edited copy. When the stored file is a later
+  revision, it stays refused, listed with that status and "which may be an
+  earlier revision: this revision did not reach it"; remove the old copy at
+  the peer, then retry the job's failures.
 - What a sender may send is judged from what the catalog records, not from the
   file: an instance a profile de-identified is trusted as de-identified as far as
   that profile and the check after it go.

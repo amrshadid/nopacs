@@ -215,6 +215,10 @@ of other levels as keys it does not support (C.4.1.2.2.1):
   Series Instance UID.
 - Patient ID in a Study Root C-MOVE or C-GET (Slicer sends one) is checked
   against the patient of what the identifier names: a mismatch is `A900`.
+- Accession Number in a C-MOVE or C-GET (Orthanc sends one with each study
+  it retrieves) is no unique key (PS3.4 C.6.2.1.2), so it does not select
+  what is sent: empty, it is ignored; with a value, it is checked against the
+  study the identifier names, and a mismatch is `A900`.
 - A unique key above the level that is a list or a pattern stays `A900`.
   A PATIENT query on Study Root, and a SERIES or IMAGE query without its
   study's UID, are answered `C000` with an Error Comment saying so, as
@@ -265,14 +269,22 @@ compared with its fraction of a second, which the archive keeps.
 A key holds at most 64 values (100 for a list of UIDs) of at most 1024 bytes
 each. Past that the query is refused `C000` before anything is read, with the
 key and the bound in the Error Comment (`PatientName: more than 64 values`).
-Sending it again does not help; asking for fewer does.
+Sending it again does not help; asking for fewer does. A unique key of the
+level asked, such as the SOP Instance UIDs of a C-GET, may list up to 10,000
+UIDs; an identifier one of whose UID keys lists more is refused `C000`
+before it is matched or the catalog read (`SOPInstanceUID: more than 10000
+UIDs`).
 
 | Level | Matched on |
 |---|---|
 | PATIENT (Patient Root) | Patient ID (the patient's label), Patient's Name, Patient's Sex |
 | STUDY | Study Instance UID, Study Date, Study Time, Accession Number, Study ID, Patient ID, Patient's Name, Modalities in Study, Study Description, Patient's Sex and Age |
 | SERIES | Series Instance UID, Modality, Series Number, Series Description, and every attribute `nopacs search attributes` lists |
-| IMAGE | SOP Instance UID, SOP Class UID, Instance Number |
+| IMAGE | SOP Instance UID, SOP Class UID, Instance Number, and every instance attribute `nopacs search attributes` lists (Image Type among them) |
+
+A key on an attribute with several values, such as Image Type, matches an
+image when one of its values does (PS3.4 C.2.2.2.1): `AXIAL` finds an image
+of Image Type `ORIGINAL\PRIMARY\AXIAL`, which is answered with all three.
 
 A key the archive holds no column for is not matched, is answered with no
 value, and each match is sent with the pending status `FF01`, as PS3.4

@@ -21,7 +21,9 @@ ORTHANC_MOVE, ORTHANC_GET = (RETRIEVED, "Orthanc, C-MOVE"), (RETRIEVED, "Orthanc
 ORTHANC_WADO, WEB_CLIENT_WADO = (RETRIEVED, "Orthanc, WADO-RS"), (RETRIEVED, "dicomweb-client, WADO-RS")
 
 BY_DCMTK = {INTO_DCMTK, INTO_ORTHANC, TO_ORTHANC, ORTHANC_MOVE, ORTHANC_GET}
-DCMTK_RETRIEVES = {MOVESCU, GETSCU}
+# The retrieves that propose uncompressed transfer syntaxes only: dcmtk's, and
+# Orthanc's C-GET, which retrieves with dcmtk.
+DCMTK_RETRIEVES = {MOVESCU, GETSCU, ORTHANC_GET}
 
 # (the ways, "refused", "changed" or "converted", the difference as a pattern,
 # its cause). The causes are numbered on the page in this order.
@@ -40,16 +42,14 @@ DIFFERENCES = [
     ({TO_DCM4CHEE}, "converted", r"to Explicit VR Little Endian",
      "nopacs converts what the peer does not accept to a transfer syntax it does accept, without loss: the four files dcm4chee-arc does not take as they are"),
     (DCMTK_RETRIEVES, "converted", r"to Explicit VR Little Endian",
-     "`movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, so nopacs decodes the file for them"),
+     "`movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, and so does Orthanc for a C-GET, which it makes with dcmtk, "
+     "so nopacs decodes the file for them"),
     (DCMTK_RETRIEVES | {TO_DCM4CHEE}, "converted", r"SpecificCharacterSet changed",
      "A converted copy is written in UTF-8 (`ISO_IR 192`); its text reads the same"),
     (DCMTK_RETRIEVES, "converted", r"pixel values differ by at most [123]",
      "A lossy image is decoded by nopacs on one side and by pydicom's decoders on the other, whose rounding differs by 1, or by up to 3 where the color is converted too"),
     (DCMTK_RETRIEVES, "converted", r"LossyImageCompression(Method)? added",
      "A decoded copy of a lossy image says that it was compressed with loss (PS3.3 C.7.6.1.1.5), which the file did not"),
-    ({ORTHANC_GET}, "refused", r"C-GET status A900H",
-     "Orthanc sends the Accession Number in the identifier of a C-GET. An identifier of a retrieve holds unique keys only (PS3.4 C.4.3.1.3), and nopacs refuses the others with "
-     "`A900`. Orthanc's C-MOVE sends none and works: set the modality's `RetrieveMethod` to `C-MOVE`"),
 ]
 
 # What each archive answers for, by question: nopacs, dcm4chee-arc.

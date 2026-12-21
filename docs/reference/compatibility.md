@@ -29,7 +29,7 @@ before you rely on them.
 
 <!-- results: written by make check-compatibility -->
 
-Run on 2026-12-20 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, pydicom 3.0.2, Orthanc 1.13.0, DICOMweb plugin 1.24, dcm4chee-arc 5.36.0.
+Run on 2026-12-22 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, pydicom 3.0.2, Orthanc 1.13.0, DICOMweb plugin 1.24, dcm4chee-arc 5.36.0.
 
 41 files, each a study of its own.
 
@@ -64,7 +64,7 @@ Run on 2026-12-20 with dcmtk 3.7.0, pynetdicom 3.0.4, dicomweb-client 0.61.2, py
 | pynetdicom, C-MOVE | 41 | - | - | - | - |
 | pynetdicom, C-GET | 41 | - | - | - | - |
 | Orthanc, C-MOVE | 38 | - | 3 | - | 1 |
-| Orthanc, C-GET | 0 | - | - | 41 | 11 |
+| Orthanc, C-GET | 16 | 25 | - | - | 7, 8, 9, 10 |
 | Orthanc, WADO-RS | 41 | - | - | - | - |
 | dicomweb-client, WADO-RS | 41 | - | - | - | - |
 
@@ -76,11 +76,10 @@ The numbers under "Why":
 - **4.** dcm4chee-arc adds the Issuer of Patient ID it made for a patient that came without one to what it sends; nopacs archives it as it came.
 - **5.** dcm4chee-arc writes the name of one file without the line feed at its end.
 - **6.** nopacs converts what the peer does not accept to a transfer syntax it does accept, without loss: the four files dcm4chee-arc does not take as they are.
-- **7.** `movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, so nopacs decodes the file for them.
+- **7.** `movescu` and `getscu` propose uncompressed transfer syntaxes only unless told otherwise, and so does Orthanc for a C-GET, which it makes with dcmtk, so nopacs decodes the file for them.
 - **8.** A converted copy is written in UTF-8 (`ISO_IR 192`); its text reads the same.
 - **9.** A lossy image is decoded by nopacs on one side and by pydicom's decoders on the other, whose rounding differs by 1, or by up to 3 where the color is converted too.
 - **10.** A decoded copy of a lossy image says that it was compressed with loss (PS3.3 C.7.6.1.1.5), which the file did not.
-- **11.** Orthanc sends the Accession Number in the identifier of a C-GET. An identifier of a retrieve holds unique keys only (PS3.4 C.4.3.1.3), and nopacs refuses the others with `A900`. Orthanc's C-MOVE sends none and works: set the modality's `RetrieveMethod` to `C-MOVE`.
 
 ## Queries
 

@@ -882,6 +882,10 @@ A relational IMAGE query reads every image of each series its keys select. A
 key of the images (Instance Number, SOP Class UID) leaves out the series that
 hold no such image; every image of the others counts toward the rows read.
 
+An IMAGE key on an attribute with several values, such as Image Type,
+matches an image when one of its values matches (PS3.4 C.2.2.2.1), and the
+image is answered with all of them.
+
 A key holds at most 64 values (100 for a UID key), each of at most 1024
 bytes.
 
@@ -914,7 +918,11 @@ A retrieve names what it retrieves by unique keys: each one exact value, the
 key of the level asked a list of UIDs at most, Patient ID one value; a
 wildcard, a range or a universal key is refused A900. A Patient ID in a
 Study Root retrieve is checked against the patient of what the identifier
-names, and a mismatch refused A900.
+names, and a mismatch refused A900. An Accession Number, which some
+products send with a retrieve, does not select instances (PS3.4
+C.6.2.1.2): an empty one is ignored, and one that is not the named study's
+is refused A900. A UID key of a retrieve lists at most 10,000 UIDs; past
+that the retrieve is refused C000 before anything is read.
 
 - **C-MOVE destinations.** Only a DIMSE sender of the tenant that the block
   lists, found by its called AE title, which must be the Move Destination.
@@ -1121,6 +1129,7 @@ holds a damaged copy.
 |---|---|
 | 0000 | counted sent |
 | 0001, Bxxx | counted sent with a warning |
+| 0111 Duplicate SOP Instance | counted sent with a warning when the stored file sent is the instance's first revision; otherwise listed refused, since the peer kept its own copy, which may be an earlier revision |
 | A7xx | a temporary failure: the unit is tried again after a wait |
 | any other failure | the instance is listed refused with its status |
 

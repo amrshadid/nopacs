@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amrshadid/go-dicom/network"
+
 	"github.com/amrshadid/nopacs/internal/dialer"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -110,7 +112,9 @@ func (r *connRecord) take() *connectError {
 
 // dial connects to host at port through resolve, trying each allowed
 // address in turn until one takes the connection, and records a failure in
-// rec when rec is not nil.
+// rec when rec is not nil. Its connections hold little unsent in their
+// kernel (dialer.LowWater, on Linux), so a response timeout that runs from
+// the last write does not also count a deep backlog crossing a slow link.
 func (s *Supervisor) dial(ctx context.Context, host string, port int, d *net.Dialer, rec *connRecord) (net.Conn, error) {
 	aps, err := s.resolve(ctx, host, port)
 	if err != nil {
@@ -122,7 +126,7 @@ func (s *Supervisor) dial(ctx context.Context, host string, port int, d *net.Dia
 		}
 		return nil, err
 	}
-	conn, err := dialer.Dial(ctx, d, aps)
+	conn, err := dialer.Dial(ctx, dialer.LowWater(d), aps)
 	if err == nil {
 		return conn, nil
 	}
@@ -173,6 +177,39 @@ func (s *Supervisor) dialTLSContext(host string, port int, d *net.Dialer, cfg *t
 			}
 			rec.set(ce)
 			return nil, ce
+		}
+		return tc, nil
+	}
+}
+
+// dialAssociation returns the dial function of an association of a DIMSE
+// sender to the address ap (network.SCUConfig.DialFunc): a TCP connection
+// that holds little unsent in its kernel (dialer.LowWater, on Linux), then,
+// when cfg is not nil, the TLS client handshake with cfg as it is. It does what the
+// library's own dial did with the same timeout and configuration (one
+// bound, timeout, on the connection and the handshake together; the
+// library's default when it is zero; the connection closed when the
+// handshake fails), so the TLS versions, suites, verification and server
+// name are the sender's as before, and an error is the same error, which
+// associateFailure classes as it did.
+func dialAssociation(ap netip.AddrPort, timeout time.Duration, cfg *tls.Config) func(ctx context.Context) (net.Conn, error) {
+	if timeout == 0 {
+		timeout = network.DefaultNetworkTimeout
+	}
+	return func(ctx context.Context) (net.Conn, error) {
+		dctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		raw, err := dialer.LowWater(&net.Dialer{Timeout: timeout}).DialContext(dctx, "tcp", ap.String())
+		if err != nil {
+			return nil, err
+		}
+		if cfg == nil {
+			return raw, nil
+		}
+		tc := tls.Client(raw, cfg)
+		if err := tc.HandshakeContext(dctx); err != nil {
+			_ = raw.Close()
+			return nil, err
 		}
 		return tc, nil
 	}

@@ -632,6 +632,12 @@ func (u *unitRun) answer(ctx context.Context, peer *stowPeer, opened []*item, re
 				detail = detailWithoutStatus
 			}
 			r = refused(tenant.FailurePeerRefused, int32(f.FailureReason), detail)
+			if heldByPeer(f.FailureReason) {
+				// A repeat the peer lists failed as Duplicate SOP Instance
+				// (PS3.18 10.5.3, its Failure Reason; the request answered
+				// 409 or 202) is judged as a C-STORE's 0111 is.
+				r = duplicateResult(x.rev)
+			}
 			r.sopClass = safeClass(f.SOPClassUID)
 		} else {
 			r = owed()
