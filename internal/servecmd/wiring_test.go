@@ -75,7 +75,7 @@ func TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers(t *testing.T) {
 	// The replica's copy runs on its own pass after the archive; under the
 	// whole tree's parallel race run it was seen to take over a minute where
 	// alone it takes seconds, so the wait allows for a loaded machine.
-	r.waitFor("every series to be in step on the replica", 3*time.Minute, r.inStep)
+	r.waitInStep()
 	sw, err := r.w.switcherFor(r.ctx, "lab", r.db)
 	if err != nil {
 		t.Fatal(err)
@@ -219,7 +219,7 @@ func TestAReceiverRefusesAssociationsWhileItsStorageSwitches(t *testing.T) {
 	// The replica's copy runs on its own pass after the archive; under the
 	// whole tree's parallel race run it was seen to take over a minute where
 	// alone it takes seconds, so the wait allows for a loaded machine.
-	r.waitFor("every series to be in step on the replica", 3*time.Minute, r.inStep)
+	r.waitInStep()
 	if err := p.Stop(r.ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -120,6 +120,9 @@ func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	r.w = &tenantWork{d: Deps{Keys: r.keys, Master: oneTenant{}, Log: log}, values: settingvalue.Reader{Master: testkit.Installation{}},
 		opener:       place.Opener{Values: roots{{Name: "fast", Path: root}}, Keys: r.keys, Cleanups: &place.Cleanups{}},
 		installation: randid.ID(), confirmKey: key, owners: &ownerLocks{}, owner: workerName("test.host", 1), log: log, interval: time.Hour,
+		// A failed copy on a loaded machine is tried again within a second,
+		// not after the server's thirty.
+		replicaIdle: 100 * time.Millisecond, replicaRetryMin: time.Second,
 		now: time.Now, switchers: map[string]*tenantSwitcher{}, sets: map[string]*tenantSet{}, ctx: ctx, cancel: cancel}
 	t.Cleanup(func() {
 		sctx, scancel := context.WithTimeout(context.Background(), time.Minute)
@@ -269,6 +272,26 @@ func (r *workRig) inStep() bool {
 		r.t.Fatal(err)
 	}
 	return f.SeriesNotInStep == 0
+}
+
+// waitInStep waits until every series of main is in step on copy. The
+// replicator's wait after a claim that found nothing grows to ninety
+// seconds, and the wait after a failed copy to minutes, sized for a server
+// and not for a rig on a loaded machine; so each poll wakes the replicator,
+// which then claims what is due at once, and a timeout says what the
+// replica's rows held, which a bare "timed out" does not.
+func (r *workRig) waitInStep() {
+	r.t.Helper()
+	deadline := time.Now().Add(minWait)
+	for !r.inStep() {
+		if time.Now().After(deadline) {
+			f, _ := r.db.SwitchFacts(r.ctx, "main", "copy")
+			reps, _, _ := r.db.ListReplicas(r.ctx, "main", master.Page{Limit: 10})
+			r.t.Fatalf("timed out waiting for every series to be in step on the replica: %d not in step; replicas %+v", f.SeriesNotInStep, reps)
+		}
+		r.w.WakeReplicas("lab")
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // files returns every file under the place at path below the tenant's
