@@ -207,8 +207,7 @@ jobs:
       - name: Outside check, the SQLite master read by sqlite3
         if: needs.changes.outputs.full == 'true'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends sqlite3 > /dev/null
+          bash scripts/tools/apt-install.sh sqlite3
           make check-master-sqlite
 
       # The command line's JSON output checked by Python's json module, and
@@ -431,8 +430,7 @@ jobs:
       # dcmtk's storescu sends the study of the end-to-end test of serve.
       - name: dcmtk
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends dcmtk > /dev/null
+          bash scripts/tools/apt-install.sh dcmtk
 
       # -v so each test's result, a skip included, is in the log.
       - name: go test -race, the Postgres driver, the contract suite and the reception end to end
@@ -575,8 +573,7 @@ jobs:
 
       - name: Tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends sqlite3 dcmtk > /dev/null
+          bash scripts/tools/apt-install.sh sqlite3 dcmtk
           sqlite3 --version
           /usr/bin/storescu --version | head -1
           bash scripts/tools/install-grpcurl.sh v1.9.4 "$RUNNER_TEMP/grpcurl/grpcurl"
@@ -631,8 +628,7 @@ jobs:
 
       - name: Tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends dcmtk > /dev/null
+          bash scripts/tools/apt-install.sh dcmtk
           /usr/bin/storescu --version | head -1
 
       # pydicom's own wheel holds the small test files the synthetic studies
@@ -687,8 +683,7 @@ jobs:
 
       - name: Tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends dcmtk > /dev/null
+          bash scripts/tools/apt-install.sh dcmtk
           /usr/bin/storescu --version | head -1
 
       # Silo, at the image the S3 job pins, for the tenant that archives to
@@ -854,8 +849,7 @@ jobs:
 
       - name: dcmtk
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes --no-install-recommends dcmtk > /dev/null
+          bash scripts/tools/apt-install.sh dcmtk
 
       - name: go test -race, the S3 driver and the reception end to end
         run: make test-s3 S3_SERVERS=${{ matrix.server }} DCMTK=/usr/bin
