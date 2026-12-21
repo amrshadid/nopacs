@@ -123,8 +123,9 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 			case r.ID == q.ReceptionID:
 				// Back into the reception it was quarantined from, which
 				// counted it received already (by its received file or by its
-				// hold): released there, and no longer quarantined.
-				if _, err := tx.Exec(ctx, `UPDATE received_files SET released = true
+				// hold): released there, and no longer quarantined. The row is
+				// ordered as put back now.
+				if _, err := tx.Exec(ctx, `UPDATE received_files SET released = true, trace_order = nextval('trace_order_counter')
 					WHERE reception_id = $1 AND sop_instance_uid = $2 AND sha256 = $3`, r.ID, q.SOPInstanceUID, sumBytes(q.SHA256)); err != nil {
 					return err
 				}

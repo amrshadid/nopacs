@@ -28,13 +28,14 @@ func (k Sending) IncomingTraces(ctx context.Context, paths []string) ([]tenant.I
 		out = out[:0]
 		// #nosec G202 -- marks gives placeholders only; values are parameters.
 		if err := tx.Query(ctx, `SELECT q.incoming, q.id, q.state, q.release_mode, q.released_from, q.receiver, q.release_receiver, q.at, q.decided_at,
-				q.release_reception, COALESCE(r.state, '')
+				q.release_reception, COALESCE(r.state, ''), q.trace_order, q.decided_order
 			FROM quarantine AS q LEFT JOIN receptions AS r ON r.id = q.release_reception
 			WHERE q.state IN ('released', 'rejected') AND q.incoming`+in, args, func(r Row) error {
 			var t tenant.IncomingTrace
 			var state, mode, via, joined string
 			var began, decided DBTime
-			err := r.Scan(&t.Path, &t.RecordID, &state, &mode, &t.ReleasedFrom, &t.Via, &via, &began, &decided, &t.Joined, &joined)
+			err := r.Scan(&t.Path, &t.RecordID, &state, &mode, &t.ReleasedFrom, &t.Via, &via, &began, &decided, &t.Joined, &joined,
+				&t.Order, &t.DecidedOrder)
 			t.Decided, t.Mode, t.JoinedState = tenant.QuarantineState(state), tenant.ReleaseMode(mode), reception.State(joined)
 			t.Began, t.DecidedAt = began.T, decided.T
 			if via != "" {
@@ -46,14 +47,14 @@ func (k Sending) IncomingTraces(ctx context.Context, paths []string) ([]tenant.I
 			return err
 		}
 		// #nosec G202 -- marks gives placeholders only; values are parameters.
-		if err := tx.Query(ctx, `SELECT f.incoming, f.received, f.released, r.discard_reason, r.retry_reception, COALESCE(n.state, '')
+		if err := tx.Query(ctx, `SELECT f.incoming, f.received, f.released, r.discard_reason, r.retry_reception, COALESCE(n.state, ''), f.trace_order
 			FROM receptions AS r JOIN received_files AS f ON f.reception_id = r.id
 				LEFT JOIN receptions AS n ON n.id = r.retry_reception
 			WHERE r.state = 'failed' AND f.incoming`+in, args, func(r Row) error {
 			var t tenant.IncomingTrace
 			var began DBTime
 			var discarded, joined string
-			err := r.Scan(&t.Path, &began, &t.Released, &discarded, &t.Joined, &joined)
+			err := r.Scan(&t.Path, &began, &t.Released, &discarded, &t.Joined, &joined, &t.Order)
 			t.Began, t.Discarded, t.JoinedState = began.T, discarded != "", reception.State(joined)
 			out = append(out, t)
 			return err

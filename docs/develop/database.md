@@ -392,6 +392,7 @@ erDiagram
         int released
         int deidentified
         int must_deidentify "the source required it de-identified"
+        int trace_order "order of the write, 0 for unknown"
     }
     instance_claims {
         text sop_instance_uid PK
@@ -409,6 +410,8 @@ erDiagram
         text sop_instance_uid
         int content_kept
         text release_mode
+        int trace_order "order of the write, 0 for unknown"
+        int decided_order "order of the decision, 0 for unknown"
     }
     quarantine_totals {
         int files
@@ -435,6 +438,15 @@ marked de-identified, so it is released only through a receiver that does.
 `instance_claims` holds an instance a reception claims before it writes the file, in flight only:
 a SOP Instance UID is claimed or held, never both. `quarantine_totals` is a single-row running
 total of the files held and their bytes.
+`trace_order` and `decided_order` are where a quarantine record, its decision and a received
+file stand in the order the database gave its writes: a start compares them, not the times the
+rows carry, to say whether a record or a file came after a release, since a wall clock set back
+or ahead between two writes dates one on the wrong side. They come from `trace_order_counter`,
+the tenant's sequence on Postgres and a single-row table on SQLite: a write's order is taken by
+the code that writes the row, in its transaction, and a decision's by a trigger on the change of
+state. Only a received file a release put back is ordered, when it is written or marked released.
+A restore inserts rows with the orders they carry, then sets the counter past every order loaded.
+A row written before the database kept the order has 0, and is compared by its times.
 
 ### The catalog
 

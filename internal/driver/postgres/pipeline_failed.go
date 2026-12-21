@@ -126,6 +126,12 @@ func (t *Tenant) RetryReception(ctx context.Context, id, newID, receiver string,
 			FROM received_files WHERE reception_id = $3`, newID, micros(now), f.ID); err != nil {
 			return err
 		}
+		// The copies of files a release put back are written now, and
+		// ordered so.
+		if _, err := tx.Exec(ctx, `UPDATE received_files SET trace_order = nextval('trace_order_counter')
+			WHERE reception_id = $1 AND released`, newID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE receptions AS p SET files_received = c.n, bytes_received = c.b
 			FROM (SELECT count(*) AS n, coalesce(sum(size), 0)::bigint AS b FROM received_files WHERE reception_id = $1) AS c
 			WHERE p.id = $1`, newID); err != nil {

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package postgres
+
+import (
+	"testing"
+
+	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenant/tenanttest"
+)
+
+// undoTraceOrder takes away what the schema that keeps the order of the
+// traces' writes added: the trigger and its function, then the columns,
+// whose defaults name the sequence, then the sequence.
+var undoTraceOrder = []string{`DROP TRIGGER quarantine_decided_order ON quarantine`, `DROP FUNCTION quarantine_decided_order()`,
+	`ALTER TABLE quarantine DROP COLUMN trace_order, DROP COLUMN decided_order`,
+	`ALTER TABLE received_files DROP COLUMN trace_order`, `DROP SEQUENCE trace_order_counter`}
+
+// TestTraceOrderUpgrade guards, on Postgres, the upgrade of a database whose
+// traces were written before it kept the order of its writes: they are
+// judged by their times as before.
+func TestTraceOrderUpgrade(t *testing.T) {
+	address := ""
+	tenanttest.RunTraceOrderUpgrade(t, func(tb testing.TB, id string) tenant.Pipeline {
+		address = newSchema(tb)
+		return openTenantAt(tb, address, id)
+	}, func(tb testing.TB, _ tenant.Pipeline) {
+		mustExec(tb, admin(tb, address), append(undoTraceOrder, `DELETE FROM schema_migrations WHERE version >= 19`)...)
+	})
+}

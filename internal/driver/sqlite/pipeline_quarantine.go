@@ -108,6 +108,13 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 		var order []string
 		var importEvents []tenant.EventRecord
 		perReception := map[string]delta{}
+		// The batch's records share one order: none is decided in the
+		// transaction that writes them, so they stand alike against every
+		// decision.
+		traceOrder, err := nextTraceOrder(ctx, tx)
+		if err != nil {
+			return err
+		}
 		for _, q := range files {
 			if q.ReceptionID != "" {
 				if _, seen := perReception[q.ReceptionID]; !seen {
@@ -134,13 +141,13 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 			if err != nil {
 				return err
 			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`)
-				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?)
+			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`, trace_order)
+				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (id) DO NOTHING`,
 				q.ID, string(q.Reason), details, q.Receiver, q.ReceptionID, q.Caller.CallingAETitle, q.Caller.CalledAETitle,
 				q.Caller.Address, q.Size, nullBlob(q.SHA256), nullBlob(q.KeptSHA256), q.SOPClassUID, q.SOPInstanceUID,
 				q.StudyUID, q.SeriesUID, q.TransferSyntaxUID, q.Incoming, boolInt(q.ContentKept), micros(q.Quarantined),
-				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station)
+				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station, traceOrder)
 			if err != nil {
 				return err
 			}

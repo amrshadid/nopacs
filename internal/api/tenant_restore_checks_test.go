@@ -424,9 +424,13 @@ func TestRestoreOfATenantRemovedByAnEarlierVersion(t *testing.T) {
 	}
 	db := openSQLite(t, filepath.Join(f.data, "tenants", "lab2.db"))
 	// What every migration from 16 on added is taken away, so the file is
-	// one a version at schema 15 left: the owner rows' previous and tried
-	// columns, and the datasets' tables.
-	for _, q := range []string{`ALTER TABLE storage_owners DROP COLUMN previous`, `ALTER TABLE storage_owners DROP COLUMN tried`,
+	// one a version at schema 15 left: the order of the traces' writes
+	// (the trigger first, which names its columns), the owner rows' previous
+	// and tried columns, and the datasets' tables.
+	for _, q := range []string{`DROP TRIGGER quarantine_decided_order`, `ALTER TABLE quarantine DROP COLUMN trace_order`,
+		`ALTER TABLE quarantine DROP COLUMN decided_order`, `ALTER TABLE received_files DROP COLUMN trace_order`,
+		`DROP TABLE trace_order_counter`,
+		`ALTER TABLE storage_owners DROP COLUMN previous`, `ALTER TABLE storage_owners DROP COLUMN tried`,
 		`DROP TABLE dataset_members`, `DROP TABLE datasets`,
 		`DELETE FROM schema_migrations WHERE version >= 16`} {
 		if _, err := db.ExecContext(ctx, q); err != nil {

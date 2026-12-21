@@ -137,6 +137,9 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 				nBytes += f.Size
 				if f.Released {
 					nReleased++
+					if err := orderReleasedFile(ctx, tx, f.ReceptionID, f.SOPInstanceUID, f.SHA256[:]); err != nil {
+						return err
+					}
 				}
 				if f.ReleasedStorage != "" || !f.ReleasedProfile.IsZero() {
 					if err := keepReleased(ctx, tx, id, f.ReleasedStorage, f.ReleasedProfile); err != nil {

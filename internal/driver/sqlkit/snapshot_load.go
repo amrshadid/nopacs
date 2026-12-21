@@ -68,6 +68,11 @@ func LoadSnapshot(ctx context.Context, d SnapshotDialect, version int, src snaps
 	if err := d.RaiseSequences(ctx, tx, seqs); err != nil {
 		return fault.Wrap(fault.Unavailable, err, "snapshot: the sequences cannot be written")
 	}
+	if d.AfterLoad != nil {
+		if err := d.AfterLoad(ctx, tx, version); err != nil {
+			return fault.Wrap(fault.Unavailable, err, "snapshot: the counters of the rows loaded cannot be written")
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fault.Wrap(fault.Unavailable, err, "the snapshot cannot be committed")
 	}

@@ -101,6 +101,11 @@ func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile,
 	for _, k := range keys {
 		out[k] = true
 	}
+	if slices.Contains(released, true) {
+		if err := orderReleasedFiles(ctx, tx, files, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 

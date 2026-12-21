@@ -82,10 +82,11 @@ func addTotals(ctx context.Context, tx pgx.Tx, files, bytes int64) error {
 // array for each column given (unnest): twenty parameters for a batch of
 // any size. A record whose id is there is skipped; the ids written are
 // returned.
-const insertQuarantineSQL = `INSERT INTO quarantine (` + quarantineColumns + `)
+const insertQuarantineSQL = `INSERT INTO quarantine (` + quarantineColumns + `, trace_order)
 	SELECT id, reason, details, 'held', receiver, reception_id, calling_ae, called_ae, remote_addr, size, sha256, kept_sha256,
 		sop_class_uid, sop_instance_uid, study_uid, series_uid, transfer_syntax_uid, incoming, content_kept, at, NULL,
-		'', '', '', '', released_from, '', deidentified, cause, device_manufacturer, device_model, device_station
+		'', '', '', '', released_from, '', deidentified, cause, device_manufacturer, device_model, device_station,
+		nextval('trace_order_counter')
 	FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::bigint[],
 		$10::bytea[], $11::bytea[], $12::text[], $13::text[], $14::text[], $15::text[], $16::text[], $17::text[], $18::boolean[],
 		$19::timestamptz[], $20::text[], $21::boolean[], $22::text[], $23::text[], $24::text[], $25::text[])

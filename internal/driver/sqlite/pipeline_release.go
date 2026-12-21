@@ -123,13 +123,18 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 			if err != nil {
 				return err
 			}
+			order, err := nextTraceOrder(ctx, tx)
+			if err != nil {
+				return err
+			}
 			switch {
 			case r.ID == q.ReceptionID:
 				// Back into the reception it was quarantined from, which
 				// counted it received already (by its received file or by
-				// its hold): released there, and no longer quarantined.
-				if _, err := tx.ExecContext(ctx, `UPDATE received_files SET released = 1
-					WHERE reception_id = ? AND sop_instance_uid = ? AND sha256 = ?`, r.ID, q.SOPInstanceUID, q.SHA256[:]); err != nil {
+				// its hold): released there, and no longer quarantined. The
+				// row is ordered as put back now.
+				if _, err := tx.ExecContext(ctx, `UPDATE received_files SET released = 1, trace_order = ?
+					WHERE reception_id = ? AND sop_instance_uid = ? AND sha256 = ?`, order, r.ID, q.SOPInstanceUID, q.SHA256[:]); err != nil {
 					return err
 				}
 				if _, err := tx.ExecContext(ctx, `UPDATE receptions SET files_released = files_released + 1,
@@ -138,6 +143,10 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 					return err
 				}
 			case n == 1:
+				if _, err := tx.ExecContext(ctx, `UPDATE received_files SET trace_order = ?
+					WHERE reception_id = ? AND sop_instance_uid = ? AND sha256 = ?`, order, r.ID, q.SOPInstanceUID, q.SHA256[:]); err != nil {
+					return err
+				}
 				if _, err := tx.ExecContext(ctx, `UPDATE receptions SET files_received = files_received + 1,
 					bytes_received = bytes_received + ?, files_released = files_released + 1, last_file = max(last_file, ?)
 					WHERE id = ?`, q.Size, micros(now), r.ID); err != nil {

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package sqlite
+
+import (
+	"context"
+	"testing"
+
+	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenant/tenanttest"
+)
+
+// undoTraceOrder takes away what the schema that keeps the order of the
+// traces' writes added, the trigger first, which names the columns.
+var undoTraceOrder = []string{`DROP TRIGGER quarantine_decided_order`, `ALTER TABLE quarantine DROP COLUMN trace_order`,
+	`ALTER TABLE quarantine DROP COLUMN decided_order`, `ALTER TABLE received_files DROP COLUMN trace_order`,
+	`DROP TABLE trace_order_counter`}
+
+// TestTraceOrderUpgrade guards, on SQLite, the upgrade of a database whose
+// traces were written before it kept the order of its writes: they are
+// judged by their times as before.
+func TestTraceOrderUpgrade(t *testing.T) {
+	tenanttest.RunTraceOrderUpgrade(t, func(tb testing.TB, id string) tenant.Pipeline { return openTenantTest(tb, id).(*Tenant) },
+		func(tb testing.TB, p tenant.Pipeline) {
+			for _, q := range append(undoTraceOrder, `DELETE FROM schema_migrations WHERE version >= 19`) {
+				if _, err := p.(*Tenant).p.write.ExecContext(context.Background(), q); err != nil {
+					tb.Fatalf("%s: %v", q, err)
+				}
+			}
+		})
+}

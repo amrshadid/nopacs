@@ -8,6 +8,7 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A start no longer judges whether a quarantine record or a received file came after a release by the times the rows carry, which a wall clock set back or ahead dated on the wrong side, holding a file for a person or letting one go wrongly: each record, decision and file a release put back now carries the order the database gave its write, kept through a backup and a restore, and rows written before the upgrade are judged by their times as before.
 - A tenant creation whose database open outlived its deadline no longer
   leaves a database that refuses every retry of the name: what it made is
   removed once the open ends, recorded in the audit, and a retry until then
