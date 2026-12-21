@@ -18,7 +18,8 @@
 // name also says where the file is in its life, which is what lets a
 // restart tell a file still owed from one whose removal a crash interrupted:
 //
-//	<receiver>/ab/<id>.tmp   being written; never acknowledged; removed at start
+//	<receiver>/ab/<id>.tmp   being written; never acknowledged; removed at
+//	                         start, but on Windows (below)
 //	<receiver>/ab/<id>.new   landed: whole and synced, its sender told it was
 //	                         received, not yet recorded in the database
 //	<receiver>/ab/<id>       recorded: a row of the tenant's database names it
@@ -26,6 +27,10 @@
 //	                         copy, <id>.deid-<random>.tmp while one writer
 //	                         writes it): never owed,
 //	                         made again whenever needed, removed at start
+//	<receiver>/ab/<id>.as-received
+//	                         the mark that a transfer's file was not required
+//	                         de-identified (MarkAsReceived), removed with its
+//	                         file, and at start when its file is gone
 //
 // A file is renamed from .new to its plain name only after the row that
 // names it has committed (Commit). So a plain name with no row is a file
@@ -62,8 +67,20 @@
 //
 // A crash before step 5 completes leaves at most a .tmp file, or a .new file
 // whose sender was never answered and so will send it again; the restart
-// handles both. On Windows a directory is not synced (sys_windows.go), as in
-// the directory storage.
+// handles both.
+//
+// On Windows step 5 flushes the directory through a handle opened for
+// writing, and step 4 is followed by a flush of the file under its new
+// name, both as far as the account may (sys_windows.go), as in the
+// directory storage. Microsoft documents no call that makes a new name
+// durable at a known moment, so a power loss can undo a rename made before
+// the answer, leaving the acknowledged file under its .tmp name. The
+// pipeline's start there never removes a .tmp file and never archives one
+// (a file cut between two elements reads as whole): it holds it in
+// quarantine for a person, its record written before the file is given
+// its recorded name (OpenUnfinished, RecordUnfinished), never its landed
+// name, which a start would check. What it cannot bring back is a file whose .tmp name the loss
+// undid too.
 //
 // # What this package must never do
 //

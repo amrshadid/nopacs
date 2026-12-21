@@ -111,6 +111,9 @@ type Pipeline struct {
 		// defaceTemplate is the head the defacing engine fits; nil is the
 		// embedded template.
 		defaceTemplate *deface.Template
+		// keepTemps takes files found being written at start in as
+		// landed ones, as on Windows (tempsMayBeOwed), on any system.
+		keepTemps bool
 	}
 }
 

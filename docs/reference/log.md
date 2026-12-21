@@ -237,7 +237,7 @@ masks or drops a column in a log pipeline starts there. An attribute named `auth
 
 ## Events
 
-Every line the server can write, by message, with its level and the package that writes it. 592 events.
+Every line the server can write, by message, with its level and the package that writes it. 598 events.
 
 | Message | Level | Package |
 |---|---|---|
@@ -256,9 +256,14 @@ Every line the server can write, by message, with its level and the package that
 | `a failed creation's request could not be recorded` | warn | `internal/registry` |
 | `a file a job handed in could not be checked; it is let go and handed in again` | warn | `internal/receive` |
 | `a file a job handed in could not be recorded; it is let go and handed in again` | warn | `internal/receive` |
+| `a file being written when the server stopped cannot be read; it is kept as it is` | error | `internal/receive` |
+| `a file being written when the server stopped is kept as it is until the keys of de-identification can be read` | error | `internal/receive` |
+| `a file being written when the server stopped matches a record that no longer holds it; it is kept as it is` | error | `internal/receive` |
+| `a file being written when the server stopped may be one its sender was told was kept; it is held in quarantine for a person to look at` | error | `internal/receive` |
 | `a file in the incoming area has no row and nothing says it was let go; it is taken in again` | warn | `internal/receive` |
 | `a file in the incoming area with no row cannot be read; it is kept` | error | `internal/receive` |
 | `a file the database keeps in the incoming area is not there` | error | `internal/receive` |
+| `a file the database names is under the name it had while being written and cannot be renamed; it is kept as it is` | error | `internal/receive` |
 | `a file too large could not be recorded in quarantine` | warn | `internal/receive` |
 | `a held file's record was not written, since its id is taken by another; the file keeps its landed name` | error | `internal/receive` |
 | `a landed file found at start could not be checked yet; it is kept and checked again` | warn | `internal/receive` |
@@ -315,6 +320,7 @@ Every line the server can write, by message, with its level and the package that
 | `a switch whose swap committed before the last server stopped was finished` | info | `internal/storageswitch` |
 | `a tenant's database call failed` | warn | `internal/registry` |
 | `a tenant's owner records could not be checked; it is checked again at the next round` | warn | `internal/registry` |
+| `a transfer's file could not be marked as not required de-identified; a start that finds it with no row holds it` | warn | `internal/receive` |
 | `a unit of work gave up after its last attempt` | warn | `internal/receive` |
 | `access event` | warn | `internal/access` |
 | `access: Close's deadline passed before the workers finished; what they held is dropped` | error | `internal/access` |

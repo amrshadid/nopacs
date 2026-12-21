@@ -98,6 +98,17 @@ const (
 	// kept, rather than tried again every retry interval for ever. A
 	// release runs it through the pipeline again.
 	QuarantineRecordRefused QuarantineReason = "record_refused"
+	// QuarantineLandingUnfinished is a file found at start under the name
+	// it had while being written, where a power loss can undo the rename
+	// made before its sender was answered: it may be owed, or cut short,
+	// and a file cut between two elements reads as whole, so it is held
+	// with its bytes for a person rather than archived or removed.
+	QuarantineLandingUnfinished QuarantineReason = "landing_unfinished"
+	// LandingCauseNoPixelData is the "cause" of a landing_unfinished file
+	// held again at its release: an image, by its Rows (0028,0010), that
+	// holds no pixel data element (PS3.3 C.7.6.3), whose pixels never
+	// arrived. A file held at start names no cause.
+	LandingCauseNoPixelData = "no_pixel_data"
 )
 
 // DeidCauses are the causes a deid_failed record names: the
@@ -236,23 +247,24 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 		"fault":      oneOf(FaultHeldByAnotherStudy, FaultTwoPatientsForOneStudy, FaultHeldByAnotherSeries, FaultCaseCollision, FaultHeldByCorrection),
 		"correction": func(v string) bool { return ValidateCorrectionID(v) == nil },
 	},
-	QuarantineDifferentFile:    {},
-	QuarantineUIDElsewhere:     {"study_instance_uid": isUID, "series_instance_uid": isUID},
-	QuarantineStorageRefused:   {"storage": isName, "fault": oneOf(FaultUnreachable, FaultTLSFailed, FaultRefused, FaultNotFound, FaultWrongAnswer, FaultAddressNotAllowed)},
-	QuarantineReadBackMismatch: {"storage": isName, "read_sha256": isHex64},
-	QuarantineHeaderTooLarge:   {"limit": isNumber},
-	QuarantineIncomingLost:     {},
-	QuarantineUIDMismatch:      {"attribute": oneOf("SOPInstanceUID", "SOPClassUID", "StudyInstanceUID", "SeriesInstanceUID")},
-	QuarantineDeidFailed:       {"cause": oneOf(DeidCauses...), "path": isElementPath, "rule": isRuleName},
-	QuarantineResidualValue:    {"path": func(v string) bool { return isElementPath(v) || slices.Contains(rawPlaces, v) }, "kind": oneOf(ResidualKinds...)},
-	QuarantineProfileRefused:   {"rule": isRuleName},
-	QuarantineBurnedInRisk:     {"cause": oneOf(BurnedInCauses...)},
-	QuarantineUnrouted:         {"cause": oneOf(UnroutedCauses...), "route": isName},
-	QuarantineRepairsDamaged:   {"finding": func(v string) bool { return master.ValidateID("finding id", v) == nil }},
-	QuarantineWasDeleted:       {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
-	QuarantineWasRejected:      {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
-	QuarantineRecordRefused:    {},
-	QuarantineDefaceFailed:     {"cause": oneOf(DefaceCauses...)},
+	QuarantineDifferentFile:     {},
+	QuarantineUIDElsewhere:      {"study_instance_uid": isUID, "series_instance_uid": isUID},
+	QuarantineStorageRefused:    {"storage": isName, "fault": oneOf(FaultUnreachable, FaultTLSFailed, FaultRefused, FaultNotFound, FaultWrongAnswer, FaultAddressNotAllowed)},
+	QuarantineReadBackMismatch:  {"storage": isName, "read_sha256": isHex64},
+	QuarantineHeaderTooLarge:    {"limit": isNumber},
+	QuarantineIncomingLost:      {},
+	QuarantineUIDMismatch:       {"attribute": oneOf("SOPInstanceUID", "SOPClassUID", "StudyInstanceUID", "SeriesInstanceUID")},
+	QuarantineDeidFailed:        {"cause": oneOf(DeidCauses...), "path": isElementPath, "rule": isRuleName},
+	QuarantineResidualValue:     {"path": func(v string) bool { return isElementPath(v) || slices.Contains(rawPlaces, v) }, "kind": oneOf(ResidualKinds...)},
+	QuarantineProfileRefused:    {"rule": isRuleName},
+	QuarantineBurnedInRisk:      {"cause": oneOf(BurnedInCauses...)},
+	QuarantineUnrouted:          {"cause": oneOf(UnroutedCauses...), "route": isName},
+	QuarantineRepairsDamaged:    {"finding": func(v string) bool { return master.ValidateID("finding id", v) == nil }},
+	QuarantineWasDeleted:        {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
+	QuarantineWasRejected:       {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
+	QuarantineRecordRefused:     {},
+	QuarantineLandingUnfinished: {"cause": oneOf(LandingCauseNoPixelData)},
+	QuarantineDefaceFailed:      {"cause": oneOf(DefaceCauses...)},
 }
 
 // rawPlaces are where outside any element a residual value can be found,

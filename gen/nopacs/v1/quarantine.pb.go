@@ -312,6 +312,21 @@ const (
 	// mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
 	// contours_reference_defaced for an RT Structure Set.
 	QuarantineReason_QUARANTINE_REASON_DEFACE_FAILED QuarantineReason = 23
+	// The file was found at the server's start under the name it had while
+	// being written, on a system where a power loss can undo the rename made
+	// before its sender was answered (Windows). It may be a file its sender
+	// was told was kept, or one the sender never finished: a file cut
+	// between two elements reads as whole DICOM, so the server cannot tell
+	// the two apart and never archives it on its own. Its bytes are kept. A
+	// release runs it through the receiver's checks as a file just received,
+	// and holds it again for this reason, with the detail "cause"
+	// "no_pixel_data", when it is an image (it has Rows (0028,0010)) that
+	// holds no pixel data element: its pixels never arrived. A file cut
+	// between two other elements can still pass, so a person looks at it
+	// first, releases it when it is whole, and rejects it when it is cut
+	// short. A file held at start has no details, and its record names none
+	// of its UIDs, so that a release always checks it again.
+	QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED QuarantineReason = 24
 )
 
 // Enum value maps for QuarantineReason.
@@ -341,6 +356,7 @@ var (
 		21: "QUARANTINE_REASON_RECORD_REFUSED",
 		22: "QUARANTINE_REASON_WAS_REJECTED",
 		23: "QUARANTINE_REASON_DEFACE_FAILED",
+		24: "QUARANTINE_REASON_LANDING_UNFINISHED",
 	}
 	QuarantineReason_value = map[string]int32{
 		"QUARANTINE_REASON_UNSPECIFIED":            0,
@@ -367,6 +383,7 @@ var (
 		"QUARANTINE_REASON_RECORD_REFUSED":         21,
 		"QUARANTINE_REASON_WAS_REJECTED":           22,
 		"QUARANTINE_REASON_DEFACE_FAILED":          23,
+		"QUARANTINE_REASON_LANDING_UNFINISHED":     24,
 	}
 )
 
@@ -1978,7 +1995,7 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"\x12QuarantineDecision\x12#\n" +
 	"\x1fQUARANTINE_DECISION_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_DECISION_RELEASE\x10\x01\x12\x1e\n" +
-	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\x87\a\n" +
+	"\x1aQUARANTINE_DECISION_REJECT\x10\x02*\xb1\a\n" +
 	"\x10QuarantineReason\x12!\n" +
 	"\x1dQUARANTINE_REASON_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bQUARANTINE_REASON_NOT_DICOM\x10\x01\x12,\n" +
@@ -2004,7 +2021,8 @@ const file_nopacs_v1_quarantine_proto_rawDesc = "" +
 	"!QUARANTINE_REASON_REPAIRS_DAMAGED\x10\x14\x12$\n" +
 	" QUARANTINE_REASON_RECORD_REFUSED\x10\x15\x12\"\n" +
 	"\x1eQUARANTINE_REASON_WAS_REJECTED\x10\x16\x12#\n" +
-	"\x1fQUARANTINE_REASON_DEFACE_FAILED\x10\x17*\x8c\x01\n" +
+	"\x1fQUARANTINE_REASON_DEFACE_FAILED\x10\x17\x12(\n" +
+	"$QUARANTINE_REASON_LANDING_UNFINISHED\x10\x18*\x8c\x01\n" +
 	"\x0fQuarantineState\x12 \n" +
 	"\x1cQUARANTINE_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15QUARANTINE_STATE_HELD\x10\x01\x12\x1d\n" +

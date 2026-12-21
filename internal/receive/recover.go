@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"encoding/hex"
+	"runtime"
 
 	"github.com/amrshadid/nopacs/internal/core/reception"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -17,6 +18,11 @@ import (
 type RecoverReport struct {
 	// Temp counts files being written when the process stopped, removed.
 	Temp int
+	// TempHeld counts files being written when the process stopped that
+	// were held in quarantine with their bytes (landing_unfinished), never
+	// removed or archived, on a system where a rename made before the
+	// answer may not survive a power loss (tempsMayBeOwed).
+	TempHeld int
 	// Made counts files made from a received one (its de-identified copy)
 	// that a step left, removed: each is made again when it is needed.
 	Made int
@@ -46,6 +52,19 @@ type RecoverReport struct {
 	// row, removed: their transfer jobs, never told they were received,
 	// hand them in again.
 	TransferLetGo int
+}
+
+// tempsMayBeOwed reports whether a file found being written at start may be
+// one whose sender was answered. On Windows it may: no documented call
+// makes a rename durable at a known moment for a program that is not an
+// administrator (FlushFileBuffers on a directory is best effort, package
+// incoming), so a power loss can undo the rename of an acknowledged file
+// back to its first name. Removing it would lose a file the sender was
+// told was kept (PS3.4 B.4, PS3.18 10.5.3). Elsewhere the directory's sync
+// before the answer makes the rename durable, and a file still being
+// written was never acknowledged.
+func (p *Pipeline) tempsMayBeOwed() bool {
+	return runtime.GOOS == "windows" || p.seams.keepTemps
 }
 
 // importReceiver reports whether the receiver named name is an import
@@ -96,7 +115,11 @@ type owed struct {
 //     retried nor discarded, and every file a held quarantine record keeps;
 //   - the disk's side, each file by the state its name says (package
 //     incoming): a file being written is removed, since its sender was
-//     never answered; a file made from a received one (its de-identified
+//     never answered, but where a power loss can undo the rename made
+//     before the answer (tempsMayBeOwed), where it is held in quarantine
+//     with its bytes, never archived (holdUnfinished); one a row names
+//     was whole (a row comes only after the rename) and is given its
+//     recorded name; a file made from a received one (its de-identified
 //     copy) is removed, since the step that needs it makes it again; a landed file the database names is given its
 //     recorded name, and one it does not name is checked and recorded or
 //     held, as if it had just arrived, since its sender was answered; a
@@ -180,18 +203,40 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 	}
 
 	seen := make(map[[16]byte]bool, len(known))
-	var recheck, unkept []incoming.Entry
+	var recheck, unkept, marks, unfinished []incoming.Entry
 	strangers, err := p.area.Scan(func(e incoming.Entry) error {
 		var k [16]byte
 		_, _ = hex.Decode(k[:], []byte(e.ID))
 		_, isKnown := known[k]
 		switch {
+		case e.State == incoming.Mark:
+			// Read with its file, if that is still there; looked at last.
+			marks = append(marks, e)
 		case e.State == incoming.Made:
 			// A de-identified copy is made again by the step that puts
 			// it, from the file it was made from, and never read after a
 			// restart: one a crash left is let go.
 			rep.Made++
 			return p.area.RemoveMade(e)
+		case e.State == incoming.Temp && isKnown:
+			// A row is written only after the file was synced and
+			// renamed, so a row that names a file still under its first
+			// name says the file was whole and a power loss undid its
+			// renames: it is given its recorded name, as a landed file
+			// the database names is.
+			if err := p.area.RecordUnfinished(e); err != nil {
+				p.log.Error("a file the database names is under the name it had while being written and cannot be renamed; it is kept as it is",
+					"receiver", e.Receiver, "file", e.ID, "reason", safe(err))
+				return nil
+			}
+			seen[k] = true
+			rep.Renamed++
+		case e.State == incoming.Temp && p.tempsMayBeOwed():
+			// A rename before the answer may not have survived a power
+			// loss here: the file may be one its sender was told about,
+			// so it is not removed; held once the scan is done
+			// (holdUnfinished).
+			unfinished = append(unfinished, e)
 		case e.State == incoming.Temp:
 			rep.Temp++
 			return p.area.RemoveTemp(e)
@@ -227,21 +272,47 @@ func (p *Pipeline) Recover(ctx context.Context) (RecoverReport, error) {
 		p.log.Error("a file the database keeps in the incoming area is not there",
 			"reception", o.receptionID, "record", o.recordID)
 	}
-	if err := p.eachJudgedPlace(ctx, recheck, func(e incoming.Entry, v tenant.IncomingVerdict) error {
-		return p.recheckLanded(ctx, e, v, &rep)
+	always := func(tenant.IncomingVerdict) bool { return true }
+	if err := p.eachJudgedPlace(ctx, recheck, always, func(e incoming.Entry, v tenant.IncomingVerdict, r readAtStart) error {
+		return p.recheckLanded(ctx, e, v, r, &rep)
 	}); err != nil {
 		return rep, err
 	}
-	return rep, p.unkept(ctx, unkept, &rep)
+	if err := p.unkept(ctx, unkept, &rep); err != nil {
+		return rep, err
+	}
+	for _, e := range unfinished {
+		if err := p.holdUnfinished(ctx, e, &rep); err != nil {
+			return rep, err
+		}
+	}
+	return rep, p.dropLeftoverMarks(marks)
+}
+
+// dropLeftoverMarks removes each mark whose file is no longer there: a
+// removal that a crash cut off between the file and its mark (Remove).
+func (p *Pipeline) dropLeftoverMarks(marks []incoming.Entry) error {
+	for _, m := range marks {
+		there, err := p.area.Exists(m.Path)
+		if err != nil {
+			return err
+		}
+		if !there {
+			if err := p.area.RemoveMark(m); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // recheckLanded checks again a landed file no row keeps, as it had just
 // arrived or as the release v found it waits for, or lets it go for its job
-// to hand in again (Recover).
-func (p *Pipeline) recheckLanded(ctx context.Context, e incoming.Entry, v tenant.IncomingVerdict, rep *RecoverReport) error {
+// to hand in again (Recover). r is the file read through SHA-256.
+func (p *Pipeline) recheckLanded(ctx context.Context, e incoming.Entry, v tenant.IncomingVerdict, r readAtStart, rep *RecoverReport) error {
 	rep.Rechecked++
 	from, via := releaseOf(e, v)
-	f, err := p.landedFile(e)
+	f, err := r.file, r.err
 	if err != nil {
 		// The disk does not give this one file: it is kept for the next
 		// start, and the tenant starts without it.
@@ -262,9 +333,8 @@ func (p *Pipeline) recheckLanded(ctx context.Context, e incoming.Entry, v tenant
 		// transfer required of it (Arrival.RequireDeidentified), before
 		// the transfer is answered (intakeAtOnce), so one landed with no
 		// row was never counted copied: the job, its item still listed,
-		// hands it in again with the requirement. Checking this copy
-		// would have to guess the requirement, which lives nowhere
-		// else.
+		// hands it in again with the requirement, so this copy is not
+		// needed (its mark, MarkAsReceived, goes with it).
 		rep.TransferLetGo++
 		return p.area.Remove(e.Path)
 	}

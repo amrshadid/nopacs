@@ -232,9 +232,9 @@ archived exactly once with the bytes sent (or held in quarantine), the
 catalog counting it once, every reception done, nothing left in the incoming
 area. The same files sent again are answered success again and archived
 once. What is not exercised: a power loss (the machine stopping with
-unwritten disk caches), and, on Windows, the separate sync of the directory
-entry is not synced separately;
-the promise for them rests on the sync before the answer, described below.
+unwritten disk caches), and Windows, where no call is documented to make a
+new name durable (below); the promise for them rests on the sync before the
+answer, described below.
 
 | Case | What you see | What is durably stored | What you resend | What the operator can do |
 |---|---|---|---|---|
@@ -254,10 +254,45 @@ answered success again.
 
 What success does not cover: until the file is archived, the incoming area
 holds its only copy, on the server's local disk, so a failure of that disk
-loses what it holds. On Windows the directory entry is not synced
-separately (NTFS journals its names), so a power loss right after the answer
-may lose the last file named. A person may reject a held file or discard a
-failed reception; each needs a reason and is audited.
+loses what it holds.
+
+On Windows the file's bytes are flushed before the answer as everywhere
+(FlushFileBuffers), and its name as far as Windows lets a service that is not
+an administrator: the file is flushed again under its new name, as
+PostgreSQL does after a rename, and its directory is flushed through a
+handle opened for writing (PostgreSQL opens the directory for reading on
+Windows and ignores the error; neither is a documented promise). Microsoft
+documents no call that makes a new name durable at a known moment, so a
+power loss right after the answer can still undo the last rename. The server
+never removes what that leaves, and never archives it either: a file cut
+short between two DICOM elements reads as a whole file, so only a person can
+tell an acknowledged file from one the sender never finished. At its next
+start a file still under its first name (`.tmp`) is held in quarantine as
+`landing_unfinished`, byte for byte, and the log names it as an error. Look
+at it (`nopacs quarantine show <tenant> <id> --header`): its size, its
+elements, and for an image its Pixel Data. Release it when it is whole; it is
+then checked as a file just received, so one cut inside an element is held
+again, and an image (it has Rows) with no Pixel Data, Float Pixel Data or
+Double Float Pixel Data, whose pixels never arrived, is held again as
+`landing_unfinished` with the cause `no_pixel_data`. Those checks catch only
+part of what a cut leaves: a file that is not an image, or one cut after its
+pixels (a file whose last elements follow its Pixel Data), passes them. A
+release is your judgment that the file is whole, so look before you release,
+and reject it when it is cut short. At a receiver that de-identifies, the
+record is protected as every hold there is, and is released only through a
+receiver that de-identifies. A file a transfer job was handing in is not
+held: the job was never told it was received and hands it in again. A file
+under its first name that the database already names was whole (its row is
+written only after the rename) and is recorded as usual. What the server
+cannot bring back is a file whose very creation the power loss undid. A
+Windows site that receives clinical data
+should run the server on an uninterruptible power supply or a disk with
+power-loss protection, or run it on Linux, where the directory's sync makes
+the name durable. When Windows refuses the directory flush for the service's
+account, the log says so once at the first refusal.
+
+A person may reject a held file or discard a failed reception; each needs a
+reason and is audited.
 
 ### When the database lost the last rows
 
@@ -281,8 +316,10 @@ held in quarantine with its bytes. One of data a delete removed is held as
 `unrouted`. One the archive holds only in the other form, de-identified where the
 receiver archives as received or the other way round, is held as `deid_failed`
 for a person to decide: it can be released only through a receiver that
-de-identifies, so to archive it as received, send it again. One that came through a transfer is archived only
-de-identified. The log names each by its receiver and the file's id, and counts
+de-identifies, so to archive it as received, send it again. One that came through a transfer is archived as
+received only when the mark the server wrote beside it, before its row, says
+its transfer did not require it de-identified; without that mark, whole and
+readable, it is archived only de-identified, or held as `deid_failed`. The log names each by its receiver and the file's id, and counts
 them under `taken_in`. When the database cannot be read, the start fails, and no
 file it could not judge is removed.
 

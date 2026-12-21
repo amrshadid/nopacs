@@ -34,6 +34,34 @@ All notable changes to nopacs are written here. The form is
 - A search's series rows now carry `defacing`, as `ListSeries` and
   `GetSeries` do.
 
+- On Windows a received file is flushed again under its new name before the
+  sender is answered, and its directory is flushed through a handle opened
+  for writing, where the account and file system allow it (a refusal is
+  logged once). A file a power loss left under the name it had while being
+  written is never removed at start and never archived: it is held in
+  quarantine with its bytes, as `landing_unfinished`, its record protected
+  at a receiver that de-identifies (and at a receiver since removed), for a
+  person to look at; a transfer job's such file is let go, as the job hands
+  it in again, and one the database already names is recorded as usual. A
+  release checks it as a file just received and holds again an image whose
+  pixel data never arrived (`no_pixel_data`); a file that is not an image,
+  or one cut after its pixels, passes that check, so a release is the
+  person's judgment that the file is whole
+  ([Receiving](https://nopacs.shadid.dev/docs/use/receiving#when-a-sender-may-delete-its-copy)).
+- A file of a transfer that did not require de-identification, whose row a
+  database put back to an earlier time lost, is archived as received again
+  at start, by a mark written beside it before its row; without the mark,
+  whole and readable, it is archived only de-identified or held.
+- A retry of a reception that had let a duplicate's copy go before it failed,
+  directly or through earlier retries, ends done with that file counted a
+  duplicate, no longer quarantined with the file held as lost.
+- The start reads the files the database does not name a few at a time.
+
+### Added
+
+- The quarantine reason `landing_unfinished`
+  (`QUARANTINE_REASON_LANDING_UNFINISHED` in the API).
+
 ## [0.1.0-rc.2] - 2026-12-20
 
 The second pre-release, for trying nopacs with synthetic or public test data.

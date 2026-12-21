@@ -42,6 +42,7 @@ func TestQuarantineNextCoversEveryReason(t *testing.T) {
 		"REPAIRS_DAMAGED":        {"correction replace lab1 q1", "reject lab1 q1"},
 		"RECORD_REFUSED":         {"refused", "release lab1 q1"},
 		"DEFACE_FAILED":          {"face removed", "receiver update lab1 rcv --deface on", "release lab1 q1", "reject lab1 q1"},
+		"LANDING_UNFINISHED":     {"quarantine show lab1 q1 --header", "Pixel Data", "release lab1 q1", "reject lab1 q1"},
 	}
 	details := map[string]string{
 		"sop_class_uid": "1.2.3", "limit": "1024", "offset": "132", "attribute": "StudyInstanceUID", "storage": "main",
@@ -99,6 +100,18 @@ func TestQuarantineNextNeverPromisesAReleaseThatFails(t *testing.T) {
 	got := output.QuarantineNext("lab1", &v1.QuarantinedFile{Id: "q1", Reason: v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, State: held, Receiver: "rcv"})
 	if !strings.Contains(got, "a release is refused") || strings.Contains(got, "quarantine release lab1 q1") {
 		t.Errorf("a record without bytes is told to release: %s", got)
+	}
+}
+
+// TestQuarantineNextUnfinishedWithoutPixels guards the step for a file held
+// again at its release as an image whose pixel data never arrived: a
+// release would hold it again, so only a reject and a send again are
+// offered.
+func TestQuarantineNextUnfinishedWithoutPixels(t *testing.T) {
+	got := output.QuarantineNext("lab1", &v1.QuarantinedFile{Id: "q1", Reason: v1.QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED,
+		State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "rcv", ContentKept: true, Details: map[string]string{"cause": "no_pixel_data"}})
+	if strings.Contains(got, "quarantine release lab1 q1") || !strings.Contains(got, "quarantine reject lab1 q1") || !strings.Contains(got, "never arrived") {
+		t.Errorf("the step for an image with no pixel data:\n%s", got)
 	}
 }
 

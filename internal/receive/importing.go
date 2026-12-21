@@ -57,6 +57,16 @@ const maxClosedRetries = 4
 // ReasonLeaseLost for a lease lost, and Refused for anything else (the
 // database, a check that could not decide).
 func (p *Pipeline) intakeAtOnce(ctx context.Context, l landed, imp *tenant.ImportArrival) Outcome {
+	if imp == nil && !l.told.RequireDeidentified {
+		// Beside the file before its row, for a start that finds the file
+		// and not the row, lost with a database put back to an earlier
+		// time (takeInAgain). Without the mark such a file is judged as
+		// one that must be de-identified, so one not written costs a
+		// needless hold, never a wrong archive.
+		if err := p.area.MarkAsReceived(l.file.Path); err != nil {
+			p.log.Warn("a transfer's file could not be marked as not required de-identified; a start that finds it with no row holds it", "reason", safe(err))
+		}
+	}
 	for range maxClosedRetries {
 		d, err := p.check(ctx, l)
 		if err != nil {

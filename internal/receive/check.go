@@ -146,6 +146,14 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 	if reason, details := classHold(rcv, h); reason != "" {
 		return holdAtReceive(l, reason, details, h), nil
 	}
+	if released.Reason == tenant.QuarantineLandingUnfinished && h.PixelsMissing() {
+		// A file found at start still being written may be cut between
+		// two elements, which reads as whole DICOM; cut just before its
+		// pixels, it is an image whose pixels never arrived, and archiving
+		// it would put an image with no image in the archive. It is held
+		// again for the same reason, with what was found.
+		return holdAtReceive(l, tenant.QuarantineLandingUnfinished, map[string]string{"cause": tenant.LandingCauseNoPixelData}, h), nil
+	}
 	class, _ := h.UID(header.SOPClassUID)
 	studyUID, _ := h.UID(header.StudyUID)
 	inst, _ := h.UID(header.SOPInstanceUID)

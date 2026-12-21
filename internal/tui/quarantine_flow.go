@@ -60,6 +60,8 @@ func quarantineWhy(r v1.QuarantineReason) string {
 		return "it is the same file as an archived instance a scrub marked damaged or missing, so sending it again can repair it; replace the instance with it, or reject it"
 	case v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED:
 		return "the database refused to record it, so its bytes are kept here; fix what the refusal names (see the record's details), then release it"
+	case v1.QuarantineReason_QUARANTINE_REASON_LANDING_UNFINISHED:
+		return "it was found at a start still being written; its sender may have been told it was kept, or never finished it. Look at its header: release it when it is whole (an image with no pixel data is held again), reject it when it is cut short"
 	}
 	return "a reason this client cannot name; the record's details say more"
 }

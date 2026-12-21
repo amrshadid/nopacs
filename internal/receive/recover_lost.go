@@ -5,6 +5,7 @@ package receive
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -16,9 +17,26 @@ import (
 // lostPage is how many recorded files no row keeps are looked up at once.
 const lostPage = 500
 
+// recoverSums bounds how many files a start reads through SHA-256 at once:
+// a few, so a start that finds many files with no row is not one read
+// after another, and the disk and the processors are left to the rest of
+// the server.
+const recoverSums = 4
+
+// readAtStart is a file with no row read at start: its checksum, or why
+// the disk did not give it.
+type readAtStart struct {
+	file incoming.File
+	err  error
+}
+
 // eachJudgedPlace calls fn for each file with what the database's traces of
-// its place say (tenant.JudgeIncoming), asked a page at a time.
-func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, fn func(incoming.Entry, tenant.IncomingVerdict) error) error {
+// its place say (tenant.JudgeIncoming), asked a page at a time, and the
+// file read through SHA-256 when needs says its verdict needs it. The reads
+// of a page run up to recoverSums at once before fn is called for any of
+// its files; fn is called one file at a time, in order.
+func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, needs func(tenant.IncomingVerdict) bool,
+	fn func(incoming.Entry, tenant.IncomingVerdict, readAtStart) error) error {
 	for start := 0; start < len(files); start += lostPage {
 		page := files[start:min(start+lostPage, len(files))]
 		paths := make([]string, len(page))
@@ -30,8 +48,24 @@ func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, 
 			return err
 		}
 		verdicts := tenant.JudgeIncoming(traces)
-		for _, e := range page {
-			if err := fn(e, verdicts[e.Path]); err != nil {
+		reads := make([]readAtStart, len(page))
+		slots := make(chan struct{}, recoverSums)
+		var wg sync.WaitGroup
+		for i, e := range page {
+			if !needs(verdicts[e.Path]) {
+				continue
+			}
+			slots <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				p.at("recover.sum")
+				reads[i].file, reads[i].err = p.landedFile(e)
+				p.at("recover.summed")
+			})
+		}
+		wg.Wait()
+		for i, e := range page {
+			if err := fn(e, verdicts[e.Path], reads[i]); err != nil {
 				return err
 			}
 		}
@@ -61,11 +95,12 @@ func (p *Pipeline) eachJudgedPlace(ctx context.Context, files []incoming.Entry, 
 // next start.
 func (p *Pipeline) unkept(ctx context.Context, files []incoming.Entry, rep *RecoverReport) error {
 	objects := &objectLook{p: p, silent: map[string]bool{}}
-	return p.eachJudgedPlace(ctx, files, func(e incoming.Entry, v tenant.IncomingVerdict) error {
+	kept := func(v tenant.IncomingVerdict) bool { return !v.LetGo }
+	return p.eachJudgedPlace(ctx, files, kept, func(e incoming.Entry, v tenant.IncomingVerdict, r readAtStart) error {
 		if v.LetGo {
 			return p.removeLetGo(e, rep)
 		}
-		f, err := p.landedFile(e)
+		f, err := r.file, r.err
 		if err != nil {
 			// The disk does not give this file: it is kept and looked
 			// at again at the next start, and the others are not kept
@@ -129,13 +164,15 @@ func (p *Pipeline) takingIn(e incoming.Entry, rep *RecoverReport) {
 //
 //   - released from a record into no reception, it is checked as that
 //     release (releaseOf), as a landed one is;
-//   - at a receiver of type job, whether its transfer required it
-//     de-identified is not known, so it is required: archived
-//     de-identified, or held;
+//   - at a receiver of type job, it is required de-identified (archived
+//     de-identified, or held) unless the mark written beside it before its
+//     row says its transfer did not require it (MarkAsReceived): the row
+//     that said so is lost, and without the mark, whole and readable, the
+//     requirement is not known;
 //   - at an import receiver, its path is not known: a naming rule that uses
 //     the path's parts finds one missing, and the file is held.
 func (p *Pipeline) takeInAgain(ctx context.Context, e incoming.Entry, l landed, rcv tenant.Receiver, rep *RecoverReport) {
-	l.told.RequireDeidentified = l.releasedFrom == "" && rcv.Type == tenant.ReceiverJob
+	l.told.RequireDeidentified = l.releasedFrom == "" && rcv.Type == tenant.ReceiverJob && !p.area.MarkedAsReceived(e.Path)
 	p.takingIn(e, rep)
 	p.intakeNow(ctx, l)
 }

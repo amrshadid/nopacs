@@ -508,6 +508,22 @@ enum QuarantineReason {
   // mask_outside_head, mask_in_brain, tilt, gap, partial_head, ...), or
   // contours_reference_defaced for an RT Structure Set.
   QUARANTINE_REASON_DEFACE_FAILED = 23;
+
+  // The file was found at the server's start under the name it had while
+  // being written, on a system where a power loss can undo the rename made
+  // before its sender was answered (Windows). It may be a file its sender
+  // was told was kept, or one the sender never finished: a file cut
+  // between two elements reads as whole DICOM, so the server cannot tell
+  // the two apart and never archives it on its own. Its bytes are kept. A
+  // release runs it through the receiver's checks as a file just received,
+  // and holds it again for this reason, with the detail "cause"
+  // "no_pixel_data", when it is an image (it has Rows (0028,0010)) that
+  // holds no pixel data element: its pixels never arrived. A file cut
+  // between two other elements can still pass, so a person looks at it
+  // first, releases it when it is whole, and rejects it when it is cut
+  // short. A file held at start has no details, and its record names none
+  // of its UIDs, so that a release always checks it again.
+  QUARANTINE_REASON_LANDING_UNFINISHED = 24;
 }
 
 // QuarantineState is what has been decided about a quarantined file.
