@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/amrshadid/nopacs/internal/server"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 )
 
 // account returns the current user as DOMAIN\name, the form icacls prints,
@@ -67,17 +67,17 @@ func aclEntries(t *testing.T, path string) []string {
 func TestRunDirACLWindows(t *testing.T) {
 	me := account(t)
 	e := newEnv(t, options{noNetwork: true})
-	run := server.RunDir(e.dir)
+	run := instdir.RunDir(e.dir)
 	entries := aclEntries(t, run)
 	if len(entries) != 1 || !strings.EqualFold(entries[0], me+":(OI)(CI)(F)") {
 		t.Fatalf("run\\ grants %q, want only %s:(OI)(CI)(F)", entries, me)
 	}
-	sock := aclEntries(t, server.SocketPath(e.dir))
+	sock := aclEntries(t, instdir.SocketPath(e.dir))
 	if len(sock) != 1 || !strings.HasPrefix(strings.ToLower(sock[0]), strings.ToLower(me)+":") {
 		t.Fatalf("the socket grants %q, want only %s", sock, me)
 	}
 	t.Logf("run\\: %q; socket: %q", entries, sock)
-	c, err := net.Dial("unix", server.SocketPath(e.dir))
+	c, err := net.Dial("unix", instdir.SocketPath(e.dir))
 	if err != nil {
 		t.Fatalf("the server's own user cannot connect: %v", err)
 	}
@@ -91,14 +91,14 @@ func TestRunDirACLWindows(t *testing.T) {
 func TestRunDirNarrowedWindows(t *testing.T) {
 	me := account(t)
 	dir := shortTempDir(t)
-	run := server.RunDir(dir)
+	run := instdir.RunDir(dir)
 	if out, err := exec.Command("cmd", "/c", "mkdir", run).CombinedOutput(); err != nil { //nolint:gosec // G204: the test's own path.
 		t.Fatalf("mkdir: %v\n%s", err, out)
 	}
 	if before := aclEntries(t, run); len(before) < 2 {
 		t.Logf("the temporary directory's own list has %d entries: %q", len(before), before)
 	}
-	if err := server.EnsurePrivateDir(run); err != nil {
+	if err := instdir.EnsurePrivateDir(run); err != nil {
 		t.Fatal(err)
 	}
 	after := aclEntries(t, run)

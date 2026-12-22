@@ -18,10 +18,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/fileerr"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -222,7 +222,7 @@ func Restore(ctx context.Context, cfg RestoreConfig) (Report, error) {
 	// Last: the server starts only on a data directory with its id, so a
 	// restore stopped before here leaves one the server refuses, and the
 	// marker, removed only once the id is written, says why.
-	if err := server.WriteInstallationID(cfg.DataDir, v.Header.Installation); err != nil {
+	if err := installation.WriteInstallationID(cfg.DataDir, v.Header.Installation); err != nil {
 		return rep, err
 	}
 	if err := os.Remove(MarkerPath(cfg.DataDir)); err != nil {
@@ -285,7 +285,7 @@ const MarkerName = "restoring"
 
 // MarkerPath returns the path of the restore's marker in dataDir.
 func MarkerPath(dataDir string) string {
-	return filepath.Join(server.RunDir(dataDir), MarkerName)
+	return filepath.Join(installation.RunDir(dataDir), MarkerName)
 }
 
 // Interrupted reports whether a restore was interrupted in dataDir: its
@@ -320,7 +320,7 @@ func checkEmptyDir(dir, keyFile string) error {
 		if inside && e.Name() == keyFileName {
 			continue
 		}
-		if e.Name() == filepath.Base(server.RunDir(dir)) && onlyLock(server.RunDir(dir)) {
+		if e.Name() == filepath.Base(installation.RunDir(dir)) && onlyLock(installation.RunDir(dir)) {
 			continue
 		}
 		return fault.New(fault.Conflict, "backup: the data directory "+dir+" is not empty ("+e.Name()+" is there); a restore writes only into an empty one")
@@ -332,7 +332,7 @@ func checkEmptyDir(dir, keyFile string) error {
 // nothing else.
 func onlyLock(run string) bool {
 	entries, err := os.ReadDir(run)
-	return err == nil && len(entries) == 1 && entries[0].Name() == server.LockName
+	return err == nil && len(entries) == 1 && entries[0].Name() == installation.LockName
 }
 
 // CheckVersions refuses a backup with a section made from another baseline
@@ -375,14 +375,14 @@ func (v Verified) CheckVersions() error {
 // server takes, so no server and no second restore runs on it), checks
 // again that it is empty, now that no other restore can be writing it, and
 // writes the restore's marker before anything else.
-func lockDir(dir, keyFile string) (*server.Lock, error) {
+func lockDir(dir, keyFile string) (*installation.Lock, error) {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { //nolint:gosec // G301: the parent of the data directory is the operator's; the data directory itself is private.
 		return nil, fault.Wrap(fault.Internal, err, "backup: the parent of "+dir+" cannot be made"+fileerr.Why(err))
 	}
-	if err := server.EnsurePrivateDir(dir); err != nil {
+	if err := installation.EnsurePrivateDir(dir); err != nil {
 		return nil, err
 	}
-	lock, err := server.TakeLock(dir)
+	lock, err := installation.TakeLock(dir)
 	if fault.KindOf(err) == fault.Conflict {
 		return nil, prefixed(err, "backup: the data directory "+dir+" is locked by another process, a server or another restore: ")
 	}
@@ -404,7 +404,7 @@ func lockDir(dir, keyFile string) (*server.Lock, error) {
 // private, and copies the key file into it when it is elsewhere.
 func prepareDir(dir, keyFile string) error {
 	for _, sub := range []string{driver.TenantsDir, "run"} {
-		if err := server.EnsurePrivateDir(filepath.Join(dir, sub)); err != nil {
+		if err := installation.EnsurePrivateDir(filepath.Join(dir, sub)); err != nil {
 			return err
 		}
 	}
@@ -590,16 +590,16 @@ func (c *checkedSection) Sequences() (map[string]int64, error) {
 
 // checkIdentity refuses a master that is not the installation the header
 // names, or whose key check the key file does not open.
-func checkIdentity(ctx context.Context, m master.Store, keys *secret.Keys, installation string) error {
-	id, err := m.Setting(ctx, server.InstallationIDSetting)
-	if err != nil || id != installation {
+func checkIdentity(ctx context.Context, m master.Store, keys *secret.Keys, installationID string) error {
+	id, err := m.Setting(ctx, installation.InstallationIDSetting)
+	if err != nil || id != installationID {
 		return fault.New(fault.Invalid, "backup: the master database in the backup is not the installation its header names")
 	}
-	check, err := m.Setting(ctx, server.KeyCheckSetting)
+	check, err := m.Setting(ctx, installation.KeyCheckSetting)
 	if err != nil {
 		return fault.New(fault.Invalid, "backup: the master database in the backup has no key check")
 	}
-	return server.CheckKeyFile(keys, id, check)
+	return installation.CheckKeyFile(keys, id, check)
 }
 
 // OpenTenant opens a tenant's database, of the type and at the address its

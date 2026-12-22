@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/backup"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/servecmd"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // TestBackupCommands guards "nopacs-server backup create", "nopacs-server backup verify"
@@ -84,8 +84,8 @@ func TestBackupCommands(t *testing.T) {
 			t.Fatalf("restore does not say %q:\n%s", want, text)
 		}
 	}
-	a, _ := server.ReadInstallationID(dir)
-	b, err := server.ReadInstallationID(target)
+	a, _ := installation.ReadInstallationID(dir)
+	b, err := installation.ReadInstallationID(target)
 	if err != nil || a != b {
 		t.Fatalf("the restored directory's id is %q (%v), want %q", b, err, a)
 	}
@@ -212,10 +212,10 @@ func TestRestoreThatStopsSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := shortDir(t)
-	if err := server.EnsurePrivateDir(target); err != nil {
+	if err := installation.EnsurePrivateDir(target); err != nil {
 		t.Fatal(err)
 	}
-	held, err := server.TakeLock(target)
+	held, err := installation.TakeLock(target)
 	if err != nil {
 		t.Fatal(err)
 	}

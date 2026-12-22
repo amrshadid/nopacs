@@ -21,12 +21,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/driver"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -88,7 +88,7 @@ func newRig(t testing.TB, postgres bool) *rig {
 	t.Helper()
 	base := t.TempDir()
 	r := &rig{t: t, ctx: context.Background(), postgres: postgres, dataDir: filepath.Join(base, "data"), clock: fastClock{start: time.Now()}}
-	if err := server.EnsurePrivateDir(r.dataDir); err != nil {
+	if err := installation.EnsurePrivateDir(r.dataDir); err != nil {
 		t.Fatal(err)
 	}
 	r.keyPath = filepath.Join(r.dataDir, "key")
@@ -109,17 +109,17 @@ func newRig(t testing.TB, postgres bool) *rig {
 	}
 	r.openMaster()
 	r.id = randid.ID()
-	if err := r.m.SetSetting(r.ctx, server.InstallationIDSetting, r.id, r.masterAudit(), master.Server()); err != nil {
+	if err := r.m.SetSetting(r.ctx, installation.InstallationIDSetting, r.id, r.masterAudit(), master.Server()); err != nil {
 		t.Fatal(err)
 	}
-	check, err := server.SealKeyCheck(r.keys, r.id)
+	check, err := installation.SealKeyCheck(r.keys, r.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.m.SetSetting(r.ctx, server.KeyCheckSetting, check, r.masterAudit(), master.Server()); err != nil {
+	if err := r.m.SetSetting(r.ctx, installation.KeyCheckSetting, check, r.masterAudit(), master.Server()); err != nil {
 		t.Fatal(err)
 	}
-	if err := server.WriteInstallationID(r.dataDir, r.id); err != nil {
+	if err := installation.WriteInstallationID(r.dataDir, r.id); err != nil {
 		t.Fatal(err)
 	}
 	r.root = filepath.Join(base, "roots")

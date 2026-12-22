@@ -21,6 +21,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 )
@@ -132,9 +133,9 @@ type Config struct {
 	// DataDir is the installation's data directory; the local socket is
 	// <DataDir>/run/nopacs.sock.
 	DataDir string
-	// Lock is the hold on DataDir taken by TakeLock. The server releases it
+	// Lock is the hold on DataDir taken by installation.TakeLock. The server releases it
 	// last, after everything else is closed.
-	Lock *Lock
+	Lock *installation.Lock
 	// Listen is the network address, HOST:PORT; empty for no network
 	// listener. Without TLSCert and TLSKey only a loopback address is
 	// accepted.

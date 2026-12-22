@@ -17,11 +17,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/localsock"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // The names inside a data directory.
@@ -182,7 +182,7 @@ type initMaster struct {
 
 // installationMarks are the names whose presence means a directory already
 // holds an installation, or the remains of one.
-var installationMarks = []string{KeyFileName, server.IDFileName, MasterFileName, TenantsDirName, "run"}
+var installationMarks = []string{KeyFileName, installation.IDFileName, MasterFileName, TenantsDirName, "run"}
 
 // writeIdentity gives the new installation its id and its key check: a
 // random id, and the id sealed with the installation's key file, each
@@ -192,31 +192,31 @@ var installationMarks = []string{KeyFileName, server.IDFileName, MasterFileName,
 // that is not. A master that already holds an id belongs to another
 // installation and is refused.
 func writeIdentity(ctx context.Context, m master.Store, dir string, keys *secret.Keys) error {
-	if _, err := m.Setting(ctx, server.InstallationIDSetting); err == nil {
+	if _, err := m.Setting(ctx, installation.InstallationIDSetting); err == nil {
 		return fault.New(fault.Conflict, "the master database already belongs to an installation; init makes a new installation and needs an empty database")
 	} else if fault.KindOf(err) != fault.NotFound {
 		return err
 	}
 	id := randid.ID()
 	audit := master.AuditEntry{
-		ID: randid.ID(), Time: time.Now().UTC(), Method: "nopacs init", Object: server.InstallationIDSetting,
+		ID: randid.ID(), Time: time.Now().UTC(), Method: "nopacs init", Object: installation.InstallationIDSetting,
 		Outcome: master.OutcomeDone, Reason: "the installation's identity, which serve checks against the data directory",
 	}
-	if err := m.SetSetting(ctx, server.InstallationIDSetting, id, audit, master.Server()); err != nil {
+	if err := m.SetSetting(ctx, installation.InstallationIDSetting, id, audit, master.Server()); err != nil {
 		return err
 	}
-	check, err := server.SealKeyCheck(keys, id)
+	check, err := installation.SealKeyCheck(keys, id)
 	if err != nil {
 		return err
 	}
 	audit = master.AuditEntry{
-		ID: randid.ID(), Time: time.Now().UTC(), Method: "nopacs init", Object: server.KeyCheckSetting,
+		ID: randid.ID(), Time: time.Now().UTC(), Method: "nopacs init", Object: installation.KeyCheckSetting,
 		Outcome: master.OutcomeDone, Reason: "the key check, which serve opens with its key file before it starts",
 	}
-	if err := m.SetSetting(ctx, server.KeyCheckSetting, check, audit, master.Server()); err != nil {
+	if err := m.SetSetting(ctx, installation.KeyCheckSetting, check, audit, master.Server()); err != nil {
 		return err
 	}
-	return server.WriteInstallationID(dir, id)
+	return installation.WriteInstallationID(dir, id)
 }
 
 // runInit makes the installation in dir. When a step fails, what this run
@@ -225,7 +225,7 @@ func writeIdentity(ctx context.Context, m master.Store, dir string, keys *secret
 func runInit(ctx context.Context, opts Options, dir, masterEnv string, asJSON bool) (err error) {
 	// serve refuses a data directory whose socket path is too long, so init
 	// refuses it first, in the same words, before it makes anything.
-	if err := localsock.CheckPath(server.SocketPath(dir)); err != nil {
+	if err := localsock.CheckPath(installation.SocketPath(dir)); err != nil {
 		return err
 	}
 	for _, name := range installationMarks {
@@ -252,7 +252,7 @@ func runInit(ctx context.Context, opts Options, dir, masterEnv string, asJSON bo
 		}
 		made = append(made, dir)
 	}
-	if err := server.EnsurePrivateDir(dir); err != nil {
+	if err := installation.EnsurePrivateDir(dir); err != nil {
 		return err
 	}
 	keyPath := filepath.Join(dir, KeyFileName)
@@ -281,14 +281,14 @@ func runInit(ctx context.Context, opts Options, dir, masterEnv string, asJSON bo
 		_ = m.Close()
 		return err
 	}
-	made = append(made, filepath.Join(dir, server.IDFileName))
+	made = append(made, filepath.Join(dir, installation.IDFileName))
 	if err := m.Close(); err != nil {
 		return fault.Wrap(fault.Internal, err, "the master database did not close cleanly")
 	}
 
 	for _, sub := range []string{TenantsDirName, "run"} {
 		p := filepath.Join(dir, sub)
-		if err := server.EnsurePrivateDir(p); err != nil {
+		if err := installation.EnsurePrivateDir(p); err != nil {
 			return err
 		}
 		made = append(made, p)
@@ -296,12 +296,12 @@ func runInit(ctx context.Context, opts Options, dir, masterEnv string, asJSON bo
 	// The lock file exists from init on, empty: serve takes it and empties
 	// it again when it stops, so a start that is refused leaves the data
 	// directory exactly as it found it.
-	lock, err := server.TakeLock(dir)
+	lock, err := installation.TakeLock(dir)
 	if err != nil {
 		return err
 	}
 	if err := lock.Release(); err != nil {
-		return fault.Wrap(fault.Internal, err, "cannot make the lock file in "+server.RunDir(dir))
+		return fault.Wrap(fault.Internal, err, "cannot make the lock file in "+installation.RunDir(dir))
 	}
 
 	if asJSON {

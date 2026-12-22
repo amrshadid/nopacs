@@ -21,8 +21,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/fileerr"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 )
 
@@ -167,7 +167,7 @@ func runBackupCreate(ctx context.Context, opts Options, dir, masterEnv, out stri
 	if err := checkMade(dir, masterEnv); err != nil {
 		return err
 	}
-	lock, err := server.TakeLock(dir)
+	lock, err := installation.TakeLock(dir)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func runBackupCreate(ctx context.Context, opts Options, dir, masterEnv, out stri
 	if err := checkKeyFile(ctx, m, dir, keys); err != nil {
 		return err
 	}
-	id, err := server.ReadInstallationID(dir)
+	id, err := installation.ReadInstallationID(dir)
 	if err != nil {
 		return err
 	}

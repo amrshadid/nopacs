@@ -18,12 +18,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -42,7 +42,7 @@ type target struct {
 func newTarget(t *testing.T, r *rig) *target {
 	t.Helper()
 	tg := &target{dataDir: filepath.Join(t.TempDir(), "data")}
-	if err := server.EnsurePrivateDir(tg.dataDir); err != nil {
+	if err := installation.EnsurePrivateDir(tg.dataDir); err != nil {
 		t.Fatal(err)
 	}
 	if err := secret.CreateKeyFile(filepath.Join(tg.dataDir, "key")); err != nil {
@@ -61,7 +61,7 @@ func newTarget(t *testing.T, r *rig) *target {
 		t.Fatal(err)
 	}
 	tg.m, tg.id = m, randid.ID()
-	if err := m.SetSetting(r.ctx, server.InstallationIDSetting, tg.id, r.masterAudit(), master.Server()); err != nil {
+	if err := m.SetSetting(r.ctx, installation.InstallationIDSetting, tg.id, r.masterAudit(), master.Server()); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.SetSetting(r.ctx, settings.StorageDirectoryRoots, "archive="+r.root, r.masterAudit(), master.Server()); err != nil {

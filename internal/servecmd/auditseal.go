@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/auditseal"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 )
 
@@ -21,7 +21,7 @@ import (
 // file's newest version, run every audit.seal-interval and once more at
 // stop, after the server's drain (Built.AfterDrain).
 func newSealer(d Deps, reg *registry.Registry) (*auditseal.Sealer, error) {
-	id, err := server.ReadInstallationID(d.DataDir)
+	id, err := installation.ReadInstallationID(d.DataDir)
 	if err != nil {
 		return nil, err
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/events"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/place"
@@ -109,7 +110,7 @@ func APIServices(d Deps) (Built, error) {
 			s.Poke(name)
 		}
 	}
-	installation, err := server.ReadInstallationID(d.DataDir)
+	installationID, err := installation.ReadInstallationID(d.DataDir)
 	if err != nil {
 		return Built{}, err
 	}
@@ -128,7 +129,7 @@ func APIServices(d Deps) (Built, error) {
 	// Set when a step of the stop before the liveness records' last write
 	// fails to end, so they are not marked stopped (noteStop).
 	unclean := &atomic.Bool{}
-	ownerCheck := backup.OwnerCheck{Installation: installation, Keys: d.Keys, Alive: alive,
+	ownerCheck := backup.OwnerCheck{Installation: installationID, Keys: d.Keys, Alive: alive,
 		Opener: place.Opener{Values: settingvalue.Reader{Master: d.Master}, Keys: d.Keys, StaleUploadAge: -1, Cleanups: cleanups}}
 	reg, err := registry.New(registry.Config{
 		// A tenant a check fences stops its background work at once, not at
@@ -215,7 +216,7 @@ func APIServices(d Deps) (Built, error) {
 	// purges do. One lock per tenant serializes every advance of its owner
 	// records (an export's, a reclaim's, a switch's).
 	owners := &ownerLocks{}
-	work, err := newTenantWork(d, reg, cleanups, installation, owners)
+	work, err := newTenantWork(d, reg, cleanups, installationID, owners)
 	if err != nil {
 		_ = feeds.Close()
 		closeRegistry(reg)
@@ -314,12 +315,12 @@ func APIServices(d Deps) (Built, error) {
 	h, err := api.New(api.Config{Access: d.Access, Registry: reg, Master: d.Master, NewID: randid.ID, Log: d.Log, Keys: d.Keys, Now: clock.Now,
 		Receivers: receiverHealth{sup}, Live: receiverHealth{sup}, Feeds: feeds, Incoming: pipelineDecisions{sup}, Headers: heldHeaders{sup}, HeldFiles: heldHeaders{sup}, STOW: stowReceivers,
 		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds, work: work}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
-		Installation: installation, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
+		Installation: installationID, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
 		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work, sealer: sealer}, StorageCleanups: cleanups, SealPause: sealer.Pause,
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
 		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
-		TLSDir:   func(tenantName string) string { return server.TLSDir(d.DataDir, tenantName) },
+		TLSDir:   func(tenantName string) string { return installation.TLSDir(d.DataDir, tenantName) },
 		// A switch request runs through the tenant's switcher, made when
 		// its reception pipeline starts; none yet is answered as the
 		// server not ready for it, never as a nil switcher.
@@ -561,7 +562,7 @@ func tenantAreas(dataDir string) func(name string) []registry.Area {
 		return []registry.Area{
 			{Dir: filepath.Join(dataDir, IncomingDirName, name),
 				Holds: "files a removed tenant of that name received or quarantined (its incoming area)"},
-			{Dir: server.TLSDir(dataDir, name),
+			{Dir: installation.TLSDir(dataDir, name),
 				Holds: "a removed tenant's TLS credentials (the certificates and private keys its receivers and senders present)",
 				Note:  "to give them to the new tenant on purpose, move them back once it is made"},
 		}

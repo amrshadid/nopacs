@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/sealedplace"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // Method is the audit method of a rotation's entries, and auditUser who they
@@ -201,16 +201,16 @@ func resealKeyCheck(ctx context.Context, cfg Config, keys *secret.Keys) (int64, 
 	if err != nil || current == keys.SealVersion() {
 		return 0, err
 	}
-	check, err := server.SealKeyCheck(keys, cfg.InstallationID)
+	check, err := installation.SealKeyCheck(keys, cfg.InstallationID)
 	if err != nil {
 		return 0, err
 	}
-	if err := server.CheckKeyFile(keys, cfg.InstallationID, check); err != nil {
+	if err := installation.CheckKeyFile(keys, cfg.InstallationID, check); err != nil {
 		return 0, err
 	}
 	e := entry("the key check sealed again under another version of the installation key").WithDetails("to_version", version(keys.SealVersion()))
-	e.Object = server.KeyCheckSetting
-	if err := cfg.Master.SetSetting(ctx, server.KeyCheckSetting, check, e, master.LocalOperator()); err != nil {
+	e.Object = installation.KeyCheckSetting
+	if err := cfg.Master.SetSetting(ctx, installation.KeyCheckSetting, check, e, master.LocalOperator()); err != nil {
 		return 0, err
 	}
 	return 1, nil

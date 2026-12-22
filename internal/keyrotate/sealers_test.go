@@ -34,12 +34,13 @@ var sealers = map[string]struct {
 	"internal/place.SealWebhookCredential": {kind: master.SealedWebhookCredential},
 	"internal/place.SealCommitmentRequest": {kind: master.SealedCommitmentRequest},
 	"internal/place.SealWorklistStep":      {kind: master.SealedWorklistStep},
-	"internal/server.SealKeyCheck":         {reason: "the key check, a setting of the master, which a rotation seals again by itself"},
+	"internal/installation.SealKeyCheck":   {reason: "the key check, a setting of the master, which a rotation seals again by itself"},
 	"internal/keyrotate.reseal":            {reason: "the rotation"},
 	"internal/backup.carry":                {reason: "an export's rows, sealed again between the key file and the transfer key"},
 	"internal/api.sealPageToken":           {reason: "a page token, kept nowhere, which names its version"},
 	"internal/cli/mcpgate.seal":            {reason: "the assistants' gateway seals with a key file of its own"},
 	"internal/cli/mcpgate.loadFamilies":    {reason: "the assistants' gateway seals with a key file of its own"},
+	"internal/cli/mcpgate.RotateKeyFile":   {reason: "the assistants' gateway rotates a key file of its own (nopacs mcp rotate-key)"},
 }
 
 // TestEveryCallerThatSealsIsCovered guards the list of what a rotation seals

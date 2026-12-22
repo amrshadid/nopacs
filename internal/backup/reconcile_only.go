@@ -13,9 +13,9 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -54,7 +54,7 @@ const ReconcileMarkerName = "reconciling"
 
 // ReconcileMarkerPath returns the path of the reconcile's marker in dataDir.
 func ReconcileMarkerPath(dataDir string) string {
-	return filepath.Join(server.RunDir(dataDir), ReconcileMarkerName)
+	return filepath.Join(installation.RunDir(dataDir), ReconcileMarkerName)
 }
 
 // ReconcileInterrupted reports whether a reconcile of a site's own copy was
@@ -176,7 +176,7 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 	if _, err := os.Stat(cfg.DataDir); err != nil {
 		return Report{}, fault.Wrap(fault.Invalid, err, "backup: the data directory "+cfg.DataDir+" cannot be read; a reconcile runs on the installation in place")
 	}
-	lock, err := server.TakeLock(cfg.DataDir)
+	lock, err := installation.TakeLock(cfg.DataDir)
 	if fault.KindOf(err) == fault.Conflict {
 		return Report{}, prefixed(err, "backup: the data directory "+cfg.DataDir+" is locked by another process, a server or a restore: stop it first; ")
 	}
@@ -267,8 +267,8 @@ func ReconcileOnly(ctx context.Context, cfg ReconcileConfig) (Report, error) {
 		return rep, err
 	}
 	l.close()
-	if _, err := server.ReadInstallationID(cfg.DataDir); fault.KindOf(err) == fault.NotFound {
-		if err := server.WriteInstallationID(cfg.DataDir, id); err != nil {
+	if _, err := installation.ReadInstallationID(cfg.DataDir); fault.KindOf(err) == fault.NotFound {
+		if err := installation.WriteInstallationID(cfg.DataDir, id); err != nil {
 			return rep, err
 		}
 	}
@@ -296,7 +296,7 @@ func openInPlace(ctx context.Context, cfg RestoreConfig) (*loaded, string, error
 	if err := refuseEmpty(ctx, m, "the master database"); err != nil {
 		return l, "", err
 	}
-	id, err := m.Setting(ctx, server.InstallationIDSetting)
+	id, err := m.Setting(ctx, installation.InstallationIDSetting)
 	if fault.KindOf(err) == fault.NotFound {
 		return l, "", fault.New(fault.Invalid, "backup: the master database holds no installation id: it is not an installation's master; "+
 			"check the address (--master-env)")
@@ -307,7 +307,7 @@ func openInPlace(ctx context.Context, cfg RestoreConfig) (*loaded, string, error
 	if err := checkIdentity(ctx, m, cfg.Keys, id); err != nil {
 		return l, "", err
 	}
-	switch got, err := server.ReadInstallationID(cfg.DataDir); {
+	switch got, err := installation.ReadInstallationID(cfg.DataDir); {
 	case err == nil && got != id:
 		return l, "", fault.New(fault.Invalid, "backup: the master database belongs to another installation than the data directory "+cfg.DataDir+
 			"; check the address (--master-env) and the data directory")

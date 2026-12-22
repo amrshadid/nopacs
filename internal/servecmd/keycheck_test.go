@@ -23,10 +23,10 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/servecmd"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // snapshot returns every file and directory under dir with the SHA-256 of
@@ -144,7 +144,7 @@ func TestWrongKeyFileRefused(t *testing.T) {
 	swapKeyFile(t, other, dir)
 	before := snapshot(t, dir)
 	err := serveRefused(t, dir)
-	if !strings.Contains(err.Error(), server.MessageWrongKeyFile) {
+	if !strings.Contains(err.Error(), installation.MessageWrongKeyFile) {
 		t.Fatalf("serve with another key file: %v", err)
 	}
 	sameSnapshot(t, before, snapshot(t, dir))
@@ -153,11 +153,11 @@ func TestWrongKeyFileRefused(t *testing.T) {
 	// test's: what it writes in the lock file while it holds the lock must
 	// be gone when it has exited.
 	c := startChild(t, "serve", "--data-dir", dir)
-	if code := childExit(t, c); code != 1 || !strings.Contains(c.logText(), server.MessageWrongKeyFile) {
+	if code := childExit(t, c); code != 1 || !strings.Contains(c.logText(), installation.MessageWrongKeyFile) {
 		t.Fatalf("serve as a process with another key file: exit %d, %s", code, c.logText())
 	}
 	sameSnapshot(t, before, snapshot(t, dir))
-	if _, err := os.Stat(server.SocketPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(installation.SocketPath(dir)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("the refused serve made its socket")
 	}
 	t.Logf("refused: %s", strings.TrimSpace(c.logText()))
@@ -203,7 +203,7 @@ func TestNoKeyCheckRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.UnsetSetting(ctx, server.KeyCheckSetting, master.AuditEntry{
+	if _, err := m.UnsetSetting(ctx, installation.KeyCheckSetting, master.AuditEntry{
 		ID: randid.ID(), Time: time.Now().UTC(), Method: "test", Outcome: master.OutcomeDone,
 	}, master.LocalOperator()); err != nil {
 		t.Fatal(err)
@@ -213,7 +213,7 @@ func TestNoKeyCheckRefused(t *testing.T) {
 	}
 	before := snapshot(t, dir)
 	err = serveRefused(t, dir)
-	if !strings.Contains(err.Error(), server.MessageNoKeyCheck) {
+	if !strings.Contains(err.Error(), installation.MessageNoKeyCheck) {
 		t.Fatalf("serve with no key check: %v", err)
 	}
 	sameSnapshot(t, before, snapshot(t, dir))
@@ -260,7 +260,7 @@ func TestWrongKeyFileLeavesTenants(t *testing.T) {
 
 	swapKeyFile(t, other, dir)
 	before := snapshot(t, dir)
-	if err := serveRefused(t, dir); !strings.Contains(err.Error(), server.MessageWrongKeyFile) {
+	if err := serveRefused(t, dir); !strings.Contains(err.Error(), installation.MessageWrongKeyFile) {
 		t.Fatalf("serve with another key file: %v", err)
 	}
 	sameSnapshot(t, before, snapshot(t, dir))

@@ -25,9 +25,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/servecmd"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
@@ -295,7 +295,7 @@ func socketClient(dir string) *http.Client {
 	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
-			return d.DialContext(ctx, "unix", server.SocketPath(dir))
+			return d.DialContext(ctx, "unix", installation.SocketPath(dir))
 		},
 	}}
 }

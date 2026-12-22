@@ -6,7 +6,8 @@ package server
 
 import (
 	"net"
-	"syscall"
+
+	"github.com/amrshadid/nopacs/internal/installation"
 )
 
 // peerUser returns the server's own user for every local socket connection
@@ -20,7 +21,7 @@ import (
 // tied to the connection the way SO_PEERCRED's is. That is not reliable
 // enough to be called a check, so it is not used.
 //
-// The guard on Windows is therefore <data-dir>\run itself: ensurePrivateDir
+// The guard on Windows is therefore <data-dir>\run itself: installation.EnsurePrivateDir
 // gives it, at every start, a protected access list that grants the
 // server's user alone, which the socket file inherits; a process of another
 // user cannot open the socket to connect. The documentation of the package
@@ -32,25 +33,11 @@ func peerUser(net.Conn) (string, error) {
 // systemUser returns the security identifier (SID) of the user the server
 // runs as, which access.LocalOperator records in the audit log.
 func systemUser() string {
-	sid, err := currentSID()
+	sid, err := installation.CurrentSID()
 	if err != nil {
 		return ""
 	}
 	return sid
-}
-
-// currentSID returns the SID of the process's user, as a string.
-func currentSID() (string, error) {
-	tok, err := syscall.OpenCurrentProcessToken()
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = tok.Close() }()
-	u, err := tok.GetTokenUser()
-	if err != nil {
-		return "", err
-	}
-	return u.User.Sid.String()
 }
 
 // peerCheck says, for the documentation and the log, how the local socket's

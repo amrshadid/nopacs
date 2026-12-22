@@ -17,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/receive"
@@ -25,13 +26,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive/stow"
 	"github.com/amrshadid/nopacs/internal/receive/supervise"
 	"github.com/amrshadid/nopacs/internal/registry"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
 // IncomingDirName holds the incoming area: <data-dir>/incoming/<tenant>.
-// Each tenant's receiver certificates are in server.TLSDir.
+// Each tenant's receiver certificates are in installation.TLSDir.
 const IncomingDirName = "incoming"
 
 // Runner is a part of the server that runs beside the API: started once the
@@ -204,7 +204,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			}
 			return dimse.New(dimse.Config{
 				Receiver: spec.Receiver, BindAddress: spec.BindAddress, Sink: spec.Sink,
-				TLSDir:  server.TLSDir(d.DataDir, spec.Tenant),
+				TLSDir:  installation.TLSDir(d.DataDir, spec.Tenant),
 				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), NoContext: dimse.NoContext(spec.NoContext), Refused: dimse.Refused(spec.Refused),
 				Audit:  refusalAudit(d, reg, spec.Tenant),
 				Logger: log.With("tenant", spec.Tenant),

@@ -9,7 +9,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/brand"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/version"
 )
 
@@ -40,7 +40,7 @@ func writeMark(w io.Writer, color bool, f serveFlags) {
 		// An error here is a closed stderr; the log that follows meets it too.
 		_, _ = fmt.Fprintln(w, l)
 	}
-	_, _ = fmt.Fprintln(w, "local socket "+server.SocketPath(f.dataDir))
+	_, _ = fmt.Fprintln(w, "local socket "+installation.SocketPath(f.dataDir))
 	if f.listen != "" {
 		scheme := "http://"
 		if f.tlsCert != "" {

@@ -27,6 +27,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/server"
@@ -318,7 +319,7 @@ func TestStopAbandonsStuck(t *testing.T) {
 	if took > 3*time.Second {
 		t.Fatalf("stop took %v", took)
 	}
-	l, err := server.TakeLock(e.dir)
+	l, err := instdir.TakeLock(e.dir)
 	if err != nil {
 		t.Fatalf("the lock was not released: %v", err)
 	}
@@ -478,7 +479,7 @@ func TestStopAbandonsWhatDoesNotClose(t *testing.T) {
 	if bound := 10 * time.Second; took > bound {
 		t.Fatalf("Stop took %v with a part that does not close, past %v", took, bound)
 	}
-	lock, err := server.TakeLock(e.dir)
+	lock, err := instdir.TakeLock(e.dir)
 	if err != nil {
 		t.Fatalf("the lock was not released after the part was given up on: %v", err)
 	}
@@ -524,7 +525,7 @@ func TestRequestDuringStop(t *testing.T) {
 	if err := <-stopped; err != nil {
 		t.Fatal(err)
 	}
-	l, err := server.TakeLock(e.dir)
+	l, err := instdir.TakeLock(e.dir)
 	if err != nil {
 		t.Fatalf("the lock was not released at stop: %v", err)
 	}

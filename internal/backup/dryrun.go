@@ -13,8 +13,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/fileerr"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/place"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -203,7 +203,7 @@ func DryRun(ctx context.Context, cfg RestoreConfig) (Plan, error) {
 	if v.places.keyCheck == "" {
 		return Plan{}, fault.New(fault.Invalid, "backup: the master database in the backup has no key check")
 	}
-	if err := server.CheckKeyFile(cfg.Keys, v.places.installation, v.places.keyCheck); err != nil {
+	if err := installation.CheckKeyFile(cfg.Keys, v.places.installation, v.places.keyCheck); err != nil {
 		return Plan{}, err
 	}
 	wasRoots, _ := settings.ParseDirectoryRoots(v.places.roots)

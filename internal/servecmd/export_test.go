@@ -9,8 +9,8 @@ import (
 	"log/slog"
 	"path/filepath"
 
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/obs"
-	"github.com/amrshadid/nopacs/internal/server"
 )
 
 // ServedRoutes returns every route serve registers, with the binary's own
@@ -19,7 +19,7 @@ import (
 // them walks a route added later too. It serves nothing, and leaves dir as a
 // stop does.
 func ServedRoutes(ctx context.Context, dir string) (routes []string, err error) {
-	lock, err := server.TakeLock(dir)
+	lock, err := installation.TakeLock(dir)
 	if err != nil {
 		return nil, err
 	}

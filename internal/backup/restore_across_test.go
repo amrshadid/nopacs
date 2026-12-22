@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/amrshadid/nopacs/internal/driver"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -95,7 +95,7 @@ func TestSQLiteBackupRestoresOntoPostgres(t *testing.T) {
 	if got, err := r.p.CatalogTotals(ctx); err != nil || got != totals {
 		t.Errorf("the rebuilt catalog totals are %+v (%v), want %+v", got, err, totals)
 	}
-	if id, err := server.ReadInstallationID(target); err != nil || id != r.id {
+	if id, err := installation.ReadInstallationID(target); err != nil || id != r.id {
 		t.Errorf("the restored installation's id is %q (%v), want %q", id, err, r.id)
 	}
 	if _, err := driver.OpenMaster(ctx, address); err != nil {

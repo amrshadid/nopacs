@@ -13,7 +13,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -69,7 +69,7 @@ func TestImportRefusesAnInterruptedDataDirectory(t *testing.T) {
 	r.archive(studyFiles[:1]...)
 	tg := newTarget(t, r)
 	path, _, key := r.export()
-	if err := os.MkdirAll(server.RunDir(tg.dataDir), 0o700); err != nil {
+	if err := os.MkdirAll(installation.RunDir(tg.dataDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range []struct{ marker, advice string }{

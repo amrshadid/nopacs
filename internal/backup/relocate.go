@@ -12,9 +12,9 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -169,9 +169,9 @@ func (c *placesRows) row(table string, cols []snapshot.Column, values []any) {
 			c.p.roots = at("value")
 		case settings.StorageS3Endpoints:
 			c.p.endpoints = at("value")
-		case server.InstallationIDSetting:
+		case installation.InstallationIDSetting:
 			c.p.installation = at("value")
-		case server.KeyCheckSetting:
+		case installation.KeyCheckSetting:
 			c.p.keyCheck = at("value")
 		}
 	case c.tenant != "" && table == "storages":

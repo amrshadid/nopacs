@@ -28,6 +28,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -257,7 +258,7 @@ func localClient(t *testing.T) *connect.Client {
 	}
 	h := &servertest.Standins{Access: a, Release: make(chan struct{})}
 	t.Cleanup(func() { close(h.Release) })
-	lock, err := server.TakeLock(dir)
+	lock, err := instdir.TakeLock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func localClient(t *testing.T) *connect.Client {
 	}
 	var p http.Protocols
 	p.SetUnencryptedHTTP2(true)
-	path := server.SocketPath(dir)
+	path := instdir.SocketPath(dir)
 	hc := &http.Client{Transport: &http.Transport{
 		Protocols: &p,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

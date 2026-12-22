@@ -24,6 +24,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -213,7 +214,7 @@ func runServe(ctx context.Context, opts Options, f serveFlags) error {
 	printMark(opts, f)
 	// The lock first: a second server is refused before it opens the
 	// master database, so two servers never migrate it at once.
-	lock, err := server.TakeLock(dir)
+	lock, err := installation.TakeLock(dir)
 	if err != nil {
 		return err
 	}
@@ -282,7 +283,7 @@ func checkMade(dir, masterEnv string) error {
 		return err
 	}
 	key := exists(filepath.Join(dir, KeyFileName))
-	id := exists(filepath.Join(dir, server.IDFileName))
+	id := exists(filepath.Join(dir, installation.IDFileName))
 	db := filepath.Join(dir, MasterFileName)
 	sqlite := exists(db)
 	switch {
@@ -290,13 +291,13 @@ func checkMade(dir, masterEnv string) error {
 		return fault.New(fault.NotFound, "no installation in "+dir+"; make one with: nopacs-server init --data-dir "+dir)
 	case !key:
 		return fault.New(fault.Invalid, "the data directory "+dir+" has no key file but holds part of an installation: init was interrupted before it wrote the key file, or the key file was lost "+
-			"(and with it every secret). If init was interrupted, remove "+filepath.Join(dir, server.IDFileName)+" and "+db+"* and run init again")
+			"(and with it every secret). If init was interrupted, remove "+filepath.Join(dir, installation.IDFileName)+" and "+db+"* and run init again")
 	case !id:
 		return fault.New(fault.Invalid, "the data directory "+dir+" has a key file but no installation id: init was interrupted. Remove "+
 			filepath.Join(dir, KeyFileName)+" and "+db+"* (or empty the database --master-env names) and run init again")
 	case masterEnv == "" && !sqlite:
 		return fault.New(fault.NotFound, "no master database at "+db+": if the installation was made with --master-env, give the same flag; "+
-			"if init was interrupted, remove "+filepath.Join(dir, KeyFileName)+" and "+filepath.Join(dir, server.IDFileName)+" and run init again")
+			"if init was interrupted, remove "+filepath.Join(dir, KeyFileName)+" and "+filepath.Join(dir, installation.IDFileName)+" and run init again")
 	}
 	return nil
 }
@@ -332,11 +333,11 @@ const notOurs = "the master database is not the one this installation was made w
 // installation made by the release before, from the first migration after
 // the baseline on.
 func checkIdentity(ctx context.Context, m master.Store, dir string) error {
-	want, err := server.ReadInstallationID(dir)
+	want, err := installation.ReadInstallationID(dir)
 	if err != nil {
 		return err
 	}
-	got, err := m.Setting(ctx, server.InstallationIDSetting)
+	got, err := m.Setting(ctx, installation.InstallationIDSetting)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
 		return fault.New(fault.Invalid, notOurs+": it holds no installation id. Check the address (--master-env); if init was interrupted, run it again on an empty database")
@@ -352,24 +353,24 @@ func checkIdentity(ctx context.Context, m master.Store, dir string) error {
 // the master's key check with keys. A master with no key check (made before
 // the check existed) is refused too, since serve cannot tell then.
 func checkKeyFile(ctx context.Context, m master.Store, dir string, keys *secret.Keys) error {
-	id, err := server.ReadInstallationID(dir)
+	id, err := installation.ReadInstallationID(dir)
 	if err != nil {
 		return err
 	}
-	check, err := m.Setting(ctx, server.KeyCheckSetting)
+	check, err := m.Setting(ctx, installation.KeyCheckSetting)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
-		return fault.New(fault.Precondition, server.MessageNoKeyCheck)
+		return fault.New(fault.Precondition, installation.MessageNoKeyCheck)
 	case err != nil:
 		return err
 	}
-	return server.CheckKeyFile(keys, id, check)
+	return installation.CheckKeyFile(keys, id, check)
 }
 
 // open loads the key file, opens and migrates the master database, starts
 // the access package and builds the server. On failure it closes what it
 // opened, except the lock, which its caller releases.
-func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, lock *server.Lock, log *slog.Logger, outputs *obs.Outputs) (srv *server.Server, reception Runner, err error) {
+func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, lock *installation.Lock, log *slog.Logger, outputs *obs.Outputs) (srv *server.Server, reception Runner, err error) {
 	keys, err := secret.LoadKeyFile(keyPath)
 	if err != nil {
 		return nil, nil, err

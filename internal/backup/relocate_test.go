@@ -19,8 +19,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -232,7 +232,7 @@ func TestRestoreRefusesAPlaceTheBackupDoesNotHold(t *testing.T) {
 			}
 		})
 	}
-	if _, err := server.ReadInstallationID(filepath.Join(filepath.Dir(r.dataDir), "never")); err == nil {
+	if _, err := installation.ReadInstallationID(filepath.Join(filepath.Dir(r.dataDir), "never")); err == nil {
 		t.Fatal("a refused restore wrote an installation id")
 	}
 }

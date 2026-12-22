@@ -21,6 +21,7 @@ import (
 
 	nopacsv1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
+	instdir "github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
@@ -147,7 +148,7 @@ func TestLongMethodStallEndsTheResponse(t *testing.T) {
 
 	stall("the TLS listener", rawTLS(t, e), reader)
 	if runtime.GOOS != "windows" {
-		conn, err := net.Dial("unix", server.SocketPath(e.dir))
+		conn, err := net.Dial("unix", instdir.SocketPath(e.dir))
 		if err != nil {
 			t.Fatal(err)
 		}

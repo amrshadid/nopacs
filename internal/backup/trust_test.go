@@ -17,8 +17,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/installation"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -27,11 +27,11 @@ import (
 var pageAll = master.Page{Limit: 1000}
 
 // takeLock makes dir's parent and takes dir's lock, as a server does.
-func takeLock(dir string) (*server.Lock, error) {
+func takeLock(dir string) (*installation.Lock, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return server.TakeLock(dir)
+	return installation.TakeLock(dir)
 }
 
 // yearOne is the microseconds of 0001-01-01T00:00:00Z, which a time column

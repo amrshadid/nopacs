@@ -287,6 +287,8 @@ linters:
           deny:
             - pkg: github.com/amrshadid/nopacs/internal/server
               desc: the handlers satisfy the server's types by their shape; internal/servecmd joins the two
+            - pkg: github.com/amrshadid/nopacs/internal/installation
+              desc: the handlers do not reach an installation's data directory or its key-file check; internal/servecmd does
             - pkg: github.com/amrshadid/nopacs/internal/cli
               desc: the handlers are a library of the server; the command line is a client of the API and shares nothing with them
 
@@ -372,6 +374,8 @@ linters:
               desc: the command line does not open tenants; the server does
             - pkg: github.com/amrshadid/nopacs/internal/server
               desc: the command line is a client of the server, not part of it
+            - pkg: github.com/amrshadid/nopacs/internal/installation
+              desc: the command line does not touch an installation's data directory; the server's commands do
             - pkg: github.com/amrshadid/nopacs/internal/servecmd
               desc: the commands that run the server are the nopacs-server program's
 

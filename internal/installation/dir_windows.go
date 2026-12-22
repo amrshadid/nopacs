@@ -2,7 +2,7 @@
 
 //go:build windows
 
-package server
+package installation
 
 import (
 	"errors"
@@ -43,8 +43,8 @@ const (
 // protected from what its parent would pass down, and inherited by what is
 // made inside it (the socket file, the lock). It is set at every start,
 // rather than checked, so a directory someone widened is narrowed again.
-// This access list is the only guard of the local socket on Windows (see
-// peer_windows.go). The parent must exist.
+// This access list is the only guard of the local socket on Windows. The
+// parent must exist.
 func EnsurePrivateDir(dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return fault.Wrap(fault.Internal, err, "server: cannot make the directory "+dir+fileerr.Why(err))
@@ -62,13 +62,10 @@ func EnsurePrivateDir(dir string) error {
 	return nil
 }
 
-// ensurePrivateDir is EnsurePrivateDir, under the name the listener uses.
-func ensurePrivateDir(dir string) error { return EnsurePrivateDir(dir) }
-
 // setPrivateDACL sets on path a protected DACL with one entry: full control
 // for the current user, inherited by files and directories inside (OICI).
 func setPrivateDACL(path string) error {
-	sid, err := currentSID()
+	sid, err := CurrentSID()
 	if err != nil {
 		return err
 	}
@@ -100,16 +97,18 @@ func setPrivateDACL(path string) error {
 	return nil
 }
 
-// restrictSocket does nothing on Windows: the socket file inherits the
-// directory's private access list.
-func restrictSocket(string) error { return nil }
-
-// isSocketFile reports whether info may be a socket. Windows reports an
-// AF_UNIX socket file as a reparse point, which Go has shown as different
-// modes across releases, so anything that is not a directory counts; the
-// dial before removal is what protects a live socket.
-func isSocketFile(info fs.FileInfo) bool { return !info.IsDir() }
-
-// dirGuard says how the local socket's directory is kept private on this
-// system.
-const dirGuard = "a protected access list granting the server's user alone"
+// CurrentSID returns the SID of the process's user, as a string: the user
+// the private directory's access list grants, and the one the server records
+// for a local socket caller on Windows.
+func CurrentSID() (string, error) {
+	tok, err := syscall.OpenCurrentProcessToken()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tok.Close() }()
+	u, err := tok.GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String()
+}

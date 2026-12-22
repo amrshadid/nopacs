@@ -124,8 +124,8 @@ func TestTestSupportIsNotLinked(t *testing.T) {
 }
 
 // serverSide are the packages the command line must never be built from: the
-// database and storage drivers, the registry that opens tenants, the server and
-// the commands that run it. The command line is a client of the API, so it can
+// database and storage drivers, the registry that opens tenants, the server, an
+// installation's data directory and the commands that run it. The command line is a client of the API, so it can
 // sit on a machine that must never hold the server, its drivers or its data;
 // the same list is fenced by path in the lint configuration.
 var serverSide = []string{
@@ -135,6 +135,7 @@ var serverSide = []string{
 	"/internal/registry",
 	"/internal/server",
 	"/internal/servecmd",
+	"/internal/installation",
 }
 
 // TestNoServerCodeIsLinked guards that nothing the command line imports, at
