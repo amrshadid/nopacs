@@ -413,9 +413,12 @@ Endian; instances archived in another syntax (compressed, or implicit VR) keep i
 through WADO-RS (`transfer-syntax`, PS3.18 8.7.3.5): an instance already in it
 is taken as stored, one the server can convert without loss is replaced by the
 converted copy (checked: same SOP Instance UID, the syntax asked for), and one
-it cannot (a lossy source, a size over the server's bound, a tenant that
-de-identifies and so answers by other UIDs) stays as stored and is named in
-the result. The set claims the profile (`Profile` in the `--json` `media`
+it cannot (a lossy source, a size over the server's bound) stays as stored
+and is named in the result. The request names the UIDs in the instance's own header, which are the ones
+the archive answers by even at a tenant that de-identifies (the receiver
+replaced them before the file was archived). A few
+instances are converted at a time, and a rerun keeps the copies already made
+and asks only for the rest. The set claims the profile (`Profile` in the `--json` `media`
 document) only when every instance ended in Explicit VR Little Endian;
 otherwise the result lists the syntaxes it holds and claims none. The
 `DICOMDIR` is checked against dcmtk's `dcmmkdir` and pydicom's `FileSet`,

@@ -328,6 +328,9 @@ func (k Sending) SwapStorages(ctx context.Context, sw tenant.SwitchSwap, audit m
 		if err := k.recordInStep(ctx, tx, s.Primary, s.Replica, sw.Now); err != nil {
 			return err
 		}
+		if err := k.endPreparedPackagesSwitched(ctx, tx, s.Primary, s.Replica); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE storage_switches SET state = 'swapped', swapped_at = ?, series_drained = ?,
 			associations_refused = ?, pause_us = ? WHERE id = ?`, k.D.Time(sw.Now), sw.SeriesDrained, sw.AssociationsRefused,
 			sw.Pause.Microseconds(), sw.ID); err != nil {

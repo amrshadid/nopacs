@@ -189,7 +189,7 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if err != nil {
 		return err
 	}
-	details := readFilesDetails(req)
+	details := markDownload(readFilesDetails(req), downloadMarkOf(ctx))
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), details)
 	if err != nil {
 		return err

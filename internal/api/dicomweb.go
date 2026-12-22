@@ -57,7 +57,7 @@ const (
 // nothing of what the tenant holds.
 func DICOMwebNeed(r *http.Request) (access.Requirement, access.Request) {
 	return onTenantNamed(r.PathValue("tenant"), master.RoleReader),
-		access.Request{Details: map[string]string{detailResource: dicomweb.ShapeOf(r.PathValue("rest"))}}
+		access.Request{Details: markDownload(map[string]string{detailResource: dicomweb.ShapeOf(r.PathValue("rest"))}, r.Header)}
 }
 
 // DICOMweb serves DICOMwebPattern once the server's check has allowed the

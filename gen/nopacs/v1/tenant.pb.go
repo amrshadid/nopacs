@@ -372,10 +372,14 @@ func (x *Tenant) GetQuota() *TenantQuota {
 // is checked as each new file starts: an instance bound is never passed;
 // a bytes bound can be passed by the files being received when it is
 // reached, at most one for each store in flight then, each at most its
-// receiver's largest file.
+// receiver's largest file. The converted copies a download package in
+// another transfer syntax writes count while they are on a storage (their
+// package ends, or is revoked, and they are removed); they are not
+// instances, so used_instances leaves them out.
 type TenantQuota struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The bytes of every file the tenant holds or has received.
+	// The bytes of every file the tenant holds or has received, and of the
+	// converted copies of its download packages that are still on a storage.
 	UsedBytes int64 `protobuf:"varint,1,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
 	// Those files.
 	UsedInstances int64 `protobuf:"varint,2,opt,name=used_instances,json=usedInstances,proto3" json:"used_instances,omitempty"`

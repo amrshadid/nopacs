@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/amrshadid/nopacs/internal/cli/client"
 )
 
 // SelectionFormat is the value of "format" in a selection file. A file that
@@ -46,6 +48,9 @@ type selectionDoc struct {
 	// Media gives each instance of a file-set its File ID, kept so a run
 	// continued after the catalog changed names every file as the first did.
 	Media []mediaEntry `json:"media,omitempty"`
+	// DownloadID is the id the download's reads carry, kept so a run
+	// continued from this file carries the same one.
+	DownloadID string `json:"downloadId,omitempty"`
 	// Files are the files known to be whole and checked, in path order.
 	Files []selFile `json:"files"`
 }
@@ -71,6 +76,11 @@ type FrozenFile struct {
 	// Bytes and SHA256 are the announced length and checksum.
 	Bytes  int64  `json:"bytes"`
 	SHA256 string `json:"sha256"`
+	// SeriesID is the archive's stable id of the file's series, which a
+	// relabel and a move keep: a later run that finds the series under other
+	// labels moves the files already fetched instead of fetching them again.
+	// Empty when the archive did not say.
+	SeriesID string `json:"seriesId,omitempty"`
 }
 
 // selFile records one file that was whole and matched what the server
@@ -83,6 +93,8 @@ type selFile struct {
 	// the file matched.
 	Bytes  int64  `json:"bytes"`
 	SHA256 string `json:"sha256"`
+	// SeriesID is the archive's stable id of the file's series (FrozenFile).
+	SeriesID string `json:"seriesId,omitempty"`
 	// ModTime is the file's modification time when it was recorded, in UTC;
 	// a file whose size and time are as recorded is taken as unchanged
 	// without being read again.
@@ -119,9 +131,14 @@ type selection struct {
 	frozen []FrozenFile
 	// media numbers the files of a file-set; nil for any other layout.
 	media *mediaIDs
+	// id is the download's id, kept in the file.
+	id string
 
 	mu    sync.Mutex
 	files map[string]selFile
+	// byID indexes the recorded files by their series' stable id and name, to
+	// find where a relabeled series' files were; built when first asked.
+	byID  map[string]map[string]string
 	dirty bool
 	// lastSave and lastCost pace the saves: a set of a million files makes a
 	// large file, so the next save waits at least twenty times as long as
@@ -164,6 +181,10 @@ func loadSelection(path, tenant, layout string, refs, excludes []string) (*selec
 		s.files[e.Path] = e
 	}
 	s.search, s.frozen = doc.Search, doc.Frozen
+	// An id the server would ignore is dropped, and a new one made.
+	if client.ValidDownloadID(doc.DownloadID) {
+		s.id = doc.DownloadID
+	}
 	if s.media != nil {
 		if err := restoreMediaIDs(s.media, doc.Media); err != nil {
 			return nil, fmt.Errorf("%s: %w: move it away, or name another with --selection", path, err)
@@ -232,6 +253,25 @@ func (s *selection) vouches(rel, sha string, length int64, st fs.FileInfo) bool 
 	return ok && e.SHA256 == sha && e.Bytes == length && st.Size() == stored && e.ModTime != "" && e.ModTime == stamp(st)
 }
 
+// records says whether rel is recorded as whole with the checksum sha.
+func (s *selection) records(rel, sha string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.files[rel]
+	return ok && e.SHA256 == sha
+}
+
+// localSum returns the checksum recorded for the converted copy on disk of the
+// archived file with checksum sha, and "" when the file is not one.
+func (s *selection) localSum(rel, sha string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.files[rel]; ok && e.SHA256 == sha && e.LocalBytes > 0 {
+		return e.LocalSHA256
+	}
+	return ""
+}
+
 // storedSize returns how long the file at rel is on disk when the selection
 // file records it as a converted copy of the archived file with checksum sha,
 // and length otherwise.
@@ -277,12 +317,15 @@ func (s *selection) fileID(ref [4]string) string {
 func stamp(st fs.FileInfo) string { return st.ModTime().UTC().Format(time.RFC3339Nano) }
 
 // record notes that rel is whole and matched what the server announced.
-func (s *selection) record(rel, sha string, length int64, st fs.FileInfo) {
-	e := selFile{Path: rel, Bytes: length, SHA256: sha}
+func (s *selection) record(rel, sha string, length int64, st fs.FileInfo, seriesID string) {
+	e := selFile{Path: rel, Bytes: length, SHA256: sha, SeriesID: seriesID}
 	if st != nil {
 		e.ModTime = stamp(st)
 	}
 	s.mu.Lock()
+	if old, ok := s.files[rel]; ok && e.SeriesID == "" {
+		e.SeriesID = old.SeriesID
+	}
 	if old, ok := s.files[rel]; ok && st != nil && old.SHA256 == sha && old.LocalBytes > 0 && st.Size() == old.LocalBytes {
 		// The copy the server converted is still what is on disk.
 		e.LocalBytes, e.LocalSHA256 = old.LocalBytes, old.LocalSHA256
@@ -370,7 +413,7 @@ func (s *selection) save() error {
 	s.dirty = false
 	s.mu.Unlock()
 	began := time.Now()
-	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Search: s.search, Frozen: s.frozen, Files: s.entries()}
+	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Search: s.search, Frozen: s.frozen, DownloadID: s.id, Files: s.entries()}
 	if s.media != nil {
 		s.mu.Lock()
 		doc.Media = s.media.List()

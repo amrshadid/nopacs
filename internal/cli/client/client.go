@@ -202,7 +202,7 @@ func New(cfg Config) (*Client, error) {
 	transport := connecthttp.NewTransport(hc, base,
 		connecthttp.WithReadMaxBytes(maxMessage),
 		connecthttp.WithSendMaxBytes(maxMessage))
-	c := connect.NewClient(transport, append(interc, repeatedReads)...)
+	c := connect.NewClient(transport, append(interc, repeatedReads, downloadMark)...)
 	return &Client{
 		Tenants:    nopacsv1connect.NewTenantServiceClient(c),
 		Access:     nopacsv1connect.NewAccessServiceClient(c),

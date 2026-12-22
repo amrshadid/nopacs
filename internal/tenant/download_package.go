@@ -90,6 +90,13 @@ const (
 	// PackageGoneRebuilt is the reason when a rebuilt catalog no longer
 	// holds an instance it holds as it was archived.
 	PackageGoneRebuilt = "an instance it holds is not as archived in the rebuilt catalog"
+	// PackageGoneStorageSwitched is the reason when the storage that holds a
+	// package's converted copies was switched to its replica: the copies are
+	// not written to a replica, so the package can be served no more.
+	PackageGoneStorageSwitched = "the storage was switched"
+	// PackageGoneOverQuota is the reason when the converted copies of a
+	// package would take the tenant past quota.bytes.
+	PackageGoneOverQuota = "the converted copies would take the tenant past its storage quota"
 )
 
 // PackageState is where a package is in its life.
@@ -338,6 +345,12 @@ type PreparedMember struct {
 	SHA256 SHA256
 	// CRC32 is their CRC-32 (IEEE), which a ZIP's header carries.
 	CRC32 uint32
+	// Storage is the name of the storage the bytes were written to. When it
+	// is not the package's PreparedStorage now (a storage switch changed
+	// which storage the name stands for since the pass opened it) the record
+	// is a Precondition failure and the pass goes on at the next one, at the
+	// right place. Empty is not checked.
+	Storage string
 }
 
 // PreparedCopy is a package that ended with prepared bytes still on a
@@ -478,8 +491,9 @@ type Packages interface {
 	// came to: its Size, SHA256 and CRC32 replace the archived ones and the
 	// member is marked prepared. A member already prepared is left as it is
 	// (a pass that went on after a restart records the same bytes twice).
-	// A package that is not preparing is a Precondition failure; NotFound
-	// when the package or the member does not exist.
+	// A package that is not preparing, or whose prepared storage is not the
+	// one in m.Storage, is a Precondition failure; NotFound when the package
+	// or the member does not exist.
 	RecordPreparedMember(ctx context.Context, id string, ord int, m PreparedMember) error
 	// PreparedBytes returns the bytes of every prepared member of the
 	// packages whose prepared bytes are still on a storage (not recorded
@@ -507,8 +521,12 @@ type Packages interface {
 	// removed from its storage, with the audit entry that records why, in
 	// one transaction. A package whose bytes are recorded removed is not
 	// returned again; until then DeletePackagesEndedBefore keeps its row,
-	// which is what names the bytes to remove.
-	RecordPreparedRemoved(ctx context.Context, id string, audit master.AuditEntry) error
+	// which is what names the bytes to remove. storage is where the pass
+	// removed them from; when it is not the package's prepared storage now
+	// (a storage switch changed what the name stands for meanwhile) the
+	// record is a Precondition failure and the removal is done again at the
+	// right place.
+	RecordPreparedRemoved(ctx context.Context, id string, storage string, audit master.AuditEntry) error
 }
 
 // ValidatePackageID returns an Invalid error unless id can name a package.

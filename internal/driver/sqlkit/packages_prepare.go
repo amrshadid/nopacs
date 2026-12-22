@@ -110,6 +110,8 @@ func (k Sending) RecordPreparedMember(ctx context.Context, id string, ord int, m
 			return nil
 		case p.State != tenant.PackagePreparing:
 			return tenant.Precondition("the package is " + string(p.State) + ", not preparing")
+		case m.Storage != "" && m.Storage != p.PreparedStorage:
+			return tenant.Precondition("the package's prepared bytes are now on the storage named " + p.PreparedStorage + ", not " + m.Storage + " (a storage switch): the member is prepared again")
 		}
 		_, err = tx.Exec(ctx, `UPDATE package_members SET size = ?, sha256 = ?, crc32 = ?, prepared = ? WHERE package_id = ? AND ord = ?`,
 			m.Size, m.SHA256[:], CRC32Value(tenant.KnownCRC32(m.CRC32)), k.D.Bool(true), id, ord)
@@ -296,7 +298,7 @@ func (k Sending) PackagesWithPreparedBytes(ctx context.Context, now time.Time, l
 
 // RecordPreparedRemoved implements tenant.Packages: a package whose bytes
 // are already recorded removed changes nothing and writes no second entry.
-func (k Sending) RecordPreparedRemoved(ctx context.Context, id string, audit master.AuditEntry) error {
+func (k Sending) RecordPreparedRemoved(ctx context.Context, id, storage string, audit master.AuditEntry) error {
 	if err := tenant.ValidatePackageID(id); err != nil {
 		return err
 	}
@@ -310,6 +312,9 @@ func (k Sending) RecordPreparedRemoved(ctx context.Context, id string, audit mas
 		}
 		if p.PreparedStorage == "" {
 			return tenant.Precondition("the package has no prepared bytes")
+		}
+		if storage != p.PreparedStorage {
+			return tenant.Precondition("the package's prepared bytes are now on the storage named " + p.PreparedStorage + ", not " + storage + " (a storage switch): they are removed from there")
 		}
 		var removed bool
 		if _, err := tx.QueryRow(ctx, `SELECT prepared_removed FROM packages WHERE id = ?`, []any{id}, &removed); err != nil {

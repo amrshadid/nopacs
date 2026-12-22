@@ -210,6 +210,11 @@ func (c *core) planPackage(ctx context.Context, d access.Decision, p tenant.Pipe
 		return builtPackage{}, err
 	}
 	res.LeftOut = append(set.left, res.LeftOut...)
+	if ask.transferSyntax != "" {
+		if err := c.refuseOverQuota(ctx, st, res.Bytes, ask.transferSyntax); err != nil {
+			return builtPackage{}, err
+		}
+	}
 
 	now := c.now()
 	shape := packaging.Shape{ID: id, Format: tenant.PackageTar, Layout: tenant.PackagePlain, PartBytes: ask.partBytes, FixedTime: now.Truncate(time.Second).UTC(), SafePathVersion: pack.SafePathVersion}
@@ -321,7 +326,7 @@ func (c *core) packageFiles(ctx context.Context, d access.Decision, p tenant.Pip
 	stores := c.newReadStores(p, ask.tenant)
 	defer stores.Close()
 	pk := tenant.Package{ID: id, Layout: shape.Layout, Metadata: shape.Metadata, TransferSyntax: ask.transferSyntax, Masked: d.Masked()}
-	files, err := packaging.Computed{DB: p, Source: stores}.Files(ctx, pk, rows, left)
+	files, err := packaging.Computed{DB: p, Source: stores, Headers: packaging.StoresHeaders(stores), HeaderLimit: c.values().HeaderLimit}.Files(ctx, pk, rows, left)
 	if err != nil {
 		return nil, err
 	}

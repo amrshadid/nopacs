@@ -42,6 +42,7 @@ func DownloadNeed(r *http.Request) (access.Requirement, access.Request) {
 		Ranged:   r.Header.Get("Range") != "",
 		Window:   window,
 		Link:     link,
+		Mark:     downloadMark(r.Header),
 	})
 }
 
@@ -57,6 +58,9 @@ type download struct {
 	Ranged, Window bool
 	// Link is whether its query presents a download link.
 	Link bool
+	// Mark is the id of the command line's download that made the request,
+	// from DownloadHeader, "" when it carries none.
+	Mark string
 }
 
 // downloadNeed is the requirement and the audit facts of a plain HTTP
@@ -74,6 +78,9 @@ func downloadNeed(d download) (access.Requirement, access.Request) {
 	}
 	if d.Link {
 		details[detailLink] = presentValue
+	}
+	if d.Mark != "" {
+		details[detailDownload] = d.Mark
 	}
 	var target string
 	if d.Patient != "" && d.Study != "" && d.Series != "" {

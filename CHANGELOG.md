@@ -8,6 +8,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- Prepared copies of a package count in the tenant quota: a prepared package that would take the tenant past `quota.bytes` ends as gone, and a package converted to a compressed syntax is refused at the request only when the tenant is already at its quota (its copies' size is known only as they are made).
+- A storage switch while packages are prepared or removed ends them as gone with the reason "the storage was switched"; a copy or a removal recorded against the storage the package no longer names is refused, and a copy whose record is refused is removed from the storage it was written to.
+- A changed file of a frozen download set is named and counted once, not at each resume; a converted copy only touched since it was made is kept on a rerun, and one whose bytes changed is fetched again.
 - A saved search's order is checked as a search runs it, so an order the database cannot sort is refused when the search is saved (`search.sort-rows` still applies only when it runs); the holder shown with a saved search is the owner key's holder now.
 - A search of the series of one study no longer reads the whole search table on SQLite, and a masked key's search on Postgres no longer reads the series and study tables whole to find the rows archived as received (new indexes, tenant schema 21; built in 0.04 s at 200,000 series).
 - A tenant restored from a backup links each rejection to its deletes again by the note id every record carries, instead of ending its targets `not_found`, so the instances it hid stay hidden and purge as before.
@@ -104,6 +107,10 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A download sends `Nopacs-Download` with one id kept in its selection file across resumes; the audit entries of its reads record it as detail `download`.
+- A resumed download moves the files of a relabeled series on disk instead of fetching them again.
+- `--media-syntax explicit` converts a few instances at a time, and a rerun keeps the copies already made and asks only for the rest.
+- The DICOMDIR of a package indexes an instance whose header is past its series' metadata line.
 - A snapshot made with `CreateDataset` takes an `idempotency_key`, as every other create does (`dataset snapshot create --idempotency-key`; the program's snapshot form sends one per request): sent again with the key, even while the first is still being made, it answers the first snapshot and makes none; another request under the key is refused as `IDEMPOTENCY_KEY_REUSED`.
 - The program's export form offers the fields the server sorts the level by, beside the search's own order and the order of archiving.
 - A DIMSE receiver's rejection policy can name a caller by the SHA-256 of the client certificate it proves itself with over mutual TLS (`TITLE+sha256:DIGEST` or `+sha256:DIGEST`); the receiver needs a TLS client CA file, the certificate is recorded with the note, kept through quarantine and release, and named in its audit entry, and a note sent with any other certificate, or none, is stored as an ordinary instance.

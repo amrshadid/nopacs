@@ -103,13 +103,17 @@ export const TenantSchema: GenMessage<Tenant> = /*@__PURE__*/
  * is checked as each new file starts: an instance bound is never passed;
  * a bytes bound can be passed by the files being received when it is
  * reached, at most one for each store in flight then, each at most its
- * receiver's largest file.
+ * receiver's largest file. The converted copies a download package in
+ * another transfer syntax writes count while they are on a storage (their
+ * package ends, or is revoked, and they are removed); they are not
+ * instances, so used_instances leaves them out.
  *
  * @generated from message nopacs.v1.TenantQuota
  */
 export type TenantQuota = Message<"nopacs.v1.TenantQuota"> & {
   /**
-   * The bytes of every file the tenant holds or has received.
+   * The bytes of every file the tenant holds or has received, and of the
+   * converted copies of its download packages that are still on a storage.
    *
    * @generated from field: int64 used_bytes = 1;
    */

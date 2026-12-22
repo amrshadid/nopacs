@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -158,6 +157,11 @@ func readHeader(path string) (*filereader.DICOMFile, error) {
 // DICOMDIR, written whole or not at all. It returns what the set is.
 func (r *run) mediaFinish(ctx context.Context) (*MediaReport, error) {
 	rep := &MediaReport{Syntaxes: map[string]int{}}
+	if r.o.MediaExplicit {
+		if err := r.convertAll(ctx, rep); err != nil {
+			return nil, err
+		}
+	}
 	b := mediaset.NewIndex(r.o.FileSetID, "")
 	var unplaced []string
 	for _, e := range r.sel.entries() {
@@ -171,21 +175,6 @@ func (r *run) mediaFinish(ctx context.Context) (*MediaReport, error) {
 			continue
 		}
 		ts := df.GetDataset().TransferSyntaxUID()
-		if r.o.MediaExplicit && ts != syntaxExplicitLE {
-			switch err := r.convert(ctx, e, full, df); {
-			case err == nil:
-				rep.Converted++
-				if df, err = readHeader(full); err != nil {
-					unplaced = append(unplaced, e.Path+": "+readWhy(err))
-					continue
-				}
-				ts = df.GetDataset().TransferSyntaxUID()
-			case errors.Is(err, errNotConverted):
-				rep.Kept = append(rep.Kept, e.Path+": "+err.Error())
-			default:
-				return nil, err
-			}
-		}
 		if err := b.Add(strings.Split(e.Path, "/"), df.GetDataset()); err != nil {
 			unplaced = append(unplaced, e.Path+": "+err.Error())
 			continue

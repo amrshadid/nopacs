@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -526,5 +527,52 @@ func TestCutStreamIsUnavailable(t *testing.T) {
 	got := c.StreamError(context.Background(), "download", wrapped)
 	if fault.KindOf(got) != fault.Unavailable || !strings.Contains(got.Error(), "ended before the answer was whole") {
 		t.Errorf("a cut stream: kind %v, %v", fault.KindOf(got), got)
+	}
+}
+
+// TestDownloadHeaderMarksEveryKindOfRead guards WithDownload: a stream call,
+// the plain HTTP retrieve of an instance and the DICOMweb retrieve of one on
+// a context it marked carry Nopacs-Download with the download's id, and the
+// same calls on any other context carry none.
+func TestDownloadHeaderMarksEveryKindOfRead(t *testing.T) {
+	fake := fakeserver.New()
+	fake.AddTenant(&v1.Tenant{Name: "lab1"})
+	c, err := client.New(client.Config{DataDir: fake.ServeUnix(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	reads := func(ctx context.Context) {
+		t.Helper()
+		if _, err := c.Tenants.ListTenants(ctx, &v1.ListTenantsRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		for _, open := range []func() (*http.Response, error){
+			func() (*http.Response, error) { return c.OpenInstance(ctx, "lab1", "p", "s", "r", "1.2.3", 0, "") },
+			func() (*http.Response, error) {
+				return c.OpenWADOInstance(ctx, "lab1", "1.2", "1.3", "1.4", "application/dicom")
+			},
+		} {
+			res, err := open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = res.Body.Close()
+		}
+	}
+	reads(client.WithDownload(context.Background(), "dl-test-1"))
+	reads(context.Background())
+	seen := fake.SeenRequests()
+	if len(seen) != 6 {
+		t.Fatalf("%d requests seen, want 6", len(seen))
+	}
+	for i, s := range seen {
+		want := ""
+		if i < 3 {
+			want = "dl-test-1"
+		}
+		if got := s.Header.Get(client.DownloadHeader); got != want {
+			t.Errorf("request %d (%s) carries %q, want %q", i, s.URL, got, want)
+		}
 	}
 }

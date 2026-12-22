@@ -103,6 +103,6 @@ func (t *Tenant) PackagesWithPreparedBytes(ctx context.Context, now time.Time, l
 }
 
 // RecordPreparedRemoved implements tenant.Packages.
-func (t *Tenant) RecordPreparedRemoved(ctx context.Context, id string, audit master.AuditEntry) error {
-	return t.sending().RecordPreparedRemoved(ctx, id, audit)
+func (t *Tenant) RecordPreparedRemoved(ctx context.Context, id, storage string, audit master.AuditEntry) error {
+	return t.sending().RecordPreparedRemoved(ctx, id, storage, audit)
 }
