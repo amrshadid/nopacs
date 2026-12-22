@@ -569,6 +569,9 @@ func (d DIMSEReceiver) validate() error {
 		if err := p.validate(ReceiverDIMSE); err != nil {
 			return err
 		}
+		if err := p.validateOn(d.TLS); err != nil {
+			return err
+		}
 	}
 	if len(d.SOPClasses) > MaxSOPClasses {
 		return invalid("a receiver accepts at most 512 SOP classes")

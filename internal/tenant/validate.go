@@ -105,11 +105,21 @@ type Caller struct {
 	// recorded on the reception the file joins (Reception.KeyIDs), so the
 	// person who uploaded can find the receptions of their own key.
 	KeyID string
+	// CertificateSHA256 is the SHA-256 of the DER of the certificate the
+	// caller proved itself with over mutual TLS (PS3.15 B.9), the leaf of a
+	// chain the receiver verified against its client CA file, in lowercase
+	// hexadecimal; empty for a caller over plain TCP or without one. A
+	// rejection policy may name a caller by it: an AE title is a label any
+	// program may send, a verified certificate is proof.
+	CertificateSHA256 string
 }
 
 // Validate returns an Invalid error unless each part is empty or well
 // formed.
 func (c Caller) Validate() error {
+	if c.CertificateSHA256 != "" && !isHex64(c.CertificateSHA256) {
+		return invalid("a caller's certificate is its SHA-256 in 64 lowercase hexadecimal digits")
+	}
 	for _, ae := range []string{c.CallingAETitle, c.CalledAETitle} {
 		if ae != "" {
 			if err := ValidateAETitle(ae); err != nil {

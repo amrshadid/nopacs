@@ -793,7 +793,9 @@ archived instance is not changed.
 A Key Object Selection Document (1.2.840.10008.5.1.4.1.1.88.59) whose
 document title is a PS3.16 CID 7010 code is read as a rejection note (IHE
 RAD-66) only at a receiver whose rejection policy lists the caller
-(Calling AE Title with an address range, or an address range; for STOW-RS
+(Calling AE Title with an address range, an address range, or the
+SHA-256 of a client certificate verified over TLS against the receiver's
+client CA (PS3.15 Annex B), with or without a Calling AE Title; for STOW-RS
 a key) and enables the title; from anyone else it is stored as an
 ordinary instance and changes nothing. It is answered as any C-STORE:
 0000 once it is whole on disk (A771 is not used: the archive decides after

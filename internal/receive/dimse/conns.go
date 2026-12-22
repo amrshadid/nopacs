@@ -19,9 +19,10 @@ import (
 
 // The library shows a caller's verified certificate chains to admission
 // alone (network.AssociationRequest.VerifiedChains); a C-FIND, C-MOVE or
-// C-GET handler sees the association's addresses and titles. So the
-// listener keeps, for each connection a Query/Retrieve block admitted, the
-// certificate it was admitted with, by the connection's remote address
+// C-GET handler, or a C-STORE's, sees the association's addresses and
+// titles. So the listener keeps, for each connection a Query/Retrieve block
+// admitted and each that proved a certificate, the certificate it was
+// admitted with, by the connection's remote address
 // (host and port, one connection's at a time), and forgets it when the
 // connection closes. The same entry counts the caller's associations open
 // against qr.caller-associations.
@@ -66,7 +67,10 @@ func (l *Listener) track(remote net.Addr, addr netip.Addr, cert string) {
 // bounds.
 func (l *Listener) trackAs(remote net.Addr, addr netip.Addr, cert string, counted bool) {
 	counted = counted && l.qr != nil
-	if remote == nil || (!counted && l.commit == nil) {
+	// A certificate is kept for every connection that proved one, a storing
+	// caller's included: a rejection note's caller may be named by it, and
+	// the store's handler sees no TLS state of its own (callerOn, certOn).
+	if remote == nil || (!counted && l.commit == nil && cert == "") {
 		return
 	}
 	l.conns.mu.Lock()
@@ -116,6 +120,17 @@ func (l *Listener) trackWorklist(remote net.Addr, addr netip.Addr, cert string) 
 	l.conns.m[remote.String()] = prev
 	l.conns.mu.Unlock()
 	l.wl.Opened(worklist.Caller{Address: addr, CertificateSHA256: cert})
+}
+
+// certOn returns the SHA-256 of the verified certificate the connection of
+// an association was admitted with, empty for none.
+func (l *Listener) certOn(info *network.AssociationInfo) string {
+	if info == nil || info.RemoteAddr == nil {
+		return ""
+	}
+	l.conns.mu.Lock()
+	defer l.conns.mu.Unlock()
+	return l.conns.m[info.RemoteAddr.String()].cert
 }
 
 // callerOn returns the Query/Retrieve caller of an association: its

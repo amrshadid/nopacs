@@ -50,10 +50,9 @@ type RejectResult struct {
 }
 
 // rejectionReason is the reason a rejection's deletes carry: the title's
-// code and meaning (PS3.16 CID 7010).
-func rejectionReason(t tenant.RejectionTitle) string {
-	return "rejected: " + string(t) + " " + t.Meaning()
-}
+// code and meaning (PS3.16 CID 7010), as tenant.RejectionTitle.DeleteReason
+// fixes it.
+func rejectionReason(t tenant.RejectionTitle) string { return t.DeleteReason() }
 
 // RunRejection works one pass of a rejection: the policy is read again
 // (while it is applying, or applied with targets left), and while it is
@@ -570,6 +569,9 @@ func RejectionSummary(r tenant.Rejection) map[string]string {
 	}
 	if r.Caller.KeyID != "" {
 		d["caller_key_id"] = r.Caller.KeyID
+	}
+	if r.Caller.CertificateSHA256 != "" {
+		d["caller_certificate_sha256"] = r.Caller.CertificateSHA256
 	}
 	return d
 }

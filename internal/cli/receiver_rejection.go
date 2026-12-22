@@ -48,6 +48,7 @@ var rejectionTitleText = map[v1.RejectionTitle]string{
 func (f *rejectionFlags) add(cmd *cobra.Command, forSet bool) {
 	fl := cmd.Flags()
 	fl.StringArrayVar(&f.callers, "rejection-caller", nil, "apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, "+
+		"TITLE+sha256:DIGEST or +sha256:DIGEST for the client certificate it proves itself with over TLS (the receiver needs --tls-client-ca-file), "+
 		"or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64)")
 	fl.StringArrayVar(&f.titles, "rejection-title", nil, "a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn "+
 		"(or its code, such as 113001); a note of any other title is archived as a document; repeat for more")

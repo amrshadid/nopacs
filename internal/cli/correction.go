@@ -243,7 +243,7 @@ switched or abandoned. "correction undo" stops a relabel still copying.`,
   nopacs correction relabel lab1 pat-3f9a/stu-81c2 --label stu-baseline --reason "study named by mistake" --wait`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			if err := label.Check(to); err != nil {
@@ -310,7 +310,7 @@ back is another replace from the old file.`,
 		Example: `  nopacs correction replace lab1 q_41Ab --reason "corrected file sent again by the site"`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)

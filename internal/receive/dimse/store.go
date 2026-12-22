@@ -113,7 +113,7 @@ func (h *handler) HandleCStoreStream(ctx context.Context, req *network.CStoreReq
 		TransferSyntaxUID: transferSyntax, Body: pr,
 	}
 	if info != nil {
-		a.Caller = callerOf(strings.TrimSpace(info.CallingAE), strings.TrimSpace(info.CalledAE), info.RemoteAddr)
+		a.Caller = callerOf(strings.TrimSpace(info.CallingAE), strings.TrimSpace(info.CalledAE), info.RemoteAddr, l.certOn(info))
 		if info.ID != 0 {
 			a.Association = l.associationID(info.ID)
 		}

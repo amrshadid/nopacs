@@ -69,6 +69,14 @@ func (t RejectionTitle) ManualPurge() bool {
 	return t == TitleQuality || t == TitlePatientSafety || t == TitleWorklist
 }
 
+// DeleteReason is the reason the deletes a rejection of title t makes carry:
+// the title's code and meaning (PS3.16 CID 7010). It is fixed, so a
+// correction record, which keeps only its reason's digest, says which title
+// made it even when it was written before the record named its rejection.
+func (t RejectionTitle) DeleteReason() string {
+	return RejectionReasonPrefix + string(t) + " " + t.Meaning()
+}
+
 // ManualPurgeAfter is the PurgeAfter a delete with ManualPurge is published
 // with: a time no clock reaches, so no automatic purge selects it, while the
 // rows and the correction's records keep a published correction's shape (a

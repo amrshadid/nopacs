@@ -56,7 +56,9 @@ program](command-line.md#the-interactive-program).
 Admitting a caller lets it send; it does not let it take back what it sent.
 A rejection note (IHE IOCM) is applied only from the callers a receiver's
 rejection policy lists, a narrower list than the one that admits (`TITLE@CIDR`
-or `@CIDR`, never a title alone; key ids for STOW-RS). From anyone else the
+or `@CIDR`, or over mutual TLS `TITLE+sha256:DIGEST` or `+sha256:DIGEST` for a
+client certificate the receiver verified, never a title alone; key ids for
+STOW-RS). From anyone else the
 note is archived as an ordinary document. See [Rejection notes from a
 sender](correcting.md#rejection-notes-from-a-sender).
 

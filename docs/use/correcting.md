@@ -18,7 +18,8 @@ another patient, or of every study of a patient (a merge). Corrections are made 
 
 Every reason is 1 to 1024 bytes in your own words ("consent withdrawn", "wrong
 patient id at the scanner"), never a value read from a file: the correction, its
-audit entry and its record on the storage keep it.
+audit entry and its record on the storage keep it. A reason never begins with
+`rejected: `, which marks the deletes a rejection note makes.
 
 | What | Role on the tenant |
 |---|---|
@@ -267,7 +268,14 @@ nopacs receiver update lab1 scanner --no-rejections             # notes are docu
 ```
 
 A caller is written `TITLE@CIDR` or `@CIDR` (for a DIMSE receiver; an AE title
-alone is never enough) or as a key id (for STOW-RS). `--rejection-scope receiver`
+alone is never enough) or as a key id (for STOW-RS). A modality that sends over
+mutual TLS may be named by the certificate it proves itself with instead:
+`+sha256:DIGEST` (any AE title with that certificate) or `TITLE+sha256:DIGEST`,
+where DIGEST is the SHA-256 of the certificate's DER in 64 lowercase hex
+digits (`openssl x509 -in ct1.pem -outform der | sha256sum`). Only a certificate
+the receiver verified against its client CA file counts, so such a caller needs
+the receiver's TLS with `--tls-client-ca-file`; a note from the same title and
+address with another certificate, or with none, is ignored. `--rejection-scope receiver`
 (the default) lets a note hide only instances that arrived through the same
 receiver; `tenant` lets it hide any instance of the tenant. Either way a note
 reaches only its own study: an instance it names in another study is left as
@@ -277,14 +285,21 @@ it is and reported `other_study`.
 |---|---|
 | quality (113001), patient-safety (113037), worklist (113038) | Hides each named instance by a delete correction with the note as its origin: one delete per instance (the last instance a series shows takes the series with it), so notes naming parts of one series all apply. Nothing purges these by itself: they stay hidden until a person runs `correction purge`, or `correction undo` or `rejection undo` shows the data again. A named instance sent again is quarantined as `was_rejected`, its bytes not kept |
 | retention (113039) | The same deletes, purged after the tenant's grace period (`delete.grace`). The note's own instance is deleted with them. A named instance sent again is quarantined as `was_rejected` while hidden, and archived normally once purged |
-| withdrawn (131360) | Undoes the deletes of the instances it names, made by earlier rejections of its own study (and, by default, received through the same receiver), while none has started to purge; a rejection partly withdrawn stays applied, the instances undone marked `undone` |
+| withdrawn (131360) | Undoes the deletes of the instances it names, made by earlier rejections of its own study (and, by default, received through the same receiver), while none has started to purge; a rejection partly withdrawn stays applied, the instances undone marked `undone`. Once notes have hidden every instance of a series, the series is hidden by the delete of the last one: a withdrawal that does not name that instance leaves the ones it names hidden (`not_found`), and a withdrawal that names it too, or `rejection undo` of the notes that hid them, shows them |
 
 An instance another correction covers waits for the before-storage time, then
 is reported `blocked`, naming that correction. A receiver's policy changed after
 a note was applied stops it: an instance that arrives afterwards is not hidden
-(`not_found`). To purge a note's deletes by hand, purge the delete of the series
-first: the deletes of the instances beside it are refused, naming it, until then
-(the background purge orders this itself).
+(`not_found`). Once notes have hidden every instance of a series, the delete of
+the last one hides the series, and the deletes of the instances before it are
+purged after it. `correction purge` of one of those starts the purge of the
+series' delete instead, when nothing is lost by it (it is the same note's, or
+its grace period has ended), and answers with its id: run the purge again once
+that one is `purged`. Its audit entry names the purge you asked for
+(`purged_before`). Another note's series delete still within its grace period
+(a retention note's) or waiting for a person's purge (a patient safety note's)
+is never purged for you: the purge is refused, naming it, so the decision on
+that note stays its own.
 
 The note's own instance is archived as evidence (but for 113039), whatever
 the outcome. A named instance that has not arrived yet waits for it (`pending`)
@@ -302,7 +317,8 @@ nopacs rejection undo lab1 <id> --reason "the modality rejected the wrong series
 
 A note from a caller the policy does not list, or with a title it does not
 name, is recorded as `ignored` with an audit entry that names the receiver,
-the caller's address and AE title or key, never a UID. A masked key sees no
+the caller's address and AE title or key (and its certificate's SHA-256 when it
+presented one over TLS), never a UID. A masked key sees no
 rejection (`NOT_FOUND`): which instances a sender took back is a trail of
 the original data.
 

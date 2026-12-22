@@ -580,7 +580,12 @@ func (k Sending) RelinkHidden(ctx context.Context) (int64, error) {
 			}
 			n += changed
 		}
-		return nil
+		// The restore's last step over the database: every record is
+		// adopted, so the deletes of rejections a backup did not hold are
+		// all rows now, and their targets are linked to them.
+		linked, err := linkRestoredRejectionDeletes(ctx, tx)
+		n += linked
+		return err
 	})
 	return n, err
 }

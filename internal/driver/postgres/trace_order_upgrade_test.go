@@ -9,10 +9,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant/tenanttest"
 )
 
-// undoTraceOrder takes away what the schema that keeps the order of the
-// traces' writes added: the trigger and its function, then the columns,
+// undoTraceOrder takes away what the schemas from the one that keeps the
+// order of the traces' writes on added: the columns of a rejection caller's
+// certificate, then the trigger and its function, then the order's columns,
 // whose defaults name the sequence, then the sequence.
-var undoTraceOrder = []string{`DROP TRIGGER quarantine_decided_order ON quarantine`, `DROP FUNCTION quarantine_decided_order()`,
+var undoTraceOrder = []string{`ALTER TABLE received_files DROP COLUMN caller_certificate`,
+	`ALTER TABLE rejections DROP COLUMN caller_certificate`, `ALTER TABLE quarantine DROP COLUMN caller_certificate`,
+	`DROP TRIGGER quarantine_decided_order ON quarantine`, `DROP FUNCTION quarantine_decided_order()`,
 	`ALTER TABLE quarantine DROP COLUMN trace_order, DROP COLUMN decided_order`,
 	`ALTER TABLE received_files DROP COLUMN trace_order`, `DROP SEQUENCE trace_order_counter`}
 

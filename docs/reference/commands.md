@@ -1998,7 +1998,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
-| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, TITLE+sha256:DIGEST or +sha256:DIGEST for the client certificate it proves itself with over TLS (the receiver needs --tls-client-ca-file), or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
 | `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
 | `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 
@@ -2215,7 +2215,7 @@ In an assistant ([over MCP](../use/mcp.md)): the tool `manage_receivers`.
 |---|---|---|---|
 | `--no-rejections` | bool |  | remove the rejection policy: every rejection note is then archived as a document |
 | `--rejection-before-storage` | string |  | how long a note's reference to an instance not archived yet waits for it, 0s to 24h (default 1h) |
-| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
+| `--rejection-caller` | stringArray |  | apply the rejection notes (IHE IOCM) of the caller written TITLE@CIDR or @CIDR, TITLE+sha256:DIGEST or +sha256:DIGEST for the client certificate it proves itself with over TLS (the receiver needs --tls-client-ca-file), or for stow a key id; never an AE title alone; any --rejection-* flag sets the whole rejection policy; repeat for more (at most 64) |
 | `--rejection-scope` | string |  | which instances a note may hide: receiver, those that arrived through this receiver (default), or tenant |
 | `--rejection-title` | stringArray |  | a rejection title the receiver applies: quality, patient-safety, worklist, retention or withdrawn (or its code, such as 113001); a note of any other title is archived as a document; repeat for more |
 

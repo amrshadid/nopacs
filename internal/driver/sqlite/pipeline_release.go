@@ -111,8 +111,11 @@ func (t *Tenant) ReleaseFile(ctx context.Context, rel tenant.Release, audit mast
 				q.StudyUID, q.SOPClassUID, q.TransferSyntaxUID, q.Size, q.Incoming, q.Caller.CallingAETitle,
 				q.Caller.CalledAETitle, q.Caller.Address, "", 1, micros(now)}
 			var res sql.Result
-			if q.Deidentified {
-				res, err = tx.ExecContext(ctx, insertFlaggedReceivedSQL, append(args, 1, 0)...)
+			if q.Deidentified || q.Caller.CertificateSHA256 != "" {
+				// The record's caller certificate goes with the file, so a
+				// rejection note released is judged by the caller that
+				// sent it (IHE RAD-66).
+				res, err = tx.ExecContext(ctx, insertFlaggedReceivedSQL, append(args, boolInt(q.Deidentified), 0, q.Caller.CertificateSHA256)...)
 			} else {
 				res, err = tx.StmtContext(ctx, st.insertReceived).ExecContext(ctx, args...)
 			}

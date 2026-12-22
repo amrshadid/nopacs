@@ -121,7 +121,7 @@ that refuses it. A hold is never overridden: release it first.`,
   nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --override-retention --override-reason "participant withdrew consent in writing" --preview`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			if override != (overrideReason != "") {

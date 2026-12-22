@@ -23,7 +23,7 @@ const quarantineColumns = `id, reason, details, state, receiver, reception_id, c
 // is written with, the storage and profile version its release named,
 // which only a release writes, and the import job and path of a file an
 // import handed in, which the store writes (sqlkit.ImportHeld).
-const quarantineReadColumns = quarantineColumns + `, release_storage, release_profile, import_job, import_path`
+const quarantineReadColumns = quarantineColumns + `, release_storage, release_profile, import_job, import_path, caller_certificate`
 
 // scanQuarantined reads one row of quarantineReadColumns.
 func scanQuarantined(row interface{ Scan(...any) error }) (tenant.QuarantinedFile, error) {
@@ -39,7 +39,7 @@ func scanQuarantined(row interface{ Scan(...any) error }) (tenant.QuarantinedFil
 		&q.SeriesUID, &q.TransferSyntaxUID, &q.Incoming, &q.ContentKept, &at, &decided, &mode, &q.ReleaseReception,
 		&q.ReleaseReceiver, &q.RejectReason, &q.ReleasedFrom, &q.ReleaseReason, &q.Deidentified, &cause,
 		&q.Device.Manufacturer, &q.Device.Model, &q.Device.Station, &q.ReleaseStorage, &releaseProfile,
-		&q.ImportJob, &q.ImportPath); err != nil {
+		&q.ImportJob, &q.ImportPath, &q.Caller.CertificateSHA256); err != nil {
 		return q, err
 	}
 	_ = cause
@@ -141,13 +141,14 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 			if err != nil {
 				return err
 			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`, trace_order)
-				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?, ?)
+			res, err := tx.ExecContext(ctx, `INSERT INTO quarantine (`+quarantineColumns+`, trace_order, caller_certificate)
+				VALUES (?, ?, ?, 'held', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '', '', '', ?, '', ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (id) DO NOTHING`,
 				q.ID, string(q.Reason), details, q.Receiver, q.ReceptionID, q.Caller.CallingAETitle, q.Caller.CalledAETitle,
 				q.Caller.Address, q.Size, nullBlob(q.SHA256), nullBlob(q.KeptSHA256), q.SOPClassUID, q.SOPInstanceUID,
 				q.StudyUID, q.SeriesUID, q.TransferSyntaxUID, q.Incoming, boolInt(q.ContentKept), micros(q.Quarantined),
-				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station, traceOrder)
+				q.ReleasedFrom, boolInt(q.Deidentified), q.Cause(), q.Device.Manufacturer, q.Device.Model, q.Device.Station, traceOrder,
+				q.Caller.CertificateSHA256)
 			if err != nil {
 				return err
 			}

@@ -151,7 +151,7 @@ per tenant at a time.`,
   nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withdrawn" --yes --json`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			if err := checkReason(reason); err != nil {
+			if err := checkCorrectionReason(reason); err != nil {
 				return err
 			}
 			c, closeClient, err := a.open(cmd)

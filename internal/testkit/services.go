@@ -202,3 +202,33 @@ func connectAt(ctx context.Context, tb testing.TB, address string) *pgx.Conn {
 	}
 	return conn
 }
+
+// PostgresTableRows reads every table of the schema the address's search
+// path names with COPY TO STDOUT, the statement pg_dump --data-only reads
+// each table with, and returns each table's rows in COPY's text format by
+// table name: for a test that searches what a driver stored, whatever the
+// ports show of it.
+func PostgresTableRows(tb testing.TB, address string) map[string]string {
+	tb.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	conn := connectAt(ctx, tb, address)
+	defer func() { _ = conn.Close(context.Background()) }() // A failed close of a test's connection hides nothing.
+	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename`)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		tb.Fatal(err)
+	}
+	out := make(map[string]string, len(tables))
+	for _, t := range tables {
+		var b strings.Builder
+		if _, err := conn.PgConn().CopyTo(ctx, &b, "COPY "+pgx.Identifier{t}.Sanitize()+" TO STDOUT"); err != nil {
+			tb.Fatalf("COPY %s: %v", t, err)
+		}
+		out[t] = b.String()
+	}
+	return out
+}

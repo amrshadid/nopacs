@@ -46,8 +46,12 @@ type Restoring interface {
 	// rows they hang from, by name, once the catalog is rebuilt under new
 	// ids, so an undo puts them back under the right parent: a hidden
 	// study's patient, a hidden series' study, a hidden instance's series,
-	// when the delete did not hide that parent too. It answers how many rows
-	// it changed.
+	// when the delete did not hide that parent too. It also links each
+	// rejection's target to the delete of a record AdoptCorrection made of
+	// it (the backup was taken between the note and its deletes), as the
+	// delete's prepare would have, so the rejection's next pass settles it
+	// as that delete stands rather than matching it against a catalog whose
+	// instance the delete hides. It answers how many rows it changed.
 	RelinkHidden(ctx context.Context) (int64, error)
 	// UnhiddenDeletes returns the ids of the deletes committed that hide no
 	// row: those AdoptCorrection made committed from their records (the

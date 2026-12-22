@@ -8,6 +8,9 @@ All notable changes to nopacs are written here. The form is
 
 ### Fixed
 
+- A tenant restored from a backup links each rejection to its deletes again by the note id every record carries, instead of ending its targets `not_found`, so the instances it hid stay hidden and purge as before.
+- A hand purge of an instance delete while its series' delete stands beside it starts that series delete's purge first when it is the same note's or its grace has ended, and answers with its id; another note's delete still in its grace, or waiting for a person's purge, is never purged for you: the purge is refused, naming it.
+- A person's correction reason may not begin with `rejected: `, which marks the deletes a rejection note makes.
 - Frame 1 of a video instance (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265) is its whole stream in the media type PS3.18 Table 8.7.3-5 names: `video/mp4` for H.264, `video/H265` for H.265, `video/mpeg` for MPEG-2; frames of a video were refused 406 before. A stream cut into more than about a million fragments is refused 406 as video, saying why.
 - An instance whose header is longer than its series' metadata line keeps (1 MiB) has its SOP Class UID, Instance Number and its other instance values in its search row, at archive, rebuild, search backfill and after an edit, a revise, a replace or their undo; a DICOMweb search of series or studies by SOPClassUID or InstanceNumber finds it.
 - An IMAGE C-FIND for such an instance answers its SOP Class UID and Instance Number, read from its file within `receiver.header-limit`; a thumbnail or a conversion of it is sized from its file.
@@ -99,6 +102,7 @@ All notable changes to nopacs are written here. The form is
 
 ### Added
 
+- A DIMSE receiver's rejection policy can name a caller by the SHA-256 of the client certificate it proves itself with over mutual TLS (`TITLE+sha256:DIGEST` or `+sha256:DIGEST`); the receiver needs a TLS client CA file, the certificate is recorded with the note, kept through quarantine and release, and named in its audit entry, and a note sent with any other certificate, or none, is stored as an ordinary instance.
 - A trial's pixel answer lists each overlay group whose embedded overlay was cleared, with its bit (`overlays_cleared`).
 - A re-run holds a file whose newer version would change its Pixel Data (deid_failed, cause `rerun_pixel_changed`), and removes the content items the newer version removes.
 - Receivers take two new negotiation choices, off by default: `accept_unknown_classes` and `accept_unknown_syntaxes` (`--accept-unknown-classes`, `--accept-unknown-syntaxes`, and the receiver's form). They take a vendor's private storage class or transfer syntax and keep the file as sent; a file in an unknown syntax is never de-identified, and a masked key cannot turn them on at a receiver that archives as received.

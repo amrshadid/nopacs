@@ -19,8 +19,10 @@ import (
 // never an AE title alone, which any program may send.
 type RejectionPolicy struct {
 	// Callers are the callers whose notes are applied: on a DIMSE receiver
-	// "TITLE@CIDR" or "@CIDR"; on a stow receiver a key id or "@CIDR". At
-	// most MaxRejectionCallers, each once.
+	// "TITLE@CIDR" or "@CIDR", or "TITLE+sha256:<hex>" or "+sha256:<hex>"
+	// for the caller that proves itself with that certificate over mutual
+	// TLS (which needs the receiver's TLS with a client CA file); on a stow
+	// receiver a key id or "@CIDR". At most MaxRejectionCallers, each once.
 	Callers []string
 	// Titles are the titles applied, each once.
 	Titles []RejectionTitle
@@ -97,9 +99,52 @@ func (p *RejectionPolicy) validate(t ReceiverType) error {
 	return nil
 }
 
+// validateOn returns an Invalid error unless the policy can be kept on a
+// DIMSE receiver of the TLS tls: a caller named by certificate needs the
+// receiver's TLS with a client CA file, since only the leaf of a chain the
+// handshake verified is compared (PS3.15 B.9); a certificate a caller
+// merely presents proves nothing.
+func (p *RejectionPolicy) validateOn(tls *ReceiverTLS) error {
+	for _, c := range p.Callers {
+		if _, _, ok := cutRejectionCertificate(c); ok && (tls == nil || tls.ClientCAFile == "") {
+			return invalid("a rejection caller named by certificate needs the receiver's TLS with a client CA file, against which its certificate is verified")
+		}
+	}
+	return nil
+}
+
+// rejectionCertMark joins a rejection caller's AE title, possibly empty, to
+// the SHA-256 of the certificate it proves itself with: "TITLE+sha256:<hex>"
+// or "+sha256:<hex>".
+const rejectionCertMark = "+sha256:"
+
+// cutRejectionCertificate splits a caller entry written with
+// rejectionCertMark into its AE title (empty for any) and its certificate's
+// digest; ok is false for an entry written otherwise. The mark is looked
+// for from the end, so a title that holds it still splits at the digest.
+func cutRejectionCertificate(c string) (title, digest string, ok bool) {
+	i := strings.LastIndex(c, rejectionCertMark)
+	if i < 0 {
+		return "", "", false
+	}
+	return c[:i], c[i+len(rejectionCertMark):], true
+}
+
 // validateRejectionCaller returns an Invalid error unless c is a caller a
 // policy of a receiver of type t lists.
 func validateRejectionCaller(t ReceiverType, c string) error {
+	if title, digest, ok := cutRejectionCertificate(c); ok {
+		if t != ReceiverDIMSE {
+			return invalid("a stow receiver's rejection caller is a key id or \"@CIDR\"")
+		}
+		if !isHex64(digest) {
+			return invalid("a rejection caller's certificate is its SHA-256 in 64 lowercase hexadecimal digits, written TITLE+sha256:<hex> or +sha256:<hex>")
+		}
+		if title != "" {
+			return ValidateAETitle(title)
+		}
+		return nil
+	}
 	title, cidr, hasAt := strings.Cut(c, "@")
 	if !hasAt {
 		if t == ReceiverSTOW {
@@ -108,7 +153,7 @@ func validateRejectionCaller(t ReceiverType, c string) error {
 			}
 			return nil
 		}
-		return invalid("a DIMSE receiver's rejection caller is \"TITLE@CIDR\" or \"@CIDR\", never an AE title alone, which any program may send")
+		return invalid("a DIMSE receiver's rejection caller is \"TITLE@CIDR\", \"@CIDR\", \"TITLE+sha256:<hex>\" or \"+sha256:<hex>\", never an AE title alone, which any program may send")
 	}
 	if title != "" {
 		if t == ReceiverSTOW {
@@ -127,9 +172,10 @@ func validateRejectionCaller(t ReceiverType, c string) error {
 
 // Allows answers why the policy does not apply a note of title from caller
 // at a receiver of type t, one of the Ignored phrases, or "" when it does: a
-// caller matches an entry that names its key id (a stow receiver), or whose
-// address range holds its address and, when it names one, whose AE title is
-// its Calling AE Title exactly.
+// caller matches an entry that names its key id (a stow receiver), whose
+// address range holds its address, or whose certificate digest is the one
+// its verified certificate has (a DIMSE receiver over mutual TLS), and, when
+// the entry names one, whose AE title is its Calling AE Title exactly.
 func (p *RejectionPolicy) Allows(t ReceiverType, c Caller, title RejectionTitle) string {
 	if p == nil || len(p.Titles) == 0 {
 		return IgnoredNoPolicy
@@ -152,6 +198,15 @@ func (p *RejectionPolicy) admits(t ReceiverType, c Caller) bool {
 		addr = a.Unmap().WithZone("")
 	}
 	for _, entry := range p.Callers {
+		if title, digest, ok := cutRejectionCertificate(entry); ok {
+			// Only a DIMSE caller carries a certificate, the leaf of a chain
+			// its receiver verified; a caller with none matches no such entry.
+			if t == ReceiverDIMSE && c.CertificateSHA256 != "" && digest == c.CertificateSHA256 &&
+				(title == "" || title == c.CallingAETitle) {
+				return true
+			}
+			continue
+		}
 		title, cidr, hasAt := strings.Cut(entry, "@")
 		if !hasAt {
 			if t == ReceiverSTOW && c.KeyID != "" && entry == c.KeyID {

@@ -93,7 +93,9 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 		l.cfg.Report(f, caller)
 		return network.RejectBusy()
 	}
-	if queries || commits {
+	if queries || commits || cert != "" {
+		// A storing caller's certificate is kept too: a rejection note it
+		// sends may be applied for the certificate alone (callerOf).
 		l.trackAs(req.RemoteAddr, addr, cert, queries)
 	}
 	return nil
@@ -185,10 +187,12 @@ func hostOf(a net.Addr) (netip.Addr, uint16) {
 	return ap.Addr().Unmap().WithZone(""), ap.Port()
 }
 
-// callerOf returns who called, as a received file records it: the AE titles
-// and the address with its port.
-func callerOf(callingAE, calledAE string, remote net.Addr) tenant.Caller {
-	c := tenant.Caller{}
+// callerOf returns who called, as a received file records it: the AE titles,
+// the address with its port, and cert, the SHA-256 of the certificate the
+// TLS handshake verified for the connection (empty for none), by which a
+// rejection policy may name the caller (IHE RAD-66 over PS3.15 B.9).
+func callerOf(callingAE, calledAE string, remote net.Addr, cert string) tenant.Caller {
+	c := tenant.Caller{CertificateSHA256: cert}
 	if tenant.ValidateAETitle(callingAE) == nil {
 		c.CallingAETitle = callingAE
 	}

@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"errors"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -118,7 +119,7 @@ func callerKeyID(d access.Decision) string {
 
 // checkDelete returns the Invalid error of a delete request, or nil.
 func checkDelete(req *v1.DeleteRequest, target tenant.CorrectionTarget) error {
-	if err := tenant.ValidateUndoReason(req.GetReason()); err != nil {
+	if err := tenant.ValidatePersonsReason(req.GetReason()); err != nil {
 		return fieldOf("reason", err)
 	}
 	if err := target.Validate(); err != nil {
@@ -437,6 +438,17 @@ func (s correctionService) PurgeCorrection(ctx context.Context, req *v1.PurgeCor
 	out, err := e.StartPurge(ctx, req.GetId(), changeEntry(d, access.Facts{}), c.roleGuard(d, master.RoleAdmin))
 	release()
 	if err != nil {
+		// The delete that hides the instance's series has had its purge
+		// started instead: it runs in the background, and the refusal names
+		// it, so the person asks again once it is purged.
+		var first *correct.PurgeFirstError
+		if errors.As(err, &first) {
+			id := first.First
+			c.background(req.GetTenant(), st, "purge", func(ctx context.Context, e *correct.Engine) error {
+				_, err := e.ContinuePurge(ctx, id)
+				return err
+			})
+		}
 		return nil, c.failIn(d, st, correctionError(err))
 	}
 	if out.State == record.StatePurging {
